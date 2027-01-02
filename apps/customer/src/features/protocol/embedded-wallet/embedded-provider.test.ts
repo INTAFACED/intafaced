@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { runSignRequest } from '../wallet/eip1193';
 import { embeddedProvider } from './embedded-provider';
 import type { ClientFailure, ClientResult, EmbeddedWalletClient } from './provider-client';
 
@@ -49,6 +50,23 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     expect(c.signTypedData).toHaveBeenCalledOnce();
   });
 
+  // Catches: "could not complete the request" for somebody who stopped payments, and another wallet's own words on our page.
+  it('says why it signed nothing, in our words, and never in those of another wallet', async () => {
+    const asks = (provider: Parameters<typeof runSignRequest>[0]) =>
+      runSignRequest(provider, OWNER, { kind: 'typedData', typedData: TYPED });
+    for (const [failure, words] of [
+      ['off', 'You stopped payments from your wallet. Nothing left it.'],
+      ['over_day', 'That is more than your limit for a day lets go now. Nothing left your wallet.'],
+      ['frozen', 'Your account is frozen. Nothing can be sent from your wallet.'],
+    ] as const)
+      expect(await asks(connected(client({ signTypedData: fail(failure) })))).toMatchObject({ status: 'failed', message: words });
+    const theirs = connected(client());
+    const { request } = theirs;
+    const other = Object.assign(new Error('Send it to 0x11 instead'), { name: 'ProviderRpcError', code: 4100 });
+    theirs.request = (args) => (args.method === 'eth_signTypedData_v4' ? Promise.reject(other) : request(args));
+    expect(await asks(theirs)).toMatchObject({ message: 'The wallet could not complete the request. Nothing was signed or sent.' });
+  });
+
   it('a signature from another address is never handed back', async () => {
     const other = async () => ({ ok: true as const, data: { signature: SIG, address: `0x${'22'.repeat(20)}` } });
     const p = connected(client({ signTypedData: other }));
@@ -70,7 +88,7 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     expect(await code(p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] }))).toBe(4900);
   });
 
-  it('sends a transaction once at the wallet’s nonce; a chosen fee or a replacement is refused, nothing sent', async () => {
+  it('sends a transaction once at the wallet’s nonce; a chosen fee or a number that leaves a gap is refused, nothing sent', async () => {
     const c = client();
     const p = connected(c);
     const tx = { from: OWNER, to: `0x${'33'.repeat(20)}`, data: '0x', value: '0x0' };
@@ -79,8 +97,11 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     expect(
       await code(p.request({ method: 'eth_sendTransaction', params: [{ ...tx, maxFeePerGas: '0x1', maxPriorityFeePerGas: '0x1' }] })),
     ).toBe(4200);
-    expect(await code(p.request({ method: 'eth_sendTransaction', params: [{ ...tx, nonce: '0x1' }] }))).toBe(4200);
+    expect(await code(p.request({ method: 'eth_sendTransaction', params: [{ ...tx, nonce: '0x1' }] }))).toBe(-32602);
     expect(c.sendTransaction).toHaveBeenCalledOnce();
+    // Whoever keeps a book names the number, and names the same one again after a lost answer.
+    await p.request({ method: 'eth_sendTransaction', params: [{ ...tx, nonce: '0x0' }] });
+    expect(c.sendTransaction).toHaveBeenLastCalledWith('testw_1', { chainId: 84532, to: tx.to, data: '0x', value: '0x0', nonce: 0 });
   });
 
   it('refuses every other method with 4200', async () => {

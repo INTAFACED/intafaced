@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { filmFile, spanOf } from './beta-film.mjs';
+import { signedJwt, testLogin } from './beta-login.test-util.mjs';
 import { frontApp, viewerToken } from './beta-front.mjs';
 
 const POLICY = "default-src 'self'; script-src 'self'";
@@ -48,7 +49,7 @@ test('the film has an address of its own behind the lock of the beta, under the 
     res.end(req.method === 'HEAD' ? undefined : 'the app');
   });
   const upstream = await listen(app);
-  const front = frontApp({ upstream, dir, invitedFile: path.join(dir, 'invited.json'), cacheMs: 0 });
+  const front = frontApp({ ...testLogin, upstream, dir, invitedFile: path.join(dir, 'invited.json'), cacheMs: 0 });
   const port = await listen(front);
   t.after(() => (front.close(), app.close()));
 
@@ -79,7 +80,16 @@ test('the film has an address of its own behind the lock of the beta, under the 
   assert.equal((await ask(port, '/film/')).headers['content-security-policy'], POLICY, 'the film goes on while the app changes');
   up = true;
 
-  const jwt = `h.${Buffer.from(JSON.stringify({ email: 'gone@x.io' })).toString('base64url')}.s`;
+  const as = (email) => signedJwt({ email });
+  const looks = { 'cf-access-jwt-assertion': as('looks@x.io'), accept: 'text/html' };
+  await ask(port, '/film/', looks);
+  await ask(port, '/trade', looks);
+  const noted = fs.readFileSync(path.join(dir, 'front-visits.log'), 'utf8').trim().split('\n');
+  assert.equal(noted.length, 1, 'somebody who only looks leaves one line in ten minutes');
+  assert.equal(JSON.parse(noted[0]).viewer, viewerToken('looks@x.io'));
+  assert.ok(!noted[0].includes('@'), 'and never an address');
+
+  const jwt = as('gone@x.io');
   fs.writeFileSync(path.join(dir, 'invited.json'), JSON.stringify({ tokens: {}, revoked: { [viewerToken('gone@x.io')]: '2026-12-26' } }));
   assert.equal((await ask(port, '/film/', { 'cf-access-jwt-assertion': jwt })).status, 403);
 });

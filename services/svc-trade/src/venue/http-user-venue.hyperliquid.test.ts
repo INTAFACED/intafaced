@@ -4,8 +4,15 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import { loadOrderRecording, RECORDED_ORDER_NOW_MS, replayRecording, startHyperliquidVenueServer } from '@intafaced/venue-hyperliquid';
-import { encodeVenueWire, isLastingWire, venueWireText } from '@intafaced/venue-contracts';
-import { HttpUserVenue } from './http-user-venue.js';
+import {
+  encodeVenueWire,
+  isLastingWire,
+  readVenueAnswer,
+  venueWireText,
+  type AsOf,
+  type UserVenueMarket,
+} from '@intafaced/venue-contracts';
+import { HttpUserVenue, readCircleRoute } from './http-user-venue.js';
 import { inOrderLane, inWatchLane } from './venue-lane.js';
 
 let server: http.Server | null = null;
@@ -48,6 +55,37 @@ describe('the Hyperliquid test network behind the HTTP venue protocol (hl-record
     moved = true;
     expect(before).toMatch(/^[1-8]/);
     expect(await btcMark()).toBe(before?.replace(/^\d/, '9'));
+  });
+
+  // Catches: an old price of the way in over Circle kept for good, half a route passed on, or the route under the name of a plain transfer, whose money would be lost.
+  it('hands on the way in over Circle under its own name, whole and with a price of the last minute', async () => {
+    let fee = 200_000;
+    const started = await startHyperliquidVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      fetch: replayRecording(loadOrderRecording()),
+      clock: () => new Date(Date.now()),
+      circleDeposits: true,
+      fetchCircle: async () => ({
+        ok: fee > 0,
+        status: 200,
+        text: async () => JSON.stringify([{ finalityThreshold: 1000, minimumFee: 0, forwardFee: { high: fee } }]),
+      }),
+    });
+    server = started.server;
+    const venue = await HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000 });
+    const first = await venue.circleDeposit();
+    expect(first).toMatchObject({ minimum: '1.2', circle: { fee: '0.2', domain: 19, tokenName: 'USD Coin' } });
+    expect(venue.depositRoute?.address).not.toBe(first?.address);
+    const at = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    fee = 300_000;
+    clock.mockReturnValue(at + 30_000);
+    expect((await venue.circleDeposit())?.circle.fee).toBe('0.2');
+    clock.mockReturnValue(at + 130_000);
+    expect((await venue.circleDeposit())?.circle.fee).toBe('0.3');
+    expect(readCircleRoute({ ...first, circle: { ...first?.circle, forwarder: '' } })).toBeNull();
   });
 
   // Catches: HttpUserVenue failing to negotiate ETag / 304 end-to-end with the Hyperliquid server or losing lastingWire reuse.
@@ -286,6 +324,102 @@ describe('the long lists of accounts', () => {
   });
 });
 
+describe('a market list in which some rows moved', () => {
+  const row = (symbol: string, mark: string, more: Record<string, unknown> = {}) => ({
+    symbol,
+    tickSize: '0.1',
+    markRule: { known: true, value: `"${symbol}" }],{ é漢😀 \\ ${'x'.repeat(600)}` },
+    mark: { known: true, value: mark },
+    index: { known: false },
+    funding: { known: true, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: '2026-12-27T05:00:00.000Z' } },
+    ...more,
+  });
+  const list = (rows: readonly object[], second = 1) => {
+    const at = new Date(second * 1_000).toISOString();
+    return JSON.stringify({ venueId: 'practice', value: rows, asOf: at, reportedAt: at });
+  };
+  const connected = async () => {
+    const said = { text: '' };
+    const venue = await HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url) =>
+        new URL(String(url)).pathname === '/venue'
+          ? Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1 })
+          : new Response(said.text),
+    });
+    const read = (text: string) => {
+      said.text = text;
+      return venue.markets(null);
+    };
+    return { read };
+  };
+  const [btc, eth, sol] = [row('BTC-PERP', '49188'), row('ETH-PERP', '1576.2'), row('SOL-PERP', '59.82')];
+
+  // Catches: a price, a time or a new field of one market left as it was, or given to its neighbour, because the row was put together
+  // from the last answer. Every other test reads one row, or a list in which every row is new.
+  it('says exactly what reading the whole list says, and leaves the rows that stayed alone', async () => {
+    const { read } = await connected();
+    const eth2 = row('ETH-PERP', '1576.25');
+    const eth3 = row('ETH-PERP', '9', { index: { known: true, value: '1577.26' }, funding: { known: false } });
+    let last = await read(list([btc, eth, sol]));
+    const steps: readonly (readonly [string, readonly number[]])[] = [
+      [list([btc, eth2, sol], 2), [0, 2]],
+      [list([btc, eth3, row('SOL-PERP', '60')], 3), [0]],
+      [list([btc, eth, row('SOL-PERP', '60')], 4), [0, 2]],
+      [list([btc, row('ETH-PERP', '1576.2', { zone: 'x' }), sol], 5), [0]],
+      [list([row('BTC-PERP', '49188', { mark: null }), eth, sol], 6), []],
+      [list([eth, btc, sol], 7), [2]],
+      [list([eth, btc, sol, eth2], 8), []],
+      [list([eth, sol], 9), []],
+      [list([], 10), []],
+      [list([btc, eth, sol], 11), []],
+      [
+        list([btc, eth, sol], 11).replace(
+          '"mark":{"known":true,"value":"1576.2"}',
+          '"mark":{"known":true,"value":"1"},"mark":{"known":false}',
+        ),
+        [0, 2],
+      ],
+    ];
+    for (const [text, stayed] of steps) {
+      const now = await read(text);
+      const whole = readVenueAnswer<AsOf<UserVenueMarket[]>>(text);
+      expect(now).toEqual(whole);
+      expect(venueWireText(now)).toBe(venueWireText(whole));
+      expect(JSON.stringify(encodeVenueWire(now))).toBe(JSON.stringify(encodeVenueWire(whole)));
+      for (const i of stayed) expect(now.value[i]).toBe(last.value[i]);
+      last = now;
+    }
+  });
+
+  // Catches: a row that moved read more loosely than a whole list, so that a number in place of an amount, or a cut answer, is shown.
+  it('refuses in a moved row what it refuses in a whole list', async () => {
+    const good = list([btc, eth, sol]);
+    const mark = '"value":"1576.2"';
+    for (const bad of [
+      good.replace('"tickSize":"0.1","markRule":{"known":true,"value":"\\"ETH', '"tickSize":0.1,"markRule":{"known":true,"value":"\\"ETH'),
+      good.replace(mark, '"value":"n/a"'),
+      good.replace(mark, '"value":"1576.2'),
+      good.replace(mark, '"value":'),
+      good.replace(mark, '"value":"1576.2"]'),
+      good.replace(mark, `${mark}}},{"mark":{"known":true,${mark}`).slice(0, -1),
+    ]) {
+      expect(bad).not.toBe(good);
+      const refusal = async (first: string | null) => {
+        const { read } = await connected();
+        if (first !== null) await read(first);
+        return read(bad).then(
+          () => 'no refusal',
+          (e: Error) => `${e.message}: ${String(e.cause)}`,
+        );
+      };
+      expect(await refusal(good)).toBe(await refusal(null));
+      expect(await refusal(good)).toContain('gave no usable answer');
+    }
+  });
+});
+
 describe('what the reader keeps in memory', () => {
   setFlagsFromString('--expose-gc');
   const collect = runInNewContext('gc') as () => void;
@@ -385,6 +519,21 @@ describe('concurrent read singleflight', () => {
     return { pending, calls, fetchImpl };
   }
 
+  // Catches: a look for a trade that was just made, answered by a list of fills that was asked for before it, here or kept at the venue.
+  it('reads the fills anew for everybody who asks for fresh ones, and tells the venue so', async () => {
+    const { pending, calls, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2000, fetch: fetchImpl });
+    const read = (opts?: { fresh: boolean }) => venue.fills(acct('0x01'), new Date(0), false, opts);
+    const results = [read(), read(), read({ fresh: false }), read({ fresh: true }), read({ fresh: true })];
+    const asked = calls.filter(({ path }) => path === '/fills');
+    expect(asked).toHaveLength(3);
+    pending.forEach(({ release }, at) =>
+      release(Response.json({ venueId: 'practice', value: [], asOf: `2026-12-24T10:00:0${at}.000Z`, reportedAt: null })),
+    );
+    expect((await Promise.all(results)).map((r) => r.asOf.getUTCSeconds())).toEqual([0, 0, 0, 1, 2]);
+    expect(asked.map(({ body }) => JSON.parse(String(body)).opts)).toEqual([undefined, { fresh: true }, { fresh: true }]);
+  });
+
   // Catches: a second confirmation inheriting a leverage read begun before another device changed the setting.
   it('each confirmation reads for itself, even with another confirmation pending', async () => {
     const { pending, fetchImpl } = deferredFetch();
@@ -407,6 +556,19 @@ describe('concurrent read singleflight', () => {
       );
     }
     expect((await Promise.all(results)).map((r) => r.value?.leverageBps)).toEqual([20_000, 20_000, 50_000, 100_000]);
+  });
+
+  // Catches: a look for the stop behind a new trade, answered by a list of orders that was asked for before that stop was in it.
+  it('reads the list of orders anew for everybody who asks for a fresh one, while others share theirs', async () => {
+    const { pending, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2000, fetch: fetchImpl });
+    const read = (opts?: { fresh: boolean }) => venue.orderHistory!(acct('0x01'), opts);
+    const results = [read(), read(), read({ fresh: true }), read({ fresh: true })];
+    expect(pending).toHaveLength(3);
+    pending.forEach(({ release }, at) =>
+      release(Response.json({ venueId: 'practice', value: [], asOf: `2026-12-24T10:00:0${at}.000Z`, reportedAt: null })),
+    );
+    expect((await Promise.all(results)).map((r) => r.asOf.getUTCSeconds())).toEqual([0, 0, 1, 2]);
   });
 
   // Catches: duplicate concurrent reads storming the venue, different accounts sharing a response, or /prepare and /submit ever coalescing.

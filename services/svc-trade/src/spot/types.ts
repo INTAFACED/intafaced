@@ -12,22 +12,6 @@ export type TimeInForce = 'GTC' | 'IOC' | 'FOK' | 'PO' | 'MOC' | 'GTD' | 'GTT';
 export type RecoveryReason = 'SUBMIT_UNKNOWN' | 'CANCEL_UNKNOWN' | 'AMEND_UNKNOWN' | 'RECONCILIATION_REQUIRED';
 export type Liquidity = 'maker' | 'taker';
 
-export type ReconcileCase =
-  | 'orphan_pending'
-  | 'pending_in_flight'
-  | 'open_hold_no_engine'
-  | 'open_hold_no_engine_unknown'
-  | 'open_hold_engine_cleared'
-  | 'open_engine_no_hold'
-  | 'open_engine_live_left'
-  | 'recovery_required_live'
-  | 'recovery_required_absent'
-  | 'recovery_required_no_hold'
-  | 'terminal'
-  | 'not_found';
-
-export type ReconcileAction = 'deleted' | 'released' | 'fail_closed' | 'none';
-
 export type MarketZone = 'higher_risk';
 
 export interface Market {

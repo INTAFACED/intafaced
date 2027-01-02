@@ -12,7 +12,7 @@ import {
   type UserVenueFill,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
-import { changedBy, inForce } from './daily-loss-limit.js';
+import { changedBy, inForce, keyNeverLoosens } from './daily-loss-limit.js';
 import type { CoolDownKey, CoolDownRecord, CoolDownStore, CoolDownTerms } from './cool-down-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
@@ -50,20 +50,22 @@ function coolDownLoosens(from: CoolDownTerms | null, to: CoolDownTerms | null): 
 }
 
 const coolDownChanged = changedBy<CoolDownTerms>(coolDownLoosens);
+const keyNeverLoosensPause = keyNeverLoosens<CoolDownTerms>(coolDownLoosens);
 
 function losingClose(f: UserVenueFill): boolean {
-  if (f.realisedPnl === null || isZero(f.realisedPnl)) return false;
+  if (f.realisedPnl === null || (isZero(f.realisedPnl) && isZero(f.settlementAdjustment ?? ZERO))) return false;
   const result = fillResultOf(f, f.feeAsset);
   return result !== null && compare(result, ZERO) < 0;
 }
 
-function coolingSince(fills: readonly UserVenueFill[], minutes: number, now: Date): UserVenueFill | null {
+/** The last loss that still holds new trades back, if there is one. */
+export function coolingSince(fills: readonly UserVenueFill[], minutes: number, now: Date): UserVenueFill | null {
   const from = now.getTime() - minutes * 60_000;
   const losses = fills.filter((f) => losingClose(f) && f.filledAt.getTime() > from && f.filledAt.getTime() <= now.getTime());
   return losses.sort((a, b) => b.filledAt.getTime() - a.filledAt.getTime())[0] ?? null;
 }
 
-const endOf = (loss: UserVenueFill, minutes: number) => new Date(loss.filledAt.getTime() + minutes * 60_000);
+export const endOf = (loss: UserVenueFill, minutes: number) => new Date(loss.filledAt.getTime() + minutes * 60_000);
 
 function minutesField(raw: number): number {
   if (!Number.isInteger(raw) || raw < 1 || raw > COOL_DOWN_MAX_MINUTES)
@@ -79,7 +81,7 @@ function untilField(raw: string, now: Date): Date {
   return until;
 }
 
-function ordersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
+export function ordersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
   if (intent.kind === 'place_order') return [intent];
   if (intent.kind === 'replace_order') return [intent.order];
   if (intent.kind === 'place_orders') return intent.orders;
@@ -143,7 +145,10 @@ export class VenueCoolDowns {
   private async change(principal: Principal, owner: string, to: CoolDownTerms | null): Promise<CoolDownView> {
     const { venue, account, key } = await this.key(principal, owner);
     const now = this.deps.now();
-    const saved = await this.deps.store.update(key, (current) => coolDownChanged(current ?? newRecord(key, now), to, now));
+    const saved = await this.deps.store.update(key, (current) => {
+      keyNeverLoosensPause(principal, current, { to, now });
+      return coolDownChanged(current ?? newRecord(key, now), to, now);
+    });
     return this.view(venue, account, inForce(saved, now));
   }
 

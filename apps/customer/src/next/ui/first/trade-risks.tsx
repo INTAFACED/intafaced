@@ -1,16 +1,24 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { clockTime } from '../../../shared/time.ts';
 import { boxOf } from '../../base/size.ts';
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { coverOf, lateSays, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
-import { usePart } from '../../base/use-live.ts';
+import { oldSince } from '../../base/old.ts';
+import { billGoes } from '../../base/bill-goes.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
+import { veil } from '../../base/veil.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
+import { fromMinor } from '../../base/bank-amount.ts';
 import { abs, cmp } from '../../base/dec.ts';
+import { rupiah } from '../../base/rupiah.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
-import { baseOf, coinOf, known, type Need } from '../columns/trail.ts';
-import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
-import { isLeft } from '../columns/left.ts';
+import { baseOf, coinOf, isAsked, known, type Need } from '../columns/trail.ts';
+import { cash, Face, HouseIs, marketsBy, pct, tone, useKnown, useOpen, usePlug, useSomeRead } from '../columns/kit.tsx';
+import { useLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
-import { useReading } from './book.tsx';
+import { useReading } from './reading.tsx';
+import { useWalletNeed } from '../wallet/need.ts';
 import './trade-risks.css';
 
 // Keep order replies and money separate. Give each trade one route to a repair,
@@ -19,13 +27,62 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
   const markets = new Set(positions?.map((p) => p.market));
   const repairs = new Map<string, Need>();
   const need = all.filter((n) => {
-    if (!n.market || n.page.k === 'lost' || !markets.has(n.market)) return true;
+    if (!n.market || n.page.k === 'lost' || isAsked(n) || !markets.has(n.market)) return true;
     if (!repairs.has(n.market) || n.page.k === 'exit' || n.act === 'Cover it') repairs.set(n.market, n);
     return false;
   });
   // A refresh can take the repair away before it brings the orders back.
   // Never mistake that interval, or a missing stop action, for an all-clear.
   const plug = usePlug();
+  // Account owns the decision. Home only points to it, never from a practice copy or a previous reading.
+  const reading = useReading();
+  const standing = usePart((!reading && plug.person?.standing) || NOT_YET, (s) => s.is);
+  const plan = useLive((standing.is === 'known' && standing.value === 'open' && plug.payPlan) || NOT_YET);
+  const hidden = useSyncExternalStore(veil.watch, veil.on);
+  if (plan.is === 'known') {
+    for (const bill of plan.value.bills ?? []) {
+      if (billGoes(bill).is !== 'asks') continue;
+      need.push({
+        id: `need:bill:${bill.id}`,
+        market: null,
+        words: hidden || !bill.name ? 'Bill' : bill.name,
+        cost: null,
+        says: 'Unpaid during the freeze',
+        act: 'Review',
+        page: { k: 'account' },
+      });
+    }
+  }
+  const asks = useSomeRead((!reading && plug.cardAsks) || NOT_YET);
+  const backs = useSomeRead((!reading && plug.shopAsks) || NOT_YET);
+  const { leave } = useContext(HouseIs);
+  // First, because somebody stands at a till and the question ends by itself.
+  need.unshift(
+    ...backs.map((ask) => ({
+      id: `need:refund:${ask.id}`,
+      market: null,
+      words: hidden
+        ? `${ask.by} asks for a refund`
+        : `${ask.by} asks to give ${ask.till ? cash(fromMinor(ask.minor)) : rupiah(ask.minor)} back`,
+      cost: null,
+      says: 'Only you can give it back',
+      act: 'Answer',
+      page: { k: 'account' } as const,
+      press: () => leave?.({ room: 'more', part: `${ask.till ? 'till' : 'shop'}/${ask.sale}` }),
+    })),
+    ...asks.map((ask) => ({
+      id: `need:card:${ask.id}`,
+      market: null,
+      words: hidden ? `@${ask.who} asks to use your card` : `@${ask.who} asks for ${cash(ask.amount)}`,
+      cost: null,
+      says: `${ask.payee} · answer by ${clockTime(ask.until)}`,
+      act: 'Answer',
+      page: { k: 'account' } as const,
+      press: () => leave?.({ room: 'more', part: 'card' }),
+    })),
+  );
+  const wallet = useWalletNeed(plug, !!reading);
+  if (wallet) need.push(wallet);
   const protectedTrades = usePart(plug.positions, (rows) =>
     rows.every((p) => p.guardsRead !== 'old' && p.guardsRead !== 'unknown' && coverOf(p).is === 'whole'),
   );
@@ -39,7 +96,15 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
       (protectedTrades.is === 'known' &&
         (positions.length === 0 ||
           (current.is === 'known' && protectedTrades.value && plug.orders.read().is === 'known' && plug.dangers.read().is === 'known'))));
-  return { need, repairs, calm };
+  usePart<unknown, boolean>(plug.orders, () => true);
+  usePart<unknown, boolean>(plug.dangers, () => true);
+  /** As calm as it was when it was read last, and nobody can say now. The card stays, and says so. */
+  const unsure =
+    !repairs.size &&
+    positions !== null &&
+    positions.every((p) => p.guardsRead === 'old' || coverOf(p).is === 'whole') &&
+    oldSince(plug.positions, plug.orders, plug.dangers, positions.length ? plug.account : undefined) !== null;
+  return { need, repairs, calm, unsure };
 }
 
 function reasons(p: Position, dangers: readonly Danger[], track = false) {
@@ -54,14 +119,16 @@ function reasons(p: Position, dangers: readonly Danger[], track = false) {
         : cover.is === 'whole'
           ? `${cap} set`
           : cover.is === 'late'
-            ? `${cap} after liquidation`
-            : cover.is === 'fired'
-              ? `${cap} still filling`
-              : `${cap} unknown`,
+            ? lateSays(p)
+            : cover.is === 'unsure'
+              ? `${cap} may not hold`
+              : cover.is === 'fired'
+                ? `${cap} still filling`
+                : `${cap} unknown`,
   ];
   if (p.room !== null && cmp(p.room, '0.1') <= 0) parts.push('Liquidation ' + pct(p.room, 1, false) + ' away');
   for (const d of dangers) {
-    if (d.market !== p.market || d.draft || isLeft(d)) continue;
+    if (d.market !== p.market || d.draft) continue;
     if (d.kind === 'weekend' || d.kind === 'closed market') parts.push('May jump at open');
     if (d.kind === 'funding') parts.push('High funding');
     if (d.kind === 'crash') parts.push('Sharp move');
@@ -113,7 +180,7 @@ function LiveRisks({ onLead, repairs, inTrades }: Choice) {
       onLead?.(market);
     }
   }, [ready, market, onLead]);
-  if (!rows.length) return <p className="words">Reading your trades…</p>;
+  if (!rows.length) return <p className="words">Loading positions…</p>;
   return (
     <Comparison
       updating={!ready}
@@ -175,7 +242,8 @@ function Comparison({
 }) {
   const plug = usePlug(),
     open = useOpen(),
-    dangers = useKnown(plug.dangers) ?? [];
+    left = useLeft(plug),
+    dangers = (useKnown(plug.dangers) ?? []).filter((d) => !left.isLeft(d));
   const scenario = useScenario();
   const forecast = scenario?.result;
   const target = (id: string) => forecast?.ends.get(id);
@@ -218,9 +286,9 @@ function Comparison({
               : updating
                 ? 'Updating risk…'
                 : repairs.size > 1
-                  ? repairs.size + ' things need you'
+                  ? repairs.size + ' items to review'
                   : repairs.size
-                    ? 'One thing needs you'
+                    ? '1 item to review'
                     : 'Open risk'}
           </h2>
           <span>{scenario ? cash(forecast?.parts.trades, true) : percent + '% against each trade'}</span>
@@ -313,7 +381,7 @@ function Comparison({
             );
           })}
           {opens.map(({ market, ends, change }) => {
-            const ord = (known(plug.orders.read()) ?? []).find((o) => o.market === market && !o.closesOnly);
+            const ord = someRead(plug.orders.read()).find((o) => o.market === market && !o.closesOnly);
             const ordSide = ord ? (ord.side === 'buy' ? 'long' : 'short') : undefined;
             return (
               <div key={market} className="risk-row">
@@ -342,9 +410,7 @@ function Comparison({
         ) : (
           <>
             {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees
-            {limited
-              ? ` · Some margins or ${rows.every((r) => r.trade.side === 'long') ? 'auto-sells' : rows.every((r) => r.trade.side === 'short') ? 'auto-closes' : 'auto-exits'} can’t be read`
-              : ''}
+            {limited ? ` · Some margins or stop losses can’t be read` : ''}
             {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
           </>

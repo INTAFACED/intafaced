@@ -1,20 +1,24 @@
 import { WAIT_ANSWERED, WAIT_MOVED, type WaitDraft, type WaitPlan } from '@intafaced/contracts/alert-wait';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Watch } from '@intafaced/contracts/alert-watch';
 import type { PriceAlert } from '../../../features/notifications/screen/notify-api';
 import type { Draft, Known, Market, Outcome, Preview, Refused, Reviewed, Side } from '../../plug';
 import type { Wait } from '../../plug/waits';
 import { dec, str, times } from '../../../data/decimal';
 import { exchange } from '../orders/exchange.testkit';
+import { waitScope, whileAway } from '../../base/waits';
 import { mul, ONE, parse } from '../say/seen';
 import type { Answer, Store } from '../store';
 import { createWaits, type WaitsDeps } from './index';
 import type { Held } from './plan';
+import { toAsk } from './keep';
+import { readThen, readWait } from './read';
 
 const T0 = Date.parse('2026-12-13T10:20:00.000Z');
 const HOUR = 3_600_000;
 const MINE = '0x1111111111111111111111111111111111111111';
 const OTHER = '0x2222222222222222222222222222222222222222';
-const PRICES = { 'BTC-PERP': '46000', 'ETH-PERP': '1470', 'HYPE-USDC': '64' } as const;
+const PRICES = { 'BTC-PERP': '46000', 'ETH-PERP': '1470', 'ETH-USDC': '1470', 'HYPE-USDC': '64' } as const;
 const markets: Market[] = Object.keys(PRICES).map((id) => ({
   id,
   base: id.split('-')[0]!,
@@ -53,6 +57,8 @@ function world() {
     turns: null as string | null,
     owner: MINE as string | null,
     user: `u${(people += 1)}` as string | null,
+    terms: { lev: 5n * ONE, mode: 'cross' } as { lev: bigint; mode: 'cross' | 'isolated' } | null,
+    usual: undefined as { lev: bigint; mode: 'cross' | 'isolated' } | undefined,
     held: [long('0.25')] as readonly Held[] | null,
     /** What is held was read a while ago, and is being asked for again. */
     old: false,
@@ -70,6 +76,8 @@ function world() {
       }) as Reviewed,
     reviews: 0,
     outcome: accepted,
+    /** Prices that are others by now. */
+    moved: {} as Record<string, string>,
     sent: [] as Draft[],
   };
   const change = (id: string, to: (row: PriceAlert & { wait: NonNullable<PriceAlert['wait']> }) => Partial<PriceAlert>) => {
@@ -85,15 +93,16 @@ function world() {
       case 'alerts':
         return { ok: true, data: { items: state.rows, evaluation: { markSource: 'live', canFire: true, code: null } } };
       case 'createWait': {
-        const wait = input as { symbol: string; direction: 'above' | 'below'; targetPrice: string; wait: WaitDraft };
+        const wait = input as { symbol: string; direction?: 'above' | 'below'; targetPrice?: string; watch?: Watch; wait: WaitDraft };
         const row: PriceAlert = {
           id: `w${state.rows.length + 1}`,
           userId: state.user!,
           marketId: wait.symbol,
           market: { kind: 'venue', symbol: wait.symbol },
-          kind: 'price',
-          direction: wait.direction,
-          targetPrice: wait.targetPrice,
+          kind: wait.watch ? 'watch' : 'price',
+          direction: wait.direction ?? 'above',
+          targetPrice: wait.targetPrice ?? '1470',
+          ...(wait.watch ? { watch: wait.watch } : {}),
           status: 'active',
           firedAt: null,
           createdAt: at(Date.now()),
@@ -156,20 +165,25 @@ function world() {
             target: state.target === null ? null : ({ price: amount(state.target) } as never),
           })),
           unread: state.held === null,
+          old: state.old,
           coins: [],
           orders: [],
           watch: [],
-          setting: () => ({ lev: 5n * ONE, mode: 'cross' }),
+          setting: () => state.terms,
+          ...(state.usual ? { usual: () => state.usual! } : {}),
           lastRisk: null,
           money: { equity: amount('10000'), free: () => amount('10000') },
         },
         look: {
           market: (id) => markets.find((one) => one.id === id) ?? null,
-          mark: (id) => amount(PRICES[id as keyof typeof PRICES]),
+          mark: (id) => amount(state.moved[id] ?? PRICES[id as keyof typeof PRICES]),
           best: (id) => ({ bid: amount(PRICES[id as keyof typeof PRICES]), ask: amount(PRICES[id as keyof typeof PRICES]) }),
         },
         all: markets,
       }),
+      read: readWait,
+      readThen,
+      toAsk,
       positions: store((): Known<readonly Held[]> =>
         state.held ? { is: state.old ? 'old' : 'known', value: state.held, at: Date.now() } : { is: 'unknown', why: '' },
       ),
@@ -187,6 +201,13 @@ function world() {
         leaves?.({ by: 'answer', key: 'k1' });
         state.sent.push(reviewed.draft);
         return state.outcome;
+      },
+      alerts: {
+        make: async (ask) => {
+          state.asked.push(['alert', ask]);
+          return { id: 'a1' };
+        },
+        remove: async () => ({ done: true }),
       },
       from: [],
       ...over,
@@ -238,14 +259,49 @@ beforeEach(() => {
 });
 
 describe('what the service is asked to keep', () => {
+  it('distinguishes the order size from the position result and partial stop coverage', () => {
+    const added = { effect: 'adds' as const, stops: { covers: '0.9371', of: '0.9371' } };
+    expect(waitScope(added, 'ETH', 'stop')).toBe('Whole ETH position');
+    expect(waitScope(added, 'ETH', 'target')).toBe('Whole ETH position');
+    expect(waitScope({ ...added, stops: { covers: '0.6247', of: '0.9371' } }, 'ETH', 'stop')).toBe('Covered ETH size');
+    expect(waitScope({ effect: 'opens' }, 'ETH', 'stop')).toBe('');
+    const { page } = world();
+    const previewAt = () => ({ problems: [], effect: 'adds', size: '0.1', price: '47000', ownIfStop: null, ifStop: '-531.6' }) as never;
+    expect(page({ previewAt }).waits.look('if btc rises to 47k, long btc 0.1 stop 46500', 'BTC-PERP')?.effect).toBe(
+      '0.1 BTC at 47,000. Loss at stop unknown.',
+    );
+  });
+
   // Catches: the loss of the whole position said as if it were that of an order that brings no stop.
   it('says of an order without a stop that it has none, also when the position it adds to has one', () => {
     const previewAt = () =>
       ({ problems: [], size: '0.1', price: '47000', ifStop: '-531.6', stops: { covers: '0.25', of: '0.35' } }) as never;
     const { page } = world();
     expect(page({ previewAt }).waits.look('if btc rises to 47k, long btc 0.1 no stop', 'BTC-PERP')?.effect).toBe(
-      '0.1 BTC at 47,000. No stop.',
+      '0.1 BTC at 47,000. No stop loss.',
     );
+  });
+
+  // Catches: a trade that is kept to wait without a word of its leverage, while the ticket beside it shows another.
+  it('says before it is kept which leverage a new trade goes out with', () => {
+    const { state, page } = world();
+    const says = (line: string) => whileAway(page().waits.look(line, 'BTC-PERP')!);
+    const open = 'if btc rises to 47k, long btc 0.1 stop 46500';
+    state.terms = { lev: 20n * ONE, mode: 'isolated' };
+    expect(says(open)).toContain('Currently 5× cross.');
+    expect(says('if btc drops to 44k, close half')).not.toContain('leverage');
+    state.held = [];
+    expect(says(open)).toContain('Ticket leverage applies at submission. Currently 20× isolated.');
+    // A fresh market is set to its highest at the exchange, and the ticket beside it says 1×: that is what goes out.
+    state.usual = { lev: ONE, mode: 'cross' };
+    expect(says(open)).toContain('Currently 1× cross.');
+    state.usual = undefined;
+    expect(says(open)).toContain('Orders require your confirmation.');
+    state.old = true;
+    expect(says(open)).toContain('Current leverage unavailable.');
+    state.old = false;
+    state.terms = null;
+    expect(says(open)).toContain('Current leverage unavailable.');
   });
 
   // Catches: "Makes 189.24" for a close at 60,000 while the price stood at 50,000, and a stop over the market it would buy at.
@@ -276,6 +332,29 @@ describe('what the service is asked to keep', () => {
       when: { price },
       problem: null,
     });
+  });
+
+  // Catches: an order that waits with a risk of $1, or with none of it asked, where a thousand may be meant (#20693). Its price stays what it says.
+  it('keeps no order that waits with a dollar amount that can be two', () => {
+    const { waits } = world().page();
+    for (const act of ['long btc risk 1.000 stop 2%', 'buy btc with $1.000 stop 2%'])
+      expect(waits.look(`if btc falls to 44.000k, ${act}`, 'BTC-PERP'), act).toMatchObject({ ask: null, problem: 'Type 1 or 1000.' });
+    expect(waits.look('if btc falls to 44.000k, long btc risk 1000 stop 2%', 'BTC-PERP')).toMatchObject({
+      words: 'BTC falls to 44,000',
+      problem: null,
+    });
+  });
+
+  // Catches: part of an open trade closed by a sentence that opens a new one, because the end of it says "if it drops" (seen on 31 Dec 2026).
+  it('keeps nothing waiting for a trade that opens now and says where it ends', () => {
+    const { waits } = world().page();
+    for (const line of [
+      'put 200 bucks on btc going up and get me out if it drops 3 percent',
+      'bet 200 dollars on btc going down, get me out if it goes above 48000',
+      'buy 200 dollars of btc and sell when it hits 50000',
+    ])
+      expect(waits.look(line, 'BTC-PERP'), line).toBeNull();
+    expect(waits.look('close half my btc if it drops to 44000', 'BTC-PERP')?.problem).toBeNull();
   });
 
   it('asks when a number could be the price as well as the distance', () => {
@@ -418,7 +497,7 @@ describe('what the service is asked to keep', () => {
 
   it.each<[string, (state: ReturnType<typeof world>['state']) => void, RegExp]>([
     ['nobody is signed in', (state) => (state.user = null), /Sign in/],
-    ['no wallet is connected', (state) => (state.owner = null), /Connect the wallet/],
+    ['no wallet is connected', (state) => (state.owner = null), /Connect your trading wallet/],
     ['the positions can’t be read', (state) => (state.held = null), /still being read/],
   ])('keeps nothing when %s', async (_what, change, words) => {
     const { state, page } = world();
@@ -458,6 +537,158 @@ describe('what the service is asked to keep', () => {
     state.dead.clear();
     state.turns = 'alert.quota_reached: at most 20 active alerts';
     expect(await typed(page(), HALF)).toMatchObject({ refused: 'next.wait_many' });
+  });
+});
+
+describe('an order that waits for a condition', () => {
+  const RSI = 'if eth rsi goes below 30 on 1h, buy $500 stop 2%';
+
+  it.each([
+    [RSI, 'ETH RSI 14 goes below 30 on the 1h close', 'long ETH, 500 USDC, stop 2% away'],
+    [
+      'buy eth $500 stop 2% target 4% if the 4h rsi closes below 30',
+      'ETH RSI 14 goes below 30 on the 4h close',
+      'long ETH, 500 USDC, stop 2% away, target 4% away',
+    ],
+    ['if btc closes below the 200 ema on 4h, close half', 'BTC price goes below EMA 200 on the 4h close', 'close half of BTC'],
+    ['close half btc when funding goes above 0.02%', 'BTC funding goes above 0.02% an hour', 'close half of BTC'],
+    ['if btc rsi crosses above 70 then btc stop 45000', 'BTC RSI 14 goes above 70 on the 1h close', 'BTC stop to 45,000'],
+  ])('reads %s', (line, words, act) => {
+    expect(world().page().waits.look(line, 'BTC-PERP')).toMatchObject({ words, act, problem: null });
+  });
+
+  // Catches: half a sentence that ends in nothing, a stop whose place nobody can know, and an order for now made of one that waits.
+  it.each([
+    ['if eth rsi', 'When it does what?'],
+    ['if eth rsi goes below 30 on 1h', 'What then?'],
+    [
+      'if eth rsi below 30 on 1h, buy $500 limit 1% below stop 2%',
+      'Name the price of the order, or leave it out: then it goes at the market.',
+    ],
+    [
+      'if eth rsi below 30 on 1h, buy $500 limit 50 below stop 2%',
+      'Name the price of the order, or leave it out: then it goes at the market.',
+    ],
+    ['if btc rsi goes below 30, btc stop 2%', 'Enter a stop price. The market price at that time isn’t known.'],
+    ['if eth rsi goes below 30 on the 2h, buy $500', 'It can follow candles of 1m, 5m, 15m, 1h, 4h or 1d, and not of 2h.'],
+  ])('says what is missing in %s', (line, problem) => {
+    expect(world().page().waits.look(line, 'BTC-PERP')).toMatchObject({ ask: null, problem });
+  });
+
+  // Catches: a condition chosen by mouse whose order is read as an order for now, or whose drawn line gets lost on the way through words.
+  it('reads only what to do then, when the condition was chosen by mouse', async () => {
+    const { state, page } = world();
+    const tab = page();
+    const line: Watch = {
+      what: { is: 'price' },
+      way: 'through',
+      than: { is: 'line', from: { t: T0 - HOUR, p: 1400 }, to: { t: T0, p: 1410 } },
+      frame: '1h',
+      on: 'close',
+    };
+    expect(tab.waits.lookAt(line, '', 'ETH-PERP')).toMatchObject({ problem: 'What then?', next: ['buy $500 stop 2%', 'tell me'] });
+    const look = tab.waits.lookAt(line, 'buy $500 stop 2%', 'ETH-PERP')!;
+    expect(look).toMatchObject({
+      words: 'ETH price crosses your line on the 1h close',
+      act: 'long ETH, 500 USDC, stop 2% away',
+      problem: null,
+    });
+    await tab.waits.make(look.ask!);
+    expect(asks('createWait', state.asked)[0]).toMatchObject({ symbol: 'ETH-PERP', watch: line, wait: { plan: { stopAway: '2' } } });
+  });
+
+  // Catches: a stop "2 %" away that was fixed at the price of the day it was typed, and stands on the wrong side three days later.
+  it('keeps a stop as a distance, and works it out from the price when it is reviewed', async () => {
+    const { state, page, happens } = world();
+    const tab = page();
+    expect(await typed(tab, RSI)).toEqual({ id: 'w1' });
+    expect(asks('createWait', state.asked)[0]).toMatchObject({
+      symbol: 'ETH-PERP',
+      watch: { what: { is: 'study', id: 'rsi', set: [14] }, way: 'below', than: { is: 'level', value: '30' }, frame: '1h', on: 'close' },
+      wait: { frame: null, plan: { do: 'order', side: 'buy', value: '500', stopAway: '2' } },
+    });
+    expect(listed(tab)[0]).toMatchObject({ state: 'waiting', act: 'long ETH, 500 USDC, stop 2% away' });
+    happens();
+    const listedDraft = listed(tab)[0]!.draft!;
+    expect(listedDraft).toMatchObject({ stop: '1440.6', target: 'none' });
+    // 1 percent down since the list was drawn
+    state.moved = { 'ETH-PERP': '1455.3' };
+    const now = await tab.review(listedDraft);
+    expect('draft' in now && now.draft).toMatchObject({ stop: '1426.2' });
+    // one that was set by hand stays
+    const own = await tab.review({ ...listedDraft, stop: '1400' } as Draft);
+    expect('draft' in own && own.draft).toMatchObject({ stop: '1400' });
+  });
+
+  // Catches: "if btc …, buy eth $500 stop 2%" that keeps ETH's stop of today, because only the price of BTC was moved to see what is a distance.
+  it('keeps the distance too when the order is in another market than the one it waits for', async () => {
+    const { state, page, happens } = world();
+    const tab = page();
+    const lines = [
+      'if btc rsi goes below 30 on 1h, buy eth $500 stop 2%',
+      'if btc falls to 44k, buy eth $500 stop 2%',
+      'if btc rsi goes below 25 on 1h, buy eth $500 stop 1400 target 5%',
+    ];
+    for (const line of lines) await typed(tab, line);
+    expect(asks('createWait', state.asked).map((one) => (one as { wait: { plan: unknown } }).wait.plan)).toMatchObject([
+      { symbol: 'ETH-PERP', stopAway: '2' },
+      { symbol: 'ETH-PERP', stopAway: '2' },
+      { symbol: 'ETH-PERP', stop: '1400', targetAway: '5' },
+    ]);
+    expect(tab.waits.look(lines[1]!, null)).toMatchObject({ act: 'long ETH, 500 USDC, stop 2% away' });
+    state.moved = { 'ETH-PERP': '1455.3' };
+    happens();
+    expect(listed(tab).map(({ draft }) => (draft?.do === 'open' ? draft.stop : null))).toContain('1426.2');
+  });
+
+  // Catches: "target 2r" beside a stop at 1,400, kept as the share that 2 R is today: once ETH stands at 1,420 that would be 7 R.
+  it('takes no distance that is another share of every price', async () => {
+    const tab = world().page();
+    for (const line of [
+      'if eth rsi goes below 30 on 1h, buy $500 stop 1400 target 2r',
+      'if btc falls to 44k, buy eth $500 stop 1400 target 2r',
+    ])
+      expect(tab.waits.look(line, 'ETH-PERP'), line).toMatchObject({ problem: 'Say the target as a price or in percent.' });
+    // beside a stop in percent it is one
+    expect(tab.waits.look('if eth rsi goes below 30 on 1h, buy $500 stop 2% target 2r', 'ETH-PERP')).toMatchObject({
+      act: 'long ETH, 500 USDC, stop 2% away, target 4% away',
+      problem: null,
+    });
+  });
+
+  it('waits once for the same condition, and beside one for a price', async () => {
+    const { page } = world();
+    const tab = page();
+    await typed(tab, RSI);
+    expect(await typed(tab, 'if eth rsi closes below 30 on 1h buy $500 stop 2%')).toMatchObject({ refused: 'next.wait_same' });
+    expect(await typed(tab, 'if eth falls to 1400, buy $500 stop 1370')).toEqual({ id: 'w2' });
+    expect(await typed(tab, 'if eth rsi goes below 25 on 1h, buy $500 stop 2%')).toEqual({ id: 'w3' });
+  });
+
+  it('goes out once, like any other', async () => {
+    const { state, page, device, happens } = world();
+    const [tab, other] = [page(), device()];
+    await typed(tab, 'if btc rsi goes above 70 on 1h, close half');
+    happens();
+    const [one, two] = [await read(tab), await read(other)];
+    const said = await Promise.all([tab.send(one), other.send(two)]);
+    expect(said.map(({ result }) => result).sort()).toEqual(['accepted', 'refused']);
+    expect(state.sent).toHaveLength(1);
+  });
+
+  it('is an alert when it only says something', async () => {
+    const { state, page } = world();
+    const tab = page();
+    for (const line of ['if eth rsi goes below 30 on 1h, tell me', 'when eth rsi < 30 alert me']) {
+      expect(tab.waits.look(line, 'BTC-PERP'), line).toMatchObject({ act: 'tell me', until: null, problem: null });
+      expect(await typed(tab, line)).toEqual({ id: 'a1' });
+    }
+    expect(asks('alert', state.asked)[0]).toMatchObject({ market: 'ETH-PERP', on: { says: 'RSI 14 below 30' } });
+    expect(asks('createWait', state.asked)).toEqual([]);
+    // an alert is read by its own reader, whatever it follows
+    expect(tab.waits.look('tell me when eth rsi goes below 30 on 1h', 'BTC-PERP')).toBeNull();
+    expect(tab.waits.look('alert eth 1500', 'BTC-PERP')).toBeNull();
+    expect(tab.waits.look('tell me when btc is below 44k', 'BTC-PERP')).toBeNull();
   });
 });
 
@@ -868,7 +1099,7 @@ describe('the list', () => {
     const after = state.rows;
     expect(await page({ kept: { read: () => ({ value: before, at: T0 }), watch: () => () => undefined } }).waits.drop('w1')).toMatchObject({
       refused: 'next.wait_sent',
-      words: expect.stringMatching(/was sent, or it may have been/),
+      words: expect.stringMatching(/was sent, or may have been/),
     });
     expect(state.rows).toEqual(after);
     state.rows = before;
@@ -997,7 +1228,7 @@ describe('through the engine itself', () => {
     // while it is asked for, nothing goes out a second time
     for (const one of [tab, other])
       expect(await one.review(waited)).toMatchObject({ refused: 'next.held', words: expect.stringMatching(/no answer yet/) });
-    expect(await device.review(waited)).toMatchObject({ refused: 'next.wait_over', words: expect.stringMatching(/or it may have been/) });
+    expect(await device.review(waited)).toMatchObject({ refused: 'next.wait_over', words: expect.stringMatching(/may have been sent/) });
     // the connection is back
     x.faults.clear();
     x.state.settle = true;
@@ -1043,10 +1274,21 @@ describe('through the engine itself', () => {
   it('isn’t taken for a review that is too old to be sent', async () => {
     const { x, tab, taken } = await evening(HALF);
     const old = await read(tab);
-    await vi.advanceTimersByTimeAsync(31_000);
+    // This one closes half, and a way out goes for 60 seconds.
+    await vi.advanceTimersByTimeAsync(61_000);
     expect(await running(tab.send(old))).toMatchObject({ code: 'next.review_old' });
     expect(taken()).toEqual([]);
     expect(await running(tab.send(await read(tab)))).toMatchObject({ result: 'accepted' });
+    expect(x.held(BTC)).toBe('0.125');
+  });
+
+  // Catches: a way out that waited, refused after half a minute, or gone out twice for two presses on one review.
+  it('closes half once from a review of 31 seconds, also when it is pressed twice', async () => {
+    const { x, tab } = await evening(HALF);
+    const one = await read(tab);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await running(tab.send(one))).toMatchObject({ result: 'accepted' });
+    await running(tab.send(one));
     expect(x.held(BTC)).toBe('0.125');
   });
 

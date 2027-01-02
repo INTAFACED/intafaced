@@ -1,0 +1,1088 @@
+/*
+ * Protected money. The account's own language goes on here: red is only what can leave, the green glint only the gate behind which it is theirs again.
+ * Between the two lies the time in which nothing leaves, and that is drawn as long as it is.
+ */
+.you.room.kept {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) 404px;
+  grid-template-areas: 'room hand';
+}
+.you.room .k-room {
+  grid-area: room;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  padding: 30px 34px 24px;
+}
+.you.room.kept > .y-hand {
+  grid-area: hand;
+}
+.k-say {
+  max-width: 760px;
+  & small {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12.5px;
+    color: var(--w3);
+  }
+  & h1 {
+    font-size: 27px;
+    line-height: 33px;
+    font-weight: 570;
+    letter-spacing: -0.024em;
+    color: var(--w1);
+    text-wrap: balance;
+  }
+  & p {
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+}
+
+/* ---- trying it out */
+.k-try {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.k-say + .k-ends {
+  margin-top: 28px;
+}
+.k-choose {
+  display: flex;
+  gap: 30px;
+  margin: 22px 0 26px;
+  & small {
+    display: block;
+    margin-bottom: 7px;
+    font-size: 12px;
+    color: var(--w3);
+  }
+}
+.k-chips {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: calc(7px * var(--k, 1));
+  background: rgba(var(--g0), 0.34);
+  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.18);
+  & button {
+    min-width: 54px;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: calc(5px * var(--k, 1));
+    font-size: 13px;
+    font-weight: 540;
+    font-variant-numeric: tabular-nums;
+    color: var(--w3);
+    &:hover {
+      color: var(--w1);
+    }
+    &.on {
+      color: var(--w1);
+      background: rgba(var(--t3), 0.17);
+      box-shadow: inset 0 0.7px rgba(var(--t3), 0.3);
+    }
+  }
+}
+.you.phone .k-chips {
+  display: flex;
+  height: auto;
+  & button {
+    flex: 1;
+    height: 42px;
+    font-size: 15px;
+  }
+}
+
+/* ---- which account, where somebody has several */
+.k-which {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: calc(9px * var(--k, 1));
+  background: rgba(var(--g0), 0.34);
+  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.18);
+  & button {
+    min-width: 0;
+    padding: 8px 12px 9px;
+    border-radius: calc(7px * var(--k, 1));
+    text-align: start;
+    overflow-wrap: anywhere;
+    &:hover b,
+    &.on b {
+      color: var(--w1);
+    }
+    &.on {
+      background: rgba(var(--t3), 0.17);
+      box-shadow: inset 0 0.7px rgba(var(--t3), 0.3);
+    }
+  }
+  & b {
+    display: block;
+    font-size: 13.5px;
+    line-height: 18px;
+    font-weight: 560;
+    color: var(--w2);
+  }
+  & small {
+    font-size: 11.5px;
+    line-height: 15px;
+    font-variant-numeric: tabular-nums;
+    color: var(--w3);
+  }
+}
+.you.phone .k-which button {
+  min-height: 52px;
+}
+
+/* ---- how each bad day ends */
+.you.room .k-ends {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  max-height: 580px;
+  & .k-end {
+    flex: 1;
+    height: auto;
+    min-height: 58px;
+  }
+}
+.k-ends {
+  --name: 300px;
+  & header {
+    display: grid;
+    grid-template-columns: var(--name) minmax(0, 1fr);
+    align-items: end;
+    padding-bottom: 7px;
+  }
+  & h2 {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 540;
+    color: var(--w3);
+  }
+  & .y-key {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+    color: var(--w3);
+    & i {
+      flex: none;
+      width: 9px;
+      height: 2px;
+      border-radius: 1px;
+      &:not(:first-child) {
+        margin-inline-start: 5px;
+      }
+      &.got {
+        background: var(--down);
+      }
+      &.rests {
+        height: 9px;
+        border-radius: 2px;
+        background: rgba(var(--t3), 0.14);
+        box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.4);
+      }
+      &.held {
+        width: 3px;
+        height: 11px;
+        background: linear-gradient(var(--w1), var(--up));
+      }
+    }
+  }
+}
+.k-axis {
+  position: relative;
+  height: 15px;
+  --act: 132px;
+  & small {
+    position: absolute;
+    bottom: 0;
+    inset-inline-start: calc(var(--act) + var(--at, 0) * (100% - var(--act) - var(--after, 34px)));
+    translate: -50% 0;
+    font-size: 11.5px;
+    line-height: 14px;
+    white-space: nowrap;
+    color: var(--w3);
+    font-variant-numeric: tabular-nums;
+  }
+  & .k-until {
+    inset-inline-start: 0;
+    translate: 0 0;
+  }
+}
+.k-end {
+  display: grid;
+  grid-template-columns: var(--name) minmax(0, 1fr);
+  align-items: center;
+  height: 58px;
+  border-top: 1px solid var(--hair);
+  & .name {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13.5px;
+    line-height: 18px;
+    font-weight: 540;
+    color: var(--w1);
+    & small {
+      display: block;
+      margin: 0;
+      font-size: 12px;
+      line-height: 17px;
+      font-weight: 460;
+      color: var(--w3);
+    }
+  }
+}
+.k-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  --act: 132px;
+  & .leak,
+  & .calm {
+    flex: none;
+    width: var(--act);
+    height: 1.5px;
+    background: repeating-linear-gradient(90deg, rgba(var(--t3), 0.24) 0 3px, transparent 3px 7px);
+  }
+  & .leak {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--down) 35%, transparent), var(--down));
+  }
+  & .k-for {
+    display: none;
+  }
+  & .k-much {
+    position: absolute;
+    inset-inline-start: 0;
+    bottom: calc(50% + 7px);
+    font-size: 11.5px;
+    line-height: 15px;
+    font-variant-numeric: tabular-nums;
+    color: var(--down);
+  }
+  & .k-much b {
+    position: absolute;
+    inset-inline-start: 0;
+    top: calc(100% + 14px);
+    font-weight: 460;
+    white-space: nowrap;
+  }
+  & .k-rest {
+    flex: none;
+    width: calc(var(--to) * (100% - var(--act) - var(--after, 34px)));
+    height: 34px;
+    display: flex;
+    gap: 3px;
+    padding-inline: 3px;
+    transition: width 0.35s cubic-bezier(0.3, 0, 0, 1);
+    & i {
+      flex: 1;
+      border-radius: 3px;
+      background: rgba(var(--t3), 0.1);
+      box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.22);
+    }
+  }
+  & .lost {
+    flex: 1;
+    height: 1.5px;
+    background: var(--down);
+  }
+  & .gate {
+    flex: none;
+    width: 3px;
+    height: 34px;
+    border-radius: 1.5px;
+    background: linear-gradient(var(--w1), var(--up));
+    box-shadow: 0 0 12px color-mix(in srgb, var(--up) 40%, transparent);
+  }
+}
+.k-not {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  gap: 34px;
+  margin-top: auto;
+  padding-top: 20px;
+  & li {
+    max-width: 340px;
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w2);
+  }
+}
+
+.k-check {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w2);
+  & input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 1px 0 0;
+    accent-color: var(--up);
+  }
+}
+
+/* ---- on the phone goes on */
+.k-square {
+  display: block;
+  width: 196px;
+  height: 196px;
+  margin: 4px 0 2px;
+  border-radius: calc(7px * var(--k, 1));
+  background: #fff;
+  fill: #000;
+}
+.k-steps {
+  list-style: none;
+  counter-reset: k;
+  padding: 0;
+  display: grid;
+  gap: 13px;
+  & li {
+    counter-increment: k;
+    position: relative;
+    padding-inline-start: 30px;
+    &::before {
+      content: counter(k);
+      position: absolute;
+      inset-inline-start: 0;
+      top: 1px;
+      font-size: 12.5px;
+      line-height: 17px;
+      font-variant-numeric: tabular-nums;
+      color: var(--w3);
+    }
+  }
+  & b {
+    display: block;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & small {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w3);
+  }
+}
+.you .k-wait {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  & i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--w1);
+    animation: k-wait 1.8s ease-in-out infinite;
+  }
+}
+@keyframes k-wait {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+/* ---- the sheet on the phone, and the steps beside the picture */
+.k-set {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.you.phone .k-set {
+  padding: 0 var(--y-pad);
+  gap: 18px;
+}
+.k-key {
+  display: flex;
+  gap: 11px;
+  font-size: 13px;
+  line-height: 18px;
+  & b {
+    display: block;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--w3);
+  }
+  & .y-mark {
+    margin-top: 1px;
+    color: var(--w1);
+  }
+}
+.k-part > h3 {
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 540;
+  color: var(--w2);
+  & small {
+    margin-inline-start: 5px;
+    color: var(--w3);
+    font-weight: 460;
+  }
+}
+.you.phone .k-friends .y-row {
+  padding-inline: 0;
+  border-top: 1px solid var(--hair);
+}
+.k-off {
+  width: 44px;
+  height: 44px;
+  margin-inline-end: -14px;
+  display: grid;
+  place-items: center;
+}
+.k-near {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+.k-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--hair);
+  & input {
+    min-width: 0;
+    flex: 1.6;
+    height: 40px;
+    font: inherit;
+    font-size: 16px;
+    color: var(--w1);
+    background: none;
+    border: 0;
+    outline-offset: 2px;
+    &:first-child {
+      flex: 1;
+    }
+    &::placeholder {
+      color: var(--w4);
+    }
+  }
+}
+.k-means {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--w1);
+  text-wrap: pretty;
+}
+.you.phone .k-ends {
+  --name: 194px;
+  & .k-track {
+    --act: 18px;
+  }
+  & .k-end {
+    height: 52px;
+  }
+  & .k-end .y-mark {
+    display: none;
+  }
+  & .k-track .k-rest {
+    height: 20px;
+    gap: 1.5px;
+    padding-inline: 1.5px;
+    & i {
+      border-radius: 1.5px;
+    }
+  }
+  & .k-track .gate {
+    height: 24px;
+  }
+  & header,
+  & .k-much {
+    display: none;
+  }
+  & .k-track {
+    --after: 80px;
+  }
+  & .k-for {
+    display: block;
+    margin: 0;
+    padding-inline-start: 8px;
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--w2);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.you.phone :is(.k-friends .y-row, .k-end) .name small {
+  margin: 0;
+}
+.you.phone .k-not {
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 0;
+}
+
+/* ---- the way back */
+.k-road-room {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 26px;
+  height: 100%;
+  min-height: 640px;
+}
+.k-road {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.52fr) minmax(0, 1fr) 132px;
+  flex: 1 1 260px;
+  max-height: 390px;
+  & > div {
+    display: grid;
+    grid-template-rows: auto minmax(96px, 1fr) auto;
+    gap: 12px;
+  }
+  & .k-top {
+    & b {
+      display: block;
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 560;
+      color: var(--w1);
+      font-variant-numeric: tabular-nums;
+    }
+    & small {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--w3);
+    }
+  }
+  & .k-under {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w3);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.k-open .k-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 1.5px;
+    background: repeating-linear-gradient(90deg, rgba(var(--t3), 0.3) 0 3px, transparent 3px 7px);
+  }
+  & i {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1.4px solid rgba(var(--t3), 0.42);
+    background: rgb(var(--g1));
+    &.in {
+      border-color: var(--w1);
+    }
+    & .y-mark.y-mark {
+      border: 0;
+      background: none;
+      color: var(--w1);
+    }
+  }
+}
+.k-open.taken .k-line::before {
+  background: var(--down);
+}
+.k-open.taken :is(b, .k-late) {
+  color: var(--down);
+}
+.k-shut .k-line {
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  gap: 4px;
+  align-items: stretch;
+  & i {
+    border-radius: 3px;
+    background: rgba(var(--t3), 0.09);
+    box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.2);
+    &.past {
+      background: rgba(var(--t2), 0.42);
+    }
+  }
+}
+.k-shut .k-nights {
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+  & small {
+    font-size: 11.5px;
+  }
+}
+.k-yours {
+  padding-inline-start: 18px;
+  & .k-line {
+    display: flex;
+    align-items: center;
+    & i {
+      width: 4px;
+      height: 100%;
+      border-radius: 2px;
+      background: linear-gradient(var(--w1), var(--up));
+      box-shadow: 0 0 18px color-mix(in srgb, var(--up) 40%, transparent);
+    }
+  }
+  & .k-under.k-under {
+    font-size: 13px;
+    color: var(--w1);
+  }
+}
+.k-circle {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+  & li {
+    display: flex;
+    gap: 10px;
+    padding: 12px 13px 13px;
+    border-radius: calc(6px * var(--k, 1));
+    box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.16);
+    font-size: 13px;
+    line-height: 17px;
+    font-weight: 540;
+    color: var(--w2);
+    & small {
+      display: block;
+      font-size: 11.5px;
+      line-height: 15px;
+      font-weight: 460;
+      color: var(--w3);
+    }
+    &.yes {
+      background: rgba(var(--t3), 0.1);
+      box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.3);
+    }
+    &.yes,
+    &.yes .y-mark {
+      color: var(--w1);
+    }
+  }
+}
+.k-facts {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 34px;
+  & li {
+    padding-top: 13px;
+    border-top: 1px solid var(--hair);
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  & b {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 13.5px;
+    font-weight: 550;
+    color: var(--w1);
+  }
+}
+.k-head {
+  margin: 0 0 9px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 540;
+  color: var(--w3);
+}
+.you.phone .k-circle {
+  grid-template-columns: 1fr;
+  gap: 0;
+  & li {
+    padding: 9px 0;
+    border-top: 1px solid var(--hair);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+.k-letters {
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-radius: calc(6px * var(--k, 1));
+  background: rgba(var(--g0), 0.4);
+  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.2);
+  font-size: 25px;
+  line-height: 30px;
+  font-weight: 570;
+  letter-spacing: 0.1em;
+  color: var(--w1);
+  user-select: text;
+}
+.k-mean {
+  list-style: none;
+  padding: 0;
+  & li {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 12px;
+    align-items: baseline;
+    padding: 10px 0;
+    border-top: 1px solid var(--hair);
+    font-size: 12.5px;
+    line-height: 17px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & li:has(.press) {
+    display: block;
+  }
+  & b {
+    font-size: 15px;
+    font-weight: 570;
+    font-variant-numeric: tabular-nums;
+    color: var(--w1);
+  }
+  & .now b {
+    color: var(--down);
+  }
+}
+.k-field {
+  height: 42px;
+  padding: 0 13px;
+  font: inherit;
+  color: var(--w1);
+  background: rgba(var(--g0), 0.34);
+  border: 0;
+  border-radius: calc(5px * var(--k, 1));
+  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.2);
+}
+.k-tally {
+  & h1 {
+    font-size: 15px;
+    line-height: 21px;
+    font-weight: 500;
+    color: var(--w1);
+    text-wrap: balance;
+  }
+  & p {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--w3);
+    & span:last-child {
+      color: var(--w1);
+    }
+  }
+}
+.k-thin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin-top: 12px;
+  & > span:first-child {
+    flex: 0 0 36%;
+    display: flex;
+    gap: 5px;
+    & i {
+      flex: 1;
+      height: 3px;
+      border-radius: 1.5px;
+      background: rgba(var(--t3), 0.24);
+      &.in {
+        background: var(--w1);
+      }
+    }
+    &.taken i:not(.in) {
+      background: color-mix(in srgb, var(--down) 60%, transparent);
+    }
+  }
+  & .k-rest {
+    flex: 1;
+    display: flex;
+    gap: 2px;
+    height: 28px;
+    & i {
+      flex: 1;
+      border-radius: 2px;
+      background: rgba(var(--t3), 0.1);
+      box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.24);
+      &.past {
+        background: rgba(var(--t2), 0.5);
+      }
+    }
+  }
+  & b {
+    width: 3px;
+    height: 28px;
+    border-radius: 1.5px;
+    background: linear-gradient(var(--w1), var(--up));
+    box-shadow: 0 0 12px color-mix(in srgb, var(--up) 40%, transparent);
+  }
+}
+@media (max-width: 1160px) {
+  .you.room.kept:not(.out) {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(300px, 47%, 404px);
+    grid-template-areas: 'room hand';
+  }
+  .k-ends {
+    --name: 210px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-wait i {
+    animation: none;
+  }
+  .k-track .k-rest {
+    transition: none;
+  }
+}
+
+/* ---- the account's own page */
+.k-order {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.k-now {
+  & h1 {
+    font-size: 27px;
+    line-height: 33px;
+    font-weight: 570;
+    letter-spacing: -0.024em;
+    font-variant-numeric: tabular-nums;
+    color: var(--w1);
+  }
+  & p {
+    margin-top: 3px;
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--w2);
+  }
+}
+.k-list {
+  & > div {
+    border-top: 1px solid var(--hair);
+  }
+  & .y-row.y-row.y-row {
+    min-height: 40px;
+    padding-inline: 0;
+    border-radius: 0;
+  }
+  & .end {
+    max-width: 60%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: end;
+  }
+}
+.you.phone .k-list .y-row.y-row.y-row {
+  padding-inline: 0;
+  min-height: 52px;
+}
+.k-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0 16px;
+}
+.k-address {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--w1);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.you.phone .k-helped .k-set {
+  padding: 0;
+}
+.k-takes,
+/* A part that is filled in: its fields, choices and words one under the other, evenly apart. */
+.k-part:has(> .k-field) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  & > h3 {
+    margin-bottom: 0;
+  }
+  & > h3:not(:first-child) {
+    margin-top: 6px;
+  }
+}
+/* One request at a friend's account, apart from the next one. */
+.k-asks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+  & .y-lead {
+    overflow-wrap: anywhere;
+  }
+}
+.k-helped .k-part {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  & > h3 {
+    margin-bottom: 0;
+    font-size: 15px;
+    color: var(--w1);
+  }
+}
+.k-warn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px 16px 16px;
+  border-radius: calc(6px * var(--k, 1));
+  background: color-mix(in srgb, var(--down) 9%, transparent);
+  box-shadow: inset 0 0 0 0.8px color-mix(in srgb, var(--down) 45%, transparent);
+  & p {
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & b {
+    display: block;
+    font-size: 14.5px;
+    line-height: 20px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.you .k-door.press.quiet {
+  --bh: auto;
+  width: auto;
+  min-height: 52px;
+  margin-top: 16px;
+  padding: 8px 18px 9px 14px;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 13px;
+  font-size: 13.5px;
+  line-height: 18px;
+  text-align: start;
+  white-space: normal;
+  & small {
+    display: block;
+    margin-top: 1px;
+    font-size: 11.5px;
+    line-height: 15px;
+    font-weight: 460;
+    color: var(--w3);
+  }
+  & .y-mark {
+    color: var(--w1);
+  }
+  &.alarm .y-mark {
+    color: var(--down);
+  }
+}
+/* On the phone a press has a height of its own. This one is as tall as its words. */
+.you.phone .k-door.press.quiet {
+  --bh: auto;
+  padding-block: 11px 12px;
+}
+.k-what {
+  display: grid;
+  /* A whole address stands in it, and no phone is as wide as that. */
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0;
+  & dt,
+  & dd {
+    margin: 0;
+    padding: 9px 0;
+    border-top: 1px solid var(--hair);
+    font-size: 12.5px;
+    line-height: 17px;
+    color: var(--w3);
+  }
+  & dd {
+    padding-inline-start: 16px;
+    text-align: end;
+    overflow-wrap: anywhere;
+    color: var(--w1);
+    font-variant-numeric: tabular-nums;
+    & small {
+      display: block;
+      font-size: inherit;
+      color: var(--w3);
+    }
+  }
+}
+
+/* The wide screen: picture and hand stay one thing in the middle, as wide as somebody reads without turning their head. */
+@media (min-width: 2500px) and (min-height: 900px) {
+  .you.room.kept {
+    grid-template: minmax(0, 1fr) / minmax(0, 1840px) 480px;
+    grid-template-areas: 'room hand';
+    justify-content: center;
+    & .k-room {
+      padding: 48px 56px 40px;
+    }
+    & .k-say {
+      max-width: 980px;
+      & h1 {
+        font-size: 44px;
+        line-height: 50px;
+      }
+      & p {
+        margin-top: 12px;
+        font-size: 16px;
+        line-height: 24px;
+      }
+    }
+    & .k-ends {
+      --name: 400px;
+      max-height: 760px;
+      & .name {
+        font-size: 16px;
+        line-height: 22px;
+      }
+      & .name small {
+        font-size: 13px;
+        line-height: 18px;
+      }
+    }
+    & .k-road {
+      max-height: 560px;
+    }
+    & .k-facts li {
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+}

@@ -2,7 +2,7 @@
  * A TEST stand-in for the real market the play-money exchange reads (packages/market-reader), so a stack can run on that
  * exchange without reaching anything outside this box. Every price here is made up. It answers what the reader asks: the
  * lists of markets, books, trades, prices and candles. Its prices stand still until a test moves one (`POST /test/set-mark`),
- * and a test can cut the line to it for some seconds (`POST /test/cut-line`).
+ * a test can leave fewer people in its book (`POST /test/set-depth`), and it can cut the line to it for some seconds (`POST /test/cut-line`).
  */
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -26,6 +26,11 @@ const LENGTHS = {
 const WEEK_FROM = 4 * DAY;
 const MOST_BARS = 5000;
 const LISTED_FOR = 700 * DAY;
+const HOUR = 60 * MINUTE;
+/** What a long pays an hour until a test says otherwise. */
+const FUNDING = '0.0000125';
+/** External: the vault whose statement tells the rates of nearly all markets in one read (packages/venue-practice/src/rates.ts). */
+const IN_NEARLY_EVERY_MARKET = '0x010461c14e146ac35fe42271bdc1134ee31c703a';
 
 /** Name, TEST price, size decimals and highest leverage; the most traded first. */
 const OWN = [
@@ -77,15 +82,18 @@ const DEXS = { '': OWN, xyz: STOCKS };
 
 const stepOf = (price) => 10 ** (Math.floor(Math.log10(price)) - 4);
 /** External: a price has at most five leading figures. */
+/** A size the market takes: a fill of a finer one would leave a trade that nobody can close. */
+const taken = (size, decimals) => Math.max(size, 10 ** -decimals).toFixed(decimals);
 const text = (price) => String(Number(price.toPrecision(5)));
 
 export function testRealMarket({ now = Date.now } = {}) {
   const coins = new Map(
-    [...OWN, ...STOCKS].map(([name, price], rank) => [
+    [...OWN, ...STOCKS].map(([name, price, decimals], rank) => [
       name,
-      { price, rank, isStock: name.startsWith('xyz:'), moved: [] },
+      { price, rank, decimals, isStock: name.startsWith('xyz:'), depth: 50_000, moved: [], paid: [] },
     ]),
   );
+  const born = now();
   const sockets = new Set();
   let trades = 0;
   let beats = 0;
@@ -130,7 +138,7 @@ export function testRealMarket({ now = Date.now } = {}) {
       oraclePx: price,
       midPx: price,
       prevDayPx: text(priceAt(name, now() - DAY)),
-      funding: '0.0000125',
+      funding: entry.paid.at(-1)?.rate ?? FUNDING,
       openInterest: '1000.0',
       dayBaseVlm: '5000.0',
       // Keep every seeded market above the $1M 24h threshold (`counted()` in moved.ts) in descending rank order.
@@ -140,15 +148,22 @@ export function testRealMarket({ now = Date.now } = {}) {
   const ctxs = (dex) => DEXS[dex].map(([name]) => ctx(name));
   const list = (dex) => [
     {
-      universe: DEXS[dex].map(([name, , szDecimals, maxLeverage]) => ({ name, szDecimals, maxLeverage, marginTableId: maxLeverage })),
+      universe: DEXS[dex].map(([name, , szDecimals, maxLeverage]) => ({
+        name,
+        szDecimals,
+        maxLeverage,
+        marginTableId: maxLeverage,
+        // External: what the exchange names for a stock beside the account's own rate (27 Dec 2026).
+        ...(dex === '' ? {} : { deployerFeeScale: '1.0', growthMode: 'enabled' }),
+      })),
       marginTables: [],
     },
     ctxs(dex),
   ];
   const book = (coin, step = stepOf(coins.get(coin).price)) => {
-    const { price } = coins.get(coin);
+    const { price, depth, decimals } = coins.get(coin);
     // The size breathes, because a book in which nothing moves is read as a stream that died.
-    const size = text((50_000 + 100 * (beats % 5)) / price);
+    const size = taken((depth * (1 + (beats % 5) / 500)) / price, decimals);
     const side = (way) => Array.from({ length: 20 }, (_, i) => ({ px: text(price + way * (i + 1) * step), sz: size, n: 1 }));
     return { coin, time: now(), levels: [side(-1), side(1)] };
   };
@@ -166,12 +181,20 @@ export function testRealMarket({ now = Date.now } = {}) {
     }
     return bars.slice(-MOST_BARS);
   };
+  /** The rate of each full hour since this market began, as it stood when the hour struck. An hour is published once it is over, never before. */
+  const published = (coin, startTime, endTime = now()) => {
+    const rows = [];
+    for (let time = Math.ceil(Math.max(startTime, born) / HOUR) * HOUR; time <= Math.min(endTime, now()); time += HOUR)
+      rows.push({ coin, fundingRate: coins.get(coin).paid.findLast(({ at }) => at <= time)?.rate ?? FUNDING, premium: '0.0', time });
+    return rows;
+  };
   const answerTo = (body) => {
+    if (body.type === 'borrowLendReserveState') return { borrowYearlyRate: '0.05' };
     if (body.type === 'perpDexs') return [null, { name: 'xyz', fullName: 'TEST stocks', deployer: '0x1' }];
     if (body.type === 'metaAndAssetCtxs') return DEXS[body.dex] ? list(body.dex) : undefined;
     if (body.type === 'l2Book') return book(body.coin, 10 * stepOf(coins.get(body.coin).price));
     if (body.type === 'candleSnapshot') return candles(body.req);
-    return body.type === 'fundingHistory' ? [] : undefined;
+    return body.type === 'fundingHistory' && coins.has(body.coin) ? published(body.coin, body.startTime, body.endTime) : undefined;
   };
 
   const fetch = async (_url, { body }) => {
@@ -203,6 +226,8 @@ export function testRealMarket({ now = Date.now } = {}) {
         const { method, subscription } = JSON.parse(data);
         if (method === 'ping') return say('pong');
         const key = JSON.stringify(subscription);
+        // External: the real one says of each message that it took it in, and only then sends what was asked for.
+        say('subscriptionResponse', { method, subscription });
         if (method === 'unsubscribe') return wanted.delete(key);
         wanted.set(key, subscription);
         tell(subscription);
@@ -211,10 +236,10 @@ export function testRealMarket({ now = Date.now } = {}) {
   };
 
   const trade = (coin) => {
-    const { price } = coins.get(coin);
+    const { price, decimals } = coins.get(coin);
     const side = (trades += 1) % 2 === 0 ? 'B' : 'A';
     const px = text(price + (side === 'B' ? 1 : -1) * stepOf(price));
-    const row = { coin, side, px, sz: text(20 / price), time: now(), tid: trades, users: ['0x1', '0x2'] };
+    const row = { coin, side, px, sz: taken(20 / price, decimals), time: now(), tid: trades, users: ['0x1', '0x2'] };
     for (const { wanted, say } of sockets) if (wanted.has(JSON.stringify({ type: 'trades', coin }))) say('trades', [row]);
   };
   const beat = setInterval(() => {
@@ -240,6 +265,25 @@ export function testRealMarket({ now = Date.now } = {}) {
     return true;
   };
 
+  /** How many dollars lie at each of the twenty prices on either side of one market's book. */
+  const setDepth = (symbol, dollars) => {
+    const name = String(symbol).replace(/-PERP$/, '');
+    const coin = coins.get(name);
+    const to = Number(dollars);
+    if (!coin || !(to > 0)) return false;
+    coin.depth = to;
+    for (const { wanted, tell } of sockets) for (const one of wanted.values()) if ((one.c ?? one.coin) === name) tell(one);
+    return true;
+  };
+
+  /** What a long of one market pays an hour from now on, as a share: "0.0002" is 0.02 %. */
+  const setFunding = (symbol, rate) => {
+    const coin = coins.get(String(symbol).replace(/-PERP$/, ''));
+    if (!coin || !/^-?\d+(\.\d+)?$/.test(String(rate))) return false;
+    coin.paid.push({ at: now(), rate: String(rate) });
+    return true;
+  };
+
   /** Cuts the line for so many seconds; 0 brings it back. */
   const cutLine = (seconds) => {
     if (!Number.isFinite(seconds) || seconds < 0) return false;
@@ -247,11 +291,22 @@ export function testRealMarket({ now = Date.now } = {}) {
     return true;
   };
 
-  /** The door for reading a public account there. Nobody has one, so it is never answered; what a person copied before is still known here. */
+  /**
+   * The door for reading a public account there. Nobody has one, so it is never answered; what a person copied before is still known here. Only
+   * the one statement that tells every market's rate is there.
+   */
   const addresses = {
-    fetch: async () => ({ ok: false, status: 503, text: async () => '' }),
+    fetch: async (_url, { body }) => {
+      const { type, user, startTime, endTime } = JSON.parse(body);
+      if (isCut() || type !== 'userFunding' || user !== IN_NEARLY_EVERY_MARKET) return { ok: false, status: 503, text: async () => '' };
+      const rows = OWN.flatMap(([name]) => published(name, startTime, endTime)).map(({ coin, fundingRate, time }) => ({
+        time,
+        delta: { type: 'funding', coin, usdc: '0.0', szi: '1.0', fundingRate, nSamples: null },
+      }));
+      return { ok: true, status: 200, text: async () => JSON.stringify(rows.sort((a, b) => a.time - b.time)) };
+    },
     connect: () => ({ onopen: null, onmessage: null, onclose: null, send() {}, close() {} }),
   };
 
-  return { reader: { fetch, connect, unpaced: true }, addresses, setPrice, cutLine, stop: () => clearInterval(beat) };
+  return { reader: { fetch, connect, unpaced: true }, addresses, setPrice, setDepth, setFunding, cutLine, stop: () => clearInterval(beat) };
 }

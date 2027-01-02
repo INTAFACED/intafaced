@@ -1,12 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { hashMessage, hashTypedData, recoverMessageAddress, recoverTypedDataAddress, type TypedDataDefinition } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
+import { CONFIRM_IN_BROWSER } from '../../../shared/passkeys-here';
 import { embeddedProvider } from './embedded-provider';
-import { OWNER_PROVIDER_API, joinSignature, ownerProviderClient, stampChallenge, type WalletAssertion } from './provider-client';
+import { walletOf } from './leaving';
+import { payWords } from './owner-words';
+import type { WalletDoor } from './owner-transaction';
+import { joinSignature, OWNER_PROVIDER_API, stampChallenge } from './owner-signer';
+import { ownerProviderClient, type WalletAssertion } from './provider-client';
 
 const KEY = generatePrivateKey();
 const ACCOUNT = privateKeyToAccount(KEY);
 const WALLET = { address: ACCOUNT.address, providerWalletId: 'sub-org-1/wallet-1' };
+/** Counts everything, as our service does while there is room. */
+const DOOR: WalletDoor = {
+  maySign: async () => null,
+  handedIn: async () => [],
+  open: async () => [],
+  close: async () => ({ isOut: false }),
+  handIn: async () => ({ is: 'unknown' }),
+  again: async () => {},
+};
 const ASSERTION: WalletAssertion = { credentialId: 'Y3JlZA', clientDataJSON: 'e30', authenticatorData: 'AA', signature: 'AA' };
 const TYPED: TypedDataDefinition = {
   domain: {
@@ -59,7 +73,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
   it('J-wallet-22 #8: the venue challenge is signed by the wallet, the passkey committing to the exact request', async () => {
     const p = provider();
     const k = passkey();
-    const client = ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: p.fetch });
+    const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: p.fetch });
     const signed = await client.signMessage(WALLET.providerWalletId, 'Sign in to the venue: TEST nonce 7');
     expect(signed.ok).toBe(true);
     if (!signed.ok) return;
@@ -92,12 +106,27 @@ describe('the owner’s provider signs after the person’s passkey', () => {
 
   it('J-wallet-22 #8: the trading session’s approval (EIP-712) is signed by the wallet', async () => {
     const p = provider();
-    const client = ownerProviderClient({ wallet: WALLET, assert: passkey().assert, fetch: p.fetch });
+    const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: passkey().assert, fetch: p.fetch });
     const signed = await client.signTypedData(WALLET.providerWalletId, TYPED);
     expect(signed.ok).toBe(true);
     if (!signed.ok) return;
     expect(await recoverTypedDataAddress({ ...TYPED, signature: signed.data.signature as `0x${string}` })).toBe(ACCOUNT.address);
     expect(JSON.parse(p.sent[0]!.body).parameters.payload).toBe(hashTypedData(TYPED));
+  });
+
+  // Catches: wallet orders offered to a wallet that turns every transaction away, and still not offered once it sends them.
+  it('says that it only signs for exactly as long as it turns transactions away', async () => {
+    const turnsAway = async (deps: Parameters<typeof ownerProviderClient>[0]) => {
+      const client = ownerProviderClient(deps);
+      const answer = await client.sendTransaction('x', { chainId: 84532, to: '0x', data: '0x', value: '0x0', nonce: 0 });
+      expect(client.signsOnly === true).toBe(!answer.ok && answer.failure === 'unsupported');
+      return client.signsOnly === true;
+    };
+    const read = async () => null;
+    expect(await turnsAway({ wallet: null })).toBe(true);
+    expect(await turnsAway({ wallet: WALLET, door: DOOR })).toBe(true);
+    expect(await turnsAway({ wallet: WALLET, read })).toBe(true);
+    expect(await turnsAway({ wallet: WALLET, door: DOOR, read })).toBe(false);
   });
 
   it('the challenge is the UTF-8 hex SHA-256 of the body, as the provider checks it', async () => {
@@ -117,6 +146,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     const noPasskey = provider();
     expect(
       await ownerProviderClient({
+        door: DOOR,
         wallet: WALLET,
         assert: passkey({ ok: false, failure: 'passkey' }).assert,
         fetch: noPasskey.fetch,
@@ -124,21 +154,38 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     ).toEqual({ ok: false, failure: 'passkey' });
     expect(noPasskey.sent).toHaveLength(0);
 
+    // Our till app has no passkeys: nobody is asked for anything, and whoever refunds reads where they can.
+    vi.stubGlobal('window', { intafacedTill: {} });
+    const inApp = provider();
+    const wallet = embeddedProvider({
+      client: ownerProviderClient({ door: DOOR, wallet: WALLET, fetch: inApp.fetch }),
+      walletId: WALLET.providerWalletId,
+      address: WALLET.address,
+      authorised: true,
+    });
+    await expect(wallet.request({ method: 'eth_signTypedData_v4', params: [WALLET.address, TYPED] })).rejects.toMatchObject({
+      message: CONFIRM_IN_BROWSER,
+    });
+    vi.unstubAllGlobals();
+    expect(inApp.sent).toHaveLength(0);
+
     const cases: Array<[Parameters<typeof provider>[0], string]> = [
       [{ status: 500 }, 'down'],
-      [{ status: 401 }, 'refused'],
+      [{ status: 401 }, 'other_passkey'],
+      [{ status: 403 }, 'refused'],
       [{ status: 429 }, 'busy'],
       [{ activityStatus: 'ACTIVITY_STATUS_FAILED' }, 'refused'],
       [{ key: generatePrivateKey() }, 'refused'],
     ];
     for (const [opts, failure] of cases) {
-      const client = ownerProviderClient({ wallet: WALLET, assert: passkey().assert, fetch: provider(opts).fetch });
+      const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: passkey().assert, fetch: provider(opts).fetch });
       expect(await client.signMessage(WALLET.providerWalletId, 'm'), JSON.stringify(opts)).toEqual({ ok: false, failure });
       expect(await client.signTypedData(WALLET.providerWalletId, TYPED), JSON.stringify(opts)).toEqual({ ok: false, failure });
     }
 
     expect(
       await ownerProviderClient({
+        door: DOOR,
         wallet: WALLET,
         assert: passkey().assert,
         fetch: () => Promise.reject(new TypeError('Failed to fetch')),
@@ -149,12 +196,14 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     });
 
     const k = passkey();
-    expect(await ownerProviderClient({ assert: k.assert, fetch: provider().fetch }).signMessage('sub-org-1/wallet-1', 'm')).toEqual({
+    expect(
+      await ownerProviderClient({ door: DOOR, assert: k.assert, fetch: provider().fetch }).signMessage('sub-org-1/wallet-1', 'm'),
+    ).toEqual({
       ok: false,
       failure: 'refused',
     });
     expect(
-      await ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: provider().fetch }).signMessage('other/wallet', 'm'),
+      await ownerProviderClient({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: provider().fetch }).signMessage('other/wallet', 'm'),
     ).toEqual({
       ok: false,
       failure: 'refused',
@@ -162,11 +211,76 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     expect(k.challenges).toHaveLength(0);
   });
 
+  // Catches: a device with a passkey for signing in, one for the wallet and a main key that lets people guess, each time again.
+  describe('of several passkeys on one device', () => {
+    /** The keeper takes only the passkey that opens the wallet, and the person takes `takes` where the device lets them choose. */
+    const device = (wallet: { address: string; providerWalletId: string; credentialId?: string }) => {
+      const here = { takes: 'wallet', offered: [] as (readonly string[])[], says: true as boolean };
+      const client = ownerProviderClient({
+        door: DOOR,
+        wallet,
+        assert: async (_challenge, allow) => {
+          here.offered.push(allow);
+          return here.says ? { ok: true, data: { ...ASSERTION, credentialId: allow[0] ?? here.takes } } : { ok: false, failure: 'passkey' };
+        },
+        fetch: async (url, init) =>
+          JSON.parse(init.headers['X-Stamp-WebAuthn']!).credentialId === 'wallet'
+            ? provider().fetch(url, init)
+            : new Response('{"code":3,"message":"could not verify WebAuthN signature"}', { status: 401 }),
+      });
+      return { here, sign: () => client.signMessage(wallet.providerWalletId, 'm') };
+    };
+    const of = (n: number, credentialId?: string) => ({
+      address: ACCOUNT.address,
+      providerWalletId: `sub-org-${n}/wallet`,
+      ...(credentialId ? { credentialId } : {}),
+    });
+
+    it('offers only the one that our service noted, from the first time on', async () => {
+      const { here, sign } = device(of(11, 'wallet'));
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(here.offered).toEqual([['wallet']]);
+    });
+
+    it('says that another one was taken, lets them choose again, and from then on offers the one that opened it', async () => {
+      const { here, sign } = device(of(12));
+      here.takes = 'main key';
+      expect(await sign()).toEqual({ ok: false, failure: 'other_passkey' });
+      expect(payWords('other_passkey')).toContain('take the one called “wallet”');
+      here.takes = 'wallet';
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(here.offered).toEqual([[], [], ['wallet']]);
+    });
+
+    it('lets them choose once the noted one isn’t there or was turned away, and never leaves them without a way in', async () => {
+      const { here, sign } = device(of(13, 'gone'));
+      expect(await sign()).toEqual({ ok: false, failure: 'other_passkey' });
+      expect(await sign()).toMatchObject({ ok: true });
+      here.says = false;
+      expect(await sign()).toEqual({ ok: false, failure: 'passkey' });
+      here.says = true;
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(here.offered).toEqual([['gone'], [], ['wallet'], []]);
+    });
+
+    it('keeps nothing of it once they signed out', async () => {
+      walletOf('sam');
+      const { here, sign } = device(of(14));
+      expect(await sign()).toMatchObject({ ok: true });
+      walletOf(null);
+      walletOf('sam');
+      expect(await sign()).toMatchObject({ ok: true });
+      expect(here.offered).toEqual([[], []]);
+    });
+  });
+
   // Catches: omitting nothingSent when lazy viem loading fails before the passkey prompt, which makes embeddedProvider falsely tell the person "whether it signed or sent is not known"
   it('reports nothingSent when loading viem fails before signing, with zero passkey prompts or provider requests', async () => {
     const p = provider();
     const k = passkey();
     const client = ownerProviderClient({
+      door: DOOR,
       wallet: WALLET,
       assert: k.assert,
       fetch: p.fetch,
@@ -196,7 +310,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     });
     await expect(eip1193.request({ method: 'personal_sign', params: ['0x68656c6c6f', WALLET.address] })).rejects.toMatchObject({
       code: 4900,
-      message: 'The wallet provider is not answering. Nothing was signed or sent.',
+      message: 'The wallet provider is not answering. Nothing was sent.',
     });
     await expect(
       eip1193.request({
@@ -205,7 +319,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       }),
     ).rejects.toMatchObject({
       code: 4900,
-      message: 'The wallet provider is not answering. Nothing was signed or sent.',
+      message: 'The wallet provider is not answering. Nothing was sent.',
     });
     expect(k.challenges).toHaveLength(0);
     expect(p.sent).toHaveLength(0);
@@ -232,7 +346,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
 
     const p = provider();
     const k = passkey();
-    const client = ownerProviderClient({ wallet: WALLET, assert: k.assert, fetch: p.fetch, loadViem });
+    const client = ownerProviderClient({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: p.fetch, loadViem });
     // Pre-warming started once because deps.wallet is present
     expect(loads).toBe(1);
 
@@ -258,5 +372,32 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     expect(loads).toBe(loadsAfterSuccess);
     expect(k.challenges).toHaveLength(2);
     expect(p.sent).toHaveLength(2);
+  });
+
+  // Catches: a press that hangs or says nothing when the part that signs can't be loaded, or one that says a payment surely never left when nobody can say.
+  it('says so when the part that signs can’t be loaded, and asks for no passkey', async () => {
+    vi.resetModules();
+    vi.doMock('./owner-signer', () => {
+      throw new Error('offline');
+    });
+    try {
+      const { ownerProviderClient: fresh } = await import('./provider-client');
+      const p = provider();
+      const k = passkey();
+      const client = fresh({ door: DOOR, wallet: WALLET, assert: k.assert, fetch: p.fetch, read: async () => null });
+      const unloaded = { ok: false, failure: 'down', nothingSent: true };
+      expect(await client.signMessage(WALLET.providerWalletId, 'mine')).toEqual(unloaded);
+      expect(await client.signTypedData(WALLET.providerWalletId, TYPED)).toEqual(unloaded);
+      expect(
+        await client.sendTransaction(WALLET.providerWalletId, { chainId: 84532, to: ACCOUNT.address, data: '0x', value: '0x0', nonce: 0 }),
+      ).toEqual({
+        ok: false,
+        failure: 'down',
+      });
+      expect([k.challenges.length, p.sent.length]).toEqual([0, 0]);
+    } finally {
+      vi.doUnmock('./owner-signer');
+      vi.resetModules();
+    }
   });
 });

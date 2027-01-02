@@ -76,11 +76,11 @@ const other: Draft = {
 describe('orders that wait keep another amount once the leverage of their market changes', () => {
   // Catches: Max that the exchange declines after the leverage already went through, so what waited holds five times the money (seen on the beta, 27 Dec 2026).
   it.each([
-    ['one order, lower', most('1'), '36,000.00 USDC more'],
-    ['one order, higher', most('10'), '4,500.00 USDC less'],
-    ['one that sells, lower', most('2', { side: 'short', price: '110' }), '13,500.00 USDC more'],
-    ['a ladder, lower', ladder('1'), '36,000.00 USDC more'],
-    ['a ladder, higher', ladder('10'), '4,500.00 USDC less'],
+    ['one order, lower', most('1'), 'rises by 36,000.00 USDC'],
+    ['one order, higher', most('10'), 'falls by 4,500.00 USDC'],
+    ['one that sells, lower', most('2', { side: 'short', price: '110' }), 'rises by 13,500.00 USDC'],
+    ['a ladder, lower', ladder('1'), 'rises by 36,000.00 USDC'],
+    ['a ladder, higher', ladder('10'), 'falls by 4,500.00 USDC'],
   ])('the most that fits is taken, and leaves what the review said: %s', async (_, draft, then) => {
     const { x, tab } = await waiting();
     // Something open elsewhere changes nothing about it.
@@ -91,7 +91,7 @@ describe('orders that wait keep another amount once the leverage of their market
     expect(before.free).toBe(free);
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
     expect([after.free, after.marginUsed]).toEqual([x.free(), x.aside()]);
-    expect(made.words).toContain(`Your resting SOL order then keeps ${then} aside.`);
+    expect(made.words).toContain(`Margin held for your open SOL order ${then}.`);
     // What it takes itself stands apart from what waits, and together they are all that goes: a limit pays its fee once it fills.
     // Less what the exchange keeps already for the other side of the same market.
     const { margin, waits: more, shares } = made.preview;
@@ -119,8 +119,7 @@ describe('orders that wait keep another amount once the leverage of their market
     expect(await sent(tab, await reviewed(tab, waits('800')))).toMatchObject({ result: 'accepted' });
     const submits = x.state.submits;
     // 1,300 at 90 keep 23,400 at 5x, and would keep 117,000 at 1x: 93,600 more, of 76,600 free.
-    const words =
-      'At 1x what already waits in SOL needs 17,000 USDC more than you have free. Cancel some of it first, or pick a higher leverage.';
+    const words = 'At 1× your open SOL orders need 17,000 USDC more than you have free. Cancel some first, or use higher leverage.';
     const alone: Draft = { do: 'leverage', market: SOL, leverage: '1', marginMode: 'cross' };
     for (const draft of [most('1'), waits('1', { leverage: '1' }), ladder('1'), alone])
       expect(await running(tab.review(draft))).toEqual({ refused: 'next.leverage_short', words });
@@ -129,15 +128,15 @@ describe('orders that wait keep another amount once the leverage of their market
 
   // Catches: "Available" that says nothing over a leverage change that ties up 36,000 more.
   it.each([
-    ['1', '55000', '45000', '36,000.00 USDC more'],
-    ['10', '95500', '4500', '4,500.00 USDC less'],
+    ['1', '55000', '45000', 'rises by 36,000.00 USDC'],
+    ['10', '95500', '4500', 'falls by 4,500.00 USDC'],
   ])('the review of the leverage alone says what is free afterwards: %sx', async (leverage, free, aside, then) => {
     const { x, tab } = await waiting();
     const made = await reviewed(tab, { do: 'leverage', market: SOL, leverage, marginMode: 'cross' });
     expect(made.preview.after).toMatchObject({ free, marginUsed: aside });
     // Nothing is open, so all that changes is what waits: "Margin change" says it.
     expect([made.preview.margin, made.preview.waits]).toEqual(['0', str(sub(dec(aside)!, dec('9000')!))]);
-    expect(made.words).toBe(`Set your leverage in SOL to ${leverage}x, cross margin. Your resting SOL order then keeps ${then} aside.`);
+    expect(made.words).toBe(`Set SOL leverage to ${leverage}×, cross margin. Margin held for your open SOL order ${then}.`);
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
     expect([x.free(), x.aside()]).toEqual([free, aside]);
   });

@@ -1,7 +1,8 @@
 /** What stands at the door, one step at a time. Each step has one thing to do, in white; the other ways stand beside it, and a refusal stands at the field it is about. */
 import { useLayoutEffect, useRef, useState, type JSX } from 'react';
+import { isAppWithoutPasskeys } from '../../../shared/passkeys-here.ts';
 import type { Door, Proof } from '../../plug/person.ts';
-import { hour } from '../columns/kit.tsx';
+import { hour } from '../../base/locale.ts';
 import { About } from './about.tsx';
 import { backIn, type Turn } from './back-in.tsx';
 import { Digits } from './digits.tsx';
@@ -60,7 +61,11 @@ function Name({
   enter,
   turn,
   gotIn,
-}: AtName & { /** Somebody else is in their account: that is what they sign in for. */ gotIn: boolean }): JSX.Element {
+  link,
+}: AtName & {
+  /** Somebody else is in their account: that is what they sign in for. */ gotIn: boolean;
+  /** A payment link brought them. */ link: boolean;
+}): JSX.Element {
   const [name, setName] = useState(() => typed.name),
     [password, setPassword] = useState(''),
     [by, choose] = useState<'code' | 'password'>('code'),
@@ -77,12 +82,19 @@ function Name({
         if (!busy) void give(secret ? { do: 'use a password', name, password } : { do: 'send a code', to: name });
       })}
     >
-      <Head title={gotIn ? 'Someone else got in?' : 'Sign in'} back={secret ? () => choose('code') : undefined}>
+      <Head
+        title={gotIn ? 'Unauthorized access?' : at.ended ? 'You’re signed out here' : 'Sign in'}
+        back={secret ? () => choose('code') : undefined}
+      >
         {gotIn
-          ? 'Sign in first. Then you throw everybody out and freeze your account in one go.'
+          ? 'Sign in to freeze your account and sign out all devices.'
           : secret
-            ? 'With the password of your account.'
-            : 'We send you a code. No password needed.'}
+            ? 'Enter your password.'
+            : at.ended
+              ? 'Freezing the account signed out every device. Sign in to continue.'
+              : link
+                ? 'Sign in to open your payment link.'
+                : 'We’ll email you a sign-in code.'}
       </Head>
       <NameField
         value={name}
@@ -107,18 +119,20 @@ function Name({
       ) : null}
       <Refusal no={no ?? at.said ?? null} good={!no && at.good} />
       <Main busy={busy}>
-        {waits === 'send a code' ? 'Sending…' : waits === 'use a password' ? 'Checking…' : secret ? 'Sign in' : 'Send me a code'}
+        {waits === 'send a code' ? 'Sending…' : waits === 'use a password' ? 'Checking…' : secret ? 'Sign in' : 'Send code'}
       </Main>
       <div className="dr-ways" role="group" aria-label="Other ways to sign in">
-        <button
-          type="button"
-          className="press quiet"
-          onClick={() => void give({ do: 'use a passkey', name })}
-          aria-busy={waits === 'use a passkey'}
-        >
-          <Icon of="passkey" />
-          Passkey
-        </button>
+        {isAppWithoutPasskeys() ? null : (
+          <button
+            type="button"
+            className="press quiet"
+            onClick={() => void give({ do: 'use a passkey', name })}
+            aria-busy={waits === 'use a passkey'}
+          >
+            <Icon of="passkey" />
+            Passkey
+          </button>
+        )}
         <button
           type="button"
           className="press quiet"
@@ -155,7 +169,7 @@ function Name({
 }
 
 /** Making an account begins like signing in, with an address and a code: only the right code says whether the address is new. */
-function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.Element {
+function Fresh({ at, enter, turn, brings, link }: AtName & { brings: boolean; link: boolean }): JSX.Element {
   const [email, setEmail] = useState(
       // Typed under "Sign in" a moment ago, it doesn't have to be typed again. A handle or a number makes no account.
       () => new URLSearchParams(location.search).get('email')?.slice(0, 320) ?? (typed.name.includes('@') ? typed.name : ''),
@@ -165,7 +179,13 @@ function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.E
   return (
     <form onSubmit={submit(() => void (busy || give({ do: 'send a code', to: email, fresh: true })))}>
       <Head title="Create your account">
-        {at.invite ? at.invite.words : brings ? 'What you just read becomes yours to trade.' : 'A minute, and you are in.'}
+        {at.invite
+          ? at.invite.words
+          : link
+            ? 'Create an account to open your payment link.'
+            : brings
+              ? 'Trade on a copy. Your Hyperliquid account stays read-only.'
+              : 'We’ll send a code to this email.'}
       </Head>
       <NameField
         label="Email"
@@ -180,20 +200,20 @@ function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.E
         first
       />
       <Refusal no={no ?? at.said ?? null} />
-      <Main busy={busy}>{busy ? 'Sending…' : 'Send me a code'}</Main>
+      <Main busy={busy}>{busy ? 'Sending…' : 'Send code'}</Main>
       <ol className="dr-path">
         <li>
           <Icon of="mail" />
-          <b>Your address</b> a code by mail shows it is yours
+          <b>Verify email</b> Enter the 6-digit code.
         </li>
         <li>
           <Icon of="person" />
           <b>About you</b>
-          <span>full name, birth date, nationality, country, whether you are a US person, and a password you choose</span>
+          <span>If asked, enter your personal details and choose a password.</span>
         </li>
         <li>
           <Icon of="wallet" />
-          <b>Your wallet</b> your own: we can’t open it
+          <b>Your wallet</b> We make one for you. You can connect your own later.
         </li>
       </ol>
       <footer>
@@ -223,20 +243,20 @@ function Code({
   };
   return (
     <form onSubmit={submit(() => void (code.length === 6 && !busy && send(code)))}>
-      <Head title="Type the code" back={() => void enter({ do: 'step back' })}>
+      <Head title="Enter verification code" back={() => void enter({ do: 'step back' })}>
         {/@/.test(at.sentTo) ? (
           <>
-            We sent 6 digits to <b>{at.sentTo}</b>.
+            We sent a code to <b>{at.sentTo}</b>.
           </>
         ) : (
           <>
-            If <b>{at.sentTo}</b> has an account, 6 digits are on their way to it.
+            If <b>{at.sentTo}</b> has an account, we sent a code to the registered email.
           </>
         )}{' '}
-        They work until {hour(at.until)}.
+        Expires at {hour(at.until)}.
       </Head>
       <Digits
-        label="The 6 digits"
+        label="6-digit code"
         value={code}
         set={(v) => {
           clear();
@@ -248,12 +268,12 @@ function Code({
       />
       <Refusal no={no} />
       <Main busy={busy} off={code.length < 6}>
-        {busy ? 'Checking…' : fresh ? 'Go on' : 'Sign in'}
+        {busy ? 'Checking…' : fresh ? 'Verify email' : 'Sign in'}
       </Main>
       <footer>
         <Again from={at.againAt} waits={waits === 'send it again'} give={() => void give({ do: 'send it again' })} />
         <button type="button" className="dr-text" onClick={() => void enter({ do: 'step back' })}>
-          Another address
+          {fresh ? 'Change email' : 'Back to sign in'}
         </button>
       </footer>
     </form>
@@ -262,7 +282,10 @@ function Code({
 
 const PROOF: Partial<Record<Proof, string>> = { passkey: 'Passkey', authenticator: 'Authenticator', 'recovery code': 'Recovery code' };
 function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>; enter: Enter; help: Help }): JSX.Element {
-  const [by, choose] = useState<Proof>(at.good[0] ?? 'authenticator'),
+  const good = isAppWithoutPasskeys() ? at.good.filter((one) => one !== 'passkey') : at.good,
+    // Only a passkey finishes it, and this app has none.
+    isElsewhere = good.length === 0 && at.good.length > 0;
+  const [by, choose] = useState<Proof>(good[0] ?? 'authenticator'),
     [code, set] = useState(''),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
@@ -273,18 +296,30 @@ function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>;
     clear();
     set(v);
   };
+  if (isElsewhere)
+    return (
+      <form onSubmit={submit(() => void enter({ do: 'step back' }))}>
+        <Head title="Verify your identity">This app can’t use passkeys. Open INTAFACED in your browser to sign in.</Head>
+        <Main>Back to sign in</Main>
+        <footer>
+          <button type="button" className="dr-text" onClick={() => help('second step')}>
+            Can’t use these methods?
+          </button>
+        </footer>
+      </form>
+    );
   return (
     <form onSubmit={submit(() => void (!busy && send(by === 'passkey' ? undefined : code)))}>
-      <Head title="One more step" back={() => void enter({ do: 'step back' })}>
+      <Head title="Verify your identity" back={() => void enter({ do: 'step back' })}>
         {by === 'passkey'
-          ? 'Your account asks for your passkey too.'
+          ? 'Use your passkey to finish signing in.'
           : by === 'authenticator'
-            ? 'The 6 digits your authenticator shows now.'
-            : 'One of the recovery codes you kept. It works once.'}
+            ? 'Enter the 6-digit code from your authenticator app.'
+            : 'Enter a recovery code. Each code works once.'}
       </Head>
       {by === 'authenticator' ? (
         <Digits
-          label="The 6 digits of your authenticator"
+          label="Authenticator code"
           value={code}
           set={type}
           full={(whole) => void send(whole)}
@@ -313,9 +348,9 @@ function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>;
       <Main busy={busy} off={by === 'authenticator' ? code.length < 6 : by === 'recovery code' ? !code.trim() : false}>
         {busy ? 'Checking…' : by === 'passkey' ? 'Use your passkey' : 'Sign in'}
       </Main>
-      {at.good.length > 1 ? (
+      {good.length > 1 ? (
         <div className="dr-ways" role="group" aria-label="Other proofs">
-          {at.good
+          {good
             .filter((one) => one !== by)
             .map((one) => (
               <button
@@ -335,7 +370,7 @@ function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>;
       ) : null}
       <footer>
         <button type="button" className="dr-text" onClick={() => help('second step')}>
-          None of them at hand?
+          Can’t use these methods?
         </button>
       </footer>
     </form>
@@ -351,18 +386,18 @@ function NewDevice({ at, enter, help }: { at: Extract<Door, { at: 'new device' }
   };
   return (
     <form onSubmit={submit(() => void (code.length === 6 && !busy && send(code)))}>
-      <Head title="New on this browser" back={() => void enter({ do: 'step back' })}>
+      <Head title="Verify this browser" back={() => void enter({ do: 'step back' })}>
         {at.sentTo ? (
           <>
-            We sent 6 digits to <b>{at.sentTo}</b>. Or say yes on a device where you are signed in: this page then opens by itself.
+            We sent a code to <b>{at.sentTo}</b>. You can also approve this sign-in on a device where you’re signed in.
           </>
         ) : (
-          'Say yes on a device where you are signed in: this page then opens by itself.'
+          'Approve this sign-in on a device where you’re signed in.'
         )}
       </Head>
       {at.sentTo ? (
         <Digits
-          label="The 6 digits"
+          label="6-digit code"
           value={code}
           set={(v) => {
             clear();
@@ -392,7 +427,7 @@ function NewDevice({ at, enter, help }: { at: Extract<Door, { at: 'new device' }
 function Stopped({ at, enter, help }: { at: Extract<Door, { at: 'stopped' }>; enter: Enter; help: Help }): JSX.Element {
   return (
     <form onSubmit={submit(() => help('frozen'))}>
-      <Head title="This account can’t open" back={() => void enter({ do: 'step back' })}>
+      <Head title="Sign-in blocked" back={() => void enter({ do: 'step back' })}>
         {at.words}
       </Head>
       <Main>Ask for a review</Main>
@@ -411,14 +446,14 @@ function Told({ at, goOn }: { at: In; goOn(at: In): void }): JSX.Element {
   return (
     <form onSubmit={submit(() => goOn(at))}>
       {limit ? (
-        <Head title="You are in, with a limit">
+        <Head title="Signed in with restrictions">
           {limit.words} {limit.out.words}
         </Head>
       ) : (
-        <Head title="You are in">
+        <Head title="Signed in">
           {at.codesLeft === 0
-            ? 'That was your last recovery code. Make new ones now, while you can still get in.'
-            : `That recovery code is spent. You have ${at.codesLeft} left.`}
+            ? 'You used your last recovery code. Generate new codes before signing out.'
+            : `Recovery code used. ${at.codesLeft} left.`}
         </Head>
       )}
       <Main>Go on</Main>
@@ -435,6 +470,7 @@ export function Step({
   gotIn,
   goOn,
   brings,
+  link,
 }: {
   at: Door;
   door: AtDoor;
@@ -443,6 +479,7 @@ export function Step({
   gotIn: boolean;
   goOn(at: In): void;
   brings: boolean;
+  link: boolean;
 }): JSX.Element | null {
   const { enter } = door,
     back = backIn(at, part, door, turn);
@@ -455,9 +492,9 @@ export function Step({
   switch (at.at) {
     case 'name':
       return part === 'new' ? (
-        <Fresh at={at} enter={enter} turn={turn} brings={brings} />
+        <Fresh at={at} enter={enter} turn={turn} brings={brings} link={link} />
       ) : (
-        <Name at={at} enter={enter} turn={turn} gotIn={gotIn} />
+        <Name at={at} enter={enter} turn={turn} gotIn={gotIn} link={link} />
       );
     case 'code':
       return <Code key={at.sentTo} at={at} enter={enter} fresh={part === 'new'} />;
@@ -473,15 +510,13 @@ export function Step({
       if (at.codesLeft !== undefined || at.limits?.length) return <Told at={at} goOn={goOn} />;
       return (
         <form>
-          <Head title="You are in">Your account opens.</Head>
+          <Head title="Signed in">Opening your account…</Head>
         </form>
       );
     default:
       return (
         <form className="dr-soon" onSubmit={submit(() => void enter({ do: 'step back' }))}>
-          <Head title={part === 'new' ? 'Create your account' : 'Sign in'}>
-            {(at.at === 'outside' && at.said) || 'One moment. If you are known here already, there is nothing to type.'}
-          </Head>
+          <Head title={part === 'new' ? 'Create your account' : 'Sign in'}>{(at.at === 'outside' && at.said) || 'Checking sign-in…'}</Head>
           <button type="submit" className="press quiet">
             {part === 'new' ? 'Use your email' : 'Sign in another way'}
           </button>

@@ -8,7 +8,7 @@ export const IDENTITY_LIVE_SIGN_INS = defineProcedure({
   method: 'GET',
   path: '/internal/live-sign-ins/:userId',
   params: z.object({ userId: z.string().uuid() }),
-  access: { caller: 'service', callers: ['svc-trade'] },
+  access: { caller: 'service', callers: ['svc-trade', 'svc-notify'] },
   refusals: {
     'identity.unauthenticated': 'UNAUTHORIZED',
     'identity.forbidden': 'FORBIDDEN',
@@ -16,6 +16,11 @@ export const IDENTITY_LIVE_SIGN_INS = defineProcedure({
     'identity.live_sign_ins_unavailable': 'SERVICE_UNAVAILABLE',
   },
   input: NO_INPUT,
-  output: z.object({ userId: z.string().uuid(), signIns: z.array(z.string().guid()) }),
+  output: z.object({
+    userId: z.string().uuid(),
+    signIns: z.array(z.string().guid()),
+    /** When somebody last used the app in each of them. A page left open alone is no use. Absent: that version of the service doesn't say. */
+    usedAt: z.record(z.string().guid(), z.string().datetime({ offset: true })).optional(),
+  }),
   samples: [{ verdict: 'accept' }],
 });

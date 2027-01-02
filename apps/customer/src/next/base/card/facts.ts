@@ -5,6 +5,7 @@
 import { dayDate, shownZone } from '../shared.ts';
 import type { Candle, Dec, Market, Step, Trade } from '../../plug.ts';
 import { abs, cmp, div, isZero, mul, neg, sign } from '../dec.ts';
+import { usd } from '../cents.ts';
 import { money, percent, price } from '../format.ts';
 
 export type CardMarket = Pick<Market, 'base' | 'priceStep'>;
@@ -62,7 +63,7 @@ export function lasted(ms: number): string {
   return d ? `${d} d ${h % 24} h` : h ? `${h} h ${min % 60} min` : `${min} min`;
 }
 const share = (x: number): Dec => (Number.isFinite(x) ? x : 0).toFixed(6);
-const dollars = (a: Dec): string => money(a, { plus: true }).replace(/^([−+]?)/, '$1$$');
+const dollars = (a: Dec): string => usd(a, { plus: true });
 
 export function facts(t: Trade, market: CardMarket, candles: readonly Candle[], step: Step, withDollars = false): Facts {
   const worth = mul(t.entry, abs(t.traded ?? t.size), 'half-up'),
@@ -143,7 +144,7 @@ export function facts(t: Trade, market: CardMarket, candles: readonly Candle[], 
     r: r == null ? null : `${money(r, { plus: true })} R`,
     ended:
       t.ended === 'target'
-        ? 'Hit its target'
+        ? 'Take profit hit'
         : t.ended === 'stop'
           ? won
             ? 'Stopped in profit'

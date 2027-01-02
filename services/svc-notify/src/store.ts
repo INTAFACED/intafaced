@@ -1,6 +1,7 @@
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
+import { add, DECIMALS, div, formatAmount, isZero, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 export type Severity = 'info' | 'action' | 'critical';
 
@@ -45,10 +46,37 @@ type Params = Record<string, JsonValue>;
 const orderOf = (params: Params | undefined): string | null => (typeof params?.order === 'string' ? params.order : null);
 const partsOf = ({ fills }: Params): Params[] =>
   Array.isArray(fills) ? fills.filter((one): one is Params => typeof one === 'object' && one !== null && !Array.isArray(one)) : [];
-/** Every fill once, by its id: the same one can come again after a stop. */
+const figure = (value: JsonValue | undefined) => (typeof value === 'string' ? parseAmount(value) : null);
+/** The figures of the whole order, out of all its fills. Null: one of them doesn't say enough, and a sum without it would be wrong. */
+function wholeOf(parts: readonly Params[], closes: boolean): Params | null {
+  let [qty, worth, result, fee] = [ZERO, ZERO, ZERO, ZERO];
+  let finest = 0;
+  for (const part of parts) {
+    const [size, price, made, paid] = [figure(part.qty), figure(part.price), figure(part.result), figure(part.fee)];
+    if (size === null || price === null || (closes && (made === null || paid === null))) return null;
+    finest = Math.max(finest, String(part.price).split('.')[1]?.length ?? 0);
+    [qty, worth, result, fee] = [add(qty, size), add(worth, mul(size, price)), add(result, made ?? ZERO), add(fee, paid ?? ZERO)];
+  }
+  if (isZero(qty)) return null;
+  const [first] = parts;
+  const average = parts.every((one) => one.price === first?.price)
+    ? String(first?.price)
+    : // One place finer than the prices it is made of.
+      formatAmount(roundTo(div(worth, qty), finest + 1));
+  return { qty: formatAmount(qty), price: average, ...(closes ? { result: formatAmount(result), fee: formatAmount(fee) } : {}) };
+}
+function roundTo(value: Amount, places: number): Amount {
+  const step = 10n ** BigInt(Math.max(0, DECIMALS - places));
+  return ((value + step / 2n) / step) * step;
+}
+/** A message of an order that was told of before. */
+export const GOES_ON = 'goesOn';
+/** Every fill once, by its id: the same one can come again after a stop. The message says what the order did so far, not what its newest part did. */
 function withEarlier(params: Params, earlier: readonly Params[]): Params {
+  if (earlier.length === 0) return params;
   const all = new Map([...earlier.flatMap(partsOf), ...partsOf(params)].map((one) => [String(one.id), one]));
-  return { ...params, fills: [...all.values()].sort((a, b) => Number(a.at) - Number(b.at)) };
+  const fills = [...all.values()].sort((a, b) => Number(a.at) - Number(b.at));
+  return { ...params, ...wholeOf(fills, params.result !== undefined), fills, [GOES_ON]: true };
 }
 
 export interface ListQuery {
@@ -134,7 +162,6 @@ export class MemoryNotifyStore implements NotifyStore {
         : [...this.byId.values()].filter(
             (r) => r.userId === input.userId && r.sourceSubject === input.sourceSubject && orderOf(r.params) === order,
           );
-    for (const { id } of earlier) this.hidden.add(id);
     const params = input.params ?? {};
     const row: Notification = {
       id: randomUUID(),
@@ -159,6 +186,11 @@ export class MemoryNotifyStore implements NotifyStore {
     this.byId.set(row.id, row);
     this.byDedupe.set(key, row.id);
     if (input.inboxHidden) this.hidden.add(row.id);
+    for (const one of earlier) {
+      this.hidden.add(one.id);
+      const { fills: _moved, ...rest } = one.params;
+      this.byId.set(one.id, { ...one, params: rest });
+    }
     return { inserted: true, notification: row };
   }
 
@@ -310,9 +342,10 @@ export class PostgresNotifyStore implements NotifyStore {
         earlier.map((row) => paramsFromPg(row.params)),
       );
       const result = await this.write(tx, { ...input, params: all });
+      // The newest one holds every fill, so an order of hundreds of pieces isn't written down hundreds of times.
       if (result.notification)
         await tx`
-          UPDATE notify.notifications SET inbox_hidden = true
+          UPDATE notify.notifications SET inbox_hidden = true, params = params - 'fills'
            WHERE user_id = ${userId} AND source_subject = ${sourceSubject} AND params->>'order' = ${order}
              AND id <> ${result.notification.id}
         `;
@@ -379,19 +412,27 @@ export class PostgresNotifyStore implements NotifyStore {
     return rows[0] ? fromPg(rows[0]) : null;
   }
 
-  private inbox(userId: string, shownOnly = false) {
+  private ownNotices(userId: string, shownOnly: boolean) {
     const shown = shownOnly ? this.sql`AND NOT inbox_hidden` : this.sql``;
     return this.sql`
       SELECT id, user_id, kind, title_key, body_key, params, href, severity,
              read_at, source_subject, source_idempotency_key, created_at
         FROM notify.notifications
        WHERE user_id = ${userId} ${shown}
-      UNION ALL
+    `;
+  }
+
+  private everybodysNotices(userId: string) {
+    return this.sql`
       SELECT s.id, ${userId}::text AS user_id, s.kind, s.title_key, s.body_key, s.params, s.href, s.severity,
              r.read_at, s.source_subject, s.source_idempotency_key, s.created_at
         FROM notify.system_notices s
         LEFT JOIN notify.system_notice_reads r ON r.notice_id = s.id AND r.user_id = ${userId}
     `;
+  }
+
+  private inbox(userId: string, shownOnly = false) {
+    return this.sql`${this.ownNotices(userId, shownOnly)} UNION ALL ${this.everybodysNotices(userId)}`;
   }
 
   async insertSystemNotice(input: SystemNoticeInput): Promise<{ inserted: boolean }> {
@@ -421,17 +462,21 @@ export class PostgresNotifyStore implements NotifyStore {
     const limit = query.limit;
 
     const unread = query.unreadOnly ? this.sql`AND read_at IS NULL` : this.sql``;
-    const after = query.cursor
-      ? this.sql`AND (created_at, id) < (SELECT created_at, id FROM inbox WHERE id = ${query.cursor})`
+    const last = query.cursor
+      ? this
+          .sql`WITH last AS MATERIALIZED (SELECT created_at, id FROM (${this.inbox(query.userId, true)}) inbox WHERE id = ${query.cursor})`
       : this.sql``;
+    const after = query.cursor ? this.sql`AND (created_at, id) < (SELECT created_at, id FROM last)` : this.sql``;
+    const newest = this.sql`ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}`;
+    // Each half gives no more than this page needs, so that the newest are found by the index and the rest of the inbox is never sorted.
+    const half = (notices: ReturnType<typeof this.ownNotices>) =>
+      this.sql`(SELECT * FROM (${notices}) half WHERE true ${unread} ${after} ${newest})`;
     const rows = await this.sql<PgRow[]>`
-      WITH inbox AS (${this.inbox(query.userId, true)})
+      ${last}
       SELECT id, user_id, kind, title_key, body_key, params, href, severity,
              read_at, source_subject, source_idempotency_key, created_at
-        FROM inbox
-       WHERE true ${unread} ${after}
-       ORDER BY created_at DESC, id DESC
-       LIMIT ${limit + 1}
+        FROM (${half(this.ownNotices(query.userId, true))} UNION ALL ${half(this.everybodysNotices(query.userId))}) inbox
+       ${newest}
     `;
 
     const hasMore = rows.length > limit;

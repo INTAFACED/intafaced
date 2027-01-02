@@ -7,7 +7,7 @@
   font-family: Glass;
   src: url('./glass.woff2') format('woff2');
   font-weight: 200 900;
-  font-stretch: 75% 125%;
+  font-stretch: 100% 104%;
   font-display: swap;
 }
 @property --on {
@@ -36,7 +36,7 @@ body {
   background: radial-gradient(120% 90% at 20% 0, rgb(var(--g3)), rgb(var(--g1)) 60%);
 }
 .pool.bare ~ * .pane {
-  background: rgba(var(--g3), 0.85);
+  background: rgba(var(--g3), 0.97);
 }
 
 .glass {
@@ -207,6 +207,12 @@ body {
     width: 28px;
     height: 28px;
   }
+}
+/* The beta's own button stands beside the line, and the line keeps the middle. */
+.glass .bar .feedback {
+  width: 86px;
+  margin: 0 -98px 0 12px;
+  --bp: 0;
 }
 .glass .who {
   position: absolute;
@@ -511,10 +517,63 @@ body {
   white-space: normal;
   color: var(--w3);
 }
+.glass .doors {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  /* one hairline over both of them, not one each */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 20px auto;
+    height: 1px;
+    background: var(--hair);
+  }
+  & button.beside {
+    white-space: nowrap;
+    &::before {
+      display: none;
+    }
+  }
+  & svg {
+    width: 12px;
+    height: 12px;
+    margin-left: 2px;
+    vertical-align: -2px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    opacity: 0.45;
+  }
+}
+/* The name stays whole, and what it does gives way at its end. */
+.home .doors-card {
+  flex: none;
+  & .name {
+    flex: none;
+  }
+  & .does {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: right;
+    font-size: 11px;
+    color: var(--w3);
+  }
+  & .goes .does {
+    color: var(--w1);
+  }
+}
 .glass button.beside:hover {
   color: var(--w1);
 }
-/* Under what they own it is one small line with a hairline over it. */
+/* Under what they own it is small, with a hairline over it. A sentence with an amount in it goes on in a second line and is never cut. */
+.home .beside-room {
+  flex: none;
+  display: grid;
+}
 .glass .coins .beside {
   position: relative;
   padding-inline: 18px;
@@ -522,7 +581,7 @@ body {
   overflow: hidden;
   font-size: 10.5px;
   line-height: 14px;
-  white-space: nowrap;
+  text-wrap: pretty;
   animation: here 0.4s;
   &::before {
     content: '';
@@ -666,6 +725,14 @@ body {
   & small.both {
     left: 0;
     text-align: center;
+  }
+  /* A take profit that fired says how much is left: too long beside a stop's price, so it goes under it, never over it. */
+  &:where(:has(small.filling)) {
+    height: 46px;
+  }
+  & small.filling {
+    top: 32px;
+    white-space: nowrap;
   }
   & small.warn {
     color: var(--warn);
@@ -934,6 +1001,21 @@ body {
     color: var(--w3);
   }
 }
+/* The one sentence in two lines with its button, and the same room before it is there: what stands under it doesn't move when it comes, says another thing or loses its button. */
+.home .one-line-pane {
+  flex: none;
+  min-height: 146px;
+}
+/* An idea that ended isn't what the top of the column keeps its room for, so it is as high as its words. */
+.home .one-line-pane.idea-ended {
+  min-height: 0;
+}
+/* In a narrow column a sum that can't be read takes a third line. */
+@media (min-width: 1021px) and (max-width: 1279px) {
+  .home .one-line-pane {
+    min-height: 166px;
+  }
+}
 .home .needs {
   flex: none;
   & .list {
@@ -987,6 +1069,15 @@ body {
     --bp: 14px;
     --bf: 12px;
   }
+  & .idea-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  & .one-line-body > .words {
+    margin: 0;
+    padding: 0;
+  }
   & .need .name small {
     display: block;
     margin: 0;
@@ -1007,7 +1098,22 @@ body {
   flex: 1 1 0;
 }
 .home .coming.short {
-  flex: none;
+  flex: 0 1 auto;
+}
+/* Keep the next rows measurable when the window grows, out of sight and out of the tab order. */
+.home .coming .list {
+  flex: 1 1 auto;
+  overflow: clip;
+  mask: none;
+}
+.home .coming .soon.beyond {
+  visibility: hidden;
+}
+/* All its lines with what moves most under them. Where the cards above take more than usual it gives way, down to what it can show whole. */
+@media (min-width: 1021px) {
+  .home .coming.many ~ .movers {
+    min-height: 142px;
+  }
 }
 .home .while {
   flex: none;
@@ -1038,6 +1144,10 @@ body {
 .home :is(.coins, .coming, .offer, .movers) .list {
   display: flex;
   flex-direction: column;
+}
+/* A line of words is as high as the row that takes its place. */
+.home :is(.coins, .while) .list > .words {
+  min-height: 30px;
 }
 .home :is(.have, .soon) {
   flex: 1 0 30px;
@@ -1072,17 +1182,22 @@ body {
 }
 /* The price is what it waits for: where it has no room beside the name it stands whole under it. */
 .home .coming .soon {
+  flex: none;
+  max-height: none;
+  padding-block: 3px;
   & .name {
     display: flex;
+    overflow: visible;
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: 7px;
     line-height: 15px;
   }
-  & .name > span {
+  & .name > :is(span, small) {
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   & .name > small {
     flex: none;
@@ -1197,9 +1312,9 @@ body {
   margin: 0 18px;
   padding: 8px 0 11px;
   border-top: 1px solid rgba(var(--t3), 0.13);
+  /* Each as wide as its words ask, so that they take few rows from the trades above. */
   & .sum {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
   }
   & .sum:nth-child(2) {
     text-align: right;
@@ -1209,9 +1324,7 @@ body {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-wrap: balance;
   }
   & .old {
     color: var(--w3);
@@ -1237,6 +1350,13 @@ body {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* In its short form the place still wants the whole name's width, so that the name comes back as soon as there is room for it. */
+  & .name > .fits.tight > span:first-child {
+    position: static;
+    display: block;
+    width: max-content;
+    height: 0;
   }
   & .name > small {
     flex: none;
@@ -1266,29 +1386,15 @@ body {
 .home .coins .list:not(:has(.made)) .far {
   display: none;
 }
-/* on the laptop a coin's name and how much of it there is come before the width of its line */
+/* on the laptop a coin's name comes before the width of its line */
 @media (min-width: 1701px) and (max-width: 1800px) {
-  .home .have {
+  .home .offer .have {
     & .way {
       width: 62px;
     }
     & .n {
       width: 80px;
     }
-    & .each {
-      width: 62px;
-    }
-    & .made {
-      width: 74px;
-    }
-    & .far {
-      width: 58px;
-    }
-  }
-}
-@media (max-width: 1700px) {
-  .home .have .each {
-    display: none;
   }
 }
 /* On a small window the total keeps its room: the ranges go under the buttons, and a coin to buy is known by its name. */
@@ -1319,7 +1425,7 @@ body {
   .home .watch > :nth-child(n + 5) {
     display: none;
   }
-  .home .have .way {
+  .home .offer .have .way {
     display: none;
   }
   .home .trades .trade > .name {
@@ -1332,6 +1438,38 @@ body {
 }
 .home .mid {
   container: mid/size;
+}
+/* A coin's name comes first, by the width of the card and not of the window: a wide window has a narrow card too, beside a coin's page. So the columns get narrower, then the price
+   goes, then the line. Beside a long name both go a step earlier. */
+@container own (min-width: 518px) and (max-width: 681px) {
+  .home .coins .have {
+    & .n {
+      width: 80px;
+    }
+    & :is(.way, .each) {
+      width: 62px;
+    }
+    & .made {
+      width: 74px;
+    }
+    & .far {
+      width: 58px;
+    }
+  }
+  .home .coins.long .have .each {
+    display: none;
+  }
+}
+@container own (max-width: 586px) {
+  .home .coins .have .each,
+  .home .coins.long .have .way {
+    display: none;
+  }
+}
+@container own (max-width: 517px) {
+  .home .coins .have .way {
+    display: none;
+  }
 }
 @container own (max-width: 400px) {
   .home .coins .have .made {
@@ -1359,7 +1497,7 @@ body {
 @container mid (max-height: 440px) {
   .home .trades:has(.trade:nth-child(3)) ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
@@ -1367,7 +1505,7 @@ body {
 @container mid (max-height: 395px) {
   .home .trades:has(.trade:nth-child(2)) ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
@@ -1375,19 +1513,19 @@ body {
 @container mid (max-height: 345px) {
   .home .trades ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
 }
 @media (max-width: 1560px) {
   @container mid (max-height: 440px) {
-    .home .trades:has(.trade:nth-child(3)) ~ .watch > :nth-child(n + 3) {
+    .home .trades:has(.trade:nth-child(3)) ~ .watch > .tile:nth-child(n + 3) {
       display: none;
     }
   }
   @container mid (max-height: 395px) {
-    .home .trades:has(.trade:nth-child(2)) ~ .watch > :nth-child(n + 3) {
+    .home .trades:has(.trade:nth-child(2)) ~ .watch > .tile:nth-child(n + 3) {
       display: none;
     }
   }
@@ -1568,20 +1706,41 @@ body {
   gap: 0;
   padding: 10px 12px 9px;
   min-height: 0;
+  /* A name is never cut. Where even its shortest form has no room beside the change, first its sign steps aside, then the change goes under it. */
   & .t-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
+    justify-content: flex-end;
+    column-gap: 7px;
     font-size: 11px;
     line-height: 16px;
   }
+  /* Laid from its end with the name first, so that what has no room and falls out of its one line is the sign. Never narrower than the name's shortest form. */
+  & .t-name {
+    flex: 1 0 min-content;
+    display: flex;
+    flex-flow: row-reverse wrap;
+    column-gap: 7px;
+    height: 16px;
+    overflow: hidden;
+  }
   & .t-top b {
-    flex: 1;
+    order: -1;
+    flex: 1 0 auto;
     font-size: 12px;
     font-weight: 560;
     color: var(--w1);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    &::before {
+      content: attr(data-least);
+      display: block;
+      height: 0;
+      visibility: hidden;
+      white-space: nowrap;
+    }
+    & > .fits {
+      contain: inline-size;
+    }
   }
   & .t-top .face,
   & .t-top .coin {

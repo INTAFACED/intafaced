@@ -3,8 +3,10 @@ import {
   AddressReader,
   AddressReaderError,
   type RealAccount,
+  type RealCoins,
   type RealFill,
   type RealLines,
+  type RealLoan,
   type RealRecord,
 } from '@intafaced/address-reader';
 import type {
@@ -21,10 +23,13 @@ import type {
   AccountWorthThen,
   UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
-import { beforeOf } from './before.js';
+import { beforeOf, heldFor, heldFrom, type WholeTrade } from './before.js';
 import { besideOf, historyOf, type CopySource } from './copy.js';
 
-export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills'>;
+export type AddressReads = Pick<
+  AddressReader,
+  'account' | 'loans' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills' | 'funding'
+>;
 
 /** The account a person has here right now. */
 export interface Standing {
@@ -33,6 +38,8 @@ export interface Standing {
   readonly traded: boolean;
   /** Dollars are on their way to it or from it. */
   readonly moving: boolean;
+  /** Something borrowed isn't paid back. */
+  readonly owes: boolean;
   readonly copy: AccountCopyMade | null;
   /** The account that comes back when that copy is taken back. */
   readonly before: number | null;
@@ -46,6 +53,10 @@ export interface CopiesDeps {
   /** Opens the copy in place of this account, whole and at once. */
   readonly take: (standing: Standing, source: CopySource, reading: string) => void;
   readonly undo: (no: number, before: number) => void;
+  /** Waits a little for the live books of these markets: from the copy on, a stop in them must be able to go off. */
+  readonly books: (symbols: readonly string[]) => Promise<void>;
+  /** Whether a deposit of theirs is sent that no account has yet. What is in a block is on the account that stands there when this ends. */
+  readonly coming: (owner: string) => Promise<boolean>;
   readonly forget: (no: number) => void;
   /** The deposits that every other account of this person received. */
   readonly paidElsewhere: (owner: string) => readonly string[];
@@ -241,8 +252,11 @@ export class AccountCopies {
     job.before = told('coming');
     const read = () => this.reads.fills(address, this.roomFor('soon') ? 'person' : 'past');
     (shared ?? (shown ? read() : this.readLentPast(address, real, read))).then(
-      (lines) => {
-        job.before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
+      async (lines) => {
+        const before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
+        // Its trades are here, so nobody waits with them for what holding the newest one cost.
+        job.before = shown ? { ...before, state: 'coming' } : before;
+        if (shown) job.before = await this.withFunding(address, before);
       },
       (error: unknown) => {
         job.before = told('missing');
@@ -251,6 +265,17 @@ export class AccountCopies {
       },
     );
     return job.before;
+  }
+
+  /** What holding the newest finished trade cost. It is one more question, so only that one gets it, and nobody waits long for it. */
+  private async withFunding(address: string, before: AccountBefore): Promise<AccountBefore> {
+    const [last, ...others] = before.closed.filter((one): one is WholeTrade => one.trade !== undefined);
+    if (!last) return before;
+    const asked = this.reads.funding(address, { fromMs: heldFrom(last), untilMs: last.filledAt.getTime() }, 'person');
+    const lines = await within(BESIDES_MS, asked, () => null).catch(() => null);
+    const fundingTotal = heldFor(last, others, lines);
+    if (fundingTotal === null) return before;
+    return { ...before, closed: [{ ...last, trade: { ...last.trade, fundingTotal } }, ...others] };
   }
 
   /** Null: nobody asked lately, or a trade that was open then is not any more, and the list would lack its end. */
@@ -311,24 +336,36 @@ export class AccountCopies {
     if (this.readingNow < READ_AT_ONCE) this.next();
   }
 
+  /** The markets that a copy of what was read would stand in. */
+  marketsRead(owner: string): readonly string[] {
+    const found = this.jobOf(owner)?.found;
+    return found ? [...found.positions, ...found.orders].map(({ symbol }) => symbol) : [];
+  }
+
   /** Copies what was read. The reading is its key: a second press, or a call whose answer was lost, finds the copy that is there. */
-  copy(owner: string, { reading, over }: AccountCopyWanted): UserVenueAccountCopy {
+  copy(owner: string, { reading, over }: AccountCopyWanted, coming = false): UserVenueAccountCopy {
     const job = this.jobOf(owner);
     if (this.deps.standing(owner).copy?.reading === reading) return this.view(owner);
     if (job?.id !== reading || job.state !== 'done') return this.view(owner, 'read_again');
-    this.take(job, over);
+    this.take(job, over, coming);
     return this.view(owner);
   }
 
   /** Takes the copy back. What was read is forgotten with it, so that no late call copies it again. */
-  undo(owner: string, { stands, evenTraded }: AccountCopyUndo): UserVenueAccountCopy {
-    const { no, traded, moving, before } = this.deps.standing(owner);
+  undo(owner: string, { stands, evenTraded }: AccountCopyUndo, coming = false): UserVenueAccountCopy {
+    const { no, traded, moving, owes, before } = this.deps.standing(owner);
     if (String(no) !== stands || before === null) return this.view(owner);
     if (traded && !evenTraded) return this.view(owner, 'has_traded');
-    if (moving) return this.view(owner, 'money_on_its_way');
+    if (owes) return this.view(owner, 'still_owed');
+    if (coming || moving) return this.view(owner, 'money_on_its_way');
     this.jobs.delete(owner);
     this.deps.undo(no, before);
     return this.view(owner);
+  }
+
+  /** Another account stands there by the person's own wish, so what is still being read never takes its place by itself. */
+  forgetReading(owner: string): void {
+    this.jobs.delete(owner);
   }
 
   /** The address goes, here and in the file. The copy stays as it is. */
@@ -340,10 +377,17 @@ export class AccountCopies {
     return this.view(owner);
   }
 
-  private take(job: Job, over: string | null): void {
+  private take(job: Job, over: string | null, coming: boolean): void {
     const standing = this.deps.standing(job.owner);
     if (!job.source || standing.copy?.reading === job.id) return;
-    job.refused = standing.traded && over !== String(standing.no) ? 'has_traded' : standing.moving ? 'money_on_its_way' : null;
+    job.refused =
+      standing.traded && over !== String(standing.no)
+        ? 'has_traded'
+        : standing.owes
+          ? 'still_owed'
+          : coming || standing.moving
+            ? 'money_on_its_way'
+            : null;
     if (!job.refused) {
       this.deps.take(standing, job.source, job.id);
       this.keepChart(job);
@@ -384,8 +428,12 @@ export class AccountCopies {
       if (!job.failure) await this.besides(job);
       took?.('copy', { failure: job.failure, waitedMs: began - job.askedAt, readMs: read - began, besidesMs: now() - read });
       if (job.failure) return;
+      if (job.visitor) return;
+      const coming = await this.deps.coming(job.owner).catch(() => null);
       // Another address took its place, or they took the copy back: then this one is nobody's wish any more.
-      if (!job.visitor && this.jobs.get(job.owner) === job) this.take(job, null);
+      if (this.jobs.get(job.owner) !== job) return;
+      if (coming !== null) this.take(job, null, coming);
+      else [job.failure, job.state] = ['no_answer', 'failed'];
     } catch (error) {
       job.failure = error instanceof AddressReaderError && error.code !== 'unreadable' ? 'no_answer' : 'unreadable';
       job.state = 'failed';
@@ -406,7 +454,8 @@ export class AccountCopies {
   }
 
   private async lookAt(job: Job, address: string): Promise<AccountReadFailure | null> {
-    const [real, coins] = await Promise.all([this.reads.account(address), this.reads.coins()]);
+    const [there, coins, loans] = await Promise.all([this.reads.account(address), this.reads.coins(), this.reads.loans(address)]);
+    const real = withLoans(there, loans, coins);
     if (isEmpty(real)) return 'nothing_there';
     const source = { address, shown: job.book === null, real, coins, volume: null, record: null };
     job.found = this.deps.look(job.visitor ? null : this.deps.standing(job.owner).no, source);
@@ -441,6 +490,7 @@ export class AccountCopies {
       }),
       this.reads.others(address).then((others) => (job.others = others)),
       this.deps.past(this.deps.standing(job.owner).no, job.source, record),
+      this.deps.books(this.marketsRead(job.owner)),
     ]);
     await within(BESIDES_MS, asked, () => undefined);
   }
@@ -466,6 +516,26 @@ const settled = (work: Promise<unknown>): Promise<unknown> => Promise.allSettled
 const nameOf = (visitor: string): string => `visitor:${visitor}`;
 
 const runs = ({ state }: Job): boolean => state === 'waiting' || state === 'reading';
+
+/**
+ * External: what is borrowed lies among an account's coins as if it were its own, and what is lent is in none of them. So both are counted in, as the
+ * exchange's own record of the account does. With portfolio margin the coins count them already.
+ */
+export function withLoans(real: RealAccount, loans: readonly RealLoan[], { named }: RealCoins): RealAccount {
+  if (real.money === 'with loans' || loans.length === 0) return real;
+  const owing = new Map(loans.map(({ token, total }) => [token, total]));
+  const coins = real.coins.map((one) => {
+    const more = one.token === null ? undefined : owing.get(one.token);
+    if (one.token === null || more === undefined) return one;
+    owing.delete(one.token);
+    return { ...one, total: one.total + more };
+  });
+  for (const [token, total] of owing) {
+    const name = [...named].find(([, number]) => number === token)?.[0] ?? String(token);
+    coins.push({ token, name, total });
+  }
+  return { ...real, coins };
+}
 
 const isEmpty = ({ lists, coins, orders }: RealAccount): boolean =>
   coins.length === 0 && orders.length === 0 && lists.every(({ worth, positions }) => worth === 0n && positions.length === 0);

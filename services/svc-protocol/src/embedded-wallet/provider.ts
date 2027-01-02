@@ -4,6 +4,7 @@ import type {
   EmbeddedWalletPasskey,
   EmbeddedWalletProviderId,
   ProtocolEmbeddedWalletProvider,
+  ProtocolEmbeddedWalletTicketInput,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import { getAddress, isAddress, type Address } from 'viem';
 import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
@@ -30,13 +31,18 @@ export interface EmbeddedWalletProviderAdapter {
     passkey?: EmbeddedWalletPasskey;
     forwarded?: Record<string, string>;
   }): Promise<ProviderWallet>;
+  /** Only the TEST provider takes one. Null: it doesn't answer, or it gives none for this. */
+  ticketFor?(wanted: TicketWanted): Promise<string | null>;
+}
+/** For one act of one wallet, asked for by somebody who is signed in. */
+export interface TicketWanted extends ProtocolEmbeddedWalletTicketInput {
+  readonly walletId: string;
+  readonly ownerRef: string;
+  readonly sessionId: string;
 }
 
 /** The stack's TEST provider where the beta leaves the passkey out. */
-export interface NoPasskeyProvider extends EmbeddedWalletProviderAdapter {
-  /** Null while the provider doesn't answer. */
-  signerTicket(wallet: { walletId: string; ownerRef: string }): Promise<string | null>;
-}
+export type NoPasskeyProvider = EmbeddedWalletProviderAdapter;
 
 export class ProviderRefusedError extends Error {
   constructor(
@@ -257,7 +263,7 @@ export const OWNER_PROVIDER_INFO: ProtocolEmbeddedWalletProvider = Object.freeze
   id: 'turnkey',
   displayName: 'Turnkey',
   test: false,
-  capabilities: Object.freeze({ export: false, recovery: false }),
+  capabilities: Object.freeze({ export: true, recovery: true }),
 });
 
 export function testProviderInfo(offers: { export: boolean } = { export: true }): ProtocolEmbeddedWalletProvider {
@@ -343,6 +349,8 @@ const posted = (value: object): RequestInit => ({
   body: JSON.stringify(value),
 });
 
+const ticketSchema = z.object({ ticket: z.string().min(1) });
+
 export function testProviderAdapter(
   origin: string,
   fetcher: typeof fetch = fetch,
@@ -359,23 +367,15 @@ export function testProviderAdapter(
       if (!wallet) throw new ProviderUnavailableError(info.displayName, `answered ${status} with no wallet`);
       return wallet;
     },
-  };
-}
-
-const ticketSchema = z.object({ ticket: z.string().min(1) });
-
-export function noPasskeyProvider(rawUrl: string | undefined, fetcher: typeof fetch = fetch): NoPasskeyProvider {
-  const origin = requireLoopbackUrl(rawUrl);
-  const adapter = testProviderAdapter(origin, fetcher);
-  const info: ProtocolEmbeddedWalletProvider = { ...adapter.info, noPasskey: true };
-  const call = testProviderCall(origin, info, fetcher);
-  return {
-    ...adapter,
-    info,
-    async signerTicket(wallet) {
-      const answer = await call('/server/tickets', posted(wallet)).catch(() => null);
+    async ticketFor(wanted) {
+      const answer = await call('/server/tickets', posted(wanted)).catch(() => null);
       const read = ticketSchema.safeParse(answer?.status === 200 ? answer.body : null);
       return read.success ? read.data.ticket : null;
     },
   };
+}
+
+export function noPasskeyProvider(rawUrl: string | undefined, fetcher: typeof fetch = fetch): NoPasskeyProvider {
+  const adapter = testProviderAdapter(requireLoopbackUrl(rawUrl), fetcher);
+  return { ...adapter, info: { ...adapter.info, noPasskey: true } };
 }

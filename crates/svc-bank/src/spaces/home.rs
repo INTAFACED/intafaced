@@ -1,5 +1,7 @@
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount};
+use service_kit::schema::Value;
+use service_kit::time::{Instant, zod_datetime};
 
 use super::ports::Ledger;
 use super::space::{self, Money, pg, reported, with};
@@ -286,6 +288,22 @@ fn hold_view(h: &crate::partner::desks::PurchaseHold) -> Vec<(String, Json)> {
     ]
 }
 
+/// What had come into Spending and left it at each of the moments that were asked for, in that order.
+pub fn partner_past(money: &Money<'_>, user_id: &str, input: &Value) -> Result<Json, Refusal> {
+    let Some(p) = money.held(user_id) else {
+        return Ok(Json::obj([("held", Json::Bool(false))]));
+    };
+    let moments: Vec<Instant> = input
+        .get("at")
+        .as_array()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|at| at.as_str().and_then(|text| zod_datetime(text, false)))
+        .collect();
+    let passed = p.passed_until(user_id, &moments)?;
+    Ok(crate::partner::past::view(&moments, &passed))
+}
+
 pub fn partner_holds(money: &Money<'_>, user_id: &str) -> Result<Json, Refusal> {
     let Some(p) = money.held(user_id) else {
         return Ok(Json::obj([("held", Json::Bool(false))]));
@@ -332,8 +350,20 @@ pub fn partner_holds(money: &Money<'_>, user_id: &str) -> Result<Json, Refusal> 
             ])
         })
         .collect();
+    // Unread, or without an account that this limit is about, nothing is said of it: a zero would be a no to money that can go.
+    let dollars = balances
+        .iter()
+        .any(|b| b.account.space_id.is_none() && b.account.asset_id == "USDC");
+    let day = match p.day_room(user_id, money.now) {
+        Ok(left) if dollars => Json::obj([
+            ("left", Json::str(format_amount(left))),
+            ("everything", Json::Bool(p.shares_its_day())),
+        ]),
+        _ => Json::Null,
+    };
     Ok(Json::obj([
         ("held", Json::Bool(true)),
+        ("day", day),
         ("label", Json::str(p.label())),
         ("reported", Json::Bool(report.is_some())),
         (

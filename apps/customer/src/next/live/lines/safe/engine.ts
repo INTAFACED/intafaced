@@ -10,6 +10,8 @@
  *      as far from a forced close as it was. If that can't be shown, say nothing.
  */
 import { coinName } from '@intafaced/contracts/coin-name';
+import { centsDown, centsUp } from '../../../base/cents.ts';
+import { forBills } from '../../../base/safe-short.ts';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import { utcDay } from '../../../../shared/time.ts';
 import type { Time } from '../../../plug.ts';
@@ -30,8 +32,6 @@ import {
   formatUsd,
   minBig,
   parseExactDec,
-  roundCentsCeil,
-  roundCentsFloor,
   SCALE,
   resolveSafeTarget,
   verifyWithdrawalPreservesLiquidation,
@@ -104,12 +104,12 @@ export function assessSafeStatus(facts: SafeAccountFacts, precomputedBound?: Ret
     const remainingShortfall = shortfall > outsideRes.inTransitToSafe ? shortfall - outsideRes.inTransitToSafe : 0n;
 
     if (fee !== null && least !== null && remainingShortfall > 0n) {
-      const grossCents = roundCentsCeil(remainingShortfall + fee);
+      const grossCents = centsUp(remainingShortfall + fee);
       let offer: bigint;
       if (grossCents <= withdrawBound.max) {
         offer = grossCents;
       } else {
-        offer = roundCentsFloor(withdrawBound.max);
+        offer = centsDown(withdrawBound.max);
       }
 
       const arrives = offer - fee;
@@ -153,6 +153,7 @@ export function assessSafeStatus(facts: SafeAccountFacts, precomputedBound?: Ret
     suggestedFromBills: targetRes.suggestedFromBills === null ? null : formatDec(targetRes.suggestedFromBills),
     extraCushion: formatDec(targetRes.extraCushion),
     outsideSafe: outsideSafe === null ? null : formatDec(outsideSafe),
+    ...(outsideRes.cents === undefined ? {} : { outsideCents: formatDec(outsideRes.cents) }),
     inTransitToSafe: formatDec(outsideRes.inTransitToSafe),
     shortfall: shortfall === null ? null : formatDec(shortfall),
     covered,
@@ -218,6 +219,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
   const status = precomputedStatus ?? assessSafeStatus(facts);
   const target = parseExactDec(status.target, true);
   if (target === null || target === 0n) return null;
+  const bills = forBills(status);
 
   // Target is set (> 0), but balances outside trading couldn't be read -> honest unknown, never guess 0.
   if (status.outsideSafe === null) {
@@ -225,7 +227,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
       id: lineId('start', 'safe-outside-unread'),
       moment: 'start',
       urgency: 'safe-money',
-      words: 'We can’t check how much of your safe money is outside trading right now.',
+      words: `The ${bills ? 'money for your bills' : 'safe money'} outside trading is unknown right now.`,
       button: null,
       press: null,
       stake: formatDec(target),
@@ -262,17 +264,20 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
 
   let words: string;
   if (tradingHoldsShortfall) {
-    const lead =
-      outside === 0n ? `Your ${targetStr} safe money is still in trading.` : `${shortStr} of your safe money is still in trading.`;
+    const lead = bills
+      ? `${outside === 0n ? `The ${targetStr}` : shortStr} for your bills is still in trading.`
+      : outside === 0n
+        ? `Your ${targetStr} safe money is still in trading.`
+        : `${shortStr} of your safe money is still in trading.`;
     const ask = offer.coversAll ? 'Move it out?' : `Move ${offerStr} out now?`;
     words = `${lead} ${ask}`;
   } else if (inTransit > 0n) {
     const transitStr = formatUsd(inTransit, 'floor');
     const remStr = formatUsd(remainingShortfall, 'ceil');
     const ask = offer.coversAll ? 'Move the rest out?' : `Move ${offerStr} out now?`;
-    words = `${remStr} of your safe money is still short (${transitStr} is on its way out). ${ask}`;
+    words = `${remStr} ${bills ? 'for your bills' : 'of your safe money'} is still short (${transitStr} is on its way out). ${ask}`;
   } else {
-    words = `Your safe money is ${shortStr} short. Move ${offerStr} out of trading?`;
+    words = `${bills ? `Money outside trading is ${shortStr} short for your bills` : `Your safe money is ${shortStr} short`}. Move ${offerStr} out of trading?`;
   }
 
   return {
@@ -443,8 +448,14 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
   const dipAmount = minBig(moveAmt, target - outsideAfter);
   const dipStr = formatUsd(dipAmount, 'ceil');
   const moveStr = formatUsd(moveAmt, 'floor');
-  const words =
-    dipAmount === moveAmt
+  const words = forBills({
+    explicitTarget: targetRes.explicitTarget === null ? null : formatDec(targetRes.explicitTarget),
+    target: formatDec(target),
+  })
+    ? dipAmount === moveAmt
+      ? `Your bills need this ${dipStr}. Move it to trading anyway?`
+      : `Your bills need ${dipStr} of this ${moveStr}. Move it to trading anyway?`
+    : dipAmount === moveAmt
       ? `You kept this ${dipStr} out of trading. Move it to trading anyway?`
       : `You kept ${dipStr} of this ${moveStr} out of trading. Move it to trading anyway?`;
   const holdMs = afterLoss ? SAFE_DIP_AFTER_LOSS_HOLD_MS : SAFE_DIP_HOLD_MS;
@@ -504,6 +515,10 @@ export function assessSafeWin(facts: SafeAccountFacts, precomputedBound?: Return
   if (facts.recentTrades === null) {
     return { ...NO_WIN, is: 'unknown', why: 'Closed trades haven’t loaded yet.' };
   }
+  // Profit from before the last withdrawal has had its offer. Until that is read, all of the day's would be told as new.
+  if (facts.lastWithdrawalToSafeAt === undefined) {
+    return { ...NO_WIN, is: 'unknown', why: 'What left trading hasn’t loaded yet.' };
+  }
 
   const dayStart = utcDayStart(facts.now);
   const windowStart = Math.max(dayStart, facts.winHandledAt ?? 0, facts.lastWithdrawalToSafeAt ?? 0);
@@ -544,8 +559,8 @@ export function assessSafeWin(facts: SafeAccountFacts, precomputedBound?: Return
     return { ...NO_WIN, is: 'unknown', why: 'Withdrawal fee couldn’t be read.' };
   }
 
-  const thirdOfWin = roundCentsFloor(netWin / 3n);
-  const maxCents = roundCentsFloor(bound.max);
+  const thirdOfWin = centsDown(netWin / 3n);
+  const maxCents = centsDown(bound.max);
   const moveAmount = minBig(thirdOfWin, maxCents);
   const arrives = moveAmount - fee;
 

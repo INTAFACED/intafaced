@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Venue, doubt } from '../../test/support/look-venue.js';
 import type { Finding, FirstHalf } from './look.js';
-import { LOOK_TURN_MS, Looks, Prices, type Rounds } from './looks.js';
+import { LOOK_TURN_MS, Looks, Prices, searchesFor, type Due, type Rounds } from './looks.js';
 
 let venue: Venue;
 beforeEach(() => void (venue = new Venue()));
@@ -13,8 +13,9 @@ function rounds(room = 1_000, prices = new Prices()) {
     now: 0,
     kept: () => 0,
     fromOrders: false,
-    due: [{ account: '0x1', orders: [doubt()] }],
+    due: [{ account: '0x1', orders: [doubt()] }] as Due[],
     concluded: [] as { first: FirstHalf; finding?: Finding }[],
+    neverFits: [] as string[],
   };
   const on: Rounds = {
     room: {
@@ -33,6 +34,7 @@ function rounds(room = 1_000, prices = new Prices()) {
       state.concluded.push({ first, finding: findings.get('a')! });
       state.due = [];
     },
+    neverFits: async (orders) => void state.neverFits.push(orders.map((o) => o.id).join()),
     pauseMs: 1_000,
     warn: () => undefined,
   };
@@ -102,12 +104,12 @@ describe('whose turn it is', () => {
     expect([state.kept(), state.fromOrders]).toEqual([146, false]);
   });
 
-  it('it can never fit: nobody else is held up for it, and nothing is asked', async () => {
+  it('it can never fit: nobody else is held up for it, nothing is asked, and that is said', async () => {
     const prices = new Prices();
-    prices.note('0x1', 'trades', 5_000);
+    prices.noteTrades('0x1', 900, 5_000);
     const { on, state } = rounds(1_000, prices);
     await new Looks(on).step();
-    expect([venue.asked, state.kept(), state.concluded]).toEqual([[], 0, []]);
+    expect([venue.asked, state.kept(), state.concluded, state.neverFits]).toEqual([[], 0, [], ['a']]);
   });
 
   it('one that stays in doubt does not keep the others waiting: also not the last search of the same account', async () => {
@@ -124,4 +126,41 @@ describe('whose turn it is', () => {
     for (let n = 0; n < 3; n += 1, state.now += 1_000) await looks.step();
     expect(looked).toEqual(['a', 'b', 'c', 'a', 'b', 'c', 'a', 'b', 'c']);
   });
+
+  // Catches (#19679): the later order searched for from the start of the one that nobody can ever settle, or at what that search would cost.
+  it('one whose search never fits does not decide about a later one of the same account: that is searched for by itself, at its own price', async () => {
+    const prices = new Prices();
+    prices.noteTrades('0x1', 900, 5_000);
+    const { on, state } = rounds(1_000, prices);
+    state.due = searchesFor(
+      '0x1',
+      [
+        { ...doubt(), hole: true },
+        { ...doubt('b'), from: 1_900 },
+      ],
+      20,
+    );
+    const looked: string[] = [];
+    await new Looks({ ...on, done: async (_account, first) => void looked.push(first.orders.map((o) => o.id).join()) }).step();
+    expect([looked, state.neverFits]).toEqual([['b'], ['a']]);
+  });
+
+  it('two that no search could settle: each by itself, and both together have no more turns than another account', async () => {
+    const { on, state } = rounds();
+    const holes = [doubt('a'), doubt('b')].map((o) => ({ ...o, hole: true }));
+    state.due = [...searchesFor('0x1', holes, 20), { account: '0x2', orders: [doubt('c')] }];
+    const looked: string[] = [];
+    const looks = new Looks({ ...on, pauseMs: 0, done: async (_account, first) => void looked.push(first.orders[0]!.id) });
+    await looks.step();
+    expect(looked.filter((id) => id === 'c')).toHaveLength(looked.length / 2);
+  });
+});
+
+it('the trades since a moment cost what the last search from there did, and before the first one no more than a search that goes back further', () => {
+  const prices = new Prices();
+  expect(prices.ofTrades('0x1', 500)).toBe(140);
+  prices.noteTrades('0x1', 100, 5_000);
+  expect([prices.ofTrades('0x1', 100), prices.ofTrades('0x1', 500)]).toEqual([5_000, 140]);
+  prices.noteTrades('0x1', 200, 40);
+  expect([prices.ofTrades('0x1', 500), prices.ofTrades('0x1', 150)]).toEqual([40, 140]);
 });

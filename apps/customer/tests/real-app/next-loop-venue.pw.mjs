@@ -10,7 +10,7 @@ import { totp } from './person-door.mjs';
 import { chainRpc, chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueForThisFile, venueRecord } from './venue.mjs';
-import { expectFront, openWalletOnMoney } from './next-front.mjs';
+import { expectFront, wholeCents, openWalletOnMoney } from './next-front.mjs';
 import { toUnits, api, restartService } from './stack.mjs';
 
 venueForThisFile(test);
@@ -63,12 +63,15 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
     expect(eth.mark.known).toBe(true);
     return initial * 10n ** 12n + (wei * toUnits(eth.mark.value)) / toUnits('1');
   };
-  const money = page.getByRole('region', { name: 'All your money', exact: true });
+  const money = page.getByRole('region', { name: 'Everything you have', exact: true });
+  const spend = page.getByRole('region', { name: 'You can spend', exact: true });
   const parts = async () => {
     const value = await walletValue();
     await expect(money.locator('strong')).toHaveText(cash(free + value), wait);
     await expect(money.getByRole('button', { name: /^Spending/ })).toContainText(cash(toUnits(await partner())), wait);
-    await expect(money.getByRole('button', { name: /^Your wallet/ })).toContainText(cash(value), wait);
+    // The parts come to the total above them, so this one is its worth to the nearest cent, and never more than that is promised: what can be spent is its dollars alone.
+    await expect(money.getByRole('button', { name: /^Your wallet/ }).getByText(/^\$/)).toHaveText(cash(value), wait);
+    await expect(spend).toContainText(`${cash(toUnits(await partner()))} in Spending, ${cash(initial * 10n ** 12n)} in your wallet`, wait);
   };
   await connect();
   await parts();
@@ -146,9 +149,13 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   const equity = await trading();
   const room = page.getByRole('region', { name: 'Trading', exact: true });
   await expect(room.locator('strong')).toHaveText(cash(equity), wait);
-  await expect(room.getByRole('button', { name: /^Can leave now/ })).toContainText(cash(withdrawable), wait);
-  await expect(money.getByRole('button', { name: /^Free in trading/ })).toContainText(cash(withdrawable), wait);
-  await expect(money.getByRole('button', { name: /^Kept back/ })).toContainText(cash(equity - withdrawable), wait);
+  // This exchange never says whether there is a loan, so the amount ends up under this name. For a moment before that it stands under "Can leave now".
+  await expect(room.getByRole('button', { name: /^Exchange limit/ })).toContainText(cash(wholeCents(withdrawable)), wait);
+  await expect(money.getByRole('button', { name: /^Free in trading/ })).toContainText(cash(wholeCents(withdrawable)), wait);
+  await expect(money.getByRole('button', { name: /^Kept back/ })).toContainText(
+    cash(wholeCents(equity + toUnits('0.005')) - wholeCents(withdrawable)),
+    wait,
+  );
   expect(walletInPage.sends.length).toBe(1);
   expect(await chainUsd(owner)).toBe(initial);
   expect(await trading()).toBe(toUnits('600'));

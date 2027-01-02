@@ -1,0 +1,29 @@
+{
+  "name": "@intafaced/follow-sum",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What following a trader would have left somebody, after every cost. Pure: it reads nothing and sends nothing.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
+    "test": "vitest run",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@intafaced/ledger-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "rimraf": "^6.1.5",
+    "vitest": "^4.1.12"
+  }
+}

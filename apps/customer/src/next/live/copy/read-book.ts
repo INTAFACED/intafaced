@@ -73,6 +73,7 @@ export function readBook(plug: Plug, found: Found): Plug {
             whatIf(prices, {
               sums: { equity: read.account.equity, marginUsed: read.account.marginUsed, free: null },
               account: read.theirs,
+              rates: read.account,
             }),
         }),
       ),

@@ -101,6 +101,12 @@ export function builderFeeOf(
   return { group, feeBps };
 }
 
+/** The most we charge at this exchange in any market. Nobody is ever asked to agree to more. Null: no fee is published. */
+export function highestBuilderFee(book: BuilderFeeBook | null, venueId: string, otherwise: Amount | null): Amount | null {
+  const groups = book?.get(venueId)?.groups;
+  return [...(groups?.values() ?? [])].reduce((most, fee) => (most === null || compare(fee, most) > 0 ? fee : most), otherwise);
+}
+
 export function assertWithinVenueCaps(
   book: BuilderFeeBook,
   venue: { readonly venueId: string; readonly markets: readonly UserVenueMarket[] } | null,

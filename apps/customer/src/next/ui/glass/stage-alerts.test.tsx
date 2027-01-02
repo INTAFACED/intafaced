@@ -91,7 +91,7 @@ it('renders every AlertState honestly, flags blind alerts with warn, and shows r
   expect(rows[5]?.b).not.toBe('');
 });
 
-// Catches: a visitor presses "Set it", reads "Sign in first", and from then on the button stays lit and does nothing.
+// Catches: a visitor presses "Save alert", reads "Sign in", and from then on the button stays lit and does nothing.
 it('leads a visitor to the sign-in instead of a press that can set nothing', async () => {
   const quoteLive = still({ is: 'known' as const, value: partial<Quote>({ mark: '90000' }), at: 0 }),
     assetLive = still({ is: 'known' as const, value: asset, at: 0 }),
@@ -126,7 +126,7 @@ it('leads a visitor to the sign-in instead of a press that can set nothing', asy
     );
     const button = box.querySelector<HTMLButtonElement>('button.press')!;
     expect(button.textContent).toContain('Sign in');
-    expect(box.textContent).toContain('An alert is kept with your account.');
+    expect(box.textContent).toContain('Sign in to save alerts to your account.');
     await act(async () => button.click());
     expect(leave).toHaveBeenCalledWith({ room: 'door' });
     expect(make).not.toHaveBeenCalled();

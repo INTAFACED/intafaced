@@ -8,6 +8,7 @@
 
 use service_kit::edge::Principal;
 use std::collections::BTreeMap;
+use svc_bank::door::calls::OWN_ACCOUNT_ONLY;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 use svc_bank::transfers::{Settings, Wiring};
 
@@ -108,6 +109,7 @@ const GROUPS: &[Group] = &[
             "ownMoves.list",
             "ownMoves.message",
             "partnerHolds",
+            "partnerPast",
             "payYourself.summary",
             "ramps.destinations.check",
             "ramps.destinations.list",
@@ -119,6 +121,7 @@ const GROUPS: &[Group] = &[
             "sharedPots.list",
             "spaces.list",
             "spaces.unnamed",
+            "spendingDay",
             "transfers.held",
             "transfers.listSchedules",
             "transfers.quote",
@@ -146,6 +149,7 @@ const GROUPS: &[Group] = &[
             "earn.withdraw",
             "ownMoves.recordDeposit",
             "ownMoves.toWallet",
+            "payYourself.bill",
             "payYourself.record",
             "payYourself.setRule",
             "ramps.destinations.approval.requestMail",
@@ -266,6 +270,10 @@ const GROUPS: &[Group] = &[
             "ops.onrampQuotes",
             "ops.partnerPayInRecon",
             "ops.partnerStops",
+            "ops.shopRail",
+            "ops.shopAlarms",
+            "ops.shopDays",
+            "ops.shopMoney",
         ],
         &[
             Some("UNAUTHORIZED Authentication required"),
@@ -273,6 +281,18 @@ const GROUPS: &[Group] = &[
             None,
             Some(
                 "FORBIDDEN Scope \"admin:read\" requires an interactive session and cannot be used from an API key",
+            ),
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222",
+    ),
+    (
+        &["ops.settleShopAlarm"],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"admin:write\" is required"),
+            None,
+            Some(
+                "FORBIDDEN Scope \"admin:write\" requires an interactive session and cannot be used from an API key",
             ),
         ],
         "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222",
@@ -304,6 +324,204 @@ const GROUPS: &[Group] = &[
     ),
 ];
 
+/// Personal bank calls. Service-only reads have a separate admission rule.
+const PERSONAL_BANK_CALLS: [(&str, bool); 126] = [
+    ("addMoney.methods", true),
+    ("addMoney.request", true),
+    ("addMoney.requests", true),
+    ("addMoney.start", true),
+    ("assets.list", true),
+    ("autoInvest.cancel", true),
+    ("autoInvest.createRoundUp", true),
+    ("autoInvest.list", true),
+    ("bankPay.cancel", true),
+    ("bankPay.home", true),
+    ("bankPay.orders", true),
+    ("bankPay.quote", true),
+    ("bankPay.receive", true),
+    ("bankPay.save", true),
+    ("bankPay.schedule", true),
+    ("bankPay.shop", true),
+    ("bankPay.shopCodes", true),
+    ("bankPay.shopElsewhere", true),
+    ("bankPay.shopOffers", true),
+    ("bankPay.shopsOpen", true),
+    ("bankPay.till", true),
+    ("bankPay.tillAsk", true),
+    ("bankPay.tillAskNo", true),
+    ("bankPay.tillAsks", true),
+    ("bankPay.tillBook", true),
+    ("bankPay.tillCash", true),
+    ("bankPay.tillClose", true),
+    ("bankPay.tillCount", true),
+    ("bankPay.tillDays", true),
+    ("bankPay.tillDrawer", true),
+    ("bankPay.tillEnter", true),
+    ("bankPay.tillFire", true),
+    ("bankPay.tillGuests", true),
+    ("bankPay.tillHire", true),
+    ("bankPay.tillLeave", true),
+    ("bankPay.tillOffer", true),
+    ("bankPay.tillRefund", true),
+    ("bankPay.tillSales", true),
+    ("bankPay.tillShop", true),
+    ("bankPay.tillVoid", true),
+    ("cards.bill", true),
+    ("cards.cashback", true),
+    ("cards.changeLimits", true),
+    ("cards.issue", true),
+    ("cards.list", true),
+    ("cards.openBill", true),
+    ("cards.partnerHeld", true),
+    ("cards.payBill", true),
+    ("cards.payFrom", true),
+    ("cards.programme", false),
+    ("cards.sale", true),
+    ("cards.sample", true),
+    ("cards.setPayFromOrder", true),
+    ("cards.setStatus", true),
+    ("cards.tillReady", true),
+    ("convertCash.carry", true),
+    ("convertCash.leg", true),
+    ("convertCash.offers", true),
+    ("currencies.add", true),
+    ("currencies.list", true),
+    ("earn.deposit", true),
+    ("earn.interestHistory", true),
+    ("earn.pools", true),
+    ("earn.positions", true),
+    ("earn.withdraw", true),
+    ("ownMoves.list", true),
+    ("ownMoves.message", true),
+    ("ownMoves.recordDeposit", true),
+    ("ownMoves.toWallet", true),
+    ("partnerHolds", true),
+    ("partnerPast", true),
+    ("payYourself.bill", true),
+    ("payYourself.record", true),
+    ("payYourself.setRule", true),
+    ("payYourself.summary", true),
+    ("ramps.destinations.approval.confirmLink", true),
+    ("ramps.destinations.approval.onDevice", true),
+    ("ramps.destinations.approval.requestMail", true),
+    ("ramps.destinations.check", true),
+    ("ramps.destinations.list", true),
+    ("ramps.destinations.networks", true),
+    ("ramps.destinations.ownership.start", true),
+    ("ramps.destinations.ownership.verify", true),
+    ("ramps.destinations.readiness", true),
+    ("ramps.destinations.remove", true),
+    ("ramps.destinations.rename", true),
+    ("ramps.destinations.save", true),
+    ("ramps.partnerSend.quote", true),
+    ("ramps.partnerSend.start", true),
+    ("recovery.claims.execute", true),
+    ("recovery.claims.open", true),
+    ("recovery.estates", true),
+    ("sharedPots.accept", true),
+    ("sharedPots.activity", true),
+    ("sharedPots.cancelInvite", true),
+    ("sharedPots.decline", true),
+    ("sharedPots.freezeCard", true),
+    ("sharedPots.invite", true),
+    ("sharedPots.leave", true),
+    ("sharedPots.linkCard", true),
+    ("sharedPots.list", true),
+    ("sharedPots.remove", true),
+    ("sharedPots.unlinkCard", true),
+    ("spaces.archive", true),
+    ("spaces.cancelUnlock", true),
+    ("spaces.clearBillsPot", true),
+    ("spaces.create", true),
+    ("spaces.list", true),
+    ("spaces.requestUnlock", true),
+    ("spaces.setBillsPot", true),
+    ("spaces.setGoal", true),
+    ("spaces.setLock", true),
+    ("spaces.unnamed", true),
+    ("spending.list", true),
+    ("spendingDay", true),
+    ("testPartner.fund", true),
+    ("testPartner.set", true),
+    ("testPartner.spend", true),
+    ("transfers.cancel", true),
+    ("transfers.create", true),
+    ("transfers.held", true),
+    ("transfers.listSchedules", true),
+    ("transfers.quote", true),
+    ("transfers.schedule", true),
+    ("transfers.sent", true),
+    ("transfers.toUser", true),
+];
+
+fn own_account_only(path: &str) -> bool {
+    PERSONAL_BANK_CALLS
+        .iter()
+        .any(|(p, own)| *p == path && *own)
+}
+
+#[test]
+fn personal_bank_calls_are_reached_from_the_owners_own_account_alone() {
+    let mut served: Vec<&str> = door::calls::CALLS
+        .iter()
+        .filter(|c| match c.access {
+            door::Access::Scope(g) => {
+                !(c.path.starts_with("ops.") && g.scope.starts_with("admin:"))
+            }
+            door::Access::AnyScope { scopes, .. } => {
+                !(c.path.starts_with("ops.") && scopes.iter().all(|s| s.starts_with("admin:")))
+            }
+            door::Access::Public => {
+                assert!(matches!(c.path, "health" | "autoInvest.policy"));
+                false
+            }
+            door::Access::Service(_) | door::Access::Job => false,
+        })
+        .map(|c| c.path)
+        .collect();
+    served.sort_unstable();
+    assert_eq!(served, PERSONAL_BANK_CALLS.map(|(p, _)| p));
+    let door = door();
+    let owner = Principal {
+        user_id: USER.to_owned(),
+        scopes: SCOPES.split(' ').map(str::to_owned).collect(),
+        tier: "full".to_owned(),
+        mfa: true,
+        kid: None,
+        sub_account: None,
+        sid: "22222222-2222-4222-8222-222222222222".to_owned(),
+        fam: None,
+        dev: None,
+    };
+    let key = Principal {
+        kid: Some("key-1".to_owned()),
+        ..owner.clone()
+    };
+    let sub_account = Principal {
+        sub_account: Some(SUB.to_owned()),
+        ..owner.clone()
+    };
+    for (path, own) in PERSONAL_BANK_CALLS {
+        let says = |p: &Principal| {
+            door.admit(door::call(path).unwrap(), Some(p), None, "DE")
+                .err()
+                .map(|e| e.message)
+        };
+        assert_eq!(says(&owner), None, "{path}");
+        for other in [&key, &sub_account] {
+            let expected = if other.kid.is_some()
+                && path.starts_with("ramps.")
+                && matches!(door::call(path).unwrap().access, door::Access::Scope(g) if g.scope == "trade:withdraw")
+            {
+                Some(r#"Scope "trade:withdraw" requires an interactive session and cannot be used from an API key"#.to_owned())
+            } else {
+                (own || other.sub_account.is_some()).then(|| OWN_ACCOUNT_ONLY.to_owned())
+            };
+            assert_eq!(says(other), expected, "{path}");
+        }
+    }
+}
+
 #[test]
 fn every_guarded_call_admits_or_refuses_each_caller() {
     let every_scope: Vec<String> = SCOPES.split(' ').map(str::to_owned).collect();
@@ -322,7 +540,28 @@ fn every_guarded_call_admits_or_refuses_each_caller() {
             for (g, mark) in grid.iter().zip(&want_marks) {
                 probes += 1;
                 let i = marks.iter().position(|m| m == mark).unwrap();
-                let want = answers[i].map(str::to_owned);
+                let someone_else = g
+                    .principal
+                    .as_ref()
+                    .is_some_and(|p| p.kid.is_some() || p.sub_account.is_some());
+                let want = answers[i].map(str::to_owned).or_else(|| {
+                    // Keep every recorded refusal. Tighten any previous success
+                    // for a key or sub-account on a personal procedure.
+                    let sub = g
+                        .principal
+                        .as_ref()
+                        .is_some_and(|p| p.sub_account.is_some());
+                    (someone_else
+                        && (own_account_only(path) || (*path == "cards.programme" && sub)))
+                        .then(|| {
+                            let code = if *path == "ownMoves.toWallet" {
+                                "PRECONDITION_FAILED"
+                            } else {
+                                "FORBIDDEN"
+                            };
+                            format!("{code} {OWN_ACCOUNT_ONLY}")
+                        })
+                });
                 let got = door
                     .admit(call, g.principal.as_ref(), g.service, g.region)
                     .err()

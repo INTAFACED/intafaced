@@ -30,7 +30,7 @@ import { LENT_LOOKS, Lookers } from './account-copy.js';
 import { UserVenueDoorError, type ConnectedUserVenue, type UserVenueDoor } from './user-venue-door.js';
 import { venueChecks } from './venue-trade-clear.js';
 
-export type ReplayDoor = Pick<UserVenueDoor, 'venue' | 'account'>;
+export type ReplayDoor = Pick<UserVenueDoor, 'venue' | 'account' | 'perpetualFees'>;
 
 type ReplayErrorCode = 'trade.replay_unavailable' | 'trade.replay_request_invalid' | 'trade.replay_not_found';
 
@@ -141,6 +141,9 @@ const scenarioOf = (s: ReplayScenarioPublic) => ({
     markPrice: formatAmount(m.markPrice),
     bid: formatAmount(m.bid),
     ask: formatAmount(m.ask),
+    ...(m.makerFeeBps === undefined ? {} : { makerFeeBps: formatAmount(m.makerFeeBps) }),
+    ...(m.takerFeeBps === undefined ? {} : { takerFeeBps: formatAmount(m.takerFeeBps) }),
+    ...(m.platformFeeBps === undefined ? {} : { platformFeeBps: formatAmount(m.platformFeeBps) }),
   })),
   leadCandles: s.leadCandles.map(seriesOf),
   startEquity: formatAmount(s.startEquity),
@@ -160,7 +163,9 @@ const scenarioOf = (s: ReplayScenarioPublic) => ({
     triggerPrice: some(o.triggerPrice),
     size: formatAmount(o.size),
     reduceOnly: o.reduceOnly,
+    ...(o.platformFeeBps === undefined ? {} : { platformFeeBps: formatAmount(o.platformFeeBps) }),
   })),
+  ...(s.ordersWhole === undefined ? {} : { ordersWhole: s.ordersWhole }),
   gaps: [...s.gaps],
 });
 
@@ -381,13 +386,15 @@ export function replayRouter(
         if (input.trade !== undefined && input.start !== true) {
           throw new ReplayError('trade can only be passed when start is true', 'trade.replay_request_invalid');
         }
-        const account = await (door ?? unavailable(venue)).account(input.owner);
+        const own = door ?? unavailable(venue);
+        const account = await own.account(input.owner);
+        const fees = input.start === true && input.cancel !== true ? await own.perpetualFees(ctx.principal, input.owner) : null;
         const scope = ownScopeOf(ctx.principal.userId, input.visitor);
         const req =
           input.cancel === true
             ? ({ kind: 'cancel' } as const)
             : input.start === true
-              ? ({ kind: 'start', ...(input.trade ? { trade: input.trade } : {}) } as const)
+              ? ({ kind: 'start', ...(input.trade ? { trade: input.trade } : {}), ...(fees ? { fees } : {}) } as const)
               : ({ kind: 'poll' } as const);
         const res = (await venue.replayOwnAccount?.(scope, account, req)) ?? unavailable(venue);
         const lookup = res.value;

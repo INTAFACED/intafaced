@@ -1,0 +1,515 @@
+/* The counter and its day stand as one thing: both as tall as the taller one, and no taller than what is in them. */
+.glass main.rm:is([data-room='till'], [data-room='shop']) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 440px);
+  grid-template-rows: fit-content(100%);
+  place-content: center;
+  gap: 12px;
+}
+.glass .till-box {
+  min-width: 0;
+  max-height: 100%;
+  overflow: hidden auto;
+}
+.rm .till,
+.rm .till form,
+.rm .till header,
+.rm .till-ticket,
+.rm .till-receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.rm .till {
+  padding: 24px 20px;
+  text-align: center;
+  font-size: var(--rk-read);
+  line-height: 1.4;
+  color: var(--w1);
+  overflow-wrap: anywhere;
+  & header,
+  & .till-ticket,
+  & .till-receipt {
+    gap: 5px;
+  }
+  & h2 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 19px;
+    font-weight: 560;
+  }
+  & p {
+    color: var(--w2);
+    font-size: var(--rk-small);
+  }
+  & .till-who {
+    color: var(--w1);
+    font-size: 17px;
+    font-weight: 560;
+  }
+  & svg[role='img'] {
+    display: block;
+    align-self: center;
+    width: min(100%, 244px);
+    height: auto;
+    border-radius: 9px;
+  }
+  & label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+    color: var(--w2);
+  }
+  & input,
+  & .till-amount {
+    width: 100%;
+    min-width: 0;
+    border-radius: 10px;
+    padding: 12px;
+    background: rgba(var(--t3), 0.06);
+    font-size: 16px;
+    color: var(--w1);
+    text-align: left;
+  }
+  & .till-amount {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 24px;
+  }
+  & .till-amount > span {
+    flex: none;
+    white-space: nowrap;
+  }
+  & .till-part {
+    display: grid;
+    gap: 10px;
+  }
+  & .till-amount input {
+    font-size: inherit;
+    background: none;
+    padding: 0;
+    border-radius: 0;
+  }
+  & .till-receipt {
+    padding: 16px 0;
+    border-block: 1px solid rgba(var(--t3), 0.12);
+  }
+  & code {
+    font-size: var(--rk-small);
+    user-select: text;
+  }
+  & .press {
+    width: 100%;
+    justify-content: center;
+  }
+  & [role='alert'] {
+    color: var(--w1);
+  }
+}
+.rm .till {
+  & .till-paid {
+    font-size: 38px;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+    /* An amount with its word is longer than "Paid", and stays on one line on a phone. */
+    &.long {
+      font-size: 27px;
+    }
+  }
+  /* Leaving a code that waits is the lesser way. */
+  & .till-back {
+    min-height: 44px;
+    text-align: center;
+    color: var(--w2);
+    &:hover {
+      color: var(--w1);
+    }
+  }
+  & details {
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+  & summary {
+    width: fit-content;
+    margin-inline: auto;
+    cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &:hover {
+      color: var(--w1);
+    }
+  }
+  & details p {
+    margin-top: 6px;
+    user-select: text;
+  }
+  /* Giving it back stands behind taking the next one. */
+  & .till-return .hold.hold {
+    --main-rim: linear-gradient(rgba(var(--t3), 0.2), rgba(var(--t3), 0.2));
+    font-weight: 500;
+    font-size: var(--rk-small);
+    text-shadow: none;
+  }
+}
+.till-today {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 12px 10px;
+  font-size: var(--rk-read);
+  & header {
+    padding: 0 8px;
+  }
+  & h2 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & header p {
+    margin-top: 2px;
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+  & ul {
+    display: grid;
+    list-style: none;
+  }
+  & li + li {
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & li button {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    text-align: left;
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+    & > span {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  & time,
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & time {
+    flex: none;
+    width: 38px;
+    font-variant-numeric: tabular-nums;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & b,
+  & strong {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & strong {
+    font-variant-numeric: tabular-nums;
+  }
+  & strong.open {
+    color: var(--w3);
+  }
+  & strong.dim {
+    color: var(--w3);
+    text-decoration: line-through;
+  }
+}
+/* Paying out stands behind taking money in. */
+.till-today.till-today.till-today > .press {
+  width: calc(100% - 16px);
+  margin-inline: 8px;
+  justify-content: center;
+}
+.till-today > h2 {
+  padding: 8px 8px 0;
+}
+.till-today > p {
+  padding: 0 8px;
+  font-size: var(--rk-small);
+  color: var(--w2);
+}
+.till-done {
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--w2);
+  &:hover {
+    color: var(--w1);
+  }
+}
+.till-supplier {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
+/* One word in a line that leads to what it is about. Its touch reaches past the line. */
+.rm .till .till-edit {
+  position: relative;
+  color: var(--w1);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -14px -12px;
+  }
+}
+/* What came by phone and what lies in the drawer stand beside each other, and are never one figure. */
+.till-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  & .rk-sum {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  & > div + div {
+    border-inline-start: 1px solid rgba(var(--t3), 0.12);
+    padding-inline-start: 12px;
+  }
+}
+/* The change is what whoever stands at the drawer reads next. */
+.rm .till .till-change {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  & strong {
+    font-size: 24px;
+    font-weight: 560;
+    color: var(--w1);
+    font-variant-numeric: tabular-nums;
+  }
+}
+/* A day's book: a word and its rupiah on one line. */
+.rm .till .till-sums {
+  display: grid;
+  gap: 2px;
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 28px;
+    align-items: center;
+  }
+  & dt {
+    color: var(--w2);
+  }
+  & dd {
+    font-variant-numeric: tabular-nums;
+  }
+  & .all {
+    border-top: 1px solid rgba(var(--t3), 0.12);
+    margin-top: 4px;
+    padding-top: 6px;
+    & dt,
+    & dd {
+      color: var(--w1);
+      font-weight: 560;
+    }
+  }
+}
+.rm .till .till-gaps {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  list-style: none;
+}
+.rm .till .till-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 24px;
+}
+/* Each new guest: the bill at the start, what it costs at the end. */
+.rm .till .till-new {
+  display: grid;
+  list-style: none;
+  text-align: start;
+  & li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 8px;
+  }
+  & li + li {
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & li > span:last-child {
+    text-align: end;
+  }
+  & b,
+  & small {
+    display: block;
+  }
+  & b {
+    font-weight: 560;
+    font-variant-numeric: tabular-nums;
+  }
+  & small {
+    color: var(--w2);
+    font-size: var(--rk-small);
+  }
+}
+.rm .till .till-hours {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+/* Each count of the drawer: who and how much at the start, whether it fits at the end, and who had it before under both. */
+.rm .till .till-counts {
+  display: grid;
+  margin-top: 8px;
+  list-style: none;
+  text-align: start;
+  font-size: var(--rk-small);
+  & li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    padding-block: 7px;
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & b {
+    font-weight: 560;
+  }
+  & small {
+    grid-column: 1 / -1;
+    color: var(--w2);
+    font-size: inherit;
+  }
+}
+/* Everybody who works at the till. */
+.rm .till .till-staff {
+  display: grid;
+  list-style: none;
+  & li + li {
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    text-align: left;
+  }
+  & b {
+    min-width: 0;
+    font-weight: 560;
+  }
+  & span {
+    color: var(--w2);
+    font-size: var(--rk-small);
+  }
+  & small {
+    display: block;
+    text-align: end;
+  }
+}
+/* What was sold lately, one press each: quieter than the price it fills in. */
+.till-again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  text-align: left;
+  & > span {
+    flex: 1 0 100%;
+    color: var(--w2);
+  }
+  & button {
+    max-width: 100%;
+    min-height: 32px;
+    padding: 0 10px;
+    overflow: hidden;
+    border-radius: 7px;
+    box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.2);
+    color: var(--w2);
+    font-size: var(--rk-small);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    & b {
+      font-weight: 560;
+      color: var(--w1);
+    }
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+    &[aria-pressed='true'] {
+      background: rgba(var(--t3), 0.12);
+      box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.4);
+    }
+    @media (pointer: coarse) {
+      min-height: 40px;
+    }
+  }
+}
+/* A form reads from the left. Only the code and the receipt stand in the middle. */
+.rm .till:has(> .till-form) {
+  text-align: left;
+  text-wrap: pretty;
+  & h2 {
+    justify-content: flex-start;
+  }
+}
+.till-read {
+  padding: 4px 20px 20px;
+  font-size: var(--rk-read);
+  & h2 {
+    margin-bottom: 8px;
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & > div {
+    display: grid;
+    gap: 16px;
+    padding: 18px 16px 16px;
+    border-radius: 11px;
+    background: rgba(var(--t3), 0.05);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  & > div > span {
+    display: grid;
+    place-items: center;
+    min-height: 40px;
+    border-radius: 8px;
+    font-weight: 560;
+    color: var(--w2);
+    box-shadow: inset 0 0 0 var(--hl) rgba(var(--t3), 0.22);
+  }
+  &.idea > div {
+    opacity: 0.62;
+  }
+}
+/* What can't be held yet is quiet, never a black block with a bright rim. */
+.rm .till .hold[aria-disabled='true']:not([data-fresh]) {
+  --main-rim: linear-gradient(rgba(var(--t3), 0.2), rgba(var(--t3), 0.2));
+  &::before {
+    background-color: transparent;
+  }
+}

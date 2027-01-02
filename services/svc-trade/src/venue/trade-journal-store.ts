@@ -36,6 +36,20 @@ export function journalTradeComplete(trade: JournalTradeFigures): boolean {
   return trade.excursion.complete && trade.funding !== null;
 }
 
+// A reader can finish after another has seen more periods or the final settlement. Keep the same ordering in the SQL upsert.
+function improves(was: JournalTradeFigures, trade: JournalTradeFigures): boolean {
+  if (journalTradeComplete(was) && !journalTradeComplete(trade)) return false;
+  if (was.settlementAdjustment !== undefined && trade.settlementAdjustment === undefined) return false;
+  const before = was.funding === null ? -1 : (was.fundingPayments ?? 0);
+  const after = trade.funding === null ? -1 : (trade.fundingPayments ?? 0);
+  if (after < before) return false;
+  return (
+    (!journalTradeComplete(was) && journalTradeComplete(trade)) ||
+    (trade.settlementAdjustment !== undefined && was.settlementAdjustment === undefined) ||
+    after > before
+  );
+}
+
 interface JournalBatch {
   readonly trades: readonly JournalTradeFigures[];
   readonly at: Date;
@@ -87,7 +101,7 @@ export class InMemoryTradeJournalStore implements TradeJournalStore {
     }
     for (const trade of trades) {
       const was = rows.get(trade.tradeId);
-      if (!was || (!journalTradeComplete(was.trade) && journalTradeComplete(trade))) rows.set(trade.tradeId, { trade, storedAt: at });
+      if (!was || improves(was.trade, trade)) rows.set(trade.tradeId, { trade, storedAt: at });
     }
   }
   async list(book: JournalBook, since: Date, limit: number) {
@@ -124,11 +138,11 @@ const inlineSchema1 = z.object({ trade: journalTradeFiguresSchema.pick({ tradeId
 
 const WRITE_CHUNK_SIZE = 500;
 
-function dedupeById<T extends { readonly tradeId: string }>(items: readonly T[], isComplete: (item: T) => boolean): T[] {
+function dedupeById<T extends { readonly tradeId: string }>(items: readonly T[], better: (was: T, next: T) => boolean): T[] {
   const byId = new Map<string, T>();
   for (const item of items) {
     const was = byId.get(item.tradeId);
-    if (!was || (!isComplete(was) && isComplete(item))) byId.set(item.tradeId, item);
+    if (!was || better(was, item)) byId.set(item.tradeId, item);
   }
   return [...byId.values()];
 }
@@ -139,7 +153,7 @@ export class SqlTradeJournalStore implements TradeJournalStore {
   async keep(book: JournalBook, batch: JournalBatch) {
     const { trades, at, observed } = batch;
     if (trades.length === 0) return;
-    const rows = dedupeById(trades, journalTradeComplete);
+    const rows = dedupeById(trades, improves);
     const subAccount = book.subAccount ?? '';
     const fills = [...new Set(rows.flatMap((t) => t.fillIds))];
     if (fills.length > 0) {
@@ -180,21 +194,28 @@ export class SqlTradeJournalStore implements TradeJournalStore {
     for (let i = 0; i < trades.length; i += WRITE_CHUNK_SIZE) {
       const chunk = trades.slice(i, i + WRITE_CHUNK_SIZE);
       await sql`
-        INSERT INTO trade.user_venue_journal_trades
+        INSERT INTO trade.user_venue_journal_trades AS saved
           (venue_id, owner, sub_account, trade_id, symbol, closed_at, complete, trade, stored_at)
         SELECT
           ${book.venueId}::text, ${book.owner}::text, ${subAccount}::text,
           r.trade_id, r.symbol, r.closed_at, r.complete, r.trade::jsonb, ${at}
         FROM unnest(
-          ${sql.array(chunk.map((t) => t.tradeId))}::text[],
-          ${sql.array(chunk.map((t) => t.symbol))}::text[],
-          ${sql.array(chunk.map((t) => new Date(t.closedAt)))}::timestamptz[],
-          ${sql.array(chunk.map((t) => journalTradeComplete(t)))}::boolean[],
-          ${sql.array(chunk.map((t) => JSON.stringify(t)))}::text[]
+          ${chunk.map((t) => t.tradeId)}::text[],
+          ${chunk.map((t) => t.symbol)}::text[],
+          ${chunk.map((t) => new Date(t.closedAt))}::timestamptz[],
+          ${chunk.map((t) => journalTradeComplete(t))}::boolean[],
+          ${chunk.map((t) => JSON.stringify(t))}::text[]
         ) AS r(trade_id, symbol, closed_at, complete, trade)
         ON CONFLICT (venue_id, owner, sub_account, trade_id) DO UPDATE SET
           complete = EXCLUDED.complete, trade = EXCLUDED.trade, stored_at = EXCLUDED.stored_at
-        WHERE NOT trade.user_venue_journal_trades.complete AND EXCLUDED.complete`;
+        WHERE (NOT saved.complete OR EXCLUDED.complete)
+          AND (saved.trade->>'settlementAdjustment' IS NULL OR EXCLUDED.trade->>'settlementAdjustment' IS NOT NULL)
+          AND (saved.trade->>'funding' IS NULL OR (EXCLUDED.trade->>'funding' IS NOT NULL
+               AND COALESCE((EXCLUDED.trade->>'fundingPayments')::int, 0) >= COALESCE((saved.trade->>'fundingPayments')::int, 0)))
+          AND ((NOT saved.complete AND EXCLUDED.complete)
+            OR (saved.trade->>'settlementAdjustment' IS NULL AND EXCLUDED.trade->>'settlementAdjustment' IS NOT NULL)
+            OR (EXCLUDED.trade->>'funding' IS NOT NULL AND (saved.trade->>'funding' IS NULL
+               OR COALESCE((EXCLUDED.trade->>'fundingPayments')::int, 0) > COALESCE((saved.trade->>'fundingPayments')::int, 0))))`;
     }
   }
 
@@ -211,7 +232,7 @@ export class SqlTradeJournalStore implements TradeJournalStore {
 
   async keepReplays(book: JournalBook, replays: readonly KeptReplay[], at: Date) {
     if (replays.length === 0) return;
-    const rows = dedupeById(replays, (r) => r.complete);
+    const rows = dedupeById(replays, (was, next) => !was.complete && next.complete);
     if (rows.length <= WRITE_CHUNK_SIZE) {
       await this.writeReplays(this.sql, book, { replays: rows, at });
       return;
@@ -237,11 +258,11 @@ export class SqlTradeJournalStore implements TradeJournalStore {
           ${book.venueId}::text, ${book.owner}::text, ${subAccount}::text,
           r.trade_id, r.complete, r.bar_interval, r.bars::jsonb, r.stops::jsonb, ${at}
         FROM unnest(
-          ${sql.array(chunk.map((r) => r.tradeId))}::text[],
-          ${sql.array(chunk.map((r) => r.complete))}::boolean[],
-          ${sql.array(chunk.map((r) => r.interval))}::text[],
-          ${sql.array(chunk.map((r) => JSON.stringify(r.bars)))}::text[],
-          ${sql.array(chunk.map((r) => JSON.stringify(r.stops)))}::text[]
+          ${chunk.map((r) => r.tradeId)}::text[],
+          ${chunk.map((r) => r.complete)}::boolean[],
+          ${chunk.map((r) => r.interval)}::text[],
+          ${chunk.map((r) => JSON.stringify(r.bars))}::text[],
+          ${chunk.map((r) => JSON.stringify(r.stops))}::text[]
         ) AS r(trade_id, complete, bar_interval, bars, stops)
         ON CONFLICT (venue_id, owner, sub_account, trade_id) DO UPDATE SET
           complete = EXCLUDED.complete, bar_interval = EXCLUDED.bar_interval, bars = EXCLUDED.bars, stops = EXCLUDED.stops,

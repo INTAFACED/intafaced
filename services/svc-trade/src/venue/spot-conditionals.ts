@@ -2,18 +2,22 @@ import { randomUUID } from 'node:crypto';
 import type { TypedDataDefinition } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { AuthError, type Principal } from '@intafaced/auth';
+import { AuthError, refuseKeys, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
 import {
   VenueRefusalError,
   type CancelUserOrdersIntent,
   type PlaceUserOrderIntent,
+  type PlaceUserOrdersIntent,
+  type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueMarket,
   type UserVenueOrder,
+  type VenueRefusalCode,
   type VenueSubmitOutcome,
   VENUE_ORDER_FINAL,
 } from '@intafaced/venue-contracts';
+import type { Decision } from './by-itself.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import { engineActor } from './protections.js';
@@ -21,20 +25,27 @@ import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
 import { VenueBotRuntime, type AgentUse } from './venue-bot-runtime.js';
 import { inOrderLane } from './venue-lane.js';
+import { spotKeys } from './spot-keys.js';
+import { isItsSale, staysInFreeze } from './stop-in-a-freeze.js';
 import type { SpotConditional, SpotConditionalKind, SpotConditionalStatus, SpotConditionalStore } from './spot-conditional-store.js';
 import {
   assertTradingLevel,
   UserVenueDoorError,
+  type DoorCaller,
   type PreparedAnswer,
   type UserVenueDoor,
   type VenueOrderByKey,
 } from './user-venue-door.js';
 import { agentSignerOf, orderSigner } from './request-signer.js';
-import { finalOrderRefusal, venueNotAsked } from './door-refusal.js';
+import type { UncoveredNotices } from './uncovered-notice.js';
+import { finalOrderRefusal, noReferencePrice, passes, passesUnsent, tryAgain, venueNotAsked, type Missed } from './door-refusal.js';
+import type { StoredVenueAction } from './prepared-action-store.js';
 
 type AgentSend =
-  | { readonly kind: 'done'; readonly order: UserVenueOrder | null }
-  | { readonly kind: 'refused'; readonly detail: string }
+  /** `bare`: an entry that was taken without the stop that left with it, and why. */
+  | { readonly kind: 'done'; readonly order: UserVenueOrder | null; readonly bare?: string }
+  /** `code`: the exchange's own no. Without one it was ours. `sent`: it said so of the order itself, and that is written down. */
+  | { readonly kind: 'refused'; readonly detail: string; readonly code?: VenueRefusalCode; readonly sent?: true }
   | { readonly kind: 'not_sent'; readonly detail: string }
   | { readonly kind: 'pending' };
 
@@ -53,7 +64,8 @@ export type SpotConditionalErrorCode =
   | 'trade.spot_conditional_unknown'
   | 'trade.spot_conditional_final'
   | 'trade.gtd_expiry_missing'
-  | 'trade.gtd_expiry_past';
+  | 'trade.gtd_expiry_past'
+  | 'trade.account_frozen_self';
 
 export class SpotConditionalError extends Error {
   constructor(
@@ -197,12 +209,16 @@ export interface SpotConditionalsDeps {
   readonly keySeed: string;
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
   readonly freeze: AccountFreezeRead | null;
+  /** Tells a person what stands without the stop they set. */
+  readonly notices?: UncoveredNotices;
   readonly now: () => Date;
 }
 
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const PLACING_OWNED_BY_REQUEST_MS = 30_000;
+/** What a stop has not sold so long after it fired stands without it, and its person hears that. A busy second or two is no news. */
+const TELL_AFTER_MS = 5_000;
 /** How often an armed stop is held against what is left of its coin. */
 const LEFT_LOOK_MS = 30_000;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -229,14 +245,6 @@ export function spotStopRestsOn(market: Pick<UserVenueMarket, 'kind' | 'triggerS
   return market.kind === 'spot' && (market.triggerSources ?? []).includes('last') ? 'venue' : 'engine';
 }
 
-export const spotKeys = {
-  leg: (row: Pick<SpotConditional, 'owner' | 'clientKey'>, leg: 'tp' | 'close' | 'entry') =>
-    `spot-cond:${row.owner}:${row.clientKey}:${leg}`,
-  fire: (row: Pick<SpotConditional, 'owner' | 'clientKey'>) => `spot-cond:fire:${row.owner}:${row.clientKey}`,
-  /** One of the person's own sales, taken down so that their stop can sell what it held. */
-  frees: (row: Pick<SpotConditional, 'owner' | 'clientKey'>, venueClientOrderId: string) =>
-    `spot-cond:frees:${row.owner}:${row.clientKey}:${venueClientOrderId.toLowerCase()}`,
-};
 const exitSideOf = (row: Pick<SpotConditional, 'kind' | 'side'>): 'buy' | 'sell' =>
   row.kind === 'bracket' || row.kind === 'oto' ? other(row.side) : row.side;
 
@@ -392,14 +400,38 @@ const sameTerms = (row: SpotConditional, p: Parsed, symbol: string) =>
   row.entryTif === p.entryTif &&
   (row.expireAt?.getTime() ?? null) === (p.expireAt?.getTime() ?? null);
 
+/** The stop of a pair could not be sent. Its target may rest at the exchange all the same. */
+const mayLeaveTarget = ({ kind, status }: SpotConditional): boolean => status === 'failed' && (kind === 'oco' || kind === 'bracket');
+
+/** Whether anything of this row may still buy. Once the buy entry of a pair is filled, what is left of it only sells. */
+const mayBuy = (row: SpotConditional): boolean => {
+  const { side, kind, status, exitQuantity, limitPrice } = row;
+  if (exitSideOf(row) === 'buy')
+    return LIVE.includes(status) || (status === 'fired' && (limitPrice !== null || kind === 'oto')) || mayLeaveTarget(row);
+  return side === 'buy' && (status === 'entry' || (status === 'cancelling' && exitQuantity === null));
+};
+
 /** Until December 2026 a stop on a coin had an agent of its own. Whoever approved that one keeps it until it is taken back or runs out. */
 const AGENTS = ['protections', 'spot-orders'] as const;
+
+/** Asked once it is stored and right before it is signed. `decide`: what sends it can be turned off, and it is signed only while it wasn't. */
+interface LastLook {
+  readonly tighterBps?: number;
+  readonly beforeSign?: () => Promise<boolean>;
+  readonly decide?: () => Promise<Decision | null>;
+  /** The stop that sells, where it is one: it may go on in a frozen account. */
+  readonly stop?: SpotConditional;
+}
 
 export class VenueSpotConditionals implements AgentUse {
   private readonly rt: VenueBotRuntime;
   private readonly before: VenueBotRuntime;
   /** When each armed stop was last held against its coin, and whether nothing was left of it then. */
   private readonly looked = new Map<string, { readonly at: number; readonly empty: boolean }>();
+  /** Stops for which the exchange did not take a waiting sale down just now. */
+  private readonly heldUp = new Map<string, Missed>();
+  /** Who heard already that part of a coin stands without its stop. After a restart the inbox knows it by the key. */
+  private readonly toldOpen = new Set<string>();
 
   constructor(private readonly deps: SpotConditionalsDeps) {
     const shared = {
@@ -500,7 +532,8 @@ export class VenueSpotConditionals implements AgentUse {
       await this.keys.freezeUser({ door: this.deps.door, principal: freezePrincipal(userId, 'none'), userId, kind, extraOwners });
   }
 
-  async applySelfFreeze(userId: string): Promise<void> {
+  /** `since`: when they froze it themselves. Null where somebody else did: then no stop stays. */
+  async applySelfFreeze(userId: string, since: Date | null): Promise<void> {
     const rows = await this.deps.store.listForUser(userId);
     if (this.deps.keySeed.trim() !== '') {
       const seen = new Set<string>();
@@ -511,7 +544,8 @@ export class VenueSpotConditionals implements AgentUse {
         for (const kind of AGENTS) await this.keys.stopKey({ userId, venueId: r.venueId, owner: r.owner, kind }, 'account_frozen');
       }
     }
-    const pending = await this.cancelRowsForStop(rows, 'account_frozen');
+    const ends = rows.filter((row) => since === null || !staysInFreeze(row, since));
+    const pending = await this.cancelRowsForStop(ends, 'account_frozen');
     await this.freezeOwners(
       userId,
       rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
@@ -563,7 +597,7 @@ export class VenueSpotConditionals implements AgentUse {
       (row.kind !== 'stop_limit' && row.kind !== 'oto' && !((row.kind === 'oco' || row.kind === 'bracket') && row.limitPrice !== null))
     )
       return null;
-    const key = row.kind === 'oto' ? this.exitKey(row) : spotKeys.fire(row);
+    const key = row.kind === 'oto' ? this.exitKey(row) : ((await this.salesOf(row)).at(-1)?.stored.businessKey ?? spotKeys.fire(row));
     const sent = await this.orderOf(row, key);
     if (sent?.state !== 'accepted' || !sent.order || VENUE_ORDER_FINAL[sent.order.status]) return null;
     return this.cancelOnVenue(row, key);
@@ -635,6 +669,8 @@ export class VenueSpotConditionals implements AgentUse {
       return { restsOn: 'venue', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused };
     }
 
+    // From here on nobody signs any more: our engine sends the order with the permission they gave it once.
+    refuseKeys(principal);
     assertTradingLevel(principal, 'place_order');
     if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
       throw new SpotConditionalError('trade.spot_agent_unapproved', 'your account is frozen, so no conditional order can be placed', 409);
@@ -682,6 +718,7 @@ export class VenueSpotConditionals implements AgentUse {
       cancelReason: null,
       firedAt: null,
       createdAt: now,
+      termsAt: now,
     });
     const reused = stored.createdAt.getTime() !== now.getTime() || existing !== undefined;
     let entry: PreparedAnswer | null = null;
@@ -799,6 +836,44 @@ export class VenueSpotConditionals implements AgentUse {
     return { legs: out };
   }
 
+  /** What of theirs may still buy at a price it waits for. What sells, or only guards what was bought, is no part of it. */
+  async buysWaiting(userId: string): Promise<readonly { readonly id: string; readonly isOnItsWay: boolean }[]> {
+    const rows = (await this.deps.store.listForUser(userId)).filter(mayBuy);
+    const isOver = ({ status }: SpotConditional) => status === 'fired' || status === 'failed';
+    const resting = new Set(
+      (await mapBounded(rows.filter(isOver), SPOT_VIEW_CONCURRENCY, async (row) => ({ row, may: await this.stillRests(row) })))
+        .filter(({ may }) => may)
+        .map(({ row }) => row.id),
+    );
+    return rows
+      .filter((row) => !isOver(row) || resting.has(row.id))
+      .map(({ id, status, cancelReason }) => ({
+        id,
+        isOnItsWay: status === 'cancelling' || (status === 'placing' && cancelReason !== null),
+      }));
+  }
+
+  /** Whether the last order of a row that is over may still be at the exchange. One that nobody can say anything about may. */
+  private async stillRests(row: SpotConditional): Promise<boolean> {
+    const sent = await this.orderOf(row, row.kind === 'oto' || row.status === 'failed' ? this.exitKey(row) : spotKeys.fire(row));
+    if (!sent || sent.state === 'not_sent' || sent.state === 'refused') return false;
+    return sent.state === 'unknown' || sent.order === null || !VENUE_ORDER_FINAL[sent.order.status];
+  }
+
+  /** False: its target could not be taken down. Null: it has none at the exchange. */
+  private async cancelLeftTarget(row: SpotConditional): Promise<boolean | null> {
+    const target = mayLeaveTarget(row) ? await this.orderOf(row, this.exitKey(row)) : null;
+    if (target?.state !== 'accepted' || !target.order || VENUE_ORDER_FINAL[target.order.status]) return null;
+    return this.cancelOnVenue(row, this.exitKey(row));
+  }
+
+  async cancelBuy(userId: string, id: string): Promise<void> {
+    const row = await this.deps.store.get(userId, id);
+    if (!row || !mayBuy(row)) return;
+    if (row.status === 'failed') await this.cancelLeftTarget(row);
+    else await this.cancelRowsForStop([row], 'cancelled');
+  }
+
   async list(principal: Principal, owner: string): Promise<readonly SpotConditionalView[]> {
     const account = await this.deps.door.account(owner);
     const prices = new Map<string, Promise<Amount | null>>();
@@ -807,6 +882,7 @@ export class VenueSpotConditionals implements AgentUse {
   }
 
   async cancel(principal: Principal, id: string): Promise<SpotConditionalView> {
+    refuseKeys(principal);
     for (let attempt = 0; attempt < MOVED_ON_RETRIES; attempt += 1) {
       const row = await this.deps.store.get(principal.userId, id);
       if (!row) throw new SpotConditionalError('trade.spot_conditional_unknown', 'no conditional order with that id on your account', 404);
@@ -825,7 +901,8 @@ export class VenueSpotConditionals implements AgentUse {
     if (row.status === 'armed')
       return (await this.deps.store.move(row.id, 'armed', 'cancelled', at, { cancelReason: 'cancelled' })) ? 'done' : 'moved';
     if (row.status === 'placing') return (await this.askCancelWhilePlacing(row, 'cancelled')) ? 'done' : 'moved';
-    if (row.status === 'open' || row.status === 'entry') {
+    // A stop that goes on selling what is left can be taken back too.
+    if (row.status === 'open' || row.status === 'entry' || (row.status === 'firing' && exitSideOf(row) === 'sell')) {
       if (!(await this.deps.store.move(row.id, row.status, 'cancelling', at, { cancelReason: 'cancelled' }))) return 'moved';
       await this.finishCancel({ ...row, status: 'cancelling', cancelReason: 'cancelled' });
       return 'done';
@@ -837,23 +914,24 @@ export class VenueSpotConditionals implements AgentUse {
       await this.cancelFiredOrder(row);
       return 'done';
     }
-    if (row.status === 'failed' && (row.kind === 'oco' || row.kind === 'bracket')) {
-      const tp = await this.orderOf(row, this.exitKey(row));
-      if (tp?.state === 'accepted' && tp.order && !VENUE_ORDER_FINAL[tp.order.status]) {
-        await this.cancelOnVenue(row, this.exitKey(row));
-        return 'done';
-      }
-    }
-    return 'final';
+    return (await this.cancelLeftTarget(row)) === null ? 'final' : 'done';
   }
 
   async modify(principal: Principal, id: string, req: { triggerPrice?: unknown; limitPrice?: unknown }): Promise<SpotConditionalView> {
+    refuseKeys(principal);
     const row = await this.deps.store.get(principal.userId, id);
     if (!row) throw new SpotConditionalError('trade.spot_conditional_unknown', 'no conditional order with that id on your account', 404);
     if (row.kind === 'oto') bad('a linked close has no stop to modify; cancel it instead');
     if (row.kind === 'gtd') bad('a good-till-date order has no stop to modify; cancel it instead');
     if (!['armed', 'open', 'entry', 'placing'].includes(row.status) || (row.status === 'placing' && row.cancelReason !== null))
       throw new SpotConditionalError('trade.spot_conditional_final', `that order is already ${row.status}`, 409);
+    // Moved now, it would count as a new one and end. Without an answer it may be moved, and what sells later asks by itself.
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId).catch(() => false)))
+      throw new SpotConditionalError(
+        'trade.account_frozen_self',
+        'your account is frozen, so this stop stays as it is. You can take it back. Nothing was changed',
+        423,
+      );
     const request: SpotConditionalRequest = {
       kind: row.kind,
       side: row.side,
@@ -880,6 +958,7 @@ export class VenueSpotConditionals implements AgentUse {
   async tick(): Promise<{ readonly fired: number }> {
     let fired = 0;
     const prices = new Map<string, Promise<Amount | null>>();
+    await this.tellFailures();
     for (const row of await this.deps.store.live()) {
       try {
         if (row.status === 'firing') await inOrderLane(() => this.fire(row));
@@ -897,8 +976,9 @@ export class VenueSpotConditionals implements AgentUse {
           const exitSide = exitSideOf(row);
           const crossed = exitSide === 'sell' ? compare(last, row.triggerPrice) <= 0 : compare(last, row.triggerPrice) >= 0;
           if (!crossed) continue;
-          const claim = { whilePriced: { trigger: row.triggerPrice, limit: row.limitPrice } };
-          if (!(await this.deps.store.move(row.id, row.status, 'firing', this.deps.now(), claim))) continue;
+          const at = this.deps.now();
+          const claim = { firedAt: at, whilePriced: { trigger: row.triggerPrice, limit: row.limitPrice } };
+          if (!(await this.deps.store.move(row.id, row.status, 'firing', at, claim))) continue;
           fired += 1;
           await inOrderLane(() => this.fire({ ...row, status: 'firing' }));
         }
@@ -907,8 +987,77 @@ export class VenueSpotConditionals implements AgentUse {
           `${JSON.stringify({ level: 'warn', msg: 'trade.spot_conditional_engine.pass_failed', conditional: row.id, message: err instanceof Error ? err.message : String(err) })}\n`,
         );
       }
+      if (row.status === 'firing') await this.tellOpen(row);
     }
+    await this.tellFailures();
     return { fired };
+  }
+
+  /** What this stop was to sell and nobody has bought, never more than the person has, and nothing when it is less than one step. Null: what became of a sale isn't known yet. */
+  private async leftWithout(row: SpotConditional): Promise<Amount | null> {
+    const sales = await this.salesOf(row);
+    if (!sales.every(isSettled)) return null;
+    const target =
+      row.kind === 'oco' || row.kind === 'bracket' ? ((await this.orderOf(row, this.exitKey(row)))?.order?.filled ?? ZERO) : ZERO;
+    const left = sub(sub(row.exitQuantity ?? row.quantity, target), soldBy(sales));
+    const { total, lot } = await this.coinOf(row).catch(() => ({ total: left, lot: ZERO }));
+    if (compare(left, lot) < 0) return ZERO;
+    return compare(total, left) < 0 ? total : left;
+  }
+
+  private async tellOpen({ userId, id }: SpotConditional): Promise<void> {
+    const { notices, store, now } = this.deps;
+    if (!notices || this.toldOpen.has(id)) return;
+    try {
+      const row = await store.get(userId, id);
+      if (row?.status !== 'firing' || exitSideOf(row) !== 'sell' || !row.firedAt || row.triggerPrice === null) return;
+      if (now().getTime() - row.firedAt.getTime() < TELL_AFTER_MS) return;
+      const left = await this.leftWithout(row);
+      if (left === null || left <= ZERO) return;
+      await notices.uncovered({
+        key: `coin-stop:${id}:open`,
+        userId,
+        symbol: row.symbol,
+        triggerPrice: row.triggerPrice,
+        amount: left,
+        goesOn: true,
+      });
+      this.toldOpen.add(id);
+    } catch (err) {
+      this.untold(id, err);
+    }
+  }
+
+  private async tellFailures(): Promise<void> {
+    const { notices, store, now } = this.deps;
+    if (!notices) return;
+    for (const row of await store.untoldFailures()) {
+      try {
+        const { id, userId, symbol, triggerPrice, unprotected } = row;
+        if (triggerPrice !== null && unprotected)
+          await notices.uncovered({ key: `coin-stop:${id}:ended`, userId, symbol, triggerPrice, amount: unprotected, goesOn: false });
+        await store.markTold(id, now());
+        this.toldOpen.delete(id);
+      } catch (err) {
+        this.untold(row.id, err);
+      }
+    }
+  }
+
+  private untold(conditional: string, err: unknown): void {
+    const message = err instanceof Error ? err.message : String(err);
+    process.stderr.write(
+      `${JSON.stringify({ level: 'warn', msg: 'trade.spot_conditional_engine.notice_unsent', conditional, message })}\n`,
+    );
+  }
+
+  /** A stop that sells and gave up: what it leaves is written down in the same step, so its person hears of it whatever breaks next. */
+  private async giveUp(row: SpotConditional, failure: string): Promise<void> {
+    const sells = exitSideOf(row) === 'sell';
+    const left = sells ? await this.leftWithout(row).catch(() => null) : null;
+    const unprotected = sells ? (left ?? row.exitQuantity ?? row.quantity) : null;
+    const at = this.deps.now();
+    await this.deps.store.move(row.id, 'firing', 'failed', at, { firedAt: at, failure, ...(unprotected ? { unprotected } : {}) });
   }
 
   private cachedLast(prices: Map<string, Promise<Amount | null>>, symbol: string): Promise<Amount | null> {
@@ -1021,18 +1170,18 @@ export class VenueSpotConditionals implements AgentUse {
         clientOrderKey: this.exitKey(row),
         builderFee: null,
       },
-      {
-        beforeSign: async () => {
-          const now = await this.deps.store.get(row.userId, row.id);
-          return now?.status === 'placing' && now.cancelReason === null;
-        },
-      },
+      this.lastLook(row, async () => {
+        const now = await this.deps.store.get(row.userId, row.id);
+        return now?.status === 'placing' && now.cancelReason === null;
+      }),
     );
     const at = this.deps.now();
     if (result.kind === 'pending' || result.kind === 'not_sent') return;
     if (result.kind === 'refused') {
       const failure = `the venue refused the ${row.kind === 'oto' ? 'close' : 'take profit'}: ${result.detail}`;
-      if (await this.deps.store.move(row.id, 'placing', 'failed', at, { failure, unlessCancelAsked: true })) return;
+      // What was bought stands there without its stop. Whoever sets a pair on a coin they own sees the no at once.
+      const bare = row.kind === 'bracket' && exitSide === 'sell' ? { unprotected: size } : {};
+      if (await this.deps.store.move(row.id, 'placing', 'failed', at, { failure, unlessCancelAsked: true, ...bare })) return;
       if (await this.deps.store.move(row.id, 'placing', 'cancelling', at)) await this.finishCancel({ ...row, status: 'cancelling' });
       return;
     }
@@ -1048,8 +1197,19 @@ export class VenueSpotConditionals implements AgentUse {
       await this.cancelOnVenue(row, this.exitKey(row));
   }
 
+  /** What buys can be turned off until it is signed. What sells gets a person out, and only looks whether it is still wanted. */
+  private lastLook(row: SpotConditional, isOn: () => Promise<boolean>): LastLook {
+    if (exitSideOf(row) !== 'buy') return { beforeSign: isOn, stop: row };
+    return { decide: () => this.deps.door.byItself.decide(row.userId, { sender: 'armed_entry', id: row.id }, isOn) };
+  }
+
+  private async noLongerBuys(row: SpotConditional): Promise<void> {
+    if (exitSideOf(row) === 'buy') await this.deps.door.byItself.off(row.userId, { sender: 'armed_entry', id: row.id });
+  }
+
   private async askCancelWhilePlacing(row: SpotConditional, reason: string): Promise<boolean> {
     if (!(await this.deps.store.move(row.id, 'placing', 'placing', this.deps.now(), { cancelReason: reason }))) return false;
+    await this.noLongerBuys(row);
     const held = await this.orderOf(row, this.exitKey(row));
     if (held !== null && held.state !== 'not_sent' && (await this.deps.store.move(row.id, 'placing', 'cancelling', this.deps.now())))
       await this.finishCancel({ ...row, status: 'cancelling', cancelReason: reason });
@@ -1057,7 +1217,9 @@ export class VenueSpotConditionals implements AgentUse {
   }
 
   private async finishCancel(row: SpotConditional): Promise<void> {
-    const keys = [this.exitKey(row), spotKeys.leg(row, 'entry'), spotKeys.fire(row)];
+    await this.noLongerBuys(row);
+    const sales = (await this.salesOf(row)).map(({ stored }) => stored.businessKey);
+    const keys = [this.exitKey(row), spotKeys.leg(row, 'entry'), ...sales];
     for (const key of keys) {
       const read = await this.orderOf(row, key);
       if (read?.state === 'not_sent') {
@@ -1091,13 +1253,98 @@ export class VenueSpotConditionals implements AgentUse {
     return true;
   }
 
+  /** Each sale of this stop so far, the first one first, and what became of it. */
+  private async salesOf(row: SpotConditional): Promise<readonly Sale[]> {
+    const actor = engineActor(row.userId, 'none');
+    const first = await this.deps.door.stored(actor, spotKeys.fire(row));
+    if (!first) return [];
+    const later = exitSideOf(row) === 'sell' ? await this.deps.door.storedByPrefix(actor, `${spotKeys.fire(row)}:try:`) : [];
+    const all = [first, ...later]
+      .flatMap((stored) => ((n) => (n === null ? [] : [{ n, stored }]))(spotKeys.saleNumber(row, stored.businessKey)))
+      .sort((x, y) => x.n - y.n);
+    return mapBounded(all, SPOT_VIEW_CONCURRENCY, async (one) => ({
+      ...one,
+      read: await this.deps.door.orderByKey(actor, one.stored.businessKey),
+    }));
+  }
+
+  /**
+   * What a stop that sells needs now, after its last sale. `same`: nobody knows yet that it arrived, so it goes again under its own key. `next`: that one
+   * is settled and left something, so the rest goes at the price of now.
+   */
+  private async afterSale(
+    row: SpotConditional,
+    sales: readonly Sale[],
+    last: Sale,
+  ): Promise<'same' | 'next' | 'wait' | 'sold' | { readonly ends: string; readonly tooSmall?: boolean }> {
+    const { read, stored } = last;
+    const now = this.deps.now();
+    if (read.state === 'unknown') return 'same';
+    if (read.state === 'not_sent') {
+      if (now.getTime() - stored.createdAt.getTime() < SELL_AGAIN_MS) return 'same';
+      const withdrawn = await this.deps.door.withdrawUnsent(engineActor(row.userId, 'none'), stored.businessKey);
+      return withdrawn === 'busy' || withdrawn === 'signed' ? 'wait' : 'next';
+    }
+    const { order, refusal } = read;
+    if (read.state === 'accepted') {
+      if (!order || !VENUE_ORDER_FINAL[order.status]) return 'wait';
+      if (compare(order.filled, order.amount) >= 0) return 'sold';
+    }
+    const detail = refusal?.detail ?? `the venue filled nothing of the order our engine sent (${order?.status ?? 'no answer'})`;
+    if (refusal && !passes(refusal.code)) return { ends: detail, tooSmall: refusal.code === 'order_below_venue_min' };
+    if (order && order.filled !== ZERO) {
+      if (now.getTime() - answeredAt(last).getTime() >= SELL_AGAIN_MS) return 'next';
+      const { intent } = stored.prepared;
+      const price = await this.lastPrice(row.symbol);
+      return price !== null && intent.kind === 'place_order' && compare(price, intent.price) < 0 ? 'next' : 'wait';
+    }
+    const missed = missedOf(sales);
+    const again = missed ? tryAgain(missed, now) : 'now';
+    return again === 'over' ? { ends: detail } : again === 'now' ? 'next' : 'wait';
+  }
+
+  /** The person has nothing of the coin any more, so this stop is done. It never waits to sell what they buy next. */
+  private async endEmpty(row: SpotConditional): Promise<void> {
+    const sales = await this.salesOf(row);
+    // Its own sale may be what took the coin, and nobody has read that yet.
+    if (!sales.every(isSettled)) return;
+    const at = this.deps.now();
+    if (soldBy(sales) === ZERO) await this.deps.store.move(row.id, 'firing', 'cancelled', at, { cancelReason: 'nothing_left' });
+    else await this.deps.store.move(row.id, 'firing', 'fired', at, { firedAt: at });
+  }
+
   private async fire(row: SpotConditional): Promise<void> {
-    const key = spotKeys.fire(row);
-    const sent = await this.orderOf(row, key);
-    if (sent && sent.state === 'accepted' && sent.order) return this.settle(row, sent.order, null);
-    if (sent && sent.state === 'refused') return this.settle(row, null, sent.refusal?.detail ?? 'the venue refused the order');
+    const sells = exitSideOf(row) === 'sell';
+    const sales = await this.salesOf(row);
+    const last = sales.at(-1);
+    // An order at a limit waits at the exchange once that has taken it. One that buys is sent once.
+    if (last && (row.limitPrice !== null || !sells) && last.read.state === 'accepted' && last.read.order)
+      return this.settle(row, last.read.order, null);
+    if (last && !sells && last.read.state === 'refused')
+      return this.settle(row, null, last.read.refusal?.detail ?? 'the venue refused the order');
+    const sold = soldBy(sales);
+    const after = last && sells ? await this.afterSale(row, sales, last) : null;
+    if (after === 'wait') {
+      if ((await this.coinOf(row)).total === ZERO) await this.endEmpty(row);
+      return;
+    }
+    if (after === 'sold') return this.settle(row, last?.read.order ?? null, null);
+    const isNew = last === undefined || after === 'next';
+    const key = last ? spotKeys.sale(row, last.n + (isNew ? 1 : 0)) : spotKeys.fire(row);
     let size = row.quantity;
     const exitSide = exitSideOf(row);
+    /** What was sold before counts, and is said. */
+    const ends = async (why: string, tooSmall = false): Promise<void> => {
+      if (sold === ZERO) return this.settle(row, null, why);
+      const words = `it sold ${formatAmount(sold)} of ${formatAmount(size)}, and the rest did not sell: ${why}`;
+      if (!tooSmall) return this.giveUp(row, words);
+      const at = this.deps.now();
+      await this.deps.store.move(row.id, 'firing', 'fired', at, { firedAt: at, failure: words });
+    };
+    if (after !== null && typeof after === 'object') {
+      size = row.exitQuantity ?? row.quantity;
+      return ends(after.ends, after.tooSmall);
+    }
     if (row.kind === 'oco' || row.kind === 'bracket') {
       const tpKey = this.exitKey(row);
       const tp = await this.orderOf(row, tpKey);
@@ -1108,6 +1355,8 @@ export class VenueSpotConditionals implements AgentUse {
         return;
       } else if (tp?.state === 'accepted' && tp.order && !VENUE_ORDER_FINAL[tp.order.status]) {
         const refusal = await this.ownFinalRefusal(row, exitSide, row.exitQuantity ?? row.quantity);
+        // Nobody buys at this moment: its target stays until the stop can sell.
+        if (refusal === NO_BID) return;
         if (refusal !== null) return this.settle(row, null, `${refusal}; the take profit was left resting`);
         this.requireSeed();
         const venue = await this.deps.door.venue();
@@ -1130,18 +1379,18 @@ export class VenueSpotConditionals implements AgentUse {
         return;
       }
     }
+    let amount = sub(size, sold);
     // Once the sale was prepared its size stands: what is free now may already be less because it went through.
-    if (exitSide === 'sell' && sent === null) {
-      const room = await this.makeRoom(row, size);
+    if (exitSide === 'sell' && isNew) {
+      const room = await this.makeRoom(row, amount);
       if (room.is === 'wait') return;
-      if (room.is === 'nothing') {
-        await this.deps.store.move(row.id, 'firing', 'cancelled', this.deps.now(), { cancelReason: 'nothing_left' });
-        return;
-      }
-      if (room.is === 'no') return this.settle(row, null, room.why);
-      const { free } = await this.coinOf(row);
+      if (room.is === 'nothing') return this.endEmpty(row);
+      if (room.is === 'no') return ends(room.why);
+      const { free, lot } = await this.coinOf(row);
       if (free === ZERO) return;
-      if (compare(free, size) < 0) size = free;
+      // A buyer may have taken an uneven part, and the exchange takes only whole steps. What is less than one step can't be sold.
+      amount = floorTo(compare(free, amount) < 0 ? free : amount, lot);
+      if (amount === ZERO) return this.settle(row, sales.findLast(({ read }) => read.order?.filled)?.read.order ?? null, null);
     }
     const limit = row.limitPrice;
     const intent: PlaceUserOrderIntent = {
@@ -1149,29 +1398,34 @@ export class VenueSpotConditionals implements AgentUse {
       symbol: row.symbol,
       side: exitSide,
       type: limit === null ? 'market' : 'limit',
-      amount: size,
+      amount,
       price: limit ?? ZERO,
       timeInForce: limit === null ? 'IOC' : 'GTC',
       reduceOnly: false,
       clientOrderKey: key,
       builderFee: null,
     };
-    const result = await this.sendAsAgent(row, intent, {
-      beforeSign: async () => (await this.deps.store.get(row.userId, row.id))?.status === 'firing',
-    });
+    const isOn = async () => (await this.deps.store.get(row.userId, row.id))?.status === 'firing';
+    const result = await this.sendAsAgent(row, intent, this.lastLook(row, isOn));
     if (result.kind === 'pending' || result.kind === 'not_sent') return;
-    if (result.kind === 'refused') return this.settle(row, null, result.detail);
+    if (result.kind === 'refused') {
+      // A no that passes is judged at the next pass, with all sales before it. What was refused before it was sent left no sale to judge.
+      if (sells && result.code && (result.sent ? passes : passesUnsent)(result.code)) return;
+      return ends(result.detail, result.code === 'order_below_venue_min');
+    }
+    if (sells && limit === null && (!result.order || compare(result.order.filled, result.order.amount) < 0)) return;
     return this.settle(row, result.order, null);
   }
 
-  private async coinOf(row: SpotConditional): Promise<{ readonly free: Amount; readonly total: Amount }> {
+  private async coinOf(row: SpotConditional): Promise<{ readonly free: Amount; readonly total: Amount; readonly lot: Amount }> {
     const venue = await this.deps.door.venue();
     const market = (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
     if (!market) throw new Error(`${row.symbol} is not listed on the venue right now`);
     const held = (await venue.balances({ venueId: row.venueId, owner: row.owner, subAccount: null })).value.find(
       (b) => b.asset === market.baseAsset,
     );
-    return { free: floorTo(held?.free ?? ZERO, market.lotSize), total: floorTo(held?.total ?? ZERO, market.lotSize) };
+    const lot = market.lotSize;
+    return { free: floorTo(held?.free ?? ZERO, lot), total: floorTo(held?.total ?? ZERO, lot), lot };
   }
 
   /** The coin that other live pairs of a stop and a target hold in their take profits: each sells its own part, so nothing else touches it. */
@@ -1212,10 +1466,13 @@ export class VenueSpotConditionals implements AgentUse {
       .sort((x, y) => compare(y.price, x.price))
       .flatMap(({ venueClientOrderId: id }) => (id === null || pairs.has(id.toLowerCase()) ? [] : [id]));
     if (resting.length > 0) {
-      const barred = await this.mayPlace(row);
+      const barred = await this.mayPlace(row, row);
       const why = 'detail' in barred ? barred.detail : await this.ownFinalRefusal(row, 'sell', wanted);
+      if (why === NO_BID) return { is: 'wait' };
       if (why !== null) return { is: 'no', why: `${why}; your sales that wait were left as they are` };
     }
+    const held = this.heldUp.get(row.id);
+    if (held && tryAgain(held, this.deps.now()) === 'wait') return { is: 'wait' };
     let free = coin.free;
     for (const venueClientOrderId of resting) {
       const gone = await this.sendAsAgent(row, {
@@ -1223,11 +1480,17 @@ export class VenueSpotConditionals implements AgentUse {
         orders: [{ symbol: row.symbol, venueClientOrderId }],
         actionKey: spotKeys.frees(row, venueClientOrderId),
       });
-      // A refusal means that it filled or went meanwhile, or can't be taken down: then what is free now decides.
       if (gone.kind === 'pending' || gone.kind === 'not_sent') return { is: 'wait' };
+      if (gone.kind === 'refused' && gone.code && passes(gone.code)) {
+        const at = this.deps.now();
+        this.heldUp.set(row.id, { times: (held?.times ?? 0) + 1, since: held?.since ?? at, last: at });
+        return { is: 'wait' };
+      }
+      // Any other refusal means that it filled or went meanwhile, or can't be taken down: then what is free now decides.
       free = (await this.coinOf(row)).free;
       if (enough(free)) break;
     }
+    this.heldUp.delete(row.id);
     return free === ZERO ? { is: 'no', why: 'other orders still hold all of the coin, so there was nothing free to sell' } : { is: 'sell' };
   }
 
@@ -1244,7 +1507,7 @@ export class VenueSpotConditionals implements AgentUse {
     return this.deps.store.move(row.id, 'armed', 'cancelled', this.deps.now(), { cancelReason: 'nothing_left' });
   }
 
-  private async ownFinalRefusal(row: SpotConditional, side: 'buy' | 'sell', amount: Amount): Promise<string | null> {
+  private async ownFinalRefusal(row: SpotConditional, side: 'buy' | 'sell', amount: Amount): Promise<string | typeof NO_BID | null> {
     try {
       const limit = row.limitPrice;
       await this.deps.door.admitNewOrder({
@@ -1261,6 +1524,7 @@ export class VenueSpotConditionals implements AgentUse {
       });
       return null;
     } catch (err) {
+      if (side === 'sell' && noReferencePrice(err)) return NO_BID;
       const refusal = finalOrderRefusal(err);
       if (refusal !== null) return refusal;
       throw err;
@@ -1274,17 +1538,19 @@ export class VenueSpotConditionals implements AgentUse {
       return;
     }
     const failure = refusal ?? `the venue filled nothing of the order our engine sent (${order?.status ?? 'no answer'})`;
-    await this.deps.store.move(row.id, 'firing', 'failed', at, { firedAt: at, failure });
+    await this.giveUp(row, failure);
   }
 
   /** Whether our engine may send an order for this person now, and with which level. */
   private async mayPlace(
     row: Pick<SpotConditional, 'userId' | 'region'>,
+    stop?: SpotConditional,
   ): Promise<{ readonly tier: Principal['tier'] } | { readonly detail: string }> {
     if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
     if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
     const tier = await this.deps.liveTier(row.userId);
-    if (await this.deps.freeze.frozen(row.userId)) return { detail: 'your account is frozen, so our engine sent no order' };
+    const since = await this.deps.freeze.since(row.userId);
+    if (since !== null && !(stop && staysInFreeze(stop, since))) return { detail: 'your account is frozen, so our engine sent no order' };
     try {
       assertPlaceEligible({ tier, region: row.region });
     } catch (err) {
@@ -1296,42 +1562,49 @@ export class VenueSpotConditionals implements AgentUse {
     return { tier };
   }
 
+  /** Asked by the door at each step, of the stop as it is stored then: a yes from before counts for nothing. */
+  private async sellsInFreeze(stop: SpotConditional, action: Pick<PreparedVenueAction, 'account' | 'intent'>): Promise<boolean> {
+    const [row, since] = await Promise.all([this.deps.store.get(stop.userId, stop.id), this.deps.freeze?.since(stop.userId)]);
+    return !!row && !!since && isItsSale(row, action) && staysInFreeze(row, since);
+  }
+
   async sendAsAgent(
     row: Pick<SpotConditional, 'userId' | 'owner' | 'region'>,
     intent:
       | PlaceUserOrderIntent
+      | PlaceUserOrdersIntent
       | { kind: 'cancel_order'; symbol: string; clientOrderKey: string }
       | (CancelUserOrdersIntent & { readonly actionKey: string }),
-    opts: {
-      readonly beforeSign?: () => Promise<boolean>;
-    } = {},
+    opts: LastLook = {},
   ): Promise<AgentSend> {
     let tier: Principal['tier'] = 'none';
-    if (intent.kind === 'place_order') {
-      const may = await this.mayPlace(row);
+    const places = intent.kind === 'place_order' || intent.kind === 'place_orders';
+    if (places) {
+      const may = await this.mayPlace(row, opts.stop);
       if ('detail' in may) return { kind: 'refused', detail: may.detail };
       tier = may.tier;
     }
+    const { stop } = opts;
+    const caller: DoorCaller = stop ? { inFreeze: (action) => this.sellsInFreeze(stop, action) } : {};
     const actor = engineActor(row.userId, tier);
     this.requireSeed();
     const venue = await this.deps.door.venue();
     const { kind } = await this.agentOf(row.userId, row.owner);
     const signing = await this.keys.signingKeyFor(
       { userId: row.userId, venueId: venue.venue.id, owner: row.owner, kind },
-      { venue, allowStoppedForCancel: intent.kind !== 'place_order' },
+      { venue, allowStoppedForCancel: !places, ...(stop ? { afterFreeze: (at) => staysInFreeze(stop, at) } : {}) },
     );
     if (!signing) {
       return {
         kind: 'refused',
-        detail:
-          intent.kind !== 'place_order'
-            ? 'no spot-order agent key is available to cancel this order'
-            : 'your spot-order agent permission has been stopped or expired, so our engine sent no order',
+        detail: !places
+          ? 'no spot-order agent key is available to cancel this order'
+          : 'your spot-order agent permission has been stopped or expired, so our engine sent no order',
       };
     }
     const { signer, key: activeKey } = signing;
     const key =
-      intent.kind === 'cancel_orders'
+      intent.kind === 'cancel_orders' || intent.kind === 'place_orders'
         ? intent.actionKey
         : intent.kind === 'cancel_order'
           ? `cancel:${intent.clientOrderKey}`
@@ -1362,46 +1635,70 @@ export class VenueSpotConditionals implements AgentUse {
             signed: reusable.signature !== null,
             lastOutcome: reusable.lastOutcome,
           }
-        : await this.deps.door.prepare(actor, {
-            owner: row.owner,
-            signer: { role: 'agent', address: activeKey.agentAddress },
-            ...(intent.kind === 'cancel_orders'
-              ? { intent: { kind: intent.kind, orders: intent.orders }, actionKey: key }
-              : {
-                  intent:
-                    intent.kind === 'place_order' && intent.type === 'market' && intent.price === ZERO
-                      ? { ...intent, price: await this.deps.door.marketWorstPrice(intent.symbol, intent.side) }
-                      : intent,
-                }),
-          });
+        : await this.deps.door.prepare(
+            actor,
+            {
+              owner: row.owner,
+              signer: { role: 'agent', address: activeKey.agentAddress },
+              ...(intent.kind === 'cancel_orders'
+                ? { intent: { kind: intent.kind, orders: intent.orders }, actionKey: key }
+                : {
+                    intent:
+                      intent.kind === 'place_order'
+                        ? await this.priced(intent, opts)
+                        : intent.kind === 'place_orders'
+                          ? { ...intent, orders: await Promise.all(intent.orders.map((order) => this.priced(order, opts))) }
+                          : intent,
+                  }),
+            },
+            caller,
+          );
     } catch (err) {
       if (err instanceof AuthError)
         return { kind: 'refused', detail: `your verification level no longer allows an order (${err.message})` };
-      if (err instanceof VenueRefusalError) return { kind: venueNotAsked(err) ? 'not_sent' : 'refused', detail: err.refusal.detail };
+      if (err instanceof VenueRefusalError)
+        return venueNotAsked(err)
+          ? { kind: 'not_sent', detail: err.refusal.detail }
+          : { kind: 'refused', detail: err.refusal.detail, code: err.refusal.code };
+      // A stop that sells waits for somebody who buys.
+      if (stop && noReferencePrice(err)) return { kind: 'not_sent', detail: err.message };
       const final = finalOrderRefusal(err);
       if (final !== null) return { kind: 'refused', detail: final };
       throw err;
     }
     if (answer.lastOutcome?.definite) return outcomeOf(answer.lastOutcome);
-    if (!answer.signed && opts.beforeSign && !(await opts.beforeSign()))
+    const sentBy = answer.signed ? null : await opts.decide?.();
+    if (!answer.signed && (sentBy === null || (opts.beforeSign && !(await opts.beforeSign()))))
       return { kind: 'refused', detail: 'it was cancelled before it was sent, so our engine sent nothing' };
     const signature = await signer.signTypedData(answer.prepared.typedData as TypedDataDefinition);
     let outcome: VenueSubmitOutcome;
     try {
       outcome = (
-        await this.deps.door.submit(actor, answer.actionKey, {
-          digest: answer.prepared.digest,
-          signature,
-          signedBy: activeKey.agentAddress,
-        })
+        await this.deps.door.submit(
+          actor,
+          answer.actionKey,
+          { digest: answer.prepared.digest, signature, signedBy: activeKey.agentAddress },
+          { ...caller, ...(sentBy ? { sentBy } : {}) },
+        )
       ).outcome;
     } catch (err) {
-      if (err instanceof VenueRefusalError) return { kind: venueNotAsked(err) ? 'not_sent' : 'refused', detail: err.refusal.detail };
+      if (err instanceof VenueRefusalError)
+        return venueNotAsked(err)
+          ? { kind: 'not_sent', detail: err.refusal.detail }
+          : { kind: 'refused', detail: err.refusal.detail, code: err.refusal.code };
+      // A stop that sells waits for somebody who buys.
+      if (stop && noReferencePrice(err)) return { kind: 'not_sent', detail: err.message };
       const final = finalOrderRefusal(err);
       if (final !== null) return { kind: 'refused', detail: final };
       throw err;
     }
     return outcomeOf(outcome);
+  }
+
+  /** An order at the market is sent with the worst price it may take now. */
+  private async priced(order: PlaceUserOrderIntent, { tighterBps }: LastLook): Promise<PlaceUserOrderIntent> {
+    if (order.type !== 'market' || order.price !== ZERO) return order;
+    return { ...order, price: await this.deps.door.marketWorstPrice(order.symbol, order.side, tighterBps) };
   }
 
   private async view(row: SpotConditional, prices: Map<string, Promise<Amount | null>>): Promise<SpotConditionalView> {
@@ -1414,7 +1711,7 @@ export class VenueSpotConditionals implements AgentUse {
     const needClose = row.kind === 'oto';
     const [last, fireRead, entryRead, tpRead, closeRead] = await Promise.all([
       live ? this.cachedLast(prices, row.symbol) : Promise.resolve(null),
-      needFire ? this.orderOf(row, spotKeys.fire(row)).catch(() => null) : Promise.resolve(null),
+      needFire ? this.salesOf(row).then(inAll, () => null) : Promise.resolve(null),
       needEntry ? this.orderOf(row, spotKeys.leg(row, 'entry')).catch(() => null) : Promise.resolve(null),
       needTp ? this.orderOf(row, spotKeys.leg(row, 'tp')).catch(() => null) : Promise.resolve(null),
       needClose ? this.orderOf(row, spotKeys.leg(row, 'close')).catch(() => null) : Promise.resolve(null),
@@ -1484,7 +1781,7 @@ export class VenueSpotConditionals implements AgentUse {
         restsOn: 'engine',
         signedBy: 'agent',
         status,
-        orderKey: order ? spotKeys.fire(row) : null,
+        orderKey: order && sent ? sent.actionKey : null,
         venueClientOrderId: order?.venueClientOrderId ?? null,
         filled: order ? formatAmount(order.filled) : null,
         locked: order ? formatAmount(order.locked) : null,
@@ -1566,6 +1863,41 @@ function legStatusOf(order: UserVenueOrder): SpotLegStatus {
   return order.filled !== ZERO ? 'partially_filled' : 'open';
 }
 
+/** One sale of a stop: the first, or a later one for what was left. */
+interface Sale {
+  readonly n: number;
+  readonly stored: StoredVenueAction;
+  readonly read: VenueOrderByKey;
+}
+/** So long after a sale that left something the next one waits, so that the book fills up again. Once others trade below what it took, it doesn't wait. */
+const SELL_AGAIN_MS = 15_000;
+/** Nobody buys at this moment. */
+const NO_BID = Symbol('no bid');
+const isSettled = ({ read }: Sale): boolean =>
+  read.state === 'refused' || (read.state === 'accepted' && read.order !== null && VENUE_ORDER_FINAL[read.order.status]);
+/** By our own clock: the exchange's may run ahead or behind. */
+const answeredAt = ({ stored }: Sale): Date => stored.sentAt ?? stored.createdAt;
+/** The sales since the last one that sold anything. One that never left says nothing about the exchange, so it doesn't count. */
+function missedOf(sales: readonly Sale[]): Missed | null {
+  const from = sales.findLastIndex(({ read }) => (read.order?.filled ?? ZERO) !== ZERO) + 1;
+  const missed = sales.slice(from).filter(({ read }) => read.refusal?.code !== 'never_sent');
+  const [first, last] = [missed[0], missed.at(-1)];
+  if (!first || !last) return null;
+  return {
+    times: missed.length,
+    since: answeredAt(first),
+    last: answeredAt(last),
+    retryAfterSeconds: last.read.refusal?.retryAfterSeconds,
+  };
+}
+const soldBy = (sales: readonly Sale[]): Amount =>
+  sales.reduce((sum, { read }) => (read.state === 'accepted' && read.order ? add(sum, read.order.filled) : sum), ZERO);
+/** All sales of a stop as the one order that it is for a person: what they sold together, and where the last of them stands. */
+function inAll(sales: readonly Sale[]): VenueOrderByKey | null {
+  const { read } = sales.findLast((one) => one.read.order !== null) ?? sales.at(-1) ?? {};
+  return read?.order ? { ...read, order: { ...read.order, filled: soldBy(sales) } } : (read ?? null);
+}
+
 const SPOT_VIEW_CONCURRENCY = 8;
 
 async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -1590,8 +1922,22 @@ async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (i
 
 function outcomeOf(
   outcome: VenueSubmitOutcome,
-): { kind: 'done'; order: UserVenueOrder | null } | { kind: 'refused'; detail: string } | { kind: 'pending' } {
+):
+  | { kind: 'done'; order: UserVenueOrder | null; bare?: string }
+  | { kind: 'refused'; detail: string; code: VenueRefusalCode; sent: true }
+  | { kind: 'pending' } {
   if (!outcome.definite) return { kind: 'pending' };
-  if (!outcome.accepted) return { kind: 'refused', detail: outcome.refusal.detail };
+  if (!outcome.accepted) return { kind: 'refused', detail: outcome.refusal.detail, code: outcome.refusal.code, sent: true };
+  const [entry, ...exits] = outcome.legs ?? [];
+  if (entry) {
+    if (!entry.accepted) return { kind: 'refused', detail: entry.refusal.detail, code: entry.refusal.code, sent: true };
+    // After a lost answer the exchange may still list a stop that it refused.
+    const gone = exits.find((one) => !one.accepted || one.order?.status === 'rejected');
+    return {
+      kind: 'done',
+      order: entry.order ?? null,
+      ...(gone ? { bare: gone.accepted ? 'the exchange refused its stop' : gone.refusal.detail } : {}),
+    };
+  }
   return { kind: 'done', order: outcome.order ?? null };
 }

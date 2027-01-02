@@ -1,3 +1,4 @@
+import { endAccess } from './end-access.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { MailPurpose, PasswordResetMail } from './password-reset.js';
@@ -27,19 +28,12 @@ export class FreezeLinkError extends Error {
 
 export type SelfFreezeRow = { id: string; reason: 'compromise' | 'temporary' | 'personal'; since: Date; changed: boolean };
 
-export async function endAllAccess(tx: Queryable, userId: string): Promise<{ sessions: number; keys: number }> {
-  const sessions = await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false RETURNING id`;
-  const keys = await tx`
-    UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze'
-    WHERE user_id = ${userId} AND revoked = false RETURNING id`;
-  await tx`UPDATE oauth_tokens SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`;
-  return { sessions: sessions.length, keys: keys.length };
-}
-
-export async function compromiseFreezeHolds(tx: Queryable, userId: string): Promise<boolean> {
-  const rows = await tx`
-    SELECT 1 FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen' AND reason = 'compromise'`;
-  return rows.length > 0;
+export async function endAllAccess(
+  tx: Queryable,
+  userId: string,
+  more: { opens?: true } = {},
+): Promise<{ sessions: number; keys: number }> {
+  return endAccess(tx, userId, { kind: 'freeze', ...more });
 }
 
 export async function recordPasswordRenewedByMail(tx: Queryable, userId: string): Promise<void> {
@@ -51,7 +45,10 @@ export async function applySelfFreeze(tx: Queryable, userId: string, reason: Sel
   const open = await tx<Array<{ id: string; reason: SelfFreezeRow['reason']; since: Date }>>`
     SELECT id, reason, since FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen'`;
   if (open[0]) {
-    if (reason !== 'compromise' || open[0].reason === 'compromise') return { ...open[0], changed: false };
+    if (reason !== 'compromise' || open[0].reason === 'compromise') {
+      await endAccess(tx, userId, { kind: 'assistant' });
+      return { ...open[0], changed: false };
+    }
     await tx`
       UPDATE account_self_freezes SET reason = 'compromise', lift_asked_at = NULL, password_renewed_at = NULL WHERE id = ${open[0].id}`;
     await endAllAccess(tx, userId);

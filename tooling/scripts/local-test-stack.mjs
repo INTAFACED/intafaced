@@ -62,7 +62,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT, runHostDispatch } from '../../apps/customer/deployment/host-dispatch.mjs';
-import { ensureLocalStreams } from '../infra/ensure-streams.mjs';
+import { ensureLocalStreams, streamsAnew } from '../infra/ensure-streams.mjs';
 import { fastEmitProjects, listWorkspacePackageDirs } from './fast-emit-ts.mjs';
 import {
   anvilBin,
@@ -70,13 +70,14 @@ import {
   chainStatus,
   CHAIN_PORTS,
   GATE_URL,
+  PAYIN_AGAIN_URL,
   PQ_RELAY_URL,
   runSeedScript,
   SECOND_CHAIN_ID,
   SECOND_GATE_URL,
   TEST_CHAIN_ID,
 } from './local-test-chain.mjs';
-import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack } from './local-test-chain-kept.mjs';
+import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack, runFromNow } from './local-test-chain-kept.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -95,9 +96,12 @@ import {
   writeStackRecords,
   LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
+import { edgePrincipalPublicKeyFromPrivate, edgeTrust } from './edge-public-key.mjs';
 import { agentStart, cloudSession, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
-import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { buildMarks, partsToSwitch, schemasBehind, shutDoor, sqlFiles, switchParts } from './stack-switch.mjs';
+import { keepOlderFiles } from './older-files.mjs';
+import { garbledRead } from './read-again.mjs';
 import { packScripts } from './static-encoding.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
@@ -120,6 +124,8 @@ import {
   venueSimStrictOn,
   walletProviderNodes,
 } from './local-test-venue.mjs';
+import { builtFileOf, makeOneFiles, oneFileKey, oneFileOf } from './one-file.mjs';
+import { edgeRooms, walletNodesWith } from '../beta/beta-rooms-list.mjs';
 import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
@@ -148,7 +154,7 @@ import {
   hostSocketPath,
   isHostArgv,
 } from './local-test-host.mjs';
-import bank from './local-stack-services/bank.mjs';
+import bank, { testSite } from './local-stack-services/bank.mjs';
 import edge from './local-stack-services/edge.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
@@ -181,6 +187,7 @@ import {
   processRecordMatches,
   readKernelStart,
   readProcessIdentity,
+  readProcessParent,
   postgresProcessMatches,
   postgresMarkFor,
   readPostgresMark,
@@ -274,12 +281,17 @@ const portTaken = (port, what, seen) =>
   );
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const readText = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : null);
+/** Written beside the last one and then put in its place: a server that reads it meanwhile gets one of the two whole, and never an empty file. */
 function writePrivate(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file, text, { mode: 0o600 });
-  fs.chmodSync(file, 0o600);
+  const next = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(next, text, { mode: 0o600 });
+  fs.chmodSync(next, 0o600);
+  fs.renameSync(next, file);
 }
 const sha256File = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+/** The same, on a thread of its own: a start does other things meanwhile. */
+const sha256Beside = async (file) => Buffer.from(await crypto.subtle.digest('SHA-256', await fs.promises.readFile(file))).toString('hex');
 
 function baseEnv() {
   return {
@@ -350,15 +362,11 @@ const SECRET_NAMES = [
   'tradeVipProofKey',
   'tradeAgentKeySeed',
   'tradePartnerDesk',
+  'moneyRooms',
+  'chainPays',
 ];
 
 export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
-
-function edgePrincipalPublicKeyFromPrivate(privateKey) {
-  const priv = crypto.createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
-  if (priv.asymmetricKeyType !== 'ed25519') throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be an Ed25519 key');
-  return crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
-}
 
 function isValidEd25519PrivateKey(value) {
   if (typeof value !== 'string' || value.length < 40) return false;
@@ -570,7 +578,12 @@ const BUSY_PARTS = ['edge', 'trade', 'test-venue', 'test-venue-b'];
  * service in that loop a turn is long: people arrived faster than the page let them in, and it stopped answering anyone.
  * The TEST chain holds people's test coins, and in the shared process it ended with the services at every new version (#17396).
  */
-const runsInHost = (name) => useSingleHost() && name !== 'customer' && !([...BUSY_PARTS, 'chain'].includes(name) && publicOrigin());
+const runsInHost = (name) =>
+  useSingleHost() &&
+  name !== 'customer' &&
+  name !== ISSUER &&
+  name !== TRANSFERS &&
+  !([...BUSY_PARTS, 'chain'].includes(name) && publicOrigin());
 const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO, STATE);
 
 /**
@@ -597,7 +610,7 @@ async function hostHealth(sock = hostSocketPath(STATE)) {
   }
 }
 
-function collectPlannedHostUnits(secrets, extraUnit = null) {
+export function collectPlannedHostUnits(secrets, extraUnit = null) {
   const units = [];
   const on = (name) => !profileOff(name);
   if (secrets) {
@@ -631,6 +644,8 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   }
   // A walk switches these on while the stack runs. The host knows their addresses from its start, so that restarts only trade.
   units.push({ name: 'test-venues', env: { TEST_VENUE_URL: urlOf('test-venue'), TEST_VENUE_B_URL: urlOf('test-venue-b') } });
+  // The wallet asks one of the rooms once the TEST chain says which dollars it has. Learned only then, that address would restart the host halfway.
+  units.push({ name: 'rooms', env: edgeRooms() });
   if (extraUnit) units.push(extraUnit);
   return units;
 }
@@ -903,6 +918,8 @@ async function stopProc(name, rec) {
   process.kill(rec.pid, 'SIGTERM');
   for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) return 'stopped';
   if (ownedAlive(rec)) process.kill(rec.pid, 'SIGKILL');
+  // It holds its port and its files until it is gone, and whoever takes its place asks for them at once.
+  for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) break;
   return 'killed after 10s';
 }
 
@@ -1069,7 +1086,7 @@ async function ensurePostgres(secrets) {
   markPostgres();
   const rolesHash = crypto
     .createHash('sha256')
-    .update(`${DB_NAME}:${DB_ADMIN}:${SCHEMAS.join(',')}:${secrets.pgService}`)
+    .update(`${DB_NAME}:${DB_ADMIN}:${SCHEMAS.join(',')}:trade_ideas:${secrets.pgService}`)
     .digest('hex');
   if (readText(P.pgRolesStamp) === rolesHash) return;
   const exists = (await psqlAsync(secrets, `SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'`, { tuples: true })).trim();
@@ -1086,11 +1103,22 @@ CREATE SCHEMA IF NOT EXISTS ${s} AUTHORIZATION svc_${s};
 ALTER ROLE svc_${s} SET search_path TO ${s}, public;
 GRANT USAGE ON SCHEMA public TO svc_${s};`,
   ).join('\n');
-  await psqlAsync(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}`, { db: DB_NAME });
+  // What an idea trades with: no schema of its own, and no right to raise a limit (svc-trade's migrations say what it may do).
+  const ideasSql = `
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_trade_ideas') THEN
+    CREATE ROLE svc_trade_ideas LOGIN;
+  END IF;
+END $$;
+ALTER ROLE svc_trade_ideas PASSWORD '${secrets.pgService}';
+ALTER ROLE svc_trade_ideas SET search_path TO trade, public;`;
+  await psqlAsync(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}${ideasSql}`, {
+    db: DB_NAME,
+  });
   writePrivate(P.pgRolesStamp, `${rolesHash}\n`);
 }
 
-function ensureNatsBinary() {
+async function ensureNatsBinary() {
   if (process.env.LOCAL_STACK_NATS_BIN) {
     if (!fs.existsSync(P.nats) || sha256File(P.nats) !== sha256File(process.env.LOCAL_STACK_NATS_BIN)) {
       fs.copyFileSync(process.env.LOCAL_STACK_NATS_BIN, P.nats);
@@ -1104,7 +1132,7 @@ function ensureNatsBinary() {
   }
   if (fs.existsSync(P.nats) && fs.existsSync(P.natsVerified)) {
     const rec = readJson(P.natsVerified);
-    if (sha256File(P.nats) !== rec.binarySHA256) fail(`NATS binary changed since it was verified: ${P.nats}`);
+    if ((await sha256Beside(P.nats)) !== rec.binarySHA256) fail(`NATS binary changed since it was verified: ${P.nats}`);
     return;
   }
   const src = path.join(NATS_PRIOR, 'bin', 'nats-server');
@@ -1371,6 +1399,33 @@ async function stopForNewBuild(name, rec, build, port, settings) {
 
 const distOf = (pkg) => path.join(REPO, 'services', pkg, 'dist', 'index.js');
 
+const startsPractice = (kind) => venuePackages(kind).includes('packages/venue-practice');
+/** Each server in one file (one-file.mjs). `LOCAL_STACK_ONE_FILE=off` starts them from their built files. */
+const oneFiles = { on: process.env.LOCAL_STACK_ONE_FILE !== 'off', plan: undefined, made: Promise.resolve() };
+function oneFilePlan() {
+  if (!oneFiles.on) return { key: '', built: [] };
+  return (oneFiles.plan ??= (() => {
+    const dirs = activeBackendPkgs().map((pkg) => `services/${pkg}`);
+    if (startsPractice(startedVenueKind(process.env.LOCAL_STACK_USER_VENUE))) dirs.push('packages/venue-practice');
+    const built = dirs.map((dir) => path.join(REPO, dir, 'dist', 'index.js')).filter((file) => fs.existsSync(file));
+    return { key: oneFileKey(REPO, [(marks ??= buildMarks(REPO)).built(dirs)]), built };
+  })());
+}
+/** What a process starts from: the one file made of `built`, or `built` itself. */
+const startsFrom = (built) => oneFileOf(REPO, oneFilePlan().key, built);
+/**
+ * Puts them together beside whatever else a start does; a server that starts waits for it. Where only some of a running stack starts
+ * again after an edit, that would take longer than it saves, so there they start from their built files.
+ */
+function makeOneFilesReady() {
+  const running = Object.values(readProcs()).filter((rec) => rec.from && ownedAlive(rec));
+  if (!oneFiles.on || (running.length && !pgDurable())) return;
+  const { key, built } = oneFilePlan();
+  oneFiles.made = makeOneFiles({ repo: REPO, key, built, inUse: running.map((rec) => rec.from) }).catch((err) =>
+    say(`  one file per server: not made, they start from their built files (${String(err?.message ?? err).split('\n')[0]})`),
+  );
+}
+
 function adoptEnvCustomerDist() {
   const c = customerDistChoice();
   if (c.source !== 'env') return;
@@ -1453,27 +1508,13 @@ function ensureAdminBuilt(rebuild) {
   );
 }
 
-const OPEN_TAB_MS = 60 * 60_000;
-
-/** A page opened on the build before this one still loads its rooms by their old names, so those files stay for an hour. */
-function keepOpenTabsFiles(dist, next) {
-  const from = path.join(dist, 'assets');
-  if (!fs.existsSync(from)) return;
-  const to = path.join(next, 'assets');
-  fs.mkdirSync(to, { recursive: true });
-  for (const name of fs.readdirSync(from)) {
-    const file = path.join(from, name);
-    const stat = fs.statSync(file);
-    if (!stat.isFile() || fs.existsSync(path.join(to, name)) || Date.now() - stat.mtimeMs > OPEN_TAB_MS) continue;
-    fs.linkSync(file, path.join(to, name));
-  }
-}
-
 function swapBuild(next, dist) {
   if (!fs.existsSync(path.join(next, 'index.html'))) throw new Error(`no finished build in ${next}; ${dist} is unchanged`);
   const old = `${dist}-old`;
   fs.rmSync(old, { recursive: true, force: true });
-  keepOpenTabsFiles(dist, next);
+  // A page that is still open asks for its rooms by their old names. The beta keeps the files of a week; a stack of one's own only the latest few.
+  const home = path.join(STATE, 'older-files', path.basename(path.dirname(dist)));
+  keepOlderFiles(home, dist, next, pgDurable() ? {} : { bytes: 30 * 1024 * 1024 });
   if (fs.existsSync(dist)) fs.renameSync(dist, old);
   fs.renameSync(next, dist);
   fs.rmSync(old, { recursive: true, force: true });
@@ -1773,6 +1814,7 @@ async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false }
   if (frontTasks.length) await Promise.all(frontTasks);
 
   marks = undefined;
+  oneFiles.plan = undefined;
   cachedHostMark = undefined;
   const after = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : stamp;
   writePrivate(
@@ -1952,12 +1994,11 @@ function commonEnv(secrets, name, port) {
     LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     DATABASE_SSL: 'false',
-    DATABASE_POOL_MAX: pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
+    // A personal freeze and a balance read have room beside a bank transaction on the durable stack.
+    DATABASE_POOL_MAX: pgDurable() && name === 'svc-bank' ? '4' : pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
-    EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
-    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
-    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
+    ...edgeTrust(secrets.edgePrincipalPrivateKey),
     INTERNAL_SERVICE_SECRET: secrets.internal,
     ...s2sEnv(secrets, name),
     INTERNAL_SERVICE_BODY_BIND: 'accept-both',
@@ -2017,7 +2058,170 @@ async function startServices(all, { chain = testChain(), start = startNodeServic
   await Promise.all(started.values());
 }
 
-function serviceDefs(secrets) {
+// The issuer is another TEST adapter. Its address and files come only from this stack.
+const ISSUER = 'test-card-issuer';
+const TRANSFERS = 'test-transfer-bank';
+const transferUrl = urlOf(TRANSFERS);
+const transferSettings = () => ({
+  RAIL_BANK: 'stand-in',
+  RAIL_BANK_URL: transferUrl,
+  RAIL_BANK_SECRET_FILE: path.join(P.data, TRANSFERS + '.signing'),
+});
+const issuerFile = path.join(P.data, ISSUER + '.signing');
+const issuerUrl = urlOf(ISSUER);
+const issuerHere = (origin, env = process.env) => !profileOff('bank', env) && (origin === null || testSite(origin));
+const issuerSettings = () => ({
+  RAIL_ISSUER: 'stand-in',
+  RAIL_MAKER: 'stand-in',
+  RAIL_ISSUER_URL: issuerUrl,
+  RAIL_ISSUER_SECRET_FILE: issuerFile,
+});
+
+export function testCardBank(bank, origin) {
+  if (!issuerHere(origin)) return {};
+  if (
+    bank.APP_ENV !== 'dev' ||
+    bank.NODE_ENV !== 'development' ||
+    bank.BANK_TEST_PARTNER !== 'test' ||
+    bank.BANK_CARD_ISSUER !== 'card-sim' ||
+    (origin && bank.BANK_TEST_PARTNER_WRITES !== 'tools') ||
+    bank.HTTP_HOST !== '127.0.0.1' ||
+    bank.HTTP_PORT !== String(PORTS.bank) ||
+    Object.keys(issuerSettings()).some((k) => bank[k] !== undefined)
+  )
+    throw new Error('The card company requires this stack’s TEST bank.');
+  return issuerSettings();
+}
+
+// Check the database before including this adapter in a start or switch.
+// A broken file stays intact. The bank is started with this feature closed.
+function checkAdapterDatabase(file) {
+  if (!fs.existsSync(file)) return;
+  const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    if (db.prepare('PRAGMA quick_check(1)').get()?.quick_check !== 'ok') throw new Error('Unreadable TEST database.');
+  } finally {
+    db.close();
+  }
+}
+
+// Check the entire path, including the private directory and SQLite side files.
+// Planning the stack never creates or opens a key.
+export function prepareCardFiles(state, create = true) {
+  prepareAdapterFiles(state, ISSUER, create);
+}
+function prepareAdapterFiles(state, name, create) {
+  const data = path.join(state, 'data');
+  for (const dir of [state, data]) {
+    const st = fs.lstatSync(dir);
+    if (!st.isDirectory() || fs.realpathSync(dir) !== dir || st.uid !== process.getuid() || st.mode & 0o022)
+      throw new Error('Use the stack’s own TEST state.');
+  }
+  for (const suffix of ['.signing', '.sqlite', '.sqlite-wal', '.sqlite-shm', '.sqlite-journal']) {
+    const file = path.join(data, name + suffix);
+    const st = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!st) {
+      if (suffix === '.signing') {
+        if (!create || fs.existsSync(path.join(data, name + '.sqlite'))) throw new Error('No signing file for the TEST adapter.');
+        fs.writeFileSync(file, crypto.randomBytes(32), { flag: 'wx', mode: 0o600 });
+      }
+      continue;
+    }
+    if (!st.isFile() || st.nlink !== 1 || st.uid !== process.getuid() || st.mode & 0o077 || (suffix === '.signing' && st.size !== 32))
+      throw new Error('The TEST adapter files must belong to this stack.');
+  }
+  checkAdapterDatabase(path.join(data, name + '.sqlite'));
+}
+
+// A broken adapter is temporary. Removing it permanently is a separate bank action.
+export function cardBankEnv(bank, origin, state) {
+  const env = { ...bank };
+  for (const key of Object.keys(issuerSettings())) delete env[key];
+  try {
+    const settings = testCardBank(bank, origin);
+    if (state && settings.RAIL_ISSUER) prepareCardFiles(state);
+    return { ...env, ...settings };
+  } catch {
+    return { ...env, RAIL_ISSUER_STATUS: 'unavailable' };
+  }
+}
+
+export function transferBankEnv(bank, origin, state) {
+  const env = { ...bank };
+  const settings = transferSettings();
+  for (const key of Object.keys(settings)) delete env[key];
+  if (!issuerHere(origin)) return env;
+  const blocked = { ...env, RAIL_BANK_STATUS: 'unavailable' };
+  if (
+    bank.APP_ENV !== 'dev' ||
+    bank.NODE_ENV !== 'development' ||
+    bank.BANK_TEST_PARTNER !== 'test' ||
+    bank.HTTP_HOST !== '127.0.0.1' ||
+    bank.HTTP_PORT !== String(PORTS.bank) ||
+    bank.LOCAL_STACK_PUBLIC_ORIGIN ||
+    (origin ? bank.BANK_TEST_PARTNER_WRITES !== 'tools' : !!bank.BANK_TEST_PARTNER_WRITES) ||
+    Object.keys(settings).some((key) => bank[key] !== undefined) ||
+    bank.RAIL_BANK_STATUS !== undefined
+  )
+    return blocked;
+  try {
+    if (state) prepareAdapterFiles(state, TRANSFERS, true);
+    return { ...env, ...settings };
+  } catch {
+    return blocked;
+  }
+}
+
+export async function syncTransfers(
+  bank,
+  { start = () => startAdapter(transferPart()), stop = stopProc, rec = readProcs()[TRANSFERS] } = {},
+) {
+  if (bank?.RAIL_BANK_URL === transferUrl) return start();
+  if (rec) await stop(TRANSFERS, rec);
+  return false;
+}
+
+function transferPart() {
+  return paymentPart(TRANSFERS, { ...transferSettings(), TEST_BANK_FILE: path.join(P.data, TRANSFERS + '.sqlite') }, transferUrl, [
+    'bank',
+    'bank-book',
+    'incoming',
+    'refunds',
+    'rehearsal',
+    'rupiah',
+    'shops',
+    'tills',
+  ]);
+}
+
+export async function syncIssuer(bank, { start = () => startAdapter(issuerPart()), stop = stopProc, rec = readProcs()[ISSUER] } = {}) {
+  if (bank?.RAIL_ISSUER_URL === issuerUrl) return start();
+  if (rec) await stop(ISSUER, rec);
+  return false;
+}
+
+function issuerPart() {
+  return paymentPart(
+    ISSUER,
+    { ...issuerSettings(), TEST_CARD_BANK_URL: urlOf('bank'), TEST_ISSUER_FILE: path.join(P.data, ISSUER + '.sqlite') },
+    issuerUrl,
+    ['issuer', 'maker', 'supplier', 'issuer-recovery'],
+  );
+}
+
+function paymentPart(name, settings, url, sources) {
+  const part = scriptPart(name, { ...baseEnv(), ...settings, APP_ENV: 'test' }, url + '/health');
+  const src = path.join(REPO, 'packages/pretend-rails/src');
+  part.extra.build = crypto
+    .createHash('sha256')
+    .update(part.extra.build)
+    .update(sources.map((x) => sha256File(path.join(src, x + '.mjs'))).join(''))
+    .digest('hex');
+  return part;
+}
+
+function serviceDefs(secrets, { compose = false } = {}) {
   const ctx = {
     c: (name, port) => commonEnv(secrets, name, port),
     secrets,
@@ -2041,7 +2245,15 @@ function serviceDefs(secrets) {
   };
   return SERVICES.map((service) => {
     const def = service(ctx);
-    return { ...def, env: () => ({ ...def.env(), ...testMoneyLimits(def.name, ctx.PUBLIC_ORIGIN) }) };
+    return {
+      ...def,
+      env: () => {
+        const env = { ...def.env(), ...testMoneyLimits(def.name, ctx.PUBLIC_ORIGIN) };
+        if (compose || def.name !== 'bank') return env;
+        const state = secrets === PLAN_SECRETS ? null : STATE;
+        return transferBankEnv(cardBankEnv(env, ctx.PUBLIC_ORIGIN, state), ctx.PUBLIC_ORIGIN, state);
+      },
+    };
   });
 }
 
@@ -2089,6 +2301,11 @@ async function waitHealthy(name, url, pid, timeoutMs = 90_000, everyMs = 50) {
     if (r.status === 200) return r;
     await sleep(everyMs);
   }
+  const rec = readProcs()[name];
+  if (rec?.pid === pid && Object.hasOwn(adaptersWanted(), name) && !isHostedRec(rec)) {
+    const result = await stopProc(name, rec);
+    fail(`${name} did not become healthy at ${url} within ${timeoutMs / 1000}s (${result}).\n${logTail(name)}`);
+  }
   fail(
     `${name} did not become healthy at ${url} within ${timeoutMs / 1000}s; it is still running (pid ${pid}). Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`,
   );
@@ -2127,6 +2344,7 @@ function testChain() {
     p2pEscrow: record.p2pEscrow ?? null,
     p2pEscrowJudge: record.p2pEscrowJudge ?? null,
     pqFactory: record.pqFactory ?? null,
+    accountKeeper: record.accountKeeper ?? null,
     accountFactory: record.accountFactory ?? null,
     accountImplementation: record.accountImplementation ?? null,
     wrappedNative: record.wrappedNative ?? null,
@@ -2299,12 +2517,13 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
   const chainEnv = {
     ...baseEnv(),
     LOCAL_STACK_ANVIL_BIN: bin,
+    LOCAL_STACK_CHAIN_PAYS_KEY: secrets.chainPays,
     ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
   };
   renewed = await startNewAnvil(
     procs,
     bin,
-    runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
+    runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : { env: chainEnv },
   );
   await waitForChain();
   const wentOn = renewed ? await goOnWithKeptChain() : null;
@@ -2351,7 +2570,12 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
       }
     } catch {}
   }
-  const seeded = await runSeedScriptAsync(['seed', recordFile]);
+  let seeded = await runSeedScriptAsync(['seed', recordFile]);
+  const garbled = seeded.status === 0 ? null : garbledRead(seeded.output);
+  if (garbled) {
+    say(`  chain: Node read ${path.relative(REPO, garbled)} garbled and the file is sound, so the seed, which had not begun, starts anew`);
+    seeded = await runSeedScriptAsync(['seed', recordFile]);
+  }
   say(`  chain: ${seeded.output.split('\n').pop()}`);
   if (seeded.status === 0 && fs.existsSync(recordFile)) {
     const now = Date.now();
@@ -2377,8 +2601,7 @@ async function runLoadedChain(record) {
   const impersonateAddrs = [...new Set([record.feeRelayer, ...CHAIN_IMPERSONATE].filter(Boolean))];
   for (const addr of impersonateAddrs) await rpcCall('anvil_impersonateAccount', [addr]);
   await rpcCall('evm_setAutomine', [false]);
-  // The copy brings the time it was made with it, so what a person sends now would say it was sent then.
-  await rpcCall('evm_setTime', [Math.floor(Date.now() / 1000)]);
+  await runFromNow({ ask: askChainLong });
   await rpcCall('evm_setIntervalMining', [chainBlockSeconds()]);
 }
 
@@ -2392,7 +2615,22 @@ async function goOnWithKeptChain() {
   // Without its contracts it isn't recorded, and is seeded like one that has them no more.
   if (await chainHasCode(record.factory)) writeChainRecord(record);
   say(`  chain: goes on at block ${kept.block}, with what every wallet held at ${new Date(kept.savedAt).toISOString()}`);
+  await payForgotten();
   return kept;
+}
+
+/** What the partner had paid after the chain was kept last is paid again, each payment under its own name. The beta's own round asks for it too. */
+async function payForgotten() {
+  try {
+    const res = await fetch(PAYIN_AGAIN_URL, { method: 'POST', signal: AbortSignal.timeout(60_000) });
+    const said = await res.json();
+    if (said.again || said.failed || said.error)
+      say(
+        `  chain: ${said.again ?? 0} payments it had forgotten are made again${said.failed ? `, ${said.failed} not yet` : ''}${said.error ? ` (${said.error})` : ''}`,
+      );
+  } catch (err) {
+    say(`  chain: what it may have forgotten could not be paid again yet (${err.message})`);
+  }
 }
 
 /** Where the contracts of the chain that was seeded last stand. */
@@ -2444,15 +2682,12 @@ export async function startNewAnvil(
     open = portOpen,
     taken = portTaken,
     dropRecord = () => fs.rmSync(chainRecordPath(STATE), { force: true }),
+    env,
     start = () =>
       startProc(
         'chain',
         [process.execPath, path.join(path.dirname(SCRIPT), 'local-test-chain.mjs'), 'serve'],
-        {
-          ...baseEnv(),
-          LOCAL_STACK_ANVIL_BIN: bin,
-          ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
-        },
+        env ?? { ...baseEnv(), LOCAL_STACK_ANVIL_BIN: bin },
         REPO,
       ),
   } = {},
@@ -2506,11 +2741,13 @@ async function rpcChainId() {
 }
 
 async function ensureStreams() {
+  const where = { url: `nats://${HOST}:${PORTS.nats}`, prefix: STREAM_PREFIX, monitorUrl: `http://${HOST}:${PORTS.natsMonitor}` };
   try {
-    const modules = await ensureLocalStreams({
-      url: `nats://${HOST}:${PORTS.nats}`,
-      prefix: STREAM_PREFIX,
-      monitorUrl: `http://${HOST}:${PORTS.natsMonitor}`,
+    const modules = await ensureLocalStreams(where).catch((err) => {
+      // A file that didn't parse: no stream was asked for yet. Another process reads the same files. What is really broken fails there too.
+      if (!(err instanceof SyntaxError)) throw err;
+      say(`  nats streams: a file didn't parse (${err.message}); a new process reads them again (read-again.mjs says why)`);
+      return streamsAnew(where);
     });
     say(`  nats streams: ${modules.join(',')}`);
   } catch (err) {
@@ -2560,7 +2797,7 @@ async function startNodeService(def, { stop = stopForNewBuild, standalone = fals
   const url = `http://${HOST}:${port}/health`;
   const build = markOf(def);
   const settings = settingsMark(env);
-  await stop(def.name, procs[def.name], build, port, restartsOnSettings() ? settings : undefined);
+  await stop(def.name, procs[def.name], build, port, restartsOnSettings() || def.name === 'bank' ? settings : undefined);
   const rec = readProcs()[def.name];
   const owned = ownedAlive(rec);
   const healthy = owned && (await httpGet(url, 2000)).status === 200;
@@ -2576,10 +2813,10 @@ async function startNodeService(def, { stop = stopForNewBuild, standalone = fals
     portTaken(port, def.name, seen);
   }
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
+  await oneFiles.made;
   const { argv, cwd, extra } = servicePart(def, env);
   if (!def.rust && !standalone && runsInHost(def.name)) {
-    const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
-    const rec = await startHostedUnit({ name: def.name, kind: 'service', entry, env, extra });
+    const rec = await startHostedUnit({ name: def.name, kind: 'service', entry: argv[1], env, extra });
     await waitHealthy(def.name, url, rec.pid);
     return;
   }
@@ -2590,16 +2827,20 @@ async function startNodeService(def, { stop = stopForNewBuild, standalone = fals
 /** How a service of ours runs: the same for a start and for a switch. */
 function servicePart(def, env = def.env()) {
   const own = path.join(REPO, 'services', `svc-${def.name}`);
+  const from = def.rust ? null : startsFrom(path.join(own, 'dist', def.entry ?? 'index.js'));
   return {
     name: def.name,
     rust: Boolean(def.rust),
-    argv: def.rust ? [rustBin(def.name)] : [process.execPath, path.join(own, 'dist', def.entry ?? 'index.js')],
+    argv: def.rust ? [rustBin(def.name)] : [process.execPath, from],
     env,
     cwd: def.rust ? rustCrate(def.name) : own,
     url: `http://${HOST}:${env.HTTP_PORT}/health`,
     extra: {
       build: markOf(def),
       settings: settingsMark(env),
+      ...(env.RAIL_ISSUER_STATUS === 'unavailable' && { cardClosed: true }),
+      ...(env.RAIL_BANK_STATUS === 'unavailable' && { transfersClosed: true }),
+      ...(from && { from }),
       ...(def.name === 'ops' ? { outreachConfig: env.OPS_OUTREACH_CONFIG ?? null } : {}),
     },
   };
@@ -2792,6 +3033,9 @@ const invitationPart = () => scriptPart('invitation', baseEnv(), `${INVITATION_O
 const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${urlOf('rail-statements')}/health`);
 const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);
 
+/** Whom the wallet asks before it sends something to a protected account. The word stays on this machine: it is no part of what the process is started with. */
+const walletAsks = () => ({ url: urlOf('protocol'), secret: readJson(P.secrets).internal });
+
 function helperArgsFor(name, env) {
   if (name === 'invitation') return { port: PORTS.invitation };
   if (name === 'apex') return { port: PORTS.apex };
@@ -2806,6 +3050,7 @@ function helperArgsFor(name, env) {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     };
   }
   if (name === 'test-venue') {
@@ -2821,6 +3066,10 @@ function helperArgsFor(name, env) {
       strict: venueSimStrictOn(env.TEST_VENUE_STRICT),
       hl: hlSource(env),
       practiceFile: practiceAccountsFile(STATE),
+      // Local to this stack, passed privately to the helper. Never take a database URL from the venue environment.
+      ...(env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' && startsPractice(env.TEST_VENUE_KIND) && env.TEST_VENUE_DEPOSIT_TOKEN
+        ? { protocolDb: dbUrl('svc_protocol', readJson(P.secrets)) }
+        : {}),
     };
   }
   if (name === 'test-venue-b') {
@@ -2874,31 +3123,12 @@ function testWalletProviderEnv(env = process.env) {
     ...baseEnv(),
     APP_ENV: 'dev',
     ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
-    TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(env.LOCAL_STACK_USER_VENUE) ?? '', env),
+    TEST_WALLET_PROVIDER_RPC_URLS: walletNodesWith(walletProviderNodes(userVenueKind(env.LOCAL_STACK_USER_VENUE) ?? '', env)),
     ...(shortWayIn(origin, env) ? { TEST_WALLET_PROVIDER_NO_PASSKEY: 'on' } : {}),
   };
 }
 
-async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
-  const { argv, env, cwd, url, extra } = walletProviderPart();
-  await stop('test-wallet-provider', readProcs()['test-wallet-provider'], extra.build, PORTS['test-wallet-provider']);
-  const procs = readProcs();
-  if (await ownAnswer('test-wallet-provider', procs['test-wallet-provider'], url)) return;
-  if (await portOpen(PORTS['test-wallet-provider'])) portTaken(PORTS['test-wallet-provider'], 'test-wallet-provider');
-  if (useSingleHost()) {
-    const rec = await startHostedUnit({
-      name: 'test-wallet-provider',
-      kind: 'helper',
-      env,
-      helperArgs: helperArgsFor('test-wallet-provider', env),
-      extra,
-    });
-    await waitHealthy('test-wallet-provider', url, rec.pid, 20_000);
-    return;
-  }
-  const pid = startProc('test-wallet-provider', argv, env, cwd, extra);
-  await waitHealthy('test-wallet-provider', url, pid, 20_000);
-}
+const startTestWalletProvider = (options) => startAdapter(walletProviderPart(), options);
 
 function userVenueOn(env = process.env) {
   try {
@@ -2918,6 +3148,10 @@ export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.e
     TEST_VENUE_RPC_URL: chain?.usdToken ? `http://${HOST}:${CHAIN_PORTS.anvil}` : '',
     TEST_VENUE_DEPOSIT_TOKEN: chain?.usdToken ?? '',
     TEST_VENUE_KIND: kind,
+    ...(startsPractice(kind) && env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
+      ? { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }
+      : {}),
+    ...(startsPractice(kind) && env.PRACTICE_VENUE_LENDS === 'on' ? { PRACTICE_VENUE_LENDS: 'on' } : {}),
     TEST_VENUE_STRICT: strictOn ? 'on' : 'off',
     LOCAL_STACK_HL_RECORDING: hl.recording ?? '',
     LOCAL_STACK_HL_TRADER: hl.trader ?? '',
@@ -2948,15 +3182,21 @@ function testVenuePart(name = 'test-venue') {
   } catch (err) {
     fail(`LOCAL_STACK_${err.message}`, 2);
   }
-  const env = testVenueEnv({ kind, hl, venueId, chain, strict });
+  const from = startsPractice(kind) ? startsFrom(VENUE_PRACTICE_DIST) : undefined;
+  const env = { ...testVenueEnv({ kind, hl, venueId, chain, strict }), ...(from && { LOCAL_STACK_ONE_FILE_KEY: oneFilePlan().key }) };
   const part = scriptPart(name, env, `${urlOf(name)}/health`, venuePackages(kind));
+  if (from) part.extra.from = from;
   // The practice exchange is loaded only when it starts, two seconds on a full machine: a switch loads it before the door shuts.
-  const loads = kind === 'practice' ? pathToFileURL(VENUE_PRACTICE_DIST).href : undefined;
+  const loads = from && pathToFileURL(from).href;
   return { ...part, loads, answers: (health) => name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict) };
 }
 
 export async function startTestVenue(name = 'test-venue', { stop = stopForNewBuild } = {}) {
-  const { argv, env, cwd, url, extra, answers } = testVenuePart(name);
+  await oneFiles.made;
+  return startAdapter(testVenuePart(name), { stop });
+}
+
+async function startAdapter({ name, argv, env, cwd, url, extra, answers = () => true }, { stop = stopForNewBuild } = {}) {
   await stop(name, readProcs()[name], extra.build, PORTS[name]);
   const procs = readProcs();
   const health = await ownAnswer(name, procs[name], url);
@@ -2968,11 +3208,11 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
   if (runsInHost(name)) {
     const rec = await startHostedUnit({ name, kind: 'helper', env, helperArgs: helperArgsFor(name, env), extra });
-    await waitHealthy(name, url, rec.pid, 20_000);
+    await waitHealthy(name, url, rec.pid);
     return;
   }
   const pid = startProc(name, argv, env, cwd, extra);
-  await waitHealthy(name, url, pid, 20_000);
+  await waitHealthy(name, url, pid);
 }
 
 function venueAnswersFor(healthText, kind, hl, strict = false) {
@@ -3154,10 +3394,13 @@ async function indexerHalt(get = httpGet) {
   }
 }
 
-async function settledHealth(read, { alive, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep }) {
+async function settledHealth(
+  read,
+  { alive, again = (r) => r.status === 0, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep },
+) {
   const t0 = now();
   let r = await read();
-  while (r.status === 0 && alive() && now() - t0 < windowMs) {
+  while (again(r) && alive() && now() - t0 < windowMs) {
     await pause(pauseMs);
     r = await read();
   }
@@ -3223,7 +3466,9 @@ async function healthTable() {
         ])
       : Promise.resolve(null),
     ownHealth('rail-statements', procs, `${urlOf('rail-statements')}/health`),
-    Promise.all(['test-venue', 'test-venue-b', 'test-wallet-provider'].map((name) => adapterHealthRow(name, { procs, wanted }))),
+    Promise.all(
+      [ISSUER, TRANSFERS, 'test-venue', 'test-venue-b', 'test-wallet-provider'].map((name) => adapterHealthRow(name, { procs, wanted })),
+    ),
     ownHealth('customer', procs, `${CUSTOMER_ORIGIN}/`),
     ownHealth('invitation', procs, `${INVITATION_ORIGIN}/`),
     ownHealth('apex', procs, `${APEX_ORIGIN}/`),
@@ -3272,12 +3517,23 @@ async function healthTable() {
   return healthAllOk(rows);
 }
 
-async function natsHealthRow({
+/** A running nats answers 503 for an instant while a stream is made or taken away, so any answer but a healthy one is asked again. One that stays so is down. */
+export async function natsHealthRow({
   procs,
-  read = () => settledHealth(() => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000), { alive: () => ownedAlive(procs.nats) }),
+  alive = () => ownedAlive(procs.nats),
+  get = () => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000),
+  ...timing
 }) {
-  const r = await read();
-  return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : 'DOWN'];
+  const r = await settledHealth(get, { alive, again: (it) => it.status !== 200, ...timing }),
+    why = [
+      r.status,
+      String(r.text ?? '')
+        .replace(/\s+/g, ' ')
+        .slice(0, 160),
+    ]
+      .filter((it) => it !== '')
+      .join(': ');
+  return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : `DOWN (${why})`];
 }
 
 export async function serviceHealthRow(
@@ -3300,14 +3556,49 @@ export async function serviceHealthRow(
 
 function adaptersWanted(env = process.env) {
   const venues = userVenueOn(env) ? userVenueCount(env.LOCAL_STACK_USER_VENUE) : 0;
-  return { 'test-venue': venues >= 1, 'test-venue-b': venues === 2, 'test-wallet-provider': !profileOff('test-wallet-provider', env) };
+  return {
+    [ISSUER]: issuerHere(publicOrigin(env), env),
+    [TRANSFERS]: issuerHere(publicOrigin(env), env),
+    'test-venue': venues >= 1,
+    'test-venue-b': venues === 2,
+    'test-wallet-provider': !profileOff('test-wallet-provider', env),
+  };
 }
 
 const PROFILE_OFF = 'off (not in this profile)';
 
 const siteRow = (name, port, pid, state) => [name, port, pid ?? '-', profileOff(name.split(' ')[0]) ? PROFILE_OFF : state];
 
-async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet }) {
+export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet, state = STATE }) {
+  if ((name === ISSUER || name === TRANSFERS) && wanted[name]) {
+    const card = name === ISSUER;
+    const disabled = card ? procs.bank?.cardClosed : procs.bank?.transfersClosed;
+    const closed = (why) => {
+      const running = alive(procs[name]);
+      const adapter = card ? 'card company' : 'transfer bank';
+      const feature = card ? 'cards' : 'transfers';
+      return [
+        name + ' (TEST)',
+        PORTS[name],
+        running ? procs[name].pid : '-',
+        running
+          ? 'DOWN (TEST ' + adapter + ' still running with rejected ' + why + ')'
+          : !disabled
+            ? 'DOWN (bank has not closed ' + feature + ')'
+            : 'off (' + feature + ' closed: check TEST ' + why + ')',
+      ];
+    };
+    try {
+      prepareAdapterFiles(state, name, false);
+    } catch {
+      return closed('files');
+    }
+    if (disabled) return closed('settings');
+    if (!alive(procs[name])) return [name + ' (TEST)', PORTS[name], '-', 'DOWN'];
+  }
+  if ((name === ISSUER || name === TRANSFERS) && !wanted[name] && alive(procs[name]))
+    return [name + ' (TEST)', PORTS[name], procs[name].pid, 'DOWN (unexpected adapter)'];
+  if (!procs[name] && wanted[name]) return [name + ' (TEST)', PORTS[name], '-', 'DOWN'];
   if (!procs[name] || (!wanted[name] && !alive(procs[name]))) return [`${name} (TEST)`, PORTS[name], '-', 'off (not started)'];
   const adapter = await ownHealth(name, procs, `${urlOf(name)}/health`, get);
   return [`${name} (TEST)`, PORTS[name], procs[name].pid ?? '-', adapter.status === 200 ? 'ok (TEST)' : `DOWN (${adapter.status})`];
@@ -3368,7 +3659,19 @@ function onlyFlag(flags) {
   const at = flags.indexOf('--only');
   if (at === -1) return null;
   const names = (flags[at + 1] ?? '').split(',').filter(Boolean);
-  const known = [...serviceNames(), 'rail-statements', 'test-wallet-provider', 'customer', 'invitation', 'apex', 'admin', 'team-tls'];
+  const known = [
+    ...serviceNames(),
+    'rail-statements',
+    'test-venue',
+    'test-wallet-provider',
+    ISSUER,
+    TRANSFERS,
+    'customer',
+    'invitation',
+    'apex',
+    'admin',
+    'team-tls',
+  ];
   const bad = names.filter((n) => !known.includes(n));
   if (names.length === 0 || bad.length)
     fail(`--only needs a comma list of: ${known.join(', ')}${bad.length ? ` (unknown: ${bad.join(', ')})` : ''}`, 2);
@@ -3412,11 +3715,15 @@ async function cmdSwitch(flags) {
   const on = (name) => !profileOff(name);
   const chain = testChain();
   const defs = serviceDefs(secrets).filter((d) => on(d.name) && !absentWhy(d.name, chain));
+  makeOneFilesReady();
+  await oneFiles.made;
   const services = defs.map((d) => ({ ...servicePart(d), after: startDependencies(defs, d).map((b) => b.name) }));
   const sides = [
     ...(on('rail-statements') ? [railStatementsPart()] : []),
     ...(userVenueOn() ? [testVenuePart()] : []),
     ...(on('test-wallet-provider') ? [walletProviderPart()] : []),
+    ...(services.some((s) => s.name === 'bank' && s.env.RAIL_BANK_URL === transferUrl) ? [transferPart()] : []),
+    ...(services.some((s) => s.name === 'bank' && s.env.RAIL_ISSUER_URL === issuerUrl) ? [issuerPart()] : []),
   ];
   const sites = [...(on('customer') ? [customerPart()] : []), ...(on('invitation') ? [invitationPart()] : [])];
   const all = [...sides, ...services.map((p) => ({ ...p, after: [...p.after, ...sides.map((s) => s.name)] })), ...sites];
@@ -3424,7 +3731,8 @@ async function cmdSwitch(flags) {
   const isHostedPart = (p) => runsInHost(p.name) && !p.rust;
   const wantArgv = (p) => (isHostedPart(p) ? hostArgv(STATE) : p.argv);
   // The stack's tools know a service by its exact command, so one that runs under another is as good as down.
-  const runsAs = (rec, part) => ownedAlive(rec) && rec.argv.join(' ') === wantArgv(part).join(' ');
+  const asBuilt = (argv) => argv.map((arg) => builtFileOf(REPO, arg)).join(' ');
+  const runsAs = (rec, part) => ownedAlive(rec) && asBuilt(rec.argv) === asBuilt(wantArgv(part));
   const moved = all.filter((p) => !runsAs(procs[p.name], p) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
   // A service this version no longer has may not go on writing beside it.
   // Helper units hosted outside `all` (`chain`, `apex`) stay up across switches.
@@ -3435,7 +3743,7 @@ async function cmdSwitch(flags) {
         !all.some((p) => p.name === name) &&
         !HOSTED_HELPERS.has(name) &&
         ownedAlive(rec) &&
-        (isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
+        (name === ISSUER || name === TRANSFERS || isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
     )
     .map(([name]) => ({ name }));
   // The host's own reasons to start again count here too: left to the start after the switch, it took the sign-in and eight other
@@ -3488,7 +3796,7 @@ async function cmdSwitch(flags) {
         host: beside && { ...beside, enter: () => stopHost().then(beside.enter) },
         keep: (part, rec) => keepProc(part.name, rec),
         pause: async () => {
-          writePrivate(pauseFile, `${new Date().toISOString()}\n`);
+          shutDoor(pauseFile);
           await sleep(300);
         },
         gone,
@@ -3615,6 +3923,7 @@ function agentOwner(parents = processParents, names = processNames, identity = r
   return null;
 }
 function processNames() {
+  if (readProcessParent(process.pid)) return { get: (pid) => readProcessParent(pid)?.name };
   const r = spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' });
   if (r.status !== 0) return null;
   const out = new Map();
@@ -3635,6 +3944,7 @@ function processCwds() {
   return out;
 }
 function processParents() {
+  if (readProcessParent(process.pid)) return { get: (pid) => readProcessParent(pid)?.parent };
   const r = spawnSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' });
   if (r.status !== 0) return null;
   const out = new Map();
@@ -3799,7 +4109,8 @@ async function cmdStart(flags) {
     );
   }
   adoptEnvCustomerDist();
-  ensureNatsBinary();
+  const natsBinary = ensureNatsBinary();
+  natsBinary.catch(() => {});
   try {
     ensureFounderVaultDraft({ stateDir: STATE, marker: readJson(P.marker), edgeUrl: urlOf('edge'), log: say });
   } catch (err) {
@@ -3811,6 +4122,7 @@ async function cmdStart(flags) {
     admin,
     parallelInvitation: on('invitation') && (!only || only.includes('invitation')),
   });
+  makeOneFilesReady();
   const again = await settleHost(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
   const staleWanted = wanted.filter((d) => ownedAlive(readProcs()[d.name]) && !onCurrentBuild(readProcs()[d.name], markOf(d)));
@@ -3821,6 +4133,14 @@ async function cmdStart(flags) {
   const has = (name) => !only || only.includes(name) || again.includes(name);
   if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
     fail('customer build missing; run with --rebuild');
+
+  if (has('bank') || has(ISSUER) || has(TRANSFERS) || ownedAlive(readProcs().bank)) {
+    const bank = serviceDefs(secrets)
+      .find((d) => d.name === 'bank')
+      ?.env();
+    await syncIssuer(bank);
+    await syncTransfers(bank);
+  }
 
   const printFooter = () => {
     say('');
@@ -3904,7 +4224,7 @@ async function cmdStart(flags) {
           (d) =>
             ownedAlive(procs[d.name]) &&
             onCurrentBuild(procs[d.name], markOf(d)) &&
-            (!restartsOnSettings() || onCurrentSettings(procs[d.name], settingsMark(d.env()))),
+            ((!restartsOnSettings() && d.name !== 'bank') || onCurrentSettings(procs[d.name], settingsMark(d.env()))),
         );
     if (
       liveParts &&
@@ -3914,6 +4234,7 @@ async function cmdStart(flags) {
       fs.existsSync(P.hostReceipt) &&
       Object.keys(localTestHosts()).length > 0
     ) {
+      await natsBinary;
       writePrivate(P.s2sMode, `${s2sMode}\n`);
       say('');
       const [allOk] = await Promise.all([
@@ -3949,22 +4270,21 @@ async function cmdStart(flags) {
     return { toStart: started };
   })();
   const natsPromise = (async () => {
+    await natsBinary;
     await startNats();
     await ensureStreams();
   })();
-  const chainAndAdaptersPromise = (async () => {
-    const chainOut =
-      on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [];
-    const chainAdapters = [];
-    if (userVenueOn() && (has('trade') || has('test-venue'))) {
-      chainAdapters.push(startTestVenue());
-      if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) chainAdapters.push(startTestVenue('test-venue-b'));
-    }
-    if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) chainAdapters.push(startTestWalletProvider());
-    if (chainAdapters.length) await Promise.all(chainAdapters);
-    return chainOut;
-  })();
-  chainAndAdaptersPromise.catch(() => {});
+  const chainUp = (async () =>
+    on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [])();
+  const venuesUp = chainUp.then(() => {
+    if (!userVenueOn() || !(has('trade') || has('test-venue'))) return;
+    const two = userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2;
+    return Promise.all([startTestVenue(), ...(two ? [startTestVenue('test-venue-b')] : [])]);
+  });
+  const walletProviderUp = chainUp.then(() =>
+    on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol')) ? startTestWalletProvider() : undefined,
+  );
+  for (const up of [chainUp, venuesUp, walletProviderUp]) up.catch(() => {});
 
   // Services that never depend on the TEST chain or TEST venue can start the moment Postgres + NATS are ready,
   // overlapping completely with Anvil seeding/loading and venue adapter boot.
@@ -3999,14 +4319,20 @@ async function cmdStart(flags) {
   );
   earlyServicesPromise.catch(() => {});
 
-  const chainRenewed = await chainAndAdaptersPromise;
+  const chainRenewed = await chainUp;
   const renewed = [...chainRenewed, ...again.filter((name) => !wanted.some((d) => d.name === name))];
   await migrateRenewed({ renewed, toStart, secrets });
 
   const allWanted = withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name) && !(deferOps && d.name === 'ops'));
   const lateNonEdge = allWanted.filter((d) => !earlyNames.has(d.name) && d.name !== 'edge');
   const edgeDef = allWanted.find((d) => d.name === 'edge');
-  await Promise.all([earlySitesPromise, earlyServicesPromise, startServices(lateNonEdge)]);
+  // Each waits for the helper it asks for at its own start, and for no other.
+  const helperOf = { trade: venuesUp, bank: venuesUp, protocol: walletProviderUp };
+  const start = async (def) => {
+    await helperOf[def.name];
+    await startNodeService(def);
+  };
+  await Promise.all([earlySitesPromise, earlyServicesPromise, venuesUp, walletProviderUp, startServices(lateNonEdge, { start })]);
   const [custStarted, invStarted, apexStarted] = await earlySitesPromise;
   if (edgeDef) await startServices([edgeDef]);
   try {
@@ -4035,6 +4361,16 @@ async function cmdStart(flags) {
   if (!allOk) process.exit(1);
 }
 
+export function stopNames(names) {
+  return [
+    ...new Set([
+      ...names,
+      ...(names.includes('admin') ? ['team-tls'] : []),
+      ...(names.includes('bank') ? ['bank-2', ISSUER, TRANSFERS] : []),
+    ]),
+  ];
+}
+
 async function cmdStop(names = []) {
   const procs = readProcs();
   const order = [
@@ -4050,9 +4386,11 @@ async function cmdStop(names = []) {
     'test-venue',
     'test-venue-b',
     'test-wallet-provider',
+    ISSUER,
+    TRANSFERS,
     'nats',
   ];
-  const only = names.length ? (names.includes('admin') ? [...new Set([...names, 'team-tls'])] : names) : null;
+  const only = names.length ? stopNames(names) : null;
   if (!only || HOST_SITES.some((name) => only.includes(name))) fs.rmSync(P.hostReceipt, { force: true });
   if (!only && Object.values(procs).some(isHostedRec)) {
     if (isHostedRec(procs.chain)) await keepChainNow(procs.chain);
@@ -4089,6 +4427,27 @@ async function cmdStop(names = []) {
   say('  Data is kept in the state directory. Start again with: pnpm local:stack');
   if (bad) process.exit(1);
   releaseSlot();
+}
+
+/** How long the ledger gets to finish what it is posting. Whatever it hasn't posted by then Postgres takes back as a whole. */
+const LEDGER_ENDS_MS = 1_500;
+/**
+ * The machine is going down and gives everything of its user a few seconds together: the ledger first, then Postgres with a checkpoint of its
+ * own, and nothing else, because only these two hold what has to be there again. The records stay, so the next start finds what has gone.
+ */
+async function cmdPark() {
+  const began = Date.now();
+  const procs = readProcs();
+  const ledgers = ['ledger', 'ledger-2'].map((name) => procs[name]).filter((rec) => rec && ownedAlive(rec));
+  for (const rec of ledgers) process.kill(rec.pid, 'SIGTERM');
+  const ended = () => !ledgers.some(stillRuns);
+  while (!ended() && Date.now() - began < LEDGER_ENDS_MS) await sleep(25);
+  say(`  ledger: ${ledgers.length === 0 ? 'not running' : ended() ? 'stopped' : 'still at work, and Postgres goes without it'}`);
+  if (!pgRunning()) return say('  postgres: not running');
+  const r = pgServerTool('pg_ctl', ['-D', P.pgdata, '-m', 'fast', '-w', 'stop'], { encoding: 'utf8', env: baseEnv() });
+  if (r.status !== 0) fail(`postgres: stop failed: ${r.stderr.trim()}`);
+  writePostgresMark(STATE, null);
+  say(`  postgres: stopped, ${Date.now() - began} ms after the first word`);
 }
 
 function cmdPlan(flags) {
@@ -4130,7 +4489,18 @@ function cmdPlan(flags) {
 }
 
 function restartNames() {
-  return [...serviceNames(), 'rail-statements', 'test-wallet-provider', 'customer', 'invitation', 'apex', 'admin', 'team-tls'];
+  return [
+    ...serviceNames(),
+    'rail-statements',
+    'test-wallet-provider',
+    ISSUER,
+    TRANSFERS,
+    'customer',
+    'invitation',
+    'apex',
+    'admin',
+    'team-tls',
+  ];
 }
 
 /**
@@ -4148,6 +4518,9 @@ export async function cmdRevive(
     defs = () => serviceDefs(readJson(P.secrets)),
     service = startNodeService,
     venue = startTestVenue,
+    issuer = syncIssuer,
+    transfers = syncTransfers,
+    origin = publicOrigin(),
     customer = startCustomer,
     hosted = runsInHost,
     refused = fail,
@@ -4158,18 +4531,39 @@ export async function cmdRevive(
   await take();
   await refuse();
   const known = defs();
+  const requested = names.includes('bank') || names.includes(ISSUER) || names.includes(TRANSFERS);
+  const pair = requested && issuerHere(origin);
+  if (requested && !pair) {
+    if (procs()[ISSUER]) await issuer(undefined);
+    if (procs()[TRANSFERS]) await transfers(undefined);
+  }
+  const bank = pair ? known.find((d) => d.name === 'bank')?.env?.() : undefined;
+  const closed = bank?.RAIL_ISSUER_STATUS === 'unavailable';
+  const transfersClosed = bank?.RAIL_BANK_STATUS === 'unavailable';
+  const restartBank = pair && (Boolean(procs().bank?.cardClosed) !== closed || Boolean(procs().bank?.transfersClosed) !== transfersClosed);
   const start = (name) => {
     const def = known.find((d) => d.name === name);
+    if (name === ISSUER && pair) return () => issuer(bank);
+    if (name === TRANSFERS && pair) return () => transfers(bank);
+    if (name === 'bank' && def && bank) return () => service({ ...def, env: () => bank });
     if (/^test-venue(-b)?$/.test(name)) return () => venue(name);
     if (name === 'customer') return () => customer();
     return def && (def.rust || !hosted(name)) ? () => service(def) : null;
   };
-  const ended = names.filter((name) => !alive(procs()[name]));
+  // Start both adapters and the bank with the same snapshot. A change
+  // on either side must also update a bank that is still running.
+  const first = [ISSUER];
+  if (bank?.RAIL_BANK || transfersClosed) first.push(TRANSFERS);
+  const ordered = pair ? [...new Set([...first, ...(restartBank ? ['bank'] : []), ...names])] : names;
+  const ended = ordered.filter(
+    (name) =>
+      !alive(procs()[name]) || (closed && name === ISSUER) || (transfersClosed && name === TRANSFERS) || (restartBank && name === 'bank'),
+  );
   const whole = ended.filter((name) => !start(name));
   if (whole.length) return refused(`${whole.join(', ')}: can't be started alone; run a whole start`, 2);
   for (const name of ended) {
-    await start(name)();
-    say(`  ${name}: started again`);
+    const started = await start(name)();
+    say(`  ${name}: ${started === false ? 'closed' : 'started again'}`);
   }
 }
 
@@ -4391,8 +4785,8 @@ async function cmdSeedOwnRecord(rawArgs) {
   say(`  ledger tx ${posted.txId ?? JSON.stringify(posted)}`);
 }
 
-export function localTestServiceEnvs(secrets = PLAN_SECRETS) {
-  return serviceDefs(secrets).map((service) => ({ name: service.name, env: service.env() }));
+export function localTestServiceEnvs(secrets = PLAN_SECRETS, options) {
+  return serviceDefs(secrets, options).map((service) => ({ name: service.name, env: service.env() }));
 }
 
 function runningAsCli() {
@@ -4448,7 +4842,29 @@ async function runCli() {
   else if (cmd === '__serve-team-tls')
     await serveTeamTls({ host: HOST, port: PORTS['team-tls'], target: ADMIN_ORIGIN, ...ensureTestCert(P.tls) });
   else if (cmd === '__serve-rail-statements') serveRailStatements({ host: HOST, port: PORTS['rail-statements'], stateDir: STATE });
-  else if (cmd === '__serve-test-wallet-provider')
+  else if (cmd === '__serve-test-card-issuer' || cmd === '__serve-test-transfer-bank') {
+    const card = cmd === '__serve-test-card-issuer';
+    const name = card ? ISSUER : TRANSFERS;
+    for (let n = 0; n < 100 && readProcs()[name]?.pid !== process.pid; n++) await sleep(25);
+    if (readProcs()[name]?.pid !== process.pid) throw new Error('Unregistered TEST adapter.');
+    const settings = card ? issuerSettings() : transferSettings();
+    if (
+      Object.entries(settings).some(([k, v]) => process.env[k] !== v) ||
+      (card && process.env.TEST_CARD_BANK_URL !== urlOf('bank')) ||
+      (card ? process.env.TEST_ISSUER_FILE : process.env.TEST_BANK_FILE) !== path.join(P.data, name + '.sqlite')
+    )
+      throw new Error('Use this stack’s TEST adapter.');
+    prepareAdapterFiles(STATE, name, false);
+    if (card) await import('../../packages/pretend-rails/src/issuer.mjs');
+    else await import('../../packages/pretend-rails/src/bank.mjs');
+    setInterval(() => {
+      try {
+        prepareAdapterFiles(STATE, name, false);
+      } catch {
+        fail('The TEST adapter files have changed. Payments through it are closed.');
+      }
+    }, 1000).unref();
+  } else if (cmd === '__serve-test-wallet-provider')
     await serveTestWalletProvider({
       host: HOST,
       port: PORTS['test-wallet-provider'],
@@ -4458,21 +4874,9 @@ async function runCli() {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: process.env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     });
-  else if (cmd === '__serve-test-venue')
-    await serveTestVenue({
-      host: HOST,
-      port: PORTS['test-venue'],
-      appEnv: process.env.APP_ENV,
-      chainId: testVenueChainId(process.env.TEST_VENUE_CHAIN_ID),
-      rpcUrl: process.env.TEST_VENUE_RPC_URL,
-      depositToken: process.env.TEST_VENUE_DEPOSIT_TOKEN,
-      id: testVenueId(process.env.TEST_VENUE_ID),
-      kind: testVenueKind(process.env.TEST_VENUE_KIND),
-      strict: venueSimStrictOn(process.env.TEST_VENUE_STRICT),
-      hl: hlSource(process.env),
-      practiceFile: practiceAccountsFile(STATE),
-    });
+  else if (cmd === '__serve-test-venue') await serveTestVenue(helperArgsFor('test-venue', process.env));
   else if (cmd === '__serve-test-venue-b')
     await serveTestVenue({
       host: HOST,
@@ -4489,6 +4893,7 @@ async function runCli() {
   else if (cmd === 'build') await cmdBuild(rest);
   else if (cmd === 'switch') await cmdSwitch(rest);
   else if (cmd === 'stop') await cmdStop(rest);
+  else if (cmd === 'park') await cmdPark();
   else if (cmd === 'reap') cmdReap(rest);
   else if (cmd === 'plan') cmdPlan(rest);
   else if (cmd === 'csp-report') cmdCspReport(rest);

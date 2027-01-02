@@ -1,19 +1,11 @@
 import { z } from 'zod';
-import {
-  HYBRID_ALG,
-  hybridKeyFingerprint,
-  hybridPublicKeySchema,
-  hybridSignatureSchema,
-  type HybridPublicKey,
-} from './device-signature.js';
+import { HYBRID_ALG, hybridPublicKeySchema, hybridSignatureSchema, type HybridPublicKey } from './device-signature.js';
 
 export const RECOVERY_KEY_KINDS = ['key', 'passkey', 'guardian'] as const;
 export type RecoveryKeyKind = (typeof RECOVERY_KEY_KINDS)[number];
 
 export const RECOVERY_KEY_STEP_UP_SCOPE = 'identity.step_up.recovery_key_change' as const;
 export const RECOVERY_KEY_STEP_UP_PURPOSE = 'account.recoveryKey.change' as const;
-export const RECOVERY_KEY_CHANGES = ['add', 'revoke', 'plan'] as const;
-export type RecoveryKeyChange = (typeof RECOVERY_KEY_CHANGES)[number];
 
 const base64url = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const recoveryPublicJwkSchema = z.object({ kty: z.literal('EC'), crv: z.literal('P-256'), x: base64url, y: base64url }).strict();
@@ -32,10 +24,6 @@ export function isHybridRecoveryKey(key: RecoveryPublicKey): key is HybridPublic
 
 export function recoveryKeyAlg(key: RecoveryPublicKey): RecoveryKeyAlg {
   return isHybridRecoveryKey(key) ? key.alg : RECOVERY_P256_ALG;
-}
-
-export async function recoveryPublicKeyFingerprint(key: RecoveryPublicKey): Promise<string> {
-  return isHybridRecoveryKey(key) ? hybridKeyFingerprint(key) : recoveryKeyFingerprint(key);
 }
 
 export const RECOVERY_FINGERPRINT_RE = /^[0-9a-f]{64}$/;
@@ -66,7 +54,6 @@ export const recoveryKeyRowSchema = z
     revokedAt: z.string().datetime({ offset: true }).nullable(),
   })
   .strict();
-export type RecoveryKeyRow = z.infer<typeof recoveryKeyRowSchema>;
 
 export const recoveryViewSchema = z
   .object({
@@ -136,9 +123,6 @@ export function recoveryClaimMessage(claim: { userId: string; heirUserId: string
 export const RECOVERY_CLAIM_VERIFY_PATH = '/internal/recovery-claims/verify' as const;
 
 export const RECOVERY_ESTATES_PATH = '/internal/recovery-claims/estates/:heirUserId' as const;
-export function recoveryEstatesPath(heirUserId: string): string {
-  return `/internal/recovery-claims/estates/${encodeURIComponent(heirUserId)}`;
-}
 export const recoveryEstateSchema = z
   .object({
     userId: z.string().guid(),
@@ -149,14 +133,12 @@ export const recoveryEstateSchema = z
   })
   .strict();
 export type RecoveryEstate = z.infer<typeof recoveryEstateSchema>;
-export const recoveryEstatesSchema = z.object({ estates: z.array(recoveryEstateSchema) }).strict();
 export const RECOVERY_CLAIM_SIGNATURES_MAX = 32;
 
 export const recoveryClaimSignatureSchema = z.union([
   z.object({ publicKey: hybridPublicKeySchema, signature: hybridSignatureSchema }).strict(),
   z.object({ publicKey: recoveryPublicJwkSchema, signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/) }).strict(),
 ]);
-export type RecoveryClaimSignature = z.infer<typeof recoveryClaimSignatureSchema>;
 export const recoveryClaimVerifyRequestSchema = z
   .object({
     userId: z.string().guid(),

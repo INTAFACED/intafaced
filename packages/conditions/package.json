@@ -1,0 +1,50 @@
+{
+  "name": "@intafaced/conditions",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What a chart study is worth on a candle, and whether a condition holds. The chart, the scanner and the alerts all ask here, so they say the same number. Pure: it reads nothing and sends nothing.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./studies": {
+      "types": "./dist/studies.d.ts",
+      "default": "./dist/studies.js"
+    },
+    "./own-line": {
+      "types": "./dist/own-line.d.ts",
+      "default": "./dist/own-line.js"
+    },
+    "./scan": {
+      "types": "./dist/scan.d.ts",
+      "default": "./dist/scan.js"
+    },
+    "./scan-match": {
+      "types": "./dist/scan-match.d.ts",
+      "default": "./dist/scan-match.js"
+    },
+    "./scan-market": {
+      "types": "./dist/scan-market.d.ts",
+      "default": "./dist/scan-market.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
+    "test": "vitest run",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@intafaced/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "rimraf": "^6.1.5",
+    "vitest": "^4.1.12"
+  }
+}

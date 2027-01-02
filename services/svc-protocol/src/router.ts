@@ -49,8 +49,9 @@ import {
   unwiredEmbeddedWalletStore,
   type EmbeddedWalletRouterDeps,
 } from './embedded-wallet/router.js';
-import { spendPaidSignature } from './embedded-wallet/paid-signatures.js';
+import { maySpend } from './embedded-wallet/paid-signatures.js';
 import { unwiredTestGiftStore, type TestGiftStore } from './test-gift/gift.js';
+import { createProtectedAccountRouter, NO_PROTECTED_ACCOUNTS, type ProtectedAccounts } from './keeper/router.js';
 import { createTestGiftRouter } from './test-gift/router.js';
 
 function requireAccountFactoryConfigured(factory: string, implementation: string): void {
@@ -112,6 +113,8 @@ export interface ProtocolRouterDeps {
   venueWallet?: Omit<VenueConnectionDeps, 'chainId'> & { chainId?: VenueConnectionDeps['chainId'] };
   embeddedWallet?: EmbeddedWalletRouterDeps;
   testGifts?: TestGiftStore;
+  /** Unset is switched off. */
+  protectedAccounts?: ProtectedAccounts;
   pqAccount?: () => PqAccountSetting | null;
   pqRelaySends?: RelaySendStore;
 }
@@ -142,10 +145,12 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
   };
 
   const embeddedWalletDeps = deps.embeddedWallet;
+  const protectedAccounts = deps.protectedAccounts ?? NO_PROTECTED_ACCOUNTS;
   const venueWalletRouterDeps = embeddedWalletDeps
     ? {
         ...venueWalletDeps,
-        spend: (input: Parameters<typeof spendPaidSignature>[1]) => spendPaidSignature(paidSignatureDeps(embeddedWalletDeps), input),
+        // Only prepared here. It is counted where its owner signs it (`embeddedWallet.maySign`).
+        spend: (input: Parameters<typeof maySpend>[1]) => maySpend(paidSignatureDeps(embeddedWalletDeps), input),
         embedded: embeddedWalletDeps.store,
       }
     : venueWalletDeps;
@@ -269,13 +274,14 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       },
     ),
     testGift: createTestGiftRouter({ store: deps.testGifts ?? unwiredTestGiftStore }),
+    protectedAccount: createProtectedAccountRouter(protectedAccounts),
     pqAccount: createPqAccountRouter({
       chain: () => chain.client,
       chainId: () => chain.config.chainId,
       rpcUrl: () => chain.config.rpcUrl,
       setting: () => deps.pqAccount?.() ?? null,
       wallets: embeddedWalletDeps?.store ?? unwiredEmbeddedWalletStore,
-      spend: async (input) => (embeddedWalletDeps ? spendPaidSignature(paidSignatureDeps(embeddedWalletDeps), input) : undefined),
+      spend: async (input) => (embeddedWalletDeps ? maySpend(paidSignatureDeps(embeddedWalletDeps), input) : undefined),
       post: deps.postRelay ?? postJson,
       relaySends: deps.pqRelaySends ?? unwiredRelaySendStore,
       toTrpcError,

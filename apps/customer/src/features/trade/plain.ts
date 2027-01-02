@@ -9,12 +9,23 @@ export { didNothing, findOutAll, FORMER_EXCHANGE, type Found } from './venue/fin
 export { findOutWaits } from './venue/waits-out';
 export type { WaitProof } from './venue/wait-proof';
 export { holdBook, inMarket, type Asked, type Box, type Held, type HoldBook, type Proof, type Told } from './venue/unanswered';
-export { chooseSigner, NOT_WHAT_WAS_ASKED, startSession, whenConnected, type SessionSigning, type SignedOn } from './venue/session-signer';
+export {
+  chooseSigner,
+  NOT_WHAT_WAS_ASKED,
+  startClosing,
+  startSession,
+  whenConnected,
+  type ClosingKey,
+  type SessionSigning,
+  type SignedOn,
+} from './venue/session-signer';
 export { newOrdersStopped, slippageLimit, valuedAt, valueOf } from './screen/desk/venue-desk';
 export { closeMarketPrice } from './screen/futures/close-prices';
 export {
   entryAnswer,
   entryKeyOf,
+  EXIT_LEG_NAMES,
+  MOST_TARGETS,
   readExitsNow,
   sentTogether,
   signsExitsWithEntry,

@@ -1,11 +1,14 @@
+import { CALCULATOR } from './words.ts';
 import { Percent } from './percent.tsx';
 import { Candles } from '../glass/candles.tsx';
 import { PhoneCandles } from '../phone/candles.tsx';
 import { Finger } from '../phone/finger.tsx';
 import type { Mark } from '../columns/chart.tsx';
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent } from 'react';
+import { behindEnd } from '../../base/cover.ts';
 import { abs, add, cmp, div, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
+import { hereOf } from '../../base/total.ts';
 import { atStop } from '../../base/exits.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
@@ -119,20 +122,42 @@ export function Tape({
   );
 }
 
+/** What somebody set here. Home takes this part away while the search shows an order, and it comes back as they left it, for the same person only. */
+interface Picked {
+  coin: string;
+  side: Side;
+  dist: number;
+  /** What they typed as their risk. Null: the share of the balance that we propose. */ own: string | null;
+}
+const picks = new WeakMap<Plug, { name: string | null; picked: Picked }>();
+function usePicked(plug: Plug, begin: Picked): [Picked, (some: Partial<Picked>) => void] {
+  const name = useKnown(plug.who)?.name ?? null;
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const kept = picks.get(plug),
+    picked = kept?.name === name ? kept.picked : begin;
+  const set = (some: Partial<Picked>) => {
+    const now = picks.get(plug);
+    picks.set(plug, { name, picked: { ...(now?.name === name ? now.picked : begin), ...some } });
+    again();
+  };
+  return [picked, set];
+}
+
 export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; initial?: Side }) {
   const plug = usePlug(),
-    [coin, select] = useState(first),
-    [side, flip] = useState<Side>(initial),
-    [dist, move] = useState(2);
+    [{ coin, side, dist, own }, pick] = usePicked(plug, { coin: first, side: initial, dist: 2, own: null });
+  const select = (to: string) => pick({ coin: to }),
+    flip = (to: Side) => pick({ side: to }),
+    move = (to: number) => pick({ dist: to }),
+    set = (to: string | null) => pick({ own: to });
   const market: MarketId = coin + '-PERP',
     m = useMarket(market);
   const quote = useLive(plug.quote(market)),
     account = useLive(plug.account);
   const day = useKnown(useMemo(() => plug.candles(market, '1d'), [market, plug])),
     hour = useKnown(useMemo(() => plug.candles(market, '1h'), [market, plug]));
-  const start = 'value' in account ? riskDollars(account.value.everything) : null;
-  const [own, set] = useState<string | null>(null),
-    risk = own ?? start ?? '';
+  const start = 'value' in account ? riskDollars(hereOf(account.value)) : null;
+  const risk = own ?? start ?? '';
   const good = amount(risk);
   const query = side + ' ' + coin + ' risk $' + risk + ' stop ' + dist + '%';
   const typed = query.replace(
@@ -147,10 +172,13 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
     mark = quote.is === 'known' ? quote.value.mark : null;
   const count = day ? reached(day, '1d', side === 'long' ? 'down' : 'up', dist / 100, Date.now()) : null;
   const issue = input?.problems.find((p) => p.weight === 'stops') ?? read?.problems.find((p) => p.weight === 'stops');
+  // What is only on its way takes no line that leaves again a moment later and moves what is below. A long wait is said.
+  const waiting = !!issue?.reading,
+    long = useLong(waiting);
   return (
     <div className="ft-risk">
       <div className="ft-row">
-        <h2>Try an idea</h2>
+        <h2>{CALCULATOR}</h2>
         <Choose coin={coin} change={select} />
         <Sides side={side} change={flip} />
       </div>
@@ -188,7 +216,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
         </div>
       </div>
       <div className="ft-result">
-        <div className="ft-figures">
+        <div className="ft-figures" aria-busy={waiting || undefined}>
           <span>
             Size<b>{read?.size ? many(read.size, 9) + ' ' + coin : '–'}</b>
           </span>
@@ -211,10 +239,12 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
             'Reading past moves…'
           )}
         </p>
-        <small role="status">{!good ? (own === null ? 'Reading your balance…' : 'Enter your risk in dollars.') : issue?.words}</small>
+        <small role="status">
+          {!good ? (own === null ? 'Reading your balance…' : 'Enter your risk in dollars.') : waiting && !long ? null : issue?.words}
+        </small>
         <button type="button" className="ft-query" disabled={!good} onClick={() => showLine(plug, query)}>
           <span>{good ? typed : own === null ? 'Reading your balance…' : 'Enter an amount'}</span>
-          <b>See it ↗</b>
+          <b>View order ↗</b>
         </button>
       </div>
     </div>
@@ -251,8 +281,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
   const scenario = valid ? source.whatIf({ [trade.market]: stop }) : null;
   const result = scenario?.positions.find((p) => p.market === trade.market);
   const before =
-    result?.ends === 'liquidation' ||
-    (stop && trade.liquidation && (down ? cmp(stop, trade.liquidation) <= 0 : cmp(stop, trade.liquidation) >= 0));
+    result?.ends === 'liquidation' || (stop && trade.liquidation && behindEnd(down ? 'long' : 'short', stop, trade.liquidation));
   const symbol = m?.base ?? trade.market;
   const drag = (v: string) => {
     if (!m || cmp(v, '0') <= 0 || (down ? cmp(v, mark) >= 0 : cmp(v, mark) <= 0)) return;

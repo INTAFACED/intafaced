@@ -225,44 +225,32 @@ fn a_post_is_booked_once_and_its_intent_published_once_in_the_events_shape() {
     }
 }
 
+// Catches: "it went wrong" as the answer to an entry that is in the books, so that its sender takes it for a lost one.
 #[test]
-fn a_failed_publish_answers_a_fault_and_the_booked_post_is_sent_by_its_retry_or_the_recovery() {
+fn what_is_booked_is_answered_as_booked_while_the_bus_is_away_and_is_told_once_later() {
     let Some(db) = TestDb::new() else { return };
     let store = db.store();
     let bus = Arc::new(MemoryBus::default());
     let p = posting(&bus);
+    let untold = "SELECT count(*) FROM ledger.ledger_tx_outbox WHERE published_at IS NULL";
 
     bus.failing.store(true, Ordering::SeqCst);
-    assert_eq!(
-        post(&store, &p, &earned("down-1", "3")),
-        Err(Failure::Fault)
-    );
-    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 1);
-    assert_eq!(
-        db.count("SELECT count(*) FROM ledger.ledger_tx_outbox WHERE published_at IS NULL"),
-        1
-    );
+    let first = post(&store, &p, &earned("down-1", "3")).unwrap();
+    assert_eq!(post(&store, &p, &earned("down-1", "3")).unwrap(), first);
+    post(&store, &p, &earned("down-2", "4")).unwrap();
+    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 2);
+    assert_eq!(db.count(untold), 2);
+    assert!(bus.sent.lock().unwrap().is_empty());
 
     bus.failing.store(false, Ordering::SeqCst);
-    let ack = post(&store, &p, &earned("down-1", "3")).unwrap();
-    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 1);
-    assert_eq!(
-        db.count("SELECT count(*) FROM ledger.ledger_tx_outbox WHERE published_at IS NULL"),
-        0
-    );
+    assert_eq!(post(&store, &p, &earned("down-1", "3")).unwrap(), first);
     assert_eq!(
         bus.sent.lock().unwrap()[0].1,
-        format!("ledger.tx:{}", text(&ack, "txId"))
+        format!("ledger.tx:{}", text(&first, "txId"))
     );
-
-    bus.failing.store(true, Ordering::SeqCst);
-    assert_eq!(
-        post(&store, &p, &earned("down-2", "4")),
-        Err(Failure::Fault)
-    );
-    bus.failing.store(false, Ordering::SeqCst);
     assert_eq!(boot::recover_outbox(&store, &[&TxRelay(&p)]).unwrap(), 1);
     assert_eq!(boot::recover_outbox(&store, &[&TxRelay(&p)]).unwrap(), 0);
+    assert_eq!(db.count(untold), 0);
     assert_eq!(bus.sent.lock().unwrap().len(), 2);
 }
 
@@ -407,4 +395,48 @@ fn a_freeze_waits_for_a_post_that_passed_its_check_and_then_stops_the_next() {
         1,
         "nothing books after the freeze"
     );
+}
+
+/// Catches: the same fee booked twice, or one of the two told that it failed, when a retry overtakes the first try.
+#[test]
+fn two_of_the_same_post_at_once_book_one_and_both_get_its_receipt() {
+    use std::time::{Duration, Instant};
+
+    let Some(db) = TestDb::new() else { return };
+    let store = db.store();
+    let bus = Arc::new(MemoryBus::default());
+    let p = posting(&bus);
+    let mut blocker = db.client();
+    let mut lock = blocker.transaction().unwrap();
+    lock.query(
+        "SELECT 1 FROM ledger.chain_tip WHERE id = true FOR UPDATE",
+        &[],
+    )
+    .unwrap();
+
+    let (one, two) = std::thread::scope(|scope| {
+        let send = || post(&store, &p, &earned("at-once", "12.5"));
+        let (one, two) = (scope.spawn(send), scope.spawn(send));
+        // Both have looked for the key and found nothing. Only now may the first one book.
+        let waiting = "SELECT count(*) FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'
+               AND query LIKE '%chain_tip%FOR UPDATE%'";
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while db.count(waiting) < 2 {
+            assert!(
+                Instant::now() < deadline,
+                "the two never waited on the book together"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        lock.rollback().unwrap();
+        (one.join().unwrap(), two.join().unwrap())
+    });
+
+    assert_eq!(
+        one.expect("one books"),
+        two.expect("the other gets the same")
+    );
+    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 1);
+    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_entries"), 2);
 }

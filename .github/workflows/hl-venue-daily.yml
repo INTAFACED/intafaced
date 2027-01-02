@@ -4,7 +4,7 @@
 # its recording (packages/venue-hyperliquid/recordings/<recording>.json, the address only, never a key). Pull requests and
 # main's journeys never see the key: they replay the recordings kept in git strictly (`hl-recorded`). This run shows the
 # venue still answers in the shapes those hold, and commits nothing: a red run opens or updates one issue, and the next
-# green run closes it. When a venue file asks for something new, commit its recording from the run's `hl-recordings` artifact.
+# green run closes it. When a venue file asks for something new, commit its recording from the run's `hl-recordings-<wallet>` artifact.
 # The `next-hl-*` walks keep no recording: they walk signing itself (session, orders, exits, withdrawal) and ask the
 # exchange and the chain directly after each step (tests/real-app/exchange-reads.mjs), because on play money nobody on the beta
 # signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 10 TEST USDC. Of these 5 come in over
@@ -13,7 +13,10 @@
 # The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,
 # project-state decision PR #3989; TEST funds only: nothing trades or is sent on mainnet). This browser suite uses its
 # own dedicated testnet-only secret `HL_TESTNET_DAILY_KEY`, never `HL_TESTNET_TRADER_KEY` (#12387).
+# The walks run on three machines at once, each with a wallet of its own (tooling/ci/hl-venue-daily.mjs says why). The second and third key follow from
+# that one secret (tests/real-app/hl-file-run.mjs), and the first wallet fills the other two after the run (tests/real-app/hl-daily-wallets.mjs).
 name: Hyperliquid venue daily
+run-name: Hyperliquid venue daily${{ inputs.row && ', counted row' || '' }}
 
 on:
   schedule:
@@ -25,6 +28,31 @@ on:
         required: false
         default: ''
         type: string
+      only_first_trade:
+        description: 'Only the rehearsal of the first real trade, with a deposit, and none of the files.'
+        required: false
+        default: false
+        type: boolean
+      only_wallets:
+        description: 'Only the first wallet sharing what it can spare with the other two. No walk and no trade.'
+        required: false
+        default: false
+        type: boolean
+      only_return:
+        description: 'Only the test dollars that earlier runs paid out going back to the account that refills the wallet. No walk, no trade, no deposit.'
+        required: false
+        default: false
+        type: boolean
+      only_gather:
+        description: 'Only what lies idle in the three test wallets going where the next runs use it. No walk and no deposit.'
+        required: false
+        default: false
+        type: boolean
+      row:
+        description: 'This run belongs to a row of runs that is being counted. Until 45 minutes after its last one, no other run by hand starts.'
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -37,9 +65,36 @@ env:
   ISSUE_TITLE: Hyperliquid daily venue run is red
 
 jobs:
-  live:
-    name: Venue files on the live test network
+  # A row of runs fills the wallets for exactly its next one, so another run by hand in between ends here, before it asks or spends anything.
+  turn:
+    name: No counted row is going
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - if: github.event_name == 'workflow_dispatch' && !inputs.row
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          row=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/hl-venue-daily.yml/runs?per_page=20" --jq '[.workflow_runs[]
+            | select(.display_title | endswith(", counted row"))
+            | select(.status != "completed" or (.updated_at | fromdate) > now - 2700)][0].html_url // empty')
+          if [ -n "$row" ]; then
+            echo "::error::Nothing was started: a row of runs is being counted with these wallets, last $row. Start this one 45 minutes after the row's last run."
+            exit 1
+          fi
+
+  live:
+    name: Venue files on the live test network, wallet ${{ matrix.wallet }}
+    needs: turn
+    strategy:
+      fail-fast: false
+      matrix:
+        wallet: [1, 2, 3]
+    if: github.ref == 'refs/heads/main' && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return && !inputs.only_gather
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -57,11 +112,12 @@ jobs:
         id: plan
         env:
           ONLY: ${{ inputs.files }}
+          WALLET: ${{ matrix.wallet }}
         run: |
-          files=$(node tooling/ci/hl-venue-daily.mjs files "$ONLY")
+          files=$(node tooling/ci/hl-venue-daily.mjs files "$ONLY" "$WALLET")
           echo "files=$files" >> "$GITHUB_OUTPUT"
           if [ -z "$files" ]; then
-            echo "::notice::no venue file calls hyperliquidForThisFile yet, so there is nothing to run live"
+            echo "::notice::no venue file of this run uses this wallet, so there is nothing to run live here"
           else
             echo "$files" | tr ' ' '\n'
           fi
@@ -77,18 +133,23 @@ jobs:
             exit 1
           fi
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: ./.github/actions/node-modules
         if: steps.plan.outputs.files != ''
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Hide the keys that follow from the daily one
         if: steps.plan.outputs.files != ''
-        with:
-          node-version-file: .node-version
-          cache: pnpm
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs hide
+      # Read before anything starts: short or unknown, this wallet's part ends here and says what is missing. The others go on by themselves.
+      - name: The wallet holds what this run needs
+        if: steps.plan.outputs.files != ''
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+          HL_DAILY_WALLET: ${{ matrix.wallet }}
+          FILES: ${{ steps.plan.outputs.files }}
+        run: node apps/customer/tests/real-app/hl-daily-needs.mjs "$FILES"
       - uses: ./.github/actions/journey-runner
         if: steps.plan.outputs.files != ''
-      - name: Install
-        if: steps.plan.outputs.files != ''
-        run: pnpm install --frozen-lockfile
       - name: Install the browser
         if: steps.plan.outputs.files != ''
         timeout-minutes: 15
@@ -114,6 +175,7 @@ jobs:
           HL_VENUE_LIVE: '1'
           LOCAL_STACK_LIVE_TEST_NETWORK: 'on'
           HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+          HL_DAILY_WALLET: ${{ matrix.wallet }}
           JOURNEY_RUN_ID: hl-daily-${{ github.run_id }}
         run: node_modules/.bin/playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off
 
@@ -137,7 +199,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.plan.outputs.files != ''
         with:
-          name: hl-recordings
+          name: hl-recordings-${{ matrix.wallet }}
           path: packages/venue-hyperliquid/recordings
           retention-days: 7
           if-no-files-found: error
@@ -147,7 +209,7 @@ jobs:
         if: failure() && steps.plan.outputs.files != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hl-venue-results
+          name: hl-venue-results-${{ matrix.wallet }}
           path: /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
@@ -168,12 +230,103 @@ jobs:
         if: always() && steps.plan.outputs.files != ''
         run: node tooling/scripts/local-test-stack.mjs stop || true
 
+  # The first real trade (packages/venue-hyperliquid/src/first-trade), with the same wallet and the same code the founders run later: the account, our
+  # fee, a small order with its stop, half out, all out, a withdrawal, and every amount beside what the exchange says. After the files, because both
+  # sign with one wallet. A deposit over Circle costs the wallet 3 TEST USDC, which go to the account that refills it, so only a run by hand makes one.
+  first-trade:
+    name: The first trade, rehearsed
+    needs: [turn, live]
+    if: ${{ !cancelled() && needs.turn.result == 'success' && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_return && !inputs.only_gather }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      # Read before anything starts: short or unknown, this wallet's part ends here and says what is missing. The others go on by themselves.
+      - name: The wallet holds what this run needs
+        if: ${{ !inputs.only_wallets }}
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-needs.mjs first-trade
+      - name: Build what it runs
+        run: node_modules/.bin/turbo run build --filter=@intafaced/venue-hyperliquid
+      - name: The first trade (TEST funds only)
+        if: ${{ !inputs.only_wallets }}
+        env:
+          HL_REHEARSAL_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+          HL_REHEARSAL_DEPOSIT: ${{ inputs.only_first_trade && 'on' || 'off' }}
+        run: |
+          set -o pipefail
+          node apps/customer/tests/real-app/first-trade-rehearsal.mjs | grep -v --line-buffered '"hl.venue_weight_minute"' | tee first-trade.txt
+      - name: The other two wallets hold enough for the next run
+        if: ${{ !cancelled() && !inputs.only_first_trade }}
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs fill
+      - name: Keep what it said
+        if: ${{ !cancelled() && !inputs.only_wallets }}
+        run: |
+          { echo '```'; cat first-trade.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # The step that the deposit walk begins with (hl-test-purse.mjs, testDollarsBack), alone: that walk needs a full wallet, and what lies on Arbitrum
+  # Sepolia is what fills it. Same wallet, same destination, and one at a time with every other run of this file. Its green says nothing about the app.
+  way-back:
+    name: Only the way back of the test dollars
+    needs: turn
+    if: github.ref == 'refs/heads/main' && inputs.only_return
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - name: Hide the keys that follow from the daily one
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs hide
+      - name: What earlier runs paid out goes back once (TEST funds only)
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs back
+
+  # By hand as well: test ETH beyond what fees need, and what the second wallet won't use. It stays within the three wallets of this file.
+  gather:
+    name: Only the idle test money gathered
+    needs: turn
+    if: github.ref == 'refs/heads/main' && inputs.only_gather
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - name: Hide the keys that follow from the daily one
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs hide
+      - name: Build what it runs
+        run: node_modules/.bin/turbo run build --filter=@intafaced/venue-hyperliquid
+      - name: What lies idle goes where it is used (TEST funds only)
+        env:
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+        run: node apps/customer/tests/real-app/hl-daily-wallets.mjs gather
+
   # One issue while the live run is red: opened on the first red, commented on each later one, closed by the next green. A run of
   # only some files says nothing about the others, so it leaves the issue alone.
   issue:
     name: Keep the red-run issue
-    needs: live
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files }}
+    needs: [turn, live, first-trade]
+    if: ${{ !cancelled() && needs.turn.result == 'success' && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return && !inputs.only_gather }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -181,7 +334,7 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RESULT: ${{ needs.live.result }}
+          RESULT: ${{ needs.live.result == 'success' && needs.first-trade.result || needs.live.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail

@@ -1,0 +1,61 @@
+/* Why less can leave, right beside the amount: quiet sentences, each with the coin it is about. */
+.because {
+  flex: none;
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+  & :is(button, p) {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    padding: 5px 10px;
+    font: inherit;
+    font-size: 12px;
+    line-height: 17px;
+    text-align: left;
+    text-wrap: pretty;
+    color: var(--w2);
+    background: none;
+    border: 0;
+    border-radius: 6px;
+  }
+  & button {
+    cursor: pointer;
+    transition: background 0.16s;
+    &:hover {
+      background: rgba(var(--t2), 0.07);
+      color: var(--w1);
+    }
+  }
+  & button:active {
+    background: rgba(var(--t2), 0.11);
+  }
+  & span {
+    min-width: 0;
+    white-space: normal;
+  }
+  & :is(img, svg, i, .face) {
+    flex: none;
+    --face: 16px;
+  }
+  & .rest {
+    padding-left: 34px;
+    color: var(--w3);
+  }
+}
+.ph .because {
+  margin: -4px 0 4px;
+  & :is(button, p) {
+    padding: 6px 10px;
+  }
+}
+/* In a form it stands right under the sizes it explains. */
+.ph .sh-body > .because {
+  margin: 8px var(--pad, 0) 0;
+  padding-bottom: 0;
+  & :is(button, p) {
+    padding-inline: 0;
+  }
+}

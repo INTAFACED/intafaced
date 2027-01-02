@@ -1,5 +1,6 @@
 /** What a line is read against: the markets, and this person's own positions, orders and money. Nothing here sends or decides. */
 import { abs, div, formatAmount, max, min, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/money-math';
+import { centsNear } from '../../base/cents.ts';
 import { roundScaled } from '../../../data/decimal';
 import type { Dec, Draft, Market, MarketId, Preview } from '../../plug';
 
@@ -43,8 +44,10 @@ export interface Mine {
   readonly coins: readonly { readonly where: 'trading'; readonly market: MarketId; readonly amount: Amount }[];
   readonly orders: readonly { readonly market: MarketId }[];
   readonly watch: readonly MarketId[];
-  /** The leverage and margin a new trade there would use. Null: not read yet. */
+  /** The leverage and margin that market is set to at the exchange. Null: not read yet. */
   setting(id: MarketId): { readonly lev: Amount; readonly mode: 'cross' | 'isolated' } | null;
+  /** What a new trade there goes out with when its line names none. Null: not read yet. */
+  usual?: Mine['setting'];
   /** What the last trade sized by its risk could lose. */
   readonly lastRisk: Amount | null;
   /** Null: the account can't be read, so no share of it can be worked out. */
@@ -96,11 +99,20 @@ export function num(one: Amount, places = 8): string {
   const [whole = '0', part = ''] = formatAmount(abs(round(one, places))).split('.');
   return (one < ZERO ? '-' : '') + whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (part ? `.${part}` : '');
 }
+
+/** Two percent away, on the market's step, written as it is typed. */
+export function suggest(m: Market, dir: Dir, from: Amount): string {
+  return num(toStep(m, dir === 1 ? from - from / 50n : from + from / 50n)).replace(/,/g, '');
+}
 /** "214.30 USDC" */
 export function usd(one: Amount, quote = 'USDC'): string {
-  const [whole = '0', part = ''] = formatAmount(abs(round(one, 2))).split('.');
+  const [whole = '0', part = ''] = formatAmount(abs(centsNear(one))).split('.');
   return `${one < ZERO ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${part.padEnd(2, '0')} ${quote}`;
 }
+
+/** Short enough to stand in one line beside what was typed: its end is where it asks. */
+export const dollarsOrCoins = (dollars: readonly string[], many: Amount, coin: string, worth: Amount): string =>
+  `Dollars or coins? ${dollars.map((one) => `$${one}, `).join('')}or ${num(many)} ${coin} ($${usd(worth).replace(/(?:\.00)? USDC$/, '')}).`;
 
 /**
  * "target 2r": the first price on the market's step at which the trade makes at least that many times what it loses at its stop. Both are the

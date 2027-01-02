@@ -1,19 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, createServer as createTcpServer } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import { sleep as pause } from '@intafaced/contracts/sleep';
 import { EmailChannel } from '../channels/adapters.js';
 import { buildMailboxRelay } from './relay.js';
 
 const credential = 'synthetic-relay-credential-at-least-32-characters';
 const sendToken = 'synthetic-mailbox-credential-different-from-relay';
-const drizzle = new URL('../../drizzle/', import.meta.url);
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql'))
-  .sort()
-  .map((f) => readFileSync(new URL(f, drizzle), 'utf8'));
 const resources: Array<() => Promise<unknown>> = [];
 async function upstream(handle?: (res: ServerResponse) => void | Promise<void>) {
   const messages: unknown[] = [];
@@ -72,10 +71,8 @@ function gate() {
 }
 
 describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () => {
-  let first: TestDatabase, restored: TestDatabase, independent: TestDatabase;
+  let independent: TestDatabase;
   beforeAll(async () => {
-    first = await createTestDatabase({ service: 'notify', migrations: migrations });
-    restored = await createTestDatabase({ service: 'notify' });
     independent = await createTestDatabase({
       service: 'notify',
       migrations: [readFileSync(new URL('../../drizzle/gateway/0000_mailbox_relay.sql', import.meta.url), 'utf8')],
@@ -88,7 +85,7 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
     for (const close of resources.splice(0).reverse()) await close();
   });
   afterAll(async () => {
-    for (const db of [first, restored, independent]) await db?.drop();
+    await independent?.drop();
   }, 30_000);
   it('serializes simultaneous attempts, rejects changed delivery, and stores only opaque receipts', async () => {
     const entered = gate(),
@@ -185,4 +182,79 @@ describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () 
     expect((await independent.sql`SELECT count(*)::int AS count FROM notify.mailbox_relay_receipts`)[0]!.count).toBe(0);
     expect(wire.messages).toHaveLength(0);
   });
+});
+
+describe('compiled independent relay boot and reboot (actual SQL/HTTP)', () => {
+  const entry = fileURLToPath(new URL('../../dist/gateway/index.js', import.meta.url));
+  const bearer = 'synthetic-independent-relay-private-bearer';
+  const upstreamToken = 'synthetic-distinct-upstream-private-token';
+  const sendUrl = 'https://not-contacted.example.invalid/send';
+  async function freePort() {
+    const server = createTcpServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const port = (server.address() as { port: number }).port;
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    return port;
+  }
+  function start(databaseUrl: string, port: number, overrides: NodeJS.ProcessEnv = {}) {
+    const child = spawn(process.execPath, [entry], {
+      env: {
+        ...process.env,
+        DATABASE_URL: undefined,
+        NOTIFY_RELAY_DATABASE_URL: databaseUrl,
+        NOTIFY_RELAY_HOST: '127.0.0.1',
+        NOTIFY_RELAY_PORT: String(port),
+        NOTIFY_RELAY_TOKEN: bearer,
+        NOTIFY_RELAY_SEND_URL: sendUrl,
+        NOTIFY_RELAY_SEND_TOKEN: upstreamToken,
+        NOTIFY_RELAY_TIMEOUT_MS: '1000',
+        ...overrides,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.on('data', (value) => (output += value));
+    child.stderr.on('data', (value) => (output += value));
+    const exited = once(child, 'exit');
+    return { child, exited, output: () => output, origin: `http://127.0.0.1:${port}` };
+  }
+  async function stop(child: ChildProcess, exited: Promise<unknown>) {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    child.kill('SIGTERM');
+    const ended = await Promise.race([exited.then(() => true), pause(3000).then(() => false)]);
+    if (!ended) {
+      child.kill('SIGKILL');
+      await exited;
+      throw new Error('Synthetic relay did not terminate cleanly');
+    }
+  }
+
+  let database: TestDatabase;
+  beforeAll(async () => {
+    database = await createTestDatabase({ service: 'notify' });
+  }, 30000);
+  afterAll(async () => {
+    await database?.drop();
+  });
+
+  it('refuses invalid configuration without printing credentials', async () => {
+    const invalid = start(database.url, await freePort(), { NOTIFY_RELAY_SEND_URL: `http://invalid.test/${upstreamToken}` });
+    try {
+      const [code] = (await Promise.race([
+        invalid.exited,
+        pause(15000).then(() => {
+          throw new Error('Configuration failure did not terminate');
+        }),
+      ])) as [number];
+      expect(code).toBe(1);
+      expect(invalid.output().trim()).toBe('notify.relay.startup_unavailable');
+      expect(invalid.output()).not.toContain(upstreamToken);
+      expect(invalid.output()).not.toContain(database.url);
+    } finally {
+      await stop(invalid.child, invalid.exited);
+    }
+  }, 30000);
 });

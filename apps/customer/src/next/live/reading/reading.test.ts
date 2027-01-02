@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, ZERO } from '../../../data/decimal';
 import { chartValue } from '../../../shared/chart-value';
 import type { Holding, Position, Trade, WhatIf } from '../../plug';
@@ -17,6 +17,9 @@ import { costsWords, everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const NOW = new Date(2026, 11, 24, 18).getTime();
+/** Everything here is from 2026, and a date from another year is written with its year. */
+beforeEach(() => void vi.setSystemTime(NOW));
+afterEach(() => void vi.useRealTimers());
 const on = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime();
 const ended = (id: string, at: number, result: string): Ended => {
   const trade = partial<Trade>({ id, market: 'XRP-PERP', side: 'long', openedAt: at - 60_000, closedAt: at, result, ended: 'by hand' });
@@ -84,10 +87,10 @@ describe('what stands open', () => {
     const all = foundOpen(open({}));
     const [moves, even] = ['if it moves', 'break even'].map((id) => all.find((one) => one.id === id));
     expect(all.map((one) => one.id)).toEqual(['if it moves', 'break even']);
-    expect(moves?.words).toBe('If BTC falls 10%, you’d lose about $7,500 on it, even if your short fills at its target.');
+    expect(moves?.words).toBe('If BTC falls 10%, you’d lose about $7,500 on it, even if your short fills at its take profit.');
     expect(moves?.figures.map((one) => [one.name, one.amount])).toEqual([
       ['3 BTC held', '-13500'],
-      ['Short, at its target', '6000'],
+      ['Short, at its take profit', '6000'],
       ['Together', '-7500'],
     ]);
     expect(even?.words).toBe('Close your BTC short at its entry and you’d still be down $70.00.');
@@ -124,16 +127,16 @@ describe('what stands open', () => {
     const moved: Open['whatIf'] = (prices) => (asked.push(JSON.stringify(prices)), whatIf('-4500')(prices));
     const [first, second] = foundOpen(open({ coins: [], whatIf: moved, trades: [{ ...short, room: '0.084', liquidation: '48780' }] }));
     expect([first?.words, first?.urgent]).toEqual(['BTC is 8.4% from your liquidation.', true]);
-    expect(second?.words).toBe('Your BTC short has no auto-close. A 5% rise costs about $4,500.');
+    expect(second?.words).toBe('Your BTC short has no stop loss. A 5% rise costs about $4,500.');
     expect(asked[0]).toBe('{"BTC-PERP":"47250"}');
   });
   // Catches: "Your BTC short has a stop" over a trade of which almost everything has none (seen on the beta).
   it('says of a stop for a part how much of the trade it covers, and leads to covering the rest', () => {
     const stop = { orderId: '1', trigger: '52000', result: null, open: null, covers: '0.05', bare: '1.9' };
     const [first] = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop }] }));
-    expect([first?.id, first?.words]).toEqual(['part stop', 'Only 0.1 of your 2 BTC short have an auto-close, at 52,000.']);
+    expect([first?.id, first?.words]).toEqual(['part stop', 'Only 0.1 of your 2 BTC short have a stop loss, at 52,000.']);
     expect(first?.opens).toEqual({ to: 'stop', market: 'BTC-PERP' });
-    expect(first?.figures[0]).toMatchObject({ name: 'Without an auto-close', amount: '85500' });
+    expect(first?.figures[0]).toMatchObject({ name: 'Without a stop loss', amount: '85500' });
     for (const guardsRead of ['old', 'unknown'] as const) {
       const last = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop, guardsRead }] }));
       expect(last.some((one) => one.id === 'part stop')).toBe(false);
@@ -152,7 +155,7 @@ describe('what stands open', () => {
       );
     const near = 'ETH is 0.6% from your liquidation.';
     expect(said('isolated', large).slice(0, 2)).toEqual([
-      ['Your BTC short has no auto-close. A 5% rise costs about $4,500.', false],
+      ['Your BTC short has no stop loss. A 5% rise costs about $4,500.', false],
       [near, false],
     ]);
     // where the stops couldn't be read, what a move costs still comes first
@@ -211,9 +214,9 @@ describe('what stands open', () => {
       foundOpen(
         open({ coins: [], trades: [long, short], whatIf: () => partial<WhatIf>({ change: '-4500', positions: ends, ...more }) }),
       )[0];
-    expect(first({})?.words).toBe('Your BTC short has no auto-close. A 5% rise costs about $4,500.');
+    expect(first({})?.words).toBe('Your BTC short has no stop loss. A 5% rise costs about $4,500.');
     expect(first({})?.figures[0]?.name).toBe('If BTC rises 5%, after an order on the way');
-    expect(first({ unsure: true })?.words).toBe('Your BTC short has no auto-close.');
+    expect(first({ unsure: true })?.words).toBe('Your BTC short has no stop loss.');
   });
   // Catches: "you'd lose $900" about trades that share their margin, without that they are closed by force together or that it may happen.
   it('says who is liquidated when everything moves, what is gone at worst, and where it can’t be ruled out', () => {
@@ -237,19 +240,17 @@ describe('what stands open', () => {
       ).find((one) => one.id === 'if everything moves');
     expect(all({})?.words).toBe('If everything falls 10%, you’d lose about $900.');
     expect(asked).toContainEqual(['SOL-PERP', 'BTC-PERP', 'ETH-PERP']);
-    expect(all({ unsure: true })?.words).toBe(
-      'If everything falls 10%, you’d lose about $900. That the exchange closes a trade by force on the way can’t be ruled out.',
-    );
+    expect(all({ unsure: true })?.words).toBe('If everything falls 10%, you’d lose about $900. Liquidation on the way can’t be ruled out.');
     // Catches: a sum that is silent about an order nobody can count.
     expect(all({ opened: [{ market: 'SOL-PERP', profit: null, met: [], ends: null }] })).toBeUndefined();
     const gone = all({ worst: '-1000', positions: two.map(({ market }) => ({ market, profit: '-450', ends: 'liquidation' })) });
     expect(gone?.words).toBe('If everything falls 10%, you’d lose about $900. Of your trades, two would be liquidated.');
     const some = { way: 'falls', percent: 10, lost: dec('-900')!, unsure: false } as const;
     expect(everythingWords({ ...some, gone: 1, stops: 2, targets: 1 })).toMatch(
-      / Of your trades, one would be liquidated, two would end at their auto-exit and one at its target\.$/,
+      / Of your trades, one would be liquidated, two would end at their stop loss and one at its take profit\.$/,
     );
     expect(everythingWords({ ...some, gone: 1, stops: 0, targets: 2 })).toMatch(
-      /one would be liquidated and two would end at their target\.$/,
+      /one would be liquidated and two would end at their take profit\.$/,
     );
     expect(gone?.figures.at(-1)).toMatchObject({ name: 'If the exchange keeps the rest of the margin', amount: '-1000' });
   });
@@ -463,7 +464,14 @@ it('counts only what was opened once the funding is known, and says from when th
 
 // Catches: a screen writing a sentence of its own about an account that was read and not copied yet, which says something else a second later.
 it('says the same about an account that was only read, and nothing that isn’t known of it', () => {
-  const row = (symbol: string) => ({ symbol, side: 'short', size: '2', entryPrice: '50000', markPrice: '45000' });
+  const row = (symbol: string) => ({
+    symbol,
+    side: 'short',
+    size: '2',
+    entryPrice: '50000',
+    markPrice: '45000',
+    liquidationPrice: { known: false, none: true },
+  });
   const short = partial<Position>({
     market: 'BTC-PERP',
     side: 'short',
@@ -489,8 +497,8 @@ it('says the same about an account that was only read, and nothing that isn’t 
     return known.is === 'known' ? known.value : null;
   };
   expect(read({})?.first).toMatchObject({
-    words: 'Your BTC short has no auto-close. A 5% rise costs about $4,500.',
-    stands: 'Your BTC short has no auto-close.',
+    words: 'Your BTC short has no stop loss. A 5% rise costs about $4,500.',
+    stands: 'Your BTC short has no stop loss.',
   });
   // read again a moment later, as the copy of it: the price has crossed the limit in between
   const crossed = (room: string) => read({ trades: [{ ...short, size: '3', liquidation: '49500', room }] })?.first?.id;
@@ -499,7 +507,7 @@ it('says the same about an account that was only read, and nothing that isn’t 
   expect(read({})?.past).toMatchObject({ state: 'unread', words: 'What was traded before comes along with the copy.' });
   const two = { trades: [short, { ...short, market: 'SOL-PERP' }] };
   expect(read(two)?.all.map((one) => [one.id, one.stands])).toEqual([
-    ['no stop', 'Your BTC short has no auto-close.'],
+    ['no stop', 'Your BTC short has no stop loss.'],
     ['if everything moves', ''],
   ]);
   // an order elsewhere opens a trade on the way, at a price that isn't known

@@ -23,19 +23,3 @@ export const officialChannelsAnswerSchema = z.discriminatedUnion('published', [
   z.object({ published: z.literal(false) }),
   officialChannelListSchema.extend({ published: z.literal(true) }),
 ]);
-export type OfficialChannelsAnswer = z.infer<typeof officialChannelsAnswerSchema>;
-
-export function normaliseChannel(value: string): string {
-  let text = value.trim().toLowerCase();
-  if (text.includes('@')) return text;
-  text = text.replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
-  text = text.split(/[/?#]/, 1)[0] ?? '';
-  text = text.replace(/:\d+$/, '').replace(/\.+$/, '');
-  return text;
-}
-
-export function checkOfficialChannel(list: OfficialChannelList, value: string): { verdict: 'official' | 'not_listed'; shown: string } {
-  const shown = normaliseChannel(value);
-  const listed = shown.includes('@') ? list.senders.map((s) => s.toLowerCase()) : list.domains;
-  return { verdict: listed.includes(shown) ? 'official' : 'not_listed', shown };
-}

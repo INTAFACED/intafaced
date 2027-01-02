@@ -512,6 +512,7 @@ export function toTrpcError(err: unknown): TRPCError {
     case 'auth.session_invalid':
     case 'auth.session_reused':
     case 'auth.session_idle':
+    case 'auth.session_ended_by_freeze':
       return new TRPCError({ code: 'UNAUTHORIZED', message, cause: err });
     case 'auth.handle_taken':
     case 'auth.email_taken':
@@ -901,7 +902,7 @@ export function createIdentityRouter(
   const hasSecondFactorOf = (userId: string) =>
     typeof auth.hasSecondFactor === 'function' ? auth.hasSecondFactor(userId) : Promise.resolve(false);
   const assertUnlockedOf = (userId: string) =>
-    typeof auth.assertNotSecurityLocked === 'function' ? auth.assertNotSecurityLocked(userId) : Promise.resolve();
+    typeof auth.assertFactorsMayChange === 'function' ? auth.assertFactorsMayChange(userId) : Promise.resolve();
   const toFactorError = (err: unknown): TRPCError => factorGateTrpcError(err) ?? toTrpcError(err);
   const referral = options.referral;
   const share = options.share;
@@ -1508,7 +1509,7 @@ export function createIdentityRouter(
               ctx.refreshCookie?.presented &&
               !input?.refreshToken &&
               err instanceof AuthError &&
-              (err.code === 'auth.session_reused' || err.code === 'auth.session_invalid')
+              (err.code === 'auth.session_reused' || err.code === 'auth.session_invalid' || err.code === 'auth.session_ended_by_freeze')
             ) {
               ctx.refreshCookie?.clear();
             }
@@ -1551,6 +1552,14 @@ export function createIdentityRouter(
       changePassword: mountRecord(
         IDENTITY_AUTH_CHANGE_PASSWORD,
         async ({ ctx, input }) => {
+          const { clientRequestId, stepUpApprovalId } = input;
+          const prove = (stepUp: SecurityStepUp, how: 'assertHeld' | 'require') => () =>
+            stepUp[how](
+              ctx.principal,
+              'identity.step_up.password_change_with_second_factor',
+              { clientRequestId: clientRequestId ?? '' },
+              stepUpApprovalId,
+            );
           try {
             await auth.changePassword({
               userId: ctx.principal.userId,
@@ -1558,6 +1567,10 @@ export function createIdentityRouter(
               actor: factorActor(ctx.principal, privilegedUserIds),
               currentPassword: input.currentPassword,
               newPassword: input.newPassword,
+              proof:
+                securityStepUp && clientRequestId && stepUpApprovalId
+                  ? { held: prove(securityStepUp, 'assertHeld'), spend: prove(securityStepUp, 'require') }
+                  : undefined,
             });
             return { ok: true as const };
           } catch (err) {

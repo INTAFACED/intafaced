@@ -1,10 +1,10 @@
-import type { Queryable } from '@intafaced/db';
+import { isPool, type Queryable } from '@intafaced/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { AuthError, type AuthService } from './auth-service.js';
-import { REQUEST_SIGN_VERSION, type RequestSigningPolicy } from '@intafaced/contracts/api-keys';
+import { REQUEST_SIGN_VERSION } from '@intafaced/contracts/api-keys';
 import { hashToken } from './passwords.js';
 import { decryptAtRest, encryptAtRest, TOTP_SECRET_ENC_PREFIX } from './totp-crypto.js';
 
@@ -60,11 +60,6 @@ type KeySignRow = {
   ip_allowlist: string[] | null;
   expires_at: Date | null;
 };
-
-function hashBody(body: Buffer | string | Uint8Array | null | undefined): string {
-  const bytes = body == null ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(body);
-  return createHash('sha256').update(bytes).digest('hex');
-}
 
 function canonicalRequest(input: {
   readonly method: string;
@@ -214,7 +209,7 @@ export function assertEdgeSignedRequest(service: string | null, request: unknown
 }
 
 export async function inTransaction<T>(sql: Queryable, fn: (tx: Queryable) => Promise<T>): Promise<T> {
-  if ('begin' in sql) return (await sql.begin(fn)) as T;
+  if (isPool(sql)) return (await sql.begin(fn)) as T;
   return fn(sql);
 }
 
@@ -295,35 +290,5 @@ export function installApiKeyRequestSignExchange(auth: AuthService, sql: Sql, en
       requireNonEmptyIpAllowlist: verdict.row.require_non_empty_ip_allowlist,
       ipAllowlist: verdict.row.ip_allowlist ?? [],
     };
-  };
-}
-
-const TEST_VECTOR = {
-  method: 'POST',
-  path: '/api/v1/trade/orders',
-  timestamp: '1767225600',
-  nonce: 'test-vector-nonce-0001',
-  body: '{"symbol":"TEST-USD","side":"buy","type":"limit","price":"1.00","quantity":"1"}',
-  secret: 'ifs_TEST_published_vector_secret_signs_nothing_real',
-} as const;
-
-export function requestSigningPolicy(windowSeconds: number | null): RequestSigningPolicy {
-  const bodySha256 = hashBody(TEST_VECTOR.body);
-  const canonical = canonicalRequest({
-    method: TEST_VECTOR.method,
-    path: TEST_VECTOR.path,
-    timestamp: TEST_VECTOR.timestamp,
-    nonce: TEST_VECTOR.nonce,
-    bodyHash: bodySha256,
-  });
-  return {
-    version: REQUEST_SIGN_VERSION,
-    windowSeconds,
-    headers: {
-      timestamp: 'x-intafaced-request-timestamp',
-      nonce: 'x-intafaced-request-nonce',
-      signature: 'x-intafaced-request-signature',
-    },
-    vector: { ...TEST_VECTOR, bodySha256, canonical, signature: signRequest(TEST_VECTOR.secret, canonical) },
   };
 }

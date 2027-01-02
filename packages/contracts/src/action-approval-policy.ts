@@ -22,12 +22,7 @@ export function governedActionTypeOf(actionType: string): PolicyGovernedActionTy
   return (POLICY_GOVERNED_ACTION_TYPES as readonly string[]).includes(norm) ? (norm as PolicyGovernedActionType) : null;
 }
 
-export function isPolicyGovernedActionType(actionType: string): boolean {
-  return governedActionTypeOf(actionType) !== null;
-}
-
 export const approvalPolicyAudienceSchema = z.enum(['founder', 'operator', 'trade_ops']);
-export type ApprovalPolicyAudience = z.infer<typeof approvalPolicyAudienceSchema>;
 
 export const actionApprovalPolicySchema = z.object({
   requiredApprovals: z.number().int().min(1),
@@ -65,7 +60,6 @@ export type ActionApprovalPolicyEntry = z.infer<typeof actionApprovalPolicyEntry
 export const actionApprovalPoliciesReadSchema = z.object({
   policies: z.array(actionApprovalPolicyEntrySchema),
 });
-export type ActionApprovalPoliciesRead = z.infer<typeof actionApprovalPoliciesReadSchema>;
 
 export const APPROVAL_POLICY_SET_ACTION_TYPE = 'identity.approval_policy.set' as const;
 
@@ -114,4 +108,3 @@ export function approvalPolicySetPayloadFields(v: ApprovalPolicySetFields): Reco
 export const approvalPolicySetResultSchema = z.object({ entry: actionApprovalPolicyEntrySchema }).strict();
 
 export const approvalPolicyRowsReadSchema = z.object({ policies: z.array(actionApprovalPolicyEntrySchema) });
-export type ApprovalPolicySetResult = z.infer<typeof approvalPolicySetResultSchema>;

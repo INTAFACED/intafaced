@@ -24,6 +24,7 @@ export const soundsLikeATrade = (text: string): boolean => {
     .filter(Boolean);
   // "Add 20 margin to sol", "increase sol margin by 20": the word may stand anywhere, and an amount belongs to it.
   if (/\d/.test(text) && w.includes('margin')) return true;
+  if (/^(?:please )?(?:ladder|scale|layer|dca|average|spread)\b/.test(w.join(' ')) && (w.length > 2 || w[0] === 'ladder')) return true;
   // "ETH isolated" is a whole sentence without a deed. One of the two words by itself is a search.
   if (w.length > 1 && w.slice(0, 3).some((x) => x === 'isolated' || x === 'cross')) return true;
   if (w.slice(0, 3).some((x) => DOING.has(x) || /^\d+x$/.test(x))) return true;
@@ -79,7 +80,7 @@ const ASKS: Readonly<Record<Blank, string>> = {
   amount: 'How much?',
   price: 'At which price?',
   stop: 'Stop where?',
-  target: 'Target where?',
+  target: 'Take profit where?',
 };
 
 /** Takes out what changes from trade to trade. "long btc risk 200 stop 1%" becomes "long {market} risk {amount} stop 1%". */
@@ -193,7 +194,7 @@ export function idea(raw: string): { line: string; left: readonly string[] } | n
   const lev = /\b(\d{1,3})\s?x\b/i.exec(t)?.[1];
   const left = [
     entry?.range && 'the entry is a range, so choose yours',
-    target?.more && 'only the first target is used',
+    target?.more && 'only the first take profit is used',
     lev && `${lev}× leverage`,
   ].filter((x): x is string => !!x);
   return {

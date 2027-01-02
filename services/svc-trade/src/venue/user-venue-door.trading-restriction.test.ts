@@ -5,7 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, PreparedVenueAction, VenueSignature } from '@intafaced/venue-contracts';
+import { withdrawalAssetOf, type PlaceUserOrderIntent, type PreparedVenueAction, type VenueSignature } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -63,6 +63,10 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
   let sim: TestVenueSimulator;
   let url: string;
   let n = 0;
+  let clock = TEST_NOW_MS;
+  beforeEach(() => {
+    clock = TEST_NOW_MS;
+  });
 
   beforeAll(async () => {
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
@@ -86,7 +90,11 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
       store,
       stepUp: noStepUp,
       builder: null,
-      now: () => new Date(TEST_NOW_MS),
+      now: () => new Date(clock),
+      // The door waits here for the venue to end an agent: the test's own clock moves on by that time.
+      wait: async (ms) => {
+        clock += ms;
+      },
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,
@@ -133,6 +141,21 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const sent = await d.submit(principal, cancel.actionKey, await sign(cancel.prepared));
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
     expect(await openOnVenue()).toBe(resting - 1);
+  });
+
+  // Catches: "It goes again once you open your account", read as money that leaves by itself then.
+  it('says of money that a freeze held back that nothing was sent and that sending it is up to them', async () => {
+    const restriction = new MemoryTradingRestrictionRead();
+    restriction.selfFrozenUsers.add(USER);
+    const send = door(restriction).prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'withdraw', destination: owner, asset: withdrawalAssetOf({}, 'USDC'), amount: a('5'), withdrawalKey: keyed() },
+    });
+    await expect(send).rejects.toMatchObject({
+      code: 'trade.account_frozen_self',
+      message: expect.stringMatching(/Nothing was sent\. You can send it again once your account is open$/),
+    });
   });
 
   it('refuses session start and unreadable freeze checks on approve_agent while keeping revoke_agent open (#12773)', async () => {
@@ -244,7 +267,7 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const approve = await d.prepare(principal, {
       owner,
       signer,
-      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: a('0.5') },
+      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: a('0.4') },
       actionKey: `approve-builder:${USER}:restriction-rank`,
     });
     await d.submit(principal, approve.actionKey, await sign(approve.prepared));

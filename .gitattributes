@@ -17,8 +17,8 @@
 *.woff2 binary
 *.pdf  binary
 
-# Generated. Collapsed in PR diffs so review stays on the code that was written.
-pnpm-lock.yaml       linguist-generated=true -diff
+# Collapse generated files on GitHub. Keep the lockfile readable as text for CI review.
+pnpm-lock.yaml       linguist-generated=true
 *.tsbuildinfo        linguist-generated=true -diff
 
 # SQL migrations are code and must be reviewed line by line.

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { formatAmount, type Amount } from './money.js';
 import {
   IDEMPOTENCY_CONFLICT_CODE,
+  POSTING_REVERSED_CODE,
   accountKey,
   assertIdempotencyKey,
   assertValidPost,
@@ -25,6 +26,7 @@ import { assetIds, crossShardAnchor, hashAssetTx } from './sharding.js';
 import { balanceAllowed, heldForRefusal } from './accounts.js';
 import { POST_ATTEMPTS_FIELD, stampPostAttempts } from './post-outcome.js';
 import { postRecipeRequest, type PostRecipeCall } from './post-recipe-record.js';
+import { OPERATOR_REVERSAL_REASON } from './recipes/operator-reverse.js';
 
 export type MemoryLedgerBook = Pick<MemoryLedger, 'post' | 'balance' | 'balances' | 'getTx' | 'getTxByKey'>;
 
@@ -53,6 +55,14 @@ export class MemoryLedger implements LedgerClient {
     }
   }
 
+  /** The reversal that keeps this booking out of the books now. A reversal made by mistake is reversed itself, and then the booking stands. */
+  private takenBackBy(booked: string): LedgerTx | null {
+    const reversalOf = (id: string) => this.journal().find((tx) => tx.reason === OPERATOR_REVERSAL_REASON && tx.meta['reverses'] === id);
+    let out: LedgerTx | null = null;
+    for (let next = reversalOf(booked); next; next = reversalOf(next.id)) out = out === null ? next : null;
+    return out;
+  }
+
   private async postOnce(request: PostRequest): Promise<LedgerTx> {
     assertIdempotencyKey(request.idempotencyKey);
 
@@ -71,6 +81,12 @@ export class MemoryLedger implements LedgerClient {
           this.options.onIdempotencyMismatch?.({ idempotencyKey: request.idempotencyKey, module: request.module, reason: request.reason });
         } catch {}
       }
+      const reversal = this.takenBackBy(existing.id);
+      if (reversal)
+        throw new LedgerError(
+          `${request.idempotencyKey} was booked as ${existing.id} and taken back by reversal ${reversal.id}; it is not in the books, and nothing was booked now`,
+          POSTING_REVERSED_CODE,
+        );
       return existing;
     }
 
@@ -431,11 +447,4 @@ export function hashTxV2(tx: HashableTxV2, previousHash: string | null): string 
       .update(canonical)
       .digest('hex')
   );
-}
-
-export function hashTx(tx: HashableTx, previousHash: string | null): string {
-  if (tx.idempotencyKey !== undefined) {
-    return hashTxV2({ ...tx, idempotencyKey: tx.idempotencyKey }, previousHash);
-  }
-  return hashTxV1(tx, previousHash);
 }

@@ -64,14 +64,6 @@ export async function reserveAttempt<K extends AttemptKind>(sql: Sql, userId: st
   throw tooManyAttempts(rows[0]?.retry ?? lockSeconds);
 }
 
-export async function assertNotLocked(sql: Sql, userId: string, kind: AttemptKind, now?: Date): Promise<void> {
-  const rows = await sql<Array<{ retry: number }>>`
-    SELECT GREATEST(1, ceil(extract(epoch FROM (locked_until - COALESCE(${now ?? null}::timestamptz, now())))))::int AS retry
-    FROM auth_attempts
-    WHERE user_id = ${userId} AND kind = ${kind} AND locked_until > COALESCE(${now ?? null}::timestamptz, now())`;
-  if (rows[0]) throw tooManyAttempts(rows[0].retry);
-}
-
 export async function recordSuccess(sql: Queryable, userId: string, ...kinds: AttemptKind[]): Promise<void> {
   if (kinds.length === 0) return;
   await sql`DELETE FROM auth_attempts WHERE user_id = ${userId} AND kind IN ${sql(kinds)}`;

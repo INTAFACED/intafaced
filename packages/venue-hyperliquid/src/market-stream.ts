@@ -289,14 +289,42 @@ export class HyperliquidMarketStream {
     return this.socketHealthy(now) ? since : null;
   }
 
-  forgetAccount(user: string): void {
+  /** When the open connection last said anything at all. Null while there is none. */
+  heardAt(): number | null {
+    return this.socket?.open ? this.socket.heardMs : null;
+  }
+
+  forgetAccount(user: string, how: { readonly isSameKind?: boolean } = {}): void {
+    this.account?.forget(user, how);
+  }
+
+  /** The last thing pushed about an account while the connection told of it, and when that was. */
+  latest(body: Record<string, Json>): { readonly text: string; readonly atMs: number } | undefined {
+    const asked = this.account?.asked(body) ?? null;
+    const heardMs = this.heardAt();
+    if (asked === null || heardMs === null || this.accountLiveSince(asked) === null) return undefined;
+    return this.account?.latest(asked, heardMs);
+  }
+
+  /** Nothing is told of this account any more: another one can have its place. */
+  leaveAccount(user: string): void {
+    for (const sub of [...this.subs.values()]) if ('user' in sub.subscription && sub.subscription.user === user) this.unsubscribe(sub);
     this.account?.forget(user);
   }
 
+  /** Until the next thing is pushed about this, for so long at most. Null: nothing of it comes over this connection. */
+  untilPushed(body: Record<string, Json>, ms: number): Promise<void> | null {
+    const asked = this.account?.asked(body) ?? null;
+    const key = asked === null ? undefined : accountKey(asked.own);
+    return key === undefined || !this.subs.has(key) ? null : this.waitFor(key, ms);
+  }
+
   untilLive(body: Record<string, Json>): Promise<void> | null {
-    if (this.account !== null) return null;
-    const of = subscriptionOf(body);
-    const sub = of === null ? undefined : this.subs.get(of.key);
+    const asked = this.account?.asked(body) ?? null;
+    // Everything else of an account can be asked for at once.
+    if (this.account !== null && asked?.own.type !== 'twapStates') return null;
+    const key = asked === null ? subscriptionOf(body)?.key : accountKey(asked.own);
+    const sub = key === undefined ? undefined : this.subs.get(key);
     const type = sub?.subscription.type;
     if (!sub) return null;
     const now = this.now();
@@ -304,11 +332,17 @@ export class HyperliquidMarketStream {
       if (sub.book === null || !this.socketHealthy(now)) return null;
       this.renew(sub, now);
       if (this.subs.get(sub.key) !== sub) return null;
+    } else if (asked !== null) {
+      if (this.account?.answer(asked, now) !== undefined) return null;
     } else if (type === 'candle' ? sub.liveSinceMs !== null : type !== 'trades' || sub.trades !== null) return null;
     if (now - sub.subscribedMs >= LIVE_WAIT_MS) return null;
+    return this.waitFor(sub.key, LIVE_WAIT_MS);
+  }
+
+  private waitFor(key: string, ms: number): Promise<void> {
     return new Promise((resolve) => {
-      const waiters = this.waiting.get(sub.key) ?? new Set<() => void>();
-      this.waiting.set(sub.key, waiters);
+      const waiters = this.waiting.get(key) ?? new Set<() => void>();
+      this.waiting.set(key, waiters);
       let stop: (() => void) | null = null;
       const done = () => {
         waiters.delete(done);
@@ -316,7 +350,7 @@ export class HyperliquidMarketStream {
         resolve();
       };
       waiters.add(done);
-      stop = this.after(LIVE_WAIT_MS, done);
+      stop = this.after(ms, done);
     });
   }
 
@@ -335,8 +369,8 @@ export class HyperliquidMarketStream {
 
   watchTrades(coin: string, watcher: TradesStreamWatcher): () => void {
     return this.watchCoin({ type: 'trades', coin, watcher, all: this.watchers.trades }, (existing, now) => {
-      if (existing.liveSinceMs === null || !this.socketHealthy(now) || existing.trades === null) return;
-      watcher.onTrades([...existing.trades].reverse());
+      if (existing.liveSinceMs === null || !this.socketHealthy(now)) return;
+      watcher.onTrades([...(existing.trades ?? [])].reverse());
     });
   }
 
@@ -821,6 +855,7 @@ export class HyperliquidMarketStream {
       }
       default:
         this.account?.hear(message.channel, payload, now);
+        this.release(accountSubscriptionKey(isObj(payload) ? { ...payload, type: message.channel } : null) ?? '');
     }
   }
 

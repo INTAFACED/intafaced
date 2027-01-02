@@ -23,8 +23,8 @@ const written = (ink: Ink, of: Dec, at: PictureCase): string =>
   at === 'worst day' || at === 'ten' ? ink.cash(of, true).replace(/\.00$/, '') : ink.cash(of, true);
 const at = (share: number): string => `${Math.round(share * 1e4) / 100}%`;
 const ENDS: Record<Exclude<PictureCase, null>, string> = {
-  stop: 'Ends at its stop',
-  target: 'Ends at its target',
+  stop: 'Hits stop loss',
+  target: 'Hits take profit',
   liquidation: 'Is liquidated',
   open: 'Stays open',
   'worst day': '',
@@ -47,7 +47,7 @@ export function Picture({
   walked?: number | null;
 }): JSX.Element {
   const move = x.of === 'move',
-    stopCol = x.rows.some((r) => r.side === 'short') ? 'Auto-close' : 'Auto-sell';
+    stopCol = 'Stop loss';
   return (
     <div className="ap" data-of={x.of}>
       {x.now === null ? null : <Strip x={x} now={x.now} ink={ink} />}
@@ -70,8 +70,9 @@ export function Picture({
 
 /** The account as one bar, true to scale from nothing to all of it. What is lost is cut off its end; what is won stands behind it. */
 function Strip({ x, now, ink }: { x: AccountPicture; now: Dec; ink: Ink }): JSX.Element {
-  // Cut from the end, so that they stand from the left as the lines do from the top.
-  const lost = x.parts.filter((p) => sign(p.makes) < 0).reverse(),
+  const own = x.parts.filter((p) => p.own),
+    // Cut from the end, so that they stand from the left as the lines do from the top.
+    lost = x.parts.filter((p) => sign(p.makes) < 0).reverse(),
     won = x.parts.filter((p) => sign(p.makes) > 0),
     whole = max(now, add(now, '0', ...won.map((p) => p.makes))),
     of = (a: Dec): number => (sign(whole) > 0 ? Math.min(1, Math.max(0, toPixel(div(a, whole, 'half-up')))) : 0);
@@ -114,6 +115,7 @@ function Strip({ x, now, ink }: { x: AccountPicture; now: Dec; ink: Ink }): JSX.
             className="ap-part"
             data-at={p.at ?? undefined}
             data-way={sign(p.makes) > 0 ? 'up' : 'down'}
+            data-own={p.own}
             style={{ insetInlineStart: at(p.from), width: `max(3px, ${at(p.wide)})` }}
           >
             <b>{p.name}</b>
@@ -127,6 +129,18 @@ function Strip({ x, now, ink }: { x: AccountPicture; now: Dec; ink: Ink }): JSX.
           {x.beforeFees ? <span className="ap-fees">before fees</span> : null}
         </div>
       )}
+      {own.length || x.left?.length ? (
+        <div className="ap-own">
+          {own.map((p) => (
+            <span key={p.key} data-way={sign(p.makes) > 0 ? 'up' : 'down'}>
+              {p.name} <b>{ink.cash(p.makes, true)}</b>
+            </span>
+          ))}
+          {x.left?.map((words) => (
+            <span key={words}>{words}</span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -288,7 +302,7 @@ function Stop({ r, ink, act }: { r: PictureRow; ink: Ink; act: string | null }):
           <small>{ink.far(r.away)}</small>
         )
       ) : (
-        <strong>{r.cover === 'part' ? 'for a part' : 'too late'}</strong>
+        <strong>{r.cover === 'part' ? 'for a part' : r.cover === 'unsure' ? 'may not hold' : 'too late'}</strong>
       )}
     </>
   );
@@ -340,7 +354,7 @@ function marksOf(r: PictureRow, end: number, move: boolean, ink: Ink): Mark[] {
   if (!move && r.cover !== 'whole') add(r.at === 'ten' ? '10% away' : 'Worst day', pixel(r.move), r.there);
   if (move && r.at !== 'stop' && r.at !== 'liquidation')
     add(
-      r.at === 'target' ? 'Target' : 'Then',
+      r.at === 'target' ? 'Take profit' : 'Then',
       r.there === null ? null : Math.abs(toPixel(div(sub(r.there, r.now), r.now, 'half-up'))),
       r.there,
     );

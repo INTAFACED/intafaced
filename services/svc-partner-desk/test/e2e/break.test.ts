@@ -2,236 +2,24 @@
  * The faults a fresh agent found on 22 December 2026, each as the situation that showed it. Numbers are those of the report
  * we were given. Every test here from 1 to 8 failed before the repairs.
  */
-import { afterEach, describe, expect, it } from 'vitest';
-import type { DeskView, OrderView, Terms } from '@intafaced/partner-desk-contract';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { ApprovalRequest, DeskView, Terms } from '@intafaced/partner-desk-contract';
 import { splitSignature } from '@intafaced/venue-hyperliquid';
 import { type ApiError, type Person, addressOf, call, newWallet, signTyped, SO_FAR } from '../support/client.js';
 import { throughout, until } from '@intafaced/feature-test-kit';
+import { BLIND, checked, DAY, offsetTo, TWO_LOOKS_SOON } from '../support/break.js';
 import { World } from '../support/world.js';
-
-import type { FullStatement } from '../../src/domain/full-statement.js';
 
 let world: World;
 afterEach(() => world?.close());
 
-const BLIND = ['orderStatus', 'frontendOpenOrders', 'historicalOrders', 'userFillsByTime', 'userFills'];
-const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const offsetTo = (instant: string | number, plusMs = 0): number => new Date(instant).getTime() + plusMs - Date.now();
-const checked = (leader: Person, deskId: string): Promise<FullStatement> =>
-  until(
-    'the check',
-    () => leader.statement(deskId),
-    (s) => s.result !== 'pending',
-  );
 const addRewards = (address: string, amount: string) => call(world.venueUrl, 'POST', '/_fake/user', { address, addRewards: amount });
+const CLOSES_LATE = { CLOSE_AFTER_MS: String(3 * HOUR) };
+const HIGH_FEE = { PARTNER_DESK_APP_FEE_TENTHS_BP: '100' };
+beforeAll(() => World.startAhead({}, [CLOSES_LATE, TWO_LOOKS_SOON, HIGH_FEE]));
+afterAll(() => World.endAhead());
 const refusedWith = (code: string) => expect.objectContaining({ code });
-
-describe('1. "not placed" needs proof', () => {
-  /** The order fills at the venue, its answer is lost, and the venue then does not show it. */
-  async function filledButHidden(blind: string[], settings: Record<string, string> = {}) {
-    world = await World.open(settings);
-    const { leader, desk, member } = await world.desk();
-    await world.set({ answer: 'dropped', answerFor: 1, blind: [...BLIND] });
-    const order = await member.trade('k');
-    expect(order.state).toBe('sent');
-    // The leader looks right then: the money is there, and nothing shows a trade.
-    await world.sawMoney(leader, desk.id, '0.25');
-    await world.set({ blind, clockOffsetMs: offsetTo(order.expiresAt, 10_000) });
-    return { leader, desk, member, order };
-  }
-  /** The same, and nothing at all speaks for the order: see `World.filledButGivenUp`. */
-  async function filledWithoutASign(settings: Record<string, string> = {}) {
-    world = await World.open(settings);
-    const { leader, desk, member } = await world.desk();
-    const order = await world.filledButGivenUp(member, 'k');
-    await world.sawMoney(leader, desk.id, '0.25');
-    await world.set({ clockOffsetMs: offsetTo(order.expiresAt, 10_000) });
-    return { leader, desk, member, order };
-  }
-
-  it.each([
-    ['its fills', ['orderStatus', 'frontendOpenOrders', 'historicalOrders']],
-    ['its order history', ['orderStatus', 'frontendOpenOrders', 'userFillsByTime', 'userFills']],
-  ])('a filled order that only %s still show is never offered for a retry', async (_where, blind) => {
-    const { leader, desk, member, order } = await filledButHidden(blind);
-    const seen: OrderView[] = [];
-    await until(
-      'finding it',
-      async () => {
-        const o = await member.order(order.id);
-        seen.push(o);
-        return o;
-      },
-      (o) => o.state === 'filled',
-    );
-    expect(seen.filter((o) => o.mayRetryWithNewKey)).toEqual([]);
-    await world.set({ blind: [] });
-    const s = await checked(leader, desk.id);
-    expect(s).toMatchObject({ result: 'adds_up', totals: { orders: 1, earned: '0.25' } });
-    expect(s.recipients[0]!.check).toMatchObject({ difference: '0', differences: [] });
-  });
-
-  it('one full look is not enough: it is "unconfirmed" first, and a second look later finds it', async () => {
-    const { member, order } = await filledWithoutASign({ VENUE_LAG_MS: '8000' });
-    const waiting = await until(
-      'the first look',
-      () => member.order(order.id),
-      (o) => o.state === 'unconfirmed',
-    );
-    expect(waiting).toMatchObject({ mayRetryWithNewKey: false, notice: expect.stringContaining('do not place it again') });
-    // The member reads until when it takes.
-    expect(waiting.notice).toMatch(/We can tell you from about \d\d:\d\d UTC on\./);
-    expect(waiting.knownFrom).toEqual(expect.any(String));
-    await until(
-      'the look to be noted',
-      () => world.sql`SELECT 1 FROM partner_desk.order_intents WHERE absent_since_ms IS NOT NULL`,
-      (rows) => rows.length === 1,
-    );
-    await world.goOn();
-    expect(
-      await until(
-        'finding it',
-        () => member.order(order.id),
-        (o) => o.state === 'not_placed' || o.appFee !== '0',
-      ),
-    ).toMatchObject({ state: 'filled', appFee: '0.5' });
-  });
-
-  it('given up by mistake: when its fill turns up, the order is taken back, the member is told, and the money is right', async () => {
-    const { leader, desk, member, order } = await filledWithoutASign();
-    const gone = await until(
-      'giving up',
-      () => member.order(order.id),
-      (o) => o.state === 'not_placed',
-    );
-    expect(gone.mayRetryWithNewKey).toBe(true);
-    await world.set({ old: null, blind: ['orderStatus', 'frontendOpenOrders', 'historicalOrders'] });
-    const back = await until(
-      'taking it back',
-      () => member.order(order.id),
-      (o) => o.state === 'filled',
-    );
-    expect(back).toMatchObject({ mayRetryWithNewKey: false, appFee: '0.5', notice: expect.stringContaining('That was wrong') });
-    await world.set({ blind: [] });
-    const s = await checked(leader, desk.id);
-    expect(s).toMatchObject({ result: 'adds_up', totals: { orders: 1, earned: '0.25' } });
-    expect(s.recipients[0]!.check).toMatchObject({ difference: '0', differences: [] });
-  });
-});
-
-describe('2. many fills in one millisecond', () => {
-  it('a page full of one millisecond holds nothing back: later fills are read, and the statement adds up', async () => {
-    world = await World.open({ HL_FILLS_PAGE: '3' });
-    const { leader, desk, member } = await world.desk();
-    await world.set({ pieces: 5, fillsPage: 3 });
-    const first = await member.trade('five-at-once');
-    // A moment later at the exchange: none of the next trades falls into the same millisecond.
-    await world.set({ pieces: 1, clockOffsetMs: 1_000 });
-    const second = await member.trade('later');
-    await until(
-      'all of the first',
-      () => member.order(first.id),
-      (o) => o.fills.length === 5,
-    );
-    await until(
-      'the second',
-      () => member.order(second.id),
-      (o) => o.fills.length === 1,
-    );
-    expect(await checked(leader, desk.id)).toMatchObject({ result: 'adds_up', totals: { orders: 2, earned: '0.5' }, warnings: [] });
-  });
-
-  it('more than the venue ever hands out: later fills are still read, and the statement says it is not complete and does not close', async () => {
-    world = await World.open({ HL_FILLS_PAGE: '3' });
-    const { leader, desk, member } = await world.desk();
-    await world.set({ pieces: 9, fillsPage: 3 });
-    const first = await member.trade('nine-at-once');
-    // A moment later at the exchange: none of the next trades falls into the same millisecond.
-    await world.set({ pieces: 1, clockOffsetMs: 1_000 });
-    const second = await member.trade('later');
-    await until(
-      'the second',
-      () => member.order(second.id),
-      (o) => o.fills.length === 1,
-    );
-    expect((await member.order(first.id)).fills.length).toBeLessThan(9);
-    const day = new Date().toISOString().slice(0, 10);
-    await world.set({ clockOffsetMs: offsetTo(`${day}T00:00:00Z`, DAY + 65_000) });
-    const next = new Date(Date.parse(day) + DAY).toISOString().slice(0, 10);
-    const s = await leader.statement(desk.id, `?from=${day}&to=${next}`);
-    expect(s).toMatchObject({
-      state: 'open',
-      ordersWithFillsToCome: 1,
-      ordersMissingTrades: 1,
-      ordersNeverShown: 0,
-      warnings: [expect.stringContaining('not complete')],
-    });
-    expect(['pending', 'mismatch']).toContain(s.result);
-  });
-});
-
-describe('3. a reduce-only order whose fills come late', () => {
-  it('is not settled without them, however long it takes', async () => {
-    world = await World.open();
-    const { leader, desk, member } = await world.desk();
-    await member.trade('open', { size: '0.02' });
-    await world.set({ blind: ['userFillsByTime', 'userFills'] });
-    const close = await member.trade('close', { side: 'sell', size: '0.02', reduceOnly: true });
-    expect(close.state).toBe('filled');
-    // Its money is already there, and no list shows the trade.
-    await world.sawMoney(leader, desk.id, '0.5');
-    await world.set({ clockOffsetMs: 60_000 });
-    const settled = await throughout(1_500, () => world.sql`SELECT 1 FROM partner_desk.order_intents WHERE settled AND id = ${close.id}`);
-    expect(settled.flat()).toEqual([]);
-    // Two hours on it is called unsure, never complete, and it is still looked for.
-    await world.set({ clockOffsetMs: 2 * 3_600_000 });
-    await until(
-      'being unsure',
-      () => world.sql`SELECT 1 FROM partner_desk.order_intents WHERE size_unsure AND NOT settled`,
-      (r) => r.length === 1,
-    );
-    // It does not hold back the time up to which the trades are here. So it is said whom that concerns.
-    expect((await leader.statement(desk.id)).unsureOrders).toEqual([
-      {
-        account: member.address,
-        orders: 1,
-        since: expect.any(String),
-        named: [{ orderId: close.id, coin: 'BTC', at: expect.any(String), venueSize: '0.02', listedSize: '0' }],
-      },
-    ]);
-    await world.set({ blind: [] });
-    await until(
-      'its fill',
-      () => member.order(close.id),
-      (o) => o.fills.length === 1 && o.appFee === '0.5',
-    );
-    const s = await checked(leader, desk.id);
-    expect(s).toMatchObject({ result: 'adds_up', totals: { orders: 2, earned: '0.5' }, warnings: [], unsureOrders: [] });
-  });
-
-  it('is complete when the venue really cut it down to the position', async () => {
-    world = await World.open();
-    const { leader, desk, member } = await world.desk();
-    await member.trade('open', { size: '0.02' });
-    const cut = await member.trade('close', { side: 'sell', size: '0.05', reduceOnly: true });
-    expect(cut).toMatchObject({ state: 'filled', filledSize: '0.02' });
-    expect(await checked(leader, desk.id)).toMatchObject({ result: 'adds_up', ordersWithFillsToCome: 0 });
-  });
-});
-
-it("4. a fill stamped before its order's own time is read", async () => {
-  world = await World.open();
-  const { leader, desk, member } = await world.desk();
-  await world.set({ fillsStampedEarlyMs: 200 });
-  const order = await member.trade('k');
-  await until(
-    'its fill',
-    () => member.order(order.id),
-    (o) => o.fills.length === 1,
-  );
-  expect(await checked(leader, desk.id)).toMatchObject({ result: 'adds_up', totals: { orders: 1, earned: '0.25' } });
-});
 
 describe('5. closing a day', () => {
   const midnight = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
@@ -264,7 +52,7 @@ describe('5. closing a day', () => {
   // Catches: a day that names an order it has nothing to do with, so its leader reads of an exception that is none; the judge's own tests see
   // one address at a time and never what the whole statement names.
   it('an order from just after midnight that pays somebody else is no exception to the day before, and is named in its own', async () => {
-    world = await World.open({ CLOSE_AFTER_MS: String(3 * HOUR) });
+    world = await World.open(CLOSES_LATE);
     const { leader, desk, member } = await world.desk();
     await member.trade('open', { size: '0.02' });
     await checked(leader, desk.id);
@@ -295,7 +83,7 @@ describe('5. closing a day', () => {
   });
 
   it('a closed statement that was wrong gets a new version, and the old one stays readable', async () => {
-    world = await World.open();
+    world = await World.open(TWO_LOOKS_SOON);
     const { leader, desk, member } = await world.desk();
     await member.trade('seen');
     const other = await world.member(desk);
@@ -333,8 +121,16 @@ describe('5. closing a day', () => {
     const [before, after] = [await leader.statementAsLeader(desk.id, `${query}&version=1`), await leader.statementAsLeader(desk.id, query)];
     expect([before.earned, before.words.includes('rounded sums'), after.earned]).toEqual(['0.25', true, '0.5']);
     expect(after.words).toMatch(/^Version 2: something turned up at Hyperliquid after this had closed/);
-    for (const name of [hidden.id, hidden.cloid, other.address.slice(2, 12), right.fills[1]!.tradeId, right.fills[1]!.at.slice(11, 19)])
+    for (const name of [hidden.id, hidden.cloid, other.address.slice(2, 12), right.fills[1]!.tradeId])
       expect(JSON.stringify([before, after])).not.toContain(name);
+    // The day's two ends and `closedAt` are full hours by right, and so can be the trade's own second. They are checked by themselves, and that second is looked for in all the rest.
+    const [from, to] = [midnight, midnight + DAY].map((ms) => new Date(ms).toISOString());
+    for (const { versions, ...said } of [before, after]) {
+      expect(said).toMatchObject({ from, to, period: `${from}/${to}` });
+      for (const { closedAt } of versions) expect(closedAt).toMatch(/T\d\d:00:00\.000Z$/);
+      const rest = { ...said, from: '', to: '', period: '', versions: versions.map((v) => ({ ...v, closedAt: '' })) };
+      expect(JSON.stringify(rest)).not.toContain(right.fills[1]!.at.slice(11, 19));
+    }
     expect((await leader.desk(desk.id)).earned).toMatchObject({ total: '0.5', closedDays: 1 });
   });
 });
@@ -393,6 +189,91 @@ describe('7. a changed split needs the member’s yes', () => {
     await expect(member.prepare('k')).rejects.toEqual(refusedWith('approval.too_low'));
     expect((await member.approve(desk.id, approval!)).state).toBe('confirmed');
     expect((await member.trade('k')).appFee).toBe('0.6');
+  });
+});
+
+describe('the address that receives the fee has changed', () => {
+  /** A member who signed for the old address, in a desk whose newest terms name another one. */
+  async function moved() {
+    world = await World.open();
+    const { leader, desk, member } = await world.desk();
+    const [old, next] = [world.builder, addressOf(newWallet())];
+    await world.give(next, '1000');
+    world.settings.PARTNER_DESK_BUILDER_ADDRESS = next;
+    await world.restart();
+    await leader.newSplit(desk.id, [{ address: leader.address, share: 50_000 }]);
+    const held = async () =>
+      Promise.all(
+        [old, next].map((builder) =>
+          call<number>(world.venueUrl, 'POST', '/info', { type: 'maxBuilderFee', user: member.address, builder }),
+        ),
+      );
+    const end = async () => {
+      const { approval } = await member.leave(desk.id);
+      expect((await member.approve(desk.id, approval!)).state).toBe('confirmed');
+      return approval!.builder;
+    };
+    return { desk, member, old, next, held, end };
+  }
+
+  it('whoever leaves without a yes to it ends the permission they gave, not one they never gave', async () => {
+    const { held, end, old } = await moved();
+    expect(await held()).toEqual([50, 0]);
+    expect(await end()).toBe(old);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  it('the same after a yes that they never signed', async () => {
+    const { desk, member, held, end, old } = await moved();
+    expect((await member.acceptSplit(desk.id, 2)).approval).not.toBeNull();
+    expect(await end()).toBe(old);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  /** The same member after they signed for the new address too, so that both hold one. */
+  async function both() {
+    const all = await moved();
+    const { approval } = await all.member.acceptSplit(all.desk.id, 2);
+    expect((await all.member.approve(all.desk.id, approval!)).state).toBe('confirmed');
+    expect(await all.held()).toEqual([50, 50]);
+    const waits = async () => (await all.member.get<{ approvalStillToSign: ApprovalRequest | null }>('/v1/me')).approvalStillToSign;
+    return { ...all, waits };
+  }
+
+  it('after a signed yes both hold one: the newer ends first, and asking again ends the older', async () => {
+    const { held, end, old, next } = await both();
+    expect([await end(), await end()]).toEqual([next, old]);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  it('the end of the older one waits for a signature by itself, until it is done', async () => {
+    const { desk, member, held, end, old, waits } = await both();
+    await end();
+    expect(await waits()).toMatchObject({ kind: 'withdraw', builder: old, deskId: desk.id, maximumFeePercent: '0%' });
+    // The page asks for a fresh one when somebody presses its button.
+    expect(await end()).toBe(old);
+    expect(await waits()).toBeNull();
+    expect(await held()).toEqual([0, 0]);
+    expect((await member.get<{ memberOf: unknown }>('/v1/me')).memberOf).toBeNull();
+  });
+
+  it('it can be signed as it waits', async () => {
+    const { desk, member, held, end, waits } = await both();
+    await end();
+    expect((await member.approve(desk.id, (await waits())!)).state).toBe('confirmed');
+    expect(await held()).toEqual([0, 0]);
+    expect(await waits()).toBeNull();
+  });
+
+  it('whoever joins again first signs for the new address alone, and ends both when they leave', async () => {
+    const { desk, member, held, end, old, next, waits } = await both();
+    await end();
+    const { approval } = await member.join(desk.id, desk.inviteCode);
+    expect(await waits()).toMatchObject({ kind: 'approve', builder: next });
+    expect((await member.approve(desk.id, approval!)).state).toBe('confirmed');
+    expect(await waits()).toBeNull();
+    expect([await end(), await end()]).toEqual([next, old]);
+    expect(await held()).toEqual([0, 0]);
   });
 });
 
@@ -547,7 +428,7 @@ describe('venue_reached says whether the statement is up to date', () => {
 
 describe('9 to 11', () => {
   it('9. a lower maximum the venue never took is not "confirmed", and the member is told what Hyperliquid holds', async () => {
-    world = await World.open({ PARTNER_DESK_APP_FEE_TENTHS_BP: '100' });
+    world = await World.open(HIGH_FEE);
     const { desk, member, leader } = await world.desk();
     await member.leave(desk.id);
     world.settings.PARTNER_DESK_APP_FEE_TENTHS_BP = '50';

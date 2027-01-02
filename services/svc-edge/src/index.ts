@@ -1,5 +1,7 @@
+import { cardArt } from './card-art.js';
 import Fastify from 'fastify';
 import { API_VERSION_HEADER } from '@intafaced/contracts/api-versions';
+import { neverSent, ShortAway } from '@intafaced/contracts/short-away';
 import { EdgePostureError, assertNoLocalTestFixtures, assertScreeningConfigured, isProductionPosture } from '@intafaced/config';
 import { createAdminApi, httpLedgerOperator } from './admin-api.js';
 import { sendAuthorityUnavailable, sessionLiveCheck } from './session-live.js';
@@ -22,11 +24,14 @@ import {
   stampRateLimitRefuseHeaders,
   type RateLimitConfig,
 } from './hardening.js';
-import { KillSwitchState, resolvedPathname } from './kill-switch.js';
+import { EXITS_ONLY_HEADER, KillSwitchState, resolvedPathname } from './kill-switch.js';
+import { TradeStopTeller } from './trade-stop.js';
 import { markAuthOutcome, registerMetrics } from './metrics.js';
 import { decideGateway, parseSandboxHosts, sandboxOf } from './gateway-plane.js';
 import { KeyBuckets, parseRouteCosts } from './rate-bucket.js';
+import { PlatformWatch, registerPlatformStatus } from './platform-status.js';
 import { registerRateLimitsDoor } from './rate-limits-door.js';
+import { pageRooms, refusesItself, registerRoomsDoor } from './rooms-door.js';
 import { API_KEY_DENIED, apiKeyRefusalBody } from './api-key-refusal.js';
 import { agentHeldAction, holdAgentKeyAttempt } from './agent-key-hold.js';
 import { EXPLORER_LIVE_WRITE_REFUSED, explorerLiveWrite } from './explorer-guard.js';
@@ -34,7 +39,7 @@ import { markProxied, registerReplyEnvelope, REQUEST_ID_HEADER, REQUEST_ID_OPTIO
 import { exchangePrincipal } from './principal-exchange.js';
 import { registerKeyCallLog } from './key-call-log.js';
 import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
-import { EdgeLogController } from './request-logging.js';
+import { EDGE_LOG_SERIALIZERS, EdgeLogController } from './request-logging.js';
 import { registerResponseCompression } from './response-compression.js';
 import { upstreamBody } from './proxy-body.js';
 import { forwardUpstreamResponseHeaders, prepareUpstreamRequestHeaders, refuseCookieCsrf } from './refresh-cookie-proxy.js';
@@ -42,7 +47,7 @@ import { idempotencyHeaders } from './idempotency-headers.js';
 import { advisoriesFor, advisoryReplyHeaders, negotiateApiVersion, versionReplyHeaders } from './api-version.js';
 import { readyUpstreamHonesty } from './ready-honesty.js';
 import { edgeS2sFromEnv } from './s2s.js';
-import { isS2sPath, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
+import { isS2sPath, opensToAnybody, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
 import { withEdgeSpan } from './tracing.js';
 import { userCopy } from './user-copy.js';
 import { closeWhenAnswered, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -61,7 +66,7 @@ assertNoLocalTestFixtures(process.env);
 const trustProxy = parseEdgeTrustProxy(env.EDGE_TRUST_PROXY);
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: EDGE_LOG_SERIALIZERS },
   logController: new EdgeLogController({ requestLogging: env.EDGE_REQUEST_LOGGING }),
   bodyLimit: env.EDGE_BODY_LIMIT_BYTES,
   ...REQUEST_ID_OPTIONS,
@@ -99,6 +104,9 @@ await registerRateLimit(app, rateLimit);
 
 const rateLimitState = rateLimitSummary(rateLimit);
 app.log[rateLimitState.level]({ appEnv: env.APP_ENV, ...rateLimit }, rateLimitState.summary);
+
+/** A room that changes over to a new version is waited for. The app gives up on an answer after 15 seconds, and the room needs some of them. */
+const shortAway = new ShortAway({ heldMs: 8_000 });
 
 const envLookup = (name: string): string | undefined => process.env[name];
 
@@ -168,6 +176,17 @@ app.get('/ready', async () => ({
 }));
 
 registerKillSwitchGuard(app, killSwitches);
+const tradeUrl = process.env.TRADE_URL?.trim();
+if (tradeUrl && edgeS2s) {
+  const teller = new TradeStopTeller({
+    tradeUrl,
+    s2s: edgeS2s,
+    state: killSwitches,
+    warn: (err) => app.log.warn({ err }, 'edge.trade_stop_untold'),
+  });
+  teller.start();
+  app.addHook('onClose', async () => teller.end());
+}
 registerGeoBlockGuard(app);
 registerNetworkAccessGuard(app);
 registerAdminRoutes(app, admin);
@@ -179,6 +198,18 @@ registerRateLimitsDoor(app, {
   costs: routeCosts,
   edgeLimit: rateLimit.enabled ? { max: rateLimit.max, windowMs: rateLimit.windowMs } : null,
 });
+
+registerRoomsDoor(app, {
+  pages: pageRooms(env.EDGE_PAGE_ROOMS) ?? [],
+  envLookup,
+  appEnv: env.APP_ENV,
+  isKilled: (module) => killSwitches.isKilled(module),
+});
+
+const platform = new PlatformWatch({ envLookup, appEnv: env.APP_ENV, isKilled: (module) => killSwitches.isKilled(module) });
+platform.start();
+app.addHook('onClose', async () => platform.end());
+registerPlatformStatus(app, platform);
 
 await app.register(async (api) => {
   api.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => {
@@ -217,9 +248,10 @@ await app.register(async (api) => {
     if ('unwired' in resolved) {
       req.log.error({ prefix: target.upstream.prefix, envVar: target.upstream.envVar }, 'edge: upstream env unset');
       return reply.code(503).send({
-        error: userCopy('edge.upstream_unwired'),
+        error: userCopy(target.upstream.room ? 'edge.room_unavailable' : 'edge.upstream_unwired'),
         code: 'edge.upstream_unwired',
         module: target.upstream.module,
+        ...(target.upstream.room ? { sent: false } : {}),
       });
     }
 
@@ -277,6 +309,21 @@ await app.register(async (api) => {
 
     markAuthOutcome(req, exchanged.rejected ? 'refused' : exchanged.principal ? 'authenticated' : 'anonymous');
     rememberCaller(req, exchanged.principal);
+    if (url.pathname.startsWith('/api/bank/card-art/')) {
+      reply.header('Cache-Control', 'private, no-store');
+      const finish =
+        req.method === 'GET' && !isProductionPosture(process.env)
+          ? await cardArt(req.url, exchanged.principal, env.EDGE_CARD_ART_DIR)
+          : null;
+      return finish ? reply.send(finish) : reply.code(404).send({ code: 'edge.no_route', error: userCopy('edge.no_route') });
+    }
+
+    if (!opensToAnybody(target) && !exchanged.principal) {
+      return reply.code(401).send({ error: userCopy('edge.sign_in_required'), code: 'edge.sign_in_required' });
+    }
+    if (target.upstream.room && exchanged.principal?.kid) {
+      return reply.code(API_KEY_DENIED.status).send(apiKeyRefusalBody(API_KEY_DENIED));
+    }
 
     if (explorerLiveWrite(req.method, req.headers, exchanged.principal)) {
       req.log.info({ path: url.pathname }, 'edge: explorer write with a live key refused');
@@ -368,7 +415,11 @@ await app.register(async (api) => {
 
     const body = upstreamBody(req.method, req.body);
     const upstreamUrl = `${resolved.base}${target.path}${url.search}`;
-    const upstreamHeaders = { ...prepareUpstreamRequestHeaders(url.pathname, exchanged.headers), [REQUEST_ID_HEADER]: String(req.id) };
+    const upstreamHeaders = {
+      ...prepareUpstreamRequestHeaders(url.pathname, exchanged.headers),
+      [REQUEST_ID_HEADER]: String(req.id),
+      ...(killSwitches.decide(pathname, req.method).reason === 'exits-only' ? { [EXITS_ONLY_HEADER]: '1' } : {}),
+    };
 
     return withEdgeSpan(
       'edge.proxy',
@@ -380,6 +431,15 @@ await app.register(async (api) => {
       async () => {
         let response: Response;
         let payload: Buffer | string;
+        // A room may have done what it was asked to before its answer was lost. Only a line that never stood proves that it didn't.
+        const roomFailed = (reached: boolean) =>
+          reached && !['GET', 'HEAD'].includes(req.method)
+            ? reply.code(502).send({ error: userCopy('edge.unanswered'), code: 'edge.unanswered' })
+            : reply.code(502).send({
+                error: userCopy('edge.room_unavailable'),
+                code: 'edge.upstream_unavailable',
+                ...(reached ? {} : { sent: false }),
+              });
         try {
           const request = {
             method: req.method,
@@ -387,13 +447,20 @@ await app.register(async (api) => {
             redirect: 'error' as const,
             cache: 'no-store',
             ...(body === undefined ? {} : { body }),
-            signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS),
           };
-          response = await fetch(upstreamUrl, request);
+          const once = () => fetch(upstreamUrl, { ...request, signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS) });
+          response = await (target.upstream.room ? shortAway.ask(resolved.base, once, () => reply.raw.destroyed) : once());
           payload = response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
         } catch (err) {
           req.log.error({ err, upstream: target.upstream.prefix }, 'edge: upstream unreachable');
+          if (target.upstream.room) return roomFailed(!neverSent(err));
           return reply.code(502).send({ error: userCopy('edge.upstream_unavailable'), code: 'edge.upstream_unavailable' });
+        }
+        // What a room refuses goes through as it is. A 500, and any other fault it doesn't word itself, says nothing of what was done before it,
+        // and may tell of inside.
+        if (target.upstream.room && (response.status === 500 || (response.status > 500 && !refusesItself(payload.toString())))) {
+          req.log.error({ upstream: target.upstream.prefix, status: response.status }, 'edge: a room failed');
+          return roomFailed(true);
         }
         const forwarded: Record<string, string | string[]> = {
           ...forwardUpstreamResponseHeaders(url.pathname, response.headers),

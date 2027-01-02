@@ -1,11 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { moment } from '../../base/reviews';
-import { cmp, sub } from '../../base/dec';
 import { dollars } from '../../base/dollars';
-import type { Live, Outcome, Preview } from '../../plug';
-import type { Rules } from '../../plug/rest';
-import { cash, Icon, Pair, price, units, useFeed, useNow, usePlug, useShell, val } from './core';
+import type { Outcome, Preview } from '../../plug';
+import { Icon, Pair, price, units } from './core';
 import { ENTER } from '../../base/keys';
+export { LeftToday } from './LeftToday';
 
 /** Each order that moves, for whoever wants to see more than the average. */
 export function Moves({ list }: { list: NonNullable<Preview['moves']> }) {
@@ -51,33 +49,5 @@ export function Moved({ out, close }: { out: Extract<Outcome, { result: 'accepte
         </button>
       </div>
     </div>
-  );
-}
-const NORULES: Live<Rules> = { read: () => LOADING, watch: () => () => {} },
-  LOADING = { is: 'loading' } as const;
-/** What a day may still lose. Only there for somebody who set a limit or is done. A press goes on to the words that change it. */
-export function LeftToday() {
-  const p = usePlug(),
-    { popup } = useShell(),
-    rules = val(useFeed(p.rest?.rules ?? NORULES)),
-    now = useNow(30_000);
-  if (!rules || p.mode === 'watching') return null;
-  const { done, met, today, dayLoss } = rules,
-    limit = dayLoss.now;
-  if (done !== null && done > now) return <button onClick={() => popup('search', 'done ')}>Done until {moment(done, now)}</button>;
-  if (!limit) return null;
-  const left = today.lost === null ? null : sub(limit.most, today.lost);
-  return (
-    <button onClick={() => popup('search', 'day limit ')}>
-      {left === null ? (
-        <span className="warn">Day limit · today’s loss can’t be read</span>
-      ) : met?.rule === 'dayLoss' && met.holds ? (
-        'Day limit reached · opens ' + moment(met.until, now)
-      ) : cmp(left, '0') <= 0 ? (
-        'Day limit reached'
-      ) : (
-        'Day limit · ' + cash(left) + ' left'
-      )}
-    </button>
   );
 }

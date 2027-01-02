@@ -1,5 +1,5 @@
 import { mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { arr, int, obj, str, type Json } from '@intafaced/venue-hyperliquid/wire-json';
+import { arr, int, obj, ordersMayLack, str, type Json } from '@intafaced/venue-hyperliquid/wire-json';
 import { readAddress } from './door.js';
 import type {
   RealAccount,
@@ -9,10 +9,12 @@ import type {
   RealFunding,
   RealLeverage,
   RealList,
+  RealLoan,
   RealMarginMove,
   RealMoney,
   RealMove,
   RealOrder,
+  RealPastOrder,
   RealRecord,
   RealPosition,
   RealRole,
@@ -61,6 +63,10 @@ function positionOf(raw: Answer): RealPosition {
     size,
     value: size < ZERO !== value < ZERO ? -value : value,
     profit: amountOf(position.unrealizedPnl, 'an open profit'),
+    ...(position.entryPx != null && { entry: amountOf(position.entryPx, 'an entry price') }),
+    ...(position.liquidationPx !== undefined && {
+      liquidation: position.liquidationPx === null ? null : amountOf(position.liquidationPx, 'a liquidation price'),
+    }),
     margin: amountOf(position.marginUsed, 'a position’s margin'),
     ...leverageOf(position.leverage),
   };
@@ -129,6 +135,16 @@ const balancesOf = (raw: Answer): RealCoin[] =>
 export const coinsOf = (data: Json): RealCoin[] => balancesOf(obj(obj(data, 'the coins').spotState, 'the coins').balances);
 export const spotOf = (data: Json): RealCoin[] => balancesOf(obj(data, 'the coins').balances);
 
+/** External: what an account lent and owes stands in an answer of its own, by the number of the token, both with their interest (`value`). */
+export const loansOf = (data: Json): RealLoan[] =>
+  arr(obj(data, 'the loans').tokenToState, 'the loans').flatMap((row) => {
+    const [token, raw] = arr(row, 'a loan');
+    const loan = obj(raw, 'a loan');
+    const side = (of: 'supply' | 'borrow') => amountOf(obj(loan[of], 'a loan').value, 'what is lent or owed');
+    const total = side('supply') - side('borrow');
+    return total === ZERO ? [] : [{ token: int(token, 'the token of a loan'), total }];
+  });
+
 type Kind = Pick<RealOrder, 'kind' | 'limit'>;
 /** External: the exchange's words for orders that wait for a price. Its page on order types names the last two, its answers the four before. */
 const WAKING: ReadonlyMap<Answer, Kind> = new Map([
@@ -141,33 +157,44 @@ const WAKING: ReadonlyMap<Answer, Kind> = new Map([
 ]);
 const UNKNOWN: Kind = { kind: 'unknown', limit: false };
 
+type Fields = { readonly [key: string]: Json };
+const orderNumber = (order: Fields): string => String(int(order.oid, 'an order’s number'));
+
+function orderOf(order: Fields, behind: string | null): RealOrder {
+  const wakes = order.isTrigger === true;
+  const kind = wakes ? WAKING.get(order.orderType) : order.orderType === 'Limit' ? { kind: 'limit' as const, limit: true } : undefined;
+  return {
+    id: orderNumber(order),
+    coin: str(order.coin, 'an order’s market'),
+    side: sideOf(order.side),
+    ...(kind ?? UNKNOWN),
+    price: amountOf(order.limitPx, 'an order’s price'),
+    trigger: wakes ? amountOf(order.triggerPx, 'a trigger price') : null,
+    size: amountOf(order.sz, 'an order’s size'),
+    wholePosition: order.isPositionTpsl === true,
+    closesOnly: order.reduceOnly === true || order.isPositionTpsl === true,
+    placedAtMs: int(order.timestamp, 'an order’s time'),
+    behind,
+  };
+}
+
+export const ordersOf = (data: Json): RealOrder[] => eachOnce(arr(obj(data, 'open orders').orders, 'the open orders'), orderOf);
+
 /** Entries with the exits that hang on them, each once: the exchange writes an exit inside its entry, or beside it. */
-export function ordersOf(data: Json): RealOrder[] {
-  const found = new Map<string, RealOrder>();
+function eachOnce<T>(rows: readonly Json[], one: (order: Fields, behind: string | null) => T): T[] {
+  const found = new Map<string, T>();
   const read = (raw: Json, behind: string | null): void => {
     const order = obj(raw, 'an open order');
-    const id = String(int(order.oid, 'an order’s number'));
-    const wakes = order.isTrigger === true;
-    const kind = wakes ? WAKING.get(order.orderType) : order.orderType === 'Limit' ? { kind: 'limit' as const, limit: true } : undefined;
-    if (behind !== null || !found.has(id))
-      found.set(id, {
-        id,
-        coin: str(order.coin, 'an order’s market'),
-        side: sideOf(order.side),
-        ...(kind ?? UNKNOWN),
-        price: amountOf(order.limitPx, 'an order’s price'),
-        trigger: wakes ? amountOf(order.triggerPx, 'a trigger price') : null,
-        size: amountOf(order.sz, 'an order’s size'),
-        wholePosition: order.isPositionTpsl === true,
-        closesOnly: order.reduceOnly === true || order.isPositionTpsl === true,
-        placedAtMs: int(order.timestamp, 'an order’s time'),
-        behind,
-      });
+    const id = orderNumber(order);
+    if (behind !== null || !found.has(id)) found.set(id, one(order, behind));
     for (const child of arr(order.children ?? [], 'the exits of an order')) read(child, id);
   };
-  for (const raw of arr(obj(data, 'open orders').orders, 'the open orders')) read(raw, null);
+  for (const raw of rows) read(raw, null);
   return [...found.values()];
 }
+
+/** Whether the stream may have left orders out. An exit inside its entry is no entry. */
+export const ordersCut = (data: Json): boolean => ordersMayLack(arr(obj(data, 'open orders').orders, 'the open orders').length);
 
 /** External: the stream sends pairs of a number and an order. */
 export const slicedOf = (data: Json): RealSlicedOrder[] =>
@@ -176,6 +203,64 @@ export const slicedOf = (data: Json): RealSlicedOrder[] =>
     const left = amountOf(order.sz, 'a sliced order’s size') - amountOf(order.executedSz, 'what a sliced order has done');
     return { coin: str(order.coin, 'a sliced order’s market'), side: sideOf(order.side), left };
   });
+
+/** External: what the exchange writes in the place of a trigger once it was reached. Such a line has lost the trigger, and its time is the one it was reached at. */
+const hasFired = (order: Fields): boolean => order.triggerCondition === 'Triggered';
+const sentOf = (order: Fields): Amount => amountOf(order.origSz, 'the size an order was sent with');
+
+/** The orders that stand right now, asked and not listened to. */
+export const standingOf = (data: Json): RealPastOrder[] =>
+  eachOnce(arr(data, 'the open orders'), (order, behind) => ({
+    ...orderOf(order, behind),
+    // One whose trigger was reached and that still waits in the book is a limit order.
+    ...(hasFired(order) && WAKING.get(order.orderType)?.limit ? { kind: 'limit' as const, limit: true } : {}),
+    sent: sentOf(order),
+    firedAtMs: hasFired(order) ? int(order.timestamp, 'an order’s time') : null,
+    endedAtMs: null,
+  }));
+
+/** External: the two words for an order that still stands. Each other one says how it ended (`filled`, `canceled`, `reduceOnlyCanceled`, `perpMarginRejected`). */
+const STANDS: ReadonlySet<string> = new Set(['open', 'triggered']);
+
+/**
+ * What the exchange still tells of an account's orders, each once. External, read from 14 public accounts on 27 Dec 2026: it lists every change of
+ * an order as a line of its own, the newest first. Its last line says how it ended. Its trigger and the time it was placed stand only in the lines
+ * from before the trigger was reached. An exit is tied to its entry by the entry's `children`, whose first line names itself there.
+ * `fromMs`: from here on no change is missing. A list with fewer than 2,000 lines isn't whole either: one with 1,869 began 27 minutes back, and
+ * 1,988 trades of that account were older. So how long it is says nothing, and how far back it goes is all that counts.
+ */
+export function pastOrdersOf(data: Json): { readonly fromMs: number | null; readonly lines: RealPastOrder[] } {
+  const lines = arr(data, 'the past orders').map((raw) => {
+    const line = obj(raw, 'a past order');
+    const word = str(line.status, 'how an order stands');
+    return { order: obj(line.order, 'a past order'), word, atMs: int(line.statusTimestamp, 'when an order changed') };
+  });
+  const byId = new Map<string, (typeof lines)[number][]>();
+  const entryOf = new Map<string, string>();
+  for (const line of lines) {
+    const id = orderNumber(line.order);
+    byId.set(id, [...(byId.get(id) ?? []), line]);
+    for (const child of arr(line.order.children ?? [], 'the exits of an order')) {
+      const exit = orderNumber(obj(child, 'an exit'));
+      if (exit !== id) entryOf.set(exit, id);
+    }
+  }
+  const orders = [...byId].flatMap(([id, told]) => {
+    const last = told.reduce((a, b) => (b.atMs > a.atMs || (b.atMs === a.atMs && STANDS.has(a.word) && !STANDS.has(b.word)) ? b : a));
+    const placed = told.find(({ order }) => order.isTrigger === true) ?? last;
+    const fired = told.find(({ word }) => word === 'triggered')?.atMs ?? null;
+    return [
+      {
+        ...orderOf(placed.order, entryOf.get(id) ?? null),
+        size: amountOf(last.order.sz, 'an order’s size'),
+        sent: sentOf(placed.order),
+        firedAtMs: fired ?? (hasFired(last.order) ? int(last.order.timestamp, 'an order’s time') : null),
+        endedAtMs: STANDS.has(last.word) ? null : last.atMs,
+      },
+    ];
+  });
+  return { fromMs: lines.length === 0 ? null : Math.min(...lines.map(({ atMs }) => atMs)) + 1, lines: orders };
+}
 
 /** External: the exchange's words for how an account keeps its money. */
 const MONEY: ReadonlyMap<string, RealMoney> = new Map([
@@ -198,11 +283,16 @@ export function moneyOf(data: Json): RealMoney {
   return money;
 }
 
+const ROLES = new Map<Json | undefined, 'sub-account' | 'vault' | 'never used'>([
+  ['subAccount', 'sub-account'],
+  ['vault', 'vault'],
+  ['missing', 'never used'],
+]);
 /** External: an address without an account, and a key that only trades for one. All other kinds hold money of their own. */
 export function roleOf(data: Json): RealRole {
   const { role, data: more } = obj(data, 'a role');
   if (role === 'agent') return { is: 'trading key', of: addressIn(obj(more, 'a role').user) };
-  return { is: role === 'missing' ? 'never used' : 'account' };
+  return { is: ROLES.get(role) ?? 'account' };
 }
 
 export const subAccountsOf = (data: Json): readonly RealSubAccount[] =>
@@ -212,6 +302,27 @@ export const subAccountsOf = (data: Json): readonly RealSubAccount[] =>
         const { name, subAccountUser } = obj(raw, 'a sub-account');
         return { name: str(name, 'a name'), address: addressIn(subAccountUser) };
       });
+
+/**
+ * Which of those hold any money, the one with the most of it first. It is what lies in their futures and their dollars together: good for the order in
+ * which somebody looks at them, and no figure to show.
+ */
+export const fundedOf = (data: Json): readonly string[] =>
+  data === null
+    ? []
+    : arr(data, 'the sub-accounts')
+        .map((raw) => {
+          const { subAccountUser, clearinghouseState, spotState } = obj(raw, 'a sub-account');
+          const futures = amountOf(obj(obj(clearinghouseState, 'a sub-account').marginSummary, 'its money').accountValue, 'its money');
+          const dollars = arr(obj(spotState, 'a sub-account').balances, 'its coins')
+            .map((coin) => obj(coin, 'a coin'))
+            .filter(({ token }) => token === 0)
+            .reduce((all, { total }) => all + amountOf(total, 'its dollars'), ZERO);
+          return { address: addressIn(subAccountUser), money: futures + dollars };
+        })
+        .filter(({ money }) => money > ZERO)
+        .sort((a, b) => (a.money > b.money ? -1 : 1))
+        .map(({ address }) => address);
 
 function addressIn(value: Json | undefined): string {
   const address = readAddress(value);
@@ -273,7 +384,7 @@ export const fundingOf = (data: Json): RealFunding[] =>
   arr(data, 'the funding').map((raw) => {
     const { time, delta } = obj(raw, 'a funding');
     const paid = obj(delta, 'a funding');
-    const samples = typeof paid.nSamples === 'number' && Number.isInteger(paid.nSamples) && paid.nSamples > 1 ? paid.nSamples : undefined;
+    const samples = typeof paid.nSamples === 'number' && Number.isInteger(paid.nSamples) && paid.nSamples > 0 ? paid.nSamples : undefined;
     return {
       coin: str(paid.coin, 'a funding’s market'),
       size: amountOf(paid.szi, 'a funding’s position'),
@@ -311,16 +422,23 @@ export function recordOf(data: Json): RealRecord {
     const now = made.at(-1)?.[1] ?? ZERO;
     return made.map(([atMs, so]) => ({ atMs, made: so - now }));
   };
+  const worthIn = (span: Answer) => line(obj(span, 'a time of the portfolio').accountValueHistory);
   return {
     now: totalOf(data),
     points: over(SPANS, (span) => {
       const made = new Map(madeIn(span).map((one) => [one.atMs, one.made]));
-      return line(obj(span, 'a time of the portfolio').accountValueHistory).flatMap(([atMs, worth]) => {
+      return worthIn(span).flatMap(([atMs, worth]) => {
         const so = made.get(atMs);
         return so === undefined ? [] : [{ atMs, worth, made: so }];
       });
     }),
-    futures: over(FUTURES_SPANS, madeIn),
+    futures: over(FUTURES_SPANS, (span) => {
+      const there = new Map(worthIn(span));
+      return madeIn(span).map((one) => {
+        const worth = there.get(one.atMs);
+        return worth === undefined ? one : { ...one, worth };
+      });
+    }),
   };
 }
 
@@ -530,12 +648,23 @@ export const tokensOf = (data: Json): ReadonlyMap<string, number> =>
   );
 
 const DOLLAR = 0;
+/**
+ * External: a prediction market starts at a half, and that stands as its price until somebody orders or trades there. The exchange leaves such a side
+ * out of what it says the account is worth: 318.96 for that many dollars and 26,042 of them, and for another the sum without them to two dollars, where
+ * they would have made 1,807.50 (1 January 2027). So that half is nobody's price.
+ */
+const START = { markPx: parseAmount('0.5'), prevDayPx: ZERO, dayNtlVlm: ZERO };
+const neverTraded = (price: { readonly [key: string]: Json }): boolean =>
+  typeof price.coin === 'string' &&
+  predictionOf(price.coin) !== null &&
+  price.midPx === null &&
+  Object.entries(START).every(([name, start]) => typeof price[name] === 'string' && amountOf(price[name], 'a price') === start);
 export function coinPricesOf(data: Json): RealCoins {
   const [meta, contexts] = arr(data, 'the coins');
   const marks = new Map(
     arr(contexts, 'the prices').map((raw) => {
       const price = obj(raw, 'a price');
-      return [str(price.coin, 'a price’s pair'), price.markPx] as const;
+      return [str(price.coin, 'a price’s pair'), neverTraded(price) ? undefined : price.markPx] as const;
     }),
   );
   const prices = new Map<number, Amount>([[DOLLAR, parseAmount('1')]]);

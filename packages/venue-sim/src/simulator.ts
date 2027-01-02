@@ -29,6 +29,10 @@ import {
   isTriggerEntry,
   triggerEntryProblem,
   firesAtOnce,
+  trailFrom,
+  trailOn,
+  trailProblem,
+  trailsStops,
   cancelsTakenTogether,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
@@ -36,6 +40,7 @@ import {
   builderFeeSharesProblem,
   splitBuilderFee,
   type AgentPermissionReach,
+  type TrailingStopAsked,
   type UserVenueNotOffered,
   type AsOf,
   type LiquidationPrice,
@@ -107,6 +112,8 @@ import {
   type UserVenueMarket,
   type UserVenueMarketStatus,
   type UserVenueOrder,
+  type UserVenueLentCoin,
+  type UserVenueOrderOverTime,
   type UserVenueOrderRecord,
   type UserVenuePosition,
   type UserVenueSubAccount,
@@ -382,6 +389,19 @@ export const REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE = 20_000;
 
 export type WeightCaller = 'app' | 'journey';
 
+/** `exit`: a close, a cancel or a stop. `order`: any other order. `review`: what a page needs to show one of them. `rest`: charts, lists and history. */
+export type WeightLane = 'exit' | 'order' | 'review' | 'rest';
+
+/** In percent of a minute. The adapter of the real exchange keeps the first two in the same way. */
+const KEPT_FOR = { exit: 13, order: 5, review: 10 } as const;
+
+interface WeightBucket {
+  readonly minute: number;
+  readonly byLane: Record<WeightLane, number>;
+}
+const nothingSpent = (): WeightBucket['byLane'] => ({ exit: 0, order: 0, review: 0, rest: 0 });
+const allOf = ({ exit, order, review, rest }: WeightBucket['byLane']): number => exit + order + review + rest;
+
 /** External: The most significant figures Hyperliquid accepts on a non-integer price (packages/venue-hyperliquid/src/wire.ts). */
 export const REAL_VENUE_MAX_PRICE_SIG_FIGS = 5;
 
@@ -559,6 +579,16 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const { exitsWithEntry: _dropped, ...rest } = this.venue;
     this.venue = on ? { ...rest, exitsWithEntry: true } : rest;
   }
+  /** TEST: as on Hyperliquid, an entry with several targets leaves as one entry for each, with its own stop. */
+  declareTargetsByPart(on: boolean): void {
+    const { targetsByPart: _dropped, ...rest } = this.venue;
+    this.venue = on ? { ...rest, targetsByPart: true } : rest;
+  }
+  /** TEST: as on Hyperliquid, a stop that follows the price goes out alone and is known by the venue's own number only. */
+  declareTrailsStopsUnnamed(on: boolean): void {
+    const { trailsStops: _trails, trailsStopsUnnamed: _unnamed, ...rest } = this.venue;
+    this.venue = on ? { ...rest, trailsStops: true, trailsStopsUnnamed: true } : rest;
+  }
   declareEntersOnTrigger(on: boolean): void {
     const { entersOnTrigger: _dropped, ...rest } = this.venue;
     this.venue = on ? { ...rest, entersOnTrigger: true } : rest;
@@ -679,7 +709,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     { readonly accountKey: string; readonly before: UserVenueOrder; readonly seq: number; openOrdersPolls: number; byIdPolls: number }
   >();
   /** External: Hyperliquid limits each address and IP on its own. */
-  private readonly weightBuckets = new Map<WeightCaller, { minute: number; spent: number }>();
+  private readonly weightBuckets = new Map<WeightCaller, WeightBucket>();
 
   constructor(options: SimOptions) {
     this.notOffered = options.realVenue ?? null;
@@ -811,6 +841,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   spendWeight(
     weight: number,
     caller: WeightCaller = 'app',
+    lane: WeightLane = 'rest',
   ):
     | { readonly allowed: true; readonly spent: number; readonly limit: number | null }
     | { readonly allowed: false; readonly spent: number; readonly limit: number; readonly retryAfterSec: number } {
@@ -818,24 +849,42 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const nowMs = this.clock().getTime();
     const minute = Math.floor(nowMs / 60_000);
     const kept = this.weightBuckets.get(caller);
-    const bucket = kept && kept.minute === minute ? kept : { minute, spent: 0 };
-    if (limit === null || weight <= 0) return { allowed: true, spent: kept?.spent ?? 0, limit };
+    const bucket = kept && kept.minute === minute ? kept : { minute, byLane: nothingSpent() };
+    const spent = allOf(bucket.byLane);
+    if (limit === null || weight <= 0) return { allowed: true, spent, limit };
     this.weightBuckets.set(caller, bucket);
-    if (bucket.spent + weight > limit) {
+    if (weight > this.roomFor(lane, bucket.byLane, limit)) {
       const nextMinuteMs = (minute + 1) * 60_000;
       const retryAfterSec = Math.max(1, Math.ceil((nextMinuteMs - nowMs) / 1_000));
-      return { allowed: false, spent: bucket.spent, limit, retryAfterSec };
+      return { allowed: false, spent, limit, retryAfterSec };
     }
-    bucket.spent += weight;
-    return { allowed: true, spent: bucket.spent, limit };
+    bucket.byLane[lane] += weight;
+    return { allowed: true, spent: spent + weight, limit };
   }
 
-  /** What this caller has spent of the running minute, and when the minute ends. */
-  weightMinute(caller: WeightCaller): { readonly spent: number; readonly limit: number | null; readonly endsInMs: number } {
+  /** What is left for this lane. Whoever gets out may use what was kept for an order, an order what was kept for a review, and never the other way round. */
+  private roomFor(lane: WeightLane, byLane: WeightBucket['byLane'], limit: number): number {
+    let keptBack = 0;
+    for (const first of ['exit', 'order', 'review'] as const) {
+      if (first === lane) break;
+      keptBack += Math.max(0, Math.floor((limit * KEPT_FOR[first]) / 100) - byLane[first]);
+    }
+    return Math.max(0, limit - keptBack - allOf(byLane));
+  }
+
+  /** What this caller has spent of the running minute, what its charts and lists could still read in it, and when the minute ends. */
+  weightMinute(caller: WeightCaller): {
+    readonly spent: number;
+    readonly limit: number | null;
+    readonly left: number | null;
+    readonly endsInMs: number;
+  } {
     const nowMs = this.clock().getTime();
     const kept = this.weightBuckets.get(caller);
-    const spent = kept && kept.minute === Math.floor(nowMs / 60_000) ? kept.spent : 0;
-    return { spent, limit: this.switches.weightBudgetPerMinute, endsInMs: 60_000 - (nowMs % 60_000) };
+    const byLane = kept && kept.minute === Math.floor(nowMs / 60_000) ? kept.byLane : nothingSpent();
+    const limit = this.switches.weightBudgetPerMinute;
+    const left = limit === null ? null : this.roomFor('rest', byLane, limit);
+    return { spent: allOf(byLane), limit, left, endsInMs: 60_000 - (nowMs % 60_000) };
   }
 
   setTriggerSources(symbol: string, sources: readonly VenueTriggerSource[]): void {
@@ -983,7 +1032,25 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
     this.up();
-    return this.asOf([...this.account(account).departures]);
+    const state = this.account(account);
+    // As the real one: a withdrawal is listed once it was paid, and without where it went.
+    const paid = [...state.withdrawals.values()].flatMap((one): UserVenueDeparture[] => {
+      if (one.status !== 'done' || one.leftAt !== undefined) return [];
+      const fee = this.withdrawalFeeCharged.get(`${state.key}#${one.nonce}`) ?? ZERO;
+      return [
+        {
+          departureId: `withdrawal:${one.txHash ?? one.nonce}`,
+          kind: 'withdrawal',
+          asset: one.asset,
+          amount: one.amount,
+          destination: null,
+          leftAt: one.requestedAt ?? this.clock(),
+          nonce: one.nonce,
+          ...(fee === ZERO ? {} : { accountFee: fee }),
+        },
+      ];
+    });
+    return this.asOf([...state.departures, ...paid].sort((a, b) => a.leftAt.getTime() - b.leftAt.getTime()));
   }
 
   async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
@@ -1404,6 +1471,19 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           baseVolume: p.amount,
         });
     }
+    // As at the real exchange, a time in which nobody traded has a candle too, at the last price before it.
+    const [quiet, last] = [beforeMs === undefined ? null : Math.ceil(beforeMs / stepMs) * stepMs - stepMs, out.at(-1)];
+    if (quiet !== null && last && last.openAt.getTime() < quiet) {
+      const { closePrice } = last;
+      out.push({
+        openAt: new Date(quiet),
+        openPrice: closePrice,
+        highPrice: closePrice,
+        lowPrice: closePrice,
+        closePrice,
+        baseVolume: ZERO,
+      });
+    }
     return this.asOf(out.slice(-Math.min(limit, CANDLE_READ_MAX)));
   }
 
@@ -1764,6 +1844,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           refuse(this.venue.id, 'not_offered', 'a withdrawal from a sub-account is not offered: move the funds to the main account first');
         }
         return;
+      case 'set_referrer':
+        return refuse(this.venue.id, 'not_offered', `${this.venue.displayName} has no referrals`);
+      case 'claim_rewards':
+        if (this.owedRewards(state.owner).length === 0) refuse(this.venue.id, 'venue_rejected', 'there is nothing to claim');
+        return;
       case 'approve_builder_fee':
         if (compare(intent.maxFeeBps, ZERO) < 0) refuse(this.venue.id, 'venue_rejected', 'a builder fee approval cannot be negative');
         this.checkApprovalPlace(state, intent.builder, intent.maxFeeBps);
@@ -1987,6 +2072,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           refuse(this.venue.id, 'venue_rejected', `the two accounts hold ${intent.symbol} in different position modes`);
         return;
       }
+      case 'borrow':
+      case 'repay':
+        return refuse(this.venue.id, 'not_offered', `${this.venue.displayName} lends nothing`);
       case 'staking_transfer':
       case 'staking_delegate': {
         if (intent.asset !== TEST_STAKING.asset)
@@ -2315,12 +2403,40 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf(state.orders.get(cloid)?.order ?? null);
   }
 
+  async trailingStopPlaced(
+    account: UserVenueAccount,
+    { symbol, side, amount, trail }: TrailingStopAsked,
+    { since, until }: { readonly since: Date; readonly until: Date },
+  ): Promise<AsOf<UserVenueOrder | null>> {
+    this.up();
+    if (this.venue.trailsStopsUnnamed !== true)
+      refuse(this.venue.id, 'not_offered', `${this.venue.displayName} names every stop that follows the price`);
+    const like = [...this.account(account).orders.values()].filter(
+      ({ order, requested, placedAt }) =>
+        order.symbol === symbol &&
+        order.side === side &&
+        requested === amount &&
+        order.trigger?.trail?.by === trail.by &&
+        order.trigger.trail.retracement === trail.retracement &&
+        placedAt >= since &&
+        placedAt <= until,
+    );
+    return this.asOf((like.find(isLive) ?? like[0])?.order ?? null);
+  }
+
   async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
     this.up();
     const list = [...this.account(account).orders.values()]
       .sort((a, b) => b.seq - a.seq)
       .map((o) => ({ order: o.order, placedAt: o.placedAt }));
     return this.asOf(list);
+  }
+
+  /** Hyperliquid offers this read. Nobody can start an order over time here, so the answer is none, never an error. */
+  async ordersOverTime(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderOverTime[]>> {
+    this.up();
+    this.account(account);
+    return this.asOf([]);
   }
 
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
@@ -2508,10 +2624,17 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.up();
     if (this.switches.builderTotalsUnknown) return this.asOf({ known: false });
     const b = builder.toLowerCase();
-    const assets = [...(this.builderEarned.get(b) ?? new Map<string, Amount>()).entries()]
+    return this.asOf({ known: true, value: { builder: b, assets: this.rewards(b) } });
+  }
+
+  private rewards(builder: string): VenueBuilderTotals['assets'] {
+    return [...(this.builderEarned.get(builder) ?? new Map<string, Amount>()).entries()]
       .sort(([x], [y]) => x.localeCompare(y))
-      .map(([asset, earned]) => ({ asset, earned, unclaimed: sub(earned, this.builderClaimed(b, asset)) }));
-    return this.asOf({ known: true, value: { builder: b, assets } });
+      .map(([asset, earned]) => ({ asset, earned, unclaimed: sub(earned, this.builderClaimed(builder, asset)) }));
+  }
+
+  private owedRewards(builder: string): VenueBuilderTotals['assets'] {
+    return this.rewards(builder).filter(({ unclaimed }) => unclaimed > ZERO);
   }
 
   async builderClaims(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>> {
@@ -2660,6 +2783,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         };
       }),
     );
+  }
+
+  /** Hyperliquid offers this read. Nobody can lend or borrow here, so the answer is that of an account that never did, never an error. */
+  async lentAndOwed(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>> {
+    this.up();
+    this.account(account);
+    return this.asOf(null);
   }
 
   async vaultHoldings(account: UserVenueAccount): Promise<AsOf<UserVenueVaultHoldings>> {
@@ -3525,6 +3655,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   private checkTriggerOnItsFace(market: SimMarketConfig, intent: PlaceUserOrderIntent): void {
     const trigger = intent.trigger as VenueTrigger;
+    if (trigger.trail) {
+      if (!trailsStops(this.venue)) refuse(this.venue.id, 'not_offered', 'a stop that follows the price is not offered on this venue');
+      const problem = trailProblem(intent);
+      if (problem) refuse(this.venue.id, 'not_offered', problem);
+      if (intent.parentClientOrderKey || intent.builderFee)
+        refuse(this.venue.id, 'not_offered', 'a stop that follows the price goes out alone and without a builder fee');
+    }
     if (!(market.triggerSources ?? []).includes(trigger.source))
       refuse(
         this.venue.id,
@@ -3996,6 +4133,21 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         if (compare(intent.maxFeeBps, ZERO) === 0) state.builderApprovals.delete(intent.builder.toLowerCase());
         else state.builderApprovals.set(intent.builder.toLowerCase(), intent.maxFeeBps);
         return accepted(null, null);
+      case 'set_referrer':
+        return refused('not_offered', `${this.venue.displayName} has no referrals`);
+      case 'claim_rewards': {
+        const owed = this.owedRewards(state.owner);
+        if (owed.length === 0) return refused('venue_rejected', 'there is nothing to claim');
+        const claims = this.builderClaimRecord.get(state.owner) ?? [];
+        const claimedAt = this.clock();
+        for (const { asset, unclaimed } of owed) {
+          const into = this.balance(state, asset);
+          into.free = add(into.free, unclaimed);
+          claims.push({ claimId: `sim-claim-${prepared.nonce}-${asset}`, builder: state.owner, asset, amount: unclaimed, claimedAt });
+        }
+        this.builderClaimRecord.set(state.owner, claims);
+        return accepted(null, null);
+      }
       case 'approve_agent': {
         const address = intent.agentAddress.toLowerCase();
         const name = intent.agentName.trim();
@@ -4100,6 +4252,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         });
         return accepted(prepared.nonce, null);
       }
+      case 'borrow':
+      case 'repay':
+        return refused('not_offered', `${this.venue.displayName} lends nothing`);
       case 'staking_delegate': {
         const validator = this.validatorOf(intent.validator);
         const staking = state.staking;
@@ -4767,6 +4922,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         `a ${trigger.role === 'take_profit' ? 'take profit' : 'stop loss'} on this side must trigger ${want} the ${unfilledEntry ? "entry's limit" : trigger.source} price ${formatAmount(now)}: this one would fire at once`,
       );
     }
+    const { trail } = trigger;
+    const follows =
+      trail && now !== null
+        ? trailFrom({ side: intent.side, trail, trigger: trigger.price, worst: intent.price, mark: now, tick: market.tickSize })
+        : null;
+    if (trail && !follows) return refused('venue_rejected', 'that far behind the price there is no price left for the stop');
     const { lockAsset, lockPerUnit } = this.orderLock(market, intent, setting, builderFee, state);
     const amount = !entry && parent && parent.order.filled !== ZERO ? min(intent.amount, parent.order.filled) : intent.amount;
     const lockAmount = opens ? ZERO : mul(lockPerUnit, intent.amount, QUOTE_ROUND);
@@ -4797,12 +4958,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       requested: intent.amount,
       order: {
         venueOrderId: `sim-${this.venueOrderCounter}`,
-        venueClientOrderId: cloid,
+        venueClientOrderId: follows ? null : cloid,
         symbol: market.symbol,
         side: intent.side,
         type: intent.type,
         timeInForce: intent.timeInForce,
-        price: intent.price,
+        price: follows?.worst ?? intent.price,
         amount,
         filled: ZERO,
         remaining: amount,
@@ -4811,7 +4972,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         locked: lockAmount,
         lockedAsset: lockAsset,
         reduceOnly: !spot && !opens,
-        trigger: { price: trigger.price, source: trigger.source, role: trigger.role, state: 'waiting', triggeredAt: null, failure: null },
+        trigger: {
+          price: follows?.trigger ?? trigger.price,
+          source: trigger.source,
+          role: trigger.role,
+          ...(follows ? { trail: follows.trail } : {}),
+          state: 'waiting',
+          triggeredAt: null,
+          failure: null,
+        },
         parentClientOrderId: parent?.order.venueClientOrderId ?? null,
         ...(waits ? { waitsForEntry: true } : {}),
         cancelReason: null,
@@ -4820,7 +4989,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         ...(intent.label ? { label: intent.label } : {}),
       },
     };
-    this.makeNewest(state, cloid, order);
+    this.makeNewest(state, (follows && order.order.venueOrderId) || cloid, order);
     this.triggers.get(market.symbol)!.push(order);
     return accepted(order.order.venueOrderId, order.order);
   }
@@ -4837,6 +5006,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         let fired = false;
         for (const [symbol, waiting] of this.triggers) {
           for (const o of [...waiting].sort((a, b) => a.seq - b.seq)) {
+            this.followPrice(o);
             const trigger = o.order.trigger;
             if (!isLive(o) || !trigger || trigger.state !== 'waiting') continue;
             if (o.order.waitsForEntry || (o.parent && o.parent.order.filled === ZERO)) continue;
@@ -4852,6 +5022,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     } finally {
       this.firing = false;
     }
+  }
+
+  private followPrice(o: OrderState): void {
+    const { trigger, side, price: worst, symbol } = o.order;
+    const mark = this.marks.get(symbol);
+    if (!trigger?.trail || trigger.state !== 'waiting' || !mark) return;
+    const next = trailOn({ side, trail: trigger.trail, trigger: trigger.price, worst, mark, tick: this.market(symbol).tickSize });
+    if (next) o.order = { ...o.order, price: next.worst, trigger: { ...trigger, price: next.trigger, trail: next.trail } };
   }
 
   private fire(o: OrderState): void {

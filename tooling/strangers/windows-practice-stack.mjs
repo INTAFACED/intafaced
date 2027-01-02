@@ -98,6 +98,8 @@ const SECRET_NAMES = [
   'tradeVipProofKey',
   'tradeAgentKeySeed',
   'tradePartnerDesk',
+  'moneyRooms',
+  'chainPays',
 ];
 
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -221,7 +223,7 @@ function startPostgres(pgBin, stateDir, secrets) {
     ]);
     fs.appendFileSync(
       path.join(pgData, 'postgresql.conf'),
-      `\nlisten_addresses = '${HOST}'\nport = ${PORTS.postgres}\nfsync = off\nsynchronous_commit = off\nfull_page_writes = off\nmax_connections = 100\n`,
+      `\nlisten_addresses = '${HOST}'\nport = ${PORTS.postgres}\nfsync = off\nsynchronous_commit = off\nfull_page_writes = off\nmax_connections = 100\n${IS_WIN ? '' : "unix_socket_directories = ''\n"}`,
     );
   }
 
@@ -286,7 +288,8 @@ END $$;
     { env: pgEnv },
   );
   const schemas = ['identity', 'trade', 'protocol', 'indexer', 'notify', 'support', ...(HAS_RUST_BANK ? ['ledger', 'bank'] : [])];
-  for (const s of schemas) {
+  // What an idea trades with has no schema of its own, and svc-trade's migrations say what it may do.
+  for (const s of [...schemas, 'trade_ideas']) {
     const setupSql = `
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_${s}') THEN
@@ -295,8 +298,12 @@ DO $$ BEGIN
     ALTER ROLE svc_${s} WITH PASSWORD '${secrets.pgService}';
   END IF;
 END $$;
-CREATE SCHEMA IF NOT EXISTS ${s} AUTHORIZATION svc_${s};
-GRANT USAGE, CREATE ON SCHEMA ${s} TO svc_${s};
+${
+  s === 'trade_ideas'
+    ? ''
+    : `CREATE SCHEMA IF NOT EXISTS ${s} AUTHORIZATION svc_${s};
+GRANT USAGE, CREATE ON SCHEMA ${s} TO svc_${s};`
+}
 `;
     runSyncOrThrow(
       psql,
@@ -434,6 +441,7 @@ async function main() {
     return;
   }
 
+  const urlOf = (name) => `http://${HOST}:${PORTS[name]}`;
   if (mode === '__serve-wallet') {
     const chain = fs.existsSync(chainRecordPath(stateDir)) ? JSON.parse(fs.readFileSync(chainRecordPath(stateDir), 'utf8')) : null;
     await serveTestWalletProvider({
@@ -444,6 +452,7 @@ async function main() {
       rpcUrl: chain?.rpcUrl ?? null,
       stateFile: path.join(stateDir, 'test-wallet-provider.json'),
       noPasskey: true,
+      asks: { url: urlOf('protocol'), secret: JSON.parse(fs.readFileSync(path.join(stateDir, 'secrets.json'), 'utf8')).internal },
     });
     return;
   }
@@ -526,7 +535,6 @@ async function main() {
   ]);
 
   // 5. Real Node.js services using the repo's exact env definitions
-  const urlOf = (name) => `http://${HOST}:${PORTS[name]}`;
   const commonEnv = (svcName, port) => ({
     ...process.env,
     NODE_ENV: 'development',

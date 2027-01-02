@@ -79,11 +79,15 @@ export function liveCandles(symbol: string, interval: string, limit: number): Li
   const stepMs = TIMEFRAME_MS[interval as keyof typeof TIMEFRAME_MS];
   return {
     channel: { ch: 'candles', market: symbol, interval },
+    // One new candle cannot fill a break in the history. Keep polling without restarting on every tick.
+    unsettled: (read) => read.catchingUp === true,
     skips: (read, update) => {
+      if (read.catchingUp) return false;
       const last = read.value.at(-1);
       return update.ch === 'candles' && last !== undefined && update.candle.t > Date.parse(last.openAt) + stepMs;
     },
     apply: (read, update) => {
+      if (read.catchingUp) return undefined;
       const value = withLiveCandle(read.value, update, limit);
       return value ? { ...read, value, asOf: new Date(update.at).toISOString() } : undefined;
     },

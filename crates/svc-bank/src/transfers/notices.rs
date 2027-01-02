@@ -17,6 +17,53 @@ pub struct TransferPosted {
     pub posted_at: String,
 }
 
+/// A larger bill was set up for somebody this person never paid before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BillToNewPayee {
+    pub bill_id: String,
+    pub user_id: String,
+    pub name: String,
+    pub amount: String,
+    pub asset_id: String,
+    pub leaves_at: String,
+    /// Sent on to somebody else later, the same bill is set up anew and told of again.
+    pub set_up_at: String,
+}
+
+/// A code with the name of somebody's shop pays another number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherShopNumber {
+    pub user_id: String,
+    pub name: String,
+    pub number: String,
+    pub yours: String,
+}
+
+/// A cashier asks for money of one sale to go back, which only the shop's owner can do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefundAsked {
+    pub ask_id: String,
+    pub user_id: String,
+    pub sale_id: String,
+    pub cashier: String,
+    /// In the shop's own money, as it is read: "Rp 405,000".
+    pub amount: String,
+    /// The shop in dollars, which has pages of its own.
+    pub dollars: bool,
+}
+
+/// The time to pay a bill ran out before the bank took it, and the bank has confirmed that nothing left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BillExpired {
+    /// One month of a repeating bill has its own.
+    pub bill_id: String,
+    pub user_id: String,
+    /// False: it was asked to go at once.
+    pub scheduled: bool,
+    pub due_at: String,
+    pub expired_at: String,
+}
+
 pub(crate) fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
@@ -68,6 +115,95 @@ impl Notices<'_> {
             ("payload", payload),
         ]);
         self.bus.publish(subject, key, &envelope)
+    }
+
+    pub fn bill_to_new_payee(&self, n: &BillToNewPayee) -> Result<(), String> {
+        let valid = is_guid(&n.bill_id)
+            && is_guid(&n.user_id)
+            && between(&n.name, 128)
+            && amount_ok(&n.amount)
+            && asset_ok(&n.asset_id)
+            && js_date(&n.leaves_at).is_some()
+            && js_date(&n.set_up_at).is_some();
+        self.publish(
+            "billToNewPayee",
+            "intafaced.bank.new_payee_bill.created",
+            &format!("bank.bill_new_payee:{}:{}", n.bill_id, n.set_up_at),
+            Json::obj([
+                ("billId", Json::str(n.bill_id.clone())),
+                ("userId", Json::str(n.user_id.clone())),
+                ("name", Json::str(n.name.clone())),
+                ("amount", Json::str(n.amount.clone())),
+                ("assetId", Json::str(n.asset_id.clone())),
+                ("leavesAt", Json::str(n.leaves_at.clone())),
+                ("setUpAt", Json::str(n.set_up_at.clone())),
+            ]),
+            valid,
+        )
+    }
+
+    /// Once for each number, however often its code is scanned.
+    pub fn other_shop_number(&self, n: &OtherShopNumber) -> Result<(), String> {
+        let valid = is_guid(&n.user_id)
+            && between(&n.name, 128)
+            && between(&n.number, 32)
+            && between(&n.yours, 32);
+        self.publish(
+            "otherShopNumber",
+            "intafaced.bank.shop_number.disputed",
+            &format!("bank.shop_number:{}:{}", n.user_id, n.number),
+            Json::obj([
+                ("userId", Json::str(n.user_id.clone())),
+                ("name", Json::str(n.name.clone())),
+                ("number", Json::str(n.number.clone())),
+                ("yours", Json::str(n.yours.clone())),
+            ]),
+            valid,
+        )
+    }
+
+    /// Once for each ask, however often it is pressed.
+    pub fn refund_asked(&self, n: &RefundAsked) -> Result<(), String> {
+        let valid = is_guid(&n.ask_id)
+            && is_guid(&n.user_id)
+            && is_guid(&n.sale_id)
+            && between(&n.cashier, 128)
+            && between(&n.amount, 32);
+        self.publish(
+            "shopRefundAsked",
+            "intafaced.bank.shop_refund.requested",
+            &format!("bank.shop_refund_asked:{}", n.ask_id),
+            Json::obj([
+                ("askId", Json::str(n.ask_id.clone())),
+                ("userId", Json::str(n.user_id.clone())),
+                ("saleId", Json::str(n.sale_id.clone())),
+                ("cashier", Json::str(n.cashier.clone())),
+                ("amount", Json::str(n.amount.clone())),
+                ("dollars", Json::Bool(n.dollars)),
+            ]),
+            valid,
+        )
+    }
+
+    /// No name and no amount: a phone shows this on a locked screen.
+    pub fn bill_expired(&self, n: &BillExpired) -> Result<(), String> {
+        let valid = is_guid(&n.bill_id)
+            && is_guid(&n.user_id)
+            && js_date(&n.due_at).is_some()
+            && js_date(&n.expired_at).is_some();
+        self.publish(
+            "billExpired",
+            "intafaced.bank.bill.expired",
+            &format!("bank.bill_expired:{}", n.bill_id),
+            Json::obj([
+                ("billId", Json::str(n.bill_id.clone())),
+                ("userId", Json::str(n.user_id.clone())),
+                ("scheduled", Json::Bool(n.scheduled)),
+                ("dueAt", Json::str(n.due_at.clone())),
+                ("expiredAt", Json::str(n.expired_at.clone())),
+            ]),
+            valid,
+        )
     }
 
     pub fn transfer_posted(&self, n: &TransferPosted) -> Result<(), String> {

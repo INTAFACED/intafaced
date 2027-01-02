@@ -10,6 +10,7 @@
  * the veil leaves them alone: they stand in a `code`, or in a part whose class names them.
  */
 import { useSyncExternalStore } from 'react';
+import { readInk } from './ink.ts';
 
 const DOTS = '••••';
 /** Stands where cents stood behind the dots: nothing to see, and no word that a screen writes itself. */
@@ -22,7 +23,10 @@ const OPEN = ['[data-open]', 'textarea', 'script', 'style', ...COPIED, ...STAYS_
 /** What somebody hears or sees of an element besides its text. */
 const SAID = ['aria-label', 'aria-valuetext', 'title', 'placeholder'] as const;
 
-const FIGURE = String.raw`\d(?:[\d,]*\d)?(?:\.\d+)?`;
+/** An amount too long to stand whole ends in "…" behind its decimals (`many` in ui/columns/kit.tsx), and is covered like any other. */
+const FIGURE = String.raw`\d(?:[\d,]*\d)?(?:\.\d+…?)?`;
+/** The same beside its coin, also as German answers write it: "3.500,00 USD". */
+const COUNTED = String.raw`(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:\.\d{3}){2,}|${FIGURE})`;
 /** The short name of a coin. Hours, measures, countries and the zones of a clock are written alike and are none. */
 const COIN = String.raw`(?!(?:UTC|GMT|AM|PM|TP|SL|PNL|ROE|APR|APY|MAX|MIN|TOP|OF|US|USA|EU|UK|AI|ETF)\b)(?:[a-z]{0,3}[A-Z][A-Z0-9]{1,11}e?|1INCH|0G|[SWFG])\b`;
 /** Names with a figure of their own: "S&P 500". */
@@ -30,15 +34,18 @@ const NAMED = String.raw`(?<!\b(?:S&P|Tech|Russell|Nikkei|Dow|DAX|Stoxx|Nasdaq|H
 /** Where a figure begins that is no part of a word, a time or an address (`0x12AB…`). */
 const ALONE = String.raw`(?<![\d.,:$/A-Za-z…])(?!0x[\dA-Fa-f])`;
 const MONEY = new RegExp(String.raw`(\$\s?)${FIGURE}[KMBT]?`, 'g');
-const COINS = new RegExp(String.raw`${ALONE}${NAMED}${FIGURE}[KMB]?(?=\s?${COIN})`, 'g');
-/** An amount whose coin is said elsewhere: "0.5 at 1,560", "0.5 done", "Long 0.5", "fee 0.02". A share and how often a trade is lifted ("Long 3×") are none. */
+const COINS = new RegExp(String.raw`${ALONE}${NAMED}${COUNTED}[KMB]?(?=\s?${COIN})`, 'g');
+/**
+ * An amount whose coin is said elsewhere: "0.5 at 1,560", "0.5 done", "Long 0.5", "fee 0.02", and the same in Spanish, where the page is read after it was
+ * said. A share and how often a trade is lifted ("Long 3×") are none.
+ */
 const SIZES = new RegExp(
-  String.raw`${ALONE}${FIGURE}(?=\s(?:at\s[\d$]|done\b|filled\b|is\sstill\sopen))|(?<=\b(?:long|short|buy|sell|bought|sold|fees?)\s)${FIGURE}(?![\d.,]*\s?[×x%])`,
-  'gi',
+  String.raw`${ALONE}${FIGURE}(?=\s(?:(?:at?|en)\s[\d$]|done\b|filled\b|is\sstill\sopen|hech[oa]s?\b|ejecutad[oa]s?\b|sigue\sabiert[oa]|sin\sejecutar|se\s(?:hayan?\sejecutado|ejecut[oó])))|(?<=(?<!\p{L})(?:long|short|buy|sell|bought|sold|fees?|comprar?|compras|compraste|compró|comprándose|comprad[oa]s?|vender|vendes?|venta|vendiste|vendió|vendiéndose|vendid[oa]s?|ejecutaron|ejecut[oó]|subir|bajar|comisi[oó]n(?:es)?(?:\sconocidas?)?)\s)${FIGURE}(?![\d.,]*\s?[×x%])`,
+  'giu',
 );
 /** A part of a trade: "7.95 of 130.34 ANT", "9 of 10 has no stop", "covers only 1 of 10". Of days, trades and tries it says no amount. */
 const PARTS = new RegExp(
-  String.raw`${ALONE}${FIGURE}\sof\s(?:your\s|the\s)?${FIGURE}(?=\s?${COIN}|\sha(?:s|ve)\s(?:no|a)\sstop|\sfilled\b)|\b(?:[Cc]overs\s(?:only\s)?|[Pp]artial\s·\s)${FIGURE}\sof\s${FIGURE}`,
+  String.raw`${ALONE}${FIGURE}\s(?:of|de)\s(?:your\s|the\s|tus?\s|l[oa]s?\s)?${FIGURE}(?=\s?${COIN}|\sha(?:s|ve)\s(?:no|a)\sstop|\s(?:no\s)?tienen?\s(?:un\s)?stop|\sfilled\b|\sejecutad[oa]s?\b)|\b(?:[Cc]overs\s(?:only\s)?|[Cc]ubren?\s(?:s[oó]lo\s)?|[Pp]ar[ct]ial\s·\s)${FIGURE}\s(?:of|de)\s${FIGURE}`,
   'g',
 );
 const STARTS_WITH_COIN = new RegExp(String.raw`^\s*${COIN}`);
@@ -212,29 +219,8 @@ function over(of: Node, lifted: boolean): void {
 
 // ---------------------------------------------------------------- what is painted
 
-const INK = ['fillText', 'strokeText'] as const;
-let plainInk: Pick<CanvasRenderingContext2D, (typeof INK)[number] | 'measureText'> | null = null;
 /** Words on a canvas are painted by the same few calls everywhere, so they are covered there. */
-function ink(on: boolean): void {
-  if (typeof CanvasRenderingContext2D === 'undefined') return;
-  const pen = CanvasRenderingContext2D.prototype;
-  if (!on) {
-    if (plainInk) Object.assign(pen, plainInk);
-    plainInk = null;
-    return;
-  }
-  if (plainInk) return;
-  const plain = (plainInk = { fillText: pen.fillText, strokeText: pen.strokeText, measureText: pen.measureText });
-  const said = (of: CanvasRenderingContext2D, words: string): string => (of.canvas.closest(OPEN) ? words : cover(words));
-  for (const call of INK)
-    pen[call] = function (this: CanvasRenderingContext2D, words, x, y, most) {
-      if (most === undefined) plain[call].call(this, said(this, words), x, y);
-      else plain[call].call(this, said(this, words), x, y, most);
-    };
-  pen.measureText = function (this: CanvasRenderingContext2D, words) {
-    return plain.measureText.call(this, said(this, words));
-  };
-}
+const ink = (on: boolean): void => readInk('covers', on ? (of, words) => (of.canvas.closest(OPEN) ? words : cover(words)) : null);
 
 // ---------------------------------------------------------------- the veil
 

@@ -42,14 +42,19 @@ export async function venueNow() {
   return { id: v.venue.id, name: v.venue.displayName, chainId: v.chainId };
 }
 
-/** One action signed by `key` as the owner and sent to the TEST venue itself (setup, never a step's own action). */
-export async function signedOnVenue(venue, key, intent) {
+/** One action signed by `key` as the owner and sent to the TEST venue itself (setup, never a step's own action), and what it said. */
+export async function saidOnVenue(venue, key, intent) {
   const owner = key.address.toLowerCase();
   const account = { venueId: venue.id, owner, subAccount: null };
   const prepared = await venueAt('/prepare', { account, signer: { role: 'owner', address: owner }, intent });
   const t = prepared.typedData;
   const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-  const sent = await venueAt('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: owner } });
+  return venueAt('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: owner } });
+}
+
+/** The same, where it has to have been taken. */
+export async function signedOnVenue(venue, key, intent) {
+  const sent = await saidOnVenue(venue, key, intent);
   expect(sent, JSON.stringify(sent).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
   return sent;
 }

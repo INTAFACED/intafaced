@@ -1,59 +1,131 @@
 /** Advice a person has read and doesn't want to follow. It leaves Home and the coin's page, until it is about something new. */
 import { useSyncExternalStore } from 'react';
-import type { Danger, Told } from '../../plug.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Danger, Hold, Known, Plug, Told } from '../../plug.ts';
 import { useOn } from './kept.ts';
 
-const KEY = 'glass:left',
-  DAYS = 3 * 86_400_000;
-const read = (): Record<string, number> => {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, number>;
-  } catch {
-    return {};
-  }
-};
-let kept = read(),
-  turn = 0;
-const heard = new Set<() => void>();
-const nameOf = (d: Pick<Danger, 'kind' | 'market'>): string => `${d.kind}:${d.market ?? ''}`;
+type Advice = Pick<Danger, 'kind' | 'market'>;
+type Answer = Pick<Told, 'market' | 'at' | 'review'>;
+type Context = Pick<Plug, 'noticeScope'> & Partial<Pick<Plug, 'mode' | 'replayAt'>>;
+const DAYS = 3 * 86_400_000;
+const TOLD_FOR = 86_400_000;
+/** As long as a win offers to be paid with. */
+const WIN_FOR = 8 * 86_400_000;
+const nameOf = (d: Advice): string => `${d.kind}:${d.market ?? ''}`;
+// Keep the quote reference without copying the account's address into a row id or a preference.
+function pressSuffix(review: string | undefined): string {
+  return review ? `:${review.replace(/^convert:[^:]+:/, 'convert:')}` : '';
+}
+/** Pending presses can share a market and a timestamp too. */
+export function nameHeld(x: Hold): string {
+  return `held:${x.market}:${x.since}${pressSuffix(x.review)}`;
+}
+/** Two answers can come for one market at the same moment: whoever read the first has not read the second. */
+export function nameTold(x: Answer): string {
+  return `told:${x.market}:${x.at}${pressSuffix(x.review)}`;
+}
 /** Only advice can be left. A trade without a stop, or one close to its end, stays in sight. */
 export const mayLeave = (d: Pick<Danger, 'kind'>): boolean =>
   d.kind === 'weekend' || d.kind === 'funding' || d.kind === 'crash' || d.kind === 'closed market' || d.kind === 'away';
-export const isLeft = (d: Pick<Danger, 'kind' | 'market'>): boolean => mayLeave(d) && (kept[nameOf(d)] ?? 0) > Date.now();
-export const leave = (d: Pick<Danger, 'kind' | 'market'>): void => keep([nameOf(d)]);
-/** What became of an order that gave no answer: once somebody read it, Home has nothing more to say about it. */
-const nameTold = (x: Pick<Told, 'market' | 'at'>): string => `told:${x.market}:${x.at}`;
-export const isHeard = (x: Pick<Told, 'market' | 'at'>): boolean => (kept[nameTold(x)] ?? 0) > Date.now();
-export function hear(all: readonly Pick<Told, 'market' | 'at'>[]): void {
-  const fresh = all.filter((x) => !isHeard(x));
-  if (fresh.length) keep(fresh.map(nameTold));
-}
-/** What stands on this screen counts as read, so Home doesn't say it again. */
-export function useHeard(all: readonly Pick<Told, 'market' | 'at'>[]): void {
-  useOn([all.map(nameTold).join()], () => hear(all));
-}
-function keep(names: readonly string[]): void {
-  const until = Date.now() + DAYS;
-  kept = {
-    ...Object.fromEntries(Object.entries(kept).filter(([, t]) => t > Date.now())),
-    ...Object.fromEntries(names.map((x) => [x, until])),
-  };
-  turn++;
+
+function read(key: string): Record<string, number> {
   try {
-    localStorage.setItem(KEY, JSON.stringify(kept));
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
+    if (saved && typeof saved === 'object')
+      return Object.fromEntries(Object.entries(saved).filter(([, t]) => typeof t === 'number' && t > Date.now()));
   } catch {
-    /* private window */
+    // No usable record.
   }
-  for (const f of heard) f();
+  return {};
 }
-/** The page draws again when something was left. */
-export const useLeft = (): number =>
-  useSyncExternalStore(
-    (f) => {
+
+/** Callbacks stay with the account that showed the advice, even when an order answers after a switch. */
+function notices(key: string | null) {
+  let kept: Record<string, number> = key ? read(key) : {};
+  const heard = new Set<() => void>();
+  function update(next: Record<string, number>): void {
+    kept = next;
+    for (const f of heard) f();
+  }
+  function keep(names: readonly string[], lasts = DAYS): void {
+    if (!key || !names.length) return;
+    const until = Date.now() + lasts;
+    // Another tab may have kept something since, which must not be lost here.
+    const next = {
+      ...Object.fromEntries(Object.entries(kept).filter(([, t]) => t > Date.now())),
+      ...read(key),
+      ...Object.fromEntries(names.map((x) => [x, until])),
+    };
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Private window: still remember it on this page.
+    }
+    update(next);
+  }
+  const isHeard = (x: Answer): boolean => (kept[nameTold(x)] ?? 0) > Date.now();
+  return {
+    isLeft: (d: Advice): boolean => mayLeave(d) && (kept[nameOf(d)] ?? 0) > Date.now(),
+    leave(d: Advice) {
+      if (mayLeave(d)) keep([nameOf(d)]);
+    },
+    /** The line that offers to pay with a closed win, by when that trade closed. */
+    isWinLeft: (closedAt: number): boolean => (kept[`win:${closedAt}`] ?? 0) > Date.now(),
+    leaveWin: (closedAt: number) => keep([`win:${closedAt}`], WIN_FOR),
+    isHeard,
+    hear: (all: readonly Answer[]) => keep(all.filter((x) => !isHeard(x)).map(nameTold)),
+    unheard: (all: readonly Told[], whole: boolean) =>
+      all.filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x)),
+    snapshot: () => kept,
+    watch(f: () => void) {
       heard.add(f);
       return () => {
         heard.delete(f);
       };
     },
-    () => turn,
-  );
+    refresh: () => update(key ? { ...kept, ...read(key) } : {}),
+    clear: () => update({}),
+  };
+}
+
+const byKey = new Map<string, ReturnType<typeof notices>>();
+const unknown = notices(null);
+const scope = (plug: Context) => (plug.mode === 'watching' || plug.replayAt !== undefined ? NOT_YET : (plug.noticeScope ?? NOT_YET));
+function forScope(now: Known<string | null>) {
+  if (now.is !== 'known' || !now.value) return unknown;
+  const key = `glass:left:${now.value}`;
+  let one = byKey.get(key);
+  if (!one) {
+    one = notices(key);
+    byKey.set(key, one);
+  }
+  return one;
+}
+export const leftFor = (plug: Context) => forScope(scope(plug).read());
+
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (e.storageArea && e.storageArea !== window.localStorage) return;
+    if (e.key === null) {
+      for (const one of byKey.values()) one.clear();
+    } else {
+      const one = byKey.get(e.key);
+      if (one) one.refresh();
+    }
+  });
+
+export const useNoticeAccount = (plug: Context) => forScope(useLive(scope(plug)));
+
+/** The page draws again when the account changes or something is read here or in another tab. */
+export function useLeft(plug: Context) {
+  const one = useNoticeAccount(plug);
+  useSyncExternalStore(one.watch, one.snapshot);
+  return one;
+}
+
+/** What stands on this screen counts as read, so no other page says it again. */
+export function useHeard(plug: Context, all: readonly Answer[]): void {
+  const one = leftFor(plug);
+  useOn([all.map(nameTold).join()], () => one.hear(all));
+}

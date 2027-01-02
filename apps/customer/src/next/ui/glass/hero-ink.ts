@@ -2,11 +2,13 @@
  * The ink of the big line: what everything was worth, and beside it what a move of every price would make. Hairlines lie on whole dots, the scale goes in
  * round steps, and what nobody knows stays open. Nothing here works out an amount: it only says where one stands.
  */
-import type { Dec, Point } from '../../plug.ts';
+import { inInk } from '../../base/ink.ts';
+import type { Point } from '../../plug.ts';
 import { steps } from '../columns/chart.tsx';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, dayWord, timeWord } from '../sheet/moment.ts';
-import { movedWords } from './came.ts';
+import { movedWords, type Crossing, type Moved } from './came.ts';
+import { gainsIn, type Bend } from './gains.ts';
 import { DOWN, UP, tint } from './tone.ts';
 
 export const GAP = 46,
@@ -16,14 +18,7 @@ const HOUR = 3_600_000,
   DAY = 24 * HOUR,
   MIN = 60_000;
 /** Money that came or went, or a trade that ended. */
-export type Mark =
-  | { t: number; is: 'trade'; v: number }
-  /** What went out is below zero. */
-  | { t: number; is: 'money'; amount: Dec };
-export interface Bend {
-  move: number;
-  change: number;
-}
+export type Mark = { t: number; is: 'trade'; v: number } | ({ t: number; is: 'money' } & Crossing);
 export interface Left {
   pts: readonly Point[];
   from: number;
@@ -33,7 +28,13 @@ export interface Left {
   nowX: number;
   marks: readonly Mark[];
 }
+export function exposureOf(positions: readonly { side: 'long' | 'short' }[], coins: boolean): Right['exposure'] {
+  const short = positions.some((p) => p.side === 'short');
+  if (short && (coins || positions.some((p) => p.side === 'long'))) return 'offset';
+  return coins || positions.length ? 'small' : 'cash';
+}
 export interface Right {
+  exposure: 'small' | 'offset' | 'cash';
   flat: readonly Bend[];
   bent: readonly Bend[] | null;
   stops: readonly { move: number; good: boolean }[];
@@ -310,7 +311,7 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
   const ends = top.v - low.v > 0.5 ? [extreme(top, true), extreme(low, false)] : [];
   // money that came or went is not a win, and it is written where it happened, beside the lowest value and never over it
   const taken = ends.filter(({ y }) => Math.abs(y - (bottom - 4)) < 13);
-  const moved: { x: number; amount: Dec }[] = [];
+  const moved: Moved[] = [];
   for (const m of l.marks) {
     if (m.is !== 'money' || m.t < l.from) continue;
     const x = snap(X(m.t)),
@@ -318,7 +319,7 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
     g.fillStyle = tint('t3', 0.3);
     for (let Y = snap(y) + 4; Y < bottom; Y += 5) g.fillRect(x, Y, hair, 2);
     bead(p, x + hair / 2, y, 2.2, tint('t2', 0.9), true);
-    moved.push({ x, amount: m.amount });
+    moved.push({ x, amount: m.amount, out: m.out });
   }
   g.textAlign = 'left';
   g.fillStyle = tint('t3', 0.55);
@@ -348,31 +349,10 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
 /** On a canvas nothing goes on by itself in the next line. */
 export function wrapped(g: CanvasRenderingContext2D, text: string, most: number): readonly string[] {
   const out: string[] = [];
-  for (const word of text.split(' ')) {
+  for (const word of inInk(g, text).split(' ')) {
     const more = out.length ? `${out.at(-1)} ${word}` : word;
     if (out.length && g.measureText(more).width <= most) out[out.length - 1] = more;
     else out.push(word);
-  }
-  return out;
-}
-/**
- * The line in pieces that are each a gain or a loss from end to end, cut where it crosses zero: a gain is green and a loss red on every side of now. A
- * short gains when prices fall. `up` is null where nothing changes.
- */
-export function gainsIn(list: readonly Bend[]): readonly { up: boolean | null; part: readonly Bend[] }[] {
-  const out: { up: boolean | null; part: Bend[] }[] = [];
-  const add = (up: boolean | null, a: Bend, b: Bend): void => {
-    const last = out.at(-1);
-    if (last && last.up === up) last.part.push(b);
-    else out.push({ up, part: [a, b] });
-  };
-  for (let i = 1; i < list.length; i++) {
-    const [a, b] = [list[i - 1]!, list[i]!];
-    if (a.change * b.change < 0) {
-      const zero = { move: a.move + ((b.move - a.move) * a.change) / (a.change - b.change), change: 0 };
-      add(a.change > 0, a, zero);
-      add(b.change > 0, zero, b);
-    } else add(a.change || b.change ? (a.change || b.change) > 0 : null, a, b);
   }
   return out;
 }
@@ -406,8 +386,14 @@ export function drawRight(p: Pen, r: Right, s: Scale): void {
   if (s.far < 1.5) {
     // No dollar labels on a flat line. Both sentences can use that space, and the last line must clear the ticks.
     const width = r.edge - x0 - 2,
-      above = wrapped(g, 'Dollars stand still, whatever prices do.', width),
-      below = wrapped(g, 'Buy a coin to see how price moves affect you.', width),
+      [top, bottomText] =
+        r.exposure === 'offset'
+          ? (['Your gains and losses offset each other.', 'Your total barely moves.'] as const)
+          : r.exposure === 'small' || r.bent
+            ? (['Even a 20% move makes little change.', 'Point here to see how much.'] as const)
+            : (['Dollars stand still, whatever prices do.', 'Buy a coin to see how price moves affect you.'] as const),
+      above = wrapped(g, top, width),
+      below = wrapped(g, bottomText, width),
       leading = bottom - mid < 30 ? 12 : 15,
       first = Math.max(TOP, mid - 12 - (above.length - 1) * leading),
       next = Math.min(mid + 22, bottom - 4 - (below.length - 1) * leading);

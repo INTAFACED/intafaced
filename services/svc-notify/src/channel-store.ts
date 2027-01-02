@@ -49,7 +49,14 @@ export interface ChannelTarget {
   verifiedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  /** Of push, in `list`: every device that said yes and hears us, the newest first. The row itself is the one that was asked last. */
+  devices?: readonly string[];
+  /** Of push: the sign-in this device hears for. It ends with it (`device-hearing.ts`). Null: it hasn't said which yet, and hears nothing. */
+  signIn?: string | null;
 }
+
+/** So many devices of one person hear us. A further yes ends the oldest. */
+const DEVICES_MOST = 10;
 
 export type ClaimResult =
   | { claimed: true; id: string; attempt: number }
@@ -92,16 +99,24 @@ export interface UpsertTargetInput {
   locale: string;
   verifyTokenHash: string;
   verifyExpiresAt: Date;
+  /** Of push: the sign-in of the browser that asks. */
+  signIn?: string | null;
 }
 
 export interface TargetStore {
   upsert(input: UpsertTargetInput): Promise<ChannelTarget>;
   list(userId: string): Promise<ChannelTarget[]>;
+  /** One row for each confirmed address. Push has one for each device, the newest yes first. */
   verified(userId: string): Promise<ChannelTarget[]>;
   unverifiedChannels(userId: string): Promise<readonly ChannelId[]>;
   markVerified(userId: string, channel: ChannelId, tokenHash: string, now: Date): Promise<boolean>;
-  remove(userId: string, channel: ChannelId): Promise<boolean>;
+  /** `device`: only this one of their push devices, by the name `deviceOf` gives it. */
+  remove(userId: string, channel: ChannelId, device?: string): Promise<boolean>;
   removeIfAddress(userId: string, channel: ChannelId, address: string): Promise<boolean>;
+  /** This push device of theirs hears for this sign-in from now on. False: it isn't one of theirs. */
+  keepDevice(userId: string, device: string, signIn: string): Promise<boolean>;
+  /** Ends every push device that hears for one of these sign-ins. */
+  endSignIns(userId: string, signIns: readonly string[]): Promise<void>;
 }
 
 /** Extract the Web Push endpoint URL from a JSON subscription target, or null when not a JSON subscription. */
@@ -118,11 +133,21 @@ export function extractPushEndpoint(address: string): string | null {
   return null;
 }
 
-function samePushDevice(a: string, b: string): boolean {
-  if (a === b) return true;
-  const ea = extractPushEndpoint(a);
-  const eb = extractPushEndpoint(b);
-  return ea !== null && eb !== null && ea === eb;
+/** What a push device is known by. New keys on the same endpoint are still the same device. */
+export const deviceOf = (address: string): string => extractPushEndpoint(address) ?? address;
+
+/**
+ * What somebody is told of push: the address asked last, and who hears us. Once that one is gone, the newest device stands for the rest. A device that
+ * hasn't said which sign-in it is in hears nothing, so it isn't named.
+ */
+function withDevices(asked: readonly ChannelTarget[], confirmed: readonly ChannelTarget[]): ChannelTarget[] {
+  const hear = confirmed.filter((one) => one.signIn);
+  const devices = hear.map((one) => deviceOf(one.address));
+  const push =
+    asked.find((one) => one.channel === 'push' && (one.verifiedAt === null || devices.includes(deviceOf(one.address)))) ?? hear[0];
+  return [...asked.filter((one) => one.channel !== 'push'), ...(push ? [{ ...push, devices }] : [])].sort((a, b) =>
+    a.channel.localeCompare(b.channel),
+  );
 }
 
 function deliveryKey(notificationId: string, channel: ChannelId): string {
@@ -314,6 +339,8 @@ function reapDecision(
 
 export class MemoryTargetStore implements TargetStore {
   private readonly rows = new Map<string, ChannelTarget & { verifyTokenHash: string | null; verifyExpiresAt: Date | null }>();
+  /** Every push device that said yes, the newest last. */
+  private confirmed: ChannelTarget[] = [];
 
   private key(userId: string, channel: ChannelId): string {
     return `${userId}\0${channel}`;
@@ -323,35 +350,49 @@ export class MemoryTargetStore implements TargetStore {
     const now = new Date();
     const key = this.key(input.userId, input.channel);
     const existing = this.rows.get(key);
+    const stands =
+      input.channel === 'push' ? this.confirmed.find((d) => d.userId === input.userId && d.address === input.address) : existing;
     const row = {
       userId: input.userId,
       channel: input.channel,
       address: input.address,
       locale: input.locale,
-      verifiedAt: existing && existing.address === input.address ? existing.verifiedAt : null,
+      verifiedAt: stands && stands.address === input.address ? stands.verifiedAt : null,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
       verifyTokenHash: input.verifyTokenHash,
       verifyExpiresAt: input.verifyExpiresAt,
+      signIn: input.signIn ?? null,
     };
     this.rows.set(key, row);
     return stripSecrets(row);
   }
 
   async list(userId: string): Promise<ChannelTarget[]> {
-    return [...this.rows.values()].filter((r) => r.userId === userId).map(stripSecrets);
+    return withDevices(this.asked(userId), this.devices(userId));
   }
 
   all(): ChannelTarget[] {
     return [...this.rows.values()].map(stripSecrets);
   }
 
+  private asked(userId: string): ChannelTarget[] {
+    return this.all().filter((r) => r.userId === userId);
+  }
+
+  private devices(userId: string): ChannelTarget[] {
+    return this.confirmed.filter((d) => d.userId === userId).reverse();
+  }
+
   async verified(userId: string): Promise<ChannelTarget[]> {
-    return (await this.list(userId)).filter((r) => r.verifiedAt !== null);
+    return [...this.asked(userId).filter((r) => r.channel !== 'push' && r.verifiedAt !== null), ...this.devices(userId)];
   }
 
   async unverifiedChannels(userId: string): Promise<readonly ChannelId[]> {
-    return (await this.list(userId)).filter((r) => r.verifiedAt === null).map((r) => r.channel);
+    const push = this.devices(userId).length > 0;
+    return this.asked(userId)
+      .filter((r) => r.verifiedAt === null && !(r.channel === 'push' && push))
+      .map((r) => r.channel);
   }
 
   async markVerified(userId: string, channel: ChannelId, tokenHash: string, now: Date): Promise<boolean> {
@@ -363,25 +404,45 @@ export class MemoryTargetStore implements TargetStore {
     row.verifyTokenHash = null;
     row.verifyExpiresAt = null;
     if (channel === 'push') {
-      // A push subscription belongs to the device: once a new user confirms it, strip it from any prior user.
+      // A push subscription belongs to the device: once a new user confirms it, it is stripped from any prior user.
+      const device = deviceOf(row.address);
       for (const [key, other] of this.rows.entries()) {
-        if (other.channel === 'push' && other.userId !== userId && samePushDevice(other.address, row.address)) {
-          this.rows.delete(key);
-        }
+        if (other.channel === 'push' && other.userId !== userId && deviceOf(other.address) === device) this.rows.delete(key);
       }
+      this.confirmed = [...this.confirmed.filter((d) => deviceOf(d.address) !== device), stripSecrets(row)];
+      const over = this.devices(userId).slice(DEVICES_MOST);
+      this.confirmed = this.confirmed.filter((d) => !over.includes(d));
     }
     return true;
   }
 
-  async remove(userId: string, channel: ChannelId): Promise<boolean> {
-    return this.rows.delete(this.key(userId, channel));
+  async remove(userId: string, channel: ChannelId, device?: string): Promise<boolean> {
+    const named = (one: ChannelTarget) => device === undefined || deviceOf(one.address) === device;
+    return this.drop(userId, channel, named);
   }
 
   async removeIfAddress(userId: string, channel: ChannelId, address: string): Promise<boolean> {
+    return this.drop(userId, channel, (one) => one.address === address);
+  }
+
+  async keepDevice(userId: string, device: string, signIn: string): Promise<boolean> {
+    const own = (one: ChannelTarget) => one.userId === userId && one.channel === 'push' && deviceOf(one.address) === device;
+    if (!this.confirmed.some(own)) return false;
+    this.confirmed = this.confirmed.map((one) => (own(one) ? { ...one, signIn } : one));
+    for (const row of this.rows.values()) if (own(row)) row.signIn = signIn;
+    return true;
+  }
+
+  async endSignIns(userId: string, signIns: readonly string[]): Promise<void> {
+    this.drop(userId, 'push', (one) => one.signIn != null && signIns.includes(one.signIn));
+  }
+
+  private drop(userId: string, channel: ChannelId, which: (one: ChannelTarget) => boolean): boolean {
     const key = this.key(userId, channel);
     const row = this.rows.get(key);
-    if (!row || row.address !== address) return false;
-    return this.rows.delete(key);
+    const stood = this.confirmed.length;
+    if (channel === 'push') this.confirmed = this.confirmed.filter((d) => d.userId !== userId || !which(d));
+    return (!!row && which(row) && this.rows.delete(key)) || this.confirmed.length < stood;
   }
 }
 
@@ -394,6 +455,7 @@ function stripSecrets(row: ChannelTarget & { verifyTokenHash: string | null; ver
     verifiedAt: row.verifiedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    signIn: row.signIn ?? null,
   };
 }
 
@@ -632,6 +694,7 @@ type TargetPgRow = {
   verified_at: Date | null;
   created_at: Date;
   updated_at: Date;
+  sign_in?: string | null;
 };
 
 function fromTargetPg(row: TargetPgRow): ChannelTarget {
@@ -643,6 +706,7 @@ function fromTargetPg(row: TargetPgRow): ChannelTarget {
     verifiedAt: row.verified_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...(row.sign_in === undefined ? {} : { signIn: row.sign_in }),
   };
 }
 
@@ -651,14 +715,18 @@ export class PostgresTargetStore implements TargetStore {
 
   async upsert(input: UpsertTargetInput): Promise<ChannelTarget> {
     const rows = await this.sql<TargetPgRow[]>`
-      INSERT INTO notify.channel_targets (user_id, channel, address, locale, verify_token_hash, verify_expires_at)
-      VALUES (${input.userId}, ${input.channel}, ${input.address}, ${input.locale}, ${input.verifyTokenHash}, ${input.verifyExpiresAt})
+      INSERT INTO notify.channel_targets (user_id, channel, address, locale, verify_token_hash, verify_expires_at, sign_in)
+      VALUES (${input.userId}, ${input.channel}, ${input.address}, ${input.locale}, ${input.verifyTokenHash}, ${input.verifyExpiresAt}, ${input.signIn ?? null})
       ON CONFLICT (user_id, channel) DO UPDATE
         SET address = EXCLUDED.address,
             locale = EXCLUDED.locale,
             verify_token_hash = EXCLUDED.verify_token_hash,
             verify_expires_at = EXCLUDED.verify_expires_at,
+            sign_in = EXCLUDED.sign_in,
             verified_at = CASE
+              WHEN EXCLUDED.channel = 'push' THEN (
+                SELECT d.confirmed_at FROM notify.push_devices d WHERE d.user_id = EXCLUDED.user_id AND d.address = EXCLUDED.address
+              )
               WHEN notify.channel_targets.address = EXCLUDED.address THEN notify.channel_targets.verified_at
               ELSE NULL
             END,
@@ -669,27 +737,43 @@ export class PostgresTargetStore implements TargetStore {
   }
 
   async list(userId: string): Promise<ChannelTarget[]> {
-    const rows = await this.sql<TargetPgRow[]>`
-      SELECT user_id, channel, address, locale, verified_at, created_at, updated_at FROM notify.channel_targets
-       WHERE user_id = ${userId}
-       ORDER BY channel ASC
-    `;
-    return rows.map(fromTargetPg);
+    const [rows, devices] = await Promise.all([
+      this.sql<TargetPgRow[]>`
+        SELECT user_id, channel, address, locale, verified_at, created_at, updated_at FROM notify.channel_targets
+         WHERE user_id = ${userId}
+      `,
+      this.devices(userId),
+    ]);
+    return withDevices(rows.map(fromTargetPg), devices);
   }
 
   async verified(userId: string): Promise<ChannelTarget[]> {
+    const [rows, devices] = await Promise.all([
+      this.sql<TargetPgRow[]>`
+        SELECT user_id, channel, address, locale, verified_at, created_at, updated_at FROM notify.channel_targets
+         WHERE user_id = ${userId} AND verified_at IS NOT NULL AND channel <> 'push'
+         ORDER BY channel ASC
+      `,
+      this.devices(userId),
+    ]);
+    return [...rows.map(fromTargetPg), ...devices];
+  }
+
+  private async devices(userId: string): Promise<ChannelTarget[]> {
     const rows = await this.sql<TargetPgRow[]>`
-      SELECT user_id, channel, address, locale, verified_at, created_at, updated_at FROM notify.channel_targets
-       WHERE user_id = ${userId} AND verified_at IS NOT NULL
-       ORDER BY channel ASC
+      SELECT user_id, 'push' AS channel, address, locale, confirmed_at AS verified_at, confirmed_at AS created_at, confirmed_at AS updated_at, sign_in
+        FROM notify.push_devices
+       WHERE user_id = ${userId}
+       ORDER BY confirmed_at DESC, device ASC
     `;
     return rows.map(fromTargetPg);
   }
 
   async unverifiedChannels(userId: string): Promise<readonly ChannelId[]> {
     const rows = await this.sql<{ channel: ChannelId }[]>`
-      SELECT channel FROM notify.channel_targets
+      SELECT channel FROM notify.channel_targets t
        WHERE user_id = ${userId} AND verified_at IS NULL
+         AND NOT (channel = 'push' AND EXISTS (SELECT 1 FROM notify.push_devices d WHERE d.user_id = t.user_id))
        ORDER BY channel ASC
     `;
     return rows.map((r) => r.channel);
@@ -697,14 +781,14 @@ export class PostgresTargetStore implements TargetStore {
 
   async markVerified(userId: string, channel: ChannelId, tokenHash: string, now: Date): Promise<boolean> {
     return await this.sql.begin(async (tx) => {
-      const rows = await tx<Array<{ user_id: string; address: string }>>`
+      const rows = await tx<Array<{ user_id: string; address: string; locale: string; sign_in: string | null }>>`
         UPDATE notify.channel_targets
            SET verified_at = ${now}, verify_token_hash = NULL, verify_expires_at = NULL, updated_at = now()
          WHERE user_id = ${userId}
            AND channel = ${channel}
            AND verify_token_hash = ${tokenHash}
            AND verify_expires_at > ${now}
-        RETURNING user_id, address
+        RETURNING user_id, address, locale, sign_in
       `;
       const verified = rows[0];
       if (!verified) return false;
@@ -724,7 +808,7 @@ export class PostgresTargetStore implements TargetStore {
                AND position(${endpoint} in address) > 0
           `;
           for (const candidate of candidates) {
-            if (samePushDevice(candidate.address, verified.address)) {
+            if (deviceOf(candidate.address) === endpoint) {
               await tx`
                 DELETE FROM notify.channel_targets
                  WHERE user_id = ${candidate.user_id}
@@ -734,26 +818,82 @@ export class PostgresTargetStore implements TargetStore {
             }
           }
         }
+        const device = deviceOf(verified.address);
+        await tx`DELETE FROM notify.push_devices WHERE device = ${device} AND user_id <> ${userId}`;
+        await tx`
+          INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in)
+          VALUES (${userId}, ${device}, ${verified.address}, ${verified.locale}, ${now}, ${verified.sign_in})
+          ON CONFLICT (user_id, device) DO UPDATE
+            SET address = EXCLUDED.address, locale = EXCLUDED.locale, confirmed_at = EXCLUDED.confirmed_at, sign_in = EXCLUDED.sign_in
+        `;
+        await tx`
+          DELETE FROM notify.push_devices
+           WHERE user_id = ${userId}
+             AND device NOT IN (
+               SELECT device FROM notify.push_devices WHERE user_id = ${userId} ORDER BY confirmed_at DESC, device ASC LIMIT ${DEVICES_MOST}
+             )
+        `;
       }
       return true;
     });
   }
 
-  async remove(userId: string, channel: ChannelId): Promise<boolean> {
-    const rows = await this.sql<Array<{ user_id: string }>>`
-      DELETE FROM notify.channel_targets
-       WHERE user_id = ${userId} AND channel = ${channel}
-      RETURNING user_id
-    `;
-    return rows.length > 0;
+  async remove(userId: string, channel: ChannelId, device?: string): Promise<boolean> {
+    if (device !== undefined) return channel === 'push' && this.dropDevice(userId, (address) => deviceOf(address) === device);
+    return this.sql.begin(async (tx) => {
+      const rows = await tx<Array<{ user_id: string }>>`
+        DELETE FROM notify.channel_targets WHERE user_id = ${userId} AND channel = ${channel} RETURNING user_id
+      `;
+      const gone = channel === 'push' ? await tx`DELETE FROM notify.push_devices WHERE user_id = ${userId} RETURNING device` : [];
+      return rows.length + gone.length > 0;
+    });
   }
 
   async removeIfAddress(userId: string, channel: ChannelId, address: string): Promise<boolean> {
+    if (channel === 'push') return this.dropDevice(userId, (one) => one === address);
     const rows = await this.sql<Array<{ user_id: string }>>`
       DELETE FROM notify.channel_targets
        WHERE user_id = ${userId} AND channel = ${channel} AND address = ${address}
       RETURNING user_id
     `;
     return rows.length > 0;
+  }
+
+  async keepDevice(userId: string, device: string, signIn: string): Promise<boolean> {
+    return this.sql.begin(async (tx) => {
+      const [kept] = await tx<Array<{ address: string }>>`
+        UPDATE notify.push_devices SET sign_in = ${signIn} WHERE user_id = ${userId} AND device = ${device} RETURNING address
+      `;
+      if (!kept) return false;
+      await tx`
+        UPDATE notify.channel_targets SET sign_in = ${signIn}
+         WHERE user_id = ${userId} AND channel = 'push' AND address = ${kept.address}
+      `;
+      return true;
+    });
+  }
+
+  async endSignIns(userId: string, signIns: readonly string[]): Promise<void> {
+    if (signIns.length === 0) return;
+    await this.sql.begin(async (tx) => {
+      await tx`DELETE FROM notify.push_devices WHERE user_id = ${userId} AND sign_in IN ${tx([...signIns])}`;
+      await tx`DELETE FROM notify.channel_targets WHERE user_id = ${userId} AND channel = 'push' AND sign_in IN ${tx([...signIns])}`;
+    });
+  }
+
+  /** Where it was asked last and among those that hear us, both or neither. */
+  private async dropDevice(userId: string, which: (address: string) => boolean): Promise<boolean> {
+    return this.sql.begin(async (tx) => {
+      const held = await tx<Array<{ address: string }>>`
+        SELECT address FROM notify.channel_targets WHERE user_id = ${userId} AND channel = 'push'
+        UNION
+        SELECT address FROM notify.push_devices WHERE user_id = ${userId}
+      `;
+      const gone = held.map((one) => one.address).filter(which);
+      if (gone.length === 0) return false;
+      await tx`DELETE FROM notify.channel_targets WHERE user_id = ${userId} AND channel = 'push' AND address IN ${tx(gone)}`;
+      await tx`DELETE FROM notify.push_devices WHERE user_id = ${userId} AND address IN ${tx(gone)}`;
+      return true;
+    });
   }
 }

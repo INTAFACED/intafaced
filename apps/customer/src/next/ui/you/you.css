@@ -1,6 +1,8 @@
 /*
  * The account, on the Mac and on the phone. Red is only how far a stranger comes; the green glint is only the gate that holds. Everything else is white
  * in four strengths, as in every room.
+ *
+ * It comes with the account's own files, after the sheets of the page around it. So of two rules that weigh the same, the one here wins.
  */
 .you {
   --y-row: 34px;
@@ -88,23 +90,6 @@
 }
 
 /* ---- the small things */
-:is(.you, .me) .y-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  color: var(--w3);
-  & svg {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.15;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-}
 .you :is(.y-say, .y-lead, .y-wrong, .y-done, .y-takes li) {
   font-size: 12.5px;
   line-height: 18px;
@@ -121,7 +106,7 @@
   --bf: 13px;
 }
 .you .press.quiet {
-  --bh: 34px;
+  --bh: 32px;
   --bf: 12.5px;
 }
 .you .press.quiet.small {
@@ -486,6 +471,8 @@
   }
   & .name small {
     display: block;
+    margin-left: 7px;
+    font-size: 11px;
     line-height: 15px;
   }
 }
@@ -496,6 +483,9 @@
   & .name {
     white-space: normal;
   }
+}
+.you .y-told + .press {
+  margin-block-start: 10px;
 }
 .you.phone .y-told .y-row {
   padding: 5px 0;
@@ -1002,6 +992,7 @@
 .you .y-after {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 .you .y-other {
@@ -1071,6 +1062,10 @@
 
 /* ---- on the phone */
 .you.phone {
+  /* Its parts come one after the other: the sheet is as tall from the first as it is with all of them, so its edge doesn't climb. */
+  &.y-comes {
+    min-height: 100dvh;
+  }
   & .y-name {
     display: block;
     padding: 0 58px 14px var(--y-pad);
@@ -1111,6 +1106,7 @@
   }
   & .y-far header {
     display: grid;
+    align-items: center;
     min-height: 0;
     padding: 0 0 6px;
     gap: 0;
@@ -1163,56 +1159,6 @@
   }
   & .y-trouble .y-rows {
     margin-inline: calc(-1 * var(--y-pad));
-  }
-}
-
-/* ---- the quiet sign at the name */
-/* the head sets the margins of what stands in it */
-.y-frozen.y-frozen {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-inline-start: 9px;
-  padding: 1px 7px 1px 5px;
-  border-radius: calc(5px * var(--k));
-  box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.3);
-  color: var(--w1);
-  vertical-align: middle;
-  & > .y-mark.y-mark {
-    display: grid;
-    width: 13px;
-    height: 13px;
-    margin: 0;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
-    animation: none;
-  }
-  & svg {
-    width: 13px;
-    height: 13px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.3;
-    stroke-linecap: round;
-  }
-}
-.y-new {
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin-inline-start: 7px;
-  vertical-align: 2px;
-  border-radius: 50%;
-  background: rgb(var(--u));
-  box-shadow: 0 0 8px rgba(var(--u), 0.7);
-  &.urgent {
-    width: 4px;
-    height: 11px;
-    vertical-align: -1px;
-    border-radius: 1.5px;
-    background: rgb(var(--d));
-    box-shadow: none;
   }
 }
 
@@ -1349,9 +1295,82 @@
     }
   }
 }
-.ph .rooms button > .y-new {
-  position: absolute;
-  top: 8px;
-  inset-inline-start: calc(50% + 11px);
-  margin: 0;
+
+/* ---- what a freeze can't call back, and what waits for them */
+.you .y-left-over {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden auto;
+  & section {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  & h3 {
+    padding-bottom: 4px;
+    font-size: 13px;
+    font-weight: 580;
+    color: var(--w1);
+  }
+  & .y-row {
+    padding-inline: 0;
+    border-radius: 0;
+  }
+  & .y-row .name small {
+    margin-left: 0;
+    white-space: normal;
+    text-wrap: pretty;
+  }
+  /* under the line it belongs to, and no wider than its words */
+  & .k-order {
+    padding: 2px 0 12px 26px;
+    align-items: flex-start;
+  }
+}
+/* While a payment waits for a yes or a no, it has the place beside the headline to itself, as it has during a freeze. */
+.you.room .y-hero:has(> .y-left-over) > .y-far {
+  display: none;
+}
+.you .y-left-over .y-row > .end:has(> .y-row-acts) {
+  flex: 0 1 auto;
+  max-width: 60%;
+}
+.you .y-left-over .y-row-acts {
+  justify-content: flex-end;
+  & small {
+    white-space: normal;
+    text-wrap: pretty;
+  }
+}
+.you.phone .y-left-over {
+  overflow: visible;
+  & .y-row .name small {
+    margin-left: 0;
+  }
+  /* Two answers stand under what they answer, each as wide as a thumb. */
+  & .y-row:has(.press + .press) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding-bottom: 8px;
+    & > .end {
+      flex: 1 0 100%;
+      max-width: none;
+      padding-left: 32px;
+    }
+    & .press {
+      flex: 1;
+      justify-content: center;
+    }
+    & .y-row-acts small {
+      flex: 1 0 100%;
+    }
+  }
+}
+.sh-body.you > .y-left-over {
+  margin-top: 22px;
+  padding: 16px var(--y-pad) 22px;
+  border-top: 1px solid var(--hair);
 }

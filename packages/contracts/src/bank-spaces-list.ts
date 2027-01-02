@@ -34,6 +34,8 @@ export const bankSpaceSchema = z.object({
         .strict(),
     })
     .nullable(),
+  /** What the money in here waits for. A bill says its name and its day, where it can still be read. Left out: it is nobody's but the owner's. */
+  setAside: z.object({ for: z.enum(['bill', 'card']), name: z.string().optional(), dueAt: z.string().optional() }).optional(),
 });
 export type BankSpace = z.output<typeof bankSpaceSchema>;
 

@@ -32,6 +32,8 @@ const INTERVAL_MS: Readonly<Record<string, number>> = {
 export type InfoRequest =
   | { readonly type: 'metaAndAssetCtxs'; readonly dex: string }
   | { readonly type: 'perpDexs' }
+  /** What borrowing dollars costs there. */
+  | { readonly type: 'borrowLendReserveState' }
   | {
       readonly type: 'candleSnapshot';
       readonly coin: string;
@@ -56,7 +58,8 @@ export interface ReaderSocket {
   close(): void;
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  /** External: the code and the words the exchange closed with; 1006 says that the line broke without any. */
+  onclose: ((event?: { readonly code: number; readonly reason: string }) => void) | null;
   onerror: (() => void) | null;
 }
 
@@ -109,6 +112,9 @@ export function infoBody(request: InfoRequest): string {
       return JSON.stringify({ type: 'metaAndAssetCtxs', dex: ownOrDex(request.dex) });
     case 'perpDexs':
       return JSON.stringify({ type: 'perpDexs' });
+    case 'borrowLendReserveState':
+      // Number 0 is the dollar, and nothing else is ever asked about.
+      return JSON.stringify({ type: 'borrowLendReserveState', token: 0 });
     case 'candleSnapshot': {
       const { interval, startMs, endMs } = request;
       intervalMsOf(interval);
@@ -199,7 +205,7 @@ export function platformSocket(url: string): ReaderSocket {
   };
   ws.onopen = () => socket.onopen?.();
   ws.onmessage = (event) => socket.onmessage?.({ data: event.data });
-  ws.onclose = () => socket.onclose?.();
+  ws.onclose = ({ code, reason }) => socket.onclose?.({ code, reason });
   ws.onerror = () => socket.onerror?.();
   return socket;
 }

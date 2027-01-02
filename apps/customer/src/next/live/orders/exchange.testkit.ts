@@ -8,7 +8,12 @@ import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { VenueOrder } from '../../../features/trade/plain';
 import { createOrders, type OrdersDeps } from './engine';
 import type { OwedExit } from './guards';
+import { bringRarer } from './rarer-later';
 import { soFar } from './so-far';
+import { trailBegins } from './trail';
+
+// A test about a ladder or a changed order reads its figures at once.
+await bringRarer();
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
 const ok = <T>(data: T) => ({ ok: true as const, data });
@@ -33,7 +38,8 @@ interface Intent {
   actionKey?: string;
   venueClientOrderId?: string;
   parentClientOrderKey?: string;
-  trigger?: Pick<Trigger, 'price' | 'source' | 'role'> | null;
+  trigger?: Pick<Trigger, 'price' | 'source' | 'role' | 'trail'> | null;
+  exitsOnFill?: readonly { role: 'stop_loss' | 'take_profit'; price: string; source: 'mark' }[];
   orders?: Intent[];
   direction?: 'add' | 'remove';
   changeKey?: string;
@@ -74,6 +80,8 @@ export function exchange() {
   const margins = new Map<string, bigint>();
   /** Each change of a margin the exchange took, by its name: the same one again changes nothing. */
   const changed = new Map<string, bigint>();
+  /** Which resting one a new one takes the place of, by the new one's key: our service checks that and passes it on. */
+  const replacing = new Map<string, string | readonly string[]>();
   const orders = new Map<string, VenueOrder>();
   const fills: Record<string, unknown>[] = [];
   const took: Took[] = [];
@@ -82,13 +90,30 @@ export function exchange() {
   const box = new Map<string, string>();
   const state = {
     reads: true,
+    /** It says which share of a trade has to stay behind it, as the real one does: where a trade is closed follows from that. */
+    tiers: true,
     coinQuote: null as Pick<VenuePreview, 'venueFee' | 'builderFee' | 'rates' | 'role' | 'fill' | 'builderFeeBps'> | null,
     settle: true,
     /** Whether an order can be looked up by its name. Our service still says whether it arrived. */
     named: true,
     /** Whether a stop can get another price without becoming another order. The real exchange can't. */
     movesInPlace: false,
+    /** It lets a stop follow the price. */
+    trails: false,
+    /** Such a stop goes out alone once the trade is open, and the exchange knows it by its number only. */
+    trailsAlone: false,
+    /** It takes a large order over time, each piece with its own stop. */
+    spreads: false,
+    severalTargets: false,
+    /** A frozen account still closes and cancels there. */
+    closesFrozen: false,
+    /** It takes one target with an entry, for all of it, and that one takes its stop along when it fills (Hyperliquid's `normalTpsl`). */
+    byPart: false,
+    /** It holds an order that opens once a price is reached, and our service sets its stop then. */
+    breakouts: true,
     cancelsPerAction: 20,
+    /** The exchange turns down the cancel of this one order, and takes the others that were asked for with it. */
+    keeps: null as string | null,
     /** What the exchange takes from an order that trades at once, in hundredths of a percent. */
     taker: '4.5',
     /** How many reads still show a position after it closed. */
@@ -96,10 +121,18 @@ export function exchange() {
     /** How many reads of its fills don't show the last ones yet. */
     fillsBehind: 0,
     submits: 0,
+    /** After so many, the file that signs is gone: what the browser says then. */
+    goneAfter: null as { submits: number; why: string } | null,
     /** Whether INTAFACED may set a stop on each part that fills. */
     stopsAllowed: true,
     /** The most this wallet agreed to as our fee, in hundredths of a percent. */
     feeAgreed: '1',
+    /** Our fee on a sale and on an order that only waits, where they differ from the one on a trade. */
+    ourOther: {} as { saleFeeBps?: string | null; waitingFeeBps?: string; mostFeeBps?: string },
+    /** Every order our service was told goes out at one press, without its review. */
+    atOnce: [] as { amount: string; price: string; most: string | undefined }[],
+    /** What our service answers to such an order. Null: it takes it. */
+    atOnceNo: null as string | null,
     /** What our own engine says it still has to set on the parts of an entry that filled. */
     owed: [] as OwedExit[],
     /** Where the exchange says it would close the position by force after an order. Undefined: it doesn't say. */
@@ -244,6 +277,23 @@ export function exchange() {
       if (dec(o.locked)! > sub(owned[asset], aside(asset))) return refusal('insufficient_balance', `not enough ${asset}`);
     }
     const held = size.get(symbol) ?? ZERO;
+    if (intent.trigger && !intent.reduceOnly) {
+      if (!state.breakouts || fires(o)) return refusal('bad', 'it would fire at once');
+      // It keeps nothing aside until it fires.
+      const entry = { ...o, locked: '0' };
+      orders.set(id, entry);
+      for (const one of intent.exitsOnFill ?? [])
+        state.owed.push({
+          id: `${id}:${one.role}`,
+          symbol,
+          kind: one.role,
+          triggerPrice: one.price,
+          status: 'waiting',
+          unprotected: '0',
+          entryId: id,
+        });
+      return accepted(entry);
+    }
     if (intent.trigger) {
       // An exchange may refuse this: a stop that isn't part of an opening order, for more than is open.
       if (!intent.parentClientOrderKey && amount > abs(held)) return refusal('reduce_only', 'larger than the position');
@@ -257,10 +307,16 @@ export function exchange() {
           one.trigger?.role === intent.trigger!.role &&
           amount >= abs(held) &&
           dec(one.remaining)! >= abs(held) &&
-          !intent.clientOrderKey.startsWith(`trigger-move:${one.venueClientOrderId}:`),
+          !intent.clientOrderKey.startsWith(`trigger-move:${one.venueClientOrderId}:`) &&
+          ![replacing.get(intent.clientOrderKey) ?? []].flat().includes(one.venueClientOrderId ?? one.venueOrderId ?? ''),
       );
       if (!intent.parentClientOrderKey && second)
         return refusal('trade.venue_whole_close_taken', 'one for the whole position already rests');
+      if (state.trailsAlone && intent.trigger.trail) {
+        const nameless: VenueOrder = { ...o, venueClientOrderId: null };
+        orders.set(o.venueOrderId!, nameless);
+        return accepted(nameless);
+      }
       orders.set(id, o);
       return accepted(o);
     }
@@ -300,14 +356,39 @@ export function exchange() {
     return (amount / lot) * lot;
   };
 
+  const fires = (o: VenueOrder): boolean => {
+    const [at, level] = [price.get(o.symbol)!, dec(o.trigger!.price)!];
+    return (o.side === 'sell') === /stop/.test(o.trigger!.role) ? at <= level : at >= level;
+  };
+  /** Our service sets what an entry brought on what filled of it. */
+  function setExits(entry: VenueOrder): void {
+    const own = state.owed.filter((one) => one.entryId === entry.venueClientOrderId);
+    state.owed = state.owed.filter((one) => !own.includes(one));
+    if (dec(entry.filled) === ZERO) return;
+    for (const one of own)
+      place({
+        kind: 'place_order',
+        symbol: entry.symbol,
+        side: entry.side === 'buy' ? 'sell' : 'buy',
+        type: 'market',
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        amount: entry.filled,
+        price: one.triggerPrice,
+        clientOrderKey: `exit:${OWNER}:${one.id.replaceAll(':', '-')}`,
+        trigger: { price: one.triggerPrice, source: 'mark', role: one.kind },
+      });
+  }
+
   function cancel(id: string, symbol: string): Leg {
-    if (faults.get(symbol) === 'cancels') return refusal('bad', 'cancels are down');
+    if (faults.get(symbol) === 'cancels' || state.keeps === id) return refusal('bad', 'cancels are down');
     const [key = id, o] = [...orders].find(([name, one]) => name === id || one.venueOrderId === id) ?? [];
     if (!o) return refusal('unknown_order', `no order ${id}`);
     if (o.status === 'canceled') return accepted(o);
     if (!live(o)) return refusal('order_final', `the order is already ${o.status}`);
     const gone: VenueOrder = { ...o, status: 'canceled', locked: '0' };
     orders.set(key, gone);
+    if (o.trigger && !o.reduceOnly) setExits(gone);
     for (const [child, one] of orders) if (one.parentClientOrderId === key && live(one)) orders.set(child, { ...one, status: 'canceled' });
     return accepted(gone);
   }
@@ -343,6 +424,9 @@ export function exchange() {
     if (intent.kind === 'place_order') return place(intent);
     if (intent.kind === 'place_orders') {
       const [first, ...exits] = intent.orders!;
+      const lone = state.trailsAlone && exits.some((one) => one.trigger?.trail);
+      const several = state.byPart && exits.some((one) => one.amount !== first!.amount);
+      if (lone || several) return refusal('not_offered', lone ? 'a stop that follows goes out alone' : 'a target is for all of the entry');
       const leg = place(first!);
       const rests = leg.order?.status === 'open';
       const nothing = !leg.accepted || (!rests && dec(leg.order!.filled) === ZERO);
@@ -351,7 +435,9 @@ export function exchange() {
         legs: [
           leg,
           ...exits.map((one) =>
-            nothing ? refusal('bad', 'its entry did not fill') : place({ ...one, amount: rests ? one.amount : leg.order!.filled }, rests),
+            nothing
+              ? refusal('bad', 'its entry did not fill')
+              : place({ ...one, amount: rests ? one.amount : str(min(dec(one.amount)!, dec(leg.order!.filled)!)) }, rests),
           ),
         ],
       };
@@ -431,7 +517,7 @@ export function exchange() {
         digest: `0x${key}`,
         nonce: '1',
         venueClientOrderId: intent.clientOrderKey ? venueClientOrderId('sim', intent.clientOrderKey) : null,
-        typedData: { domain: {}, types: {}, primaryType: 'x', message: {} },
+        typedData: { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'x', message: {} },
         signer: { role: 'owner', address: OWNER },
       },
     };
@@ -516,7 +602,7 @@ export function exchange() {
         feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
         initialMarginBps: null,
         maintenanceMarginBps: null,
-        ...(margins.has(one.symbol)
+        ...(state.tiers || margins.has(one.symbol)
           ? {
               marginTiers: {
                 known: true,
@@ -597,12 +683,20 @@ export function exchange() {
       actionKey,
       reviewedAt,
       removesStop,
+      instant,
+      instantMaxQuote,
     }: {
       intent: Intent;
       actionKey: string;
       reviewedAt?: string;
       removesStop?: boolean;
+      instant?: boolean;
+      instantMaxQuote?: string;
     }) => {
+      if (instant) {
+        if (state.atOnceNo) return { ok: false as const, reason: 'refused' as const, code: state.atOnceNo, message: 'TEST' };
+        state.atOnce.push({ amount: intent.amount, price: intent.price, most: instantMaxQuote });
+      }
       if (intent.kind === 'cancel_orders') {
         cancels.push(removesStop === true);
         if (removesStop !== true && losesStop(intent.orders!))
@@ -620,17 +714,36 @@ export function exchange() {
       kind: string;
       side: 'buy' | 'sell';
       quantity: string;
-      triggerPrice: string;
+      triggerPrice?: string;
+      trailingPercent?: string;
+      trailingDistance?: string;
+      replaces?: string | readonly string[];
       clientOrderId: string;
     }) => {
       const key = `protect:${one.clientOrderId}`;
-      const trigger = { price: one.triggerPrice, source: 'mark', role: one.kind };
+      const follows = one.kind === 'trailing_stop';
+      if (one.replaces) replacing.set(key, one.replaces);
+      const gone = [one.replaces ?? []].flat().some((id) => !orders.has(id));
+      if (gone)
+        return { ok: false as const, reason: 'refused' as const, code: 'trade.trigger_not_resting', message: 'It is no longer there.' };
+      const trail = follows
+        ? {
+            by: one.trailingPercent ? ('percent' as const) : ('price' as const),
+            retracement: (one.trailingPercent ?? one.trailingDistance)!,
+          }
+        : null;
+      const at = trail
+        ? trailBegins({ by: trail.by, away: trail.retracement }, one.side === 'sell' ? 'long' : 'short', str(price.get(one.symbol)!), {
+            tickSize: '1',
+          })!
+        : one.triggerPrice!;
+      const trigger = { price: at, source: 'mark', role: follows ? 'stop_loss' : one.kind, ...(trail ? { trail } : {}) };
       const intent = {
         kind: 'place_order',
         symbol: one.symbol,
         side: one.side,
         type: 'market',
-        price: one.triggerPrice,
+        price: at,
         amount: one.quantity,
         timeInForce: 'IOC',
         reduceOnly: true,
@@ -682,6 +795,8 @@ export function exchange() {
       const terms = ({ intent }: { intent: Intent }) => {
         const one = intent.kind === 'place_orders' ? intent.orders![0]! : intent;
         return JSON.stringify([
+          // The parts of one press are no order sent twice (`same-order.ts`).
+          /:p\d+(:entry)?$/.test(one.clientOrderKey) ? one.clientOrderKey : null,
           one.kind,
           one.symbol,
           one.side,
@@ -749,19 +864,19 @@ export function exchange() {
         venue: { id: 'sim', ...(state.practice ? { practice: true } : {}) },
         chainId: 1,
         tradesSignedBy: 'owner_wallet',
-        builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
+        ...(state.closesFrozen ? { tradesSignedBy: 'session_key', ownerSignsCloses: true } : {}),
+        builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1', ...state.ourOther },
         closeSlippageBps: 1000,
         exitsWithEntry: true,
+        ...(state.breakouts ? { entersOnTrigger: true, exitsOnTriggerEntry: true } : {}),
+        ...(state.practice || state.spreads ? { spreads: true, spreadStopsByPiece: !state.practice } : {}),
+        ...(state.trails ? { trailsStops: true } : {}),
+        ...(state.trailsAlone ? { trailsStopsAlone: true } : {}),
+        ...(state.severalTargets ? { severalTargets: true } : {}),
+        ...(state.byPart ? { targetsByPart: true } : {}),
         cancelsPerAction: state.cancelsPerAction,
       }),
-      acting: () => ({
-        owner: OWNER,
-        venue,
-        sign: async () => ({ status: 'signed', signature: '0x1' }),
-        connect: async () => ({ ok: true }),
-        session: () => null,
-        say: (words: string) => words,
-      }),
+      acting: () => acting(null),
       box: storageOf(box),
       locks,
       soFar: (symbol: string) => {
@@ -770,29 +885,77 @@ export function exchange() {
       },
     }) as never;
 
+  const acting = (session: object | null) => ({
+    owner: OWNER,
+    venue,
+    sign: async () => {
+      if (state.goneAfter && state.submits >= state.goneAfter.submits) throw new TypeError(state.goneAfter.why);
+      return { status: 'signed', signature: '0x1' };
+    },
+    connect: async () => ({ ok: true }),
+    session: () => session,
+    say: (words: string) => words,
+  });
+
   /** The price goes there. Limits that it meets fill, and stops that it passes fire. */
   function priceTo(symbol: string, to: string) {
     price.set(symbol, dec(to)!);
     for (const [id, o] of orders) {
       if (o.symbol !== symbol || !live(o)) continue;
       const at = price.get(symbol)!;
-      if (!o.trigger) {
+      if (!o.trigger || (!o.reduceOnly && o.trigger.state === 'triggered')) {
         const limit = dec(o.price)!;
         if (o.side === 'buy' ? at <= limit : at >= limit) orders.set(id, trade(o, limit, dec(o.remaining)!));
+        if (o.trigger && !live(orders.get(id)!)) setExits(orders.get(id)!);
         for (const [child, one] of orders)
           if (one.parentClientOrderId === id && orders.get(id)!.status === 'filled') orders.set(child, { ...one, waitsForEntry: false });
+        continue;
+      }
+      const { trail } = o.trigger;
+      if (trail && !o.waitsForEntry) {
+        const next = trailBegins({ by: trail.by, away: trail.retracement }, o.side === 'sell' ? 'long' : 'short', to, { tickSize: '1' })!;
+        const better = o.side === 'sell' ? dec(next)! > dec(o.trigger.price)! : dec(next)! < dec(o.trigger.price)!;
+        if (better) {
+          orders.set(id, { ...o, trigger: { ...o.trigger, price: next } });
+          continue;
+        }
+      }
+      if (!o.reduceOnly) {
+        if (!fires(o)) continue;
+        const reaches = o.side === 'buy' ? at <= dec(o.price)! : at >= dec(o.price)!;
+        // A limit the price jumped past rests there from now on, like any other.
+        const rests = !reaches && o.type === 'limit';
+        const done = reaches ? trade(o, at, dec(o.remaining)!) : rests ? o : { ...o, status: 'rejected' as const };
+        const entered = { ...done, trigger: { ...o.trigger, state: reaches || rests ? 'triggered' : 'failed' } } as VenueOrder;
+        orders.set(id, entered);
+        if (rests) continue;
+        setExits(entered);
         continue;
       }
       const level = dec(o.trigger.price)!;
       const falls = (o.side === 'sell') === /stop/.test(o.trigger.role);
       if (o.waitsForEntry || !(falls ? at <= level : at >= level)) continue;
       orders.set(id, { ...trade(o, at, dec(o.remaining)!), status: 'filled', trigger: { ...o.trigger, state: 'triggered' } } as VenueOrder);
+      if (state.byPart && o.parentClientOrderId)
+        for (const [sibling, one] of orders)
+          if (one.parentClientOrderId === o.parentClientOrderId && live(one)) orders.set(sibling, { ...one, status: 'canceled' });
     }
   }
 
   return {
     state,
     faults,
+    /** Every key has ended, and the wallet signs an order that only closes by itself. */
+    byWallet: (() => acting({ tradesSignedBy: 'owner_wallet', live: null, closesByWallet: true })) as never,
+    /** The same, only that nobody could say whether it is frozen. `first`: what the wallet waits for before it signs. */
+    unread: (() => acting({ tradesSignedBy: 'owner_wallet', live: null, closesByWallet: true, freezeUnread: true })) as never,
+    slowly: ((first: () => Promise<unknown>) => () => ({
+      ...acting({ tradesSignedBy: 'owner_wallet', live: null, closesByWallet: true }),
+      sign: async () => {
+        await first();
+        return { status: 'signed', signature: '0x1' };
+      },
+    })) as never as (first: () => Promise<unknown>) => never,
     /** What a page asks them itself. */
     asked: { venue: venue as never, api },
     cancels,

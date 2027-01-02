@@ -3,7 +3,7 @@ import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { splitBuilderFee, VenueRefusalError, type UserVenue, type UserVenueAccount, type UserVenueFill } from '@intafaced/venue-contracts';
 import type { AccountPace } from '../venue/account-pace.js';
 import type { BuilderFeeSharesByOrder } from '../venue/prepared-action-store.js';
-import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore } from './builder-fee-store.js';
+import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore, type LoggedBuilderFee } from './builder-fee-store.js';
 
 export type OurOrders = (
   venueId: string,
@@ -39,7 +39,8 @@ export interface BuilderFeePosterRun {
   readonly complete: boolean;
 }
 
-const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.recipe_input_invalid']);
+/** What is refused for this one booking alone, so the ones after it go on. */
+const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.recipe_input_invalid', 'ledger.posting_reversed']);
 
 export function ledgerRefusalCode(error: unknown): string | null {
   if (refusedWith(error, ['ledger.invalid_entry'])) return 'ledger.invalid_entry';
@@ -67,6 +68,27 @@ function stopCode(error: unknown): string {
   if (error instanceof VenueRefusalError) return `venue.${error.refusal.code}`;
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === 'string' && code.length > 0 ? code : 'unknown';
+}
+
+/** Books what is ours of one fill and writes it down. A refusal is written down too and tried again; any other failure stops the run. */
+export async function bookFee(
+  deps: Pick<BuilderFeePosterDeps, 'ledger' | 'store' | 'now'>,
+  fee: Omit<LoggedBuilderFee, 'status' | 'refusalCode' | 'ledgerTxId'>,
+): Promise<'posted' | 'refused'> {
+  const { venueId, fillId, assetId, userId } = fee;
+  try {
+    const tx = await deps.ledger.postRecipe({
+      recipe: 'builderFeeEarn',
+      input: { venueId, venueAccount: builderFeeVenueAccount(fee.account), fillId, assetId, amount: formatAmount(fee.amount), userId },
+    });
+    await deps.store.record({ ...fee, status: 'posted', refusalCode: null, ledgerTxId: tx.id }, deps.now());
+    return 'posted';
+  } catch (error) {
+    const code = ledgerRefusalCode(error);
+    if (code === null) throw error;
+    await deps.store.record({ ...fee, status: 'refused', refusalCode: code, ledgerTxId: null }, deps.now());
+    return 'refused';
+  }
 }
 
 const FAR_FUTURE = new Date('9999-12-31T00:00:00.000Z');
@@ -153,19 +175,8 @@ async function postAll(
         notOurOrder += 1;
         continue;
       }
-      try {
-        const tx = await deps.ledger.postRecipe({
-          recipe: 'builderFeeEarn',
-          input: { venueId, venueAccount, fillId: fill.fillId, assetId: fill.feeAsset, amount: formatAmount(amount), userId },
-        });
-        await deps.store.record({ ...base, amount, status: 'posted', refusalCode: null, ledgerTxId: tx.id }, deps.now());
-        posted += 1;
-      } catch (error) {
-        const code = ledgerRefusalCode(error);
-        if (code === null) throw error;
-        await deps.store.record({ ...base, amount, status: 'refused', refusalCode: code, ledgerTxId: null }, deps.now());
-        refused += 1;
-      }
+      if ((await bookFee(deps, { ...base, amount })) === 'posted') posted += 1;
+      else refused += 1;
     }
   }
   if (unread.length > 0) deps.pace?.spoilRound();

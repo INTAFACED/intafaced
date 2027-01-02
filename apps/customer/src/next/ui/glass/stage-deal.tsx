@@ -1,6 +1,6 @@
 /** One trade on the Mac: its picture at the left, and at the right everything that happened to it, from the press on. The same address while it is on its way, open and over. */
 import { coverAll } from '../../base/cover.ts';
-import { useContext, type JSX } from 'react';
+import { Suspense, lazy, useContext, type JSX } from 'react';
 import { timeWords } from '../columns/locale.ts';
 import { neg } from '../../base/dec.ts';
 import { isWithout } from '../../base/fired.ts';
@@ -9,16 +9,19 @@ import { booked } from '../columns/cents.ts';
 import { cash, day, Face, HouseIs, long, many, Sign, tone, type Col } from '../columns/kit.tsx';
 import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
 import { signed, standsOf, useDeal, type Told } from '../columns/deal.tsx';
-import { at as priceAt, nameOf, type Said } from '../columns/deal-words.ts';
+import { at as priceAt, nameOf, PENDING_CONFIRMATION, type Said } from '../columns/deal-words.ts';
 import type { DealPage } from '../columns/landed.ts';
+import { TradeNote } from '../columns/note.tsx';
+import { reachTitle, useReach } from '../columns/reach.ts';
 import { GuardedNow } from '../columns/record.tsx';
 import { Why } from '../columns/state.tsx';
 import { coinOf } from '../columns/trail.ts';
 import { DealChart } from './deal-chart.tsx';
 import { useGo } from './stage-own.tsx';
-import { Group, Line, Say, Tell } from './stage-parts.tsx';
+import { Group, Line, Press, Say, Tell } from './stage-parts.tsx';
 import './deal.css';
 
+const PayMyself = lazy(() => import('../rooms/payday/win-row.tsx'));
 export type { Col };
 const Lead = ({ t }: { t: Told }): JSX.Element | null =>
   t.figure ? (
@@ -35,10 +38,12 @@ export function DealMain({ market, id }: DealPage): JSX.Element {
     line = (name: string) => t.sum.find((x) => x.name === name)?.says;
   const cells: [string, string, string?][] = d
     ? [
-        ['In at', d.entry ? priceAt(m, d.entry) : '–'],
-        [d.is === 'open' && d.exit ? 'Out so far at' : 'Out at', d.exit ? priceAt(m, d.exit) : '–'],
-        [d.side === 'short' ? 'Sold for it' : 'Bought for it', `${many(d.size, 8)} ${b}`],
-        d.closedAt !== null && d.openedAt !== null ? ['Held', long(d.closedAt - d.openedAt)] : ['Open now', `${many(d.open, 8)} ${b}`],
+        ['Entry price', d.entry ? priceAt(m, d.entry) : '–'],
+        [d.is === 'open' && d.exit ? 'Partial exit price' : 'Exit price', d.exit ? priceAt(m, d.exit) : '–'],
+        ['Total entry size', `${many(d.size, 8)} ${b}`],
+        d.closedAt !== null && d.openedAt !== null
+          ? ['Time held', long(d.closedAt - d.openedAt)]
+          : ['Open size', `${many(d.open, 8)} ${b}`],
         ['Fees', line('Fees') ?? booked(neg(d.fees), true)],
         ['Funding', line('Funding') ?? (d.funding === null ? 'not known' : booked(d.funding, true)), tone(d.funding, 6)],
       ]
@@ -103,7 +108,8 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
     coin = coinOf(house.plug, market),
     all = p ? coverAll(p) : null,
     name = coin.k === 'coin' ? coin.id : b,
-    again = useAgain(lostOf(d));
+    again = useAgain(lostOf(d)),
+    reach = useReach(house.plug, d);
   if (!d) return <Why what="This trade" of={[t.live]} />;
   /** `leads`: the one thing to do about this trade, bright only when it is certain that it lacks something. */
   const act = (w: string, press: () => void, leads = false): JSX.Element => (
@@ -119,16 +125,16 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           {act('Close', () => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }))}
           {all ? act('Cover all of it', () => go({ k: 'sure', draft: all }), true) : null}
           {act(stopAction(Boolean(p.stop), p.side), () => go({ k: 'exit', id: name, market, what: 'stop' }), isWithout(p))}
-          {act('Target', () => go({ k: 'exit', id: name, market, what: 'target' }))}
+          {act('Take profit', () => go({ k: 'exit', id: name, market, what: 'target' }))}
         </nav>
       ) : null}
       <div className="own">
-        {d.asks ? <Say warn>Something you sent has no answer yet. We keep asking the exchange, and it isn’t sent again.</Say> : null}
+        {d.asks ? <Say warn>{PENDING_CONFIRMATION}</Say> : null}
         {p ? (
           <Group name="Now" more={`${many(p.size, 8)} ${b}, ${cash(p.value)}`}>
             <GuardedNow market={market} as={Tell} />
             {t.bare && p.stop ? (
-              <Tell name={`Without an ${stopNoun(p.side)}`}>
+              <Tell name={`Without a ${stopNoun(p.side)}`}>
                 <span className="warn">
                   {many(t.bare, 8)} {b}
                 </span>
@@ -137,7 +143,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           </Group>
         ) : null}
         {t.sum.length ? (
-          <Group name="What it made" className="d-sum">
+          <Group name="PnL breakdown" className="d-sum">
             {t.sum.map((x) => (
               <Tell key={x.name} name={x.name}>
                 <span className={x.whole ? `${tone(x.value, 6)} whole` : ''}>{x.says}</span>
@@ -145,8 +151,37 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
             ))}
           </Group>
         ) : null}
+        {d.is === 'closed' ? (
+          <Suspense fallback={null}>
+            <PayMyself
+              of={d}
+              draw={(words, button, to) => (
+                <Group name="Pay yourself">
+                  <Say>{words}</Say>
+                  <div className="pay-my">
+                    <Press press={() => go(to)}>{button}</Press>
+                  </div>
+                </Group>
+              )}
+            />
+          </Suspense>
+        ) : null}
+        {reach.length ? (
+          <Group name={reachTitle(reach)}>
+            {reach.map((x) => (
+              <Tell key={x.name} name={x.name}>
+                <span className={x.value ? tone(x.value) : ''}>{x.says}</span>
+              </Tell>
+            ))}
+          </Group>
+        ) : null}
+        {house.plug.notes && d.openedAt !== null ? (
+          <Group name="Your note">
+            <TradeNote key={d.openedAt} of={{ market, openedAt: d.openedAt }} />
+          </Group>
+        ) : null}
         {t.asked.length ? (
-          <Group name="What you asked for" more={`${day(d.asked!.at)}, ${timeWords(d.asked!.at)}`}>
+          <Group name="Original order" more={`${day(d.asked!.at)}, ${timeWords(d.asked!.at)}`}>
             {t.asked.map((x) => (
               <Tell key={x.name} name={x.name}>
                 {x.value}
@@ -164,7 +199,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
         </Group>
         <div className="from-here">
           {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
-          <Line to={coin} face={<Face of={b} />} name={`Look at ${t.m?.name ?? b}`} />
+          <Line to={coin} face={<Face of={b} />} name={`Open market · ${t.m?.name ?? b}`} />
         </div>
       </div>
     </>

@@ -10,9 +10,14 @@ The rule: the edge fails closed, and nobody's funds are ever trapped. What to do
 ## Rule of the switch (must hold during an incident)
 
 1. New commitments refuse: 503 `edge.module_killed` (`edge.kill_switch_undecidable` if the check fails).
-2. Exits stay open: tRPC `cancel`, `DELETE /api/v1/orders[/:id]`, `POST /api/v1/positions/:id/close`, `POST /api/v1/futures/positions/close-all`. `DELETE /api/v1/positions/:id` does not close or release margin.
+2. Exits stay open: tRPC `cancel`, `DELETE /api/v1/orders[/:id]`, `POST /api/v1/positions/:id/close`, `POST /api/v1/futures/positions/close-all`. `DELETE /api/v1/positions/:id` does not close or release margin. Under `/api/v1/venue/`, and where a strategy, an order in parts or a regular buy is ended, the edge marks the request and svc-trade refuses whatever opens something in it: a new order, a loan, money into a vault, an entry brought closer.
 3. Reads, `/admin/*`, `/health`, `/ready` pass the guard.
 4. Only modules in `UPSTREAMS` are enforced; `ws`, `matching`, `ledger`, `edge` are audit-only.
+5. `trade` off stops new orders everywhere, also those a strategy, a regular buy or an order in parts sends by itself: the edge tells svc-trade within a second. Closing, reduce-only orders, cancels, spot sells and withdrawals go on.
+
+## New orders stop, in one step, on the host
+
+`node tooling/host/host.mjs stop-orders "<why>"`; `allow-orders` takes it back, `look` says what stands. (Without the host command: `docker compose -f docker-compose.apps.yml exec -T svc-trade node services/svc-trade/dist/new-orders.js stop "<why>"`.) It writes into svc-trade's own table, so it works without the edge, sign-in or the console, and outlives a restart. The next order is refused with `trade.new_orders_stopped`. A stop set here and one set at the edge are two: each is taken back where it was set.
 
 ## Use
 

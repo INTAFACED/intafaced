@@ -33,6 +33,7 @@ export function walk(e: KeyboardEvent, panel: HTMLElement) {
 export function pressRow(e: MouseEvent) {
   const at = e.target as Element,
     row = at.closest('tbody tr');
-  if (!row || at.closest('button,input,a,select') || at.ownerDocument.getSelection()?.toString()) return;
+  // A window that a row opened stands inside it: a press in there means the window.
+  if (!row || row.contains(at.closest('button,input,a,select,textarea,dialog')) || at.ownerDocument.getSelection()?.toString()) return;
   row.querySelector<HTMLElement>('td:first-child button')?.click();
 }

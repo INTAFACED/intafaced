@@ -2,9 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WaitDraft } from '@intafaced/contracts/alert-wait';
+import type { Watch } from '@intafaced/contracts/alert-watch';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, describe, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { PostgresAlertStore } from './store.js';
+import { PostgresWatchRuleStore } from './watch-rules.js';
+import { PostgresAlertWebhookStore } from './webhook.js';
 
 const folder = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const url = process.env.TEST_DATABASE_URL?.trim();
@@ -118,4 +122,102 @@ it('Postgres ends every open waiting order of another exchange, and gives out no
   expect(await store.settleWait(answered.id, { status: 'moved', at: at(200) })).toBeNull();
   expect(await store.openWaits(at(200))).toEqual([]);
   expect((await store.answerWait(USER, asks.id, { answer: 'opened', by: 'b' }))?.changed).toBe(false);
+});
+
+// Catches: a process that remembers "no alerts" and so leaves an alert, or its message, waiting that another process has just written.
+describe('an alert another process wrote is seen at the next look, on Postgres', () => {
+  const USER = 'other-process';
+  const NOW = new Date();
+  const later = (ms: number) => new Date(NOW.getTime() + ms);
+  const alert = {
+    userId: USER,
+    marketId: 'BTC-PERP',
+    marketKind: 'venue',
+    direction: 'below',
+    condition: 'less_than',
+    targetPrice: '44000',
+  } as const;
+
+  let otherAlerts: PostgresAlertStore;
+  beforeAll(async () => {
+    await db.sql`TRUNCATE notify.price_alerts, notify.watchlist_alerts, notify.alert_webhook_deliveries CASCADE`;
+    vi.resetModules(); // a second copy of the module, with a memory of its own, as another process has
+    otherAlerts = new (await import('./store.js')).PostgresAlertStore(db.sql);
+  });
+
+  it('a price alert', async () => {
+    const store = new PostgresAlertStore(db.sql);
+    expect(await store.activeMarkets('venue')).toEqual([]);
+    await otherAlerts.create(alert);
+    expect(await store.activeMarkets('venue')).toEqual(['BTC-PERP']);
+  });
+
+  it('an alert that runs out', async () => {
+    const store = new PostgresAlertStore(db.sql);
+    expect(await store.expireDue(NOW)).toBe(0);
+    await otherAlerts.create({ ...alert, expiresAt: later(-1_000) });
+    expect(await store.expireDue(NOW)).toBe(1);
+  });
+
+  it('an order that waits for a price', async () => {
+    const store = new PostgresAlertStore(db.sql);
+    expect(await store.openWaits(NOW)).toEqual([]);
+    const plan = { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 } as const;
+    const wait = { sentence: 'below 44k, close half', frame: '1h', plan, owner: `0x${'1'.repeat(40)}`, held: '0.25' } as const;
+    await otherAlerts.create({ ...alert, wait, expiresAt: later(60_000) });
+    expect(await store.openWaits(NOW)).toHaveLength(1);
+  });
+
+  it('a watched list', async () => {
+    const store = new PostgresWatchRuleStore(db.sql);
+    expect(await store.active()).toEqual([]);
+    const rule = {
+      userId: USER,
+      listId: randomUUID(),
+      listName: 'Mine',
+      direction: 'below',
+      targetPrice: '1',
+      markets: ['BTC-PERP'],
+    } as const;
+    await new PostgresWatchRuleStore(db.sql).create({ ...rule, condition: 'less_than' }, [], 10, NOW);
+    expect(await store.active()).toHaveLength(1);
+  });
+
+  it('a message to somebody’s own address', async () => {
+    const store = new PostgresAlertWebhookStore(db.sql);
+    expect(await store.claimDue(NOW, 10, later(1_000))).toEqual([]);
+    const sent = { alertId: randomUUID(), seq: 1, userId: USER, url: 'https://example.com/hook', body: {}, at: NOW };
+    await new PostgresAlertWebhookStore(db.sql).enqueue(sent);
+    expect(await store.claimDue(NOW, 10, later(1_000))).toHaveLength(1);
+  });
+});
+
+// Catches: the SQL losing a condition, a price look taking an alert on a study for a price, or a kind and a condition that don't belong together.
+it('Postgres keeps an alert on a study, apart from the prices, and judges it on from where it was', async () => {
+  const store = new PostgresAlertStore(db.sql);
+  const watch: Watch = {
+    what: { is: 'study', id: 'rsi', set: [14], line: 0 },
+    way: 'below',
+    than: { is: 'level', value: '30' },
+    frame: '1h',
+    on: 'close',
+  };
+  const input = {
+    userId: 'watch-pg',
+    marketId: 'WATCH-PERP',
+    marketKind: 'venue',
+    direction: 'below',
+    condition: 'crossing_down',
+  } as const;
+  const made = await store.create({ ...input, kind: 'watch', targetPrice: '3000', watch });
+  expect(made.watch).toEqual(watch);
+  expect((await store.activeWatches()).filter((one) => one.userId === 'watch-pg')).toEqual([made]);
+  expect(await store.activeMarkets('venue')).not.toContain('WATCH-PERP');
+  expect(await store.listActiveByMarket('WATCH-PERP', 'venue')).toEqual([]);
+  await store.judgedTo(made.id, at(30));
+  await store.judgedTo(made.id, at(20));
+  expect((await store.get('watch-pg', made.id))?.checkedAt).toEqual(at(30));
+  await expect(db.sql`UPDATE notify.price_alerts SET watch = NULL WHERE id = ${made.id}`).rejects.toThrow('price_alerts_kind_ck');
+  await store.markFired('watch-pg', made.id, at(40));
+  expect((await store.activeWatches()).filter((one) => one.userId === 'watch-pg')).toEqual([]);
 });

@@ -1,4 +1,4 @@
-import { isExplicitDevOrTest } from './app-env.js';
+import { BETA_POSTURE_ENV, BETA_POSTURE_VALUE, isExplicitDevOrTest } from './app-env.js';
 
 type Env = Record<string, unknown>;
 
@@ -87,8 +87,15 @@ const SERVICE_ROLE_NAMES = [
   'tax',
   'campaigns',
   'partner_desk',
+  'strategy_lab',
   'payout_desk',
+  'personal_pay',
+  'get_paid',
+  'money',
+  'savings',
+  'onchain_desk',
   'trader_record',
+  'follow',
   'chain',
   'indexer',
   'bridge',
@@ -168,9 +175,26 @@ function credentialIssues(key: string, value: string, env: Env): string[] {
   return issues;
 }
 
+/** One seed stands behind the keys of many people, or behind what we earn, and whoever guesses it has all of them: at least 32 random bytes, as `openssl rand -hex 32` gives them. */
+const KEY_SEEDS = ['TRADE_AGENT_KEY_SEED', 'TRADE_BUILDER_KEY_SEED'] as const;
+const LEAST_SEED_DIGITS = 16;
+
+const isRandomSeed = (value: string): boolean =>
+  /^(?:[0-9a-f]{2}){32,}$/i.test(value) && new Set(value.toLowerCase().match(/../g)).size >= LEAST_SEED_DIGITS;
+
+function keySeedIssues(env: Env): string[] {
+  return KEY_SEEDS.filter((key) => {
+    const value = env[key];
+    if (typeof value !== 'string' || value.trim() === '') return false;
+    // The beta's fees are play money, and the key they go to is a public TEST one.
+    if (key === 'TRADE_BUILDER_KEY_SEED' && env[BETA_POSTURE_ENV] === BETA_POSTURE_VALUE) return false;
+    return !isRandomSeed(value.trim());
+  }).map((key) => `${key} must be at least 32 random bytes in hex (openssl rand -hex 32)`);
+}
+
 export function productionPostureIssues(env: Env = process.env): string[] {
   if (!isProductionPosture(env)) return [];
-  const issues: string[] = [];
+  const issues: string[] = keySeedIssues(env);
   for (const [key, raw] of Object.entries(env)) {
     if (typeof raw !== 'string') continue;
     const value = raw.trim();
@@ -216,15 +240,21 @@ export const S2S_BODY_BIND_REFUSE_CODE = 'config.s2s_body_bind_not_required' as 
 export function productionPostureS2sIssues(env: Env = process.env): string[] {
   if (!isProductionPosture(env)) return [];
   const mode = env.S2S_AUTH_MODE;
-  const modeIssues =
-    mode === undefined || mode === 'off' || mode === 'keypair'
-      ? []
-      : [
-          `S2S_AUTH_MODE must be exactly "off" or "keypair" here: "${mode === 'dual' ? 'dual' : 'that value'}" is the migration setting ` +
-            '(dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server',
-        ];
   const secret = env.INTERNAL_SERVICE_SECRET;
-  if (typeof secret !== 'string' || secret.trim() === '') return modeIssues;
+  const calls = typeof secret === 'string' && secret.trim() !== '';
+  // A staging host may still run on the shared secret while its keys are handed out; production never does.
+  const mayBeOff = !calls || env.APP_ENV === 'staging';
+  const known = mode === 'keypair' || ((mode === undefined || mode === 'off') && mayBeOff);
+  const modeIssues = known
+    ? []
+    : [
+        mode === undefined || mode === 'off'
+          ? 'S2S_AUTH_MODE must be exactly "keypair" here: without it this service answers to one secret that every other service knows too, ' +
+            'so whoever holds one of them speaks for all. Fix: give every service a key of its own, as tooling/host/settings.mjs does'
+          : `S2S_AUTH_MODE must be exactly "keypair" here: "${mode === 'dual' ? 'dual' : 'that value'}" is the migration setting ` +
+            '(dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server',
+      ];
+  if (!calls) return modeIssues;
   if (env.INTERNAL_SERVICE_BODY_BIND === 'require') return modeIssues;
   return [
     ...modeIssues,

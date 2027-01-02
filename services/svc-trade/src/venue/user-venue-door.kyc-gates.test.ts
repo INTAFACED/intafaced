@@ -264,7 +264,8 @@ describe('UserVenueDoor enforces kyc.gates.read trade_crypto capability', () => 
     const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } });
     const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
-    expect(kycRead).toHaveBeenCalledTimes(5);
+    // Made ready, signed, and once more right before it is handed in.
+    expect(kycRead).toHaveBeenCalledTimes(6);
 
     const cancel = await d.prepare(principal, {
       owner,

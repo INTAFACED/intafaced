@@ -80,6 +80,15 @@
     opacity 0.18s linear,
     scale 0.26s var(--ease);
 }
+.over .feedback {
+  position: absolute;
+  right: 52px;
+  top: 16px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  z-index: 3;
+}
 .over .ov-x {
   position: absolute;
   right: 14px;
@@ -179,10 +188,10 @@
     background: rgb(var(--g2));
   }
 }
-[data-phone]:has(.page[data-stalled]) .glass.over .ov-low::before {
+:root[data-phone][data-stalled] .glass.over .ov-low::before {
   background: rgb(var(--g2));
 }
-[data-phone]:has(.page[data-stalled]) .glass.over .lensed {
+:root[data-phone][data-stalled] .glass.over .lensed {
   display: none;
 }
 @media (prefers-reduced-transparency: reduce) {

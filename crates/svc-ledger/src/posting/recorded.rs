@@ -21,7 +21,7 @@ pub struct Row {
 }
 
 /// `RECIPE_CATALOG`, in the gate's order.
-pub const CATALOG: [Row; 23] = [
+pub const CATALOG: [Row; 25] = [
     Row {
         key: "token::token.fee.swept",
         name: "sweepFeesToRewards",
@@ -202,6 +202,24 @@ pub const CATALOG: [Row; 23] = [
         repeats: &[],
     },
     Row {
+        key: "bank::partner_share.earned",
+        name: "partnerShareEarn",
+        min_legs: 2,
+        signatures: &[
+            "house|available|debit||fees:bank;treasury|available|credit||partner-fee-receivable:*",
+        ],
+        repeats: &[],
+    },
+    Row {
+        key: "bank::partner_share.returned",
+        name: "partnerShareReturn",
+        min_legs: 2,
+        signatures: &[
+            "treasury|available|debit||partner-fee-receivable:*;house|available|credit||fees:bank",
+        ],
+        repeats: &[],
+    },
+    Row {
         key: "pay::merchant_fee.earned",
         name: "merchantFeeEarn",
         min_legs: 2,
@@ -241,7 +259,10 @@ pub const CATALOG: [Row; 23] = [
 
 /// `LEDGER_POST_ALLOWLIST`: `(service, [(recipe, module)])`, in the gate's order.
 pub const ALLOWLIST: [(&str, &[(&str, &str)]); 6] = [
-    ("svc-bank", &[]),
+    (
+        "svc-bank",
+        &[("partnerShareEarn", "bank"), ("partnerShareReturn", "bank")],
+    ),
     ("svc-identity", &[]),
     ("svc-ops", &[]),
     ("svc-p2p", &[]),

@@ -2,6 +2,9 @@ import { dateTimeFormatter, displayLocale } from '@intafaced/i18n/display';
 
 const NO_TIME = '—';
 
+/** The zone we name ourselves, where a stock's day ends. */
+export const NEW_YORK = 'America/New_York';
+
 export type Zone = 'UTC' | 'UTC+8' | 'device';
 export type When = string | number | Date;
 
@@ -101,7 +104,7 @@ export function weekdayShort(at: When, zone: Zone = shown): string {
 export function newYorkTime(at: When): string {
   const ms = instant(at);
   if (Number.isNaN(ms)) return NO_TIME;
-  const p = partsOf(ms, 'America/New_York');
+  const p = partsOf(ms, NEW_YORK);
   return `${p.weekday} ${p.hour}:${p.minute}`;
 }
 
@@ -111,6 +114,17 @@ export function weekdayLong(at: When, zone: Zone = shown): string {
   return dateTimeFormatter({ weekday: 'long', timeZone: zoneOf(at, zone) }, displayLocale()).format(ms);
 }
 
+/** A day in the words of another language than the app's: a screen that speaks it writes its dates in it too. */
+export function dayAsSaid(
+  at: When,
+  locale: string,
+  how: Pick<Intl.DateTimeFormatOptions, 'weekday' | 'year'> = {},
+  zone: Zone = shown,
+): string {
+  const ms = instant(at);
+  if (Number.isNaN(ms)) return NO_TIME;
+  return dateTimeFormatter({ day: 'numeric', month: 'short', ...how, timeZone: zoneOf(at, zone) }, locale).format(ms);
+}
 export function yearOf(at: When, zone: Zone = shown): string {
   const ms = instant(at);
   return Number.isNaN(ms) ? NO_TIME : partsOf(ms, zoneOf(at, zone)).year;
@@ -130,8 +144,11 @@ export function utcDay(at: When): string {
 export const deviceTimeZone = (): string => dateTimeFormatter().resolvedOptions().timeZone;
 
 export function validTimeZone(name: string): string | null {
+  const zone = name.trim();
+  // Every browser knows our own. Asking makes two date formatters, and that held up the start of every page.
+  if (zone === NEW_YORK) return zone;
   try {
-    return dateTimeFormatter({ timeZone: name.trim() }, 'en').resolvedOptions().timeZone;
+    return dateTimeFormatter({ timeZone: zone }, 'en').resolvedOptions().timeZone;
   } catch {
     return null;
   }

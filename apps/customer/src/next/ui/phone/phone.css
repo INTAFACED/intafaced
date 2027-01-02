@@ -10,13 +10,18 @@
   font-family: Glass;
   src: url('../glass/glass.woff2') format('woff2');
   font-weight: 200 900;
-  font-stretch: 75% 125%;
+  font-stretch: 100% 104%;
   font-display: swap;
 }
 @property --on {
   syntax: '<number>';
   inherits: false;
   initial-value: 1;
+}
+/* How much of its own glass a sheet shows on its way. Only that glass takes it over: inherited, each step styled everything on the sheet anew. */
+@property --come {
+  syntax: '*';
+  inherits: false;
 }
 html,
 body {
@@ -265,6 +270,10 @@ body {
     opacity: 0.25;
   }
 }
+/* A visitor's first card stands there before the app does (`frame/rooms.ts`). */
+.ph:not([data-met]) .home .ft-entry:has(.ft-visitor) {
+  animation: none;
+}
 .ph .home .needs {
   animation-delay: 0.08s;
 }
@@ -318,6 +327,11 @@ body {
 }
 .ph .sh {
   box-shadow: 0 14px 40px -6px rgba(0, 0, 0, 0.62);
+}
+.ph .in-replay {
+  margin-inline-end: 6px;
+  font-style: normal;
+  color: var(--down);
 }
 
 /* ---- the first lines */
@@ -588,6 +602,14 @@ body {
 .ph :is(.markets, .money, .activity) {
   padding-top: 22px;
 }
+/* Where the money is and what is held: no part of it may be cut off, so what has no room goes on a line of its own. */
+.ph .money .lead-in p {
+  height: auto;
+  min-height: 17px;
+}
+.ph .money .lead-in .kept {
+  white-space: normal;
+}
 
 /* ---- the small pieces */
 .ph .lens {
@@ -696,7 +718,7 @@ body {
     flex: 1;
     text-align: center;
   }
-  /* Too narrow for "No auto-close" and "No target" side by side: what is missing to protect it stands there, and that it has no target is on its own page. */
+  /* Too narrow for "No auto-close" and "No take profit" side by side: what is missing to protect it stands there, and that it has no target is on its own page. */
   container-type: inline-size;
   @container (max-width: 134px) {
     & small.warn + small.none {
@@ -975,6 +997,8 @@ body {
     min-height: 48px;
     & .ln {
       flex: 0 0 var(--ln, 80px);
+      /* The room is only estimated from the letters. What a trade is worth is read whole whatever the letters take; the track gives way. */
+      min-width: max-content;
     }
     & .ln b {
       overflow: visible;
@@ -1024,11 +1048,23 @@ body {
 }
 /* "DOGE auto-close 0.20812": the price it happens at is read whole, under the words where it has no room beside them. */
 .ph .coming .thin .ln b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   display: flex;
   flex-wrap: wrap;
   column-gap: 7px;
   & em {
     margin-left: 0;
+  }
+}
+/* "@trader_0123456789ab received $9.10": the amount stands behind a name of any length, so the line goes on under it. */
+.ph .moved .thin {
+  padding-block: 4px;
+  & .ln b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
 }
 .ph .coins .thin .lb b {
@@ -1141,6 +1177,86 @@ body {
   color: var(--w2);
 }
 
+/* The one sentence in two lines with its button, and the same room before it is there: what stands under it doesn't move when it comes, says another thing or loses its button. */
+.ph .home .one-line-pane {
+  min-height: 156px;
+}
+/* On a narrow phone a sum that can't be read takes a third line. */
+@media (max-width: 389px) {
+  .ph .home .one-line-pane {
+    min-height: 176px;
+  }
+}
+/* The stop a trade lacks stands at the end of the quiet line, so nothing under it moves when the verdict comes. */
+.ph .quiet-row {
+  display: flex;
+  align-items: center;
+  & .quiet-line {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.ph .quiet-act {
+  flex: none;
+  position: relative;
+  min-height: 28px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 560;
+  line-height: 18px;
+  color: var(--w1);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+}
+/* Nothing needs them: one line on the liquid, without a card, and as high while it is still being read. */
+.ph .quiet-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 540;
+  line-height: 18px;
+  text-align: start;
+  color: var(--w2);
+  /* A thumb needs more than the line is high. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+  & svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.45;
+  }
+}
+/* What a part does is read whole before somebody goes there. */
+.ph .home .also-can {
+  padding-block: 6px;
+  & .ln small {
+    white-space: normal;
+    text-wrap: pretty;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w2);
+  }
+  &.goes .ln small {
+    color: var(--w1);
+  }
+}
 /* what needs you */
 .ph .need {
   min-height: 48px;
@@ -1171,6 +1287,9 @@ body {
   & .face:not(:has(.coin)) {
     color: rgb(var(--s));
   }
+}
+/* The sentence and its button stand alike in every card that holds them, warm or not. */
+.ph .one-line-pane {
   & .one-line-body {
     display: flex;
     flex-direction: column;
@@ -1195,6 +1314,19 @@ body {
     --bh: 40px;
     --bp: 16px;
     --bf: 13px;
+  }
+}
+.ph .home .one-line-pane.idea-ended {
+  min-height: 0;
+}
+.ph .idea-ended {
+  & .idea-acts {
+    display: grid;
+    gap: 8px;
+  }
+  & .one-line-body > .words {
+    margin: 0;
+    padding: 0;
   }
 }
 .ph .calm .words {
@@ -1323,6 +1455,14 @@ body {
     flex: 1 1 auto;
     --bp: 6px;
   }
+}
+.ph .results .filter {
+  padding: 6px 12px 0;
+}
+/* The trades behind a line stand under its name. */
+.ph .results .ended {
+  --set-in: 37px;
+  padding-inline-start: var(--set-in);
 }
 .ph .markets .filter .lens {
   --bh: 36px;
@@ -1456,8 +1596,16 @@ body {
     color: #fff;
   }
 }
+.ph .places .place {
+  padding-block: 5px;
+}
 .ph .places .place .ln {
   flex: 0 0 124px;
+}
+/* What a balance is for is read whole: it goes on in a second line. */
+.ph .places .place .ln small {
+  white-space: normal;
+  text-wrap: pretty;
 }
 .ph .places .fill {
   flex: 1 1 20px;
@@ -1532,6 +1680,15 @@ body {
   --bh: 44px;
   --bp: 18px;
   --bf: 12.5px;
+}
+/* A card is no column, so there the button finds the middle by itself. Behind a line it takes back half of the step its trades are set in. */
+.ph .results .further {
+  display: flex;
+  width: fit-content;
+  margin: 4px auto;
+}
+.ph .results .ended .further {
+  inset-inline-start: calc(var(--set-in) / -2);
 }
 
 /* ---- the total, small, and what blurs under the clock */
@@ -1810,6 +1967,15 @@ body {
   & .words {
     padding: 10px 18px 12px;
   }
+  & .c-aged {
+    padding: 4px 18px 6px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w3);
+  }
+  & .c-aged.warn {
+    color: var(--warn);
+  }
 }
 .ph .found-in {
   flex: none;
@@ -1851,7 +2017,7 @@ body {
     text-wrap: balance;
   }
   /* Beside a sentence about the whole account only a short press has room. A longer one stands under it. */
-  & .ans-top:has(+ .ap) {
+  & .ans-top:has(+ .ap, + .a-words + .ap) {
     flex-wrap: wrap;
     padding-bottom: 4px;
     & > b {
@@ -1977,6 +2143,13 @@ body {
     text-align: right;
     font-weight: 560;
     color: var(--w1);
+  }
+  &:not(.read, .a-read) > p:has(> i:empty) {
+    grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr);
+    column-gap: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-block: 3px;
   }
   & strong.up {
     color: var(--up);
@@ -2142,10 +2315,10 @@ body {
   }
 }
 /* what would change stands in light, and the rest steps back for that moment */
-.ph .home :is(.ln-row, .presses, .tiles, .needs, .coming, .while) {
+.ph .home :is(.ln-row, .presses, .tiles, .needs, .quiet-row, .coming, .while) {
   transition: opacity 0.28s;
 }
-.ph.asks .home :is(.presses, .tiles, .needs, .coming, .while) {
+.ph.asks .home :is(.presses, .tiles, .needs, .quiet-row, .coming, .while) {
   opacity: 0.34;
 }
 .ph.asks .home :is(.trades, .coins) .ln-row:not(.would) {
@@ -2303,10 +2476,11 @@ body {
   outline: 0;
 }
 /* WebKit can accept backdrop-filter without painting the blur behind a sheet.
-   Blur the covered page and older sheets themselves so their words cannot show through. */
-.ph .scene[inert],
-.ph .sh.under,
-[data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+   Blur the covered page and older sheets themselves so their words cannot show through.
+   No `:has()` may ask for `beneath`: the browser then styles half the page anew with each sheet that opens. */
+.ph .scene[data-shut],
+.ph .sh.beneath,
+[data-phone][data-card] .ph :is(.scene, .sh) {
   filter: blur(10px);
 }
 .ph .sh.typing {
@@ -2322,7 +2496,8 @@ body {
 }
 .ph .sh::before {
   background: linear-gradient(rgba(var(--g2), 0.76), rgba(var(--g1), 0.86) 40%);
-  opacity: var(--body, 1);
+  --come: inherit;
+  opacity: var(--come, 1);
 }
 .ph .c-name b {
   transform-origin: 0 50%;
@@ -2387,6 +2562,89 @@ body {
   }
   & .coin.letters {
     line-height: 22px;
+  }
+  /* What says that the price is old stands under it, so that both stay whole beside a long name. */
+  &:has(.c-aged) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 9px;
+    & > i:first-child {
+      grid-row: 1 / 3;
+    }
+    & > b {
+      grid-row: 1 / 3;
+    }
+    & > span:not(:first-child),
+    & > .c-aged {
+      grid-column: 3;
+      text-align: end;
+    }
+  }
+}
+/* The beta's own button: in the first line of Home, beside the name of a room, and beside the cross of a page. */
+.ph .feedback {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--w1);
+  border: var(--hl) solid rgba(var(--t3), 0.3);
+  border-radius: var(--r);
+  touch-action: manipulation;
+  /* A finger gets more than it sees. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px -5px;
+  }
+}
+.ph .top .feedback {
+  margin-left: auto;
+  & + * {
+    margin-left: 0;
+  }
+}
+.ph .lead-in .feedback {
+  position: absolute;
+  right: 10px;
+  top: 28px;
+}
+.ph .sh-head .feedback {
+  position: absolute;
+  right: 52px;
+  top: 17px;
+}
+/* Where that button is, it and the cross have a row of their own in every sheet, and the page begins under it: whatever a page starts
+   with, nothing of it can lie under them (#23030, #23187). */
+:where([data-feedback]) .ph .sh {
+  --told: 158px;
+  --beside-x: var(--pad);
+  & .sh-head {
+    height: 54px;
+  }
+  /* A page that is pushed up writes its name into that row, and ends before the button. */
+  & .sh-slim {
+    padding-right: var(--told);
+  }
+  /* On a narrow phone the name of the market needs the room of its sign. */
+  @media (max-width: 380px) {
+    & .sh-slim > :first-child:not(b) {
+      display: none;
+    }
+  }
+  /* The name of the market, its price and its change don't fit beside the button in one line. */
+  & .sh-slim:has(> span) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 9px;
+    & > :is(i:first-child, b) {
+      grid-row: 1 / 3;
+    }
+    & > :is(span:not(:first-child), small) {
+      grid-column: 3;
+      text-align: end;
+    }
   }
 }
 .ph .sh-x {
@@ -2454,7 +2712,7 @@ body {
     align-items: center;
     gap: 11px;
     min-height: 48px;
-    padding: 2px 58px 8px var(--pad);
+    padding: 2px var(--beside-x, 58px) 8px var(--pad);
   }
   & header .face,
   & header .coin:is(img, i, span) {
@@ -2539,6 +2797,14 @@ body {
     color: var(--w3);
     margin-left: 7px;
   }
+  /* What a line is about is read whole: it goes on in a second line, and only its figures never break. */
+  & .row {
+    padding-block: 4px;
+  }
+  & .row .name {
+    white-space: normal;
+    text-wrap: pretty;
+  }
   & .row:has(.name > .under) {
     padding-block: 6px;
   }
@@ -2598,6 +2864,10 @@ body {
   & .part .name {
     font-size: 13.5px;
     font-weight: 600;
+  }
+  & .part.whole .name {
+    white-space: normal;
+    text-wrap: pretty;
   }
   & .part .n {
     color: var(--w3);
@@ -2761,6 +3031,22 @@ body {
     flex: none;
     appearance: auto;
   }
+  & .check.goes {
+    align-items: center;
+    padding-block: 4px;
+    font-size: 13px;
+    &[data-off] span {
+      color: var(--w3);
+      text-decoration: line-through;
+    }
+  }
+  & .goes-after {
+    padding: 4px var(--pad) 8px;
+    font-size: 13px;
+    &.warn {
+      color: var(--warn);
+    }
+  }
   & .madeof {
     min-height: 34px;
   }
@@ -2866,7 +3152,7 @@ body {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 2px 58px 8px var(--pad);
+  padding: 2px var(--beside-x, 58px) 8px var(--pad);
   white-space: nowrap;
   & .c-face .coin:is(img, i, span),
   & .c-face .face {
@@ -2920,6 +3206,16 @@ body {
     line-height: 15px;
     color: var(--w3);
   }
+  & .c-price small.warn {
+    color: var(--warn);
+  }
+}
+/* Under the price: when it was. */
+.ph .sh-body > .c-aged {
+  display: block;
+  padding: 1px var(--pad) 0;
+  font-size: 12px;
+  line-height: 16px;
 }
 .ph .c-now {
   display: flex;
@@ -2984,16 +3280,6 @@ body {
   & .lens button {
     flex: 1;
     text-align: center;
-  }
-  & .c-tell {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    margin-left: 8px;
-    border-radius: var(--r);
-    color: var(--w2);
-    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
   }
 }
 .ph .cells {
@@ -3125,7 +3411,7 @@ body {
   height: 56px;
   padding: 6px;
   border-radius: calc(11px * var(--k));
-  & button {
+  & :is(button, .reads) {
     flex: 1;
     --bh: 44px;
     --bf: 13.5px;
@@ -3397,6 +3683,128 @@ body {
     padding: 0 14px;
   }
 }
+/* What the amount counts, and a press that counts it the other way. */
+.ph .f-amount .f-unit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  margin-inline-end: -8px;
+  padding-inline: 8px;
+  color: var(--w2);
+  font-size: 14px;
+  & .face,
+  & svg {
+    width: 12px;
+    height: 12px;
+    color: var(--w3);
+  }
+}
+.ph .f-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 2px 12px 0;
+}
+.ph .f-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--w2);
+  font-size: 13px;
+  & input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: #69e4b4;
+  }
+}
+/* ---- how much of it, under one thumb */
+.ph .f-slide {
+  position: relative;
+  display: block;
+  height: 44px;
+  margin: 0 22px;
+  & input {
+    position: absolute;
+    inset: 0 -11px;
+    z-index: 1;
+    width: calc(100% + 22px);
+    height: 44px;
+    margin: 0;
+    background: none;
+    appearance: none;
+    touch-action: pan-y;
+  }
+  & input::-webkit-slider-thumb {
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgb(var(--g2));
+    box-shadow: inset 0 0 0 1.5px rgba(var(--t1), 0.85);
+  }
+  & input::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border: 1.5px solid rgba(var(--t1), 0.85);
+    border-radius: 50%;
+    background: rgb(var(--g2));
+  }
+  & > span {
+    position: absolute;
+    inset: 21px 0 auto;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, rgba(var(--t1), 0.7) var(--at), rgba(var(--t3), 0.22) var(--at));
+  }
+  &:dir(rtl) > span {
+    background: linear-gradient(-90deg, rgba(var(--t1), 0.7) var(--at), rgba(var(--t3), 0.22) var(--at));
+  }
+  & i {
+    position: absolute;
+    top: -2px;
+    width: 6px;
+    height: 6px;
+    margin-inline-start: -3px;
+    border-radius: 50%;
+    background: rgb(var(--g2));
+    box-shadow: 0 0 0 1px rgba(var(--t3), 0.5);
+  }
+  & i.on {
+    background: rgba(var(--t1), 0.85);
+    box-shadow: none;
+  }
+}
+/* The usual size made smaller. Two rows from the start: an answer that comes late moves nothing. */
+.ph .smallerLine {
+  height: 59px;
+  padding: 4px var(--pad) 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--w2);
+  white-space: nowrap;
+  & > span {
+    display: block;
+  }
+  & .f-chips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+  & .f-chips button {
+    flex: none;
+    padding: 0 14px;
+  }
+  /* its frame is part of the 36, so a pixel more on each side makes the 44 */
+  & .f-chips button::before {
+    inset-block: -5px;
+  }
+}
 .ph .f-row {
   display: flex;
   align-items: center;
@@ -3449,6 +3857,16 @@ body {
   & .f-end {
     flex: 1;
     min-width: 0;
+  }
+  /* Three ways leave no room for a whole price beside them: it gets a line of its own. */
+  &:has(.f-tabs button:nth-child(3)) {
+    flex-wrap: wrap;
+    & .f-tabs {
+      flex: 1 0 100%;
+    }
+    & .f-tabs button {
+      flex: 1;
+    }
   }
 }
 .ph .f-ends {
@@ -3605,11 +4023,12 @@ body {
     color: var(--w1);
     font-weight: 580;
   }
+  /* on a narrow phone, or with larger text, a column gives way before an amount leaves the card */
   &.head small,
   &.two small,
   &.two > b {
-    flex: none;
-    width: 92px;
+    flex: 0 1 92px;
+    min-width: max-content;
     text-align: right;
     font-size: inherit;
   }
@@ -3634,6 +4053,13 @@ body {
     color: var(--w3);
   }
 }
+/* The sheet has no padding of its own: each part of it keeps its own distance from the edge. */
+.ph .spreadField {
+  padding: 6px var(--pad);
+}
+.ph .spreadRows > .spreadLine {
+  padding-inline: var(--pad);
+}
 .ph .f-say {
   padding: 6px var(--pad) 0;
   font-size: 12px;
@@ -3654,7 +4080,7 @@ body {
   color: var(--down);
   font-weight: 560;
 }
-.ph .f-say .f-cut {
+.ph :is(.f-say, .f-note) .f-cut {
   --bh: 17px;
   position: relative;
   display: inline;
@@ -3665,6 +4091,11 @@ body {
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: rgba(var(--t3), 0.6);
+}
+/* What they had begun to write is back, and one press gives them an empty form. */
+.ph .f-say.f-unsent {
+  padding-bottom: 4px;
+  text-align: center;
 }
 .ph .ph-bills {
   & .ph-b-add {
@@ -3918,6 +4349,64 @@ body {
 .ph .facts + .f-amount {
   margin-top: 12px;
 }
+/* Several targets: where, how much of the trade, and off again. Each is a whole finger high. */
+.ph .targetList {
+  display: grid;
+  gap: 8px;
+  margin: 8px 12px 0;
+}
+.ph .targetLine {
+  display: grid;
+  grid-template-columns: 1fr 100px 44px;
+  gap: 6px;
+  & label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 48px;
+    padding: 0 12px;
+    border-radius: var(--r);
+    background: rgba(var(--t3), 0.06);
+  }
+  & span {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    font-size: 12px;
+    line-height: 15px;
+    color: var(--w3);
+  }
+  & small {
+    font-size: 11px;
+    line-height: 14px;
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    height: 46px;
+    text-align: right;
+    font-size: 16px;
+    font-weight: 570;
+    color: var(--w1);
+  }
+  & button {
+    height: 48px;
+    font-size: 20px;
+    color: var(--w3);
+  }
+}
+.ph .targetRest {
+  font-size: 12px;
+  color: var(--w3);
+}
+.ph .targetMore {
+  min-height: 44px;
+  margin: 0 12px;
+  font-size: 13px;
+  text-align: start;
+  color: var(--w2);
+}
 .ph .f-ends.one {
   grid-template-columns: 1fr;
 }
@@ -3957,6 +4446,20 @@ body {
   padding: 0 var(--pad);
   color: var(--w2);
   font-size: 12.5px;
+  &:disabled {
+    color: var(--w4);
+  }
+}
+/* The whole address, held against what somebody sent them: its last characters never stand alone on a line. */
+.ph .f-address {
+  padding: 2px var(--pad) 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w1);
+  word-break: break-all;
+  text-wrap: balance;
+  user-select: text;
+  -webkit-user-select: text;
 }
 .ph .f-go {
   flex: none;
@@ -3978,6 +4481,66 @@ body {
   }
 }
 
+/* Pro or not: at the same place on both pages, in the line over the button. */
+.ph .f-go .f-note.switched {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin-bottom: 6px;
+  padding-inline-start: calc(var(--pad) - 12px);
+  text-align: start;
+  & > span {
+    flex: 1;
+  }
+}
+.ph .p-switch {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding-inline: 8px 2px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--w2);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+  & i {
+    position: relative;
+    width: 30px;
+    height: 18px;
+    border-radius: 9px;
+    background: rgba(var(--t3), 0.14);
+    box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.3);
+  }
+  & i::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--w3);
+  }
+  &[aria-checked='true'] {
+    color: var(--w1);
+    & i {
+      background: var(--plate);
+      box-shadow: inset 0 0 0 1px rgba(var(--t1), 0.55);
+    }
+    & i::after {
+      inset-inline-start: 15px;
+      background: rgb(var(--t1));
+    }
+  }
+}
+
 /* ---- the review, held until it fills */
 .ph .sure {
   display: flex;
@@ -3986,7 +4549,7 @@ body {
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 2px 58px 9px var(--pad);
+    padding: 2px var(--beside-x, 58px) 9px var(--pad);
   }
   & .s-head .coin:is(img, i, span),
   & .s-head .face {
@@ -4179,28 +4742,28 @@ body {
   }
 }
 /* Fall back to solid glass when the phone stalls during interaction. */
-[data-phone]:has(.page[data-stalled]) :is(.ph, .glass.over) {
+:root[data-phone][data-stalled] :is(.ph, .glass.over) {
   --main-blur: none;
 }
-.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.under),
-[data-phone]:has(.page[data-stalled]):has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+[data-phone][data-stalled] .ph :is(.scene[data-shut], .sh.beneath),
+[data-phone][data-stalled][data-card] .ph :is(.scene, .sh) {
   filter: none;
 }
-.ph:has(.page[data-stalled]) :is(.float, .sh)::before {
+[data-phone][data-stalled] .ph :is(.float, .sh)::before {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: rgb(var(--g2));
 }
-.ph:has(.page[data-stalled]) .float::before {
+[data-phone][data-stalled] .ph .float::before {
   background: rgb(var(--g1));
 }
-.ph:has(.page[data-stalled]) .lensed {
+[data-phone][data-stalled] .ph .lensed {
   display: none;
 }
 @media (prefers-reduced-transparency: reduce) {
-  .ph .scene[inert],
-  .ph .sh.under,
-  [data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+  .ph .scene[data-shut],
+  .ph .sh.beneath,
+  [data-phone][data-card] .ph :is(.scene, .sh) {
     filter: none;
   }
   .ph .float::before,
@@ -4237,7 +4800,7 @@ body {
   & .lossDetails[aria-expanded='true']::before {
     content: '▾ ';
   }
-  &[data-loss='simple'] > :is(.f-chips, .f-row, .f-ends, .f-chart, .facts, .f-when:not(:has(input))) {
+  &[data-loss='simple'] > :is(.f-chips.small, .f-row, .f-ends, .f-chart, .facts, .f-when:not(:has(input))) {
     display: none;
   }
   & + .f-go .f-note {
@@ -4254,5 +4817,33 @@ body {
     color: var(--w1);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+}
+
+/* ---- the phone on its side: an iPhone's notch stands beside the page then, on either hand. Glass may lie under it, never a word or a figure. The chart alone (study.css) keeps its own. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .ph {
+    --notch: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --side: max(10px, var(--notch));
+  }
+  /* What runs to the edge of the glass standing stops beside the notch. */
+  .ph .page :is(.total, .td, .bars, .groups) {
+    margin-inline: -10px;
+  }
+  .ph[data-small] .dock:not(.typing) {
+    left: max(26px, var(--notch));
+    right: max(26px, var(--notch));
+  }
+  .ph .dock.typing {
+    left: max(8px, var(--notch));
+    right: max(8px, var(--notch));
+  }
+  .ph :is(.sh:not(.tall, [data-large]), .later.over) {
+    left: max(6px, var(--notch));
+    right: max(6px, var(--notch));
+  }
+  .ph .sh.tall:not([data-large]) {
+    left: var(--notch);
+    right: var(--notch);
   }
 }

@@ -28,6 +28,8 @@ function net(fills) {
 test('J-charts-desk-20 #4 close two trades, replay the first and leave the same two results in Activity', async ({ page }) => {
   test.setTimeout(310000);
   page.setDefaultTimeout(30000);
+  // Room for the chart's menu of past trades. What a narrow chart does instead comes at the end.
+  await page.setViewportSize({ width: 1720, height: 1080 });
   const market = 'ETH-PERP';
   const { owner, privateKey } = await wallet(market);
   await openToTrade(page, run.read().listed, privateKey);
@@ -60,7 +62,7 @@ test('J-charts-desk-20 #4 close two trades, replay the first and leave the same 
     summary = await read('/account-summary'),
     n = calls.of('submit').length;
   const button = (where, name) => where.getByRole('button', { name, exact: true });
-  const menu = button(page, 'Play back a trade');
+  const menu = button(page, 'Replay');
   const first = button(page, /^Long 0\.1\b/);
   const last = button(page, /^Long 0\.3\b/);
   await menu.click();
@@ -81,6 +83,17 @@ test('J-charts-desk-20 #4 close two trades, replay the first and leave the same 
   await expect(first).toContainText(results[0]);
   await expect(last).toContainText(results[1]);
   await page.keyboard.press('Escape');
+  // A chart too narrow for the menu still plays the trade that is pressed in the list.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1310, height: 905 });
+  await expect(menu).toHaveCount(0);
+  await page.getByRole('tab', { name: 'History', exact: true }).click();
+  await button(page, 'Closed trades').click();
+  await button(page, 'Play back ETH long').first().click();
+  await expect(replay).toContainText('ETH long', wait);
+  await button(replay, 'Back to chart').click();
+  await expect(replay).toHaveCount(0);
+  await page.setViewportSize(size);
   expect(calls.of('submit').length).toBe(n);
   expect(await fills()).toEqual(seen);
   expect(await read('/account-summary')).toEqual(summary);

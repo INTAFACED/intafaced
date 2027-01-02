@@ -1,8 +1,22 @@
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
-import { PARTNER_DESK_PLACED_ELSEWHERE, PARTNER_DESK_TERMS_OF_ACCOUNT, deskTermsSchema } from '@intafaced/partner-desk-contract';
-import type { DeskTerms, OrdersPlacedElsewhere } from '@intafaced/partner-desk-contract';
+import type { GroupPage, GroupPageChange, LedGroup } from '@intafaced/contracts/trade-group-page';
+import {
+  PARTNER_DESK_CHANGE_GROUP_PAGE,
+  PARTNER_DESK_GROUPS_LED,
+  PARTNER_DESK_GROUP_BY_CODE,
+  PARTNER_DESK_GROUP_OF_ACCOUNT,
+  PARTNER_DESK_GROUP_PAGE,
+  PARTNER_DESK_JOIN_FROM_APP,
+  PARTNER_DESK_LEADERS_PART,
+  PARTNER_DESK_LEAVE_FROM_APP,
+  PARTNER_DESK_PLACED_ELSEWHERE,
+  PARTNER_DESK_START_FROM_APP,
+  PARTNER_DESK_TERMS_OF_ACCOUNT,
+  deskTermsSchema,
+} from '@intafaced/partner-desk-contract';
+import type { DeskTerms, GroupInApp, OrdersPlacedElsewhere } from '@intafaced/partner-desk-contract';
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import { builderFeeOnOrder, builderFeeSharesProblem, type BuilderFeeShare, type OrderBuilderFee } from '@intafaced/venue-contracts';
 import type { Sql } from 'postgres';
@@ -41,7 +55,11 @@ export class DeskUnavailable extends Error {
 
 /** The desk's service took the call and said no to it: asking again brings the same answer. */
 export class DeskRefused extends Error {
-  constructor(why: string) {
+  constructor(
+    why: string,
+    /** The name it gave its refusal. */
+    readonly code: string | null = null,
+  ) {
     super(`not taken by svc-partner-desk: ${why}`);
     this.name = 'DeskRefused';
   }
@@ -53,16 +71,48 @@ export interface PartnerDesk {
   placedElsewhere(orders: OrdersPlacedElsewhere): Promise<void>;
 }
 
+/** Trading groups as somebody in the app meets them: see `groups.ts`. */
+export interface DeskGroups {
+  byCode(code: string): Promise<GroupInApp | null>;
+  ofAccount(account: string): Promise<GroupInApp | null>;
+  join(ask: { account: string; code: string; version: number; agreedMaxTenthsBp: number }): Promise<GroupInApp | null>;
+  leave(ask: { account: string; code: string }): Promise<GroupInApp | null>;
+  /** The part of our fee that a leader gets where nothing else was agreed, out of 100,000. Null: it isn't set. */
+  leadersPart(): Promise<number | null>;
+  /** The groups this account leads. */
+  led(account: string): Promise<readonly LedGroup[]>;
+  start(ask: { account: string; name: string; ledBy: string | null }): Promise<LedGroup>;
+  /** Null to everybody but its leader and its members of this moment. */
+  page(ask: { account: string; code: string }): Promise<PageOfGroup>;
+  changePage(ask: { account: string; code: string; version: number; change: GroupPageChange }): Promise<PageOfGroup>;
+}
+export interface PageOfGroup {
+  readonly page: GroupPage | null;
+  /** The wallet whose results the page can show. */
+  readonly leader: string | null;
+}
+
+const ABOUT_THEM: ReadonlySet<string> = new Set(['member.earns_from_desk', 'desk.name_not_yours']);
+const codeIn = (detail: string): string | null => {
+  try {
+    return z.object({ code: z.string() }).parse(JSON.parse(detail)).code;
+  } catch {
+    return null;
+  }
+};
+
 /** An order waits for this answer beside its other checks, so it gets little time. What is lost by that is found again: see `desk-orders.ts`. */
 const TERMS_MS = 400;
 const REPORT_MS = 5_000;
+/** A new group is checked at the exchange first. */
+const START_MS = 15_000;
 
 export function createPartnerDeskClient(options: {
   readonly baseUrl: string;
   readonly internalSecret: string;
   readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   readonly fetchFn?: typeof globalThis.fetch;
-}): PartnerDesk {
+}): PartnerDesk & DeskGroups {
   const sign = serviceCallSigner({
     service: 'svc-trade',
     audience: PARTNER_DESK_TERMS_OF_ACCOUNT.service,
@@ -74,12 +124,36 @@ export function createPartnerDeskClient(options: {
     (ms: number): typeof fetch =>
     (input, init) =>
       fetchFn(input, { ...init, signal: AbortSignal.timeout(ms) });
-  const errorOf = (_path: string, status: number) =>
-    status >= 400 && status < 500 && status !== 401 && status !== 403 && status !== 429
-      ? new DeskRefused(`it answered ${status}`)
-      : new DeskUnavailable(`svc-partner-desk answered ${status}`);
+  const errorOf = (_path: string, status: number, detail = '') => {
+    const code = codeIn(detail);
+    // It also says 403 when a wallet that the group pays wants to join it, or to a name that reads like ours. That is an answer about them, and none about us.
+    const answered = status >= 400 && status < 500 && status !== 401 && status !== 429 && (status !== 403 || ABOUT_THEM.has(code ?? ''));
+    return answered ? new DeskRefused(`it answered ${status}`, code) : new DeskUnavailable(`svc-partner-desk answered ${status}`);
+  };
   const named = (error: unknown) =>
     error instanceof DeskUnavailable || error instanceof DeskRefused ? error : new DeskUnavailable('svc-partner-desk did not answer');
+  const group = async (
+    record:
+      | typeof PARTNER_DESK_GROUP_BY_CODE
+      | typeof PARTNER_DESK_GROUP_OF_ACCOUNT
+      | typeof PARTNER_DESK_JOIN_FROM_APP
+      | typeof PARTNER_DESK_LEAVE_FROM_APP,
+    input: Parameters<typeof callHttpRecord<typeof record>>[1]['input'],
+  ): Promise<GroupInApp | null> => {
+    try {
+      return (await callHttpRecord(record, { baseUrl: options.baseUrl, input, sign, errorOf, fetcher: within(REPORT_MS) })).group;
+    } catch (error) {
+      throw named(error);
+    }
+  };
+  const asked = async <T>(ask: () => Promise<T>): Promise<T> => {
+    try {
+      return await ask();
+    } catch (error) {
+      throw named(error);
+    }
+  };
+  const how = { baseUrl: options.baseUrl, sign, errorOf, fetcher: within(REPORT_MS) };
   return {
     async terms(account, at) {
       try {
@@ -110,6 +184,30 @@ export function createPartnerDeskClient(options: {
         throw named(error);
       }
     },
+    async leadersPart() {
+      try {
+        return (
+          await callHttpRecord(PARTNER_DESK_LEADERS_PART, {
+            baseUrl: options.baseUrl,
+            input: {},
+            sign,
+            errorOf,
+            fetcher: within(REPORT_MS),
+          })
+        ).usual;
+      } catch (error) {
+        throw named(error);
+      }
+    },
+    byCode: (code) => group(PARTNER_DESK_GROUP_BY_CODE, { code }),
+    ofAccount: (account) => group(PARTNER_DESK_GROUP_OF_ACCOUNT, { account }),
+    join: (ask) => group(PARTNER_DESK_JOIN_FROM_APP, ask),
+    leave: (ask) => group(PARTNER_DESK_LEAVE_FROM_APP, ask),
+    led: (account) => asked(async () => (await callHttpRecord(PARTNER_DESK_GROUPS_LED, { ...how, input: { account } })).led),
+    start: (ask) =>
+      asked(async () => (await callHttpRecord(PARTNER_DESK_START_FROM_APP, { ...how, input: ask, fetcher: within(START_MS) })).group),
+    page: (ask) => asked(() => callHttpRecord(PARTNER_DESK_GROUP_PAGE, { ...how, input: ask })),
+    changePage: (ask) => asked(() => callHttpRecord(PARTNER_DESK_CHANGE_GROUP_PAGE, { ...how, input: ask })),
   };
 }
 
@@ -162,6 +260,11 @@ export class LeaderParts {
   ) {}
 
   private readonly withheld = new Map<string, number>();
+
+  /** What the desk's service just said about an account when it joined or left. Their next order goes by it, also when nobody answers then. */
+  told(owner: string, terms: DeskTerms | null): void {
+    this.keep(owner.toLowerCase(), terms, this.deps.now());
+  }
 
   /** The exchange refused an order for whom it would have paid. A member can always trade, so the next ones carry no part, and what is due is noted. */
   refusedByVenue(terms: DeskTerms): void {

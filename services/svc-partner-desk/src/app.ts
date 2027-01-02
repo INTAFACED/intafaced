@@ -41,7 +41,16 @@ import {
 import { leaderPart, leaderShares } from './domain/early.js';
 import { serviceCalls } from './service-calls.js';
 import { practiceVenue } from './practice.js';
-import { orderView, ownOrder, payerOf, prepareOrder, recentOrders, submitOrder, type AsCaller } from './domain/orders.js';
+import {
+  fairBetweenGroups,
+  orderView,
+  ownOrder,
+  payerOf,
+  prepareOrder,
+  recentOrders,
+  submitOrder,
+  type AsCaller,
+} from './domain/orders.js';
 import { accountOf, endSession, openChallenge, openSession } from './domain/sessions.js';
 import { settleAccount } from './domain/settle.js';
 import { feePercent, sharePercent } from './domain/split.js';
@@ -115,26 +124,28 @@ export async function readiness(ctx: Context): Promise<ReadyView> {
     (d) => d !== 'not set',
   );
   const share = ctx.env.VENUE_WEIGHT_PER_MINUTE;
-  const small = share === undefined ? 'not set' : shareTooSmall(share);
+  const small = share === undefined ? 'not set' : shareTooSmall(share, ctx.env);
   checks.push({ name: 'request share', ok: small === null, detail: small ?? `${share} points a minute` });
   await check("leader's part", async () => {
-    const { later, early, days, most, named } = leaderShares(ctx.env);
+    const { everybody, own, early, days, most, named } = leaderShares(ctx.env);
     const [begun] = await ctx.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM partner_desk.early_leaders`;
-    return `up to ${sharePercent(later)}. Early leaders up to ${sharePercent(early)} for ${days} days: ${named.size} named, ${sure(begun).n} begun, at most ${most}`;
+    return `up to ${sharePercent(everybody)}, and ${own.size} leaders have their own. Early leaders up to ${sharePercent(early)} for ${days} days: ${named.size} named, ${sure(begun).n} begun, at most ${most}`;
   });
   if (builder === undefined) checks.push({ name: 'fee account', ok: false, detail: 'not set' });
   else {
     const standing = ctx.venue.builderStanding(builder.toLowerCase());
     let enough = false;
     let standard = false;
+    // Members place their orders in the app, on its practice exchange, and that one asks a fee account for nothing. Ours starts there without a cent.
+    const asksNone = ctx.env.PARTNER_DESK_PRACTICE === 'on' && ctx.env.PARTNER_DESK_APP_URL !== undefined;
     await check(
       'fee account balance',
       async () => {
         const { accountValue } = await standing;
         enough = builderHasEnough(accountValue);
-        return `${formatAmount(accountValue)} USDC (needs 100)`;
+        return `${formatAmount(accountValue)} USDC (${asksNone ? 'the practice exchange asks for none' : 'needs 100'})`;
       },
-      () => enough,
+      () => enough || asksNone,
     );
     await check(
       'fee account mode',
@@ -164,7 +175,11 @@ const PAGE_FILES: Readonly<Record<string, readonly [string, string]>> = {
 };
 
 export async function buildApp(ctx: Context): Promise<FastifyInstance> {
-  const app = Fastify({ logger: { level: ctx.env.LOG_LEVEL }, bodyLimit: 32_768 });
+  const app = Fastify({
+    // Which desk, wallet or order somebody asks about is their business: the log has the route only.
+    logger: { level: ctx.env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+    bodyLimit: 32_768,
+  });
   /** Someone who never had a desk or a membership here, so nobody has checked that wallet yet. They have a small room of their own at the venue's limit. */
   const isNew = async (account: string): Promise<boolean> =>
     (
@@ -182,9 +197,22 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
     };
   /** The room for orders is for those who can place one: nobody else can use it up. Finding out who that is can already be refused. */
   const placing =
-    (account: string): AsCaller =>
-    async (run) =>
-      onBehalfOf((await isNew(account)) ? { lane: 'stranger', account } : await payerOf(ctx, account), run);
+    (account: string, closes: () => boolean | Promise<boolean>): AsCaller =>
+    async (run) => {
+      const payer = (await isNew(account)) ? ({ lane: 'stranger', account } as const) : await payerOf(ctx, account);
+      const fair = payer.lane === 'order' && !(await closes());
+      return onBehalfOf(payer, () => (fair ? inItsGroupsPart(account)(run) : run()));
+    };
+  const inItsGroupsPart = fairBetweenGroups(ctx);
+  /** What a member does in INTAFACED's app alone on the real servers. Leaving and ending the fee stay open here too: nobody is held in a group. */
+  const byMembersHere =
+    ctx.env.PARTNER_DESK_PRODUCTION === 'on'
+      ? {
+          preHandler: async () => {
+            throw new Refusal('member.only_in_the_app', `Members join and trade in INTAFACED’s app: ${ctx.env.PARTNER_DESK_APP_URL}`);
+          },
+        }
+      : {};
   const lastRead = new Map<string, number>();
 
   app.setErrorHandler((error, req, reply) => {
@@ -217,6 +245,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
     // Nobody outside reaches a program on this machine, so there the page asks through here.
     venueUrl: ctx.env.PARTNER_DESK_PRACTICE === 'on' ? '/practice' : ctx.env.HL_API_URL,
     leaderShareMax: ctx.env.PARTNER_DESK_LEADER_SHARE_MAX ?? null,
+    appUrl: ctx.env.PARTNER_DESK_APP_URL ?? null,
     testNetworks: [...BETA_TESTNET_CHAIN_IDS.keys()],
   }));
 
@@ -272,12 +301,14 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   });
   app.post(
     '/v1/desks/:id/members',
+    byMembersHere,
     signedIn(async (me, req) =>
       join(ctx, { account: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_JOIN.input, req.body) }),
     ),
   );
   app.post(
     '/v1/desks/:id/members/me/split',
+    byMembersHere,
     signedIn(async (me, req) =>
       acceptSplit(ctx, { account: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_ACCEPT_SPLIT.input, req.body) }),
     ),
@@ -299,22 +330,30 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
 
   app.post(
     '/v1/orders/prepare',
+    byMembersHere,
     signedIn(async (me, req) => {
       const key = req.headers['idempotency-key'];
       const input = parsed(PARTNER_DESK_PREPARE_ORDER.input, req.body);
-      return prepareOrder(ctx, { account: me, key: typeof key === 'string' ? key : undefined, input, asCaller: placing(me) });
+      return prepareOrder(ctx, {
+        account: me,
+        key: typeof key === 'string' ? key : undefined,
+        input,
+        asCaller: placing(me, () => input.reduceOnly),
+      });
     }),
   );
   app.post(
     '/v1/orders/:id/submit',
-    signedIn(async (me, req) =>
-      submitOrder(ctx, {
+    byMembersHere,
+    signedIn(async (me, req) => {
+      const id = idOf(req, 'order.not_found');
+      return submitOrder(ctx, {
         account: me,
-        id: idOf(req, 'order.not_found'),
+        id,
         signed: parsed(PARTNER_DESK_SUBMIT_ORDER.input, req.body),
-        asCaller: placing(me),
-      }),
-    ),
+        asCaller: placing(me, async () => (await ownOrder(ctx, me, id)).reduce_only),
+      });
+    }),
   );
   app.get(
     '/v1/orders/:id',

@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { carried } from '../../base/carried.ts';
 import type { Move, Way } from '../../plug/money.ts';
-import { listed } from './cents.ts';
-import { dueWords, feeAhead, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
+import { listed, listedLine } from './cents.ts';
+import { dueWords, feeAhead, feeOf, hasLeft, moveAmounts, outcomeOf, sumIn, whenEnded } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;
 const move = (x: Partial<Move> = {}): Move => ({
@@ -29,6 +29,13 @@ const move = (x: Partial<Move> = {}): Move => ({
   ...x,
 });
 
+test('a credit without a time stays complete and shows no time in the list', () => {
+  const deposit = move({ kind: 'deposit', to: { where: 'trading' }, steps: [{ words: 'Arrived', state: 'done', at: null }] });
+  expect(whenEnded(deposit)).toBe('');
+  expect(whenEnded({ ...deposit, steps: [{ words: 'Arrived', state: 'done', at: 1 }] })).toBe(whenEnded(move()));
+  expect(whenEnded(move())).not.toBe('');
+});
+
 test('what arrived leads, and what left stands under it with its fee', () => {
   expect(outcomeOf(move())).toEqual({
     lead: 'Mara received',
@@ -40,6 +47,24 @@ test('what arrived leads, and what left stands under it with its fee', () => {
     lead: 'Arrived in your wallet',
     figure: '$24.00',
     under: '$25.00 left trading, including the $1.00 fee',
+  });
+});
+
+// Catches: "$40.00 arrived in your wallet" and "0xc5f3…1527 received $15.00", for a friend's share of a dinner and a link they made themselves.
+test('money between people says whom it came from, and a link is never called an address', () => {
+  const SHE = { where: 'outside', address: MARA.address } as const,
+    got = { kind: 'receive', to: { where: 'wallet' }, fee: '0', amount: '40', arrives: '40' } as const;
+  expect(outcomeOf(move({ ...got, from: { ...SHE, name: '@mara' } }))).toMatchObject({
+    lead: 'Arrived in your wallet',
+    line: '$40.00 from @mara',
+  });
+  expect(outcomeOf(move({ ...got, from: { ...SHE, name: 'Your link' } })).line).toBe('$40.00 from your link');
+  expect(outcomeOf(move({ ...got, from: SHE })).line).toBe('$40.00 arrived in your wallet');
+  expect(
+    outcomeOf(move({ from: { where: 'wallet' }, to: { ...MARA, name: 'Your link' }, fee: '0', amount: '15', arrives: '15' })),
+  ).toMatchObject({
+    lead: 'Arrived in your link',
+    line: '$15.00 arrived in your link',
   });
 });
 
@@ -105,13 +130,14 @@ test('what never arrived is not told as received, and no fee is never claimed wh
 test('one time, and only a clock’s', () => {
   const now = new Date(2026, 11, 24, 12).getTime();
   expect(dueWords(move({ ...FLIES, expected: now + 60 * 60_000 }), now)).toBe('Should arrive at 13:00');
-  expect(dueWords(move(FLIES), now)).toBe('When it arrives isn’t known');
+  expect(dueWords(move(FLIES), now)).toBe('Arrival time unknown');
+  expect(dueWords(move({ ...FLIES, inBlock: true }), now)).toBe('Received. For a few more minutes the network could still undo it.');
   expect(dueWords(move({ ...FLIES, late: true }), now)).toContain('Don’t send it again');
 });
 
 // Catches: "You paid $25.00" while the wallet is still asked to sign, and nothing is sent when the person says no.
 test('nothing is told as paid before it has left', () => {
-  const asked = move({ state: 'moving', now: { where: 'trading', words: 'Your wallet is asked to sign it.' }, expected: 1 });
+  const asked = move({ state: 'moving', now: { where: 'trading', words: 'Waiting for your wallet to sign.' }, expected: 1 });
   expect(hasLeft(asked)).toBe(false);
   expect(hasLeft(move(FLIES))).toBe(true);
   expect(outcomeOf(asked)).toMatchObject({
@@ -119,7 +145,7 @@ test('nothing is told as paid before it has left', () => {
     figure: '$24.00',
     under: 'You pay $25.00, including the $1.00 fee',
   });
-  expect(dueWords(asked)).toBe('Your wallet is asked to sign it.');
+  expect(dueWords(asked)).toBe('Waiting for your wallet to sign.');
 });
 
 // Catches: money that was called back halfway, told to lie where it began.
@@ -144,10 +170,19 @@ test('dollars stand to the last digit that moved, and never more of a coin than 
     '−$1,024.01',
   ]);
   expect(listed('deposit', '1023.005', true)).toBe('+$1,023.005');
+  // What a pool gives back is no round sum (#22797). Its line is in cents, never one too many, and no other move loses a digit by it.
+  const saved = { what: 'transfer', savings: true } as const;
+  expect(['93.930772', '1023.009999', '100', '0.004'].map((x) => listedLine(saved, x))).toEqual([
+    '$93.93',
+    '$1,023.00',
+    '$100.00',
+    '$0.004',
+  ]);
+  expect(listedLine({ what: 'transfer' }, '93.930772')).toBe('$93.930772');
   expect(['24', '0.125', '1024.005', '24.000001'].map((x) => sumIn('USDC', x))).toEqual(['$24.00', '$0.125', '$1,024.005', '$24.000001']);
   expect(['0.123456789', '836.965659', '0.000000019'].map((x) => sumIn('BTC', x))).toEqual([
-    '0.12345678 BTC',
-    '836.96565 BTC',
+    '0.12345678… BTC',
+    '836.96565… BTC',
     '0.000000019 BTC',
   ]);
 });
@@ -181,4 +216,59 @@ test.each([
 ] as const)('the fee ahead says all that it costs: %s', (_what, from, asset, fee, gas, says) => {
   const way = { from, asset, legs: 1 } as Way;
   expect(feeAhead({ fee, way, ...(gas ? { gas } : {}) })).toBe(says);
+});
+
+// Catches: "and the network’s own fee" about a payment for which we paid the network.
+test('what we send ourselves costs them nothing, before it leaves and after', () => {
+  const sent = move({ from: { where: 'wallet' }, fee: '0', arrives: '25', state: 'arrived' });
+  expect([outcomeOf({ ...sent, weSend: true }).under, feeOf({ ...sent, weSend: true })]).toEqual(['You paid $25.00, no fee', 'None']);
+  expect([outcomeOf(sent).under, feeOf(sent)]).toEqual(['You paid $25.00 and the network’s own fee', 'The network’s own']);
+});
+
+test('a receipt for another account of yours never says it arrived here', () => {
+  const deposit = move({ from: { where: 'wallet' }, to: { where: 'trading' }, elsewhere: true });
+  expect(outcomeOf(deposit)).toMatchObject({
+    lead: 'Arrived in another account of yours',
+    line: '$24.00 arrived in another account of yours',
+  });
+});
+
+// Catches: one wallet with two rules. By name a payment was there after nine seconds, and the same one to an address only minutes later.
+test('what somebody is sent is received at once, and paid once nothing can undo it', () => {
+  const names = (m: Move) => moveAmounts(m).at(-1)![0],
+    there = move({ ...FLIES, inBlock: true });
+  expect([outcomeOf(there).lead, names(there)]).toEqual(['Mara received', 'Received']);
+  expect(names(move())).toBe('Paid');
+  // By name it stands in the network's list at once, and the service says that it isn't for good yet.
+  expect(names(move({ inBlock: true }))).toBe('Received');
+  expect([outcomeOf(move(FLIES)).lead, names(move(FLIES))]).toEqual(['Mara should receive', 'Arrives']);
+});
+
+// Catches: "$199.669957 arrived in your wallet" on the phone's Money page (#22797). Its own page keeps every digit.
+test('a savings move stands in a list in cents, and on its page to the last digit', () => {
+  const back = move({
+    kind: 'move',
+    from: { where: 'savings' },
+    to: { where: 'wallet' },
+    amount: '199.669957',
+    arrives: '199.669957',
+    fee: '0',
+    state: 'arrived',
+  });
+  expect(outcomeOf(back)).toMatchObject({ line: '$199.66 arrived in your wallet', figure: '$199.669957' });
+  expect(outcomeOf({ ...back, from: { where: 'trading' } }).line).toBe('$199.669957 arrived in your wallet');
+});
+
+// Catches: a phone's list that cuts off who sent the coin for network fees, and a stranger's coin told the same way.
+test('the coin we gave for network fees says so in a list, and who sent it stands under it', () => {
+  const eth = { kind: 'receive', asset: 'ETH', amount: '0.001', fee: '0', arrives: '0.001', to: { where: 'wallet' } } as const,
+    from = { where: 'outside', address: '0x1', name: 'INTAFACED' } as const;
+  expect(outcomeOf(move({ ...eth, from, forFees: true }))).toMatchObject({
+    line: '0.001 ETH for network fees',
+    from: 'From INTAFACED',
+    under: 'For network fees, from INTAFACED',
+  });
+  const other = outcomeOf(move({ ...eth, from: { where: 'outside', address: '0x1' } }));
+  expect(other.line).toBe('0.001 ETH arrived in your wallet');
+  expect(other.from).toBeUndefined();
 });

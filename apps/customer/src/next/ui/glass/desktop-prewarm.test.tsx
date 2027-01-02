@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOT_YET, still } from '../../base/known.ts';
+import { manual } from '../../base/manual.ts';
 import type { Plug } from '../../plug.ts';
 import Glass from './index.tsx';
 
@@ -151,5 +152,12 @@ describe('Desktop sibling room pre-mount', () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
     expect(roomsInDom(host)).toEqual(['account']);
+  });
+
+  // Catches: every place at the exchange taken, and "See who may act for you" in an order on Home that changes the address bar and nothing else.
+  it('is led to who may act for them by a button of the order', async () => {
+    await act(async () => root.render(<Glass plug={makePlug('person')} at={{ room: 'home' }} scope={0} />));
+    await act(async () => manual.way()!({ room: 'account', part: 'keys' }));
+    expect(JSON.stringify(history.state)).toContain('"act":{"do":"keys"}');
   });
 });

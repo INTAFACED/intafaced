@@ -19,7 +19,8 @@ import {
 import { withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
 import { defaultVoiceAssetsDir } from '../voice/prepare-assets.mjs';
 import { localStackState, STACK_PORTS } from './local-test-facts.mjs';
-import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
+import { olderFiles } from './older-files.mjs';
+import { apiEncoding, encodedFiles, hasAtHand, nextVersions, sendEncoded } from './static-encoding.mjs';
 
 const SITE_SCRIPT = fileURLToPath(import.meta.url);
 const REPO = path.resolve(path.dirname(SITE_SCRIPT), '..', '..');
@@ -37,6 +38,7 @@ const SITE_PATHS = {
   customerDistFile: path.join(STATE, 'customer-dist.json'),
   hostReceipt: path.join(STATE, 'host-dispatch.json'),
   apexDist: path.join(STATE, 'apex-test'),
+  older: path.join(STATE, 'older-files'),
   cspViolations: path.join(STATE, 'csp-violations.jsonl'),
 };
 
@@ -161,6 +163,15 @@ function serveWalkAwayPage(dist, rel, req, res) {
   res.end(req.method === 'HEAD' ? undefined : html);
 }
 
+/** /pay/<code> as nginx.conf serves it: one page for whoever opens a link, and never the app. */
+function servePayPage(dist, security, req, res) {
+  const file = path.join(dist, 'pay.html');
+  const found = fs.existsSync(file) ? fs.readFileSync(file) : null;
+  const headers = { ...security, 'cache-control': 'no-store', 'content-type': MIME['.html'] };
+  res.writeHead(found ? 200 : 404, found ? { ...headers, 'content-length': found.length } : headers);
+  res.end(found && req.method !== 'HEAD' ? found : undefined);
+}
+
 const API_SECURITY = apiSecurityHeaders();
 const VOICE_SECURITY = voiceSecurityHeaders();
 
@@ -215,15 +226,33 @@ export function customerSecurityHeaders(env = process.env) {
 }
 
 export const SITES = {
-  customer: { label: 'Customer', origin: CUSTOMER_ORIGIN, dist: () => activeCustomerDist(), headers: () => customerSecurityHeaders() },
+  customer: {
+    label: 'Customer',
+    origin: CUSTOMER_ORIGIN,
+    dist: () => activeCustomerDist(),
+    older: path.join(SITE_PATHS.older, 'customer'),
+    headers: () => customerSecurityHeaders(),
+  },
   invitation: {
     label: 'invitation',
     origin: INVITATION_ORIGIN,
     dist: () => ({ dir: SITE_PATHS.invitationDist, error: null }),
+    older: path.join(SITE_PATHS.older, 'invitation'),
     headers: () => ({}),
   },
   apex: { label: 'apex', origin: APEX_ORIGIN, dist: () => ({ dir: SITE_PATHS.apexDist, error: null }), headers: () => ({}), noApi: true },
 };
+
+/** An address as our own log may show it: whose server, and which part of it. The rest can open what somebody is asked to pay. */
+function loggedAddress(value) {
+  const text = String(value ?? '');
+  const at = URL.parse(text);
+  if (!at?.host) return /^[a-z-]{0,20}:?$/.test(text) ? text : '…'; // "inline", "eval", "data:"
+  const parts = at.pathname.split('/').slice(1);
+  const ours = ['assets', 'brand', 'coins', 'voice'].includes(parts[0]);
+  const path = ours ? parts.join('/') : parts.map((part) => (/^[a-z-]{0,24}$/.test(part) ? part : '…')).join('/');
+  return `${at.origin}/${path}`.slice(0, 300);
+}
 
 export function cspReportRows(body, at = new Date().toISOString()) {
   let parsed;
@@ -238,13 +267,9 @@ export function cspReportRows(body, at = new Date().toISOString()) {
     .map((r) => ({
       at,
       directive: String(r['effective-directive'] ?? r.effectiveDirective ?? r['violated-directive'] ?? '').slice(0, 80),
-      blocked: String(r['blocked-uri'] ?? r.blockedURL ?? '').slice(0, 300),
-      page: String(r['document-uri'] ?? r.documentURL ?? '')
-        .replace(/[?#].*$/, '')
-        .slice(0, 300),
-      source: String(r['source-file'] ?? r.sourceFile ?? '')
-        .replace(/[?#].*$/, '')
-        .slice(0, 300),
+      blocked: loggedAddress(r['blocked-uri'] ?? r.blockedURL),
+      page: loggedAddress(r['document-uri'] ?? r.documentURL),
+      source: loggedAddress(r['source-file'] ?? r.sourceFile),
       line: Number(r['line-number'] ?? r.lineNumber ?? 0) || 0,
       sample: String(r['script-sample'] ?? r.sample ?? '').slice(0, 80),
     }));
@@ -289,6 +314,7 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   const wsUpstream = wsUrl ? { host: wsUrl.hostname, port: Number(wsUrl.port) || 80 } : null;
   const security = site.headers();
   const encoded = encodedFiles();
+  const older = site.older ? olderFiles(site.older) : null;
   const send = (res, status, type, body, extra = {}) => {
     res.writeHead(status, {
       ...security,
@@ -410,6 +436,7 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     const file = path.join(dist, rel);
     if (rel.split(path.sep).some((seg) => seg.startsWith('.'))) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
     if (site === SITES.customer && /^walk-away(?:\.html)?(?:\/|$)/.test(rel)) return serveWalkAwayPage(dist, rel, req, res);
+    if (site === SITES.customer && rel.startsWith('pay/')) return servePayPage(dist, security, req, res);
     if (site.label === 'Customer' && (rel === 'voice' || rel.startsWith('voice/'))) return serveVoiceAsset(dist, rel, req, res);
     let target = null;
     if (insideDir(dist, file) && rel !== '' && rel !== 'index.html') {
@@ -419,16 +446,26 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
         if (fs.statSync(real).isFile()) target = real;
       } catch {}
     }
+    if (!target && p.startsWith('/assets/')) target = older?.file(rel.slice('assets/'.length)) ?? null;
     if (target) {
-      return void encoded.read(target, req.headers['accept-encoding']).then(
+      const versions = older ? nextVersions(p) : null;
+      const has = versions ? hasAtHand(req.headers) : null;
+      const answer = async () => {
+        const whole = await encoded.read(target, req.headers['accept-encoding']);
+        const body = has && whole.vary ? await encoded.difference(target, has, older.body, whole.body) : null;
+        return body ? { ...whole, body, encoding: 'dcz' } : whole;
+      };
+      return void answer().then(
         ({ body, encoding, vary }) => {
           res.writeHead(200, {
             ...security,
             'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
             'content-length': body.length,
-            'cache-control': staticCacheControl(p),
+            // A difference is for this one browser: whoever hasn't the same older file couldn't read it.
+            'cache-control': encoding === 'dcz' ? 'private, max-age=31536000, immutable' : staticCacheControl(p),
             ...(encoding ? { 'content-encoding': encoding } : {}),
-            ...(vary ? { vary: 'Accept-Encoding' } : {}),
+            ...(vary ? { vary: versions ? 'Accept-Encoding, Available-Dictionary' : 'Accept-Encoding' } : {}),
+            ...(vary && versions ? { 'use-as-dictionary': versions } : {}),
           });
           res.end(req.method === 'HEAD' ? undefined : body);
         },

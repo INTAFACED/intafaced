@@ -4,33 +4,67 @@
  */
 import { useContext, type JSX } from 'react';
 import { chosenName } from '../../base/named.ts';
+import { InShop } from '../../speech/in-shop.tsx';
+import { useSpeech } from '../../speech/speech.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import type { Act } from '../columns/trail.ts';
 import { Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
 import { Stage, type RoomProps } from '../glass/stage.tsx';
+import { Begin } from './begin.tsx';
 import { Mark } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
+import { Friend, HandOver, Helping, IfOpen, isKept, KeptRoom, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
+import { MyData } from './my-data.tsx';
 import { News } from './news.tsx';
 import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
+import { WhatIsLeft } from './left.tsx';
 import { Telling } from './telling.tsx';
-import { midway, titleOfAct } from './words.ts';
+import { fromTill, midway, titleOfAct } from './words.ts';
+import './mark.css';
 import './you.css';
 
+/** What the shop is called. Whoever came for it from the till goes on selling there, in the language of the till. */
+function NameShop({ act, go, back }: { act: Act; go(act: Act): void; back(): void }): JSX.Element {
+  const speech = useSpeech();
+  return (
+    <div className="y-act">
+      <button type="button" className="y-back" onClick={back}>
+        <Mark of="go" />
+        {speech.say('Back to the till')}
+      </button>
+      <h2>{titleOfAct(act, null, speech)}</h2>
+      <Guard>
+        <AccountForm act={act} back={back} go={go} />
+      </Guard>
+    </div>
+  );
+}
 export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const house = useContext(HouseIs),
     person = usePlug().person,
     called = chosenName(useKnown(person?.me)?.handle),
-    broken = midway(useKnown(person?.standing)),
+    standing = useKnown(person?.standing),
+    broken = midway(standing),
+    frozen = standing?.is === 'frozen',
     { outside, left } = useOutside(),
     last = trail.at(-1),
     act = last?.k === 'account' ? last.act : undefined,
     security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
     title = act ? titleOfAct(act, security) : 'What happened',
-    go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to });
+    go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to }),
+    kept = useKnown(usePlug().protected?.here) === true && !outside && isKept(act);
+  if (kept && act)
+    return (
+      <div className="you room kept">
+        <Guard>
+          <KeptRoom act={act} shut={shut} go={go} />
+        </Guard>
+      </div>
+    );
   return (
     <>
       <div className={outside ? 'you room out' : 'you room'}>
@@ -41,15 +75,18 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
               <Outside />
             ) : (
               <>
-                <Safe go={go} />
-                <Stranger />
+                <Safe go={go}>
+                  <State go={go} />
+                </Safe>
+                <WhatIsLeft frozen={frozen} />
+                {frozen ? null : <Stranger />}
               </>
             )}
           </Pane>
           {outside ? null : (
             <div className="y-side" data-rolls>
-              <Pane className="y-ways" label="How you get in">
-                <Title>How you get in</Title>
+              <Pane className="y-ways" label="Sign-in methods">
+                <Title>Sign-in methods</Title>
                 <div className="list">
                   <Ways go={go} />
                 </div>
@@ -78,6 +115,9 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                 <Pane className="y-acting" label="Who may act for you">
                   <Title more={<span className="dim">can’t take money out</span>}>Who may act for you</Title>
                   <div className="list">
+                    <button type="button" className="press quiet small" onClick={() => go({ do: 'keys' })}>
+                      Keys and your AI
+                    </button>
                     <Acting go={go} />
                   </div>
                 </Pane>
@@ -94,7 +134,11 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
         {/* What a change ended with stays, also when it signed this device out: that is where they read it. */}
         {outside && !(act && left) ? null : (
           <Pane className="y-hand" edge={20} label={title}>
-            {act ? (
+            {act && fromTill(act) ? (
+              <InShop is>
+                <NameShop act={act} go={go} back={() => house.leave?.({ room: 'more', part: 'till' })} />
+              </InShop>
+            ) : act ? (
               <div className="y-act" key={JSON.stringify(act)}>
                 <button type="button" className="y-back" onClick={shut}>
                   <Mark of="go" />
@@ -112,6 +156,25 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                     <Letters go={go} />
                   ) : act.do === 'letter' ? (
                     <Letter id={act.id ?? ''} go={go} />
+                  ) : act.do === 'my data' ? (
+                    <MyData />
+                  ) : act.do === 'dollars' ? (
+                    <Begin />
+                  ) : isKept(act) ? (
+                    // Once it is open the whole room is its own.
+                    <IfOpen>{null}</IfOpen>
+                  ) : act.do === 'help friend' ? (
+                    <IfOpen>
+                      <Friend id={act.id} phone={false} />
+                    </IfOpen>
+                  ) : act.do === 'hand over' ? (
+                    <IfOpen>
+                      <HandOver id={act.id} phone={false} go={go} />
+                    </IfOpen>
+                  ) : act.do === 'helped' ? (
+                    <IfOpen>
+                      <Helping id={act.id} phone={false} go={go} />
+                    </IfOpen>
                   ) : act.do === 'close account' ? (
                     <Closing back={shut} go={go} />
                   ) : (

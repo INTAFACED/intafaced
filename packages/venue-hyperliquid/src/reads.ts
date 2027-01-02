@@ -29,13 +29,16 @@ import {
   type UserVenueLeverage,
   type UserVenueSubAccount,
   type UserVenueSubAccountOpening,
+  type TrailingStopAsked,
   type UserVenueTransfer,
+  type VenueTrail,
   type UserVenueFunding,
   type UserVenueFundingRead,
   type UserVenueMarket,
   type UserVenueMarketMargin,
   type UserVenueOrder,
   type UserVenueOrderRecord,
+  type UserVenueOrderOverTime,
   type VenueEndReason,
   type UserVenuePosition,
   type UserVenueScheduledCancel,
@@ -44,9 +47,11 @@ import {
   type UserVenueWithdrawalTerms,
   type UserVenueArrival,
   type UserVenueDeparture,
+  type UserVenueLentCoin,
   type UserVenueOwnMove,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
+  type UserVenueReferral,
   type UserVenueAssetRoute,
   type VenueBuilderTotals,
   type SignedScheduledCancels,
@@ -78,8 +83,6 @@ import {
   FILLS_PAGE_CAP,
   FUNDING_PAGE_CAP,
   HL_SUB_ACCOUNT_VOLUME,
-  HL_TESTNET_BRIDGE_CHAIN_ID,
-  HL_TESTNET_BRIDGE_PAYS,
   HyperliquidCore,
   PERP_COLLATERAL_ASSET,
   WITHDRAWAL_ARRIVAL_SECONDS,
@@ -99,24 +102,28 @@ import {
   parseJson,
   HOUR_MS,
   NO_ACCOUNT,
-  type HyperliquidTestnetOptions,
+  type HyperliquidOptions,
   type OpenMarketStream,
   type Json,
   type Traded,
   numberOfOrder,
 } from './core.js';
-import {
-  fastWithdrawalChain,
-  OPENING_FEE,
-  owesOpeningFee,
-  USDC_SYSTEM_ADDRESS,
-  type FastWithdrawalArrival,
-  type FastWithdrawals,
-} from './fast-withdrawal.js';
-import { accountFeeRates } from './fee-rates.js';
+import { OPENING_FEE, owesOpeningFee, USDC_SYSTEM_ADDRESS, type FastWithdrawalArrival, type FastWithdrawals } from './fast-withdrawal.js';
+import { accountFeeRates, REFERRAL_TERMS } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
-import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
+import {
+  freeOfSeparate,
+  freeOfUnified,
+  heldApart,
+  MAIN_LIST,
+  NON_PERP_COIN,
+  oneBalanceOf,
+  type OneBalance,
+  type Resting,
+} from './free-margin.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
+import type { HlNetwork } from './network.js';
+import { ordersMayLack } from './wire-json.js';
 import {
   BUILDER_FEE_CAP_BPS,
   DEFAULT_MAX_OPEN_ORDERS,
@@ -138,6 +145,21 @@ import {
 
 /** External: the coin Hyperliquid's `nativeTokenFee` is in. */
 const NATIVE_TOKEN = 'HYPE';
+/** What each `operation` of the exchange's own lending does to the account. */
+const LENDS: ReadonlyMap<unknown, Pick<UserVenueOwnMove, 'with' | 'direction'>> = new Map([
+  ['supply', { with: 'lending', direction: 'out' }],
+  ['withdraw', { with: 'lending', direction: 'in' }],
+  ['borrow', { with: 'loan', direction: 'in' }],
+  ['repay', { with: 'loan', direction: 'out' }],
+]);
+/** What the exchange gave or took itself, by the kind it lists. */
+const AT_THE_EXCHANGE: ReadonlyMap<unknown, UserVenueOwnMove['with']> = new Map([
+  ['rewardsClaim', 'reward'],
+  ['spotGenesis', 'airdrop'],
+  ['accountActivationGas', 'opening'],
+  ['deployGasAuction', 'auction'],
+  ['gossipPriorityGasAuction', 'auction'],
+]);
 
 interface AccountCredit {
   readonly kind: UserVenueArrival['kind'];
@@ -156,7 +178,15 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 const LEDGER_UPDATES_SURELY_WHOLE = 500;
 const LISTED_WITHDRAWALS_KEPT = 10_000;
 const LONG_LEDGERS_KEPT = 50;
+/**
+ * An account that still owes the opening fee is looked at again this often. What it sends from here is seen at once. Until the next look only a move
+ * made elsewhere can be missed, and that can only take the fee away: nobody is charged more than they were shown.
+ */
+const OPENING_FEE_AGAIN_MS = 5 * 60_000;
+const OPENED_KEPT = 10_000;
 const ORDER_HISTORIES_KEPT = 50;
+/** Each weighs 2 of the 300 an account has a minute, and the list may be read every 15 seconds. */
+const ORDERS_ASKED_SINGLY = 20;
 
 interface ListedWithdrawal {
   readonly type: 'send' | 'withdraw';
@@ -169,6 +199,18 @@ interface ListedWithdrawal {
 interface LongLedger {
   readonly before: readonly Json[];
   readonly startTime: number;
+}
+
+/** What an account lends out and owes of one coin. `basis`: without its interest. */
+interface HlLoan {
+  readonly supply: { readonly basis: Amount; readonly value: Amount };
+  readonly borrow: { readonly basis: Amount; readonly value: Amount };
+}
+const LENDING_TRIES = 3;
+/** Nothing was lent, borrowed, taken back or paid back between the two. */
+function sameLoans(a: ReadonlyMap<number, HlLoan>, b: ReadonlyMap<number, HlLoan>): boolean {
+  const same = (of: 'supply' | 'borrow', token: number) => (a.get(token)?.[of].basis ?? ZERO) === (b.get(token)?.[of].basis ?? ZERO);
+  return [...new Set([...a.keys(), ...b.keys()])].every((token) => same('supply', token) && same('borrow', token));
 }
 
 /** The entry of the withdrawal signed with `nonce`: a fast one's `send`, or the bridge's `withdraw`. */
@@ -196,6 +238,11 @@ const PORTFOLIO_RANGE: Record<UserVenueHistoryRange, string> = {
   month: 'perpMonth',
   all: 'perpAllTime',
 };
+/**
+ * External: the same record for all of the account. That of the futures leaves cents out at every change, up to $337.85 in all, and has no dollar of a
+ * balance that stands behind everything (1,064 accounts, 1 January 2027).
+ */
+const PORTFOLIO_WHOLE: Record<UserVenueHistoryRange, string> = { day: 'day', week: 'week', month: 'month', all: 'allTime' };
 
 const ABSTRACTION_MODE: Readonly<Record<string, VenueAccountMode>> = {
   default: 'standard',
@@ -225,10 +272,10 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
 type OrdersIn = (list: string) => Promise<readonly { [key: string]: Json }[] | null>;
 /** Orders that couldn't be read count as resting. */
 function restingOf(orders: Awaited<ReturnType<OrdersIn>>): Resting {
-  if (!orders) return { futures: true, any: true };
+  if (!orders) return { futures: true, any: true, coins: true };
   const opens = orders.filter((one) => one.reduceOnly !== true);
-  // External: a coin's market reads "@107", or "PURR/USDC".
-  return { futures: opens.some((one) => !/^@|\//.test(String(one.coin))), any: opens.length > 0 };
+  const coins = opens.filter((one) => NON_PERP_COIN.test(String(one.coin))).length;
+  return { futures: opens.length > coins, any: opens.length > 0, coins: coins > 0 };
 }
 
 /** What an account whose lists each have money of their own keeps beside the main one, and what the venue said of each. */
@@ -296,6 +343,17 @@ interface MadeOrderHistory {
   readonly leverages: readonly (readonly [string, number | null])[];
 }
 
+/** External: the first piece of an order over time follows its start by 2 to 3 seconds, and each next one by half a minute. */
+const FIRST_PIECE_MS = 2 * 60_000;
+const TWAP_PIECES = {
+  request: (user: string, startTime: number): Record<string, Json> => ({ type: 'userTwapSliceFillsByTime', user, startTime }),
+  unwrap: (entry: Json): { [key: string]: Json } => obj(obj(entry, 'twap slice fill').fill, 'twap slice fill.fill'),
+  what: 'twap slice fills',
+};
+
+/** External: a claim in dollars names no token (`token: ""`), one in another coin names it. */
+const claimedIn = (delta: { readonly [key: string]: Json }): string => str(delta.token, 'rewardsClaim token') || PERP_QUOTE;
+
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
   private readonly madeHistories = new Map<string, MadeOrderHistory>();
@@ -303,10 +361,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
   private readonly longLedgers = new Map<string, LongLedger>();
+  /** Accounts whose one-time opening fee is paid. It never comes back, so their list of moves isn't read for it again. */
+  private readonly opened = new Set<string>();
+  /** The second answer about the loans of an account is the first one of its next reading. */
+  private readonly lastLoans = new Map<string, ReadonlyMap<number, HlLoan>>();
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
-  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
-    super(options, openStream);
+  protected constructor(options: HyperliquidOptions, network: HlNetwork, openStream?: OpenMarketStream) {
+    super(options, network, openStream);
   }
 
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
@@ -1028,12 +1090,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           const asset = dexEquityAssets.get(dex);
           if (!asset) throw new Error(`unverified collateral on ${dex}`);
           const state = obj(raw, 'clearinghouseState');
-          const equity = amt(obj(state.marginSummary, 'marginSummary').accountValue, 'accountValue');
-          return { dex, asset, equity, free: amt(state.withdrawable, 'withdrawable'), state };
+          const summary = obj(state.marginSummary, 'marginSummary');
+          const equity = amt(summary.accountValue, 'accountValue');
+          const usedMargin = amt(summary.totalMarginUsed, 'totalMarginUsed');
+          return { dex, asset, equity, usedMargin, free: amt(state.withdrawable, 'withdrawable'), state };
         }),
       );
       return {
-        dexEquity: { known: true, value: value.map(({ dex, asset, equity }) => ({ dex, asset, equity })) },
+        dexEquity: { known: true, value: value.map(({ dex, asset, equity, usedMargin }) => ({ dex, asset, equity, usedMargin })) },
         freeOn: value.map(({ dex, free }) => ({ dex, free })),
         states: value.map(({ dex, state }) => [dex, state]),
       };
@@ -1121,7 +1185,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       }),
     );
     return Promise.all(
-      found.flat().map(async ([coin, heldMore]) => ({ symbol: (await this.marketOfCoin(coin))?.symbol ?? coin, heldMore })),
+      found.flat().map(async ([coin, heldMore, side]) => ({
+        symbol: (await this.marketOfCoin(coin))?.symbol ?? coin,
+        heldMore,
+        ...(side ? { side } : {}),
+      })),
     );
   }
 
@@ -1131,7 +1199,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const ask: OrdersIn = async (list) => {
       try {
         const of: Record<string, Json> = list === MAIN_LIST ? {} : { dex: list };
-        return arr(await this.info({ type: 'frontendOpenOrders', user, ...of }), 'open orders').map((one) => obj(one, 'open order'));
+        return (await this.waitingOrders(user, of)).map((one) => obj(one, 'open order'));
       } catch (error) {
         this.warn(`venue account: free margin left not known: ${messageOf(error)}`);
         return null;
@@ -1211,14 +1279,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async accountHistory(account: UserVenueAccount, range: UserVenueHistoryRange): Promise<AsOf<UserVenueAccountHistory>> {
     const answer = arr(await this.info({ type: 'portfolio', user: this.user(account) }), 'portfolio');
-    const key = PORTFOLIO_RANGE[range];
-    let found: { [key: string]: Json } | null = null;
-    for (const row of answer) {
-      const pair = arr(row, 'portfolio row');
-      if (pair[0] === key) found = obj(pair[1], `portfolio ${key}`);
-    }
-    const series = (field: string): MaybeKnown<readonly UserVenueHistoryPoint[]> => {
-      const raw = found?.[field];
+    const records = new Map(
+      answer.map((row) => {
+        const pair = arr(row, 'portfolio row');
+        return [pair[0], pair[1]] as const;
+      }),
+    );
+    const series = (field: string, key = PORTFOLIO_RANGE[range]): MaybeKnown<readonly UserVenueHistoryPoint[]> => {
+      const record = records.get(key);
+      const raw = record === undefined ? undefined : obj(record, `portfolio ${key}`)[field];
       if (raw === undefined) return { known: false };
       const points = arr(raw, `portfolio ${key} ${field}`).map((p): UserVenueHistoryPoint => {
         const [at, value] = arr(p, `portfolio ${key} ${field} point`);
@@ -1226,7 +1295,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       });
       return { known: true, value: points.sort((a, b) => a.at.getTime() - b.at.getTime()) };
     };
-    return this.asOf({ range, asset: PERP_COLLATERAL_ASSET, accountValue: series('accountValueHistory'), pnl: series('pnlHistory') });
+    return this.asOf({
+      range,
+      asset: PERP_COLLATERAL_ASSET,
+      accountValue: series('accountValueHistory'),
+      pnl: series('pnlHistory'),
+      whole: series('accountValueHistory', PORTFOLIO_WHOLE[range]),
+    });
   }
 
   private async toOrder(
@@ -1249,6 +1324,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const live = resolved === 'open' || resolved === 'partially_filled';
     let locked = ZERO;
     let lockedAsset = m?.quote ?? PERP_QUOTE;
+    // External: a prediction ("#965531") is no market of ours, and a buy of one keeps what it costs like a buy of a coin: 48.48795 for 27 of them beside
+    // 1,599.96772 for a coin, 1,648.4557 held in all, 1 January 2027.
+    if (!m && live && side === 'buy' && coin.startsWith('#')) locked = mul(price, remaining, 'ceil');
     if (m && live) {
       if (m.kind === 'spot') {
         if (side === 'buy') locked = mul(price, remaining, 'ceil');
@@ -1365,11 +1443,46 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return Promise.all([read({}), ...this.perpDexs.map((dex) => read({ dex }))]);
   }
 
+  /**
+   * Every order that waits in one list of markets, each with its trigger, or a refusal: whoever decides from this never gets a part of it.
+   * A list that may lack some is held against the plain one, and the few it lacks are asked for one by one.
+   */
+  protected async waitingOrders(user: string, dex: Record<string, Json>): Promise<Json[]> {
+    const { answer, askedAt } = await this.infoAsked({ type: 'frontendOpenOrders', user, ...dex });
+    const told = arr(answer, 'open orders');
+    if (!ordersMayLack(told.length)) return told;
+    const oidsOf = (rows: readonly Json[]) => rows.map((row) => int(obj(row, 'open order').oid, 'oid'));
+    // Never one from before the other list: an order placed in between would be in neither.
+    const withinMs = this.clock().getTime() - askedAt.getTime();
+    const named = arr(await this.info({ type: 'openOrders', user, ...dex }, { withinMs }), 'every open order');
+    const known = new Set(oidsOf(told));
+    const lacking = oidsOf(named).filter((oid) => !known.has(oid));
+    const unknown = (why: string) =>
+      refusal(this.venue.id, 'venue_down', `${named.length} orders wait and the venue details ${told.length} of them: ${why}`);
+    if (lacking.length > ORDERS_ASKED_SINGLY) throw unknown('which of the others are stops is not known');
+    const found = await Promise.all(
+      lacking.map(async (oid) => {
+        const one = obj(await this.info({ type: 'orderStatus', user, oid }), 'orderStatus');
+        if (one.status !== 'order') throw unknown(`it does not know order ${oid} yet`);
+        const { order: said, status } = obj(one.order, 'orderStatus.order');
+        if (mapOrderStatus(str(status, 'order status')) !== 'open') return [];
+        const order = obj(said, 'orderStatus.order.order');
+        // External: here the exits inside an entry carry the entry's own number, so nothing says which stops wait for it.
+        if (Array.isArray(order.children) && order.children.length > 0) throw unknown(`which stops wait for order ${oid} is not known`);
+        return [order];
+      }),
+    );
+    return [...told, ...found.flat()];
+  }
+
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     const user = this.user(account);
-    const raw = (
-      await this.perDex(async (dex) => arr(await this.info({ type: 'frontendOpenOrders', user, ...dex }), 'open orders'))
-    ).flat();
+    const now = this.clock();
+    const raw = (await this.perDex((dex) => this.waitingOrders(user, dex))).flat();
+    // The oldest of the lists says of when it all is.
+    const trueAt = ['', ...this.perpDexs].map(
+      (dex) => this.trueAt({ type: 'frontendOpenOrders', user, ...(dex === '' ? {} : { dex }) }) ?? now,
+    );
     const lev = this.leverageLookup(account);
     const entryOf = entriesOfWaitingExits(raw);
     const list: SizedAsSent[] = [];
@@ -1382,7 +1495,104 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         placedAtMs: typeof open.timestamp === 'number' ? open.timestamp : null,
       });
     }
-    return this.asOf(await this.sized(account, list));
+    return this.asAsked(await this.sized(account, list), new Date(Math.min(...trueAt.map((at) => at.getTime()))));
+  }
+
+  /**
+   * External: `twapHistory` names every order over time with each state it came to, newest first, also those on coins and on lists of their own. The
+   * size done in it is the one from the moment it came to that state, and one piece behind where it was ended early (seen on the test network, 1
+   * January 2027), so what is done is the sum of its pieces.
+   * It keeps only the newest pieces of an account (about 3,400 to 3,800 on 1 January 2027), so those of a long one don't come to what is done. Then
+   * only the live connection says it, and without that it isn't known.
+   */
+  async ordersOverTime(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderOverTime[]>> {
+    const user = this.user(account);
+    const unreadable = (why: string) => refusal(this.venue.id, 'venue_down', `an order over time can't be read: ${why}`);
+    const newest = new Map<number, { readonly state: { [key: string]: Json }; readonly status: string }>();
+    const ended = new Set<number>();
+    for (const row of arr(await this.info({ type: 'twapHistory', user }), 'orders over time')) {
+      const entry = obj(row, 'order over time');
+      const status = str(obj(entry.status, 'order over time status').status, 'order over time status');
+      // External: `stopped` is the end of one whose stop price was reached.
+      const over = status === 'finished' || status === 'terminated' || status === 'error' || status === 'stopped';
+      if (typeof entry.twapId !== 'number') {
+        if (over) continue;
+        // External: the ones from before October 2025 have no number, and the row of their start stays beside the one of their end. None runs past
+        // its time. One that could still run can't be told from another, nor can its pieces.
+        const state = obj(entry.state, 'order over time state');
+        const started = int(state.timestamp, 'order over time start');
+        const endsMs = started + int(state.minutes, 'order over time minutes') * 60_000;
+        if (status === 'activated' && endsMs < this.clock().getTime()) continue;
+        throw unreadable('it has no number');
+      }
+      if (over) ended.add(entry.twapId);
+      else if (!newest.has(entry.twapId)) newest.set(entry.twapId, { state: obj(entry.state, 'order over time state'), status });
+    }
+    const open = [...newest].filter(([id]) => !ended.has(id));
+    const begun = open.flatMap(([, { state, status }]) => (status === 'activated' ? [int(state.timestamp, 'order over time start')] : []));
+    const { byOrder: pieces, oldestMs } =
+      begun.length > 0
+        ? await this.twapPiecesSince(account, new Date(Math.min(...begun)))
+        : { byOrder: new Map<number, Amount>(), oldestMs: null };
+    const allSince = (startedMs: number) => oldestMs === null || oldestMs <= startedMs + FIRST_PIECE_MS;
+    const told = begun.every(allSince) ? new Map<number, Amount>() : await this.twapDoneLive(user);
+    const list: UserVenueOrderOverTime[] = [];
+    for (const [id, { state, status }] of open) {
+      if (str(state.user, 'order over time user').toLowerCase() !== user) throw unreadable('it is another account’s');
+      if (status !== 'activated' && status !== 'waitingForTrigger') throw unreadable(`its state is ${status}`);
+      if (state.side !== 'B' && state.side !== 'A') throw unreadable('it names no side');
+      const coin = str(state.coin, 'order over time coin');
+      const market = await this.marketOfCoin(coin);
+      const startedMs = status === 'activated' ? int(state.timestamp, 'order over time start') : null;
+      const trigger = startedMs === null ? obj(state.trigger, 'order over time trigger') : null;
+      const amount = amt(state.sz, 'order over time sz');
+      const atLeast = max(pieces.get(id) ?? ZERO, amt(state.executedSz, 'order over time executedSz'));
+      const live = told.get(id);
+      const filled = live !== undefined ? max(live, atLeast) : startedMs === null || allSince(startedMs) ? atLeast : null;
+      if (compare(filled ?? atLeast, amount) > 0) throw unreadable('its pieces come to more than it was sent for');
+      list.push({
+        venueOrderId: String(id),
+        symbol: market?.symbol ?? coin,
+        side: state.side === 'B' ? 'buy' : 'sell',
+        amount,
+        filled,
+        reduceOnly: state.reduceOnly === true,
+        startedAt: startedMs === null ? null : new Date(startedMs),
+        endsAt: startedMs === null ? null : new Date(startedMs + int(state.minutes, 'order over time minutes') * 60_000),
+        startsAt: trigger ? { price: amt(trigger.px, 'order over time trigger px'), above: trigger.above === true } : null,
+      });
+    }
+    return this.asOf(list);
+  }
+
+  /** What the live connection says is done of each that runs. Empty where it says nothing. */
+  private async twapDoneLive(user: string): Promise<Map<number, Amount>> {
+    const rows = await this.pushed({ type: 'twapStates', user });
+    return new Map(
+      (rows === null ? [] : arr(rows, 'orders over time, live')).map((row) => {
+        const [id, state] = arr(row, 'order over time, live');
+        return [int(id, 'order over time twapId'), amt(obj(state, 'order over time state').executedSz, 'order over time executedSz')];
+      }),
+    );
+  }
+
+  /** What each traded in the pieces the venue still has, and when the oldest of those was. */
+  private async twapPiecesSince(
+    account: UserVenueAccount,
+    since: Date,
+  ): Promise<{ byOrder: Map<number, Amount>; oldestMs: number | null }> {
+    const byOrder = new Map<number, Amount>();
+    let oldestMs: number | null = null;
+    const pieces = await this.pagedFillsSince(account, since, {
+      ...TWAP_PIECES,
+      unwrap: (entry) => ({ ...TWAP_PIECES.unwrap(entry), twapId: int(obj(entry, 'twap slice fill').twapId, 'twap slice fill twapId') }),
+    });
+    for (const piece of pieces.values()) {
+      const id = int(piece.twapId, 'twap slice fill twapId');
+      byOrder.set(id, add(byOrder.get(id) ?? ZERO, amt(piece.sz, 'twap slice fill sz')));
+      oldestMs = Math.min(oldestMs ?? Number.POSITIVE_INFINITY, int(piece.time, 'twap slice fill time'));
+    }
+    return { byOrder, oldestMs };
   }
 
   /**
@@ -1426,14 +1636,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         return {
           order: entry === undefined ? one : { ...one, parentClientOrderId: entry },
           placedAtMs: int(order.timestamp, 'order timestamp'),
-          ...endedAt(wrapped),
+          ...(status === 'open' ? {} : endedAt(wrapped)),
         };
       }),
     );
     const orders = await this.sized(account, read);
     const list = Object.freeze(
       orders
-        .map((order, i): UserVenueOrderRecord => ({ order, placedAt: new Date(read[i]?.placedAtMs ?? 0) }))
+        .map((order, i): UserVenueOrderRecord => {
+          const { placedAtMs = 0, endedAtMs } = read[i] ?? {};
+          return { order, placedAt: new Date(placedAtMs), ...(endedAtMs === undefined ? {} : { endedAt: new Date(endedAtMs) }) };
+        })
         .sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime()),
     );
     const since = this.clock().getTime() - CLOSED_SIZES_SINCE_MS;
@@ -1518,6 +1731,32 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
     this.scheduledCancelFirings.set(key, { due: latest, lastFired });
     return lastFired;
+  }
+
+  async trailingStopPlaced(
+    account: UserVenueAccount,
+    { symbol, side, amount, trail }: TrailingStopAsked,
+    { since, until }: { readonly since: Date; readonly until: Date },
+  ): Promise<AsOf<UserVenueOrder | null>> {
+    const { coin } = await this.market(symbol);
+    const raw = arr(await this.infoNow({ type: 'historicalOrders', user: this.user(account) }), 'historical orders');
+    const last = new Map<number, { readonly waits: boolean; readonly saidAt: number }>();
+    for (const row of raw) {
+      const entry = obj(row, 'historical order');
+      const o = obj(entry.order, 'historical order.order');
+      const placedAt = int(o.timestamp, 'order time');
+      if (o.coin !== coin || o.side !== (side === 'buy' ? 'B' : 'A') || !TRAILING.test(String(o.orderType))) continue;
+      if (placedAt < since.getTime() || placedAt > until.getTime() || o.reduceOnly !== true) continue;
+      const asked = trailOf(o.triggerCondition);
+      if (asked?.by !== trail.by || asked.retracement !== trail.retracement || amt(o.origSz ?? o.sz, 'origSz') !== amount) continue;
+      // Each step of an order is a row of its own, and the last one says how it stands.
+      const [oid, saidAt] = [int(o.oid, 'oid'), int(entry.statusTimestamp, 'status time')];
+      const before = last.get(oid);
+      if (before && (before.saidAt > saidAt || (before.saidAt === saidAt && !before.waits))) continue;
+      last.set(oid, { waits: entry.status === 'open', saidAt });
+    }
+    const found = [...last].sort(([a, x], [b, y]) => Number(y.waits) - Number(x.waits) || a - b)[0];
+    return found ? await this.orderByClientId(account, String(found[0]), { fresh: true }) : this.asOf(null);
   }
 
   async orderByClientId(account: UserVenueAccount, cloid: string, opts: { fresh?: boolean } = {}): Promise<AsOf<UserVenueOrder | null>> {
@@ -1658,12 +1897,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     since: Date,
     how: { readonly fresh?: boolean } = {},
   ): Promise<Map<string, { [key: string]: Json }>> {
-    return this.pagedFillsSince(account, since, {
-      request: (user, startTime) => ({ type: 'userTwapSliceFillsByTime', user, startTime }),
-      unwrap: (entry) => obj(obj(entry, 'twap slice fill').fill, 'twap slice fill.fill'),
-      what: 'twap slice fills',
-      ...how,
-    });
+    return this.pagedFillsSince(account, since, { ...TWAP_PIECES, ...how });
   }
 
   async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
@@ -1746,9 +1980,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const coin = str(delta.coin, 'funding coin');
       const m = await this.marketOfCoin(coin);
       const szi = amt(delta.szi, 'funding szi');
-      // External: Hyperliquid aggregates funding older than ~11-12 days into one 00:00 UTC row with `delta.nSamples` (`1..24`).
+      // External: Hyperliquid aggregates funding older than ~11-12 days into one 00:00 UTC row with `delta.nSamples` (`1..24`). One hour's sum stands at
+      // midnight too, whichever hour it was: an hourly row has none (165 of 165, and 0 of 45,893, 1 January 2027).
       const samples =
-        typeof delta.nSamples === 'number' && Number.isInteger(delta.nSamples) && delta.nSamples > 1 ? delta.nSamples : undefined;
+        typeof delta.nSamples === 'number' && Number.isInteger(delta.nSamples) && delta.nSamples > 0 ? delta.nSamples : undefined;
       list.push({
         paymentId,
         symbol: perpSymbolOf(m, coin),
@@ -1847,11 +2082,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           amount: kept === null ? paid : add(paid, kept),
           destination: this.withdrawalDestinations.get(nonce) ?? null,
           status: 'done',
-          fee: { known: false },
+          // The entry says all that left the account, so beside what it kept nothing was taken. Without that line nobody can say.
+          fee: kept === null ? { known: false } : { known: true, value: ZERO },
           networkFee: kept === null ? { known: false } : { known: true, value: kept },
           txHash,
           requestedAt: new Date(Number(nonce)),
-          arrivesOn: HL_TESTNET_BRIDGE_PAYS,
+          arrivesOn: this.network.bridgePays,
           arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
         },
         typeof time === 'number' ? time : undefined,
@@ -1869,13 +2105,19 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    *
    * What is listed never changes, so a long list is kept up to its last page, and the next look asks for that one only: the account of
    * 24 Dec 2026 with 31,000 entries takes 25 reads, more than one account may spend in a minute, and goes on where it stopped.
+   *
+   * `askedAt`: when its newest page was asked for. What reads the list says so, or a list from before a move looks as if it knew that nothing moved.
    */
-  private async ledgerUpdates(user: string): Promise<readonly Json[]> {
+  private async ledgerUpdates(
+    user: string,
+    how: { readonly withinMs?: number } = {},
+  ): Promise<{ readonly entries: readonly Json[]; readonly askedAt: Date }> {
     const timeOf = (entry: Json) => int(obj(entry, 'ledger update').time, 'ledger update time');
     let { before, startTime } = this.longLedgers.get(user) ?? { before: [], startTime: 0 };
     for (;;) {
-      const page = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }), 'ledger updates');
-      if (page.length < LEDGER_UPDATES_SURELY_WHOLE) return [...before, ...page];
+      const { answer, askedAt } = await this.infoAsked({ type: 'userNonFundingLedgerUpdates', user, startTime }, how);
+      const page = arr(answer, 'ledger updates');
+      if (page.length < LEDGER_UPDATES_SURELY_WHOLE) return { entries: [...before, ...page], askedAt };
       const lastTime = page.reduce<number>((last, entry) => Math.max(last, timeOf(entry)), startTime);
       if (lastTime === startTime)
         throw refusal(this.venue.id, 'venue_rejected', `${page.length} ledger updates at ${startTime}: cannot page past them`);
@@ -1883,6 +2125,72 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       startTime = lastTime;
       if (startTime > (this.longLedgers.get(user)?.startTime ?? 0)) this.keepLongLedger(user, { before, startTime });
     }
+  }
+
+  /**
+   * External: what an account lends out and owes is told in an answer of its own (`borrowLendUserState`), and neither it nor the balances say of which
+   * moment they are. So the balances are asked between two answers about the loans. `basis` is a loan without its interest: it changes with every loan and
+   * with nothing else, so the same one before and after means that these were the loans while the balances were read. Otherwise it is asked again.
+   * `webData2` can't stand in for the balances: it leaves out what stands behind the trades of a unified account, and all that lies in a portfolio margin one.
+   *
+   * With portfolio margin `total` counts both already: what the trades of an account came to less what it owed was its `total` to the last digit. Seen on
+   * public accounts of the test network on 1 January 2027. The debt that such a balance names lay between the two answers around it, 150 times in a row.
+   *
+   * The list of moves names every loan and is read anyway for what came and left, so whoever never had one costs no question more.
+   */
+  async lentAndOwed(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>> {
+    const user = this.user(account);
+    const { entries, askedAt } = await this.ledgerUpdates(user);
+    if (!entries.some((entry) => obj(obj(entry, 'ledger update').delta, 'ledger delta').type === 'borrowLend'))
+      return this.asAsked(null, askedAt);
+    let before = this.lastLoans.get(user) ?? (await this.loansNow(user));
+    for (let tries = 0; tries < LENDING_TRIES; tries += 1) {
+      const readAt = this.clock();
+      const spot = obj(await this.infoNow({ type: 'spotClearinghouseState', user }), 'spotClearinghouseState');
+      if (spot.portfolioMarginEnabled === true) return this.asAsked(null, readAt);
+      const after = await this.loansNow(user);
+      this.lastLoans.delete(user);
+      const [oldest] = this.lastLoans.keys();
+      if (oldest !== undefined && this.lastLoans.size >= LONG_LEDGERS_KEPT) this.lastLoans.delete(oldest);
+      this.lastLoans.set(user, after);
+      if (sameLoans(before, after)) return this.asAsked(await this.lentCoins(spot, after), readAt);
+      before = after;
+    }
+    throw refusal(this.venue.id, 'venue_down', 'the loans changed each time while the balances were read');
+  }
+
+  private async loansNow(user: string): Promise<ReadonlyMap<number, HlLoan>> {
+    const state = obj(await this.infoNow({ type: 'borrowLendUserState', user }), 'borrowLendUserState');
+    return new Map(
+      arr(state.tokenToState, 'loans').map((row): [number, HlLoan] => {
+        const [token, raw] = arr(row, 'a loan');
+        const now = obj(raw, 'a loan');
+        const side = (of: 'supply' | 'borrow') => {
+          const one = obj(now[of], of);
+          return { basis: amt(one.basis, `${of} basis`), value: amt(one.value, `${of} value`) };
+        };
+        return [int(token, 'the token of a loan'), { supply: side('supply'), borrow: side('borrow') }];
+      }),
+    );
+  }
+
+  private async lentCoins(spot: { [key: string]: Json }, loans: ReadonlyMap<number, HlLoan>): Promise<readonly UserVenueLentCoin[]> {
+    const nothing = { total: ZERO, lentOut: ZERO, owed: ZERO, interest: ZERO };
+    const coins = new Map<string, UserVenueLentCoin>();
+    for (const raw of arr(spot.balances, 'spot balances')) {
+      const row = obj(raw, 'spot balance');
+      const asset = str(row.coin, 'spot coin');
+      coins.set(asset, { ...nothing, asset, total: amt(row.total, 'spot total') });
+    }
+    const open = [...loans].filter(([, { supply, borrow }]) => supply.value !== ZERO || borrow.value !== ZERO);
+    const { tokenNames } = open.length === 0 ? { tokenNames: new Map<number, string>() } : await this.loadMarkets();
+    for (const [token, { supply, borrow }] of open) {
+      const asset = tokenNames.get(token);
+      if (asset === undefined) throw refusal(this.venue.id, 'venue_down', `a loan in the token ${token}, which the venue does not list`);
+      const interest = sub(sub(supply.value, supply.basis), sub(borrow.value, borrow.basis));
+      coins.set(asset, { ...(coins.get(asset) ?? { ...nothing, asset }), lentOut: supply.value, owed: borrow.value, interest });
+    }
+    return [...coins.values()].sort((a, b) => a.asset.localeCompare(b.asset));
   }
 
   private keepLongLedger(user: string, read: LongLedger): void {
@@ -1934,7 +2242,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     readonly landed: FastWithdrawalArrival | null;
   }): Promise<UserVenueWithdrawal> {
     const { nonce, landed } = of;
-    const to = landed?.chain ?? (of.chainId === undefined ? null : fastWithdrawalChain(of.chainId));
+    const to = landed?.chain ?? this.network.circle.chains.find((c) => c.chainId === of.chainId) ?? null;
     return {
       nonce,
       asset: PERP_COLLATERAL_ASSET,
@@ -1951,6 +2259,16 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     };
   }
 
+  private async openingFeeOf(user: string): Promise<Amount> {
+    if (this.opened.has(user)) return ZERO;
+    const { entries } = await this.ledgerUpdates(user, { withinMs: OPENING_FEE_AGAIN_MS });
+    if (owesOpeningFee(entries, user)) return OPENING_FEE;
+    const [oldest] = this.opened;
+    if (oldest !== undefined && this.opened.size >= OPENED_KEPT) this.opened.delete(oldest);
+    this.opened.add(user);
+    return ZERO;
+  }
+
   /**
    * The fast ways out open to this account now. None while Circle has them paused, and null when any figure a person must see first can't be
    * read: either way the bridge's own withdrawal stays.
@@ -1958,10 +2276,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private async fastRoutes(ways: FastWithdrawals, account: UserVenueAccount): Promise<readonly UserVenueFastWithdrawal[] | null> {
     try {
       const user = this.user(account);
-      const [open, updates, mids] = await Promise.all([ways.open(), this.ledgerUpdates(user), this.info({ type: 'allMids' })]);
+      const [open, openingFee, mids] = await Promise.all([ways.open(), this.openingFeeOf(user), this.info({ type: 'allMids' })]);
       if (open.length === 0) return [];
       const sendFee = await ways.sendCost(amt(obj(mids, 'allMids').HYPE, 'HYPE price'));
-      const openingFee = owesOpeningFee(updates, user) ? OPENING_FEE : ZERO;
       return open.map(({ chain, networkFee, arrivalSeconds }) => ({
         chainId: chain.chainId,
         network: chain.network,
@@ -1990,7 +2307,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       fee: { known: false },
       networkFee: { known: true, value: WITHDRAWAL_FEE },
       arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
-      arrivesOn: HL_TESTNET_BRIDGE_PAYS,
+      arrivesOn: this.network.bridgePays,
       ...(account && account.subAccount === null && this.fastWithdrawals
         ? { fast: await this.fastRoutes(this.fastWithdrawals, account) }
         : {}),
@@ -1998,8 +2315,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {
-    const credits = await this.credits(account);
-    return this.asOf(
+    const { credits, askedAt } = await this.credits(account);
+    return this.asAsked(
       credits
         .filter((c) => c.kind === 'deposit')
         .map((c): UserVenueDeposit => ({
@@ -2015,12 +2332,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           explorerUrl: null,
         }))
         .reverse(),
+      askedAt,
     );
   }
 
   async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
-    const credits = await this.credits(account);
-    return this.asOf(
+    const { credits, askedAt } = await this.credits(account);
+    return this.asAsked(
       credits.map((c): UserVenueArrival => ({
         arrivalId: c.ref,
         kind: c.kind,
@@ -2029,6 +2347,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         arrivedAt: c.at,
         ...(c.fee === ZERO ? {} : { accountFee: c.fee }),
       })),
+      askedAt,
     );
   }
 
@@ -2040,7 +2359,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
     const user = this.user(account);
-    const raw = await this.ledgerUpdates(user);
+    const { entries: raw, askedAt } = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: UserVenueDeparture[] = [];
     for (const entry of raw) {
@@ -2078,7 +2397,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         ...(nonce === undefined ? {} : { nonce }),
       });
     }
-    return this.asOf(value.sort((a, b) => a.leftAt.getTime() - b.leftAt.getTime()));
+    return this.asAsked(
+      value.sort((a, b) => a.leftAt.getTime() - b.leftAt.getTime()),
+      askedAt,
+    );
   }
 
   /**
@@ -2088,16 +2410,26 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * part and the cost of closing. A `vaultDistribution` is what a vault that closes pays out, and can be zero. A `vaultLeaderCommission`
    * is left out: Hyperliquid counts it in the account's own result already. A vault lists the moves of its followers too, which aren't
    * this account's. Shapes and sums as the testnet answers them (24 Dec 2026).
+   *
+   * And what went between the account and the exchange, in the coin itself, on the side where coins lie. A claimed reward (`rewardsClaim`, dollars
+   * without a `token`) raises the account's worth and not its own result, so it has to be told. What a new coin gives out (`spotGenesis`) comes
+   * before its first trade: the exchange counts it for nothing then, and all it is worth later as result. It is below zero for who put dollars
+   * into it, and zero for who got none. With `borrowLend` something is lent out and comes back with its interest in `amount`, or is borrowed and
+   * paid back with it, and `interest` is what of it is: no balance here has what is lent, or takes off what is owed (`lentAndOwed`). `accountActivationGas` and the two auctions are costs.
+   * Left out: `activateDexAbstraction`, which brings what lay in a separate futures account to the rest of the same account (worth and result
+   * stay as they were), and `reserveRequestWeight`, which the account's own result counts already. Read on public accounts on 27 Dec 2026; of
+   * the costs only the shapes are published, and none was seen there.
    */
   async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
     const user = this.user(account);
-    const raw = await this.ledgerUpdates(user);
+    const { entries: raw, askedAt } = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: UserVenueOwnMove[] = [];
     for (const entry of raw) {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
-      let move: Pick<UserVenueOwnMove, 'with' | 'direction' | 'place' | 'amount'> & { readonly asset?: string };
+      let move: Pick<UserVenueOwnMove, 'with' | 'direction' | 'place' | 'amount' | 'interest'> & { readonly asset?: string };
+      const does = AT_THE_EXCHANGE.get(delta.type);
       if (delta.type === 'subAccountTransfer') {
         const from = str(delta.user, 'subAccountTransfer user').toLowerCase();
         const to = str(delta.destination, 'subAccountTransfer destination').toLowerCase();
@@ -2133,6 +2465,28 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           asset: str(delta.token, 'cStakingTransfer token'),
           amount: amt(delta.amount, 'cStakingTransfer amount'),
         };
+      } else if (delta.type === 'borrowLend') {
+        const lent = LENDS.get(delta.operation);
+        if (!lent) throw new Error('venue answer: borrowLend does not say what it did');
+        const interest =
+          typeof delta.interestAmount === 'string' ? { interest: amt(delta.interestAmount, 'borrowLend interestAmount') } : {};
+        move = {
+          ...lent,
+          place: '',
+          asset: str(delta.token, 'borrowLend token'),
+          amount: amt(delta.amount, 'borrowLend amount'),
+          ...interest,
+        };
+      } else if (does !== undefined) {
+        const listed = amt(delta.amount, `${String(delta.type)} amount`);
+        const took = does === 'opening' || does === 'auction' || listed < ZERO;
+        move = {
+          with: does,
+          direction: took ? 'out' : 'in',
+          place: '',
+          asset: delta.type === 'rewardsClaim' ? claimedIn(delta) : str(delta.token, `${String(delta.type)} token`),
+          amount: listed < ZERO ? sub(ZERO, listed) : listed,
+        };
       } else continue;
       const fee = delta.type === 'vaultCreate' && typeof delta.fee === 'string' ? amt(delta.fee, 'vaultCreate fee') : ZERO;
       if (move.amount === ZERO && fee === ZERO) continue;
@@ -2147,7 +2501,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         ...(fee === ZERO ? {} : { accountFee: fee }),
       });
     }
-    return this.asOf(value.sort((a, b) => a.movedAt.getTime() - b.movedAt.getTime()));
+    return this.asAsked(
+      value.sort((a, b) => a.movedAt.getTime() - b.movedAt.getTime()),
+      askedAt,
+    );
   }
 
   /**
@@ -2155,18 +2512,22 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * venue as `internalTransfer` (usdSend, perps USDC), `spotTransfer` (spotSend) or `send` (sendAsset, whose
    * `destinationDex` is `spot` or a perps dex, `''` the first). Both sides of a send list it, so only one to this account
    * from another is a credit. An `internalTransfer` that opens the account brings its amount less the fee (1000 with a fee of 1 brought
-   * 999); the sender pays the fee of the others. Shapes as the testnet answers them.
+   * 999); the sender pays the fee of the others. What came over Circle's CCTP is a `send` from its CoreDepositWallet, and a deposit too.
+   * Shapes as the testnet answers them.
    */
-  private async credits(account: UserVenueAccount): Promise<readonly AccountCredit[]> {
+  private async credits(account: UserVenueAccount): Promise<{ readonly credits: readonly AccountCredit[]; readonly askedAt: Date }> {
     const user = this.user(account);
-    const raw = await this.ledgerUpdates(user);
+    const { entries: raw, askedAt } = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: AccountCredit[] = [];
     for (const entry of raw) {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
-      const kind = delta.type === 'deposit' ? 'deposit' : 'transfer_in';
-      if (kind === 'transfer_in') {
+      const overCircle =
+        (delta.type === 'send' || delta.type === 'spotTransfer') &&
+        str(delta.user, 'transfer user').toLowerCase() === this.network.circle.coreDepositWallet;
+      const kind = delta.type === 'deposit' || overCircle ? 'deposit' : 'transfer_in';
+      if (delta.type !== 'deposit') {
         if (delta.type !== 'internalTransfer' && delta.type !== 'spotTransfer' && delta.type !== 'send') continue;
         const to = str(delta.destination, 'transfer destination').toLowerCase();
         if (to !== user || str(delta.user, 'transfer user').toLowerCase() === user) continue;
@@ -2174,7 +2535,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const txHash = str(e.hash, `${kind} hash`).toLowerCase();
       if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: ${kind} hash ${txHash} is not a 32-byte hash`);
       const at = new Date(int(e.time, `${kind} time`));
-      const base = kind === 'deposit' ? `${HL_TESTNET_BRIDGE_CHAIN_ID}:${txHash}` : `transfer:${txHash}`;
+      const base = kind === 'deposit' ? `${this.network.bridgePays.chainId}:${txHash}` : `transfer:${txHash}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       const inUsdc = delta.type === 'deposit' || delta.type === 'internalTransfer';
@@ -2191,7 +2552,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         at,
       });
     }
-    return value.sort((a, b) => a.at.getTime() - b.at.getTime());
+    return { credits: value.sort((a, b) => a.at.getTime() - b.at.getTime()), askedAt };
   }
 
   /**
@@ -2277,6 +2638,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(tenthsToBps(int(tenths, 'maxBuilderFee')));
   }
 
+  async referral(account: UserVenueAccount): Promise<AsOf<UserVenueReferral>> {
+    const { referredBy } = obj(await this.info({ type: 'referral', user: this.user(account) }), 'referral');
+    const by = referredBy == null ? null : obj(referredBy, 'referredBy');
+    return this.asOf({
+      ...REFERRAL_TERMS,
+      referredBy: by && { address: str(by.referrer, 'referrer').toLowerCase(), code: str(by.code, 'referral code') },
+    });
+  }
+
   async builderTotals(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>> {
     const b = builder.toLowerCase();
     const { tokens, alone } = await this.builderRewards(b);
@@ -2301,7 +2671,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         `${this.venue.displayName} pays ${b}'s referral and builder rewards in one claim, so its builder claims cannot be told apart`,
       );
     }
-    const raw = await this.ledgerUpdates(b);
+    const { entries: raw, askedAt } = await this.ledgerUpdates(b);
     const seen = new Map<string, number>();
     const claims: UserVenueBuilderClaim[] = [];
     for (const entry of raw) {
@@ -2314,12 +2684,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       claims.push({
         claimId: n === 0 ? hash : `${hash}/${n}`,
         builder: b,
-        asset: str(delta.token, 'rewardsClaim token'),
+        asset: claimedIn(delta),
         amount: amt(delta.amount, 'rewardsClaim amount'),
         claimedAt: new Date(int(e.time, 'rewardsClaim time')),
       });
     }
-    return this.asOf(claims.sort((x, y) => x.claimedAt.getTime() - y.claimedAt.getTime()));
+    return this.asAsked(
+      claims.sort((x, y) => x.claimedAt.getTime() - y.claimedAt.getTime()),
+      askedAt,
+    );
   }
 
   private async builderRewards(
@@ -2615,13 +2988,6 @@ function fillIdOf(f: { readonly [key: string]: Json }): string {
   return `${int(f.time, 'fill time')}:${str(f.coin, 'fill coin')}:${int(f.tid, 'tid')}`;
 }
 
-/**
- * External: on Hyperliquid, spot pair coins start with `@` or contain `/` (`@107`, `PURR/USDC`), prediction markets start with `#`
- * or `+` (`#14881`), and spot fills carry `dir` `'Buy'`, `'Sell'`, or `'Spot Dust Conversion'`. Perpetual coins (main DEX like
- * `BTC`, or HIP-3 like `xyz:TSLA`) carry none of those markers and use position directions (`'Open Long'`, `'Close Long'`,
- * `'Long > Short'`, `'Liquidated ...'`, `'Auto-Deleveraging'`, `'Settlement'`).
- */
-const NON_PERP_COIN = /^[@#+]|\//;
 const SPOT_FILL_DIRS: ReadonlySet<string> = new Set(['Buy', 'Sell', 'Spot Dust Conversion']);
 
 function isPerpCoin(coin: string): boolean {
@@ -2688,6 +3054,7 @@ const FIRED = 'Triggered';
 
 /** External: The venue's types of a trigger order at a better price: "Take Profit Market" and "Take Profit Limit", which its order-types page calls "Take Market" and "Take Limit" (read 22 Dec 2026). */
 const TAKES = /^take\b/i;
+const TRAILING = /^trailing stop\b/i;
 
 /** External: Hyperliquid's order statuses that say why a triggered order found no fill, in plain words (its order-status table, read 22 Dec 2026). */
 const TRIGGER_FAILURES: ReadonlyMap<string, string> = new Map([
@@ -2698,6 +3065,17 @@ const TRIGGER_FAILURES: ReadonlyMap<string, string> = new Map([
   ['reduceOnlyRejected', 'there was no position for it to close when its trigger was reached'],
 ]);
 
+/** External: "Activation immediate, retracement 1.5%, best 1614.2" (its test network, 1 Jan 2027). Without the sign it is a distance in the price. */
+function trailOf(condition: Json | undefined): VenueTrail | null {
+  const said = typeof condition === 'string' ? /retracement ([\d.]+)(%?)(?:, best ([\d.]+))?/.exec(condition) : null;
+  if (!said?.[1]) return null;
+  return {
+    by: said[2] ? 'percent' : 'price',
+    retracement: amt(said[1], 'retracement'),
+    watermark: said[3] ? amt(said[3], 'best price') : null,
+  };
+}
+
 function triggerOf(
   raw: { readonly [key: string]: Json },
   status: VenueOrderStatus,
@@ -2705,6 +3083,7 @@ function triggerOf(
 ): Pick<UserVenueOrder, 'trigger'> | Record<string, never> {
   if (raw.isTrigger !== true || typeof raw.triggerPx !== 'string') return {};
   const orderType = typeof raw.orderType === 'string' ? raw.orderType : '';
+  const trail = TRAILING.test(orderType) ? trailOf(raw.triggerCondition) : null;
   const fired =
     venueStatus === 'triggered' || raw.triggered === true || (status !== 'open' && status !== 'canceled' && status !== 'rejected');
   return {
@@ -2712,6 +3091,7 @@ function triggerOf(
       price: amt(raw.triggerPx, 'triggerPx'),
       source: 'mark',
       role: TAKES.test(orderType) ? 'take_profit' : 'stop_loss',
+      ...(trail ? { trail } : {}),
       state: status === 'rejected' ? 'failed' : fired ? 'triggered' : 'waiting',
       triggeredAt: typeof raw.firedAt === 'number' ? new Date(int(raw.firedAt, 'fired time')) : null,
       failure: status === 'rejected' ? (TRIGGER_FAILURES.get(venueStatus ?? '') ?? 'the venue rejected the order its trigger sent') : null,

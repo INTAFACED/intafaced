@@ -103,6 +103,27 @@ const look: Look = {
 const read = (line: string, o: Here) => say(account(o), look, listed, line, o.here ?? null, { pasted: o.pasted === true });
 const name = (line: string): string => line.replace(/\n/g, ' / ');
 
+it('sizes a leveraged order as a share of available dollars, independent of leverage and equity', () => {
+  const money = { equity: parse('12345.99'), free: () => parse('10004.88') };
+  const draft = (line: string) => say({ ...account({ as: 'new' }), money }, look, listed, line, null, {}).draft;
+  for (const leverage of ['1', '5']) {
+    expect(draft(`long sol 50% ${leverage}x no stop`)).toMatchObject({ size: { in: 'quote', amount: '5002.44' } });
+  }
+  expect(draft('long sol risk 1% 5x stop 2%')).toMatchObject({ size: { in: 'risk', amount: '123.45' } });
+  for (const basis of ['notional', 'of available funds', 'of free margin']) {
+    expect(draft(`long sol risk 1% ${basis} 5x stop 2%`), basis).toBeNull();
+  }
+  expect(read('long sol 50% 5x stop 2%', { as: 'new' }).parts).toContainEqual({
+    text: '50%',
+    means: 'Order value · 50% of available USDC',
+  });
+  expect(read('long sol risk 1% 5x stop 2%', { as: 'new' }).parts).toContainEqual({ text: '1%', means: 'Risk · 1% of equity' });
+  expect(draft('long sol 50% notional 5x no stop')).toMatchObject({ size: { in: 'quote', amount: '5002.44' } });
+  for (const part of ['50% margin', '50% of my free margin', 'half of available margin', 'risk 1% of free margin', '101%', '0.00001%']) {
+    expect(draft(`long sol ${part} 5x no stop`), part).toBeNull();
+  }
+});
+
 const entry = 'entry';
 const sorted = (x: unknown): unknown =>
   Array.isArray(x)
@@ -165,6 +186,8 @@ describe('must not act on a misreading', () => {
   );
   // Partial multi-position close-all is supported through the single-review share option.
   reads('close half of everything', { do: 'close all', share: '0.5' });
+  for (const line of ['close all and cancel all', 'cancel all orders and close everything', 'flatten all, cancel all orders'])
+    reads(line, { do: 'close all', orders: 'cancel' });
   refuses('close everything except banana', /banana/i);
   refuses('close everything except btc and banana', /banana/i);
   refuses('cancel everything except btc', /cancel|except/i);
@@ -238,7 +261,9 @@ describe('must not act on a misreading', () => {
   // "all" right before one name is all of that one, and never the rest. It opens nothing where nothing is held.
   for (const line of ['close all btc', 'close all my btc', 'close all of my bitcoin', 'exit all btc'])
     reads(line, { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
-  reads('sell all my eth', { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
+  // Who sells what is theirs doesn't buy a short back: that is a close, and it says so.
+  refuses('sell all my eth', /no ETH in trading to sell.*is a short/);
+  reads('close all my eth', { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
   refuses('sell all my doge', /no DOGE/i);
   refuses('close everything btc', /everything|keep one/i);
   refuses('close all btc eth', /everything|markets|one/i);
@@ -264,7 +289,7 @@ describe('must not act on a misreading', () => {
   reads('hype stop to entry', { do: 'protect', market: 'HYPE-USDC', stop: 'entry', target: 'keep' }, { as: 'owner' });
   reads('hype stop none', { do: 'protect', market: 'HYPE-USDC', stop: 'none', target: 'keep' }, { as: 'owner' });
   reads('target on hype at 70', { do: 'close', market: 'HYPE-USDC', share: '1', kind: 'limit', price: '70' }, { as: 'owner' });
-  refuses('hype stop 60 target 70', /one after the other/, [], { as: 'owner' });
+  refuses('hype stop 60 target 70', /one at a time/, [], { as: 'owner' });
   refuses('hype stop', /stop price/, [{ do: 'protect', market: 'HYPE-USDC' }], { as: 'owner' });
   // Both the coin and a position in it: it asks which.
   refuses('stop on my hype at 60', /futures or HYPE the coin/, [
@@ -283,7 +308,7 @@ describe('must not act on a misreading', () => {
   refuses('long btc -500 stop 44100', /zero|-500|500/i);
   refuses('long btc risk 200 risk 500 stop 44100', /500/);
   refuses('long short btc 500 stop 44100', /short/i);
-  refuses('long btc risk 200 stop 44100 target 46000 target 47000', /which target/i, [{ target: '46000' }, { target: '47000' }]);
+  refuses('long btc risk 200 stop 44100 target 46000 target 47000', /which take profit/i, [{ target: '46000' }, { target: '47000' }]);
   refuses('long btc risk 200 stop 44100 stop 43000', /43,?000/);
   refuses('btc stop 44100 and 43000', /43,?000/);
   refuses('long btc risk 200 stop 44.100', /price/i);
@@ -440,8 +465,8 @@ describe('must understand, or ask', () => {
     target: 'none',
   });
   refuses('BTC LONG 🚀\nEntry: 45200 - 45400\nSL: 44100\nTP1: 46000\nTP2: 47000', /which entry/i, [], { pasted: true, lastRisk: true });
-  refuses('long btc risk 200 stop 44100 tp1 46000 tp2 47000', /which target/i, [{ target: '46000' }, { target: '47000' }]);
-  refuses('long btc risk 200 stop 44100 targets 46000 / 47000 / 48000', /which target/i, [
+  refuses('long btc risk 200 stop 44100 tp1 46000 tp2 47000', /which take profit/i, [{ target: '46000' }, { target: '47000' }]);
+  refuses('long btc risk 200 stop 44100 targets 46000 / 47000 / 48000', /which take profit/i, [
     { target: '46000' },
     { target: '47000' },
     { target: '48000' },
@@ -453,9 +478,9 @@ describe('must understand, or ask', () => {
   );
   refuses('btc half off, stop to entry banana', /banana/i);
   refuses('BTC LONG\nEntry 45200-45400\nSL 44100\nTargets 46000, 47000, 48000', /which entry/i, [], { pasted: true, lastRisk: true });
-  refuses('long btc at 45200 or 45400 stop 44100 risk 200', /which entry/i, [
-    { kind: 'limit', price: '45200', stop: '44100' },
-    { kind: 'limit', price: '45400', stop: '44100' },
+  refuses('long btc at 44900 or 44700 stop 44100 risk 200', /which entry/i, [
+    { kind: 'limit', price: '44900', stop: '44100' },
+    { kind: 'limit', price: '44700', stop: '44100' },
   ]);
   reads(
     '🚀🚀 LONG $BTC now! SL 44100 TP 47000 #btc',
@@ -659,7 +684,7 @@ describe('is right, and has to stay right', () => {
     do: 'open',
     market: 'BTC-PERP',
     side: 'long',
-    size: { in: 'risk', amount: '292.13' },
+    size: { in: 'risk', amount: '292.12' },
     kind: 'market',
     stop: '44100',
     target: 'none',
@@ -700,7 +725,7 @@ describe('is right, and has to stay right', () => {
   });
   // Catches: two comma-separated prices without a space ("46000,47000") joined into one decimal ("46000.47"),
   // while keeping EU decimal commas and thousands ("$20,50", "44.100,50", "47,000.50") parsed cleanly.
-  refuses('long btc risk 200 stop 44100 targets 46000,47000', /which target/i, [{ target: '46000' }, { target: '47000' }]);
+  refuses('long btc risk 200 stop 44100 targets 46000,47000', /which take profit/i, [{ target: '46000' }, { target: '47000' }]);
   reads('long btc $20,50 stop 44.100,50 target 47,000.50', {
     do: 'open',
     market: 'BTC-PERP',
@@ -1015,7 +1040,7 @@ describe('is right, and has to stay right', () => {
     do: 'open',
     market: 'BTC-PERP',
     side: 'long',
-    size: { in: 'quote', amount: '110.26' },
+    size: { in: 'quote', amount: '110.25' },
     kind: 'market',
     stop: '44100',
     target: 'none',
@@ -1143,6 +1168,9 @@ describe('the margin behind a trade', () => {
   refuses('add margin to btc', /how much margin/i, [into('100')]);
   refuses('add 10% margin to btc', /in dollars/i, [into('100')]);
   refuses('add 0 margin to btc', /above zero/i);
+  // Catches: one dollar put into a trade where a thousand were meant, or the other way round (#20693).
+  refuses('add 1.000 margin to btc', /^Type 1 or 1000\. \.$/);
+  refuses('take 1.234 margin out of btc', /^Type 1\.2340 or 1234\. \.$/);
   refuses('btc margin', /Put margin into BTC, or take some out/, [into('100'), out('100')]);
   refuses('btc margin 200', /or take some out/);
   refuses('add 200 margin to doge', /no DOGE/);
@@ -1291,16 +1319,12 @@ describe('read against the account the exchange gives', () => {
   // Catches: an entry above the price on a long, meant as “once it gets there”, that buys at once without a word about it.
   it.each([
     [
-      'long btc entry 47000 risk 200 stop 44200',
-      '47,000 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 47,000.',
-    ],
-    [
       'long btc limit 47000 risk 200 stop 44200',
       '47,000 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 47,000.',
     ],
     [
-      'short btc risk 200 at 43000 stop 46000',
-      '43,000 is below the price, so this sells at once, at about 45,048. It doesn’t wait for 43,000.',
+      'long btc entry 45050 risk 200 stop 44200',
+      '45,050 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 45,050.',
     ],
     ['long btc entry 45048 risk 200 stop 44200', null],
     ['long btc entry 45000 risk 200 stop 44200', null],
@@ -1308,6 +1332,36 @@ describe('read against the account the exchange gives', () => {
     const { draft, problems } = createSay({ ...deps, positions: now([]) })(line, null);
     expect(draft).toMatchObject({ do: 'open', kind: 'limit' });
     expect(problems).toEqual(words === null ? [] : [{ field: 'price', words, weight: 'warns' }]);
+  });
+
+  // Catches: “at 47000” with the price at 45,048 ready as a purchase of now, for somebody who waits for 47,000.
+  it.each([
+    ['long btc entry 47000 risk 200 stop 44200', 'above', ['buy stop btc 47000 risk 200 stop 44200', 'long btc risk 200 stop 44200']],
+    [
+      'long btc $500 @47000 3x stop 44200 target 49000',
+      'above',
+      ['buy stop btc 47000 $500 3x stop 44200 target 49000', 'long btc $500 3x stop 44200 target 49000'],
+    ],
+    ['short btc risk 200 at 43000 stop 46000', 'below', ['sell stop btc 43000 risk 200 stop 46000', 'short btc risk 200 stop 46000']],
+  ])('asks whether “%s” waits or goes in now', (line, way, choices) => {
+    const { draft, problems, next } = createSay({ ...deps, positions: now([]) })(line, null);
+    expect(draft).toBeNull();
+    expect(problems).toEqual([
+      { field: 'price', words: expect.stringMatching(`is ${way} the price. Wait for it, or go in now\\?$`), weight: 'stops' },
+    ]);
+    expect(next).toEqual(choices);
+  });
+
+  // Catches: a breakout in any words that this reader doesn't know, made into an order of now.
+  it.each([
+    'long btc risk 200 stop entry 47000 stop 44200',
+    'short btc risk 200 stop 46000 stop entry 43000',
+    'long btc risk 200 stop limit 47000 stop 44200',
+    'long btc risk 200 stop 44200 break even at 47000',
+  ])('never opens “%s” at once', (line) => {
+    const { draft, problems } = createSay({ ...deps, positions: now([]) })(line, null);
+    expect(draft).toBeNull();
+    expect(problems).toMatchObject([{ weight: 'stops' }]);
   });
 
   // Catches: a size in dollars taken for granted where the exchange doesn't say how large a trade can be at all.

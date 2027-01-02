@@ -61,14 +61,16 @@ describe('event catalog', () => {
   });
 
   it('accepts 18-decimal precision', () => {
-    const payload = validatePayload('buybackExecuted', {
-      runId: crypto.randomUUID(),
-      tokensBought: '1234.123456789012345678',
-      tokensBurned: '0',
-      tokensToRewards: '0',
-      revenueWindow: { from: new Date(TEST_NOW_MS).toISOString(), to: new Date(TEST_NOW_MS).toISOString() },
+    const payload = validatePayload('orderFilled', {
+      marketId: 'btc-usdt',
+      makerOrderId: crypto.randomUUID(),
+      takerOrderId: crypto.randomUUID(),
+      price: '64000',
+      qty: '1234.123456789012345678',
+      sequence: 1,
+      ts: new Date(TEST_NOW_MS).toISOString(),
     });
-    expect(payload.tokensBought).toBe('1234.123456789012345678');
+    expect(payload.qty).toBe('1234.123456789012345678');
   });
 
   it('refuses a leading minus on unsigned money and keeps it on drift and pnl', () => {
@@ -130,19 +132,6 @@ describe('event catalog', () => {
     expect(() => validatePayload('positionUpdated', { ...position, contracts: '-1' })).toThrow(EventValidationError);
     expect(() => validatePayload('positionUpdated', { ...position, notional: '-64000' })).toThrow(EventValidationError);
     expect(() => validatePayload('positionUpdated', { ...position, collateral: '-12800' })).toThrow(EventValidationError);
-
-    const released = {
-      tradeId: uid(),
-      sellerId: uid(),
-      buyerId: uid(),
-      asset: 'BTC',
-      amount: '0.1',
-      fee: '0.001',
-      resolvedBy: 'seller' as const,
-      releaseSeconds: 60,
-    };
-    expect(() => validatePayload('p2pEscrowReleased', { ...released, amount: '-0.1' })).toThrow(EventValidationError);
-    expect(() => validatePayload('p2pEscrowReleased', { ...released, fee: '-0.001' })).toThrow(EventValidationError);
 
     expect(() =>
       validatePayload('ledgerTxPosted', {
@@ -235,34 +224,6 @@ describe('event catalog', () => {
         marginMode: 'cross',
         fundingPaid: '0',
         ts: ts(),
-      },
-    ],
-    ['agentUsageSettled', { sessionId: uid(), userId: uid(), windowId: 'w1', amount: 0.01, assetId: 'USDT', chargeKey: 'agents.usage:w1' }],
-    [
-      'agentUsageAlertCrossed',
-      {
-        alertKey: 'agents.usage_alert:a1:2026-10',
-        userId: uid(),
-        agentId: uid(),
-        month: '2026-10',
-        alertAt: '0.01',
-        spent: 0.0102,
-        assetId: 'USDT',
-        email: false,
-      },
-    ],
-    [
-      'p2pEscrowLocked',
-      {
-        tradeId: uid(),
-        offerId: uid(),
-        sellerId: uid(),
-        buyerId: uid(),
-        asset: 'BTC',
-        amount: 0.1,
-        fiatCurrency: 'USD',
-        fiatAmount: '6400',
-        paymentDeadline: ts(),
       },
     ],
   ] as const)('%s refuses a JS number on a money field', (name, poisoned) => {
@@ -399,7 +360,7 @@ describe('schema drift: the bus refuses rather than strips', () => {
 
   it('refuses an envelope whose subject is not the one the subscription asked for', () => {
     const env = createEnvelope({
-      subject: EVENT_CATALOG.p2pOfferCreated.subject,
+      subject: EVENT_CATALOG.orderUpdated.subject,
       version: 1,
       producer: 'svc-matching',
       idempotencyKey: 'wrong-subject',
@@ -413,7 +374,7 @@ describe('schema drift: the bus refuses rather than strips', () => {
     } catch (err) {
       const mismatch = err as EventSubjectMismatchError;
       expect(mismatch.expectedSubject).toBe(EVENT_CATALOG.orderFilled.subject);
-      expect(mismatch.envelopeSubject).toBe(EVENT_CATALOG.p2pOfferCreated.subject);
+      expect(mismatch.envelopeSubject).toBe(EVENT_CATALOG.orderUpdated.subject);
       expect(mismatch.message).toContain('svc-matching');
     }
   });

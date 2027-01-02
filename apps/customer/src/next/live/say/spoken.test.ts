@@ -149,11 +149,11 @@ function run(line: string, opts: { profile?: 'full' | 'empty' | 'multi_yesterday
 it('a part of what isn’t known is no size, and it says so', () => {
   const line = 'long btc 10% stop 44000';
   const [known, unknown] = [mine('full'), { ...mine('full'), money: { equity: parse('29212.63'), free: () => null } }];
-  expect(say(known, look, listed, line, null, {}).draft).toMatchObject({ do: 'open', size: { in: 'quote', amount: '2205.2' } });
+  expect(say(known, look, listed, line, null, {}).draft).toMatchObject({ do: 'open', size: { in: 'quote', amount: '2205.19' } });
   const said = say(unknown, look, listed, line, null, {});
   expect(said.draft).toBeNull();
   expect(said.problems).toMatchObject([
-    { field: 'size', words: 'What you can use isn’t known right now, so a part of it can’t be worked out.', weight: 'stops' },
+    { field: 'size', words: 'Your available balance is unknown right now, so a percentage of it can’t be calculated.', weight: 'stops' },
   ]);
   // The size of the loss is a part of what the account is worth, and that is known.
   expect(say(unknown, look, listed, 'long btc risk 1% stop 44000', null, {}).draft).toMatchObject({ size: { in: 'risk' } });
@@ -642,7 +642,6 @@ describe('spoken trades', () => {
         'same as yesterday double size 100',
         'decrease my btc long by 500 dollars',
         'lighten my btc long by 500 dollars',
-        'unload 500 dollars of my btc long',
         'lower my btc long by 500 dollars',
         'taper my btc long by 500 dollars',
         'increase my btc long by 500 dollars',
@@ -651,6 +650,10 @@ describe('spoken trades', () => {
         expect(r.draft, `must refuse "${line}"`).toBeNull();
         expect(r.problems.length, `must explain refusal for "${line}"`).toBeGreaterThan(0);
       }
+      // "Unload" is a sale like any other: the same part of the same long as "close" says, and nothing else.
+      const unloads = run('unload 500 dollars of my btc long');
+      expect(unloads.draft).toMatchObject({ do: 'close', market: 'BTC-PERP', kind: 'market' });
+      expect(unloads.draft).toEqual(run('close 500 dollars of my btc long').draft);
 
       // Singular side qualifiers ("biggest short", "smallest short", "losing short", "worst long") MUST filter by side!
       expect(run('close my biggest short').draft).toEqual<Draft>({ do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
@@ -1116,7 +1119,7 @@ describe('spoken trades', () => {
         do: 'open',
         market: 'SOL-PERP',
         side: 'long',
-        size: { in: 'risk', amount: '292.13' },
+        size: { in: 'risk', amount: '292.12' },
         kind: 'market',
         stop: '56.352',
         target: 'none',
@@ -1485,6 +1488,6 @@ it('never puts the coin on the screen, or all of them, in the place of the one t
 // Catches: "buy eth 500 stop 2%" answered with a purchase of $500 without a word about the stop.
 it('never drops a stop that was said for a coin', () => {
   expect(offered('buy ETH-USDC $500 no wait $300 stop 2%')).toMatch(
-    /A coin gets its stop once it is yours\. Buy it without, or go long with it\? \[buy ETH-USDC \$300 \| long ETH-PERP \$300 stop 2%\]/,
+    /A coin gets its stop loss once it is yours\. Buy it without, or go long with it\? \[buy ETH-USDC \$300 \| long ETH-PERP \$300 stop 2%\]/,
   );
 });

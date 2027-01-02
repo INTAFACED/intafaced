@@ -7,6 +7,9 @@
 import { accountAnswerSchema, type AccountAnswer } from '@intafaced/contracts/protocol-venue-account';
 import type { ApiResult } from './api';
 
+/** What svc-trade says of an address that was never connected for trading here, or was taken off it: it shows nothing of the account behind it. */
+export const UNCONNECTED = 'trade.wallet_connection_none';
+
 /** Empties what was read under this address without telling anybody, and gives back what tells them. */
 type Clear = (owner: string) => () => void;
 
@@ -62,6 +65,13 @@ export function clearsWithAccount(clear: Clear): void {
 export function watchAccountTurns(watcher: () => void): () => void {
   watchers.add(watcher);
   return () => void watchers.delete(watcher);
+}
+
+const askers = new Set<(owner: string) => void>();
+/** Hears that a wallet was just connected for trading: whoever was told before that it isn't says nothing of it any more, and asks again now. */
+export const asksOnceConnected = (ask: (owner: string) => void): void => void askers.add(ask);
+export function accountConnected(owner: string): void {
+  for (const ask of askers) ask(owner.toLowerCase());
 }
 
 const AGAIN_MS = 250;

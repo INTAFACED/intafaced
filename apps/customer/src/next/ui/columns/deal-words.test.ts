@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { add } from '../../base/dec.ts';
+import { LOOK_ON_DESK } from '../../base/where-orders.ts';
 import type { Market } from '../../plug.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
 import { saidOf, sumOf } from './deal-words.ts';
@@ -56,6 +57,27 @@ it('adds up, open and closed', () => {
     expect(rows.at(-1)!.whole).toBe(true);
     expect(add('0', ...rows.slice(0, -1).map((x) => x.value ?? 'not known'))).toBe(rows.at(-1)!.value);
   }
+});
+
+// Catches: "Check Open orders and History" on the phone and on Home, which have no places of those names (#20602).
+it('sends whoever reads of a lost cancellation to places that are there', () => {
+  const words = `Your cancellation in SOL at 15:15 never reached the exchange. ${LOOK_ON_DESK}`;
+  const said = saidOf({ id: 'told:1', what: 'words', at: 1, state: 'nothing', words }, deal({}), 'SOL', m).words;
+  expect(said).toBe(
+    'Your cancellation in SOL at 15:15 never reached the exchange. Check Upcoming on Home for the order and Activity for fills',
+  );
+});
+
+// Catches: the time an order was sent looking like the time it was taken away or refused.
+it('labels a send time separately from the outcome and keeps the first fill time on a partial fill', () => {
+  const sent = order({ side: 'buy', at: 1000, sentAt: 1000, asked: { size: '2', price: '62' } });
+  const line = (change: Partial<DealOrder>) => {
+    const s = { ...sent, ...change };
+    return saidOf(s, deal({ steps: [s] }), 'SOL', m);
+  };
+  expect(line({ state: 'cancelled' })).toMatchObject({ at: 1000, words: 'Order sent, later cancelled' });
+  expect(line({ state: 'refused' })).toMatchObject({ at: 1000, words: 'Order sent, then rejected' });
+  expect(line({ state: 'cancelled', did: 'opened', at: 2000, size: '1', price: '62' })).toMatchObject({ at: 2000, words: 'Opened' });
 });
 
 // Catches: a close without an answer that reads as closed, and half of a trade called something else.
@@ -139,4 +161,23 @@ it('says to what the exchange cut an order, and counts its rest from there', () 
   );
   expect(said({ did: 'made smaller', state: 'waits', size: '0.4', left: '1', price: '62' })).toContain('0.6 SOL still waits');
   expect(said({ state: 'waits' })).toBe('7 SOL at 62.00 or better · the exchange cut it to 1 SOL');
+});
+
+it('shows the collateral change apart from price, fees and funding, even before funding is known', () => {
+  const closed = deal({
+    is: 'closed',
+    made: '-57.01',
+    settlementAdjustment: '-2.849996',
+    fees: '0.150004',
+    funding: '0.02',
+    net: '-59.99',
+  });
+  expect(sumOf(closed, null).map(({ name, value }) => [name, value])).toEqual([
+    ['By its price', '-57.01'],
+    ['Collateral adjustment', '-2.849996'],
+    ['Fees', '-0.150004'],
+    ['Funding', '0.02'],
+    ['What came out', '-59.99'],
+  ]);
+  expect(sumOf({ ...closed, net: null, funding: null }, null).at(-2)).toMatchObject({ name: 'Before funding', value: '-60.01' });
 });

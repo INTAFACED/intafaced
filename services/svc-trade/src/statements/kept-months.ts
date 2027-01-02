@@ -37,7 +37,7 @@ export class KeptMonthError extends Error {
   }
 }
 
-const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'corrected'] as const;
+const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'savings', 'funding', 'fees', 'corrected'] as const;
 /** Where a month ends: midnight UTC, for everybody. */
 const endOf = (id: string): number => {
   const begins = new Date(`${id}-01T00:00:00.000Z`);
@@ -52,7 +52,7 @@ export function goesOn(stands: KeptMonths, months: readonly KeptMonth[], now: Da
   const out: KeptMonth[] = [];
   let last = stands.months.at(-1);
   for (const one of months) {
-    const sum = LINES.reduce((all, line) => all + parseAmount(one[line]), parseAmount(one.start));
+    const sum = LINES.reduce((all, line) => all + parseAmount(one[line] ?? '0'), parseAmount(one.start));
     if (sum !== parseAmount(one.end)) throw new KeptMonthError(`${one.id} doesn’t come to its end`, 'trade.month_does_not_add_up');
     const [from, to] = [Date.parse(one.from), Date.parse(one.to)];
     if (endOf(one.id) > now.getTime() || to > endOf(one.id)) throw new KeptMonthError(`${one.id} isn’t over`, 'trade.month_not_over');

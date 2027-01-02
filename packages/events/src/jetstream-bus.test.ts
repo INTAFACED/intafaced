@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { connect } from 'nats';
+import { JsMsgImpl } from 'nats/lib/jetstream/jsmsg.js';
 import { recordInfraProbe } from '@intafaced/db';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ACK_WAIT_NS, JetStreamEventBus } from './jetstream-bus.js';
 import { streamName } from './subject.js';
 
@@ -70,7 +71,17 @@ async function until(predicate: () => boolean, timeoutMs = 8_000): Promise<boole
     );
 }
 
+// The bus asks the server for 1 s before the second delivery and 2 s before the third. The server here is asked for a
+// twentieth of that: it still counts, holds back and redelivers by itself.
+beforeAll(() => {
+  const nak = JsMsgImpl.prototype.nak;
+  vi.spyOn(JsMsgImpl.prototype, 'nak').mockImplementation(function (this: JsMsgImpl, millis?: number) {
+    nak.call(this, millis === undefined ? undefined : millis / 20);
+  });
+});
+
 afterAll(async () => {
+  vi.restoreAllMocks();
   await Promise.all(buses.map((b) => b.close().catch(() => undefined)));
 });
 
@@ -96,6 +107,29 @@ describe.skipIf(!available)('JetStreamEventBus — the at-least-once contract ev
     expect(await until(() => attempts >= 2)).toBe(true);
     await untilBrokerDone(durable);
     expect(attempts).toBe(2);
+  });
+
+  // Catches: somebody who goes on as if every event from before was read, while one is still being worked on or waits for its next try.
+  it('says how many events a subscriber still has to finish', async () => {
+    const b = await bus();
+    const [first, second] = [user(), user()];
+    let goes: () => void = () => undefined;
+    const mayGo = new Promise<void>((is) => (goes = is));
+    let tries = 0;
+    const waits = await b.subscribe(
+      'userCreated',
+      async (p) => {
+        if (p.userId === first.userId) await mayGo;
+        if (p.userId === second.userId && (tries += 1) < 2) throw new Error('TEST: not yet');
+      },
+      { durable: `d-${randomUUID().slice(0, 8)}` },
+    );
+    await b.publish('userCreated', first);
+    await b.publish('userCreated', second);
+    await vi.waitFor(async () => expect(await waits.behind()).toBeGreaterThanOrEqual(2), { timeout: 8_000, interval: 25 });
+    goes();
+    await vi.waitFor(async () => expect(await waits.behind()).toBe(0), { timeout: 8_000, interval: 25 });
+    expect(tries).toBe(2);
   });
 
   it('says so, once, when it gives up — the message is otherwise abandoned in silence', async () => {

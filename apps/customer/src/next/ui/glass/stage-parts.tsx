@@ -1,7 +1,7 @@
 /** What the forms at the right of the chart are made of: one amount that leads, a few choices under it, what it would do, and one press. */
 import { useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { HouseIs, useCol, type Step } from '../columns/kit.tsx';
-import { grouped, useNumber } from '../columns/number.ts';
+import { grouped, useNumber, useWhole } from '../columns/number.ts';
 import type { Page } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { onItsWay, useGoing, useStageKeys } from './stage-keys.ts';
@@ -111,15 +111,20 @@ export function useTyped(
 } {
   const ref = useRef<HTMLInputElement>(null),
     [on, turn] = useState(false),
-    n = useNumber(value, set, { words });
+    n = useNumber(value, set, { words }),
+    shown = on ? n.value : grouped(n.value),
+    whole = useWhole(shown);
   useEffect(() => {
     if (on) ref.current?.select();
   }, [on]);
   return {
     ref,
-    value: on ? n.value : grouped(n.value),
+    value: shown,
     onChange: n.onChange,
-    onFocus: () => turn(true),
+    onFocus: () => {
+      turn(true);
+      if (ref.current) whole(ref.current);
+    },
     onBlur: () => {
       turn(false);
       n.left();
@@ -146,7 +151,9 @@ interface BigProps {
 export function entered(e: React.KeyboardEvent<HTMLInputElement>, go: () => void): void {
   if (!pressedEnter(e)) return;
   const button = e.currentTarget.closest('.form, .m-form')?.querySelector<HTMLButtonElement>('button.press:not(.quiet), button.m-go');
-  if (button) button.click();
+  // What ends another device's permission is pressed on its own button, never from a field. The keyboard only comes to it.
+  if (button?.dataset.ends !== undefined) button.focus({ preventScroll: true });
+  else if (button) button.click();
   else go();
 }
 /** The one thing that is typed. Every key is answered under it at once. */
@@ -257,6 +264,7 @@ export function Press({
   children,
   press,
   begins,
+  tries,
   autoFocus,
   off,
   quiet,
@@ -266,18 +274,20 @@ export function Press({
   children: ReactNode;
   press(): void;
   /** The finger is down on it: what the next page asks can go out now. */ begins?: () => void;
+  /** It was pressed while it is off. */ tries?: () => void;
   /** It takes the place of the hold: the keyboard comes to it, and it waits until its words were seen. */ autoFocus?: boolean;
   off?: boolean;
   quiet?: boolean;
   hint?: string;
   step?: Step | undefined;
 }): JSX.Element {
-  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()), autoFocus);
+  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()), autoFocus, tries);
   return (
     <button
       key={step?.words}
       type="button"
       autoFocus={autoFocus}
+      data-ends={step?.ends ? '' : undefined}
       className={`press${quiet ? ' quiet' : ''}`}
       {...go}
       onPointerDown={(e) => {

@@ -1,4 +1,6 @@
 import { discoverWallets, firstAddress, parseChainId, toHexChainId, type DiscoveredWallet } from '../../../shared/eip1193';
+import { APP_CHAIN_ID } from './eip1193';
+import { addable, isUnknownChain } from './networks';
 import { EMBEDDED_WALLET_RDNS } from '../embedded-wallet/embedded-provider';
 import { remember, remembered, RESTORE_TIMEOUT_MS } from './remembered';
 
@@ -9,6 +11,8 @@ export interface Connection {
   readonly status: WalletStatus;
   readonly wallets: DiscoveredWallet[];
   readonly connected: DiscoveredWallet | null;
+  /** The one that is being asked right now. */
+  readonly connecting?: DiscoveredWallet | null;
   readonly address: string | null;
   readonly chainId: number | null;
   readonly problem: ConnectionProblem | null;
@@ -16,7 +20,33 @@ export interface Connection {
 /** Why a request the person has not answered yet can't be signed any more. */
 export type Overtaken = 'left' | 'other chain';
 
-const NOTHING_HELD = { connected: null, address: null, chainId: null } as const;
+/** So long a wallet may think about its networks before it is asked to connect all the same. */
+const KNOWS_MS = 3_000;
+/**
+ * MetaMask (seen in 13.61.1) lets a page in on the networks it knows at that moment. One that it learns afterwards takes a second yes to the same page before
+ * it signs anything there. So whoever comes for the first time is given ours first: both yeses are needed anyway, and then the second one covers both.
+ * A network it knows already is switched to without a question.
+ */
+async function knowsOurs({ info, provider }: DiscoveredWallet): Promise<void> {
+  const network = addable(APP_CHAIN_ID);
+  if (!network || !info.rdns.startsWith('io.metamask')) return;
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const soon = <T>(what: Promise<T>): Promise<T | 'late'> =>
+    Promise.race([what, new Promise<'late'>((go) => (late = setTimeout(go, KNOWS_MS, 'late')))]).finally(() => clearTimeout(late));
+  const unknown = await soon(
+    (async () => {
+      if (firstAddress(await provider.request({ method: 'eth_accounts' }))) return false;
+      return await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: network.chainId }] }).then(
+        () => false,
+        (error: unknown) => isUnknownChain(error),
+      );
+    })().catch(() => false),
+  );
+  // Their no is to the network alone, so they are still asked whether this page may come in.
+  if (unknown === true) await provider.request({ method: 'wallet_addEthereumChain', params: [network] }).catch(() => undefined);
+}
+
+const NOTHING_HELD = { connected: null, connecting: null, address: null, chainId: null } as const;
 
 /** The wallet this tab is connected to: finding it, connecting it, and connecting it again after a reload. No drawing. */
 export function createWalletConnection(
@@ -27,13 +57,28 @@ export function createWalletConnection(
   let discovered = !discovery;
   let restoreStarted = false;
   let turn = 0;
-  let closed = 0;
   let notComingBack = false;
   let running: (() => void) | null = null;
   let unwatch: (() => void) | null = null;
   const listeners = new Set<() => void>();
   const overtaken = new Set<(why: Overtaken) => void>();
   const waiting = new Set<() => void>();
+  /** Wallets that were asked to connect and haven't answered. A locked one waits for its person, who may press again meanwhile: that is the same question. */
+  const asked = new Map<DiscoveredWallet['provider'], Promise<unknown>>();
+  const askOnce = (wallet: DiscoveredWallet): Promise<unknown> => {
+    const { provider } = wallet,
+      open = asked.get(provider);
+    if (open) return open;
+    const answer = knowsOurs(wallet)
+      .then(() => {
+        // They went to another wallet meanwhile: this one has nothing left to ask them.
+        if (state.connecting?.provider !== provider) throw new Error('another wallet was chosen');
+        return provider.request({ method: 'eth_requestAccounts' });
+      })
+      .finally(() => asked.delete(provider));
+    asked.set(provider, answer);
+    return answer;
+  };
 
   const stopWaiting = () => {
     for (const settled of waiting) settled();
@@ -73,13 +118,18 @@ export function createWalletConnection(
 
   function adopt(wallet: DiscoveredWallet, accounts: unknown, chain: unknown) {
     const address = firstAddress(accounts);
-    set({ connected: address ? wallet : null, address, chainId: parseChainId(chain), status: address ? 'connected' : 'disconnected' });
+    set({
+      connected: address ? wallet : null,
+      connecting: null,
+      address,
+      chainId: parseChainId(chain),
+      status: address ? 'connected' : 'disconnected',
+    });
     stopWaiting();
   }
 
   function disconnect() {
     turn += 1;
-    closed += 1;
     remember(store, null);
     set({ status: 'disconnected', ...NOTHING_HELD });
     stopWaiting();
@@ -185,22 +235,22 @@ export function createWalletConnection(
     },
     async connect(wallet: DiscoveredWallet) {
       turn += 1;
-      const at = closed;
+      // Another one was asked since, or all was closed: what this one still answers is no longer meant for whoever sits here.
+      const at = turn;
       notComingBack = false;
       restoreStarted = true;
-      set({ problem: null, status: 'connecting' });
+      set({ problem: null, status: 'connecting', connecting: wallet });
       try {
-        const accounts = await wallet.provider.request({ method: 'eth_requestAccounts' });
+        const accounts = await askOnce(wallet);
         const chain = await wallet.provider.request({ method: 'eth_chainId' });
-        // Closed while this one was still answering: a yes that comes now is no longer meant for whoever sits here.
-        if (closed !== at) return;
+        if (turn !== at) return;
         adopt(wallet, accounts, chain);
         if (firstAddress(accounts)) remember(store, wallet.info.rdns);
         else set({ problem: 'connectNoAccount' });
       } catch (error) {
-        if (closed !== at) return;
+        if (turn !== at) return;
         const rejected = typeof error === 'object' && error !== null && (error as { code?: number }).code === 4001;
-        set({ status: 'disconnected', problem: rejected ? 'connectRejected' : 'connectFailed' });
+        set({ status: 'disconnected', connecting: null, problem: rejected ? 'connectRejected' : 'connectFailed' });
       }
     },
     disconnect,
@@ -208,9 +258,18 @@ export function createWalletConnection(
       const { connected } = state;
       if (!connected) return;
       set({ problem: null });
+      const request: typeof connected.provider.request = (asked) => connected.provider.request(asked);
+      const ask = () => request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(chainId) }] });
       try {
-        await connected.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(chainId) }] });
-        set({ chainId: parseChainId(await connected.provider.request({ method: 'eth_chainId' })) });
+        // A wallet that never heard of the network is given it, and most of them then ask to switch in the same breath.
+        await ask().catch(async (error: unknown) => {
+          const network = isUnknownChain(error) ? addable(chainId) : null;
+          if (!network) throw error;
+          await request({ method: 'wallet_addEthereumChain', params: [network] });
+          if (parseChainId(await request({ method: 'eth_chainId' })) !== chainId) await ask();
+        });
+        const now = parseChainId(await request({ method: 'eth_chainId' }));
+        if (state.connected?.provider === connected.provider) set({ chainId: now });
       } catch {
         set({ problem: 'switchFailed' });
       }

@@ -7,23 +7,34 @@ import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yoursel
 import { BANK_SPACES_LIST, type BankSpace } from '@intafaced/contracts/bank-spaces-list';
 import type { VenueStatus } from '@intafaced/contracts/protocol-venue-account';
 import { partnerReadOf } from '../../../features/money/screen/partner-read';
-import { readWallet, walletTokens, type WalletRead, type WalletToken } from '../../../features/money/screen/where-it-sits';
+import {
+  readWallet,
+  walletTokens,
+  type NodeReadAll,
+  type WalletRead,
+  type WalletToken,
+} from '../../../features/money/screen/where-it-sits';
 import {
   APP_CHAIN_ID,
   createEmbeddedWalletApi,
   createProtocolApi,
   createVenueAccountApi,
+  createVenueWalletApi,
   depositCoin,
   embeddedWalletClient,
   nativeCurrency,
   networkLabel,
-  type VenueDepositRoute,
+  doorIn,
+  type DoorIn,
 } from '../../../features/protocol/plain';
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
-import type { Coin, Network, Spending } from './have';
+import type { Aside, Coin, Network, Spending } from './have';
+import { withPlace } from './place-dollars';
+import { goesThroughUs, handsIn } from '../moves/sending/hands-in';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
-import { has, LOADING, perKey, type Answer, type Get } from '../store';
+import { all, has, LOADING, map, opensWallet, perKey, type Answer, type Get, type Store } from '../store';
 
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 
@@ -57,10 +68,10 @@ const OTHER_NETWORK_MS = 20_000;
 
 /** The exchange with the terms of a deposit: the smallest one, how long it takes and what to look out for. */
 const terms = mine<VenueStatus>('money-venue', (signal) => createVenueAccountApi(api.read()).status(signal), SLOW_MS);
-export function depositRoute(get: Get): Answer<VenueDepositRoute | null> {
+export function depositRoute(get: Get): Answer<DoorIn | null> {
   const now = terms(get);
   if (!has(now)) return now;
-  return { ...now, value: now.value.enabled && now.value.available ? (now.value.deposit ?? null) : null };
+  return { ...now, value: now.value.enabled && now.value.available ? doorIn(now.value) : null };
 }
 
 // ---------------------------------------------------------------- the wallet
@@ -78,21 +89,35 @@ const pools = mine<Pools | null>(
 );
 
 type Node = (method: 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call', params: unknown[]) => Promise<unknown>;
+function throughUs(via: string, chainId: number): { via: string; node: Node; all: NodeReadAll } {
+  const { read, readAll } = createEmbeddedWalletApi(api.read());
+  return { via, node: (method, params) => read(method, params, chainId), all: (asks) => readAll(asks, chainId) };
+}
 /**
  * Who can read this wallet on this network: the one we made for the person, or else the connected one while it is there itself. Ours is read by the same
  * line whether it is connected already or not, so that a page that opens doesn't begin again when it connects.
  */
-function nodeOf(get: Get, address: string, chainId: number): { via: string; node: Node } | 'loading' | null {
+function nodeOf(get: Get, address: string, chainId: number): { via: string; node: Node; all?: NodeReadAll } | 'loading' | null {
   const user = get(userId);
   const { data, failure } = user === null ? { data: null, failure: null } : get(madeWallet(user));
   const { wallet, provider } = data?.value ?? {};
   if (wallet && wallet.address.toLowerCase() === address && provider?.id === wallet.provider) {
     const client = embeddedWalletClient(provider, wallet, (...asked) => createEmbeddedWalletApi(api.read()).read(...asked));
-    if (client) return { via: 'made', node: (method, params) => client.read(method, params, chainId) };
+    if (client)
+      return {
+        via: 'made',
+        node: (method, params) => client.read(method, params, chainId),
+        all: (asks) => createEmbeddedWalletApi(api.read()).readAll(asks, chainId),
+      };
   }
-  const now = get(walletNow);
-  if (now.connected && now.address?.toLowerCase() === address && now.chainId === chainId) {
-    const { provider: theirs } = now.connected;
+  const open = get(walletNow);
+  // Another one of theirs isn't open in this browser, so only our service can read it: it does for whoever has a wallet that we made.
+  if (wallet && wallet.address.toLowerCase() !== address && open.address?.toLowerCase() !== address) return throughUs('beside', chainId);
+  const byUs = goesThroughUs(get, address, chainId);
+  if (byUs === 'loading') return 'loading';
+  if (byUs) return throughUs('brought', chainId);
+  if (open.connected && open.address?.toLowerCase() === address && open.chainId === chainId) {
+    const { provider: theirs } = open.connected;
     return { via: 'connected', node: (method, params) => theirs.request({ method, params }) };
   }
   return user !== null && !data && !failure ? 'loading' : null;
@@ -158,14 +183,15 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
   let whole = 0;
   const made = read<{ value: Seen; asOf: string }>(
     key,
-    async () => {
+    async (signal) => {
       // whoever can read it now: a wallet that was closed and opened again is another line to the network
       const by = nodeOf((one) => one.read(), address, chainId);
       const now =
         by === null || by === 'loading'
           ? { ok: false as const }
-          : await readWallet(withHead(lineOf(user, address, chainId, by.via), by.node), chainId, address, tokens);
-      if (now.ok) {
+          : await readWallet(withHead(lineOf(user, address, chainId, by.via), by.node), chainId, address, tokens, by.all);
+      // a newer one answered first
+      if (now.ok && !signal.aborted) {
         const next = withLast(now, last, tokens);
         if (!next.kept) whole = Date.now();
         last = next.kept ? { ...next, keptAt: whole } : next;
@@ -174,15 +200,23 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
       return { ok: false, reason: 'unreachable', message: 'The network didn’t answer.' };
     },
     everyMs,
+    undefined,
+    Math.min(everyMs, FAILED_MS),
   );
   kept.set(key, made);
   return made;
 }
 
+/** Reads the wallet now and not at its next turn: something in it has just moved. */
+export const askWallet = (): void => {
+  const user = userId.read();
+  if (user !== null) reloadVenueReads(...[...kept.keys()].filter((key) => key.startsWith(`next-wallet:${user}:`)));
+};
+
 const same = (a: string | null, b: string | null | undefined) => a !== null && a.toLowerCase() === b?.toLowerCase();
 
 /** The coin that the exchange takes in, by the exchange's own name for it. */
-export const takenName = (route: VenueDepositRoute | null | undefined): string => (route ? depositCoin(route) : 'USDC');
+export const takenName = (route: Pick<DoorIn, 'asset'> | null | undefined): string => (route ? depositCoin(route) : 'USDC');
 export type WalletChainState =
   | {
       readonly chainId: number;
@@ -202,9 +236,9 @@ export function walletReads(
     if (get(probably)) pools(get);
     return null;
   }
-  const up = has(says) ? says.value : null;
+  const up = has(says) && says.value ? withPlace(get, says.value) : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
-  const route = up?.deposit ?? null;
+  const route = doorIn(up);
   // Asked for beside what the exchange says of itself, and not after it: neither needs the other.
   const onOurs = pools(get);
   const chains = [...new Set([here, APP_CHAIN_ID])].map((chainId): WalletChainState => {
@@ -240,27 +274,72 @@ export function wallet(get: Get): Network[] {
   const read = walletReads(get);
   if (read === null) return [];
   const { up, chains } = read;
+  const hands = get(handsIn);
   return chains.map(({ chainId, state, sure, listed }): Network => {
     const { name } = networkLabel(chainId);
     const gas = nativeCurrency(chainId);
+    const byUs = has(hands) && hands.value?.brought && hands.value.chainId === chainId ? hands.value.token : null;
     const none = (coins: Network['coins']): Network => ({
       chainId,
       name,
       coins,
       unread: [],
       gas: gas?.symbol ?? null,
+      ...(byUs ? { byUs } : {}),
       ...(up?.venue.practice ? { play: true } : {}),
     });
     if (!has(state) || sure === null) return none(state as Network['coins']);
-    const coins = state.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
+    const coins = state.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token), token }));
     const unlisted = listed !== null && !has(listed) ? [ANY_COINS] : [];
     const late = state.late || state.value.kept === true;
+    const block = Number(state.value.block);
     return {
       ...none({ value: coins, at: state.value.keptAt ?? state.at, ...(late ? { late } : {}) }),
       unread: [...state.value.unread, ...unlisted],
+      ...(!late && Number.isSafeInteger(block) && block > 0 ? { block } : {}),
     };
   });
 }
+
+/** Those they ever connected for trading here and didn't take away again. */
+const connections = mine('money-wallets', (signal) => createVenueWalletApi(api.read()).status(signal), SLOW_MS);
+/** Every wallet of theirs that our service knows, each once: the ones we made, and those they brought. */
+export function theirWallets(get: Get): readonly { readonly address: string; readonly ours: boolean }[] {
+  const user = get(userId);
+  if (user === null) return [];
+  const { wallet, first } = get(madeWallet(user)).data?.value ?? {};
+  const brought = connections(get);
+  const all = new Map<string, boolean>();
+  for (const one of has(brought) ? brought.value.connections : []) if (one.status !== 'blocked') all.set(one.address.toLowerCase(), false);
+  for (const one of [wallet, first?.wallet]) if (one) all.set(one.address.toLowerCase(), true);
+  return [...all].map(([address, ours]) => ({ address, ours }));
+}
+
+/** Who the wallets of `theirWallets` are, once every list of them has answered. `home`: the one we made, which Pay and savings use. */
+export function walletsRead(get: Get): Answer<{ readonly all: ReturnType<typeof theirWallets>; readonly home: string | null }> {
+  const user = get(userId);
+  if (user === null) return SIGN_IN;
+  const [made, brought] = [answered(get(madeWallet(user))), connections(get)];
+  const home = has(made) ? (made.value?.wallet?.address.toLowerCase() ?? null) : null;
+  return all([made, brought], () => ({ all: theirWallets(get), home }));
+}
+/** Whether the exchange may be asked for the trading account of that wallet. */
+export const connectedAs = (get: Get, address: string): Answer<boolean> =>
+  map(connections(get), ({ connections: all }) => all.some((one) => one.status !== 'blocked' && one.address.toLowerCase() === address));
+/** What our service said already of the wallet it made, also while the others are still being read. */
+export const homeNow = (get: Get): string | null => {
+  const user = get(userId);
+  return (user === null ? null : get(madeWallet(user)).data?.value?.wallet?.address.toLowerCase()) ?? null;
+};
+
+// A total over all their wallets looks at each of them as if it were the open one (`store.ts`).
+opensWallet(owner, (address) => ({ address, unknown: false }) as ReturnType<typeof owner.read>);
+
+/** The same reads, asked as if that wallet were the open one. */
+export const asOpen =
+  (get: Get, address: string): Get =>
+  <U>(one: Store<U>): U =>
+    one === (owner as Store<unknown>) ? ({ address, unknown: false } as U) : get(one);
 
 // ---------------------------------------------------------------- Spending
 
@@ -327,11 +406,36 @@ const spaces = mine<BankSpace[] | null>(
   WALLET_MS,
 );
 const holds = mine('money-partner-holds', (signal) => api.read().call(BANK_PARTNER_HOLDS, undefined, { signal }), WALLET_MS);
+/**
+ * The account at the partner opens with the first money that comes in. Somebody the bank already names an address for has an empty one, so that the way
+ * in is there before it. Its bank has no name to read until then: `payIn.label` marks a test bank and is never shown.
+ * Null: the bank names no address, or doesn't say.
+ */
+function beforeFirst(get: Get): Answer<Spending> | null {
+  const now = summary(get);
+  if (!has(now)) return now.missing === 'loading' ? LOADING : null;
+  return 'unset' in now.value.payIn ? null : { ...now, value: { label: 'Partner bank', coins: [], leaves: [], aside: [] } };
+}
+/**
+ * Spending as a place. Where people's dollars lie in their own wallet it takes nothing in, so it is there only as long as something lies in it: nobody new
+ * ever has one, and whoever had one has it until it is empty. What it did before stays readable, which is what `spendingKept` is for.
+ */
 export function spending(get: Get): Answer<Spending> | null {
+  const now = spendingKept(get);
+  if (now === null || !has(now)) return now;
+  const { coins, aside = [] } = now.value;
+  if ([...coins, ...aside.map(({ coin }) => coin)].some(({ amount }) => /[1-9]/.test(amount))) return now;
+  const says = summary(get);
+  if (!has(says)) return says.missing === 'loading' ? LOADING : now;
+  return says.value.dollarsIn === 'wallet' && !says.value.credits.some(({ status }) => status === 'pending') ? null : now;
+}
+/** The account at the payment partner, also where it is empty and no place any more: its lists still tell of what was paid from it. */
+export function spendingKept(get: Get): Answer<Spending> | null {
   const now = spaces(get);
   if (!has(now)) return now;
   if (now.value === null) return null;
   const held = partnerReadOf(now.value, null);
+  if (held.state === 'none') return beforeFirst(get);
   if (held.state !== 'read') return null;
   const sure = (rows: readonly { asset: string; amount: string }[]) => rows.map((one): Coin => ({ ...one, sure: true }));
   const may = holds(get);
@@ -340,11 +444,24 @@ export function spending(get: Get): Answer<Spending> | null {
   const leaves = known?.every((one) => one.withdrawable !== null)
     ? sure(known.map((one) => ({ asset: one.assetId, amount: one.withdrawable! })))
     : null;
-  return { ...now, value: { label: held.label, coins: sure(held.rows), leaves } };
+  const aside = now.value.flatMap(({ id, assetId, balance, heldAt, setAside: why }): Aside[] => {
+    if (!why || !heldAt || !/[1-9]/.test(balance)) return [];
+    const due = Date.parse(why.dueAt ?? '');
+    return [
+      {
+        id,
+        for: why.for === 'card' ? 'card' : 'bills',
+        ...(why.name && Number.isFinite(due) ? { bill: { name: why.name, due } } : {}),
+        coin: { asset: assetId, amount: balance, sure: true },
+      },
+    ];
+  });
+  const day = has(may) && may.value.held ? may.value.day : null;
+  return { ...now, value: { label: held.label, coins: sure(held.rows), leaves, aside, ...(day ? { day } : {}) } };
 }
 
 /** Read as often as the balances beside it: what is on its way into Spending is in the total only as long as it isn't in the balance yet. */
-const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), WALLET_MS);
+export const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), WALLET_MS);
 type Summary = Extract<Awaited<ReturnType<typeof tillNow>>, { ok: true }>['data'][0];
 export interface Into {
   readonly address: string;
@@ -369,6 +486,11 @@ const intoOf = ({ payIn, partnerFee }: Summary): Into | null =>
         blocks: payIn.confirmations,
         fee: partnerFee,
       };
+/** Dollars lie in the own wallet here, so nothing is offered to go into Spending. */
+export function staysHome(get: Get): boolean {
+  const now = summary(get);
+  return has(now) && now.value.dollarsIn === 'wallet';
+}
 /** Where a payment into Spending arrives, or null while it takes none in. */
 export function intoSpending(get: Get): Answer<Into | null> {
   const now = summary(get);

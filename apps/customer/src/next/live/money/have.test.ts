@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sumOf } from '../../../data/decimal';
-import { haveOf, lacksPlace, lacksTrading, type Coin, type Have, type Network, type Seen, type Trading } from './have';
+import type { Place } from '../../plug/money';
+import { haveOf, lacksPlace, lacksTrading, type Aside, type Coin, type Have, type Network, type Seen, type Trading } from './have';
 import type { Answer } from '../store';
 
 const NOW = Date.parse('2026-12-24T01:00:00Z');
@@ -59,6 +60,8 @@ function addsUp(have: Have) {
   }
 }
 
+afterEach(() => void vi.useRealTimers());
+
 describe('everything a person has', () => {
   // Catches: a total that is another figure than the coins below it, or a headline that promises more than can leave.
   it('is the sum of the holdings, and each place is what may leave plus what stays', () => {
@@ -88,6 +91,52 @@ describe('everything a person has', () => {
     ]);
     expect(at(have, 'spending')).toMatchObject({ value: '20', mayLeave: '15' });
     expect(have.gaps).toEqual([]);
+  });
+
+  // Catches: "Can leave now $0.00" over $600 that lie free, and nobody says which trade or order needs them.
+  it('keeps the exchange’s own reasons beside what may leave, and none for money that never leaves', () => {
+    const because = [{ what: 'order', market: 'ETH-PERP', words: 'Your waiting ETH order can open a trade.' }] as const,
+      of = (more: Partial<Trading>) => at(haveOf(seen({ trading: read(trading({ leaves: '0', because, ...more })) }), NOW), 'trading');
+    expect(of({})).toMatchObject({ mayLeave: '0', because, stuck: [{ words: 'Held back by the exchange' }] });
+    // also while nobody can say how much
+    expect(of({ leaves: null })).toMatchObject({ because, stuck: [{ why: 'check' }] });
+    expect(of({ stays: true }).because).toBeUndefined();
+    expect(of({ because: [] }).because).toBeUndefined();
+  });
+  // Catches: "Partner keeps it back $50" about money that the person set aside for their own rent (red team, 31 Dec 2026).
+  it('names a bill and its day, and calls only the rest kept back by the partner', () => {
+    // a day of another year has its year written beside it
+    vi.useFakeTimers({ now: Date.UTC(2027, 0, 2), toFake: ['Date'] });
+    const bill = (name: string, day: number, amount: string): Aside => ({
+      id: `bill:${name}`,
+      for: 'bills',
+      bill: { name, due: Date.UTC(2027, 0, day, 12) },
+      coin: coin('USDC', amount),
+    });
+    const card: Aside = { id: 'card-holds:USDC', for: 'card', coin: coin('USDC', '23.5') };
+    const spent = (all: string, leaves: string, aside: Aside[]) => {
+      const have = haveOf(
+        seen({ spending: read({ label: 'Partner', coins: [coin('USDC', all)], leaves: [coin('USDC', leaves)], aside }) }),
+        NOW,
+      );
+      addsUp(have);
+      return at(have, 'spending');
+    };
+    const says = (place: Place) => place.stuck.map(({ words, amount }) => [words, amount]);
+    const rent = spent('80', '30', [bill('Rent', 5, '50')]);
+    expect(rent).toMatchObject({ mayLeave: '30', stuck: [{ why: 'bills', bill: { name: 'Rent' } }] });
+    expect(says(rent)).toEqual([['Set aside for Rent, due 5 Jan', '50']]);
+    const many = spent('200', '100', [bill('Phone', 9, '20'), card, bill('Rent', 5, '50')]);
+    expect(says(many)).toEqual([
+      ['Set aside for 2 bills', '70'],
+      ['Held for card purchases', '23.5'],
+      ['Partner keeps it back', '6.5'],
+    ]);
+    expect(many.stuck[0]).toMatchObject({ bill: { name: 'Rent' }, parts: [{ words: 'Rent, due 5 Jan' }, { words: 'Phone, due 9 Jan' }] });
+    // one answer is newer than the other: never more than what is kept back
+    expect(says(spent('80', '50', [bill('Rent', 5, '50')]))).toEqual([['Set aside for Rent, due 5 Jan', '30']]);
+    expect(says(spent('80', '80', [bill('Rent', 5, '50')]))).toEqual([]);
+    expect(says(spent('80', '30', [{ id: 'bill:x', for: 'bills', coin: coin('USDC', '50') }]))).toEqual([['Set aside for a bill', '50']]);
   });
 
   // Catches: $852,155.20 over a copy of an account that has $844,395.20 at the exchange, because the person's own wallet was in the sum.
@@ -126,7 +175,7 @@ describe('everything a person has', () => {
     expect(have.everything).toBe('1000.37');
     expect(have.gaps.map((one) => [one.words, one.aside])).toEqual([
       ['Your wallet on Base couldn’t be read', true],
-      ['What is on its way between your places couldn’t be read', true],
+      ['Pending transfers between your accounts couldn’t be read', true],
     ]);
     // never the person's own wallet under the name of the copy
     expect(haveOf(seen({ trading: failed, copied: true }), NOW).everything).toBeNull();
@@ -153,7 +202,7 @@ describe('everything a person has', () => {
     expect(have.gaps.map((one) => one.words)).toEqual([
       'USDC on Arbitrum couldn’t be read',
       'Your wallet on Base couldn’t be read',
-      'What is on its way between your places couldn’t be read',
+      'Pending transfers between your accounts couldn’t be read',
     ]);
     const blind = haveOf(seen({ trading: failed, wallet: [network('Base', failed)] }), NOW);
     expect(blind.everything).toBeNull();
@@ -202,6 +251,10 @@ describe('everything a person has', () => {
     expect(of(network('Base', read([]), { unread: nine }))).toBe('unknown');
     expect(of(network('Base', read([])), network('Arbitrum', failed))).toBe('unknown');
     expect(of(network('Base', read([])))).toBe('known');
+    expect(at(haveOf(seen({ wallet: [network('Base', read([])), network('Arbitrum', failed)] }), NOW), 'wallet').on).toEqual([
+      'Base',
+      'Arbitrum',
+    ]);
     // what was read of it stands, and the line under the total names the rest
     expect(of(network('Base', read([coin('USDC', '5')]), { unread: ['ETH'] }))).toBe('known');
     const alone = haveOf(
@@ -231,7 +284,7 @@ describe('everything a person has', () => {
       ['ETH', '0.01', '30.001'],
     ]);
     expect(have.gaps.map((one) => one.words)).toEqual([
-      'The 1000000 USDC in your wallet are another coin with the same name, so they don’t count as dollars',
+      'The 1000000 USDC in your wallet is a different token with the same name and doesn’t count as dollars',
       '3 ODD has no price',
     ]);
   });
@@ -245,13 +298,27 @@ describe('everything a person has', () => {
     const play = haveOf(seen({ trading: read(trading({ stays: true, leaves: null })) }), NOW);
     expect(at(play, 'trading')).toMatchObject({
       mayLeave: '0',
-      stuck: [{ why: 'other', words: 'It isn’t real money, so it stays in INTAFACED' }],
+      stuck: [{ why: 'other', words: 'Not real money. Can’t be withdrawn' }],
     });
     expect(play.gaps).toEqual([]);
     const dry = haveOf(seen({ wallet: [network('Base', read([coin('USDC', '12')]))] }), NOW);
     addsUp(dry);
     expect(at(dry, 'wallet')).toMatchObject({ value: '12', mayLeave: '0' });
-    expect(at(dry, 'wallet').stuck[0]?.parts?.[0]?.words).toBe('You need ETH on Base for the network’s fee');
+    expect(at(dry, 'wallet').stuck[0]?.parts?.[0]?.words).toBe('Needs ETH on Base for the network fee');
+    // Our service moves these dollars for this wallet and pays the network. Nothing else there goes without its coin.
+    const ours = { ...coin('USDC', '12'), token: '0xours' };
+    const moved = (coins: Coin[]) => at(haveOf(seen({ wallet: [{ ...network('Base', read(coins)), byUs: '0xours' }] }), NOW), 'wallet');
+    expect(moved([ours])).toMatchObject({ value: '12', mayLeave: '12' });
+    expect(moved([ours, { ...coin('USDC', '3'), token: '0xother' }])).toMatchObject({ value: '15', mayLeave: '12' });
+    // and it says what of it is dollars, and where: those can be paid by name without that coin (#20463)
+    const coins = [coin('USDC', '12'), coin('USDC', '900', false), coin('BTC', '0.01')];
+    const mixed = haveOf(seen({ wallet: [network('Base', read(coins), { chainId: 8453 })] }), NOW);
+    addsUp(mixed);
+    expect(at(mixed, 'wallet')).toMatchObject({ value: '912', mayLeave: '0' });
+    expect(at(mixed, 'wallet').stuck[0]?.parts?.[0]).toMatchObject({
+      amount: '912',
+      lacks: { coin: 'ETH', network: 'Base', chainId: 8453, dollars: '12' },
+    });
   });
 
   // Catches: an account that lost more than it holds promising a withdrawal, or its lines no longer adding up.

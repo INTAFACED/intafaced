@@ -17,8 +17,10 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
+  READ_AT_START,
   ASK_POLL_MS,
   bringBack,
   DIED_POLL_MS,
@@ -73,10 +75,38 @@ const PAGE = '<body><div id="local-test-stack-banner" hidden aria-hidden="true" 
 
 test('the beta keeps its database through a box restart: durable writes and no throwaway flags (#10352)', () => {
   const env = stackEnv(betaPaths('/home/x'), {});
+  assert.equal(env.EDGE_CARD_ART_DIR, '/home/x/.intafaced/beta/card-art');
   assert.equal(pgDurable(env), true);
   assert.equal(pgServerFlags(env), '');
   assert.equal(pgDurable({}), false, 'a journeys stack keeps the throwaway server');
   assert.match(pgServerFlags({}), /fsync=off/);
+});
+
+test('Friday payday and monthly bills reach the beta test bank independently and stay off on an ordinary stack', async (t) => {
+  const { localTestServiceEnvs } = await import('../scripts/local-test-stack.mjs');
+  const beta = stackEnv(betaPaths('/home/x'), {});
+  const bank = () => localTestServiceEnvs().find((d) => d.name === 'bank').env;
+  for (const key of ['LOCAL_STACK_WEEKLY_PAYDAY', 'LOCAL_STACK_MONTHLY_BILLS']) {
+    const before = process.env[key];
+    t.after(() => {
+      if (before === undefined) delete process.env[key];
+      else process.env[key] = before;
+    });
+    delete process.env[key];
+  }
+  assert.equal(bank().BANK_MONTHLY_BILLS, undefined);
+  assert.equal(bank().BANK_WEEKLY_PAYDAY, undefined);
+  process.env.LOCAL_STACK_WEEKLY_PAYDAY = beta.LOCAL_STACK_WEEKLY_PAYDAY;
+  const weekly = bank();
+  assert.equal(weekly.BANK_TEST_PARTNER, 'test');
+  assert.equal(weekly.BANK_WEEKLY_PAYDAY, 'on');
+  assert.equal(weekly.BANK_MONTHLY_BILLS, undefined);
+  process.env.LOCAL_STACK_MONTHLY_BILLS = beta.LOCAL_STACK_MONTHLY_BILLS;
+  assert.equal(bank().BANK_MONTHLY_BILLS, 'on');
+  assert.equal(bank().BANK_WEEKLY_PAYDAY, 'on');
+  delete process.env.LOCAL_STACK_WEEKLY_PAYDAY;
+  assert.equal(bank().BANK_WEEKLY_PAYDAY, undefined);
+  assert.equal(bank().BANK_MONTHLY_BILLS, 'on');
 });
 
 test('outsideAddresses: loopback passes, any other host is named by key and host, never by value', () => {
@@ -98,6 +128,36 @@ test('outsideAddresses: loopback passes, any other host is named by key and host
     { key: 'LIST', scheme: 'https', host: 'api.venue-live.net' },
   ]);
   assert.ok(!JSON.stringify(found).includes('KEYVALUE'), 'a credential in the value is never returned');
+});
+
+test('outsideAddresses: a host that is allowed is reached sealed and for its own network, and no spelling hides another one', () => {
+  const node = new URL(HL_TESTNET_WALLET_NODE.url).host;
+  const allow = new Set([node]);
+  const at = (value) => outsideAddresses([['ANY_NAME', value]], allow).map((one) => `${one.scheme} ${one.host}`);
+  for (const fine of [
+    `https://${node}/rpc`,
+    `wss://${node}`,
+    JSON.stringify({ 421614: `https://${node}/rpc`, 1: 'http://127.0.0.1:1' }),
+    JSON.stringify([{ chainId: 421614, rpcUrl: `https://${node}`, coin: { rpcUrl: `https://${node}` } }]),
+    'https: is what it needs',
+  ])
+    assert.deepEqual(at(fine), [], fine);
+  assert.deepEqual(at(`http://${node}/rpc`), [`http ${node}`]);
+  assert.deepEqual(at(`ftp://${node}/rpc`), [`ftp ${node}`]);
+  assert.deepEqual(at(JSON.stringify({ 1: `https://${node}/rpc` })), [`https ${node} for network 1`]);
+  assert.deepEqual(at(JSON.stringify([{ chainId: 42161, coin: { rpcUrl: `https://${node}` } }])), [`https ${node} for network 42161`]);
+  for (const hidden of [
+    String.raw`{"421614":"https:\/\/rpc.live.net"}`,
+    String.raw`{"421614":"\u0068ttps://rpc.live.net"}`,
+    String.raw`{"421614":"https://rpc\u002elive.net"}`,
+    String.raw`https:\rpc.live.net`,
+    'https:/rpc.live.net',
+  ])
+    assert.deepEqual(
+      at(hidden).filter((one) => one === 'https rpc.live.net'),
+      ['https rpc.live.net'],
+      hidden,
+    );
 });
 
 test('fundsCheck passes a stack whose every route stays on this machine and whose page carries the TEST banner', () => {
@@ -278,6 +338,23 @@ test('mailboxRows: the last day, newest first, codes and links read from the out
   const page = mailboxPage(rows);
   assert.match(page, /TEST MAILBOX/);
   assert.match(page, /222222/);
+  const signup = mailboxPage(rows, { viewer: 'a' });
+  assert.match(signup, /Sign-up code/);
+  assert.doesNotMatch(signup, /signup-code/);
+  for (const purpose of ['signup-code', 'login-code', 'new-device-code']) {
+    const local = mailboxPage([{ ...rows[1], purpose }]);
+    assert.ok(local.includes(`<td>${purpose}</td><td>a@local-test.invalid</td><td class="code">222222</td>`));
+  }
+  const login = mailboxPage(
+    [
+      { ...rows[1], purpose: 'login-code' },
+      { ...rows[1], purpose: 'new-device-code' },
+    ],
+    { viewer: 'example' },
+  );
+  assert.match(login, /Sign-in code/);
+  assert.match(login, /New device/);
+  assert.match(login, /the app fills in the code automatically/);
   assert.ok(page.includes(`href="${BETA_LINK}confirm-email?token=abc"`), 'a mailed link opens on the beta app');
   assert.match(mailboxPage([]), /No mail yet/);
   assert.ok(!mailboxPage([{ purpose: '<script>', email: 'x', code: '1' }]).includes('<script>'), 'escaped');
@@ -328,6 +405,7 @@ test('reserved names never reach a service, so they pass; a real host that only 
 
 test("passkeys and wallet messages work on the beta's public name: svc-identity's relying party is its host, svc-protocol accepts its origin, and the TEST funds check still passes", async () => {
   const { localTestServiceEnvs, PLAN_SECRETS, publicOrigin } = await import('../scripts/local-test-stack.mjs');
+  const { encodeHostSpawnEnv } = await import('../scripts/local-test-host.mjs');
   const origin = stackEnv(betaPaths('/home/x'), { LOCAL_STACK_PUBLIC_ORIGIN: 'https://other.example.com' }).LOCAL_STACK_PUBLIC_ORIGIN;
   assert.equal(origin, 'https://beta.intafaced.com', 'the beta wins over a shell');
   const identityEnv = () => localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'identity').env;
@@ -343,6 +421,24 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
     assert.equal(publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS), TEST_ASSET_ROWS, 'unset: the journeys keep their TEST rows');
     process.env.LOCAL_STACK_PUBLIC_ORIGIN = origin;
     const identity = identityEnv();
+    const defs = localTestServiceEnvs(PLAN_SECRETS);
+    for (const name of ['edge', 'ws']) {
+      const env = defs.find((d) => d.name === name).env;
+      const key = name.toUpperCase() + '_TRUST_PROXY';
+      assert.equal(env[key], '127.0.0.1');
+      assert.deepEqual(
+        outsideAddresses(Object.entries(env), BETA_OWN_HOSTS).filter((a) => a.key === key),
+        [],
+      );
+      assert.equal(outsideAddresses([[key, 'example.org:80']]).length, 1);
+      // The services' host hands the same setting on under its own name (project-state#6099).
+      const held = (value) => Object.entries(encodeHostSpawnEnv({}, [{ name, env: { [key]: value, HTTPS_PROXY: value } }]));
+      assert.deepEqual(
+        outsideAddresses(held('127.0.0.1')).map((a) => a.key),
+        [`INTAFACED_HOST_ENV__${name.toUpperCase()}__HTTPS_PROXY`],
+      );
+      assert.equal(outsideAddresses(held('example.org:80')).length, 2);
+    }
     assert.equal(identity.WEBAUTHN_RP_ID, 'beta.intafaced.com');
     assert.equal(identity.WEBAUTHN_ORIGIN, 'https://beta.intafaced.com');
     assert.deepEqual(
@@ -366,7 +462,7 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
       'I am not located in, or acting for anyone in, a region where this service is not available.',
     );
     assert.match(protocol.PROTOCOL_REPRESENTATION_VERSION, /^draft-\d+$/, 'no lawyer has seen the sentence yet');
-    assert.equal(bank.BANK_TEST_PARTNER_LABEL, 'Partner bank (test)');
+    assert.equal(bank.BANK_TEST_PARTNER_LABEL, 'Partner bank');
     const published = publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS);
     assert.deepEqual(JSON.stringify(published).match(/[^"]*\bTEST\b[^"]*/g), null, 'the asset rows the beta publishes read no TEST');
     assert.match(JSON.stringify(published), /"Ethereum \(test\)"/);
@@ -409,6 +505,7 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
         testChain,
         CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
         CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+        PUBLIC_ORIGIN: stack.LOCAL_STACK_PUBLIC_ORIGIN,
       }).env();
     } finally {
       for (const k of Object.keys(stack)) if (prev[k] === undefined) delete process.env[k];
@@ -420,6 +517,29 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_TEST_URL, 'http://127.0.0.1:14561', 'the TEST provider keeps serving its wallets');
   assert.equal(beta.PROTOCOL_PAID_SIGNATURES_PER_MONTH, '400');
   assert.equal(beta.PROTOCOL_WALLET_NODE_URLS, undefined, 'no node without the live test network');
+  assert.equal(
+    stackSettings(betaPaths('/home/x')).LOCAL_STACK_PROTECTED_ACCOUNT,
+    'on',
+    'the protected account is switched on for the beta',
+  );
+  // Catches: the switch opening the contract and nobody having the coins for its fee, or the coins without the contract.
+  const beside = { LOCAL_STACK_PUBLIC_ORIGIN: 'https://beta.intafaced.com' };
+  const keeper = () => ({ rpcUrl: 'http://127.0.0.1:8545', accountKeeper: '0x00000000000000000000000000000000000A11cE' });
+  const kept = ({ PROTOCOL_ACCOUNT_KEEPERS, PROTOCOL_ACCOUNT_KEEPER_PRACTICE }) => [
+    PROTOCOL_ACCOUNT_KEEPERS,
+    PROTOCOL_ACCOUNT_KEEPER_PRACTICE,
+  ];
+  assert.deepEqual(kept(protocolEnv(beside, keeper)), [undefined, undefined]);
+  assert.deepEqual(kept(protocolEnv({ ...beside, LOCAL_STACK_PROTECTED_ACCOUNT: 'on' }, keeper)), [
+    '{"84532":"0x00000000000000000000000000000000000A11cE"}',
+    'on',
+  ]);
+  // Catches: an exchange that lends while the wallet doesn't know it, so nobody could pay a loan back out of a frozen account.
+  assert.equal(stackSettings(betaPaths('/home/x')).PRACTICE_VENUE_LENDS, 'on');
+  assert.deepEqual(
+    [beside, { ...beside, PRACTICE_VENUE_LENDS: 'on' }].map((more) => protocolEnv(more).PRACTICE_VENUE_LENDS),
+    [undefined, 'on'],
+  );
   const onChain = protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }, () => ({ rpcUrl: 'http://127.0.0.1:8545' }));
   assert.deepEqual(
     JSON.parse(onChain.PROTOCOL_WALLET_NODE_URLS),
@@ -436,6 +556,31 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
     { 421614: HL_TESTNET_WALLET_NODE.url },
     "#15498: a wallet made at the owner's provider reads the venue network's node the TEST provider reads",
   );
+  // Catches: orders and protected money that only a tester's wallet can reach, because the owner's provider was told of the venue's network alone.
+  const everything = protocolEnv(
+    {
+      LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey',
+      LOCAL_STACK_USER_VENUE: 'hl-testnet',
+      LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+      LOCAL_STACK_ROOMS: 'on',
+    },
+    () => ({ rpcUrl: 'http://127.0.0.1:8545' }),
+  );
+  assert.deepEqual(
+    JSON.parse(everything.PROTOCOL_WALLET_NODE_URLS),
+    { 84532: 'http://127.0.0.1:8545', 421614: HL_TESTNET_WALLET_NODE.url, 11155111: 'http://127.0.0.1:6262' },
+    "the owner's wallet reaches every practice network the beta plays",
+  );
+  // Catches: a tester's wallet on a stack without the owner's provider that can neither read what it holds nor send it.
+  for (const provider of ['test', 'no-export'])
+    assert.deepEqual(
+      JSON.parse(
+        protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: provider }, () => ({ rpcUrl: 'http://127.0.0.1:8545' }))
+          .PROTOCOL_WALLET_NODE_URLS,
+      ),
+      { 84532: 'http://127.0.0.1:8545' },
+      "a tester's wallet is read and sends through this service, on the stack's own TEST chain too",
+    );
   const journey = protocolEnv({});
   assert.equal(journey.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test', 'a journey stack stays on the TEST provider');
   assert.equal(journey.PROTOCOL_PAID_SIGNATURES_PER_MONTH, undefined);
@@ -743,8 +888,8 @@ test("a tester's signed venue connection on the beta lasts a day, not the journe
   assert.throws(() => venueConnectionTtl('a day'), /whole seconds/);
 });
 
-// Catches: a tester signed out on every device after a short network gap, because svc-identity's recovery window is off
-// unless a number is set and nothing on the beta set one (#16488).
+// Catches: a tester signed out on every device after a short network gap, because the beta set no recovery window
+// (#16488). Where nobody sets one, svc-identity takes the same ten minutes by itself (refresh-cookie.test.ts).
 test('the beta keeps a sign-in whose renewal reply was lost for 10 minutes, and a journeys stack sets no window (#16488)', () => {
   const identityEnvWith = (stack) => {
     const prev = { ...process.env };
@@ -1250,5 +1395,24 @@ test('ensurePushGateway and stopPushGateway store argv so real processRecordMatc
     assert.equal(fs.existsSync(paths.pushPid), false);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// Catches: a part switched on for the beta in main, while the copy that runs since yesterday goes on with the list it read when it started.
+test('a change of the list of parts brings the new copy up, so what it switches on is really started', () => {
+  const list = fileURLToPath(new URL('./beta-rooms-list.mjs', import.meta.url));
+  assert.ok(READ_AT_START.includes(list));
+  for (const file of READ_AT_START) assert.ok(fs.existsSync(file), `${file} is there to be compared`);
+});
+
+test('a proxy setting is an outside route even without a scheme or with a local address', () => {
+  for (const key of ['http_proxy', 'HTTPS_PROXY', 'ALL_PROXY', 'socks_proxy', 'Proxy']) {
+    const entries = [
+      [key, 'example.org:8080'],
+      [key, 'http://127.0.0.1:9000'],
+      ['NO_PROXY', 'localhost'],
+      ['HTTP_PROXY', ''],
+    ];
+    assert.deepEqual(outsideAddresses(entries), Array(2).fill({ key, scheme: 'proxy', host: 'configured' }));
   }
 });

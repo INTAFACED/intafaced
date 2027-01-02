@@ -10,46 +10,75 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useInsertionEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentType,
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
 import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
+import { layDesk } from './base/around-desk';
+import { tellAtTheDoor } from './base/ended-by-freeze';
+import { around } from './base/around';
+import { phoneAround } from './base/phone-around';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
-import { DeskEntry, DeskSeat, DeskSize, listenForSearch, listenForSide, searchLine, type Entry, type Seat } from './base/desk-entry';
-import { letSee } from './base/first-picture';
+import {
+  DeskEntry,
+  DeskSeat,
+  DeskSize,
+  listenForSearch,
+  listenForSide,
+  searchHeld,
+  searchLine,
+  type Entry,
+  type Seat,
+} from './base/desk-entry';
+import { firstKeys } from './base/first-keys';
+import { framed, letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { outcomeWaits } from './base/recorded';
-import { openSize, pageSize, sizeThen } from './base/size';
+import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
-import { useLive, usePart } from './base/use-live';
-import { onceSeen } from './base/windows';
+import { drawUnseen, useLive, usePart } from './base/use-live';
+import { beside, onceSeen } from './base/windows';
+import { renewsItself } from './base/renews';
+import { layOutHidden, leaving, seen } from './base/rest';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
+import { holdsLong } from '../shared/together';
 import { freeMoments, thinLine } from './base/free';
-import { askPublic, publicRead } from './base/figures';
-import { lendFold, RESULT } from './base/fold-desk';
-import { openWay, type Way } from './desk-way';
+import { askNow } from './base/ask-ahead';
+import { askPublic, figuresRead } from './base/figures';
+import { manual } from './base/manual';
+import { lendFold, RESULT, whenDeskHere } from './base/fold-desk';
+import type { Way } from './desk-way';
+import { filmBehind } from './enter/film-behind';
+import { onceSomebodyElse, pictureGone } from './base/film-picture';
 import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
+import { opensAhead } from '../data/page-away.ts';
 import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
-import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
+import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, joinIn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
+import type { PayCame } from './plug/pay';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
 /** The products. The door is no product: it lies over one. */
 type Product = Exclude<NextPage, 'door'>;
 const LOADS = {
-  desk: () => import('./ui/desk'),
+  desk: async () => {
+    const [desk] = await Promise.all([import('./ui/desk'), import('./desk-way')]);
+    return desk;
+  },
   home: () => import('./ui/glass'),
   // Whoever comes from the film arrives on a sheet of the phone, so its files come along.
   phone: async () => {
@@ -66,14 +95,13 @@ const loading: Partial<Record<NextPage, Promise<void>>> = {};
 const warmDeskFonts = (): Promise<void> => {
   const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
   if (!fonts?.load) return Promise.resolve();
-  // Avoid blank-text first frame on Desk's font-display:block faces without ever stalling or rejecting navigation.
+  // Avoid blank-text first frame on Desk's font-display:block face without ever stalling or rejecting navigation. One file holds every weight of it, and
+  // the desk is written in no other: the letters of its two other finishes would be 87 kB that nobody sees.
   try {
-    const load = Promise.allSettled([
-      fonts.load('400 12px Inter'),
-      fonts.load('500 12px Inter'),
-      fonts.load('400 12px Geist'),
-      fonts.load('460 12px "Instrument Sans"'),
-    ]).then(() => undefined);
+    const load = fonts.load('400 12px Inter').then(
+      () => undefined,
+      () => undefined,
+    );
     return Promise.race([load, new Promise<void>((r) => setTimeout(r, 120))]);
   } catch {
     return Promise.resolve();
@@ -97,9 +125,9 @@ const FIGURES_MS = 2_000;
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
+const TellHost = lazy(() => import('./ui/alerts/TellHere'));
+const Manual = lazy(() => import('./manual/Sheet'));
 
-/** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
-const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
 /** Nothing keeps two fingers from enlarging it. Every field is written in 16 pixels or more, so an iPhone doesn't enlarge the page by itself. */
 const PHONE_PAGE = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
 /** A phone stays one when it is turned on its side; a window that is drawn narrow becomes one. */
@@ -114,17 +142,27 @@ let film: FromFilm | null = null;
 /** The desk they sit at because of it, also once the page has loaded again. */
 let seat: Seat | null = null;
 /** The first thing the app does with its address, so that nothing else reads what the film's link says. */
-const hearFilm = (): FromFilm | null => (film ??= takeFromFilm(location, (to) => history.replaceState(null, '', to), small()));
+const hearFilm = (): FromFilm | null =>
+  (film ??= takeFromFilm(location, (to) => history.replaceState(null, '', to), small(), {
+    referrer: document.referrer,
+    ahead: opensAhead(),
+  }));
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
 export function comeAlong(): void {
+  // Asked first: the film's link leaves the address, and the app begins to keep things here.
+  const isNew = !small() && around.asks(location),
+    onPhone = small() && phoneAround.asks(location);
   hearFilm();
-  const at = visitAt(location),
+  if (isNew) void bringAround();
+  const at: Visit = isNew ? { room: 'desk' } : onPhone ? { room: 'markets' } : visitAt(location),
     is = productOf(at);
   void (at.room === 'door' ? behindDoor(is) : bring(is)).catch(() => undefined);
+  // A direct desktop Home visit can bring Search alongside the page. Never make the page wait for it.
+  if (is === 'home' && at.room === 'home' && !thinLine()) void import('./ui/glass/found').catch(() => undefined);
 }
 
 /** On Home a digit belongs to the amount that is open, never to the size of the page. Ignore hidden Activity subtrees. */
-const typing = (): boolean => Array.from(document.querySelectorAll('.glass [data-main]')).some((el) => el.getClientRects().length > 0);
+const typing = (): boolean => Array.from(document.querySelectorAll('.glass [data-main]')).some(seen);
 let standing: { is: Product; end(): void } | null = null;
 /** Whoever opens the desk by its address may ask for its search before it stands. */
 let early: Entry | null = null;
@@ -135,7 +173,9 @@ function setUp(is: Product): void {
   const phone = is === 'phone',
     size = is === 'desk' ? 'desk' : 'home';
   document.documentElement.toggleAttribute('data-phone', phone);
-  standing = { is, end: phone ? holdViewport(PHONE_PAGE) : openSize(size, FIRST[size], is === 'home' ? typing : undefined) };
+  // The digits and signs of what they type for a search on its way belong to that, whoever listens first.
+  const busy = (): boolean => searchHeld() || (is === 'home' && typing());
+  standing = { is, end: phone ? holdViewport(PHONE_PAGE) : openSize(size, FIRST[size], busy) };
 }
 
 // ---------------------------------------------------------------- the page
@@ -198,15 +238,40 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
+const openAt = (to: Visit): void => location.assign(hrefOf(to));
+/** Whoever is signed in is asked once for a way to be told with the app closed. The first page goes before it. */
+function Tells({ plug, desk }: { plug: Plug; desk: boolean }) {
+  const [soon, come] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => come(true), REST_AFTER_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return soon ? (
+    <Suspense fallback={null}>
+      <TellHost plug={plug} desk={desk} go={openAt} />
+    </Suspense>
+  ) : null;
+}
+/** A page of the manual lies over every room, so an order that is being written stays as it is. */
+function Explains({ is, size, leave }: { is: Now['is']; size: number; leave: (to: Visit) => void }) {
+  const at = useSyncExternalStore(manual.watch, manual.read);
+  return at ? (
+    <Suspense fallback={null}>
+      <Manual at={at} phone={is === 'phone'} desk={is === 'desk'} size={size} leave={leave} />
+    </Suspense>
+  ) : null;
+}
 const reload = (): void => location.reload();
 /** Nobody stays in a room that holds only what is somebody's own. */
 const leaveAccount = (plug: Plug): void =>
   void (plug.person?.can('sign out') ? plug.person.do({ do: 'sign out' }) : signOut()).then(() => {
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
+const NO_LINK: Live<PayCame | null> = still({ is: 'known', value: null, at: 0 });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const size = useSyncExternalStore(pageSize.watch, pageSize.read);
+  const shown = useSyncExternalStore(around.watch, around.read);
   const [now, stand] = useState(() => ({ ...next(visitAt(location), null), ...(early ? { entry: early } : {}) })),
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
@@ -221,6 +286,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     scope: 0,
     person: 0,
   });
+  useEffect(() => {
+    if (userId === null) drawUnseen();
+  }, [userId]);
   let scope = account.scope,
     person = account.person;
   if (userId !== account.last) {
@@ -271,15 +339,16 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const borrowed = useBorrowed(plug),
     chosen = useRef(borrowed);
   chosen.current = borrowed;
-  const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
+  const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting),
+    link = usePart(plug.pay?.came ?? NO_LINK, (came) => came !== null);
   // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
   const [asked, look] = useState<{ why: unknown } | null>(null);
   if (asked?.why) throw asked.why;
   const { desk: Desk, home: Home, phone: Phone, door: AtTheDoor } = here as Pages,
     first = atDoor ? 'door' : now.is,
     missing = !here[first],
-    // Whoever comes from the film has the desk's empty boxes before them, and their quiet word, long before.
-    late = useLate(missing, film ? 16_000 : undefined);
+    // Whoever comes from the film has the desk's empty boxes before them, and their quiet word, long before. Everybody else has its frame (`frame/`).
+    late = useLate(missing, film || framed() ? 16_000 : undefined);
   useEffect(() => {
     if (!missing) return;
     let gone = false;
@@ -294,7 +363,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it. Then Home is
   // built, hidden and at rest, in the moments the desk leaves free: the first way there doesn't stand still to build it.
   const visits = usePart(plug.who, (who) => who.as === 'visitor'),
-    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known',
+    // While they are shown around the desk's moments belong to the films.
+    readies = now.is === 'desk' && !missing && !atDoor && !shown && visits.is === 'known',
     visitor = visits.is === 'known' && visits.value;
   useEffect(() => {
     if (!readies) return;
@@ -302,7 +372,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       home = async (): Promise<void> => {
         await bring('home');
         // An empty one would fill in the middle of the way there.
-        await publicRead(plug, FIGURES_MS, over.signal);
+        await figuresRead(plug, FIGURES_MS, over.signal, !visitor);
         if (!over.signal.aborted) startTransition(() => setKept((was) => (was.desk && !was.home ? { ...was, home: true } : was)));
       };
     let soon: ReturnType<typeof setTimeout> | undefined;
@@ -342,17 +412,34 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   useEffect(() => {
     if (!waitsBelow) return;
     const gone = new AbortController();
-    void import('./ui/glass/ahead').then(({ getReady }) => getReady(sizeThen('home', FIRST.home), gone.signal)).catch(() => undefined);
+    void import('./ui/glass/ahead')
+      .then(({ getReady }) => getReady(sizeThen('home', FIRST.home), gone.signal))
+      .catch(() => undefined)
+      .then(freeMoments(gone.signal))
+      .then(() => (gone.signal.aborted ? undefined : layOutHidden(sizeThen('home', FIRST.home))));
     return () => gone.abort();
   }, [waitsBelow]);
+  const deskBelow = now.is === 'home' && !atDoor && nextDesk && kept.desk;
+  useEffect(() => {
+    if (!deskBelow) return;
+    const gone = new AbortController();
+    const free = freeMoments(gone.signal),
+      lay = () => (gone.signal.aborted ? undefined : layOutHidden(sizeThen('desk', FIRST.desk)));
+    // Its lists and charts learn how much room they have from the first time, and draw what fits. The second time lays that out.
+    void free().then(lay).then(free).then(lay);
+    return () => gone.abort();
+  }, [deskBelow]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
-    const it = openWay(),
-      lent = lendFold((change, there) => it.go('out', change, there));
-    between.current = it;
+    const stop = whenDeskHere((way) => {
+      between.current = way;
+    });
+    const lent = lendFold((change, there) => between.current?.go('out', change, there) ?? false);
     return () => {
+      stop();
       lent();
-      it.close();
+      between.current?.close();
+      between.current = null;
     };
   }, []);
   const ahead = useCallback((room: Visit['room']): void => {
@@ -405,12 +492,13 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     hangs.current?.();
     const run = (came: Entry | null): void => {
       // They went on to the search while the desk was on its way: what they write goes along with them.
-      const line = came ? searchLine() : null;
+      const line = came && !at.deskSearch ? searchLine() : null;
       if (line !== null) came?.cancel();
       const entry = line === null ? came : (opening.current = listenForSearch(line)),
         through = door || doorIs.current,
         change = (): void => {
           step();
+          if (is !== standing?.is) leaving();
           setUp(is);
           flushSync(() => stand((was) => ({ ...next(at, was, from), ...(entry ? { entry } : {}) })));
         };
@@ -422,12 +510,13 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       if (!between.current?.go(shown || entry?.hasSide() ? null : way, change, there)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
+    const search = is === 'desk' && at.deskSearch ? listenForSearch(at.deskSearch) : null;
     if (here[target]) {
-      opening.current = null;
-      run(null);
+      opening.current = search;
+      run(search);
       return;
     }
-    const entry = standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null;
+    const entry = search ?? (standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null);
     opening.current = entry;
     // Its files hang: the page starts again where they were going, as when they are gone.
     hangs.current = whenStuck(step);
@@ -474,6 +563,40 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [go, closed],
   );
+  // They ask to be shown around from wherever they are. It lies over the desk, so that is where it leads.
+  const [, aroundCame] = useState(0);
+  useEffect(() => around.fits(now.is !== 'phone'), [now.is]);
+  const overDesk = useRef(false);
+  useEffect(() => {
+    if (shown !== 'open') return void (overDesk.current = false);
+    // From the search line in it they went to another room: that is where they want to be.
+    if (now.is === 'phone' || (overDesk.current && now.is !== 'desk')) return around.over();
+    if (!Around) void bringAround().then(() => aroundCame((n) => n + 1));
+    if (now.is === 'desk') overDesk.current = true;
+    else leave({ room: 'desk' });
+  }, [shown, now.is, leave]);
+  // On a phone it stands there before the app does, and shows today's prices as soon as they are read.
+  const guided = useSyncExternalStore(phoneAround.watch, phoneAround.stands),
+    wants = guided && now.is === 'phone';
+  useEffect(() => {
+    if (!wants) return;
+    let gone = false,
+      off: (() => void) | undefined;
+    void import('./ui/phone-around/live').then(
+      ({ tellPrices }) => {
+        if (!gone) off = tellPrices(plug);
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [wants, plug]);
+  useEffect(() => {
+    // The window became a wide one, or they went to the door.
+    if (guided && (now.is !== 'phone' || atDoor)) phoneAround.over();
+  }, [guided, now.is, atDoor]);
   // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
     nav.current += 1;
@@ -532,7 +655,37 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       window.removeEventListener('resize', resized);
     };
   }, [go]);
+  // Nothing that only this page holds: the door, a way around, an account they look at, a window of a chart, an order or a payment without its answer.
+  const quiet = useEffectEvent((): boolean => {
+    if (atDoor || shown || guided || borrowed || beside.size || manual.read() || plug.mode === 'watching') return false;
+    const who = plug.who.read();
+    if (!('value' in who)) return false;
+    if (who.value.as === 'visitor') return true;
+    const holds = plug.holds.read(),
+      moves = plug.money?.moves.read();
+    return (
+      holds.is === 'known' &&
+      !holds.value.length &&
+      // Where no page has asked for them, none was sent from here.
+      !(moves && 'value' in moves && moves.value.some((move) => move.state === 'asking'))
+    );
+  });
+  useEffect(() => renewsItself(() => quiet()), []);
   const out = useCallback(() => leaveAccount(plug), [plug]);
+  // A freeze signed this device out. An open sheet would still name whom they were paying, so the page starts again at the door, which says why. Of where
+  // they were only the room goes along.
+  const ended = usePart(plug.who, (who) => who.ended === 'freeze'),
+    frozenOut = ended.is === 'known' && ended.value;
+  useEffect(() => {
+    if (!frozenOut || doorIs.current) return;
+    const door = signInAt(new URL(hrefOf({ room: visitAt(location).room }), location.origin)),
+      go = (): void => location.replace(door);
+    tellAtTheDoor();
+    // A sheet that closes now takes its step of the browser's way back, and that would call this off.
+    addEventListener('popstate', go);
+    go();
+    return () => removeEventListener('popstate', go);
+  }, [frozenOut]);
   const house = useMemo(() => ({ plug, leave, out }), [plug, leave, out]);
   return (
     <>
@@ -547,7 +700,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
               <Activity key={`desk:${person}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
                   <DeskSeat.Provider value={seat}>
-                    <DeskSize.Provider value={now.is === 'desk' ? null : sizeThen('desk', FIRST.desk)}>
+                    <DeskSize.Provider value={sizeThen('desk', FIRST.desk)}>
                       <Desk
                         {...house}
                         plug={borrowed ?? plug}
@@ -557,7 +710,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
                         at={lastDeskAt.current}
                         here={moved}
                         ahead={ahead}
-                        under={now.is === 'desk' && atDoor}
+                        under={now.is === 'desk' && (atDoor || shown === 'open')}
                       />
                     </DeskSize.Provider>
                   </DeskSeat.Provider>
@@ -567,22 +720,27 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             {keptNow.home && Home ? (
               <BoxesAhead key={`home:${person}`}>
                 <Activity mode={now.is === 'home' ? 'visible' : 'hidden'}>
-                  <Home
-                    {...house}
-                    scope={scope}
-                    at={now.is === 'home' ? now.room : lastHomeRoom.current}
-                    href={hrefOf}
-                    elsewhere={closed}
-                    ahead={ahead}
-                    under={now.is === 'home' ? atDoor : false}
-                  />
+                  <DeskEntry.Provider value={now.is === 'home' ? (now.entry ?? null) : null}>
+                    <Home
+                      {...house}
+                      scope={scope}
+                      at={now.is === 'home' ? now.room : lastHomeRoom.current}
+                      href={hrefOf}
+                      elsewhere={closed}
+                      ahead={ahead}
+                      under={now.is === 'home' ? atDoor : false}
+                    />
+                  </DeskEntry.Provider>
                 </Activity>
               </BoxesAhead>
             ) : null}
           </>
         )}
-        {atDoor ? null : <Picking plug={plug} />}
+        {atDoor || shown || guided ? null : <Picking plug={plug} />}
+        {userId && !atDoor ? <Tells key={userId} plug={plug} desk={now.is === 'desk'} /> : null}
       </Suspense>
+      {atDoor ? null : <Explains is={now.is} size={now.is === 'desk' && size ? 1 / size : 1} leave={leave} />}
+      {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} entry={now.entry ?? null} /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>
         <Suspense fallback={null}>
           <AtTheDoor
@@ -595,6 +753,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             leave={lookAround}
             alone={!stands}
             brings={brings.is === 'known' && brings.value}
+            link={link.is === 'known' && link.value}
           />
         </Suspense>
       </Leaves>
@@ -602,20 +761,106 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   );
 }
 
+/** The way around that a new person gets, a file of its own. Without it their desk simply stands there. */
+let Around: ComponentType<{ own?: boolean; prices?: Pick<Plug, 'markets' | 'quotes'>; entry?: Entry | null }> | null = null;
+const bringAround = (): Promise<void> =>
+  import('./ui/around').then(
+    ({ default: it }) => void (Around = it),
+    () => around.over(),
+  );
+
 /** What the page needs first is asked for before anything is drawn. */
 export function begin(): void {
+  onceSomebodyElse(pageSession, pictureGone);
   const signedIn = pageSession.getState().session !== null,
-    came = hearFilm();
-  seat = came?.seat ?? seatAgain();
+    entry = hearFilm(),
+    came = entry?.bookmark ? null : entry;
+  seat = entry?.seat ?? seatAgain();
   // Whoever is signed in goes to their own account where a visitor stands at the door.
   if (signedIn && came?.signedIn) history.replaceState(null, '', came.signedIn);
+  // It ends at the desk, so the desk is what stands behind it.
+  if (around.begin(signedIn)) {
+    // The word that asked for it is heard, and leaves the address: a reload or a link that is passed on opens the desk.
+    const without = new URL(location.href);
+    without.searchParams.delete('around');
+    if (without.href !== location.href) history.replaceState(null, '', without.href);
+    if (visitAt(location).room !== 'desk') history.replaceState(null, '', hrefOf({ room: 'desk' }));
+    // Whoever chose a desk in the film sits down at that one.
+    if (!seat?.desk) layDesk();
+  }
+  // On a phone it ends at Markets.
+  if (phoneAround.begin(signedIn)) history.replaceState(null, '', hrefOf({ room: 'markets' }));
+  const join = joinIn(location);
+  if (join) history.replaceState(null, '', join);
   const door = doorBefore(location, signedIn);
   if (door) history.replaceState(null, '', door);
   const at = visitAt(location),
     is = productOf(at);
   setUp(is);
-  if (is === 'desk' && at.room !== 'door') early = listenForSearch(came?.searches ? '' : null);
+  const asked = firstKeys(is === 'home');
+  if (is === 'desk' && at.room !== 'door') early = asked ?? listenForSearch(came?.searches ? '' : null);
+  else if (is === 'home' && at.room !== 'door') early = asked;
+  else asked?.cancel();
   // The door stands there before the room behind it, and its first press is meant for it.
   if (came && at.room !== 'door') lastOfTheFilm();
+  // The phone walks its own steps.
+  if (is !== 'phone') filmBehind(came !== null && at.room === 'desk');
+  if (came && at.room === 'desk' && opensAhead())
+    void import('./enter/shown-ahead').then(({ showAhead }) => showAhead()).catch(() => undefined);
   comeAlong();
+}
+
+/** The first chart of a linked desk can ask while its code and the list of markets are still arriving. This is only a hint:
+ * the desk chooses its market and interval as usual, and only that exact feed shares the read. */
+export function askFirstChart(plug: Plug): void {
+  const chart = seat?.charts[0];
+  if (!chart || !seat?.sits() || small()) return;
+  const at = visitAt(location);
+  if (at.room !== 'desk') return;
+  const market = at.market ?? `${chart.coin}-PERP`;
+  if (at.market) {
+    // On reload only use an exact symbol from the listing, never arbitrary text from the address.
+    const markets = plug.markets.read();
+    if (!('value' in markets) || !markets.value.some((m) => m.id === market)) return;
+  }
+  askNow(plug.candles(market, chart.step, 'chart'), true);
+  const linked = seat.charts.slice(1).filter((panel) => panel.coin === chart.coin);
+  if (!linked.length || plug.borrowed || plug.replayAt !== undefined) return;
+  // A separate turn keeps the first chart out of the batch for the two smaller ones.
+  setTimeout(() => {
+    const now = visitAt(location);
+    if (!seat?.sits() || small() || now.room !== 'desk' || now.market !== at.market) return;
+    // A saved arrangement can replace either interval. Let its panels ask for exactly what they show.
+    const saved = plug.kept?.<unknown>('desk:boxes', null).read();
+    if (saved && (saved.is !== 'known' || saved.value !== null)) return;
+    for (const panel of linked) askNow(plug.candles(market, panel.step, 'chart'), true);
+  });
+}
+
+/** The long lists wait no longer than this for the total. */
+const TOTAL_FIRST_MS = 2_500;
+/**
+ * What Home says first is asked for as soon as the app knows whose Home it is, and not only once it stands there without it: on a busy computer the page's
+ * first picture took over a second, and only then the account was asked. They look at it already, so nothing is asked that they don't see.
+ */
+export function askFirstHome(plug: Plug): void {
+  if (pageSession.getState().session === null || visitAt(location).room !== 'home') return;
+  const { money } = plug;
+  holdsLong(
+    new Promise((over) => {
+      let off: (() => void) | null = null;
+      const end = (): void => {
+          clearTimeout(late);
+          off?.();
+          over();
+        },
+        late = setTimeout(end, TOTAL_FIRST_MS),
+        look = (): void => {
+          if (plug.holdings.read().is !== 'loading') end();
+        };
+      off = plug.holdings.watch(look);
+      look();
+    }),
+  );
+  for (const feed of [plug.holdings, plug.account, plug.positions, plug.dangers, plug.events, money?.ways, money?.moves]) askNow(feed);
 }

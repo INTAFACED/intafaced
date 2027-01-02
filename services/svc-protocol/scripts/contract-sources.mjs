@@ -72,6 +72,16 @@ export const SUITES = [
     sources: ['AccountFactory.sol', 'SessionKeyLib.sol', 'SmartAccount.sol', 'interfaces/IAccount.sol'],
   },
   {
+    name: 'keeper',
+    expect: 'compiles',
+    sources: [
+      'keeper/AccountKeeper.sol',
+      'keeper/openzeppelin/interfaces/IERC1271.sol',
+      'keeper/openzeppelin/utils/cryptography/ECDSA.sol',
+      'keeper/openzeppelin/utils/cryptography/SignatureChecker.sol',
+    ],
+  },
+  {
     name: 'escrow',
     expect: 'compiles',
     sources: ['escrow/SovereignEscrow.sol', 'escrow/EscrowJudge.sol', 'escrow/MockERC20.sol', 'amm/IERC20Minimal.sol'],

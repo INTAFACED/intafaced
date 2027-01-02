@@ -7,7 +7,6 @@ export const kycTradingChecksSchema = z.object({
   country: alpha2.nullable(),
   listSet: z.boolean(),
 });
-export type KycTradingChecks = z.infer<typeof kycTradingChecksSchema>;
 
 export const kycTradingChecksRunInputSchema = z
   .object({
@@ -16,7 +15,5 @@ export const kycTradingChecksRunInputSchema = z
     confirmed: z.literal(true),
   })
   .strict();
-export type KycTradingChecksRunInput = z.infer<typeof kycTradingChecksRunInputSchema>;
 
 export const kycTradingChecksResultSchema = z.object({ state: z.enum(['cleared', 'held']) });
-export type KycTradingChecksResult = z.infer<typeof kycTradingChecksResultSchema>;

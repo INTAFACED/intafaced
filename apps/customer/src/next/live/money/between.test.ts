@@ -102,6 +102,22 @@ describe('the time between two records of the exchange', () => {
     expect(str(d('18.8') - made.find((one) => one.at === at)!.until)).toBe('6.09');
   });
 
+  // Catches: "Since you left $0.00" over a stop that filled seconds after they left, because the exchange made a record just then (#22003).
+  it('keeps that moment beside a record of the exchange only when they traded between the two', () => {
+    const price = () => d('91900');
+    const made = (left: number, record: number) => {
+      const all = between({
+        ...month,
+        made: [...input.made, { at: record, until: ZERO }].sort((a, b) => a.at - b.at),
+        seen: { at: left, price },
+      });
+      return all.find((one) => one.at === left)?.until;
+    };
+    // ten days ago 0.01 was sold at 92,000 for a fee of 0.42, and 18.8 made in all
+    expect(str(d('18.8') - made(ago(10) - 20_000, ago(10) + 20_000)!)).toBe('18.22');
+    expect(made(ago(10) + 10_000, ago(10) + 30_000)).toBeUndefined();
+  });
+
   it('reuses the walk across steady-state ticks and invalidates on moved, open size, closes or grid boundary changes', () => {
     let closeCalls = 0;
     const candles = btc();

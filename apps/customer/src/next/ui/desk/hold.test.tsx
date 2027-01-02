@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Holding Close or Half on a position's row, at an exchange that takes its time. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -19,7 +20,8 @@ const live = <T,>(value: T, is: 'known' | 'old' = 'known'): Live<T> => {
 };
 const position = partial<Position>({ market: 'ETH-PERP', side: 'long', size: '0.5', entry: '3000', openedAt: 1, guards: [] });
 const sent: Draft[] = [];
-const tell = vi.fn();
+const tell = vi.fn(),
+  refused = vi.fn();
 let answers: (reviewed: Reviewed, underway?: Underway) => Promise<Outcome>;
 /** The exchange says nothing about an order until this is called. */
 let speaks = () => {};
@@ -75,7 +77,7 @@ function Desk() {
       <Shell.Provider value={shell as never}>
         <RowExit position={position} share="0.5" />
         <RowExit position={position} share="1" />
-        {open && <Review draft={open.draft} hold={open.hold} close={() => show(null)} accepted={() => {}} />}
+        {open && <Review draft={open.draft} hold={open.hold} close={() => show(null)} accepted={() => {}} refused={refused} />}
       </Shell.Provider>
     </Engine.Provider>
   );
@@ -101,6 +103,7 @@ beforeEach(async () => {
   quote = { is: 'loading' };
   missing = null;
   tell.mockClear();
+  refused.mockClear();
   now = live([{ ...position, openedAt: null }], 'old');
   answers = async () => ({ result: 'accepted', filled: '0.25', price: '3000', orders: ['a'], protected: false });
   Element.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 40, 20);
@@ -175,6 +178,8 @@ test('a send says where it is, and Escape is always answered', async () => {
   await pass(100);
   expect(document.querySelector('dialog')).toBeNull();
   expect(tell).toHaveBeenCalledWith('Stopped. Nothing was sent.', true);
+  // What was typed for it is still unsent, so the desk hears of it.
+  expect(refused.mock.calls).toEqual([[sent[0], 'one']]);
 
   answers = (_, underway) => {
     underway!.left();
@@ -185,6 +190,26 @@ test('a send says where it is, and Escape is always answered', async () => {
   await escape();
   expect(said()).toContain('Already on its way, so it can’t be stopped');
   expect(sent).toHaveLength(2);
+  expect(refused).toHaveBeenCalledTimes(1);
+});
+
+// Catches: an unsent order that stays out of reach after the exchange said no to it.
+test('a no of the exchange is told to the desk, and a yes isn’t told as a no', async () => {
+  const press = async () => {
+    await act(async () => button('Close').click());
+    await pass(1_000);
+    await act(async () => button('Confirm').click());
+    await pass(1_000);
+  };
+  await press();
+  expect(sent).toHaveLength(1);
+  expect(refused).not.toHaveBeenCalled();
+  await act(async () => root.unmount());
+  root = createRoot(document.getElementById('root')!);
+  await act(async () => root.render(<Desk />));
+  answers = async () => ({ result: 'refused', code: 'TEST.no', words: 'TEST no' });
+  await press();
+  expect(refused.mock.calls).toEqual([[sent[1], 'one']]);
 });
 
 // Catches: what became of an earlier order used up by a press that was let go early, before anybody could read it.
@@ -309,7 +334,7 @@ test.each(['done', 'unanswered'] as const)(
     await pass(500);
     const receipt = document.querySelector('.receipt')!,
       folded = receipt.querySelector('details');
-    if (state === 'done') expect(folded!.outerHTML).toMatch(/^<details><summary>What was sent<.*TEST the order.*TEST the stop/);
+    if (state === 'done') expect(folded!.outerHTML).toMatch(/^<details><summary>Order details<.*TEST the order.*TEST the stop/);
     else expect(folded).toBeNull();
     expect(receipt.textContent).toContain('TEST the stop');
   },
@@ -400,13 +425,93 @@ test('a part that was closed says what it made, what is still open and what each
     await act(async () => button('Confirm close half').click());
     await pass(1_000);
     expect(said()).toContain('Sold 0.25 ETH at 3,000');
-    expect(facts()).toEqual(['It made, this part, after its fee−$1.50', 'Still long0.25 ETH', 'Auto-sellChecking', 'TargetChecking']);
+    expect(facts()).toEqual(['Realized PnL · net of closing fee−$1.50', 'Still long0.25 ETH', 'Stop lossChecking', 'Take profitChecking']);
     now = at('0.25');
     await act(async () => root.render(<Desk />));
     await pass(1_000);
-    expect(facts().slice(2)).toEqual(['Auto-sell2,900.0, all of it', 'Target3,300.0, 0.1 of 0.25']);
+    expect(facts().slice(2)).toEqual(['Stop loss2,900.0, all of it', 'Take profit3,300.0, 0.1 of 0.25']);
   } finally {
     Object.assign(plug, { orders: none, records: undefined });
+  }
+});
+
+// Catches: "Still long 0.25 ETH" with both exits "Checking" over a trade that its stop has closed since (TEST desk, controlled prices).
+test('what was left after a part was closed is told as open only while it is, and as closed only once the exchange lists the order that ended it', async () => {
+  const half = { id: 'A', market: 'ETH-PERP', side: 'sell', did: 'made smaller', size: '0.25', price: '3000', brings: '-1.5', fills: [] },
+    order = (more: object) => ({ ...half, from: 1_000, at: 1_000, ...more }) as never,
+    stop = order({ id: 's', did: 'closed', from: 2_000, at: 2_000, price: '2900', brings: '-25', whole: '-26.5' }),
+    at = (list: readonly object[]): Live<readonly Position[]> => {
+      const known = {
+        is: 'known',
+        value: list.map((x) => ({ ...position, size: '0.25', ...x })) as never,
+        at: Date.now() + 60_000,
+      } as const;
+      return { read: () => known, watch: () => () => {} };
+    },
+    none = plug.orders;
+  answers = async () => ({
+    result: 'accepted',
+    filled: '0.25',
+    price: '3000',
+    orders: ['a'],
+    protected: false,
+    left: { side: 'long', size: '0.25' },
+  });
+  const facts = () => [...document.querySelectorAll('.receipt .facts > *')].map((x) => x.textContent),
+    reads = async (list: readonly object[], records: readonly never[]) => {
+      now = at(list);
+      Object.assign(plug, { records: live(records) });
+      await act(async () => root.render(<Desk />));
+      await pass(100);
+    },
+    made = 'Realized PnL · net of closing fee−$1.50',
+    unread = ['Stop lossChecking', 'Take profitChecking'],
+    past = [made, 'Open after fill0.25 ETH', ...unread],
+    over = [made, 'Open after fill0.25 ETH', 'PositionClosed since this order'];
+  try {
+    Object.assign(plug, { orders: at([]) as never, records: live([order({})]), noticeScope: live('one') });
+    // The first list is from before the trade was there.
+    now = at([]);
+    await act(async () => button('Half').click());
+    await pass(1_000);
+    await act(async () => button('Confirm close half').click());
+    await pass(1_000);
+    expect(facts()).toEqual([made, 'Still long0.25 ETH', ...unread]);
+    await reads([{}], [order({})]);
+    expect(facts()[1]).toBe('Still long0.25 ETH');
+    // One list without it is no proof, and it can come back.
+    await reads([], [order({})]);
+    expect(facts()).toEqual(past);
+    await reads([{}], [order({})]);
+    expect(facts()[1]).toBe('Still long0.25 ETH');
+    // A new trade of the same size, an earlier end, one that began before this fill, and another market: none of them is this one's end.
+    await reads([{ openedAt: 3_000 }], [order({})]);
+    expect(facts()).toEqual(past);
+    for (const other of [
+      { from: 500, at: 500 },
+      { from: 500, at: 2_000 },
+      { market: 'BTC-PERP', from: 2_000, at: 2_000 },
+    ]) {
+      await reads([], [order({ id: 'o', did: 'closed', ...other }), order({})]);
+      expect(facts()).toEqual(past);
+    }
+    await reads([], [stop, order({})]);
+    expect(facts()).toEqual(over);
+    expect(said()).toContain('Sold 0.25 ETH at 3,000');
+    expect(said()).not.toMatch(/Still|Checking|[Ss]topped/);
+    // Somebody opens the same again.
+    await reads([{ openedAt: 3_000 }], [order({ id: 'n', side: 'buy', did: 'opened', from: 3_000, at: 3_000 }), stop, order({})]);
+    expect(facts()).toEqual(over);
+    // On another account its trades and its orders say nothing about this one, not even with the same size.
+    Object.assign(plug, { noticeScope: live('other') });
+    await reads([{}], [stop, order({})]);
+    expect(said()).toContain('Sold 0.25 ETH at 3,000');
+    expect(facts().slice(1)).toEqual(past.slice(1));
+    Object.assign(plug, { noticeScope: live('one') });
+    await reads([], [stop, order({})]);
+    expect(facts()).toEqual(over);
+  } finally {
+    Object.assign(plug, { orders: none, records: undefined, noticeScope: undefined });
   }
 });
 

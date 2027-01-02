@@ -1,6 +1,7 @@
 pub mod balances;
 pub mod partner_recon;
 pub mod pauses;
+pub mod shops;
 pub mod stops;
 pub mod transfer_reads;
 
@@ -16,7 +17,7 @@ use crate::errors::{Refusal, to_trpc};
 use crate::ops_approval;
 use crate::partner::refuse;
 use crate::partner::router::Wiring as PartnerWiring;
-use crate::spaces::space::with;
+use crate::spaces::{ports::Directory, space::with};
 use crate::transfers::terms::{self, TermsRow};
 use crate::transfers::{Deps, Wiring, personal};
 
@@ -206,7 +207,7 @@ fn set_partner_stop(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
     Ok(state.json_replayed(replayed))
 }
 
-fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
+fn call(d: &Deps<'_>, people: &dyn Directory, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
         .map(|p| p.user_id.as_str())
@@ -286,6 +287,22 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                 d.now,
             )
         })(),
+        "ops.shopRail" => with(d.store, shops::rail),
+        "ops.shopDays" => with(d.store, shops::days),
+        "ops.shopMoney" => with(d.store, shops::money),
+        "ops.shopAlarms" => {
+            with(d.store, shops::alarms).map(|rows| Json::Array(shops::shown(&rows, people)))
+        }
+        "ops.settleShopAlarm" => {
+            let said = shops::Said {
+                who: user,
+                why: text(input, "reason"),
+                settled: bool_of(input, "settled"),
+                now: d.now.0,
+            };
+            with(d.store, |c| shops::settle(c, text(input, "id"), &said))
+                .map(|row| shops::shown(&[row], people).pop().unwrap_or(Json::Null))
+        }
         "ops.partnerStops" => partner_stops(d, input),
         "ops.setPartnerStop" => set_partner_stop(d, input),
         _ => return None,
@@ -299,7 +316,7 @@ pub fn answer(
     store: &Store,
     ctx: &Ctx<'_>,
 ) -> Option<Result<Option<Json>, TrpcError>> {
-    let custody = partner.custody(store);
+    let custody = partner.custody(store, w.lock.as_ref());
     let d = Deps {
         store,
         ledger: spaces.ledger.as_ref(),
@@ -308,7 +325,7 @@ pub fn answer(
         w,
         now: ctx.now,
     };
-    let out = call(&d, ctx)?;
+    let out = call(&d, spaces.directory.as_ref(), ctx)?;
     Some(out.map(Some).map_err(|r| {
         to_trpc(r, || {
             service_kit::approvals::random_uuid().unwrap_or_default()

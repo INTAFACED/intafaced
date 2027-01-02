@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
+import { allEdges, namesFile, pathReadEdges, thereIn } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { building } from './phase.mjs';
 import { SPLIT, WHOLE_SHARD_SECONDS, needsEvm, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
@@ -18,9 +18,12 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 // A change to one of these can move any package's tests.
 export const FULL_TRIGGERS = [
+  '.github/actions/node/',
+  '.github/actions/node-modules/',
   '.github/actions/test-infra/',
   '.github/workflows/ci.yml',
   'tooling/ci/ci-affected.mjs',
+  'tooling/ci/services.sh',
   'tooling/ci/test-env.sh',
   'tooling/ci/test-shards.mjs',
   'tooling/ci/test-typecheck.mjs',
@@ -60,17 +63,19 @@ export function outsideReaders(files, root = ROOT) {
     .split('\n')
     .filter((f) => /\.(?:m?js|sh)$/.test(f) && !f.includes('.test.'))
     .map((f) => [f, readFileSync(`${root}/${f}`, 'utf8')]);
+  const isThere = thereIn(root);
   const read = new Set(files);
-  for (const f of read) for (const [script, text] of scripts) if (text.includes(`/${f.split('/').pop()}`)) read.add(script);
-  return Object.fromEntries(Object.keys(pathReadEdges([...read], root)).map((reader) => [reader, files]));
+  for (const f of read) for (const [script, text] of scripts) if (namesFile(text, f, script, isThere, false)) read.add(script);
+  return Object.fromEntries(Object.keys(pathReadEdges([...read], root, isThere)).map((reader) => [reader, files]));
 }
 const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
 const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));
 
-// The app's own folder. Everything outside reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so
-// until the launch a change in there waits for its own tests alone (project-state decision PR #5549).
+// The app's own folder. Everything else in the app reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so
+// until the launch a change in there waits for its own tests alone (project-state decision PR #5549), and for those of the other
+// packages that read what it changes (readerShards): without them #20992, #22106 and #22119 turned main red for 39 runs.
 const NEXT_FRONT = 'apps/customer/src/next/';
-export const NEXT_SHARDS = ['next 1/2', 'next 2/2'];
+export const NEXT_SHARDS = [1, 2, 3, 4, 5].map((i) => `next ${i}/5`);
 export const onlyNextFront = (files, early = building) =>
   early && files.some((f) => f.startsWith(NEXT_FRONT)) && files.every((f) => f.startsWith(NEXT_FRONT) || f.endsWith('.md'));
 
@@ -123,6 +128,7 @@ const RUST_READS = new Set([
   'tooling/profiles/test-owner-values/bank.json',
   'packages/contracts/procedures/svc-bank.schema.json',
   'packages/config/src/local-test-guard.ts',
+  'packages/contracts/src/service-keys.ts',
 ]);
 const RUST_READS_UNDER = ['packages/ledger-client/src/'];
 const RECORDS_FILE = /^packages\/[^/]+\/procedures\/([^/]+)\.schema\.json$/;
@@ -245,6 +251,20 @@ export function shardMatrix(flags, tested = [], list = getShardList()) {
   return all.filter((_, i) => list[i].names.some((name) => wanted.has(name)));
 }
 
+/** The jobs that hold the tests of the other packages a change inside the app's own folder reaches. */
+export function readerShards(tested, list = getShardList()) {
+  const readers = tested.filter((name) => name !== '@intafaced/customer');
+  return list.flatMap((s, i) => (s.names.some((name) => readers.includes(name)) ? [`${i + 1}/${list.length}`] : []));
+}
+
+/** The packages whose tests a change reaches, or null when that is every one. */
+export function packagesReached(files) {
+  const flags = classify(files);
+  if (flags.full) return null;
+  if (!flags.affected) return [];
+  return affectedPackagesForTask(files, { task: 'test', extraDirs: Object.keys(outsideReaders(outside(files))) }).packages;
+}
+
 export function testedPackages(filters, run = (args) => execFileSync('pnpm', args, { encoding: 'utf8', maxBuffer: 64 << 20 })) {
   try {
     const dry = JSON.parse(run(['-s', 'turbo', 'run', 'test', '--dry-run=json', ...filters.map((f) => `--filter=${f}`)]));
@@ -338,7 +358,7 @@ function githubOutput(flags, tested = [], nextOnly = false) {
   for (const line of lines) console.log(line);
   if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
-  const matrix = nextOnly ? NEXT_SHARDS : shardMatrix(flags, tested);
+  const matrix = nextOnly ? [...NEXT_SHARDS, ...readerShards(tested)] : shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix, undefined, tested))}`;
   const evm = `evm=${JSON.stringify(evmShards(matrix, undefined, tested))}`;

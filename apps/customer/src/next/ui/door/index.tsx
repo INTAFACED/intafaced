@@ -3,14 +3,16 @@
  * it already, and only the sheet goes. It never waits for the room: until that is there it stands alone, and can be typed in. What it says and
  * what may be done next comes from the plug's door.
  */
+import { Feedback } from '../../base/feedback.tsx';
 import { useEffect, useState, type JSX } from 'react';
+import { kept, KEPT } from '../../base/felt-here.ts';
 import { isApple } from '../../base/keys';
-import { useLive } from '../../base/use-live.ts';
+import { known, useLive } from '../../base/use-live.ts';
 import type { Door, Person } from '../../plug/person.ts';
-import { Sign } from '../columns/kit.tsx';
+import { SHUT, SignPath } from '../columns/sign.tsx';
 import { Mark } from '../columns/mark.tsx';
-import { known } from '../columns/trail.ts';
 import { Over } from '../over/index.tsx';
+import { PickLanguage } from '../../speech/app/pick.tsx';
 import type { Turn } from './back-in.tsx';
 import { SAFE } from './parts.tsx';
 import { Step } from './steps.tsx';
@@ -32,6 +34,7 @@ export default function DoorSheet({
   leave,
   alone,
   brings,
+  link = false,
 }: {
   door: AtDoor;
   /** The page they came for. None: signing in. */ part?: DoorPart | undefined;
@@ -42,6 +45,7 @@ export default function DoorSheet({
   /** Looks around without signing in. */ leave(): void;
   /** The room behind it isn't there yet. */ alone: boolean;
   /** They have read an account before they had one here, and it becomes theirs once they are in. */ brings: boolean;
+  /** A payment link brought them, and it waits until they are in. */ link?: boolean;
 }): JSX.Element {
   const at = known(useLive(door.door)),
     fresh = part === 'new',
@@ -97,7 +101,7 @@ export default function DoorSheet({
   }, []);
   const [comes] = useState(!alone);
   return (
-    <div className={`glass over dr${alone ? ' alone' : ''}${comes ? ' comes' : ''}`}>
+    <div className={`glass over surfaceControls dr${alone ? ' alone' : ''}${comes ? ' comes' : ''}`}>
       {alone ? (
         <header className="bar">
           <span className="brand">
@@ -108,12 +112,17 @@ export default function DoorSheet({
       {/* A press beside it leaves too, but not where that would lose what somebody has filled in. */}
       <div className="ov-veil" onClick={shut && at?.at === 'name' ? shut : undefined} />
       <Over alone={alone} role="dialog" aria-modal aria-label="Your account">
+        <Feedback />
         {shut ? (
           <button type="button" className="x ov-x" aria-label="Look around without signing in" onClick={shut}>
-            <Sign of="shut" />
+            <SignPath d={SHUT} />
           </button>
         ) : null}
-        {at ? <Step at={at} door={door} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} brings={brings} /> : null}
+        {at ? (
+          <Step at={at} door={door} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} brings={brings} link={link} />
+        ) : null}
+        {at?.at === 'name' ? <PickLanguage /> : null}
+        {at?.at === 'name' && kept() ? <p className="dr-kept">{KEPT}</p> : null}
       </Over>
     </div>
   );

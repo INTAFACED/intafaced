@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { totpNow } from '../scripts/local-founder-seed.mjs';
 import { headlessChromiumArgs } from '../uiproof/playwright-browsers.mjs';
 import { MARKET, Person, deposit, onRecord, opensWithLeverage, post } from './person.mjs';
-import { SITE } from './settings.mjs';
+import { OUTSIDE, SITE } from './settings.mjs';
 import { ROOT, exchange, pause, run } from './stack.mjs';
 
 const { chromium } = createRequire(import.meta.url)('@playwright/test');
@@ -16,23 +16,25 @@ const wait = { timeout: 30_000 };
 
 async function signUp(page, person) {
   await page.goto(`${SITE}/`);
+  // Whoever is new meets the welcome over the desk first. This walk is about their account, so they skip it.
+  await page.getByRole('button', { name: 'Skip', exact: true }).first().click(wait);
   const join = page
-    .getByRole('button', { name: /create (an |your )?account|join|sign up|get started/i })
-    .or(page.getByRole('link', { name: /create (an |your )?account|join|sign up|get started/i }));
+    .getByRole('button', { name: /create (an |your )?account|join|sign up/i })
+    .or(page.getByRole('link', { name: /create (an |your )?account|join|sign up/i }));
   await join
     .first()
     .click({ timeout: 15_000 })
     .catch(() => page.goto(`${SITE}/register`));
   await page.getByLabel('Email', { exact: true }).fill(person.email, wait);
-  await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
-  await page.getByLabel('The 6 digits', { exact: true }).fill((await post(person.email)).code, wait);
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
+  await page.getByLabel('6-digit code', { exact: true }).fill((await post(person.email)).code, wait);
   await page.locator('input[name="legal name"]').fill('Rehearsal Person', wait);
   await page.locator('input[name="born"]').fill('01 05 1990');
   await page.locator('select[name="nationality"]').selectOption('DE');
   await page.locator('select[name="country"]').selectOption('DE');
   await page.getByRole('radio', { name: 'No', exact: true }).check({ force: true });
   await page.getByLabel('Choose a password', { exact: true }).fill(person.password);
-  await page.getByRole('button', { name: 'Open my account', exact: true }).click();
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await page.waitForURL((url) => !/register|login/.test(url.pathname), wait);
 }
 
@@ -45,16 +47,16 @@ async function secondDevice(page, person, front) {
     return mail.code;
   };
   await page.getByLabel('Email, phone or handle').fill(person.email, wait);
-  await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
-  await page.getByLabel('The 6 digits', { exact: true }).fill(await next(), wait);
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
+  await page.getByLabel('6-digit code', { exact: true }).fill(await next(), wait);
   // A browser this account never used is asked for one more code.
   const inside = page.waitForURL((url) => !/login/.test(url.pathname), { timeout: 60_000 });
   await Promise.race([
     inside,
     page
-      .getByRole('heading', { name: 'New on this browser' })
+      .getByRole('heading', { name: 'Verify this browser' })
       .waitFor(wait)
-      .then(async () => page.getByLabel('The 6 digits', { exact: true }).fill(await next(), wait)),
+      .then(async () => page.getByLabel('6-digit code', { exact: true }).fill(await next(), wait)),
   ]).catch(() => {});
   await inside;
   await front.expectFront(page, 'next');
@@ -103,10 +105,10 @@ export async function stranger({ note, fail, stay = false }) {
   const { installTestWallet } = await import(new URL('test-wallet.mjs', walks).href);
   const { enrolOnAccount } = await import(new URL('next-authenticator.mjs', walks).href);
   // The browser trusts the rehearsal's own authority from a home of its own, never the machine's.
-  const home = `${ROOT}/.env.d`;
+  const home = `${OUTSIDE}/browser`;
   mkdirSync(`${home}/.pki/nssdb`, { recursive: true });
   run('certutil', ['-N', '--empty-password', '-d', `sql:${home}/.pki/nssdb`]);
-  run('certutil', ['-A', '-t', 'C,,', '-n', 'rehearsal', '-i', `${home}/ca.pem`, '-d', `sql:${home}/.pki/nssdb`]);
+  run('certutil', ['-A', '-t', 'C,,', '-n', 'rehearsal', '-i', `${OUTSIDE}/ca.pem`, '-d', `sql:${home}/.pki/nssdb`]);
   const browser = await chromium.launch({
     channel: 'chrome',
     args: headlessChromiumArgs(),

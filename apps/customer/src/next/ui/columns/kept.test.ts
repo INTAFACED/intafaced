@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Refused } from '../../plug.ts';
-import { askReview, triesAgain } from './kept.ts';
+import { askReview, triesAgain } from './ask-review.ts';
 
 afterEach(() => vi.useRealTimers());
 

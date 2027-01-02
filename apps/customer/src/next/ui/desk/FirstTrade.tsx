@@ -1,13 +1,30 @@
-import { useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { hourDays } from '../../base/begins.ts';
+import { noBetter } from '../../base/cents.ts';
+import { NOT_YET } from '../../base/known';
+import { dayOf } from '../../base/day';
+import { DaySpan } from '../../base/day-words';
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
 import type { Candle, Dec, Live, Market, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
-import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
+import { add, cmp, div, sub, mul, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
-import { useProposal } from './Link';
+import { lossAtStop } from '../../base/exits';
+import { useLink, useProposal } from './Link';
 import {
   base,
   Buffered,
   cash,
+  gets,
   makes,
   Icon,
   pct,
@@ -26,6 +43,7 @@ import { NO_DAYS, snapped, Spark, trendInk, useBars, useTrendBars } from './char
 import { useChartPriority } from './parts/MarketPeek';
 import { useGuest, useOwnTrades } from './parts/TakeOver';
 import { shifted, stopPrice } from './parts/plan';
+import './first-trade.css';
 import { keys } from '../../base/keys';
 
 /** What stands over the markets: that nothing is open only where that is known. */
@@ -43,9 +61,10 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
   const rows = options
     .map((distance) => {
       const stop = shifted(m, preview.price!, draft.side === 'long' ? sub('1', distance) : add('1', distance));
-      const trial = p.preview({ ...draft, stop });
-      if (trial.ifStop == null || trial.problems.some((x) => x.weight === 'stops')) return null;
-      return { stop, loss: trial.ifStop, distance, chosen: cmp(stop, draft.stop) === 0 };
+      const trial = p.preview({ ...draft, stop }, 'comparison');
+      const loss = lossAtStop(trial);
+      if (loss == null || trial.problems.some((x) => x.weight === 'stops')) return null;
+      return { stop, loss, distance, chosen: cmp(stop, draft.stop) === 0 };
     })
     .filter((x) => x !== null);
   if (!rows.length) return <MarketStudy swap={swap} />;
@@ -109,6 +128,7 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
     replay = usePlug().replayAt !== undefined,
     quote = useQuote(id),
     q = val(quote),
+    { move, closed } = dayOf(q),
     history = useTrendBars(id, kept, live);
   const bars = history?.length && q ? [...history, { t: history.at(-1)!.t, v: toPixel(q.mark) }] : history;
   return (
@@ -118,9 +138,11 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
       </td>
       <td>{price(q?.mark)}</td>
       {!replay && (
-        <td className={tone(q?.change24h, 'percent')}>
-          {pct(q?.change24h)}
-          <small> 24h</small>
+        <td className={tone(move, 'percent')}>
+          {pct(move)}{' '}
+          <small>
+            <DaySpan closed={closed} else="24h" />
+          </small>
         </td>
       )}
       <td className="plotCell">
@@ -129,7 +151,7 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
         ) : (
           !!bars?.length && (
             <div className="rangeSpark">
-              <Spark points={bars} color={trendInk(q?.change24h)} />
+              <Spark points={bars} color={trendInk(move)} />
             </div>
           )
         )}
@@ -168,7 +190,7 @@ function MarketStudy({
   return (
     <div className="study" {...stays}>
       <div className="studyHead">
-        <b>{bare ? cash(bare) + ' free' : moving ? 'Moving most' : heading}</b>
+        <b>{bare ? gets(bare) + ' free' : moving ? 'Moving most' : heading}</b>
         {bare && (
           <>
             <small>Too little for an order</small>
@@ -221,7 +243,7 @@ function Movers({ of }: { of: Live<Moved> }) {
   const ids = useMemo(() => {
     const quotes = val(p.quotes.read());
     return [...(moved?.up ?? []), ...(moved?.down ?? [])]
-      .flatMap(({ future }) => (future ? [{ id: future, by: quotes?.[future]?.change24h ?? '0' }] : []))
+      .flatMap(({ future }) => (future ? [{ id: future, by: dayOf(quotes?.[future]).move ?? '0' }] : []))
       .sort(byMove)
       .map((one) => one.id);
   }, [moved, p]);
@@ -256,10 +278,8 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
   const periods = useMemo(() => {
     if (!bars?.length) return [];
     const hour = 3600000,
-      day = 24 * hour,
-      last = bars.at(-1)!.t + hour;
-    const today = Math.floor((Date.now() + 8 * hour) / day) * day - 8 * hour;
-    const week = today - ((new Date(today + 8 * hour).getUTCDay() + 6) % 7) * day;
+      last = bars.at(-1)!.t + hour,
+      { days, week, lastWeek, zone } = hourDays(Date.now(), 2);
     const rows: { name: string; low: Dec; high: Dec }[] = [];
     function range(name: string, from: number, to: number) {
       const sample = bars!.filter((b) => b.t >= from && b.t < to);
@@ -268,10 +288,10 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
         high = snapped(m, Math.max(...sample.map((x) => x.h)));
       rows.push({ name, low, high });
     }
-    range('Today', today, last);
-    range('Yesterday', today - day, today);
-    range('This week', week, last);
-    range('Last week', week - day * 7, week);
+    range('Today' + zone, days[0]!, last);
+    range('Yesterday' + zone, days[1]!, days[0]!);
+    range('This week' + zone, week, last);
+    range('Last week' + zone, lastWeek, week);
     for (const n of [1, 4, 12, 24, 48, 72, 168]) range('Last ' + n + 'h', last - n * hour, last);
     return rows;
   }, [bars, m]);
@@ -346,11 +366,40 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
   );
 }
 
+type Prepare = ReturnType<typeof useShell>['prepare'];
+/** The newest way into the ticket behind one that stays the same: only a press asks for it, and by then the newest stands. */
+function usePrepare(): Prepare {
+  const { prepare } = useShell(),
+    newest = useRef(prepare);
+  useLayoutEffect(() => {
+    newest.current = prepare;
+  }, [prepare]);
+  return useCallback<Prepare>((...asked) => newest.current(...asked), []);
+}
+
 /** What keeps a row from the ticket, in two words. The whole sentence stands behind it. */
 const SHORT: Record<string, string> = { stop: 'Stop too late', size: 'Not this size', leverage: 'Less leverage', price: 'No price' };
-function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: Side; leverage: Dec }) {
+/**
+ * Another market on the desk moves only the mark on a row: its example stays the same, and working out twelve of them held up the press itself. `around`:
+ * another object as soon as anything else changed that an example rests on. Its own price it hears by itself.
+ */
+const FitRow = memo(function FitRow({
+  m,
+  amount,
+  side,
+  leverage,
+  selected,
+  prepare,
+}: {
+  m: Market;
+  amount: Dec;
+  side: Side;
+  leverage: Dec;
+  selected: boolean;
+  prepare: Prepare;
+  around: object;
+}) {
   const p = usePlug(),
-    { market, prepare } = useShell(),
     feed = useQuote(m.id),
     q = val(feed);
   const fit = p.fits?.([m.id], leverage, side)[0];
@@ -360,23 +409,26 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
     lev = fit?.leverage ?? '1';
   const trial =
     feed.is === 'known' && stop && quantity && !fit?.why
-      ? p.preview({
-          do: 'open',
-          side,
-          market: m.id,
-          kind: 'market',
-          size: { in: unit, amount: quantity },
-          stop,
-          target: 'none',
-          leverage: lev,
-        })
+      ? p.preview(
+          {
+            do: 'open',
+            side,
+            market: m.id,
+            kind: 'market',
+            size: { in: unit, amount: quantity },
+            stop,
+            target: 'none',
+            leverage: lev,
+          },
+          'comparison',
+        )
       : null;
   const bad = trial?.problems.find((x) => x.weight === 'stops'),
     why = fit?.why ?? bad?.words,
     problem = why && dollars(why);
   if (fit?.why && fit.size == null)
     return (
-      <tr className={m.id === market ? 'selected' : ''}>
+      <tr className={selected ? 'selected' : ''}>
         <td>
           <b>{m.base}</b>
         </td>
@@ -411,7 +463,7 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
       prepare({ market: m.id, action: 'Try trade', example: { amount: quantity, unit, leverage: lev, stop, side } });
   }
   return (
-    <tr className={m.id === market ? 'selected' : ''} title={problem ?? undefined} onClick={select}>
+    <tr className={selected ? 'selected' : ''} title={problem ?? undefined} onClick={select}>
       <td>
         <button disabled={!ready} title={problem ?? undefined}>
           <b>{m.base}</b>
@@ -439,7 +491,7 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
         </td>
       )}
       <td className="fitExtra">{price(stop, m)}</td>
-      <td className={tone(trial?.ifStop)}>{waits ? '' : makes(trial?.ifStop)}</td>
+      <td className={tone(lossAtStop(trial))}>{waits ? '' : makes(lossAtStop(trial))}</td>
       <td>
         <button disabled={!ready} aria-label={'Try ' + m.base + ' ' + side + ' at ' + lev + '×'}>
           {waits && !SHORT[bad?.field ?? ''] ? (
@@ -453,14 +505,29 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
       </td>
     </tr>
   );
-}
+});
 
 function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?: string }) {
   const p = usePlug(),
     account = useFeed(p.account),
     markets = useFeed(p.markets),
     watch = useFeed(p.watchlist),
-    plan = useProposal(m.id);
+    link = useLink();
+  // Each row sizes its own example. A quote or size edit alone never reprices the other markets.
+  const side = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket === 'several' ? ticket : (ticket?.side ?? 'long');
+  });
+  const leverage = useSyncExternalStore(link.watchTickets, () => {
+    const ticket = link.ticket(m.id);
+    return ticket && ticket !== 'several' ? ticket.leverage : '1';
+  });
+  // A limit can change while both the market and the ticket are quiet.
+  const changes = useFeed(p.previewChanges ?? NOT_YET),
+    rules = useFeed(p.rest?.rules ?? NOT_YET),
+    who = useFeed(p.who ?? NOT_YET);
+  const around = useMemo(() => ({ account, markets, watch, changes, rules, who }), [account, markets, watch, changes, rules, who]),
+    prepare = usePrepare();
   const money = val(account)?.free ?? null;
   const list = useMemo(() => {
     const all = val(markets) ?? [],
@@ -484,16 +551,15 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
         bare={money && p.mode !== 'watching' && list.length ? money : undefined}
       />
     );
-  const amount = min('500', round(div(mul(money, '99', 'floor'), '100', 'floor'), 2, 'floor'));
-  const side = plan?.draft.side ?? 'long',
-    leverage = p.fits ? (plan?.draft.leverage ?? '1') : '1';
+  if (side === 'several') return <div className="pending">Show a single {m.base} ticket to compare order sizes.</div>;
+  const amount = min('500', noBetter(div(mul(money, '99', 'floor'), '100', 'floor')));
   return (
     <div className="study fits">
       <div className="studyHead">
-        <b>What fits · {cash(money)}</b>
+        <b>What fits · {gets(money)}</b>
         <small className="fitHow">
-          <span>
-            {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop
+          <span title={`Follows the side of the visible ${m.base} opening ticket. Without one, the example starts long.`}>
+            {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop example
           </span>
         </small>
         {swap}
@@ -508,7 +574,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
             <th className="fitExtra">Margin</th>
             <th>Liquidation</th>
             <th className="fitRoom">Distance</th>
-            {p.fits && <th title="Median of recent absolute daily moves, before fees">Usual day</th>}
+            {p.fits && <th title="Median of recent absolute daily moves, before fees">Median daily move</th>}
             <th className="fitExtra">Stop</th>
             <th title="Estimated profit or loss if filled at the stop">At stop</th>
             <th>Order</th>
@@ -516,7 +582,16 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
         </thead>
         <tbody>
           {list.map((x) => (
-            <FitRow key={x.id} m={x} amount={amount} side={side} leverage={leverage} />
+            <FitRow
+              key={x.id}
+              m={x}
+              amount={amount}
+              side={side}
+              leverage={leverage}
+              selected={x.id === m.id}
+              prepare={prepare}
+              around={around}
+            />
           ))}
         </tbody>
       </table>
@@ -528,6 +603,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
 export function FirstSteps({ orders, held, age, guest }: { orders: boolean; held?: string; age?: ReactNode; guest?: boolean }) {
   const m = useMarket(useShell().market),
     p = usePlug(),
+    { popup } = useShell(),
     [stops, show] = useState(false);
   if (!m) return null;
   if (orders) return <LimitStudy m={m} age={age} />;
@@ -537,6 +613,11 @@ export function FirstSteps({ orders, held, age, guest }: { orders: boolean; held
   const swap = (
     <>
       {age}
+      {p.real && p.mode !== 'watching' && (
+        <button className="studySwitch" title="Paste the public address you already trade with" onClick={() => popup('real')}>
+          See my real trades
+        </button>
+      )}
       {p.mode !== 'watching' && (
         <button className="studySwitch" onClick={() => show(!stops)}>
           {stops ? 'What fits' : 'Compare stops'} <Icon name="right" size={11} />

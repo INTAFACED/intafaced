@@ -195,3 +195,42 @@ it('asks no more often than before while somebody keeps typing, or for a whole l
   expect(asks.positions).toBe(before + 1);
   stop();
 });
+
+// Catches: Review under the margin of a trade going off for seconds with an amount that fits, each time the exchange answered slowly (#21095).
+it('a slow exchange does not hold back a change of margin whose figures stand there, and the review still asks it', async () => {
+  const { x, asks, tab, stop } = page();
+  opens(x, 'buy');
+  x.alone(SOL, '60');
+  const take = (amount: string): Draft => ({ do: 'margin', market: SOL, change: 'take', amount });
+  tab.preview(take('5'));
+  await settle();
+  tab.preview(take('5'));
+  await settle();
+  expect(tab.preview(take('5'))).toMatchObject({ problems: [], ownMargin: { after: { margin: '55' } } });
+
+  asks.late = 14_000;
+  let checked = 0;
+  for (let i = 0; i < 60; i += 1) {
+    await settle(500);
+    const now = tab.preview(take('5'));
+    expect(now.ownMargin?.after?.margin).toBe('55');
+    expect(now.problems.filter((one) => one.weight === 'stops')).toEqual([]);
+    if (now.problems.some((one) => one.reading)) {
+      checked += 1;
+      expect(words(now)).toEqual(CHECKING);
+      // What is wrong with the amount itself is still said, and still stops it.
+      expect(tab.preview(take('59')).problems[0]).toMatchObject({ field: 'size', weight: 'stops' });
+      // A close names a size, so it waits as before.
+      expect(tab.preview(close).problems[0]).toMatchObject({ weight: 'stops', reading: true });
+    }
+  }
+  expect(checked).toBeGreaterThan(0);
+
+  // It was closed elsewhere meanwhile: the review finds out, whatever stood there.
+  x.place({ symbol: SOL, side: 'sell', type: 'market', price: '90', amount: '1.2', timeInForce: 'IOC', reduceOnly: true });
+  asks.late = 0;
+  const made = tab.review(take('5'));
+  await settle(20_000);
+  expect(await made).toMatchObject({ refused: 'next.nothing_open' });
+  stop();
+});

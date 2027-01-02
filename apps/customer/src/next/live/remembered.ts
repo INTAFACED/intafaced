@@ -64,8 +64,10 @@ export function createRemembered(whose: Whose) {
   function remembered<T>(name: string, now: Live<T>, { fill, keep = (one) => one, stays }: How<T> = {}): Live<T> {
     sources.set(name, () => {
       const one = now.read();
-      const value = one.is === 'known' ? keep(one.value) : null;
-      return one.is === 'known' && value !== null ? { value, at: one.at } : null;
+      // One that has grown old in the meantime was true too, at its own time. Whoever leaves just then still finds it next time.
+      if (one.is !== 'known' && one.is !== 'old') return null;
+      const value = keep(one.value);
+      return value === null ? null : { value, at: one.at };
     });
     return derive<Known<T>>((get) => {
       const one = get(now);
@@ -88,16 +90,19 @@ export function createRemembered(whose: Whose) {
   }
 
   const get: Get = (one) => one.read();
+  /** Whose page another tab took away. This tab may hear of the sign-out late or never, and must not write it back. */
+  let takenAway: string | null = null;
   function write(): void {
     const user = whose.userId.read();
     const [wallet, venue, account] = [whose.wallet(get), whose.venue(get), whose.account(get)];
-    if (user === null || !wallet || venue === null) return;
+    if (user === null || user === takenAway || !wallet || venue === null) return;
     const was = keptOf(user);
     const same = was?.wallet === wallet && was.venue === venue && (account === null || account === was.account);
     const all: Record<string, { value: unknown; at: Time }> = same ? { ...was.all } : {};
     for (const [name, source] of sources) {
-      const now = source();
-      if (now) all[name] = now;
+      const now = source(),
+        last = all[name];
+      if (now && (!last || last.at <= now.at)) all[name] = now;
     }
     if (Object.keys(all).length === 0) return;
     const kept: Kept = { wallet, venue, account: account ?? (same ? (was.account ?? null) : null), all };
@@ -114,19 +119,33 @@ export function createRemembered(whose: Whose) {
     const hidden = () => {
       if (document.visibilityState === 'hidden') write();
     };
+    const elsewhere = ({ key, newValue }: StorageEvent) => {
+      const user = whose.userId.read();
+      if (user === null || (key !== null && key !== nameOf(user))) return;
+      takenAway = newValue === null ? user : null;
+      read = null;
+    };
+    let user = whose.userId.read();
     const stops = [
-      whose.userId.watch(mine),
+      whose.userId.watch(() => {
+        // somebody signed in again, here: theirs is kept as before
+        if (whose.userId.read() !== user) takenAway = null;
+        user = whose.userId.read();
+        mine();
+      }),
       onForgetDeviceSessionKeys(() => {
         read = null;
         forget();
       }),
     ];
     const timer = setInterval(write, EVERY_MS);
+    window.addEventListener('storage', elsewhere);
     window.addEventListener('pagehide', write);
     document.addEventListener('visibilitychange', hidden);
     return () => {
       for (const stop of stops) stop();
       clearInterval(timer);
+      window.removeEventListener('storage', elsewhere);
       window.removeEventListener('pagehide', write);
       document.removeEventListener('visibilitychange', hidden);
       write();

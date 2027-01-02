@@ -41,6 +41,22 @@ describe('operator authenticate requires a live session when wired', () => {
   });
 });
 
+it('the control desk reads only for somebody who proved a second factor', async () => {
+  const admin = createAdminApi(new KillSwitchState(), {
+    tokens,
+    ledger: null,
+    approvals: stubApprovalConsumer('44444444-4444-4444-8444-444444444444'),
+  });
+  for (const scope of ['admin:compliance', 'admin:treasury'] as const) {
+    const as = async (mfa: boolean) => {
+      const who = { userId: '11111111-1111-4111-8111-111111111111', sessionId: '22222222-2222-4222-8222-222222222222' };
+      return `Bearer ${(await issueAccessToken({ ...who, scopes: [scope], tier: 'none', mfa }, tokens)).token}`;
+    };
+    await expect(admin.authenticateControlRead(await as(false)), scope).rejects.toMatchObject({ code: 'mfa.required' });
+    await expect(admin.authenticateControlRead(await as(true)), scope).resolves.toMatchObject({ scopes: [scope] });
+  }
+});
+
 describe('a sign-in check without an answer at the doors the edge serves itself', () => {
   afterEach(resetEdgeAuthorityState);
   const revoked = (subject: string) => ({

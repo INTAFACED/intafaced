@@ -1,0 +1,78 @@
+.wallet-shut {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  white-space: normal;
+}
+.wallet-shut-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* One line with the sentence: the picture of the account begins right under it. */
+.hero-sum .wallet-shut,
+.hero-sum .wallet-shut-ways {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+/* Why a wallet said no is longer: it breaks beside the two ways on. Nothing is drawn under it then. */
+.hero-sum .wallet-shut > span:first-child {
+  flex: none;
+  width: max-content;
+  max-width: 300px;
+  white-space: normal;
+  @media (max-width: 1100px) {
+    max-width: 240px;
+  }
+}
+.hero-sum .wallet-shut {
+  margin-block: -5px;
+}
+:is(.hero-sum, .m-total) .wallet-shut button {
+  width: auto;
+  --bh: 28px;
+  padding: 0 12px;
+}
+.m-total .wallet-shut {
+  padding-block: 2px;
+}
+/* In Money the line has its buttons in one row beside or under it: stacked, they would push the last cards out of the room. */
+.money .flow .m-total .m-all:has(.wallet-shut) {
+  flex: 0 1 auto;
+  max-width: 330px;
+}
+.money .flow .m-total:not(:has(.m-lies)) .m-all:has(.wallet-shut) {
+  max-width: 620px;
+}
+.ph .m-shut {
+  padding: 4px 10px 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w2);
+}
+.ph .wallet-shut-ways {
+  width: 100%;
+  & button {
+    flex: 1;
+    --bh: 44px;
+  }
+}
+.summit .wallet-shut {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 6px 12px 8px;
+  color: var(--dim);
+  font-size: var(--sm);
+}
+.summit .wallet-shut-ways {
+  flex-direction: column;
+  & button {
+    min-height: 24px;
+    border: 1px solid var(--line);
+    border-radius: var(--corner);
+    color: var(--fg);
+  }
+}

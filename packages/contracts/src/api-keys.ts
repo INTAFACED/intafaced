@@ -3,31 +3,6 @@ import { z } from 'zod';
 export const API_KEY_NAME_MAX = 64;
 export const API_KEY_LIST_MAX = 64;
 
-export const API_KEY_CREATE_REFUSALS = [
-  'auth.step_up_required',
-  'auth.step_up_expired',
-  'auth.scope_empty',
-  'auth.scope_unknown',
-  'auth.scope_interactive_only',
-  'auth.scope_not_held',
-  'auth.ip_invalid',
-  'identity.key_name_invalid',
-  'identity.key_name_taken',
-  'identity.key_expiry_invalid',
-  'identity.key_cap_unset',
-  'identity.key_cap_reached',
-  'identity.key_request_conflict',
-  'identity.key_signing_unset',
-  'identity.key_account_required',
-  'identity.key_account_denied',
-  'identity.key_org_denied',
-  'identity.portfolio_key_cap_unset',
-  'identity.portfolio_key_cap_reached',
-  'auth.agent_scope_forbidden',
-  'identity.rate_limits_unset',
-] as const;
-export type ApiKeyCreateRefusal = (typeof API_KEY_CREATE_REFUSALS)[number];
-
 export const API_KEY_KINDS = ['personal', 'agent'] as const;
 export type ApiKeyKind = (typeof API_KEY_KINDS)[number];
 
@@ -116,7 +91,6 @@ export const apiKeyCreateOutputSchema = z
 export type ApiKeyCreateOutput = z.infer<typeof apiKeyCreateOutputSchema>;
 
 export const apiKeyCapSchema = z.object({ limit: z.number().int().min(0).nullable(), live: z.number().int().min(0) }).strict();
-export type ApiKeyCap = z.infer<typeof apiKeyCapSchema>;
 
 export const apiKeyListInputSchema = z.object({ limit: z.number().int().min(1).max(200) }).strict();
 export const apiKeyListOutputSchema = z.object({ keys: z.array(apiKeyRecordShape).max(200), cap: apiKeyCapSchema }).strict();
@@ -133,20 +107,6 @@ export const apiKeyDetailSchema = z
   })
   .strict();
 export type ApiKeyDetail = z.infer<typeof apiKeyDetailSchema>;
-
-export const API_KEY_CHANGE_REFUSALS = [
-  'auth.step_up_required',
-  'auth.step_up_expired',
-  'auth.mfa_invalid',
-  'auth.webauthn_invalid',
-  'auth.delegate_cannot_grant',
-  'identity.delegated_refused',
-  'identity.key_not_found',
-  'identity.key_not_live',
-  'identity.key_expiry_invalid',
-  'identity.key_revoke_reason_invalid',
-] as const;
-export type ApiKeyChangeRefusal = (typeof API_KEY_CHANGE_REFUSALS)[number];
 
 export const apiKeyRevokeInputSchema = z
   .object({
@@ -178,29 +138,6 @@ export const apiKeyScopesOutputSchema = z.object({ scopes: z.array(apiKeyScopeEn
 export const SIGNING_REQUIRED_SCOPE = 'trade:write';
 
 export const REQUEST_SIGN_VERSION = 'INTAFACED-REQ-V1';
-
-export const requestSigningVectorSchema = z
-  .object({
-    method: z.string(),
-    path: z.string(),
-    timestamp: z.string(),
-    nonce: z.string(),
-    body: z.string(),
-    bodySha256: z.string(),
-    secret: z.string(),
-    canonical: z.string(),
-    signature: z.string(),
-  })
-  .strict();
-export const requestSigningPolicySchema = z
-  .object({
-    version: z.literal(REQUEST_SIGN_VERSION),
-    windowSeconds: z.number().int().min(1).nullable(),
-    headers: z.object({ timestamp: z.string(), nonce: z.string(), signature: z.string() }).strict(),
-    vector: requestSigningVectorSchema,
-  })
-  .strict();
-export type RequestSigningPolicy = z.infer<typeof requestSigningPolicySchema>;
 
 function digest(text: string): string {
   let hash = 0xcbf29ce484222325n;
@@ -272,7 +209,6 @@ export type AgentKeyHoldOutput = z.infer<typeof agentKeyHoldOutputSchema>;
 
 export const agentKeyApprovalListInputSchema = z.object({ limit: z.number().int().min(1).max(200) }).strict();
 export const agentKeyApprovalListOutputSchema = z.object({ approvals: z.array(agentKeyApprovalSchema) }).strict();
-export type AgentKeyApprovalList = z.infer<typeof agentKeyApprovalListOutputSchema>;
 
 export const DEVELOPER_ROLES = ['keys_admin', 'keys_read'] as const;
 export type DeveloperRole = (typeof DEVELOPER_ROLES)[number];
@@ -366,7 +302,6 @@ export const apiKeyCallSchema = z
     at: z.string(),
   })
   .strict();
-export type ApiKeyCall = z.infer<typeof apiKeyCallSchema>;
 
 export const apiKeyCallsOutputSchema = z
   .object({ keyId: z.string().guid(), asOf: z.string(), total: z.number().int().min(0), calls: z.array(apiKeyCallSchema) })
@@ -388,16 +323,3 @@ export const apiKeyRotateOutputSchema = z
   })
   .strict();
 export type ApiKeyRotateOutput = z.infer<typeof apiKeyRotateOutputSchema>;
-
-export const API_KEY_ROTATE_REFUSALS = [
-  'auth.step_up_required',
-  'auth.step_up_expired',
-  'auth.mfa_invalid',
-  'auth.webauthn_invalid',
-  'identity.delegated_refused',
-  'identity.key_not_found',
-  'identity.key_not_live',
-  'identity.key_rotate_overlap_unset',
-  'identity.key_rotate_overlap_too_long',
-  'identity.key_signing_unset',
-] as const;

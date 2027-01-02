@@ -1,21 +1,30 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type http from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
-import { keccak256, toHex, type TypedDataDefinition } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import { keccak256, toHex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { parseAmount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
-import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
+import { formatAmount, mul, parseAmount } from '@intafaced/ledger-client/money';
+import {
+  VenueRefusalError,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type UserVenueAccount,
+  type VenueRefusalCode,
+} from '@intafaced/venue-contracts';
+import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemorySpotConditionalStore } from './spot-conditional-store.js';
-import { VenueSpotConditionals, spotKeys } from './spot-conditionals.js';
+import { VenueSpotConditionals } from './spot-conditionals.js';
+import { spotKeys } from './spot-keys.js';
+import { MemoryTradingRestrictionRead } from './trading-restriction.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { applyUnsigned, askDirectly, seedTestVenueUnsigned, SignedHere } from './venue-without-wait.testkit.js';
 import { watchedVenue } from './watched-venue.test-harness.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -43,7 +52,9 @@ const owner = wallet.address.toLowerCase();
 const BUILDER = '0x00000000000000000000000000000000000000b3';
 const REGION = 'DE';
 const SEED = 'intafaced unit TEST spot conditional seed';
-const trader = (name: string) => privateKeyToAccount(keccak256(toHex(`intafaced TEST spot conditional trader ${name}`)));
+const trader = (name: string) =>
+  privateKeyToAccount(keccak256(toHex(`intafaced TEST spot conditional trader ${name}`))).address.toLowerCase();
+const signedHere = new SignedHere();
 
 describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_000 }, () => {
   let server: http.Server;
@@ -58,8 +69,8 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       chainId: 84532,
       cancelsPerAction: 10,
     }));
-    await seedTestVenue(sim);
-    venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
+    await seedTestVenueUnsigned(sim);
+    venueId = ((await (await askDirectly(server)(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
   });
   afterAll(
     () =>
@@ -76,12 +87,17 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   let store: InMemorySpotConditionalStore;
   let s: VenueSpotConditionals;
   let freeze: MemoryFreezeRead;
+  let gates: MemoryTradingRestrictionRead;
   let n = 0;
   let doorAhead = 0;
   let engineAhead = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
   let SYM = '';
   let BASE = '';
+  /** What the inbox keeps: the same message under the same key is one. */
+  let inbox = new Map<string, string>();
+  const told = { [Symbol.iterator]: () => inbox.values() };
+  let busDown = false;
   const engine = () =>
     new VenueSpotConditionals({
       door,
@@ -89,6 +105,16 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       keySeed: SEED,
       liveTier: async () => 'basic',
       freeze,
+      notices: {
+        uncovered: async ({ key, symbol, triggerPrice, amount }) => {
+          if (busDown) throw new Error('TEST: the bus is down');
+          if (!inbox.has(key))
+            inbox.set(
+              key,
+              `${key.split(':').at(-1)}: ${formatAmount(amount)} ${symbol.slice(BASE.length)} at ${formatAmount(triggerPrice)}`,
+            );
+        },
+      },
       now: () => new Date(TEST_NOW_MS + engineAhead),
     });
 
@@ -100,29 +126,18 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     (await sim.fills(account(), new Date(0))).value.filter((x) => x.venueClientOrderId === cloid);
 
   async function signAndSend(prepared: { actionKey: string; prepared: PreparedVenueAction }) {
-    const t = prepared.prepared.typedData as TypedDataDefinition;
-    const signature = await wallet.signTypedData(t);
-    return door.submit(person, prepared.actionKey, { digest: prepared.prepared.digest, signature, signedBy: owner });
+    return door.submit(person, prepared.actionKey, await signedHere.sign(wallet, prepared.prepared));
   }
 
-  async function outside(
-    key: PrivateKeyAccount,
-    intent: Omit<PlaceUserOrderIntent, 'kind' | 'builderFee' | 'reduceOnly' | 'clientOrderKey'>,
-  ) {
-    const who = key.address.toLowerCase();
-    const prepared = await sim.prepare(
-      account(who),
-      { role: 'owner', address: who },
-      {
-        kind: 'place_order',
-        reduceOnly: false,
-        builderFee: null,
-        clientOrderKey: `order:${who}:${id('o')}`,
-        ...intent,
-      },
-    );
-    const signature = await key.signTypedData(prepared.typedData as TypedDataDefinition);
-    return sim.submit(prepared, { digest: prepared.digest, signature, signedBy: who });
+  /** What other people do at the venue is only the market these orders stand in. */
+  async function outside(who: string, intent: Omit<PlaceUserOrderIntent, 'kind' | 'builderFee' | 'reduceOnly' | 'clientOrderKey'>) {
+    return applyUnsigned(sim, account(who), {
+      kind: 'place_order',
+      reduceOnly: false,
+      builderFee: null,
+      clientOrderKey: `order:${who}:${id('o')}`,
+      ...intent,
+    });
   }
 
   const seller = trader('seller');
@@ -135,7 +150,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   beforeEach(async () => {
     BASE = `SC${(n += 1)}X`;
     SYM = `${BASE}-USDC`;
-    const added = await fetch(`${url}/test/market-add`, {
+    const added = await askDirectly(server)(`${url}/test/market-add`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ symbol: SYM, baseAsset: BASE, quoteAsset: 'USDC', maxOrderQty: null, maxOrderNotional: null }),
@@ -158,7 +173,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       recordedAt: new Date('2026-01-01T00:00:00.000Z'),
     });
     door = new UserVenueDoor({
-      connect: (watched = watchedVenue(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }))).connect,
+      connect: (watched = watchedVenue(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000, fetch: askDirectly(server) }))).connect,
       appEnv: 'test',
       store: (actions = new InMemoryPreparedActionStore()),
       stepUp: { check: async () => ({ ok: true }) } as never,
@@ -169,27 +184,24 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
       now: () => new Date(TEST_NOW_MS + doorAhead),
+      recoverSigner: signedHere.recover,
+      tradingRestriction: (gates = new MemoryTradingRestrictionRead()),
     } as never);
     doorAhead = 0;
     engineAhead = 0;
+    inbox = new Map();
+    busDown = false;
     freeze = new MemoryFreezeRead();
     store = new InMemorySpotConditionalStore();
     s = engine();
     for (const [who, asset] of [
       [owner, BASE],
       [owner, 'USDC'],
-      [seller.address.toLowerCase(), BASE],
-      [buyer.address.toLowerCase(), 'USDC'],
+      [seller, BASE],
+      [buyer, 'USDC'],
     ] as const)
       sim.deposit(account(who), asset, a(asset === 'USDC' ? '100000' : '10'), `chain:spot-cond:${id('d')}`);
-    await signAndSend(
-      await door.prepare(person, {
-        owner,
-        signer: { role: 'owner', address: owner },
-        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
-        actionKey: `builder-fee:${owner}:${id('fee')}`,
-      }),
-    );
+    applyUnsigned(sim, account(), { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
     await printAt('100');
   });
 
@@ -205,6 +217,17 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     const made = await s.create(person, req({ kind: 'stop_limit', triggerPrice: '95', limitPrice: '94' }), REGION);
     if (made.restsOn !== 'engine') throw new Error('expected the engine');
     const row = store.rows.get(made.conditional.id)!;
+    // Catches: a stop that a program's key moves out of the way, ends, or loses with the permission it runs on.
+    const program = { ...person, kid: 'key-1' } as Principal;
+    for (const ask of [
+      () => s.create(program, req({ kind: 'stop_limit', triggerPrice: '95', limitPrice: '94' }), REGION),
+      () => s.modify(program, row.id, { triggerPrice: '1', limitPrice: '1' }),
+      () => s.cancel(program, row.id),
+      () => s.revokeAgent(program, owner),
+    ])
+      await expect(ask()).rejects.toMatchObject({ code: 'scope.interactive_only' });
+    expect([...store.rows.values()].filter((one) => one.status === 'armed')).toHaveLength(1);
+    expect(await s.agent(person, owner)).toMatchObject({ approved: true });
     await printAt('94.5');
     expect(await store.move(row.id, 'armed', 'firing', new Date(TEST_NOW_MS))).toBe(true);
     const other = engine();
@@ -272,6 +295,183 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     expect(await door.stored(person, spotKeys.fire(store.rows.get(frozen.conditional.id)!))).toBeNull();
   });
 
+  describe('a stop on a coin in an account that its owner froze', () => {
+    const HOUR = 60 * 60 * 1000;
+    const after = (hours: number) => (engineAhead = doorAhead = hours * HOUR);
+    async function freezeNow(by: 'owner' | 'us' = 'owner') {
+      const since = new Date(TEST_NOW_MS + engineAhead);
+      freeze.frozenUsers.add(USER);
+      freeze.moments.set(USER, since);
+      gates.selfFrozenUsers.add(USER);
+      await s.applySelfFreeze(USER, by === 'owner' ? since : null);
+    }
+    const thaw = () => {
+      freeze.frozenUsers.delete(USER);
+      gates.selfFrozenUsers.delete(USER);
+    };
+    async function stop(over: Record<string, unknown> = {}) {
+      await approveAgent();
+      const made = await s.create(person, req({ kind: 'stop_market', triggerPrice: '95', ...over }), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      return () => store.rows.get(made.conditional.id)!;
+    }
+    async function falls() {
+      await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('20'), price: a('94.5'), timeInForce: 'GTC' });
+      await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('0.1'), price: a('94.5'), timeInForce: 'IOC' });
+      for (const worker of [s, engine(), s]) await worker.tick();
+    }
+    const sold = async () => (await sim.fills(account(), new Date(0))).value.filter((x) => x.symbol === SYM && x.side === 'sell');
+
+    // Catches: a freeze that takes the protection of a coin away, or one that sells twice, more than is held, or to somebody else.
+    it.each([
+      { kind: 'stop_market', quantity: '4' },
+      { kind: 'stop_market', quantity: '10' },
+      { kind: 'stop_limit', limitPrice: '94', quantity: '4' },
+      { kind: 'oco', takeProfitPrice: '110', quantity: '4' },
+    ])('goes on when it was set more than a day before, and sells once into that account: $kind $quantity', async (over) => {
+      const row = await stop(over);
+      const dollars = (await balance('USDC')).free;
+      after(24.01);
+      await freezeNow();
+      expect(['armed', 'open']).toContain(row().status);
+      expect(await s.agent(person, owner)).toMatchObject({ approved: false });
+      await falls();
+      expect(row()).toMatchObject({ status: 'fired', failure: null, cancelReason: null });
+      const sales = await sold();
+      expect(sales.reduce((all, one) => all + one.amount, 0n)).toBe(a(over.quantity));
+      expect((await balance(BASE)).free + (await balance(BASE)).locked).toBe(a('10') - a(over.quantity));
+      const fees = sales.reduce((all, one) => all + one.venueFee + one.builderFee, 0n);
+      expect((await balance('USDC')).free - dollars).toBe(sales.reduce((all, one) => all + mul(one.amount, one.price), 0n) - fees);
+    });
+
+    // Catches: a stop that whoever got in set or moved just before the freeze, which then sells for them while nobody can act.
+    it.each([
+      { what: 'set an hour too late', hours: 23 },
+      { what: 'set exactly a day before', hours: 24 },
+      { what: 'moved since', hours: 48, moved: 47 },
+      { what: 'one that buys', hours: 48, over: { side: 'buy', triggerPrice: '105' } },
+      { what: 'frozen by us and not by its owner', hours: 48, by: 'us' as const },
+    ])('ends with the freeze, and sells nothing: $what', async ({ hours, moved, over, by }) => {
+      const row = await stop(over);
+      if (moved !== undefined) {
+        after(moved);
+        await s.modify(person, row().id, { triggerPrice: '96' });
+      }
+      after(hours);
+      await freezeNow(by);
+      expect(row()).toMatchObject({ status: 'cancelled', cancelReason: 'account_frozen' });
+      await (over ? printAt('106') : falls());
+      await s.tick();
+      expect(await sold()).toEqual([]);
+      expect((await balance(BASE)).free).toBe(a('10'));
+    });
+
+    it('sells what a thin book left of it as well', async () => {
+      const row = await stop({ quantity: '5' });
+      after(25);
+      await freezeNow();
+      await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('2'), price: a('94.5'), timeInForce: 'GTC' });
+      await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('0.1'), price: a('94.5'), timeInForce: 'IOC' });
+      await s.tick();
+      expect(row().status).toBe('firing');
+      await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('20'), price: a('94'), timeInForce: 'GTC' });
+      after(26);
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      expect((await balance(BASE)).free).toBe(a('5'));
+    });
+
+    // Catches: a stop too young to stay that sells all the same, because the word of the freeze hasn't reached us yet.
+    it('asks by itself before it sells, also where nobody told it of the freeze', async () => {
+      const row = await stop();
+      after(23);
+      freeze.frozenUsers.add(USER);
+      freeze.moments.set(USER, new Date(TEST_NOW_MS + engineAhead));
+      await falls();
+      expect(row()).toMatchObject({ status: 'failed', failure: 'your account is frozen, so our engine sent no order' });
+      expect(await sold()).toEqual([]);
+    });
+
+    // Catches: the key that one old stop may still use, used for anything else.
+    it('leaves its key good for that one sale: no other order, account, coin, size or price, and nothing new', async () => {
+      const row = await stop({ quantity: '4' });
+      after(25);
+      await freezeNow();
+      await store.move(row().id, 'armed', 'firing', new Date(TEST_NOW_MS + engineAhead));
+      const sale: PlaceUserOrderIntent = {
+        kind: 'place_order',
+        symbol: SYM,
+        side: 'sell',
+        type: 'market',
+        amount: a('4'),
+        price: a('90'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: spotKeys.fire(row()),
+        builderFee: null,
+      };
+      for (const intent of [
+        { ...sale, amount: a('5') },
+        { ...sale, side: 'buy' as const },
+        { ...sale, type: 'limit' as const, timeInForce: 'GTC' as const },
+        { ...sale, clientOrderKey: `order:${owner}:${id('other')}` },
+      ])
+        await expect(s.sendAsAgent(row(), intent, { stop: row() })).rejects.toMatchObject({ code: 'trade.account_frozen_self' });
+      expect(await s.sendAsAgent({ ...row(), owner: trader('thief') }, sale, { stop: row() })).toMatchObject({ kind: 'refused' });
+      expect(await s.sendAsAgent(row(), sale)).toMatchObject({
+        kind: 'refused',
+        detail: 'your account is frozen, so our engine sent no order',
+      });
+      await expect(s.create(person, req({ kind: 'stop_market', triggerPrice: '90' }), REGION)).rejects.toMatchObject({ status: 409 });
+      expect(await sold()).toEqual([]);
+      await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('4'), price: a('94.5'), timeInForce: 'GTC' });
+      expect(await s.sendAsAgent(row(), sale, { stop: row() })).toMatchObject({ kind: 'done' });
+    });
+
+    it('can be taken back by its owner in the freeze, but not moved', async () => {
+      const row = await stop();
+      after(25);
+      await freezeNow();
+      await expect(s.modify(person, row().id, { triggerPrice: '90' })).rejects.toMatchObject({ code: 'trade.account_frozen_self' });
+      await s.cancel(person, row().id);
+      expect(row().status).toBe('cancelled');
+      await falls();
+      expect(await sold()).toEqual([]);
+    });
+
+    // Catches: a stop that sells while nobody can say anything about the account, or is given up because nobody could for a moment.
+    it('waits while nobody can say whether the account is frozen, and sells once somebody can', async () => {
+      const row = await stop();
+      after(25);
+      await freezeNow();
+      for (const silent of [freeze, gates]) {
+        silent.down = true;
+        await falls();
+        expect(row()).toMatchObject({ status: 'firing', failure: null });
+        expect(await sold()).toEqual([]);
+        silent.down = false;
+      }
+      await falls();
+      expect(row().status).toBe('fired');
+      expect(await sold()).toHaveLength(1);
+    });
+
+    it('still sells after the account is open again, and not once its owner took the permission back', async () => {
+      const row = await stop({ quantity: '4' });
+      const second = await stop({ quantity: '4', triggerPrice: '80' });
+      after(25);
+      await freezeNow();
+      after(30);
+      thaw();
+      await falls();
+      expect(row().status).toBe('fired');
+      expect(second().status).toBe('armed');
+      const revoke = await s.revokeAgent(person, owner);
+      expect(revoke).toBeTruthy();
+      expect(second()).toMatchObject({ status: 'cancelled', cancelReason: 'agent_revoked' });
+    });
+  });
+
   describe('a stop on a coin the person goes on trading', () => {
     /** A sale of their own, signed by their wallet: at a price above, it waits and holds the coin. */
     const sale = async (amount: string, price: string, timeInForce: 'GTC' | 'IOC' = 'GTC') => {
@@ -330,6 +530,374 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect(await balance(BASE)).toMatchObject({ free: a('0'), locked: a('0') });
     });
 
+    const later = (ms: number) => (engineAhead = doorAhead = ms);
+    const pass = async () => {
+      for (const worker of [s, engine(), s]) await worker.tick();
+    };
+    const sales = async () =>
+      [...(await door.storedByPrefix(person, 'spot-cond:fire:'))].map(({ businessKey, lastOutcome }) => ({
+        key: businessKey.split(':').slice(4).join(':') || 'first',
+        filled: lastOutcome?.definite && lastOutcome.accepted ? lastOutcome.order!.filled : null,
+      }));
+    const leg = async (rowId: string) => (await s.list(person, owner)).find((one) => one.id === rowId)!.legs.at(-1)!;
+
+    // Catches: a stop that is over once a thin book took a part of it, so that nothing protects the rest; or the rest sold twice.
+    it('sells the rest too when the book took only a part, and never more than it was set for', async () => {
+      const row = await stopFor('9');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      expect(row()).toMatchObject({ status: 'firing', failure: null });
+      expect(await sales()).toEqual([{ key: 'first', filled: a('4') }]);
+      expect(await leg(row().id)).toMatchObject({ filled: '4' });
+      // The book gets a moment to fill up again.
+      await buyers('3', '93');
+      later(14_000);
+      await pass();
+      expect(await sales()).toHaveLength(1);
+      later(15_000);
+      await pass();
+      await buyers('20', '92');
+      later(30_000);
+      await pass();
+      later(60_000);
+      await pass();
+      expect(await sales()).toEqual([
+        { key: 'first', filled: a('4') },
+        { key: 'try:2', filled: a('3') },
+        { key: 'try:3', filled: a('2') },
+      ]);
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      expect(await leg(row().id)).toMatchObject({ status: 'filled', filled: '9' });
+      expect(await balance(BASE)).toMatchObject({ free: a('1'), locked: a('0') });
+    });
+
+    it('sells the rest at once when others trade below the worst price that it took', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      await buyers('20', '80');
+      await printAt('80');
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'fired' });
+      expect(await sales()).toEqual([
+        { key: 'first', filled: a('4') },
+        { key: 'try:2', filled: a('6') },
+      ]);
+    });
+
+    it.each(['stop_market', 'oco'] as const)('waits while nobody buys, and sells as soon as somebody does: %s', async (kind) => {
+      await approveAgent();
+      const over = kind === 'oco' ? { takeProfitPrice: '120' } : {};
+      const made = await s.create(person, req({ kind, triggerPrice: '95', quantity: '10', ...over }), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      const row = () => store.rows.get(made.conditional.id)!;
+      const target = kind === 'stop_market' ? await sale('10', '120') : spotKeys.leg(row(), 'tp');
+      await printAt('94');
+      await pass();
+      expect(row()).toMatchObject({ status: 'firing', failure: null });
+      expect(await sales()).toEqual([]);
+      // What waits to be sold higher stays until the stop can sell.
+      expect(await order(target)).toMatchObject({ status: 'open', amount: a('10') });
+      await buyers('20', '94');
+      await pass();
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      expect(await sales()).toEqual([{ key: 'first', filled: a('10') }]);
+    });
+
+    // Catches: the rest sent again under a new key while nobody knows what became of it.
+    it('asks what became of the rest before it sends it again', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      await buyers('20', '93');
+      later(15_000);
+      const submit = door.submit.bind(door);
+      const lost = vi.spyOn(door, 'submit').mockImplementationOnce(async (...args) => {
+        await submit(...args);
+        throw new Error('TEST: the answer got lost');
+      });
+      await s.tick();
+      expect(lost).toHaveBeenCalledOnce();
+      expect(row().status).toBe('firing');
+      later(120_000);
+      await pass();
+      expect(row().status).toBe('fired');
+      expect((await sales()).map(({ key }) => key)).toEqual(['first', 'try:2']);
+      expect(await balance(BASE)).toMatchObject({ free: a('0'), locked: a('0') });
+    });
+
+    it('ends when the person sells the rest themselves, and leaves what they buy later alone', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      await buyers('6', '93');
+      await sale('6', '93', 'IOC');
+      await buyers('20', '92');
+      later(60_000);
+      await pass();
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      sim.deposit(account(), BASE, a('3'), `chain:spot-cond:${id('d')}`);
+      later(120_000);
+      await pass();
+      expect((await balance(BASE)).free).toBe(a('3'));
+      expect(await sales()).toHaveLength(1);
+    });
+
+    it('can be taken back while it still sells', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      expect(await s.cancel(person, row().id)).toMatchObject({ status: 'cancelled' });
+      await buyers('20', '93');
+      later(60_000);
+      await pass();
+      expect((await balance(BASE)).free).toBe(a('6'));
+    });
+
+    it('gives up only after two hours in which nothing was sold, and says what it sold before', async () => {
+      const row = await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      // The worst price is read while somebody stands at 93.9, and only the one at 80 is left when the order arrives.
+      await buyers('0.1', '80');
+      vi.spyOn(door, 'marketWorstPrice').mockResolvedValue(a('93.9'));
+      const first = 15_000;
+      for (let at = first; at < first + 2 * 60 * 60_000; at += 60_000) {
+        later(at);
+        await s.tick();
+      }
+      expect(row()).toMatchObject({ status: 'firing', failure: null });
+      for (let at = first + 2 * 60 * 60_000; at <= first + 2.2 * 60 * 60_000; at += 60_000) {
+        later(at);
+        await s.tick();
+      }
+      expect(row()).toMatchObject({ status: 'failed', failure: expect.stringContaining('it sold 4 of 10, and the rest did not sell: ') });
+      expect((await sales()).length).toBeLessThan(40);
+      expect((await balance(BASE)).free).toBe(a('6'));
+    });
+
+    // Catches: somebody who thinks they are out, while a part of their coin falls on without a stop.
+    it('says once how much stands without the stop while it goes on, and again when it gives up', async () => {
+      const row = await stopFor('9');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      later(4_000);
+      await pass();
+      expect([...told]).toEqual([]);
+      later(5_000);
+      busDown = true;
+      await pass();
+      busDown = false;
+      await pass();
+      later(9_000);
+      await pass();
+      expect([...told]).toEqual(['open: 5 -USDC at 95']);
+      await buyers('3', '93');
+      later(20_000);
+      await pass();
+      expect(row().status).toBe('firing');
+      vi.spyOn(door, 'marketWorstPrice').mockRejectedValue(
+        new VenueRefusalError({ venueId, code: 'market_delisted', detail: 'TEST: gone' }),
+      );
+      busDown = true;
+      later(40_000);
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'failed', failure: 'it sold 7 of 9, and the rest did not sell: TEST: gone' });
+      busDown = false;
+      for (const worker of [engine(), engine(), s]) await worker.tick();
+      expect([...told]).toEqual(['open: 5 -USDC at 95', 'ended: 2 -USDC at 95']);
+    });
+
+    it('counts only what the person still has', async () => {
+      await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      await buyers('5', '93');
+      await sale('5', '93', 'IOC');
+      later(6_000);
+      await pass();
+      expect([...told]).toEqual(['open: 1 -USDC at 95']);
+    });
+
+    // Catches: the rest of a stop offered in a size that the exchange never takes, again and again and without a word.
+    it('sells the rest in whole steps after a buyer took an uneven part, and is done with what is less than one', async () => {
+      const venue = await door.venue();
+      const markets = venue.markets.bind(venue);
+      const steps = vi.spyOn(venue, 'markets').mockImplementation(async (who) => {
+        const read = await markets(who);
+        return { ...read, value: read.value.map((one) => (one.symbol === SYM ? { ...one, lotSize: a('0.5') } : one)) };
+      });
+      // They hold a little more than the stop covers, so what they hold does not set the size.
+      const row = await stopFor('9.5');
+      await buyers('4.3', '94');
+      await printAt('94');
+      await pass();
+      await buyers('20', '93');
+      for (const ms of [15_000, 30_000, 45_000]) {
+        later(ms);
+        await pass();
+      }
+      steps.mockRestore();
+      expect(await sales()).toEqual([
+        { key: 'first', filled: a('4.2') }, // The print itself took 0.1 of the 4.3.
+        { key: 'try:2', filled: a('5') },
+      ]);
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+    });
+
+    it('ends at once when the exchange turns the order itself away before it is sent', async () => {
+      const row = await stopFor('10');
+      await buyers('20', '94');
+      await printAt('94');
+      vi.spyOn(door, 'marketWorstPrice').mockRejectedValue(
+        new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'TEST: no such size' }),
+      );
+      await pass();
+      expect(row()).toMatchObject({ status: 'failed', failure: 'TEST: no such size' });
+      expect(await sales()).toEqual([]);
+    });
+
+    describe('when the exchange says no', () => {
+      let noes: string[] = [];
+      let code: VenueRefusalCode = 'venue_rejected';
+      let heard = 0;
+      beforeEach(() => {
+        [noes, heard, code] = [[], 0, 'venue_rejected'];
+        const submit = HttpUserVenue.prototype.submit;
+        vi.spyOn(HttpUserVenue.prototype, 'submit').mockImplementation(async function (this: HttpUserVenue, ...args) {
+          const { intent } = args[0];
+          if (intent.kind !== 'place_order' || !intent.clientOrderKey.startsWith('spot-cond:fire:')) return submit.apply(this, args);
+          heard += 1;
+          const detail = noes.shift();
+          if (detail === undefined) return submit.apply(this, args);
+          const asOf = new Date(TEST_NOW_MS + engineAhead);
+          return { definite: true, accepted: false, refusal: { venueId, code, detail }, asOf };
+        });
+      });
+      afterEach(() => void vi.restoreAllMocks());
+      const busy = (times: number) => (noes = Array.from({ length: times }, () => 'TEST: too many requests'));
+      const reached = async (over: Record<string, unknown> = {}) => {
+        await approveAgent();
+        const made = await s.create(person, req({ kind: 'stop_market', triggerPrice: '95', quantity: '5', ...over }), REGION);
+        if (made.restsOn !== 'engine') throw new Error('expected the engine');
+        await buyers('20', '94');
+        await printAt('94');
+        return () => store.rows.get(made.conditional.id)!;
+      };
+
+      // Catches: a stop written off for good because the exchange was busy for a second.
+      it.each([{}, { kind: 'stop_limit', limitPrice: '93' }, { kind: 'oco', takeProfitPrice: '120' }])(
+        'sells once as soon as a busy exchange takes it, also after a restart in between: %o',
+        async (over) => {
+          const row = await reached(over);
+          busy(2);
+          await pass();
+          expect(row()).toMatchObject({ status: 'firing', failure: null });
+          expect(heard).toBe(1);
+          later(1_000);
+          await pass();
+          expect(heard).toBe(2);
+          later(2_000);
+          await pass();
+          expect(heard).toBe(2);
+          later(3_000);
+          await pass();
+          expect(row()).toMatchObject({ status: 'fired', failure: null });
+          expect(await sales()).toEqual([
+            { key: 'first', filled: null },
+            { key: 'try:2', filled: null },
+            { key: 'try:3', filled: a('5') },
+          ]);
+          expect(await balance(BASE)).toMatchObject({ free: a('5'), locked: a('0') });
+          later(60_000);
+          await pass();
+          expect([...told]).toEqual([]);
+        },
+      );
+
+      // Catches: a busy exchange asked every second, and a stop that is over within a minute of a fast fall.
+      it('asks a busy exchange ever more rarely, also while the price runs away, and is still there an hour later', async () => {
+        const row = await reached();
+        busy(1000);
+        await pass();
+        await printAt('80');
+        for (let second = 1; second <= 60; second += 1) {
+          later(second * 1_000);
+          await s.tick();
+        }
+        expect(heard).toBe(6);
+        for (let minute = 2; minute <= 60; minute += 1) {
+          later(minute * 60_000);
+          await s.tick();
+        }
+        expect(heard).toBeLessThan(25);
+        expect(row()).toMatchObject({ status: 'firing', failure: null });
+        noes = [];
+        later(66 * 60_000);
+        await pass();
+        expect(row()).toMatchObject({ status: 'fired', failure: null });
+        expect((await balance(BASE)).free).toBe(a('5'));
+      });
+
+      it('ends at once on a no that would only be heard again', async () => {
+        const row = await reached();
+        busy(1);
+        code = 'market_delisted';
+        await pass();
+        later(600_000);
+        await pass();
+        expect(row()).toMatchObject({ status: 'failed', failure: 'TEST: too many requests' });
+        expect(heard).toBe(1);
+        expect([...told]).toEqual(['ended: 5 -USDC at 95']);
+      });
+
+      // Catches: a stop that still sells after its person took it back, froze the account, or sold the coin and bought it again.
+      it.each(['cancelled', 'frozen', 'sold and bought again'] as const)(
+        'sells nothing later when it was %s between two tries',
+        async (what) => {
+          const row = await reached();
+          busy(1);
+          await pass();
+          if (what === 'cancelled') await s.cancel(person, row().id);
+          else if (what === 'frozen') {
+            freeze.frozenUsers.add(USER);
+            freeze.moments.set(USER, new Date(TEST_NOW_MS));
+            await s.applySelfFreeze(USER, new Date(TEST_NOW_MS));
+          } else {
+            await sale('10', '94', 'IOC');
+            await pass();
+            sim.deposit(account(), BASE, a('3'), `chain:spot-cond:${id('d')}`);
+          }
+          const has = (await balance(BASE)).free;
+          later(3_600_000);
+          await pass();
+          expect(row().status).toBe('cancelled');
+          expect(heard).toBe(1);
+          expect((await balance(BASE)).free).toBe(has);
+        },
+      );
+
+      it('sells no more than is left when the person sold some of it between two tries', async () => {
+        const row = await reached({ quantity: '8' });
+        busy(1);
+        await pass();
+        await sale('7', '94', 'IOC');
+        later(5_000);
+        await pass();
+        expect(row()).toMatchObject({ status: 'fired' });
+        expect((await sales()).at(-1)).toEqual({ key: 'try:2', filled: a('3') });
+        expect(await balance(BASE)).toMatchObject({ free: a('0'), locked: a('0') });
+      });
+    });
+
     it('takes down no more of the waiting sales than it needs, and never the target of another stop', async () => {
       const row = await stopFor('4');
       const [near, far] = [await sale('3', '120'), await sale('3', '130')];
@@ -348,6 +916,46 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect([(await order(near))!.status, (await order(far))!.status]).toEqual(['open', 'canceled']);
       expect(store.rows.get(pair.conditional.id)).toMatchObject({ status: 'open' });
       expect(await order(spotKeys.leg(store.rows.get(pair.conditional.id)!, 'tp'))).toMatchObject({ status: 'open', amount: a('3') });
+    });
+
+    // Catches: a stop that ends for good, or sells only what is free, because the exchange was busy when it took a waiting sale down.
+    it.each([
+      { waits: '10', free: '0' },
+      { waits: '6', free: '4' },
+    ])('waits when a busy exchange keeps a sale of $waits standing, then sells all of it once', async ({ waits, free }) => {
+      const submit = HttpUserVenue.prototype.submit;
+      let noes = 2;
+      const busy = vi.spyOn(HttpUserVenue.prototype, 'submit').mockImplementation(async function (this: HttpUserVenue, ...args) {
+        if (args[0].intent.kind !== 'cancel_orders' || noes === 0) return submit.apply(this, args);
+        noes -= 1;
+        const refusal = { venueId, code: 'venue_rejected' as const, detail: 'TEST: too many requests' };
+        return { definite: true, accepted: false, refusal, asOf: new Date(TEST_NOW_MS + engineAhead) };
+      });
+      try {
+        const row = await stopFor('10');
+        const target = await sale(waits, '120');
+        await buyers('20', '94');
+        await printAt('94');
+        for (const [ms, left] of [
+          [0, 1],
+          [1_000, 0],
+        ] as const) {
+          later(ms);
+          await s.tick();
+          await s.tick();
+          expect(noes).toBe(left);
+          expect(row()).toMatchObject({ status: 'firing', failure: null });
+          expect(await sales()).toEqual([]);
+          expect((await balance(BASE)).free).toBe(a(free));
+        }
+        later(3_000);
+        await pass();
+        expect(row()).toMatchObject({ status: 'fired', failure: null });
+        expect(await order(target)).toMatchObject({ status: 'canceled' });
+        expect(await sales()).toEqual([{ key: 'first', filled: a('10') }]);
+      } finally {
+        busy.mockRestore();
+      }
     });
 
     it.each(['routing', 'freeze'] as const)('leaves the waiting sales alone when the stop itself may not sell: %s', async (how) => {
@@ -599,9 +1207,9 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     s.sendAsAgent = realSend;
     expect(store.rows.get(rowId)!.status).toBe('placing');
     freeze.frozenUsers.add(USER);
-    await s.applySelfFreeze(USER).catch(() => undefined);
+    await s.applySelfFreeze(USER, null).catch(() => undefined);
     await s.tick();
-    await s.applySelfFreeze(USER);
+    await s.applySelfFreeze(USER, null);
     const row = store.rows.get(rowId)!;
     expect(row.status).toBe('cancelled');
     expect((await order(spotKeys.leg(row, 'close')))?.status).not.toBe('open');
@@ -717,7 +1325,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
         if (how === 'cancel') expect(await s.cancel(person, rowId)).toMatchObject({ status: 'cancelling' });
         else {
           freeze.frozenUsers.add(USER);
-          await expect(s.applySelfFreeze(USER)).rejects.toThrow(/cancel pending/);
+          await expect(s.applySelfFreeze(USER, null)).rejects.toThrow(/cancel pending/);
         }
         await s.tick();
         await s.tick();
@@ -794,7 +1402,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
             }
             return rows;
           }) as typeof store.listForUser;
-          await s.applySelfFreeze(USER);
+          await s.applySelfFreeze(USER, null);
           store.listForUser = realList;
         }
         expect(raced).toBe(true);
@@ -996,8 +1604,7 @@ describe('conditional spot orders against the real practice exchange (project-st
     });
 
     const signAndSend = async (prepared: { actionKey: string; prepared: PreparedVenueAction }) => {
-      const signature = await wallet.signTypedData(prepared.prepared.typedData as TypedDataDefinition);
-      return door.submit(person, prepared.actionKey, { digest: prepared.prepared.digest, signature, signedBy: owner });
+      return door.submit(person, prepared.actionKey, await signedHere.sign(wallet, prepared.prepared));
     };
 
     // Approve builder fee + agent and buy 10 HYPE spot so the account holds extra free HYPE alongside the OCO.
@@ -1007,7 +1614,7 @@ describe('conditional spot orders against the real practice exchange (project-st
           await door.prepare(person, {
             owner,
             signer: { role: 'owner', address: owner },
-            intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+            intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
             actionKey: `builder-fee:${owner}:practice`,
           }),
         )
@@ -1132,7 +1739,7 @@ describe('conditional spot orders against the real practice exchange (project-st
 
       // Self-freeze after the OCO stop-limit has fired cancels the resting fired limit order too.
       env.freeze.frozenUsers.add(USER);
-      await env.cond.applySelfFreeze(USER);
+      await env.cond.applySelfFreeze(USER, null);
       expect((await env.practice.openOrders(env.acct)).value).toHaveLength(0);
     } finally {
       env.practiceStore.close();
@@ -1225,7 +1832,7 @@ describe('conditional spot orders against the real practice exchange (project-st
 
       // Self-freeze must cancel the fired resting limit order before marking the conditional cancelled.
       env.freeze.frozenUsers.add(USER);
-      await env.cond.applySelfFreeze(USER);
+      await env.cond.applySelfFreeze(USER, null);
       expect(env.condStore.rows.get(rowId)?.status).toBe('cancelled');
       expect((await env.practice.openOrders(env.acct)).value).toHaveLength(0);
     } finally {

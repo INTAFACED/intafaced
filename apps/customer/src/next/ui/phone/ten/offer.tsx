@@ -13,13 +13,13 @@ import type { Live, Plug } from '../../../plug.ts';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { What } from '../../first/what.tsx';
 import { Face, HouseIs, cash, tone } from '../../columns/kit.tsx';
-import { takeField } from '../../replay/own-trades.ts';
 import { Pane } from '../pool.tsx';
 import { carry } from './carry.ts';
-import { Hour } from './hour.tsx';
+import { later, Waits } from '../../columns/later.tsx';
 import { TenRoom } from './way.ts';
 import './ten.css';
 
+const Chart = later<{ of: ReplayScenarioPublic; position: ReplayPosition }>(() => import('./hour.tsx').then((m) => m.Hour));
 const NOT_HERE = { is: 'unknown', why: '' } as const,
   NONE: Live<ReplayScenarioPublic> = { read: () => NOT_HERE, watch: () => () => {} };
 export interface Ten {
@@ -45,15 +45,24 @@ const take = (house: { leave?: ((to: { room: 'desk'; part: string }) => void) | 
 };
 
 /** The words, the frame and the button stand from the first moment, and the button works. The chart and the figure come into places kept for them. */
-export function Offer({ ten }: { ten: Ten | null }): JSX.Element {
+export function Offer({
+  ten,
+  own,
+}: {
+  ten: Ten | null;
+  /** To the field for an account they have elsewhere. */ own: () => void;
+}): JSX.Element {
   const house = useContext(HouseIs),
+    chart = Chart.useWay(true),
+    Hour = chart.is,
     [late, wait] = useState(false),
     [waited] = useState(!ten);
   useEffect(() => {
-    if (ten) return TenRoom.near();
+    if (ten) TenRoom.near();
+    if (ten && Hour) return;
     const timer = setTimeout(() => wait(true), 1_200);
     return () => clearTimeout(timer);
-  }, [ten]);
+  }, [ten, Hour]);
   return (
     <Pane className={waited ? 'tn-offer tn-came' : 'tn-offer'} label="A recorded trade">
       <What />
@@ -62,21 +71,21 @@ export function Offer({ ten }: { ten: Ten | null }): JSX.Element {
         <WholeWords>{ten ? holds(ten.hour) : FIRST_WORDS.holds}</WholeWords>
       </h2>
       <p>The next ten minutes are hidden.</p>
-      {ten ? (
+      {ten && Hour ? (
         <Hour of={ten.hour} position={ten.position} />
       ) : (
         <div className="tn-hour">
-          <p role="status">{late ? 'The chart is on its way…' : ''}</p>
+          {chart.failed ? <Waits way={chart} /> : <p role="status">{late ? 'The chart is on its way…' : ''}</p>}
         </div>
       )}
       <div className="tn-now">
-        <span>Open P&amp;L</span>
+        <span>Unrealized PnL</span>
         {ten ? <b className={tone(ten.hour.openProfit)}>{cash(ten.hour.openProfit, true)}</b> : <b aria-hidden>&nbsp;</b>}
       </div>
       <button type="button" className="press tn-take" onClick={() => take(house, ten?.hour.id ?? FIRST)}>
         Take over this trade
       </button>
-      <button type="button" className="tn-own" onClick={() => takeField(true, 'smooth')}>
+      <button type="button" className="tn-own" onClick={own}>
         Use my own trades
       </button>
     </Pane>

@@ -7,6 +7,7 @@ const pnlSpan = z
   .object({
     asset: z.string(),
     realisedPnl: decimal,
+    settlementAdjustment: decimal.optional(),
     fees: decimal,
     profit: decimal,
   })
@@ -53,6 +54,7 @@ export const tradeDeskFillSchema = z
     price: decimal,
     amount: decimal,
     realisedPnl: decimal.nullable(),
+    settlementAdjustment: decimal.optional(),
     fee: decimal,
     feeAsset: z.string().min(1),
     filledAt: z.string().datetime(),

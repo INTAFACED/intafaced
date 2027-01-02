@@ -4,6 +4,7 @@
  */
 import type { Dec, Holding, Market, MarketId, Order, Owned, Plug, Position, WhatIf } from '../plug.ts';
 import { abs, add, cmp, div, max, min, mul, sub } from './dec.ts';
+import { forAll } from './cover.ts';
 import { waitingSize } from './distance.ts';
 
 /** What waits on a coin: the stop our service watches, or an order that rests at the exchange. */
@@ -149,7 +150,7 @@ function coinThere(one: Coin, move: Dec, to: Dec | null): CoinThere {
 /** What the trading lot loses from now if all its stops fill, in the same order as a price move. */
 export function coinAtStops(x: Owned): { change: Dec; fees: boolean } | null {
   const s = x.stop;
-  if (x.stopsRead !== 'known' || !s || x.value === null || (s.covers !== undefined && cmp(s.covers, '1') < 0)) return null;
+  if (x.stopsRead !== 'known' || !s || x.value === null || !forAll(s)) return null;
   if (s.ahead != null) return { change: s.ahead, fees: true };
   const waits = guarding([x]).map(({ price, size }) => ({ price, size, what: 'stop' as const }));
   const sold = coinThere({ asset: x.asset, amount: x.size, value: x.value, waits }, '-1', null);
@@ -167,20 +168,42 @@ export function coinAtStops(x: Owned): { change: Dec; fees: boolean } | null {
  * `move`: "-0.1" is 10 % down. `trades` and `coins` are those that move with it, and `opening` the markets where an order waits that would open
  * a trade: that one needs margin too. `to`: the price that was named for one coin, so that an order at exactly that price is met.
  */
-export function ifMoved(
+export const ifMoved = (
   whatIf: Plug['whatIf'],
   trades: readonly Pick<Position, 'market' | 'mark'>[],
   coins: readonly Coin[],
   move: Dec,
-  opening: readonly { readonly market: MarketId; readonly mark: Dec | null }[] = [],
+  opening: readonly Opening[] = [],
   to: Dec | null = null,
-): IfMoved {
-  const at = add('1', move);
-  const goes = [...opening, ...trades].flatMap(({ market, mark }) => (mark === null ? [] : [[market, mul(mark, at, 'half-up')] as const]));
-  const there = goes.length ? whatIf(Object.fromEntries(goes)) : null;
+): IfMoved => movesOf(whatIf, trades, coins, opening)(move, to);
+interface Opening {
+  readonly market: MarketId;
+  readonly mark: Dec | null;
+}
+/** The same for many moves of one account, such as a line: what is the same for all of them is made once. */
+export function movesOf(
+  whatIf: Plug['whatIf'],
+  trades: readonly Pick<Position, 'market' | 'mark'>[],
+  coins: readonly Coin[],
+  opening: readonly Opening[] = [],
+): (move: Dec, to?: Dec | null) => IfMoved {
+  const marks = [...opening, ...trades].flatMap(({ market, mark }) => (mark === null ? [] : [{ market, mark }]));
   // Without a price nobody can ask what the order makes, so it is told as one that isn't counted.
   const unpriced = opening.flatMap(({ market, mark }) => (mark === null ? [{ market, profit: null, met: [], ends: null }] : []));
-  const own = coins.filter((one) => one.asset !== 'USDC' && one.value !== null).map((one) => coinThere(one, move, to));
+  const priced = coins.filter((one) => one.asset !== 'USDC' && one.value !== null);
+  return (move, to = null) => moved(whatIf, marks, unpriced, priced, move, to);
+}
+function moved(
+  whatIf: Plug['whatIf'],
+  marks: readonly { readonly market: MarketId; readonly mark: Dec }[],
+  unpriced: IfMoved['opened'],
+  coins: readonly Coin[],
+  move: Dec,
+  to: Dec | null,
+): IfMoved {
+  const at = add('1', move);
+  const there = marks.length ? whatIf(Object.fromEntries(marks.map(({ market, mark }) => [market, mul(mark, at, 'half-up')]))) : null;
+  const own = coins.map((one) => coinThere(one, move, to));
   const made = there ? (there.change ?? null) : '0';
   const held = add('0', ...own.map((one) => one.change));
   return {

@@ -33,6 +33,8 @@ export function walletTokens(
 }
 
 export type NodeRead = (method: 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call', params: unknown[]) => Promise<unknown>;
+/** Several reads in one question, with an answer for each in their order. One that nobody answered is undefined. */
+export type NodeReadAll = (asks: { method: 'eth_getBalance' | 'eth_call'; params: unknown[] }[]) => Promise<readonly unknown[]>;
 
 export interface WalletRow {
   symbol: string;
@@ -62,7 +64,14 @@ function balanceOfData(owner: string): string {
 const word = (answer: unknown): bigint | null =>
   typeof answer === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(answer) ? BigInt(answer) : null;
 
-export async function readWallet(read: NodeRead, chainId: number, address: string, tokens: WalletToken[]): Promise<WalletRead> {
+/** With `readAll` its coins are one question, and without it one each: a wallet in the browser takes only one at a time. */
+export async function readWallet(
+  read: NodeRead,
+  chainId: number,
+  address: string,
+  tokens: WalletToken[],
+  readAll: NodeReadAll = (asks) => Promise.all(asks.map(({ method, params }) => read(method, params).catch(() => undefined))),
+): Promise<WalletRead> {
   const block = (await read('eth_getBlockByNumber', ['latest', false]).catch(() => null)) as {
     number?: unknown;
     timestamp?: unknown;
@@ -71,20 +80,18 @@ export async function readWallet(read: NodeRead, chainId: number, address: strin
   const time = word(block?.timestamp ?? null);
   if (number === null || time === null) return { ok: false };
   const at = `0x${number.toString(16)}`;
-  const answers = await Promise.all(
-    tokens.map((token) =>
-      (token.address === null
-        ? read('eth_getBalance', [address, at])
-        : read('eth_call', [{ to: token.address, data: balanceOfData(address) }, at])
-      ).then(word, () => null),
-    ),
+  const asks = tokens.map((token) =>
+    token.address === null
+      ? { method: 'eth_getBalance' as const, params: [address, at] }
+      : { method: 'eth_call' as const, params: [{ to: token.address, data: balanceOfData(address) }, at] },
   );
+  const answers = await readAll(asks).catch(() => null);
   const rows: WalletRow[] = [];
   const unread: string[] = [];
   const missed: (string | null)[] = [];
   tokens.forEach((token, i) => {
-    const units = answers[i];
-    if (units === null || units === undefined) {
+    const units = word(answers?.[i]);
+    if (units === null) {
       unread.push(token.symbol);
       missed.push(token.address);
     } else if (units > 0n) rows.push({ symbol: token.symbol, token: token.address, amount: exactUnits(units.toString(), token.decimals) });

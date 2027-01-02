@@ -53,5 +53,3 @@ export const IDENTITY_USERS_PAYEE_CARD = defineProcedure({
     { verdict: 'refuse', input: { userId: 'not-a-guid' } },
   ],
 });
-
-export const IDENTITY_HANDLES_PROCEDURES = [IDENTITY_ME, IDENTITY_USERS_RESOLVE_HANDLE, IDENTITY_USERS_PAYEE_CARD] as const;

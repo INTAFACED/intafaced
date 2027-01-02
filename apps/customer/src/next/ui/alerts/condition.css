@@ -1,0 +1,171 @@
+/* The same form on the desk, on the Mac and on the phone. Its inks are the ink of the place it stands in; only its heights are told. */
+.cond {
+  --cond-h: 34px;
+  --cond-r: 8px;
+  --cond-line: color-mix(in srgb, currentColor 14%, transparent);
+  --cond-fill: color-mix(in srgb, currentColor 6%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  & button,
+  & input,
+  & select {
+    height: var(--cond-h);
+    min-width: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    border: 0;
+    border-radius: var(--cond-r);
+  }
+  & input,
+  & select {
+    background: var(--cond-fill);
+    box-shadow: inset 0 0 0 1px var(--cond-line);
+  }
+  & :is(input, select, button):focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 1px;
+  }
+  & input {
+    padding: 0 9px;
+  }
+  & input::placeholder {
+    color: color-mix(in srgb, currentColor 45%, transparent);
+  }
+  & input[aria-invalid] {
+    outline: 1px dashed currentColor;
+  }
+}
+.cond-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cond-select {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 110px;
+  align-items: center;
+  min-width: 0;
+  & select {
+    width: 100%;
+    padding: 0 24px 0 9px;
+    appearance: none;
+    text-overflow: ellipsis;
+  }
+  & option,
+  & optgroup {
+    color: CanvasText;
+    background: Canvas;
+  }
+  & svg {
+    position: absolute;
+    right: 9px;
+    pointer-events: none;
+    opacity: 0.6;
+  }
+}
+.cond-num {
+  width: 52px;
+  text-align: end;
+}
+.cond-level {
+  display: flex;
+  flex: 1 1 90px;
+  gap: 5px;
+  align-items: center;
+  & input {
+    flex: 1;
+    width: 60px;
+    text-align: end;
+  }
+}
+.cond-either {
+  display: flex;
+  /* Words too long to stand side by side stand below each other. */
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: calc(var(--cond-r) + 2px);
+  background: var(--cond-fill);
+  & button {
+    flex: 1 1 auto;
+    height: calc(var(--cond-h) - 6px);
+    padding: 0 6px;
+    background: none;
+    opacity: 0.62;
+    text-align: center;
+    white-space: nowrap;
+  }
+  & button:hover {
+    opacity: 1;
+  }
+  & button[aria-pressed='true'] {
+    background: color-mix(in srgb, currentColor 13%, transparent);
+    opacity: 1;
+  }
+}
+.cond-says {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  & b {
+    font-weight: 560;
+  }
+  & span {
+    opacity: 0.66;
+  }
+}
+.cond-then {
+  /* The buttons stay over the end of the form. */
+  scroll-margin-block: 50px;
+}
+.cond-no {
+  margin: 0;
+}
+.cond-go {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  & button {
+    padding: 0 14px;
+    background: var(--cond-fill);
+  }
+  & .go {
+    flex: 1;
+    font-weight: 560;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+  }
+  & .go:disabled {
+    opacity: 0.45;
+  }
+}
+.cond-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  & button {
+    height: calc(var(--cond-h) - 8px);
+    padding: 0 9px;
+    background: var(--cond-fill);
+  }
+}
+/* A finger needs more room than a mouse, and a phone zooms into a field with small letters. */
+.sh-body .cond {
+  --cond-h: 44px;
+  --cond-r: 6px;
+  gap: 10px;
+  margin: 10px 12px 0;
+  font-size: 13px;
+  line-height: 18px;
+  & input,
+  & select {
+    font-size: 16px;
+  }
+}

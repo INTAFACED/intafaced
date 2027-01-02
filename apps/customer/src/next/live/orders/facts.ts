@@ -3,7 +3,6 @@ import { DAILY_LOSS_GET } from '@intafaced/contracts/trade-daily-loss-procedures
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import {
   withOwnRates,
-  type VenueAccountSummary,
   type VenueApi,
   type VenueBestPrices,
   type VenueFeeRates,
@@ -16,12 +15,16 @@ import {
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
+import type { OwnSlips } from '../../base/slippage';
+import type { Dec } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
+import { mostOfOurs } from '../our-fee';
 import { metIn } from '../rest/met';
-import { belowZero, keptBy, opens, opposes, reckoned, spareFor } from './aside';
+import { behindMarket, belowZero, keptBy, opens, opposes, reckoned, spareFor, type Money } from './aside';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
+import type { Schedules } from './still-trades';
 import { tradesOf } from '../trades-of';
 import { refusedAs, tradesCoins, type Refusal } from './words';
 
@@ -29,7 +32,7 @@ import { refusedAs, tradesCoins, type Refusal } from './words';
 export const PRICE_LIVES_MS = 15_000;
 
 /** Everything a decision about one market rests on, read from the exchange itself and from our own service. */
-export interface Facts {
+export interface Facts extends Schedules {
   readonly owner: string;
   readonly status: VenueUp;
   readonly market: VenueMarket;
@@ -37,11 +40,14 @@ export interface Facts {
   readonly best: VenueBestPrices | null;
   /** How far past the best price a market order may go. Null: not known, so no market order. */
   readonly capBps: string | null;
+  /** The person's own limits, for an order that names none. Their stop keeps its own. */
+  readonly slips?: OwnSlips;
   readonly positions: readonly VenuePosition[];
   readonly orders: readonly VenueOrder[];
   /** Stops and targets our engine still owes a position. Null: not known. */
   readonly owed: readonly OwedExit[] | null;
-  readonly summary: VenueAccountSummary | null;
+  /** Where each list of markets has money of its own: the figures of this market's list (`behindMarket`). */
+  readonly summary: Money | null;
   readonly leverage: VenueLeverage | null;
   /** The money or the leverage above is missing only because it couldn't be read just now. */
   readonly moneyUnread?: true;
@@ -53,14 +59,20 @@ export interface Facts {
   readonly stopsAllowed: boolean | null;
   /** Our fee is approved, or there is none. Null: that can't be read. */
   readonly feeAllowed: boolean | null;
+  /** The most this wallet agreed to as our fee, which may be less than what we ask now. Absent: there is none, or that can't be read. */
+  readonly feeAgreed?: string | undefined;
   /** Only for a market of coins: what buys one, and how much of it is free to sell. Null: that can't be read. */
   readonly coins?: Have | null;
   /** What the open trade in this market made or lost so far. Null: that can't be told. */
   readonly soFar?: SoFar | null;
   /** Only for a change of the margin of a trade that has its own: what it holds. Null: that can't be read. */
   readonly ownMargin?: VenueIsolatedMargin | null;
+  /** The wallet signs only this by itself, so no stop or target can be set anew after it. */
+  readonly setsNone?: true;
   /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
   readonly partial?: true;
+  /** Only where this market's list counts in another dollar coin: what one of it was worth then, by which typed dollars become that coin. Null: not known. */
+  readonly rate?: Dec | null;
   /** When the exchange said what is open and what rests, by its own clock: the older of the two. */
   readonly saidAt: number;
   readonly at: number;
@@ -93,12 +105,12 @@ function modeOf(f: Facts, mode?: Mode): Mode | null | undefined {
  * may also use what waits on the other side keeps more. Null: it isn't known.
  */
 export function freeFor(f: Facts, mode?: Mode, side?: VenueOrder['side']): string | null {
-  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode));
+  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode), side && (side === 'buy' ? 'long' : 'short'));
   const [spare] = (side && spareFor(side, f.market.symbol, f)) || [ZERO];
   return freeOnce(free, str(-spare));
 }
 /** The account with another figure wherever it says what may be used. One that isn't known stays unknown. */
-const withFree = (now: VenueAccountSummary, to: (was: string) => string | null): VenueAccountSummary => {
+const withFree = (now: Money, to: (was: string) => string | null): Money => {
   const then = (was: string | null) => (was === null ? null : to(was));
   return {
     ...now,
@@ -141,7 +153,7 @@ export function dollarsIn(f: Facts, by: Scaled | null): Frees {
   return { said, was: sure ? said : null, by };
 }
 /** The account with this much more to use, in each figure that says it. Below zero: still not enough. Null: nobody knows how much. */
-export function withMoreFree(f: Facts, by: Scaled | null): VenueAccountSummary | null {
+export function withMoreFree(f: Facts, by: Scaled | null): Money | null {
   const { summary } = f;
   if (!summary || by === ZERO) return summary;
   const more = (was: string | null, really: () => Scaled | null): string | null => {
@@ -350,13 +362,15 @@ export async function readFacts(
 ): Promise<{ ok: true; facts: Facts } | { ok: false; refusal: Refusal }> {
   // A close need not wait for permissions. It must still use a fee answer that came before the position.
   const { builder } = status;
-  let feeAllowed: Facts['feeAllowed'] = builder ? null : true;
+  let fee: Pick<Facts, 'feeAllowed' | 'feeAgreed'> = { feeAllowed: builder ? null : true };
   const allowed = Promise.all([
     venue.entryExits(owner, signal),
     venue.protectionAgent(owner, signal),
     builder
-      ? venue.builderFeeApproval(owner, signal).then((fee) => {
-          if (fee.ok) feeAllowed = compare(dec(fee.data.value) ?? ZERO, dec(builder.feeBps) ?? ZERO) >= 0;
+      ? venue.builderFeeApproval(owner, signal).then((most) => {
+          if (!most.ok) return;
+          const { value } = most.data;
+          fee = { feeAllowed: compare(dec(value) ?? ZERO, dec(mostOfOurs(status)) ?? ZERO) >= 0, feeAgreed: value };
         })
       : null,
     // Without a limit the day isn't counted, so an order costs the exchange nothing extra.
@@ -390,14 +404,14 @@ export async function readFacts(
     capBps: best.ok && best.data.slippageCapBps.known ? best.data.slippageCapBps.value : null,
     positions: valueOf(positions) ?? [],
     orders: valueOf(orders) ?? [],
-    summary: valueOf(summary),
+    summary: summary.ok ? behindMarket(summary.data.value, symbol) : null,
     leverage: leverage && valueOf(leverage),
     ...(summary.ok && (!leverage || leverage.ok) ? {} : { moneyUnread: true as const }),
     ...coinsIn(balances, mode, market),
     saidAt: Math.min(...[positions, orders].map((one) => (one.ok ? Date.parse(one.data.asOf) : 0))),
     at: Date.now(),
   };
-  early?.({ ...seen, owed: null, ownRule: null, stopsAllowed: true, feeAllowed, partial: true });
+  early?.({ ...seen, owed: null, ownRule: null, stopsAllowed: true, ...fee, partial: true });
   const [owed, agent, , loss, pause, own] = await allowed;
   return {
     ok: true,
@@ -408,7 +422,7 @@ export async function readFacts(
       ownRule: metIn({ loss: loss.ok ? loss.data : null, pause: pause.ok ? pause.data : null }, seen.at),
       ...(loss.ok && pause.ok ? {} : { rulesUnread: true as const }),
       stopsAllowed: agent.ok ? agent.data.approved : null,
-      feeAllowed,
+      ...fee,
     },
   };
 }

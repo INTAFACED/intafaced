@@ -33,7 +33,6 @@ export const developerSupportKeySchema = z
     revokedBy: z.enum(API_KEY_REVOKED_BY).nullable(),
   })
   .strict();
-export type DeveloperSupportKey = z.infer<typeof developerSupportKeySchema>;
 
 export const developerSupportKeysOutputSchema = z.object({ asOf: instant, keys: z.array(developerSupportKeySchema) }).strict();
 export type DeveloperSupportKeys = z.infer<typeof developerSupportKeysOutputSchema>;
@@ -76,7 +75,6 @@ export const developerSupportCallSchema = z
     at: z.string().datetime(),
   })
   .strict();
-export type DeveloperSupportCall = z.infer<typeof developerSupportCallSchema>;
 
 export const developerSupportCallsOutputSchema = z
   .object({ asOf: z.string().datetime(), calls: z.array(developerSupportCallSchema) })

@@ -16,7 +16,6 @@ export const supportGrantReadInputSchema = z
     seconds: z.number().int().min(SUPPORT_READ_GRANT_MIN_SECONDS).max(SUPPORT_READ_GRANT_MAX_SECONDS),
   })
   .strict();
-export type SupportGrantReadInput = z.infer<typeof supportGrantReadInputSchema>;
 
 export const supportReadGrantSchema = z
   .object({

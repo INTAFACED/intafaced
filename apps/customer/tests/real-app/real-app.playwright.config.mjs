@@ -35,7 +35,14 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     // Every context, including each `browser.newContext()`, starts as the same TEST browser, which sign-up trusts, so
     // the new-device check asks only where a journey clears this cookie on purpose (J-identity-02 #5).
-    storageState: localTestDeviceState(),
+    // It has seen the way around too: whoever comes for the first time meets that window over Home and the desk (`src/next/base/around.ts`).
+    storageState: {
+      ...localTestDeviceState(),
+      origins: ['127.0.0.1', 'localhost'].map((host) => ({
+        origin: stackUrl('customer', host),
+        localStorage: [{ name: 'intafaced.next.around', value: 'seen' }],
+      })),
+    },
     // Every test that opens a page leaves a picture of what the app showed as it ended, passed or failed (project-state
     // d88: "proof kept for every pass"): `<outputDir>/<file>-<title, from "J-<module>-NN-<step>">/test-finished-1.png`,
     // one per page. A test with no page (an API-only step) leaves none. Pixels only: a password field draws dots and no

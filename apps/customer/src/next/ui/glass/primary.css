@@ -1,5 +1,5 @@
-/* One material. The three rooms keep their own type sizes, corners and spacing. */
-:is(.glass, .ph, .summit) {
+/* One material for Home and the phone. The desk is flat: its main button stands in `ui/desk/desk.css`. */
+:is(.glass, .ph) {
   --main: linear-gradient(180deg, rgba(232, 240, 239, 0.105), rgba(232, 240, 239, 0.035) 48%, rgba(232, 240, 239, 0.06));
   /* Pass through 20% of the brightened blur. Dark detail moves at 1.22x, white reflections stop at 20%. */
   --main-blur: blur(9px) saturate(0.5) brightness(6.1);
@@ -13,9 +13,8 @@
   inherits: false;
   initial-value: 0;
 }
-/* The desk's last press is of the same material: its side is in its word and along its edge (`desk.css`), never a filled plate. */
-:is(.glass, .ph)
-  :is(button, em):is(
+.surfaceControls
+  :is(button, em, a:where(.press)):is(
     .press:not(.quiet, em),
     .main-do,
     .m-go,
@@ -30,9 +29,7 @@
     .top > *,
     .hold,
     .hold-it
-  ),
-.summit button.primary,
-.summit .orderAction button.cta {
+  ) {
   --light: 240, 247, 247;
   --main-rim: linear-gradient(
     100deg,
@@ -46,7 +43,7 @@
   isolation: isolate;
   font-weight: 620;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.64);
-  &:not(.primary, .cta, .hold, .hold-it) {
+  &:not(.hold, .hold-it) {
     border: 1px solid transparent;
     & kbd {
       background: none;
@@ -100,7 +97,7 @@
   }
   @media (hover: hover) {
     &:hover::before,
-    button:hover &::before {
+    button:hover &:where(em)::before {
       --wake: 1;
     }
   }

@@ -200,6 +200,207 @@ describe('trade journal: the read and its own record', () => {
     return tradeJournalSchema.parse(outcome.journal);
   }
 
+  // Catches: a stop added minutes after a trade opened counted as what it risked, so one small risk pulled the average of all trades (#21695).
+  // Every figure of it is well formed, so no type or schema sees that.
+  it('gives a trade no risk when its first stop came later, also one that was kept with a risk', async () => {
+    const stopAt = (placedAt: Date, parent: string | null = null) =>
+      venue({
+        orderHistory: async () => ({
+          venueId: 'hl-test',
+          asOf: clock,
+          value: [trigger('BTC-PERP', 'sell', 'stop_loss', '96', placedAt, parent)],
+        }),
+      });
+    const btc = async (v: JournalVenue, store?: InMemoryTradeJournalStore) =>
+      (await answered(readTradeJournal(deps(v, store), input, 'user-1'))).trades.find((t) => t.symbol === 'BTC-PERP');
+    const none = {
+      plannedStop: '96',
+      risk: null,
+      rMultiple: null,
+      rMissing: 'no_stop_when_opened',
+      rules: { verdict: 'no_stop', oneR: null },
+    };
+    const store = new InMemoryTradeJournalStore();
+
+    // With its entry, or seconds after it: our engine covers what filled of a resting entry.
+    expect(await btc(stopAt(at('10:00:30'), 'c-entry'), store)).toMatchObject({ risk: '10', rMissing: null, rules: { verdict: 'kept' } });
+    expect(await btc(stopAt(at('10:00:50')))).toMatchObject({ risk: '10', rMissing: null });
+    expect(await btc(stopAt(at('10:02:00')))).toMatchObject(none);
+    // The same trade, kept before with a risk.
+    expect(await btc(stopAt(at('10:02:00')), store)).toMatchObject(none);
+  });
+
+  // Catches: every open page asked the venue for a person's whole order history again and again without one new trade, and a tenth of what one address may
+  // ask went there. What the trades say must stay the same without that read.
+  it('reads the order history for a new trade and not again for the trades it knows', async () => {
+    const store = new InMemoryTradeJournalStore();
+    let reads = 0;
+    const read = (fills: UserVenueFill[]) =>
+      answered(
+        readTradeJournal(
+          deps(
+            venue({
+              fills: async () => ({ ...account, asOf: clock, value: fills }),
+              positions: async () => ({ ...account, asOf: clock, value: [] }),
+              orderHistory: async () => {
+                reads += 1;
+                return { ...account, asOf: clock, value: [trigger('BTC-PERP', 'sell', 'stop_loss', '96', at('10:02:00'), null)] };
+              },
+            }),
+            store,
+          ),
+          input,
+          'user-1',
+        ),
+      );
+    const before = clock;
+    try {
+      await read(btcFills);
+      await read(btcFills);
+      // Just closed: the venue may not list its last stop yet.
+      expect(reads).toBe(2);
+      clock = at('10:30:00');
+      const asked = await read(btcFills);
+      expect(reads).toBe(3);
+      expect(asked.trades[0]).toMatchObject({ plannedStop: '96', risk: null, rMissing: 'no_stop_when_opened' });
+      const again = await read(btcFills);
+      expect(reads).toBe(3);
+      expect(again.trades).toEqual(asked.trades);
+      await read([...btcFills, ...ethFills]);
+      expect(reads).toBe(4);
+    } finally {
+      clock = before;
+    }
+  });
+
+  // Catches: the chart is complete before the last funding period is published. The same fills must give the same result as a fresh read.
+  it('includes each newly reported funding period once and keeps the original replay', async () => {
+    const store = new InMemoryTradeJournalStore();
+    const later = payment('BTC-PERP', 'long', '0.125', at('10:05:20'));
+    const earlier = payment('BTC-PERP', 'long', '9', at('10:00:30'));
+    const rows = [...btcFunding, earlier, later];
+    const read = (payments: UserVenueFundingPayment[] | null, first = false, book = store) => {
+      const v = venue({
+        fills: async () => ({ ...account, asOf: clock, value: btcFills }),
+        positions: async () => ({ ...account, asOf: clock, value: [] }),
+        fundingPayments: payments === null ? undefined : async () => ({ ...account, asOf: clock, value: payments }),
+        ...(!first
+          ? {
+              candles: async () => {
+                throw new Error('old candles are gone');
+              },
+            }
+          : {}),
+      });
+      return answered(readTradeJournal(deps(v, book), input, 'user-1'));
+    };
+    const original = (await read(btcFunding, true)).trades[0]!;
+    expect(original).toMatchObject({ funding: '-0.5', fundingPayments: 1, netPnl: '17.27', excursion: { complete: true } });
+    const replay = await store.replayOf(account, original.tradeId);
+    expect(replay?.complete).toBe(true);
+    const fresh = await read(rows, true, new InMemoryTradeJournalStore());
+    expect(fresh.trades[0]).toMatchObject({ funding: '-0.375', fundingPayments: 2, netPnl: '17.395', rules: { netPnl: '17.395' } });
+    for (const payments of [rows, rows, btcFunding, [], null]) {
+      const journal = await read(payments);
+      expect(journal.trades).toEqual(fresh.trades);
+      expect(journal.totals).toEqual(fresh.totals);
+      expect(await store.replayOf(account, original.tradeId)).toEqual(replay);
+    }
+  });
+
+  // Catches: a trade held longer than one read of its prices reaches, or first read long after it, asking the exchange for the same minutes on every visit.
+  it.each([
+    ['read right after its close', 0, '10:10:00', 3],
+    ['first read an hour after its close', 0, '11:30:00', 1],
+    ['held for longer than one read reaches', 13, '23:10:00', 1],
+  ] as const)('a trade whose prices are missing, %s', async (_name, hours, now, times) => {
+    const store = new InMemoryTradeJournalStore();
+    let asked = 0;
+    const was = clock;
+    clock = at(now);
+    const value = btcFills.map((f) => (f.side === 'sell' ? { ...f, filledAt: new Date(f.filledAt.getTime() + hours * 3_600_000) } : f));
+    const v = venue({
+      fills: async () => ({ ...account, asOf: clock, value }),
+      positions: async () => ({ ...account, asOf: clock, value: [] }),
+      candles: async () => {
+        asked++;
+        return { ...account, asOf: clock, value: [] };
+      },
+    });
+    const read = () => answered(readTradeJournal(deps(v, store), input, 'user-1'));
+    await read();
+    await read();
+    const { trades } = await read();
+    clock = was;
+    expect(asked).toBe(times);
+    expect(trades[0]).toMatchObject({ netPnl: '17.27', excursion: { complete: false } });
+    expect(trades[0]!.rMultiple).not.toBeNull();
+  });
+
+  // Catches: one late component hiding another, or counting either twice on the next read.
+  it.each(['together', 'settlement first', 'funding first'])('combines the closing adjustment and first payment %s', async (order) => {
+    const store = new InMemoryTradeJournalStore();
+    const read = (settled: boolean, paid: boolean) => {
+      const value = btcFills.map((f) => (settled && f.side === 'sell' ? { ...f, settlementAdjustment: a('1') } : f));
+      const v = venue({
+        fills: async () => ({ ...account, asOf: clock, value }),
+        positions: async () => ({ ...account, asOf: clock, value: [] }),
+        fundingPayments: async () => ({ ...account, asOf: clock, value: paid ? btcFunding : [] }),
+      });
+      return answered(readTradeJournal(deps(v, store), input, 'user-1'));
+    };
+    expect((await read(false, false)).trades[0]).toMatchObject({ netPnl: '17.77', fundingPayments: 0 });
+    if (order === 'settlement first') expect((await read(true, false)).trades[0]?.netPnl).toBe('18.77');
+    if (order === 'funding first') expect((await read(false, true)).trades[0]?.netPnl).toBe('17.27');
+    for (const current of [true, false]) {
+      const journal = await read(current, current);
+      expect(journal.trades[0]).toMatchObject({
+        settlementAdjustment: '1',
+        funding: '-0.5',
+        fundingPayments: 1,
+        netPnl: '18.27',
+        rules: { netPnl: '18.27' },
+      });
+      expect(journal.totals).toMatchObject({ count: 1, netPnl: '18.27', rulesNetPnl: '18.27' });
+    }
+  });
+
+  // Catches: a complete journal keeping its old result when the same closing fill now carries a separate settlement.
+  it.each([
+    ['2.5', '19.77'],
+    ['-3.25', '14.02'],
+  ])('counts settlement %s once with charges and funding, even on a kept trade', async (adjustment, net) => {
+    const store = new InMemoryTradeJournalStore();
+    const read = async (withSettlement: boolean, fresh = false) => {
+      const value = btcFills.map((f) => (withSettlement && f.side === 'sell' ? { ...f, settlementAdjustment: a(adjustment) } : f));
+      const v = venue({
+        ...(withSettlement && !fresh
+          ? {
+              candles: async () => {
+                throw new Error('old candles are gone');
+              },
+            }
+          : {}),
+        fills: async () => ({ ...account, asOf: at('10:10:00'), value }),
+        positions: async () => ({ ...account, asOf: at('10:10:00'), value: [] }),
+      });
+      return answered(readTradeJournal(deps(v, fresh ? new InMemoryTradeJournalStore() : store), input, 'user-1'));
+    };
+    expect((await read(false)).trades[0]).toMatchObject({ netPnl: '17.27', excursion: { complete: true } });
+    const fresh = await read(true, true);
+    for (const journal of [await read(true), await read(true)]) {
+      expect(journal.trades).toEqual(fresh.trades);
+      expect(journal.trades[0]).toMatchObject({
+        realisedPnl: '18',
+        settlementAdjustment: adjustment,
+        netPnl: net,
+        rules: { netPnl: net },
+        disciplined: { netPnl: '21.77' },
+      });
+      expect(journal.totals).toMatchObject({ netPnl: net, rulesNetPnl: net });
+    }
+  });
+
   it('a venue with no funding history still lists every trade, its funding and net result named unknown, never 0 (#12905)', async () => {
     const notOffered = async () => {
       throw new VenueRefusalError({
@@ -718,7 +919,7 @@ describe('trade journal: daily-aggregated funding attribution', () => {
     expect(mixedClose.journal.trades[0]).toMatchObject({ realisedPnl: '10', funding: null, netPnl: null });
   });
 
-  it('keeps hourly rows (no samples or samples: 1) on the exact existing periodAt > openedAt && periodAt <= closedAt rule', async () => {
+  it('keeps hourly rows (no samples) on the exact existing periodAt > openedAt && periodAt <= closedAt rule', async () => {
     const fills = [
       fill({ fillId: 'h1', symbol: 'BTC-PERP', side: 'buy', price: a('100'), amount: a('1'), filledAt: utc('2026-11-10T16:29:00.000Z') }),
       fill({
@@ -733,9 +934,8 @@ describe('trade journal: daily-aggregated funding attribution', () => {
     ];
     const funding = [
       dailyPay('BTC-PERP', 'long', '-9', '2026-11-10T00:00:00.000Z'),
-      dailyPay('BTC-PERP', 'long', '-8', '2026-11-10T00:00:00.000Z', 1),
       dailyPay('BTC-PERP', 'long', '-0.5', '2026-11-10T17:00:00.000Z'),
-      dailyPay('BTC-PERP', 'long', '-0.3', '2026-11-10T18:00:00.000Z', 1),
+      dailyPay('BTC-PERP', 'long', '-0.3', '2026-11-10T18:00:00.000Z'),
       dailyPay('BTC-PERP', 'long', '-7', '2026-11-10T20:00:00.000Z'),
     ];
     const { journal } = await runJournal({
@@ -745,5 +945,14 @@ describe('trade journal: daily-aggregated funding attribution', () => {
       now: '2026-11-25T10:00:00.000Z',
     });
     expect(journal.trades[0]).toMatchObject({ funding: '-0.8', fundingPayments: 2, netPnl: '9.2' });
+
+    // Held for one full hour of the day: the day's sum of that one hour stands at 00:00, before the trade began.
+    const short = await runJournal({
+      fills: [fills[0]!, { ...fills[1]!, filledAt: utc('2026-11-10T17:10:00.000Z') }],
+      funding: [dailyPay('BTC-PERP', 'long', '-0.5', '2026-11-10T00:00:00.000Z', 1)],
+      since: '2026-11-10T00:00:00.000Z',
+      now: '2026-11-25T10:00:00.000Z',
+    });
+    expect(short.journal.trades[0]).toMatchObject({ funding: '-0.5', fundingPayments: 1, netPnl: '9.5' });
   });
 });

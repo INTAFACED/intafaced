@@ -3,7 +3,6 @@ import { checkAccess } from '@intafaced/config';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { procedureCallers } from '@intafaced/contracts/trpc';
-import type { DeskRouting } from './desk-routing.js';
 import { createSupportHttpApp } from './http-app.js';
 import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
@@ -15,10 +14,7 @@ const serviceName = 'svc-support';
 const edgeContext = createEdgeContext({ serviceName, secret });
 const loop = createTicketKbLoopObserver();
 const support = new SupportService();
-// Mount the optional routing procedures too. Refusals must happen before a routing store is needed.
-const deps: Parameters<typeof createSupportRouter> = [support, loop, support];
-deps[15] = {} as DeskRouting;
-const router = createSupportRouter(...deps);
+const router = createSupportRouter(support, loop, support);
 const testAge = { open: true, internalSecret: internal, subjects: {} };
 const app = await createSupportHttpApp({ router, edgeContext, serviceName, identitySecret: internal, loop, testAge });
 afterAll(() => app.close());
@@ -38,29 +34,21 @@ function group(access: string, type: 'query' | 'mutation', paths: string, hasInp
 }
 
 const doors = [
-  ...group('public', 'mutation', 'guestCreate guestReply guestThread guestVerify kbSearchClick'),
-  ...group('public', 'query', 'getKb kbNeedsSignIn kbPopular kbRelated kbSection kbTopic listKb searchKb'),
-  ...group('public', 'query', 'contactChannels helpCentre kbLibrary officialChannels safety.mulePolicy', false),
-  ...group('support:ops', 'mutation', 'addInternalNote assign attachOps bulkUpdate claim defineRequestField defineRequestForm escalate'),
-  ...group('support:ops', 'mutation', 'groupsAddMember groupsRemoveMember groupsSave kbApprove kbPublishDraft kbSaveCategory'),
-  ...group('support:ops', 'mutation', 'kbSaveDraft kbSaveSection kbSaveTemplate kbSendBack kbSubmitForReview linkRecord macroSave'),
-  ...group('support:ops', 'mutation', 'mergeTickets publishKb recordVerificationCheck requestAccountFreeze requestWithdrawalFreeze'),
-  ...group('support:ops', 'mutation', 'responseTargetsSave routingSetMode setAttachmentSettings setContactChannels setHelpCentre'),
-  ...group('support:ops', 'mutation', 'setHelpCentreTranslation setKbAudience setProperties setStatus settle signatureSet staffAppoint'),
-  ...group('support:ops', 'mutation', 'staffSetAvailability staffSetRouting ticketSetGroup ticketSetRequiredSkill unclaim unpublishKb'),
-  ...group('support:ops', 'mutation', 'viewsDelete viewsSave'),
-  ...group('support:ops', 'mutation', 'claimNext staffHeartbeat', false),
-  ...group('support:ops', 'query', 'accountFreezeRecords accountState attachmentDownloadOps caseFile customerBalance groupsLog'),
-  ...group('support:ops', 'query', 'helpCentreTranslations kbDraft kbHistory listAll listQueue macroApply previewMerge propertyChanges'),
-  ...group('support:ops', 'query', 'ratingOps ratingSummary readDisclosure staffAvailabilityLog ticketLifecycle ticketLinks'),
-  ...group('support:ops', 'query', 'ticketProperties ticketRouting verificationChecks withdrawalFreezeRecords'),
-  ...group('support:ops', 'query', 'attachmentStatus bulkPolicy deskScope groupsList kbTemplates macros responseTargets', false),
-  ...group('support:ops', 'query', 'routingOverview routingWaiting signature staffAvailabilityPolicy staffList viewsCounts', false),
-  ...group('support:ops', 'query', 'viewsList', false),
-  ...group('support:read', 'query', 'attachmentDownload createdByRequest events get listComments listMine myLinkedRecords'),
-  ...group('support:read', 'query', 'myTicketProperties rating readAccess requestTeam ticketAttachments ticketFieldValues'),
-  ...group('support:read', 'query', 'attachmentLimits categories ratedMine requestForms', false),
-  ...group('support:write', 'mutation', 'attach close comment create grantRead kbFeedback rate'),
+  ...group('public', 'mutation', 'guestCreate guestReply guestThread guestVerify'),
+  ...group('public', 'query', 'officialChannels', false),
+  ...group('support:ops', 'mutation', 'groupsAddMember groupsRemoveMember groupsSave'),
+  ...group('support:ops', 'mutation', 'linkRecord'),
+  ...group('support:ops', 'mutation', 'recordVerificationCheck requestAccountFreeze requestWithdrawalFreeze'),
+  ...group('support:ops', 'mutation', 'setStatus settle staffAppoint'),
+  ...group('support:ops', 'mutation', 'ticketSetGroup'),
+  ...group('support:ops', 'query', 'accountFreezeRecords customerBalance groupsLog'),
+  ...group('support:ops', 'query', 'listAll listQueue'),
+  ...group('support:ops', 'query', 'readDisclosure ticketLinks'),
+  ...group('support:ops', 'query', 'verificationChecks withdrawalFreezeRecords'),
+  ...group('support:ops', 'query', 'deskScope groupsList', false),
+  ...group('support:read', 'query', 'get listComments listMine myLinkedRecords'),
+  ...group('support:read', 'query', 'rating readAccess'),
+  ...group('support:write', 'mutation', 'close comment create grantRead rate'),
 ];
 
 // Catches: an unreviewed public route, a missing guard or a mutation exposed as a query can all typecheck.
@@ -88,14 +76,14 @@ it.each(doors)('$path enforces $access before parsing input', async ({ path, typ
   }
   const headers = access === 'public' ? {} : session(access === 'support:ops' ? staff : customer);
   if (hasInput) expect((await send(headers)).statusCode).toBe(400);
-  else if (access === 'public' || path === 'categories' || path === 'bulkPolicy') expect((await send(headers)).statusCode).toBe(200);
+  else if (access === 'public') expect((await send(headers)).statusCode).toBe(200);
 });
 
 // Catches: a desk caller must not choose whose account to read by adding a field to an otherwise valid request.
 it('derives the account from the ticket', async () => {
   const ticketId = '22222222-2222-4222-8222-222222222222';
   const input = JSON.stringify({ ticketId, userId: '11111111-1111-4111-8111-111111111111' });
-  const response = await app.inject({ url: '/trpc/accountState', query: { input }, headers: session(staff) });
+  const response = await app.inject({ url: '/trpc/verificationChecks', query: { input }, headers: session(staff) });
   expect(response.statusCode).toBe(400);
 });
 
@@ -105,7 +93,7 @@ it('denies US access in the module policy and rejects a relabelled US session', 
   const { region } = edgeContext({ headers });
   const decision = checkAccess({ module: 'support', plane: 'fiat', region, kycTier: 'basic' });
   expect(decision).toMatchObject({ allowed: false, code: 'denied.screening_unconfigured' });
-  const response = await app.inject({ url: '/trpc/categories', headers: { ...headers, 'x-intafaced-region': 'DE' } });
+  const response = await app.inject({ url: '/trpc/listMine', headers: { ...headers, 'x-intafaced-region': 'DE' } });
   expect(response.statusCode).toBe(401);
 });
 

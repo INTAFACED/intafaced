@@ -11,11 +11,31 @@ let world: World;
 let leader: Person;
 let member: Person;
 let desk: DeskView;
+/** Settings that the owner has to make, and what is said while one is blank. Each has a world of its own, which starts beside the first tests. */
+const BLANK = [
+  ['owner.app_fee_unset', 'PARTNER_DESK_APP_FEE_TENTHS_BP'],
+  ['owner.leader_share_unset', 'PARTNER_DESK_LEADER_SHARE_MAX'],
+  ['owner.early_share_unset', 'PARTNER_DESK_EARLY_SHARE'],
+  ['owner.early_most_unset', 'PARTNER_DESK_EARLY_MOST'],
+  ['owner.early_days_unset', 'PARTNER_DESK_EARLY_DAYS'],
+  ['owner.builder_unset', 'PARTNER_DESK_BUILDER_ADDRESS'],
+] as const;
+const blank = new Map<string, Promise<World>>();
 beforeAll(async () => {
   world = await World.open();
+  for (const [, name] of BLANK) {
+    const starting = World.open({ [name]: '' });
+    // The test that needs it is told.
+    starting.catch(() => undefined);
+    blank.set(name, starting);
+  }
   ({ leader, member, desk } = await world.desk());
 });
-afterAll(() => world?.close());
+afterAll(async () => {
+  const worlds = await Promise.allSettled(blank.values());
+  const closed = await Promise.allSettled([world?.close(), ...worlds.map((w) => (w.status === 'fulfilled' ? w.value.close() : undefined))]);
+  for (const end of closed) if (end.status === 'rejected') throw end.reason;
+});
 
 const refused = (code: string) => expect.objectContaining({ code });
 const messages = async () => (await world.venueState()).orderMessages;
@@ -69,7 +89,7 @@ describe('a split that cannot be paid is refused before anything exists', () => 
   ])('%s', async (code, recipients) => {
     // A leader of its own each time: after three refusals that cost requests, the same one has to wait a minute.
     const by = await world.person('0');
-    const own = await by.createDesk('Mine', [{ address: by.address, share: 1000 }]);
+    const own = await by.createDesk(`Of ${by.address.slice(2, 12)}`, [{ address: by.address, share: 1000 }]);
     await expect(by.createDesk('Refused', recipients())).rejects.toEqual(refused(code));
     await expect(by.newSplit(own.id, recipients())).rejects.toEqual(refused(code));
     expect((await by.get<DeskView>(`/v1/desks/${own.id}`)).split.version).toBe(1);
@@ -78,7 +98,7 @@ describe('a split that cannot be paid is refused before anything exists', () => 
 
 describe('what a person reads', () => {
   const to = () => [{ address: leader.address, share: 1000 }];
-  it.each(["Nino's group", 'Nino’s  group ', 'Équipe de nuit', '夜のグループ', 'نادي الليل', '🌙 Night & Day, 24/7'])(
+  it.each(["Nino's group", 'Ana’s  group ', 'Équipe de nuit', '夜のグループ', 'نادي الليل', '🌙 Night & Day, 24/7'])(
     'a group can be named %s',
     async (name) => {
       const by = await world.person('0');
@@ -114,6 +134,25 @@ describe('what a person reads', () => {
     for (const name of ['INTAFACED', 'Hyperliquid Support', 'іntаfасеd', 'ɪɴᴛᴀꜰᴀᴄᴇᴅ', 'Official exchange support'])
       await expect(leader.createDesk(name, to())).rejects.toEqual(refused('desk.name_not_yours'));
     expect((await leader.createDesk('(VIP)', to())).name, 'a bracket at the front is harmless').toBe('(VIP)');
+  });
+
+  // Catches: somebody who opens a group under another leader's name, or one that reads like it, and is paid by that leader's people.
+  it('a group cannot carry the name of another group or its leader, and its own leader still can', async () => {
+    const [first, second] = [await world.person('0'), await world.person('0')];
+    const open = (by: typeof first, name: string, ledBy?: string) =>
+      by.post<DeskView>('/v1/desks', { name, ...(ledBy ? { ledBy } : {}), recipients: [{ address: by.address, share: 1000 }] });
+    await open(first, 'Harbour Lights', '@harbour');
+    for (const [name, ledBy] of [
+      ['harbour lights'],
+      ['HarbоurLіghts'],
+      ['Mine', '@Harbour'],
+      ['Harbour'],
+      ['Mine', 'Harbour Lights'],
+    ] as const)
+      await expect(open(second, name, ledBy), `${name} ${ledBy}`).rejects.toEqual(refused('desk.name_someone_elses'));
+    expect((await open(first, 'Harbour Lights 2', '@harbour')).ledBy).toBe('@harbour');
+    const both = await Promise.allSettled([open(first, 'Quay Nine'), open(second, 'Quay Nine')]);
+    expect(both.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
   });
 
   it.each([
@@ -293,19 +332,9 @@ describe('orders that must not go out', () => {
 });
 
 describe('what the owner decides', () => {
-  it.each([
-    ['owner.app_fee_unset', 'PARTNER_DESK_APP_FEE_TENTHS_BP'],
-    ['owner.leader_share_unset', 'PARTNER_DESK_LEADER_SHARE_MAX'],
-    ['owner.early_share_unset', 'PARTNER_DESK_EARLY_SHARE'],
-    ['owner.early_most_unset', 'PARTNER_DESK_EARLY_MOST'],
-    ['owner.early_days_unset', 'PARTNER_DESK_EARLY_DAYS'],
-    ['owner.builder_unset', 'PARTNER_DESK_BUILDER_ADDRESS'],
-  ])('is refused by name while it is blank: %s', async (code, name) => {
-    world.settings[name] = '';
-    await world.restart();
-    await expect(leader.createDesk('No fee', [{ address: leader.address, share: 1000 }])).rejects.toEqual(refused(code));
-    delete world.settings[name];
-    await world.restart();
+  it.each(BLANK)('is refused by name while it is blank: %s', async (code, name) => {
+    const by = await (await blank.get(name)!).person('0');
+    await expect(by.createDesk('No fee', [{ address: by.address, share: 1000 }])).rejects.toEqual(refused(code));
   });
 
   it('a raised fee reaches a member only with a new signature', async () => {
@@ -324,15 +353,19 @@ describe('what the owner decides', () => {
 });
 
 it('anything but the testnet is refused at the start', async () => {
-  for (const [url, appEnv] of [
+  const starts = [
     ['https://api.example.com', 'test'],
     ['https://api.example.com', 'dev'],
     ['http://127.0.0.1:9', 'dev'],
     ['http://127.0.0.1.example.com', 'test'],
-  ] as const) {
-    const env = plainEnv({ APP_ENV: appEnv, HL_API_URL: url, DATABASE_URL: world.databaseUrl, DATABASE_POOL_MAX: '1' });
-    await expect(new Running('service', ['dist/index.js'], env).finish()).rejects.toThrow(/refused/i);
-  }
+  ] as const;
+  // Each is a process of its own that ends by itself.
+  await Promise.all(
+    starts.map(async ([url, appEnv]) => {
+      const env = plainEnv({ APP_ENV: appEnv, HL_API_URL: url, DATABASE_URL: world.databaseUrl, DATABASE_POOL_MAX: '1' });
+      await expect(new Running('service', ['dist/index.js'], env).finish(), `${url} in ${appEnv}`).rejects.toThrow(/refused/i);
+    }),
+  );
 });
 
 it('money rule, after everything above: the shares of every fill add up to the fee the venue charged, and no fill is lost', async () => {

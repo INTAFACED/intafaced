@@ -1,5 +1,5 @@
 import { GatewayChannel, truncate, type GatewayConfig } from './gateway.js';
-import { ChannelRefusal, isPushAllowedKind, type DeliveryReceipt, type OutboundMessage } from './channel.js';
+import { ChannelRefusal, isPushAllowedKind, isPushAlwaysKind, type DeliveryReceipt, type OutboundMessage } from './channel.js';
 
 /**
  * External: A mailbox, shallowly.
@@ -72,7 +72,7 @@ export class PushChannel extends GatewayChannel {
 
   override async deliver(message: OutboundMessage): Promise<DeliveryReceipt> {
     if (!isPushAllowedKind(message.kind)) {
-      throw new ChannelRefusal('push', 'channel.disabled', `push only carries urgent trade warnings, not ${message.kind}`);
+      throw new ChannelRefusal('push', 'channel.disabled', `a phone is not told of ${message.kind}`);
     }
     const receipt = await super.deliver(message);
     this.probedOk = true;
@@ -94,6 +94,11 @@ export class PushChannel extends GatewayChannel {
       kind: message.kind,
       title: message.title,
       body: message.body,
+      ...(message.quiet ? { quiet: message.quiet } : {}),
+      ...(message.tag ? { tag: message.tag } : {}),
+      ...(message.at ? { at: message.at.getTime() } : {}),
+      ...(message.moment ? { moment: message.moment } : {}),
+      calm: !isPushAlwaysKind(message.kind),
       titleKey: message.titleKey,
       bodyKey: message.bodyKey,
       data: { href: message.href, kind: message.kind, notificationId: message.notificationId },

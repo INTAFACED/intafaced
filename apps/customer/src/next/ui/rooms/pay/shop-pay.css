@@ -1,0 +1,136 @@
+.rm .py-till {
+  /* Who gets the money is read before the hold, so it is never cut off. */
+  & > header h2 {
+    font-size: 21px;
+    line-height: 1.25;
+    font-weight: 570;
+    letter-spacing: -0.025em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    & span {
+      display: block;
+      font-size: 15px;
+      letter-spacing: 0;
+      color: var(--w2);
+    }
+  }
+  & > .rk-sum {
+    font-variant-numeric: tabular-nums;
+  }
+  & .py-paste {
+    display: grid;
+    gap: 6px;
+    color: var(--w3);
+    font-size: 12.5px;
+    & input {
+      height: 44px;
+      min-width: 0;
+      padding: 0 12px;
+      border-radius: 10px;
+      background: rgba(var(--g0), 0.42);
+      box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.24);
+      color: var(--w1);
+      font-size: 16px;
+      &::placeholder {
+        color: var(--w3);
+      }
+    }
+  }
+  & .py-much {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 40px;
+    line-height: 46px;
+    font-weight: 570;
+    letter-spacing: -0.026em;
+    color: var(--w1);
+    border-bottom: 1px solid rgba(var(--t3), 0.2);
+    & span {
+      color: var(--w3);
+    }
+    & input {
+      flex: 1;
+      min-width: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  & .py-tip {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 44px;
+    font-size: var(--rk-read);
+    line-height: 44px;
+    border-bottom: 1px solid rgba(var(--t3), 0.2);
+    & span {
+      color: var(--w3);
+      &:first-child {
+        flex: 1;
+      }
+    }
+    & input {
+      width: 7em;
+      background: none;
+      color: var(--w1);
+      font: inherit;
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  /* When it was paid stands beside the word, a step quieter. */
+  & .py-state span {
+    color: var(--w3);
+    font-variant-numeric: tabular-nums;
+  }
+  & .py-firsts {
+    & ul {
+      display: grid;
+      list-style: none;
+    }
+    & li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 44px;
+    }
+    & b,
+    & small {
+      display: block;
+    }
+    & b {
+      font-weight: 560;
+    }
+    & small {
+      color: var(--w2);
+      font-size: var(--rk-small);
+    }
+  }
+  & .py-tries {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    & h3 {
+      font-size: var(--rk-read);
+      font-weight: 560;
+      color: var(--w2);
+    }
+    & > div {
+      display: grid;
+      justify-items: start;
+      gap: 4px;
+    }
+    & .py-hit {
+      width: 100%;
+    }
+    & svg[role='img'] {
+      width: min(100%, 244px);
+      height: auto;
+      border-radius: 9px;
+    }
+  }
+}

@@ -44,3 +44,22 @@ export function removeTempDirs() {
     } catch {}
   }
 }
+
+/**
+ * Runs a replay whose press can never be made, without sitting out the real seconds the replayer gives it: the press is
+ * really tried five times, and when Playwright then only waits half a second between two more tries, the time is up at
+ * once. What the replayer does with a press it had to give up is all its own. Nothing else may run beside it.
+ */
+export async function withPressTimeUp(run) {
+  const real = globalThis.setTimeout;
+  let timeUp = null;
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    if (ms > 4_000 && ms <= 10_000) timeUp = fn;
+    return timeUp && ms === 500 ? real(timeUp, 0) : real(fn, ms, ...args);
+  };
+  try {
+    return await run();
+  } finally {
+    globalThis.setTimeout = real;
+  }
+}

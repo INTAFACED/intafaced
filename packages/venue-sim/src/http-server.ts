@@ -12,6 +12,7 @@ import {
   refuseTestVenueOutsideTest,
   venueClientOrderId,
   type AsOf,
+  type TrailingStopAsked,
   type MaybeKnown,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
@@ -31,10 +32,17 @@ import {
   type VenuePrint,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
+  VENUE_LANE_HEADER,
 } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from './signing.js';
 import { loadTestInstruments } from './instruments.js';
-import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketConfig, type WeightCaller } from './simulator.js';
+import {
+  TEST_VENUE_FIGURE_STALE_AFTER_MS,
+  TestVenueSimulator,
+  type SimMarketConfig,
+  type WeightCaller,
+  type WeightLane,
+} from './simulator.js';
 
 import { TEST_SPOT_RULES } from './instruments/shared.js';
 export { TEST_SPOT_RULES };
@@ -76,11 +84,6 @@ function testMakerKey(name: string) {
   return key;
 }
 const makerKeys = new Map<string, ReturnType<typeof privateKeyToAccount>>();
-
-export interface TestVenueHttpOptions {
-  readonly sim: TestVenueSimulator;
-  readonly deposit?: UserVenueDepositRoute | null;
-}
 
 type Answer = readonly [status: number, body: unknown];
 
@@ -140,7 +143,7 @@ function isVolumeRule(raw: unknown): raw is NonNullable<UserVenueSubAccountOpeni
 function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
   const v = raw as { known?: unknown; value?: unknown } | null;
   if (v && v.known === false) return { known: false };
-  if (v && v.known === true && typeof v.value === 'bigint' && v.value >= 0n) return { known: true, value: v.value as Amount };
+  if (v && v.known === true && typeof v.value === 'bigint' && v.value >= 0n) return { known: true, value: v.value };
   throw new VenueWireError(`${key} must be { known: false } or { known: true, value: "<decimal>" }`);
 }
 
@@ -591,6 +594,14 @@ export function requestWeightOf(path: string): number {
   return LIGHT_WEIGHT_PATHS.has(path) ? 2 : 20;
 }
 
+/** What the review of a close reads besides, dear or not. */
+const FOR_A_REVIEW: ReadonlySet<string> = new Set([...LIGHT_WEIGHT_PATHS, '/markets', '/agents', '/builder-fee-approval']);
+
+function weightLaneOf(path: string, named: string | null): WeightLane {
+  if (named === 'exit' || named === 'order') return named;
+  return FOR_A_REVIEW.has(path) ? 'review' : 'rest';
+}
+
 export const WEIGHT_CALLER_HEADER = 'x-test-venue-caller';
 
 export function weightCallerOf(header: string | readonly string[] | undefined): WeightCaller {
@@ -754,6 +765,7 @@ export async function answerTestVenue(
   rawBody: string,
   deposit: UserVenueDepositRoute | null = null,
   caller: WeightCaller = 'app',
+  lane: string | null = null,
 ): Promise<Answer> {
   if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health')
@@ -765,7 +777,7 @@ export async function answerTestVenue(
     ];
   if (method !== 'POST') return [405, { error: 'POST only' }];
   if (!path.startsWith('/test/')) {
-    const budget = sim.spendWeight(requestWeightOf(path), caller);
+    const budget = sim.spendWeight(requestWeightOf(path), caller, weightLaneOf(path, lane));
     if (!budget.allowed) {
       return [
         429,
@@ -917,6 +929,8 @@ async function route(
       return sim.agents(account(body));
     case '/order-history':
       return sim.orderHistory(account(body));
+    case '/orders-over-time':
+      return sim.ordersOverTime(account(body));
     case '/order-by-client-id':
       return sim.orderByClientId(account(body), str(body, 'venueClientOrderId'));
     case '/order-signer':
@@ -954,12 +968,18 @@ async function route(
         code: 'not_offered',
         detail: `${sim.venue.displayName} does not offer balanceGlance`,
       });
+    case '/trailing-stop-placed':
+      return sim.trailingStopPlaced(account(body), body.stop as TrailingStopAsked, body.times as { since: Date; until: Date });
     case '/own-moves':
       return sim.ownMoves(account(body));
+    case '/loan':
+      throw new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} lends nothing` });
     case '/builder-fee-approval':
       return sim.builderFeeApproval(account(body), str(body, 'builder'));
     case '/fee-status':
       return sim.feeStatus(body.account ? account(body) : null);
+    case '/referral':
+      throw new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} has no referrals` });
     case '/builder-totals':
       return sim.builderTotals(str(body, 'builder'));
     case '/builder-claims':
@@ -995,6 +1015,8 @@ async function route(
       return sim.vaults();
     case '/vault-holdings':
       return sim.vaultHoldings(account(body));
+    case '/lending':
+      return sim.lentAndOwed(account(body));
     case '/staking':
       return sim.staking();
     case '/staking-account':
@@ -1059,6 +1081,14 @@ async function route(
       if (body.exitsWithEntry !== undefined) {
         if (typeof body.exitsWithEntry !== 'boolean') throw new VenueWireError('exitsWithEntry must be true or false');
         sim.declareExitsWithEntry(body.exitsWithEntry);
+      }
+      if (body.targetsByPart !== undefined) {
+        if (typeof body.targetsByPart !== 'boolean') throw new VenueWireError('targetsByPart must be true or false');
+        sim.declareTargetsByPart(body.targetsByPart);
+      }
+      if (body.trailsStopsUnnamed !== undefined) {
+        if (typeof body.trailsStopsUnnamed !== 'boolean') throw new VenueWireError('trailsStopsUnnamed must be true or false');
+        sim.declareTrailsStopsUnnamed(body.trailsStopsUnnamed);
       }
       if (body.entersOnTrigger !== undefined) {
         if (typeof body.entersOnTrigger !== 'boolean') throw new VenueWireError('entersOnTrigger must be true or false');
@@ -1145,6 +1175,8 @@ async function route(
         amendsInPlace: sim.venue.amendsInPlace === true,
         movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
         exitsWithEntry: sim.venue.exitsWithEntry === true,
+        targetsByPart: sim.venue.targetsByPart === true,
+        trailsStopsUnnamed: sim.venue.trailsStopsUnnamed === true,
         entersOnTrigger: sim.venue.entersOnTrigger === true,
         cancelsPerAction: sim.venue.cancelsPerAction ?? null,
         scheduledCancelMinLeadMs: sim.venue.scheduledCancel?.minLeadMs ?? null,
@@ -1204,7 +1236,15 @@ async function route(
     }
     case '/test/settle-withdrawals':
       if (body.nonce !== undefined)
-        return { settled: sim.settleWithdrawal(account(body), str(body, 'nonce'), { outcome: 'done' }) ? 1 : 0, label: 'TEST' };
+        return {
+          settled: sim.settleWithdrawal(account(body), str(body, 'nonce'), {
+            outcome: 'done',
+            ...(body.txHash === undefined ? {} : { txHash: str(body, 'txHash') }),
+          })
+            ? 1
+            : 0,
+          label: 'TEST',
+        };
       return { settled: sim.settleWithdrawals(), label: 'TEST' };
     case '/test/set-mark': {
       const price = body.price;
@@ -1261,6 +1301,13 @@ async function route(
       sim.setTriggerSources(str(body, 'symbol'), sources as ('mark' | 'last')[]);
       return { ok: true, label: 'TEST' };
     }
+    case '/test/market-minimum': {
+      const { minOrderNotional } = body;
+      if (typeof minOrderNotional !== 'bigint' || minOrderNotional <= 0n)
+        throw new VenueWireError('minOrderNotional is a decimal string above zero');
+      sim.setMarketLimits(str(body, 'symbol'), { minOrderNotional });
+      return { ok: true, label: 'TEST' };
+    }
     case '/test/market-add': {
       const symbol = str(body, 'symbol');
       const asset = (k: string): string => {
@@ -1273,7 +1320,7 @@ async function route(
         const v = body[k];
         if (v === null) return null;
         if (typeof v !== 'bigint' || v <= 0n) throw new VenueWireError(`${k} is a decimal string above zero, or null`);
-        return v as Amount;
+        return v;
       };
       const step = (k: string, fallback: Amount): Amount => {
         if (!(k in body) || body[k] === undefined) return fallback;
@@ -1591,9 +1638,11 @@ export function testVenueHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const caller = weightCallerOf(req.headers[WEIGHT_CALLER_HEADER]);
+      const named = req.headers[VENUE_LANE_HEADER];
+      const lane = typeof named === 'string' ? named : null;
       const isPureRead = method === 'POST' && PURE_READ_PATHS.has(path);
       const mayChangeStreams = method === 'POST' && !PURE_READ_PATHS.has(path);
-      void answerTestVenue(sim, method, path, Buffer.concat(chunks).toString('utf8'), deposit, caller).then(([status, body]) => {
+      void answerTestVenue(sim, method, path, Buffer.concat(chunks).toString('utf8'), deposit, caller, lane).then(([status, body]) => {
         if (res.writableEnded || res.destroyed) return;
         const meta = status === 200 && isPureRead ? etagMetaOf(body) : null;
         if (meta && matchesIfNoneMatch(req.headers['if-none-match'], meta.etag)) {

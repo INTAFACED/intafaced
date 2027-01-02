@@ -6,8 +6,11 @@ import { build, defineConfig, loadEnv, minifySync, type Plugin, type PluginOptio
 import { appChunks, pageBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
+import { shopPlugin } from './scripts/shop-plugin.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
+import { oneVoice } from './scripts/one-voice.mjs';
 import { stripContracts } from './scripts/strip-contracts.mjs';
+import { stripJsonSchema } from './scripts/strip-json-schema.mjs';
 
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
   if (mode !== 'production') return;
@@ -148,11 +151,46 @@ function noDuplicateModules(): Plugin {
   };
 }
 
+/** One of these as one plain script with a function of that name: the page's head runs it before any file of the app is here (`src/app/boot.ts`). */
+async function inHead(entry: string, name: string): Promise<string> {
+  const built = await build({
+    configFile: false,
+    root: CUSTOMER_ROOT,
+    publicDir: false,
+    logLevel: 'error',
+    build: {
+      target: 'es2022',
+      write: false,
+      minify: false,
+      cssMinify: true,
+      lib: { entry, formats: ['iife'], name },
+    },
+  });
+  const files = [built].flat().flatMap((one) => ('output' in one ? one.output : []));
+  const [script] = files;
+  if (files.length !== 1 || script?.type !== 'chunk') throw new Error(`${name} is ${files.length} files. The head can run only one.`);
+  return script.code;
+}
+/** The first picture of the desk. */
+export const deskFrame = (): Promise<string> => inHead('src/next/frame/first.ts', 'deskFrame');
+/** What holds the keys for its search. */
+export const deskKeys = (): Promise<string> => inHead('src/next/frame/keys.ts', 'deskKeys');
+
 export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
   return ownPage(
     'intafaced-walk-away-page',
     'walk-away.html',
     () => [noNodeBuiltins(), testBanner(env)],
+    env.LOCAL_STACK_FAST_FRONT === '1',
+  );
+}
+
+/** Whoever pays by a link has no account and none of the app, so the page behind it (`/pay/…`) holds nothing of it but the glass. */
+export function payPage(env: Record<string, string | undefined>): Plugin {
+  return ownPage(
+    'intafaced-pay-page',
+    'pay.html',
+    () => [stripContracts(env), noNodeBuiltins(), noAccountReader(), testBanner(env)],
     env.LOCAL_STACK_FAST_FRONT === '1',
   );
 }
@@ -163,16 +201,20 @@ export default defineConfig(({ mode }) => {
   const fastFront = env.LOCAL_STACK_FAST_FRONT === '1';
   return {
     plugins: [
+      oneVoice(),
       copyLanguages(),
       copyCoins(),
+      shopPlugin(),
       stripContracts(env),
+      stripJsonSchema(),
       noNodeBuiltins(),
       noAccountReader(),
       noDuplicateModules(),
-      pageBoot((script) => minifySync('boot.js', script).code),
+      pageBoot((script) => minifySync('boot.js', script).code, deskFrame, deskKeys),
       testBanner(env),
       hostDispatchReceipt(),
       walkAwayPage(env),
+      payPage(env),
     ],
     worker: { plugins: () => [noNodeBuiltins(), noAccountReader()] },
     server: {
@@ -189,7 +231,15 @@ export default defineConfig(({ mode }) => {
       ...(fastFront ? { minify: false, cssMinify: false } : {}),
       assetsInlineLimit,
       rolldownOptions: {
-        input: 'index.html',
+        // The rest of that picture, and what shows a returning person their own last one: the page asks for them by itself, without waiting for the app.
+        input: {
+          index: 'index.html',
+          frame: 'src/next/frame/run.ts',
+          last: 'src/next/frame/last-run.ts',
+          around: 'src/next/ui/around/first-run.ts',
+          aroundPhone: 'src/next/ui/phone-around/run.ts',
+          spanish: 'src/next/speech/app/spanish/ahead.ts',
+        },
         output: {
           codeSplitting: {
             groups: appChunks(),

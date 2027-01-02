@@ -36,8 +36,8 @@ test('J-identity-03 #5 the same address gets the same answer before and after it
     await button(page, 'Can’t get in?').click(wait);
     await page.getByRole('button', { name: /^My handle/ }).click(wait);
     await page.getByLabel('Email', { exact: true }).fill(who.email);
-    await button(page, 'Mail me my handle').click();
-    const line = page.getByRole('status').filter({ hasText: 'its handle is on its way' });
+    await button(page, 'Email my handle').click();
+    const line = page.getByRole('status').filter({ hasText: 'we’ll email your handle' });
     await expect(line).toBeVisible(wait);
     return line.innerText();
   };
@@ -66,8 +66,8 @@ test('J-identity-03 #4 a new password gets back in and every device with the old
     await expectSignedIn(other, who);
     await visit(page, '/findPwd');
     await page.getByLabel('Email', { exact: true }).fill(who.email);
-    await button(page, 'Mail me a link').click();
-    const code = page.getByLabel('Code from the mail', { exact: true });
+    await button(page, 'Send reset link').click();
+    const code = page.getByLabel('Reset code', { exact: true });
     await expect(code).toBeVisible(wait);
     const proof = () => /code=([^\s&]+)/.exec(mailedLines(who.email, 'password-reset').at(-1) ?? '')?.[1];
     await expect.poll(() => Boolean(proof()), wait).toBe(true);
@@ -80,7 +80,7 @@ test('J-identity-03 #4 a new password gets back in and every device with the old
       await save('short');
       await expect(page.getByRole('alert')).toContainText('12 characters');
       await save('TEST-breached-password-0001');
-      await expect(page.getByRole('alert')).toContainText('stolen', wait);
+      await expect(page.getByRole('alert')).toContainText('data breach', wait);
       await save(fresh);
       await expectSignedIn(page, who);
     } finally {

@@ -9,7 +9,7 @@ const notice = {
   market: 'SOL-PERP',
   at: AT,
   words: 'as it came',
-  closes: { side: 'sell', size: '1.64', net: '0.09', open: '0', said: 'Your order filled at 60.1.' },
+  closes: { side: 'sell', size: '1.64', net: '0.09', open: '0', said: 'Filled at 60.1.' },
 } as Message;
 const order = (more: Partial<OrderRecord> = {}): OrderRecord =>
   ({
@@ -27,12 +27,12 @@ const order = (more: Partial<OrderRecord> = {}): OrderRecord =>
 
 // Catches: the same sale that made +$0.11 in the notices and +$0.02 in Activity.
 it('says what the whole trade made as soon as its order is read, and until then that it is this order alone', () => {
-  const alone = 'Your order filled at 60.1. This alone made +$0.09 after its fees. That closed the trade.';
+  const alone = 'Filled at 60.1. Realized PnL +$0.09 after closing fees. Position closed.';
   expect(noticeWords(notice, [order()])).toBe(
-    'Your order filled at 60.1. The whole trade made +$0.02 after fees and funding, this close alone +$0.09. That closed the trade.',
+    'Filled at 60.1. Net PnL +$0.02 after fees and funding. Final close +$0.09 after closing fees. Position closed.',
   );
   expect(noticeWords({ ...notice, closes: { ...notice.closes!, open: '2' } }, [order({ did: 'made smaller', whole: null })])).toBe(
-    'Your order filled at 60.1. This part made +$0.09 after its fee. After it, 2 SOL was still open.',
+    'Filled at 60.1. Realized PnL +$0.09 after closing fees. Open after fill: 2 SOL.',
   );
   // Not read yet, another order, one of long before, or two that look the same: nobody guesses which.
   for (const records of [
@@ -53,12 +53,12 @@ it('says what is open now only of the trade that stands there with exactly that 
     stands = (more: Partial<Position> = {}) => ({ market: 'SOL-PERP', side: 'long', size: '2', ...more }) as Position;
   expect(noticeWords(left, null, stands())).toContain('2 SOL is open now.');
   for (const other of [null, undefined, stands({ size: '3' }), stands({ side: 'short' }), stands({ market: 'BTC-PERP' })])
-    expect(noticeWords(left, null, other)).toContain('After it, 2 SOL was still open.');
+    expect(noticeWords(left, null, other)).toContain('Open after fill: 2 SOL.');
 });
 // Catches: two closes of the same size within a quarter of an hour, where one is told with the result of the other.
 it('knows its order by the fills it names', () => {
   const named = { ...notice, fills: [{ id: 'f1', at: AT, size: '1.64', price: '60.1', left: '0' }] },
     two = [order({ fills: ['f0'], whole: '7' }), order({ id: 'b', fills: ['f1'] })];
-  expect(noticeWords(notice, two)).toContain('This alone made');
-  expect(noticeWords(named, two)).toContain('The whole trade made +$0.02');
+  expect(noticeWords(notice, two)).toContain('Realized PnL');
+  expect(noticeWords(named, two)).toContain('Net PnL +$0.02');
 });

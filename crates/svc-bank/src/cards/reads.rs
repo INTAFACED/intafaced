@@ -16,6 +16,7 @@ use crate::errors::Refusal;
 use crate::partner::pay_in::{self, PayInRail};
 use crate::partner::{CardStep, TestPartner, money_held_by, refuse};
 use crate::spaces::space::{owner_list_limit, pg, with};
+use crate::transfers::ports::SecurityLock;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Figures {
@@ -153,6 +154,8 @@ pub struct CardHoldBook {
     pub books: BTreeMap<String, Book>,
     pub holds: BTreeMap<String, Hold>,
     pub answers: BTreeMap<String, (String, super::moves::partner_book::Kept)>,
+    /// The holds in the partner's lasting book were taken over.
+    adopted: bool,
 }
 
 pub(crate) fn book_id(user_id: &str, asset_id: &str) -> String {
@@ -162,12 +165,16 @@ pub(crate) fn book_id(user_id: &str, asset_id: &str) -> String {
 #[derive(Clone, Copy)]
 pub struct CardFunds<'a> {
     pub partner: Option<&'a TestPartner>,
+    /// The owner's freeze and security lock.
+    pub lock: &'a dyn SecurityLock,
     pub now: Instant,
 }
 
 impl CardFunds<'_> {
     pub fn available(&self, user_id: &str, asset_id: &str) -> Option<Amount> {
-        self.partner?.lock().card_available(user_id, asset_id)
+        self.partner?
+            .lock()
+            .card_available(user_id, asset_id, self.now)
     }
 
     pub fn move_funds(
@@ -179,15 +186,79 @@ impl CardFunds<'_> {
         amount: Amount,
     ) -> Result<(), Refusal> {
         match self.partner {
-            Some(p) => p
-                .lock()
-                .card_move(key, step, user_id, asset_id, amount, self.now),
+            Some(p) => p.card_step(self.lock, key, step, user_id, asset_id, amount, self.now),
             None => Ok(()),
         }
     }
 }
 
 impl CardHoldBook {
+    /// After a start this book is empty while the partner still keeps money back for a card. Its own moves say which holds are open, so a
+    /// charge or a release that comes now finds them, and what nobody asks for runs out on its day.
+    pub(crate) fn adopt(&mut self, partner: Option<&TestPartner>, mode: Option<&str>) {
+        let Some(partner) = partner.filter(|_| !self.adopted) else {
+            return;
+        };
+        let state = partner.lock();
+        if state.sure().is_err() {
+            return;
+        }
+        self.adopted = true;
+        if !state.book.lasts() {
+            return;
+        }
+        let of = |step: &str, id: &str| {
+            state
+                .book
+                .by_key(&format!("card.partner.{step}:{id}"))
+                .map_or(Amount::ZERO, |m| m.amount)
+        };
+        for m in state.book.with_prefix(&hold_key("")) {
+            let Some(id) = m.key.strip_prefix(&hold_key("")) else {
+                continue;
+            };
+            let partner_ref = format!("TEST-card-partner:{}", m.key);
+            let ran_out = state
+                .book
+                .by_key(&format!("{partner_ref}:expired"))
+                .map(|m| m.amount);
+            let h = Hold {
+                partner_ref,
+                user_id: m.from.user_id.clone(),
+                asset_id: m.from.asset_id.clone(),
+                mode: mode.unwrap_or("partner_holds").to_owned(),
+                amount: m.amount,
+                expires_at: Instant(
+                    m.moved_at
+                        .0
+                        .saturating_add(TEST_CARD_HOLD_DAYS.saturating_mul(86_400_000)),
+                ),
+                captured: of("capture", id),
+                released: ran_out.unwrap_or_else(|| of("release", id)),
+                expired: ran_out.is_some(),
+                drawn: true,
+            };
+            let open = h.open();
+            if self.holds.contains_key(&m.key) {
+                continue;
+            }
+            if open > Amount::ZERO {
+                let b = self
+                    .books
+                    .entry(book_id(&h.user_id, &h.asset_id))
+                    .or_insert_with(|| Book {
+                        drawn: true,
+                        available: Amount::ZERO,
+                        held: Amount::ZERO,
+                        open: BTreeSet::new(),
+                    });
+                b.held += open;
+                b.open.insert(m.key.clone());
+            }
+            self.holds.insert(m.key.clone(), h);
+        }
+    }
+
     pub fn book_of(
         &mut self,
         terms: &PartnerTerms,
@@ -244,14 +315,50 @@ impl CardHoldBook {
         user_id: &str,
         asset_id: &str,
     ) -> Option<(Amount, Amount, bool)> {
-        let account = funds.available(user_id, asset_id);
+        let (account, pending) = if let Some(partner) = funds.partner {
+            let mut state = partner.lock();
+            // While the partner is away or its figures are old, nobody knows what is there.
+            state.known(user_id).ok()?;
+            let pending = state
+                .book
+                .person(user_id)
+                .iter()
+                .filter(|m| {
+                    m.from.asset_id == asset_id && m.key.starts_with("card.partner.notice:")
+                })
+                .try_fold(Amount::ZERO, |sum, m| {
+                    if m.to.user_id == crate::partner::CARD_HOLDS_OWNER {
+                        sum.checked_add(m.amount)
+                    } else if m.from.user_id == crate::partner::CARD_HOLDS_OWNER {
+                        sum.checked_sub(m.amount)
+                    } else {
+                        Some(sum)
+                    }
+                })?;
+            if pending.is_negative() {
+                return None;
+            }
+            (state.card_available(user_id, asset_id, funds.now), pending)
+        } else {
+            (None, Amount::ZERO)
+        };
+        if account.is_none() && !self.books.contains_key(&book_id(user_id, asset_id)) {
+            // Looking writes nothing down, and a book that lasts knows everybody who has money there: nothing is made up beside it.
+            if funds.partner.is_some_and(|p| p.lock().book.lasts())
+                && crate::partner::money_held_by(funds.partner, user_id) == "partner"
+            {
+                return None;
+            }
+            let available = parse_amount(terms.balance(asset_id)?).ok()?;
+            return Some((available, pending, false));
+        }
         let b = self.book_at(terms, user_id, asset_id, account)?;
         let free = if b.drawn {
             account.unwrap_or(Amount::ZERO)
         } else {
             b.available
         };
-        Some((free, b.held, b.drawn))
+        Some((free, b.held.checked_add(pending)?, b.drawn))
     }
 
     pub(crate) fn spendable(
@@ -268,6 +375,7 @@ impl CardHoldBook {
 
     pub(crate) fn hold_from(
         &mut self,
+        terms: &PartnerTerms,
         funds: &CardFunds<'_>,
         user_id: &str,
         asset_id: &str,
@@ -275,6 +383,7 @@ impl CardHoldBook {
         key: &str,
     ) -> Result<bool, Refusal> {
         let id = book_id(user_id, asset_id);
+        self.book_at(terms, user_id, asset_id, funds.available(user_id, asset_id));
         let drawn = self.books.get(&id).is_some_and(|b| b.drawn);
         if drawn {
             funds.move_funds(key, CardStep::Hold, user_id, asset_id, amount)?;
@@ -347,6 +456,8 @@ pub struct TestCardHolds<'a> {
     pub book: &'a Mutex<CardHoldBook>,
     pub terms: &'a PartnerTerms,
     pub partner: Option<&'a TestPartner>,
+    /// The owner's freeze and security lock.
+    pub lock: &'a dyn SecurityLock,
     pub pay_in: Option<&'a PayInRail>,
     pub now: Instant,
 }
@@ -355,6 +466,7 @@ impl TestCardHolds<'_> {
     pub fn funds(&self) -> CardFunds<'_> {
         CardFunds {
             partner: self.partner,
+            lock: self.lock,
             now: self.now,
         }
     }
@@ -379,9 +491,12 @@ impl TestCardHolds<'_> {
     }
 
     pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, CardHoldBook> {
-        self.book
+        let mut book = self
+            .book
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        book.adopt(self.partner, self.terms.custody_mode.as_deref());
+        book
     }
 }
 
@@ -456,6 +571,7 @@ pub fn test_card_holds<'a>(
         book,
         terms,
         partner: Some(partner),
+        lock: d.t.custody.lock,
         pay_in: d.t.partner.pay_in.as_ref(),
         now: d.now(),
     })
@@ -751,13 +867,17 @@ pub fn partner_held(
         ]));
     }
     let figures = match holds {
-        Some(h) => h.figures(&card.user_id, &card.asset_id)?.json(),
-        None => Json::Null,
+        Some(h) => Some(h.figures(&card.user_id, &card.asset_id)?),
+        None => None,
     };
+    let held = figures.as_ref().and_then(|f| f.held.as_ref());
+    let capacity = super::controls::capacity(d, &card, held)?;
     Ok(Json::obj([
         ("heldBy", Json::str(held_by)),
-        ("figures", figures),
+        ("figures", figures.map_or(Json::Null, |f| f.json())),
         ("authorizations", Json::Array(authorizations)),
+        ("notices", super::network::timeline(d, &card, page)?),
+        ("capacity", capacity),
     ]))
 }
 
@@ -1059,6 +1179,14 @@ mod tests {
 
         const ADA: &str = "ada";
 
+        /// An account that nobody has shut.
+        struct Open;
+        impl SecurityLock for Open {
+            fn read(&self, _: &str) -> Result<crate::transfers::ports::LockState, Refusal> {
+                Ok(Default::default())
+            }
+        }
+
         fn amt(s: &str) -> Amount {
             parse_amount(s).unwrap()
         }
@@ -1087,7 +1215,8 @@ mod tests {
         }
 
         fn main_of(p: &TestPartner) -> Option<Amount> {
-            p.lock().card_available(ADA, "USDC")
+            p.lock()
+                .card_available(ADA, "USDC", Instant(1_700_000_000_000))
         }
 
         fn hold(
@@ -1099,7 +1228,9 @@ mod tests {
         ) {
             let mut b = book.lock().unwrap();
             b.standing(terms, funds, ADA, "USDC").unwrap();
-            let drawn = b.hold_from(funds, ADA, "USDC", amt(amount), key).unwrap();
+            let drawn = b
+                .hold_from(terms, funds, ADA, "USDC", amt(amount), key)
+                .unwrap();
             b.holds.insert(
                 key.to_owned(),
                 Hold {
@@ -1147,6 +1278,7 @@ mod tests {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
+                lock: &Open,
                 pay_in: None,
                 now: Instant(1_700_000_000_000),
             };
@@ -1190,12 +1322,104 @@ mod tests {
         }
 
         #[test]
+        fn a_hold_of_an_earlier_start_is_found_released_once_and_runs_out_on_its_day() {
+            let paper = crate::partner::journal::Paper::default();
+            let start = || {
+                TestPartner::new()
+                    .unwrap()
+                    .with_journal(Box::new(paper.clone()))
+            };
+            let terms = terms();
+            let now = Instant(1_700_000_000_000);
+            {
+                let partner = start();
+                fund(&partner, "f-400", "400");
+                let book = Mutex::new(CardHoldBook::default());
+                let funds = CardFunds {
+                    partner: Some(&partner),
+                    lock: &Open,
+                    now,
+                };
+                for (id, amount) in [("a", "20"), ("b", "30"), ("c", "5")] {
+                    hold(&book, &terms, &funds, &hold_key(id), amount);
+                }
+                release(&book, &funds, &hold_key("c"), "card.partner.release:c");
+            }
+            let partner = start();
+            let book = Mutex::new(CardHoldBook::default());
+            let holds = |now| TestCardHolds {
+                book: &book,
+                terms: &terms,
+                partner: Some(&partner),
+                lock: &Open,
+                pay_in: None,
+                now,
+            };
+            assert_eq!(figures(&holds(now)), pair("350", "50"));
+            let state = |id: &str| holds(now).hold_state(&hold_key(id)).unwrap().unwrap();
+            assert_eq!(
+                (state("a").status, state("a").open),
+                ("held".to_owned(), "20".to_owned())
+            );
+            assert_eq!(
+                (state("c").status, state("c").open),
+                ("released".to_owned(), "0".to_owned())
+            );
+            release(
+                &book,
+                &holds(now).funds(),
+                &hold_key("a"),
+                "card.partner.release:a",
+            );
+            assert_eq!(figures(&holds(now)), pair("370", "30"));
+            let later = Instant(now.0 + TEST_CARD_HOLD_DAYS * 86_400_000);
+            assert_eq!(figures(&holds(later)), pair("400", "0"));
+            assert_eq!(
+                start().lock().card_available(ADA, "USDC", now),
+                Some(amt("400"))
+            );
+        }
+
+        #[test]
+        fn looking_before_the_money_is_back_makes_nothing_up_and_stands_in_nobodys_way() {
+            let terms = terms();
+            let looks = |partner: &TestPartner| {
+                let mut state = partner.lock();
+                let mut sw = state.board.get(ADA);
+                "off".clone_into(&mut sw.custody);
+                state.board.set(ADA, sw);
+                drop(state);
+                let book = Mutex::new(CardHoldBook::default());
+                let holds = TestCardHolds {
+                    book: &book,
+                    terms: &terms,
+                    partner: Some(partner),
+                    lock: &Open,
+                    pay_in: None,
+                    now: Instant(1_700_000_000_000),
+                };
+                let before = figures(&holds);
+                assert!(book.lock().unwrap().books.is_empty());
+                fund(partner, "f-40", "40");
+                assert_eq!(figures(&holds), pair("40", "0"));
+                before
+            };
+            let lasting = TestPartner::new()
+                .unwrap()
+                .with_journal(Box::new(crate::partner::journal::Paper::default()));
+            assert_eq!(looks(&lasting), (None, None));
+            // Beside a book that forgets, the programme's own figures still say what there is.
+            assert_eq!(looks(&TestPartner::new().unwrap()), pair("100", "0"));
+        }
+
+        #[test]
         fn a_drawn_card_spends_what_the_account_holds_and_nothing_beside_it() {
             let terms = terms();
             let partner = TestPartner::new().unwrap();
             fund(&partner, "f-1000", "1000");
             let funds = CardFunds {
                 partner: Some(&partner),
+                lock: &Open,
                 now: Instant(1_700_000_000_000),
             };
             let mut b = CardHoldBook::default();
@@ -1219,6 +1443,7 @@ mod tests {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
+                lock: &Open,
                 pay_in: None,
                 now: Instant(1_700_000_000_000),
             };
@@ -1249,6 +1474,7 @@ mod tests {
             let other = TestPartner::new().unwrap();
             let gone = CardFunds {
                 partner: Some(&other),
+                lock: &Open,
                 now: funds.now,
             };
             assert_eq!(
@@ -1261,6 +1487,7 @@ mod tests {
                     &terms,
                     &CardFunds {
                         partner: None,
+                        lock: &Open,
                         now: funds.now,
                     },
                     ADA,
@@ -1285,6 +1512,7 @@ mod tests {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
+                lock: &Open,
                 pay_in: None,
                 now,
             };

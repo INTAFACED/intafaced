@@ -42,6 +42,7 @@ export interface Seen {
   filled: boolean;
   /** An order of the press waits. Null: not known. */ rests: boolean | null;
   /** The exchange's record says itself what became of it. */ told: boolean;
+  /** The orders that the press set. */ set: readonly string[];
 }
 const HOLDS: Now = { title: null, words: null, warn: false, stands: true, reads: false },
   /** Nothing false in what the press said, and nothing that can be promised. */ OPEN: Now = { ...HOLDS, stands: false };
@@ -52,14 +53,27 @@ function otherwise({ stop, target }: Pick<Extract<Draft, { do: 'protect' }>, 'st
     ends = (['stop', 'target'] as const).filter((x) => asked[x] !== 'keep');
   return { gone: ends.filter((x) => asked[x] !== 'none' && !held[x]), left: ends.filter((x) => asked[x] === 'none' && held[x]) };
 }
-function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, read, settled, held }: Seen): Now {
+function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, read, settled, held, set }: Seen): Now {
   const accepted: Now = { ...OPEN, title: 'Your change was accepted', reads: true };
   if (!read) return accepted;
   if (!held)
     return coin
-      ? { ...OPEN, title: `No ${b} is left here`, words: 'It was sold or moved, so its auto-sell has nothing left to sell.' }
+      ? { ...OPEN, title: `No ${b} is left here`, words: 'It was sold or moved, so its stop loss has nothing left to sell.' }
       : { ...OPEN, title: `${b} is closed`, words: 'The trade has ended, and its protection with it.' };
   if (held.read !== 'known') return accepted;
+  // It did what it was set for. The exchange sells whole steps, so a crumb of the coin often stays listed, without a stop.
+  if (held.sold?.orders.some((id) => set.includes(id)))
+    return {
+      ...OPEN,
+      title: 'Your stop loss sold',
+      // The balance may be from just before the sale, so what is left is named only once it has lasted.
+      words: !held.sold.rest
+        ? `The ${b} left here is too little to sell.`
+        : settled
+          ? `The ${b} still here has no stop loss.`
+          : 'Its price was reached.',
+      warn: held.sold.rest && settled,
+    };
   const { gone, left } = otherwise({ stop, target }, held);
   if ((gone.length || left.length) && !settled) return accepted;
   if (gone.length)
@@ -79,6 +93,16 @@ function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, 
     : HOLDS;
 }
 export function standsNow(draft: Draft, now: Seen): Now {
+  // A schedule never rests on the exchange. Its absence there says nothing about its next piece.
+  if (draft.do === 'open' && draft.spread)
+    return {
+      ...OPEN,
+      title: 'Spread order received',
+      words:
+        draft.stop === 'none'
+          ? 'Follow fills or stop the rest on Home or in Open orders. No stop covers new fills automatically.'
+          : 'Follow fills or stop the rest on Home or in Open orders. Stopping the spread keeps the stop on what filled.',
+    };
   const { b, read, settled, held, ended, became, side, filled, rests, told } = now,
     over: Now = { ...OPEN, title: `${b} is closed`, words: 'The trade has ended since.' };
   switch (draft.do) {
@@ -206,6 +230,7 @@ export function useStands(draft: Draft, out: Outcome, since: number, made: Made,
     filled,
     rests: rests(here) ?? (r?.state === 'waits' ? true : null),
     told: !!r?.state && r.state !== 'waits',
+    set: out.orders,
   });
   return judged ? now : { ...now, stands: false };
 }

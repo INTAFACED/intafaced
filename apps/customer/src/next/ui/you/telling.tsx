@@ -3,7 +3,8 @@
  * sentence at the top, so that nobody counts on a mail that never comes.
  */
 import { useState, type FormEvent, type JSX } from 'react';
-import type { Telling as Told } from '../../plug/person.ts';
+import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
+import type { Answer, Telling as Told } from '../../plug/person.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import { Why } from '../columns/state.tsx';
 import { Press, type MarkOf } from './bits.tsx';
@@ -12,7 +13,7 @@ import { Row, Switch } from './parts.tsx';
 type Way = Told['ways'][number]['way'];
 const BY: Readonly<Record<Way, string>> = {
   app: 'in the app',
-  email: 'by mail',
+  email: 'by email',
   push: 'on this device',
   sms: 'by text message',
   telegram: 'on Telegram',
@@ -25,34 +26,101 @@ const FACE: Readonly<Record<string, MarkOf>> = {
   news: 'what',
   status: 'cold',
 };
+const DEVICE = [
+  ['orders', 'order fills'],
+  ['price_alerts', 'your alerts'],
+] as const;
+/** What a device hears of, where that is less than the kind holds elsewhere. */
+const PUSHED: Readonly<Record<string, string>> = {
+  orders: 'Order fills',
+  price_alerts: 'Your alerts, and orders awaiting your approval',
+};
+/** When a trade speaks here, and when it doesn't. The service decides it: `evaluateForcedClose` and `evaluateUnprotected` in svc-trade's `urgent-notice-math.ts`. */
+const DANGERS =
+  'Also with the app closed, you are warned of a trade or a loan near liquidation, a trade whose stop loss covers only part of it or sits beyond liquidation, and one with no stop loss that a bad day could liquidate. Other trades with no stop loss trigger no warning. You also hear of requests on your own protected money.';
 const listed = (all: readonly string[]): string => (all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
-/** The sentence at the top: where it stands, and what doesn't reach them. Push and Telegram send only their own warnings and none of the kinds below, so neither counts as a general way for them. */
-export function reachOf(ways: Told['ways'], canPush = false): string {
+const placesOf = (here: boolean, others: number): string =>
+  here
+    ? `this device${others ? ` and ${others === 1 ? 'your other one' : `${others} others`}` : ''}`
+    : others === 1
+      ? 'your other device'
+      : `${others || 'your'} other devices`;
+/** The sentence at the top: where it stands, and what doesn't reach them. Push and Telegram send only a part of the kinds below, so neither counts as a general way for them. */
+export function reachOf(ways: Told['ways'], canPush = false, about: Told['about'] = []): string {
   const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram' && w.way !== 'push'),
     telegram = ways.some((w) => w.way === 'telegram' && w.state === 'on'),
     pushWay = ways.find((w) => w.way === 'push'),
     push = pushWay?.state === 'on',
     on = out.filter((w) => w.state === 'on').map((w) => BY[w.way]),
     off = out.filter((w) => w.state !== 'on').map((w) => BY[w.way]),
-    device =
-      pushWay?.here === false
-        ? ' On your chosen device you hear only of a bare trade or a near forced close, and of nothing else.'
-        : ' On this device you hear only of a bare trade or a near forced close, and of nothing else.',
+    told = [
+      'a trade in danger',
+      ...DEVICE.flatMap(([id, words]) => (about.some((a) => a.id === id && a.on.includes('push')) ? [words] : [])),
+    ],
+    others = pushWay?.others ?? 0,
+    device = ` On ${placesOf(pushWay?.here !== false, others)} you hear of ${listed(told)}, also with the app closed.`,
     chat =
-      ' On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.';
+      ' Telegram sends your alerts, order fills, low margin, trades in danger, failed bill payments and requests on your own protected money.';
   if (on.length)
-    return `It stands in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${push ? device : ''}${telegram ? chat : ''}`;
+    return `It shows in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${push ? device : ''}${telegram ? chat : ''}`;
   const why = out.some((w) => w.state !== 'off')
     ? 'no way is set up'
     : pushWay && pushWay.state !== 'off'
       ? 'we can’t send mail or text messages'
       : 'we can’t send mail, text messages or anything to your phone';
   const extra = `${push ? device : ''}${telegram ? chat : ''}`;
-  return `It stands in What happened, with a sign at your name.${
+  return `It shows in What happened, with a badge at your name.${
     extra
-      ? `${extra} Look in here for the rest.`
-      : ` Outside the app nothing reaches you: ${why}. So ${canPush ? 'turn on alerts on this device below, or ' : ''}look in here when a trade is open.`
+      ? `${extra} Check here for the rest.`
+      : ` Outside the app nothing reaches you: ${why}. ${canPush ? 'Turn on alerts on this device below, or check' : 'Check'} here while a trade is open.`
   }`;
+}
+
+/** Their own chat with our bot. Telegram opens by their press on the address, and what they do there shows here by itself. */
+function Telegram({
+  linked,
+  to,
+  step,
+  tell,
+}: {
+  linked: boolean;
+  to: string | null;
+  step: string | undefined;
+  tell(to: string | null): Promise<Answer>;
+}): JSX.Element {
+  const [busy, setBusy] = useState(false),
+    [answer, hear] = useState<Answer | null>(null);
+  const press = (): void => {
+    if (busy) return;
+    setBusy(true);
+    void tell(linked ? null : 'chat')
+      .then(hear)
+      .finally(() => setBusy(false));
+  };
+  const opens = !linked && answer?.result === 'done' ? answer.opens : undefined;
+  const more = busy
+    ? linked
+      ? 'Disconnecting…'
+      : 'Asking for your address…'
+    : answer && 'words' in answer
+      ? answer.words
+      : (step ??
+        (linked
+          ? 'Your alerts, order fills and trades in danger. The bot answers /positions and /pnl, and never trades.'
+          : 'Your alerts, order fills and trades in danger, in a private chat with our bot. It can’t trade or move money.'));
+  return (
+    <section>
+      <h3>On Telegram</h3>
+      <div className="y-rows y-told">
+        <Row face="bell" name={linked && to ? to : 'Your Telegram chat'} more={more} end={<Switch on={linked} />} press={press} />
+      </div>
+      {opens ? (
+        <a className="press" href={opens} target="_blank" rel="noreferrer">
+          Open Telegram
+        </a>
+      ) : null}
+    </section>
+  );
 }
 
 export function Telling(): JSX.Element {
@@ -63,15 +131,35 @@ export function Telling(): JSX.Element {
     [pushNote, setPushNote] = useState<string | null>(null),
     [pushNeedsCode, setPushNeedsCode] = useState(false),
     [pushCode, setPushCode] = useState('');
-  if (!t) return <Why what="What we tell you" of={[p?.telling]} />;
+  if (!t) return <Why what="Notifications" of={[p?.telling]} />;
   const pushWay = t.ways.find((w) => w.way === 'push');
   const canPush = Boolean(p?.can('tell me by') && pushWay && pushWay.state !== 'off');
-  // Show ON only when this very browser holds the verified subscription; another device's registration offers to switch here instead of deleting it.
+  // Show ON only when this very browser holds the verified subscription. Each device is switched on and off for itself.
   const pushHere = pushWay?.state === 'on' && pushWay.here === true;
-  const pushElsewhere = pushWay?.state === 'on' && !pushHere;
+  const others = (pushWay?.state === 'on' && pushWay.others) || 0;
   const pushStep = !pushHere ? (pushWay?.step ?? null) : null;
   const pushNoteDevice = pushWay?.note ?? null;
 
+  const telegram = t.ways.find((w) => w.way === 'telegram');
+  const linked = telegram?.state === 'on' || Boolean(telegram?.step);
+
+  const kinds = (way: Way): JSX.Element[] =>
+    t.about
+      .filter((a) => a.can.includes(way))
+      .map((a) => {
+        const on = a.on.includes(way),
+          words = said[`${a.id}:${way}`];
+        return (
+          <Row
+            key={a.id}
+            face={FACE[a.id] ?? 'what'}
+            name={(way === 'push' && PUSHED[a.id]) || a.words}
+            {...(words && words !== '…' ? { more: words } : {})}
+            end={a.always ? 'always' : <Switch on={on} />}
+            {...(a.always ? {} : { press: () => turn(a.id, way, !on) })}
+          />
+        );
+      });
   const turn = (id: string, way: Way, on: boolean): void => {
     const key = `${id}:${way}`;
     if (said[key] === '…') return;
@@ -92,7 +180,7 @@ export function Telling(): JSX.Element {
           setPushNeedsCode(false);
           setPushCode('');
           setPushNote(answer.words);
-        } else if (answer.result === 'refused' && answer.code === 'push_needs_code') {
+        } else if (answer.result === 'refused' && answer.code === PUSH_NEEDS_CODE) {
           setPushNeedsCode(true);
           setPushNote(answer.words);
         } else if ('words' in answer) {
@@ -100,6 +188,15 @@ export function Telling(): JSX.Element {
           setPushNote(answer.words);
         }
       })
+      .finally(() => setPushBusy(false));
+  };
+
+  const endOthers = (): void => {
+    if (!p || pushBusy) return;
+    setPushBusy(true);
+    void p
+      .do({ do: 'tell me by', way: 'push', to: 'others-off' })
+      .then((answer) => setPushNote('words' in answer ? answer.words : null))
       .finally(() => setPushBusy(false));
   };
 
@@ -130,7 +227,7 @@ export function Telling(): JSX.Element {
 
   return (
     <div className="y-form">
-      <p className="y-lead">{reachOf(t.ways, canPush)}</p>
+      <p className="y-lead">{reachOf(t.ways, canPush, t.about)}</p>
       {canPush ? (
         <section>
           <h3>On this device</h3>
@@ -146,13 +243,13 @@ export function Telling(): JSX.Element {
                   : (pushNote ??
                     (pushHere
                       ? pushNoteDevice
-                        ? `Urgent warnings reach you on this device even when the app is closed. ${pushNoteDevice}`
-                        : 'Urgent warnings reach you on this device even when the app is closed.'
+                        ? `${DANGERS} ${pushNoteDevice}`
+                        : DANGERS
                       : pushStep
                         ? pushStep
-                        : pushElsewhere
-                          ? 'Alerts currently go to another device. Turn on here to receive them on this browser instead.'
-                          : 'Get urgent warnings about a bare trade or a near forced close when the app is closed.'))
+                        : others
+                          ? 'Alerts are already on for your other device. Turn them on here too.'
+                          : 'Get liquidation warnings, order fills and your alerts, also with the app closed.'))
               }
               {...(pushStep
                 ? {}
@@ -161,6 +258,16 @@ export function Telling(): JSX.Element {
                     press: togglePush,
                   })}
             />
+            {others ? (
+              <Row
+                face="bell"
+                name={others === 1 ? 'Your other device' : `Your ${others} other devices`}
+                more="Gets the same alerts. Turn it off here if you no longer have it."
+                end={<Switch on />}
+                press={endOthers}
+              />
+            ) : null}
+            {kinds('push')}
           </div>
           {pushNeedsCode || pushWay?.state === 'asked' ? (
             <form className="y-form" onSubmit={confirmCode}>
@@ -182,29 +289,21 @@ export function Telling(): JSX.Element {
           ) : null}
         </section>
       ) : null}
+      {telegram && telegram.state !== 'off' && p?.can('tell me by') ? (
+        <Telegram
+          key={String(linked)}
+          linked={linked}
+          to={telegram.to}
+          step={telegram.step}
+          tell={(to) => p.do({ do: 'tell me by', way: 'telegram', to })}
+        />
+      ) : null}
       {t.ways
-        .filter((w) => t.about.some((a) => a.can.includes(w.way)))
+        .filter((w) => (w.way !== 'push' || !canPush) && t.about.some((a) => a.can.includes(w.way)))
         .map((w, _, all) => (
           <section key={w.way}>
             {all.length > 1 || canPush ? <h3>{BY[w.way].replace(/^./, (c) => c.toUpperCase())}</h3> : null}
-            <div className="y-rows y-told">
-              {t.about
-                .filter((a) => a.can.includes(w.way))
-                .map((a) => {
-                  const on = a.on.includes(w.way),
-                    words = said[`${a.id}:${w.way}`];
-                  return (
-                    <Row
-                      key={a.id}
-                      face={FACE[a.id] ?? 'what'}
-                      name={a.words}
-                      {...(words && words !== '…' ? { more: words } : {})}
-                      end={a.always ? 'always' : <Switch on={on} />}
-                      {...(a.always ? {} : { press: () => turn(a.id, w.way, !on) })}
-                    />
-                  );
-                })}
-            </div>
+            <div className="y-rows y-told">{kinds(w.way)}</div>
           </section>
         ))}
     </div>

@@ -3,6 +3,7 @@ import { timestamp } from 'drizzle-orm/pg-core';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres, { type Sql } from 'postgres';
 import { databaseRetrySeconds } from './connection.js';
+import { sslFor } from './line.js';
 
 export const createdAt = () => timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow();
 export const updatedAt = () => timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow();
@@ -27,8 +28,10 @@ export interface Db<TSchema extends Record<string, unknown> = Record<string, nev
 
 export function createDb<TSchema extends Record<string, unknown>>(options: DbOptions, schema: TSchema): Db<TSchema> {
   const sql = postgres(options.url, {
+    // The type of a value comes from JavaScript, as in version 3 of the driver. Left to the server, a `Date` in a `date` column can move by a day.
+    infer: true,
     max: publishedPoolMax(options.max),
-    ssl: options.ssl ? 'require' : false,
+    ...sslFor(options.url, options.ssl ?? false),
     connection: {
       search_path: `${options.schema},public`,
       application_name: options.schema,

@@ -1,0 +1,126 @@
+# Each night Bombadil uses the whole app on the newest main as no tester would: hundreds of presses a minute on the desk, prices that jump, answers that get
+# lost, the same person on another device, all with TEST funds. What the desk says is held against the exchange the whole time (tooling/bombadil/rules.ts).
+# A fault is made as short as it goes. One that anybody may see becomes one issue, and the same fault never a second one. Of one near money it says only that it is there, and
+# how to play the same again in private (tell.mjs). A rule that nothing came up for says so, and a night that tested nothing is red.
+# By hand on a branch: `node tooling/bombadil/bombadil.mjs --branch <branch>`.
+name: Bombadil nightly
+on:
+  schedule:
+    - cron: '41 20 * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: bombadil-nightly
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  night:
+    name: Night (${{ matrix.machine }})
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: The Rust builds' key
+        id: rust
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "release=stack-rust-release-$RUNNER_OS-$id"; } >> "$GITHUB_OUTPUT"
+      - name: Main's Rust builds
+        id: bins
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+          restore-keys: stack-bins-${{ runner.os }}-
+      - name: Main's Rust packages, when the Rust code changed
+        if: steps.bins.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: ${{ steps.rust.outputs.release }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
+      - name: Install the browser
+        timeout-minutes: 5
+        uses: ./.github/actions/browser
+      - name: Bombadil in place of a walk's steps, and the beta's settings under a name that leads nowhere
+        run: |
+          echo .walk >> .git/info/exclude
+          mkdir .walk
+          jq -nc '{app: env.GITHUB_SHA, first: true, ownPrices: true, day: "bombadil"}' > .walk/START
+          node tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
+      - name: Build
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Start the app (TEST funds only)
+        env:
+          INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+          INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+        run: |
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/scripts/local-test-gates.mjs apply
+      - name: Play
+        env:
+          BOMBADIL_MINUTES: '10'
+        uses: ./tooling/walk
+      - name: Keep what the night showed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bombadil-${{ matrix.machine }}
+          path: ${{ runner.temp }}/day
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 1
+
+  tell:
+    name: One issue for each fault
+    needs: night
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bombadil-*
+          path: night
+      - run: node tooling/bombadil/tell.mjs night
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

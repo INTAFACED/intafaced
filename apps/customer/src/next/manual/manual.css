@@ -1,0 +1,558 @@
+/* The manual: a page to read, in the sheet over a room and at its own address. Flat, one ink, and figures of one width. */
+.manual {
+  --ink: #f3f4f4;
+  --soft: rgb(243 244 244 / 0.72);
+  --faint: rgb(243 244 244 / 0.56);
+  --line: rgb(243 244 244 / 0.1);
+  color: var(--soft);
+  font:
+    400 15px/23px Glass,
+    Inter,
+    system-ui,
+    sans-serif;
+  text-align: start;
+  letter-spacing: 0;
+  user-select: text;
+  -webkit-user-select: text;
+  & *,
+  & *::before {
+    box-sizing: border-box;
+  }
+  & h1,
+  & h2,
+  & p,
+  & ol,
+  & ul,
+  & dl,
+  & dd,
+  & table {
+    margin: 0;
+    padding: 0;
+  }
+  & h1 {
+    color: var(--ink);
+    font-size: 25px;
+    line-height: 31px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    outline: none;
+  }
+  & h2 {
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  & b,
+  & strong {
+    color: var(--ink);
+    font-weight: 560;
+  }
+  & .mn-one {
+    white-space: nowrap;
+  }
+  & dt .mn-one,
+  & th .mn-one {
+    white-space: normal;
+  }
+  & .mn-opens {
+    margin-top: 10px;
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 25px;
+    text-wrap: pretty;
+  }
+  & article > section {
+    margin-top: 30px;
+    & > :not(h2) {
+      margin-top: 9px;
+    }
+  }
+  & p,
+  & li,
+  & dd {
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  & ol {
+    padding-inline-start: 20px;
+    & li + li {
+      margin-top: 6px;
+    }
+    & li::marker {
+      color: var(--faint);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  & .mn-facts {
+    list-style: none;
+    & li + li {
+      margin-top: 9px;
+    }
+  }
+  & dl > div {
+    display: grid;
+    grid-template-columns: 128px 1fr;
+    gap: 4px 16px;
+    padding: 9px 0;
+    border-top: 1px solid var(--line);
+    &:last-child {
+      border-bottom: 1px solid var(--line);
+    }
+  }
+  & dt {
+    min-width: 0;
+    color: var(--ink);
+    overflow-wrap: break-word;
+  }
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+    & th,
+    & td {
+      padding: 8px 0 8px 14px;
+      border-bottom: 1px solid var(--line);
+      font-weight: 400;
+      text-align: end;
+      vertical-align: top;
+    }
+    & th:first-child {
+      padding-inline-start: 0;
+      text-align: start;
+    }
+    & thead th {
+      color: var(--faint);
+      font-size: 13px;
+      line-height: 19px;
+      vertical-align: bottom;
+    }
+    & tbody :is(th, td) {
+      color: var(--ink);
+    }
+  }
+  & code {
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgb(243 244 244 / 0.08);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.94em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  & kbd {
+    display: inline-block;
+    min-width: 22px;
+    padding: 0 6px;
+    border: 1px solid rgb(243 244 244 / 0.22);
+    border-radius: 5px;
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    line-height: 20px;
+    text-align: center;
+  }
+  & a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: rgb(243 244 244 / 0.34);
+    text-underline-offset: 3px;
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+  & :is(a, button):focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  & .mn-act {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    margin-top: 14px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 5px;
+    /* Clear dark glass with a brighter rim, as the main button of Home and the phone. */
+    background: linear-gradient(rgb(243 244 244 / 0.07), rgb(243 244 244 / 0.02));
+    box-shadow: inset 0 0 0 0.7px rgb(243 244 244 / 0.5);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 560;
+    text-decoration: none;
+    cursor: pointer;
+    &:hover {
+      box-shadow: inset 0 0 0 0.7px rgb(243 244 244 / 0.8);
+    }
+    &:active {
+      background: rgb(243 244 244 / 0.12);
+    }
+  }
+  & .mn-next {
+    display: grid;
+    justify-items: start;
+    gap: 7px;
+    margin-top: 34px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+  }
+  & .mn-list {
+    & section + section {
+      margin-top: 20px;
+    }
+    & h2 {
+      margin-bottom: 5px;
+      color: var(--faint);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    & a {
+      display: block;
+      padding: 5px 0;
+      color: var(--soft);
+      text-decoration: none;
+      &:hover,
+      &.on {
+        color: var(--ink);
+      }
+      &.on {
+        font-weight: 560;
+      }
+    }
+  }
+  & > header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 18px;
+    color: var(--faint);
+    font-size: 13px;
+    & :is(a, button) {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-decoration: none;
+      cursor: pointer;
+      &:hover {
+        color: var(--ink);
+      }
+    }
+  }
+}
+
+/* ---- beside what somebody does */
+.mn-sheet {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  --w: min(430px, 100vw);
+  box-sizing: border-box;
+  width: var(--w);
+  background: #111213;
+  & > header {
+    height: 46px;
+    padding: 0 10px 0 22px;
+    border-bottom: 1px solid var(--line);
+    & a {
+      margin-inline-start: auto;
+    }
+  }
+  & .mn-x {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-inline-start: -8px;
+    & svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+    }
+  }
+  & .mn-roll {
+    flex: 1;
+    min-height: 0;
+    padding: 24px 22px 40px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(243 244 244 / 0.2) transparent;
+  }
+  & .mn-list {
+    margin-top: 18px;
+  }
+}
+.mn-left,
+.mn-right,
+.mn-free {
+  inset-block: 0;
+  box-shadow: 0 0 44px rgb(0 0 0 / 0.5);
+  animation: mn-in 0.16s ease-out;
+}
+.mn-left,
+.mn-free {
+  left: 0;
+  border-right: 1px solid var(--line);
+  --from: -14px;
+}
+.mn-right {
+  right: 0;
+  border-left: 1px solid var(--line);
+  --from: 14px;
+}
+/* The form its steps are done in, where the room has one at the right edge (`anchor-name: --works`), stays in sight: the page ends where the form begins. */
+@supports (anchor-name: --works) {
+  .mn-right {
+    right: anchor(--works left, 0px);
+    border-right: 1px solid var(--line);
+  }
+  .mn-free {
+    left: max(0px, anchor(--works left, var(--w)) - var(--w));
+    border-left: 1px solid var(--line);
+  }
+}
+@keyframes mn-in {
+  from {
+    translate: var(--from, 0) var(--up, 0);
+    opacity: 0;
+  }
+}
+.mn-phone {
+  inset: 0;
+  width: auto;
+  padding-top: env(safe-area-inset-top);
+  font-size: 16px;
+  line-height: 25px;
+  --up: 18px;
+  animation: mn-in 0.18s ease-out;
+  & > header {
+    height: 52px;
+    padding: 0 8px 0 20px;
+    font-size: 15px;
+  }
+  & .mn-x {
+    width: 44px;
+    height: 44px;
+  }
+  & .mn-roll {
+    padding: 20px 20px calc(36px + env(safe-area-inset-bottom));
+  }
+  & .mn-act {
+    height: 44px;
+    padding: 0 18px;
+    font-size: 15px;
+  }
+  & .mn-list a {
+    padding: 10px 0;
+  }
+  & dl > div {
+    grid-template-columns: 1fr;
+  }
+}
+/* Beside the desk it speaks the desk's sizes, flat and dense. */
+.mn-desk {
+  --w: 384px;
+  font:
+    400 12px/17px Inter,
+    system-ui,
+    sans-serif;
+  & > header {
+    height: 34px;
+    padding: 0 6px 0 14px;
+    font-size: 11px;
+  }
+  & .mn-x {
+    width: 26px;
+    height: 26px;
+    & svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  & .mn-roll {
+    padding: 12px 14px 24px;
+  }
+  & h1 {
+    font-size: 14px;
+    line-height: 19px;
+    letter-spacing: 0;
+  }
+  & h2 {
+    font-size: 12px;
+    line-height: 17px;
+  }
+  & .mn-opens {
+    margin-top: 5px;
+    font-size: 12px;
+    line-height: 17px;
+  }
+  & article > section {
+    margin-top: 15px;
+    & > :not(h2) {
+      margin-top: 5px;
+    }
+  }
+  & .mn-facts li + li,
+  & ol li + li {
+    margin-top: 4px;
+  }
+  & dl > div {
+    grid-template-columns: 96px 1fr;
+    gap: 2px 12px;
+    padding: 4px 0;
+  }
+  & table {
+    & th,
+    & td {
+      padding: 4px 0 4px 10px;
+    }
+    & thead th {
+      font-size: 11px;
+      line-height: 15px;
+    }
+  }
+  & code {
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+  & kbd {
+    min-width: 17px;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: 11px;
+    line-height: 14px;
+  }
+  & .mn-act {
+    height: 24px;
+    margin-top: 9px;
+    padding: 0 10px;
+    border: 1px solid rgb(243 244 244 / 0.22);
+    border-radius: 4px;
+    background: none;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 500;
+    &:hover {
+      border-color: rgb(243 244 244 / 0.4);
+      box-shadow: none;
+    }
+  }
+  & .mn-next {
+    gap: 3px;
+    margin-top: 16px;
+    padding-top: 10px;
+  }
+  & .mn-list {
+    margin-top: 10px;
+    & section + section {
+      margin-top: 10px;
+    }
+    & h2 {
+      margin-bottom: 2px;
+      font-size: 11px;
+    }
+    & a {
+      padding: 2px 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn-sheet {
+    animation: none;
+  }
+}
+
+/* ---- at its own address */
+.mn-alone {
+  height: 100%;
+  overflow: hidden auto;
+  background: #0b0c0c;
+  font-size: 16px;
+  line-height: 25px;
+  & > header {
+    justify-content: space-between;
+    max-width: 1020px;
+    height: 64px;
+    margin: 0 auto;
+    padding: 0 28px;
+    font-size: 15px;
+    & a:first-child {
+      color: var(--ink);
+      font-weight: 600;
+      & span {
+        margin-inline-start: 6px;
+        color: var(--faint);
+        font-weight: 400;
+      }
+    }
+  }
+  & .mn-page {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 660px);
+    gap: 76px;
+    max-width: 1020px;
+    margin: 0 auto;
+    padding: 34px 28px 90px;
+  }
+  & h1 {
+    font-size: 33px;
+    line-height: 39px;
+  }
+  & h2 {
+    font-size: 18px;
+    line-height: 25px;
+  }
+  & .mn-opens {
+    font-size: 18px;
+    line-height: 28px;
+  }
+  & article > section {
+    margin-top: 38px;
+  }
+}
+@media (width < 760px) {
+  .mn-alone {
+    & > header {
+      height: 56px;
+      padding: 0 20px;
+    }
+    & .mn-page {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 44px;
+      padding: 14px 20px calc(48px + env(safe-area-inset-bottom));
+    }
+    &.mn-all .mn-page {
+      flex-direction: column;
+      gap: 26px;
+      & > div {
+        order: -1;
+      }
+    }
+    & h1 {
+      font-size: 28px;
+      line-height: 34px;
+    }
+    & .mn-opens {
+      font-size: 17px;
+      line-height: 26px;
+    }
+    & .mn-list a {
+      padding: 9px 0;
+    }
+    & dl > div {
+      grid-template-columns: 1fr;
+    }
+  }
+}

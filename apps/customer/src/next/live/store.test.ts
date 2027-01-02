@@ -1,6 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Known } from '../plug';
-import { derive, lazyLive, lingering, live, perKeyLately, toldOnce, type Store } from './store';
+import {
+  asIn,
+  countsPersonal,
+  derive,
+  lensNow,
+  lensOn,
+  opensWallet,
+  lazyLive,
+  lingering,
+  live,
+  LOADING,
+  perKeyLately,
+  reached,
+  toldOnce,
+  type Answer,
+  type Store,
+} from './store';
 
 /** A store the test changes by hand. It tells the ones that watch it in the order in which they came. */
 function source<T>(first: T): Store<T> & { set(next: T): void } {
@@ -131,6 +147,23 @@ describe('a figure that something else reads first', () => {
     asked = 0;
     below[0]!.read();
     expect(asked).toBe(1);
+  });
+
+  // Catches: the wallet of the one before, shown to whoever hears of the new person first, because a figure that is watched trusted that it would be told.
+  it('is right also for one who hears of the change before the figure does', () => {
+    const who = source('ann');
+    const wallet = derive((get) => `${get(who)}'s wallet`);
+    const shown = lingering(
+      derive((get) => get(wallet)),
+      0,
+    );
+    const heard: string[] = [];
+    who.watch(() => heard.push(shown.read()));
+    const page = screen(shown);
+    expect(shown.read()).toBe("ann's wallet");
+    who.set('bob');
+    expect(heard).toEqual(["bob's wallet"]);
+    expect(page).toEqual({ shows: "bob's wallet", told: 1 });
   });
 
   it('says nothing when what it says is the same', () => {
@@ -296,6 +329,33 @@ describe('an answer whose code comes later', () => {
   });
 });
 
+describe('a figure that stands only for a while', () => {
+  // Catches: a figure that stays for ever because nothing that it is read from changes any more, and one that is kept as an old one although it can't be true.
+  it('goes by itself when its time is over, and leaves no old one behind', () => {
+    vi.useFakeTimers();
+    const over = Date.now() + 60_000;
+    const own = source<Answer<number>>({ value: 7, at: 1 });
+    const one = live(
+      () => 'ann',
+      (get): Answer<number> => {
+        const now = get(own);
+        return 'value' in now || !get(reached(over)) ? now : { missing: 'unread', why: 'Nobody knows.', over: true };
+      },
+    );
+    const page = screen(one);
+    own.set(LOADING);
+    vi.advanceTimersByTime(59_000);
+    expect(page.shows).toEqual({ is: 'old', value: 7, at: 1 });
+    vi.advanceTimersByTime(1_000);
+    expect(page.shows).toEqual({ is: 'unknown', why: 'Nobody knows.' });
+    own.set(LOADING);
+    expect(one.read()).toEqual({ is: 'unknown', why: 'Nobody knows.' });
+    own.set({ value: 8, at: 2 });
+    expect(page.shows).toEqual({ is: 'known', value: 8, at: 2 });
+    vi.useRealTimers();
+  });
+});
+
 describe('the parts of one answer', () => {
   const parts = () => {
     const prices = Array.from({ length: 20 }, () => source(0));
@@ -342,5 +402,44 @@ describe('the parts of one answer', () => {
     vi.runAllTimers();
     expect([left.mock.calls.length, stays.mock.calls.length]).toEqual([0, 1]);
     vi.useRealTimers();
+  });
+});
+
+describe('the same figure as another wallet of theirs sees it', () => {
+  const wallet = (address: string) => ({ address });
+  const open = source(wallet('0xann'));
+  opensWallet(open, wallet);
+  const holds = new Map([
+    ['0xann', source(1)],
+    ['0xmade', source(20)],
+  ]);
+  const savings = source(300);
+  const price = source(2);
+  let priced = 0;
+  const twice = derive((get) => ((priced += 1), get(price) * 2));
+  const worth = derive((get) => get(holds.get(get(open).address)!) * get(twice) + (countsPersonal() ? get(savings) : 0));
+  const [home, brought] = [lensOn('0xmade', true), lensOn('0xann', false)];
+  const all = derive((get) => get(asIn(home, worth)) + get(asIn(brought, worth)));
+
+  // Catches: a sum over two wallets in which both are the open one, or which changes when the other one is opened, or has their savings twice.
+  it('is the same whichever is open, and has what belongs to no wallet once', () => {
+    expect([worth.read(), all.read()]).toEqual([304, 20 * 4 + 300 + 4]);
+    open.set(wallet('0xmade'));
+    expect([worth.read(), all.read()]).toEqual([380, 384]);
+    open.set(wallet('0xann'));
+    expect([worth.read(), all.read()]).toEqual([304, 384]);
+    // what has nothing to do with a wallet is worked out once for all of them
+    expect(priced).toBe(1);
+  });
+
+  // Catches: a total that stands still when a price moves or something arrives in the wallet that isn't open.
+  it('hears of what happens in each of them, and nobody who listens looks through another wallet', () => {
+    const heard: unknown[] = [];
+    const stop = all.watch(() => heard.push([all.read(), lensNow()]));
+    holds.get('0xmade')!.set(21);
+    expect(heard).toEqual([[388, null]]);
+    price.set(3);
+    expect(heard.at(-1)).toEqual([22 * 6 + 300, null]);
+    stop();
   });
 });

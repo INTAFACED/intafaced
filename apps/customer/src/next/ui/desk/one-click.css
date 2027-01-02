@@ -1,0 +1,59 @@
+/* One-click trading: seen at a glance while it is on, in the same quiet boxes as everything beside it. */
+.summit {
+  & .oneClick {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    padding: 4px 8px;
+    margin-block-end: 5px;
+    border-radius: var(--r);
+    background: color-mix(in srgb, var(--warn) 9%, var(--panel));
+    color: var(--dim);
+    font-size: var(--sm);
+    line-height: 16px;
+    & > b,
+    & > button > b {
+      color: var(--warn);
+      white-space: nowrap;
+    }
+    & > span {
+      flex: 1;
+      min-width: 0;
+      text-wrap: pretty;
+    }
+    /* Two lines, also with one in them: the key under it never moves away from the hand. */
+    &:not(.book) > span {
+      min-height: 32px;
+    }
+    &.goes > span {
+      color: var(--fg);
+    }
+    & > button {
+      min-height: 0;
+      padding: 0 2px;
+      color: var(--soft);
+      white-space: nowrap;
+    }
+  }
+  & .oneClick.book {
+    flex: none;
+    margin: 0;
+    padding: 3px 10px;
+    border-radius: 0;
+    /* Two lines, whatever it says: a narrow book has no room for an order in one, and the rows under it never move away from the hand. */
+    & > span {
+      display: -webkit-box;
+      height: 32px;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+  }
+  & .oneClickHere button::after {
+    content: none;
+  }
+  & .oneClickHere button span {
+    margin-left: 0;
+    font-weight: 600;
+  }
+}

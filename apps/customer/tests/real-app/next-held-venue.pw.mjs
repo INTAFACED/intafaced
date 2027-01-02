@@ -18,6 +18,7 @@ import {
   theTrade,
   windowsAway,
   ticketLeverage,
+  wholeCents,
 } from './next-front.mjs';
 
 const run = nextVenue('held');
@@ -59,7 +60,7 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
   await secondDesk(money, privateKey);
   const headline = money.getByRole('heading', { name: /^(Everything you have|What could be read|In your trading account)$/ });
   const total = dollars(toUnits(START));
-  const line = money.getByText('Behind orders', { exact: true });
+  const line = money.getByText('Held by orders', { exact: true });
   const listed = money.getByRole('button', { name: /BTC buy/ });
   const inspect = async (order) => {
     // J-wallet-01 #7. One pool backs both kinds of trading, even with a reservation on it.
@@ -83,13 +84,13 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
     await expectFront(money, 'next');
     await expect(headline.locator('..').locator('strong')).toHaveText(total, wait);
     await money.getByRole('tab', { name: 'Money', exact: true }).click();
-    const all = money.getByRole('region', { name: 'All your money', exact: true });
+    const all = money.getByRole('region', { name: 'Everything you have', exact: true });
     await expect(all.locator('strong')).toHaveText(total, wait);
     await expect(all.getByRole('button', { name: /^Free in trading/ })).toHaveCount(1, wait);
     expect(toUnits(pool.locked)).toBe(kept);
     expect(toUnits(pool.free) + kept).toBe(toUnits(value.amount));
     const free = all.getByRole('button', { name: /^Free in trading/ }).getByText(/^\$/);
-    await expect(free).toHaveText(dollars(toUnits(account.withdrawable)), wait);
+    await expect(free).toHaveText(dollars(wholeCents(toUnits(account.withdrawable))), wait);
     if (order) {
       expect(kept).toBeGreaterThan(0n);
       await expect(line.locator('..')).toContainText(dollars(kept), wait);
@@ -101,7 +102,11 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
       await expect(protectedSale).toHaveCount(1, wait);
       await expect(protectedSale).toContainText(dollars(toUnits(fee.locked)));
       await expect(protectedSale).toContainText(size);
-      await expect(money.getByRole('button', { name: /^Can leave now/ })).toContainText(dollars(toUnits(account.withdrawable)));
+      // This exchange never says whether there is a loan, so nobody can tell what the trades can spare. Then the amount is called what it is.
+      await expect(money.getByRole('button', { name: /^Exchange limit/ })).toContainText(
+        dollars(wholeCents(toUnits(account.withdrawable))),
+        wait,
+      );
     } else {
       await expect(line).toHaveCount(0);
       await expect(listed).toHaveCount(0);

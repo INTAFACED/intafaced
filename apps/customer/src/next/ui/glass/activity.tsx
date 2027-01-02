@@ -8,7 +8,7 @@ import { useLive } from '../../base/use-live.ts';
 import { tradeHistory } from '../../base/ended.ts';
 import { isZero } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
-import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
+import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col, useSomeRead } from '../columns/kit.tsx';
 import { sinceWhen } from '../columns/rest.tsx';
 import { Why } from '../columns/state.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -19,6 +19,7 @@ import { NOTHING, RoomIs, beganAt, keyDay, longDay, monday, openLamp, plusDays, 
 import { Pane } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
+import { dialogOver } from './stage-keys.ts';
 import { useKept } from '../columns/kept.ts';
 import './activity.css';
 
@@ -45,7 +46,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     over = !!last && !OWN.has(last.k);
   // Only a complete, current reading can say there has never been a trade, even when every day nets to zero.
   const history = tradeHistory(now),
-    fresh = history === 'none' && !!days && days.every((d) => isZero(d.booked));
+    fresh = history === 'none' && !!days && days.every((d) => !d.missingFees && !d.pending && !d.ideas && isZero(d.booked));
   const s = useKept<Shown & { list: readonly Trade[]; more: boolean; to: number }>([days, byWeek, trades, page, today, fresh], () => {
     const mon = monday(Date.now()),
       began = beganAt(days, trades),
@@ -86,7 +87,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     if (over) return;
     const f = (e: KeyboardEvent): void => {
       const l = looked.current;
-      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('.palette,.bar')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || dialogOver() || (e.target as HTMLElement | null)?.closest?.('.palette,.bar')) return;
       const part: Partial<Look> | null = l.open
         ? { open: null }
         : l.span || l.market
@@ -106,12 +107,12 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     /** One day is no stretch of time: it goes by its own name. */
     one = shown.length === 1 ? longDay(shown[0]!.at) : null,
     name = one
-      ? `Trading ${/^(Today|Yesterday)$/.test(one) ? one.toLowerCase() : `on ${one}`}${from ? `, until ${from}` : ''}`
+      ? `Trades and fees ${/^(Today|Yesterday)$/.test(one) ? one.toLowerCase() : `on ${one}`}${from ? `, until ${from}` : ''}`
       : shown.length
-        ? `Trading made, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : (from ?? 'today')}`
+        ? `Trades and fees, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : (from ?? 'today')}`
         : s.more
-          ? `Trading made, ${day(s.from)} to today`
-          : 'What trading made';
+          ? `Trades and fees, ${day(s.from)} to today`
+          : 'Your trades and fees';
   return (
     <RoomIs.Provider value={room}>
       <ColIs.Provider value={HOME}>
@@ -140,7 +141,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
           ) : (
             <div className="a-under">
               <Sources trades={s.list} days={shown} left={left} />
-              <Extremes trades={s.list} left={left} />
+              <Extremes trades={s.list} days={shown} left={left} />
             </div>
           )}
           <List days={all} trades={trades ?? NONE} seen={now} />
@@ -156,16 +157,15 @@ function Begin(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     paths = useKnown(plug.daily?.paths?.('1D')),
-    three = (useKnown(plug.daily?.assets) ?? []).filter((a) => a.own && ['BTC', 'ETH', 'SOL'].includes(a.symbol)).slice(0, 3),
+    three = useSomeRead(plug.daily?.assets)
+      .filter((a) => a.own && ['BTC', 'ETH', 'SOL'].includes(a.symbol))
+      .slice(0, 3),
     go = (page: Page) => () => open('', page);
   return (
     <Pane className="a-begin" label="How a day begins">
       <div>
-        <h2>Every trade will stand on the day it ends</h2>
-        <p>
-          The glass of a day takes the colour of what it made. Its blocks are the trades, each as large as what it brought. Press a day and
-          you see everything that led to it.
-        </p>
+        <h2>No closed trades yet</h2>
+        <p>Each day shows its realized PnL and one block per closed trade, sized by PnL. Select a day for its details.</p>
       </div>
       <div className="a-three">
         {three.map((a) => (

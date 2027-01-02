@@ -1,11 +1,12 @@
 // Which desk, how many charts, one more box: the three things a hand wants from above.
-import { useContext, useState } from 'react';
+import { useCallback, useContext, useState } from 'react';
 import { DeskSeat } from '../../../base/desk-entry';
-import { base, Icon, useShell } from '../core';
+import { base, Icon } from '../core';
 import { parts, useBench, useDesk } from './Boxes';
-import { asItCame, charts, COUNTS, drop, keepAs, READY, rename, TOLD, touched, type Box, type SetUp } from './desks';
-import { Glimpse, WHY } from './Glimpse';
+import { asItCame, charts, COUNTS, drop, keepAs, pinned, PRESETS, rename, TOLD, touched, type Box, type SetUp } from './desks';
+import { useOrderAsk, useUnasked } from './order-ask';
 import { Pop } from './Pop';
+import { later } from '../../columns/later.tsx';
 import { keys } from '../../../base/keys';
 
 /** The small picture of a desk with `n` charts. */
@@ -28,12 +29,16 @@ function Cells({ n }: { n: number }) {
 }
 export function useCharts() {
   const { store } = useBench();
-  return (n: number) => {
-    const d = store.read().desk,
-      step = d.boxes[charts(d)[0] ?? '']?.chosen as object | undefined;
-    // Which market a new one shows, the desk finds (`filled`): what is open first, then the most traded.
-    store.count(n, (): Box => ({ kind: 'chart', link: 0, market: null, chosen: step }));
-  };
+  // Search uses this action to build the desk commands. Typing leaves those commands unchanged.
+  return useCallback(
+    (n: number) => {
+      const d = store.read().desk,
+        step = d.boxes[charts(d)[0] ?? '']?.chosen as object | undefined;
+      // Which market a new one shows, the desk finds (`filled`): what is open first, then the most traded.
+      store.count(n, (): Box => ({ kind: 'chart', link: 0, market: null, chosen: step }));
+    },
+    [store],
+  );
 }
 function Charts({ close }: { close: () => void }) {
   const now = useDesk(),
@@ -62,6 +67,12 @@ function Charts({ close }: { close: () => void }) {
     </>
   );
 }
+/** The small pictures and the words beside the names. They come once somebody is about to open that list, and until then their places are empty. */
+const Glimpses = later<{ kind: string; words?: boolean }>(() => import('./Glimpse').then((m) => m.About));
+function Glimpse({ kind, words = false }: { kind: string; words?: boolean }) {
+  const { is: Is } = Glimpses.useWay(true);
+  return Is ? <Is kind={kind} words={words} /> : words ? '\u00a0' : <i className="glimpse" />;
+}
 function Add({ close }: { close: () => void }) {
   const { store, hand } = useBench();
   return (
@@ -81,7 +92,9 @@ function Add({ close }: { close: () => void }) {
           >
             <span>
               <b>{p.name}</b>
-              <small>{WHY[p.kind]}</small>
+              <small>
+                <Glimpse kind={p.kind} words />
+              </small>
             </span>
             <Glimpse kind={p.kind} />
           </button>
@@ -114,6 +127,7 @@ function Row({ s, close }: { s: SetUp; close: () => void }) {
           <input
             autoFocus
             aria-label="Name"
+            spellCheck={false}
             maxLength={32}
             value={naming}
             onFocus={(e) => e.target.select()}
@@ -196,11 +210,11 @@ function SetUps({ close }: { close: () => void }) {
   const { store } = useBench(),
     now = useDesk(),
     [text, type] = useState(''),
-    own = now.desks.all.filter((s) => !s.made);
+    own = now.desks.all.filter((s) => !s.made && !s.research);
   return (
     <>
       <small className="popName">Ready made</small>
-      {READY.map((r) => now.desks.all.find((s) => s.made === r)).map((s) => s && <Row key={s.id} s={s} close={close} />)}
+      {PRESETS.map((r) => now.desks.all.find((s) => s.made === r)).map((s) => s && <Row key={s.id} s={s} close={close} />)}
       {!!own.length && <small className="popName">Yours</small>}
       {own.map((s) => (
         <Row key={s.id} s={s} close={close} />
@@ -218,6 +232,7 @@ function SetUps({ close }: { close: () => void }) {
           <input
             aria-label="Name for this desk"
             placeholder="Save this desk as"
+            spellCheck={false}
             maxLength={32}
             value={text}
             onChange={(e) => type(e.target.value)}
@@ -259,16 +274,22 @@ function SetUps({ close }: { close: () => void }) {
     </>
   );
 }
+const BACK = {
+  lead: 'Back returns this desk to how it was, and the order with it.',
+  hint: (from: string) => `Keep ${base(from)} to leave both as they are.`,
+};
 /** `alone`: over a desk in its own window, where only that desk has a name. */
 export function DeskBar({ alone = false }: { alone?: boolean }) {
-  const { store } = useBench(),
-    { go } = useShell(),
+  const bench = useBench(),
+    { store } = bench,
+    { go } = useUnasked(),
     now = useDesk(),
+    { ask, question } = useOrderAsk(bench, bench.separate ? BACK : null, now.turned),
     on = now.setUp,
     n = charts(now.desk).length,
     // Whoever came from the film finds its desk again beside the others, also after they looked at another one.
     film = useContext(DeskSeat)?.desk ?? null;
-  const shown = now.desks.all.filter((s) => s.id === on.id || (!alone && (s.made === 'trading' || s.made === 'focus' || s.id === film)));
+  const shown = alone ? [on] : pinned(now.desks, film, now.width === 'ultra');
   return (
     <>
       {shown.map((s) => (
@@ -300,7 +321,15 @@ export function DeskBar({ alone = false }: { alone?: boolean }) {
       >
         {(close) => <Charts close={close} />}
       </Pop>
-      <Pop kind="deskAdd" label="Add a box" data-add="" className="tool" face={<Icon name="plus" size={14} />}>
+      <Pop
+        kind="deskAdd"
+        label="Add a box"
+        data-add=""
+        className="tool"
+        face={<Icon name="plus" size={14} />}
+        onPointerEnter={Glimpses.near}
+        onFocus={Glimpses.near}
+      >
         {(close) => <Add close={close} />}
       </Pop>
       {now.turned && (
@@ -309,14 +338,18 @@ export function DeskBar({ alone = false }: { alone?: boolean }) {
           title={'Back to the desk as it was · ' + keys('alt B')}
           data-back=""
           onClick={() => {
-            const from = store.back1();
-            if (from) go('desk', from);
+            const back = () => {
+              const from = store.back1();
+              if (from) go('desk', from);
+            };
+            if (now.turned) ask(now.turned.from, back);
           }}
         >
           <Icon name="back" size={13} />
           Back
         </button>
       )}
+      {question}
     </>
   );
 }

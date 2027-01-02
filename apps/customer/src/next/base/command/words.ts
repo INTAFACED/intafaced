@@ -1,5 +1,6 @@
 /** A draft in a few words, as a row and as what it means. */
-import type { Dec, Draft, Market, MarketId, Outcome, Size } from '../../plug.ts';
+import { leaveTitle } from '../leave-words.ts';
+import type { Aim, Dec, Draft, Market, MarketId, Outcome, Size, Trail } from '../../plug.ts';
 import { abs, cmp, isDec, mul, plain as short, round, sign } from '../dec.ts';
 import { assertNever } from '../exhaustive.ts';
 import { percent, price, size } from '../format.ts';
@@ -34,6 +35,17 @@ function sizeWords(s: Size, m: Market | undefined): string {
   }
 }
 
+export function moveTitle(d: Extract<Draft, { do: 'move orders' }>, name: string): string {
+  const which = d.side === 'buy' ? 'bids' : d.side === 'sell' ? 'asks' : 'orders';
+  return `Move the ${name} ${which} ${sign(d.by.amount) > 0 ? 'up' : 'down'}`;
+}
+
+/** "50% at 60,000, 50% at 65,000". */
+export const aimWords = (aims: readonly Aim[], at: (p: Dec) => string): string =>
+  aims.map((x) => `${percent(x.share, { plus: false, places: 0 })} at ${at(x.at)}`).join(', ');
+/** A stop that follows the price says by how much, beside where it begins. */
+const behind = (trail: Trail | undefined): string =>
+  trail ? `, follows ${trail.by === 'percent' ? `${short(trail.away)}%` : `$${comma(trail.away)}`} behind` : '';
 export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m: Market) => string): { title: string; note: string } {
   const m = 'market' in d && d.market ? by.get(d.market) : undefined,
     name = m ? label(m) : 'market' in d ? (d.market ?? '') : '';
@@ -42,12 +54,12 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
     case 'open': {
       const verb = m?.kind === 'spot' ? (d.side === 'long' ? 'Buy' : 'Sell') : cap(d.side);
       return {
-        title: `${verb} ${name}, ${sizeWords(d.size, m)}`,
+        title: `${verb} ${name}, ${sizeWords(d.size, m)}${d.spread ? ` over ${d.spread.minutes} minutes` : ''}`,
         note: [
-          d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
-          d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}`,
-          d.target !== 'none' && `target ${at(d.target)}`,
-          d.leverage && `${short(d.leverage)}×`,
+          d.spread ? 'in pieces' : d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
+          d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}${behind(d.trail)}`,
+          d.targets ? `take profits ${aimWords(d.targets, at)}` : d.target !== 'none' && `take profit ${at(d.target)}`,
+          d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
           .join(' · '),
@@ -59,8 +71,8 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         note: [
           `${d.count} orders from ${at(d.from)} to ${at(d.to)}`,
           d.stop === 'none' ? 'no stop' : `stop ${at(d.stop)}`,
-          d.target !== 'none' && `target ${at(d.target)}`,
-          d.leverage && `${short(d.leverage)}×`,
+          d.target !== 'none' && `take profit ${at(d.target)}`,
+          d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
           .join(' · '),
@@ -101,7 +113,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           ? `Close ${part}${names(d.only)}`
           : d.except?.length
             ? `Close ${part}everything except ${names(d.except)}`
-            : `Close ${part}everything`,
+            : `Close ${part}everything${d.orders ? ', cancel all orders' : ''}`,
         note: 'at market',
       };
     }
@@ -109,12 +121,17 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       return {
         title: `Protect ${name}`,
         note: [
-          d.stop !== 'keep' && (d.stop === 'none' ? 'no stop' : d.stop === 'entry' ? 'stop to entry' : `stop ${at(d.stop)}`),
-          d.target !== 'keep' && (d.target === 'none' ? 'no target' : `target ${at(d.target)}`),
+          d.stop !== 'keep' &&
+            (d.stop === 'none' ? 'no stop' : d.stop === 'entry' ? 'stop to entry' : `stop ${at(d.stop)}${behind(d.trail)}`),
+          d.targets
+            ? `take profits ${aimWords(d.targets, at)}`
+            : d.target !== 'keep' && (d.target === 'none' ? 'no take profit' : `take profit ${at(d.target)}`),
         ]
           .filter(Boolean)
           .join(' · '),
       };
+    case 'leave':
+      return { title: leaveTitle(d), note: 'before you walk away' };
     case 'protect all': {
       const each = d.stops.map(({ market, stop }) => {
         const x = by.get(market);
@@ -132,8 +149,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       };
     case 'move orders': {
       const by = d.by.in === 'share' ? percent(abs(d.by.amount), { plus: false, places: 2 }) : at(abs(d.by.amount));
-      const which = d.side === 'buy' ? 'bids' : d.side === 'sell' ? 'asks' : 'orders';
-      return { title: `Move the ${name} ${which} ${sign(d.by.amount) > 0 ? 'up' : 'down'}`, note: `by ${by}` };
+      return { title: moveTitle(d, name), note: `by ${by}` };
     }
     case 'cancel':
       return { title: name ? `Cancel the ${name} orders` : d.orders === 'all' ? 'Cancel all orders' : 'Cancel the order', note: '' };
@@ -159,7 +175,7 @@ function laddered(count: number, o: Extract<Outcome, { result: 'accepted' }>, m:
     there = each.filter((p) => p.placed),
     bare = there.filter((p) => p.state !== 'done').length,
     filled = cmp(o.filled, '0') > 0 ? `${m ? size(o.filled, m.sizeStep) : o.filled}${m ? ` ${m.base}` : ''} filled at once` : null;
-  if (!each.length) return 'Not every order is known to be there. Look at your orders.';
+  if (!each.length) return 'Not every order is confirmed. Check your orders.';
   const said =
     there.length === count
       ? filled
@@ -167,7 +183,9 @@ function laddered(count: number, o: Extract<Outcome, { result: 'accepted' }>, m:
         : `All ${count} orders ${bare ? 'are in' : 'wait'}.`
       : `${there.length} of ${count} orders ${there.length === 1 ? 'is' : 'are'} in${filled ? `, and ${filled}` : ''}. The rest ${count - there.length === 1 ? 'was' : 'were'} not placed.`;
   // Whatever ends a ladder ends it at once, so this is about one of them at most. Its stop can be missing, or have been set by itself afterwards.
-  return bare ? `${said} ${there.length === 1 ? 'It' : 'One of them'} didn’t get its stop or target the way you asked: look at it.` : said;
+  return bare
+    ? `${said} ${there.length === 1 ? 'It' : 'One of them'} didn’t get the stop loss or take profit you asked for. Check it.`
+    : said;
 }
 /** What happened, in the past tense. Never "closed" while a part is open, and never silent about a stop that doesn't stand. */
 export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, m: Market | undefined): string {
@@ -202,6 +220,8 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return d.change === 'add' ? 'The margin is in.' : 'The margin is out.';
     case 'withdraw':
       return 'Accepted. It is on its way out.';
+    case 'leave':
+      return 'Done. Check whether you can go.';
     case 'protect all': {
       // Only those that were sent: one that the review left as it was may have no stop.
       const set = new Set(o.parts?.map((p) => p.market)).size;
@@ -220,7 +240,18 @@ export function meaning(d: Draft | null): string {
   if (!d) return '';
   const m = 'market' in d ? (d.market ?? '') : '';
   if (d.do === 'open')
-    return ['open', m, d.side, d.size.in, d.size.amount, d.kind, d.price ?? '', d.stop === 'none', d.leverage ?? ''].join('|');
+    return [
+      'open',
+      m,
+      d.side,
+      d.size.in,
+      d.size.amount,
+      d.kind,
+      d.price ?? '',
+      d.stop === 'none',
+      d.leverage ?? '',
+      d.marginMode ?? '',
+    ].join('|');
   if (d.do === 'protect') return ['protect', m, d.stop === 'none', d.target === 'none'].join('|');
   if (d.do === 'protect all') return ['protect all', ...d.stops.map((one) => one.market)].join('|');
   return JSON.stringify(d);

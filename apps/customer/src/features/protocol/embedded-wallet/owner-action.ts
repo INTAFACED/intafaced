@@ -20,13 +20,13 @@ export interface OwnerActionContext {
   readonly test: boolean;
 }
 
-type FieldDef = { readonly name: string; readonly type: string };
+export type FieldDef = { readonly name: string; readonly type: string };
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
-const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const MAX_UINT64 = 0xffffffffffffffffn;
 
-const HL_DOMAIN_FIELDS: readonly FieldDef[] = [
+export const HL_DOMAIN_FIELDS: readonly FieldDef[] = [
   { name: 'name', type: 'string' },
   { name: 'version', type: 'string' },
   { name: 'chainId', type: 'uint256' },
@@ -44,6 +44,12 @@ const HL_APPROVE_BUILDER_FEE_FIELDS: readonly FieldDef[] = [
   { name: 'builder', type: 'address' },
   { name: 'nonce', type: 'uint64' },
 ];
+const HL_TRADE_FIELDS: readonly FieldDef[] = [
+  { name: 'source', type: 'string' },
+  { name: 'connectionId', type: 'bytes32' },
+];
+/** External: how the exchange names which of its two networks an action is for. */
+export const chainSaid = (test: boolean): string => (test ? 'Testnet' : 'Mainnet');
 const HL_USD_SEND_FIELDS: readonly FieldDef[] = [
   { name: 'hyperliquidChain', type: 'string' },
   { name: 'destination', type: 'string' },
@@ -51,12 +57,12 @@ const HL_USD_SEND_FIELDS: readonly FieldDef[] = [
   { name: 'time', type: 'uint64' },
 ];
 
-const SIM_DOMAIN_FIELDS: readonly FieldDef[] = [
+export const SIM_DOMAIN_FIELDS: readonly FieldDef[] = [
   { name: 'name', type: 'string' },
   { name: 'version', type: 'string' },
   { name: 'chainId', type: 'uint256' },
 ];
-const SIM_ACTION_FIELDS: readonly FieldDef[] = [
+export const SIM_ACTION_FIELDS: readonly FieldDef[] = [
   { name: 'venue', type: 'string' },
   { name: 'owner', type: 'string' },
   { name: 'subAccount', type: 'string' },
@@ -67,7 +73,7 @@ const SIM_ACTION_FIELDS: readonly FieldDef[] = [
   { name: 'nonce', type: 'string' },
 ];
 
-function exactKeys(record: Record<string, unknown>, allowed: readonly string[]): boolean {
+export function exactKeys(record: Record<string, unknown>, allowed: readonly string[]): boolean {
   const keys = Object.keys(record);
   return keys.length === allowed.length && allowed.every((k) => Object.hasOwn(record, k));
 }
@@ -80,7 +86,12 @@ function exactFields(fields: unknown, expected: readonly FieldDef[]): boolean {
   });
 }
 
-function typesMatch(types: unknown, primaryType: string, expectedFields: readonly FieldDef[], domainFields: readonly FieldDef[]): boolean {
+export function typesMatch(
+  types: unknown,
+  primaryType: string,
+  expectedFields: readonly FieldDef[],
+  domainFields: readonly FieldDef[],
+): boolean {
   if (!isRecord(types)) return false;
   for (const key of Object.keys(types)) {
     if (key === primaryType) {
@@ -94,17 +105,17 @@ function typesMatch(types: unknown, primaryType: string, expectedFields: readonl
   return Object.hasOwn(types, primaryType);
 }
 
-function sameAddress(actual: unknown, expected: string): boolean {
+export function sameAddress(actual: unknown, expected: string): boolean {
   return (
     typeof actual === 'string' && ADDRESS_RE.test(actual) && ADDRESS_RE.test(expected) && actual.toLowerCase() === expected.toLowerCase()
   );
 }
 
-function positiveChainId(value: unknown): boolean {
+export function positiveChainId(value: unknown): boolean {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-function parseUint64(value: unknown): bigint | null {
+export function parseUint64(value: unknown): bigint | null {
   if (typeof value === 'bigint') return value >= 0n && value <= MAX_UINT64 ? value : null;
   if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
   if (typeof value === 'string' && /^(?:0|[1-9]\d*)$/.test(value)) {
@@ -114,7 +125,7 @@ function parseUint64(value: unknown): bigint | null {
   return null;
 }
 
-function sameDecimal(a: string, b: string): boolean {
+export function sameDecimal(a: string, b: string): boolean {
   const x = scaleDecimal(a);
   const y = scaleDecimal(b.trim());
   return x !== null && y !== null && x === y;
@@ -139,7 +150,7 @@ function matchesHyperliquid(
   if (domain.name !== 'HyperliquidSignTransaction' || domain.version !== '1') return false;
   if (!positiveChainId(domain.chainId) || !sameAddress(domain.verifyingContract, ZERO_ADDRESS)) return false;
 
-  const expectedChain = context.test ? 'Testnet' : 'Mainnet';
+  const expectedChain = chainSaid(context.test);
   if (expected.kind === 'approve_agent' || expected.kind === 'revoke_agent') {
     if (primaryType !== 'HyperliquidTransaction:ApproveAgent') return false;
     if (!typesMatch(types, 'HyperliquidTransaction:ApproveAgent', HL_APPROVE_AGENT_FIELDS, HL_DOMAIN_FIELDS)) return false;
@@ -186,8 +197,23 @@ function matchesHyperliquid(
   );
 }
 
+/** External: the actions of the exchange that hand somebody's money on, by the name they are signed under. */
+const HANDS_MONEY_ON = ['Withdraw', 'SendToEvmWithData', 'UsdSend', 'SpotSend', 'SendAsset'].map((one) => `HyperliquidTransaction:${one}`);
+/**
+ * Whether signing it could give their money away: to anybody but themselves at the exchange, or in words that aren't the exchange's at all, such as a
+ * permission for a coin. Nobody signs that by itself; whoever asked for a withdrawal holds it against that (`own-withdrawal`).
+ */
+export function givesMoneyAway(typedData: unknown, owner: string): boolean {
+  if (!isRecord(typedData) || !isRecord(typedData.domain) || !isRecord(typedData.message)) return true;
+  const { domain, primaryType, message } = typedData;
+  if (isPlayMoneyDomain(domain.name)) return message.kind === 'withdraw' || message.kind === 'usd_send';
+  if (domain.name === 'Exchange') return false;
+  if (domain.name !== 'HyperliquidSignTransaction' || typeof primaryType !== 'string') return true;
+  return HANDS_MONEY_ON.includes(primaryType) && !(primaryType.endsWith(':SendAsset') && sameAddress(message.destination, owner));
+}
+
 /** Our own stand-ins, whose signatures mean nothing to any real exchange. */
-const isPlayMoneyDomain = (name: unknown): boolean => name === 'INTAFACED TEST venue simulator' || name === 'INTAFACED Practice';
+export const isPlayMoneyDomain = (name: unknown): boolean => name === 'INTAFACED TEST venue simulator' || name === 'INTAFACED Practice';
 
 function matchesTestSimulator(
   domain: Record<string, unknown>,
@@ -258,4 +284,49 @@ export function matchesOwnerActionTypedData(typedData: unknown, expected: Expect
     return matchesTestSimulator(typedData.domain, typedData.types, typedData.primaryType, typedData.message, expected, context);
   }
   return false;
+}
+
+/**
+ * Whether this is a message of the exchange's own trading, for the key it was let in with: an order, a cancel, leverage. Such a key signs nothing
+ * else, whoever asks for it. `on` is absent while nobody knows the exchange yet; then it can't be for real money.
+ */
+export function isForTradingKey(
+  typedData: unknown,
+  { owner, agent, on }: { readonly owner: string; readonly agent: string; readonly on?: Omit<OwnerActionContext, 'owner'> | undefined },
+): boolean {
+  if (!isRecord(typedData) || !exactKeys(typedData, ['domain', 'types', 'primaryType', 'message'])) return false;
+  const { domain, types, primaryType, message } = typedData;
+  if (!isRecord(domain) || !isRecord(message)) return false;
+  const test = on?.test ?? true;
+  if (isPlayMoneyDomain(domain.name))
+    return (
+      test &&
+      exactKeys(domain, ['name', 'version', 'chainId']) &&
+      domain.version === '1' &&
+      positiveChainId(domain.chainId) &&
+      primaryType === 'Action' &&
+      typesMatch(types, 'Action', SIM_ACTION_FIELDS, SIM_DOMAIN_FIELDS) &&
+      exactKeys(
+        message,
+        SIM_ACTION_FIELDS.map(({ name }) => name),
+      ) &&
+      (on === undefined || message.venue === on.venueId) &&
+      sameAddress(message.owner, owner) &&
+      sameAddress(message.signer, agent) &&
+      message.signerRole === 'agent'
+    );
+  // External: Hyperliquid names chain 1337 on every network, and the source says which one it is.
+  return (
+    exactKeys(domain, ['name', 'version', 'chainId', 'verifyingContract']) &&
+    domain.name === 'Exchange' &&
+    domain.version === '1' &&
+    domain.chainId === 1337 &&
+    sameAddress(domain.verifyingContract, ZERO_ADDRESS) &&
+    primaryType === 'Agent' &&
+    typesMatch(types, 'Agent', HL_TRADE_FIELDS, HL_DOMAIN_FIELDS) &&
+    exactKeys(message, ['source', 'connectionId']) &&
+    message.source === (test ? 'b' : 'a') &&
+    typeof message.connectionId === 'string' &&
+    /^0x[0-9a-f]{64}$/i.test(message.connectionId)
+  );
 }

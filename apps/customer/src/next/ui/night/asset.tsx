@@ -51,7 +51,7 @@ export function Asset({ row: r, nights, pick, repair }: Props) {
           <b>{cash(r.value)}</b>
         </div>
         <div className="kv">
-          <span>Open P&amp;L</span>
+          <span>Unrealized PnL</span>
           <b className={tone(r.gain)}>{cash(r.gain, true)}</b>
         </div>
         <div className="kv">
@@ -79,7 +79,7 @@ export function Asset({ row: r, nights, pick, repair }: Props) {
           </div>
         )}
         <div className="kv">
-          <span>Forced close{r.room !== null && ' · ' + way(r.room) + ' away'}</span>
+          <span>Liq. price{r.room !== null && ' · ' + way(r.room) + ' away'}</span>
           <b>{r.forced === null ? 'Unavailable' : price(r.forced)}</b>
         </div>
       </div>
@@ -99,7 +99,7 @@ export function Asset({ row: r, nights, pick, repair }: Props) {
                   <span>{dayOf(day)}</span>
                   <b>{price(far[i] ?? null)}</b>
                   <span className="amber">
-                    {hit.map((e) => (e.what === 'forced' ? 'Forced close' : e.what === 'stop' ? stopCap(r.side) : e.what)).join(', ')}
+                    {hit.map((e) => (e.what === 'forced' ? 'Liquidation' : e.what === 'stop' ? stopCap(r.side) : e.what)).join(', ')}
                   </span>
                   <Icon of="right" size={13} />
                 </button>

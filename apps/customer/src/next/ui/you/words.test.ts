@@ -50,8 +50,19 @@ describe('the form of an order that was typed', () => {
   });
 });
 
+// Catches: somebody who never chose a name and has to delete ours first, without a word of what a name may hold.
+it('asks for a first name with an empty field and its rules, and leaves the form of a chosen one as it is', () => {
+  const me = { handle: 'trader_280e612051bb', handleChanges: 3 },
+    shop = deedOf({ do: 'change handle', id: 'shop' }, null, null, me),
+    again = deedOf({ do: 'change handle' }, null, null, { ...me, handle: 'corner' });
+  expect(shop?.title).toBe('Shop name');
+  expect(shop?.lead).toBe('3 to 32 letters, numbers or underscores, without spaces. You can change it 2 times later.');
+  expect(shop?.fields?.[0]?.first).toBeUndefined();
+  expect(shop?.order({ handle: 'corner' })).toEqual({ do: 'change handle', handle: 'corner' });
+  expect([again?.title, again?.fields?.[0]?.first]).toEqual(['Change name', 'corner']);
+});
 describe('what we tell somebody', () => {
-  // Catches: somebody with Telegram or device push counting on it for a price alert, fill or sign-in, which it never sends.
+  // Catches: somebody with Telegram or device push counting on it for something it never sends, such as a sign-in.
   it('says of each way only what it sends', () => {
     const way = (w: Way, state: Telling['ways'][number]['state'], here?: boolean) => ({
       way: w,
@@ -69,18 +80,28 @@ describe('what we tell somebody', () => {
     expect(pushReady).toContain('nothing reaches you: we can’t send mail or text messages.');
     expect(pushReady).not.toContain('anything to your phone');
     // Its switch stands right below this sentence, and only where there is one does the sentence lead to it.
-    expect(pushReady).toContain('turn on alerts on this device below');
+    expect(pushReady).toContain('Turn on alerts on this device below');
     expect(reachOf(notYet)).not.toContain('alerts on this device');
     const deviceOnly = reachOf([way('app', 'on'), way('email', 'off'), way('push', 'on', true), way('sms', 'off'), way('telegram', 'off')]);
-    expect(deviceOnly).toContain('On this device you hear only of a bare trade or a near forced close, and of nothing else.');
+    expect(deviceOnly).toContain('On this device you hear of a trade in danger, also with the app closed.');
+    const about = (['orders', 'price_alerts'] as const).map((id) => ({
+      id,
+      words: '',
+      can: ['push' as const],
+      on: ['push' as const],
+      always: false,
+    }));
+    const phone = [way('app', 'on'), way('push', 'on', true)];
+    expect(reachOf(phone, true, about)).toContain('you hear of a trade in danger, order fills and your alerts,');
+    expect(reachOf(phone, true, [{ ...about[0]!, on: [] }, about[1]!])).toContain('you hear of a trade in danger and your alerts,');
     expect(deviceOnly).not.toMatch(/reaches you|nothing reaches/);
     const chat = reachOf([...none, way('telegram', 'on')]);
     expect(chat).toContain(
-      'On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.',
+      'Telegram sends your alerts, order fills, low margin, trades in danger, failed bill payments and requests on your own protected money.',
     );
     expect(chat).not.toMatch(/reaches you|nothing reaches/);
     const mail = reachOf([way('app', 'on'), way('email', 'on'), way('sms', 'off'), way('push', 'off'), way('telegram', 'on')]);
-    expect(mail).toMatch(/reaches you by mail too\. Nothing comes by text message\. On Telegram you hear of/);
+    expect(mail).toMatch(/reaches you by email too\. Nothing comes by text message\. Telegram sends/);
     const mailAndDevice = reachOf([
       way('app', 'on'),
       way('email', 'on'),
@@ -89,7 +110,7 @@ describe('what we tell somebody', () => {
       way('telegram', 'on'),
     ]);
     expect(mailAndDevice).toMatch(
-      /reaches you by mail too\. Nothing comes by text message\. On this device you hear only of a bare trade or a near forced close, and of nothing else\. On Telegram you hear of/,
+      /reaches you by email too\. Nothing comes by text message\. On this device you hear of a trade in danger, also with the app closed\. Telegram sends/,
     );
   });
 });

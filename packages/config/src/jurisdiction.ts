@@ -85,6 +85,15 @@ export const DEFAULT_MODULE_RULES: Readonly<Record<ModuleId, JurisdictionRule>> 
   indexer: { status: 'open', minTier: 'none' },
   bridge: OPEN_FULL,
   protocol: { status: 'open', minTier: 'none' },
+  lab: { status: 'open', minTier: 'none' },
+  follow: { status: 'open', minTier: 'none' },
+  // These only prepare what a person's own wallet signs, as `protocol` and `dex` do.
+  'personal-pay': { status: 'open', minTier: 'none' },
+  'get-paid': { status: 'open', minTier: 'none' },
+  savings: { status: 'open', minTier: 'none' },
+  money: { status: 'open', minTier: 'none' },
+  payouts: { status: 'open', minTier: 'none' },
+  'onchain-desk': { status: 'open', minTier: 'none' },
 };
 
 export const JURISDICTION_MATRIX: readonly JurisdictionEntry[] = [
@@ -363,10 +372,6 @@ export function isRegionBlocked(
   return screenedRegion(screening, region) !== undefined;
 }
 
-export function unreviewedRegions(): RegionCode[] {
-  return JURISDICTION_MATRIX.filter((e) => !e.reviewedBy || !e.reviewedAt).map((e) => e.region);
-}
-
 export function checkAccess(q: AccessQuery): AccessDecision {
   const mod = MODULES[q.module];
   const screening = q.screening ?? activeScreeningList();
@@ -555,28 +560,6 @@ export function checkCitizenship(q: CitizenshipQuery): CitizenshipDecision {
     return { allowed: false, code: 'denied.region_blocked', reason: hit.reason, screening: provenance, blockedBy: 'screening' };
   }
   return { allowed: true, code: 'allowed', reason: 'Citizenship is not on the screening list', screening: provenance };
-}
-
-export class UnreviewedJurisdictionError extends Error {
-  constructor(readonly regions: readonly string[]) {
-    super(
-      `Launch markets missing counsel review in JURISDICTION_MATRIX: ${regions.join(', ')}. ` +
-        `Add reviewedBy + reviewedAt before enabling these markets.`,
-    );
-    this.name = 'UnreviewedJurisdictionError';
-  }
-}
-
-export function assertReviewed(launchMarkets: readonly RegionCode[]): void {
-  const unreviewed = launchMarkets.filter((r) => {
-    const entry = BY_REGION.get(r.toUpperCase());
-    return !entry?.reviewedBy || !entry?.reviewedAt;
-  });
-  if (unreviewed.length > 0) throw new UnreviewedJurisdictionError(unreviewed);
-}
-
-export function regionsWithEntries(): RegionCode[] {
-  return JURISDICTION_MATRIX.map((e) => e.region).filter((r) => r !== '*');
 }
 
 export interface ScreeningStatus {

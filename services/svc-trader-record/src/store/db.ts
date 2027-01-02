@@ -7,6 +7,7 @@ export type Db = postgres.ISql<{ bigint: bigint }>;
 
 export function openDatabase(url: string, max: number): Sql {
   return postgres(url, {
+    infer: true,
     max,
     onnotice: () => undefined,
     connection: { search_path: 'trader_record', application_name: 'svc-trader-record' },

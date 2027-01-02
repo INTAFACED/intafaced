@@ -1,12 +1,17 @@
+import { useHomeDollars } from '../columns/home-dollars.ts';
+import { SpreadRows } from '../columns/spread';
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
-import { isPart } from '../../base/cover.ts';
+import { calls } from '../../base/calls.ts';
+import { isWeak } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
-import { stopAction, stopCap } from '../../base/stop-words.ts';
+import { opens } from '../../base/opens.ts';
+import { metNoun, stopAction, stopCap } from '../../base/stop-words.ts';
+import { FIRST_TRADE, TwoDoors, useDoorsOn } from '../first/doors.tsx';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { Around, CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
+import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
@@ -15,6 +20,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
  */
 import { numberWords } from '../columns/locale.ts';
 import {
+  useCallback,
   Fragment,
   memo,
   useContext,
@@ -28,18 +34,42 @@ import {
 } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
-import { isOpen, urgencyOf } from '../../base/one-line.ts';
+import { isOpen, isTold, toldTitle, urgencyOf } from '../../base/one-line.ts';
+import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
-import { countedIn, inCents, madeInCents } from '../../base/total.ts';
+import {
+  pendingNote,
+  pageForLine,
+  roomForLine,
+  useHomeOneLine,
+  putOff,
+  useLineRoom,
+  useRoomCard,
+  type SetStop,
+} from '../columns/one-line.ts';
+import { countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
-import { usePrices, useUnsure } from '../../base/prices.ts';
-import { still as stillLive } from '../../base/known.ts';
+import { usePricesOf, useUnsure } from '../../base/prices.ts';
+import { still as stillLive, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
+import type { Dec, Event, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
+import type { Walk } from '../../plug/waits.ts';
+import { AGAIN, useAgainSince } from '../columns/again.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, useAlone } from '../columns/alone.ts';
+import { ToEntry } from '../columns/to-entry.tsx';
+import { EndedIdeas } from '../columns/ended-idea.tsx';
+import {
+  aheadOf,
+  aloneBut,
+  aloneTitle,
+  staysWords,
+  useAlone,
+  useAsked,
+  useSafeNote,
+  useUnconfirmed,
+  type SafeNote,
+} from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
@@ -47,8 +77,10 @@ import {
   HouseIs,
   Left,
   Moved,
+  MovedIn,
   Price,
   Sign,
+  WaitsAt,
   biggest,
   cash,
   costOf,
@@ -62,31 +94,60 @@ import {
   useMarket,
   tone,
   useKnown,
+  useSomeRead,
   usePlug,
   when,
   whole,
 } from '../columns/kit.tsx';
 import { Beside } from '../columns/beside.tsx';
+import { DOORS_TITLE, useDoors } from '../columns/doors.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
-import { WhatChanged, Why, useListedThen, useWhy } from '../columns/state.tsx';
+import { WhatChanged, Why, useListedThen, useUnconnected, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, isStanding, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
-import { told, useSince } from '../glass/since.ts';
+import {
+  baseOf,
+  coinOf,
+  idOf,
+  isStanding,
+  known,
+  needs,
+  placePage,
+  pressOf,
+  received,
+  heldLines,
+  toldLines,
+  type Need,
+  type Page,
+} from '../columns/trail.ts';
+import { hasTrades, told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
+import { usePay, usePayRoom } from '../pay/here.ts';
+import { PhoneAsks } from '../pay/lines.tsx';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
-import { Small } from '../glass/small.tsx';
+import { Small, useSinceTone } from '../glass/small.tsx';
 import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
-import { Pane } from './pool.tsx';
-import { Scrub } from './scrub.tsx';
+import { BehindSheet, Pane } from './pool.tsx';
+import { Scrub, TotalAlone } from './scrub.tsx';
 import { useKept } from '../columns/kept.ts';
+import { byItsStop } from '../columns/trade-line.ts';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Again, Offer, useTen } from './ten/offer.tsx';
+import { toOwnTrades } from '../replay/own-trades.ts';
+import { Feedback } from '../../base/feedback.tsx';
 
-export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
+export const PLACE = {
+  trading: 'Dollars in trading',
+  wallet: 'Dollars in your wallet',
+  spending: 'In Spending',
+  savings: 'Savings',
+  protected: 'Protected money',
+  ideas: 'Ideas and copies',
+  orders: 'Dollars for orders from your wallet',
+} as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
 /** The four things done most, the same on Home, in Money and under the line. */
 export const PRESSES: readonly (readonly [string, string, Page])[] = [
@@ -95,6 +156,8 @@ export const PRESSES: readonly (readonly [string, string, Page])[] = [
   ['Withdraw', 'out', { k: 'shift', from: 'trading', to: 'wallet' }],
   ['Buy', 'wallet', { k: 'markets', buy: true }],
 ];
+/** Where people pay each other by name, that comes first. An address is one press further. */
+const PAY: (typeof PRESSES)[number] = ['Pay', 'person', { k: 'pay' }];
 
 /** One line for a thumb: a mark, a name with a line under it, a drawn way, and two figures at the right. */
 export function Line({
@@ -139,7 +202,7 @@ export function Line({
     </>
   );
   return to || press ? (
-    <button type="button" className={cls} aria-pressed={chosen} onClick={() => (to ? open(to, -1) : press?.())}>
+    <button type="button" className={cls} aria-pressed={chosen} data-goes={opens(to)} onClick={() => (to ? open(to, -1) : press?.())}>
       {inside}
     </button>
   ) : (
@@ -162,7 +225,7 @@ export const Title = ({ children, more, to }: { children: ReactNode; more?: Reac
       </>
     );
   return to ? (
-    <button type="button" className="ttl" onClick={() => open(to, -1)}>
+    <button type="button" className="ttl" data-goes={opens(to)} onClick={() => open(to, -1)}>
       {inside}
     </button>
   ) : (
@@ -287,7 +350,7 @@ const useSaid = <T,>(live: Live<T>, said: (v: T) => string): T | null => {
 export const useLines = (plug: Plug): void => {
   useSoonLines(plug);
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
-  usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
+  usePart(plug.holds, heldLines);
   usePart(plug.became ?? (NONE as never), toldLines);
   usePart(seenOf(plug).holdings, (h) =>
     h
@@ -346,12 +409,13 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   }, [isRead]);
   const plug = usePlug(),
     open = useOpens(),
+    isNew = useDoorsOn(first),
     [all, show] = useState(false),
     draft = useFresh(),
     fresh = reading ? null : draft;
 
   useLines(plug);
-  useLeft();
+  useLeft(plug);
   // what stood here at the last visit stands from the first moment, and its title says that the newest is on its way
   const has = known(seenOf(plug).holdings.read()),
     holdings = has && countedIn(has),
@@ -359,7 +423,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     lastTrades = useLastTrades(),
     last = reading ? null : lastTrades,
     positions = known(plug.positions.read()),
-    { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
+    { need, repairs, calm, unsure: calmBefore } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     standing = need.filter(isStanding),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
@@ -373,6 +437,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && !holdings?.length && plug.holdings.read().is === 'unknown',
     noTrades = !shut && !last && plug.positions.read().is === 'unknown',
+    unconnected = useUnconnected(),
     expected = useExpected() || last !== null,
     unsure = useUnsure(plug);
   const coins = useKept([holdings?.map((h) => h.asset + h.where + h.amount).join()], () =>
@@ -380,7 +445,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
     ),
   );
-  const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
+  const dollars = useHomeDollars(plug, holdings, !reading && !scenario);
   const copiedAt = useCopiedAt();
   const trades = useKept([positions?.map((p) => p.market + p.size + openedHere(p, copiedAt)).join()], () =>
     ownFirst(
@@ -388,12 +453,38 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       copiedAt,
     ),
   );
+  // `trades` keep the value they were sorted by. The rows show the newest one, so their room is counted from that.
+  usePart(plug.positions, (all) => wideOf(plug, all));
   const [laterId, setLaterId] = useState<string | null>(null);
   useEffect(() => {
-    if (!oneLine && laterId !== null) setLaterId(null);
+    if (laterId !== null && oneLine?.id !== laterId) setLaterId(null);
   }, [oneLine, laterId]);
-  const pushOffer = usePushOffer(plug);
-  const phoneOneLine = oneLine && laterId !== oneLine.id ? oneLine : null;
+  // What a stop sold or a limit held back asks for nothing, so it never stands in the place of what does.
+  const phoneOneLine = oneLine && laterId !== oneLine.id && !(isTold(oneLine) && need.length > 0) ? oneLine : null;
+  const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null });
+  const more = need.filter((n) => !isStanding(n)),
+    others = more.length > 0,
+    /** Only what an order they typed would open stands in the list of trades. */
+    notSent = !!fresh?.fresh && !trades.length,
+    /** Nothing needs a card of its own, so one line stands under the trades. Beside a trade that isn't protected it gives no all-clear, and it stays, so that nothing moves. Who holds nothing yet has their first coin there. */
+    quiet = !need.length && !first.visible && !isNew && !reading && (trades.length > 0 || coins.length > 0 || expected);
+  const ended = reading ? null : <EndedIdeas key="ended" Pane={Pane} Title={Title} />,
+    /** An all-clear stands under the idea that ended, because it says that nothing else needs them. With a name of its own neither begins anew when they change places. */
+    asks = (
+      <Fragment key="asks">
+        {oneLineMode ? (
+          !phoneOneLine && !room && others ? (
+            <Needs all={more} trades={trades.length > 0} />
+          ) : quiet && !phoneOneLine && !room ? (
+            <Quiet trades={trades.length > 0} calm={calm} />
+          ) : null
+        ) : quiet && trades.length && !who?.next?.wallet ? (
+          <Quiet trades calm={calm} />
+        ) : need.length || (!first.visible && !isNew && (calm || calmBefore)) ? (
+          <Needs all={need} trades={trades.length > 0} />
+        ) : null}
+      </Fragment>
+    );
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -416,32 +507,39 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <header className="top">
           <PriceNotice />
         </header>
+      ) : reading ? (
+        <reading.parts.Around>
+          <Top plug={reading.original} visitor={stranger} />
+        </reading.parts.Around>
       ) : (
-        <Around>
-          <Top plug={reading?.original ?? plug} visitor={stranger} />
-        </Around>
+        <Top plug={plug} visitor={stranger} />
       )}
       {visits && !scenario ? (
         <>
-          {recorded.first ? <Offer ten={recorded.ten} /> : null}
-          {first.copy ? (
+          {recorded.first ? <Offer ten={recorded.ten} own={() => toOwnTrades(plug, first.back, true)} /> : null}
+          {first.copy && first.imports ? (
             <Pane label="Your own account" className="ft-entry">
               <Welcome first={first} phone named={!recorded.first} beside={null} />
             </Pane>
-          ) : null}
+          ) : (
+            <Pane label="Where to begin" className="ft-begin">
+              <TwoDoors phone first={first} go={open} />
+            </Pane>
+          )}
           <Today />
         </>
       ) : reading ? (
         <>
-          <ReadLine phone />
+          <reading.parts.ReadLine phone />
           {!oneLineMode ? (
-            <Pane label="What needs you">
-              <Finding phone />
+            <Pane label="Account status">
+              <reading.parts.Finding phone />
             </Pane>
           ) : null}
         </>
       ) : first.visible && !scenario ? (
         <>
+          <PhoneAsks />
           <Pane label="Your trades" className="ft-entry">
             <Welcome first={first} phone />
           </Pane>
@@ -449,36 +547,59 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <Balance />
           </Pane>
         </>
+      ) : isNew && !scenario ? (
+        <>
+          <TotalAlone />
+          <Pane label="Where to begin" className="ft-begin">
+            <TwoDoors phone first={first} go={open} />
+          </Pane>
+          <Presses />
+          <PhoneAsks />
+        </>
       ) : (
         <>
           <Scrub />
           {!first.previewing ? <Presses /> : null}
+          <PhoneAsks />
         </>
       )}
+      {!reading && !shut && <SpreadRows plug={plug} />}
       {/* Above everything else, also while a sentence stands under it or was put off. */}
       {oneLineMode && standing.length ? <Needs all={standing} trades={trades.length > 0} /> : null}
-      {oneLineMode && phoneOneLine && urgencyOf(phoneOneLine) === 'forced' ? (
+      {oneLineMode && phoneOneLine ? (
         <OneLinePhoneNeed
           line={phoneOneLine}
           onLater={(line) => {
             setLaterId(line.id);
-            pushOffer.afterLater(line);
+            putOff(line);
           }}
         />
-      ) : oneLineMode && pushOffer.open ? (
-        <PushOfferPhoneNeed offer={pushOffer} />
-      ) : oneLineMode && phoneOneLine ? (
-        <OneLinePhoneNeed
-          line={phoneOneLine}
-          onLater={(line) => {
-            setLaterId(line.id);
-            pushOffer.afterLater(line);
-          }}
-        />
+      ) : room ? (
+        others ? (
+          <Needs all={more} trades={trades.length > 0} />
+        ) : (
+          <LineRoom trades={trades.length > 0} calm={calm} beside={standing.length > 0} letGo={letGo} />
+        )
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
-        <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
-          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open trades</Title>
+        <Pane
+          className="trades"
+          label={notSent ? AFTER_ORDER : 'Open positions'}
+          style={{ '--ln': `${wideOf(plug, last?.all ?? positions ?? trades)}px` } as CSSProperties}
+        >
+          <Title
+            more={
+              last ? (
+                <span className="dim">{last.from}</span>
+              ) : notSent ? null : (
+                <>
+                  <span className="dim">before fees</span> <Sum />
+                </>
+              )
+            }
+          >
+            {notSent ? AFTER_ORDER : 'Open positions'}
+          </Title>
           {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
             !visits && !first.previewing && !oneLineMode ? (
@@ -491,38 +612,39 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           ) : last && !fresh ? (
             last.all.map((p) => <LastTrade key={p.market} p={p} />)
           ) : expected && !fresh ? (
-            <p className="words">Reading your trades…</p>
+            <p className="words">Loading positions…</p>
           ) : null}
-          {!reading && !scenario && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
+          {!reading && !scenario && trades.length ? <ToEntry review={(draft) => open({ k: 'sure', draft })} /> : null}
+          {!reading && !scenario && (trades.length || fresh) ? (
+            <AllEnds close={(draft) => open({ k: 'sure', draft })} leave={() => open({ k: 'leave' })} />
+          ) : null}
           <Holds name="open-trades-phone" waits={!!expected || unsure} />
         </Pane>
       ) : null}
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
-          {oneLineMode ? (
-            !phoneOneLine && !pushOffer.open && need.length > standing.length ? (
-              <Needs all={need.filter((n) => !isStanding(n))} trades={trades.length > 0} />
-            ) : null
-          ) : need.length || (!first.visible && calm) ? (
-            <Needs all={need} trades={trades.length > 0} />
-          ) : null}
+          {need.length ? [asks, ended] : [ended, asks]}
           <Received />
         </>
       ) : null}
       {noTrades ? (
-        <Pane label="Open trades">
-          <Title>Open trades</Title>
-          <p className="words">They can’t be read right now. They may still be open.</p>
+        <Pane label="Open positions">
+          <Title>Open positions</Title>
+          <p className="words">
+            {unconnected
+              ? 'Positions unavailable. Connect this wallet for trading.'
+              : 'Positions can’t be read right now. They may still be open.'}
+          </p>
         </Pane>
       ) : null}
       {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
       {reading && oneLineMode ? (
         <Pane className="ft-ways" label="This account">
-          <CostliestTenMinutes />
-          <Tonight />
+          <reading.parts.CostliestTenMinutes />
+          <reading.parts.Tonight />
         </Pane>
       ) : null}
-      {visits || first.previewing || reading || first.visible ? null : firstCoins}
+      {visits || first.previewing || reading || first.visible || isNew ? null : firstCoins}
       {noCoins ? (
         <Pane label={holdingsTitle}>
           <Title>{holdingsTitle}</Title>
@@ -552,19 +674,24 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!scenario && coins.length > FIRST ? (
             <Others of={coins.slice(FIRST).map((h) => [h.asset, h.name ?? h.asset] as const)} open={all} turn={() => show(!all)} />
           ) : null}
-          {dollars.map((h) => (
-            <Have key={h.asset + h.where} asset={h.asset} where={h.where} name={PLACE[h.where]} />
-          ))}
+          {dollars.map((h) =>
+            'name' in h ? (
+              <Line key={h.name} className="thin" to={placePage(h.where)} face={<Face of="USDC" />} name={h.name} b={cash(h.value)} />
+            ) : (
+              <Have key={'USDC' + h.where} asset="USDC" where={h.where} name={PLACE[h.where]} />
+            ),
+          )}
           {reading?.snapshot ? null : <Beside press={() => open({ k: 'money' })} />}
         </Pane>
       ) : null}
+      {visits || reading || first.previewing ? null : <Doors />}
       <Watch mine={mine} />
       {visits ? firstCoins : null}
       {recorded.again && recorded.ten ? <Again ten={recorded.ten} /> : null}
       {next.length ? (
-        <Pane className="coming" label="Comes next">
-          <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'by itself, from now'}</span>}>
-            Comes next
+        <Pane className="coming" label="Upcoming">
+          <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'Change from now'}</span>}>
+            Upcoming
           </Title>
           {next.slice(0, 7).map((x) => (
             <Line
@@ -575,7 +702,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
               name={
                 <>
                   {x.name}
-                  {x.at && x.market ? <em>{numberWords(Number(x.at), { maximumFractionDigits: 6 })}</em> : null}
+                  {x.at && x.market ? (
+                    <em>
+                      <WaitsAt market={x.market} at={x.at} unread={numberWords(Number(x.at), { maximumFractionDigits: 6 })} />
+                    </em>
+                  ) : null}
                 </>
               }
               mid={<Brings x={x} className="lm" />}
@@ -589,10 +720,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   );
 }
 
-const QUOTE_STATUS = (): number => 0;
 function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
   // Top only displays quote connection/staleness state — avoid re-rendering the header on every 200-market price tick.
-  const p = usePrices(usePart(plug.quotes, QUOTE_STATUS), useUnsure(plug)),
+  const p = usePricesOf(plug.quotes, useUnsure(plug)),
     who = useKnown(plug.who),
     open = useOpens(),
     house = useContext(HouseIs);
@@ -605,6 +735,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
         <i />
         {p.live ? 'Live' : p.say}
       </span>
+      <Feedback />
       {visitor ? (
         <button
           type="button"
@@ -617,7 +748,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
                 : open(
                     {
                       k: 'told',
-                      words: 'You are looking around, and nothing you do here is real. Signing in opens in the app itself.',
+                      words: 'You’re browsing. Nothing here is real. Sign in from the app itself.',
                       good: true,
                     },
                     -1,
@@ -638,18 +769,23 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
     </header>
   );
 }
-export function Presses(): JSX.Element {
+/** `people`: they have a pane of their own on the same page. */
+export function Presses({ people = false }: { people?: boolean }): JSX.Element {
   const open = useOpens(),
     plug = usePlug();
   useKnown(plug.money?.ways);
+  const pay = usePay(),
+    room = usePayRoom();
   return (
     <Pane as="div" className="presses" label="Your money" r={9} edge={12} lift={10}>
-      {PRESSES.filter(([, , p]) => leads(plug, p)).map(([w, s, p]) => (
-        <button key={w} type="button" onClick={() => open(p, -1)}>
-          <Sign of={s} />
-          <span>{w}</span>
-        </button>
-      ))}
+      {PRESSES.filter(([, , p]) => leads(plug, p) && !(people && p.k === 'people'))
+        .map((one) => (one[2].k === 'people' && pay ? PAY : one))
+        .map(([w, s, p]) => (
+          <button key={w} type="button" onClick={() => (p.k === 'pay' && room ? room() : open(p, -1))}>
+            <Sign of={s} />
+            <span>{w}</span>
+          </button>
+        ))}
     </Pane>
   );
 }
@@ -659,7 +795,7 @@ const NeedLine = ({ n }: { n: Need }): JSX.Element => {
   return (
     <Line
       className="need"
-      to={pressOf(plug, n)}
+      {...(n.press ? { press: n.press } : { to: pressOf(plug, n) })}
       face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
       name={n.words}
       sub={<Cost need={n} />}
@@ -679,19 +815,105 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
-function CalmLeaving({ but }: { but: string }): JSX.Element {
+/** The place of the one sentence, as high as it, until it is there. `beside`: an unanswered order or a transfer that waits stands over it, and then nothing calm may be said under that. */
+function LineRoom({ beside, letGo, ...of }: { trades: boolean; calm: boolean; beside: boolean; letGo(): void }): JSX.Element | null {
+  const { title, words, read, speaks, press } = useRoomCard(usePlug(), of);
+  useLookedAway(read && of.calm && !speaks, letGo);
+  if (read && beside) return null;
+  return (
+    <Pane className="needs calm one-line-pane" label="Account status">
+      <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
+      <StatusWords words={words} press={press} />
+    </Pane>
+  );
+}
+/**
+ * Nothing came into the kept place, and under a finger it may not go. So it goes as soon as nobody looks: a sheet lies over Home, they are in another room or
+ * in another app. `may`: nothing in it has to be read.
+ */
+function useLookedAway(may: boolean, go: () => void): void {
+  const covered = useContext(BehindSheet),
+    now = useRef(may);
+  useLayoutEffect(() => {
+    now.current = may;
+    if (may && (covered || document.hidden)) go();
+  }, [may, covered, go]);
+  useLayoutEffect(() => {
+    const away = (): void => {
+      if (now.current && document.hidden) go();
+    };
+    document.addEventListener('visibilitychange', away);
+    return () => {
+      document.removeEventListener('visibilitychange', away);
+      // Another room: Home stays, out of sight.
+      if (now.current) go();
+    };
+  }, [go]);
+}
+/** What the card says, and the stop a trade lacks as its one button. */
+function StatusWords({ words, press }: { words: string; press: SetStop | null }): JSX.Element {
+  const open = useOpens();
+  if (!press) return <p className="words">{words}</p>;
+  return (
+    <div className="one-line-body">
+      <p className="one-line-copy">{words}</p>
+      <button type="button" className="press one-line-cta" onClick={() => open(press.page)}>
+        {press.act}
+      </button>
+    </div>
+  );
+}
+/** One quiet line where nothing needs them, as high while that is still being read, so that nothing under it moves. What they have to read keeps its card. */
+function Quiet(of: { trades: boolean; calm: boolean }): JSX.Element {
+  const { title, words, read, speaks, press } = useRoomCard(usePlug(), of),
+    open = useOpens();
+  if (speaks)
+    return (
+      <Pane className={press ? 'needs calm one-line-pane' : 'needs calm'} label="Account status">
+        <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
+        <StatusWords words={words} press={press} />
+      </Pane>
+    );
+  return (
+    <div className="quiet-row">
+      <button type="button" className="quiet-line" onClick={() => open({ k: 'next' }, -1)}>
+        {read ? title : words}
+        <svg viewBox="0 0 16 16" aria-hidden>
+          <path d="M6 3.500 10.500 8 6 12.500" />
+        </svg>
+      </button>
+      {press ? (
+        <button type="button" className="quiet-act" onClick={() => open(press.page)}>
+          {press.act}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX.Element {
   const plug = usePlug(),
-    leaving = useKnown(plug.leaving);
-  return <p className="words">{(leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) + but}</p>;
+    leaving = useKnown(plug.leaving),
+    asked = useAsked(plug);
+  return (
+    <p className="words">
+      {safe.words + ((leaving && staysWords(leaving, walk)) ?? pendingNote(!!plug.money, asked)) + aloneBut(walk) + aheadOf(walk)}
+    </p>
+  );
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
+  const { leave } = useContext(HouseIs);
   const open = useOpens();
-  const [confirmMost, setConfirmMost] = useState<Dec | null>(null);
+  const [chosen, setLimit] = useState<{ most: Dec; hard: true; from?: 'tomorrow' } | null>(null);
+  // What was chosen stands only for as long as the line still offers it: with another worth of the account it offers another one.
+  const offered = isOpen(line.press) && line.press.open === 'day-limit' ? line.press : null;
+  const limit = chosen && offered?.most === chosen.most && offered.from === chosen.from ? chosen : null;
+  const confirmMost = limit?.most ?? null;
+  const begins = limit?.from ? ` from ${line.until === null ? 'tomorrow' : opensAt(line.until, Date.now())}` : '';
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const page = pageForLine(plug, line);
-  const before = confirmMost && plug.rest?.before ? plug.rest.before({ do: 'rule', dayLoss: { most: confirmMost, hard: true } }) : null;
+  const before = limit && plug.rest?.before ? plug.rest.before({ do: 'rule', dayLoss: limit }) : null;
 
   const onPress = (): void => {
     if (!line.press || (isOpen(line.press) && line.press.open === 'dismiss')) {
@@ -699,18 +921,19 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
       return;
     }
     if (isOpen(line.press) && line.press.open === 'day-limit' && line.press.most) {
+      const { most, from } = line.press;
       setNote(null);
-      setConfirmMost(line.press.most);
+      setLimit({ most, hard: true, ...(from ? { from } : {}) });
     }
   };
 
   const confirmLimit = async (): Promise<void> => {
-    if (!confirmMost || !plug.rest?.do || busy) return;
+    if (!limit || !plug.rest?.do || busy) return;
     setBusy(true);
     try {
-      const answer = await plug.rest.do({ do: 'rule', dayLoss: { most: confirmMost, hard: true } });
+      const answer = await plug.rest.do({ do: 'rule', dayLoss: limit });
       if (answer.result === 'done') {
-        setConfirmMost(null);
+        setLimit(null);
         plug.lines?.dismiss(line);
       } else {
         setNote('words' in answer ? answer.words : 'Could not save the limit right now.');
@@ -725,14 +948,18 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
       open(page);
       return;
     }
-    onPress();
+    const room = roomForLine(line);
+    if (room) leave?.(room);
+    else onPress();
   };
 
+  const told = isTold(line),
+    title = told ? toldTitle(line) : 'Needs you';
   return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
+    <Pane className={told ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!told} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !confirmMost ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !told && !confirmMost ? (
             <button
               type="button"
               className="dim"
@@ -746,12 +973,12 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
           ) : null
         }
       >
-        Needs you
+        {title}
       </Title>
       {confirmMost ? (
         <>
           <p className="words">
-            {before?.refused ?? before?.takes.join(' ') ?? `Set a daily loss limit of $${confirmMost}. Closing always works.`}
+            {before?.refused ?? before?.takes.join(' ') ?? `Set a daily loss limit of $${confirmMost}${begins}. Closing always works.`}
           </p>
           {note ? <p className="words">{note}</p> : null}
           {!before?.refused ? (
@@ -759,11 +986,11 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
               className="need"
               press={() => void confirmLimit()}
               face={<Sign of="between" />}
-              name={busy ? 'Saving limit…' : `Confirm $${confirmMost} daily limit`}
+              name={busy ? 'Saving limit…' : `Confirm $${confirmMost} daily limit${begins}`}
               mid={<em className="press">Confirm</em>}
             />
           ) : null}
-          <Line className="need" press={() => setConfirmMost(null)} name="Cancel" />
+          <Line className="need" press={() => setLimit(null)} name="Cancel" />
         </>
       ) : (
         <div className="one-line-body">
@@ -778,70 +1005,22 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
     </Pane>
   );
 }
-function PushOfferPhoneNeed({ offer }: { offer: PushOfferState }): JSX.Element {
-  const [code, setCode] = useState('');
-  return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
-      <Title
-        more={
-          <button type="button" className="dim" onClick={offer.dismiss}>
-            Not now
-          </button>
-        }
-      >
-        Needs you
-      </Title>
-      <div className="one-line-body">
-        <p className="one-line-copy">{offer.words}</p>
-        {offer.note ? <p className="words">{offer.note}</p> : null}
-        {offer.needsCode ? (
-          <form
-            className="one-line-body"
-            onSubmit={(e) => {
-              e.preventDefault();
-              offer.confirm(code);
-            }}
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="6-digit code"
-              aria-label="6-digit verification code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              disabled={offer.busy}
-            />
-            <button type="submit" className="press one-line-cta" disabled={offer.busy || code.trim().length < 6}>
-              {offer.busy ? 'Confirming…' : 'Confirm'}
-            </button>
-          </form>
-        ) : offer.needsStep ? (
-          <button type="button" className="press one-line-cta" onClick={offer.dismiss}>
-            Got it
-          </button>
-        ) : (
-          <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
-            {offer.busy ? 'Turning on…' : 'Allow alerts'}
-          </button>
-        )}
-      </div>
-    </Pane>
-  );
-}
 /** Amber glass: the only warm thing here. One press repairs each, and the first is the one bright press of the page. */
 function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.Element | null {
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
-    walk = useAlone(plug, trades && !all.length && !why);
+    unread = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    unsure = useUnconfirmed(plug, trades),
+    why = unread ?? unsure,
+    walk = useAlone(plug, trades && !all.length && !why && !!who?.next?.wallet),
+    safe = useSafeNote(plug),
+    asked = useAsked(plug);
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
         <Title more={all.some((n) => n.cost) ? <span className="dim">could cost</span> : null}>
-          {all.length === 1 ? 'One thing needs you' : `${all.length} things need you`}
+          {all.length === 1 ? '1 item to review' : `${all.length} items to review`}
         </Title>
         {all.map((n) => (
           <NeedLine key={n.id} n={n} />
@@ -864,16 +1043,17 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         <Title>Your account</Title>
         <p className="words">
           {why}
-          {why.endsWith('right now.') ? ' Until it can, nobody knows whether something needs you.' : ''}
+          {why.endsWith('right now.') ? ' Until then, we can’t say whether something needs you.' : ''}
         </p>
         {signIn}
       </Pane>
     );
+  if ((trades || !todo.length) && !signIn) return <Quiet trades={trades} calm />;
   if (trades || !todo.length)
     return (
-      <Pane className="needs calm" label="What needs you">
-        <Title to={{ k: 'next' }}>{aloneTitle(trades, walk)}</Title>
-        <CalmLeaving but={aloneBut(walk)} />
+      <Pane className="needs calm" label="Account status">
+        <Title to={{ k: 'next' }}>{aloneTitle(trades, walk, safe, asked)}</Title>
+        <CalmLeaving walk={walk} safe={safe} />
         {signIn}
       </Pane>
     );
@@ -888,7 +1068,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
             t.id === 'money'
               ? { k: 'add' }
               : t.id === 'trade'
-                ? { k: 'markets', buy: true }
+                ? FIRST_TRADE
                 : t.id === 'alert'
                   ? { k: 'alert', id: 'BTC', market: 'BTC-PERP' }
                   : { k: 'coin', id: 'BTC' }
@@ -925,15 +1105,7 @@ export const Tube = memo(function Tube(): JSX.Element {
   );
 });
 
-const Have = memo(function Have({
-  asset,
-  where,
-  name,
-}: {
-  asset: string;
-  where: 'wallet' | 'trading' | 'spending' | null;
-  name: string;
-}): JSX.Element {
+const Have = memo(function Have({ asset, where, name }: { asset: string; where: Holding['where'] | null; name: string }): JSX.Element {
   const reading = useReading();
   const plug = usePlug(),
     lies = (x: Holding): boolean => !x.aside && x.asset === asset && (!where || x.where === where) && !(asset === 'USDC' && x.onItsWay),
@@ -941,7 +1113,7 @@ const Have = memo(function Have({
       useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter(lies)
-          .map((x) => [x.where, x.amount, cash(inCents(x)), cash(x.day), pct(x.change24h)].join('|'))
+          .map((x) => [x.where, x.amount, cash(liesThere(x)), cash(x.day), pct(x.change24h)].join('|'))
           .join(),
       ) ?? []
     ).filter(lies),
@@ -951,7 +1123,7 @@ const Have = memo(function Have({
     market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
-  const worth = all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null,
+  const worth = all.length && all.every((x) => x.value) ? all.map((x) => liesThere(x)!).reduce((a, b) => add(a, b)) : null,
     day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
   const scenario = useScenario(),
     projected = scenario?.result?.coins.get(asset);
@@ -961,7 +1133,7 @@ const Have = memo(function Have({
     had = !usd && all.length ? all.map((x) => x.amount).reduce((a, b) => add(a, b)) : null;
   const line = (
     <Line
-      to={!usd ? { k: 'coin', id: asset } : reading?.snapshot ? null : { k: 'place', where: where! }}
+      to={!usd ? { k: 'coin', id: asset } : reading?.snapshot ? null : placePage(where!)}
       className={`${usd ? 'thin' : 'have'}${would ? ' would' : ''}`}
       face={<Face of={asset} />}
       name={name}
@@ -994,7 +1166,7 @@ const Have = memo(function Have({
       b={
         scenario ? (
           usd ? (
-            cashThere(scenario, where!, worth)
+            cashThere(scenario, where!, worth, h?.borrowed?.cents)
           ) : (
             cash(projected?.value)
           )
@@ -1038,6 +1210,29 @@ const Have = memo(function Have({
     </Swipe>
   );
 });
+
+/** What else can be done here, each with what it does. What goes on already stands first, and brighter. */
+function Doors(): JSX.Element | null {
+  const plug = usePlug(),
+    open = useOpens(),
+    opens = useCallback((p: Page) => open(p, -1), [open]),
+    all = useDoors(plug, opens);
+  return all.length ? (
+    <Pane className="doors-card" label={DOORS_TITLE}>
+      <Title>{DOORS_TITLE}</Title>
+      {all.map((one) => (
+        <Line
+          key={one.name}
+          className={`also-can${one.on ? ' goes' : ''}`}
+          press={one.go}
+          face={<Sign of={one.sign} />}
+          name={one.name}
+          sub={one.tells}
+        />
+      ))}
+    </Pane>
+  ) : null;
+}
 
 /** The small ones together, in one line: what they are worth and what the day did to them. A touch lays them out, another folds them again. */
 const FIRST = 6;
@@ -1165,10 +1360,11 @@ function Sum(): JSX.Element {
   const scenario = useScenario();
   const reading = useReading();
   const plug = usePlug(),
-    a = useSaid(plug.account, (x) => x.openProfit);
+    a = useSaid(plug.account, (x) => x.openProfit ?? '');
   if (scenario) return <span className={tone(scenario.result?.profit)}>{cash(scenario.result?.profit, true)}</span>;
   if (reading?.project && reading.account && reading.answer?.trades) {
-    const amount = add(reading.account.openProfit, heldOnly(reading.answer, reading.answer.trades));
+    const open = reading.account.openProfit,
+      amount = open === null ? null : add(open, heldOnly(reading.answer, reading.answer.trades));
     return <span className={tone(amount)}>{cash(amount, true)}</span>;
   }
   return (
@@ -1287,7 +1483,11 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
               'Unknown'
             )
           ) : projected ? (
-            (projected.ends ?? 'projected')
+            projected.ends ? (
+              metNoun(projected.ends, p?.side)
+            ) : (
+              'projected'
+            )
           ) : p?.share ? (
             <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span>
           ) : (
@@ -1304,7 +1504,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         [
           p.stop ? stopCap(p.side) : stopAction(false, p.side),
           { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' },
-          isWithout(p) || isPart(p) ? 'warn' : '',
+          isWithout(p) || isWeak(p) ? 'warn' : '',
         ],
         ['Half', { k: 'sure', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } }],
         ['Close', { k: 'sure', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, 'red'],
@@ -1342,9 +1542,12 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
 const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh']> }): JSX.Element => (
   <Then id={fresh.market} t={t} was={null} lever={useFreshLeverage(fresh)} />
 );
+/** Over the one trade of an order that is only typed: "Open positions" would say that it is theirs already. */
+const AFTER_ORDER = 'Positions after this order';
 const useFresh = (): TradeThen | null => useWould((x) => [...x.trades.values()].find((y) => y.fresh) ?? null);
 const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: string; main: MarketId }): JSX.Element => {
-  const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id];
+  const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id],
+    ink = useSinceTone(main);
   return (
     <Line
       to={{ k: 'coin', id }}
@@ -1352,7 +1555,7 @@ const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: s
       face={<Face of={symbol} />}
       name={name}
       sub={symbol}
-      mid={<Small path={path} hand={still} />}
+      mid={<Small path={path} hand={still} tone={ink} />}
       b={<Price id={main} />}
       d={<Moved id={main} />}
     />
@@ -1368,7 +1571,7 @@ function Watch({ mine }: { mine: ReadonlySet<string> }): JSX.Element {
   const ids = [
     ...new Set([
       ...(reading ? [...mine] : []),
-      ...(known(plug.watchlist.read()) ?? []).map((m) => idOf(plug, m)),
+      ...someRead(plug.watchlist.read()).map((m) => idOf(plug, m)),
       'SP500',
       'XYZ100',
       'GOLD',
@@ -1404,14 +1607,15 @@ export const Tile = memo(function Tile({
   far = null,
 }: {
   id: string;
-  /** One more word under it. */ more?: string;
+  /** One more word under it. `day`: how far it moved in its day. */ more?: string;
   back?: Back;
   /** What it did in that time; null for the day, which moves with the price. */ far?: Dec | null;
 }): JSX.Element | null {
   const plug = usePlug(),
     open = useOpens(),
     a = useKnown(plug.daily?.asset(id)),
-    path = useKnown(plug.daily?.paths?.(back))?.[id];
+    path = useKnown(plug.daily?.paths?.(back))?.[id],
+    ink = useSinceTone(a?.main ?? '');
   if (!a) return null;
   return (
     <Pane as="button" className="tile" r={10} edge={12} lift={12} press={() => open({ k: 'coin', id }, -1)}>
@@ -1420,39 +1624,59 @@ export const Tile = memo(function Tile({
         {/* In a tile a long name would lose its end, and what is left names nothing. */}
         {a.name && a.name.length > 10 ? (
           <b>
-            <span aria-hidden>{a.symbol}</span>
+            <span aria-hidden>{calls(a).brief}</span>
             <span className="unseen">{a.name}</span>
           </b>
         ) : (
           <b>{a.name ?? a.symbol}</b>
         )}
       </span>
-      <Small path={path} kind="tile" hand={still} {...(far ? { tone: tone(far, 4) as 'up' } : {})} />
+      <Small path={path} kind="tile" hand={still} tone={far ? (tone(far, 4) as 'up') : ink} />
       <span className="t-foot">
         <b>
           <Price id={a.main} />
         </b>
         {far === null ? <Moved id={a.main} /> : <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>}
       </span>
-      {more ? <small>{more}</small> : null}
+      {more ? <small>{more === 'day' ? <MovedIn id={a.main} places={1} /> : more}</small> : null}
     </Pane>
   );
 });
 
 /** One sum for the time they weren't here, and what it is made of. The lines add up to the sum; what went off by itself stands under them. `quiet`: who has no coin and no trade reads it only when there is something to say. */
-function While({ quiet }: { quiet: boolean }): JSX.Element | null {
+export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   const plug = usePlug(),
-    { from, away, came, is, last, of } = useSince(),
+    { from, away, came, is, checking, blank, without, last, still, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
+    ended = useKnown(plug.trades),
+    again = useAgainSince(from, came),
     t = is ? told(is, 3) : null;
-  const did = (lines ?? known(plug.events.read()) ?? [])
-    .filter(
-      (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
-    )
-    .slice(0, 2);
-  const sum = (v: Dec): JSX.Element => <span className={tone(v)}>{cash(v, true)}</span>,
+  // A sale for their loan is no trade of theirs, and comes before those.
+  const sales = useSomeRead(plug.events).filter((e) => e.forLoan && e.at > from && e.at < came);
+  const trading = (lines ?? known(plug.events.read()) ?? []).filter(
+    (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
+  );
+  const did: readonly (Event | (typeof trading)[number])[] = [...sales, ...trading].slice(0, 2);
+  const trades = !!is && hasTrades(plug, is, blank, did),
+    sum = (v: Dec): JSX.Element => (blank ? <span className="dim">–</span> : <span className={tone(v)}>{cash(v, true)}</span>),
     moved = (v: Dec): boolean => Number(v) !== 0;
   if (quiet && !did.length && !(is && moved(is.made))) return null;
+  // They stand there also when nobody can say what the day came to: that they happened is known.
+  const happened = did.map((e) => (
+    <Line
+      key={e.id}
+      className="thin"
+      to={{ k: 'line', id: e.id }}
+      face={
+        e.market ? <Face of={baseOf(plug, e.market)} share={isShare(plug, e.market)} /> : <Face of={('forLoan' in e && e.forLoan) || ''} />
+      }
+      name={(e.market && (swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market)))) || plain(e.words)}
+      mid={<span className="lm" />}
+      b={<span className="dim">{when(e.at)}</span>}
+    />
+  ));
+  // The way back into the largest loss of that time, once ten minutes of prices have followed it.
+  const lived = again ? <Line className="thin" press={again} face={<Sign of="clock" />} name={AGAIN} b="" /> : null;
   return (
     <Pane className="while" label="Since you left">
       <Title
@@ -1469,7 +1693,11 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
         {away ? `Since you left, ${long(Date.now() - from)} ago` : 'In the last 24 hours'}
       </Title>
       {!is || !t ? (
-        <WhatChanged of={[plug.account, of]} />
+        <>
+          {happened}
+          {lived}
+          <WhatChanged of={[plug.account, of]} />
+        </>
       ) : (
         <>
           {t.each.map((x) => (
@@ -1480,7 +1708,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               face={<Face of={x.asset} />}
               name={x.name}
               mid={<span className="lm">{sum(x.made)}</span>}
-              b={<span className="dim">{x.share === null ? '' : pct(String(x.share), 1)}</span>}
+              b={<span className="dim">{blank || x.share === null ? '' : pct(String(x.share), 1)}</span>}
             />
           ))}
           {t.unread.map((x) => (
@@ -1504,23 +1732,19 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               b=""
             />
           ) : null}
-          {moved(is.trades) ? (
+          {trades ? (
             <Line className="thin" to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" b={sum(is.trades)} />
           ) : null}
-          {did.map((e) => (
-            <Line
-              key={e.id}
-              className="thin"
-              to={{ k: 'line', id: e.id }}
-              face={<Face of={baseOf(plug, e.market!)} share={isShare(plug, e.market!)} />}
-              name={swapped(plug, e) ?? plain(e.words)}
-              mid={<span className="lm" />}
-              b={<span className="dim">{when(e.at)}</span>}
-            />
-          ))}
-          {!t.each.length && !moved(t.rest) && !moved(is.trades) && !did.length ? <p className="words">Nothing changed.</p> : null}
+          {happened}
+          {lived}
+          {without ? (
+            <p className="words">{without}</p>
+          ) : !t.each.length && !moved(t.rest) && !trades && !did.length ? (
+            <p className="words">{still}</p>
+          ) : null}
         </>
       )}
+      <Holds name="while-phone" waits={!is || !lines || checking} />
     </Pane>
   );
 }

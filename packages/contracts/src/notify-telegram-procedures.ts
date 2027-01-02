@@ -4,6 +4,8 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'notify:read', module: 'notify' } as const;
 const WRITE = { caller: 'scope', scope: 'notify:write', module: 'notify' } as const;
+/** Warnings about money go there: only the person says where to, and when no longer. */
+const OWN_HAND = { ...WRITE, keys: 'never' } as const;
 
 export const NOTIFY_TELEGRAM_OFF_REASON = z.enum(['notify.telegram_token_unset', 'notify.out_of_app_off']);
 
@@ -25,6 +27,8 @@ export const notifyTelegramStatusSchema = z.discriminatedUnion('state', [
       linkedAt: z.string().datetime(),
       handle: z.string().max(64).nullable(),
       profitTarget: decimal.nullable(),
+      /** Telegram refuses our messages to this chat, until they write to the bot or let it back in. */
+      lost: z.literal(true).optional(),
     })
     .strict(),
 ]);
@@ -49,10 +53,13 @@ export const NOTIFY_TELEGRAM_LINK_CODE = defineProcedure({
   name: 'notify.telegram.linkCode',
   kind: 'mutation',
   path: 'telegram.linkCode',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: OFF,
   input: NO_INPUT,
-  output: z.object({ code: z.string().min(16), command: z.string(), expiresAt: z.string().datetime() }).strict(),
+  /** `link` opens the bot with the code in hand. Null while we can't read the bot's name: then they send `command` themselves. */
+  output: z
+    .object({ code: z.string().min(16), command: z.string(), link: z.string().url().nullable(), expiresAt: z.string().datetime() })
+    .strict(),
   samples: [{ verdict: 'accept' }],
 });
 
@@ -61,7 +68,7 @@ export const NOTIFY_TELEGRAM_UNLINK = defineProcedure({
   name: 'notify.telegram.unlink',
   kind: 'mutation',
   path: 'telegram.unlink',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: {},
   input: NO_INPUT,
   output: z.object({ unlinked: z.boolean() }).strict(),
@@ -73,7 +80,7 @@ export const NOTIFY_TELEGRAM_SET_PROFIT_TARGET = defineProcedure({
   name: 'notify.telegram.setProfitTarget',
   kind: 'mutation',
   path: 'telegram.setProfitTarget',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: { 'notify.telegram_target_invalid': 'BAD_REQUEST' },
   input: z.object({ target: z.string().max(40).nullable() }).strict(),
   output: z.object({ profitTarget: decimal.nullable() }).strict(),

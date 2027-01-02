@@ -1,6 +1,6 @@
-import { LedgerError, formatAmount, venueBuilderAccount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { LedgerError, formatAmount, ownFundsMoveKey, venueBuilderAccount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
 import type { PostRecipeCall, RecipePoster } from '@intafaced/ledger-client/post-recipe';
-import { compare, min, sub, ZERO } from '@intafaced/ledger-client/money';
+import { DECIMALS, compare, min, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   withdrawalAssetOf,
   type PreparedVenueAction,
@@ -12,7 +12,7 @@ import {
   type WithdrawIntent,
 } from '@intafaced/venue-contracts';
 
-const OWN_FUNDS_ASSET = 'USDC';
+export const OWN_FUNDS_ASSET = 'USDC';
 
 export type OwnFundsSweepState = 'sent' | 'held' | 'posted' | 'failed';
 
@@ -30,6 +30,8 @@ export interface OwnFundsSweepRow {
 export interface OwnFundsSweepStore {
   open(venueId: string): Promise<OwnFundsSweepRow | null>;
   count(venueId: string): Promise<number>;
+  /** Our rows for these signed nonces, by nonce. */
+  signed(venueId: string, nonces: readonly string[]): Promise<ReadonlyMap<string, OwnFundsSweepRow>>;
   insert(row: OwnFundsSweepRow): Promise<void>;
   update(key: string, patch: Partial<Pick<OwnFundsSweepRow, 'state' | 'reason' | 'txHash' | 'ledgerTxId'>>): Promise<void>;
 }
@@ -86,7 +88,10 @@ export async function sweepOwnFunds(deps: OwnFundsSweepDeps): Promise<OwnFundsSw
   const book = -(await deps.ledger.balance(venueBuilderAccount(venueId, OWN_FUNDS_ASSET))).amount;
   const held = min(free, book);
   if (compare(held, deps.float) <= 0) return { status: 'nothing_above_float', held };
-  const amount = sub(held, deps.float);
+  // What the exchange takes is coarser than our books. What is less stays for the next time.
+  const unit = 10n ** BigInt(DECIMALS - (deps.venue.venue.withdrawalDecimals ?? DECIMALS));
+  const amount = (sub(held, deps.float) / unit) * unit;
+  if (compare(amount, ZERO) <= 0) return { status: 'nothing_above_float', held };
 
   const key = `own-funds-sweep:${venueId}:${(await deps.store.count(venueId)) + 1}`;
   const intent: WithdrawIntent = {
@@ -127,7 +132,7 @@ async function settleOpen(
     await deps.store.update(row.key, { state: 'failed', reason: 'venue.withdrawal_failed' });
     return { status: 'failed', key: row.key };
   }
-  const move = moveOf(deps.venue.venue, wallet, read);
+  const move = moveOf(deps.venue.venue, wallet, { ...read, destination: read.destination ?? sentTo(row) });
   if ('held' in move) {
     if (row.state !== 'held' || row.reason !== move.held) await deps.store.update(row.key, { state: 'held', reason: move.held });
     return { status: 'held', key: row.key, reason: move.held };
@@ -141,6 +146,64 @@ async function settleOpen(
     await deps.store.update(row.key, { state: 'held', reason: code, txHash: move.txHash });
     return { status: 'held', key: row.key, reason: code };
   }
+}
+
+const sentTo = ({ prepared: { intent } }: OwnFundsSweepRow): string | null => (intent.kind === 'withdraw' ? intent.destination : null);
+
+export type OwnFundsForgottenRun =
+  | { readonly status: 'nothing_forgotten' }
+  | { readonly status: 'booked'; readonly nonces: readonly string[] }
+  | { readonly status: 'unexplained'; readonly withdrawals: readonly { readonly nonce: string; readonly reason: string }[] };
+
+/**
+ * A withdrawal from our account that the exchange lists and our books don't have: one sent after the minute a lost database came back to, or
+ * one whose last answer was a no although it had left. It is booked from the exchange's own list, under its transaction, so it counts once
+ * however often this runs. Where the exchange doesn't say where it went and no row of ours does, nothing is booked and a person is told.
+ * `settled` holds the nonces that need no second look while this process runs.
+ */
+export async function bookForgottenSweeps(
+  deps: Pick<OwnFundsSweepDeps, 'venue' | 'builder' | 'wallet' | 'store'> & {
+    readonly ledger: RecipePoster & Pick<LedgerClient, 'getTxByKey'>;
+    readonly settled: Set<string>;
+  },
+): Promise<OwnFundsForgottenRun> {
+  const { venue, wallet, store, ledger, settled } = deps;
+  const builder = deps.builder.trim().toLowerCase();
+  if (!ADDRESS.test(builder) || wallet === null || !venue.departures) return { status: 'nothing_forgotten' };
+  const venueId = venue.venue.id;
+  const account: UserVenueAccount = { venueId, owner: builder, subAccount: null };
+  const nonces = (await venue.departures(account)).value.flatMap(({ kind, nonce }) =>
+    kind === 'withdrawal' && nonce !== undefined && !settled.has(nonce) ? [nonce] : [],
+  );
+  if (nonces.length === 0) return { status: 'nothing_forgotten' };
+  const rows = await store.signed(venueId, nonces);
+  const booked: string[] = [];
+  const unexplained: { nonce: string; reason: string }[] = [];
+  for (const nonce of nonces) {
+    const row = rows.get(nonce);
+    // An open one is settled by the sweep itself.
+    if (row && row.state !== 'failed' && row.state !== 'posted') continue;
+    if (row?.state !== 'posted') {
+      const read = (await venue.withdrawal(account, nonce)).value;
+      if (read?.status !== 'done') continue;
+      const known = read.txHash && ownFundsMoveKey({ kind: 'venue-builder-account', venueId }, OWN_FUNDS_ASSET, read.txHash);
+      if (!known || !(await ledger.getTxByKey(known))) {
+        const destination = read.destination ?? (row ? sentTo(row) : null);
+        const move =
+          destination === null ? { held: 'trade.own_funds_destination_unknown' } : moveOf(venue.venue, wallet, { ...read, destination });
+        if ('held' in move) {
+          unexplained.push({ nonce, reason: move.held });
+          continue;
+        }
+        const tx = await ledger.postRecipe(move.call);
+        if (row) await store.update(row.key, { state: 'posted', reason: null, txHash: move.txHash, ledgerTxId: tx.id });
+        booked.push(nonce);
+      }
+    }
+    settled.add(nonce);
+  }
+  if (unexplained.length > 0) return { status: 'unexplained', withdrawals: unexplained };
+  return booked.length > 0 ? { status: 'booked', nonces: booked } : { status: 'nothing_forgotten' };
 }
 
 function moveOf(

@@ -1,0 +1,230 @@
+# Random stories of the wallet orders, of protected accounts, of savings and of ideas that trade by themselves, new ones each night on main: 3,000 of the
+# orders' service, 24,000 rounds of the app, 800 of protected accounts, 216 of savings, thousands of ideas and about a thousand days of people who pay each
+# other and sell by a link (packages/money-judge), for half an hour on each machine. The orders'
+# stories play against a chain in memory, the app's against a stand-in service, network and wallet, those of protected accounts and of savings against a
+# chain of their own that is thrown away, and those of ideas against a practice exchange in memory; nothing here has a key or reaches a network. A change
+# to that code plays new ones of its own in CI, and every other change always the same (tooling/vitest/seeds.mjs), so a rare fault is found here and not in
+# the checks of somebody who has nothing to do with it. A red night opens one issue with the numbers that failed, or adds to it; the next green one closes it.
+name: Random stories nightly
+
+on:
+  schedule:
+    - cron: '23 18 * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: random-stories-nightly
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  ISSUE_TITLE: A random story fails on main
+
+jobs:
+  stories:
+    name: ${{ matrix.of }} (${{ matrix.part }})
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        of: [service]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        include:
+          - { of: app, part: 21 }
+          - { of: app, part: 22 }
+          - { of: app, part: 23 }
+          - { of: protected, part: 24 }
+          - { of: protected, part: 25 }
+          - { of: protected, part: 26 }
+          - { of: protected, part: 27 }
+          - { of: protected, part: 28 }
+          - { of: protected, part: 29 }
+          - { of: protected, part: 30 }
+          - { of: protected, part: 31 }
+          - { of: ideas, part: 32 }
+          - { of: ideas, part: 33 }
+          - { of: ideas, part: 34 }
+          - { of: ideas, part: 35 }
+          - { of: ideas, part: 36 }
+          - { of: ideas, part: 37 }
+          - { of: ideas, part: 38 }
+          - { of: ideas, part: 39 }
+          - { of: ideas, part: 40 }
+          - { of: ideas, part: 41 }
+          - { of: ideas, part: 42 }
+          - { of: ideas, part: 43 }
+          - { of: savings, part: 44 }
+          - { of: savings, part: 45 }
+          - { of: savings, part: 46 }
+          - { of: savings, part: 47 }
+          - { of: savings, part: 48 }
+          - { of: savings, part: 49 }
+          - { of: money, part: 50 }
+          - { of: money, part: 51 }
+          - { of: money, part: 52 }
+          - { of: money, part: 53 }
+          - { of: money, part: 54 }
+          - { of: money, part: 55 }
+          - { of: savings, part: 56 }
+          - { of: savings, part: 57 }
+          - { of: savings, part: 58 }
+          - { of: savings, part: 59 }
+          - { of: savings, part: 60 }
+          - { of: savings, part: 61 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - name: Build what they need
+        env:
+          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || matrix.of == 'savings' && '@intafaced/svc-savings^...' || matrix.of == 'money' && '@intafaced/money-judge' || '@intafaced/customer^...' }}
+          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || matrix.of == 'money' && '--filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay' || '' }}
+        run: |
+          read -ra beside <<< "$BESIDE"
+          node_modules/.bin/turbo run build "--filter=$PACKAGE" "${beside[@]}"
+      # As in .github/actions/test-infra. The port answers on this machine alone.
+      - name: A chain to throw away
+        if: matrix.of == 'protected'
+        run: |
+          docker run -d -p 127.0.0.1:8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
+            "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent"
+          timeout 60 bash -c 'until curl -sf -X POST -H "content-type: application/json" --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}" http://127.0.0.1:8545; do sleep 0.2; done'
+      - name: The chain that each story of savings starts for itself
+        if: matrix.of == 'savings'
+        run: docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1
+      - name: A database to throw away, in memory
+        if: matrix.of == 'ideas'
+        run: |
+          docker run -d --name stories --network host --shm-size 1g --tmpfs /var/lib/postgresql/data:rw,size=4g \
+            -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=intafaced_trade_test postgres:16-alpine \
+            -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          timeout 60 bash -c 'until docker exec stories pg_isready -h 127.0.0.1 -U postgres; do sleep 0.2; done'
+          # Each service's login, as everywhere else: an idea trades with one of its own.
+          docker exec stories createdb -h 127.0.0.1 -U postgres intafaced
+          docker exec -i stories psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d intafaced < tooling/infra/postgres-init/01-service-schemas.sql
+      - id: first
+        name: The number they begin with
+        env:
+          PART: ${{ matrix.part }}
+        run: echo "number=$(( GITHUB_RUN_ID % 80000 * 1000000 + PART * 10000 ))" >> "$GITHUB_OUTPUT"
+      - name: Play them
+        env:
+          OF: ${{ matrix.of }}
+          PART: ${{ matrix.part }}
+          SEED: ${{ steps.first.outputs.number }}
+        run: |
+          set -o pipefail
+          if [ "$OF" = money ]; then
+            # Everybody can read this, so a wrong day is named by its number alone. Its full log is sealed below: the same number rarely goes wrong twice.
+            parts=(get-paid,wallet-promises people-pay,wallet-promises get-paid,wallet-promises,people-pay)
+            cd packages/money-judge
+            code=0
+            node dist/play.js --part "${parts[PART % 3]}" --from "$SEED" --days 9000 --minutes 30 --at-once 4 --steps 50 --out "$RUNNER_TEMP/days" \
+              > "$RUNNER_TEMP/all.txt" 2>&1 || code=$?
+            { grep -oE '^day [0-9]+' "$RUNNER_TEMP/all.txt" | sort -u | sed "s/^day \([0-9]*\)/seed \1 of ${parts[PART % 3]}/" || true
+              grep -E '^[0-9]+ days, |^This says nothing' "$RUNNER_TEMP/all.txt" || true; } | tee "$RUNNER_TEMP/said.txt"
+            exit "$code"
+          fi
+          if [ "$OF" = app ]; then
+            export ROUNDS=8000
+            cd apps/customer && test=(src/next/live/from-wallet/from-wallet.test.ts -t 'random rounds' --testTimeout=1200000)
+          elif [ "$OF" = protected ]; then
+            export RUNS=100 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:8545
+            cd services/svc-protocol && test=(src/keeper/random.test.ts)
+          elif [ "$OF" = ideas ]; then
+            export RUNS=800 MOST_MS=1800000 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/intafaced_trade_test
+            cd services/svc-trade && test=(src/quant/live-run/random-runs.pg.test.ts)
+          elif [ "$OF" = savings ]; then
+            export RUNS=18
+            cd services/svc-savings && test=(test/stories.test.ts)
+          else
+            export RUNS=150
+            cd services/svc-onchain-desk && test=(test/memory/random.test.ts -t 'random runs')
+          fi
+          pnpm exec vitest run "${test[@]}" 2>&1 | tee "$RUNNER_TEMP/said.txt"
+      - name: Which ones failed
+        if: failure()
+        env:
+          OF: ${{ matrix.of }}
+          PART: ${{ matrix.part }}
+          SEED: ${{ steps.first.outputs.number }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/failed"
+          # The others say the first number as a heading too. For savings it is a story like the rest.
+          heading="seed $SEED"
+          if [ "$OF" = savings ] || [ "$OF" = money ]; then heading='no heading'; fi
+          grep -v '✓' "$RUNNER_TEMP/said.txt" | grep -oE 'seed [0-9]+( of [a-z,-]+)?' | sort -u | grep -vx "$heading" \
+            | sed "s/^/- $OF: /" > "$RUNNER_TEMP/failed/$PART.txt" || echo "- $OF: part $PART ended without a number" > "$RUNNER_TEMP/failed/$PART.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: failed-${{ matrix.part }}
+          path: ${{ runner.temp }}/failed
+          retention-days: 14
+      - name: The full log of the wrong days, for us alone
+        if: failure() && matrix.of == 'money'
+        run: |
+          mkdir -p "$RUNNER_TEMP/days" "$RUNNER_TEMP/sealed"
+          cp "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/days/"
+          tooling/ci/sealed.sh seal "$RUNNER_TEMP/days" "$RUNNER_TEMP/sealed/days.tgz.sealed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && matrix.of == 'money'
+        with:
+          name: sealed-${{ matrix.part }}
+          path: ${{ runner.temp }}/sealed
+          retention-days: 30
+          if-no-files-found: error
+
+  issue:
+    name: Keep the issue
+    needs: stories
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.stories.result != 'success'
+        continue-on-error: true
+        with:
+          pattern: failed-*
+          path: failed
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESULT: ${{ needs.stories.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label bug --search "in:title \"$ISSUE_TITLE\"" \
+            --json number,title --jq "[.[] | select(.title == env.ISSUE_TITLE) | .number] | first // empty")
+          if [ "$RESULT" = success ]; then
+            if [ -n "$open" ]; then gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "Green again: $RUN_URL"; fi
+            exit 0
+          fi
+          body="$RUN_URL
+
+          $(cat failed/*.txt 2>/dev/null || echo '- no number was kept: read the run')
+
+          The service's one again: \`cd services/svc-onchain-desk && SEED=<number> RUNS=1 pnpm exec vitest run test/memory/random.test.ts\`
+          One of ideas that trade by themselves, beside a test database: \`cd services/svc-trade && SEED=<number> RUNS=1 pnpm exec vitest run src/quant/live-run/random-runs.pg.test.ts\`
+          One of protected accounts again, beside a local anvil: \`cd services/svc-protocol && SEED=<number> RUNS=1 REQUIRE_EVM_CHAIN=1 pnpm exec vitest run src/keeper/random.test.ts\`
+          One of savings again, with anvil at hand: \`cd services/svc-savings && SEED=<number> RUNS=1 pnpm exec vitest run test/stories.test.ts\`
+          The full log of each wrong day of payments is in the run's artifact sealed-<part>, which only the Linux box can open: \`tooling/ci/sealed.sh open\`. What it says stays off this repository until it is repaired.
+          A day of payments again: \`cd packages/money-judge && node dist/play.js --part <parts> --from <number> --days 1 --steps 50 --log\`
+          The app's one again: \`cd apps/customer && SEED=<number> ROUNDS=1 pnpm exec vitest run src/next/live/from-wallet/from-wallet.test.ts\`
+          Whoever repairs it adds the number to the ones that are always played (services/svc-onchain-desk/test/support/failed.ts, or the list in the test itself)."
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label bug --body "$body"
+          fi

@@ -10,9 +10,14 @@ export const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] 
 
 export const DEFAULT_REFRESH_REUSE_GRACE_SECONDS = 10;
 export const REFRESH_RECOVERY_SECONDS_CEILING = 600;
+/**
+ * So long the sign-in whose answer got lost is handed out again, to the same browser and only while nobody has used it. Without it a gap in the
+ * network signs a person out on every device. It holds wherever nobody sets another number; 0 switches it off.
+ */
+export const DEFAULT_REFRESH_RECOVERY_SECONDS = 600;
 
-export function parseRefreshRecoverySeconds(raw: unknown): number | undefined {
-  if (raw === undefined || raw === null) return undefined;
+export function parseRefreshRecoverySeconds(raw: unknown): number {
+  if (raw === undefined || raw === null) return DEFAULT_REFRESH_RECOVERY_SECONDS;
   if (typeof raw === 'boolean') throw new Error('REFRESH_RECOVERY_SECONDS must be an integer');
   let text: string;
   if (typeof raw === 'number') {
@@ -20,7 +25,7 @@ export function parseRefreshRecoverySeconds(raw: unknown): number | undefined {
     text = String(raw);
   } else if (typeof raw === 'string') {
     text = raw.trim();
-    if (text === '') return undefined;
+    if (text === '') return DEFAULT_REFRESH_RECOVERY_SECONDS;
   } else {
     throw new Error('REFRESH_RECOVERY_SECONDS must be an integer');
   }
@@ -45,7 +50,12 @@ export interface RefreshCookieBag {
   issueDevice(key: string): void;
 }
 
-function refreshCookieSecure(host: string | undefined): boolean {
+/**
+ * Every cookie that keeps a person signed in goes over an encrypted line only. The one exception is a developer's own machine: a proxy on the same
+ * machine also asks for `localhost`, so the address alone never decides.
+ */
+function refreshCookieSecure(host: string | undefined, localStack: boolean): boolean {
+  if (!localStack) return true;
   const bare = (host ?? '')
     .trim()
     .toLowerCase()
@@ -100,14 +110,17 @@ function headerOne(value: string | string[] | undefined): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function openRefreshCookieBag(headers: {
-  host?: string | string[] | undefined;
-  origin?: string | string[] | undefined;
-  cookie?: string | string[] | undefined;
-}): RefreshCookieBag {
+function openRefreshCookieBag(
+  headers: {
+    host?: string | string[] | undefined;
+    origin?: string | string[] | undefined;
+    cookie?: string | string[] | undefined;
+  },
+  localStack: boolean,
+): RefreshCookieBag {
   const host = headerOne(headers.host);
   const origin = headerOne(headers.origin);
-  const secure = refreshCookieSecure(host);
+  const secure = refreshCookieSecure(host, localStack);
   let refreshLines: string[] = [];
   let deviceLines: string[] = [];
   const bag: RefreshCookieBag = {
@@ -136,7 +149,10 @@ function isRefreshCookieCandidate(url: string): boolean {
   return url.startsWith('/trpc/') && (url.includes('auth.') || url.includes('webauthn.'));
 }
 
-export function installRefreshCookieHooks(app: FastifyInstance): (req: object) => RefreshCookieBag | undefined {
+export function installRefreshCookieHooks(
+  app: FastifyInstance,
+  options: { readonly localStack: boolean },
+): (req: object) => RefreshCookieBag | undefined {
   const bags = new WeakMap<object, RefreshCookieBag>();
   app.addHook('onRequest', (req, _reply, done) => {
     const url = req.url;
@@ -150,7 +166,7 @@ export function installRefreshCookieHooks(app: FastifyInstance): (req: object) =
         req.headers['content-type'] = 'application/json';
       }
     }
-    bags.set(req, openRefreshCookieBag(req.headers));
+    bags.set(req, openRefreshCookieBag(req.headers, options.localStack));
     done();
   });
   app.addHook('preParsing', (req, _reply, payload, done) => {

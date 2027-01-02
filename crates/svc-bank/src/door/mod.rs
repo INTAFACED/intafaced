@@ -44,7 +44,6 @@ pub struct Scoped {
     pub tier: Option<&'static str>,
     pub person: bool,
     pub region: Option<Region>,
-    pub own_session: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +67,34 @@ pub struct Call {
     pub has_input: bool,
 }
 
+// The assistant offers no personal Spending reads. The programme describes
+// the card product only. Keep it available with bank:read on a main key.
+const KEY_READS: &[&str] = &["cards.programme"];
+
+fn require_owner(call: &Call, principal: &Principal, scope: &str) -> Result<(), TrpcError> {
+    if call.path.starts_with("ops.") && scope.starts_with("admin:") {
+        return Ok(());
+    }
+    let shared = call.kind == Kind::Query && scope == "bank:read" && KEY_READS.contains(&call.path);
+    if principal.sub_account.is_some() || (principal.kid.is_some() && !shared) {
+        // Keep the replies used by the wallet and recovery screens.
+        return Err(match call.path {
+            "ownMoves.toWallet" => TrpcError::caused(
+                "PRECONDITION_FAILED",
+                calls::OWN_ACCOUNT_ONLY,
+                "bank.step_up_required",
+            ),
+            path if path.starts_with("recovery.") => TrpcError::caused(
+                "FORBIDDEN",
+                calls::OWN_ACCOUNT_ONLY,
+                "bank.recovery_delegated",
+            ),
+            _ => forbidden(calls::OWN_ACCOUNT_ONLY),
+        });
+    }
+    Ok(())
+}
+
 pub fn call(path: &str) -> Option<&'static Call> {
     calls::CALLS.iter().find(|c| c.path == path)
 }
@@ -86,6 +113,11 @@ pub fn not_ported(slice: Slice) -> TrpcError {
         "INTERNAL_SERVER_ERROR",
         format!("svc-bank in Rust: the {} slice is not ported", slice.name()),
     )
+}
+
+/// Only where bank payments aren't offered at all. A stopped bank still has local receipts.
+fn no_transfer_bank() -> TrpcError {
+    TrpcError::plain("NOT_IMPLEMENTED", "Bank payments aren't open here.")
 }
 
 pub struct ServiceAuth {
@@ -140,6 +172,12 @@ pub struct DoorConfig {
 }
 
 pub struct BankDoor {
+    monthly_bills: bool,
+    transfer_bank: Option<crate::automations::bank::Bank>,
+    counter: Option<crate::cards::network::SalesLine>,
+    bank_configured: bool,
+    shops_off: bool,
+    issuer_notices: Option<crate::cards::network::Receiver>,
     secret: Option<String>,
     services: ServiceAuth,
     jurisdiction: Jurisdiction,
@@ -217,6 +255,15 @@ impl BankDoor {
             None
         };
         Ok(BankDoor {
+            monthly_bills: config
+                .env
+                .get("BANK_MONTHLY_BILLS")
+                .is_some_and(|s| s == "on"),
+            transfer_bank: crate::automations::bank::Bank::setting(&config.env)?,
+            counter: crate::cards::network::SalesLine::setting(&config.env),
+            bank_configured: crate::timers::bank_configured(&config.env),
+            shops_off: crate::timers::shops_off(&config.env),
+            issuer_notices: crate::cards::network::Receiver::setting(&config.env)?,
             secret,
             services: config.services,
             jurisdiction: Jurisdiction::from_env(&config.env)?,
@@ -251,7 +298,9 @@ impl BankDoor {
     }
 
     pub fn transfers_deps<T>(&self, f: impl FnOnce(&crate::transfers::Deps<'_>) -> T) -> T {
-        let custody = self.partner.custody(&self.store);
+        let custody = self
+            .partner
+            .custody(&self.store, self.transfers.lock.as_ref());
         f(&crate::transfers::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
@@ -311,7 +360,9 @@ impl BankDoor {
     }
 
     pub fn cards_deps<T>(&self, now: Instant, f: impl FnOnce(&crate::cards::Deps<'_>) -> T) -> T {
-        let custody = self.partner.custody(&self.store);
+        let custody = self
+            .partner
+            .custody(&self.store, self.transfers.lock.as_ref());
         let t = crate::transfers::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
@@ -331,12 +382,45 @@ impl BankDoor {
         self
     }
 
+    // During a temporary outage finish the bank's own journal without
+    // presenting bills or retiring approvals that have time left.
+    pub fn recover_card_receipts(&self) -> Result<(), crate::errors::Refusal> {
+        self.cards_deps(self.now(), |d| crate::cards::network::recover(d, false))
+    }
+
+    pub fn run_till_jobs(&self) -> Result<(), crate::errors::Refusal> {
+        self.cards_deps(self.now(), |d| {
+            let recovery = crate::cards::network::recover(d, self.issuer_notices.is_none());
+            if let Some(receiver) = self.issuer_notices.as_ref() {
+                crate::cards::network::bill::run(d, receiver)?;
+            }
+            recovery
+        })
+    }
+
+    pub fn run_bank_orders(&self) -> Result<(), crate::errors::Refusal> {
+        self.automations_deps(self.now(), |d| match self.transfer_bank.as_ref() {
+            Some(bank) => bank.run(d),
+            None => crate::automations::bank::orders::run(None, d),
+        })
+    }
+
+    /// Nothing looks at the partner of shops any more, so nothing else would end what rings about it.
+    pub fn end_alarms_of_closed_shops(&self) -> Result<(), crate::errors::Refusal> {
+        if !self.shops_off {
+            return Ok(());
+        }
+        self.automations_deps(self.now(), crate::automations::bank::switched_off)
+    }
+
     pub fn automations_deps<T>(
         &self,
         now: Instant,
         f: impl FnOnce(&crate::automations::Deps<'_>) -> T,
     ) -> T {
-        let custody = self.partner.custody(&self.store);
+        let custody = self
+            .partner
+            .custody(&self.store, self.transfers.lock.as_ref());
         let t = crate::transfers::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
@@ -348,6 +432,10 @@ impl BankDoor {
         f(&crate::automations::Deps {
             t: &t,
             w: &self.automations,
+            monthly_bills: self.monthly_bills,
+            transfer_bank_available: self.transfer_bank.is_some(),
+            transfer_bank: self.transfer_bank.as_ref(),
+            counter: self.counter.as_ref(),
         })
     }
 
@@ -396,8 +484,13 @@ impl BankDoor {
                 ("ok", Json::Bool(true)),
                 ("service", Json::str("svc-bank")),
             ]))),
-            Slice::Partner => crate::partner::router::answer(&self.partner, &self.store, ctx)
-                .unwrap_or_else(|| Err(not_ported(Slice::Partner))),
+            Slice::Partner => crate::partner::router::answer(
+                &self.partner,
+                &self.store,
+                self.transfers.lock.as_ref(),
+                ctx,
+            )
+            .unwrap_or_else(|| Err(not_ported(Slice::Partner))),
             Slice::PartnerAccount => crate::partner_account::answer(&self.partner_account(), ctx)
                 .unwrap_or_else(|| Err(not_ported(Slice::PartnerAccount))),
             Slice::Spaces => {
@@ -410,6 +503,7 @@ impl BankDoor {
                     &self.spaces,
                     &self.partner,
                     &self.store,
+                    self.transfers.lock.as_ref(),
                     ctx,
                     &freeze,
                 )
@@ -448,6 +542,42 @@ impl BankDoor {
                 })
                 .unwrap_or_else(|| Err(not_ported(Slice::Earn)))
             }
+            Slice::Cards if ctx.call.path == "cards.tillReady" => {
+                let ready = self.cards_deps(ctx.now, |d| {
+                    d.assert_module_enabled().is_ok()
+                        && d.assert_issuer_may_mutate().is_ok()
+                        && d.issuer().sim_partner().is_some()
+                        && !crate::cards::step_up::enforced(d)
+                }) && self.issuer_notices.as_ref().is_some_and(|r| r.ready());
+                let mut value = Json::obj([("ready", Json::Bool(ready))]);
+                if ready
+                    && self.issuer_notices.as_ref().is_some_and(|r| r.checkout())
+                    && let Json::Object(fields) = &mut value
+                {
+                    fields.push(("checkout".into(), Json::Bool(true)));
+                }
+                Ok(Some(value))
+            }
+            Slice::Cards
+                if matches!(
+                    ctx.call.path,
+                    "cards.bill"
+                        | "cards.openBill"
+                        | "cards.payBill"
+                        | "cards.sample"
+                        | "cards.sale"
+                ) =>
+            {
+                self.cards_deps(ctx.now, |d| {
+                    crate::cards::network::bill::answer(d, ctx, self.issuer_notices.as_ref())
+                })
+                .map(Some)
+                .map_err(|e| {
+                    crate::errors::to_trpc(e, || {
+                        service_kit::approvals::random_uuid().unwrap_or_default()
+                    })
+                })
+            }
             Slice::Cards => crate::cards::router::answer(
                 &self.cards,
                 &self.transfers,
@@ -464,6 +594,29 @@ impl BankDoor {
             Slice::Ramps => self
                 .ramps_deps(ctx.now, |d| crate::ramps::answer(d, ctx))
                 .unwrap_or_else(|| Err(not_ported(Slice::Ramps))),
+            Slice::Automations if ctx.call.path.starts_with("bankPay.") => {
+                if !self.bank_configured {
+                    return self
+                        .automations_deps(ctx.now, |d| crate::automations::bank::offline(d, ctx))
+                        .map_or_else(
+                            || Err(no_transfer_bank()),
+                            |answer| {
+                                answer.map(Some).map_err(|r| {
+                                    crate::errors::to_trpc(r, || {
+                                        service_kit::approvals::random_uuid().unwrap_or_default()
+                                    })
+                                })
+                            },
+                        );
+                }
+                self.automations_deps(ctx.now, |d| crate::automations::bank::Bank::answer(d, ctx))
+                    .map(Some)
+                    .map_err(|r| {
+                        crate::errors::to_trpc(r, || {
+                            service_kit::approvals::random_uuid().unwrap_or_default()
+                        })
+                    })
+            }
             Slice::Automations => self
                 .automations_deps(ctx.now, |d| crate::automations::router::answer(d, ctx))
                 .unwrap_or_else(|| Err(not_ported(Slice::Automations))),
@@ -487,6 +640,11 @@ impl BankDoor {
     }
 
     pub fn handle_from(&self, req: &Request<'_>, request_id: &str, peer: &str) -> Response {
+        if req.url == "/test-issuer/notice"
+            && let Some(receiver) = &self.issuer_notices
+        {
+            return self.cards_deps((self.now)(), |d| receiver.respond(d, req, peer));
+        }
         if let Some(res) = crate::test_age::answer(self, req, self.test_age_open) {
             return res;
         }
@@ -495,15 +653,21 @@ impl BankDoor {
             req,
             peer,
             || self.service(req, BodyBind::Require),
-            |partner, owner, open| {
+            |partner, owner, request| {
                 crate::automations::own_moves::standing::standing(
                     partner,
                     self.partner.pay_in.as_ref(),
                     &self.store,
                     owner,
-                    open,
+                    &self.cards.holds,
+                    request,
                     (self.now)(),
                 )
+            },
+            |owner, request| {
+                self.automations_deps((self.now)(), |d| {
+                    crate::automations::own_moves::home(d, owner, request)
+                })
             },
             (self.now)(),
         ) {
@@ -511,9 +675,14 @@ impl BankDoor {
         }
         if let Some(partner) = self.partner.partner.as_ref() {
             let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
-            if let Some(res) = crate::partner::record::door(partner, req.method, path, peer, || {
-                rest::read_body(req)
-            }) {
+            if let Some(res) = crate::partner::record::door(
+                partner,
+                req.method,
+                path,
+                peer,
+                || self.service(req, BodyBind::Require),
+                || rest::read_body(req),
+            ) {
                 return res;
             }
         }
@@ -590,12 +759,7 @@ impl BankDoor {
                     }
                     .map_err(TrpcError::guard)?;
                 }
-                if let Some(code) = g.own_session
-                    && (p.kid.is_some() || p.sub_account.is_some())
-                {
-                    return Err(forbidden(code));
-                }
-                Ok(())
+                require_owner(call, p, scope)
             }
             Access::AnyScope { scopes, person } => {
                 let Some(p) = principal else {
@@ -610,7 +774,7 @@ impl BankDoor {
                         continue;
                     }
                     match access::require_scope(p, scope) {
-                        Ok(()) => return Ok(()),
+                        Ok(()) => return require_owner(call, p, scope),
                         Err(r) if r.code == "mfa.required" => saw_mfa = true,
                         Err(_) => {}
                     }

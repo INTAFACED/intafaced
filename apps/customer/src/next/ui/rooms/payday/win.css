@@ -1,0 +1,155 @@
+.pd-win {
+  flex: none;
+  min-width: 0;
+  max-height: min(50vh, 480px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: left;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #78dfbe0e, #b2d0d905), var(--wash);
+  box-shadow: inset 0 0 0 1px #dcffed10;
+  color: var(--w1);
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.pd-win summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.pd-win summary::-webkit-details-marker {
+  display: none;
+}
+.pd-win summary > span:first-child {
+  font-weight: 600;
+}
+.pd-win summary > span:nth-child(2) {
+  grid-row: 2;
+  color: var(--w2);
+}
+.pd-win summary > .face {
+  grid-area: 1/2/3/3;
+  align-self: center;
+}
+.pd-win[open] summary > .face {
+  transform: rotate(90deg);
+}
+.pd-proof {
+  padding: 0 16px 14px;
+}
+.pd-win .pd-proof button,
+.pd-win .pd-proof a,
+.pd-win-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  width: 100%;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  border: 0;
+  border-top: 1px solid #ffffff12;
+  padding: 8px 0;
+}
+.pd-win button svg,
+.pd-win summary svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--w2);
+}
+.pd-win .pd-proof button,
+.pd-win a,
+.pd-win label {
+  cursor: pointer;
+}
+.pd-win .pd-proof button:hover,
+.pd-win:not([open]) summary:hover,
+.pd-win a:hover {
+  background-color: #ffffff08;
+}
+.pd-proof b,
+.pd-win-left strong {
+  margin-left: auto;
+  font-weight: 550;
+}
+.pd-win-left strong {
+  color: var(--w1);
+  font-weight: 700;
+  margin-right: 22px;
+}
+.pd-proof small {
+  display: block;
+  color: var(--w2);
+  font-size: 12px;
+}
+.pd-proof p {
+  margin: 5px 0 10px;
+  color: var(--w2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.pd-win .pd-proof .pd-win-picture,
+.pd-win .pd-proof a {
+  justify-content: flex-start;
+  padding: 8px 12px;
+  border: 1px solid #ffffff26;
+  border-radius: 10px;
+  background: var(--wash);
+  text-decoration: none;
+}
+.pd-win-save img {
+  display: block;
+  width: 100%;
+  max-width: min(440px, 50vh);
+  aspect-ratio: 5 / 3;
+  border-radius: 10px;
+  margin: 10px auto;
+}
+.pd-win-save label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+}
+.pd-win-save input {
+  accent-color: #8ad4bf;
+}
+
+.pd-win .face {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.pd-win[open] summary {
+  background: transparent;
+}
+.pd-win-bar {
+  display: flex;
+  gap: 0;
+  height: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 0 0 7px;
+}
+.pd-win-bar i {
+  background: #ffffffd9;
+}
+.pd-win-bar i + i {
+  background: #ffffff70;
+}
+.pd-win-bar i + i + i {
+  background: #ffffff30;
+}
+.pd-win .pd-proof button > span {
+  text-align: left;
+}
+.pd-win .pd-proof > .pd-win-picture {
+  background: transparent;
+}

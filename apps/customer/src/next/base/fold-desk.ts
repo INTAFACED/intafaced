@@ -4,6 +4,45 @@
  */
 import { flushSync } from 'react-dom';
 
+type Open = typeof import('../desk-way').openWay;
+let ready: Open | null = null;
+const waiting = new Set<(open: Open) => void>();
+
+/** The desk brings its animation with it, even when opened inside a replay. */
+export function deskHere(open: Open): void {
+  ready = open;
+  for (const start of waiting) start(open);
+  waiting.clear();
+}
+
+/** Keep the very first press, including one that started the download. The desk then follows the pointer itself. */
+export function whenDeskHere(start: (way: ReturnType<Open>) => void): () => void {
+  if (ready) {
+    start(ready());
+    return () => {};
+  }
+  const hand = { x: -1, y: -1 };
+  const point = (e: PointerEvent): void => {
+    hand.x = e.clientX;
+    hand.y = e.clientY;
+  };
+  const off = (): void => {
+    window.removeEventListener('pointerdown', point, true);
+    window.removeEventListener('pointermove', point, true);
+  };
+  const begin = (open: Open): void => {
+    off();
+    start(open(hand));
+  };
+  window.addEventListener('pointerdown', point, { capture: true, passive: true });
+  window.addEventListener('pointermove', point, { capture: true, passive: true });
+  waiting.add(begin);
+  return () => {
+    waiting.delete(begin);
+    off();
+  };
+}
+
 type Fold = (change: () => void, there?: string) => boolean;
 let fold: Fold | null = null;
 /** What came of a decision, on Home. */

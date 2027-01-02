@@ -4,6 +4,7 @@
  * uses 16px inputs so iOS never auto-zooms, exact decimal math, and one review before running.
  */
 import { useEffect, useRef, useState } from 'react';
+import { plainly } from '../../base/command/numbers';
 import { add, cmp, div, isDec, mul, toStep } from '../../base/dec';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { coinOf, px, quantity, usd } from './format';
@@ -58,7 +59,7 @@ export function MobileTicket({
     const lev = Math.min(10, market.maxLeverage);
     const reviewHedge = () => {
       setError('');
-      const cleaned = openUsd.trim().replace(/[$,\s]/g, '');
+      const cleaned = plainly(openUsd.replace(/[$\s]/g, ''));
       if (!isDec(cleaned) || cmp(cleaned, '10') < 0) {
         setError('Enter an order value of at least $10.');
         return;
@@ -78,7 +79,11 @@ export function MobileTicket({
         setError('Increase the amount so the order is worth $10 after rounding to the size step.');
         return;
       }
-      const fee = div(mul(notional, scenario.takerFeeBps, 'ceil'), '10000', 'ceil');
+      const fee = div(
+        mul(notional, add(market.takerFeeBps ?? scenario.takerFeeBps, market.platformFeeBps ?? '0'), 'ceil'),
+        '10000',
+        'ceil',
+      );
       const needed = add(div(notional, String(lev), 'ceil'), fee);
       if (cmp(needed, scenario.free) > 0) {
         setError(`Needs ${usd(needed)} free cash (margin + fee); ${usd(scenario.free)} is free at this minute.`);
@@ -173,7 +178,7 @@ export function MobileTicket({
   );
   const existingStop = existingStops[0] ?? null;
   const multiStops = existingStops.length > 1;
-  const stopsUnavailable = scenario.source === 'address' || scenario.source === 'borrowed';
+  const stopMayBeMissing = scenario.ordersWhole !== true && (scenario.source === 'address' || scenario.source === 'borrowed');
 
   function reviewRemoveStop() {
     if (!pos || !market || !existingStop?.triggerPrice) return;
@@ -200,7 +205,7 @@ export function MobileTicket({
     setError('');
     if (!pos || !market) return;
     if (tab === 'stop') {
-      const cleaned = stopText.trim().replace(/[$,\s]/g, '');
+      const cleaned = plainly(stopText.replace(/[$\s]/g, ''));
       if (!isDec(cleaned) || cmp(cleaned, '0') <= 0) {
         setError('Enter a valid stop price.');
         return;
@@ -276,7 +281,7 @@ export function MobileTicket({
         setError('This position uses cross margin — it already draws from all free cash.');
         return;
       }
-      const cleaned = marginText.trim().replace(/[$,\s]/g, '');
+      const cleaned = plainly(marginText.replace(/[$\s]/g, ''));
       if (!isDec(cleaned) || cmp(cleaned, '0') <= 0) {
         setError('Enter a dollar amount above zero.');
         return;
@@ -361,15 +366,14 @@ export function MobileTicket({
             <>
               {multiStops ? (
                 <p className="rp-m-note">
-                  Standing stops at this minute:{' '}
-                  <b>{existingStops.map((s) => px(s.triggerPrice ?? '0', market.tickSize)).join(', ')}</b>
+                  Standing stops at this minute: <b>{existingStops.map((s) => px(s.triggerPrice ?? '0', market.tickSize)).join(', ')}</b>
                 </p>
               ) : existingStop?.triggerPrice ? (
                 <p className="rp-m-note">
                   Standing stop at this minute: <b>{px(existingStop.triggerPrice, market.tickSize)}</b>
                 </p>
-              ) : stopsUnavailable ? (
-                <p className="dim rp-m-note">Unfilled stops aren’t in public Hyperliquid history.</p>
+              ) : stopMayBeMissing ? (
+                <p className="dim rp-m-note">A stop that stood then may be missing: Hyperliquid doesn’t show them all.</p>
               ) : null}
               <label className="rp-m-field">
                 <span>

@@ -7,9 +7,10 @@
  * What stands below answers in the page's pixels, so nothing drawn at the pointer is off by the size. Where no size is set, as in a page
  * that somebody else zooms, it is exactly what the browser says.
  */
+import { pageZoom, zoomPage } from './page-zoom.ts';
 import { beside } from './windows.ts';
 
-const sizeOf = (doc: Document | undefined): number => Number(doc?.documentElement.style.zoom) || 1;
+const sizeOf = pageZoom;
 
 /** Where the pointer is. */
 export function pointOf(e: { clientX: number; clientY: number; view?: unknown }): { x: number; y: number } {
@@ -40,11 +41,21 @@ export const sharpOf = (win: Window = window): number => (win.devicePixelRatio |
 export interface First {
   sharp: number;
   plain: number;
+  /** Only on screens so wide, from and to. On every other one the page opens at 1. Left out: on all. */
+  on?: { sharp: readonly [number, number]; plain: readonly [number, number] };
 }
+/**
+ * The sizes the owner picked: of the desk on his laptop (1710 wide) and on his wide monitor (5120), and of everything else. On any other screen the desk's
+ * smallest letters would be under 11 pixels at them, which nobody can read on a Windows laptop.
+ */
+export const FIRST = {
+  desk: { sharp: 0.76, plain: 0.84, on: { sharp: [1690, 1740], plain: [5000, Infinity] } },
+  home: { sharp: 1, plain: 1 },
+} satisfies Record<string, First>;
 const LEAST = 0.5,
   MOST = 1.6,
   STEP = 0.02;
-const monitor = (): keyof First => (devicePixelRatio < 1.5 ? 'plain' : 'sharp');
+const monitor = (): 'sharp' | 'plain' => (devicePixelRatio < 1.5 ? 'plain' : 'sharp');
 let kept: { name: string; first: First } | null = null,
   now: number | null = null,
   asked = 0;
@@ -74,14 +85,33 @@ function choose(name: string, size: number | null): void {
     // as above
   }
 }
+/**
+ * The size a page opens at for whoever chose none. Some browsers give the window's width as the screen's, so a screen that was once seen that wide is
+ * remembered: a smaller window on it changes nothing.
+ */
+function opensAt(name: string, first: First): number {
+  const kind = monitor(),
+    on = first.on?.[kind];
+  if (!on) return first[kind];
+  const key = `${keyOf(name)}.wide`,
+    wide = Math.max(screen.width, outerWidth);
+  let here = wide >= on[0] && wide <= on[1];
+  try {
+    if (here) localStorage.setItem(key, '1');
+    else here = wide < on[0] && localStorage.getItem(key) === '1';
+  } catch {
+    // as above
+  }
+  return here ? first[kind] : 1;
+}
 /** `vw` and `vh` don't follow the size, so the styles take the window's width and height from here. */
-function dress(doc: Document): void {
+function dress(doc: Document, size = now): void {
   const { style } = doc.documentElement;
-  if (now === null) for (const name of ['zoom', '--vw', '--vh']) style.removeProperty(name);
+  zoomPage(doc, size);
+  if (size === null) for (const name of ['--vw', '--vh']) style.removeProperty(name);
   else {
-    style.zoom = String(now);
-    style.setProperty('--vw', `calc(1vw / ${now})`);
-    style.setProperty('--vh', `calc(1vh / ${now})`);
+    style.setProperty('--vw', `calc(1vw / ${size})`);
+    style.setProperty('--vh', `calc(1vh / ${size})`);
   }
 }
 /** A window of our own beside this one is drawn at the same size. */
@@ -90,7 +120,7 @@ export const dressed = (win: Window): Window => {
   return win;
 };
 function draw(): void {
-  now = kept && (own(kept.name) ?? kept.first[monitor()]);
+  now = kept && (own(kept.name) ?? opensAt(kept.name, kept.first));
   dress(document);
   for (const win of beside) if (!win.closed) dress(win.document);
   // As when the browser itself zooms: whoever measured the page measures it again.
@@ -116,7 +146,11 @@ export const pageSize = {
   },
 };
 /** The size a product opens at that doesn't stand now. */
-export const sizeThen = (name: string, first: First): number => own(name) ?? first[monitor()];
+export const sizeThen = (name: string, first: First): number => own(name) ?? opensAt(name, first);
+/** Before the app is here (`frame/`): the page gets the very size that `openSize` gives it later, so nothing moves then. */
+export function sizeAhead(name: keyof typeof FIRST): void {
+  dress(document, sizeThen(name, FIRST[name]));
+}
 const KEYS: Readonly<Record<string, 1 | -1 | 0>> = { '-': -1, _: -1, '=': 1, '+': 1, '0': 0 };
 /** Opens the page at the person's own size, or else at `first`. While `busy` says so, the keys belong to something else. Returns what puts it back. */
 export function openSize(name: string, first: First, busy?: () => boolean): () => void {
@@ -132,6 +166,7 @@ export function openSize(name: string, first: First, busy?: () => boolean): () =
       e.altKey ||
       e.isComposing ||
       at?.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true]') ||
+      ((e.key === '=' || e.key === '+' || e.key === '-') && at?.matches('canvas[aria-roledescription="chart"]')) ||
       busy?.()
     )
       return;

@@ -16,6 +16,7 @@ import { SUPPORT_GUEST_CREATE } from '@intafaced/contracts/support-guest-create-
 import { validEmail } from '../../../features/public/plain';
 import { requestOwnerPasskey, type PasskeyAssertion } from '../../../features/session/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { isAppWithoutPasskeys } from '../../../shared/passkeys-here';
 import type { Answer, Door } from '../../plug/person';
 import { done, mayHaveHappened, refused, type Failed } from '../you/parts';
 import type { FromMail } from './from-mail';
@@ -32,8 +33,8 @@ export interface BackInDeps {
 }
 
 const AGAIN_MS = 30_000;
-const NOT_AN_ADDRESS = refused('no_address', 'Type the whole e-mail address of your account.', { field: 'email' });
-const GONE = refused('nothing_waits', 'That step is over. Start again.');
+const NOT_AN_ADDRESS = refused('no_address', 'Enter the full email address of your account.', { field: 'email' });
+const GONE = refused('nothing_waits', 'That step has expired. Start again.');
 /** These would tell whether an address has an account. */
 const TELLS = new Set(['auth.not_found', 'auth.account_frozen', 'auth.email_taken', 'auth.invalid_credentials']);
 const quiet = (answer: ApiResult<unknown>): answer is Failed => !answer.ok && !TELLS.has(answer.code ?? '');
@@ -74,7 +75,7 @@ export function createBackIn(deps: BackInDeps) {
     asked = { email };
     const now = Date.now();
     deps.stand({ at: 'new password', sentTo: email, againAt: now + AGAIN_MS, until: how ? now + how.codeSeconds * 1000 : null });
-    return done('If that address has an account, a mail is on its way.');
+    return done('If that address has an account, we’ll email a reset link.');
   }
   async function save(proved: { email?: string; code: string }, password: string): Promise<Answer> {
     if (password.length < 12) return refused('short_password', RULE, { field: 'password' });
@@ -94,7 +95,7 @@ export function createBackIn(deps: BackInDeps) {
       return said;
     }
     if (mayHaveHappened(answer)) {
-      deps.toName('No answer came, so your new password may be set already. Try to sign in with it.');
+      deps.toName('No response, so your new password may already be set. Try signing in with it.');
       return GONE;
     }
     return no(answer, answer.code === 'auth.reset_proof_invalid' ? 'code' : 'password');
@@ -102,21 +103,24 @@ export function createBackIn(deps: BackInDeps) {
   async function newPassword(typed: string, password: string): Promise<Answer> {
     const code = typed.trim();
     if (!asked) return GONE;
-    if (!code) return refused('no_code', 'Press the link in the mail, or paste its code here.', { field: 'code' });
+    if (!code) return refused('no_code', 'Open the link in the email, or paste its code here.', { field: 'code' });
     return save({ email: asked.email, code }, password);
   }
   async function handle(typed: string): Promise<Answer> {
     const email = typed.trim();
     if (!validEmail(email)) return NOT_AN_ADDRESS;
     const answer = await deps.api().call(IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY, { email }, { signal: deps.signal() });
-    return quiet(answer) ? no(answer, 'email') : done(`If ${email} has an account, its handle is on its way there.`);
+    return quiet(answer) ? no(answer, 'email') : done(`If ${email} has an account, we’ll email your handle.`);
   }
 
   async function lostSecond(typed: string, password: string | undefined): Promise<Answer> {
     const identifier = typed.trim(),
       here = deps.watch();
-    if (!identifier) return refused('no_name', 'Type your e-mail address or handle first.', { field: 'name' });
-    if (password === '') return refused('no_password', 'Type your password, or use a passkey.', { field: 'password' });
+    if (!identifier) return refused('no_name', 'Enter your email address or handle first.', { field: 'name' });
+    if (password === '')
+      return refused('no_password', isAppWithoutPasskeys() ? 'Enter your password.' : 'Enter your password, or use a passkey.', {
+        field: 'password',
+      });
     const mine = await proof(identifier, password);
     if (!here()) return GONE;
     if ('ok' in mine) return no(mine);
@@ -142,16 +146,16 @@ export function createBackIn(deps: BackInDeps) {
       at: 'second step waits',
       until: Date.parse(view.completesAt),
       told: [email, ...also],
-      words: `${sms ? 'We didn’t text your phone: texts are switched off here. ' : ''}Until then you can stop it in Your account, on any device where you are signed in. Signing in with a code from the authenticator stops it too.`,
+      words: `${sms ? 'SMS is off. No text was sent. ' : ''}Before removal, cancel in Your account on any signed-in device. Signing in with your authenticator code also cancels removal.`,
     });
-    return done(`Your authenticator is removed ${when(Date.parse(view.completesAt))}.`);
+    return done(`Authenticator removal scheduled for ${when(Date.parse(view.completesAt))}.`);
   }
   async function resetCode(typed: string): Promise<Answer> {
     const was = reset,
       here = deps.watch(),
       code = typed.replace(/\s/g, '');
     if (!was) return GONE;
-    if (!code) return refused('no_code', 'Type the 6 digits from the mail.', { field: 'code' });
+    if (!code) return refused('no_code', 'Enter the 6 digits from the email.', { field: 'code' });
     const answer = await deps.api().call(IDENTITY_MFA_RESET_CONFIRM, { resetId: was.resetId, code });
     if (!here()) return GONE;
     return answer.ok ? standsAt(answer.data, null) : no(answer, 'code');
@@ -160,10 +164,14 @@ export function createBackIn(deps: BackInDeps) {
   async function appeal(typed: string, password: string | undefined, words: string): Promise<Answer> {
     const identifier = typed.trim(),
       text = words.trim();
-    if (!identifier) return refused('no_name', 'Type your e-mail address or handle first.', { field: 'name' });
-    if (!text) return refused('no_words', 'Write why it should be opened again.', { field: 'reason' });
+    if (!identifier) return refused('no_name', 'Enter your email address or handle first.', { field: 'name' });
+    if (!text) return refused('no_words', 'Explain why it should be unfrozen.', { field: 'reason' });
     if (password === '')
-      return refused('no_password', 'Type your password, or use a passkey. It doesn’t sign you in.', { field: 'password' });
+      return refused(
+        'no_password',
+        isAppWithoutPasskeys() ? 'Enter your password.' : 'Enter your password, or use a passkey. It doesn’t sign you in.',
+        { field: 'password' },
+      );
     const mine = await proof(identifier, password);
     if ('ok' in mine) return no(mine);
     const answer = await deps.api().call(IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT, {
@@ -173,12 +181,12 @@ export function createBackIn(deps: BackInDeps) {
       clientRequestId: keyFor('appeal', identifier.toLowerCase(), text),
     });
     if (!answer.ok) return no(answer, answer.code === 'auth.invalid_credentials' ? 'password' : undefined);
-    return done('Somebody else than who froze it looks at it now, and we mail you what they decide. Until then it stays frozen.');
+    return done('A different reviewer will check the freeze. We’ll email the decision. Your account stays frozen during review.');
   }
   async function write(typed: string, words: string): Promise<Answer> {
     const email = typed.trim(),
       body = words.trim();
-    if (!validEmail(email)) return refused('no_address', 'Type the address we should answer to.', { field: 'email' });
+    if (!validEmail(email)) return refused('no_address', 'Enter your email address.', { field: 'email' });
     if (!body) return refused('no_words', 'Write what happened.', { field: 'reason' });
     const answer = await deps.api().call(SUPPORT_GUEST_CREATE, {
       email,
@@ -189,11 +197,11 @@ export function createBackIn(deps: BackInDeps) {
     });
     if (!answer.ok) return no(answer);
     return done(
-      `Press the link we sent to ${email}: it opens your letter, and a person answers there. It works until ${when(Date.parse(answer.data.linkExpiresAt))}.`,
+      `Open the link we sent to ${email} to read your message and any replies. The link expires ${when(Date.parse(answer.data.linkExpiresAt))}.`,
     );
   }
 
-  const DEAD = 'This link doesn’t work any more. It was used, has run out, or a newer one took its place.';
+  const DEAD = 'This link has expired, was already used or was replaced by a newer link.';
   function standAtLink(one: FromMail, dead: string | null = one.token ? null : DEAD): void {
     link = one;
     deps.stand({
@@ -201,8 +209,8 @@ export function createBackIn(deps: BackInDeps) {
       for: one.for,
       words:
         one.for === 'new password'
-          ? 'Every other device is signed out once you save. Your money stays where it is.'
-          : 'The link from our support takes your authenticator and your recovery codes off your account and signs you out everywhere. It works once.',
+          ? 'Saving your password signs you out on all other devices.'
+          : 'This one-time support link removes your authenticator and recovery codes. It signs you out on all devices.',
       dead,
     });
   }
@@ -222,8 +230,11 @@ export function createBackIn(deps: BackInDeps) {
       return no(answer);
     }
     link = null;
-    deps.toName('Your account is yours again. Sign in with your password, then set up a new second step in Your account.', true);
-    return done('Your account is yours again.');
+    deps.toName(
+      'Authenticator and recovery codes removed. Sign in with your password, then set up a new second step in Your account.',
+      true,
+    );
+    return done('Authenticator and recovery codes removed.');
   }
 
   return {

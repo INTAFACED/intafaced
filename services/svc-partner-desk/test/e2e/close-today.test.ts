@@ -1,7 +1,7 @@
 import { until } from '@intafaced/feature-test-kit';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import type { OrderView } from '@intafaced/partner-desk-contract';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Person } from '../support/client.js';
 import { World } from '../support/world.js';
 
@@ -10,6 +10,8 @@ let world: World;
 afterEach(() => world?.close());
 
 const PRACTICE = { PARTNER_DESK_PRACTICE: 'on' };
+beforeAll(() => World.startAhead(PRACTICE));
+afterAll(() => World.endAhead());
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -19,12 +21,19 @@ const tomorrow = Date.parse(`${dayOf(Date.now() + DAY)}T00:00:00Z`);
 const at = (ms: number) => world.set({ clockOffsetMs: ms - Date.now() });
 const leadersPart = (orders: OrderView[]): string =>
   formatAmount(orders.flatMap((o) => o.paid.filter((p) => p.role === 'recipient')).reduce((sum, p) => sum + parseAmount(p.amount), 0n));
-const pressed = (leader: Person, deskId: string) =>
-  until(
+/** Until a press now is later than every trade that the exchange has made, also one that nobody has the answer to. */
+const afterTheTrades = async (leader: Person, deskId: string): Promise<void> => {
+  const { fills } = await world.venueState();
+  if (fills.length > 0) await leader.clockIsPast(deskId, Math.max(...fills.map((f) => f.time)));
+};
+const pressed = async (leader: Person, deskId: string) => {
+  await afterTheTrades(leader, deskId);
+  return until(
     'the close by hand',
     () => leader.closeToday(deskId),
     (s) => s.state === 'closed',
   );
+};
 const buy = async (member: Person, key: string, size: string): Promise<OrderView> => {
   const { id } = await member.trade(key, { size });
   return until(
@@ -59,7 +68,8 @@ describe('closing today by hand, in practice', () => {
     });
     expect(await leader.statementAsLeader(desk.id, day(tomorrow))).toEqual(statement);
     // Nobody's wallet, trade or order in it, and nothing they traded.
-    const told = JSON.stringify([statement, view]).toLowerCase();
+    // The invitation's code is drawn by chance, and one in 2,300 has "btc" in it.
+    const told = JSON.stringify([statement, { ...view, inviteCode: '' }]).toLowerCase();
     for (const theirs of [
       member.address.slice(2, 12),
       member.address.slice(-10),
@@ -87,6 +97,59 @@ describe('closing today by hand, in practice', () => {
       members: [{ member: 1, trades: true, broughtAbout: '0.68' }],
       closeToday: { state: 'ready', upTo: null },
     });
+  });
+
+  // Catches: a trade in the very millisecond of the press that is paid twice, or never.
+  it('a trade of exactly the closing millisecond is counted once, in the whole day; one of the millisecond before is in the close too', async () => {
+    world = await World.open(PRACTICE);
+    const { leader, desk, member } = await world.desk();
+    const second = await leader.createDesk('Second desk', [{ address: leader.address, share: 50_000 }]);
+    const other = await world.member(second);
+    await at(tomorrow + 9 * HOUR + 60_000);
+    const [same, before] = [await buy(member, 'same', '0.02'), await buy(other, 'before', '0.04')];
+    // Nobody can press at a millisecond of their choice. So this is what a press writes down first, and the leader's press goes on with it.
+    const pressedAt = async (deskId: string, toMs: number) => {
+      const period = `${new Date(tomorrow).toISOString()}/${new Date(toMs).toISOString()}`;
+      await world.sql.begin(async (tx) => {
+        await tx`INSERT INTO partner_desk.statements (desk_id, period, from_ms, to_ms, state, by_hand)
+                 VALUES (${deskId}, ${period}, ${tomorrow}, ${toMs}, 'closing', true)`;
+        await tx`INSERT INTO partner_desk.statement_checks (desk_id, period, from_ms, to_ms) VALUES (${deskId}, ${period}, ${tomorrow}, ${toMs})`;
+      });
+      const closed = await pressed(leader, deskId);
+      expect(closed.to).toBe(new Date(toMs).toISOString());
+      return closed;
+    };
+    const traded = (order: OrderView) => Date.parse(order.fills[0]!.at);
+    expect(await pressedAt(desk.id, traded(same))).toMatchObject({ earned: '0', result: 'matched', recipients: [{ difference: '0' }] });
+    expect(await pressedAt(second.id, traded(before) + 1)).toMatchObject({
+      earned: '0.5',
+      result: 'matched',
+      recipients: [{ difference: '0' }],
+    });
+    await at(tomorrow + DAY + 65_000);
+    for (const [group, order, earned] of [
+      [desk, same, '0.25'],
+      [second, before, '0.5'],
+    ] as const) {
+      expect(leadersPart([order])).toBe(earned);
+      const whole = await until(
+        'the whole day to close by itself',
+        () => leader.statementAsLeader(group.id, day(tomorrow)),
+        (s) => s.to === `${dayOf(tomorrow + DAY)}T00:00:00.000Z` && s.state === 'closed',
+      );
+      expect(whole).toMatchObject({ earned, result: 'matched', recipients: [{ difference: '0' }] });
+      expect((await leader.desk(group.id)).earned).toMatchObject({ total: earned, closedDays: 1 });
+    }
+  });
+
+  // Catches: these tests failing now and then, because the service's clock had not reached the trade yet when they pressed.
+  it('a press after the clock has passed the trade has it, however far the trade was ahead of that clock', async () => {
+    world = await World.open(PRACTICE);
+    const { leader, desk, member } = await world.desk();
+    await at(tomorrow + 9 * HOUR + 60_000);
+    await world.set({ fillsStampedEarlyMs: -1_500 });
+    await buy(member, 'ahead', '0.02');
+    expect(await pressed(leader, desk.id)).toMatchObject({ earned: '0.25', result: 'matched' });
   });
 
   // Catches: a day that is told twice, once as closed and once by its hours, and a leader who reads from the next hour what came after the press.
@@ -182,6 +245,7 @@ describe('closing today by hand, in practice', () => {
       blind: ['orderStatus', 'frontendOpenOrders', 'historicalOrders', 'userFillsByTime', 'userFills'],
     });
     expect((await member.trade('lost', { size: '0.02' })).state).toBe('sent');
+    await afterTheTrades(leader, desk.id);
     expect(await leader.closeToday(desk.id)).toMatchObject({ state: 'open', earned: null, recipients: [] });
     expect((await leader.desk(desk.id)).closeToday?.state).toBe('closing');
     await world.set({ blind: [] });
@@ -199,8 +263,10 @@ const REAL_WAITS = {
   LOOK_AGAIN_MS: '60000',
 };
 describe('a close by hand only waits for what can still be a trade of that time', () => {
-  const soon = (leader: Person, deskId: string) =>
-    until('the close', () => leader.closeToday(deskId), { good: (s) => s.state === 'closed', seconds: 40 });
+  const soon = async (leader: Person, deskId: string) => {
+    await afterTheTrades(leader, deskId);
+    return until('the close', () => leader.closeToday(deskId), { good: (s) => s.state === 'closed', seconds: 40 });
+  };
 
   // Catches: a member who opens an order and never sends it, and a leader who then reads for six minutes that a trade is on its way, in every group.
   it('an order that was prepared and never sent holds up no group; sent after the press, it counts once, at night', async () => {
@@ -251,6 +317,7 @@ describe('a close by hand only waits for what can still be a trade of that time'
       blind: ['orderStatus', 'frontendOpenOrders', 'historicalOrders', 'userFillsByTime', 'userFills'],
     });
     expect((await member.trade('lost', { size: '0.02' })).state).toBe('sent');
+    await afterTheTrades(leader, desk.id);
     const waiting = await leader.closeToday(desk.id);
     const { closeToday } = await leader.desk(desk.id);
     expect(waiting).toMatchObject({ state: 'open', earned: null, waitsUntil: closeToday?.waitsUntil });

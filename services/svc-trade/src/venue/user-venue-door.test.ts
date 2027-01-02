@@ -513,6 +513,7 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
       },
       warned: async () => [],
       holding: async () => [],
+      pausing: async () => [],
     };
     const tradeStore: TradeLimitStore = {
       get: async () => {
@@ -730,6 +731,9 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       warning: null,
       arrivalSeconds: null,
     });
+    // Catches: a real exchange whose answer has a wallet sign more than its plain payment.
+    expect(readDepositRoute({ ...ROUTE, namesAccount: true })).toEqual(ROUTE);
+    expect(readDepositRoute({ ...ROUTE, namesAccount: true }, true)).toEqual({ ...ROUTE, namesAccount: true });
     expect(readDepositRoute(null)).toBeNull();
     expect(readDepositRoute({ ...ROUTE, address: 'nowhere' })).toBeNull();
     expect(readDepositRoute({ ...ROUTE, tokenDecimals: 19 })).toBeNull();

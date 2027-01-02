@@ -1,27 +1,10 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { venueClientOrderId, type PreparedVenueAction, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { SqlPreparedActionStore } from '../venue/prepared-action-store.js';
 import { BUILDER_FEE_READ_OVERLAP_MS, SqlBuilderFeeStore } from './builder-fee-store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
-
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The builder-fee store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 const USER = '11111111-1111-4111-8111-1111111111b1';
 const OWNER = '0x00000000000000000000000000000000000000a1';
@@ -53,7 +36,7 @@ const prepared = (nonce: string, price: string): PreparedVenueAction => ({
 describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
@@ -118,9 +101,19 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     };
     await actions.insertOnce(USER, key, together, created);
     await actions.signOnce(USER, key, { digest: '0xdigest300', signature: '0xsig', signedBy: owner }, created);
-    expect(await new SqlBuilderFeeStore(sql).accounts('test-venue-together')).toEqual([
-      { userId: USER, account: together.account, since: created },
-    ]);
+    const store = new SqlBuilderFeeStore(sql);
+    expect(await store.accounts('test-venue-together')).toEqual([{ userId: USER, account: together.account, since: created }]);
+
+    // An order placed elsewhere and changed here is signed as a replacement, with our fee on it, and may be all that this account ever sent.
+    const changed = {
+      ...together,
+      venueId: 'test-venue-changed',
+      account: { ...together.account, venueId: 'test-venue-changed' },
+      intent: { kind: 'replace_order' as const, symbol: entry.symbol, venueClientOrderId: '0x0456', order: entry },
+    };
+    await actions.insertOnce(USER, `${key}:changed`, changed, created);
+    await actions.signOnce(USER, `${key}:changed`, { digest: '0xdigest300', signature: '0xsig', signedBy: owner }, created);
+    expect(await store.accounts('test-venue-changed')).toEqual([{ userId: USER, account: changed.account, since: created }]);
   });
 
   it('keeps a posted fill posted, replaces a refused one, and lists a period exactly, amounts to the last digit', async () => {
@@ -163,9 +156,11 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     const period = [new Date(at), new Date('2026-11-09T16:00:00.000Z')] as const;
     await store.record(fee('n1', at, 'not_our_order'), new Date('2026-06-01T00:00:00.000Z'));
     expect(await store.inPeriod('test-venue-sim', ...period)).toEqual([fee('n1', at, 'not_our_order')]);
-    await store.record(fee('n1', at, 'posted'), new Date('2026-06-01T00:00:00.000Z'));
+    // What is booked can be less than the fee on the order, when a leader got a part of it.
+    const booked = { ...fee('n1', at, 'posted'), amount: parseAmount('0.000098765431209876') };
+    await store.record(booked, new Date('2026-06-01T00:00:00.000Z'));
     await store.record(fee('n1', at, 'not_our_order'), new Date('2026-06-01T00:00:00.000Z'));
-    expect(await store.inPeriod('test-venue-sim', ...period)).toEqual([fee('n1', at, 'posted')]);
+    expect(await store.inPeriod('test-venue-sim', ...period)).toEqual([booked]);
     await expect(
       db!.sql`UPDATE trade.venue_builder_fees SET status = 'not_our_order', refusal_code = NULL WHERE fill_id = 'n1'`,
     ).rejects.toThrow(/venue_builder_fees_outcome_ck/);
@@ -228,7 +223,7 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
 describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
@@ -257,7 +252,7 @@ describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres', () => {
 describe('SqlPreparedActionStore: orders signed together are ours order by order (J-derivatives-03 #9)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
@@ -318,6 +313,12 @@ describe('SqlPreparedActionStore: orders signed together are ours order by order
       },
       at,
     );
+    const other = { owner: '0x00000000000000000000000000000000000000ee', subAccount: null };
+    expect([...(await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'], other))]).toEqual([]);
+    expect([...(await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'], { ...account, subAccount: other.owner }))]).toEqual(
+      [],
+    );
+    expect((await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'], account)).size).toBeGreaterThan(0);
     expect([...(await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'])).entries()].sort()).toEqual(
       [
         [ids[0], parseAmount('0.5')],

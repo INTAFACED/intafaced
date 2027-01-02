@@ -1,4 +1,7 @@
 /** One row. The figures at its end live by themselves: a new price redraws one number and never the list. */
+import { nearest } from '../../base/cents.ts';
+import { dayOf } from '../../base/day';
+import { NyMark } from '../../base/day-words';
 import { madeInCents } from '../../base/total.ts';
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import type { Row, Thing } from '../../base/command/index.ts';
@@ -30,8 +33,42 @@ export const Sign = ({ of }: { of: Thing['is'] | 'search' }) => (
 );
 
 /** "about −$27": two signs in a row before a figure can't be read. */
-const said = <T,>(words: T): T | string => (typeof words === 'string' ? dollars(words).replace(/≈ ?(?=[−$\d])/g, 'about ') : words);
-const KINDS = { room: 'Room', setting: 'Setting', help: 'Help' } as const;
+const said = (words: string): string => dollars(words).replace(/≈ ?(?=[−$\d])/g, 'about ');
+/** An order's size stands there without its coin: "4.25 at 71.25", "price 70.5 · size 4.25". The price beside it is the market's and stays. */
+const SIZE = /^[\d.,]+(?= at | · |$)|(?<=\bsize )[\d.,]+/;
+/** The answer to "ai size" is "523.11 AI", and not every coin's name reads like a coin. */
+const COUNTED = /^[\d.,]+(?= \S+$)/;
+/** A limit that is offered stands beside "5% of your account", so the two together say what they have. */
+const LIMIT = /(?<=^day limit )[\d.,]+/;
+/**
+ * Words with one figure in them that is theirs, which only this row can tell (`base/veil.ts`). Without one they are still the child of something: a text
+ * that a part returns bare is never said in another language.
+ */
+function Own({ words, is }: { words: string; is: RegExp }): ReactNode {
+  const at = is.exec(words);
+  return at ? (
+    <>
+      {words.slice(0, at.index)}
+      <span data-own>{at[0]}</span>
+      {words.slice(at.index + at[0].length)}
+    </>
+  ) : (
+    <>{words}</>
+  );
+}
+function titleOf(row: Row): ReactNode {
+  const title = row.exact ? row.title : said(row.title);
+  if (row.id === 'answer') return <Own words={title} is={COUNTED} />;
+  return row.thing.is === 'more' ? <Own words={title} is={LIMIT} /> : title;
+}
+/** What stands behind the title. A trade's size is theirs whatever its coin is called: "523.11 AI" doesn't read like an amount. */
+function noteOf(row: Row): ReactNode {
+  const t = row.thing;
+  if (t.is === 'position') return <span data-own>{said(row.note)}</span>;
+  const draft = t.is === 'line' ? t.said.draft : row.do?.to === 'review' ? row.do.draft : null;
+  return t.is === 'order' || draft?.do === 'change order' ? <Own words={said(row.note)} is={SIZE} /> : said(row.note);
+}
+const KINDS = { room: 'Room', setting: 'Setting', help: 'Help', manual: 'Manual', scan: 'Scan' } as const;
 export function RowView({
   row,
   plug,
@@ -48,7 +85,7 @@ export function RowView({
     <div className="k-row" data-is={t.is} data-gone={row.gone || undefined} {...props}>
       <Sign of={t.is} />
       <span className="k-title" data-tone={row.tone}>
-        {said(row.title)}
+        {titleOf(row)}
       </span>
       {row.soundAlike && onSoundAlike && (
         <button
@@ -70,7 +107,7 @@ export function RowView({
         ) : row.off ? (
           said(`${row.off}${row.note ? ` · ${row.note}` : ''}`)
         ) : row.wait?.when ? null : (
-          said(row.note)
+          noteOf(row)
         )}
       </span>
       {row.word && t.is !== 'word' && <kbd className="k-own">{row.word}</kbd>}
@@ -92,7 +129,7 @@ function LineNote({ row }: { row: Row }) {
           : null;
   return (
     <>
-      {said(row.off ?? row.note)}
+      {row.off ? said(row.off) : noteOf(row)}
       {from && <b> · {from}</b>}
     </>
   );
@@ -110,23 +147,28 @@ function End({ row, plug }: { row: Row; plug: Plug }): ReactNode {
     case 'danger':
       return null; // its words have the figure
     case 'place':
-      return KINDS[t.place.kind];
+      return <>{KINDS[t.place.kind]}</>;
     case 'word':
-      return 'Saved command';
+      return <>Saved command</>;
     case 'order':
-      return 'Order';
+      return <>Order</>;
     default:
       return null;
   }
 }
 const tone = (a: Dec): 'up' | 'down' | undefined => (sign(a) > 0 ? 'up' : sign(a) < 0 ? 'down' : undefined);
-const Money = ({ value }: { value: Dec }) => <span data-tone={tone(round(value, 2, 'half-up'))}>{f.money(value, { plus: true })}</span>;
+/** What a trade made. It has no dollar sign here, so it says itself that it is theirs. */
+const Money = ({ value }: { value: Dec }) => (
+  <span data-own data-tone={tone(nearest(value))}>
+    {f.money(value, { plus: true })}
+  </span>
+);
 const has = <T,>(k: Known<T>): k is Extract<Known<T>, { value: T }> => 'value' in k;
 function Price({ plug, market }: { plug: Plug; market: Market }) {
   const q = plug.quote(market.id),
     mark = usePart(q, (x) => x.mark),
     quote = q.read(),
-    change = has(quote) ? quote.value.change24h : null;
+    { move: change, closed } = dayOf(has(quote) ? quote.value : null);
   return (
     <>
       <span>{f.show(mark, (p) => (cmp(p, '0') > 0 ? f.price(p, market.priceStep(p)) : null))}</span>
@@ -135,6 +177,7 @@ function Price({ plug, market }: { plug: Plug; market: Market }) {
       ) : (
         <span className="k-change" data-tone={change ? tone(round(change, 4, 'half-up')) : undefined}>
           {change ? f.percent(change) : '—'}
+          <NyMark closed={closed} />
         </span>
       )}
     </>

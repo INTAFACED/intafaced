@@ -1,3 +1,9 @@
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker, parentPort, workerData } from 'node:worker_threads';
 import { parseAmount, SCALE, type Amount } from '@intafaced/money-math';
 import { VenueClock } from '../../src/venue/clock.js';
 import { ROUNDINGS, judge, roundedShares, type Question, type Reading, type Verdict } from '../../src/domain/judge.js';
@@ -48,7 +54,7 @@ type Happened = Omit<Story, 'verdicts'> & { ask(twist: (q: Question) => Question
 const known = new Map<number, Happened>();
 
 /** A test can `twist` what the judge is asked, to see whether these histories would notice a fault. */
-export function story(seed: number, twist: (q: Question) => Question = (q) => q): Story {
+function story(seed: number, twist: (q: Question) => Question = (q) => q): Story {
   const happened = known.get(seed) ?? happenedIn(seed);
   // As many as the planted faults are asked about. A long run goes through many thousands, each of them once.
   if (known.size < 800) known.set(seed, happened);
@@ -286,11 +292,27 @@ function happenedIn(seed: number): Happened {
   // Both clocks behind at once is more than we allow for: then nobody can know.
   const wallOff = trouble.wall ? between(trouble.pinned ? 0 : -600_000, 600_000) : 0;
   let clock = new VenueClock(LAG);
+  /** What the venue said about its time since the last reading, with the moments when we heard it. */
+  let said: { venue: number; heard: number }[] = [];
   /** One question about the time, asked at `t`. */
-  const askTime = (t: number) => clock.note(t - (trouble.pinned ? pinnedTo : lagNow()), t);
+  const askTime = (t: number) => said.push({ venue: t - (trouble.pinned ? pinnedTo : lagNow()), heard: t });
+  /**
+   * Tells the clock what was said. It is asked only at a reading, and by then it has forgotten every answer that is six minutes older
+   * than a later one. So those are left out: that is most of three days.
+   */
+  const tellClock = () => {
+    let latest = Number.NEGATIVE_INFINITY;
+    const remembered = said.reverse().filter(({ heard }) => {
+      latest = Math.max(latest, heard);
+      return heard > latest - 6 * MINUTE;
+    });
+    for (const { venue, heard } of remembered.reverse()) clock.note(venue, heard);
+    said = [];
+  };
   const read = (t: number) => {
     const over = t + between(0, 900);
     askTime(t);
+    tellClock();
     const started = clock.least(t)!;
     let at = clock.most(started + over - t, over + wallOff);
     while (real.has(at)) at += 1;
@@ -316,7 +338,10 @@ function happenedIn(seed: number): Happened {
   let count = 0;
   let newest = 0;
   for (let t = start; t < end + 2 * 3_600_000; t += MINUTE + between(0, 5_000)) {
-    if (trouble.restarts && chance(0.002)) clock = new VenueClock(LAG, readings.at(-1)!.started);
+    if (trouble.restarts && chance(0.002)) {
+      clock = new VenueClock(LAG, readings.at(-1)!.started);
+      said = [];
+    }
     for (const later of [0, 15_000, 30_000, 45_000]) askTime(t - MINUTE + later);
     while (moments.length > 0 && moments[0]! <= t) read(moments.shift()!);
     for (; count < shown.length && shown[count]!.seenAt <= t; count += 1) {
@@ -403,4 +428,208 @@ function happenedIn(seed: number): Happened {
     allNamed: trades.every((t) => Number.isFinite(t.shownAt) || Number.isFinite(orders[t.order]!.notedAt)),
     honest,
   };
+}
+
+export const total = (list: readonly Amount[]): Amount => list.reduce((s, x) => s + x, 0n);
+
+type Twists = Record<string, (q: Question) => Question>;
+/** Faults that these histories have to notice: what a judge that had them would be asked. These are about times, */
+export const ABOUT_TIMES = {
+  'an old total is believed at once': (q) => ({ ...q, confirmMs: 0 }),
+  'the time of a reading is what a server that is behind says': (q) => ({
+    ...q,
+    readings: q.readings.map((r) => ({ ...r, at: r.started + 900, endedNo: null })),
+    trades: q.trades.map((t) => ({ ...t, sentNo: null })),
+  }),
+  'a period is closed at midnight': (q) => ({ ...q, closesAt: q.to, trades: q.trades.filter((t) => t.seenNo! < q.to) }),
+} satisfies Twists;
+/** and these about trades that are not listed. */
+export const ABOUT_TRADES = {
+  'a trade that is not listed yet counts as later than the reading': (q) => ({
+    ...q,
+    trades: q.trades.map((t) => ({ ...t, sentNo: Number.POSITIVE_INFINITY })),
+  }),
+  'a day is final although trades from before its reading are not known yet': (q) => ({ ...q, knownUpTo: Number.POSITIVE_INFINITY }),
+  'orders that are never listed are nobody’s business': (q) => ({ ...q, neverListed: [] }),
+} satisfies Twists;
+const PLANTED = { ...ABOUT_TIMES, ...ABOUT_TRADES };
+type Fault = keyof typeof PLANTED;
+
+/** Holds every answer about these histories against the venue's own books. */
+function examineHere(first: number, stories: number, twist?: (q: Question) => Question) {
+  const count = {
+    stories: 0,
+    /** "Matched" or "adds up so far". */
+    fits: 0,
+    /** There was a trade without its money, and nobody else paid the address: how often it was reported, with its time and amount. */
+    uncovered: 0,
+    /** The sum is right, and still a trade was not paid: others paid exactly as much. How often that stood next to "others have paid". */
+    covered: 0,
+    coveredAndOthersNamed: 0,
+    ordinaryDays: 0,
+    ordinaryNotMatched: 0,
+    laggingDays: 0,
+    laggingNotMatched: 0,
+    notChecked: 0,
+  };
+  const why = new Map<string, number>();
+  const wrong: string[] = [];
+  for (let seed = first; seed < first + stories; seed += 1) {
+    const s = story(seed, twist);
+    count.stories += 1;
+    for (const { verdict: v, from, to, now, closed } of s.verdicts) {
+      const known = s.trades.filter((t) => t.seenAt <= now);
+      // On the first day of a desk also what is stamped before it: there is no other day for it.
+      const day = known.filter((t) => (t.filled >= from || from === s.firstDay) && t.filled < to);
+      const fail = (what: string) => wrong.push(`seed ${seed}, ${closed ? 'closed' : 'open'} ${v.result}: ${what}`);
+      if (s.honest && closed) {
+        const kind = s.servers ? 'lagging' : 'ordinary';
+        count[`${kind}Days`] += 1;
+        if (v.result !== 'matched') {
+          count[`${kind}NotMatched`] += 1;
+          const words = `${kind} ${v.result}: ${v.reason.replace(/[\d.]+ USDC/g, 'x').slice(0, 110)}`;
+          why.set(words, (why.get(words) ?? 0) + 1);
+        }
+      }
+      if (v.result === 'not_checkable') count.notChecked += 1;
+      if (s.honest && v.result === 'mismatch') fail(`an honest desk is told ${v.reason}`);
+      if (v.contradicted !== null) fail(`it would have said ${v.contradicted} beside a difference of ${v.difference}`);
+      if (v.result === 'matched' || v.result === 'adds_up') {
+        count.fits += 1;
+        // The numbers next to it say the same, but for the rounding.
+        const shown = v.difference! < 0n ? -v.difference! : v.difference!;
+        if (shown > BigInt(known.length) * parseAmount('0.000001')) fail(`it shows a difference of ${v.difference}`);
+        // What the venue really credited beyond the known trades, at any moment that an answer read then could be about.
+        const beyond = (read: number): Set<Amount> => {
+          const { begun, over: at } = s.reallyAt(read);
+          const oldest = begun - (s.servers ? LAG : 0);
+          const events = [...known.map((t) => t.happened), ...s.trades.map((t) => t.happened), ...s.outside.map((o) => o.at)];
+          return new Set(
+            [oldest, at, ...events.filter((t) => t > oldest && t <= at)].map(
+              (t) => s.totalAt(t) - total(known.filter((x) => x.happened <= t).map((x) => x.owed)),
+            ),
+          );
+        };
+        const [begin, end] = [beyond(v.from!), beyond(v.to!)];
+        if (![...begin].some((x) => end.has(x))) fail('the sums do not agree');
+        if (day.some((t) => t.happened <= v.to! && t.paid !== t.owed)) {
+          count.covered += 1;
+          if (v.othersPaid) count.coveredAndOthersNamed += 1;
+          // This is the promise: each trade is proven as long as nobody else pays this address.
+          // "So far" is said a little earlier: for as long as an answer can be old, the money of a trade that is not listed yet can hide it.
+          const unlisted = s.trades.some((t) => t.happened <= v.to! && t.happened > now - LAG && t.seenAt > now);
+          // Only if the same history closes the day of each such trade with the difference that names it.
+          const saidLater = day
+            .filter((t) => t.happened <= v.to! && t.paid !== t.owed)
+            .every((t) =>
+              s.verdicts.some(
+                (w) =>
+                  w.closed &&
+                  w.verdict.result === 'mismatch' &&
+                  w.verdict.changes.some((c) => c.kind === 'less' && c.trades.some((x) => x.shares === t.shares)),
+              ),
+            );
+          if (s.outside.length === 0 && s.allNamed && !(v.result === 'adds_up' && unlisted && saidLater))
+            fail('nobody else ever paid this address, and still a trade was not paid');
+        }
+      }
+      // Nobody else ever paid, and every trade that was paid is known: then nothing can cover a missing payment.
+      if (!closed || s.outside.length > 0 || s.trades.some((t) => t.seenAt > now && t.happened <= now && t.paid > 0n)) continue;
+      const short = day.filter((t) => t.paid !== t.owed);
+      if (short.length === 0) continue;
+      count.uncovered += 1;
+      if (v.result !== 'mismatch') {
+        fail(`${short.length} trade(s) were not paid in full`);
+        continue;
+      }
+      const less = v.changes.filter((c) => c.kind === 'less');
+      for (const t of short)
+        if (!less.some((c) => c.after <= t.happened && t.happened <= c.by && c.trades.some((x) => x.shares === t.shares)))
+          fail(`a trade at ${new Date(t.happened).toISOString()} was not paid, and no difference names it`);
+      const named = new Set(less.flatMap((c) => c.trades.map((t) => t.shares)));
+      const dust = BigInt(named.size) * parseAmount('0.000001');
+      const missing = total(known.filter((t) => named.has(t.shares)).map((t) => t.owed - t.paid));
+      // Which way of rounding the venue uses can be unknown until more trades came. That is less than a millionth for each trade.
+      const off = total(less.map((c) => c.amount)) - missing;
+      if (off > dust || off < -dust || less.length !== v.changes.length) fail(`${missing} is missing, and it says ${v.reason}`);
+    }
+  }
+  return { count, why, wrong };
+}
+
+type Examined = ReturnType<typeof examineHere>;
+interface Asked {
+  readonly seeds: number[];
+  readonly fault?: Fault | undefined;
+}
+
+/** What this file does when `start` runs it in a thread of its own. */
+const THREAD = 'examines histories';
+if (workerData === THREAD) {
+  parentPort!.on('message', ({ seeds, fault }: Asked) =>
+    parentPort!.postMessage(seeds.map((seed) => examineHere(seed, 1, fault && PLANTED[fault]))),
+  );
+  parentPort!.postMessage('ready');
+}
+
+/**
+ * One thread for each processor, each with this file and the judge itself as one file of plain JavaScript. Vitest puts a getter on
+ * everything a module imports, and the judge asks for `sure` so often here that more than half of the time went into that.
+ */
+async function start(): Promise<Worker[]> {
+  const { build } = await import('esbuild');
+  const service = fileURLToPath(new URL('../../', import.meta.url));
+  // In here Node finds the packages of this service.
+  const dir = await mkdtemp(join(service, 'node_modules/.histories-'));
+  try {
+    const outfile = join(dir, 'histories.mjs');
+    await build({
+      entryPoints: [join(service, 'test/support/histories.ts')],
+      outfile,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: `node${process.versions.node}`,
+      packages: 'external',
+      logLevel: 'error',
+    });
+    return await Promise.all(
+      Array.from({ length: Math.min(4, availableParallelism()) }, async () => {
+        const thread = new Worker(pathToFileURL(outfile), { workerData: THREAD, execArgv: [] });
+        await once(thread, 'message');
+        return thread;
+      }),
+    );
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+}
+let threads: Promise<Worker[]> | undefined;
+
+/** Each thread always gets the same seeds, so it makes up each history once. The answers are put together in the order of the seeds. */
+export async function examine(first: number, stories: number, fault?: Fault): Promise<Examined> {
+  const all = await (threads ??= start());
+  const parts = await Promise.all(
+    all.map(async (thread, n) => {
+      const seeds = Array.from({ length: stories }, (_, i) => first + i).filter((seed) => seed % all.length === n);
+      // An error in the thread comes out here.
+      const answer = once(thread, 'message');
+      thread.postMessage({ seeds, fault } satisfies Asked);
+      const [examined] = (await answer) as [Examined[]];
+      if (examined.length !== seeds.length) throw new Error(`${seeds.length} histories were asked about, and ${examined.length} answered`);
+      return examined.map((e, i) => ({ seed: seeds[i]!, ...e }));
+    }),
+  );
+  const sum = examineHere(first, 0);
+  for (const { count, why, wrong } of parts.flat().sort((a, b) => a.seed - b.seed)) {
+    for (const key of Object.keys(count) as (keyof typeof count)[]) sum.count[key] += count[key];
+    for (const [words, times] of why) sum.why.set(words, (sum.why.get(words) ?? 0) + times);
+    sum.wrong.push(...wrong);
+  }
+  return sum;
+}
+
+export async function stopExamining(): Promise<void> {
+  await Promise.all(((await threads) ?? []).map((thread) => thread.terminate()));
+  threads = undefined;
 }

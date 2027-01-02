@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../../shared/api';
 import type { Notification } from '../../../features/notifications/screen/notify-api';
 import type { Answer as Said } from '../../plug/person';
+import { lockEnds } from '../../base/sign-in-lock';
 import { devices, reach, security, standing, type Facts } from './facts';
 import { messageOf } from './inbox';
-import { createOrders } from './orders';
+import { createOrders, type OrdersDeps } from './orders';
 import { safeOf } from '../../ui/you/words';
 import { createReads, type Reads } from './reads';
-import { alertWaysOf, tellingOf, type Told } from './telling';
+import { alertWaysOf, type Told } from './telling';
+import { tellingOf } from './telling-words';
 
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
 /** As much of an answer as the code under test reads, and each field of it checked. */
@@ -40,9 +42,14 @@ function facts(passkeys = 0, asks = false, authenticator = false): Safe {
     reset: { waiting: null },
   });
 }
-function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} })) {
+function orders(
+  now: Partial<Facts>,
+  answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} }),
+  stopsToo?: OrdersDeps['stopsToo'],
+) {
   const sent: { path: string; input: Record<string, unknown> }[] = [],
-    reread: string[] = [];
+    reread: string[] = [],
+    here: boolean[] = [];
   const call = async (record: { path?: string }, input: Record<string, unknown>) => {
     const path = String(record.path);
     sent.push({ path, input });
@@ -58,6 +65,7 @@ function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => u
   return {
     sent,
     reread,
+    here,
     ...createOrders({
       api: () => api,
       userId: () => ME,
@@ -65,6 +73,8 @@ function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => u
       standing: () => null,
       settings: () => ({ result: 'done', words: '' }),
       changed: () => void sent.push({ path: 'read again', input: {} }),
+      freezesHere: (is) => void here.push(is),
+      ...(stopsToo ? { stopsToo } : {}),
     }),
   };
 }
@@ -87,7 +97,7 @@ describe('how safe an account is', () => {
     expect(open(facts(0, false, true))).toEqual([]);
     // the service's own switch counts for nothing without a passkey behind it
     expect(open(facts(0, true))).toEqual(['mail', 'password']);
-    expect(security(facts(0, true)).asksForPasskey).toBe(false);
+    expect(security(facts(0, true), { is: 'open' }).asksForPasskey).toBe(false);
     // A freeze ends every trade and keeps the unlocked device from changing a lock. A new password still goes over the mail: that is the owner's way back.
     const frozen = reach(facts(), true);
     expect(frozen.flatMap(({ gets }) => gets)).not.toContain('trade');
@@ -99,7 +109,7 @@ describe('how safe an account is', () => {
 
   // Catches: the whole mail address on a screen that somebody shares or films.
   it('shows only a part of the mail address', () => {
-    expect(security(facts()).ways.find(({ kind }) => kind === 'mailed code')?.words).toBe('so•••@example.com');
+    expect(security(facts(), { is: 'open' }).ways.find(({ kind }) => kind === 'mailed code')?.words).toBe('so•••@example.com');
   });
 
   // Catches: the device in the person's hand offered as one to sign out, or a stranger's new sign-in told as theirs.
@@ -188,6 +198,61 @@ describe('a change to the account', () => {
     });
   });
 
+  // Catches: an unlock sent without the proof or for a lock that isn't theirs, and a wait told as over before the service says so.
+  it('asks to unlock only their own lock, with a proof for exactly that, and tells when the service ends it', async () => {
+    const until = '2027-01-04T06:05:00.000Z',
+      approved = '018f3b7a-0000-7000-8000-000000000004',
+      base = { expiresAt: until, scope: 's', purpose: 'p', amount: null, target: null },
+      locked = {
+        userId: ME,
+        locked: true,
+        lockedAt: '2027-01-01T00:00:00Z',
+        setBy: 'self',
+        unlockRequestedAt: null,
+        unlocksAt: null,
+      } as const,
+      mine = { ...facts(0, false, true), lock: locked, freeze: partial<Facts['freeze']>({ frozen: false }) };
+    const answers = (path: string) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: approved, totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: approved } };
+      return { ok: true, data: { ...locked, unlocksAt: until, changed: true } };
+    };
+    const own = orders(mine, answers),
+      ask = asked(await own.do({ do: 'ask to unlock' }));
+    expect(ask.good).toEqual(['authenticator']);
+    expect(own.sent).toEqual([]);
+    const said = await own.prove(ask, { with: 'authenticator', code: '111111' });
+    expect(said).toEqual({ result: 'done', words: `The waiting period has started. The lock ends ${lockEnds(Date.parse(until))}.` });
+    const [begun, , sent] = own.sent,
+      { clientRequestId } = sent!.input;
+    expect(begun!.input).toMatchObject({
+      scope: 'identity.step_up.security_lock_unlock',
+      purpose: 'account.securityLock.unlock',
+      target: clientRequestId,
+      fields: { clientRequestId },
+    });
+    expect(sent).toEqual({ path: 'securityLock.requestUnlock', input: { clientRequestId, stepUpApprovalId: approved } });
+    expect(own.reread).toContain('lock');
+
+    const { lock: _, ...unread } = mine,
+      { freeze: __, ...freezeUnread } = mine;
+    for (const now of [
+      { ...mine, lock: { ...locked, setBy: 'support' as const } },
+      { ...mine, lock: { ...locked, setBy: null } },
+      { ...mine, lock: { ...locked, unlocksAt: until } },
+      { ...mine, lock: { ...locked, locked: false, setBy: null } },
+      { ...mine, freeze: partial<Facts['freeze']>({ frozen: true }) },
+      { ...mine, ...facts() },
+      unread,
+      freezeUnread,
+    ]) {
+      const other = orders(now, answers);
+      expect(other.before({ do: 'ask to unlock' }).refused).toBeTruthy();
+      expect(await other.do({ do: 'ask to unlock' })).toMatchObject({ result: 'refused' });
+      expect(other.sent).toEqual([]);
+    }
+  });
+
   // Catches: one wrong digit that ends the whole change, because the service had already taken the proof with it; and a second try sent with that used proof.
   it('asks for the proof again after a wrong code, and then for the same code', async () => {
     const base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null };
@@ -211,7 +276,7 @@ describe('a change to the account', () => {
       again = asked(await prove(code, { with: 'authenticator', code: '222222' }));
     expect(first.next).toBeUndefined();
     // Catches: the same empty field after a right code, without a word, as if that code had failed (25 Dec 2026).
-    expect(code.next).toContain('That was right');
+    expect(code.next).toContain('Code accepted');
     expect(again.because).toBeTruthy();
     const second = asked(await prove(again, { with: 'authenticator', code: '333333' }));
     expect(await prove(second, { with: 'authenticator', code: '444444' })).toMatchObject({ result: 'done' });
@@ -266,6 +331,49 @@ describe('a change to the account', () => {
     expect(reread).toContain('factors');
   });
 
+  // Catches: "Sign in yourself" told to somebody who did, with a passkey on the account and nothing that asks for it (#22114).
+  it('asks for the passkey where the password changes, and only when the service wants it', async () => {
+    const order = { do: 'change password', now: 'the old one here', next: 'a brand new passphrase' } as const;
+    const base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null },
+      guid = '018f3b7a-0000-7000-8000-000000000001';
+    let wants = true,
+      old = true;
+    const {
+      sent,
+      do: run,
+      prove,
+    } = orders(facts(0, false, true), (path, input) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: guid, totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: guid } };
+      if (path !== 'auth.changePassword') return { ok: true, data: {} };
+      if (wants && !(input as { stepUpApprovalId?: string }).stepUpApprovalId)
+        return { ok: false, code: 'identity.step_up_required', message: '', reason: 'http' };
+      return old ? { ok: true, data: { ok: true } } : { ok: false, code: 'auth.invalid_credentials', message: '', reason: 'http' };
+    });
+    const changes = () => sent.filter(({ path }) => path === 'auth.changePassword').map(({ input }) => input);
+    const ask = asked(await run(order));
+    expect(ask).toMatchObject({ good: ['authenticator'] });
+    expect(changes()).toEqual([{ currentPassword: order.now, newPassword: order.next }]);
+    expect(await prove(ask, { with: 'authenticator', code: '123456' })).toMatchObject({ result: 'done' });
+    const begun = sent.find(({ path }) => path === 'stepUp.begin')!.input;
+    expect(begun).toMatchObject({ scope: 'identity.step_up.password_change_with_second_factor', purpose: 'account.password.change' });
+    expect(changes()[1]).toEqual({
+      currentPassword: order.now,
+      newPassword: order.next,
+      clientRequestId: begun['target'],
+      stepUpApprovalId: guid,
+    });
+    old = false;
+    expect(await prove(asked(await run(order)), { with: 'authenticator', code: '123456' })).toMatchObject({
+      result: 'refused',
+      field: 'now',
+      words: 'Wrong password.',
+    });
+    wants = false;
+    old = true;
+    expect(await run(order)).toMatchObject({ result: 'done' });
+  });
+
   // Catches: the ordinary change after "somebody got in", which leaves the account frozen for good; and a mail sent again by closing the form.
   it('renews the password over the mail, and sends a code only when it is asked for', async () => {
     const { sent, do: run, prove, again, over } = orders(facts(0, false, true));
@@ -311,8 +419,8 @@ describe('a change to the account', () => {
       ...facts(0, false, true),
       reset: { waiting: { resetId: ME, waitingSince: '2026-12-24T10:00:00Z', completesAt: until } },
     };
-    expect(safeOf(security(mine), null, null)).toMatchObject({ is: 'now', act: { to: { do: 'stop the reset' } } });
-    expect(safeOf(security(facts(0, false, true)), null, null).is).toBe('shut');
+    expect(safeOf(security(mine, { is: 'open' }), null, null)).toMatchObject({ is: 'now', act: { to: { do: 'stop the reset' } } });
+    expect(safeOf(security(facts(0, false, true), { is: 'open' }), null, null).is).toBe('shut');
     const { sent, do: run } = orders(mine, () => ({ ok: true, data: { cancelled: true } }));
     expect(await run({ do: 'stop the reset' })).toMatchObject({ result: 'done' });
     expect(sent.map(({ path }) => path)).toEqual(['mfaReset.cancel']);
@@ -327,7 +435,7 @@ describe('a change to the account', () => {
     const { sent, do: run, prove } = orders(facts(0, false, true), () => answers.shift() ?? { ok: true, data: {} });
     const first = asked(await run({ do: 'renew password', next: 'the one I have already' }));
     const other = asked(await prove(first, { with: 'mailed code', code: '123456' }));
-    expect(other).toMatchObject({ good: ['new password'], because: 'That is the password you have already.' });
+    expect(other).toMatchObject({ good: ['new password'], because: 'That is already your password.' });
     expect(await prove(other, { with: 'new password', code: 'short' })).toMatchObject({ result: 'refused', code: 'next.password' });
     expect(await prove(other, { with: 'new password', code: 'another long password' })).toMatchObject({ result: 'done' });
     expect(sent.map(({ path }) => path)).toEqual(['auth.requestPasswordReset', 'auth.completePasswordReset', 'auth.completePasswordReset']);
@@ -350,7 +458,7 @@ describe('a change to the account', () => {
       };
     };
     const all = orders({}, service());
-    expect(await all.do({ do: 'end all keys' })).toEqual({ result: 'done', words: 'No key works any more.' });
+    expect(await all.do({ do: 'end all keys' })).toEqual({ result: 'done', words: 'All keys ended.' });
     expect(all.sent.filter(({ path }) => path === 'developerKeys.revoke').map(({ input }) => input['keyId'])).toEqual(['one', 'two']);
     expect(await orders({}, service(['two'])).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.some_left' });
     expect(await orders({}, service([], true)).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.unread' });
@@ -373,6 +481,49 @@ describe('a change to the account', () => {
     expect(await prove(ask, { with: 'password', code: 'a long password' })).toMatchObject({ result: 'unanswered' });
   });
 
+  // Catches: the page that froze the account, thrown to "You’re signed out here" before it has said what comes next.
+  it('keeps the page on which the account was frozen, and only that one', async () => {
+    for (const [answer, stays] of [
+      [{ ok: true, data: {} }, true],
+      [{ ok: false, reason: 'unreachable', message: '' }, true],
+      [{ ok: false, reason: 'forbidden', message: '', code: 'auth.invalid_credentials' }, false],
+    ] as const)
+      for (const order of [{ do: 'freeze', why: 'my own reasons' }, { do: 'someone got in' }] as const) {
+        const { here, do: run, prove } = orders(facts(), () => answer);
+        await prove(asked(await run(order)), { with: 'password', code: 'a long password' });
+        expect(here.at(-1)).toBe(stays);
+      }
+  });
+
+  // Catches: a freeze that signs this device out before it could stop protected money on the network, and one that never goes because of it.
+  it('stops on the network what it can before it goes, and goes whatever comes of that', async () => {
+    const freeze = { do: 'freeze', why: 'my own reasons' } as const;
+    for (const order of [freeze, { do: 'someone got in' }] as const) {
+      const seen: number[] = [],
+        one = orders(facts(), undefined, {
+          says: () => ['TEST says'],
+          run: async () => (seen.push(one.sent.length), 'TEST ran.'),
+        });
+      expect(one.before(order).takes).toContain('TEST says');
+      const ask = asked(await one.do(order));
+      expect(await one.prove(ask, { with: 'password', code: 'a long password' })).toMatchObject({
+        result: 'done',
+        words: expect.stringContaining('TEST ran.'),
+      });
+      expect([seen, one.sent.length]).toEqual([[0], 1]);
+    }
+    const fails = orders(facts(), undefined, { says: () => [], run: async () => Promise.reject(new Error('TEST')) });
+    expect(await fails.prove(asked(await fails.do(freeze)), { with: 'password', code: 'a long password' })).toMatchObject({
+      result: 'done',
+    });
+    // A break from trading is no alarm: what pays for the shopping goes on.
+    const run = vi.fn(async () => null),
+      rest = orders(facts(), undefined, { says: () => ['TEST says'], run });
+    expect(rest.before({ do: 'freeze', why: 'a break' }).takes).not.toContain('TEST says');
+    await rest.prove(asked(await rest.do({ do: 'freeze', why: 'a break' })), { with: 'password', code: 'a long password' });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   // Catches: somebody without a second factor who freezes and only then learns that they can't open it again.
   // Catches: after a reload the form to close it again, beside "it closes on Friday". It took "not read yet" for "it doesn't close".
   it('tells an account that does not close from one where nobody has read that yet', () => {
@@ -384,10 +535,24 @@ describe('a change to the account', () => {
   });
 
   it('says before a freeze that nobody without a second factor can end it', () => {
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('can’t open it again yourself');
-    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain('can’t open it again yourself');
+    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('only Support can unfreeze your account');
+    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain(
+      'set or moved more than a day ago stays active',
+    );
+    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain(
+      'only Support can unfreeze your account',
+    );
   });
 });
+
+// Catches: somebody who freezes and learns only afterwards that a copied trade is still open.
+it.each([{ do: 'freeze', why: 'a break' }, { do: 'freeze', why: 'my own reasons' }, { do: 'someone got in' }] as const)(
+  'says before a freeze that copies and ideas stop, and what they hold stays open: %o',
+  (order) => {
+    const { takes } = orders(facts()).before(order);
+    expect(takes).toContain('Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.');
+  },
+);
 
 describe('what happened while somebody was away', () => {
   const fill = (params: Record<string, unknown>) =>
@@ -403,20 +568,34 @@ describe('what happened while somebody was away', () => {
         params,
       }),
     );
+  // Catches: "Tell us how it went" under which nothing can be told.
+  it('opens the letter that it asks about', () => {
+    const asks = partial<Notification>({
+      id: 'n',
+      kind: 'support.rate_request',
+      title: 'How did we do?',
+      body: 'Your support request was resolved. Tell us how it went.',
+      severity: 'info',
+      readAt: null,
+      createdAt: '2026-12-24T10:00:00Z',
+      params: { ticketId: 'the-letter' },
+    });
+    expect(messageOf(asks)).toMatchObject({ about: 'support', letter: 'the-letter' });
+  });
   // Catches: a stop told as an ordinary order, or an amount that isn't the one that was filled.
   it('tells a fill with its own figures, and a stop as a stop', () => {
     expect(fill({ symbol: 'BTC-PERP', side: 'buy', qty: '0.00125', price: '96250.5' })).toMatchObject({
       title: 'Bought 0.00125 BTC',
-      words: 'Your order filled at 96,250.5.',
+      words: 'Filled at 96,250.5.',
       about: 'order',
       market: 'BTC-PERP',
     });
     expect(fill({ symbol: 'BTC-PERP', side: 'sell', qty: '1', price: '90000', exit: 'stop_loss' })).toMatchObject({
-      title: 'BTC: auto-sell hit',
+      title: 'BTC: stop loss hit',
       words: 'Sold 1 BTC at 90,000.',
     });
     expect(fill({ symbol: 'ETH-PERP', side: 'buy', qty: '1', price: '3200', exit: 'stop_loss' })).toMatchObject({
-      title: 'ETH: auto-close hit',
+      title: 'ETH: stop loss hit',
       words: 'Bought 1 ETH at 3,200.',
     });
     // The figure of the exchange leaves the fee out: a close that lost by its fee would read as won.
@@ -431,13 +610,11 @@ describe('what happened while somebody was away', () => {
       stillOpen: '0',
     };
     expect(fill(sale)).toMatchObject({
-      words: 'Your order filled at 60.1. This alone made −0.03 USDC after its fees. That closed the trade.',
-      closes: { side: 'sell', size: '1.64', net: '-0.03', open: '0', said: 'Your order filled at 60.1.' },
+      words: 'Filled at 60.1. Realized PnL −0.03 USDC after closing fees. Position closed.',
+      closes: { side: 'sell', size: '1.64', net: '-0.03', open: '0', said: 'Filled at 60.1.' },
     });
     const other = fill({ ...sale, asset: 'HYPE', stillOpen: '2' });
-    expect(other.words).toBe(
-      'Your order filled at 60.1. This alone made +0.02, before its fees of 0.05 HYPE. After it, 2 SOL was still open.',
-    );
+    expect(other.words).toBe('Filled at 60.1. Realized PnL +0.02 before fees. Fee 0.05 HYPE. Open after fill: 2 SOL.');
     expect(other.closes).toBeUndefined();
     // without its figures the service's own words stand
     expect(fill({ symbol: 'BTC-PERP' })).toMatchObject({ title: 'Order filled', words: 'The service’s own words.' });
@@ -467,7 +644,7 @@ describe('what happened while somebody was away', () => {
     });
     expect(told).toMatchObject({
       title: 'Bought 0.4 ANT',
-      words: 'Your order filled at 3.028 on average. This alone made −0.24 USDC after its fees. After it, 2.65458 ANT was still open.',
+      words: 'Filled at 3.028 on average. Realized PnL −0.24 USDC after closing fees. Open after fill: 2.65458 ANT.',
       closes: { side: 'buy', size: '0.4', net: '-0.24', open: '2.65458' },
     });
     expect(told.fills).toEqual([
@@ -478,7 +655,7 @@ describe('what happened while somebody was away', () => {
     const turned = { symbol: 'ANT-PERP', side: 'buy', qty: '1', price: '3', asset: 'USDC', order: 'o' },
       opens = { id: 'f2', at: 2, qty: '0.9', price: '3.02' };
     expect(fill({ ...turned, fills: [one(1, '0.1', '3.02', '0'), opens] }).words).toBe(
-      'Your order filled at 3.02. What it closed made −0.12 USDC after its fees.',
+      'Filled at 3.02. Realized PnL −0.12 USDC after closing fees.',
     );
     // One fill that can't be read: nobody adds up the rest as if it were all.
     const broken = fill({ symbol: 'ANT-PERP', side: 'buy', qty: '0.4', price: '3.03', fills: [one(1, '0.1', '3.02', '1'), { id: 'f2' }] });
@@ -502,11 +679,20 @@ describe('what happened while somebody was away', () => {
       );
     expect(warn('trade.margin_use', { level: '80', use: '80.51', used: '805.1', value: '1000', asset: 'USDC-PERP' })).toMatchObject({
       title: 'Margin use reached 80.51%',
-      words: expect.stringContaining('Your trades held $805.10 of the $1,000.00 you had for trading then.'),
+      words: expect.stringContaining('Margin used then: $805.10 of $1,000.00.'),
     });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2' }).words).toBe(
-      'Your auto-close (stop loss) at 64 didn’t go through, and 1.2 SOL was left without it. The page of SOL says what protects it now.',
+      '1.2 SOL is no longer covered by the stop loss at 64. Check your exit orders.',
     );
+    // Catches: somebody told to act while our own stop still sells, who then sells twice.
+    expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2', trying: 'to_close' })).toMatchObject({
+      title: 'SOL: stop loss still closing',
+      words: '1.2 SOL is not closed yet after the stop loss at 64. We keep trying. Don’t place a second order.',
+    });
+    expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2', trying: 'to_set' })).toMatchObject({
+      title: 'SOL: stop loss not set yet',
+      words: '1.2 SOL has no stop loss at 64 yet. We keep trying to set it.',
+    });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP' })).toMatchObject({ title: 'T', words: 'B' });
   });
 });
@@ -542,6 +728,21 @@ describe('what reaches somebody', () => {
     ]);
   });
 
+  it('is Telegram too once a chat is linked, and not while Telegram refuses us there', () => {
+    const chat = {
+      state: 'linked',
+      bot: null,
+      test: false,
+      linkedAt: '2026-12-01T00:00:00Z',
+      handle: '@someone',
+      profitTarget: null,
+    } as const;
+    const way = (telegram: Told['telegram']) => tellingOf({ ...told, telegram }).ways.find((w) => w.way === 'telegram');
+    expect(way(chat)).toMatchObject({ state: 'on', to: '@someone' });
+    expect(way({ ...chat, lost: true })).toMatchObject({ state: 'not set up', step: expect.stringContaining('Unblock') });
+    expect(way({ state: 'unlinked', bot: null, test: false, profitTarget: null })).toMatchObject({ state: 'not set up', to: null });
+  });
+
   it('derives alert ways from the shared notify channels read without a second set of notify calls', () => {
     const withPriceAlerts: Told = {
       ...told,
@@ -569,5 +770,152 @@ describe('what reaches somebody', () => {
     expect(names).toContain('alert-ways');
     expect(names).toContain('telegram');
     expect(names).not.toContain('told');
+  });
+});
+
+describe('a warning about protected money', () => {
+  const words = '1 January 2027 at 11:24 UTC';
+  const told = (params: Notification['params']) =>
+    messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind: 'protocol.protected_account.own.payment_asked',
+        title: 'A payment is waiting',
+        body: `It can go out from ${words}. Stop it before then.`,
+        severity: 'critical',
+        readAt: null,
+        createdAt: '2027-01-01T11:23:00Z',
+        params,
+      }),
+    ).words;
+  // Catches: a time in UTC that somebody elsewhere reads as their own, and so as hours away.
+  it('names the time where the person is, with the day when it isn’t today', () => {
+    const today = new Date(new Date().setHours(12, 4, 0, 0));
+    expect(told({ from: words, fromAt: today.toISOString() })).toBe('It can go out from 12:04. Stop it before then.');
+    expect(told({ from: words, fromAt: new Date(2026, 11, 24, 9, 5).toISOString() })).toContain('from 24 Dec, 09:05.');
+    // One that was written before it carried the moment.
+    expect(told({ from: words })).toContain(words);
+  });
+});
+
+describe('a notice about money', () => {
+  const told = (kind: string) =>
+    messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind,
+        title: '$50.00 waits for your yes',
+        body: 'Somebody wants to pay.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2027-01-02T10:00:00Z',
+        params: { amount: '50.00' },
+      }),
+    );
+  // Catches: one that stands under "Money" for nobody, and a question about a card that leads nowhere.
+  it('opens the sale that a cashier asks about, in the right shop', () => {
+    const of = (dollars: string) =>
+      messageOf({
+        ...partial<Notification>({
+          id: 'n',
+          kind: 'bank.shop.refund_asked',
+          title: 'A cashier asks for a refund',
+          body: '',
+          createdAt: '2027-01-02T10:00:00Z',
+        }),
+        readAt: null,
+        severity: 'action',
+        params: { saleId: 'a-sale', dollars },
+      });
+    expect([of('no').place, of('yes').place, of('no').about, of('no').weight]).toEqual(['shop/a-sale', 'till/a-sale', 'money', 'act']);
+  });
+  it('stands under Money, one about its guard under Account, and a question about a card leads to the card', () => {
+    expect(['money.card_asks', 'money.got', 'money.guard.higher_limit'].map((kind) => [told(kind).about, told(kind).place])).toEqual([
+      ['money', 'card'],
+      ['money', undefined],
+      ['security', 'limits'],
+    ]);
+  });
+  // Catches: a seller who hears that their sales go elsewhere and has to look for where to stop it, or reads a time that isn't theirs.
+  it('about another wallet for what they sell leads to where one press stops it, in the time of this device', () => {
+    const at = new Date(2027, 0, 3, 10, 5),
+      from = at.toISOString().slice(0, 16).replace('T', ' ');
+    const message = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind: 'money.guard.paid_into_asked',
+        title: `Your sales go to another wallet from ${from} (UTC)`,
+        body: 'If this wasn’t you, press Stop.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2027-01-02T10:00:00Z',
+        params: { holdsFrom: from },
+      }),
+    );
+    expect(message).toMatchObject({
+      place: 'get-paid/into',
+      about: 'security',
+      weight: 'act',
+      title: 'Your sales go to another wallet from 3 Jan, 10:05',
+    });
+  });
+});
+
+describe('an answer about a trader', () => {
+  const told = (params: Notification['params']) =>
+    messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind: 'follow.look.answered',
+        title: 'Your answer about a trader is ready',
+        body: 'Open it.',
+        severity: 'info',
+        readAt: null,
+        createdAt: '2026-12-24T10:00:00Z',
+        params,
+      }),
+    );
+  // Catches: a notice that leads to the room and leaves them to search which of three answers it meant.
+  it('leads to that one, and says when it was asked for', () => {
+    const askedAt = new Date(2026, 11, 24, 9, 5).toISOString();
+    expect(told({ lookId: 'l1', askedAt })).toMatchObject({ look: 'l1', words: 'You asked at 09:05. Open it.', about: 'news' });
+  });
+  it('stands in the service’s words when it carries less', () => {
+    const plain = told({});
+    expect([plain.words, 'look' in plain]).toEqual(['Open it.', false]);
+  });
+});
+
+describe('a message about an idea at work', () => {
+  // Catches: one that names only the coin, so that a press opens BTC and not the idea that stopped.
+  it.each(['trade.strategy_run.ended', 'trade.strategy_run.permission_ends'])('says which idea it is: %s', (kind) => {
+    const one = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind,
+        title: 'Dip buyer has stopped trading',
+        body: 'Nothing of it is open.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2026-12-31T06:00:00Z',
+        params: { name: 'Dip buyer', runId: 'r1', symbol: 'BTC-PERP' },
+      }),
+    );
+    expect(one).toMatchObject({ idea: 'r1', market: 'BTC-PERP', about: 'order' });
+    // Catches: one about a copied trader that leads to the lab, which says "It isn’t there any more." of a copy that still holds their money.
+    const copy = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind,
+        title: 'Follows 0xabab…abab waits for you',
+        body: 'One signature and it goes on.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2026-12-31T06:00:00Z',
+        params: { name: 'Follows 0xabab…abab', runId: 'r1', symbol: '*' },
+      }),
+    );
+    expect(copy).toMatchObject({ copy: 'r1', market: null, about: 'order' });
+    expect(copy).not.toHaveProperty('idea');
   });
 });

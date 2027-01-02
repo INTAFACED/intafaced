@@ -7,6 +7,7 @@
  * invert an exclusion ("leave X alone and close the rest") into closing X!
  */
 import type { Draft, Market, MarketId, Said } from '../../plug';
+import { whichOf } from '../../base/command/which';
 import { coinOf as shortName } from '../orders/words';
 import { abs, div, mul, num, ONE, parse, text, toStep, ZERO, type Amount, type Look, type Mine, type PastTrade, type Pos } from './seen';
 
@@ -397,6 +398,21 @@ function findUnknownPostGroupTail(clause: string): string | null {
  * "leave ethereum alone and close the rest", "close my biggest position", "cut half of my worst position").
  * Returns null if the utterance is NOT a portfolio-relative close.
  */
+const ALL =
+  '(?:all|everything|(?:all|every) (?:of )?(?:my |the )?(?:open )?(?:trades?|positions?)|alle?s?|alle (?:meine )?(?:trades|positionen))';
+const WAITS =
+  '(?:all|everything|(?:all )?(?:of )?(?:my |the )?(?:open |waiting |resting )?orders|alles?|alle (?:meine )?(?:orders|auftraege))';
+/** "close all and cancel all", and the same the other way round. */
+const FLAT_RE = new RegExp(
+  `^(?:(?:close|flatten|exit) ${ALL}(?: and| und|,| &| \\+)? cancel ${WAITS}|cancel ${WAITS}(?: and| und|,| &| \\+)? (?:close|flatten|exit) ${ALL})[.!]?$`,
+);
+/** Both halves are about all of it, so it is one press with one review. Any other word in it, and it is read like every other line. */
+export function closesAndCancels(s: Mine, line: string): Said | null {
+  const cleaned = line.trim();
+  if (!FLAT_RE.test(foldDe(cleaned))) return null;
+  if (s.unread) return stopResult('market', 'Your positions can’t be read right now. Try again in a moment.');
+  return { draft: { do: 'close all', orders: 'cancel' }, parts: [{ text: cleaned, means: 'close' }], problems: [], next: [] };
+}
 export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[], cleaned: string): Said | null {
   const low = foldDe(cleaned);
   // IRON SAFETY GUARD 1: NEVER turn a limit / stop(s) / target(s) / take-profit order / order-cancel / spot-only / multi-action request into a market perp close!
@@ -426,7 +442,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     // If a portfolio group (with no single named target market) was targeted ("put a take profit on my winners", "kill the stops on my losers",
     // "cut the targets on my winners"), refuse explicitly here so it can NEVER prepare a market close OR fall through to `here`!
     if (!hasNamedMarketGuard && ((isProtection && hasPortfolioGroup) || (isOrderOp && hasSpecificGroup))) {
-      return stopResult('stop', 'Stops, targets, and orders are set one market at a time.');
+      return stopResult('stop', 'Stop losses, take profits and orders are set one market at a time.');
     }
     return null;
   }
@@ -620,8 +636,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   // IRON SAFETY GUARD 1c-2: Refuse ordinals or multi-rank qualifiers ("second biggest", "third worst", "2nd largest", "next best", "top 2", "quarter worst")
   // BEFORE share extraction so "third biggest" is NEVER misread as a 1/3 share of the biggest position!
   if (ORDINAL_RANK_RE.test(low)) {
-    const choices = s.unread || s.old ? [] : s.pos.slice(0, 4).map((p) => `close ${shortName(p.market).toLowerCase()}`);
-    return stopResult('market', 'Which position do you want to close?', choices);
+    const which = whichOf(
+      'Which position do you want to close?',
+      s.unread || s.old ? [] : s.pos.map((p) => `close ${shortName(p.market).toLowerCase()}`),
+    );
+    return stopResult('market', which.words, which.next);
   }
 
   // Non-portfolio single-market lines (e.g. "sell 500 dollars of eth 10x stop 1500") belong to the core reader, not portfolio filters.
@@ -1052,11 +1071,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   }
 
   if (wantsOnlyOne && pool.length > 1) {
-    return stopResult(
-      'market',
+    const which = whichOf(
       'Which one do you want to close?',
-      pool.slice(0, 4).map((p) => `close ${shareWord(share)}${shortName(p.market).toLowerCase()}`),
+      pool.map((p) => `close ${shareWord(share)}${shortName(p.market).toLowerCase()}`),
     );
+    return stopResult('market', which.words, which.next);
   }
 
   const shareText = text(share);
@@ -1346,7 +1365,7 @@ export function resolveHistoryTrade(
     /\b(?:target|tp|take\s+profit|ziel)\b/.test(low) &&
     !/\b(?:no|ohne|kein\w*|same|gleiche\w*|keep|leave)\s+(?:target|tp|take\s+profit|ziel)\b/.test(low);
   if (mentionsTarget && !targetMatch) {
-    return stopResult('stop', 'At which exact target price?');
+    return stopResult('stop', 'At which take profit price?');
   }
   const targetClause = targetMatch ? `target ${targetMatch[1]}` : '';
 

@@ -1,7 +1,7 @@
 /**
  * Where the routes between the places run. The wallet stands in the middle of its column: what comes from outside falls into it, what goes to somebody
  * leaves below it, and trading lies across the gap, with a line of its own for every direction. Spending is reached down the gap, in two lanes beside
- * the cards. All of it is worked out from where the cards really stand, on whole pixels of the screen, so a line is as sharp as the screen can show it.
+ * the cards, and only while somebody has that card. All of it is worked out from where the cards really stand, on whole pixels of the screen, so a line is as sharp as the screen can show it.
  */
 import type { Where } from '../../plug/money.ts';
 
@@ -28,6 +28,7 @@ export interface Track {
   /** What it costs and takes stands above the line; what is on it, or where it leads, below. */ over: Slot;
   under: Slot;
   upright: boolean;
+  /** Its time stands below the line and not beside its cost, where the gap is too narrow for both. */ stacked?: true;
   /** The next line follows close below, so money on this one is written above it and the figures change sides. */ tight: boolean;
   /** Where its sentence unfolds: over a line of the wallet, or beside the route itself. */ says: {
     side: 'left' | 'here';
@@ -46,7 +47,8 @@ export interface Lines {
 const LANE = 12,
   ROUND = 7,
   RING = 2.75,
-  ARROW = 5.5;
+  ARROW = 5.5,
+  /** "$1.00 10 s" in one line. */ WORDS = 58;
 
 /** Right angles with round corners, begun after the ring and ended before the arrow. */
 function draw(p: readonly Pt[], r = ROUND): string {
@@ -64,7 +66,7 @@ function draw(p: readonly Pt[], r = ROUND): string {
   return `${d}L${p[n]![0] - z[0] * ARROW} ${p[n]![1] - z[1] * ARROW}`;
 }
 
-/** Reads the cards and lays the lines between them. Null as long as a card is missing. */
+/** Reads the cards and lays the lines between them. Null as long as a card is missing that everybody has. */
 export function lay(flow: HTMLElement): Lines | null {
   const f = flow.getBoundingClientRect(),
     z = f.width / (flow.offsetWidth || 1) || 1,
@@ -90,10 +92,9 @@ export function lay(flow: HTMLElement): Lines | null {
     S = box('.vessel.spending'),
     O = box('.outside'),
     P = box('.people');
-  if (!T || !W || !S || !O || !P) return null;
+  if (!T || !W || !O || !P) return null;
   const tl = sx(T.r),
     wl = sx(W.l),
-    sl = sx(S.l),
     gap = wl - tl,
     tracks: Track[] = [],
     base = { upright: false, tight: false } as const,
@@ -123,16 +124,28 @@ export function lay(flow: HTMLElement): Lines | null {
     const bend = y > T.b - bottom,
       start = bend ? sy(Math.min(T.b - bottom, y - 2 * ROUND)) : y,
       lane = sx(T.r + offset),
-      slot = bend ? { x: lane + 4, w: wl - lane - 9, y } : { ...(to === 'somebody' ? lanes : side), y },
+      // The two lanes to spending pass beside what goes to somebody, so its words end before them.
+      slot = to === 'somebody' ? { ...toPeople, y } : bend ? { x: lane + 4, w: wl - lane - 9, y } : { ...side, y },
       way: Pt[] = [[tl, start]];
     if (bend) way.push([lane, start], [lane, y]);
     way.push([wl, y]);
     const back = to === 'trading';
-    put(from, to, back ? way.reverse() : way, { ...base, over: slot, under: slot, tight: back, says: says(first) });
+    put(from, to, back ? way.reverse() : way, {
+      ...base,
+      ...(slot.w < WORDS && to === 'somebody' ? { stacked: true } : {}),
+      over: slot,
+      under: slot,
+      tight: back,
+      says: says(first),
+    });
   };
-  across('wallet', 'trading', sy(W.t + 29), 50, 30);
-  across('trading', 'wallet', sy(Math.min(W.t + 75, W.b - 34)), 24, 20);
-  across('trading', 'somebody', sy(Math.min((P.t + P.b) / 2, P.t + 58)), 10, 10);
+  // A wallet that is hardly more than its heading has the two close together: the upper one moves up, so that each keeps a line of words.
+  const second = Math.min(W.t + 75, W.b - 34);
+  across('wallet', 'trading', sy(Math.min(W.t + 29, second - 14)), 50, 30);
+  across('trading', 'wallet', sy(second), 24, 20);
+  const past = sy(Math.min((P.t + P.b) / 2, P.t + 58)),
+    toPeople = past > T.b - 10 ? { x: sx(T.r + 10) + 4, w: wl - 2 * LANE - sx(T.r + 10) - 8 } : lanes;
+  across('trading', 'somebody', past, 10, 10);
   // Down the column, from card to card.
   const x = sx(W.l + 34),
     drop = (from: End, to: End, a: number, b: number): void => {
@@ -149,14 +162,24 @@ export function lay(flow: HTMLElement): Lines | null {
     };
   drop('outside', 'wallet', O.b, W.t);
   drop('wallet', 'somebody', W.b, P.t);
+  const laid = { w: f.width / z, h: f.height / z, hair: wide / k, tracks };
+  // Whose dollars all lie in their own wallet has no such card, and every other line stays.
+  if (!S) return laid;
   drop('spending', 'somebody', S.t, P.b);
   // Beside the column, down to spending: the inner lane goes there, the outer one comes back, and trading has its two lines below them.
-  const a = sx(W.l - LANE),
+  const sl = sx(S.l),
+    a = sx(W.l - LANE),
     b = sx(W.l - 2 * LANE),
     h = S.b - S.t,
     at = (part: number): number => sy(S.t + h * part),
     // what trading sends to somebody has its words across the gap as well, so these stand below that line and above the next
-    down = Math.max((W.b + S.t) / 2, (Math.min((P.t + P.b) / 2, P.t + 58) + S.t) / 2);
+    // In a low window that card is no more than its heading: this is where their words begin right below what stands on its line
+    down = Math.max((W.b + S.t) / 2, (past + S.t) / 2, past + (toPeople.w < WORDS ? 40 : 21)),
+    // And where that card is only its heading, two lines of them don't fit above what trading sends to it. The way there then says its figures
+    // by the wallet, where it begins, and only the way back says them here. A single pixel in common is air between the letters
+    low = at(0.56) - down < 34,
+    there = low ? { ...toPeople, y: (W.b + past) / 2 - 15 } : { ...lanes, y: down - 6 },
+    back = { ...lanes, y: low ? (past + at(0.56)) / 2 + 10.5 : down + 22 };
   put(
     'wallet',
     'spending',
@@ -166,7 +189,7 @@ export function lay(flow: HTMLElement): Lines | null {
       [a, at(0.12)],
       [sl, at(0.12)],
     ],
-    { ...base, over: { ...lanes, y: down - 6 }, under: { ...lanes, y: down - 6 }, tight: true, says: says(first) },
+    { ...base, over: there, under: there, tight: true, says: says(first) },
   );
   put(
     'spending',
@@ -177,7 +200,7 @@ export function lay(flow: HTMLElement): Lines | null {
       [b, sy(W.b - 22)],
       [wl, sy(W.b - 22)],
     ],
-    { ...base, over: { ...lanes, y: down + 22 }, under: { ...lanes, y: down + 22 }, says: says(first) },
+    { ...base, over: back, under: back, says: says(first) },
   );
   put(
     'trading',
@@ -197,7 +220,7 @@ export function lay(flow: HTMLElement): Lines | null {
     ],
     { ...base, over: { ...side, y: at(0.86) }, under: { ...side, y: at(0.86) }, says: says(S.t + h * 0.86) },
   );
-  return { w: f.width / z, h: f.height / z, hair: wide / k, tracks };
+  return laid;
 }
 
 /** An arrow whose point touches the card. */

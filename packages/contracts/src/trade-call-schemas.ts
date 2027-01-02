@@ -116,20 +116,11 @@ export const firmRfqFields = {
 
 export const firmRfqAnswer = z.object(firmRfqFields);
 
-export const decimalOrBlank = z.string().max(64).optional().nullable();
-
-export const ALGO_API_STATES = ['live', 'effective', 'partially_effective', 'canceled', 'order_failed'] as const;
-
 export const otcConvertQuoteAnswer = z.object({
   flow: z.enum(['convert', 'oneClickBuy']),
   ...otcQuoteFields,
   settleWindowMs: z.number().nullable(),
 });
-
-export const heldText = z.union([
-  z.object({ value: z.string(), reason: z.null() }),
-  z.object({ value: z.null(), reason: z.literal('no_published_record') }),
-]);
 
 export const midFeedSocket = z.literal('socket.otc-mid-feed');
 

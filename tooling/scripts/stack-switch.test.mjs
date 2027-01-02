@@ -8,9 +8,25 @@ import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { buildMarks, partsToSwitch, schemasBehind, switchParts } from './stack-switch.mjs';
+import { buildMarks, partsToSwitch, schemasBehind, shutDoor, switchParts } from './stack-switch.mjs';
 
 const box = () => fs.mkdtempSync(path.join(os.tmpdir(), 'switch-'));
+
+// Catches: a switch slower than the front's crash limit, which let a tester's calls through to an app that was not up yet (1 January, 71.6 s).
+test('the door stays shut while a slow switch lives, and once opened stays open', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = box();
+  const file = path.join(dir, 'pause');
+  const long = new Date(Date.now() - 61_000);
+  shutDoor(file);
+  fs.utimesSync(file, long, long);
+  t.mock.timers.tick(10_000);
+  assert.ok(Date.now() - fs.statSync(file).mtimeMs < 50_000);
+  fs.rmSync(file);
+  t.mock.timers.tick(10_000);
+  assert.equal(fs.existsSync(file), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 // Catches: a moving beta that runs the old and the new version of a money service side by side, or cuts off an answer it already
 // promised. Found by watching a tester through a real move on 23 December; only real processes show the order.
@@ -82,6 +98,10 @@ new Worker(process.env.THREAD).once('message', () => server.listen(process.env.S
       { ...part('door', 'new'), after: ['money'] },
     ];
     let asked;
+    // Left by a switch that was cut off. Seven moves in a row then let the new part in beside the old one, and every open page was reloaded.
+    fs.mkdirSync(path.join(dir, 'warm'));
+    for (const name of ['money', 'tables'])
+      for (const end of ['ready', 'go']) fs.writeFileSync(path.join(dir, 'warm', `${name}.${end}`), '');
     const seams = {
       dir: path.join(dir, 'warm'),
       drain: 'door',

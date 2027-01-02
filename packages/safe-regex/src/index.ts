@@ -54,16 +54,3 @@ export function safeTest(pattern: string | RE2JS, input: string, options: SafeMa
   }
   return { ok: true, matched, groups };
 }
-
-const METHOD_ID_RE = compileSafe('^[a-z][a-z0-9_-]{0,63}$');
-
-export function isSafeMethodId(input: string, options: SafeMatchOptions = {}): boolean {
-  const max = options.maxInputLen ?? 64;
-  if (input.length === 0 || input.length > max) return false;
-  const r = safeTest(METHOD_ID_RE, input, { maxInputLen: max });
-  return r.ok && r.matched;
-}
-
-export function escapeLiteral(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}

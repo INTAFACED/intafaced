@@ -12,8 +12,15 @@ const SERVICES = [
   ['svc-support', 'support'],
   ['svc-ops', 'ops', 'src/db/migrate.ts'],
   ['svc-payout-desk', 'payout_desk'],
+  ['svc-personal-pay', 'personal_pay'],
+  ['svc-get-paid', 'get_paid'],
+  ['svc-money', 'money'],
+  ['svc-savings', 'savings'],
+  ['svc-onchain-desk', 'onchain_desk'],
   ['svc-partner-desk', 'partner_desk'],
+  ['svc-strategy-lab', 'strategy_lab'],
   ['svc-trader-record', 'trader_record'],
+  ['svc-follow', 'follow'],
 ];
 
 const host = process.env.POSTGRES_HOST ?? 'postgres';
@@ -29,7 +36,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/
 
 async function migrate(service, schema, script = 'scripts/migrate.ts') {
   const password = process.env[`SVC_${schema.toUpperCase()}_DB_PASSWORD`] || `svc_${schema}`;
-  const url = `postgres://svc_${schema}:${encodeURIComponent(password)}@${host}:${port}/${database}`;
+  const url = `postgres://svc_${schema}:${encodeURIComponent(password)}@${host}:${port}/${database}${process.env.DATABASE_LINE ?? ''}`;
   console.log(`\n── ${service} (schema "${schema}", role "svc_${schema}")`);
 
   const cwd = new URL(`../../services/${service}/`, import.meta.url);

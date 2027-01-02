@@ -4,13 +4,18 @@
  * It is written out field by field and takes nothing over by itself: what isn't here, the desk doesn't have. So nothing of the person's own account can
  * stand beside the borrowed one, and no order, stop, close or cancel can leave. The desk hides those buttons. This refuses them, whatever a screen does.
  */
+import { behindEach, ratesEach } from '../../base/aside.ts';
 import { abs, cmp } from '../../base/dec.ts';
+import { lookedWalk } from '../../base/bare-trades.ts';
+import { coverOf, unsureSays } from '../../base/cover.ts';
 import { leaveReading, lookedAt, lookOnlyWords } from '../../base/borrowed.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import type { Danger, Draft, Fill, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
 import type { Before, Found } from '../../plug/copy.ts';
+import type { Leaving } from '../../plug/waits.ts';
 import { cell, type Cell } from '../cell.ts';
 import { coinOf } from '../orders/words.ts';
+import { worstDaysOf } from '../risk/worst-days.ts';
 import { derive } from '../store.ts';
 import { beforeOf, type AskBefore } from './before.ts';
 import { worthOf } from './line.ts';
@@ -19,7 +24,8 @@ import { sharedAccount } from './shared-account.ts';
 const PAST = 'The past of this account isn’t read here yet.';
 
 /** How somebody set up their desk is theirs, whoever's account stands on it. All else that a desk keeps is about an account, and stays with this one. */
-const SETUP = /^desk:(?:boxes|my-layouts|desk|chart-favourites|chart-within|keys|keys-enabled|chart:.+|drawings:.+)$/;
+const SETUP =
+  /^desk:(?:boxes|my-layouts|desk|scans|chart-favourites|chart-tools|chart-within|chart-sets|keys|keys-enabled|chart:.+|drawings:.+)$/;
 
 const still = <T>(known: Known<T>): Live<T> => ({ read: () => known, watch: () => () => {} });
 const none = <T>(why: string): Live<T> => still<T>({ is: 'unknown', why });
@@ -56,13 +62,45 @@ function dangersOf(positions: Plug['positions']): Live<readonly Danger[]> {
       if (near && !p.stop) return { rank: 0, one: { ...about, kind: 'near liquidation', words: `${coin} is close to its liquidation.` } };
       if (p.guardsRead !== 'known')
         return { rank: 2, one: { ...about, kind: 'no stop', words: `${coin}: its ${guard} couldn’t be read.` } };
-      if (!p.stop) return { rank: 1, one: { ...about, kind: 'no stop', words: `${coin} has no ${guard}.` } };
-      return {
-        rank: 3,
-        one: { ...about, kind: 'stop', words: p.stop.covers ? `An ${guard} covers a part of ${coin}.` : `${coin} has an ${guard}.` },
-      };
+      const cover = coverOf(p);
+      const words = {
+        none: `${coin} has no ${guard}.`,
+        unread: `${coin}: its ${guard} couldn’t be read.`,
+        fired: `The ${guard} on ${coin} fired and isn’t done.`,
+        late: `The ${guard} on ${coin} doesn’t clear the liquidation.`,
+        part: `A ${guard} covers a part of ${coin}.`,
+        unsure: cover.is === 'unsure' ? `On ${coin}, ${unsureSays(cover, guard)}.` : '',
+        whole: `${coin} has a ${guard}.`,
+      }[cover.is];
+      if (cover.is === 'late') return { rank: 1, one: { ...about, kind: 'late stop', words } };
+      return cover.is === 'whole' || cover.is === 'part'
+        ? { rank: 3, one: { ...about, kind: 'stop', words } }
+        : { rank: 1, one: { ...about, kind: 'no stop', words } };
     });
     return { ...now, value: all.sort((a, b) => a.rank - b.rank).map(({ one }) => one) };
+  });
+}
+
+/** "Can I walk away?" there: one verdict for whoever asks it, in the command line, the window or on the phone. Only what was read. */
+function walkAwayOf({ positions, account }: Pick<Plug, 'positions' | 'account'>): Live<Leaving> {
+  const worst = worstDaysOf(positions);
+  return derive((get): Known<Leaving> => {
+    const now = get(positions);
+    if (!('value' in now)) return now;
+    const [money, days] = [get(account), get(worst)];
+    const worstDay = 'value' in days ? days.value : {};
+    const coming = now.value.some(({ market }) => !Object.hasOwn(worstDay, market));
+    const theirs = 'value' in money ? money.value : null;
+    const behind = { backingEquity: behindEach(theirs, now.value), rates: ratesEach(theirs, now.value), apart: !!theirs?.together };
+    const walk = lookedWalk(now.value, { ...behind, worstDay }, coming);
+    const value = {
+      words: walk ? '' : 'No trade is open there.',
+      stays: { stops: 0, targets: 0, orders: 0 },
+      ends: 0,
+      bare: [],
+      fix: null,
+    };
+    return { ...now, value: { ...value, ...(walk ? { bare: walk.bare ?? [], walk } : {}) } };
   });
 }
 
@@ -105,6 +143,9 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     prints: plug.prints,
     candles: plug.candles,
     ...(plug.lately ? { lately: plug.lately } : {}),
+    ...(plug.hourlyRsi ? { hourlyRsi: plug.hourlyRsi } : {}),
+    ...(plug.dates ? { dates: plug.dates } : {}),
+    ...(plug.interestSince ? { interestSince: plug.interestSince } : {}),
     ...(plug.glass ? { glass: plug.glass } : {}),
     watchlist: plug.watchlist,
     kept,
@@ -134,6 +175,7 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     holdings: shared.holdings,
     whatIf: shared.whatIf,
     dangers: dangersOf(shared.positions),
+    walkAway: walkAwayOf(shared),
     worth: (range: Range, of) => line(range, of),
     change: () => change,
     fills: found.address ? fills : past,

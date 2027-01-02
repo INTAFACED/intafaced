@@ -213,7 +213,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   try {
     const configuration = archiveReceiverConfiguration(process.env);
-    sql = postgres(configuration.url, { max: 2, connect_timeout: 3, onnotice: () => undefined });
+    sql = postgres(configuration.url, { infer: true, max: 2, connect_timeout: 3, onnotice: () => undefined });
     await migrateArchiveReceiver(sql);
     server = await createArchiveReceiver({ sql, key: configuration.key, secret: configuration.secret });
     const port = z.coerce

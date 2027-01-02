@@ -1,6 +1,8 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
 import { breakevenAt, fillChainFrom, fundingMatchesTrade, fundingUnclear } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
+import { settledOf } from '../fill-result';
+import { oursOn, type OurWay } from '../our-fee';
 import { perObject } from '../store';
 import { dollarFee, feeForNext, groupRows } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
@@ -15,7 +17,7 @@ type Amount = bigint;
 export interface SoFar {
   /** What closed already made, less every fee, with its funding. */
   readonly net: string;
-  /** What closed already made by its price alone. */
+  /** What closed already settled for before fees. */
   readonly realised: string;
   readonly fees: string;
   readonly funding: string;
@@ -66,7 +68,7 @@ function dealOf(one: VenueFill): Deal | null {
     feeAsset: one.feeAsset,
     filledAt: new Date(one.filledAt),
     positionBefore,
-    made: dec(one.realisedPnl),
+    made: settledOf(one),
   };
 }
 
@@ -121,7 +123,7 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
       return invalid;
     }
     const time = Date.parse(one.periodAt);
-    if (one.samples !== undefined && one.samples > 1) {
+    if (one.samples !== undefined) {
       dailyRows.push({ periodAtMs: time, side: one.side, samples: one.samples, paid: -amount });
     } else {
       hourlyPaid.set(time, (hourlyPaid.get(time) ?? ZERO) - amount);
@@ -130,7 +132,7 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
   // Pass 1 (fills only): find when the open trade began and the latest fill of any prior trade on this market.
   let openedAt: number | null = null;
   let heldCheck: Amount | null = null;
-  // The latest fill of any other trade, by its side: only one of the same side can share a day's funding with the open one.
+  // The latest fill of any other trade, by its side: one of the same side could have paid a day's sum with as many hours instead of the open one.
   const lastPrior = { long: Number.NEGATIVE_INFINITY, short: Number.NEGATIVE_INFINITY };
   const prior = (time: number, before: Amount) => {
     if (before >= ZERO) lastPrior.long = time;
@@ -288,10 +290,21 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
 export const stillOf = (one: SoFar | null | undefined, position: VenuePosition): SoFar | null =>
   one && compare(dec(one.size)!, dec(position.size)!) === 0 && compare(dec(one.entry)!, dec(position.entryPrice)!) === 0 ? one : null;
 
+/** Our fee on a way out, in hundredths of a percent: never more than they agreed to, because our door sends it at that and asks for nothing first. */
+export function ourWayOut(
+  { status, feeAgreed }: { status: Pick<VenueUp, 'builder'>; feeAgreed?: Facts['feeAgreed'] },
+  way: OurWay = 'trade',
+): string | null {
+  const [asked, agreed] = [oursOn(status, way), dec(feeAgreed ?? null)];
+  return asked !== null && agreed !== null && compare(agreed, dec(asked) ?? ZERO) < 0 ? feeAgreed! : asked;
+}
 /** What leaving at the market costs, ours included, in hundredths of a percent. Null: the exchange's fee isn't known. */
-export function wayOutBps({ market, status }: { market: Pick<Facts['market'], 'takerFeeBps'>; status: Pick<VenueUp, 'builder'> }) {
+export function wayOutBps(
+  { market, ...own }: { market: Pick<Facts['market'], 'takerFeeBps'> } & Parameters<typeof ourWayOut>[0],
+  way: 'trade' | 'sale' = 'trade',
+): ReturnType<typeof add> | null {
   const taker = market.takerFeeBps.known ? dec(market.takerFeeBps.value) : null;
-  const ours = dec(status.builder?.feeBps ?? '0');
+  const ours = dec(ourWayOut(own, way) ?? '0');
   return taker === null || ours === null ? null : add(taker, ours);
 }
 

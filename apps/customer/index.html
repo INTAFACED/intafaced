@@ -6,7 +6,8 @@
     <meta name="theme-color" content="#050708" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="INTAFACED" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- Not "black-translucent": iOS 26 then makes the page shorter by the height of the clock's line, and leaves an empty strip under the bar at the foot. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="description" content="Your money, trading and payments in one place." />
     <title>INTAFACED</title>
@@ -45,6 +46,16 @@
       /* The first render can still be empty while a screen's files arrive. */
       #root:not(:empty) + .opening {
         display: none;
+      }
+      /* Somebody new meets the welcome first (`app/boot.ts`). Only where that takes long does this line say what they wait for. */
+      .comes-new .opening {
+        opacity: 0;
+        animation: opening-late 0.3s 2.5s forwards;
+      }
+      @keyframes opening-late {
+        to {
+          opacity: 1;
+        }
       }
     </style>
   </head>

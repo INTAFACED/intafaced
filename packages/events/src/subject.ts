@@ -54,13 +54,6 @@ export class InvalidSubjectError extends Error {
   }
 }
 
-export interface ParsedSubject {
-  readonly service: ModuleId;
-  readonly entity: string;
-  readonly verb: Verb;
-  readonly subject: string;
-}
-
 export function subject(service: ModuleId, entity: string, verb: Verb): string {
   const s = `${SUBJECT_PREFIX}.${service}.${entity}.${verb}`;
   assertValidSubject(s);
@@ -82,12 +75,6 @@ export function assertValidSubject(s: string): asserts s is string {
   if (!(VERBS as readonly string[]).includes(verb)) {
     throw new InvalidSubjectError(s, `verb "${verb}" is not a declared past-tense verb`);
   }
-}
-
-export function parseSubject(s: string): ParsedSubject {
-  assertValidSubject(s);
-  const [, service, entity, verb] = s.split('.') as [string, ModuleId, string, Verb];
-  return { service, entity, verb, subject: s };
 }
 
 export function wildcard(service: ModuleId, entity?: string): string {

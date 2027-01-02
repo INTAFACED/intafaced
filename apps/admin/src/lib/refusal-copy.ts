@@ -57,7 +57,7 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
   'ops.reversal_already_reversed': {
     title: 'This transaction is already reversed',
     body: 'A transaction is reversed once, and this one already has its reversal. Nothing was written, no approval was spent and nothing posted.',
-    next: 'Open the first reversal shown here. To correct it further, reverse or adjust that one instead.',
+    next: 'Open the first reversal shown here. If that one was a mistake, reverse it: this transaction then stands again, once.',
   },
   'ops.reversal_not_found': {
     title: 'No such reversal request',

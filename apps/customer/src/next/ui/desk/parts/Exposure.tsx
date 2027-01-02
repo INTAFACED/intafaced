@@ -1,9 +1,10 @@
 import type { Draft, Preview } from '../../../plug';
 import { add, cmp } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
+import { moment } from '../../../base/moment';
 import { waitingAtStop } from '../protection';
 import { base, makes, Pair, units, useFeed, useMarket, useNow, usePlug, useShell } from '../core';
-import { newYork, nyTime, usListed } from '../sessions';
+import { newYork, nyTime, usListed } from '../../../base/sessions';
 
 /** Orders at the exchange only. Exit guards and unfilled reduce-only
  * orders cannot add exposure, and a partial fill is already in Positions. */
@@ -13,10 +14,13 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
     orders = useFeed(p.orders),
     positions = useFeed(p.positions),
     { review, popup } = useShell();
-  const session = newYork(useNow(30000));
+  const now = useNow(30000),
+    session = newYork(now);
   const stock = m?.group === 'stock',
     known = stock && usListed.has(m.base) && !!session.next;
-  const exchange = stock && (!known || !session.open);
+  // New York's hours are the calendar's; every other home market's come with the market. A reopening that is over says nothing about now.
+  const home = m?.home && (m.home.opens === null || m.home.opens > now) ? m.home : null;
+  const exchange = stock && (known ? !session.open : !home?.open);
   const row = positions.is === 'known' ? positions.value.find((r) => r.market === id) : undefined;
   const side = (d?.do === 'open' && !d.closesOnly) || d?.do === 'ladder' ? d.side : null;
   const pending =
@@ -48,7 +52,7 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
           </Pair>
         ) : (
           <Pair name="Home exchange">
-            <small>Hours unknown</small>
+            <small>{!home ? 'Hours unknown' : home.opens === null ? 'Off hours' : 'Off hours · opens ' + moment(home.opens, now)}</small>
           </Pair>
         ))}
       {grows && (

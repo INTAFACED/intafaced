@@ -1,9 +1,11 @@
 /** Follow the pointer on the primary action alone. A moving chart or a scroll never needs a layout read. */
 import { useEffect } from 'react';
+// Home and the door share this module. CSS @imports would inline the same button rules into both desktop sheets.
+import './primary.css';
 
 /** Matches primary.css so hovering ordinary buttons never forces a getComputedStyle flush. */
 const LEAD =
-  ':is(.glass, .ph) :is(button, em):where(.press:not(.quiet, em), .main-do, .m-go, .go:not(.quiet), .ans-go, .m-act, .bright, .risk button:not(.quiet), .item.need:first-child > em, .ttl + .need > em, .c-bar .main, .top > *, .hold, .hold-it), .summit button.primary:not(.long, .short), .summit .orderAction button.cta';
+  ':is(.glass, .ph) :is(button, em):where(.press:not(.quiet, em), .main-do, .m-go, .go:not(.quiet), .ans-go, .m-act, .bright, .risk button:not(.quiet), .item.need:first-child > em, .ttl + .need > em, .c-bar .main, .top > *, .hold, .hold-it)';
 
 const side = (e: PointerEvent): void => {
   if (e.pointerType === 'touch' || !(e.target instanceof Element)) return;

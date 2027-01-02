@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The number of every tag with a link on it. Not a bank's card: that is another list, and the phone's own wallet stays what it is. -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/tag"
+    android:requireDeviceUnlock="true">
+    <aid-group
+        android:category="other"
+        android:description="@string/tag">
+        <aid-filter android:name="D2760000850101" />
+    </aid-group>
+</host-apdu-service>

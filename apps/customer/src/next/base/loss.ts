@@ -9,7 +9,9 @@ export const LOSS_SHARES = [
   ['1%', '0.01'],
   ['2%', '0.02'],
 ] as const;
-export const LOSS_QUESTION = 'How much can you lose?';
+export const LOSS_QUESTION = 'Risk';
+/** Stands where the order's sentence will stand, as long as no amount is there. */
+export const LOSS_EMPTY = 'Your loss at the stop loss, fees included.';
 export const NO_RANGE = 'Waiting for the day’s price range. You can set a stop yourself.';
 
 /** Half the observed daily range, relative to the mark. Keep the initial offer inside a quarter

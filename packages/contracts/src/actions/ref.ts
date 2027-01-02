@@ -29,7 +29,6 @@ export type Thing =
   | { readonly kind: 'balance'; readonly account: AccountRef; readonly asset: string }
   | { readonly kind: 'account'; readonly account: AccountRef }
   | { readonly kind: 'view'; readonly id: string };
-export type ThingKind = Thing['kind'];
 
 const CLOID = /^0x[0-9a-f]{32}$/u;
 const instant = z.iso.datetime({ precision: 3 });

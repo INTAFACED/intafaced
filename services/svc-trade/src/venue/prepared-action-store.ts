@@ -15,8 +15,11 @@ import {
   type BuilderFeeShare,
 } from '@intafaced/venue-contracts';
 import { leaderPartSchema, type LeaderPartNote, type LeaderPartState } from '../partner-desk/desk-terms.js';
+import { assertMayTouch, mayGoAgain } from './account-use.js';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
 import { assertNotSentAlready } from './same-order.js';
+import { isGone, SENDER_TIMES, type OrderSender, type SenderTimes } from './who-sends.js';
+import { nameOf, switchesOf, TurnedOff, type Decision } from './by-itself.js';
 
 export interface StoredVenueAction {
   readonly userId: string;
@@ -25,6 +28,8 @@ export interface StoredVenueAction {
   readonly prepared: PreparedVenueAction;
   readonly signature: VenueSignature | null;
   readonly sentAt?: Date | null;
+  /** Signed, and never on its way: whoever sends writes that down first, and nobody did. It can leave any moment while somebody has the claim. */
+  readonly neverLeft?: boolean;
   readonly lastOutcome: VenueSubmitOutcome | null;
   readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
   readonly guard?: Guard | null;
@@ -56,7 +61,17 @@ export interface PreparedActionStore {
     signature: VenueSignature,
     at: Date,
     claim?: MarketClaim | null,
+    /** What decided it by itself. Turned off since then, it isn't signed (`TurnedOff`). */
+    by?: Decision | null,
+    /** How many moves of money the figures count that it was signed for (`assertMayTouch`). */
+    movesSeen?: number | null,
   ): Promise<StoredVenueAction>;
+  /** How often one of these was turned off, all of them together. */
+  stopsOf(userId: string, names: readonly string[]): Promise<string>;
+  /** One more. It waits for the signatures that are being stored, and those that come after it see it. */
+  noteStop(userId: string, name: string): Promise<void>;
+  /** What was signed by itself and has no last word from the exchange. */
+  unansweredByItself(userId: string): Promise<readonly { readonly businessKey: string; readonly sentBy: string }[]>;
   claimMarkets(claim: MarketClaim, at: Date, until: Date): Promise<void>;
   releaseMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>): Promise<void>;
   marketHolders(markets: readonly string[]): Promise<readonly MarketHolder[]>;
@@ -69,6 +84,8 @@ export interface PreparedActionStore {
     releaseClaimUntil?: Date,
   ): Promise<RecordedOutcome>;
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
+  /** When each of these keys last signed an order of this person, by its address in small letters. One that signed none since then is missing. */
+  lastOrdersSignedBy(userId: string, by: { readonly signers: readonly string[]; readonly since: Date }): Promise<ReadonlyMap<string, Date>>;
   listSignedWithdrawals(userId: string): Promise<readonly StoredVenueAction[]>;
   listSignedTriggerOrders(
     userId: string,
@@ -80,6 +97,10 @@ export interface PreparedActionStore {
   claimSend(userId: string, businessKey: string, claim: SendClaim): Promise<boolean>;
   claimSendRow?(userId: string, businessKey: string, claim: SendClaim): Promise<StoredVenueAction | null>;
   releaseSend(userId: string, businessKey: string, claimUntil: Date): Promise<void>;
+  /** Asked by whoever holds the claim, right before anything goes to the exchange. A yes is written down as the moment it went out. */
+  maySend(userId: string, businessKey: string, claimUntil: Date): Promise<MaySend>;
+  /** Whether the account is still free for what was signed before. Asked by whoever holds the claim to send it, right before it goes out once more. */
+  mayGoAgain(row: Pick<StoredVenueAction, 'userId' | 'businessKey' | 'prepared'>, at: Date): Promise<boolean>;
   listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
@@ -91,7 +112,12 @@ export interface PreparedActionStore {
   /** What one person signed for one of their accounts in one market, the newest first, each with the time it was signed. */
   signedInMarket(ask: SignedInMarket): Promise<readonly StoredVenueAction[]>;
   routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]>;
-  builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]): Promise<ReadonlyMap<string, Amount>>;
+  /** With `account`, only what that account signed: two accounts can place under the same client order id. */
+  builderFeeOrders(
+    venueId: string,
+    venueClientOrderIds: readonly string[],
+    account?: { readonly owner: string; readonly subAccount: string | null },
+  ): Promise<ReadonlyMap<string, Amount>>;
   sentBuilderFeeOrders(
     venueId: string,
     account: { readonly owner: string; readonly subAccount: string | null },
@@ -109,7 +135,12 @@ export interface PreparedActionStore {
   ownerSignedAccountsAll(venueId: string): Promise<(OwnerSignedAccount & { readonly userId: string })[]>;
 
   /** The accounts an order was signed for since `since`, whoever signed it, each with the time of the last one. */
-  orderedSince(venueId: string, since: Date): Promise<(OwnerSignedAccount & { readonly at: Date })[]>;
+  /** Who signed one of these since, an order where nothing else is asked for. */
+  orderedSince(
+    venueId: string,
+    since: Date,
+    kinds?: readonly VenueIntent['kind'][],
+  ): Promise<(OwnerSignedAccount & { readonly at: Date })[]>;
 
   placedOrder(userId: string, venueClientOrderId: string): Promise<StoredVenueAction | null>;
 
@@ -140,6 +171,12 @@ export interface SignedInMarket {
   readonly limit: number;
 }
 
+/**
+ * `taken`: the claim is somebody else's by now, and this one sends nothing any more. `early`: the process that sent it before died, and what it sent can
+ * still arrive, so until then the exchange is only asked for it.
+ */
+export type MaySend = 'yes' | 'taken' | 'early';
+
 export interface SendClaim {
   readonly at: Date;
   readonly until: Date;
@@ -164,7 +201,8 @@ interface SignedAccountFields {
 export type PlacingKind = 'place_order' | 'place_orders' | 'replace_order';
 
 const ORDER_KINDS = ['place_order', 'place_orders', 'replace_order', 'amend_order'] as const satisfies readonly VenueIntent['kind'][];
-const isOrderKind = (kind: VenueIntent['kind']): boolean => ORDER_KINDS.some((k) => k === kind);
+/** What can bring somebody near a liquidation: an order, and a loan. */
+export const RISK_KINDS = [...ORDER_KINDS, 'borrow', 'repay'] as const satisfies readonly VenueIntent['kind'][];
 
 const accountFieldsOf = (row: StoredVenueAction): SignedAccountFields => ({
   userId: row.userId,
@@ -330,19 +368,17 @@ const tookOrder = (row: StoredVenueAction, venueClientOrderId: string) =>
 
 const sameAddress = (a: string | null, b: string | null) => (a === null || b === null ? a === b : a.toLowerCase() === b.toLowerCase());
 
+const isOnAccount = (
+  { prepared: p }: StoredVenueAction,
+  account: { readonly owner: string; readonly subAccount: string | null },
+): boolean => sameAddress(p.account.owner, account.owner) && sameAddress(p.account.subAccount ?? null, account.subAccount);
+
 function sentWithOurFee(
   row: StoredVenueAction,
   venueId: string,
   account: { owner: string; subAccount: string | null },
 ): readonly SentOrder[] {
-  const p = row.prepared;
-  if (
-    !row.signature ||
-    p.venueId !== venueId ||
-    !sameAddress(p.account.owner, account.owner) ||
-    !sameAddress(p.account.subAccount ?? null, account.subAccount)
-  )
-    return [];
+  if (!row.signature || row.prepared.venueId !== venueId || !isOnAccount(row, account)) return [];
   return ordersOf(row).filter((o) => o.feeBps !== null);
 }
 
@@ -378,6 +414,30 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
 
   private readonly signedAt = new Map<string, Date>();
   private markets: readonly MarketHolder[] = [];
+  private readonly stops = new Map<string, number>();
+  private readonly sentBy = new Map<string, string>();
+
+  private stopsNow(userId: string, names: readonly string[]): string {
+    return String(names.reduce((sum, name) => sum + (this.stops.get(this.id(userId, name)) ?? 0), 0));
+  }
+
+  async stopsOf(userId: string, names: readonly string[]) {
+    return this.stopsNow(userId, names);
+  }
+
+  async noteStop(userId: string, name: string) {
+    const id = this.id(userId, name);
+    this.stops.set(id, (this.stops.get(id) ?? 0) + 1);
+  }
+
+  async unansweredByItself(userId: string) {
+    return [...this.rows.values()].flatMap((row) => {
+      const sentBy = this.sentBy.get(this.id(row.userId, row.businessKey));
+      return row.userId === userId && sentBy !== undefined && row.lastOutcome?.definite !== true
+        ? [{ businessKey: row.businessKey, sentBy }]
+        : [];
+    });
+  }
 
   async routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]> {
     const out: { at: Date; o: RoutedOrder }[] = [];
@@ -487,15 +547,24 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       .slice(0, limit);
   }
 
-  async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date = new Date(), claim: MarketClaim | null = null) {
+  async signOnce(
+    userId: string,
+    businessKey: string,
+    signature: VenueSignature,
+    at: Date = new Date(),
+    claim: MarketClaim | null = null,
+    by: Decision | null = null,
+  ) {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
     if (row.signature || row.lastOutcome?.definite) return row;
     if (row.reviewedAt) assertNotSentAlready(row, this.signedAfter(userId, row.reviewedAt));
+    if (by && this.stopsNow(userId, switchesOf(by)) !== by.stops) throw new TurnedOff(by);
     if (claim) this.holdMarkets(claim, at, null);
     this.signedAt.set(id, at);
-    const signed = { ...row, signature: wire(signature), sentAt: at };
+    if (by) this.sentBy.set(id, nameOf(by));
+    const signed = { ...row, signature: wire(signature), sentAt: at, neverLeft: true };
     this.rows.set(id, signed);
     return signed;
   }
@@ -553,6 +622,19 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     }
   }
 
+  async maySend(userId: string, businessKey: string, claimUntil: Date): Promise<MaySend> {
+    const id = this.id(userId, businessKey);
+    const row = this.rows.get(id);
+    if (!row || this.claims.get(id) !== claimUntil.getTime()) return 'taken';
+    this.rows.set(id, { ...row, neverLeft: false });
+    return 'yes';
+  }
+
+  async mayGoAgain() {
+    // No run of anybody is known here.
+    return true;
+  }
+
   async listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
@@ -575,6 +657,18 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
           a.createdAt.getTime() - b.createdAt.getTime() || (a.businessKey < b.businessKey ? -1 : a.businessKey > b.businessKey ? 1 : 0),
       )
       .slice(0, limit);
+  }
+
+  async lastOrdersSignedBy(userId: string, { signers, since }: { readonly signers: readonly string[]; readonly since: Date }) {
+    const last = new Map<string, Date>();
+    for (const [id, row] of this.rows) {
+      const at = this.signedAt.get(id);
+      const signer = row.prepared.signer.address.toLowerCase();
+      if (row.userId !== userId || at === undefined || at < since || !signers.some((one) => sameAddress(one, signer))) continue;
+      if (row.prepared.intent.kind !== 'place_order' && row.prepared.intent.kind !== 'place_orders') continue;
+      if ((last.get(signer) ?? since) <= at) last.set(signer, at);
+    }
+    return last;
   }
 
   async listByPrefix(userId: string, prefix: string) {
@@ -644,11 +738,11 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return everyonesSignedAccounts([...this.rows.values()].map(accountFieldsOf), venueId);
   }
 
-  async orderedSince(venueId: string, since: Date) {
+  async orderedSince(venueId: string, since: Date, kinds: readonly VenueIntent['kind'][] = ORDER_KINDS) {
     const last = new Map<string, OwnerSignedAccount & { readonly at: Date }>();
     for (const [id, { prepared }] of this.rows) {
       const at = this.signedAt.get(id);
-      if (at === undefined || at < since || prepared.venueId !== venueId || !isOrderKind(prepared.intent.kind)) continue;
+      if (at === undefined || at < since || prepared.venueId !== venueId || !kinds.includes(prepared.intent.kind)) continue;
       const account = { owner: prepared.account.owner.toLowerCase(), subAccount: prepared.account.subAccount ?? null };
       const key = `${account.owner}|${account.subAccount ?? ''}`;
       const before = last.get(key);
@@ -665,11 +759,15 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return rows.find((r) => tookOrder(r, id)) ?? rows[0] ?? null;
   }
 
-  async builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]) {
+  async builderFeeOrders(
+    venueId: string,
+    venueClientOrderIds: readonly string[],
+    account?: { readonly owner: string; readonly subAccount: string | null },
+  ) {
     const wanted = new Set(venueClientOrderIds);
     const out = new Map<string, Amount>();
     for (const row of this.rows.values()) {
-      if (row.prepared.venueId !== venueId) continue;
+      if (row.prepared.venueId !== venueId || (account && !isOnAccount(row, account))) continue;
       for (const [id, rate] of builderFeeRates(row)) if (wanted.has(id) && !out.has(id)) out.set(id, rate);
     }
     return out;
@@ -745,6 +843,7 @@ interface Row {
   prepared: unknown;
   signature: unknown;
   sent_at?: Date | null;
+  never_left?: boolean | null;
   last_outcome: unknown;
   builder_fee_bases?: unknown;
   guard?: unknown;
@@ -761,6 +860,7 @@ function fromRow(row: Row): StoredVenueAction {
     prepared: decodeVenueWire<PreparedVenueAction>(row.prepared),
     signature: row.signature ? decodeVenueWire<VenueSignature>(row.signature) : null,
     sentAt: row.sent_at ? new Date(row.sent_at) : null,
+    neverLeft: row.never_left === true,
     lastOutcome: row.last_outcome ? decodeVenueWire<VenueSubmitOutcome>(row.last_outcome) : null,
     builderFeeBases: row.builder_fee_bases ? builderFeeBasesOf(row.builder_fee_bases) : null,
     guard: row.guard ? guardSchema.parse(row.guard) : null,
@@ -786,6 +886,7 @@ const signedAccountRow = z.object({
   signed_by: z.string().nullable(),
 });
 
+const signerOrderedRow = z.object({ signer: z.string(), at: z.date() });
 const orderedAccountRow = z
   .object({ owner: z.string(), sub_account: z.string().nullable(), at: z.date() })
   .transform((r) => ({ owner: r.owner, subAccount: r.sub_account, at: r.at }));
@@ -825,7 +926,7 @@ async function takeMarkets(tx: TransactionSql, { claim, held, at, until }: Marke
   const { userId, businessKey, holds } = claim;
   await tx`
     DELETE FROM trade.user_venue_market_claims
-    WHERE market = ANY(${tx.array(holds.map((h) => h.market))}) AND held_until IS NOT NULL
+    WHERE market = ANY(${holds.map((h) => h.market)}) AND held_until IS NOT NULL
       AND (held_until <= ${at} OR (user_id = ${userId} AND business_key = ${businessKey}))`;
   for (const { market, slot } of holds) {
     const taken = await tx`
@@ -847,7 +948,7 @@ interface MarketTaking {
   readonly until: Date | null;
 }
 
-const STORED_ACTION_COLUMNS = `user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome, builder_fee_bases, guard, reviewed_at, leader_part, leader_part_state`;
+const STORED_ACTION_COLUMNS = `user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, (signature IS NOT NULL AND sends_noted AND goes_out_at IS NULL) AS never_left, last_outcome, builder_fee_bases, guard, reviewed_at, leader_part, leader_part_state`;
 
 const signedActionsEpochs = new WeakMap<Sql, number>();
 
@@ -860,7 +961,12 @@ function bumpSignedActionsEpoch(sql: Sql): void {
 }
 
 export class SqlPreparedActionStore implements PreparedActionStore {
-  constructor(private readonly sql: Sql) {}
+  /** `sender`: this process, where it sends orders. Without one its claims carry no name and end by their time alone. */
+  constructor(
+    private readonly sql: Sql,
+    private readonly sender: Pick<OrderSender, 'id' | 'name'> | null = null,
+    private readonly times: SenderTimes = SENDER_TIMES,
+  ) {}
 
   async routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]> {
     const rows = await this.sql<{ venue_id: string; prepared: unknown }[]>`
@@ -920,7 +1026,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       for (const market of markets) await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.market_claim:${market}`}, 0))`;
       await claimRow(tx, {
         lock: (locked) => locked`
-          SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${locked.array(markets)}) ORDER BY market, slot FOR UPDATE`,
+          SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${markets}) ORDER BY market, slot FOR UPDATE`,
         decide: async (rows, locked) => {
           await takeMarkets(locked, { claim, held: marketHolderRow.array().parse(rows), at, until });
           await then(locked);
@@ -936,10 +1042,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   async marketHolders(markets: readonly string[]) {
     return marketHolderRow
       .array()
-      .parse(
-        await this
-          .sql`SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${this.sql.array([...markets])}) ORDER BY market, slot`,
-      );
+      .parse(await this.sql`SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${[...markets]}) ORDER BY market, slot`);
   }
 
   async releaseMarkets({ userId, businessKey }: Pick<MarketClaim, 'userId' | 'businessKey'>) {
@@ -952,10 +1055,12 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND held_until IS NOT NULL`;
   }
 
+  /** What has a time of signing has a signature (`user_venue_actions_signed_ck`). It is asked for only so that Postgres sees it may use the index. */
   private async signedAfter(sql: Sql | TransactionSql, userId: string, since: Date) {
     const rows = await sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE user_id = ${userId} AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')`;
+      WHERE user_id = ${userId} AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')
+        AND signature IS NOT NULL`;
     return rows.map(fromRow);
   }
 
@@ -977,7 +1082,41 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return rows.map(fromRow);
   }
 
-  async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date, claim: MarketClaim | null = null) {
+  private async stopsIn(sql: Sql | TransactionSql, userId: string, names: readonly string[]): Promise<string> {
+    const rows = await sql<{ stops: string }[]>`
+      SELECT coalesce(sum(stops), 0)::text AS stops FROM trade.automatic_stops WHERE user_id = ${userId} AND name = ANY(${[...names]})`;
+    return rows[0]?.stops ?? '0';
+  }
+
+  async stopsOf(userId: string, names: readonly string[]) {
+    return this.stopsIn(this.sql, userId, names);
+  }
+
+  async noteStop(userId: string, name: string) {
+    await this.sql.begin('isolation level read committed', async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.by_itself:${userId}`}, 0))`;
+      await tx`
+        INSERT INTO trade.automatic_stops AS s (user_id, name, stops) VALUES (${userId}, ${name}, 1)
+        ON CONFLICT (user_id, name) DO UPDATE SET stops = s.stops + 1`;
+    });
+  }
+
+  async unansweredByItself(userId: string) {
+    const rows = await this.sql<{ business_key: string; sent_by: string }[]>`
+      SELECT business_key, sent_by FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND sent_by IS NOT NULL AND signature IS NOT NULL AND (last_outcome ->> 'definite') IS DISTINCT FROM 'true'`;
+    return rows.map((r) => ({ businessKey: r.business_key, sentBy: r.sent_by }));
+  }
+
+  async signOnce(
+    userId: string,
+    businessKey: string,
+    signature: VenueSignature,
+    at: Date,
+    claim: MarketClaim | null = null,
+    by: Decision | null = null,
+    movesSeen: number | null = null,
+  ) {
     const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
     const updated: { row: Row | null } = { row: null };
     const endedBeforeSign = Symbol('endedBeforeSign');
@@ -994,8 +1133,14 @@ export class SqlPreparedActionStore implements PreparedActionStore {
             await locked`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
           }
           if (mine.reviewedAt) assertNotSentAlready(mine, await this.signedAfter(locked, userId, mine.reviewedAt));
+          await assertMayTouch(locked, mine, { at, sentBy: by, movesSeen });
+          if (by) {
+            // Shared by all who sign, and whoever turns something off waits for them (`noteStop`).
+            await locked`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`trade.by_itself:${userId}`}, 0))`;
+            if ((await this.stopsIn(locked, userId, switchesOf(by))) !== by.stops) throw new TurnedOff(by);
+          }
           const rows = await locked<Row[]>`
-            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}
+            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}, sent_by = ${by && nameOf(by)}, sends_noted = true
             WHERE user_id = ${userId} AND business_key = ${businessKey}
             RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
           updated.row = rows[0] ?? null;
@@ -1071,26 +1216,67 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     };
   }
 
-  async claimSend(userId: string, businessKey: string, { at, until }: SendClaim) {
-    const rows = await this.sql`
-      UPDATE trade.user_venue_actions SET sending_until = ${until}
-      WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${at})
-      RETURNING 1`;
-    return rows.length === 1;
+  async claimSend(userId: string, businessKey: string, claim: SendClaim) {
+    return (await this.claimSendRow(userId, businessKey, claim)) !== null;
   }
 
   async claimSendRow(userId: string, businessKey: string, { at, until }: SendClaim) {
     const rows = await this.sql<Row[]>`
-      UPDATE trade.user_venue_actions SET sending_until = ${until}
+      UPDATE trade.user_venue_actions SET sending_until = ${until}, sending_by = ${this.sender?.name() ?? null}
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${at})
       RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
-    return rows[0] ? fromRow(rows[0]) : null;
+    return rows[0] ? fromRow(rows[0]) : this.claimFromDead(userId, businessKey, until);
+  }
+
+  /** The claim of a process that died (`isGone`). What it had sent isn't sent again before it can't arrive any more. */
+  private async claimFromDead(userId: string, businessKey: string, until: Date): Promise<StoredVenueAction | null> {
+    const [silent] = await this.sql<{ by: string }[]>`
+      SELECT a.sending_by AS by FROM trade.user_venue_actions a LEFT JOIN trade.order_senders s ON s.id = a.sending_by
+      WHERE a.user_id = ${userId} AND a.business_key = ${businessKey} AND a.sending_until IS NOT NULL
+        AND a.sending_by IS NOT NULL AND a.sending_by IS DISTINCT FROM ${this.sender?.id ?? null}::uuid
+        AND (s.seen_at IS NULL OR s.seen_at <= clock_timestamp() - ${this.times.silentMs} * interval '1 millisecond')`;
+    if (!silent) return null;
+    const row = await claimRow(this.sql, {
+      lock: (tx) => tx<{ by: string }[]>`
+        SELECT sending_by AS by FROM trade.user_venue_actions
+        WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_by = ${silent.by} AND sending_until IS NOT NULL FOR UPDATE`,
+      decide: async ([held], tx) => {
+        if (!held || !(await isGone(tx, held.by, this.times))) return null;
+        const rows = await tx<Row[]>`
+          UPDATE trade.user_venue_actions SET sending_until = ${until}, sending_by = ${this.sender?.name() ?? null},
+            resend_after = goes_out_at + ${this.times.landsMs} * interval '1 millisecond'
+          WHERE user_id = ${userId} AND business_key = ${businessKey}
+          RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
+        return rows[0] ?? null;
+      },
+    });
+    return row && fromRow(row);
+  }
+
+  /** Where a database answers before its disk has it, this one waits: an order that left is never forgotten and then told as one that didn't. */
+  async maySend(userId: string, businessKey: string, claimUntil: Date): Promise<MaySend> {
+    const [held] = await this.sql<{ early: boolean }[]>`
+      UPDATE trade.user_venue_actions SET goes_out_at = CASE WHEN resend_after > clock_timestamp() THEN goes_out_at ELSE clock_timestamp() END
+      WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_until = ${claimUntil}
+      RETURNING coalesce(resend_after > goes_out_at, false) AS early, set_config('synchronous_commit', 'on', true)`;
+    if (!held) return 'taken';
+    return held.early ? 'early' : 'yes';
   }
 
   async releaseSend(userId: string, businessKey: string, claimUntil: Date) {
     await this.sql`
       UPDATE trade.user_venue_actions SET sending_until = NULL
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_until = ${claimUntil}`;
+  }
+
+  async mayGoAgain(row: Pick<StoredVenueAction, 'userId' | 'businessKey' | 'prepared'>, at: Date) {
+    const { subAccount } = row.prepared.account;
+    if (subAccount === null && !('subAccount' in row.prepared.intent)) return true;
+    return this.sql.begin('isolation level read committed', async (tx) => {
+      const [its] = await tx<{ sent_by: string | null }[]>`
+        SELECT sent_by FROM trade.user_venue_actions WHERE user_id = ${row.userId} AND business_key = ${row.businessKey}`;
+      return mayGoAgain(tx, row, { at, isByHand: !its?.sent_by });
+    });
   }
 
   async listSignedOrders(
@@ -1110,9 +1296,22 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return rows.map(fromRow);
   }
 
+  async lastOrdersSignedBy(userId: string, { signers, since }: { readonly signers: readonly string[]; readonly since: Date }) {
+    // The two kinds stand here as in user_venue_actions_signed_orders_at_idx, so that it is used.
+    const rows = signerOrderedRow.array().parse(
+      await this.sql`
+      SELECT lower(prepared #>> '{signer,address}') AS signer, max(signed_at) AS at FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND signature IS NOT NULL AND signed_at >= ${since} AND kind IN ('place_order', 'place_orders')
+        AND lower(prepared #>> '{signer,address}') = ANY(${signers.map((one) => one.toLowerCase())})
+      GROUP BY 1`,
+    );
+    return new Map(rows.map(({ signer, at }) => [signer, at]));
+  }
+
   async listByPrefix(userId: string, prefix: string) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome, guard FROM trade.user_venue_actions
+      SELECT user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome, guard
+      FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND starts_with(business_key, ${prefix})
       ORDER BY created_at, business_key`;
     return rows.map(fromRow);
@@ -1164,12 +1363,12 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return everyonesSignedAccounts(await this.signedAccountFields(venueId, null), venueId);
   }
 
-  async orderedSince(venueId: string, since: Date) {
+  async orderedSince(venueId: string, since: Date, kinds: readonly VenueIntent['kind'][] = ORDER_KINDS) {
     return orderedAccountRow.array().parse(
       await this.sql`
       SELECT lower(prepared #>> '{account,owner}') AS owner, prepared #>> '{account,subAccount}' AS sub_account, max(signed_at) AS at
       FROM trade.user_venue_actions
-      WHERE venue_id = ${venueId} AND signed_at >= ${since} AND kind = ANY(${this.sql.array([...ORDER_KINDS])})
+      WHERE venue_id = ${venueId} AND signed_at >= ${since} AND kind = ANY(${[...kinds]})
       GROUP BY 1, 2`,
     );
   }
@@ -1207,17 +1406,22 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return placed.find((r) => tookOrder(r, id)) ?? placed[0] ?? null;
   }
 
-  async builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]) {
+  async builderFeeOrders(
+    venueId: string,
+    venueClientOrderIds: readonly string[],
+    account?: { readonly owner: string; readonly subAccount: string | null },
+  ) {
     const out = new Map<string, Amount>();
     if (venueClientOrderIds.length === 0) return out;
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE venue_id = ${venueId} AND signature IS NOT NULL
-        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array([...venueClientOrderIds])}))
+        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${[...venueClientOrderIds]}))
           OR kind IN ('place_orders', 'replace_order'))
+        AND (${account === undefined} OR lower(prepared->'account'->>'owner') = lower(${account?.owner ?? ''}))
       ORDER BY created_at, user_id, business_key`;
     const wanted = new Set(venueClientOrderIds);
-    for (const row of rows.map(fromRow))
+    for (const row of rows.map(fromRow).filter((one) => !account || isOnAccount(one, account)))
       for (const [id, rate] of builderFeeRates(row)) if (wanted.has(id) && !out.has(id)) out.set(id, rate);
     return out;
   }
@@ -1239,7 +1443,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE venue_id = ${venueId} AND signature IS NOT NULL
-        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array([...venueClientOrderIds])}))
+        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${[...venueClientOrderIds]}))
           OR kind IN ('place_orders', 'replace_order'))
         AND lower(prepared->'account'->>'owner') = lower(${account.owner})`;
     return sharesByOrder(
@@ -1262,15 +1466,15 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       ids === null
         ? this.sql`AND kind IN ('place_order', 'place_orders', 'replace_order')`
         : this.sql`AND (
-            (kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array(ids)}))
+            (kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${ids}))
             OR (kind = 'replace_order' AND (
-              prepared->>'venueClientOrderId' = ANY(${this.sql.array(ids)})
-              OR ('0x' || left(encode(sha256(convert_to(venue_id, 'UTF8') || decode('00', 'hex') || convert_to(btrim(prepared #>> '{intent,order,clientOrderKey}', ' ' || chr(9) || chr(10) || chr(13)), 'UTF8')), 'hex'), 32)) = ANY(${this.sql.array(ids)})
+              prepared->>'venueClientOrderId' = ANY(${ids})
+              OR ('0x' || left(encode(sha256(convert_to(venue_id, 'UTF8') || decode('00', 'hex') || convert_to(btrim(prepared #>> '{intent,order,clientOrderKey}', ' ' || chr(9) || chr(10) || chr(13)), 'UTF8')), 'hex'), 32)) = ANY(${ids})
             ))
             OR (kind = 'place_orders' AND jsonb_typeof(prepared #> '{intent,orders}') = 'array' AND EXISTS (
               SELECT 1
               FROM jsonb_array_elements(prepared #> '{intent,orders}') AS leg
-              WHERE ('0x' || left(encode(sha256(convert_to(venue_id, 'UTF8') || decode('00', 'hex') || convert_to(btrim(leg->>'clientOrderKey', ' ' || chr(9) || chr(10) || chr(13)), 'UTF8')), 'hex'), 32)) = ANY(${this.sql.array(ids)})
+              WHERE ('0x' || left(encode(sha256(convert_to(venue_id, 'UTF8') || decode('00', 'hex') || convert_to(btrim(leg->>'clientOrderKey', ' ' || chr(9) || chr(10) || chr(13)), 'UTF8')), 'hex'), 32)) = ANY(${ids})
             ))
           )`;
     const rows = StoredRow.array().parse(

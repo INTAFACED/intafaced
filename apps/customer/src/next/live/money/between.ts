@@ -34,7 +34,7 @@ export interface BetweenIn {
 const DOLLAR = SCALE;
 /** A mark isn't quite the last price. */
 const MARK_OFF = 500n;
-/** Nearer to a record than this there is nothing to add. */
+/** Nearer to a record than this there is nothing to add, unless they traded between it and the moment at which they last looked. */
 const BESIDE = 2 * 60_000;
 const size = (one: Scaled) => (one < ZERO ? -one : one);
 
@@ -188,6 +188,10 @@ export function between({ now, made, drift, open, moved, closes, every, seen }: 
     if (kept) kept.walk = { key, entries };
   }
 
+  // somebody left, and seconds later their stop filled: then those seconds are where it was lost
+  const isBeside = (record: Time, at: Time): boolean =>
+    Math.abs(record - at) < BESIDE &&
+    !(at === seen?.at && tradingOf(moved).some((one) => one.at > Math.min(record, at) && one.at <= Math.max(record, at)));
   const delta = sub(all, drift);
   let beside = 0;
   for (const entry of entries) {
@@ -205,11 +209,11 @@ export function between({ now, made, drift, open, moved, closes, every, seen }: 
   const out: Made[] = [];
   for (const entry of entries) {
     if (entry.kind === 'grid') {
-      if (newer.fits && newer.at - entry.at >= BESIDE) waiting.push({ at: entry.at, until: delta + entry.base });
+      if (newer.fits && !isBeside(newer.at, entry.at)) waiting.push({ at: entry.at, until: delta + entry.base });
       continue;
     }
     const fits = now - entry.at < BESIDE || (entry.base !== null && size(delta + entry.base - entry.until) <= entry.most);
-    if (fits) out.push(...waiting.filter((one) => one.at - entry.at >= BESIDE));
+    if (fits) out.push(...waiting.filter((one) => !isBeside(entry.at, one.at)));
     out.push({ at: entry.at, until: entry.until });
     waiting = [];
     newer = { fits, at: entry.at };

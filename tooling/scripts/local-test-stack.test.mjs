@@ -1,7 +1,20 @@
 // tooling-tests: alone. It takes the checkout's index.lock, and finds a free port that a child then binds, which a file
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import fs, {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { enableCompileCache, flushCompileCache, syncBuiltinESMExports } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -9,43 +22,288 @@ import { fileURLToPath } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
 
 const here = dirname(fileURLToPath(import.meta.url));
+/** As this file was started: some checks below change `process.env` for a moment, and no script they don't mean may start with that. */
+const startEnv = { ...process.env };
 function homeEnv(home, extra = {}) {
-  const { LOCAL_STACK_STATE: _state, ...env } = process.env;
+  const { LOCAL_STACK_STATE: _state, ...env } = startEnv;
   return { ...env, ...extra, HOME: home };
 }
 const script = resolve(here, 'local-test-stack.mjs');
 
-function recordWith(home, args = ['venue', 'test-venue', 'USDT', '5', '--ref', 'test-1']) {
-  return spawnSync(process.execPath, [script, 'seed-own-record', ...args], { env: homeEnv(home), encoding: 'utf8' });
+/** Parts of this file run side by side, so the first that fails ends the others: what they made and started goes here. */
+const TEMP = mkdtempSync(join(tmpdir(), 'local-test-stack-test-'));
+const started = new Set();
+process.once('exit', () => {
+  for (const child of started) child.kill();
+  rmSync(TEMP, { recursive: true, force: true });
+});
+function start(command, args, options) {
+  const child = spawn(command, args, options);
+  started.add(child);
+  child.once('exit', () => started.delete(child));
+  return child;
 }
 
-const home = mkdtempSync(join(tmpdir(), 'local-test-stack-test-'));
-const state = join(home, '.intafaced', 'local-test-stack');
-try {
-  let r = recordWith(home);
-  assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /refusing: marker .* not found/);
+/** The TEST profile files are read and parsed once: every list of service settings below asks for all of them many times over. */
+const profileDir = resolve(here, '..', 'profiles', 'test-owner-values');
+const [readFromDisk, parse] = [fs.readFileSync, JSON.parse];
+const profileTexts = new Map();
+const profiles = new Map();
+fs.readFileSync = (file, options) => {
+  if (options !== 'utf8' || typeof file !== 'string' || dirname(file) !== profileDir) return readFromDisk(file, options);
+  if (!profileTexts.has(file)) profileTexts.set(file, readFromDisk(file, options));
+  const text = profileTexts.get(file);
+  if (!profiles.has(text)) profiles.set(text, parse(text));
+  return text;
+};
+JSON.parse = (text, reviver) => (reviver === undefined && profiles.has(text) ? profiles.get(text) : parse(text, reviver));
+syncBuiltinESMExports();
 
-  mkdirSync(join(state, 'run'), { recursive: true });
-  writeFileSync(join(state, 'run', 'processes.json'), '{}');
-  writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind: 'something-else', ports: { postgres: 15460 } }));
-  r = recordWith(home);
-  assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /not a local test stack marker/);
+/** The script is started 17 times below. Each start takes over what this one import compiled. */
+const compiled = join(TEMP, 'compiled');
+enableCompileCache(compiled);
+await import('./local-test-stack.mjs');
+flushCompileCache();
+startEnv.NODE_COMPILE_CACHE = compiled;
 
-  writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind: 'intafaced-local-test-stack', ports: { postgres: 15460 } }));
-  r = recordWith(home);
-  assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /local stack ledger is not running/);
+/** Runs the script to its end beside this file, so that calls that don't need each other go side by side. */
+function runScript(args, env) {
+  return new Promise((resolve, reject) => {
+    const child = start(process.execPath, [script, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = { stdout: '', stderr: '' };
+    for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', (text) => (out[name] += text));
+    child.once('error', reject);
+    child.once('close', (status) => resolve({ status, ...out }));
+  });
+}
 
-  for (const bad of ['1e3', '12.5.1', '-5', '0x10']) {
-    r = recordWith(home, ['venue', 'test-venue', 'USDT', bad, '--ref', 'test-1']);
-    assert.equal(r.status, 2, `${bad}: ${r.stderr}`);
+const recordWith = (home, amount = '5') =>
+  runScript(['seed-own-record', 'venue', 'test-venue', 'USDT', amount, '--ref', 'test-1'], homeEnv(home));
+
+async function refusesRecords() {
+  const home = mkdtempSync(join(TEMP, 'test-'));
+  try {
+    /** A home of its own, whose stack folder holds a marker of this kind. */
+    const homeWith = (kind) => {
+      const own = join(home, kind);
+      const state = join(own, '.intafaced', 'local-test-stack');
+      mkdirSync(join(state, 'run'), { recursive: true });
+      writeFileSync(join(state, 'run', 'processes.json'), '{}');
+      writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind, ports: { postgres: 15460 } }));
+      return own;
+    };
+    const marked = homeWith('intafaced-local-test-stack');
+    const badAmounts = ['1e3', '12.5.1', '-5', '0x10'];
+    const [unmarked, other, stopped, ...refused] = await Promise.all([
+      recordWith(home),
+      recordWith(homeWith('something-else')),
+      recordWith(marked),
+      ...badAmounts.map((bad) => recordWith(marked, bad)),
+    ]);
+    assert.equal(unmarked.status, 1, unmarked.stderr);
+    assert.match(unmarked.stderr, /refusing: marker .* not found/);
+    assert.equal(other.status, 1, other.stderr);
+    assert.match(other.stderr, /not a local test stack marker/);
+    assert.equal(stopped.status, 1, stopped.stderr);
+    assert.match(stopped.stderr, /local stack ledger is not running/);
+    for (const [i, bad] of badAmounts.entries()) assert.equal(refused[i].status, 2, `${bad}: ${refused[i].stderr}`);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
-  console.log('local-test-stack: a TEST record is refused before anything is posted, unless this is a running TEST stack');
-} finally {
-  rmSync(home, { recursive: true, force: true });
 }
+
+async function refusesRestarts() {
+  const { readProcessIdentity } = await import('./local-test-state.mjs');
+  const s2sHome = mkdtempSync(join(TEMP, 's2s-'));
+  const child = start('sleep', ['60'], { stdio: 'ignore' });
+  try {
+    let id = null;
+    for (let i = 0; i < 50 && !id; i++) {
+      id = readProcessIdentity(child.pid);
+      if (!id) await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.ok(id, 'the stand-in ledger process is visible to ps');
+    /** Each restart has a home of its own, in which the same ledger runs in the mode that is written down there. */
+    const restart = (mode, runsIn) => {
+      const own = join(s2sHome, mode || 'unset');
+      const run = join(own, '.intafaced', 'local-test-stack', 'run');
+      mkdirSync(run, { recursive: true });
+      writeFileSync(
+        join(run, 'processes.json'),
+        JSON.stringify({ ledger: { pid: child.pid, argv: id.command.split(' '), startedAt: new Date(id.startedAt).toISOString() } }),
+      );
+      if (runsIn) writeFileSync(join(run, 's2s-mode'), `${runsIn}\n`);
+      return runScript(['restart', 'ledger'], homeEnv(own, { LOCAL_STACK_S2S: mode }));
+    };
+    const [unknown, other, unset] = await Promise.all([restart('keypair'), restart('dual'), restart('', 'dual')]);
+    assert.equal(unknown.status, 2, unknown.stderr);
+    assert.match(unknown.stderr, /LOCAL_STACK_S2S must be off or dual, not "keypair"/);
+    assert.equal(other.status, 2, other.stderr);
+    assert.match(other.stderr, /services run with LOCAL_STACK_S2S=off \(ledger\); set the same value, or stop the stack first/);
+    assert.equal(unset.status, 2, unset.stderr);
+    assert.match(unset.stderr, /services run with LOCAL_STACK_S2S=dual \(ledger\)/);
+    assert.equal(child.exitCode, null, 'the running service was not stopped');
+  } finally {
+    child.kill();
+    rmSync(s2sHome, { recursive: true, force: true });
+  }
+}
+
+async function planIsClean() {
+  const planHome = mkdtempSync(join(TEMP, 'plan-'));
+  try {
+    const r = await runScript(['plan', '--json'], homeEnv(planHome));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(/x{32}/.test(r.stdout), false, 'plan output must not carry any secret value');
+    for (const sv of JSON.parse(r.stdout).services) assert.equal(sv.url, `http://127.0.0.1:${sv.port}`, `${sv.name} must bind loopback`);
+  } finally {
+    rmSync(planHome, { recursive: true, force: true });
+  }
+}
+
+const customerDist = (home, dir) => runScript(['customer-dist', dir], homeEnv(home, { LOCAL_STACK_CUSTOMER_DIST: '' }));
+const savedDist = (home) => join(home, '.intafaced', 'local-test-stack', 'customer-dist.json');
+
+async function refusesOtherFolders() {
+  const distHome = mkdtempSync(join(TEMP, 'refused-'));
+  const outside = mkdtempSync(join(TEMP, 'outside-'));
+  try {
+    writeFileSync(join(outside, 'index.html'), '<html></html>');
+    symlinkSync(outside, join(distHome, 'sneaky'));
+    const sourceDir = join(distHome, 'src-folder');
+    mkdirSync(sourceDir);
+    writeFileSync(join(sourceDir, 'index.html'), '<html></html>');
+    writeFileSync(join(sourceDir, 'package.json'), '{}');
+    const hiddenDir = join(distHome, '.intafaced', 'build');
+    mkdirSync(hiddenDir, { recursive: true });
+    writeFileSync(join(hiddenDir, 'index.html'), '<html></html>');
+    const dotParent = join(distHome, '.ssh');
+    mkdirSync(dotParent);
+    writeFileSync(join(dotParent, 'index.html'), '<html></html>');
+
+    const refusals = [
+      [outside, /not inside your home folder/],
+      [join(distHome, 'sneaky'), /not inside your home folder/],
+      [sourceDir, /contains package\.json/],
+      [hiddenDir, /hidden folder \(\.intafaced\)/],
+      [dotParent, /hidden folder \(\.ssh\)/],
+    ];
+    const answers = await Promise.all(refusals.map(([arg]) => customerDist(distHome, arg)));
+    for (const [i, [arg, re]] of refusals.entries()) {
+      const r = answers[i];
+      assert.equal(r.status, 1, `${arg}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stderr, re, arg);
+      assert.equal(existsSync(savedDist(distHome)), false, `${arg}: must not be saved`);
+    }
+  } finally {
+    rmSync(distHome, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+}
+
+async function servesOnlyTheBuild() {
+  const distHome = mkdtempSync(join(TEMP, 'dist-'));
+  const outside = mkdtempSync(join(TEMP, 'outside-'));
+  try {
+    const good = join(distHome, 'review', 'dist');
+    mkdirSync(good, { recursive: true });
+    writeFileSync(join(good, 'index.html'), '<html><body>redesign</body></html>');
+    writeFileSync(join(outside, 'index.html'), '<html></html>');
+
+    const r = await customerDist(distHome, good);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(statSync(savedDist(distHome)).mode & 0o777, 0o600);
+    // Catches: the setting written in place, so that a page asked for in that moment read an empty file and got a 503 (#20115).
+    const before = readFileSync(savedDist(distHome), 'utf8');
+    const reader = openSync(savedDist(distHome), 'r');
+    try {
+      const again = await customerDist(distHome, good);
+      assert.equal(again.status, 0, again.stderr);
+      assert.notEqual(readFileSync(savedDist(distHome), 'utf8'), before, 'it was written again');
+      assert.equal(readFileSync(reader, 'utf8'), before, 'who was reading it still gets all of the last one');
+    } finally {
+      closeSync(reader);
+    }
+    writeFileSync(join(good, 'app.js'), 'console.log(1)');
+    mkdirSync(join(good, '.git'));
+    writeFileSync(join(good, '.git', 'config'), 'secret');
+    writeFileSync(join(good, '.env'), 'secret');
+    writeFileSync(join(outside, 'passwd.txt'), 'outside-secret');
+    symlinkSync(join(outside, 'passwd.txt'), join(good, 'leak.txt'));
+    symlinkSync(outside, join(good, 'leakdir'));
+    const port = await new Promise((ok) => {
+      const probe = createServer();
+      probe.listen(0, '127.0.0.1', () => {
+        const { port: pt } = probe.address();
+        probe.close(() => ok(pt));
+      });
+    });
+    const server = start(process.execPath, [script, '__serve-customer', String(port)], {
+      env: homeEnv(distHome),
+      stdio: 'ignore',
+    });
+    try {
+      const get = async (path) => {
+        for (const until = Date.now() + 5_000; Date.now() < until;) {
+          try {
+            const res = await fetch(`http://127.0.0.1:${port}${path}`);
+            return { status: res.status, text: await res.text(), policy: res.headers.get('content-security-policy') };
+          } catch {
+            await new Promise((r) => setTimeout(r, 10));
+          }
+        }
+        throw new Error('throwaway server did not answer');
+      };
+      assert.equal((await get('/app.js')).text, 'console.log(1)');
+      const page = await get('/some/route');
+      assert.match(page.text, /redesign/, 'unknown route falls back to the override index.html');
+      assert.match(page.policy, /script-src 'self'/, 'the page goes out with its security headers');
+      for (const bad of ['/leak.txt', '/leakdir/passwd.txt', '/.env', '/.git/config']) {
+        const res = await get(bad);
+        assert.equal(res.status, 404, bad);
+        assert.equal(res.text.includes('secret'), false, bad);
+      }
+      assert.match((await get('/%2e%2e/%2e%2e/etc/hosts')).text, /redesign/);
+      const { lookSecurityHeaders } = await import('../../apps/customer/deployment/render-security-headers.mjs');
+      const ownPolicy = lookSecurityHeaders()['Content-Security-Policy'];
+      assert.deepEqual(
+        await get('/walk-away'),
+        { status: 404, text: '', policy: ownPolicy },
+        'a build without the page never shows the app there',
+      );
+      writeFileSync(join(good, 'walk-away.html'), '<html>walk away</html>');
+      for (const name of ['/walk-away', '/walk%2Daway'])
+        assert.deepEqual(await get(name), { status: 200, text: '<html>walk away</html>', policy: ownPolicy }, name);
+      for (const name of ['/walk-away.html', '/walk-away/', '/walk-away/more'])
+        assert.deepEqual(await get(name), { status: 404, text: '', policy: ownPolicy }, name);
+      const pay = async () => (({ status, text }) => ({ status, text }))(await get('/pay/abcdefghijkl'));
+      assert.deepEqual(await pay(), { status: 404, text: '' }, 'a build without the page of a link never shows the app there');
+      writeFileSync(join(good, 'pay.html'), '<html>pay</html>');
+      assert.deepEqual(await pay(), { status: 200, text: '<html>pay</html>' });
+    } finally {
+      server.kill('SIGTERM');
+    }
+  } finally {
+    rmSync(distHome, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+}
+
+let shipped;
+/** Every service's settings with nothing switched on, worked out once for all checks that only read them. */
+const shippedServices = async () => (shipped ??= (await import('./local-test-stack.mjs')).localTestServiceEnvs());
+
+// These run the script as a program and mostly wait for it, so they go beside the rest of this file. Each is awaited in its place below.
+const [records, restarts, plan, folders, build] = [
+  refusesRecords(),
+  refusesRestarts(),
+  planIsClean(),
+  refusesOtherFolders(),
+  servesOnlyTheBuild(),
+];
+
+await records;
+console.log('local-test-stack: a TEST record is refused before anything is posted, unless this is a running TEST stack');
 
 const serviceDir = join(here, 'local-stack-services');
 const source = [
@@ -136,9 +394,9 @@ console.log('local-test-stack: 6 refusal checks passed');
         assert.equal(trade.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '60000', venue);
         assert.equal(trade.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '60000', venue);
       }
-      if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '5000', 'practice paces day lines');
+      if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '1000', 'practice paces day lines');
       if (venue === 'on') {
-        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, 'simulator keeps fast balance watch');
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '1000', 'simulator keeps fast balance watch');
       }
     }
   } finally {
@@ -203,7 +461,7 @@ console.log('local-test-stack: 6 refusal checks passed');
   const { createPrivateKey, createPublicKey } = await import('node:crypto');
   const { SERVICE_NAMES: contractsNames } = await tsImport('../../packages/contracts/src/service-keys.ts', import.meta.url);
   assert.ok(contractsNames.includes('svc-trade') && contractsNames.includes('svc-ledger'), 'packages/contracts lists the signing services');
-  const stackSvcs = localTestServiceEnvs().map((d) => d.env.SERVICE_NAME);
+  const stackSvcs = (await shippedServices()).map((d) => d.env.SERVICE_NAME);
   assert.deepEqual(
     [...S2S_SERVICES].sort(),
     stackSvcs.filter((n) => contractsNames.includes(n)).sort(),
@@ -255,50 +513,11 @@ console.log('local-test-stack: 6 refusal checks passed');
   }
 }
 
-{
-  const { readProcessIdentity } = await import('./local-test-state.mjs');
-  const s2sHome = mkdtempSync(join(tmpdir(), 'local-test-stack-s2s-'));
-  const s2sState = join(s2sHome, '.intafaced', 'local-test-stack');
-  const child = spawn('sleep', ['60'], { stdio: 'ignore' });
-  try {
-    let id = null;
-    for (let i = 0; i < 50 && !id; i++) {
-      id = readProcessIdentity(child.pid);
-      if (!id) await new Promise((r) => setTimeout(r, 20));
-    }
-    assert.ok(id, 'the stand-in ledger process is visible to ps');
-    mkdirSync(join(s2sState, 'run'), { recursive: true });
-    writeFileSync(
-      join(s2sState, 'run', 'processes.json'),
-      JSON.stringify({ ledger: { pid: child.pid, argv: id.command.split(' '), startedAt: new Date(id.startedAt).toISOString() } }),
-    );
-    const { LOCAL_STACK_STATE: _state, ...env } = process.env;
-    const restart = (mode) =>
-      spawnSync(process.execPath, [script, 'restart', 'ledger'], {
-        env: { ...env, HOME: s2sHome, LOCAL_STACK_S2S: mode },
-        encoding: 'utf8',
-      });
-    let r = restart('keypair');
-    assert.equal(r.status, 2, r.stderr);
-    assert.match(r.stderr, /LOCAL_STACK_S2S must be off or dual, not "keypair"/);
-    r = restart('dual');
-    assert.equal(r.status, 2, r.stderr);
-    assert.match(r.stderr, /services run with LOCAL_STACK_S2S=off \(ledger\); set the same value, or stop the stack first/);
-    writeFileSync(join(s2sState, 'run', 's2s-mode'), 'dual\n');
-    r = restart('');
-    assert.equal(r.status, 2, r.stderr);
-    assert.match(r.stderr, /services run with LOCAL_STACK_S2S=dual \(ledger\)/);
-    assert.equal(child.exitCode, null, 'the running service was not stopped');
-    console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S is refused before anything stops');
-  } finally {
-    child.kill();
-    rmSync(s2sHome, { recursive: true, force: true });
-  }
-}
+await restarts;
+console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S is refused before anything stops');
 
 {
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const services = localTestServiceEnvs();
+  const services = await shippedServices();
   assert.equal(
     services.find((service) => service.name === 'p2p'),
     undefined,
@@ -347,8 +566,7 @@ console.log('local-test-stack: 6 refusal checks passed');
 }
 
 {
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const envs = localTestServiceEnvs();
+  const envs = await shippedServices();
   const edge = envs.find((service) => service.name === 'edge');
   const off = (edge.env.EDGE_UPSTREAMS_OFF ?? '').split(',').map((s) => s.trim());
   assert.ok(off.includes('PAY_URL'), 'edge keeps PAY_URL disabled via EDGE_UPSTREAMS_OFF after svc-pay removal');
@@ -363,9 +581,8 @@ console.log('local-test-stack: 6 refusal checks passed');
 }
 
 {
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const { LOCAL_TEST_SANCTIONED_ADDRESS } = await import('./local-stack-services/bank.mjs');
-  const bank = localTestServiceEnvs().find((service) => service.name === 'bank');
+  const bank = (await shippedServices()).find((service) => service.name === 'bank');
   assert.equal(bank.env.BANK_DESTINATION_SANCTIONS, `*:${LOCAL_TEST_SANCTIONED_ADDRESS}`);
   console.log('local-test-stack: bank carries the LOCAL TEST destination sanctions list');
 }
@@ -409,12 +626,77 @@ console.log('local-test-stack: 6 refusal checks passed');
   }
 }
 
+// Catches: a bank or a wallet that asks a count which isn't running, and so refuses every payment, and one that doesn't ask it where it runs.
+{
+  const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
+  const { ROOMS, onBeta } = await import('../beta/beta-rooms-list.mjs');
+  const prior = process.env.LOCAL_STACK_ROOMS;
+  const money = ROOMS.find((room) => room.name === 'money');
+  const address = `http://127.0.0.1:${money.port}`;
+  const asks = (rooms) => {
+    if (rooms === undefined) delete process.env.LOCAL_STACK_ROOMS;
+    else process.env.LOCAL_STACK_ROOMS = rooms;
+    const { env } = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank');
+    return [env.BANK_MONEY_URL, env.BANK_MONEY_SIGNING];
+  };
+  try {
+    assert.deepEqual(asks(undefined), [undefined, undefined], 'an ordinary stack runs no count');
+    assert.deepEqual(asks('all'), [address, PLAN_SECRETS.moneyRooms]);
+    const opened = onBeta().some((room) => room.name === 'money');
+    assert.deepEqual(
+      asks('on'),
+      opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined],
+      'on the beta it opens with its room',
+    );
+    // A shop is paid from somebody's own wallet only where that wallet's payments run, and only with the count.
+    const { sharedDay } = await import('./local-stack-services/bank.mjs');
+    const pays = 'http://127.0.0.1:4038';
+    assert.equal(localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env.BANK_WALLET_URL, opened ? pays : undefined);
+    assert.deepEqual(sharedDay(PLAN_SECRETS, { PERSONAL_PAY_URL: pays }), {});
+    assert.equal(sharedDay(PLAN_SECRETS, { MONEY_URL: address }).BANK_WALLET_URL, undefined);
+    // A test chain runs only beside a started stack, so here the wallet has no dollars to count, and asks nobody.
+    const wallet = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'protocol').env;
+    assert.equal(wallet.PROTOCOL_MONEY_URL, undefined);
+    const { counted, HL_TESTNET_TAKES_IN } = await import('./local-stack-services/protocol.mjs');
+    const [chain, here] = [{ usdToken: `0x${'d0'.repeat(20)}` }, { MONEY_URL: address }];
+    const { PROTOCOL_DOLLARS, ...set } = counted(PLAN_SECRETS, chain, here);
+    assert.deepEqual(set, { PROTOCOL_MONEY_URL: address, PROTOCOL_MONEY_SECRET: PLAN_SECRETS.moneyRooms });
+    assert.deepEqual(JSON.parse(PROTOCOL_DOLLARS), {
+      chainId: 84532,
+      token: chain.usdToken,
+      trading: [
+        { chainId: 84532, token: chain.usdToken, to: '0x00000000000000000000000000000000de905170' },
+        { chainId: 421614, token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5', to: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89' },
+      ],
+      spending: 'TEST',
+      savings: 'TEST',
+    });
+    // Catches: the exchange takes money in somewhere else one day, and stopping payments stops what goes to trading.
+    const exchange = ['network', 'http-server']
+      .map((name) => readFileSync(new URL(`../../packages/venue-hyperliquid/src/${name}.ts`, import.meta.url), 'utf8'))
+      .join();
+    for (const one of [HL_TESTNET_TAKES_IN.token, HL_TESTNET_TAKES_IN.to]) assert.ok(exchange.includes(`: '${one}',`), one);
+    assert.deepEqual(counted(PLAN_SECRETS, chain, {}), {}, 'a wallet asks no count that isn’t running');
+    // Catches: a shared process that hears that address only once the TEST chain is up, and goes down halfway with every part that has started.
+    const { collectPlannedHostUnits } = await import('./local-test-stack.mjs');
+    process.env.LOCAL_STACK_ROOMS = 'all';
+    const known = collectPlannedHostUnits(PLAN_SECRETS).filter(({ name }) => !['trade', 'edge'].includes(name));
+    assert.ok(known.some(({ env }) => Object.values(env).includes(address)));
+  } finally {
+    if (prior === undefined) delete process.env.LOCAL_STACK_ROOMS;
+    else process.env.LOCAL_STACK_ROOMS = prior;
+  }
+}
+
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const { betaPaths, stackEnv } = await import('../beta/beta-host.mjs');
   const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
-  const outside = (env) => Object.fromEntries(['TRADE_COIN_FACTS_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
+  const outside = (env) =>
+    Object.fromEntries(
+      ['TRADE_COIN_FACTS_SOURCE', 'TRADE_DAY_RATES_SOURCE', 'TRADE_BIG_DATES_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]),
+    );
   const tradeEnvWith = (switches) => {
     for (const k of keys) delete process.env[k];
     Object.assign(process.env, switches);
@@ -448,119 +730,12 @@ console.log('local-test-stack: 6 refusal checks passed');
   console.log("local-test-stack: the staff tool's session key is minted, 32 random bytes");
 }
 
-{
-  const planHome = mkdtempSync(join(tmpdir(), 'local-test-stack-plan-'));
-  try {
-    const r = spawnSync(process.execPath, [script, 'plan', '--json'], { env: homeEnv(planHome), encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    assert.equal(/x{32}/.test(r.stdout), false, 'plan output must not carry any secret value');
-    for (const sv of JSON.parse(r.stdout).services) assert.equal(sv.url, `http://127.0.0.1:${sv.port}`, `${sv.name} must bind loopback`);
-  } finally {
-    rmSync(planHome, { recursive: true, force: true });
-  }
-  console.log('local-test-stack: the plan names no secret and binds every service to this machine');
-}
+await plan;
+console.log('local-test-stack: the plan names no secret and binds every service to this machine');
 
-const distHome = mkdtempSync(join(tmpdir(), 'local-test-stack-dist-'));
-const outside = mkdtempSync(join(tmpdir(), 'local-test-stack-outside-'));
-try {
-  const run = (args, env = {}) =>
-    spawnSync(process.execPath, [script, ...args], {
-      env: homeEnv(distHome, { LOCAL_STACK_CUSTOMER_DIST: '', ...env }),
-      encoding: 'utf8',
-    });
-  const saved = join(distHome, '.intafaced', 'local-test-stack', 'customer-dist.json');
-  const good = join(distHome, 'review', 'dist');
-  mkdirSync(good, { recursive: true });
-  writeFileSync(join(good, 'index.html'), '<html><body>redesign</body></html>');
-  writeFileSync(join(outside, 'index.html'), '<html></html>');
-  symlinkSync(outside, join(distHome, 'sneaky'));
-  const sourceDir = join(distHome, 'src-folder');
-  mkdirSync(sourceDir);
-  writeFileSync(join(sourceDir, 'index.html'), '<html></html>');
-  writeFileSync(join(sourceDir, 'package.json'), '{}');
-  const hiddenDir = join(distHome, '.intafaced', 'build');
-  mkdirSync(hiddenDir, { recursive: true });
-  writeFileSync(join(hiddenDir, 'index.html'), '<html></html>');
-  const dotParent = join(distHome, '.ssh');
-  mkdirSync(dotParent);
-  writeFileSync(join(dotParent, 'index.html'), '<html></html>');
+await folders;
+await build;
 
-  for (const [arg, re] of [
-    [outside, /not inside your home folder/],
-    [join(distHome, 'sneaky'), /not inside your home folder/],
-    [sourceDir, /contains package\.json/],
-    [hiddenDir, /hidden folder \(\.intafaced\)/],
-    [dotParent, /hidden folder \(\.ssh\)/],
-  ]) {
-    const r = run(['customer-dist', arg]);
-    assert.equal(r.status, 1, `${arg}: ${r.stdout}${r.stderr}`);
-    assert.match(r.stderr, re, arg);
-    assert.equal(existsSync(saved), false, `${arg}: must not be saved`);
-  }
-
-  const r = run(['customer-dist', good]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(statSync(saved).mode & 0o777, 0o600);
-  writeFileSync(join(good, 'app.js'), 'console.log(1)');
-  mkdirSync(join(good, '.git'));
-  writeFileSync(join(good, '.git', 'config'), 'secret');
-  writeFileSync(join(good, '.env'), 'secret');
-  writeFileSync(join(outside, 'passwd.txt'), 'outside-secret');
-  symlinkSync(join(outside, 'passwd.txt'), join(good, 'leak.txt'));
-  symlinkSync(outside, join(good, 'leakdir'));
-  const port = await new Promise((ok) => {
-    const probe = createServer();
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: pt } = probe.address();
-      probe.close(() => ok(pt));
-    });
-  });
-  const server = spawn(process.execPath, [script, '__serve-customer', String(port)], {
-    env: homeEnv(distHome),
-    stdio: 'ignore',
-  });
-  try {
-    const get = async (path) => {
-      for (let i = 0; i < 50; i++) {
-        try {
-          const res = await fetch(`http://127.0.0.1:${port}${path}`);
-          return { status: res.status, text: await res.text(), policy: res.headers.get('content-security-policy') };
-        } catch {
-          await new Promise((r) => setTimeout(r, 100));
-        }
-      }
-      throw new Error('throwaway server did not answer');
-    };
-    assert.equal((await get('/app.js')).text, 'console.log(1)');
-    const page = await get('/some/route');
-    assert.match(page.text, /redesign/, 'unknown route falls back to the override index.html');
-    assert.match(page.policy, /script-src 'self'/, 'the page goes out with its security headers');
-    for (const bad of ['/leak.txt', '/leakdir/passwd.txt', '/.env', '/.git/config']) {
-      const res = await get(bad);
-      assert.equal(res.status, 404, bad);
-      assert.equal(res.text.includes('secret'), false, bad);
-    }
-    assert.match((await get('/%2e%2e/%2e%2e/etc/hosts')).text, /redesign/);
-    const { lookSecurityHeaders } = await import('../../apps/customer/deployment/render-security-headers.mjs');
-    const ownPolicy = lookSecurityHeaders()['Content-Security-Policy'];
-    assert.deepEqual(
-      await get('/walk-away'),
-      { status: 404, text: '', policy: ownPolicy },
-      'a build without the page never shows the app there',
-    );
-    writeFileSync(join(good, 'walk-away.html'), '<html>walk away</html>');
-    for (const name of ['/walk-away', '/walk%2Daway'])
-      assert.deepEqual(await get(name), { status: 200, text: '<html>walk away</html>', policy: ownPolicy }, name);
-    for (const name of ['/walk-away.html', '/walk-away/', '/walk-away/more'])
-      assert.deepEqual(await get(name), { status: 404, text: '', policy: ownPolicy }, name);
-  } finally {
-    server.kill('SIGTERM');
-  }
-} finally {
-  rmSync(distHome, { recursive: true, force: true });
-  rmSync(outside, { recursive: true, force: true });
-}
 {
   const { localTestServiceEnvs, PLAN_SECRETS, vendorKeys } = await import('./local-test-stack.mjs');
   const fs = await import('node:fs');
@@ -612,6 +787,19 @@ try {
     assert.equal(envOf(plain, 'protocol').PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test');
     process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = 'turnkey';
     assert.throws(() => localTestServiceEnvs(PLAN_SECRETS), /LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey needs TURNKEY_ORGANIZATION_ID/);
+
+    // The stand-in's own key, and never beside a public address. With the owner's keys nobody is offered a mailed code: the wait is the owner's to say.
+    const { walletProvider } = await import('./local-stack-services/identity.mjs');
+    const turnkey = { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' };
+    const standIn = { ...turnkey, LOCAL_STACK_TEST_OWNER_PROVIDER: 'http://127.0.0.1:4999' };
+    const none = () => assert.fail("the owner's keys are not read");
+    const env = walletProvider({ vendorKeys: none }, standIn);
+    assert.equal(env.TURNKEY_TEST_URL, 'TEST:http://127.0.0.1:4999');
+    assert.ok(Number(env.IDENTITY_WALLET_RECOVERY_WAIT_SECONDS) > 0);
+    assert.throws(() => walletProvider({ vendorKeys: none, PUBLIC_ORIGIN: 'https://beta.example' }, standIn), /without a public address/);
+    assert.deepEqual(walletProvider({ vendorKeys: () => ({ KEYS: 'the owner’s' }), PUBLIC_ORIGIN: 'https://beta.example' }, turnkey), {
+      KEYS: 'the owner’s',
+    });
   } finally {
     if (prior === undefined) delete process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET;
     else process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = prior;
@@ -627,6 +815,7 @@ try {
     customerSecurityHeaders,
     forgetOldChain,
     healthAllOk,
+    natsHealthRow,
     portDecision,
     restartReason,
     serviceHealthRow,
@@ -640,6 +829,11 @@ try {
   assert.equal(apiCacheControl('/api/trade/trpc/orders.list', 'public, max-age=120'), 'no-store', "one person's answer is never kept");
   const blocked = { 'csp-report': { 'blocked-uri': 'inline', 'document-uri': 'http://127.0.0.1:3210/home?token=x#y' } };
   assert.equal(cspReportRows(JSON.stringify(blocked))[0].page, 'http://127.0.0.1:3210/home', "the log keeps no page's question");
+  const link = 'http://127.0.0.1:3210/my/till/pay/hY7kQ2mNpR4sTv8w';
+  const onLink = { 'csp-report': { 'blocked-uri': `${link}?a=b`, 'document-uri': link, 'source-file': link, 'line-number': 3 } };
+  const kept = cspReportRows(JSON.stringify(onLink))[0];
+  assert.deepEqual([kept.blocked, kept.page, kept.source], Array(3).fill('http://127.0.0.1:3210/my/till/pay/…'), 'nor the code of a link');
+  assert.equal(cspReportRows(JSON.stringify(blocked))[0].blocked, 'inline');
 
   const rec = { pid: 1, build: 'b1', settings: settingsMark({ LEDGER_POSTING_ENABLED: 'true' }) };
   assert.equal(restartReason(rec, 'b1', settingsMark({ LEDGER_POSTING_ENABLED: 'true' })), null);
@@ -672,6 +866,31 @@ try {
   assert.equal(down[3], 'DOWN (0)');
   assert.equal(healthAllOk([['svc-ledger', 1, 1, 'ok']]), true);
   for (const state of [down[3], 'HALTED (x)']) assert.equal(healthAllOk([['svc-ledger', 1, 1, state]]), false, state);
+  // Catches: a journey about money failed because a running nats said 503 in the one moment it was asked (#22757).
+  const nats = async (answers, runs = true) => {
+    let at = 0,
+      clock = 0;
+    const row = await natsHealthRow({
+      procs: { nats: { pid: 7 } },
+      alive: () => runs,
+      get: async () => answers[Math.min(at++, answers.length - 1)],
+      now: () => clock,
+      pause: async (ms) => void (clock += ms),
+    });
+    return [row[3], healthAllOk([row])];
+  };
+  const busy = { status: 503, text: '{"status":"unavailable"}' };
+  assert.deepEqual(await nats([busy, { status: 200, text: '' }]), ['ok', true], 'asked again while it runs');
+  assert.deepEqual(
+    await nats([busy]),
+    ['DOWN (503: {"status":"unavailable"})', false],
+    'one that stays so is down, and says what it answered',
+  );
+  assert.deepEqual(
+    await nats([{ status: 0, text: 'fetch failed' }, { status: 200 }], false),
+    ['DOWN (0: fetch failed)', false],
+    'one that ended is down at once',
+  );
   assert.equal(portDecision({ owned: false, healthy: false, portInUse: true }), 'refuse', 'a stranger on the port is never ours');
   assert.equal(bannerSiteDecision({ owned: true, status: 200, text: '<body></body>' }), 'restart', 'a page without the TEST banner');
   const venue = (env) => testVenueEnv({ kind: 'sim', hl: {}, venueId: '', chain: null, env }).TEST_VENUE_STRICT;

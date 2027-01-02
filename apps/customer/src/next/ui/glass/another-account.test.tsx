@@ -90,7 +90,7 @@ test('Activity reads the headline, days and exceptions together, including when 
   expect(total()).toBe('…');
   expect(text('.a-why')).toContain('Reading your days');
   const noFalseEmpty = () => {
-    for (const panel of ['.a-from', '.a-best', '.a-worst']) expect(text(panel)).not.toMatch(/None yet|No trade ended|Reading your trades/);
+    for (const panel of ['.a-from', '.a-best', '.a-worst']) expect(text(panel)).not.toMatch(/None yet|No trade ended|Loading positions/);
   };
   noFalseEmpty();
   act(() => activity.set({ is: 'unknown', why: 'History is unavailable.' }));
@@ -175,10 +175,10 @@ test('the last day of a fresh copy says that its past is still on its way until 
   draw('a fresh copy');
   expect(box.textContent).toBe('Reading what changed…');
   act(() => void vi.advanceTimersByTime(10_000));
-  expect(box.textContent).toBe('Reading what changed… What happened before the copy is still on its way.');
+  expect(box.textContent).toBe('Reading what changed… History from before the copy is still loading.');
   // it has come, and the page reads the figures
   act(() => now.set(copied('here')));
-  expect(box.textContent).toBe('Reading what changed… What happened before the copy is still on its way.');
+  expect(box.textContent).toBe('Reading what changed… History from before the copy is still loading.');
   draw('a later visit');
   act(() => void vi.advanceTimersByTime(10_000));
   expect(box.textContent).toBe('Still reading what changed…');

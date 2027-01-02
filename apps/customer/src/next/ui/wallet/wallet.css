@@ -85,6 +85,50 @@
   }
 }
 
+/* ---- somebody asked for a new passkey */
+.wl .wl-back {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: calc(5px * var(--k));
+  background: rgba(var(--g0), 0.42);
+  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.3);
+  & > b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & > p {
+    margin-top: 4px;
+  }
+  & label {
+    display: block;
+    margin-top: 12px;
+    & span {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 11.5px;
+      color: var(--w3);
+      overflow-wrap: anywhere;
+    }
+  }
+  & input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: calc(4px * var(--k));
+    background: rgba(var(--g0), 0.6);
+    box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.3);
+    font: 500 16px/24px inherit;
+    letter-spacing: 0.12em;
+    color: var(--w1);
+  }
+  & input:focus-visible {
+    outline: 1.5px solid rgba(var(--t1), 0.8);
+    outline-offset: 1px;
+  }
+}
+
 /* ---- the one in use */
 .wl .wl-one {
   padding: 10px 12px 11px;
@@ -175,12 +219,16 @@
       transition: none;
     }
   }
+  /* Whole, on a line of its own: an address that is cut off can't be agreed to. */
   & .name {
-    white-space: nowrap;
+    padding-block: 6px;
+    white-space: normal;
     color: var(--w1);
     font-weight: 500;
     & small {
-      margin-inline-start: 8px;
+      display: block;
+      margin: 0;
+      overflow-wrap: anywhere;
       font-size: 11.5px;
       font-weight: 460;
       color: var(--w3);

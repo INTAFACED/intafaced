@@ -1,21 +1,29 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { add, mul, sub } from '../../base/dec.ts';
-import type { Account, Dec, Holding, Live, Market, Order, Owned, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Dec, Holding, Known, Live, Market, Order, Owned, Plug, Position, Quote } from '../../plug.ts';
+import { alsoOf } from '../../base/also.ts';
+import type { AloneRun } from '../../plug/alone.ts';
+import type { Also } from '../../plug/also.ts';
 import type { Copied } from '../../plug/copy.ts';
+import type { Gap } from '../../plug/money.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { cash, HouseIs, type House } from '../columns/kit.tsx';
 import type { Times } from '../columns/times.tsx';
 import { askedMove } from '../glass/if-asked.ts';
 import { Line } from '../sheet/moment.ts';
-import { Finding, FirstHome, ReadLine } from './book.tsx';
+import { uncountedWords } from '../sheet/rows.ts';
+import { Finding, ReadLine } from './book.tsx';
+import { FirstHome, Reading } from './reading.tsx';
 import { PriceTotal, Scenario, useScenario, usePriceCommand } from './scenario.tsx';
 import type { First } from './entry.ts';
 import { TradeRisks } from './trade-risks.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What shows a read account comes with the first one. These tests are about what stands there then.
+beforeAll(() => Reading.prefetch());
 const partial = <T,>(some: Partial<T>): T => some as T;
 const READ = Date.now() - 3600000;
 const known = <T,>(value: T) => ({ is: 'known' as const, value, at: READ });
@@ -218,6 +226,77 @@ it('answers what one price does on Home itself, and leaves everything else as it
   // What stood there, and the change beside it, make each new figure, and the rows make the total.
   expect([ends.get('ETH-PERP')!.profit, coins.get('ETH')!.value, dollars.get('trading')]).toEqual(['160.03', '787.68', '1150.03']);
   expect(add(coins.get('ETH')!.value, coins.get('BTC')!.value, dollars.get('trading')!)).toBe(total);
+  act(() => root.unmount());
+});
+
+/** Something that can be read again. */
+function moving<T>(start: Known<T>) {
+  let now = start;
+  const told = new Set<() => void>();
+  return {
+    read: () => now,
+    watch: (f: () => void) => {
+      told.add(f);
+      return () => void told.delete(f);
+    },
+    set: (next: Known<T>) => {
+      now = next;
+      for (const f of told) f();
+    },
+  };
+}
+const idea = (holds: AloneRun['holds']) =>
+  known(alsoOf({ runs: known([partial<AloneRun>({ id: 'i', coin: 'BTC', state: 'running', holds, made: null })]) }));
+
+// Catches: "Reading your prices and trades…" for ever beside a chart that says what an idea holds can't be read (beta, 31 Dec 2026).
+it.each([false, true])('says what the chart says when there is no answer, and that it reads only while it does (phone %s)', (phone) => {
+  const also = moving<Also>({ is: 'loading' }),
+    quotes = moving<Readonly<Record<string, Quote>>>({ is: 'loading' }),
+    orders = moving<readonly Order[]>(known([])),
+    account = moving<Account>(known(partial<Account>({ everything: '2250.17', openProfit: '6.669' }))),
+    gaps = moving<readonly Gap[]>(known([]));
+  const plug = { ...mixed, also, quotes, orders, account, money: partial<NonNullable<Plug['money']>>({ gaps, places: cell(known([])) }) };
+  const line = new Line(),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  const Shows = () => (useScenario() ? <PriceTotal phone={phone} /> : null);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, times: { line } as Times })}>
+        <FirstHome first={partial<First>({ active: false, copied: false, waits: false, now: { at: 'none' } })}>
+          <Shows />
+        </FirstHome>
+      </HouseIs.Provider>,
+    ),
+  );
+  const stands = () => [box.querySelector('strong')!.textContent, box.querySelector('.price-total > p')!.textContent];
+  const READS = ['…', 'Reading your prices and trades…'];
+  const HELD = [{ side: 'long' as const, size: '0.1', coin: 'BTC', stop: null }];
+  for (const ask of [{ move: -0.1 }, { move: -0.1, only: THINGS[0]! }]) {
+    act(() => also.set({ is: 'loading' }));
+    act(() => line.put({ is: 'if', typed: true, ...ask }, true));
+    expect(stands()).toEqual(READS);
+    for (const dark of [idea(null), { is: 'unknown' as const, why: '' }]) {
+      act(() => also.set(dark));
+      expect(stands()).toEqual(['Not known', uncountedWords(plug)]);
+      expect(stands()[1]).toBe('What your ideas hold can’t be read right now, so this isn’t known.');
+    }
+  }
+  // Its price comes last, and the answer with it.
+  act(() => also.set(idea(HELD)));
+  expect(stands()).toEqual(READS);
+  act(() => quotes.set(known({ 'BTC-PERP': partial<Quote>({ mark: '50000' }) })));
+  expect(stands()[0]).toMatch(/^\$/);
+  // What the chart does without: an order that is read, or can't be, and a total that waits for another place or has a gap.
+  act(() => orders.set({ is: 'loading' }));
+  expect(stands()).toEqual(READS);
+  act(() => orders.set({ is: 'unknown', why: '' }));
+  expect(stands()).toEqual(['Not known', 'That can’t be counted right now.']);
+  act(() => orders.set(known([])));
+  act(() => account.set(known(partial<Account>({ openProfit: '6.669' }))));
+  expect(stands()).toEqual(READS);
+  act(() => gaps.set(known([partial<Gap>({ id: 'wallet', words: 'Your wallet couldn’t be read' })])));
+  expect(stands()).toEqual(['Not known', 'That can’t be counted right now.']);
   act(() => root.unmount());
 });
 

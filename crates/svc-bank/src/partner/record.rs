@@ -144,23 +144,30 @@ pub fn door(
     method: &str,
     path: &str,
     peer: &str,
+    service: impl FnOnce() -> Option<String>,
     body: impl FnOnce() -> Result<Value, Response>,
 ) -> Option<Response> {
     let below = path.strip_prefix(BASE)?;
     if !ROUTES.iter().any(|(m, p)| *m == method && *p == below) {
         return None;
     }
-    let body = match body() {
-        Ok(Value::Undefined) => Value::Null,
-        Ok(b) => b,
-        Err(res) => return Some(res),
-    };
     if !on_loopback(peer) {
         return Some(Response {
             status: 403,
             body: Json::obj([("error", Json::str("loopback only"))]).compact(),
         });
     }
+    if below != "/venue" && !matches!(service(), Some(s) if s != "svc-edge") {
+        return Some(Response {
+            status: 401,
+            body: Json::obj([("error", Json::str("test_partner.unauthenticated"))]).compact(),
+        });
+    }
+    let body = match body() {
+        Ok(Value::Undefined) => Value::Null,
+        Ok(b) => b,
+        Err(res) => return Some(res),
+    };
     let (status, out) = answer(partner, method, below, &body);
     Some(Response {
         status,

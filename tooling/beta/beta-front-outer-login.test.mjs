@@ -5,11 +5,15 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { plantedJwt, signedJwt, testLogin } from './beta-login.test-util.mjs';
 import {
   FULL_WAY_PATH,
+  OWN_CODE_PATH,
   SHORT_WAY_PATH,
+  VIEWER_HEADER,
   accessAppOf,
   frontApp,
+  frontMail,
   outerLoginReader,
   outerLoginTicket,
   viewerFromAccess,
@@ -92,7 +96,11 @@ test('the keys are asked for once, again for a new key, and a login that does no
   let at = Date.now();
   let asked = 0;
   let published = [jwk(login, 'one')];
-  const read = outerLoginReader({ app: () => accessAppOf(TUNNEL), certs: async () => ((asked += 1), published), now: () => at });
+  const read = outerLoginReader({
+    app: () => accessAppOf(TUNNEL),
+    certs: async () => ((asked += 1), published ?? Promise.reject(new Error('down'))),
+    now: () => at,
+  });
   await Promise.all([read(asHeader(token())), read(asHeader(token()))]);
   assert.equal(await read(asHeader(token())), 'new@example.com');
   assert.equal(asked, 1);
@@ -103,8 +111,44 @@ test('the keys are asked for once, again for a new key, and a login that does no
   assert.equal(asked, 1, 'an unknown key cannot make the front ask over and over');
   at += 61_000;
   assert.equal(await read(asHeader(renewed())), 'new@example.com');
+  published = null;
+  at += 2 * 60 * 60_000;
+  assert.equal(await read(asHeader(renewed())), 'new@example.com', 'the keys of today stand while the login does not answer');
+  at += 24 * 60 * 60_000;
+  assert.equal(await read(asHeader(renewed())), null, 'and not for ever');
   const silent = outerLoginReader({ app: () => accessAppOf(TUNNEL), certs: () => Promise.reject(new Error('down')) });
   assert.equal(await silent(asHeader(token())), null);
+});
+
+// Catches: a name that nobody signed believed by the front, if the tunnel ever lets a request by.
+test('a login that nobody signed is nobody, at the app and at the mailbox', async (t) => {
+  const seen = [];
+  const stack = http.createServer((req, res) => (seen.push(req.headers), res.end('{}')));
+  const port = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const upstream = await port(stack);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-planted-'));
+  const app = frontApp({ upstream, mailUpstream: upstream, dir, ...testLogin });
+  const mail = frontMail({ upstream, ...testLogin });
+  const ports = [await port(app), await port(mail)];
+  t.after(() => [app, mail, stack].forEach((server) => server.close()));
+  const ask = ([at, host, where], headers) =>
+    new Promise((resolve, reject) =>
+      http
+        .get({ host: '127.0.0.1', port: at, path: where, headers: { host, ...headers } }, (res) => (res.resume(), resolve(res.statusCode)))
+        .on('error', reject),
+    );
+  const claims = { email: 'victim@example.com' };
+  const doors = [
+    [ports[0], 'beta.intafaced.com', `${OWN_CODE_PATH}?for=victim@example.com`],
+    [ports[1], 'beta-mail.intafaced.com', '/'],
+  ];
+  for (const door of doors) {
+    for (const headers of [asHeader(plantedJwt(claims)), { cookie: `a=b; CF_Authorization=${plantedJwt(claims)}; c=d` }])
+      assert.equal(await ask(door, headers), 403);
+    assert.equal(seen.length, 0);
+    assert.equal(await ask(door, asHeader(signedJwt(claims))), 200);
+    assert.equal(seen.pop()[VIEWER_HEADER], viewerToken(claims.email));
+  }
 });
 
 test('through the front: the visitor gets a ticket for their own address and for no other, and is on the list for test money', async (t) => {

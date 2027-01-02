@@ -1,4 +1,4 @@
-use ascii::AsciiString;
+use ascii::{AsciiStr, AsciiString};
 
 use std::io::Error as IoError;
 use std::io::Result as IoResult;
@@ -8,9 +8,43 @@ use std::net::SocketAddr;
 use std::str::FromStr;
 
 use crate::common::{HTTPVersion, Method};
+use crate::connection::Connection;
 use crate::util::RefinedTcpStream;
 use crate::util::{SequentialReader, SequentialReaderBuilder, SequentialWriterBuilder};
 use crate::Request;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+pub(crate) const READ_IDLE: Duration = Duration::from_secs(5);
+const REQUEST_TIME: Duration = Duration::from_secs(30);
+const HEAD_BYTES: usize = 64 * 1024;
+
+// Below BufReader and the transfer decoder, so progress inside a header or
+// chunk counts towards the same budget. Each keep-alive request starts afresh.
+struct Input {
+    stream: RefinedTcpStream,
+    until: Arc<Mutex<Instant>>,
+    control: Arc<Connection>,
+    timeout: Duration,
+}
+impl Read for Input {
+    fn read(&mut self, buf: &mut [u8]) -> IoResult<usize> {
+        let end = *self.until.lock().unwrap();
+        let left = end.saturating_duration_since(Instant::now()).min(READ_IDLE);
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        if left != self.timeout {
+            self.control.set_read_timeout(left)?;
+            self.timeout = left;
+        }
+        let n = self.stream.read(buf)?;
+        if Instant::now() >= end {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        Ok(n)
+    }
+}
 
 /// A ClientConnection is an object that will store a socket to a client
 /// and return Request objects.
@@ -20,17 +54,21 @@ pub struct ClientConnection {
 
     // sequence of Readers to the stream, so that the data is not read in
     //  the wrong order
-    source: SequentialReaderBuilder<BufReader<RefinedTcpStream>>,
+    source: SequentialReaderBuilder<BufReader<Input>>,
 
     // sequence of Writers to the stream, to avoid writing response #2 before
     //  response #1
     sink: SequentialWriterBuilder<BufWriter<RefinedTcpStream>>,
 
     // Reader to read the next header from
-    next_header_source: SequentialReader<BufReader<RefinedTcpStream>>,
+    next_header_source: SequentialReader<BufReader<Input>>,
 
     // set to true if we know that the previous request is the last one
     no_more_requests: bool,
+
+    control: Arc<Connection>,
+    until: Arc<Mutex<Instant>>,
+    head_left: usize,
 
     // true if the connection goes through SSL
     secure: bool,
@@ -51,11 +89,20 @@ impl ClientConnection {
     pub fn new(
         write_socket: RefinedTcpStream,
         mut read_socket: RefinedTcpStream,
+        control: Connection,
     ) -> ClientConnection {
         let remote_addr = read_socket.peer_addr();
         let secure = read_socket.secure();
 
-        let mut source = SequentialReaderBuilder::new(BufReader::with_capacity(1024, read_socket));
+        let control = Arc::new(control);
+        let until = Arc::new(Mutex::new(Instant::now()));
+        let input = Input {
+            stream: read_socket,
+            control: control.clone(),
+            until: until.clone(),
+            timeout: READ_IDLE,
+        };
+        let mut source = SequentialReaderBuilder::new(BufReader::with_capacity(1024, input));
         let first_header = source.next().unwrap();
 
         ClientConnection {
@@ -63,6 +110,9 @@ impl ClientConnection {
             sink: SequentialWriterBuilder::new(BufWriter::with_capacity(1024, write_socket)),
             remote_addr,
             next_header_source: first_header,
+            control,
+            until,
+            head_left: 0,
             no_more_requests: false,
             secure,
         }
@@ -82,6 +132,10 @@ impl ClientConnection {
         let mut prev_byte_was_cr = false;
 
         loop {
+            if self.head_left == 0 {
+                return Err(ErrorKind::InvalidData.into());
+            }
+            self.head_left -= 1;
             let byte = self.next_header_source.by_ref().bytes().next();
 
             let byte = match byte {
@@ -104,10 +158,16 @@ impl ClientConnection {
     /// Reads a request from the stream.
     /// Blocks until the header has been read.
     fn read(&mut self) -> Result<Request, ReadError> {
+        *self.until.lock().unwrap() = Instant::now() + REQUEST_TIME;
+        self.head_left = HEAD_BYTES;
         let (method, path, version, headers) = {
             // reading the request line
             let (method, path, version) = {
                 let line = self.read_next_line().map_err(ReadError::ReadIoError)?;
+
+                if has_bare_cr_or_lf(&line) {
+                    return Err(ReadError::WrongRequestLine);
+                }
 
                 parse_request_line(
                     line.as_str().trim(), // TODO: remove this conversion
@@ -123,6 +183,9 @@ impl ClientConnection {
                     if line.is_empty() {
                         break;
                     };
+                    if has_bare_cr_or_lf(&line) {
+                        return Err(ReadError::WrongHeader(version));
+                    }
                     headers.push(match FromStr::from_str(line.as_str().trim()) {
                         // TODO: remove this conversion
                         Ok(h) => h,
@@ -144,13 +207,18 @@ impl ClientConnection {
         std::mem::swap(&mut self.next_header_source, &mut data_source);
 
         // building the next reader
+        let remote_addr = match self.remote_addr.as_ref() {
+            Ok(addr) => *addr,
+            Err(e) => return Err(ReadError::ReadIoError(IoError::from(e.kind()))),
+        };
+
         let request = crate::request::new_request(
             self.secure,
             method,
             path,
             version.clone(),
             headers,
-            *self.remote_addr.as_ref().unwrap(),
+            remote_addr,
             data_source,
             writer,
         )
@@ -161,6 +229,9 @@ impl ClientConnection {
                 request::RequestCreationError::ExpectationFailed => {
                     ReadError::ExpectationFailed(version)
                 }
+                // answered with 400, then the connection is closed: we can't tell where the next
+                // request would start
+                request::RequestCreationError::InvalidFraming => ReadError::WrongHeader(version),
             }
         })?;
 
@@ -184,7 +255,7 @@ impl Iterator for ClientConnection {
         }
 
         loop {
-            let rq = match self.read() {
+            let mut rq = match self.read() {
                 Err(ReadError::WrongRequestLine) => {
                     let writer = self.sink.next().unwrap();
                     let response = Response::new_empty(StatusCode(400));
@@ -203,7 +274,13 @@ impl Iterator for ClientConnection {
                                  // se we have to close
                 }
 
-                Err(ReadError::ReadIoError(ref err)) if err.kind() == ErrorKind::TimedOut => {
+                Err(ReadError::ReadIoError(ref err))
+                    if matches!(err.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) =>
+                {
+                    // An idle keep-alive has no outstanding request to answer.
+                    if self.head_left == HEAD_BYTES - 1 {
+                        return None;
+                    }
                     // request timeout
                     let writer = self.sink.next().unwrap();
                     let response = Response::new_empty(StatusCode(408));
@@ -238,6 +315,14 @@ impl Iterator for ClientConnection {
                 continue;
             }
 
+            if let Err(status) = rq.buffer_body() {
+                // No next request after incomplete framing. Stop the source
+                // before dropping a reader that normally drains unread data.
+                let _ = self.control.shutdown(std::net::Shutdown::Read);
+                let _ = rq.respond(Response::new_empty(StatusCode(status)));
+                return None;
+            }
+
             // updating the status of the connection
             let connection_header = rq
                 .headers()
@@ -263,6 +348,13 @@ impl Iterator for ClientConnection {
             return Some(rq);
         }
     }
+}
+
+/// Returns true if a line contains a CR or LF. Lines end at CRLF, so any CR or LF left in a line
+/// is a bare one. RFC 9112 section 2.2 does not allow these inside a request line or header
+/// line, and keeping them would pass them on to the application (CVE-2026-66753).
+fn has_bare_cr_or_lf(line: &AsciiStr) -> bool {
+    line.as_bytes().iter().any(|&b| b == b'\r' || b == b'\n')
 }
 
 /// Parses a "HTTP/1.1" string.

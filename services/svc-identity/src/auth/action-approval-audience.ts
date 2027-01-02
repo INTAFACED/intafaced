@@ -1,4 +1,4 @@
-import { isSamePersonActionType, PROTECTIVE_OPERATOR_APPROVALS } from '@intafaced/contracts/action-approval';
+import { PROTECTIVE_OPERATOR_APPROVALS } from '@intafaced/contracts/action-approval';
 import { factorActor } from './factor-gate.js';
 
 export type ActionAudience = 'founder' | 'operator' | 'self' | 'trade_ops';
@@ -41,16 +41,13 @@ function isFounderName(name: string): boolean {
   return [n, head].some((x) => FOUNDER_ACTION_TYPES.includes(x) || FOUNDER_ACTION_PREFIXES.some((p) => x.startsWith(p)));
 }
 
-export function inFounderNamespace(subject: ApprovalSubject): boolean {
-  return isFounderName(subject.actionType) || isFounderName(subject.targetId);
+/** What is applied decides who may approve it, not the name its requester gave it. */
+function stopsAtTheEdge(subject: ApprovalSubject): boolean {
+  return norm(subject.targetService) === 'svc-edge' && verbOf(subject.targetId) === 'kill';
 }
 
-export function audienceOf(actionType: string): ActionAudience {
-  if (isSamePersonActionType(actionType)) return 'self';
-  const type = norm(actionType);
-  if (FOUNDER_LEVEL_ACTION_TYPES.includes(type)) return 'founder';
-  if (type === TRADING_RESTRICT_ACTION_TYPE) return 'trade_ops';
-  return isFounderName(actionType) ? 'founder' : 'operator';
+export function inFounderNamespace(subject: ApprovalSubject): boolean {
+  return isFounderName(subject.actionType) || isFounderName(subject.targetId);
 }
 
 export type ApprovalSubject = {
@@ -65,7 +62,7 @@ export function audienceOfApproval(subject: ApprovalSubject): ActionAudience {
   const type = norm(subject.actionType);
   const service = norm(subject.targetService);
   const verb = verbOf(subject.targetId);
-  if (FOUNDER_LEVEL_ACTION_TYPES.includes(type)) return 'founder';
+  if (FOUNDER_LEVEL_ACTION_TYPES.includes(type) || stopsAtTheEdge(subject)) return 'founder';
   if (type === TRADING_RESTRICT_ACTION_TYPE && service === TRADING_RESTRICT_TARGET_SERVICE) return 'trade_ops';
   if (PROTECTIVE_OPERATOR_APPROVALS.some((p) => p.actionType === type && p.targetService === service && p.targetVerb === verb))
     return 'operator';
@@ -89,6 +86,22 @@ export function isOperatorPrincipal(
   const actor = factorActor(principal, privilegedUserIds);
   if (actor.delegated) return false;
   return actor.privileged || principal.scopes.some((s) => MODULE_OPERATOR_SCOPES.includes(s));
+}
+
+/** Which desk decides on which kind of request. The first line that fits counts; anything else is for whoever may act for the house. */
+const DECIDED_BY: readonly (readonly [prefix: string, scopes: readonly string[]])[] = [
+  ['kyc.', ['admin:compliance']],
+  ['edge.compliance', ['admin:compliance', 'admin:write']],
+  ['affiliates.', ['admin:write']],
+  ['waitlist.', ['admin:write']],
+  ['', ['admin:write', 'admin:compliance', 'admin:treasury', 'support:ops']],
+];
+
+/** Who may be the second person: somebody who may take such a decision, and not whoever may only read customers or run a market. */
+export function mayDecide(scopes: readonly string[], subject: ApprovalSubject): boolean {
+  const names = [norm(subject.actionType), norm(subject.targetId)];
+  const wanted = DECIDED_BY.find(([prefix]) => names.some((name) => name.startsWith(prefix)))?.[1] ?? [];
+  return wanted.some((scope) => scopes.includes(scope));
 }
 
 export interface FounderDirectory {

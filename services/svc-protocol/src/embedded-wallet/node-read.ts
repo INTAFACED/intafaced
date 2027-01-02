@@ -6,16 +6,37 @@ import {
   type EmbeddedWalletNodeReadMethod,
   type NodeJson,
 } from '@intafaced/contracts/protocol-embedded-wallet';
+import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
 import { z } from 'zod';
 import { EmbeddedWalletRefusedError, type EmbeddedWalletStore } from './embedded.js';
+import type { SendLock } from './real-sends.js';
+import { agreed } from './two-nodes.js';
 
 const NODE_TIMEOUT_MS = 5_000;
+/** So long the network that a node says it is on is believed. After that it is asked again, so one that changes its network is noticed. */
+const BELIEVED_MS = 30_000;
 const MAX_KNOWN_WALLETS = 4_096;
-const NODE_URLS = z.record(z.string().regex(/^[1-9]\d{0,15}$/), z.string().url());
+const NODE_URLS = z.record(z.string().regex(/^[1-9]\d{0,15}$/), z.union([z.string().url(), z.array(z.string().url())]));
+/** External: the networks that developers run on their own machine (Hardhat, Ganache). Like the beta's list, money there is worth nothing. */
+const ON_OWN_MACHINE: readonly number[] = [31_337, 1_337];
+/** Money there is worth nothing. */
+export const isPractice = (chainId: number): boolean => madeWalletSendsOn(chainId) || ON_OWN_MACHINE.includes(chainId);
 
-export type WalletNodes = { readonly kind: 'unset' } | { readonly kind: 'set'; readonly urls: ReadonlyMap<number, string> };
+/** One node. Where money is real several, that have to agree. */
+export type NodeAt = string | readonly string[];
+type Real = ReadonlyMap<number, readonly string[]>;
+export type WalletNodes =
+  | { readonly kind: 'unset' }
+  /** `real`: the networks where money is real. Nothing reaches one without the lock that holds what may leave there. */
+  | { readonly kind: 'set'; readonly urls: ReadonlyMap<number, string>; readonly real?: { readonly urls: Real; readonly lock: SendLock } };
+export type WalletNodeSetting =
+  { readonly kind: 'unset' } | { readonly kind: 'set'; readonly urls: ReadonlyMap<number, string>; readonly real: Real };
 
-export function walletNodesFromSetting(value: string | undefined): WalletNodes {
+/** Null: no node is set there. */
+export const nodesAt = (nodes: WalletNodes, chainId: number): NodeAt | null =>
+  nodes.kind === 'set' ? (nodes.urls.get(chainId) ?? nodes.real?.urls.get(chainId) ?? null) : null;
+
+export function walletNodesFromSetting(value: string | undefined): WalletNodeSetting {
   const raw = value?.trim() ?? '';
   if (!raw) return { kind: 'unset' };
   let json: unknown;
@@ -27,16 +48,33 @@ export function walletNodesFromSetting(value: string | undefined): WalletNodes {
   const parsed = NODE_URLS.safeParse(json);
   if (!parsed.success || Object.keys(parsed.data).length === 0)
     throw new Error('PROTOCOL_WALLET_NODE_URLS must be JSON {"<chainId>": "<node URL>"} with at least one node. Refusing to boot.');
-  for (const url of Object.values(parsed.data)) {
-    if (!/^https?:$/.test(new URL(url).protocol))
+  const urls = new Map<number, string>();
+  const real = new Map<number, readonly string[]>();
+  for (const [id, at] of Object.entries(parsed.data)) {
+    const chainId = Number(id);
+    const each = (typeof at === 'string' ? [at] : at).map((url) => new URL(url));
+    if (!each.every(({ protocol }) => /^https?:$/.test(protocol)))
       throw new Error('PROTOCOL_WALLET_NODE_URLS takes http(s) node URLs only. Refusing to boot.');
+    if (typeof at === 'string' && isPractice(chainId)) urls.set(chainId, at);
+    else if (typeof at !== 'string' && !isPractice(chainId) && at.length > 1 && new Set(each.map(({ host }) => host)).size === at.length)
+      real.set(chainId, at);
+    else
+      throw new Error(
+        `PROTOCOL_WALLET_NODE_URLS: money on chain ${chainId} is real, so it needs a list of two or more nodes at different hosts, and a practice network needs one. Refusing to boot.`,
+      );
   }
-  return { kind: 'set', urls: new Map(Object.entries(parsed.data).map(([id, url]) => [Number(id), url])) };
+  return { kind: 'set', urls, real };
+}
+/** The lock is asked for only where a real network is set, and without it this service doesn't start. */
+export async function nodesBehindLock(setting: WalletNodeSetting, lock: () => Promise<SendLock>): Promise<WalletNodes> {
+  if (setting.kind === 'unset') return setting;
+  const { urls, real } = setting;
+  return { kind: 'set', urls, ...(real.size > 0 ? { real: { urls: real, lock: await lock() } } : {}) };
 }
 
 export type NodePost = (url: string, body: string) => Promise<unknown>;
 
-const nodePost: NodePost = async (url, body) => {
+export const nodePost: NodePost = async (url, body) => {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -51,6 +89,7 @@ export interface WalletNodeReadDeps {
   readonly store: EmbeddedWalletStore;
   readonly nodes: () => WalletNodes;
   readonly post?: NodePost;
+  readonly now?: () => number;
 }
 
 export interface WalletNodeAnswer {
@@ -68,13 +107,31 @@ const RPC_REPLY = z.object({
 });
 
 interface NodeAsk {
-  url: string;
+  url: NodeAt;
   chainId: number;
   method: string;
   params: unknown[];
 }
 
-async function ask(post: NodePost, { url, chainId, method, params }: NodeAsk): Promise<Omit<WalletNodeAnswer, 'chainId'>> {
+export async function askNode(post: NodePost, ask: NodeAsk): Promise<Omit<WalletNodeAnswer, 'chainId'>> {
+  const { url, chainId, method, params } = ask;
+  if (typeof url === 'string') return askOne(post, { ...ask, url });
+  // Without one of them there are no two that agree.
+  const said = await Promise.all(url.map((one) => askOne(post, { ...ask, url: one })));
+  const no = said.find(({ error }) => error !== null);
+  if (no) return no;
+  const result = agreed(
+    method,
+    params,
+    said.map((one) => one.result),
+  );
+  if (result === undefined) throw down(chainId, 'two of its nodes contradict each other');
+  return { result, error: null };
+}
+async function askOne(
+  post: NodePost,
+  { url, chainId, method, params }: NodeAsk & { url: string },
+): Promise<Omit<WalletNodeAnswer, 'chainId'>> {
   let answer: unknown;
   try {
     answer = await post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
@@ -100,7 +157,8 @@ export function walletNodeReader(deps: WalletNodeReadDeps) {
   // cache positive hits only (bounded FIFO) and singleflight in-flight lookups so missing wallets are never cached.
   const knownWallets = new Set<string>();
   const findInFlight = new Map<string, Promise<boolean>>();
-  const checked = new Set<string>();
+  const now = deps.now ?? Date.now;
+  const checked = new Map<string, number>();
   const chainIdInFlight = new Map<string, Promise<void>>();
   const rpcInFlight = new Map<string, Promise<Omit<WalletNodeAnswer, 'chainId'>>>();
 
@@ -127,26 +185,27 @@ export function walletNodeReader(deps: WalletNodeReadDeps) {
   };
 
   const askOnce = (req: NodeAsk): Promise<Omit<WalletNodeAnswer, 'chainId'>> => {
-    const key = `${req.chainId}\0${req.url}\0${req.method}\0${JSON.stringify(req.params)}`;
+    const key = `${req.chainId}\0${String(req.url)}\0${req.method}\0${JSON.stringify(req.params)}`;
     const existing = rpcInFlight.get(key);
     if (existing) return existing;
-    const pending = ask(post, req).finally(() => {
+    const pending = askNode(post, req).finally(() => {
       if (rpcInFlight.get(key) === pending) rpcInFlight.delete(key);
     });
     rpcInFlight.set(key, pending);
     return pending;
   };
 
-  const ensureChainId = (chainId: number, url: string): Promise<void> => {
-    const key = `${chainId}:${url}`;
-    if (checked.has(key)) return Promise.resolve();
+  const ensureChainId = (chainId: number, url: NodeAt): Promise<void> => {
+    const key = `${chainId}:${String(url)}`;
+    const at = checked.get(key);
+    if (at !== undefined && now() - at < BELIEVED_MS) return Promise.resolve();
     const existing = chainIdInFlight.get(key);
     if (existing) return existing;
     const pending = (async () => {
       const id = await askOnce({ url, chainId, method: 'eth_chainId', params: [] });
       const answered = typeof id.result === 'string' && /^0x[0-9a-fA-F]{1,16}$/.test(id.result) ? Number(BigInt(id.result)) : null;
       if (answered !== chainId) throw down(chainId, `it is on chain ${answered ?? 'unknown'}`);
-      checked.add(key);
+      checked.set(key, now());
     })().finally(() => {
       if (chainIdInFlight.get(key) === pending) chainIdInFlight.delete(key);
     });
@@ -158,8 +217,7 @@ export function walletNodeReader(deps: WalletNodeReadDeps) {
     userId: string,
     input: { chainId: number; method: EmbeddedWalletNodeReadMethod; params: unknown[] },
   ): Promise<WalletNodeAnswer> => {
-    const nodes = deps.nodes();
-    const url = nodes.kind === 'set' ? nodes.urls.get(input.chainId) : undefined;
+    const url = nodesAt(deps.nodes(), input.chainId);
     if (!url) throw new EmbeddedWalletRefusedError(WALLET_NODE_UNSET, `No node is set for chain ${input.chainId}.`);
     if (!(await hasWallet(userId))) throw new EmbeddedWalletRefusedError(WALLET_NODE_NO_WALLET, 'This person has no made wallet to read.');
     await ensureChainId(input.chainId, url);

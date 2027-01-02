@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 /** Phone Home one-line regressions: late-arriving safe-money sentence on fresh load, reload, and returning from Money. */
+import { readFileSync } from 'node:fs';
 import { Activity, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { preprocessCSS, resolveConfig } from 'vite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Hold, Holding, Known, Live, Plug, Position, Who } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
-import type { MoneyDraft } from '../../plug/money.ts';
+import type { Activity as ActivityData, Gap, Line as MoneyLine, Money, MoneyDraft } from '../../plug/money.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Times } from '../columns/times.tsx';
@@ -196,6 +198,61 @@ test('shows the safe-money sentence when returning to Phone Home from Money (<Ac
   expect(box.textContent).toContain('Your $2,500 safe money is still in trading. Move it out?');
 });
 
+// Catches: the button of a day that is past its limit setting one that counts today, which would stop new trades and cancel waiting orders at once.
+test('a limit from tomorrow is shown and set as one from tomorrow', async () => {
+  const { plug, times, lineNow, open, dismiss } = makePlug();
+  const line: Line = {
+    id: 'day:lost:2026-12-27',
+    moment: 'day',
+    urgency: 'day-limit',
+    words: 'You’ve lost $1,234.56 since 08:00 with no daily limit.',
+    button: 'Set $500 limit from tomorrow',
+    press: { open: 'day-limit', most: '500', from: 'tomorrow' },
+    stake: '1234.56',
+    until: null,
+  };
+  const before = vi.fn(() => ({ refused: null, takes: ['Counts from tomorrow 08:00.', 'Nothing changes today.'] }));
+  const set = vi.fn(async () => ({ result: 'done' as const, words: 'It counts from tomorrow 08:00.' }));
+  const rest = partial<NonNullable<Plug['rest']>>({ before, do: set });
+  act(() => {
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: { ...plug, rest }, times })}>
+        <Opens.Provider value={open}>
+          <PhoneHome under={false} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    );
+  });
+  act(() => lineNow.set(known(line)));
+  const button = (words: string) => [...box.querySelectorAll('button')].find((b) => b.textContent?.includes(words));
+  act(() => button('Set $500 limit from tomorrow')!.click());
+  expect(box.textContent).toContain('Counts from tomorrow 08:00. Nothing changes today.');
+  expect(set).not.toHaveBeenCalled();
+  // The account turns out to be worth less: the limit of before can't be confirmed any more.
+  act(() =>
+    lineNow.set(known({ ...line, button: 'Set $400 limit from tomorrow', press: { ...line.press!, most: '400' } as Line['press'] })),
+  );
+  expect(button('Confirm $500')).toBeUndefined();
+  act(() => lineNow.set(known(line)));
+  await act(async () => button('Confirm $500 daily limit from tomorrow')!.click());
+  const order = { do: 'rule', dayLoss: { most: '500', hard: true, from: 'tomorrow' } };
+  expect(before).toHaveBeenCalledWith(order);
+  expect(set).toHaveBeenCalledExactlyOnceWith(order);
+  expect(dismiss).toHaveBeenCalledWith(line);
+  // Where the day of a limit begins anew on this very day, the confirmation says the hour, as the line did.
+  const at = new Date();
+  at.setHours(3, 13, 0, 0);
+  vi.useFakeTimers({ now: at, toFake: ['Date'] });
+  try {
+    const until = new Date(at).setHours(8, 0, 0, 0);
+    act(() => lineNow.set(known({ ...line, button: 'Set $500 limit from 08:00', until })));
+    act(() => button('Set $500 limit from 08:00')!.click());
+    expect(button('Confirm $500 daily limit from 08:00')).toBeDefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 // Catches: the row that folds the smaller coins away saying "1 more coins" (#19346).
 test.each([
   [7, '1 more coin'],
@@ -213,4 +270,145 @@ test.each([
   });
   const row = box.querySelector('.others');
   expect(row?.textContent).toMatch(new RegExp(`${words}(?!s)`));
+});
+
+// Catches: the sentence about a sold stop at the very edge of its card, because its room was written for warm cards only (#19785); no type or lint reads a style sheet.
+test('the one sentence and its button have the same room in a card that asks for nothing as in a warm one', async () => {
+  const { plug, times, lineNow, open } = makePlug(),
+    sheet = document.head.appendChild(document.createElement('style'));
+  cleanup.push(() => sheet.remove());
+  // happy-dom doesn't read a rule inside a rule, so the sheet is written out for a browser that doesn't either.
+  const file = `${import.meta.dirname}/phone.css`,
+    old = { transformer: 'lightningcss', lightningcss: { targets: { chrome: 100 << 16 } } } as const,
+    config = await resolveConfig({ configFile: false, css: old }, 'build');
+  sheet.textContent = (await preprocessCSS(readFileSync(file, 'utf8'), file, config)).code;
+  box.className = 'ph';
+  act(() => {
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, times })}>
+        <Opens.Provider value={open}>
+          <PhoneHome under={false} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    );
+  });
+  const stands = (line: Line) => {
+    act(() => lineNow.set(known(line)));
+    const body = box.querySelector('.one-line-body')!,
+      style = (at: Element) => getComputedStyle(at),
+      copy = style(body.querySelector('.one-line-copy')!);
+    return {
+      card: body.closest('.pane')!.className,
+      room: [style(body).padding, style(body).display, style(body).gap],
+      type: [copy.fontSize, copy.lineHeight, copy.fontWeight],
+      button: style(body.querySelector('.one-line-cta')!).width,
+    };
+  };
+  const warm = stands(SAFE_SHORTFALL_LINE),
+    sold = stands({
+      ...SAFE_SHORTFALL_LINE,
+      id: 'sold:BTC-PERP',
+      moment: 'sold',
+      words: 'Your stop loss sold at $60,000.',
+      button: 'OK',
+      press: { open: 'dismiss' },
+    });
+  expect(warm.card).toContain('warm');
+  expect(sold.card).not.toContain('warm');
+  expect(warm.room[0]).toBe('4px 16px 14px');
+  expect({ ...sold, card: '' }).toEqual({ ...warm, card: '' });
+});
+
+// Catches: "Long $1,0…": a trade opened at $999 had grown to $1,000, and its row kept the room of the shorter amount (#22949).
+test('gives the worth of a trade the room it needs when it grows by a digit, and never less than its letters take', async () => {
+  const { plug, times, open } = makePlug(),
+    sheet = document.head.appendChild(document.createElement('style')),
+    positions = plug.positions as ReturnType<typeof cell<readonly Position[]>>,
+    worth = (value: string) =>
+      known([
+        partial<Position>({
+          market: 'BTC-PERP',
+          side: 'long',
+          size: '0.0166',
+          leverage: '1',
+          value,
+          entry: '60000',
+          mark: '60000',
+          profit: '0',
+          share: '0',
+          margin: '999',
+          liquidation: null,
+          stop: null,
+          target: null,
+          guardsRead: 'known',
+        }),
+      ]);
+  cleanup.push(() => sheet.remove());
+  Object.assign(plug, { whatIf: () => ({ change: '0', positions: [] }) });
+  const file = `${import.meta.dirname}/phone.css`,
+    old = { transformer: 'lightningcss', lightningcss: { targets: { chrome: 100 << 16 } } } as const,
+    config = await resolveConfig({ configFile: false, css: old }, 'build');
+  sheet.textContent = (await preprocessCSS(readFileSync(file, 'utf8'), file, config)).code;
+  box.className = 'ph';
+  positions.set(worth('999'));
+  act(() => {
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, times })}>
+        <Opens.Provider value={open}>
+          <PhoneHome under={false} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    );
+  });
+  const room = () => Number.parseFloat(box.querySelector<HTMLElement>('.trades')!.style.getPropertyValue('--ln')),
+    before = room();
+  act(() => positions.set(worth('1000')));
+  const words = box.querySelector('.ln-row.trade .ln')!;
+  expect(words.textContent).toContain('Long $1,000');
+  expect(room()).toBeGreaterThan(before);
+  expect(getComputedStyle(words).minWidth).toBe('max-content');
+});
+
+// Catches: "Positions can’t be read right now. They may still be open." for somebody whose wallet was never connected for trading, where waiting changes nothing (#21397).
+test('says why no open trade is there: not connected, or not read', () => {
+  const { plug, times, open } = makePlug();
+  const gaps = cell<readonly Gap[]>(known([]));
+  // What it traded from the wallet itself stands on Home, though nobody can say what the day came to.
+  const line = partial<MoneyLine>({
+    id: 'ordered:1',
+    at: Date.now() - 60_000,
+    what: 'trade',
+    state: 'done',
+    market: 'ETH-USDC',
+    words: 'ETH-USDC bought',
+  });
+  const told = { ...cell<ActivityData>(known(partial<ActivityData>({ lines: [line], gaps: [], more: false }))), older: async () => false };
+  const now = {
+    ...plug,
+    positions: cell<readonly Position[]>({ is: 'unknown', why: '' }),
+    money: partial<Money>({
+      gaps,
+      moves: cell(known([])),
+      ways: cell<never>({ is: 'loading' }),
+      mayLeave: cell<never>({ is: 'loading' }),
+      places: cell<never>({ is: 'loading' }),
+      activity: () => told,
+    }),
+  };
+  const draw = (): void =>
+    act(() => {
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: now, times })}>
+          <Opens.Provider value={open}>
+            <PhoneHome under={false} />
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      );
+    });
+  draw();
+  expect(box.textContent).toContain('Positions can’t be read right now. They may still be open.');
+  act(() => gaps.set(known([partial<Gap>({ id: 'trading', words: 'TEST', unconnected: true })])));
+  expect(box.textContent).toContain('Positions unavailable. Connect this wallet for trading.');
+  expect(box.textContent).not.toContain('They may still be open');
+  expect(box.querySelector('.while')?.textContent).toMatch(/ETH.* bought/);
 });

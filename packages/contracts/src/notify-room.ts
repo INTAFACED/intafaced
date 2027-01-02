@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { waitSchema } from './alert-wait.js';
+import { watchSchema } from './alert-watch.js';
 
 const date = z.string().datetime({ offset: true });
 
@@ -39,8 +40,6 @@ export const categoryRowSchema = z.object({
   configured: z.boolean(),
   notConnected: z.enum(['vendor.email', 'vendor.push', 'vendor.sms']).nullable(),
 });
-export const categoryRowsSchema = z.array(categoryRowSchema).max(64);
-export const setCategoryPrefReplySchema = z.object({ rows: categoryRowsSchema, locked: z.boolean() });
 
 export const alertMarketSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ours'), marketId: z.string().min(1).max(64) }),
@@ -55,7 +54,7 @@ export const alertMarketSchema = z.discriminatedUnion('kind', [
 ]);
 export type AlertMarket = z.infer<typeof alertMarketSchema>;
 
-export const ALERT_KINDS = ['price', 'funding', 'liquidation_proximity', 'whale'] as const;
+export const ALERT_KINDS = ['price', 'funding', 'liquidation_proximity', 'whale', 'watch'] as const;
 export const ALERT_CONDITIONS = ['crossing', 'crossing_up', 'crossing_down', 'greater_than', 'less_than'] as const;
 export const ALERT_SOURCES = ['mark', 'bid', 'ask', 'last'] as const;
 
@@ -89,6 +88,9 @@ export const priceAlertSchema = z.object({
   checkedAt: date.nullable().optional(),
   unwatched: z.object({ from: date, to: date }).nullable().optional(),
   wait: waitSchema.nullable().optional(),
+  watch: watchSchema.nullable().optional(),
+  /** The condition of `watch` in the words the phone shows. */
+  says: z.string().optional(),
 });
 
 export const alertEvaluationSchema = z.object({
@@ -97,13 +99,9 @@ export const alertEvaluationSchema = z.object({
   code: z.enum(['alert.price_unavailable', 'alerts.whale_mark_dark', 'channel.not_configured', 'channel.disabled']).nullable(),
 });
 
-export const alertListSchema = z.object({ items: z.array(priceAlertSchema).max(100), evaluation: alertEvaluationSchema });
-
 export const createAlertReplySchema = z.object({ alert: priceAlertSchema, evaluation: alertEvaluationSchema });
-export const cancelAlertReplySchema = z.object({ cancelled: z.boolean(), alert: priceAlertSchema.nullable() });
 export const updateAlertReplySchema = z.object({ alert: priceAlertSchema });
 export const setAlertActiveReplySchema = z.object({ changed: z.boolean(), alert: priceAlertSchema });
-export const deleteAlertReplySchema = z.object({ deleted: z.boolean() });
 
 export const WEBHOOK_CAUSES = [
   'ok',
@@ -143,46 +141,3 @@ export const alertTriggerSchema = z.object({
     .nullable()
     .optional(),
 });
-
-export const webhookPolicySchema = z.object({
-  ports: z.array(z.number().int().min(1).max(65535)).max(32).nullable(),
-  retrySeconds: z.array(z.number().int().min(1)).max(32).nullable(),
-  timeoutMs: z.number().int().min(1),
-});
-export const alertTriggersSchema = z.object({ retentionDays: z.number().int().min(1), items: z.array(alertTriggerSchema).max(200) });
-
-export const alertQuotaSchema = z.object({
-  kind: z.literal('price'),
-  used: z.number().int().min(0),
-  max: z.number().int().min(1).nullable(),
-  burst: z
-    .object({ windowMinutes: z.number().int().min(1), maxTriggers: z.number().int().min(1) })
-    .nullable()
-    .optional(),
-  maxConditions: z.number().int().min(1).nullable().optional(),
-  limits: z
-    .object({
-      expiryDays: z.number().int().min(1).nullable(),
-      textLength: z.number().int().min(1).nullable(),
-      frequencies: z.array(z.enum(['once', 'every_crossing'])),
-    })
-    .optional(),
-});
-
-export const createAlertsReplySchema = z.object({ alerts: z.array(priceAlertSchema).min(1), evaluation: alertEvaluationSchema });
-
-export const watchRuleSchema = z.object({
-  id: z.string().guid(),
-  listId: z.string().min(1).max(40),
-  listName: z.string().min(1).max(40),
-  condition: z.enum(ALERT_CONDITIONS),
-  targetPrice: z.string().min(1).max(64),
-  status: z.enum(['active', 'stopped']),
-  markets: z.array(z.string()),
-  createdAt: date,
-  lastSyncAt: date.nullable(),
-  lastSyncCode: z.string().nullable(),
-});
-export const watchRulesSchema = z.object({ items: z.array(watchRuleSchema).max(100) });
-export const createWatchRuleReplySchema = z.object({ rule: watchRuleSchema, alerts: z.array(priceAlertSchema).min(1) });
-export const stopWatchRuleReplySchema = z.object({ rule: watchRuleSchema.nullable() });

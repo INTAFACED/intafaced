@@ -96,11 +96,12 @@ export interface Deal {
   entry: Dec | null;
   exit: Dec | null;
   /**
-   * What was closed so far made by its price alone, every fee, and the funding (below zero was paid): `made` less `fees` plus `funding` is `net`.
+   * What was closed so far made by its price alone, every fee, and the funding (below zero was paid): `made` plus any collateral adjustment, less `fees` plus `funding` is `net`.
    * Of one that is over, `net` is `Trade.result`. Of one that is open it leaves out what is still open. `funding` and `net` null: what it paid in
-   * funding can't be told from another trade's of the same day, so nobody can say. `made` less `fees` is exact all the same.
+   * funding can't be told from another trade's of the same day, so nobody can say. The result before funding is still exact.
    */
   made: Dec;
+  settlementAdjustment?: Dec;
   fees: Dec;
   funding: Dec | null;
   net: Dec | null;
@@ -113,4 +114,3 @@ export interface Deal {
   /** What this page can't tell, in plain words. Empty: it tells all of it. */
   gaps: readonly string[];
 }
-export type DealOf = Pick<OrderRecord, 'market'> & { id: string | null };

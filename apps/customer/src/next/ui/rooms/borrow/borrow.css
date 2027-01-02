@@ -1,0 +1,49 @@
+/* The Borrow room. What is owed and the loan lie in one pane, and beside it stands the way back. The rest is the Savings room's. */
+.glass main.rm[data-room='borrow'] {
+  display: grid;
+}
+.rm .bo-sells {
+  padding: 10px 12px;
+  border-radius: var(--r);
+  font-size: var(--rk-read);
+  line-height: 1.45;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.08);
+  text-wrap: pretty;
+}
+.rm .bo-back {
+  padding: 0 18px 16px;
+}
+.ph .rm .bo-back {
+  padding: 0 14px 14px;
+}
+/* Whether a payment may offer a loan, and that loan at the payment: the same lines under a thin rule of their own. */
+.rm .bo-pay {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(var(--t3), 0.1);
+  & h3 {
+    font-size: var(--rk-read);
+    font-weight: 600;
+  }
+  & dl {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--rk-read);
+  }
+  & dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  & dt {
+    color: var(--w3);
+  }
+  & dd {
+    margin: 0;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+}

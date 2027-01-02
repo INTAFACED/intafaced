@@ -1,10 +1,11 @@
 import { initTRPC, TRPCError, type AnyProcedure, type AnyRouter } from '@trpc/server';
 import type { Principal, Scope } from '@intafaced/auth';
-import { requireScope, requireTier, AuthError, hasScope, FOUNDER_SESSION_SCOPE_ALLOWLIST } from '@intafaced/auth';
+import { requireScope, requireTier, AuthError, hasScope, isApiKeyPrincipal, FOUNDER_SESSION_SCOPE_ALLOWLIST } from '@intafaced/auth';
 import type { AccessDecision, KycTier, ModuleId, Plane } from '@intafaced/config';
 import { checkAccess } from '@intafaced/config';
 import { P2P_DELIST_REASONS, type P2pDelistReason } from './p2p-delist.js';
 import { P2P_FIELD_KEY, P2P_RULE_CLASS } from './p2p-rule-class.js';
+import type { KeysMay } from './procedure.js';
 import { isPreviewRefusal, type PreviewRefusal } from './preview-refusal.js';
 import { requireServiceCaller } from './service-auth.js';
 
@@ -412,6 +413,7 @@ export interface GuardOptions {
   plane?: Plane;
   person?: boolean;
   ownSession?: string;
+  keys?: KeysMay;
   check?: ServiceCheck;
 }
 
@@ -446,6 +448,16 @@ function refuseKeyOrSubAccount(ctx: Context & { principal: Principal }, guards: 
   }
 }
 
+function keyRefused(says: string): TRPCError {
+  const message = `${says} Change this in the app.`;
+  return new TRPCError({ code: 'FORBIDDEN', message, cause: new AuthError(message, 'scope.interactive_only') });
+}
+
+/** For a call that can do both: a program's key may make a person's own limit stricter, and only the person may loosen it. */
+export function onlyThePersonLoosens(principal: Principal, loosens: boolean): void {
+  if (loosens && isApiKeyPrincipal(principal)) throw keyRefused('An API key can make this stricter, not looser.');
+}
+
 function refuseJurisdiction(ctx: Context & { principal: Principal }, guards: GuardOptions): void {
   if (!guards.module) return;
   const decision = checkAccess({
@@ -472,6 +484,7 @@ export function scopedProcedure(scope: Scope, guards: GuardOptions = {}) {
   return protectedProcedure.meta({ caller: 'scope' }).use(async ({ ctx, next }) => {
     refuseActingService(ctx, guards);
     refuseKeyOrSubAccount(ctx, guards);
+    if (guards.keys === 'never' && isApiKeyPrincipal(ctx.principal)) throw keyRefused('An API key cannot do this.');
     try {
       requireScope(ctx.principal, scope);
       if (guards.tier) requireTier(ctx.principal, guards.tier);
@@ -487,7 +500,7 @@ export function scopedProcedure(scope: Scope, guards: GuardOptions = {}) {
   });
 }
 
-export function anyScopeProcedure(scopes: readonly [Scope, ...Scope[]], guards: Omit<GuardOptions, 'ownSession'> = {}) {
+export function anyScopeProcedure(scopes: readonly [Scope, ...Scope[]], guards: Omit<GuardOptions, 'ownSession' | 'keys'> = {}) {
   return protectedProcedure.meta({ caller: 'scope' }).use(async ({ ctx, next }) => {
     refuseActingService(ctx, guards);
     let accepted = false;
@@ -557,7 +570,7 @@ export function serviceProcedureFor(callers: readonly string[], options: { reado
   });
 }
 
-export function scopedOrServiceProcedure(scope: Scope, guards: Omit<GuardOptions, 'person'> = {}) {
+export function scopedOrServiceProcedure(scope: Scope, guards: Omit<GuardOptions, 'person' | 'keys'> = {}) {
   return t.procedure.meta({ caller: 'scope-or-service' }).use(async ({ ctx, next }) => {
     let caller: ScopeOrServiceCaller;
     if (ctx.service) {
@@ -603,7 +616,7 @@ function refuseDelegatedCaller(ctx: Context & { principal: Principal }): void {
   }
 }
 
-export function personProcedure(scope: Scope | null = null, guards: Omit<GuardOptions, 'person' | 'ownSession' | 'check'> = {}) {
+export function personProcedure(scope: Scope | null = null, guards: Omit<GuardOptions, 'person' | 'ownSession' | 'keys'> = {}) {
   return protectedProcedure.meta({ caller: 'person' }).use(async ({ ctx, next }) => {
     refuseDelegatedCaller(ctx);
     try {
@@ -614,13 +627,14 @@ export function personProcedure(scope: Scope | null = null, guards: Omit<GuardOp
     }
     if (scope) await assertLiveOwnerPayScope(ctx, scope);
     refuseJurisdiction(ctx, guards);
+    if (guards.check) await guards.check(ctx);
     return next({ ctx });
   });
 }
 
 export type OperatorScope = (typeof FOUNDER_SESSION_SCOPE_ALLOWLIST)[number] | 'admin:treasury';
 
-export function operatorProcedure(scope: OperatorScope, guards: Omit<GuardOptions, 'person' | 'ownSession' | 'check'> = {}) {
+export function operatorProcedure(scope: OperatorScope, guards: Omit<GuardOptions, 'person' | 'ownSession' | 'keys' | 'check'> = {}) {
   return protectedProcedure.meta({ caller: 'operator' }).use(async ({ ctx, next }) => {
     refuseDelegatedCaller(ctx);
     try {

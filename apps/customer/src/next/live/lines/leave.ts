@@ -5,15 +5,26 @@
  * Reuses the app's existing risk calculations (`dangers`, `leaving`, `walk`, `coverOf`, `stopAway`, `usualStop`).
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
-import { shrinkButton, tightenButton } from '../../base/command/questions.ts';
-import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
-import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
+import { atRate, behindEach, coinRate, rateOf, tradeAt, worthBehind } from '../../base/aside.ts';
+import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
+import { behindEnd, coverAll, coverOf, saidAs, shareCovered, type Cover } from '../../base/cover.ts';
+import { abs, add, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
+import { noLess, usd as written } from '../../base/cents.ts';
 import { waitingSize } from '../../base/distance.ts';
-import { money } from '../../base/format.ts';
 import { stopAway } from '../../base/offer.ts';
+import { nearId } from '../../base/one-line.ts';
 import { stopAction, stopNoun } from '../../base/stop-words.ts';
 import { usualStop } from '../../base/usual-stop.ts';
-import { maxRealLossForPosition, unprotectedLine, offeredStop, standsAlone, wouldWorstDayForceClose } from '../../base/worst-day.ts';
+import { NEAR_LIQUIDATION_AGAIN } from '@intafaced/contracts/no-stop-gate';
+import {
+  maxRealLossForPosition,
+  nearSteps,
+  nearLiquidationLine,
+  unprotectedLine,
+  offeredStop,
+  standsAlone,
+  worstDayEnds,
+} from '../../base/worst-day.ts';
 import type { Danger, Dec, Draft, Known, Market, MarketId, Order, Position } from '../../plug.ts';
 import type { Facts, Line, LineFigure, LinePress } from '../../plug/lines.ts';
 
@@ -26,31 +37,23 @@ const coinOf = (market: MarketId, markets: readonly Market[] | null): string =>
   markets?.find((m) => m.id === market)?.base ?? market.split(':').pop()!.split('-')[0]!;
 
 /** Format a positive dollar figure cleanly: "$1,140" for whole dollars, "$99.56" when cents matter. */
-function usd(amount: Dec): string {
-  const up = cmp(amount, '0') > 0 && cmp(amount, '0.01') < 0 ? '0.01' : round(abs(amount), 2, 'ceil');
-  const whole = round(up, 0, 'floor') === round(up, 0, 'ceil');
-  return `$${money(up, { places: whole ? 0 : 2 })}`;
-}
+const usd = (amount: Dec): string => written(noLess(abs(amount)), { bare: true });
 
 /** Whether a candidate stop price lies on the losing side of mark and before liquidation (when known). */
 function stopIsSafe(pos: Position, stop: Dec): boolean {
   if (!isDec(stop) || sign(stop) <= 0) return false;
   const wrongSide = pos.side === 'long' ? cmp(stop, pos.mark) >= 0 : cmp(stop, pos.mark) <= 0;
   if (wrongSide) return false;
-  if (pos.liquidation !== null && isDec(pos.liquidation) && sign(pos.liquidation) > 0) {
-    const pastLiq = pos.side === 'long' ? cmp(stop, pos.liquidation) <= 0 : cmp(stop, pos.liquidation) >= 0;
-    if (pastLiq) return false;
-  }
-  return true;
+  return pos.liquidation === null || !isDec(pos.liquidation) || sign(pos.liquidation) <= 0 || !behindEnd(pos.side, stop, pos.liquidation);
 }
 
 /** Propose a protective stop reusing `base/offer.ts` (`stopAway`) and `base/usual-stop.ts` (`usualStop`). */
-function proposeStop(pos: Position, market: Market | undefined, equity: Dec | null, usual: Dec | null): Draft | null {
+function proposeStop(pos: Position, market: Market | undefined, behind: Dec | null, rate: Dec | null, usual: Dec | null): Draft | null {
   if (market && !market.open) return null;
   if (!isDec(pos.mark) || sign(pos.mark) <= 0) return null;
   const away = stopAway(usual && isDec(usual) && sign(usual) > 0 ? usual : USUAL_FALLBACK, {
-    value: pos.value,
-    equity,
+    value: atRate(pos.value, rate) ?? pos.value,
+    equity: rate === null ? null : behind,
     room: pos.room,
   });
   const tick = market ? market.priceStep(pos.mark) : '0.01';
@@ -63,6 +66,8 @@ interface UnprotectedCandidate {
   readonly stake: Dec;
   readonly market: MarketId;
   readonly line: Line;
+  /** The same trade near its liquidation. Null: it isn't, or what it could lose isn't known. */
+  readonly near?: Line | null;
 }
 
 function findMatchingDanger(dangers: readonly Danger[] | null, market: MarketId): Danger | null {
@@ -80,11 +85,14 @@ function fixForPosition(
   danger: Danger | null,
   facts: Facts,
   market: Market | undefined,
-  equity: Dec | null,
+  behind: Dec | null,
+  rate: Dec | null,
   usual: Dec | null,
   worstDay: import('../../plug/lines.ts').WorstDayMove | null,
 ): LinePress {
   if (cover.is === 'fired') return { open: 'desk', market: pos.market };
+  // They chose the price already: what is missing is that the exchange holds it.
+  if (cover.is === 'unsure' && cover.why === 'server') return { do: 'protect', market: pos.market, stop: cover.at, target: 'keep' };
   const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
   const tested = walk?.is === 'not yet' && walk.fix && 'market' in walk.fix && walk.fix.market === pos.market ? walk.fix : null;
   const jointStop = walk?.stops?.[pos.market] ?? facts.stops?.[pos.market] ?? walk?.named?.[pos.market] ?? null;
@@ -114,17 +122,29 @@ function fixForPosition(
     const rest = coverAll(pos);
     if (rest) return rest;
   }
-  return proposeStop(pos, market, equity, usual) ?? { open: 'stop', market: pos.market };
+  return proposeStop(pos, market, behind, rate, usual) ?? { open: 'stop', market: pos.market };
 }
+
+/**
+ * What the loss is worked out from comes in several answers: the coin's year, the worth of the account, and the most this trade can lose. With one of
+ * them still on its way the same trade would be told with another loss a moment later. One that can't be read is an answer too.
+ */
+const lossComes = (market: MarketId, { account, dangers, worstDay }: Facts): boolean =>
+  account.is === 'loading' || dangers.is === 'loading' || (worstDay !== undefined && worstDay[market] === undefined);
 
 function positionCandidate(
   pos: Position,
   facts: Facts,
   dangers: readonly Danger[] | null,
   markets: readonly Market[] | null,
-  equity: Dec | null,
+  behind: Dec | null,
+  /** What one of the coin that this trade counts in is worth in dollars. Null: not known, and then no amount of it is said. */
+  rate: Dec | null,
+  shared: Dec | null,
   usual: Dec | null,
   quietBareMarkets: Set<MarketId>,
+  stillRead: Set<MarketId>,
+  unjudged: Set<MarketId>,
 ): UnprotectedCandidate | null {
   if (!isDec(pos.size) || sign(pos.size) <= 0) return null;
   const cover = coverOf(pos);
@@ -137,7 +157,13 @@ function positionCandidate(
 
   // Never say "has no stop" when stops couldn't be read (`guardsRead === 'unknown' || guardsRead === 'old'`).
   if (cover.is === 'unread') {
-    const stake = isDec(pos.value) && sign(pos.value) > 0 ? pos.value : '0';
+    // Right after an order of theirs the list is only on its way. After a close the trade itself is gone a moment later.
+    if (pos.guardsCome) {
+      stillRead.add(pos.market);
+      return null;
+    }
+    unjudged.add(pos.market);
+    const stake = (isDec(pos.value) && sign(pos.value) > 0 && atRate(pos.value, rate)) || '0';
     return {
       rank: 1,
       stake,
@@ -159,13 +185,14 @@ function positionCandidate(
 
   if (cover.is === 'fired' || danger?.kind === 'stop fired') {
     const leftSize = pos.fired && isDec(pos.fired.left) && sign(pos.fired.left) > 0 ? pos.fired.left : pos.size;
-    const cost =
+    const left =
       danger?.cost !== null && danger?.cost !== undefined && isDec(danger.cost) && sign(danger.cost) > 0
         ? danger.cost
         : isDec(pos.mark) && sign(pos.mark) > 0
           ? mul(leftSize, pos.mark, 'ceil')
           : pos.value;
-    if (!isDec(cost) || sign(cost) <= 0) {
+    const cost = isDec(left) ? atRate(left, rate, 'ceil') : null;
+    if (cost === null || sign(cost) <= 0) {
       return {
         rank: 0,
         stake: '0',
@@ -204,48 +231,59 @@ function positionCandidate(
     };
   }
 
+  if (lossComes(pos.market, facts)) {
+    stillRead.add(pos.market);
+    return null;
+  }
+
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
   const kindTag = cover.is === 'late' || danger?.kind === 'late stop' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   const button = kindTag === 'late-stop' ? stopAction(true, pos.side) : kindTag === 'part-stop' ? 'Cover it' : stopAction(false, pos.side);
   const worstDay = facts.worstDay?.[pos.market] ?? null;
 
   // Shared `no_stop_prod_wd_liq` rule: bare trades without a stop speak proactively
-  // ONLY when the coin's worst day this year (or explicit 10% fallback) would force-close the trade.
+  // ONLY when the coin's worst day this year (or explicit 10% fallback) would force-close the trade, or nobody knows whether it would.
   // Partial stops, late stops, fired stops, unreadable marks, and unread guards keep speaking as before.
+  let endUnknown = false;
   if (kindTag === 'no-stop' && isDec(pos.mark) && sign(pos.mark) > 0) {
     const worstDayMove = pos.side === 'long' ? (worstDay?.down ?? null) : (worstDay?.up ?? null);
-    if (
-      !wouldWorstDayForceClose({
-        side: pos.side,
-        mark: pos.mark,
-        liquidation: pos.liquidation,
-        room: pos.room,
-        worstDayMove,
-      })
-    ) {
+    const ends = worstDayEnds({
+      side: pos.side,
+      mark: pos.mark,
+      liquidation: pos.noLiquidation ? 'none' : pos.liquidation,
+      room: pos.room,
+      worstDayMove,
+    });
+    endUnknown = ends === 'unknown';
+    // One that has a stop comes here too, when nobody can tell whether it works. Then nobody says that it has none.
+    if (ends === 'survives' || (endUnknown && cover.is !== 'none')) {
       quietBareMarkets.add(pos.market);
+      if (endUnknown) unjudged.add(pos.market);
       return null;
     }
   }
 
-  const press = fixForPosition(pos, cover, kindTag, danger, facts, market, equity, usual, worstDay);
+  const press = fixForPosition(pos, cover, kindTag, danger, facts, market, behind, rate, usual, worstDay);
 
   // Cap at the true liquidation ceiling when `dangers` computed one, and at account equity / isolated margin.
   const liqCap =
     danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
       ? danger.cost
       : null;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, equity, liqCap);
+  // Without that price nobody knows what a bad day takes: the move alone could be far too little.
+  const own = tradeAt(pos, rate);
+  const maxLoss = endUnknown || !own ? null : maxRealLossForPosition(own, bareSize, shared, liqCap && atRate(liqCap, rate, 'ceil'));
   const estimate = unprotectedLine({
     coin,
     side: pos.side,
     bareSize,
-    mark: pos.mark,
-    kind: kindTag,
+    mark: own?.mark ?? pos.mark,
+    // It stands, so nobody says that there is none.
+    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? saidAs(cover) : kindTag,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay,
-    ...(kindTag === 'no-stop' ? { wouldClose: true } : {}),
+    ...(kindTag === 'no-stop' && !endUnknown ? { wouldClose: true } : {}),
   });
 
   if (estimate.cost === null) {
@@ -269,27 +307,53 @@ function positionCandidate(
   }
 
   const figureName = estimate.source === 'worst-day' ? 'worst_day_cost' : 'ten_pct_move_cost';
+  const line: Line = {
+    id: `leave:${pos.market}:${kindTag}`,
+    moment: 'leave',
+    urgency: 'unprotected',
+    words: estimate.words,
+    button,
+    press,
+    stake: estimate.cost,
+    until: null,
+    figures: [{ name: figureName, amount: estimate.cost, unit: 'USDC' }],
+    market: pos.market,
+  };
+  const near =
+    (kindTag === 'no-stop' && cover.is === 'none') || kindTag === 'late-stop'
+      ? nearLiquidationLine({
+          coin,
+          side: pos.side,
+          bareSize,
+          mark: own?.mark ?? pos.mark,
+          maxLoss,
+          late: kindTag === 'late-stop',
+          room: pos.room,
+        })
+      : null;
   return {
     rank: 0,
     stake: estimate.cost,
     market: pos.market,
-    line: {
-      id: `leave:${pos.market}:${kindTag}`,
-      moment: 'leave',
-      urgency: 'unprotected',
-      words: estimate.words,
-      button,
-      press,
-      stake: estimate.cost,
-      until: null,
-      figures: [{ name: figureName, amount: estimate.cost, unit: 'USDC' }],
-      market: pos.market,
+    line,
+    near: near && {
+      ...line,
+      id: nearId(line.id, near.step),
+      words: near.words,
+      stake: near.cost,
+      figures: [{ name: 'liquidation_cost', amount: near.cost, unit: 'USDC' }],
     },
   };
 }
 
-/** Exact dollar stake of waiting entry orders that could open a position while away. */
-function waitingEntryStake(orders: readonly Order[], facts: Facts): Dec | null {
+/** A trade lacks a part of its protection, and what it could lose is still being read: its sentence follows in a moment. */
+export function leaveComes(facts: Facts): boolean {
+  const positions = facts.mode === 'watching' ? null : val(facts.positions);
+  return !!positions?.some((pos) => isDec(pos.size) && sign(pos.size) > 0 && coverOf(pos).is !== 'whole' && lossComes(pos.market, facts));
+}
+
+/** Exact dollar stake of waiting entry orders that could open a position while away. Undefined: one of them counts in a coin whose rate isn't known. */
+function waitingEntryStake(orders: readonly Order[], facts: Facts, rateAt: (order: Order) => Dec | null): Dec | null | undefined {
   const quotes = val(facts.quotes);
   let total: Dec = '0';
   for (const order of orders) {
@@ -297,11 +361,81 @@ function waitingEntryStake(orders: readonly Order[], facts: Facts): Dec | null {
     const rem = waitingSize(order);
     const px = order.price ?? order.trigger ?? quotes?.[order.market]?.mark ?? null;
     if (!isDec(rem) || sign(rem) <= 0 || !px || !isDec(px) || sign(px) <= 0) continue;
-    const notional = mul(rem, px, 'ceil');
+    const notional = atRate(mul(rem, px, 'ceil'), rateAt(order), 'ceil');
+    // A sum that leaves one of them out would be too small.
+    if (notional === null) return undefined;
     total = round(sub(total, `-${notional}`), 8, 'ceil');
   }
   return sign(total) > 0 ? total : null;
 }
+
+interface Told {
+  /** The worst first. */
+  readonly trades: readonly UnprotectedCandidate[];
+  readonly quiet: ReadonlySet<MarketId>;
+  readonly stillRead: ReadonlySet<MarketId>;
+  /** Nobody can say right now whether these still lack what they lacked: something about them is being read, or can't be. */
+  readonly unjudged: ReadonlySet<MarketId>;
+}
+
+/** What is to be said about each open trade that lacks a part of its protection. */
+function toldOf(facts: Facts, positions: readonly Position[]): Told {
+  const dangers = val(facts.dangers);
+  const markets = val(facts.markets);
+  const account = val(facts.account);
+  const usual = val(facts.usualStop);
+  const shared = behindEach(account, positions);
+  const candidates: UnprotectedCandidate[] = [];
+  const quiet = new Set<MarketId>();
+  const stillRead = new Set<MarketId>();
+  const unjudged = new Set<MarketId>();
+  for (const pos of positions) {
+    const behind = account && worthBehind(account, pos.market);
+    const candidate = positionCandidate(
+      pos,
+      facts,
+      dangers,
+      markets,
+      behind,
+      rateOf(account, pos),
+      shared[pos.market] ?? null,
+      usual,
+      quiet,
+      stillRead,
+      unjudged,
+    );
+    if (candidate) candidates.push(candidate);
+  }
+  candidates.sort((a, b) => a.rank - b.rank || cmp(b.stake, a.stake) || (a.market < b.market ? -1 : a.market > b.market ? 1 : 0));
+  return { trades: candidates, quiet, stillRead, unjudged: new Set([...stillRead, ...unjudged]) };
+}
+
+/**
+ * Every trade that lacks a part of its protection, in the order `leave` names them: whoever puts the first one off hears of the next. `near` is what
+ * is said about the same trade once it comes near its liquidation all the same. A trade that is missing in `trades` no longer lacks anything, unless it
+ * is `unjudged`.
+ */
+export function leaveEach(facts: Facts): Pick<Told, 'trades' | 'unjudged'> {
+  const positions = facts.mode === 'watching' ? null : val(facts.positions);
+  return positions ? toldOf(facts, positions) : { trades: [], unjudged: new Set() };
+}
+
+/**
+ * What is put away together with a sentence about one trade: every step toward liquidation it is past already, so that Later at 4% isn't answered
+ * with "under 5%". The steps it hasn't reached yet stay open.
+ */
+export function nearPast(id: string, room: Dec | null): readonly string[] {
+  const first = /^(leave:.+:(?:no|late)-stop)(?::near-[\d.]+)?$/.exec(id)?.[1];
+  return first && room !== null && isDec(room)
+    ? nearSteps()
+        .filter((step) => cmp(room, step) < 0)
+        .map((step) => nearId(first, step))
+    : [];
+}
+
+/** The steps of a trade that stay put away: until it is well away from liquidation, and as long as nobody knows how far it is. */
+export const nearKept = (line: Line, room: Dec | null): readonly string[] =>
+  room !== null && isDec(room) && cmp(room, NEAR_LIQUIDATION_AGAIN) >= 0 ? [] : nearSteps().map((step) => nearId(line.id, step));
 
 /**
  * Pure speaker for "Before you go" (`leave`).
@@ -311,12 +445,8 @@ export function leave(facts: Facts): Line | null {
   if (facts.mode === 'watching') return null;
 
   const positions = val(facts.positions);
-  const dangers = val(facts.dangers);
   const markets = val(facts.markets);
   const account = val(facts.account);
-  const equity =
-    account && !account.unread?.includes('equity') && isDec(account.equity) && sign(account.equity) > 0 ? account.equity : null;
-  const usual = val(facts.usualStop);
 
   // If positions failed to load while the person is explicitly leaving, say so honestly instead of staying falsely quiet.
   if (positions === null) {
@@ -337,21 +467,15 @@ export function leave(facts: Facts): Line | null {
   }
 
   // Evaluate every open position for missing, partial, late, fired, or unreadable stops.
-  const candidates: UnprotectedCandidate[] = [];
-  const quietBareMarkets = new Set<MarketId>();
-  for (const pos of positions) {
-    const candidate = positionCandidate(pos, facts, dangers, markets, equity, usual, quietBareMarkets);
-    if (candidate) candidates.push(candidate);
-  }
-
-  if (candidates.length > 0) {
-    candidates.sort((a, b) => a.rank - b.rank || cmp(b.stake, a.stake) || (a.market < b.market ? -1 : a.market > b.market ? 1 : 0));
-    return candidates[0]!.line;
-  }
+  const { trades, quiet: quietBareMarkets, stillRead } = toldOf(facts, positions);
+  if (trades[0]) return trades[0].line;
+  if (stillRead.size > 0) return null;
 
   // All open positions either have whole stops or were intentionally kept quiet by `no_stop_prod_wd_liq`.
   // Check the night's walk-away judge (`live/risk/walk.ts`), without re-emitting a silenced bare-stop trade.
-  const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  const judged = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  // A trade that is kept quiet here never hides what else is missing.
+  const walk = judged?.bare?.some((id) => quietBareMarkets.has(id)) ? (judged.other ?? null) : judged;
   if (!walk) return null;
 
   if (walk.is === 'not yet') {
@@ -366,24 +490,30 @@ export function leave(facts: Facts): Line | null {
           walk.line.startsWith(`${c} has no stop`) ||
           walk.line.startsWith(`${c} has no auto-sell`) ||
           walk.line.startsWith(`${c} has no auto-close`) ||
+          walk.line.startsWith(`Your ${c} trade has no stop loss`) ||
           walk.line.startsWith(`Your ${c} trade has no auto-`)
         );
       })
     )
       return null;
     const orders = val(facts.orders) ?? [];
-    let stake: Dec | null = null;
+    let stake: Dec | null | undefined = null;
     if (fix?.do === 'cancel') {
       const targetIds = fix.orders === 'all' ? null : new Set(fix.orders);
       const matched = orders.filter((o) => (targetIds ? targetIds.has(o.id) : !fix.market || o.market === fix.market));
-      stake = waitingEntryStake(matched, facts);
+      stake = waitingEntryStake(matched, facts, (order) => coinRate(account, order));
     }
     if (stake === null && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0) {
       stake = walk.fixLoss;
     }
     if (stake === null) {
-      const posStake = positions.reduce<Dec>((acc, p) => (isDec(p.value) && sign(p.value) > 0 ? sub(acc, `-${p.value}`) : acc), '0');
-      if (sign(posStake) > 0) stake = posStake;
+      // Null as soon as one of them counts in a dollar whose rate isn't known: the line then stands without a sum.
+      const all = positions.reduce<Dec | null>((sum, p) => {
+        if (!isDec(p.value) || sign(p.value) <= 0) return sum;
+        const value = atRate(p.value, rateOf(account, p));
+        return sum === null || value === null ? null : add(sum, value);
+      }, '0');
+      if (all !== null && sign(all) > 0) stake = all;
     }
     const targetPos = market ? positions.find((p) => p.market === market) : undefined;
     const button =
@@ -402,7 +532,7 @@ export function leave(facts: Facts): Line | null {
               ? stopAction(false, targetPos?.side)
               : 'Check trades';
     const press: LinePress = fix ?? { open: 'walk', ...(market ? { market } : {}) };
-    if (stake === null || sign(stake) <= 0) {
+    if (stake == null || sign(stake) <= 0) {
       return {
         id: `leave:walk:${market ?? 'account'}`,
         moment: 'leave',

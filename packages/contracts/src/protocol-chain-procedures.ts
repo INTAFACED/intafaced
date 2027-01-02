@@ -100,11 +100,3 @@ export const PROTOCOL_PORTFOLIO_READ = defineProcedure({
     { verdict: 'refuse', input: { address: NOT_ADDRESS } },
   ],
 });
-
-export const PROTOCOL_CHAIN_PROCEDURES = [
-  PROTOCOL_ESCROW_STATUS,
-  PROTOCOL_ESCROW_DEAL,
-  PROTOCOL_ESCROW_BUILD,
-
-  PROTOCOL_PORTFOLIO_READ,
-] as const;

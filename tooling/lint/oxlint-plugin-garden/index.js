@@ -1,6 +1,7 @@
 import { absentRules } from './absent-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
 import { boxOwnReadRules } from './box-own-read-rule.js';
+import { centsRules } from './cents-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
 import { copyRules } from './copy-rules.js';
 import { deepEntryRules } from './deep-entry-rule.js';
@@ -19,10 +20,12 @@ import { redactedConfigRules } from './redacted-config-rule.js';
 import { serviceSentenceRules } from './service-sentence-rule.js';
 import { staleReadRules } from './stale-read-rule.js';
 import { tradingWalletRules } from './trading-wallet-rule.js';
+import { unheardSendRules } from './unheard-send-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
 import { useSharedHelper } from './duplicate-rules.js';
 import { venueNumberRules } from './venue-number-rule.js';
+import { venueSendDoorRules } from './venue-send-door-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -211,6 +214,7 @@ export default {
     ...holdReleaseDoorRules,
     ...journeySqlReadRules,
     ...boxOwnReadRules,
+    ...centsRules,
     ...ownMarketReadRules,
     ...tradingWalletRules,
     ...kitLookRules,
@@ -222,8 +226,10 @@ export default {
     ...redactedConfigRules,
     ...serviceSentenceRules,
     ...staleReadRules,
+    ...unheardSendRules,
     ...unlockedReadRules,
     ...unreadReadRules,
     ...venueNumberRules,
+    ...venueSendDoorRules,
   },
 };

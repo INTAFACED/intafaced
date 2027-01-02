@@ -1,5 +1,5 @@
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
-import { quietFastifyLogController } from '@intafaced/telemetry';
+import { loggedRequest, quietFastifyLogController } from '@intafaced/telemetry';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { registerTestAgeDoor, type TestAgeDoorDeps } from '@intafaced/service-kit';
@@ -19,14 +19,11 @@ export type SupportHttpAppDeps = {
   testAge?: Omit<TestAgeDoorDeps, 'installRawBody'>;
 };
 
-const BODY_LIMIT_BYTES = 14 * 1024 * 1024;
-
 export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: deps.logLevel ? { level: deps.logLevel } : false,
+    logger: deps.logLevel ? { level: deps.logLevel, serializers: { req: loggedRequest } } : false,
     logController: quietFastifyLogController(LogController),
     maxParamLength: 5_000,
-    bodyLimit: BODY_LIMIT_BYTES,
   });
 
   app.get('/health', async () => supportHealthHonesty({ serviceName: deps.serviceName, identitySecret: deps.identitySecret }));
@@ -54,8 +51,6 @@ export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<Fa
       identity: health.identity,
       ticketKbLoopObservedInLiveCompose: ticketKbLoopObservedInLiveCompose(),
       lastTicketCreateAtMs: loop.lastTicketCreateAtMs,
-      lastKbSearchAtMs: loop.lastKbSearchAtMs,
-      lastKbGetAtMs: loop.lastKbGetAtMs,
     };
   });
 

@@ -27,8 +27,6 @@ export interface ChargePrice {
   readonly perUnit?: Amount | null;
 }
 
-export const CHARGE_PRICE_UNSET: ChargePrice = Object.freeze({ perUnit: null });
-
 function requireModule(module: unknown): string {
   if (typeof module !== 'string' || !MODULE_ID.test(module)) throw new InvalidEntryError('module must be a lower-case module id');
   return module;

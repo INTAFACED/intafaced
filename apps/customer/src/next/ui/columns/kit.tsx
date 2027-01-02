@@ -1,5 +1,7 @@
 /** The few pieces every page is made of: a head, a section, a row, a field, a button. All stand on the same lines, 25 px apart. */
-import { dateWords } from './locale.ts';
+import { dayOf, type DayMove } from '../../base/day.ts';
+import { DaySpan, NyMark } from '../../base/day-words.tsx';
+import { SHUT, SignPath } from './sign.tsx';
 import {
   createContext,
   memo,
@@ -12,20 +14,25 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
-import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
+import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts';
+import { noLess, usd } from '../../base/cents.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
-import { farTold, waitingSize } from '../../base/distance.ts';
+import { farTold, stopEntry, waitingSize } from '../../base/distance.ts';
+import { rateOf } from '../../base/aside.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
+import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { someRead, type SomeRead } from '../../base/known.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import type {
   Account,
   Order,
   Owned,
   Dec,
+  Draft,
   Holding,
   Known,
   Live,
@@ -60,6 +67,7 @@ export const ACTS: ReadonlySet<string> = new Set([
   'sure',
   'suremoney',
   'suresell',
+  'surewallet',
   'order',
 ]);
 export interface Col {
@@ -100,7 +108,7 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
     c = useContext(ColIs);
   return (id, page, walk) => h.open(c.lane, c.at, id, page, walk);
 }
-const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+export const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /**
  * What a new trade in this market may use, at the leverage it is about to set. Only where one of the two decides that is the setting there asked for.
  * Undefined: still being read.
@@ -111,9 +119,10 @@ export function useFreeIn(
   open: Pick<Setting, 'marginMode'> | null | undefined,
   leverage: Dec,
   side: Position['side'],
+  chosen?: Setting['marginMode'] | null,
 ): Dec | null | undefined {
   const plug = usePlug(),
-    sure = modeIn(market, open?.marginMode, undefined),
+    sure = modeIn(market, open?.marginMode, chosen),
     orders = useLive(plug.orders),
     // An open trade keeps the leverage it has.
     waits = !open && !!market && (known(orders) ?? []).some((one) => one.market === market.id),
@@ -121,7 +130,7 @@ export function useFreeIn(
     set = useLive<Setting>(asked ?? NEVER);
   if (!account || !market || (asked && set.is === 'loading') || (!open && orders.is === 'loading')) return undefined;
   const now = known(set),
-    free = freeIn(account, market.id, sure ?? now?.marginMode ?? null);
+    free = freeIn(account, market.id, sure ?? now?.marginMode ?? null, side);
   if (open || (!waits && known(orders))) return free;
   return freeAt(free, market.id, {
     orders: known(orders),
@@ -129,11 +138,23 @@ export function useFreeIn(
     picked: leverage,
     side,
     adds: plug.mode === 'practice',
+    rate: rateOf(account, { market: market.id }),
   });
 }
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+/** Whether something of theirs still lies in Spending. New dollars lie in their own wallet, a card's too once they have come over. Null: nobody knows yet. */
+export function useKeepsSpending(): boolean | null {
+  return useKnown(usePlug().money?.places)?.some((one) => one.where === 'spending') ?? null;
+}
+export const useSomeRead = <T,>(live: Live<readonly T[]> | undefined): SomeRead<T> => someRead(useLive<readonly T[]>(live ?? NEVER));
+/** `free` is what a share of a sale is a share of, `all` what lies there. Null: not known, and then no share is offered. */
+export interface SaleBalance {
+  free: Dec | null;
+  all: Dec | null;
+  words: string;
+}
 /** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */
-export function useSaleBalance(plug: Plug, asset: string | undefined): { amount: Dec | null; words: string } {
+export function useSaleBalance(plug: Plug, asset: string | undefined): SaleBalance {
   const holdings = useLive(plug.holdings),
     source = plug.money?.gaps,
     gaps = useLive<readonly Gap[]>(source ?? NEVER);
@@ -143,13 +164,17 @@ export function saleBalance(
   holdings: Known<readonly Holding[]>,
   gaps: Known<readonly Gap[]> | undefined,
   asset: string | undefined,
-): { amount: Dec | null; words: string } {
-  if (!asset || holdings.is === 'loading' || gaps?.is === 'loading') return { amount: null, words: 'Reading your balance' };
-  if (holdings.is === 'old' || gaps?.is === 'old') return { amount: null, words: 'Waiting for a fresh balance' };
+): SaleBalance {
+  const unread = (words: string): SaleBalance => ({ free: null, all: null, words });
+  if (!asset || holdings.is === 'loading' || gaps?.is === 'loading') return unread('Reading your balance');
+  if (holdings.is === 'old' || gaps?.is === 'old') return unread('Waiting for a fresh balance');
   if (holdings.is !== 'known' || (gaps && (gaps.is !== 'known' || gaps.value.some((g) => g.id === 'trading'))))
-    return { amount: null, words: 'Balance unavailable' };
-  const amount = holdings.value.find((h) => h.asset === asset && h.where === 'trading' && !h.aside && !h.onItsWay)?.amount ?? '0';
-  return { amount, words: `You have ${many(amount)} ${asset}` };
+    return unread('Balance unavailable');
+  const mine = holdings.value.find((h) => h.asset === asset && h.where === 'trading' && !h.aside && !h.onItsWay),
+    amount = mine?.amount ?? '0',
+    free = mine ? (mine.free ?? null) : '0';
+  if (free === null || cmp(free, amount) === 0) return { free, all: amount, words: `You have ${many(amount)} ${asset}` };
+  return { free, all: amount, words: `You have ${many(amount)} ${asset}, ${many(free)} free to sell` };
 }
 /** What stands in this market and a stop or a target can end: a trade, or a coin that is owned. */
 export function useHeld(market: MarketId): Held | null {
@@ -172,6 +197,22 @@ export function useMarket(id: MarketId | null | undefined): Market | null {
   useLive(plug.markets);
   return id ? (marketsBy(plug).get(id) ?? null) : null;
 }
+/** The market an order is about. One that is changed says only which order it is, and what that one is about stands with the orders that wait. */
+export const draftMarket = (plug: Plug, draft: Draft): MarketId | null =>
+  draft.do === 'change order'
+    ? (known(plug.orders.read())?.find((o) => o.id === draft.orderId)?.market ?? null)
+    : 'market' in draft && draft.market
+      ? draft.market
+      : null;
+/** The same for a page that stays while the order is replaced: then the old one is gone, and its prices are still those of its market. */
+export function useDraftMarket(draft: Draft): MarketId | null {
+  const plug = usePlug(),
+    [was, keep] = useState<MarketId | null>(null);
+  useKnown(draft.do === 'change order' ? plug.orders : undefined);
+  const now = draftMarket(plug, draft);
+  if (now && now !== was) keep(now);
+  return now ?? was;
+}
 export const useAsset = (id: string): Asset | null => useKnown(usePlug().daily?.asset(id));
 
 // ---- how a figure looks
@@ -190,8 +231,7 @@ export const tone = (of: Dec | null | undefined, places = 2): string => {
 export function cash(of: Dec | null | undefined, plus = false, places = 2): string {
   const a = seen(of);
   if (a === null) return '–';
-  const t = f.money(a, { plus, places });
-  return /^[+−]/.test(t) ? `${t[0]}$${t.slice(1)}` : `$${t}`;
+  return usd(a, { plus, places });
 }
 /** Whole dollars, to the nearest one: with the cents cut off, a trade of $3,599.89 on the desk was $3,599 on Home. */
 export const whole = (of: Dec | null | undefined, plus = false): string => cash(of, plus, 0);
@@ -202,23 +242,25 @@ export const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? whole(d, 
 /** What stands under a need: what it costs and in what case, or that nobody knows. Money that waits costs nothing. */
 export const costOf = (n: Need): string =>
   n.cost
-    ? `${cash(n.cost)}${n.when ? ` ${n.when}` : ''}`
+    ? `${cash(noLess(n.cost))}${n.when ? ` ${n.when}` : ''}`
     : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
-/** An amount of a coin, in at most `most` figures: nobody reads the eighth digit in a list. */
+/** Up to this many figures an amount always stands whole, however little room its list asked for: a trade of 0.00998 BTC never reads 0.0099. */
+const WHOLE = 8;
+/** An amount of a coin. A longer one keeps about `most` figures and ends in "…", so that what is left of it is never read as the amount. */
 export function many(of: Dec, most = 6): string {
   const a = seen(of);
   if (a === null) return '–';
-  // a tiny amount keeps its first two digits: it is never shown as none
   const [w = '0', d = ''] = abs(a).split('.'),
-    keep = Math.max(
-      0,
-      Math.min(d.length, w === '0' && /[1-9]/.test(d) ? Math.max(most, d.search(/[1-9]/) + 2) : most - (w === '0' ? 0 : w.length)),
-    );
-  const cut = round(a, Math.min(18, keep), 'floor').split('.');
-  return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
+    whole = `${sign(a) < 0 ? '−' : ''}${w.replace(/\B(?=(\d{3})+$)/g, ',')}`,
+    before = w === '0' ? 0 : w.length;
+  if (!d || before + d.length <= Math.max(most, WHOLE)) return d ? `${whole}.${d}` : whole;
+  // a tiny amount keeps its first two digits: it is never shown as none. One decimal always stays, or "…" would read as more thousands.
+  const keep = Math.max(1, most - before, before ? 0 : d.search(/[1-9]/) + 2);
+  return keep < d.length ? `${whole}.${d.slice(0, keep)}…` : `${whole}.${d}`;
 }
 /** A waiting order on a chart, in a list or in the answer to a question. */
-export const waitingOrder = (o: Order): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
+export const waitingOrder = (o: Order): string =>
+  `${stopEntry(o) ? `Stop entry, ${o.side}` : o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
 /** "+0.05 ETH": what moved where that was a coin and no dollars. Null: the line is about dollars. */
 export const inCoin = ({ coin, asset }: { coin?: Dec | undefined; asset: string }): string | null =>
   coin ? `${coin.startsWith('-') ? '' : '+'}${many(coin, 5)} ${asset}` : null;
@@ -230,13 +272,19 @@ export const priced = (m: Market | null, of: Dec | null | undefined): string => 
   const p = seen(of);
   return p === null || !m ? '–' : f.price(p, m.priceStep(p));
 };
-const two = (n: number): string => String(n).padStart(2, '0');
-export const hour = (at: number): string => {
-  const d = new Date(at);
-  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+/** The same writing for a price that something waits at. One with more digits than the market's step keeps them all, so it is never another price. */
+export const waitsAt = (m: Market, of: Dec): string => {
+  const p = seen(of);
+  if (p === null) return '–';
+  const step = m.priceStep(p);
+  return f.price(p, places(p) > places(step) ? p : step);
 };
-export const day = (at: number): string => dateWords(at, { day: 'numeric', month: 'short' });
-export const when = (at: number): string => (new Date(at).toDateString() === new Date().toDateString() ? hour(at) : day(at));
+/** `unread`: what stands there until the market is read. */
+export function WaitsAt({ market, at, unread = at }: { market: MarketId; at: Dec; unread?: string }): JSX.Element {
+  const m = useMarket(market);
+  return <>{m ? waitsAt(m, at) : unread}</>;
+}
+export { day, exactHour, hour, when } from '../../base/locale.ts';
 export const long = (ms: number): string => {
   const m = Math.max(0, Math.round(ms / 60_000));
   return m < 1 ? 'under a minute' : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
@@ -260,9 +308,32 @@ export const Price = memo(function Price({ id, live }: { id: MarketId; live?: bo
     m = useMarket(id);
   return <span>{p ? priced(m, p) : p === undefined ? '…' : '–'}</span>;
 });
-export const Moved = memo(function Moved({ id, live }: { id: MarketId; live?: boolean }): JSX.Element {
-  const p = quoteOf(id, live, (q) => q.change24h);
-  return <span className={tone(p, 4)}>{p ? pct(p) : '–'}</span>;
+/** Both parts of one reading, so that a figure never stands under the label of another. */
+export function useDay(id: MarketId, live?: boolean): DayMove {
+  const k = quoteOf(id, live, (q) => {
+      const { move, closed } = dayOf(q);
+      return `${move ?? ''}|${closed ?? ''}`;
+    }),
+    [move, closed] = (k ?? '|').split('|');
+  return { move: move || null, closed: closed ? Number(closed) : null };
+}
+export const Moved = memo(function Moved({ id, live, hangs }: { id: MarketId; live?: boolean; hangs?: boolean }): JSX.Element {
+  const { move, closed } = useDay(id, live);
+  return (
+    <span className={tone(move, 4)}>
+      {move ? pct(move) : '–'}
+      <NyMark closed={closed} hangs={hangs} />
+    </span>
+  );
+});
+/** The same where its label stands beside it: "+0.65% in 24h", and for a share "since NY close". */
+export const MovedIn = memo(function MovedIn({ id, live, places }: { id: MarketId; live?: boolean; places?: number }): JSX.Element {
+  const { move, closed } = useDay(id, live);
+  return (
+    <>
+      <span className={tone(move, 4)}>{move ? pct(move, places) : '–'}</span> <DaySpan closed={closed} else="in 24h" />
+    </>
+  );
 });
 /** How far the price has to go until there. */
 export const Away = memo(function Away({ id, to }: { id: MarketId; to: Dec }): JSX.Element {
@@ -287,20 +358,10 @@ export const Since = memo(function Since({ id, from }: { id: MarketId; from: Dec
   return <span className={c ? (c > 0 ? 'up' : 'down') : ''}>{c === null || c === undefined ? '–' : pct(String(c))}</span>;
 });
 /** How long until then, never like a time on the clock: "in 3 min". */
+export const leftWords = (ms: number): string =>
+  ms <= 0 ? 'now' : ms < 60_000 ? `in ${Math.ceil(ms / 1000)} s` : ms < 3_600_000 ? `in ${Math.ceil(ms / 60_000)} min` : `in ${long(ms)}`;
 export function Left({ to }: { to: number }): JSX.Element {
-  const now = useNow(1000),
-    ms = to - now;
-  return (
-    <span>
-      {ms <= 0
-        ? 'now'
-        : ms < 60_000
-          ? `in ${Math.ceil(ms / 1000)} s`
-          : ms < 3_600_000
-            ? `in ${Math.ceil(ms / 60_000)} min`
-            : `in ${long(ms)}`}
-    </span>
-  );
+  return <span>{leftWords(to - useNow(1000))}</span>;
 }
 
 // ---- the pieces
@@ -311,7 +372,7 @@ export function Face({ of, share = false }: { of: string; share?: boolean }): JS
     </i>
   );
 }
-const PATHS: Record<string, string> = {
+const PATHS: Record<string, string> & { line: string } = {
   dollar:
     'M8 2.5v11M11 5.2C10.4 4.2 9.300 3.800 8 3.800c-1.700 0-3 .8-3 2.100 0 2.900 6.100 1.300 6.100 4.200 0 1.300-1.400 2.100-3.100 2.100-1.500 0-2.700-.6-3.200-1.700',
   in: 'M8 2.500v8M4.800 7.500L8 10.700l3.200-3.200M3 13.500h10',
@@ -324,22 +385,21 @@ const PATHS: Record<string, string> = {
   warn: 'M8 2.800l5.800 10.200H2.200zM8 6.600v3M8 11.200v.2',
   go: 'M6 3.500L10.500 8 6 12.500',
   person: 'M8 2.800a2.600 2.600 0 1 0 0 5.200 2.600 2.600 0 0 0 0-5.200zM3 13.500c.4-2.600 2.300-4 5-4s4.600 1.400 5 4',
+  people:
+    'M6 3.200a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zM1.800 13c.3-2.300 1.900-3.500 4.200-3.500s3.900 1.200 4.200 3.500M10.300 3.500a2.200 2.200 0 0 1 0 4.100M11.800 9.800c1.400.4 2.200 1.500 2.400 3.200',
+  link: 'M6.700 9.300a2.600 2.600 0 0 0 3.700 0l2.200-2.200a2.600 2.600 0 0 0-3.700-3.700l-.9.900M9.300 6.700a2.600 2.600 0 0 0-3.700 0L3.400 8.900a2.600 2.600 0 0 0 3.700 3.700l.9-.9',
   pin: 'M5.500 2.500h5l-.7 4 2.200 2.200H4l2.200-2.200zM8 8.700v5',
-  shut: 'M4 4l8 8M12 4l-8 8',
+  shut: SHUT,
   wallet: 'M2.500 4.500h9.500v2M2.500 4.500v8h11v-6h-11M11 9.500h.2',
   chart: 'M2.500 11.500l3.500-4 2.500 2 5-6',
   line: 'M2.500 8h11',
+  grows: 'M8 13.500V7.500M8 9.500C8 6.800 6.200 5 3 5c0 2.800 1.800 4.500 5 4.500zM8 7.500c0-3 1.900-5 5-5 0 3.200-1.900 5-5 5z',
   card: 'M2.500 4h11v8h-11zM2.500 7h11',
+  shield: 'M8 2l5 1.800v3.700c0 3-2 5.200-5 6.500-3-1.300-5-3.500-5-6.500V3.800zM5.800 8l1.600 1.600 2.900-3',
   mic: 'M8 2.2a2.2 2.2 0 0 0-2.2 2.2v3.4a2.2 2.2 0 0 0 4.4 0V4.4A2.2 2.2 0 0 0 8 2.2zM4 7.8a4 4 0 0 0 8 0M8 11.8v2.2M6 14h4',
 };
 export function Sign({ of }: { of: keyof typeof PATHS | string }): JSX.Element {
-  return (
-    <i className="face">
-      <svg viewBox="0 0 16 16" aria-hidden>
-        <path d={PATHS[of] ?? PATHS['line']} />
-      </svg>
-    </i>
-  );
+  return <SignPath d={PATHS[of] ?? PATHS['line']} />;
 }
 
 interface RowProps {
@@ -437,6 +497,7 @@ export function Part({
   b,
   c,
   tone: t,
+  whole,
 }: {
   name: ReactNode;
   id?: string;
@@ -445,6 +506,7 @@ export function Part({
   b?: ReactNode;
   c?: ReactNode;
   tone?: 'warn' | 'good';
+  /** Its name is a sentence: it goes on in a second line and is never cut. */ whole?: boolean;
 }): JSX.Element {
   const col = useCol(),
     open = useOpen(),
@@ -474,7 +536,7 @@ export function Part({
       {inside}
     </button>
   ) : (
-    <div className="part">{inside}</div>
+    <div className={`part${whole ? ' whole' : ''}`}>{inside}</div>
   );
 }
 export function Head({
@@ -641,6 +703,7 @@ export const Chips = ({
 /** The one thing a person has to allow first. It stands where the review would stand, because without it there is none; when it is done, the review is there again. */
 export interface Step {
   words: string;
+  /** See `Problem.next`. */ ends?: true;
   start(): Promise<void>;
 }
 export const stepOf = (p: Problem | undefined): Step | undefined => (p?.weight === 'stops' ? p.next : undefined);
@@ -649,11 +712,14 @@ export function useStepOf(p: Problem | undefined): Step | undefined {
   const door = useDoor();
   return door && p?.weight === 'stops' && p.field === 'account' ? door : stepOf(p);
 }
-/** The way to the sign-in, for whoever isn't signed in: what is kept with an account can't be set without one. */
-export function useDoor(): Step | undefined {
+/** The way to the sign-in, for whoever isn't signed in: what is kept with an account can't be set without one. `anew`: to the page that makes an account. */
+export function useDoor(anew = false): Step | undefined {
   const { leave, plug } = useContext(HouseIs),
     visitor = useKnown(plug.who)?.as === 'visitor';
-  return visitor && leave ? { words: 'Sign in', start: async () => void leave({ room: 'door' }) } : undefined;
+  if (!visitor || !leave) return undefined;
+  return anew
+    ? { words: 'Create an account', start: async () => void leave({ room: 'door', part: 'new' }) }
+    : { words: 'Sign in', start: async () => void leave({ room: 'door' }) };
 }
 /** What is missing before anything can leave; `wallet`: only when the wallet itself isn't open, which is all that a move of money needs. */
 export function useStep(wallet?: 'wallet'): Step | undefined {
@@ -763,13 +829,14 @@ export function Rest({ least = 4, children }: { least?: number; children: (rows:
 
 /**
  * The engine counts in USDC; a person reads dollars. "200 USDC" becomes "$200"; where the coin itself matters, it is named on its own line. "≈" is said as
- * a word, and no line ends between a minus and its figure.
+ * a word, and no line ends between a minus and its figure. A place that only the desk has gets the name it has here.
  */
 export const plain = (w: string): string =>
   dollars(w.replace(/^(?:\w+:)?(\w+)-(?:PERP|USDC) /, '$1 '))
     .replace(/≈ ?(?=[−$\d])/g, 'about ')
     .replace(/−(?=[$\d])/g, '−\u2060')
-    .replace(/, Reduce only\b/, '. It can only make your trade smaller');
+    .replace(/, Reduce only\b/, '. It can only make your trade smaller')
+    .replace(LOOK_ON_DESK, LOOK_FROM_HOME);
 
 /** The coins most people know, the largest first. The rest follow by what is traded in a day. */
 const BIG = [

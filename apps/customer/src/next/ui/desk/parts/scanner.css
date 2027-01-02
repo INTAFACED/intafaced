@@ -1,0 +1,364 @@
+.summit .scanner {
+  & > .head {
+    gap: 9px;
+    overflow: hidden;
+  }
+  & > .head > * {
+    flex: none;
+  }
+  /* The name gives way before the times beside it do. */
+  & > .head > .scanFace {
+    flex: 0 1 auto;
+    min-width: 23px;
+    overflow: hidden;
+  }
+  & > .head > .grow {
+    flex: 1 1 0;
+  }
+  & > .head > .tabs {
+    gap: 1px;
+    margin-inline-end: -6px;
+  }
+  & > .head > .tabs button {
+    padding: 0 6px;
+  }
+  /* Only these two: the small window of its link has the same name. */
+  & span.pick {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  & span.pick select {
+    appearance: none;
+    height: 23px;
+    padding: 0 15px 0 3px;
+    field-sizing: content;
+    font-size: var(--sm);
+    color: var(--soft);
+  }
+  & span.pick select:hover {
+    color: var(--fg);
+  }
+  & span.pick > svg {
+    position: absolute;
+    inset-inline-end: 1px;
+    pointer-events: none;
+  }
+  & > .scroll {
+    overflow-anchor: none;
+    scroll-padding-top: 23px;
+    scroll-snap-type: y proximity;
+    /* Whole rows only. */
+    max-height: calc(23px + round(down, 100% - var(--head) - 23px - var(--why, 0px), var(--tr)));
+  }
+  & > .scroll.asking {
+    --why: 24px;
+  }
+  & > .scroll.asking.slim {
+    --why: 38px;
+  }
+  & table,
+  & tbody tr + tr {
+    scroll-snap-align: start;
+  }
+  /* The column widths reserve space. A longer quote may expand its column, never lose digits. */
+  & table {
+    table-layout: auto;
+    text-align: end;
+  }
+  & :is(th, td) {
+    padding: 0 5px;
+    white-space: nowrap;
+  }
+  & :is(th, td):first-child {
+    padding-inline-start: 12px;
+    text-align: start;
+  }
+  & :is(th, td):last-child {
+    padding-inline-end: calc(12px - var(--bar, 0px));
+  }
+  & th {
+    padding-block: 0;
+    font-weight: inherit;
+  }
+  & th button {
+    gap: 2px;
+    height: 21px;
+    padding: 0 3px;
+    margin-inline: -3px;
+    color: var(--dim);
+    font-weight: 440;
+  }
+  & th button.active {
+    color: var(--fg);
+  }
+  & td {
+    font-weight: 500;
+  }
+  & td:first-child button {
+    width: max-content;
+    justify-content: flex-start;
+  }
+  & td:first-child small {
+    font-size: 9px;
+  }
+  & tr.selected {
+    box-shadow: none;
+  }
+  & tr.selected td:first-child {
+    box-shadow: var(--selection);
+  }
+  & .far {
+    padding: 1px 4px;
+    margin-inline-end: -4px;
+    border-radius: 3px;
+    font-weight: 640;
+    background: color-mix(in srgb, currentColor 13%, transparent);
+  }
+  & .far:not(.pos, .neg) {
+    color: var(--fg);
+  }
+  & :is(.none, .low, .less) {
+    color: var(--dim);
+  }
+  & .less {
+    font-size: 9px;
+  }
+  & .with {
+    display: inline-block;
+    width: 1em;
+    margin-inline-start: 5px;
+    text-align: center;
+    font-style: normal;
+    color: var(--dim);
+  }
+  & .with.pos {
+    color: var(--up);
+  }
+  & .with.neg {
+    color: var(--down);
+  }
+  & :is(th, td)[data-col='out'] {
+    text-align: start;
+    padding-inline-start: 14px;
+  }
+  & .why {
+    font-size: var(--sm);
+    color: var(--soft);
+  }
+  & .rangeBar {
+    position: relative;
+    display: inline-block;
+    vertical-align: middle;
+    width: 56px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--edge);
+  }
+  & .rangeBar > i {
+    position: absolute;
+    top: -3px;
+    width: 3px;
+    height: 9px;
+    margin-inline-start: -1.5px;
+    border-radius: 1px;
+    background: var(--fg);
+  }
+  & .nothing {
+    display: grid;
+    place-items: center;
+    padding: 18px 12px;
+    color: var(--soft);
+  }
+  & .scanFace {
+    height: 23px;
+    min-width: 23px;
+    padding: 0 3px;
+    gap: 4px;
+    font-size: var(--sm);
+    color: var(--soft);
+  }
+  & .scanFace:is(:hover, .on) {
+    color: var(--fg);
+  }
+  & .scanFace > :is(svg, small) {
+    flex: none;
+  }
+  & .scanFace > span {
+    min-width: 0;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .scanFace > small {
+    color: var(--dim);
+  }
+  & th button.asked {
+    color: var(--fg);
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  & tr.gone td {
+    opacity: 0.5;
+  }
+  & .noMatch {
+    display: grid;
+    gap: 5px;
+    text-align: center;
+  }
+  & .noMatch small {
+    color: var(--dim);
+  }
+  /* Why a market is in the scan. One line of its own under the rows, so no row grows. */
+  & > .whyLine {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 24px;
+    margin-top: auto;
+    padding: 0 12px;
+    font-size: var(--sm);
+    border-top: 1px solid var(--edge);
+  }
+  & > .whyLine p {
+    display: flex;
+    flex: 1 1 0;
+    gap: 9px;
+    min-width: 0;
+    margin: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+    color: var(--soft);
+  }
+  & > .whyLine p > * {
+    flex: none;
+  }
+  & > .whyLine b {
+    color: var(--fg);
+    font-weight: 560;
+  }
+  & > .whyLine :is(small, i) {
+    color: var(--dim);
+    font-style: normal;
+  }
+  & > .whyLine [data-meets='no'] i {
+    color: var(--fg);
+  }
+  & > .whyLine > small {
+    flex: none;
+  }
+  & > .scroll.slim + .whyLine {
+    height: 38px;
+  }
+  & > .scroll.slim + .whyLine p {
+    flex-wrap: wrap;
+    gap: 1px 9px;
+    max-height: 36px;
+    overflow-y: auto;
+  }
+  & .floating.scanPop {
+    width: 296px;
+  }
+  & .scanList {
+    max-height: 168px;
+    overflow-y: auto;
+    padding-bottom: 5px;
+    margin-bottom: 5px;
+    border-bottom: 1px solid var(--edge);
+  }
+  & .scanList > div {
+    display: flex;
+  }
+  & .scanList > div > button:first-child {
+    display: flex;
+    flex: 1 1 0;
+    justify-content: space-between;
+    min-width: 0;
+    padding: 0 8px;
+  }
+  & .scanList span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .scanList .tool[aria-pressed='true'] {
+    color: var(--fg);
+    background: var(--edge);
+  }
+  & .scanPop > small[role='status'] {
+    display: block;
+    padding: 2px 8px 6px;
+    white-space: normal;
+  }
+  & .scanStart {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 0 8px;
+    white-space: nowrap;
+    column-gap: 9px;
+  }
+  & .scanStart > button {
+    padding: 0;
+    font-size: var(--sm);
+    color: var(--soft);
+  }
+  & .scanStart > button:hover {
+    color: var(--fg);
+  }
+  & .ask {
+    display: grid;
+    grid-template-columns: 92px 74px 1fr auto;
+    align-items: center;
+    gap: 6px;
+    height: 27px;
+    padding: 0 8px;
+  }
+  & .ask > small,
+  & .scanSum > small {
+    color: var(--dim);
+  }
+  & .than {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--soft);
+  }
+  & .than input {
+    width: 48px;
+    height: 21px;
+    padding: 0 4px;
+    text-align: end;
+    border-radius: 4px;
+    background: var(--edge);
+  }
+  & .than input[aria-invalid] {
+    outline: 1px dashed currentColor;
+  }
+  & .scanSum {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 27px;
+    padding: 0 8px;
+  }
+  & .scanSave {
+    display: flex;
+    gap: 6px;
+    padding: 0 6px;
+  }
+  & .scanSave .field {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  & .scanSave button {
+    height: 28px;
+    padding: 0 8px;
+    color: var(--fg);
+  }
+  & .scanSave button:disabled {
+    color: var(--dim);
+  }
+}

@@ -9,7 +9,8 @@ import {
   setPasskeySecondStep,
 } from './auth/passkey-manage.js';
 import { encodePurposes, parsePurposes } from './auth/passkey-purposes.js';
-import { toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
+import { factorGateTrpcError } from './auth/factor-gate.js';
+import type { SecurityStepUp } from './auth/security-step-up.js';
 import { IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passkeys-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
@@ -29,7 +30,7 @@ function mapManage(err: unknown): never {
             : 'BAD_REQUEST';
     throw new TRPCError({ code, message: err.code, cause: err });
   }
-  return toSecurityStepUpTrpc(err);
+  throw factorGateTrpcError(err) ?? err;
 }
 
 export function createPasskeyManageRouter(sql: Sql, stepUp: SecurityStepUp, limits: { readonly maxPerAccount?: number | undefined } = {}) {

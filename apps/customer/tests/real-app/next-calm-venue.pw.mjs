@@ -54,14 +54,14 @@ test('J-home-ia-01 #9 Home counts on the stop only while the open trade has it, 
   await secondDesk(home, privateKey);
   await home.goto('/home');
   await expectFront(home, 'next');
-  const quiet = home.getByRole('region', { name: 'What needs you', exact: true });
+  const quiet = home.getByRole('region', { name: 'Account status', exact: true });
   const warning = home.getByRole('region', { name: 'Needs you', exact: true });
-  const trades = home.getByRole('region', { name: 'Open trades', exact: true });
-  const clear = home.getByText('You can leave it alone', { exact: true });
+  const trades = home.getByRole('region', { name: 'Open positions', exact: true });
+  const clear = home.getByText('No action pending', { exact: true });
   await expect(quiet).toContainText('Before you leave', wait);
-  await expect(quiet).toContainText('1 auto-sell stays at the exchange.', wait);
+  await expect(quiet).toContainText('1 stop loss stays at the exchange.', wait);
   // The full check's own reason stands on the card too, not only that something is in the way.
-  await expect(quiet).toContainText('ETH isn’t a market I know.', wait);
+  await expect(quiet).toContainText('I couldn’t read the margin rules of ETH.', wait);
   await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   const remove = await anotherStop(page, market, '', '');
@@ -73,21 +73,21 @@ test('J-home-ia-01 #9 Home counts on the stop only while the open trade has it, 
   await position();
   await home.bringToFront();
   // Removing the stop drops the line that counts on it immediately; for a non-liquidating trade (~$300 on $15,000),
-  // proactive Needs you stays quiet while Open trades shows "No auto-sell"/"No auto-close" and "Am I safe?" still says no.
-  await expect(trades).toContainText(/ETH.*No auto-(?:sell|close)/i, wait);
-  await expect(home.getByText('1 auto-sell stays at the exchange')).toHaveCount(0, wait);
+  // proactive Needs you stays quiet while Open trades shows "No stop loss"/"No stop loss" and "Am I safe?" still says no.
+  await expect(trades).toContainText(/ETH.*No stop loss/i, wait);
+  await expect(home.getByText('1 stop loss stays at the exchange')).toHaveCount(0, wait);
   await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   await home.reload();
   await expectFront(home, 'next');
-  await expect(trades).toContainText(/ETH.*No auto-(?:sell|close)/i, wait);
-  await expect(home.getByText('1 auto-sell stays at the exchange')).toHaveCount(0, wait);
+  await expect(trades).toContainText(/ETH.*No stop loss/i, wait);
+  await expect(home.getByText('1 stop loss stays at the exchange')).toHaveCount(0, wait);
   await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   await home.keyboard.press('Control+k');
   const ask = home.getByRole('combobox', { name: 'Search or say what to do' });
   await ask.fill('Am I safe?');
-  await expect(home.getByText(/No\.\s*Your ETH trade has no auto-(?:sell|close)/i)).toBeVisible(wait);
+  await expect(home.getByText(/No\.\s*Your ETH trade has no stop loss/i)).toBeVisible(wait);
   await position();
   expect(await exits()).toEqual([]);
 });
@@ -110,11 +110,11 @@ test('J-home-ia-02 #4 only rooms in this beta can be selected in Home and desk s
     await field.fill('activity');
     await expect(scope.getByRole('option', { name: /Activity/ }).first()).toBeVisible(wait);
     await field.fill('chain');
-    const none = desk ? scope.getByRole('button', { name: 'No matches · Clear search' }) : page.getByText(/I don’t understand that yet/);
-    await expect(none).toBeVisible(wait);
-    await expect(scope.getByRole('option')).toHaveCount(0);
+    // Nothing here is called that, so what is nearest stands there instead of an empty list. The room this beta doesn't have is never among it.
+    await expect(scope.getByText(/^(?:I don’t know that yet\. You can|Closest to that)$/)).toBeVisible(wait);
+    await expect(scope.getByRole('option').first()).toBeVisible(wait);
+    await expect(scope.getByRole('option', { name: /\bchain\b/i })).toHaveCount(0);
     await field.press('Enter');
-    await expect(field).toHaveValue('chain');
     await expect(page).toHaveURL(where);
     await expect(page.getByText('Not in this beta', { exact: true })).toHaveCount(0);
   }

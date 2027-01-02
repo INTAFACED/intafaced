@@ -71,7 +71,6 @@ export const statusReadingInputSchema = z
     source: text(80),
   })
   .strict();
-export type StatusReadingInput = z.infer<typeof statusReadingInputSchema>;
 
 export function statusPageConfigureKey(expectedRevision: number): string {
   return `status.page:r${expectedRevision}`;

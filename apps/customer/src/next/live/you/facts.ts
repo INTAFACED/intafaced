@@ -5,8 +5,8 @@
 import { byFamily, deviceName } from '../../../features/account/plain';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { IDENTITY_SECURITY_LOG } from '@intafaced/contracts/identity-security-log-procedures';
-import type { Device, Devices, Happened, Limit, Reach, Security, Standing, WayIn } from '../../plug/person';
-import type { Answer } from '../store';
+import type { Device, Devices, Happened, Limit, Reach, Security, SignInLock, Standing, WayIn } from '../../plug/person';
+import { has, type Answer } from '../store';
 import type { Reads } from './reads';
 
 type Of<K extends keyof Reads> = Reads[K]['now'] extends { read(): Answer<infer V> } ? V : never;
@@ -33,7 +33,14 @@ export const secondStep = (f: Pick<Facts, 'factors' | 'passkeys'>): 'authenticat
   f.factors.authenticator.on ? 'authenticator' : f.passkeys.secondStep && f.passkeys.passkeys.length > 0 ? 'passkey' : null;
 
 type InSecurity = Pick<Facts, 'factors' | 'methods' | 'passkeys' | 'totp' | 'idle' | 'trusted'>;
-export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
+/** A lock that couldn't be read is said as that: the rest of the page still stands, and nobody is told that nothing is locked. */
+export function lockOf(read: Answer<Facts['lock']>): SignInLock {
+  if (!has(read)) return { is: read.missing === 'loading' ? 'loading' : 'unread' };
+  const { locked, setBy, unlocksAt } = read.value;
+  if (!locked) return { is: 'open' };
+  return { is: 'locked', by: setBy === 'self' ? 'you' : setBy === 'support' ? 'us' : null, until: time(unlocksAt) };
+}
+export function security(f: InSecurity & Pick<Facts, 'reset'>, lock: SignInLock): Security {
   const second = secondStep(f),
     ways: WayIn[] = [];
   if (f.methods.password) ways.push({ id: 'password', kind: 'password', words: 'Password', added: null, for: ['sign in'] });
@@ -66,18 +73,18 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
   const keys = f.passkeys.passkeys.length,
     open: { words: string; why: string; order: Security['open'][number]['order'] }[] = [];
   if (!second && keys === 0)
-    open.push({ words: 'Add a passkey', why: 'Then nobody gets in with your mail or your password alone.', order: 'add passkey' });
+    open.push({ words: 'Add a passkey', why: 'Your email or password alone is then no longer enough.', order: 'add passkey' });
   if (!second && keys > 0)
     open.push({
       words: 'Ask for your passkey at every sign-in',
-      why: 'Until then it is only one more way in.',
+      why: 'Until then a passkey is optional.',
       order: 'ask for my passkey',
     });
   if (second === 'passkey' && keys === 1 && !f.factors.authenticator.on)
-    open.push({ words: 'Add a second passkey', why: 'If you lose the only one, you are locked out for a while.', order: 'add passkey' });
+    open.push({ words: 'Add a second passkey', why: 'If you lose your only one, you are locked out for a while.', order: 'add passkey' });
   if (f.factors.authenticator.on && f.factors.recoveryCodesLeft < 3)
     open.push({
-      words: 'Make new recovery codes',
+      words: 'Create new recovery codes',
       why: `Only ${f.factors.recoveryCodesLeft} of your recovery codes are left.`,
       order: 'new recovery codes',
     });
@@ -87,7 +94,7 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
     mailWord: null,
     asksForPasskey: f.passkeys.secondStep && keys > 0,
     knowsDevices: f.trusted.check === 'on',
-    lock: { on: false, until: null },
+    lock,
     idle: { seconds: f.idle.own.idleSeconds, range: { from: f.idle.range.minSeconds, to: f.idle.range.maxSeconds } },
     reset: f.reset.waiting ? { until: Date.parse(f.reset.waiting.completesAt) } : null,
     open,
@@ -115,7 +122,7 @@ export function reach(f: InSecurity, frozen = false): readonly Reach[] {
   if (f.methods.emailCode.on && f.methods.emailCode.proved)
     all.push({ id: 'mail', of: 'mail', words: 'Your mail', gets: second ? [] : ['see', 'change sign-in'], stops, close });
   if (f.methods.password) {
-    const mail = !second && f.trusted.check === 'on' ? 'A code to your mail' : null;
+    const mail = !second && f.trusted.check === 'on' ? 'An email code' : null;
     all.push({
       id: 'password',
       of: 'password',
@@ -181,22 +188,25 @@ export function devices(sessions: Facts['sessions'], trusted: Facts['trusted']):
 // ---------------------------------------------------------------- open, frozen, or broken into
 
 const WHY = {
-  compromise: 'You froze it because somebody may have got in.',
+  compromise: 'You froze it because someone may have had access.',
   temporary: 'You froze it for a break.',
   personal: 'You froze it.',
 } as const;
+/** Only these two lift a freeze. */
+export const canUnfreeze = (f: Pick<Facts['factors'], 'passkeys' | 'authenticator'>): boolean => f.passkeys.count > 0 || f.authenticator.on;
+export const ONLY_SUPPORT = 'You have no passkey or authenticator. Without one, only Support can unfreeze your account.';
 const TODO = {
-  password: ['password', 'Take a new password'],
+  password: ['password', 'Change password'],
   second_factor: ['second step', 'Add a passkey or an authenticator'],
-  devices: ['devices', 'Look over your devices'],
-  api_keys: ['keys', 'End the keys you don’t know'],
-  addresses: ['addresses', 'Look over your saved addresses'],
+  devices: ['devices', 'Check your devices'],
+  api_keys: ['keys', 'End keys you don’t recognize'],
+  addresses: ['addresses', 'Check your saved addresses'],
 } as const;
-/** `closing` null: that isn't known, and then the standing says so. */
+/** `closing` null: that isn't known, and then the standing says so. `factors` null: what they have isn't known, and then it names both ways. */
 export function standing(
   freeze: Facts['freeze'],
   broken: Facts['broken'],
-  mayAsk: number | null,
+  factors: Parameters<typeof canUnfreeze>[0] | null,
   closing: Facts['closing'] | null = null,
 ): Standing {
   const limits: Limit[] = [];
@@ -206,19 +216,24 @@ export function standing(
       words: WHY[freeze.reason ?? 'personal'],
       since: time(freeze.since),
       stops: ['trade', 'withdraw', 'make a key', 'change sign-in', 'add an address'],
-      out: {
-        by: 'you',
-        words: 'You can open it again with your passkey or your authenticator.',
-        from: mayAsk,
-        order: { do: 'unfreeze' },
-      },
+      out:
+        factors && !canUnfreeze(factors)
+          ? { by: 'us', words: ONLY_SUPPORT, from: null, order: null }
+          : {
+              by: 'you',
+              words: factors
+                ? 'You can unfreeze it with your passkey or authenticator.'
+                : 'Unfreezing needs a passkey or an authenticator. Without one, only Support can unfreeze your account.',
+              from: null,
+              order: { do: 'unfreeze' },
+            },
     });
   const one = broken.case,
     on = closing?.closure?.status === 'requested' ? time(closing.closure.effectiveAt) : null;
   return {
     is: freeze.frozen ? 'frozen' : on === null ? 'open' : 'closing',
     limits,
-    may: freeze.frozen ? ['sign in'] : ['sign in', 'trade', 'withdraw', 'close positions', 'change sign-in'],
+    may: freeze.frozen ? ['sign in', 'close positions'] : ['sign in', 'trade', 'withdraw', 'close positions', 'change sign-in'],
     appeal: null,
     closing: closing === null ? undefined : on === null ? null : { on },
     brokenInto: one
@@ -237,25 +252,32 @@ export function standing(
 type Event = ProcedureOutput<typeof IDENTITY_SECURITY_LOG>['events'][number];
 const DID: Readonly<Record<Event['kind'], string>> = {
   account_made: 'Account made',
-  email_verified: 'Mail address confirmed',
+  email_verified: 'Email address confirmed',
   signed_in: 'Signed in',
-  api_key_created: 'API key made',
-  api_key_revoked: 'API key ended',
+  api_key_created: 'API key created',
+  api_key_revoked: 'API key revoked',
   totp_added: 'Authenticator added',
-  totp_removed: 'Authenticator taken away',
+  totp_removed: 'Authenticator removed',
   totp_replaced: 'Authenticator changed',
   recovery_codes_renewed: 'New recovery codes made',
   passkey_added: 'Passkey added',
-  passkey_removed: 'Passkey taken away',
+  passkey_removed: 'Passkey removed',
+  signin_method_added: 'Sign-in method added',
+  signin_method_removed: 'Sign-in method removed',
+  passkey_step_on: 'Passkey asked for at sign-in',
+  passkey_step_off: 'Passkey no longer asked for at sign-in',
+  wallet_recovery_started: 'Wallet recovery started',
+  wallet_recovery_stopped: 'Wallet recovery stopped',
+  wallet_recovery_done: 'Wallet recovery code used',
   password_changed: 'Password changed',
-  anti_phishing_set: 'Word for our mails set',
-  anti_phishing_cleared: 'Word for our mails taken away',
+  anti_phishing_set: 'Anti-phishing code set',
+  anti_phishing_cleared: 'Anti-phishing code removed',
   account_frozen: 'Account frozen',
-  account_reactivated: 'Account opened again',
+  account_reactivated: 'Account unfrozen',
 };
 const BY: Readonly<Record<string, string>> = {
   password: 'with the password',
-  email_code: 'with a mailed code',
+  email_code: 'with an email code',
   passkey: 'with a passkey',
   wallet: 'with a wallet',
 };
@@ -281,7 +303,7 @@ const AREA: Readonly<Record<string, string>> = {
   identity: 'your profile',
   bank: 'your bank',
   notify: 'your notices',
-  support: 'your letters to us',
+  support: 'your messages to us',
   tax: 'your taxes',
   campaigns: 'your rewards',
   ops: 'operations',

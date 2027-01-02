@@ -1,0 +1,1444 @@
+/* Follow a trader. Both ends of the result are one size, and what speaks against it stands in the size of a figure that counts. Rows and hairlines, no boxes in boxes. */
+.glass main.fo {
+  display: grid;
+  gap: 11px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1fr) 372px;
+  /* A low window takes from the charts below, never from the way between the two results. */
+  grid-template-rows: max-content minmax(min-content, 1fr) minmax(200px, 270px);
+  grid-template-areas: 'top top top side' 'hero hero hero side' 'days begun cost side';
+}
+.glass main.fo:not(.whole) {
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: 'top top top side' 'hero hero hero side';
+}
+.glass .fo {
+  & .fo-top {
+    grid-area: top;
+    padding: 12px 14px 12px 18px;
+  }
+  & .fo-hero {
+    grid-area: hero;
+  }
+  & .fo-days {
+    grid-area: days;
+  }
+  & .fo-begun {
+    grid-area: begun;
+  }
+  & .fo-cost {
+    grid-area: cost;
+  }
+  & .fo-side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    min-height: 0;
+  }
+  & .fo-mine {
+    flex: 0 1 auto;
+    max-height: 44%;
+  }
+  &:not(.whole) .fo-mine {
+    max-height: none;
+  }
+  /* Where nobody can say, there is less to tell. What is told keeps its own height, so no empty glass is drawn. */
+  &:not(.whole):not(:has(> .fo-sample)) .fo-hero:has(> .fo-ahead) {
+    align-self: start;
+    max-height: 100%;
+  }
+  &:not(.whole) .fo-unknown {
+    flex: 0 1 auto;
+    padding-bottom: 6px;
+  }
+  & .fo-unknown,
+  & .fo-given {
+    flex: 1 1 0;
+  }
+  & .fo-drawn {
+    flex: 1 1 0;
+    min-height: 180px;
+  }
+  & .fo-drawn .press {
+    margin: 8px 10px;
+  }
+  & .title h2 {
+    font-size: 13px;
+  }
+  & .list h3 {
+    padding: 10px 10px 4px;
+    font-size: 11.5px;
+    font-weight: 560;
+    color: var(--w3);
+  }
+}
+.glass .fo-top > h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* While there is no answer the list keeps its own height, and the picture of a made-up one fills the rest. A low window has no room for it. */
+.glass .fo-sample {
+  display: none;
+}
+@media (min-width: 1201px) and (min-height: 930px) {
+  .glass main.fo:has(> .fo-sample) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: 'top top top side' 'hero hero hero side' 'sample sample sample side';
+    & .fo-sample {
+      grid-area: sample;
+      display: flex;
+    }
+    & .fo-ahead {
+      grid-template-rows: repeat(4, auto);
+    }
+  }
+}
+@media (min-width: 1201px) and (max-width: 2599px) {
+  .glass .fo-sample > :is(.fo-answer, .fo-facts, .fo-chart) {
+    display: none;
+  }
+}
+.glass .fo-none {
+  padding: 18px;
+}
+.glass :is(.fo-hero, .fo-sample) > .fo-answer {
+  padding: 6px 18px 12px;
+}
+.glass :is(.fo-hero, .fo-sample) > .fo-way {
+  flex: 1;
+  min-height: 176px;
+  margin: 6px 18px 12px;
+}
+.glass .fo-quiet {
+  flex: none;
+  padding: 0 8px 2px;
+}
+
+/* ---- what the desktop and the phone share */
+:is(.glass, .ph) .fo-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  & .fo-terms {
+    flex: 1 0 100%;
+  }
+  & > .press {
+    width: auto;
+    flex: none;
+    height: 36px;
+    margin: 0;
+    padding-inline: 20px;
+  }
+}
+:is(.glass, .ph) .fo-field {
+  flex: 1 1 240px;
+  display: flex;
+  height: 36px;
+  border-radius: var(--r);
+  background: rgba(var(--g0), 0.4);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.24);
+  &:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 13px;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--w1);
+    font-size: 14.5px;
+    font-weight: 520;
+    text-align: start;
+    user-select: text;
+  }
+  & input::placeholder {
+    color: var(--w3);
+    font-weight: 460;
+  }
+}
+:is(.glass, .ph) .fo-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  & .picks {
+    display: flex;
+    gap: 4px;
+    margin: 0;
+  }
+  & .picks button {
+    --bp: 9px;
+    color: var(--w2);
+  }
+  & .picks [aria-pressed='true'] {
+    color: var(--w1);
+    background: var(--plate);
+    border-color: var(--plate-line);
+  }
+}
+:is(.glass, .ph) .fo-money {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--r);
+  background: rgba(var(--g0), 0.34);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
+  color: var(--w3);
+  &:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+  &.wrong {
+    box-shadow: 0 0 0 1.2px var(--warn);
+  }
+  & u {
+    margin-right: -4px;
+    color: var(--w2);
+    text-decoration: none;
+  }
+  & input {
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--w1);
+    font-size: 13px;
+    font-weight: 590;
+    text-align: right;
+  }
+}
+:is(.glass, .ph) .fo-no {
+  flex: 1 0 100%;
+  color: var(--w1);
+  text-wrap: pretty;
+}
+:is(.glass, .ph) .fo-example {
+  white-space: normal;
+  color: var(--w2);
+  &[aria-pressed='true'] {
+    color: var(--w1);
+    background: var(--plate);
+    box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
+    border-radius: var(--r);
+  }
+}
+.glass .fo-whose {
+  flex: none;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px 0 18px;
+}
+:is(.glass, .ph) .fo-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: var(--w3);
+  & b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+}
+:is(.glass, .ph) .fo-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  & em {
+    font-style: normal;
+    color: var(--w1);
+  }
+  & .press {
+    width: auto;
+    height: 28px;
+    margin: 0;
+  }
+}
+:is(.glass, .ph) .fo-else {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--w2);
+  & li + li {
+    margin-top: 6px;
+  }
+  & .fo-try {
+    margin: 0 8px 0 0;
+  }
+}
+:is(.glass, .ph) .fo-try {
+  margin-left: 10px;
+  color: var(--w1);
+  font-weight: 560;
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--t3), 0.4);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+:is(.glass, .ph) .fo-answer {
+  display: grid;
+  gap: 5px;
+  color: var(--w2);
+  font-size: 13.5px;
+  line-height: 20px;
+  user-select: text;
+  & h2 {
+    font-size: 27px;
+    line-height: 34px;
+    font-weight: 560;
+    letter-spacing: -0.014em;
+    color: var(--w1);
+    text-wrap: balance;
+  }
+  & h2 b {
+    font-weight: 640;
+    color: var(--w1);
+  }
+  & h2 b.up {
+    color: var(--up);
+  }
+  & h2 b.down {
+    color: var(--down);
+  }
+  & .fo-lead {
+    color: var(--w1);
+    font-size: 14.5px;
+    font-weight: 540;
+  }
+  & p {
+    max-width: 124ch;
+    text-wrap: pretty;
+  }
+  & p b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & small {
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w3);
+  }
+  & .press {
+    width: auto;
+  }
+}
+:is(.glass, .ph) .fo-facts {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 18px;
+  border-block: 1px solid var(--hair);
+  & > div {
+    display: block;
+    padding: 9px 14px 10px;
+    border-left: 1px solid var(--hair);
+  }
+  & > div:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  & dt {
+    color: var(--w2);
+  }
+  & dd {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 16px;
+    text-align: start;
+    color: var(--w3);
+  }
+  & dd.n {
+    font-size: 21px;
+    line-height: 27px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--w1);
+  }
+  & .heed dd:last-child {
+    color: var(--w1);
+    font-weight: 540;
+  }
+}
+
+/* ---- following somebody with practice money */
+:is(.glass, .ph) .fo-offer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--w2);
+  & b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & .press {
+    width: auto;
+    flex: none;
+    height: 30px;
+    margin: 0;
+  }
+}
+.glass .fo-offer {
+  padding: 10px 18px 12px;
+}
+/* The answer they say yes to stays above it, and the form or the copy takes the place of the pictures. */
+.glass main.fo.copying.copying {
+  grid-template-rows: max-content max-content minmax(min-content, max-content) minmax(150px, 1fr);
+  grid-template-areas: 'top top top side' 'hero hero hero side' 'copy copy copy side' 'days days days side';
+}
+.glass main.fo.copying.copying:not(.whole) {
+  grid-template-rows: max-content minmax(0, 1fr) max-content;
+  grid-template-areas: 'top top top side' 'hero hero hero side' 'copy copy copy side';
+}
+.glass .fo-follows {
+  grid-area: copy;
+}
+:is(.glass, .ph) .fo-copy {
+  color: var(--w2);
+  user-select: text;
+  & h2 {
+    font-size: 19px;
+    line-height: 26px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & h2 b {
+    font-weight: 640;
+  }
+  & :is(h2, dd) .up {
+    color: var(--up);
+  }
+  & h2 .down {
+    color: var(--down);
+  }
+  & h3 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & p {
+    margin: 0 0 8px;
+    max-width: 62ch;
+    text-wrap: pretty;
+  }
+  & .lead {
+    font-size: 14.5px;
+    line-height: 21px;
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & .picks {
+    display: flex;
+    margin: 0 0 12px;
+  }
+  & .picks button {
+    height: 32px;
+  }
+  & .picks [aria-pressed='true'] {
+    color: var(--w1);
+    background: var(--plate);
+    border-color: var(--plate-line);
+  }
+  & .fo-lines.fo-lines {
+    padding: 0;
+  }
+  & .fo-lines li:first-child {
+    padding-top: 0;
+  }
+  & .fo-lines b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & .fo-list.fo-list > div {
+    padding: 0;
+  }
+  & :is(p, dl) + h3 {
+    margin-top: 16px;
+  }
+  & .fo-did {
+    margin: 0;
+    & > div + div {
+      margin-top: 8px;
+    }
+    & dt {
+      color: var(--w2);
+    }
+    & dd {
+      margin: 0;
+      color: var(--w1);
+    }
+  }
+  & footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    & .press {
+      width: auto;
+      flex: none;
+      height: 32px;
+      margin: 0;
+    }
+    & p {
+      flex: 1 0 100%;
+      margin: 0;
+      color: var(--w3);
+    }
+    & p.said {
+      color: var(--w1);
+    }
+  }
+}
+.glass .fo-copy {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  & > section {
+    padding: 16px 20px 14px 18px;
+  }
+  & > section + section {
+    border-left: 1px solid var(--hair);
+  }
+}
+.ph .fo-offer {
+  padding: 4px 16px 14px;
+}
+.ph .fo-copy {
+  padding: 0 16px 14px;
+}
+/* For a thumb. */
+.ph :is(.fo-offer .press.press, .fo-copy footer .press.press, .fo-copy .picks button.press, .fo-copy .picks button) {
+  height: 42px;
+}
+.ph .fo-copy > section + section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hair);
+}
+:is(.glass, .ph) .fo-signs {
+  list-style: none;
+  counter-reset: sign;
+  & li {
+    counter-increment: sign;
+    display: flex;
+    gap: 10px;
+    padding: 5px 0;
+    color: var(--w2);
+  }
+  & li::before {
+    content: counter(sign);
+    flex: none;
+    width: 1ch;
+    color: var(--w3);
+  }
+  & .on {
+    color: var(--w1);
+    font-weight: 580;
+  }
+  & .done {
+    color: var(--w3);
+  }
+  & .done::before {
+    content: '✓';
+  }
+}
+/* Both in one size: neither of them is the better one. */
+:is(.glass, .ph) .fo-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 8px;
+  & > div {
+    display: block;
+  }
+  & > div + div {
+    padding-left: 14px;
+    border-left: 1px solid var(--hair);
+  }
+  & dt {
+    color: var(--w2);
+  }
+  & dd {
+    margin: 0;
+    text-align: start;
+    font-size: 21px;
+    line-height: 27px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--w1);
+  }
+}
+
+/* The way from theirs to yours. `--a` and `--b`: the lower and the upper end of a bar, as parts of the picture. */
+:is(.glass, .ph) .fo-way {
+  list-style: none;
+  & s,
+  & u {
+    position: absolute;
+    text-decoration: none;
+  }
+  & s {
+    background: rgba(var(--t3), 0.42);
+  }
+  & .step.up s {
+    background: rgba(var(--u), 0.55);
+  }
+  & .step.down s {
+    background: rgba(var(--d), 0.6);
+  }
+  & .end s {
+    background: rgba(var(--t1), 0.8);
+  }
+  & .bitcoin s {
+    background: rgba(var(--t3), 0.5);
+  }
+  & .yours.up s {
+    background: var(--up);
+  }
+  & .yours.down s {
+    background: var(--down);
+  }
+  /* Between its two ends nobody knows. */
+  & .yours u {
+    color: var(--w1);
+    background: repeating-linear-gradient(118deg, currentColor 0 1px, transparent 1px 4px);
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+  & .yours.up u {
+    color: var(--up);
+  }
+  & .yours.down u {
+    color: var(--down);
+  }
+  & .n {
+    font-weight: 560;
+    color: var(--w2);
+    white-space: nowrap;
+  }
+  & .end .n {
+    font-weight: 640;
+    color: var(--w1);
+  }
+  & .end.up .n {
+    color: var(--up);
+  }
+  & .end.down .n {
+    color: var(--down);
+  }
+  & .name {
+    color: var(--w3);
+  }
+  & .end .name {
+    color: var(--w1);
+    font-weight: 560;
+  }
+}
+.glass .fo-way {
+  --foot: 54px;
+  --head: 22px;
+  /* Room for the words under a bar that hangs below nothing. */
+  --tail: 17px;
+  display: flex;
+  & li {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  & .yours {
+    flex-grow: 1.7;
+  }
+  & i {
+    position: absolute;
+    inset: var(--head) 0 calc(var(--foot) + var(--tail));
+  }
+  & i::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: calc(var(--zero) * 100%);
+    height: 1px;
+    background: rgba(var(--t3), 0.26);
+  }
+  & s,
+  & u {
+    left: 14%;
+    right: 14%;
+    bottom: calc(var(--a) * 100%);
+    height: max(1.5px, calc((var(--b) - var(--a)) * 100%));
+  }
+  & .n {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+    --plot: calc(100% - var(--foot) - var(--tail) - var(--head));
+    bottom: calc(var(--foot) + var(--tail) + var(--plot) * max(var(--b), var(--zero)) + 3px);
+    font-size: 12.5px;
+    line-height: 17px;
+  }
+  & .under .n {
+    bottom: calc(var(--foot) + var(--tail) + var(--plot) * var(--a) - 20px);
+  }
+  & .end .n {
+    font-size: 14px;
+  }
+  & .name {
+    position: absolute;
+    inset: auto 5px 0;
+    height: calc(var(--foot) - 8px);
+    font-size: 11.5px;
+    line-height: 15px;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
+:is(.glass, .ph) .fo-bar {
+  display: block;
+  position: relative;
+  height: 3px;
+  margin: 8px 0 4px;
+  overflow: hidden;
+  background: rgba(var(--t3), 0.14);
+  & s {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: rgba(var(--t1), 0.85);
+    transition: width 0.6s var(--ease);
+  }
+}
+:is(.glass, .ph) .fo-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 16px;
+  font-size: 12.5px;
+  line-height: 18px;
+  & li {
+    color: var(--w4);
+  }
+  & b {
+    display: block;
+    font-weight: 560;
+  }
+  & .now {
+    color: var(--w2);
+  }
+  & .now b,
+  & .done b {
+    color: var(--w1);
+  }
+  & .done {
+    color: var(--w3);
+  }
+  & .done b::after {
+    content: ' ✓';
+    color: var(--w3);
+  }
+  & .fo-clock {
+    font-size: 15px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+:is(.glass, .ph) .fo-certain.fo-certain {
+  margin-top: 8px;
+  padding-top: 11px;
+  border-top: 1px solid var(--hair);
+  color: var(--w1);
+}
+:is(.glass, .ph) .fo-ahead {
+  display: grid;
+  color: var(--w3);
+  font-size: 12.5px;
+  line-height: 18px;
+  user-select: text;
+  & dt {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & dd {
+    margin: 0;
+    max-width: 64ch;
+    text-align: start;
+    text-wrap: pretty;
+  }
+}
+.glass .fo-ahead {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  grid: repeat(4, minmax(min-content, 1fr)) / auto-flow minmax(0, 1fr);
+  gap: 0 28px;
+  margin: 0 18px 8px;
+  & > div {
+    display: block;
+    padding: 11px 0;
+    border-top: 1px solid var(--hair);
+  }
+  & dd {
+    max-width: 84ch;
+  }
+}
+:is(.glass, .ph) .fo-chart {
+  flex: 1;
+  min-height: 0;
+  margin: 0 12px 10px 18px;
+  display: flex;
+  flex-direction: column;
+}
+:is(.glass, .ph) .fo-key {
+  flex: none;
+  height: 22px;
+  line-height: 22px;
+  display: flex;
+  /* What has no room left goes as a whole: the last word is never cut. */
+  flex-wrap: wrap;
+  gap: 0 14px;
+  font-size: 11.5px;
+  color: var(--w3);
+  white-space: nowrap;
+  overflow: hidden;
+  & b {
+    font-weight: 580;
+    color: var(--w1);
+  }
+  & .k-days {
+    margin-left: auto;
+  }
+  & :is(.k-you, .k-bitcoin)::before {
+    content: '';
+    display: inline-block;
+    width: 13px;
+    margin-right: 6px;
+    vertical-align: 3px;
+    border-top: 2px solid var(--w1);
+  }
+  & .k-bitcoin.k-bitcoin::before {
+    border-top: 1px solid var(--w3);
+  }
+  & .k-ends::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 9px;
+    margin-right: 6px;
+    vertical-align: -1px;
+    border: 1.5px solid var(--w1);
+    border-left: 0;
+  }
+  & .k-fell::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 6px;
+    vertical-align: 1px;
+    border-radius: 50%;
+    background: var(--down);
+  }
+}
+:is(.glass, .ph) .fo-paper {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+  & canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+}
+:is(.glass, .ph) .fo-starts {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 18px 12px;
+  color: var(--w2);
+  & b {
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & b.up {
+    color: var(--up);
+  }
+  & b.down {
+    color: var(--down);
+  }
+  & > div {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    margin: 8px 0 4px;
+    background: linear-gradient(rgba(var(--t3), 0.3), rgba(var(--t3), 0.3)) 0 var(--zero) / 100% 1px no-repeat;
+  }
+  & button {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+  & s {
+    position: absolute;
+    inset-inline: 16%;
+    /* Neither won nor lost lies on the line itself. */
+    top: calc(var(--zero) - 1px);
+    background: rgba(var(--t3), 0.5);
+    opacity: 0.85;
+  }
+  /* Which way it went and whether that is sure are two things: a gain that nobody can be sure of goes up too, without a colour. */
+  & .rise s {
+    top: auto;
+    bottom: calc(100% - var(--zero));
+  }
+  & .up s {
+    background: var(--up);
+  }
+  & .down s {
+    background: var(--down);
+  }
+  & button:is(:hover, :focus-visible) s {
+    opacity: 1;
+  }
+  & > div:hover button:not(:hover) s {
+    opacity: 0.4;
+  }
+  & footer {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--w3);
+  }
+}
+:is(.glass, .ph) .fo-list {
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 10px;
+    line-height: 24px;
+    white-space: nowrap;
+  }
+  & dt {
+    color: var(--w2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & dd {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & dd.up {
+    color: var(--up);
+  }
+  & dd.down {
+    color: var(--down);
+  }
+  & .on {
+    background: var(--plate);
+    border-radius: var(--r);
+  }
+  & .on dt {
+    color: var(--w1);
+  }
+}
+/* Whole sentences: a reason that is cut off explains nothing. */
+:is(.glass, .ph) .fo-list.fo-why > div {
+  align-items: baseline;
+  padding-block: 4px;
+  line-height: 1.4;
+  white-space: normal;
+  & dd {
+    white-space: nowrap;
+  }
+}
+:is(.glass, .ph) .fo-lines {
+  list-style: none;
+  padding: 0 10px;
+  color: var(--w2);
+  user-select: text;
+  & li {
+    padding: 6px 0;
+    text-wrap: pretty;
+  }
+  & li + li {
+    border-top: 1px solid var(--hair);
+  }
+}
+/* The sentences that don't fit are not there, and the last line says how many. */
+.glass .fo-fit > .fo-lines {
+  padding-inline: 18px;
+}
+.glass .fo-fit {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  &.list {
+    overflow: hidden auto;
+  }
+  & .off {
+    visibility: hidden;
+  }
+  & .fo-rest {
+    position: absolute;
+    inset: auto 0 0;
+    height: 32px;
+    padding: 0 18px;
+    text-align: start;
+    font-weight: 560;
+    color: var(--w1);
+    &:hover {
+      background: rgba(var(--t3), 0.1);
+    }
+  }
+}
+:is(.glass, .ph) .fo-looks {
+  list-style: none;
+  & .item {
+    position: relative;
+    overflow: hidden;
+    min-height: 42px;
+  }
+  & [aria-current] {
+    background: var(--plate);
+    box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
+    border-radius: var(--r);
+  }
+  & .name {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    line-height: 16px;
+  }
+  & .name b {
+    font-weight: 560;
+    text-align: start;
+    color: var(--w1);
+  }
+  & .name small {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+  }
+  & .item > .n {
+    font-weight: 560;
+    color: var(--w2);
+  }
+  & .item > .up {
+    color: var(--up);
+  }
+  & .item > .down {
+    color: var(--down);
+  }
+  /* Both halves of the line, one under the other. A long one takes another line, because neither may be cut off. */
+  & .fo-both {
+    flex: 1;
+    min-width: 0;
+    padding-block: 4px;
+    white-space: normal;
+    display: grid;
+    line-height: 16px;
+    text-align: end;
+    font-size: 12px;
+    color: var(--w2);
+    & .n {
+      font-weight: 560;
+      color: var(--w1);
+    }
+    &.down .n {
+      color: var(--down);
+    }
+  }
+  & .item > .n i {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    background: rgba(var(--t1), 0.8);
+  }
+}
+:is(.glass, .ph) .fo-where {
+  padding-top: 8px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--w2);
+  text-wrap: pretty;
+  & p {
+    margin: 0;
+  }
+  & p + p {
+    padding-top: 6px;
+  }
+  & .picks {
+    display: flex;
+    gap: 6px;
+    padding-top: 6px;
+    & button {
+      flex: 1;
+    }
+  }
+}
+:is(.glass, .ph) .fo-quiet {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--w3);
+  text-wrap: pretty;
+}
+
+/* ---- other widths of the desktop */
+/* Too low for the way between the two results and the charts below it at once: then the whole room rolls, and nothing lies out of reach. */
+@media (max-height: 899px) {
+  .glass main.fo.whole {
+    overflow: hidden auto;
+  }
+}
+@media (min-width: 2600px) {
+  .glass main.fo {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.8fr) minmax(0, 0.8fr) 1080px;
+    grid-template-rows: auto minmax(0, 1fr) 420px;
+  }
+  .glass main.fo:not(.whole) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 620px;
+    & .fo-ahead {
+      grid-template-rows: repeat(2, auto);
+    }
+  }
+  .glass main.fo.whole .fo-side {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+    & .fo-mine.fo-mine {
+      grid-row: 1 / span 2;
+      max-height: none;
+    }
+    & .fo-quiet {
+      grid-column: 1 / -1;
+    }
+  }
+  .glass .fo-answer h2 {
+    font-size: 34px;
+    line-height: 42px;
+  }
+}
+@media (min-width: 2600px) and (min-height: 930px) {
+  .glass main.fo:has(> .fo-sample) {
+    & .fo-sample {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+      grid-auto-flow: column;
+      & > .fo-way {
+        grid-area: 1 / 2 / -1 / 3;
+      }
+    }
+  }
+}
+@media (max-width: 1500px) {
+  .glass main.fo {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1fr) 316px;
+  }
+  .glass .fo-way .name {
+    inset-inline: 0;
+    font-size: 11px;
+  }
+}
+@media (max-width: 1200px) {
+  .glass main.fo.copying.copying.copying {
+    grid-template-rows: none;
+    grid-template-areas: 'top top' 'hero hero' 'copy copy' 'days days' 'side side';
+    & .fo-hero {
+      min-height: 0;
+    }
+  }
+  .glass main.fo.fo {
+    overflow: hidden auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+    grid-template-areas: 'top top' 'hero hero' 'days days' 'begun cost' 'side side';
+    & .fo-hero {
+      min-height: 540px;
+    }
+    & :is(.fo-days, .fo-begun, .fo-cost) {
+      height: 280px;
+    }
+    & .fo-side > * {
+      flex: none;
+      max-height: none;
+    }
+  }
+}
+
+/* ---- the phone: one column, 44 under the thumb */
+.ph main.fo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 calc(var(--foot) + 24px);
+  & .fo-back {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 0 6px;
+    & h1 {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--w1);
+    }
+    & .back-to {
+      --bh: 32px;
+      width: auto;
+      margin: 0;
+    }
+  }
+  & .fo-top {
+    padding: 10px;
+  }
+  & .fo-field {
+    flex: 1 1 0;
+    height: 44px;
+    & input {
+      /* Below 16 the phone zooms in when somebody types. */
+      font-size: 16px;
+      padding: 0 11px;
+    }
+  }
+  & .fo-ask > .press {
+    height: 44px;
+    padding-inline: 16px;
+  }
+  & .fo-terms {
+    flex: 1 0 100%;
+    gap: 6px;
+    & .picks {
+      flex: 1;
+    }
+    & .picks button {
+      --bh: 36px;
+      --bp: 4px;
+      flex: 1;
+    }
+    & .picks:nth-child(n + 3) {
+      flex: 1 0 100%;
+    }
+  }
+  & .fo-money {
+    height: 36px;
+    & input {
+      font-size: 16px;
+    }
+  }
+  & .fo-who {
+    display: grid;
+    padding: 12px 16px 4px;
+    line-height: 17px;
+  }
+  & .fo-acts {
+    flex-wrap: wrap;
+    padding: 4px 16px 14px;
+    & .press {
+      flex: 1;
+      height: 40px;
+    }
+    & em {
+      flex: 1 0 100%;
+    }
+  }
+  & .fo-try {
+    display: block;
+    min-height: 40px;
+    margin: 0;
+    text-align: start;
+  }
+  & .fo-more {
+    flex: 1 0 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 32px;
+    padding: 0 3px;
+    text-align: start;
+    line-height: 16px;
+    color: var(--w2);
+    & b {
+      font-weight: 600;
+      color: var(--w1);
+    }
+  }
+  & .fo-terms[hidden] {
+    display: none;
+  }
+  & .fo-answer {
+    padding: 4px 16px 12px;
+    & h2 {
+      font-size: 25px;
+      line-height: 31px;
+    }
+    /* The amount has a line of its own, unless the sentence goes on after it. */
+    & h2:not(.fo-whole) b {
+      display: block;
+    }
+    &.cannot h2 b,
+    &.reading h2 b {
+      display: inline;
+    }
+  }
+  & .fo-facts {
+    margin: 0 16px 6px;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 0;
+    & > div {
+      padding: 9px 0 9px 12px;
+    }
+    & > div:nth-child(odd) {
+      padding-left: 0;
+      border-left: 0;
+    }
+    & > div:nth-child(n + 3) {
+      border-top: 1px solid var(--hair);
+    }
+  }
+  & .fo-way {
+    padding: 0 16px 10px;
+    & li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0 10px;
+      padding: 6px 0;
+    }
+    & .end {
+      padding: 8px 0;
+    }
+    & li + li {
+      border-top: 1px solid var(--hair);
+    }
+    & .n {
+      grid-area: 1 / 2;
+      font-size: 13px;
+    }
+    & i {
+      position: relative;
+      grid-column: 1 / -1;
+      height: 7px;
+      margin-top: 4px;
+    }
+    & .end i {
+      height: 11px;
+    }
+    & i::before {
+      content: '';
+      position: absolute;
+      inset-block: -3px;
+      left: calc(var(--zero) * 100%);
+      width: 1px;
+      background: rgba(var(--t3), 0.3);
+    }
+    & s,
+    & u {
+      inset-block: 0;
+      left: calc(var(--a) * 100%);
+      width: max(1.5px, calc((var(--b) - var(--a)) * 100%));
+    }
+  }
+  & .fo-ahead {
+    padding: 0 16px 10px;
+    & > div {
+      display: block;
+      padding: 9px 0;
+    }
+    & > div + div {
+      border-top: 1px solid var(--hair);
+    }
+  }
+  & .fo-steps {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    & li:not(.fo-clock) {
+      grid-column: 1;
+    }
+    & .fo-clock {
+      grid-area: 1 / 2;
+    }
+  }
+  & .fo-chart {
+    height: 230px;
+    flex: none;
+    margin: 0 10px 8px 16px;
+  }
+  & .fo-starts {
+    height: 170px;
+    padding: 0 16px 12px;
+    flex: none;
+  }
+  & .fo-list {
+    padding: 0 6px 8px;
+    & > div {
+      line-height: 28px;
+    }
+  }
+  & .fo-lines {
+    padding: 0 16px 8px;
+  }
+  & .item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 16px;
+    text-align: start;
+  }
+  & button.item:active {
+    background: rgba(var(--t3), 0.13);
+  }
+  & .words {
+    padding: 0 16px 12px;
+  }
+  & .fo-quiet {
+    padding: 4px 16px;
+  }
+}
+/* No dock lies over this room, so nothing at its foot has to fade away under one. */
+.ph .scene:has(main.fo)::after {
+  height: var(--foot);
+}
+/* On the phone nothing else gives this line a look, or this button its room. */
+.ph .fo .words + h3 {
+  margin: 0;
+  padding: 4px 16px;
+  font-size: 12.5px;
+  line-height: 17px;
+  font-weight: 560;
+  color: var(--w3);
+}
+.ph .fo-looks + .press {
+  margin: 8px 16px;
+}
+.ph .fo-where .press {
+  margin: 8px 0;
+}
+.ph main.fo .fo-where .item {
+  padding-inline: 0;
+}

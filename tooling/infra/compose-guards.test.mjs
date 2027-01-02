@@ -51,3 +51,12 @@ test('whatever the site passes calls on to has an address that never changes', (
     assert.match(block, /\n      front: \{ ipv4_address: 172\.30\.0\.\d+ \}\n/, name);
   }
 });
+
+// Catches: a schema whose role gets a password of its own on a host, while the migrations still come with the published one. Nothing starts then.
+test('the migrations are given the password of every role they sign in with', () => {
+  const jobs = readFileSync(fileURLToPath(new URL('./migrate-all.mjs', import.meta.url)), 'utf8');
+  const schemas = [...jobs.matchAll(/\['svc-[a-z-]+', '([a-z_]+)'/g)].map((found) => found[1]);
+  assert.ok(schemas.length >= 17, `${schemas.length} schemas`);
+  const block = compose.split(/\n(?=  [a-z0-9-]+:\n)/).find((one) => one.includes('container_name: intafaced-migrate\n'));
+  for (const schema of schemas) assert.ok(block.includes(`SVC_${schema.toUpperCase()}_DB_PASSWORD: \${`), schema);
+});

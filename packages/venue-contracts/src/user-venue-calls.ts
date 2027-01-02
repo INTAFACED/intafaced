@@ -29,14 +29,17 @@ export const USER_VENUE_READS = {
   trades: { path: '/trades', args: ['symbol', 'limit'] },
   candles: { path: '/candles', args: ['symbol', 'interval', 'query'] },
   pastPrices: { path: '/past-prices', args: ['symbols', 'interval', 'limit'] },
+  openInterestChanges: { path: '/open-interest-changes', args: ['hours'] },
   prepare: { path: '/prepare', args: ['account', 'signer', 'intent', 'landBy'] },
   balances: { path: '/balances', args: ['account'] },
   balanceGlance: { path: '/balance-glance', args: ['account'] },
+  trailingStopPlaced: { path: '/trailing-stop-placed', args: ['account', 'stop', 'times'] },
   openOrders: { path: '/open-orders', args: ['account'] },
   orderByClientId: { path: '/order-by-client-id', args: ['account', 'venueClientOrderId'] },
   orderHistory: { path: '/order-history', args: ['account', 'opts'] },
+  ordersOverTime: { path: '/orders-over-time', args: ['account'] },
   fills: { path: '/fills', args: ['account', 'since', 'past', 'opts'] },
-  positions: { path: '/positions', args: ['account'] },
+  positions: { path: '/positions', args: ['account', 'opts'] },
   withdrawal: { path: '/withdrawal', args: ['account', 'nonce'] },
   withdrawalTerms: { path: '/withdrawal-terms', args: ['asset', 'account'] },
   depositRoutes: { path: '/deposit-routes', args: [] },
@@ -46,6 +49,7 @@ export const USER_VENUE_READS = {
   ownMoves: { path: '/own-moves', args: ['account', 'past'] },
   builderFeeApproval: { path: '/builder-fee-approval', args: ['account', 'builder'] },
   feeStatus: { path: '/fee-status', args: ['account'] },
+  referral: { path: '/referral', args: ['account'] },
   builderTotals: { path: '/builder-totals', args: ['builder'] },
   builderClaims: { path: '/builder-claims', args: ['builder'] },
   builderAccountMode: { path: '/builder-account-mode', args: ['builder'] },
@@ -79,11 +83,20 @@ export const USER_VENUE_READS = {
   readForCopy: { path: '/read-for-copy', args: ['account', 'from'] },
   visitorReading: { path: '/visitor-reading', args: ['visitor', 'from'] },
   visitorBefore: { path: '/visitor-before', args: ['visitor', 'reading'] },
+  visitorTrades: { path: '/visitor-trades', args: ['visitor', 'wanted'] },
   accountBefore: { path: '/account-before', args: ['account', 'reading'] },
   borrowedBooks: { path: '/borrowed-books', args: [] },
   copyAccount: { path: '/copy-account', args: ['account', 'wanted'] },
   undoCopy: { path: '/undo-copy', args: ['account', 'undo'] },
   forgetCopied: { path: '/forget-copied', args: ['account', 'forget'] },
+  practiceEarnings: { path: '/practice-earnings', args: ['account', 'range'] },
+  practiceWithdrawal: { path: '/practice-withdrawal', args: ['account', 'amount'] },
+  loan: { path: '/loan', args: ['account'] },
+  lentAndOwed: { path: '/lending', args: ['account'] },
+  practiceRuns: { path: '/practice-runs', args: ['account'] },
+  startRun: { path: '/start-run', args: ['account', 'wanted'] },
+  addToRun: { path: '/add-to-run', args: ['account', 'wanted'] },
+  bringRunBack: { path: '/bring-run-back', args: ['account', 'wanted'] },
   replayScenarios: { path: '/replay-scenarios', args: [] },
   replayScenario: { path: '/replay-scenario', args: ['scope', 'scenarioId'] },
   replayFromAddress: { path: '/replay-from-address', args: ['scope', 'from'] },
@@ -109,3 +122,8 @@ export interface UserVenueNotOffered {
 }
 
 export const VENUE_LANE_HEADER = 'x-venue-lane';
+
+/** Said where an exchange has answered as much as it does in a minute, with how long that lasts. People read it. */
+export const venueBusyWords = (seconds: number): string =>
+  `The exchange answers no more requests from here this minute. Try again in ${seconds} s.`;
+export const isVenueBusyWords = (words: string): boolean => /^The exchange answers no more requests .* Try again in \d+ s\.$/.test(words);

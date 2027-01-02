@@ -49,12 +49,42 @@ export class ProviderUnavailableError extends Error {
 export interface EmbeddedWalletMaker {
   createWallet(input: { ownerRef: string; passkey: EmbeddedWalletPasskey }): Promise<ProviderWallet>;
 }
+/** Somebody's wallet as its provider has it: who opens it there, and where a code for it would go. */
+export interface WalletAtProvider {
+  readonly organizationId: string;
+  readonly ownerId: string;
+  /** Null: its owner never said that a mail may let them back in. */
+  readonly email: string | null;
+  readonly passkeys: readonly { readonly id: string; readonly credentialId: string }[];
+}
+/**
+ * The mailed code is the provider's. It is sent to the address its owner set with their passkey, and sealed on their own page for the provider alone, so we
+ * never see it. What we do is say when one may be sent.
+ */
+export interface WalletCodes {
+  walletOf(ownerRef: string): Promise<WalletAtProvider | null>;
+  /** Nobody but us can have a code sent. While anybody could, a wait would protect nobody. */
+  onlyWeSend(): Promise<boolean>;
+  sendCode(email: string): Promise<{ readonly otpId: string; readonly target: string }>;
+  /** `sealed`: the code and the page's own key, for the provider only. Null: it is wrong, old or used. Otherwise proof that this key belongs to that address. */
+  proofOf(code: { readonly otpId: string; readonly sealed: string }): Promise<string | null>;
+}
 
 export interface TurnkeySettings {
   readonly organizationId: string | undefined;
   readonly apiPublicKey: string | undefined;
   readonly apiPrivateKey: string | undefined;
-  readonly baseUrl?: string;
+  readonly baseUrl?: string | undefined;
+}
+
+/** What stands for the provider on a local test stack: a program on the same machine, and nowhere else. Undefined: the real one. */
+export function turnkeyTestUrl(raw: string | undefined, isTestStack: boolean): string | undefined {
+  const value = raw?.trim() ?? '';
+  if (!value) return undefined;
+  const url = /^TEST:(http:\/\/(?:127\.0\.0\.1|localhost):\d{2,5})\/?$/.exec(value)?.[1];
+  if (!url || !isTestStack)
+    throw new Error('TURNKEY_TEST_URL is only for a local test stack, as TEST:http://127.0.0.1:<port>. Refusing to boot.');
+  return url;
 }
 
 const turnkeySubOrgName = (ownerRef: string) => `intafaced:${ownerRef}`;
@@ -110,12 +140,12 @@ function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
 
 const providerId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(v);
 
-export function turnkeyFromSettings(settings: TurnkeySettings, fetcher: typeof fetch = fetch): EmbeddedWalletMaker | null {
+export function turnkeyFromSettings(settings: TurnkeySettings, fetcher: typeof fetch = fetch): (EmbeddedWalletMaker & WalletCodes) | null {
   const blank = [settings.organizationId, settings.apiPublicKey, settings.apiPrivateKey].every((v) => !v?.trim());
   return blank ? null : turnkeyAdapter(settings, fetcher);
 }
 
-export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch = fetch): EmbeddedWalletMaker {
+export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch = fetch): EmbeddedWalletMaker & WalletCodes {
   const { organizationId, publicKey, key } = turnkeyApiKey(settings);
   const base = settings.baseUrl ?? TURNKEY_API_BASE_URL;
 
@@ -155,16 +185,31 @@ export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch 
     return null;
   }
 
-  async function existing(ownerRef: string): Promise<ProviderWallet | null> {
+  /** Its one part of the provider, which carries their id as its name. */
+  async function partOf(ownerRef: string): Promise<string | null> {
     const found = await call('/public/v1/query/list_suborgs', {
       organizationId,
       filterType: 'NAME',
       filterValue: turnkeySubOrgName(ownerRef),
     });
     const ids = isRecord(found) && Array.isArray(found.organizationIds) ? found.organizationIds.filter(providerId) : [];
-    const [subOrgId, ...others] = ids;
-    if (subOrgId === undefined) return null;
-    if (others.length > 0) throw new ProviderUnavailableError('holds more than one wallet for this person');
+    if (ids.length > 1) throw new ProviderUnavailableError('holds more than one wallet for this person');
+    return ids[0] ?? null;
+  }
+
+  /** What one activity came to. Null: the provider did it not. */
+  async function act(path: string, type: string, parameters: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+    const answer = await call(`/public/v1/submit/${path}`, { type, timestampMs: String(Date.now()), organizationId, parameters });
+    const activity = isRecord(answer) && isRecord(answer.activity) ? answer.activity : null;
+    if (activity?.status === 'ACTIVITY_STATUS_FAILED' || activity?.status === 'ACTIVITY_STATUS_REJECTED') return null;
+    if (activity?.status !== 'ACTIVITY_STATUS_COMPLETED' || !isRecord(activity.result))
+      throw new ProviderUnavailableError(`did not finish ${path}`);
+    return activity.result;
+  }
+
+  async function existing(ownerRef: string): Promise<ProviderWallet | null> {
+    const subOrgId = await partOf(ownerRef);
+    if (subOrgId === null) return null;
     const listed = await call('/public/v1/query/list_wallets', { organizationId: subOrgId });
     const wallets = isRecord(listed) && Array.isArray(listed.wallets) ? listed.wallets : [];
     const walletId = wallets.map((w) => (isRecord(w) ? w.walletId : null)).find(providerId);
@@ -223,6 +268,59 @@ export function turnkeyAdapter(settings: TurnkeySettings, fetcher: typeof fetch 
       if (!providerId(subOrgId) || !providerId(walletId) || typeof address !== 'string' || !isAddress(address, { strict: false }))
         throw new ProviderUnavailableError('answered with no wallet');
       return { walletId: `${subOrgId}/${walletId}`, address: getAddress(address), ownerRef: input.ownerRef };
+    },
+    async walletOf(ownerRef) {
+      const part = await partOf(ownerRef);
+      if (part === null) return null;
+      const answer = await call('/public/v1/query/list_users', { organizationId: part });
+      const [owner, ...others] = isRecord(answer) && Array.isArray(answer.users) ? answer.users.filter(isRecord) : [];
+      // We make each with one owner. With a second one nobody could say here who may be let in.
+      if (!owner || others.length > 0 || !providerId(owner.userId)) throw new ProviderUnavailableError('doesn’t say who owns this wallet');
+      const passkeys = Array.isArray(owner.authenticators) ? owner.authenticators.filter(isRecord) : [];
+      return {
+        organizationId: part,
+        ownerId: owner.userId,
+        email: typeof owner.userEmail === 'string' && owner.userEmail ? owner.userEmail : null,
+        passkeys: passkeys.flatMap(({ authenticatorId, credentialId }) =>
+          providerId(authenticatorId) && typeof credentialId === 'string' ? [{ id: authenticatorId, credentialId }] : [],
+        ),
+      };
+    },
+    async onlyWeSend() {
+      const answer = await call('/public/v1/query/get_organization_configs', { organizationId });
+      const configs = isRecord(answer) && isRecord(answer.configs) ? answer.configs : null;
+      if (!configs) throw new ProviderUnavailableError('doesn’t say who may send a code');
+      // External: its "auth proxy" sends a code to whoever asks, without our key.
+      return !(Array.isArray(configs.features) ? configs.features : []).some(
+        (one) => isRecord(one) && one.name === 'FEATURE_NAME_AUTH_PROXY',
+      );
+    },
+    async sendCode(email) {
+      const result = await act('init_otp', 'ACTIVITY_TYPE_INIT_OTP_V3', {
+        otpType: 'OTP_TYPE_EMAIL',
+        contact: email,
+        appName: 'INTAFACED',
+        alphanumeric: false,
+        otpLength: 8,
+        expirationSeconds: '600',
+      });
+      const sent = Object.entries(result ?? {}).find(([k, v]) => k.startsWith('initOtpResult') && isRecord(v))?.[1];
+      if (!isRecord(sent) || !providerId(sent.otpId) || typeof sent.otpEncryptionTargetBundle !== 'string')
+        throw new ProviderUnavailableError('sent no code');
+      return { otpId: sent.otpId, target: sent.otpEncryptionTargetBundle };
+    },
+    async proofOf({ otpId, sealed }) {
+      // A wrong code is a 400, or an activity that failed.
+      const result = await act('verify_otp', 'ACTIVITY_TYPE_VERIFY_OTP_V2', {
+        otpId,
+        encryptedOtpBundle: sealed,
+        expirationSeconds: '600',
+      }).catch((err: unknown) => {
+        if (err instanceof ProviderRefusedError && err.status !== 429) return null;
+        throw err;
+      });
+      const proof = Object.entries(result ?? {}).find(([k, v]) => k.startsWith('verifyOtpResult') && isRecord(v))?.[1];
+      return isRecord(proof) && typeof proof.verificationToken === 'string' ? proof.verificationToken : null;
     },
   };
 }

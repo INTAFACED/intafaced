@@ -9,30 +9,129 @@ export interface Store<T> {
 
 export type Get = <U>(one: Store<U>) => U;
 
+// ---------------------------------------------------------------- as another wallet
+
+/**
+ * A wallet of theirs that is looked at as if it were the open one. `home`: what belongs to the person and to no wallet, such as their savings, counts
+ * with this one. With every other wallet only what lies in it and in its own trading account does, so that all of them together have it once.
+ */
+export interface Lens {
+  readonly address: string;
+  readonly home: boolean;
+}
+const lenses = new Map<string, Lens>();
+/** The same one each time it is asked for: what is worked out through it is kept with it. */
+export function lensOn(address: string, home: boolean): Lens {
+  const key = `${address} ${home}`;
+  const one = lenses.get(key) ?? { address, home };
+  lenses.set(key, one);
+  return one;
+}
+/** Null: the open wallet, as every screen but a total over all of them sees it. */
+let lens: Lens | null = null;
+/** What is being worked out asked which wallet is open. */
+let asksOwner = false;
+/** Which store says which wallet is open, and how it would say it of another one. */
+let opened: { readonly store: Store<unknown>; readonly as: (address: string) => unknown } | null = null;
+/** Said once, by the file that reads the wallets. */
+export function opensWallet<T>(store: Store<T>, as: (address: string) => T): void {
+  const all = new Map<string, T>();
+  opened = {
+    store: store as Store<unknown>,
+    as(address) {
+      if (!all.has(address)) all.set(address, as(address));
+      return all.get(address)!;
+    },
+  };
+}
+/** What a store says, of the wallet that is being looked at. */
+export const readNow: Get = (one) => {
+  if (one !== opened?.store) return one.read();
+  asksOwner = true;
+  return (lens ? opened.as(lens.address) : one.read()) as ReturnType<typeof one.read>;
+};
+/** Does this as if that wallet were the open one, and nothing of it reaches whoever is asking. */
+export function through<T>(as: Lens | null, work: () => T): T {
+  const [was, asked] = [lens, asksOwner];
+  lens = as;
+  try {
+    return work();
+  } finally {
+    lens = was;
+    asksOwner = asked;
+  }
+}
+export const lensNow = (): Lens | null => lens;
+/** Whether what belongs to the person alone counts here. */
+export function countsPersonal(): boolean {
+  asksOwner = true;
+  return lens === null || lens.home;
+}
+/** What is remembered between two looks, once for each wallet: of one only, two wallets would take it from each other at every price. */
+export function perLens<T>(make: () => T): () => T {
+  const open = make();
+  const others = new Map<Lens, T>();
+  return () => {
+    if (lens === null) return open;
+    if (!others.has(lens)) others.set(lens, make());
+    return others.get(lens)!;
+  };
+}
+/** The same store as that wallet sees it, for whoever adds several of them up. */
+const seenAs = new WeakMap<Lens, WeakMap<Store<unknown>, Store<unknown>>>();
+export function asIn<T>(as: Lens, one: Store<T>): Store<T> {
+  const all = seenAs.get(as) ?? new WeakMap<Store<unknown>, Store<unknown>>();
+  seenAs.set(as, all);
+  const made = (all.get(one) as Store<T> | undefined) ?? {
+    read: () => through(as, one.read),
+    watch: (onChange: () => void) => through(as, () => one.watch(onChange)),
+  };
+  all.set(one, made);
+  return made;
+}
+
 function unchanged(from: ReadonlyMap<Store<unknown>, unknown>): boolean {
-  for (const [one, seen] of from) if (one.read() !== seen) return false;
+  for (const [one, seen] of from) if (readNow(one) !== seen) return false;
   return true;
 }
 
-type Sources = ReadonlyMap<Store<unknown>, unknown>;
+/** Sources, and what each of them said. Two lists and no map: a screen that is drawn walks them hundreds of times, and a list is walked much faster. */
+interface Sources {
+  readonly ones: readonly Store<unknown>[];
+  readonly said: readonly unknown[];
+}
+function stillSay({ ones, said }: Sources): boolean {
+  for (let at = 0; at < ones.length; at += 1) if (readNow(ones[at]!) !== said[at]) return false;
+  return true;
+}
 /** For the `read` of each value that is worked out: the sources below it, and what they said when it came out as `seen`. Null: that isn't known. */
 const restsOn = new WeakMap<() => unknown, (seen: unknown) => Sources | null>();
 /**
  * The sources below all of these. A figure of the account rests on a few of them along hundreds of ways, and at each new price every way was walked to
  * see whether anything had changed. Now each source is asked once. Null: one of them changed in between, so only the whole way can tell.
  */
-function sourcesOf(from: Sources): Sources | null {
+function sourcesOf(from: ReadonlyMap<Store<unknown>, unknown>): Sources | null {
   const all = new Map<Store<unknown>, unknown>();
+  /** False: it said something else on another way. */
+  const add = (one: Store<unknown>, said: unknown): boolean => {
+    const before = all.get(one);
+    if (before !== undefined || all.has(one)) return before === said;
+    all.set(one, said);
+    return true;
+  };
   for (const [one, seen] of from) {
-    const below = restsOn.get(one.read);
-    const its = below ? below(seen) : new Map([[one, seen]]);
-    if (!its) return null;
-    for (const [source, said] of its) {
-      if (all.has(source) && all.get(source) !== said) return null;
-      all.set(source, said);
+    // whoever looks through another wallet has to ask for it anew, so this one never stands for what it rests on
+    const below = one === opened?.store ? undefined : restsOn.get(one.read);
+    if (!below) {
+      if (!add(one, seen)) return null;
+      continue;
     }
+    const its = below(seen);
+    // what rests on one figure alone rests on the same sources, and nobody changes these lists
+    if (!its || from.size === 1) return its;
+    for (let at = 0; at < its.ones.length; at += 1) if (!add(its.ones[at]!, its.said[at])) return null;
   }
-  return all;
+  return { ones: [...all.keys()], said: [...all.values()] };
 }
 
 /**
@@ -45,11 +144,18 @@ export interface Pace {
   readonly but: Store<unknown>;
 }
 
-/**
- * A value worked out from other stores. It watches what `work` asked for the last time, so what it reads may depend on
- * what it read: first who is signed in, then that person's wallet, then the wallet's positions.
- */
-export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
+interface Cell<T> extends Store<T> {
+  /** The sources below what came out as `seen`. */
+  sources(seen: unknown): Sources | null;
+  hangs(): boolean | null;
+  /** Told once it does hang on the wallet, which it hadn't before. Gives back how to hear nothing more. */
+  onHangs(tell: () => void): () => void;
+}
+/** One value, as it is with one wallet open. */
+function cellOf<T>(own: Lens | null, work: (get: Get) => T, pace: Pace | undefined): Cell<T> {
+  /** Whether it is another value with another wallet open. Null: it was never worked out. */
+  let hangs: boolean | null = null;
+  const hearHangs = new Set<() => void>();
   let made: { value: T; from: Map<Store<unknown>, unknown>; sources: Sources | null } | null = null;
   /** The value changed and its watchers haven't heard yet: somebody else can read it first, so `made` can't tell. */
   let owed = false;
@@ -66,10 +172,10 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
     return left > pace.everyMs ? 0 : Math.max(0, left);
   };
 
-  const read = (): T => {
+  const fresh = (): T => {
     if (made && stands() > 0) return made.value;
     if (made) {
-      if (made.sources && unchanged(made.sources)) return made.value;
+      if (made.sources && stillSay(made.sources)) return made.value;
       if (unchanged(made.from)) {
         // a source says something else, and what stands on it came out the same
         made.sources = sourcesOf(made.from);
@@ -77,16 +183,30 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
       }
     }
     const from = new Map<Store<unknown>, unknown>();
+    asksOwner = false;
     const value = work((one) => {
-      if (!from.has(one)) from.set(one, one.read());
+      if (!from.has(one)) from.set(one, readNow(one));
       return from.get(one) as ReturnType<typeof one.read>;
     });
+    const began = asksOwner && hangs === false;
+    hangs = asksOwner;
+    if (began) for (const tell of hearHangs) tell();
     const next = made ? (share(made.value, value) as T) : value;
     owed ||= made !== null && next !== made.value;
     made = { value: next, from, sources: sourcesOf(from) };
     if (pace) paced = { at: performance.now(), but: pace.but.read() };
     if (watchers.size > 0) link(from);
     return made.value;
+  };
+  const read = (): T => {
+    const [was, asked] = [lens, asksOwner];
+    lens = own;
+    try {
+      return fresh();
+    } finally {
+      lens = was;
+      asksOwner = asked || hangs === true;
+    }
   };
   const link = (from: ReadonlyMap<Store<unknown>, unknown>) => {
     // the new ones first: two that share a read keep it going
@@ -99,7 +219,7 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
   };
   const changed = () => {
     if (watchers.size === 0) return;
-    const left = stands();
+    const left = pace ? through(own, stands) : 0;
     if (left > 0) {
       later ??= setTimeout(() => {
         later = undefined;
@@ -110,24 +230,34 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
     read();
     if (!owed) return;
     owed = false;
-    for (const watcher of watchers) watcher();
+    // whoever hears of it looks at their own wallet, whichever one this is about
+    through(null, () => {
+      for (const watcher of watchers) watcher();
+    });
   };
 
-  // one with a pace of its own can say something else than its sources, so whoever stands on it asks it itself
-  if (!pace) restsOn.set(read, (seen) => (made && made.value === seen ? made.sources : null));
   return {
     read,
+    sources: (seen) => (made && made.value === seen ? made.sources : null),
+    hangs: () => hangs,
+    onHangs(tell) {
+      const one = () => tell();
+      hearHangs.add(one);
+      return () => void hearHangs.delete(one);
+    },
     watch(onChange) {
-      const own = () => onChange();
-      watchers.add(own);
+      const one = () => onChange();
+      watchers.add(one);
       if (watchers.size === 1) {
         read();
         owed = false;
-        if (made) link(made.from);
-        if (pace) hears = pace.but.watch(changed);
+        through(own, () => {
+          if (made) link(made.from);
+          if (pace) hears = pace.but.watch(changed);
+        });
       }
       return () => {
-        watchers.delete(own);
+        watchers.delete(one);
         if (watchers.size > 0) return;
         for (const unlink of links.values()) unlink();
         links.clear();
@@ -135,6 +265,56 @@ export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
         hears = null;
         clearTimeout(later);
         later = undefined;
+      };
+    },
+  };
+}
+
+/**
+ * A value worked out from other stores. It watches what `work` asked for the last time, so what it reads may depend on
+ * what it read: first who is signed in, then that person's wallet, then the wallet's positions.
+ *
+ * Looked at through another wallet (`through`) it is worked out for that one, and kept beside this one. Prices and whatever else is the same whichever
+ * wallet is open are there once.
+ */
+export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
+  const open = cellOf(null, work, pace);
+  let others: Map<Lens, Cell<T>> | null = null;
+  const cell = (): Cell<T> => {
+    if (lens === null) return open;
+    // it didn't ask which wallet is open, so it is what it is for everybody. Read first: it may ask by now
+    if (open.hangs() === false) {
+      open.read();
+      if (open.hangs() === false) return open;
+    }
+    others ??= new Map();
+    const known = others.get(lens) ?? cellOf(lens, work, pace);
+    others.set(lens, known);
+    return known;
+  };
+  const read = (): T => cell().read();
+  // one with a pace of its own can say something else than its sources, so whoever stands on it asks it itself
+  if (!pace) restsOn.set(read, (seen) => ((lens && open.hangs() !== false && others?.get(lens)) || open).sources(seen));
+  return {
+    read,
+    watch(onChange) {
+      const [as, one] = [lens, cell()];
+      const first = one.watch(onChange);
+      if (as === null || one !== open) return first;
+      let [off, on] = [first, true];
+      // from the moment it asks which wallet is open, whoever looks through another one has to hear of that one's
+      const unhear = open.onHangs(() =>
+        queueMicrotask(() => {
+          if (!on || off !== first) return;
+          off = through(as, () => cell().watch(onChange));
+          first();
+          onChange();
+        }),
+      );
+      return () => {
+        on = false;
+        unhear();
+        off();
       };
     },
   };
@@ -170,6 +350,23 @@ export function lingering<T>(one: Store<T>, forMs: number): Store<T> {
     },
   };
 }
+
+/**
+ * Whether that moment has come, and whoever watches hears of it then. For what stands only for a while: nothing else that is read has to change when that
+ * while is over, so without this the figure would go on standing.
+ */
+export const reached = (at: Time): Store<boolean> => ({
+  read: () => Date.now() >= at,
+  watch(onChange) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      const left = at - Date.now();
+      if (left > 0) timer = setTimeout(() => (Date.now() >= at ? onChange() : again()), left);
+    };
+    again();
+    return () => clearTimeout(timer);
+  },
+});
 
 const unheard = new Set<() => void>();
 const listening = new Map<() => void, number>();
@@ -216,16 +413,18 @@ export function toldOnce<T>(one: Store<T>): Store<T> {
  * many who ask with parts of their own keep an answer each, or they would take it from each other at every turn.
  */
 export function kept<F extends object, R>(work: (from: F) => R, sides = 1): (from: F) => R {
-  let last: readonly { readonly from: [string, unknown][]; readonly is: R }[] = [];
+  const lasts = perLens((): { all: readonly { readonly from: [string, unknown][]; readonly is: R }[] } => ({ all: [] }));
   return (from) => {
     const parts = Object.entries(from);
+    const mine = lasts();
+    const last = mine.all;
     const same = last.find(
       ({ from: was }) =>
         was.length === parts.length && parts.every(([key, one], at) => was[at]?.[0] === key && Object.is(one, was[at]?.[1])),
     );
     // the rows that stayed what they were stay the same objects, so that whoever compares the two lists is done at once
     const now = same ?? { from: parts, is: share(last[0]?.is, work(from)) as R };
-    if (now !== last[0]) last = [now, ...last.filter((one) => one !== now)].slice(0, sides);
+    if (now !== last[0]) mine.all = [now, ...last.filter((one) => one !== now)].slice(0, sides);
     return now.is;
   };
 }
@@ -252,8 +451,8 @@ export function lazyLive<T>(load: () => Promise<Live<T>>): Live<T> {
   let real: Live<T> | null = null;
   let coming = false;
   let missed = false;
-  /** Who watches, and what ends it once the real answer is there. */
-  const watchers = new Map<() => void, (() => void) | null>();
+  /** Who watches, through which wallet, and what ends it once the real answer is there. */
+  const watchers = new Map<() => void, { readonly as: Lens | null; off: (() => void) | null }>();
   async function fetchIt() {
     coming = true;
     try {
@@ -266,7 +465,11 @@ export function lazyLive<T>(load: () => Promise<Live<T>>): Live<T> {
     const now = real;
     // as they are now: one that watches anew when it is told isn't told again
     const all = [...watchers.keys()];
-    if (now) for (const tell of all) watchers.set(tell, now.watch(tell));
+    if (now)
+      for (const tell of all) {
+        const one = watchers.get(tell);
+        if (one) one.off = through(one.as, () => now.watch(tell));
+      }
     for (const tell of all) if (watchers.has(tell)) tell();
   }
   return {
@@ -274,10 +477,10 @@ export function lazyLive<T>(load: () => Promise<Live<T>>): Live<T> {
     watch(onChange) {
       // one of its own for each: the same one may watch twice
       const tell = () => onChange();
-      watchers.set(tell, real?.watch(tell) ?? null);
+      watchers.set(tell, { as: lens, off: real?.watch(tell) ?? null });
       if (!real && !coming) void fetchIt();
       return () => {
-        watchers.get(tell)?.();
+        watchers.get(tell)?.off?.();
         watchers.delete(tell);
       };
     },
@@ -331,8 +534,13 @@ export function perKeyLately<T extends Store<unknown>>(make: (key: string) => T,
   };
 }
 
-/** What one reading of the services says. `late`: this is the last good answer, and the newest read failed. */
-export type Answer<T> = { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string };
+/**
+ * What one reading of the services says. `late`: this is the last good answer, and the newest read failed. `over`: what was known before can't be true
+ * any more, so it doesn't stay either. `unconnected`: the wallet isn't connected for trading, so its trading account is nobody's to see here. That is an
+ * answer, and asking again brings no other one.
+ */
+export type Answer<T> =
+  { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string; over?: boolean; unconnected?: true };
 
 export const LOADING = { missing: 'loading' } as const;
 export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: boolean } => 'value' in one;
@@ -340,19 +548,21 @@ export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: bool
 /**
  * An answer as a screen gets it. Once there was a good one it never goes away because a read is slow or fails: it stays,
  * as `old`, with the time it was true. `whose` says what it is about (a person's wallet, a market): when that changes,
- * the last answer was about something else and is gone.
+ * the last answer was about something else and is gone. It also goes where the answer itself says that it is `over`.
  */
 export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<T>, pace?: Pace): Live<T> {
-  let last: { whose: string; value: T; at: Time } | null = null;
+  const lasts = perLens((): { one: { whose: string; value: T; at: Time } | null } => ({ one: null }));
   return derive<Known<T>>((get) => {
+    const last = lasts();
     const about = whose(get);
-    if (last?.whose !== about) last = null;
+    if (last.one?.whose !== about) last.one = null;
     const now = work(get);
     if (has(now)) {
-      last = { whose: about, value: now.value, at: now.at };
+      last.one = { whose: about, value: now.value, at: now.at };
       return { is: now.late ? 'old' : 'known', value: now.value, at: now.at };
     }
-    if (last) return { is: 'old', value: last.value, at: last.at };
+    if (now.missing === 'unread' && now.over) last.one = null;
+    if (last.one) return { is: 'old', value: last.one.value, at: last.one.at };
     return now.missing === 'loading' ? { is: 'loading' } : { is: 'unknown', why: now.why };
   }, pace);
 }

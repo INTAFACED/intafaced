@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, Position, Reviewed } from '../../plug';
-import { aged, asRead, coverage, sameReduction } from './protection';
+import { aged, asRead, coverage, lessAtStop, sameReduction } from './protection';
 
 // Holding Close or Half on a position's row sends that close without the review. This is the gate
 // it passes: whatever it lets through can only make the position on that row smaller, by no more than the row said. TEST figures.
@@ -21,28 +21,50 @@ const review = (share: '1' | '0.5', draft: Partial<Close> = {}, preview: Partial
     },
     ...more,
   }) as Reviewed;
-// Catches: a cached firing exit reverting to “No auto-sell” and a missing read flag looking like verified absence.
+// Catches: a cached firing exit reverting to “No stop loss” and a missing read flag looking like verified absence.
 it('requires a read to claim there is no stop and remembers a firing one', () => {
   const firing = was({ guardsRead: 'known', fired: { trigger: '55', done: '0.1', left: '0.4' } });
   expect(coverage(was()).status).toBe('Unknown');
   expect(asRead(was()).status).toBe('Unknown');
-  expect(coverage(firing).status).toBe('Auto-sell fired');
-  expect(asRead(aged(firing)).status).toBe('Auto-sell fired');
+  expect(coverage(firing).status).toBe('Stop loss fired');
+  expect(asRead(aged(firing)).status).toBe('Stop loss fired');
   const shortFiring = was({ side: 'short', guardsRead: 'known', fired: { trigger: '55', done: '0.1', left: '0.4' } });
-  expect(coverage(shortFiring).status).toBe('Auto-close fired');
-  expect(asRead(aged(shortFiring)).status).toBe('Auto-close fired');
+  expect(coverage(shortFiring).status).toBe('Stop loss fired');
+  expect(asRead(aged(shortFiring)).status).toBe('Stop loss fired');
+});
+// Catches: "/ None" on the positions row while a take profit that fired still fills (#22598).
+it('never says there is no take profit while one that fired still fills', () => {
+  const filling = was({ guardsRead: 'known', targetFired: { trigger: '3100', done: '0.0304', left: '0.1696' } });
+  expect(coverage(filling, 'target').status).toBe('Take profit fired, 0.1696 left');
+  expect(asRead(aged(filling), 'target').status).toBe('Take profit fired, 0.1696 left');
+  expect(coverage(filling).status).toBe('No stop loss');
+  expect(coverage(was({ guardsRead: 'known' }), 'target').status).toBe('No take profit');
+});
+// Catches: an internal order kind shown as "2 targets" in Positions, or two orders at one price counted twice.
+it('names take profits by distinct price and flags a lost one', () => {
+  const tp = (orderId: string, trigger: string) =>
+    ({ orderId, trigger, kind: 'target', rests: 'exchange', state: 'armed', covers: '0.2' }) as const;
+  const a = tp('a', '3100'),
+    b = tp('b', '3100'),
+    c = tp('c', '3200');
+  const read = { guardsRead: 'known' } as const;
+  expect(coverage(was({ ...read, guards: [a, b, c] }), 'target')).toEqual({ status: '2 take profits', all: true, full: false });
+  expect(coverage(was({ ...read, guards: [a, b, { ...c, state: 'lost' }] }), 'target')).toEqual({
+    status: 'Lost take profit',
+    full: false,
+  });
 });
 const problem = { field: 'market', words: 'TEST', weight: 'warns' } as const;
 
-// Catches: "No auto-sell" said of a position whose stop stands at the exchange, because the orders were never read and the position is old.
+// Catches: "No stop loss" said of a position whose stop stands at the exchange, because the orders were never read and the position is old.
 it('an exit nobody has read is unknown, also once the position itself is old', () => {
   const never = aged(was({ guards: [], guardsRead: 'unknown' }));
   expect([asRead(never).status, asRead(never, 'target').status, coverage(never).status]).toEqual(['Unknown', 'Unknown', 'Unknown']);
   const read = aged(was({ guards: [], guardsRead: 'known' }));
-  expect([asRead(read).status, coverage(read).status]).toEqual(['No auto-sell', 'Check exits']);
+  expect([asRead(read).status, coverage(read).status]).toEqual(['No stop loss', 'Check exits']);
   expect(asRead(read).none).toBe(true);
   const shortRead = aged(was({ side: 'short', guards: [], guardsRead: 'known' }));
-  expect([asRead(shortRead).status, coverage(shortRead).status]).toEqual(['No auto-close', 'Check exits']);
+  expect([asRead(shortRead).status, coverage(shortRead).status]).toEqual(['No stop loss', 'Check exits']);
   expect(asRead(shortRead).none).toBe(true);
 });
 
@@ -54,6 +76,25 @@ it('a stop for a part is told as a part, also from an old answer', () => {
     guardsRead: 'known',
   });
   for (const said of [coverage(part), asRead(aged(part))]) expect(said).toMatchObject({ status: 'Partial · 7.95 of 130.34', full: false });
+});
+
+// Catches: "$6.01 more at risk" for $1.01: the review in dollars beside a stop that was still in the coin its market counts in (#19862).
+it('compares a stop with a wider one in the same dollars', () => {
+  const at = (trigger: string) => ({ orderId: trigger, trigger, result: '-1000', open: null });
+  const one = was({ guardsRead: 'known', liquidation: null, stop: at('2900') });
+  const guard = (trigger: string) =>
+    ({ orderId: trigger, kind: 'stop', trigger, covers: '0.25', state: 'armed', rests: 'exchange' }) as const;
+  const two = { ...one, guards: [guard('2900'), guard('2850')] };
+  for (const held of [one, two]) {
+    // 1,000 of it lost there now and 1,001 at the wider one, at 1.005: 1,006.005 less 1,005
+    expect(lessAtStop(held, '2800', { ifStop: '-1006.005', rate: '1.005' })).toEqual({ less: '1.005' });
+    // and 2,000 at 0.995: 1,990 less 995
+    expect(lessAtStop(held, '2800', { ifStop: '-1990', rate: '0.995' })).toEqual({ less: '995' });
+    // where the review is in the market's own coin, as all of them are in USDC
+    expect(lessAtStop(held, '2800', { ifStop: '-1001' })).toEqual({ less: '1' });
+  }
+  // wider is said also where no amount is known
+  expect(lessAtStop(one, '2800', { ifStop: null, rate: null })).toEqual({ less: null });
 });
 
 describe('holding Close or Half', () => {

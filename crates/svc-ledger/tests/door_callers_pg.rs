@@ -57,7 +57,7 @@ fn admits(door: &str, service: &str) -> bool {
         return false;
     }
     match door {
-        "post" | "postRecipe" => service == "svc-trade",
+        "post" | "postRecipe" => matches!(service, "svc-trade" | "svc-bank"),
         "balance" | "balances" | "txById" | "history" | "historyPage" | "assetsList"
         | "assetsGet" => service != "svc-ops",
         "txByKey" => true,

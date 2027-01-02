@@ -1,14 +1,21 @@
 // @vitest-environment happy-dom
 /** The way from the desk to taking money out: two lines in the menu of the trading account. */
+import './no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../base/known';
-import type { Known, Live, Plug } from '../../plug';
+import type { Account, Known, Live, Plug } from '../../plug';
+import type { Standing } from '../../plug/person';
 import Desktop from './index';
 
 // What stands around the menu: its boxes, its lines and its notices.
-vi.mock('./boxes/Boxes', () => ({ Bench: ({ children }: { children: unknown }) => children, Bolder: () => null, Desk: () => null }));
+vi.mock('./boxes/Boxes', () => ({
+  Bench: ({ children }: { children: unknown }) => children,
+  Bolder: () => null,
+  Desk: () => null,
+  useBench: () => ({ store: { read: () => ({ desk: { boxes: {} } }), show: () => {}, add: () => {} } }),
+}));
 vi.mock('./boxes/Rooms', () => ({ Rooms: () => null }));
 vi.mock('./boxes/DeskBar', () => ({ DeskBar: () => null }));
 vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));
@@ -29,8 +36,11 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
-afterEach(() => act(async () => root.unmount()));
-async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 'visitor' = 'person') {
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+});
+async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 'visitor' = 'person', more: Partial<Plug> = {}) {
   const plug = partial<Plug>({
     mode,
     who: live(as === 'visitor' ? { as, name: null, blocked: null } : { as, name: 'TEST', blocked: null }),
@@ -44,6 +54,7 @@ async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 
     events: live([]),
     quote: () => NOT_YET,
     quotes: NOT_YET,
+    ...more,
   });
   await act(async () => root.render(<Desktop plug={plug} version={1} {...(away ? { leave: away } : {})} />));
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Trading account"]')!.click());
@@ -92,4 +103,24 @@ test('a visitor who asks what can hurt them gets the door too', async () => {
   expect(document.querySelector('dialog')?.textContent).toContain('you have no account open');
   await act(async () => line('Sign in')!.click());
   expect(leave.mock.calls).toEqual([[{ room: 'door' }]]);
+});
+
+// Catches: a frozen account whose owner sees nothing of it on the desk, while every other room says so at their name (#20077).
+test('the desk says at the name that the account is frozen, and leads to the account', async () => {
+  const standing = (is: Standing['is']) => ({
+    account: live(partial<Account>({ equity: '100', free: '100', marginUsed: '0' })),
+    person: partial<NonNullable<Plug['person']>>({ standing: live(partial<Standing>({ is })) }),
+  });
+  /** It is asked for at the first free moment. */
+  const rests = () => act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+  const sign = () => document.querySelector<HTMLButtonElement>('.topbar .frozenHere');
+  vi.useFakeTimers();
+  await openMenu('test', leave, 'person', standing('frozen'));
+  await rests();
+  expect(sign()?.textContent).toBe('Frozen');
+  await act(async () => sign()!.click());
+  expect(leave.mock.calls).toEqual([[{ room: 'account' }]]);
+  await openMenu('test', leave, 'person', standing('open'));
+  await rests();
+  expect(sign()).toBeNull();
 });

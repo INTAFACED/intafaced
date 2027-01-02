@@ -618,8 +618,6 @@ export interface Score {
   go: number;
   /** Of those, at the least money that still gets the yes. */
   edge: number;
-  /** A yes although some position has no stop for all of it. */
-  bare: number;
   /** A yes, and then a forced close. */
   forced: string[];
   /** Refused only because stops come too late or fall together, and for how many of them the attack reached a forced close. */
@@ -637,7 +635,7 @@ const amountIn = (words: string | null, where: RegExp): number | null => {
 };
 /** The reasons whose advice somebody can carry out to the letter: a stop with its price, or money. */
 export const adviceIn = ({ why }: Answer): Answer['why'] =>
-  why.filter(({ todo }) => todo !== null && /(?:stop loss|auto-sell|auto-close).* at [\d,.]+|add about/i.test(todo));
+  why.filter(({ todo }) => todo !== null && /stop loss.* at [\d,.]+|add about/i.test(todo));
 /** The account once somebody has done everything it says, all of it together: what is made smaller, the stops, and the money that is missing. */
 export function followed(x: Exchange, answer: Answer): Exchange {
   const y = x.copy();
@@ -675,7 +673,6 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
   const score: Score = {
     go: 0,
     edge: 0,
-    bare: 0,
     forced: [],
     refused: 0,
     right: 0,
@@ -728,7 +725,9 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
     if (is === 'go') {
       score.go += 1;
       if (least !== null) score.edge += 1;
-      if (rows.some(({ covers }) => covers !== '1')) score.bare += 1;
+      // Also where nothing could be closed by force: whoever hears it may lose all that has no stop.
+      if (rows.some(({ covers, missing }) => covers !== '1' || missing !== null))
+        score.wrong.push(show({ way: ['a yes'], closed: ['a trade without a stop for all of it'] }));
       const hit = attack(x, 25);
       if (hit !== null) score.forced.push(show(hit));
     } else if (is === 'not yet' && doubts.length === 0 && why.every(({ what }) => what === 'late stop' || what === 'together')) {

@@ -1,0 +1,46 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Open orders',
+  called: [
+    'working orders',
+    'unfilled order',
+    'partial fill',
+    'remaining order size',
+    'cancel an order',
+    'change an order',
+    'edit an order',
+    'move orders',
+    'pending orders',
+    'move an order',
+    'move an order by a sentence',
+  ],
+  for: 'Shows what waits at the exchange. Change, move or cancel one or many.',
+  never: [
+    'Replace only once the old order is gone with no further fills.',
+    'A stop never leaves with its order without a word.',
+    'An unverified fill leaves only the remaining size known.',
+    'A cancel after a partial fill leaves the filled part protected.',
+  ],
+  note: 'When frozen, the wallet signs cancellations. Existing stops and targets stay. No new ones.',
+  reads: ['order', 'price', 'selection'],
+  changes: ['order', 'protection'],
+  panels: ['orders'],
+  does: ['plug:change order', 'plug:move orders', 'plug:cancel'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Ledger.tsx', phone: 'apps/customer/src/next/ui/columns/lists.tsx#OrderIs' },
+  code: [
+    'apps/customer/src/next/live/orders/guards.ts#orderFill',
+    'apps/customer/src/next/live/orders/change.ts',
+    'apps/customer/src/next/live/orders/move-orders.ts',
+    'apps/customer/src/next/live/orders/keep.ts',
+    'apps/customer/src/next/ui/desk/parts/Ledger.tsx',
+  ],
+  proof: [
+    'apps/customer/src/next/live/orders/as-it-stands.test.ts',
+    'apps/customer/src/next/live/orders/move-orders.test.ts',
+    'apps/customer/src/next/live/orders/keeps-then.test.ts',
+    'services/svc-trade/src/venue/close-while-frozen.test.ts',
+    'apps/customer/src/next/ui/desk/parts/many-orders.test.tsx',
+    'apps/customer/tests/real-app/next-split-venue.pw.mjs',
+  ],
+} satisfies Feature;

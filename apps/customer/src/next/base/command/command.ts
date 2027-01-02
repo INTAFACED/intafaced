@@ -8,10 +8,11 @@
  *  3. A trade never goes further than the one review. Only ⌘↵ or the button confirms it, once, after it has stood there for a moment.
  *  4. The market in front of the person is read once, when the box opens.
  */
+import { inTheirWords } from './heard.ts';
 import { samePicture } from './account-picture.ts';
-import { questionsOn } from './account-question.ts';
+import { questionsOn } from './suggestion.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
-import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
+import type { Draft, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { visitAt } from '../../places.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
@@ -26,6 +27,7 @@ import {
   type Row,
   type Seen,
   type Undo,
+  UNREAD,
   actsOf,
   again,
   find,
@@ -37,8 +39,16 @@ import {
   val,
 } from './rows.ts';
 import { answered } from './words.ts';
+import { openReview } from '../warm-review.ts';
+import { closeBy } from './close-by.ts';
+import { lacking } from './over-time.ts';
+import { asksHeld } from './which.ts';
+import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
+import { goodUntil } from '../good-until.ts';
+import { scheduleLists } from '../spread-orders.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
+import { bringManual, manual, manualSays, pageHow } from '../manual.ts';
 
 export interface AskNow {
   ask: Ask;
@@ -168,7 +178,7 @@ export class Command {
   private follows = '';
   private unfollow: (() => void)[] = [];
   /** The same for what an answer is read from, such as the fees of a week: nobody fetches those unless they are watched. */
-  private reads: Live<unknown> | undefined;
+  private reads: Row['from'];
   private unread: (() => void) | undefined;
   private warm: { id: MarketId; off: (() => void)[] } | null = null;
   private asked = 0;
@@ -177,6 +187,8 @@ export class Command {
   private changed = new Map<string, Time>();
   private kept: { text: string; row: string | null; here: MarketId | null; until: Time } | null = null;
   private recall = -1;
+  /** Somebody signed in saw it open. What they typed is theirs: once they are gone it is neither written down nor shown again. */
+  private theirs = false;
   private turn = 0;
   private armed = 0;
   private ran = false;
@@ -231,12 +243,22 @@ export class Command {
     this.put({ hint: why, refused: this.s.refused + 1 });
   }
 
+  private isPerson(): boolean {
+    return val(this.plug.who.read())?.as === 'person';
+  }
+  /** What stands in the field, for the next time. A box that outlived its person's sign-out remembers nothing. */
+  private recent(text: string): void {
+    if (!this.theirs || this.isPerson()) this.mine.recent(text);
+  }
+
   // ---- open and close
   open(text = ''): void {
     if (this.s.open) {
       if (text) this.type(text);
       return;
     }
+    // Somebody who typed before the pages were here gets the answer that knows them.
+    if (!manual.heads().length) void bringManual().then(() => this.paged());
     const here = this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));
@@ -246,8 +268,10 @@ export class Command {
     this.alternatives = [];
     this.spoken = false;
     // A trade that didn't name its market must not come back in front of another one.
-    const k = this.kept && !text && this.now() < this.kept.until && this.kept.here === here ? this.kept : null;
+    const isPerson = this.isPerson(),
+      k = this.kept && !text && this.now() < this.kept.until && this.kept.here === here && (!this.theirs || isPerson) ? this.kept : null;
     this.kept = null;
+    this.theirs = isPerson;
     const alive = this.s.review?.state === 'sending' ? this.s.review : null;
     this.s = {
       ...CLOSED,
@@ -271,12 +295,13 @@ export class Command {
       this.later(() => {
         if (this.warm === warm && !this.s.open) this.cool();
       }, WARM);
+    leftUnanswered();
     const { text, rows, at, review } = this.s;
     const unresolvedSpoken =
       this.alternatives.length > 0 ||
       isSpokenAsk(rows) ||
       (this.spoken && rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
-    if (text && !unresolvedSpoken) this.mine.recent(text);
+    if (text && !unresolvedSpoken) this.recent(text);
     this.kept =
       text && !unresolvedSpoken
         ? { text, row: rows[at]?.id ?? null, here: this.seen.here, until: this.now() + (this.ran ? KEEP_AFTER : KEEP) }
@@ -296,7 +321,10 @@ export class Command {
   }
   private listen(): void {
     const { plug } = this,
-      look = (): void => this.refresh(),
+      look = (): void => {
+        this.theirs ||= this.isPerson();
+        this.soon('all');
+      },
       d = plug.daily,
       p = plug.person,
       r = plug.rest,
@@ -304,7 +332,6 @@ export class Command {
     for (const l of [
       ...(d ? [d.alerts, d.lists, d.inbox] : []),
       ...(p ? [p.standing, p.devices, p.security, ...(p.settings ? [p.settings] : []), ...(p.telling ? [p.telling] : [])] : []),
-      ...(r?.agents ? [r.agents] : []),
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
       ...(m?.mayLeave ? [m.mayLeave] : []),
@@ -314,11 +341,15 @@ export class Command {
             ...(plug.bills ? [plug.bills] : []),
             ...(plug.holds ? [plug.holds] : []),
             ...(plug.safeMoney ? [plug.safeMoney.status] : []),
+            ...scheduleLists(plug),
           ]
         : []),
       plug.account,
       ...(plug.waits ? [plug.waits] : []),
       ...(plug.copy ? [plug.copy.now] : []),
+      ...(plug.nextDoor ? [plug.nextDoor] : []),
+      ...(plug.more ? [plug.more.rooms, plug.more.holds] : []),
+      ...(plug.also ? [plug.also] : []),
       plug.markets,
       plug.positions,
       plug.orders,
@@ -326,10 +357,33 @@ export class Command {
       plug.who,
       plug.watchlist,
       ...(plug.trades ? [plug.trades] : []),
+      ...(m?.trades ? [m.trades] : []),
+      // Nobody else may have asked for them: on Home the first question about a setup would find none.
+      ...(plug.notes ? [plug.notes.read] : []),
     ])
       this.off.push(l.watch(look));
     this.off.push(this.mine.watch(look));
   }
+
+  /** What has changed since the rows were last read, and isn't read yet. */
+  private due: 'all' | 'prices' | null = null;
+  /**
+   * One new price changes the account, the positions, the warnings and more, and each of them says so by itself. All of them are read once, right after the
+   * last one and before the browser draws. Read at each, the whole search ran up to five times for one price, also in the middle of a press.
+   * A press that takes a row reads what is due first (`ahead`), so it never acts on a row of before.
+   */
+  private soon(what: 'all' | 'prices'): void {
+    if (!this.s.open) return;
+    if (this.due === null) queueMicrotask(this.catchUp);
+    if (this.due !== 'all') this.due = what;
+  }
+  private catchUp = (): void => {
+    const { due } = this;
+    this.due = null;
+    if (due === 'all') this.refresh();
+    // A figure that only follows a price stays in its row, whatever else was read.
+    if (due) this.tick();
+  };
 
   // ---- the list
   /** What is typed. The rows are there when this returns. */
@@ -340,6 +394,35 @@ export class Command {
     this.spoken = false;
     if (this.recall >= 0 && text !== this.mine.kept.recent[this.recall]) this.recall = -1;
     this.list(text, null);
+  }
+  /**
+   * Nothing answers these words, the screen says: what stands nearest comes in its place, and never an empty list. Only the screen knows, because it answers
+   * some questions itself beside the rows. A press that is already on its way meets rows nobody has seen, so it doesn't count.
+   */
+  near(text: string): void {
+    const s = this.s;
+    if (!s.open || s.step !== 'list' || s.text !== text || s.rows.length || !text.trim() || s.loading) return;
+    const groups = closeBy(this.seen, text),
+      rows = groups.flatMap((g) => g.rows);
+    if (!rows.length) return;
+    // The same rows as a moment ago stay as they stood: where somebody is among them, and what they have seen.
+    const was = this.stoodBy?.text === text ? this.stoodBy : null,
+      same = !!was && was.rows.map((r) => r.id).join() === rows.map((r) => r.id).join();
+    this.show({ groups, rows, at: same ? was.at : 0 });
+    if (!same) for (const r of rows) this.changed.set(r.id, this.now());
+    this.nearTo = text;
+    this.lacks(text);
+  }
+  /** The words whose rows are only what stands nearest. Null: the rows answer them. */
+  private nearTo: string | null = null;
+  /** What stood there before the box asked once more whether something answers. */
+  private stoodBy: { text: string; rows: readonly Row[]; at: number } | null = null;
+  private lacks(text: string): void {
+    if (val(this.plug.who.read())?.as === 'person') unanswered(text, this.names());
+  }
+  /** The people this person gave a name: nobody else reads those. */
+  private names(): string[] {
+    return (val(this.plug.money?.people.read()) ?? []).flatMap((p) => (p.name ? [p.name] : []));
   }
   /** What was heard by on-device speech recognition, with competing N-best transcripts. Never sends or confirms. */
   say(text: string, alternatives: readonly string[] = []): void {
@@ -374,9 +457,26 @@ export class Command {
     this.put({ hint: i.left.length ? `Left out: ${i.left.join('; ')}.` : 'Read from what you pasted. Check it.' });
     return true;
   }
-  private list(text: string, choose: string | null): void {
+  /** Looks for these words as typing them would, for nobody: nothing opens, changes or is said. The browser has prepared the code by the time somebody types. */
+  rehearse(text: string): void {
+    find(this.seen, text);
+  }
+  /** The manual's pages are here. Whoever already opened the actions or chose another row keeps what is under their hand. */
+  private paged(): void {
+    const { open, step, text, hint, menu, rows, at } = this.s;
+    if (!open || step !== 'list' || !(pageHow(text) || manualSays(text))) return;
+    // A late page must not erase a refusal or take the place of a saved scan under Enter.
+    const selected = rows[at]?.thing;
+    if (hint || menu || at > 0 || (selected?.is === 'place' && selected.place.kind === 'scan')) return this.refresh();
+    this.list(text, null);
+    // Enter may already be on its way to the row that stood here.
+    this.s.rows.forEach((r, i) => rows[i]?.id === r.id || this.changed.set(r.id, this.now()));
+  }
+  private list(text: string, choose: string | null, requireChoice = false): void {
     let groups: readonly Group[] = [],
       hint: string | null = null;
+    wasAnswered();
+    this.nearTo = null;
     try {
       groups = find(this.seen, text);
     } catch (e) {
@@ -393,10 +493,11 @@ export class Command {
       groups,
       rows,
       // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
-      at: at >= 0 ? at : isSpokenAsk(rows) ? -1 : rows.length ? 0 : -1,
+      at: at >= 0 ? at : requireChoice || isSpokenAsk(rows) ? -1 : rows.length ? 0 : -1,
       menu: null,
       hint,
     });
+    if (lacking({ plug: this.plug }, text)) this.lacks(text);
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
@@ -404,14 +505,14 @@ export class Command {
     if (from !== this.reads) {
       this.unread?.();
       this.reads = from;
-      this.unread = from?.watch(() => this.refresh());
+      this.unread = from?.watch(() => this.soon('all'));
     }
     const ids = [...new Set(rows.flatMap((r) => r.of ?? []))],
       key = ids.join();
     if (key === this.follows) return;
     this.follows = key;
     for (const f of this.unfollow.splice(0)) f();
-    for (const id of ids) this.unfollow.push(this.plug.quote(id).watch(() => this.tick()));
+    for (const id of ids) this.unfollow.push(this.plug.quote(id).watch(() => this.soon('prices')));
   }
   /** The price and the book of the market a trade names are read from the moment it is named, so that its review has them at once. */
   private heat(id: MarketId | null): void {
@@ -419,6 +520,7 @@ export class Command {
     this.cool();
     const none = (): void => {},
       off = [this.plug.quote(id).watch(none), this.plug.book(id).watch(none)];
+    for (const setting of this.host.tradeSettings?.(id) ?? []) off.push(setting.watch(() => this.soon('all')));
     this.warm = { id, off };
   }
   private cool(): void {
@@ -459,11 +561,16 @@ export class Command {
     const more = (line?.said.next ?? s.rows.find((r) => r.typed)?.next)?.find(
       (n) => n.length > s.text.length && n.toLowerCase().startsWith(s.text.toLowerCase()),
     );
+    // Why a press did nothing leaves with the reason: a sentence that is read by now isn't still getting ready.
+    const { hint } = s,
+      says = (r: Row): boolean => r.off === hint && !r.gone,
+      over = hint !== null && !('hint' in next) && this.s.rows.some(says) && !s.rows.some(says);
     this.put({
       ...next,
+      ...(over ? { hint: null } : {}),
       acts: row ? actsOf(this.seen, row) : [],
       ghost: s.text && more ? more.slice(s.text.length) : '',
-      missing: missing(this.plug),
+      missing: missing(this.plug, s.text),
       loading: loading(this.plug),
     });
     this.follow(s.rows);
@@ -476,7 +583,9 @@ export class Command {
     const { text, groups, rows, at } = this.s,
       now = this.now(),
       names = new Map(rows.map((r) => [r.id, r]));
-    if (!rows.length) {
+    if (!rows.length || this.nearTo === text) {
+      // The answer may be here by now. If it isn't, the screen asks for the nearest again before anything is painted.
+      this.stoodBy = this.nearTo === text ? { text, rows, at } : null;
       this.list(text, null);
       for (const r of this.s.rows) this.changed.set(r.id, now);
       return;
@@ -501,8 +610,18 @@ export class Command {
     const byId = new Map<string, Row>();
     for (const g of foundGroups) for (const r of g.rows) byId.set(r.id, r);
     let same = true;
+    /** Warnings that nobody can confirm now each say so in their own place, so the line that says it for all of them isn't needed. */
+    const warned = rows.some((r) => r.id.startsWith('danger:'));
     const turned = (was: Row): Row => {
       let r = byId.get(was.id) ?? null;
+      // They can be read again: the worst of them takes the place of the line that stood there for them, and the others come below.
+      const back = !r && was.id === UNREAD ? foundRows.find((x) => x.thing.is === 'danger' && !names.has(x.id)) : undefined;
+      if (back) {
+        names.set(back.id, back);
+        this.changed.set(back.id, now);
+        same = false;
+        return back;
+      }
       if (!r) {
         try {
           r = again(this.seen, was, text);
@@ -515,7 +634,12 @@ export class Command {
         if (was.gone) return was;
         same = false;
         this.changed.set(was.id, now);
-        return { ...was, gone: true };
+        // The scan may be of whoever was signed in a moment ago, and its name is their own word.
+        return {
+          ...was,
+          gone: true,
+          ...(was.thing.is === 'place' && was.thing.place.kind === 'scan' ? { title: 'Saved scan', note: '' } : {}),
+        };
       }
       const other = turnedInto(was, r);
       if (
@@ -535,9 +659,15 @@ export class Command {
     const kept: Group[] = groups.map((g) => ({ title: g.title, rows: g.rows.map(turned) }));
     const lineChanged =
       byId.get('line')?.means !== names.get('line')?.means || byId.get('spoken:conflict')?.means !== names.get('spoken:conflict')?.means;
+    // The trades came after the words, or one more was opened: each is an answer to the question, and no price makes a new one.
+    const asksTrade = foundRows.some((r) => asksHeld(r.off));
     const late = foundGroups.flatMap((g) => {
       const fresh = g.rows.filter(
-        (r) => !names.has(r.id) && (r.thing.is !== 'more' || lineChanged || this.spoken) && !/^(market|place):/.test(r.id),
+        (r) =>
+          !names.has(r.id) &&
+          !(warned && r.id === UNREAD) &&
+          (r.thing.is !== 'more' || lineChanged || asksTrade || this.spoken) &&
+          !/^(market|place):/.test(r.id),
       );
       return fresh.length ? [{ title: g.title, rows: fresh }] : [];
     });
@@ -550,13 +680,13 @@ export class Command {
     }
     const menu = this.s.menu && !names.has(this.s.menu.row.id) ? null : this.s.menu;
     if (same) {
-      if (loading(this.plug) !== this.s.loading || missing(this.plug).length !== this.s.missing.length) this.show({});
+      if (loading(this.plug) !== this.s.loading || missing(this.plug, this.s.text).length !== this.s.missing.length) this.show({});
       else this.s = { ...this.s };
       return;
     }
     const all = kept.flatMap((g) => g.rows),
       mine = menu && all.find((r) => r.id === menu.row.id);
-    this.show({ groups: kept, rows: all, at, menu: menu && mine ? this.menuOf(mine, menu.text, menu.at) : null });
+    this.show({ groups: kept, rows: all, at, menu: menu && mine ? this.menuOf(mine, menu.text, menu) : null });
   }
   choose(at: number): void {
     if (at >= 0 && at < this.s.rows.length && at !== this.s.at) this.show({ at, hint: null, menu: null });
@@ -580,9 +710,20 @@ export class Command {
   }
 
   // ---- doing
+  /** The rows of now, right before a press takes one. What only stands nearest has to stay there for it, with the moment it came. */
+  private ahead(): void {
+    this.catchUp();
+    const { text } = this.s,
+      nearest = this.nearTo === text,
+      since = new Map(this.changed);
+    this.refresh();
+    if (!nearest || this.s.rows.length) return;
+    this.near(text);
+    for (const r of this.s.rows) if (!this.changed.has(r.id) && since.has(r.id)) this.changed.set(r.id, since.get(r.id)!);
+  }
   /** The row changed a moment ago, or is gone: a press that was already on its way doesn't count. For a screen that goes by itself where a row leads. */
   turned(row: Row): boolean {
-    this.refresh();
+    this.ahead();
     const now = this.s.rows.find((r) => r.id === row.id),
       changed = this.changed.get(row.id);
     return !now || !!now.gone || turnedInto(row, now) || (changed !== undefined && this.now() - changed < UNSEEN);
@@ -595,7 +736,7 @@ export class Command {
   run(row: Row | undefined, id?: string): void {
     if (!row || !this.s.open || this.s.step !== 'list' || this.s.working) return;
     // The plug may know more than what was last drawn.
-    this.refresh();
+    this.ahead();
     const now = this.s.rows.find((r) => r.id === row.id);
     if (!now || now.gone) return this.no('It isn’t there any more.');
     const changed = this.changed.get(row.id);
@@ -666,13 +807,23 @@ export class Command {
       case 'line':
         this.alternatives = [];
         this.spoken = false;
-        return this.list(d.text, null);
-      case 'stay':
-        d.run();
+        // What is put into the field is what somebody would type there, in the language they chose.
+        return this.list(d.select ? d.text : inTheirWords(d.text), d.select ?? null, !!d.select);
+      case 'stay': {
+        const later = d.run();
         if (d.undo) this.undo = d.undo;
         this.put({ step: 'list', ask: null, menu: null, hint: d.said ?? (this.s.ask ? 'Saved.' : null) });
         this.refresh();
-        return this.show({});
+        this.show({});
+        void later?.then((no) => {
+          if (!no) return;
+          // It was taken back already, so there is nothing left to undo.
+          if (d.undo && this.undo === d.undo) this.undo = null;
+          if (this.s.open && this.s.step === 'list' && !this.s.working) this.no(no.words);
+          else this.host.told?.(no.words, false);
+        });
+        return;
+      }
       case 'late':
         return this.do(d.make());
       case 'work':
@@ -739,7 +890,9 @@ export class Command {
       } else if (d.to === 'ask') this.host.told?.('That needs one more step. Do it again to finish it.', false);
       else if (d.to === 'save') this.file(d.name, d.type, d.text);
     };
-    run().then(end, () => end({ to: 'told', words: 'No answer. It may have happened, so look before you do it again.', good: false }));
+    run().then(end, () =>
+      end({ to: 'told', words: 'No response. It may have gone through, so check before you do it again.', good: false }),
+    );
   }
   private tell(d: { words: string; good: boolean; field?: string; undo?: Undo; stays?: true; over?: true }): void {
     if (d.undo) this.undo = d.undo;
@@ -778,25 +931,29 @@ export class Command {
     if (!row || this.s.step !== 'list') return;
     const at = this.s.rows.findIndex((r) => r.id === row.id);
     if (at >= 0 && at !== this.s.at) this.show({ at });
-    this.put({ menu: this.menuOf(this.s.rows[at] ?? row, '', 0), hint: null });
+    this.put({ menu: this.menuOf(this.s.rows[at] ?? row, ''), hint: null });
   }
-  private menuOf(row: Row, text: string, at: number): MenuNow {
+  private menuOf(row: Row, text: string, prior?: MenuNow): MenuNow {
     const q = text.trim().toLowerCase(),
       all = actsOf(this.seen, row);
     const acts = q
       ? all.filter((a) =>
           q.split(/\s+/).every((w) =>
-            a.title
+            (a.title + ' ' + (a.also ?? ''))
               .toLowerCase()
               .split(/[^\p{L}\p{N}]+/u)
               .some((x) => x.startsWith(w)),
           ),
         )
       : all;
-    return { row, text, acts, at: Math.max(0, Math.min(at, acts.length - 1)) };
+    // Feed updates can insert a Close action ahead of an alert. If the choice went away,
+    // leave Enter unassigned until the trader moves or edits the filter.
+    const selected = prior?.acts[prior.at];
+    const at = prior ? acts.findIndex((a) => a.id === selected?.id && a.title === selected.title) : 0;
+    return { row, text, acts, at };
   }
   menuType(text: string): void {
-    if (this.s.menu) this.put({ menu: this.menuOf(this.s.menu.row, text, 0) });
+    if (this.s.menu) this.put({ menu: this.menuOf(this.s.menu.row, text) });
   }
   menuChoose(at: number): void {
     const m = this.s.menu;
@@ -856,7 +1013,7 @@ export class Command {
         review: 'refused' in r ? { ...v, state: 'refused', words: r.words } : { ...v, state: 'ready', reviewed: r, words: r.words },
       });
     };
-    this.plug.review(draft).then(got, () => got({ refused: 'failed', words: 'This can’t be checked right now. Nothing was sent.' }));
+    openReview(this.plug, draft).then(got, () => got({ refused: 'failed', words: 'This can’t be checked right now. Nothing was sent.' }));
   }
   /** The review stands on the screen since this moment. The hook says it, after the picture was painted. */
   drawn(id: string): void {
@@ -875,7 +1032,7 @@ export class Command {
         if (turn === this.turn && this.s.review?.state === 'ready')
           this.put({ hint: 'This is too old to send. Press Enter to check it again.' });
       },
-      Math.max(0, v.reviewed.until - this.now()),
+      Math.max(0, goodUntil(v.reviewed) - this.now()),
     );
   }
   /** Sends what stands in the review, once. */
@@ -883,7 +1040,7 @@ export class Command {
     const v = this.s.review;
     if (!this.s.open || this.s.step !== 'review' || v?.state !== 'ready' || !v.reviewed) return;
     if (!this.armed || this.now() < this.armed) return this.no('Read it first.');
-    if (this.now() >= v.reviewed.until) return this.look(v.draft);
+    if (this.now() >= goodUntil(v.reviewed)) return this.look(v.draft);
     const turn = this.turn;
     this.put({ review: { ...v, state: 'sending', words: 'On its way.', awake: false }, hint: null });
     const end = (o: Outcome): void => {
@@ -903,7 +1060,7 @@ export class Command {
     // A failure on the way says nothing about whether it arrived.
     this.plug
       .send(v.reviewed)
-      .then(end, () => end({ result: 'unanswered', words: 'No answer yet. It may have gone out, so don’t send it again.' }));
+      .then(end, () => end({ result: 'unanswered', words: 'No response yet. It may have gone out, so don’t send it again.' }));
   }
 
   private done(d: Draft, o: Extract<Outcome, { result: 'accepted' }>): string {
@@ -938,7 +1095,7 @@ export class Command {
         this.alternatives.length > 0 ||
         isSpokenAsk(this.s.rows) ||
         (this.spoken && this.s.rows.some((r) => (r.id === 'line' || r.id === 'spoken:conflict') && !!r.off));
-      if (!unresolvedSpoken) this.mine.recent(text);
+      if (!unresolvedSpoken) this.recent(text);
       this.alternatives = [];
       this.spoken = false;
       return this.list('', null);
@@ -972,7 +1129,7 @@ export class Command {
       return once(() => {
         if (review.state === 'ready') {
           if (enter === 'mod+enter') this.confirm();
-          else if (review.reviewed && this.now() >= review.reviewed.until) this.look(review.draft);
+          else if (review.reviewed && this.now() >= goodUntil(review.reviewed)) this.look(review.draft);
           else if (enter === 'enter') this.no(`${MOD_WORDS} with Enter sends it.`);
         } else if (enter === 'enter' && review.state === 'refused') this.look(review.draft);
         else if (enter === 'enter' && (review.state === 'done' || review.state === 'unanswered')) this.close();
@@ -994,7 +1151,7 @@ export class Command {
       return false;
     }
     if (mod && !alt && !shift && char === '.') return once(() => this.repeat());
-    if (mod && !alt && !shift && char === 'z' && !this.s.text) return once(() => this.takeBack());
+    if (mod && !alt && !shift && char === 'z' && !menu && !this.s.text) return once(() => this.takeBack());
     // An action's own key works in the list and in the open list of actions.
     const own = `${mod ? 'mod+' : ''}${alt ? 'alt+' : ''}${shift ? 'shift+' : ''}${enter ? 'enter' : char}`;
     const target = menu ? menu.row : this.s.rows[this.s.at],

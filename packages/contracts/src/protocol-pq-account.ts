@@ -58,7 +58,6 @@ export const protocolPqWithdrawalAddressesSchema = z.object({
   leftToday: usdc,
   evmBalance: usdc,
 });
-export type ProtocolPqWithdrawalAddresses = z.infer<typeof protocolPqWithdrawalAddressesSchema>;
 
 const withdrawalAddressAction = z.enum(['add', 'cancel']);
 export const protocolPqWithdrawalAddressPrepareInputSchema = z.object({ action: withdrawalAddressAction, to: address }).strict();
@@ -115,7 +114,6 @@ export const protocolPqWithdrawSendOutputSchema = z.object({
   txHash: z.string().regex(/^0x[0-9a-f]{64}$/),
   sentAt: chainSeconds,
 });
-export type ProtocolPqWithdrawSend = z.infer<typeof protocolPqWithdrawSendOutputSchema>;
 
 export const protocolPqEvmMovePrepareInputSchema = z.object({ amount: usdc }).strict();
 export const protocolPqEvmMovePrepareOutputSchema = z.object({
@@ -142,7 +140,6 @@ export const protocolPqEvmMoveSendOutputSchema = z.object({
   txHash: z.string().regex(/^0x[0-9a-f]{64}$/),
   sentAt: chainSeconds,
 });
-export type ProtocolPqEvmMoveSend = z.infer<typeof protocolPqEvmMoveSendOutputSchema>;
 
 const passkey = z.enum(['main', 'backup']);
 export const protocolPqPasskeyRemovePrepareInputSchema = z.object({ remove: passkey }).strict();

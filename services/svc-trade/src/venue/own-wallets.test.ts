@@ -7,6 +7,7 @@ import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER, encodePrincipal, signPrin
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
 import { publicProcedure, router } from '@intafaced/contracts/trpc';
 import { createRequestEdgeContext } from '../edge-trust.js';
+import { attachGroupRoutes } from '../partner-desk/groups.js';
 import { installOwnWalletGuard, OwnWallets, walletsNamed } from './own-wallets.js';
 import { TestVenueDoor } from './test-venue-door.testkit.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
@@ -43,14 +44,17 @@ async function start(publicAccounts?: true) {
     wallets: new OwnWallets({ doors: [door], signed: kit.store, connection: connections, appEnv: 'test', now: () => new Date(kit.clock) }),
     principalOf: (req) => personOf(req.headers.person),
   });
-  attachUserVenueRoutes(app, new UserVenueRouter({ doors: [door], store: kit.store, now: () => new Date(kit.clock) }), {
+  const admits: Parameters<typeof attachGroupRoutes>[2] = {
     requirePrincipal: (req, reply) => {
       const found = personOf(req.headers.person);
       if (!found) void reply.code(401).send({ code: 'AuthenticationError' });
       return found;
     },
     requireTradeJurisdiction: () => true,
-  });
+  };
+  attachUserVenueRoutes(app, new UserVenueRouter({ doors: [door], store: kit.store, now: () => new Date(kit.clock) }), admits);
+  // Without a desk behind them they answer 404, once the guard has let a request by.
+  attachGroupRoutes(app, null, admits);
   const named = z.object({ owner: z.string(), note: z.string().optional() });
   await app.register(fastifyTRPCPlugin, {
     prefix: '/trpc',
@@ -148,6 +152,24 @@ describe('an account belongs to the person whose wallet it is', () => {
   it('a venue with public accounts is read as before', async () => {
     await start(true);
     expect((await get('B', balances(kit.owner))).status).toBe(200);
+  });
+
+  // Catches: somebody who puts another person's wallet into their own group and is paid by its trades, takes it out of one, or reads which one it is in.
+  it('a trading group stays its person’s own, also where accounts are public', async () => {
+    await start(true);
+    const cost = { exchangeBps: '4.5', leaderBps: '0.3', appBps: '0.2', aloneBps: '0.5', mostBps: '0.5' };
+    const all = (person: string) =>
+      Promise.all([
+        get(person, `/api/v1/groups/mine?owner=${kit.owner}`),
+        post(person, '/api/v1/groups/mine', { owner: kit.owner, code: 'F3VgSKeCTZf1anc5', version: 1, cost }),
+        post(person, '/api/v1/groups/leave', { owner: kit.owner, code: 'F3VgSKeCTZf1anc5' }),
+        get(person, `/api/v1/groups/page?owner=${kit.owner}&code=F3VgSKeCTZf1anc5`),
+        get(person, `/api/v1/groups/results?owner=${kit.owner}&code=F3VgSKeCTZf1anc5`),
+        post(person, '/api/v1/groups/page', { owner: kit.owner, code: 'F3VgSKeCTZf1anc5', version: 0, change: { results: true } }),
+        post(person, '/api/v1/groups/led', { owner: kit.owner, name: 'Night desk', ledBy: null }),
+      ]);
+    for (const answer of await all('B')) expect(answer).toMatchObject({ status: 412, code: NONE });
+    for (const answer of await all('A')) expect(answer).toMatchObject({ status: 404, code: 'trade.group_off' });
   });
 });
 

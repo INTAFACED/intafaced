@@ -140,19 +140,20 @@ async function world(opts: { traded?: string; connected?: boolean } = {}) {
   const wallets = new MemoryWalletConnectionGate();
   if (opts.connected ?? true) wallets.connect(USER, owner);
   const store = new InMemoryAgentAccountStore();
+  const door = new UserVenueDoor({
+    connect: () => HttpUserVenue.connect({ baseUrl, timeoutMs: 2000 }),
+    appEnv: 'test',
+    store: new InMemoryPreparedActionStore(),
+    stepUp,
+    builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: parseAmount('1') },
+    listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'])),
+    slippageCapBps: null,
+    closeSlippageBps: 1000,
+    walletConnection: wallets,
+    now: () => new Date(NOW),
+  });
   const accounts = new AgentAccounts({
-    door: new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl, timeoutMs: 2000 }),
-      appEnv: 'test',
-      store: new InMemoryPreparedActionStore(),
-      stepUp,
-      builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: parseAmount('1') },
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'])),
-      slippageCapBps: null,
-      closeSlippageBps: 1000,
-      walletConnection: wallets,
-      now: () => new Date(NOW),
-    }),
+    door,
     store,
     stepUp,
     values: parseAgentAccountValues({
@@ -190,7 +191,7 @@ async function world(opts: { traded?: string; connected?: boolean } = {}) {
     );
     return { accountId, name };
   };
-  return { hl, asked, wallets, store, accounts, create, signAll, madeBefore };
+  return { hl, asked, wallets, store, door, accounts, create, signAll, madeBefore };
 }
 
 describe('an assistant account on Hyperliquid (#16960)', () => {
@@ -283,6 +284,37 @@ describe('an assistant account on Hyperliquid (#16960)', () => {
     const back = await w.signAll(await w.accounts.withdraw(principal, accountId, { moveId: id(), amount: '150' }));
     expect(back.steps).toEqual(['move_out']);
     expect(await w.accounts.close(principal, accountId)).toMatchObject({ status: 'closed' });
+  });
+
+  it('a top-up nobody signed makes way for a withdrawal, and its late signature moves nothing', async () => {
+    const w = await world();
+    const { accountId } = (await w.signAll(await w.create())).view;
+    const unsigned = (await w.accounts.fund(principal, accountId, { moveId: id(), amount: '20' })).next!;
+    const moveId = id();
+    const out = await w.accounts.withdraw(principal, accountId, { moveId, amount: '150' });
+    expect(out.next).toMatchObject({ step: 'move_out' });
+    const sent = w.hl.actions.length;
+    await expect(w.accounts.submit(principal, accountId, unsigned.actionKey, await sign(unsigned.prepared))).rejects.toMatchObject({
+      code: 'agents.account_not_open',
+    });
+    expect(w.hl.actions).toHaveLength(sent);
+    // The same withdrawal asked again is the one that waits, not a second one.
+    expect((await w.accounts.withdraw(principal, accountId, { moveId, amount: '150' })).next?.actionKey).toBe(out.next!.actionKey);
+    expect((await w.signAll(out)).steps).toEqual(['move_out']);
+    await w.accounts.fund(principal, accountId, { moveId: id(), amount: '20' });
+    expect(await w.accounts.close(principal, accountId)).toMatchObject({ status: 'closed' });
+  });
+
+  it('a signed move whose answer is missing still holds the next one back', async () => {
+    const w = await world();
+    const { accountId } = (await w.signAll(await w.create())).view;
+    const moveId = id();
+    await w.accounts.fund(principal, accountId, { moveId, amount: '20' });
+    w.door.withdrawUnsent = async () => 'signed';
+    await expect(w.accounts.withdraw(principal, accountId, { moveId: id(), amount: '150' })).rejects.toMatchObject({
+      code: 'agents.account_close_move_pending',
+    });
+    expect((await w.store.moves(USER, accountId)).find((m) => m.moveId === moveId)?.state).toBe('pending');
   });
 
   it('never opens under a name one of the person’s sub-accounts already has', async () => {

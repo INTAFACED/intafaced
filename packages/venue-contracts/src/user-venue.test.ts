@@ -5,6 +5,7 @@ import {
   VenueRefusalError,
   assertSignatureMatches,
   assertSignerMaySign,
+  refuseRealVenueOutsideProd,
   refuseTestVenueOutsideTest,
   tradesSignedByOf,
   venueClientOrderId,
@@ -78,6 +79,8 @@ describe('assertSignerMaySign', () => {
     { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: '0xabc', amount: 1n, price: 1n },
     { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'order:u:1' },
     { kind: 'withdraw', asset: withdrawalAssetOf({}, 'USDC'), amount: 1n, destination: '0xowner', withdrawalKey: 'withdraw:u:1' },
+    { kind: 'borrow', asset: 'USDC', amount: 1n, behind: { asset: 'BTC', amount: 1n }, moveKey: 'loan:u:1' },
+    { kind: 'repay', asset: 'USDC', amount: 1n, moveKey: 'repay:u:1' },
     { kind: 'approve_builder_fee', builder: '0xbuilder', maxFeeBps: 1n },
     { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' },
     { kind: 'approve_agent', agentAddress: '0xagent', agentName: 'bot', validUntil: null },
@@ -103,16 +106,20 @@ describe('assertSignerMaySign', () => {
     },
   );
 
-  it('keeps withdrawal, a send to another account, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move and every staking action owner-only', () => {
+  it('keeps withdrawal, a send to another account, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move, a loan and every staking action owner-only', () => {
     expect([...OWNER_ONLY_INTENTS].sort()).toEqual([
       'approve_agent',
       'approve_builder_fee',
+      'borrow',
+      'claim_rewards',
       'create_sub_account',
       'market_margin_transfer',
       'move_position',
+      'repay',
       'revoke_agent',
       'set_account_mode',
       'set_position_mode',
+      'set_referrer',
       'spot_perps_transfer',
       'staking_delegate',
       'staking_transfer',
@@ -324,5 +331,31 @@ describe('subAccountTransferAssetOf', () => {
     expect(subAccountTransferAssetOf({}, 'USDC')).toBe('USDC');
     expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: ' ' } }, 'USDC')).toBe('USDC');
     expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
+  });
+});
+
+describe('refuseRealVenueOutsideProd', () => {
+  const sim: UserVenueDescriptor = { id: 'v', displayName: 'V', kind: 'external-dex', sequencedDepth: true, proofLevel: 'partner-sandbox' };
+  const live: UserVenueDescriptor = { ...sim, proofLevel: 'live' };
+
+  it.each([
+    ['prod', null],
+    ['prod', ''],
+    ['prod', undefined],
+  ])('allows real money only in APP_ENV %s (posture %j)', (env, posture) => {
+    expect(() => refuseRealVenueOutsideProd(live, env, posture)).not.toThrow();
+    expect(() => refuseRealVenueOutsideProd(sim, 'test')).not.toThrow();
+  });
+
+  it.each([
+    ['dev', null],
+    ['test', null],
+    ['staging', null],
+    ['staging', 'test-networks'],
+    ['prod', 'test-networks'],
+    ['production', null],
+    [undefined, null],
+  ])('refuses it in APP_ENV %j with posture %j', (env, posture) => {
+    expect(refusalCode(() => refuseRealVenueOutsideProd(live, env, posture))).toBe('real_money_locked');
   });
 });

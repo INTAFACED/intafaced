@@ -245,13 +245,13 @@ export class CustomerDetailsDesk {
         if (documentIds.length > 0) {
           const [found] = await tx<
             Array<{ n: number }>
-          >`SELECT count(*)::int AS n FROM kyc_documents WHERE user_id = ${input.userId} AND id = ANY(${tx.array(documentIds)}::uuid[])`;
+          >`SELECT count(*)::int AS n FROM kyc_documents WHERE user_id = ${input.userId} AND id = ANY(${documentIds}::uuid[])`;
           if (found!.n !== documentIds.length) return finish(refused('identity.details_documents_unknown'));
         }
         const reviewId = randomUUID();
         const { ciphertext, nonce } = this.seal(proposedSchema.parse(values));
         await tx`INSERT INTO customer_detail_reviews (review_id, user_id, status, fields, ciphertext, nonce, document_ids, reason, requested_by, requested_at)
-          VALUES (${reviewId}, ${input.userId}, 'open', ${tx.array(changed)}::text[], ${ciphertext}, ${nonce}, ${tx.array(documentIds)}::uuid[],
+          VALUES (${reviewId}, ${input.userId}, 'open', ${changed}::text[], ${ciphertext}, ${nonce}, ${documentIds}::uuid[],
             ${input.reason}, ${actorId}, ${common.occurredAt as string})`;
         return finish(
           customerDetailsResultSchema.parse({

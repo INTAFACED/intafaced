@@ -1,7 +1,11 @@
 import type { PendingQuery, Row, TransactionSql } from 'postgres';
-import { type Queryable } from './connection.js';
+import { isPool, type Queryable } from './connection.js';
 
-export const ROW_LOCK = /\bFOR\s+(?:NO\s+KEY\s+UPDATE|UPDATE|SHARE|KEY\s+SHARE)\b/iu;
+const ROW_LOCK = /\bFOR\s+(?:NO\s+KEY\s+UPDATE|UPDATE|SHARE|KEY\s+SHARE)\b/iu;
+
+/** Words in a comment, a text or a quoted name lock nothing. */
+const SAID_ONLY = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"/gu;
+export const takesRowLock = (sql: string): boolean => ROW_LOCK.test(sql.replace(SAID_ONLY, ' '));
 
 export interface ClaimRowInput<TRow extends Row, Out> {
   readonly lock: (tx: TransactionSql) => PendingQuery<TRow[]>;
@@ -24,13 +28,14 @@ function textOf(query: object): string | undefined {
 async function lockAndDecide<TRow extends Row, Out>(tx: TransactionSql, input: ClaimRowInput<TRow, Out>): Promise<Out> {
   const query = input.lock(tx);
   const text = textOf(query) ?? '';
-  if (!ROW_LOCK.test(text)) throw new UnlockedClaimError(text);
+  if (!takesRowLock(text)) throw new UnlockedClaimError(text);
   const rows = await query;
   return input.decide(rows, tx);
 }
 
 export async function claimRow<TRow extends Row, Out>(db: Queryable, input: ClaimRowInput<TRow, Out>): Promise<Out> {
-  if (!('begin' in db)) return lockAndDecide(db, input);
+  if ('savepoint' in db) return lockAndDecide(db, input);
+  if (!isPool(db)) throw new Error('claimRow: a reserved connection has no transaction of its own');
   const timeout = input.lockTimeoutMs;
   if (timeout !== undefined && !(Number.isInteger(timeout) && timeout > 0)) throw new RangeError(`claimRow: lockTimeoutMs ${timeout}`);
   let out: { readonly value: Out } | undefined;

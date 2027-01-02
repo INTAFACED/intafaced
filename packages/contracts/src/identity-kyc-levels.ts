@@ -59,7 +59,6 @@ export const kycLadderRungSchema = z
     reviewHours: z.number().int().positive().nullable(),
   })
   .strict();
-export type KycLadderRung = z.infer<typeof kycLadderRungSchema>;
 
 export const kycLevelsDescribeOutputSchema = z
   .object({

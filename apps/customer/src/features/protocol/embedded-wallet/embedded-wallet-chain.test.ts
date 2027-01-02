@@ -26,7 +26,7 @@ const client = (): EmbeddedWalletClient => ({
   signTypedData: unused,
   exportKey: unused,
   addRecoveryPasskey: unused,
-  sendTransaction: unused,
+  sendTransaction: async () => ({ ok: false, failure: 'down' }),
   read: vi.fn(async () => '0x66eee'),
 });
 
@@ -60,4 +60,32 @@ it('asks our service what lies on the chain for a wallet that opens with a passk
   const one = announcedWallet(owner, { ...WALLET, provider: 'turnkey', test: false }, 'With a passkey', undefined, undefined, read)!;
   expect(await one.provider.request({ method: 'eth_getBalance', params: [ADDRESS, 'latest'] })).toBe('0x2710');
   expect(read).toHaveBeenLastCalledWith('eth_getBalance', [ADDRESS, 'latest'], 84532);
+});
+
+// Catches: an account opens again, or somebody signs in anew, and the wallet of this page still shows the ticket it was announced with.
+it('takes a ticket for each thing it signs, and keeps none', async () => {
+  vi.resetModules();
+  const { announcedWallet } = await import('./announced-wallet');
+  const shown: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init: { body: string }) => {
+      shown.push((JSON.parse(init.body) as { ticket: string }).ticket);
+      return new Response(JSON.stringify({ signature: '0x1234', address: ADDRESS }), { status: 200 });
+    }),
+  );
+  let given = 0;
+  const ticketFor = vi.fn(async (act: string) => `${act} ${(given += 1)}`);
+  const one = announcedWallet({ ...PROVIDER, noPasskey: true }, WALLET, 'Mine', undefined, undefined, undefined, undefined, ticketFor)!;
+  await one.provider.request({ method: 'eth_requestAccounts' });
+  const typed = JSON.stringify({
+    domain: { chainId: 84532 },
+    types: { A: [{ name: 'x', type: 'uint256' }] },
+    primaryType: 'A',
+    message: { x: '1' },
+  });
+  const sign = () => one.provider.request({ method: 'eth_signTypedData_v4', params: [ADDRESS, typed] });
+  expect([await sign(), await sign()]).toEqual(['0x1234', '0x1234']);
+  expect(shown).toEqual(['signtyped 1', 'signtyped 2']);
+  vi.unstubAllGlobals();
 });

@@ -1,0 +1,86 @@
+.summit {
+  & .window.realTrades {
+    width: 620px;
+    max-width: calc(94 * var(--vw, 1vw));
+  }
+  & .window.realTrades.told {
+    display: flex;
+    flex-direction: column;
+    width: 1120px;
+    height: calc(86 * var(--vh, 1vh));
+    overflow: hidden auto;
+    font-size: var(--body);
+  }
+  & .window.realTrades > :where(:not(:first-child)) {
+    margin-top: 10px;
+  }
+  & .realAsk {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+  & .realAsk > .field {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+  }
+  & .realAsk input {
+    width: 100%;
+    text-align: start;
+  }
+  & .realAsk > button {
+    flex: none;
+    margin: 0;
+    width: auto;
+    height: 32px;
+    padding: 0 14px;
+  }
+  & .realWho {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    font-size: var(--sm);
+  }
+  & .realSays {
+    display: grid;
+    gap: 5px;
+  }
+  & .realSays p {
+    color: var(--soft);
+  }
+  & .realSays button {
+    display: inline;
+    height: auto;
+    padding: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: start;
+    white-space: normal;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  & .realCosts {
+    flex: none;
+    padding-inline: 0;
+  }
+  & .realTrades .historyNav {
+    flex: none;
+  }
+  & .realList {
+    display: flex;
+    flex: 1 0 260px;
+    flex-direction: column;
+    min-height: 260px;
+    margin-top: 0 !important;
+  }
+  & .realList .resultsPick,
+  & .realList .resultsSums,
+  & .realList .resultsNotes {
+    padding-inline: 0;
+  }
+  & .realList > .scroll {
+    flex: 1;
+    min-height: 0;
+  }
+}

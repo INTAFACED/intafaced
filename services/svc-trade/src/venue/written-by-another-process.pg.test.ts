@@ -1,12 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
-import { SqlRecurringStore } from '../recurring/store.js';
 import { SqlCoolDownStore } from './cool-down-store.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { SqlEntryExitStore } from './entry-exit-store.js';
@@ -16,12 +12,7 @@ import { SqlEngineProtectionStore } from './protection-store.js';
 import { SqlRiskAlertStore } from './risk-alerts-store.js';
 import { SqlSpotConditionalStore } from './spot-conditional-store.js';
 import { SqlVenueAlgoStore } from './venue-algo-store.js';
-
-const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 const a = parseAmount;
 const NOW = new Date();
@@ -166,6 +157,7 @@ const cases: readonly Case[] = [
         region: 'DE',
         status: 'armed',
         ...nothingYet,
+        termsAt: NOW,
       }),
   ],
   [
@@ -235,7 +227,7 @@ const cases: readonly Case[] = [
       const store = new SqlRiskAlertStore(sql);
       return () => store.enabled();
     },
-    (sql) => new SqlRiskAlertStore(sql).save(alertSetting),
+    (sql) => new SqlRiskAlertStore(sql).save(alertSetting, () => undefined),
   ],
   [
     'a risk alert that was not told yet',
@@ -258,31 +250,6 @@ const cases: readonly Case[] = [
       }),
   ],
   [
-    'a recurring buy',
-    (sql) => {
-      const store = new SqlRecurringStore(sql);
-      return () => store.live();
-    },
-    (sql) =>
-      new SqlRecurringStore(sql).insertOnce({
-        ...WHO,
-        ruleId: randomUUID(),
-        clientRequestId: 'recurring',
-        requestHash: 'hash',
-        agentAddress: AGENT,
-        region: 'DE',
-        quoteAsset: 'USDC',
-        basket: [{ symbol: 'BTC-USDC', baseAsset: 'BTC', weightPct: a('100'), lowestPrice: null, highestPrice: null }],
-        amount: a('10'),
-        frequency: 'daily',
-        maxInvestment: null,
-        status: 'active',
-        statusReason: null,
-        nextRunAt: NOW,
-        ...created,
-      }),
-  ],
-  [
     "an agent's plan that is due",
     (sql) => {
       const store = new SqlPlanStore(sql);
@@ -302,9 +269,8 @@ describe('what another process wrote is seen at the next look, on Postgres', () 
   let db: TestDatabase;
   let other: Sql;
   beforeAll(async () => {
-    const url = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
-    db = await createTestDatabase({ service: 'trade', url, migrations });
-    other = postgres(db.url, { max: 2, onnotice: () => undefined });
+    db = await createTradeDatabase();
+    other = postgres(db.url, { infer: true, max: 2, onnotice: () => undefined });
   });
   afterAll(async () => {
     await other?.end({ timeout: 2 });

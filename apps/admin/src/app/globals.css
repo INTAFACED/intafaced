@@ -279,9 +279,6 @@ body {
 .adm-crm-table tr[data-overdue='true'] td:first-child {
   box-shadow: inset 3px 0 0 var(--if-warn);
 }
-.adm-crm-table tr.is-selected {
-  background: var(--if-surface-raised);
-}
 .adm-table-scroll {
   overflow-x: auto;
 }
@@ -370,9 +367,6 @@ body {
 @media (max-width: 600px) {
   .adm-session button.adm-quiet-button {
     min-height: 44px;
-  }
-  .adm-workspace.is-mobile-detail > .adm-filters {
-    display: none;
   }
   /* Phone: search plus a "Filters" button on one row; audience, stage and owner open on demand. */
   .adm-workspace > .adm-filters {
@@ -625,12 +619,6 @@ code {
 
 /* ── Layout helpers ─────────────────────────────────────────────────────── */
 
-.adm-cols {
-  display: grid;
-  gap: var(--adm-gap);
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-}
-
 .adm-split {
   display: grid;
   gap: var(--adm-gap);
@@ -667,19 +655,6 @@ code {
 
 .adm-flush > .if-panel__body {
   padding: 0;
-}
-
-.adm-panel--danger {
-  border-color: color-mix(in srgb, var(--if-short) 45%, transparent);
-  background: color-mix(in srgb, var(--if-short) 6%, var(--if-glass));
-}
-
-.adm-panel--danger > .if-panel__header {
-  border-bottom-color: color-mix(in srgb, var(--if-short) 45%, transparent);
-}
-
-.adm-panel--danger > .if-panel__header .if-panel__title {
-  color: var(--if-short);
 }
 
 .adm-panel--warn {
@@ -879,6 +854,10 @@ code {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--if-text-faint);
+}
+/* What has to be typed stands there exactly as it is typed. */
+.adm-field > label code {
+  text-transform: none;
 }
 
 .adm-input,
@@ -1851,9 +1830,6 @@ code {
 @media (hover: hover) {
   .adm-crm-table tbody tr:hover {
     background: var(--if-surface);
-  }
-  .adm-crm-table tbody tr.is-selected:hover {
-    background: var(--if-surface-raised);
   }
 }
 .adm-crm-table th {

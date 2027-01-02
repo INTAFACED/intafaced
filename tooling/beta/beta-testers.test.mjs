@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { ACCOUNT_CALL_MSG, parseCallLine, readCallsSince, testerView, viewText } from './beta-testers.mjs';
+import { viewerToken } from './beta-front.mjs';
+import { ACCOUNT_CALL_MSG, parseCallLine, peopleText, readCallsSince, testerView, viewText } from './beta-testers.mjs';
 
 const TOKEN = 'walker-0123456789';
 const tokens = new Set([TOKEN]);
@@ -96,4 +97,29 @@ test('what happened to testers just before the log was cut is still read', () =>
   fs.truncateSync(file, 0);
   add(walk.slice(3));
   assert.equal(readCallsSince({ file, cursor, accountIds }).read, walk.length - 2);
+});
+
+// Catches: an address on a screen or in a log, and ten people let in without a word about the seats they take.
+test('a private list of people shows how far each one came, by line, and names nobody', () => {
+  const [traded, known, fresh, out] = ['traded@example.com', 'known@example.com', 'fresh@example.com', 'out@example.com'];
+  const [row] = view([...walk, call(7, 'POST', '/api/v1/venue/preview', 200), call(7, 'POST', '/api/v1/venue/submit', 200)], min(8));
+  const facts = {
+    rows: [row],
+    tokenOf: new Map([[row.accountId, viewerToken(traded)]]),
+    known: new Set([traded, known].map(viewerToken)),
+    revoked: new Set([viewerToken(out)]),
+  };
+  const text = peopleText(`# the first ones\n${traded}, a name\n\n${known.toUpperCase()}\n${fresh}\n${out}\n`, facts);
+  assert.match(text, /^ +2 {2}signed in 2026-11-27T09:00:00.000Z, money there .+, first order .+$/m);
+  assert.match(text, /^ +4 {2}passed the login, no account yet$/m);
+  assert.match(text, /^ +5 {2}not here yet$/m);
+  assert.match(text, /^ +6 {2}was taken off the list/m);
+  assert.match(text, /^1 of them will take a seat at the login, for good/m);
+  assert.doesNotMatch(text, /@|example|a name/);
+  for (const [wrong, says] of [
+    ['', /names nobody/],
+    [`${traded}\nnot an address`, /line 2/],
+    [`${traded}\n${traded.toUpperCase()}`, /again on line 2/],
+  ])
+    assert.throws(() => peopleText(wrong, facts), says);
 });

@@ -7,6 +7,7 @@
  *   127.0.0.1:6291 -> 127.0.0.1:6290  the TEST mailbox, served to https://beta-mail.intafaced.com
  *   127.0.0.1:6221 -> 127.0.0.1:6220  the invitation site (the join host), served to https://join.intafaced.com
  *   and the pages of beta-rooms-list.mjs, each under its own name, for the same guests
+ *   127.0.0.1:6215 -> this front      an entrance without the outer login, switched off (beta-door.mjs)
  *
  * The stack only knows its loopback origin (http://localhost:6210): its Host check, Edge's and svc-ws's origin lists,
  * passkeys. Nothing in the stack's environment changes (beta-host.mjs check stays green); this front translates instead:
@@ -47,7 +48,8 @@
  * once the new version answers: nothing is lost, and nothing is sent twice, because nothing held was ever sent. Whoever hangs up
  * meanwhile is forgotten, and a call that would wait longer than the app does is answered with "not sent" and never sent (#17295). When the switch fails (beta-host.mjs writes `updating` to its status file) or the beta is
  * down, a page load gets a short "updating" page instead of the app, and an open app tab, which
- * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
+ * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). While it is
+ * only updating, a tab where something is filled in or a sheet is open stays as it is, or an unsent order was gone. The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
  * moves and edited fields have left the page, so a tester sees their new level and TEST funds with no sign-out (#11217).
  *
@@ -57,6 +59,13 @@
  * uncaught error and rejected promise of the app's own code to BEACON_PATH, logged there by viewer with its words (any
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
  * what has to be repaired, in the private repository.
+ *
+ * What people ask the app's search and it can't answer leaves one more file, asked.log, by ASKED_PATH: the words alone, no
+ * amount, address or name in them (the page takes those out, and so does this front), and not whose they were.
+ * beta-asked.mjs prints them as a list.
+ *
+ * What people tell us: the app's top bar has a Feedback button on every page a person opens (beta-tell-page.js, by TELL_SCRIPT_PATH), and what they type, say or add goes to
+ * TELL_PATH and lies in a quiet inbox on this machine (beta-tell.mjs). "Weird: …" in Search ends in the same place. Nothing starts by itself.
  *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
  * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
@@ -75,7 +84,7 @@
  *
  * The one click (project-state decision PR #5549, point 6): when the app asks `auth.outerLogin`, the front checks the
  * Access token's own signature, audience and end (outerLoginReader) and answers for the visitor with a ticket svc-identity
- * takes as their sign-in. Every other use of the token here only reads it, so nothing else may sign anybody in. A token
+ * takes as their sign-in. The same check stands where a request comes in (`onlyProven`): an unproven token is taken out there. A token
  * that doesn't pass, a service token or a browser that asked for the full way (FULL_WAY_PATH) gets the ordinary sign-in.
  */
 import fs from 'node:fs';
@@ -89,12 +98,15 @@ import { pathToFileURL } from 'node:url';
 import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
 import { voiceSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
+import { createDoor, DOOR_LISTEN, doorClaims, isGuest } from './beta-door.mjs';
 import { FILM_PATH, filmFile, sendFilm } from './beta-film.mjs';
+import { AGAIN_MS, feltEvent, feltFile, withoutLogins } from './beta-felt.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, classifyHttpPath } from './beta-rewind-scrub.mjs';
 import { isRewindAllowed, loadOrCreateSalt, rewindOptedIn } from './beta-rewind-store.mjs';
 import { createRewindWorker } from './beta-rewind-worker.mjs';
 import { ROOMS } from './beta-rooms-list.mjs';
+import { startWork, TELL_PATH, TELL_SCRIPT, TELL_SCRIPT_PATH, tellDoor } from './beta-tell.mjs';
 
 export const PUBLIC_ORIGIN = 'https://beta.intafaced.com';
 const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
@@ -134,17 +146,14 @@ export function viewerFromAccess(headers) {
   return typeof claims?.common_name === 'string' && claims.common_name.trim() ? SERVICE_VIEWER : null;
 }
 
-function viewerEmailFromAccess(headers) {
-  const email = accessClaims(headers)?.email;
-  return typeof email === 'string' && viewerToken(email) ? email.trim().toLowerCase() : null;
-}
+const viewerEmailFromAccess = (headers) => personIn(accessClaims(headers));
 
 function accessToken(headers) {
   const fromCookie = /(?:^|;\s*)CF_Authorization=([^;]+)/i.exec(String(headers.cookie ?? ''))?.[1];
   return String(headers['cf-access-jwt-assertion'] ?? fromCookie ?? '');
 }
 
-/** What the token says about itself. Nobody has checked its signature here: never sign anybody in with it. */
+/** What the token says about itself. Its signature is checked where a request comes in (`onlyProven`), not here. */
 function accessClaims(headers) {
   const payload = accessToken(headers).split('.')[1];
   if (!payload) return null;
@@ -170,6 +179,9 @@ export function accessAppOf(text, host = APP_PUBLIC_HOST) {
 
 const CERTS_KEPT_MS = 60 * 60_000;
 const CERTS_AGAIN_MS = 60_000;
+/** The login's keys change every few weeks. While its own page doesn't answer, the ones read today still tell who somebody is. */
+const CERTS_HELD_MS = 24 * 60 * 60_000;
+const CERTS_RETRY_MS = 5000;
 const CLOCK_SLACK_S = 60;
 
 async function fetchCerts(issuer) {
@@ -182,17 +194,24 @@ async function fetchCerts(issuer) {
 function provenClaims({ app, certs = fetchCerts, now = () => Date.now() }) {
   let kept = { at: 0, keys: new Map() };
   let asking = null;
+  let tried = -Infinity;
   const ask = () =>
     (asking ??= certs(app().issuer)
       .then((keys) => {
         const rsa = keys.filter((key) => key.kty === 'RSA' && typeof key.kid === 'string');
         kept = { at: now(), keys: new Map(rsa.map((key) => [key.kid, createPublicKey({ key, format: 'jwk' })])) };
       })
+      .catch((error) => console.error(`front: the outer login's keys couldn't be read: ${error?.message}`))
       .finally(() => (asking = null)));
+  const held = (kid) => (now() - kept.at < CERTS_HELD_MS ? kept.keys.get(kid) : undefined);
   const keyOf = async (kid) => {
     const age = now() - kept.at;
-    if (age > CERTS_KEPT_MS || (!kept.keys.has(kid) && age > CERTS_AGAIN_MS)) await ask();
-    return kept.keys.get(kid);
+    if (age > CERTS_KEPT_MS || (!kept.keys.has(kid) && age > CERTS_AGAIN_MS)) {
+      if (!asking && now() - tried >= CERTS_RETRY_MS) tried = now();
+      else if (!asking) return held(kid);
+      await ask();
+    }
+    return held(kid);
   };
   return async (headers) => {
     const [head, body, signature, more] = accessToken(headers).split('.');
@@ -212,13 +231,27 @@ function provenClaims({ app, certs = fetchCerts, now = () => Date.now() }) {
   };
 }
 
+/**
+ * Takes a login that nobody signed out of a request, before anything reads who it is from. What is left in it is proven, so the readers above
+ * may take it at its word. It hangs on nothing the tunnel does or leaves out.
+ */
+async function onlyProven(claimsOf, req) {
+  if (!accessToken(req.headers) || (await claimsOf(req.headers))) return;
+  delete req.headers['cf-access-jwt-assertion'];
+  if (req.headers.cookie === undefined) return;
+  const rest = String(req.headers.cookie)
+    .split(';')
+    .filter((one) => !/^\s*CF_Authorization=/i.test(one));
+  if (rest.length > 0) req.headers.cookie = rest.join(';');
+  else delete req.headers.cookie;
+}
+
+const personIn = (claims) => (typeof claims?.email === 'string' && viewerToken(claims.email) ? claims.email.trim().toLowerCase() : null);
+
 /** The address that passed the outer login, proven. Null for anything else, a login whose keys can't be read among it. */
 export function outerLoginReader(login) {
   const claimsOf = provenClaims(login);
-  return async (headers) => {
-    const email = (await claimsOf(headers))?.email;
-    return typeof email === 'string' && viewerToken(email) ? email.trim().toLowerCase() : null;
-  };
+  return async (headers) => personIn(await claimsOf(headers));
 }
 
 const OUTER_LOGIN_CALL = 'auth.outerLogin';
@@ -315,16 +348,14 @@ function namesOtherAddress(input, token, own) {
   });
 }
 
-const OWN_FIRST = 'the email you signed in to the beta with (its code is filled in for you)';
+const OWN_FIRST = 'your beta login email. The app fills in the code automatically.';
+const mailboxHelp = (token) =>
+  `For ${token}.1@${TEST_DOMAIN} or another alias, check ${MAILBOX_URL} for codes and links. Other addresses won’t work.`;
 const REFUSAL_COPY = {
-  'sign-up': (token) =>
-    `On the beta, sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
-  code: (token) =>
-    `On the beta, sign in or sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
-  'sign-in': (token) =>
-    `On the beta, sign in with ${OWN_FIRST}, your handle, or the address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes arrive in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
-  other: (token) =>
-    `On the beta, use ${OWN_FIRST} or the address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes and links arrive in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
+  'sign-up': (token) => `Sign up with ${OWN_FIRST} ${mailboxHelp(token)}`,
+  code: (token) => `Sign in or sign up with ${OWN_FIRST} ${mailboxHelp(token)}`,
+  'sign-in': (token) => `Sign in with your handle or your beta login email. ${mailboxHelp(token)}`,
+  other: (token) => `Use your beta login email. ${mailboxHelp(token)}`,
 };
 
 function addressRefusal(calls, text, token, own = null) {
@@ -428,6 +459,10 @@ const STATE_PATH = '/__beta/state';
 export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 export const BEACON_PATH = '/__beta/error';
+export const ASKED_PATH = '/__beta/asked';
+/** One sentence somebody has to tell us, from the app's search. It lands in the quiet inbox, as what they say behind the Feedback button does: beta-tell.mjs. */
+export const FELT_PATH = '/__beta/felt';
+const FELT_PER_MINUTE = 10;
 const ANSWER_PATH = '/__beta/answer';
 const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
@@ -451,7 +486,10 @@ function eventLogger(file) {
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       if ((fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0) > EVENTS_MAX_BYTES) fs.renameSync(file, `${file}.1`);
       fs.appendFileSync(file, `${JSON.stringify({ time: Date.now(), ...event })}\n`, { mode: 0o600 });
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   };
 }
 
@@ -463,6 +501,29 @@ const blanked = (text) =>
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, WORDS_MAX);
+
+const ASKED_MAX = 120;
+/** One request the search couldn't answer. The page already took out who, where to and how much; what still looks like it goes here. Null: nothing is left. */
+export function askedEvent(text) {
+  let words;
+  try {
+    words = JSON.parse(text)?.words;
+  } catch {
+    return null;
+  }
+  if (typeof words !== 'string' || words.length > 4 * ASKED_MAX) return null;
+  const said = withoutLogins(words)
+    .toLowerCase()
+    .replace(/https?:\S+|\S*@\S*|\b0x[0-9a-f]+/g, '(address)')
+    .replace(/[\p{L}\p{N}]{18,}/gu, '(address)')
+    .replace(/[$€£¥]?\d[\d.,:/-]*/g, '#')
+    .replace(/[^\p{L}#()%'’?+ -]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Twelve words can be the ones that open a wallet, and no request is that long.
+  if (said.split(/[ +'’-]+/).length > 11 || !/\p{L}{2}/u.test(said.replace(/\((?:name|address)\)/g, ''))) return null;
+  return { words: said.slice(0, ASKED_MAX) };
+}
 
 const roomOf = (where) =>
   `/${
@@ -688,15 +749,31 @@ function holdPage(kind, status = null) {
 </section></main><script>${HOLD_SCRIPT}</script></body></html>`;
 }
 
+/** What we keep of whoever comes in, said where it is switched on. The app has the same words at its own door (apps/customer/src/next/base/felt-here.ts). */
+export const TOLD =
+  'Something off, or an idea? Press “Feedback” at the top and tell us. So that we can look at that moment, we keep what you press and see here for seven days, and longer with what you send us. Never a password or a code.';
 export const WATCH_SCRIPT =
   `(()=>{let seen;const edits=new WeakSet();if(typeof addEventListener==='function')addEventListener('input',e=>edits.add(e.target),true);
 ` +
+  // Whoever is just telling us something is not reloaded away from it.
+  `const telling=()=>typeof document!=='undefined'&&document.getElementById?.('beta-tell')?.dataset.busy!==undefined;
+` +
   `const editing=()=>typeof document!=='undefined'&&Array.from(document.querySelectorAll('input,textarea,select,[contenteditable]')).some(el=>edits.has(el));
 ` +
-  `const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
+  `const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(telling())return;if(s.hold){if(s.hold==='updating'&&(editing()||document.querySelector('[role=dialog]')))return;clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
+  `(()=>{if(typeof addEventListener!=='function')return;let sent=0;addEventListener('intafaced:unanswered',(e)=>{if(sent>=40)return;sent++;try{navigator.sendBeacon('${ASKED_PATH}',JSON.stringify({words:String(e.detail).slice(0,${ASKED_MAX})}))}catch{}})})();\n` +
+  `(()=>{if(typeof addEventListener!=='function')return;addEventListener('intafaced:felt',(e)=>{const{answer,...d}=e.detail;fetch('${FELT_PATH}',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(d)}).then((r)=>answer(r.status===204),()=>answer(false))})})();\n` +
+  // Whoever is recorded is told so once in this browser, beside whatever stands there. It goes by itself. Its name in their storage begins otherwise than the
+  // app's own, or the app would take somebody new for somebody who has been here.
+  `(()=>{if(typeof document==='undefined'||document.documentElement?.dataset?.felt!=='seen')return;const K='beta-told-it-is-kept-3';try{if(localStorage.getItem(K))return}catch{return}` +
+  `const show=()=>{const p=document.createElement('p'),x=document.createElement('button'),small=innerWidth<720;p.setAttribute('role','note');p.append(${JSON.stringify(TOLD)});x.type='button';x.textContent='OK';p.append(x);` +
+  `Object.assign(p.style,{position:'fixed',left:'50%',transform:'translateX(-50%)',zIndex:'2147483000',boxSizing:'border-box',margin:'0',width:small?'calc(100vw - 20px)':'min(760px,92vw)',display:'flex',gap:'14px',alignItems:'center',padding:'10px 10px 10px 16px',fontFamily:'inherit',fontSize:'12.5px',lineHeight:'1.45',color:'#d5dcd9',background:'#151918',border:'1px solid #2c3331',borderRadius:'10px',boxShadow:'0 8px 30px #0008',[small?'top':'bottom']:small?'calc(env(safe-area-inset-top, 0px) + 8px)':'36px'});` +
+  `Object.assign(x.style,{flex:'none',minWidth:'44px',minHeight:small?'44px':'30px',font:'inherit',color:'#fff',background:'#262d2b',border:'1px solid #3a4340',borderRadius:'7px',cursor:'pointer'});` +
+  `const gone=()=>{p.remove();try{localStorage.setItem(K,'1')}catch{}};x.addEventListener('click',gone);document.body.append(p);setTimeout(gone,30000)};` +
+  `if(document.body)show();else addEventListener('DOMContentLoaded',show,{once:true})})();\n` +
   `(()=>{if(typeof document==='undefined'||typeof addEventListener!=='function')return;const K='intafaced-own-address';let typed='';let used=[];try{typed=sessionStorage.getItem(K)||'';used=JSON.parse(sessionStorage.getItem(K+'-used')||'[]')}catch{}let asking=false;` +
   `addEventListener('input',(e)=>{const t=e.target;if(t&&(t.name==='identifier'||t.name==='codeIdentifier')){typed=String(t.value||'').trim();try{sessionStorage.setItem(K,typed)}catch{}}},true);` +
   `const tick=()=>{if(asking)return;const el=[...document.querySelectorAll('input[name="code"],input[name="loginCode"],input[name="deviceCode"],input[autocomplete="one-time-code"]')].find((x)=>!x.disabled&&!x.readOnly&&x.value===''&&x.getClientRects().length>0);if(!el)return;` +
@@ -704,10 +781,21 @@ export const WATCH_SCRIPT =
   `const to=el.name?typed:String(el.form?.querySelector('b')?.textContent??'').trim();if(!to.includes('@'))return;asking=true;const purpose=!el.name?'signup-code,login-code,new-device-code':el.name==='deviceCode'?'new-device-code':'signup-code,login-code';` +
   `fetch('${OWN_CODE_PATH}?for='+encodeURIComponent(to)+'&purpose='+purpose,{cache:'no-store',credentials:'same-origin'}).then((r)=>r.ok?r.json():null).then((m)=>{if(!m||!m.code||used.includes(m.code)||el.value!==''||el.disabled)return;used=[m.code,...used].slice(0,20);try{sessionStorage.setItem(K+'-used',JSON.stringify(used))}catch{}const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value');d.set.call(el,m.code);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));const f=el.name&&el.form;if(f&&typeof f.requestSubmit==='function')setTimeout(()=>f.requestSubmit(),0)}).catch(()=>{}).finally(()=>{asking=false})};setInterval(tick,1500)})();\n`;
 
-function withWatch(html, tour = false) {
+function withWatch(html, tour = false, tell = false) {
   const at = html.indexOf('</head>');
   const tourTag = tour ? `<script src="${TOUR_SCRIPT_PATH}" defer></script>` : '';
-  return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`;
+  // The app offers to tell us something only where the page says that somebody takes it, and tells people that they are recorded only where they are.
+  return at < 0
+    ? null
+    : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`
+        .replace(
+          /<html(?=[\s>])/i,
+          `<html data-felt="${html.includes(REWIND_PROBE_PATH) ? 'seen' : 'on'}"${tell ? ' data-feedback=""' : ''}`,
+        )
+        // Before the app's own script, so that no key pressed while somebody types to us is heard by the desk. What records or opens a preview comes first.
+        .replace(/<head[^>]*>(?:<script src="\/__beta\/[^"]*"><\/script>)*/i, (head) =>
+          tell ? `${head}<script src="${TELL_SCRIPT_PATH}" defer></script>` : head,
+        );
 }
 
 const TOUR_COOKIE = 'intafaced_tour';
@@ -843,10 +931,10 @@ function triesOf(dir, headers, wanted) {
   return { files, tried: wanted || from ? readTry(dir, wanted || from) : says ? null : files };
 }
 
-function tryPage({ name, site }) {
+function tryPage({ name, site }, pathname = '/') {
   try {
     return fs
-      .readFileSync(path.join(site, 'index.html'), 'utf8')
+      .readFileSync(path.join(site, pathname.startsWith('/pay/') ? 'pay.html' : 'index.html'), 'utf8')
       .replace(/<html/i, (html) => `${html} data-try="${name}"`)
       .replace(/<head[^>]*>/i, (head) => `${head}<script src="${TRY_SCRIPT_PATH}?try=${name}"></script>`);
   } catch {
@@ -927,11 +1015,11 @@ function statusReader(file, cacheMs) {
 }
 
 /** Which login stands before the app, read again when cloudflared's settings change. */
-function accessAppReader(file) {
+function accessAppReader(file, host) {
   let read = { at: null, app: null };
   return () => {
     const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? null;
-    if (at !== read.at) read = { at, app: at === null ? null : accessAppOf(fs.readFileSync(file, 'utf8')) };
+    if (at !== read.at) read = { at, app: at === null ? null : accessAppOf(fs.readFileSync(file, 'utf8'), host) };
     return read.app;
   };
 }
@@ -1037,6 +1125,7 @@ const REWIND_SESSION_OWNERS_MAX = 4096;
 const REWIND_RES_MAX_BYTES = 1024 * 1024;
 const REWIND_REQ_MAX_BYTES = 256 * 1024;
 const REWIND_PRUNE_MS = 30 * 60_000;
+const PAGE_NOTE_MS = 10 * 60_000;
 
 function parseRewindViewers(raw) {
   const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
@@ -1086,6 +1175,7 @@ export function frontApp({
   rewindEnabled = rewindOptedIn(),
   rewindWorker = undefined,
   rewindViewers = undefined,
+  onTold = () => {},
 } = {}) {
   refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, answersFile, secretsFile });
   if (!rewindWorker) refuseLiveFilesUnderTest({ rewindDir });
@@ -1095,6 +1185,27 @@ export function frontApp({
   const changes = statusReader(changedFile, cacheMs);
   const invited = statusReader(invitedFile, cacheMs);
   const record = eventLogger(eventsFile);
+  /**
+   * Who opened a page, by viewer, once in ten minutes. Somebody who looks around signed out, at the film or a try link, leaves no other
+   * trace. It has a file of its own: the other one is what the beta reports as trouble.
+   */
+  const recordAsked = eventLogger(path.join(path.dirname(eventsFile), 'asked.log'));
+  const recordVisit = eventLogger(path.join(path.dirname(eventsFile), 'front-visits.log'));
+  const lastPage = new Map();
+  const notePage = (who) => {
+    if (!who || who === SERVICE_VIEWER || Date.now() - (lastPage.get(who) ?? 0) < PAGE_NOTE_MS) return;
+    lastPage.set(who, Date.now());
+    recordVisit({ viewer: who });
+  };
+  const recordFelt = eventLogger(feltFile(path.dirname(eventsFile)));
+  const felt = new Map();
+  /** The page hands over its last steps with a message. They are written down before the message is worked on. */
+  const tell = tellDoor({
+    root: path.dirname(eventsFile),
+    arrived: () => void setTimeout(() => void Promise.resolve(activeWorker?.flush?.()).then(onTold, onTold), 500),
+  });
+  /** Whether it is one of our own testers. The list of what people asked leaves those out, and says of nobody else who it was. */
+  const isOurs = async (who) => (await import('./beta-invited.mjs')).agentsInvite(who);
   const beacons = new Map();
   const rewindRate = new Map();
   const sessionOwner = new Map();
@@ -1119,7 +1230,7 @@ export function frontApp({
   const rewindActiveFor = (who, { tried = false, tour = false, html } = {}) => {
     if (rewindEnabled !== true) return false;
     if (process.env.BETA_REWIND === '0') return false;
-    if (!who || who === SERVICE_VIEWER) return false;
+    if (!who || who === SERVICE_VIEWER || isGuest(who)) return false;
     if (settingsDisallowRewind()) return false;
     if (
       !isRewindAllowed({
@@ -1201,7 +1312,10 @@ export function frontApp({
   const refusalOf = refusalFrom(invited);
   const secrets = statusReader(secretsFile, cacheMs);
   const accessApp = accessAppReader(tunnelFile);
-  const outerLogin = outerLoginReader({ app: accessApp, certs });
+  const byLogin = provenClaims({ app: accessApp, certs });
+  // Our own entrance says who asks too, to the app alone. The mailbox and the pages beside the app know only the outer login.
+  const claimsOf = async (headers) => doorClaims(accessToken(headers)) ?? (await byLogin(headers));
+  const outerLogin = async (headers) => personIn(await claimsOf(headers));
   const passedBy = async (req) => {
     const email = cookieOn(req.headers, FULL_WAY_COOKIE) ? null : await outerLogin(req.headers);
     return email && secrets()?.internal ? { email, ticket: outerLoginTicket(outerLoginKey(secrets()), email) } : null;
@@ -1241,6 +1355,8 @@ export function frontApp({
     });
   const server = http.createServer(async (req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
+    await onlyProven(claimsOf, req);
+    if (res.destroyed) return;
     const refused = refusalOf(req);
     if (refused) {
       req.resume();
@@ -1249,6 +1365,7 @@ export function frontApp({
     const pathname = String(req.url ?? '').split('?')[0];
     const who = viewerFromAccess(req.headers);
     const asked = wantsPage(req) ? new URL(req.url, PUBLIC_ORIGIN) : null;
+    if (asked) notePage(who);
     const wanted = asked?.searchParams.get('try');
     const tryCookie = (name) => `${TRY_COOKIE}=${name}; Path=/; Max-Age=${name ? TRY_DAYS * 86400 : 0}; HttpOnly; SameSite=Lax; Secure`;
     if (wanted === 'off') {
@@ -1258,7 +1375,7 @@ export function frontApp({
     const { tried, files } = triesOf(dir, req.headers, wanted);
     if (wanted && !tried) return send(res, 404, 'text/html; charset=utf-8', TRY_ENDED);
     if (asked && tried && tried.name !== files?.name) res.setHeader('set-cookie', tryCookie(tried.name));
-    if (tried && req.method === 'POST' && [BEACON_PATH, '/__csp-report'].includes(pathname)) {
+    if (tried && req.method === 'POST' && [BEACON_PATH, ASKED_PATH, '/__csp-report'].includes(pathname)) {
       req.resume();
       res.writeHead(204, { 'cache-control': 'no-store' });
       return res.end();
@@ -1332,7 +1449,7 @@ export function frontApp({
       up.on('error', () => (res.headersSent ? res.destroy() : refuse(res, 502, 'mailbox unreachable')));
       return void up.end();
     }
-    if (pathname === BEACON_PATH && req.method === 'POST') {
+    if ((pathname === BEACON_PATH || pathname === ASKED_PATH) && req.method === 'POST') {
       if (!who) return refuse(res, 403, 'no viewer');
       const minute = Math.floor(Date.now() / 60_000);
       const count = beacons.get(who)?.minute === minute ? beacons.get(who).count + 1 : 1;
@@ -1346,11 +1463,58 @@ export function frontApp({
       });
       return void req.on('end', () => {
         if (size > BEACON_MAX_BYTES) return refuse(res, 413, 'request too large');
-        const event = beaconEvent(Buffer.concat(chunks).toString('utf8'), who);
+        const text = Buffer.concat(chunks).toString('utf8');
+        const event = pathname === ASKED_PATH ? askedEvent(text) : beaconEvent(text, who);
         if (!event) return refuse(res, 400, 'not a report');
-        record(event);
+        if (pathname === ASKED_PATH) void isOurs(who).then((ours) => recordAsked({ ...event, ...(ours ? { ours } : {}) }));
+        else record(event);
         res.writeHead(204, { 'cache-control': 'no-store' });
         res.end();
+      });
+    }
+    if (pathname === FELT_PATH) {
+      if (!who || who === SERVICE_VIEWER) return void (req.resume(), refuse(res, 403, 'no viewer'));
+      if (req.method !== 'POST') return void (req.resume(), refuse(res, 405, 'POST'));
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size <= BEACON_MAX_BYTES) chunks.push(c);
+      });
+      return void req.on('end', () => {
+        if (size > BEACON_MAX_BYTES) return refuse(res, 413, 'request too large');
+        const event = feltEvent(Buffer.concat(chunks).toString('utf8'), {
+          viewer: who,
+          version: servedCommitOf(),
+          tried: tried?.name ?? null,
+        });
+        if (!event) return refuse(res, 400, 'not a sentence');
+        const now = Date.now(),
+          theirs = (felt.get(who) ?? []).filter((f) => now - f.at < AGAIN_MS),
+          again = theirs.some((f) => f.words === event.words && f.where === event.where);
+        if (!again && theirs.filter((f) => now - f.at < 60_000).length >= FELT_PER_MINUTE) return refuse(res, 429, 'too many');
+        if (!again) {
+          // They read "Sent" only once it is on this machine's disk.
+          if (!recordFelt(event) || !tell.felt(event, { email: viewerEmailFromAccess(req.headers), agent: req.headers['user-agent'] }))
+            return refuse(res, 500, 'not kept');
+          felt.set(who, [...theirs, { at: now, words: event.words, where: event.where }]);
+        }
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        res.end();
+      });
+    }
+    if (pathname === TELL_SCRIPT_PATH) {
+      req.resume();
+      return send(res, 200, 'text/javascript; charset=utf-8', TELL_SCRIPT, { 'cache-control': 'public, max-age=31536000, immutable' });
+    }
+    if (pathname === TELL_PATH || pathname.startsWith(`${TELL_PATH}/`)) {
+      if (!who || who === SERVICE_VIEWER) return void (req.resume(), refuse(res, 403, 'no viewer'));
+      return void tell.handle(req, res, {
+        viewer: who,
+        email: viewerEmailFromAccess(req.headers),
+        version: servedCommitOf(),
+        tried: tried?.name ?? null,
+        origins: [PUBLIC_ORIGIN, ...LOOPBACK_ORIGINS, `http://localhost:${APP.listen}`, `http://127.0.0.1:${APP.listen}`],
       });
     }
     if (pathname === ANSWER_PATH) {
@@ -1470,13 +1634,14 @@ export function frontApp({
     }
     const door = await doorOpen(pauseFile, () => res.destroyed, heldMost(req.url));
     if (door === 'gone') return;
-    if (door === 'late') {
+    const read = status();
+    const hold = holdOf(read);
+    // A stack that is stopped or half started answers nobody, so nothing is sent to it.
+    if (door === 'late' || (hold === 'updating' && pathname.startsWith('/api/'))) {
       req.resume();
       return send(res, 503, 'application/json; charset=utf-8', NOT_SENT, { 'retry-after': '5' });
     }
     const page = wantsPage(req);
-    const read = status();
-    const hold = holdOf(read);
     if (page && hold) return sendHold(req, res, hold, read);
     // A script asks for the next one in its own name, not in its page's. What it is named after is its content, so it can't be the wrong one.
     const of = tried ?? (pathname.startsWith('/assets/') ? files : null);
@@ -1592,13 +1757,15 @@ export function frontApp({
         ur.on('error', () => res.destroy());
         ur.on('end', () => {
           // /walk-away reads the real exchange, so it stays the beta's own.
-          const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried) : null;
+          const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried, pathname) : null;
           const text = shown ?? Buffer.concat(chunks).toString('utf8');
           const withProbe =
             !tried && rewindActiveFor(who, { tried, tour, html: text }) && text.includes('data-money-mode="test"')
               ? withRewindProbe(text, true)
               : text;
-          const body = Buffer.from(withWatch(withProbe, tour && Boolean(who)) ?? withProbe, 'utf8');
+          // /walk-away keeps its own strict policy, which lets a page reach the exchange and nothing else: the button could neither be drawn nor send there.
+          const tells = Boolean(who) && who !== SERVICE_VIEWER && !pathname.startsWith('/walk-away');
+          const body = Buffer.from(withWatch(withProbe, tour && Boolean(who), tells) ?? withProbe, 'utf8');
           if (req.method !== 'HEAD') out['content-length'] = String(body.length);
           res.writeHead(200, out);
           res.end(req.method === 'HEAD' ? undefined : body);
@@ -1663,6 +1830,7 @@ export function frontApp({
     socket.on('error', () => socket.destroy());
     if (!APP_HOSTS.has(req.headers.host ?? ''))
       return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    await onlyProven(claimsOf, req);
     if (refusalOf(req)) return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     if ((await doorOpen(pauseFile, () => socket.destroyed)) !== 'open') return;
     const upSocket = net.connect(upstream, '127.0.0.1', () => {
@@ -1693,9 +1861,16 @@ export function frontApp({
 
 const LOOPBACK_ORIGIN_RE = /http:\/\/(?:localhost|127\.0\.0\.1):6210/g;
 
-export function frontMail({ upstream = MAIL.upstream } = {}) {
-  return http.createServer((req, res) => {
+export function frontMail({
+  upstream = MAIL.upstream,
+  tunnelFile = path.join(os.homedir(), '.cloudflared', 'intafaced-beta.yml'),
+  certs = fetchCerts,
+} = {}) {
+  const claimsOf = provenClaims({ app: accessAppReader(tunnelFile, MAIL_PUBLIC_HOST), certs });
+  return http.createServer(async (req, res) => {
     if (!MAIL_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
+    await onlyProven(claimsOf, req);
+    if (res.destroyed) return;
     const viewer = viewerFromAccess(req.headers);
     if (!viewer) return refuse(res, 403, 'sign in through the beta login first');
     const headers = {};
@@ -1753,6 +1928,37 @@ export function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFil
   });
 }
 
+/** The entrance that takes no seat at the outer login, in the look of our own pages. Shut until its file says otherwise. */
+export const frontDoor = ({ to = APP.listen, ...options } = {}) =>
+  createDoor({
+    to,
+    as: { host: APP_PUBLIC_HOST, origin: PUBLIC_ORIGIN },
+    style: `${manropeOnceInstalled()}${HOLD_STYLE}`,
+    mark: LOCKUP || undefined,
+    ...options,
+  });
+
+/** A room that takes a new version is away for seconds. Away for longer, it is down, and whoever asks is told so at once. */
+const ROOM_AWAY_MS = 15_000;
+/** Waits before anything is sent until something stands on that port, or until it has been away for too long, or whoever asked is `gone`. */
+function waitsForLine(port, awayMs) {
+  let since = null;
+  const stands = () =>
+    new Promise((resolve) => {
+      const line = net.connect(port, '127.0.0.1');
+      line.once('connect', () => (line.destroy(), resolve(true)));
+      line.once('error', () => resolve(false));
+    });
+  return async (gone) => {
+    while (!gone()) {
+      if (await stands()) return void (since = null);
+      since ??= Date.now();
+      if (Date.now() - since >= awayMs) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+}
+
 /**
  * A page beside the app (beta-rooms-list.mjs), for the beta's guests only: whoever the outer login names and nobody has revoked. The login's
  * own signature proves the name here as well, so nothing hangs on how the tunnel is set, and a name its settings don't tie to a login is
@@ -1766,6 +1972,7 @@ export function frontRoom(
     invitedFile = path.join(dir, 'invited.json'),
     tunnelFile = path.join(os.homedir(), '.cloudflared', 'intafaced-beta.yml'),
     cacheMs = 1000,
+    awayMs = ROOM_AWAY_MS,
     certs,
   } = {},
 ) {
@@ -1774,6 +1981,7 @@ export function frontRoom(
   const tunnel = textReader(tunnelFile, cacheMs);
   const login = () => accessAppOf(tunnel() ?? '', room.host);
   const claimsOf = provenClaims({ app: login, certs });
+  const lineStands = waitsForLine(upstream, awayMs);
   const publicOrigin = `https://${room.host}`;
   const site = { upstreamHost: room.host, upstreamOrigin: publicOrigin };
   return http.createServer(async (req, res) => {
@@ -1796,6 +2004,8 @@ export function frontRoom(
     headers['x-forwarded-proto'] = 'https';
     // With these our own services say who they are to each other. Nobody outside may.
     for (const name of Object.keys(headers)) if (name.toLowerCase().startsWith('x-intafaced-')) delete headers[name];
+    await lineStands(() => res.destroyed);
+    if (res.destroyed) return;
     const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
       res.writeHead(ur.statusCode ?? 502, responseHeaders(ur, [], publicOrigin, { secureCookies: true }));
       ur.on('error', () => res.destroy());
@@ -1809,7 +2019,7 @@ export function frontRoom(
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const app = frontApp();
+  const app = frontApp({ onTold: () => startWork() });
   const mail = frontMail();
   const join = frontJoin();
   for (const [s, name] of [
@@ -1826,7 +2036,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   mail.listen(MAIL.listen, '127.0.0.1', () => console.error(`front: mailbox on 127.0.0.1:${MAIL.listen} -> ${MAIL.upstream}`));
   join.listen(JOIN.listen, '127.0.0.1', () => console.error(`front: join on 127.0.0.1:${JOIN.listen} -> ${JOIN.upstream}`));
   // Whatever goes wrong with one of these ends here: the app's own front stays up.
-  for (const room of ROOMS) {
+  const door = frontDoor();
+  door.on('error', (err) => console.error(`front door: ${err.message}`));
+  door.listen(DOOR_LISTEN, '127.0.0.1', () => console.error(`front: our own entrance on 127.0.0.1:${DOOR_LISTEN}`));
+  for (const room of ROOMS.filter(({ host }) => host)) {
     const page = frontRoom(room);
     page.on('error', (err) => console.error(`front ${room.name}: ${err.message}`));
     page.listen(room.listen, '127.0.0.1', () => console.error(`front: ${room.name} on 127.0.0.1:${room.listen} -> ${room.port}`));

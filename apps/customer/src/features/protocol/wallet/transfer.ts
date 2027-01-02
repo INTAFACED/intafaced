@@ -19,6 +19,8 @@ export const isContractCode = (code: string) => code !== '0x' && code !== '0x0' 
 const NATIVE: Readonly<Record<number, { symbol: string; decimals: number }>> = {
   84532: { symbol: 'ETH', decimals: 18 },
   421614: { symbol: 'ETH', decimals: 18 },
+  // where dollars go in and out of the real exchange
+  42161: { symbol: 'ETH', decimals: 18 },
   31337: { symbol: 'ETH', decimals: 18 },
 };
 export const nativeCurrency = (chainId: number = APP_CHAIN_ID) => (Object.hasOwn(NATIVE, chainId) ? NATIVE[chainId]! : null);
@@ -29,18 +31,6 @@ export function exactUnits(units: bigint, decimals: number): string {
   const whole = digits.slice(0, digits.length - decimals);
   const fraction = decimals > 0 ? digits.slice(digits.length - decimals).replace(/0+$/, '') : '';
   return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
-}
-
-export function receiptFee(receipt: unknown): bigint | null {
-  if (!receipt || typeof receipt !== 'object') return null;
-  const r = receipt as { gasUsed?: unknown; effectiveGasPrice?: unknown; l1Fee?: unknown };
-  const hex = (value: unknown) => (typeof value === 'string' && /^0x[0-9a-fA-F]+$/.test(value) ? BigInt(value) : null);
-  const used = hex(r.gasUsed);
-  const price = hex(r.effectiveGasPrice);
-  if (used === null || price === null) return null;
-  if (r.l1Fee === undefined || r.l1Fee === null) return used * price;
-  const l1 = hex(r.l1Fee);
-  return l1 === null ? null : used * price + l1;
 }
 
 export function transferCalldata(to: string, units: bigint): string {

@@ -1,13 +1,14 @@
 /** What a sentence with a part left out opens. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
-import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
+import type { Money, MoneyPreview, Somebody, Way } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
+import { bringManual, manual } from '../../base/manual.ts';
 import { understood } from './asked.tsx';
-import { asksMuch } from '../phone/opens.ts';
-import { formsOf } from './stage-ask.ts';
+import { asksMuch, fills } from '../phone/opens.ts';
+import { dealNamed, formsOf, lastNamed } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
@@ -27,6 +28,7 @@ const plug = (positions: readonly Position[]): Plug =>
     mode: 'test',
     who: live(partial<Who>({ as: 'person' })),
     markets: live(TWO.map((one) => market(one.main))),
+    quotes: live({}),
     positions: live(positions),
     holdings: live([]),
     daily: partial<MarketsPart>({
@@ -87,6 +89,9 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(first(`send $5 to ${address}`)).toMatchObject(full);
   expect(first(`Please send 5 dollars to ${address}.`)).toMatchObject(full);
   expect(first(`withdraw $5 to ${address}`)).toMatchObject(full);
+  expect(first(`withdraw $5 ${address}`)).toBeUndefined();
+  expect(first('withdraw $5 to 0x5290840009')).toBeUndefined();
+  expect(first(`withdraw $5 ${address} to ${address}`)).toBeUndefined();
   expect(first(`send ${address} $5`)).toMatchObject(full);
   expect(first(`send to ${address}`)).toMatchObject({ note: 'Say how much.', page: { k: 'send', to: address, name: null } });
   // half an address is nobody's, and the amount stays also where the person still has to be chosen
@@ -95,6 +100,128 @@ it('keeps the amount and the address of a send that can’t go out yet, and says
   expect(half?.note).toContain('40 more characters');
   expect(first('send $5 to carl')).toMatchObject({ page: { k: 'people', amount: '5' } });
   expect(first('withdraw $5')).toMatchObject({ page: { k: 'shift', from: 'trading', to: 'wallet', amount: '5' } });
+});
+
+// Catches: "withdraw 100 to" answered with "Say how much" over a form that holds the 100 (#20378), and "deposit 100" or "send 100" opening one without it.
+it('asks how much money moves only while no amount was typed', () => {
+  const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
+  const moves = (line: string) =>
+    formsOf(mine, line).flatMap((f) =>
+      f.page.k === 'shift' ? [[f.page.from, f.page.to, f.page.amount, /how much/i.test(`${f.note} ${f.verb}`)]] : [],
+    );
+  for (const line of ['withdraw 100 to', 'withdraw 100', 'withdraw $100', 'cash out 100 usdc'])
+    expect(moves(line), line).toEqual([['trading', 'wallet', '100', false]]);
+  for (const line of ['withdraw', 'withdraw to', 'withdraw 0.5 btc', 'withdraw all'])
+    expect(moves(line), line).toEqual([['trading', 'wallet', undefined, true]]);
+  // What was understood stands in the answer, before anything is opened.
+  expect(formsOf(mine, 'withdraw 1000 to')[0]?.title).toBe('Withdraw $1,000 to your wallet');
+  expect(formsOf(mine, 'withdraw to')[0]?.title).toBe('Withdraw to your wallet');
+  expect(moves('deposit 100')).toEqual([['wallet', 'trading', '100', false]]);
+  expect(moves('deposit')).toEqual([['wallet', 'trading', undefined, true]]);
+  expect(moves('send 100')).toEqual([['trading', 'wallet', '100', false]]);
+  expect(moves('send')).toEqual([['trading', 'wallet', undefined, true]]);
+});
+
+// Catches: "pay @trader_783165a38938 0.5" offering to move $783,165, and "send max99" opening a form with $99 for them: digits that say who (#21209).
+it('never takes the digits in a name for an amount', () => {
+  const people = ['max99', 'Agent 47', 'Ben'].map((name, i) => partial<Somebody>({ id: `${i}`, address: `0x${i}`, name, times: 1 })),
+    waits: Plug = { ...plug([]), money: partial<Money>({ ...nothing, people: live(people) }) },
+    pays: Plug = { ...waits, pay: partial<NonNullable<Plug['pay']>>({ here: live(true) }) };
+  const read = (on: Plug, line: string) => formsOf(on, line).map(({ page }) => [page.k, 'amount' in page ? page.amount : undefined]);
+  // Before it is known whether somebody can be paid by name. An @ is a person, so no place of their own is offered beside it.
+  for (const [line, amount] of [
+    ['pay @trader_783165a38938 0.5 every day', undefined],
+    ['pay @trader_783165a38938 $0.50 every day', '0.5'],
+    ['pay @trader_783165a38938 0.5', '0.5'],
+    ['send 20 to @trader_783165a38938', '20'],
+    ['send to @trader_783165a38938', undefined],
+    ['pay @47 5', '5'],
+    ['pay @783_ana, 5', '5'],
+    ['transfer @j-20 1,000', '1000'],
+    ['pay @a1.000 5', '5'],
+    // Other money than dollars is no sum of dollars.
+    ['send €20 to @ana9', undefined],
+  ] as const)
+    expect(read(waits, line), line).toEqual([['people', amount]]);
+  for (const [line, amount] of [
+    ['send trader_783165a38938 20', '20'],
+    ['send money to trader783', undefined],
+    ['send 783_ana 5', '5'],
+    // Sums that are written against their unit stay sums.
+    ['send usd100 to ana', '100'],
+    ['send 100usdc to ana', '100'],
+    ['send 5k to ana', '5000'],
+  ] as const)
+    expect(read(waits, line), line).toEqual([
+      ['people', amount],
+      ['shift', amount],
+    ]);
+  // Somebody saved under a name with a number in it, also once people can be paid by name.
+  for (const on of [waits, pays])
+    for (const [line, to, amount] of [
+      ['send max99', '0x0', undefined],
+      ['send max99 5', '0x0', '5'],
+      ['Send Agent 47', '0x1', undefined],
+      ['send agent 47 20', '0x1', '20'],
+      ['send 20 to agent 47', '0x1', '20'],
+      ['send ben 47', '0x2', '47'],
+    ] as const)
+      expect(
+        formsOf(on, line).map(({ page }) => page.k === 'send' && [page.to, page.amount]),
+        line,
+      ).toEqual([[to, amount]]);
+  // A whole sentence is read as before, and a name alone is no sum there either.
+  expect(formsOf(pays, 'pay @trader_783165a38938 0.5 every day')[0]?.page).toMatchObject({
+    k: 'pay',
+    names: ['trader_783165a38938'],
+    amount: '0.5',
+    every: 'day',
+  });
+  expect(read(pays, 'pay @trader_783165a38938')).toEqual([['people', undefined]]);
+});
+
+// Catches: "Send money to somebody" over a form that holds an amount already, so that a wrong one is seen only after Enter (#21209).
+it('says the amount on the line that opens a form for sending', () => {
+  const eth = partial<Asset>({
+      id: 'ETH',
+      symbol: 'ETH',
+      name: 'Ethereum',
+      group: 'crypto',
+      main: 'ETH-PERP',
+      markets: ['ETH-PERP'],
+      own: null,
+    }),
+    mine: Plug = {
+      ...plug([]),
+      markets: live([{ ...market('ETH-PERP'), base: 'ETH', name: 'Ethereum' }]),
+      holdings: live([partial<Holding>({ asset: 'ETH', where: 'wallet', amount: '2', value: '3000' })]),
+      daily: partial<MarketsPart>({ assets: live([eth]), asset: () => live(eth) }),
+      money: partial<Money>({
+        ...nothing,
+        people: live([partial<Somebody>({ id: '0', address: '0xb0b', name: 'Bob', times: 1 })]),
+        ways: live([partial<Way>({ to: 'somebody', asset: 'USDC' }), partial<Way>({ to: 'somebody', asset: 'ETH' })]),
+      }),
+    };
+  const title = (line: string) => formsOf(mine, line)[0]?.title;
+  expect(title('pay @trader_783165a38938 0.5')).toBe('Send $0.50 to somebody');
+  expect(title('send 1000 to carl')).toBe('Send $1,000 to somebody');
+  expect(title('send to carl')).toBe('Send money to somebody');
+  expect(title('send 0.5 to bob')).toBe('Send $0.50 to Bob');
+  expect(title('send 0.5 eth to bob')).toBe('Send 0.5 ETH to Bob');
+  expect(title('send eth to bob')).toBe('Send ETH to Bob');
+});
+
+// Catches: an unfinished instruction losing the place the person named when picking a recipient.
+it('leaves a named source to the command and still offers a plain recipient picker', () => {
+  const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };
+  for (const words of [
+    'send 5 from trading',
+    'please send from my wallet to Jo',
+    'withdraw 5 from trading or wallet',
+    'pay 5 from spending to Jo',
+  ])
+    expect(formsOf(mine, words), words).toEqual([]);
+  expect(formsOf(mine, 'send 5')[0]?.page).toEqual({ k: 'people', amount: '5' });
 });
 
 // Catches: "sell half of my btc" selling half of what lay there at the last visit, while what lies there now isn't read yet (#17397);
@@ -153,6 +280,77 @@ const sol = partial<Market>({
       lastRisk: () => null,
     } as SayDeps),
   });
+
+// Catches: three buys from 140 to 137 opening on the phone as one purchase at the price there is now, because no stop was said (#22200).
+it('never makes one purchase of several orders over a range of prices', () => {
+  const coin = { ...solana, own: 'SOL' },
+    mine: Plug = { ...here([]), quotes: live({}), daily: partial<MarketsPart>({ assets: live([coin]), asset: () => live(coin) }) };
+  expect(formsOf(mine, 'buy sol $600')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy', amount: '600' });
+  for (const line of [
+    'buy sol $600 in 3 steps from 59 to 57',
+    'Buy $600 of SOL in three orders between 57 and 59',
+    'buy sol 600 in 3 steps from 59 to 57',
+    'buy sol in 3 steps from 59 to 57',
+    'long sol $600 in 3 steps from 59 to 57',
+    'buy sol $600 in 3 steps 59 to 57',
+    'buy sol $600 3 orders 59-57',
+    'buy sol $600 between 57 and 59',
+    'buy sol $600 from 59 to 57',
+    'buy sol $600 in 3 tranches from 59 to 57',
+    'buy sol $600 in 3 tranches',
+    'long sol $600 and sell half at 70',
+    'buy sol $200 at 59, 58 and 57',
+    'buy sol $600 spread over 3 orders',
+    'buy sol 3 times $200 at 59',
+    'buy sol $200 three times',
+  ])
+    expect(formsOf(mine, line), line).toEqual([]);
+  // One price is kept, and a form that leaves one out says so: the phone opens none of those.
+  expect(formsOf(mine, 'buy sol $600 when it falls to 57')[0]).toMatchObject({ page: { amount: '600', at: '57' } });
+  expect(formsOf(mine, 'buy sol $600 at 57')[0]?.leaves).toBeUndefined();
+  for (const line of ['buy sol $300 at 59 and $300 at 57', 'buy sol $600 half at 59 half at 57'])
+    expect(formsOf(mine, line)[0]?.leaves, line).toBe('told');
+});
+
+// Catches: a fallback form still filling a dollar amount after the command asked for clarification. Forms can open independently of the reader.
+it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () => {
+  const mine = { ...here([]), money: partial<Money>(nothing) };
+  for (const line of [
+    'long sol 1.000 $',
+    'send $1.000 to Ana',
+    'withdraw 1.000',
+    'pay 1.234 dollars to Ana',
+    'pay Ana 1.234',
+    'send 1.000 to Ana',
+    'move 1.000 USDC to my wallet',
+    // No word beside the number says dollars. The form counted it in them all the same.
+    'long sol risk 1.000',
+    'long sol 1.000',
+    'short sol with 1.000 3x at 61.5',
+    'buy sol for 1.000',
+    'pay Ana 1.000 for dinner',
+    'cash out 1.000',
+  ])
+    expect(formsOf(mine, line), line).toEqual([]);
+  // A price and a number of coins are what they say.
+  expect(formsOf(mine, 'long sol 500 at 59.234')[0]?.page).toMatchObject({ amount: '500', at: '59.234' });
+  // Above the price the line asks whether to wait or go in now, and no form stands there without that price.
+  expect(formsOf(mine, 'long sol 500 at 61.234')).toEqual([]);
+  const worth = { ...mine, preview: () => partial<Preview>({ value: '60' }) };
+  expect(formsOf(worth, 'long 1.00 sol')[0]?.page).toMatchObject({ k: 'trade', amount: '60' });
+  // A thousand of them they could pay for as well, so it is asked.
+  expect(formsOf(worth, 'long 1.000 sol')).toEqual([]);
+  expect(formsOf({ ...plug([]), money: mine.money }, 'send $1.000 to Ana')).toEqual([]);
+  for (const [size, amount] of [
+    ['1', '1'],
+    ['1000', '1000'],
+    ['1.000,50', '1000.5'],
+    ['1,000', '1000'],
+    ['1.234.567', '1234567'],
+    ['1.2340', '1.234'],
+  ])
+    expect(formsOf(mine, `send $${size} to Ana`)[0]?.page, size).toMatchObject({ amount });
+});
 
 // Catches: "short btc" opening the form on the market of the coin, where nobody can sell what he doesn't own.
 it('opens a typed long or short on the futures market, and says so where there is none', () => {
@@ -284,7 +482,9 @@ it('takes the price a coin has to come to out of the sentence, and never for how
     expect([line, opens(line).typed['at']]).toEqual([line, undefined]);
     expect(opens(line).note).toMatch(/^A coin can only wait for a (lower|higher) price than now\.$/);
   }
-  expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin gets its stop and its target once it is yours: this leaves them out.');
+  expect(opens('buy 500 of sol at 55 stop 50').note).toBe(
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
+  );
 });
 
 // Catches: "sell 1000 XRP over 30 minutes TWAP" offered as a sale at a price of 30, and "TWAP 30m" opening a form that sends all of it at once.
@@ -369,8 +569,32 @@ it('says what a stop covers when the price alone was left out', () => {
   const stop = { orderId: 's', trigger: '55', open: null, result: null };
   expect(note({ fired: { trigger: '55', done: '4', left: '6' } })).toContain('still filling');
   expect(note({ stop: { ...stop, covers: '0.4' } })).toContain('55 for 40%');
-  expect(note({ stop: { ...stop, covers: '0' } })).toContain('closes by force');
+  expect(note({ stop: { ...stop, covers: '0' } })).toContain('would be liquidated before');
   expect(note({ stop, guardsRead: 'old' })).toContain('can’t be read');
+});
+
+// Catches: "Move the target of BTC" beside a take profit, and "target on sol" answered with "Enter a take profit price." instead of what stands there (#23145).
+it('calls an exit stop loss or take profit, and finds it by every word for it', () => {
+  const exit = { orderId: 'e', open: null, result: null, covers: '1' },
+    sol = partial<Position>({
+      market: 'SOL-PERP',
+      side: 'long',
+      size: '10',
+      entry: '60',
+      mark: '60',
+      guardsRead: 'known',
+      stop: null,
+      target: null,
+    }),
+    both = { ...sol, stop: { ...exit, trigger: '55' }, target: { ...exit, trigger: '70' } },
+    first = (p: Position, line: string) => formsOf(here([p]), line)[0];
+  for (const line of ['take profit', 'target', 'tp', 'target sol'])
+    expect(first(both, line)?.title, line).toBe('Move the take profit of SOL');
+  for (const line of ['stop loss', 'stop', 'sl']) expect(first(both, line)?.title, line).toBe('Move the stop loss of SOL');
+  expect(first(sol, 'target')?.title).toBe('Set the take profit of SOL');
+  expect(first({ ...both, guardsRead: 'old' }, 'stop')?.title).toBe('Check the stop loss of SOL');
+  expect(first(sol, 'target on sol')?.note).toBe('It has none yet.');
+  expect(formsOf(here([]), 'target on sol')[0]?.note).toBe('So there is nothing a take profit could end.');
 });
 
 // Catches: "stop on 20 sol at 55" opening a stop at 20, a sentence about a stop that opens the form to sell, and "short 5 sol stop 20" that only
@@ -499,7 +723,7 @@ it('never misreads stop, target or duplicate prices as a spot coin purchase amou
   const stopBuy = formsOf(mine, 'buy sol stop 50')[0];
   expect([stopBuy?.page, stopBuy?.note]).toEqual([
     { k: 'swap', id: 'SOL', way: 'buy' },
-    'A coin gets its stop and its target once it is yours: this leaves them out.',
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
   ]);
   expect(formsOf(mine, 'buy sol target 80')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy' });
   const twoPrices = formsOf(mine, 'buy sol at 55 at 50')[0];
@@ -605,6 +829,11 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
   expect(titles('buy ME')).toEqual(['Long Magic Eden']);
   expect(titles('buy me 50')).toEqual(['Buy a coin']);
   expect(titles('alert me when bitcoin is near 90000')).toEqual(['Tell me when Bitcoin reaches 90,000']);
+  // The phone used to reject “near” even after Home found the exact price for the editable form.
+  const priceAlert = formsOf(mine, 'alert me when bitcoin is near 90000')[0]!.page;
+  expect(priceAlert).toMatchObject({ k: 'alert', id: 'BTC', at: '90000' });
+  expect(fills(priceAlert)).toBe(true);
+  expect(fills({ k: 'alert', id: 'BTC', market: 'BTC-PERP' })).toBe(false);
   // A price is no amount, and a few hundred is none either.
   expect(titles('buy eth near 1400')).toEqual(['Buy Ethereum, at 1,400']);
   expect(titles('buy a couple hundred of eth')).toEqual(['Buy Ethereum']);
@@ -667,4 +896,50 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
   }
   // No coin was named, so each of them is a question.
   expect(formsOf(mine, 'long 100 stop 5%').every((one) => one.which)).toBe(true);
+});
+
+// Catches: "close my account" answered with "I don’t know “account”", which took the place of the line that closes it (#19921).
+it('leaves the end of the account to its own line, and still says which name it doesn’t know', () => {
+  const trade = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'long',
+    leverage: '2',
+    value: '100',
+    profit: '1',
+    size: '1',
+    guardsRead: 'known',
+  });
+  for (const mine of [plug([]), plug([trade])]) {
+    for (const line of [
+      'close my account',
+      'close account',
+      'Close my account.',
+      'please close my account',
+      'I want to close my account now',
+    ])
+      expect([line, formsOf(mine, line)]).toEqual([line, []]);
+    expect(formsOf(mine, 'close my acorn')[0]?.title).toBe('I don’t know “acorn”');
+  }
+  expect(formsOf(plug([trade]), 'close my btc')[0]?.page).toMatchObject({ k: 'sure', draft: { do: 'close', market: 'BTC-PERP' } });
+});
+
+// Catches: Search with nothing typed worked out every way to write every market in the middle of the press that leads Home.
+it('reads no market for an empty line', () => {
+  const read = vi.fn(plug([]).markets.read),
+    here: Plug = { ...plug([]), markets: { read, watch: () => () => undefined } };
+  expect([dealNamed(here, ' '), lastNamed(here, '')]).toEqual([null, null]);
+  expect(read).not.toHaveBeenCalled();
+  expect(lastNamed(here, 'my last BTC trade')?.symbol).toBe('BTC');
+  expect(read).toHaveBeenCalled();
+});
+
+// Catches: "sell at a counter" answered with "I don’t know “counter”" above the page that has that very name.
+it('takes the words of a page of the manual for no coin nobody knows', async () => {
+  await bringManual();
+  const wrong = manual
+    .heads()
+    .flatMap(({ title, asked }) => [title, ...asked])
+    .filter((words) => formsOf(plug([]), words).some(({ title }) => title.startsWith('I don’t know')));
+  expect(wrong).toEqual([]);
+  expect(formsOf(plug([]), 'sell acorn')[0]?.title).toBe('I don’t know “acorn”');
 });

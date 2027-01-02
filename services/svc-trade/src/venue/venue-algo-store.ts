@@ -1,4 +1,5 @@
-import type { Sql } from 'postgres';
+import { TradeError } from '../spot/types.js';
+import type { ISql, Sql } from 'postgres';
 import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
@@ -12,6 +13,10 @@ export interface VenueAlgoOrder {
   readonly owner: string;
   readonly clientKey: string;
   readonly kind: 'twap';
+  readonly spreadBps?: number;
+  readonly stop?: { readonly trigger: Amount; readonly worst: Amount };
+  readonly varySize?: boolean;
+  readonly paused?: boolean;
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
   readonly totalQty: Amount;
@@ -33,6 +38,7 @@ export interface VenueAlgoOrder {
 }
 
 export interface VenueAlgoChange {
+  readonly paused?: boolean;
   readonly status?: VenueAlgoStatus;
   readonly totalQty?: Amount;
   readonly plan?: readonly Amount[];
@@ -44,6 +50,7 @@ export interface VenueAlgoChange {
 }
 
 export interface VenueAlgoStore {
+  settleSpread(userId: string, owner: string, clientKey: string): Promise<string | null>;
   createOnce(row: VenueAlgoOrder): Promise<VenueAlgoOrder>;
   get(userId: string, id: string): Promise<VenueAlgoOrder | null>;
   byClientKey(userId: string, owner: string, clientKey: string): Promise<VenueAlgoOrder | null>;
@@ -55,6 +62,7 @@ export interface VenueAlgoStore {
 function applied(row: VenueAlgoOrder, change: VenueAlgoChange, at: Date): VenueAlgoOrder {
   return {
     ...row,
+    paused: change.paused ?? row.paused ?? false,
     status: change.status ?? row.status,
     totalQty: change.totalQty ?? row.totalQty,
     plan: change.plan ?? row.plan,
@@ -67,9 +75,20 @@ function applied(row: VenueAlgoOrder, change: VenueAlgoChange, at: Date): VenueA
   };
 }
 
+const withdrawn = () => new TradeError('That spread was never started. Review a new order.', 'trade.algo_bad_state');
+const identity = (userId: string, owner: string, clientKey: string) => JSON.stringify([userId, owner, clientKey]);
+
 export class InMemoryVenueAlgoStore implements VenueAlgoStore {
   readonly rows = new Map<string, VenueAlgoOrder>();
+  private readonly withdrawn = new Set<string>();
+  async settleSpread(userId: string, owner: string, clientKey: string) {
+    for (const r of this.rows.values())
+      if (r.userId === userId && r.owner === owner && r.clientKey === clientKey) return r.spreadBps === undefined ? null : r.id;
+    this.withdrawn.add(identity(userId, owner, clientKey));
+    return null;
+  }
   async createOnce(row: VenueAlgoOrder) {
+    if (row.spreadBps !== undefined && this.withdrawn.has(identity(row.userId, row.owner, row.clientKey))) throw withdrawn();
     for (const r of this.rows.values()) if (r.userId === row.userId && r.owner === row.owner && r.clientKey === row.clientKey) return r;
     this.rows.set(row.id, row);
     return row;
@@ -105,6 +124,11 @@ const Row = z.object({
   owner: z.string(),
   client_key: z.string(),
   kind: z.literal('twap'),
+  spread_bps: z.number().int().nullable(),
+  spread_stop: z.string().nullable(),
+  spread_worst: z.string().nullable(),
+  vary_size: z.boolean(),
+  paused: z.boolean(),
   symbol: z.string(),
   side: z.enum(['buy', 'sell']),
   total_qty: z.string(),
@@ -131,6 +155,7 @@ const amountOrNull = (v: string | null) => (v === null ? null : parseAmount(v));
 const fmt = (v: Amount | null) => (v === null ? null : formatAmount(v));
 
 function fromRow(r: Row): VenueAlgoOrder {
+  if ((r.spread_stop === null) !== (r.spread_worst === null)) throw new Error('Incomplete spread stop');
   return {
     id: r.id,
     userId: r.user_id,
@@ -138,6 +163,10 @@ function fromRow(r: Row): VenueAlgoOrder {
     owner: r.owner,
     clientKey: r.client_key,
     kind: r.kind,
+    ...(r.spread_stop === null || r.spread_worst === null
+      ? {}
+      : { stop: { trigger: parseAmount(r.spread_stop), worst: parseAmount(r.spread_worst) } }),
+    ...(r.spread_bps === null ? {} : { spreadBps: r.spread_bps, varySize: r.vary_size, paused: r.paused }),
     symbol: r.symbol,
     side: r.side,
     totalQty: parseAmount(r.total_qty),
@@ -162,19 +191,45 @@ function fromRow(r: Row): VenueAlgoOrder {
 export class SqlVenueAlgoStore implements VenueAlgoStore {
   constructor(private readonly sql: Sql) {}
 
+  // Serialize only these two decisions for this one instruction. Once the browser hears "never started",
+  // a request still on the wire must not be able to create it.
+  async settleSpread(userId: string, owner: string, clientKey: string) {
+    return this.sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${identity(userId, owner, clientKey)}, 0))`;
+      const rows = rowsOf(
+        await tx`SELECT * FROM trade.user_venue_algo_orders
+        WHERE user_id = ${userId} AND owner = ${owner} AND client_key = ${clientKey} AND spread_bps IS NOT NULL`,
+      );
+      if (rows[0]) return rows[0].id;
+      await tx`INSERT INTO trade.withdrawn_spread_starts (user_id,owner,client_key)
+        VALUES (${userId},${owner},${clientKey}) ON CONFLICT DO NOTHING`;
+      return null;
+    });
+  }
+
   async createOnce(p: VenueAlgoOrder) {
-    await this.sql`
+    if (p.spreadBps === undefined) return this.insert(this.sql, p);
+    return this.sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${identity(p.userId, p.owner, p.clientKey)}, 0))`;
+      const closed = await tx`SELECT 1 FROM trade.withdrawn_spread_starts
+        WHERE user_id = ${p.userId} AND owner = ${p.owner} AND client_key = ${p.clientKey}`;
+      if (closed.length) throw withdrawn();
+      return this.insert(tx, p);
+    });
+  }
+
+  private async insert(sql: ISql, p: VenueAlgoOrder) {
+    await sql`
       INSERT INTO trade.user_venue_algo_orders
         (id, user_id, venue_id, owner, client_key, kind, symbol, side, total_qty, duration_ms, slice_interval_ms, lot_size,
-         plan, next_slice, limit_price, trigger_price, trigger_above, triggered_at, agent_address, region, status, created_at, updated_at)
+         plan, next_slice, limit_price, trigger_price, trigger_above, triggered_at, agent_address, region, status, created_at, updated_at, spread_bps, vary_size, spread_stop, spread_worst)
       VALUES (${p.id}, ${p.userId}, ${p.venueId}, ${p.owner}, ${p.clientKey}, ${p.kind}, ${p.symbol}, ${p.side},
         ${formatAmount(p.totalQty)}, ${p.durationMs}, ${p.sliceIntervalMs}, ${formatAmount(p.lotSize)},
-        ${this.sql.json(p.plan.map((q) => formatAmount(q)))}, ${p.nextSlice}, ${fmt(p.limitPrice)}, ${fmt(p.triggerPrice)},
-        ${p.triggerAbove}, ${p.triggeredAt}, ${p.agentAddress}, ${p.region}, ${p.status}, ${p.createdAt}, ${p.updatedAt})
+        ${sql.json(p.plan.map((q) => formatAmount(q)))}, ${p.nextSlice}, ${fmt(p.limitPrice)}, ${fmt(p.triggerPrice)},
+        ${p.triggerAbove}, ${p.triggeredAt}, ${p.agentAddress}, ${p.region}, ${p.status}, ${p.createdAt}, ${p.updatedAt}, ${p.spreadBps ?? null}, ${p.varySize ?? false}, ${fmt(p.stop?.trigger ?? null)}, ${fmt(p.stop?.worst ?? null)})
       ON CONFLICT DO NOTHING`;
     const rows = rowsOf(
-      await this
-        .sql`SELECT * FROM trade.user_venue_algo_orders WHERE user_id = ${p.userId} AND owner = ${p.owner} AND client_key = ${p.clientKey}`,
+      await sql`SELECT * FROM trade.user_venue_algo_orders WHERE user_id = ${p.userId} AND owner = ${p.owner} AND client_key = ${p.clientKey}`,
     );
     const stored = rows[0];
     if (!stored) throw new Error(`trade.user_venue_algo_orders: the order ${p.clientKey} was neither stored nor found`);
@@ -211,7 +266,7 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
     const rows = rowsOf(
       await this.sql`
       UPDATE trade.user_venue_algo_orders
-      SET status = ${next.status}, total_qty = ${formatAmount(next.totalQty)},
+      SET status = ${next.status}, paused = ${next.paused ?? false}, total_qty = ${formatAmount(next.totalQty)},
           plan = ${this.sql.json(next.plan.map((q) => formatAmount(q)))}, next_slice = ${next.nextSlice},
           trigger_price = ${fmt(next.triggerPrice)}, trigger_above = ${next.triggerAbove}, triggered_at = ${next.triggeredAt}, failure = ${next.failure},
           updated_at = GREATEST(${at}, updated_at + interval '1 millisecond')

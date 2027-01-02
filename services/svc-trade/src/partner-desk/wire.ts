@@ -1,9 +1,12 @@
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import type { BuilderFeeShare, UserVenue } from '@intafaced/venue-contracts';
 import type { Sql } from 'postgres';
 import type { JobHost } from '../futures/job-host.js';
 import type { UserVenueDoor } from '../venue/user-venue-door.js';
 import { SqlLeaderPartOrders, finishLeaderParts } from './desk-orders.js';
-import { DeskUnavailable, LeaderParts, SqlLastKnownTerms, createPartnerDeskClient } from './desk-terms.js';
+import { tellDeskOfForgotten, type ForgottenOrder } from './forgotten-orders.js';
+import { Groups } from './groups.js';
+import { DeskUnavailable, LeaderParts, SqlLastKnownTerms, createPartnerDeskClient, sharesOf } from './desk-terms.js';
 
 const EVERY_MS = 5_000;
 const SAID_AGAIN_MS = 10 * 60_000;
@@ -23,14 +26,33 @@ export function wirePartnerDesk(deps: {
   const now = () => new Date();
   const orders = new SqlLeaderPartOrders(deps.sql);
   let saidAt = 0;
+  const lastKnown = new SqlLastKnownTerms(deps.sql);
   const leaderParts = new LeaderParts({
     desk,
-    lastKnown: new SqlLastKnownTerms(deps.sql),
+    lastKnown,
     now,
     warn: (msg, detail) => write('warn', msg, detail),
   });
+  let awayUntil = 0;
   return {
     leaderParts,
+    /** Who got parts of our fee on this account's orders at that moment. If nobody answers: by what was last said about it. */
+    async sharesAt(owner: string, at: Date): Promise<readonly BuilderFeeShare[]> {
+      if (Date.now() >= awayUntil)
+        try {
+          return sharesOf(await desk.terms(owner, at));
+        } catch {
+          awayUntil = Date.now() + 30_000;
+        }
+      return sharesOf(await lastKnown.read(owner.toLowerCase()));
+    },
+    /** After a comeback: orders of ours that the desk's service has forgotten as we have. */
+    tellForgotten: (venue: UserVenue, forgotten: readonly ForgottenOrder[]) =>
+      tellDeskOfForgotten(
+        { desk, venue, alert: (alert, detail) => write('error', "a leader's part needs a person", { alert, ...detail }) },
+        forgotten,
+      ),
+    groups: (door: UserVenueDoor) => new Groups({ desk, leaderParts, door }),
     schedule(host: JobHost, doors: readonly UserVenueDoor[]): void {
       host.every('venue.leader_parts', EVERY_MS, async () => {
         const venues = await Promise.all(doors.map((door) => door.venue()));

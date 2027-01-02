@@ -1,0 +1,31 @@
+.pd-start {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  width: 100%;
+  padding: 11px 18px;
+  border: 0;
+  background: none;
+  color: var(--w1);
+  font: inherit;
+  cursor: pointer;
+}
+.pd-start span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-size: 13px;
+  color: var(--w2);
+}
+.pd-start:hover span {
+  color: var(--w1);
+}
+.pd-pane {
+  flex: none;
+}
+.ph .pd-start {
+  min-height: 52px;
+  padding: 8px 16px;
+}

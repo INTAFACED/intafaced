@@ -10,12 +10,14 @@ import {
   judgeCi,
   judgeJourneys,
   judgePull,
+  listed,
   judgeReview,
   judgeStaleMain,
   mainReference,
   needsReviewPass,
   post,
   redsOnMain,
+  stay,
   steplessReds,
 } from './merge-seal.mjs';
 import { findModels, trackedFiles } from './model-check.mjs';
@@ -63,6 +65,10 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   for (const conclusion of ['skipped', 'failure', null])
     assert.equal(ci(['docs/a.md'], gates([{ name: 'Tooling tests', conclusion }])), 'fail', `the step ended ${conclusion}`);
   assert.equal(ci(['docs/a.md'], [...BASE, job('A job nobody listed', 'failure')]), 'fail');
+  const apps = 'Typecheck & build (apps)';
+  assert.equal(ci(['docs/a.md'], [...BASE, job(apps)]), 'pass');
+  for (const end of ['failure', 'skipped', null])
+    assert.equal(ci(['docs/a.md'], [...BASE, job(apps, end)]), 'fail', `the apps ended ${end}`);
   const service = ['services/svc-pay/src/a.ts'];
   assert.equal(ci(service, BASE), 'fail', 'its unit tests never ran');
   assert.equal(ci(service, [...BASE, job('Tests (1/2)'), job('Tests (2/2)')]), 'pass');
@@ -101,6 +107,20 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   assert.equal(ci(null, others), 'fail', 'no group ran');
 });
 
+// Catches: a folder of ours that none of the three build jobs type-checks and builds.
+test('CI builds in three jobs, and each folder belongs to exactly one', () => {
+  const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+  const folders = (text) => text.match(/[a-z]+(?=\/\*)/g);
+  const ci = read('.github/workflows/ci.yml');
+  const left = new Map([...ci.matchAll(/ (\w+)\) others=\(([^)]*)\)/g)].map(([, part, list]) => [part, folders(list)]));
+  const jobs = [...ci.matchAll(/name: Typecheck & build(?: \(\w+\))?\n(?: {4}.*\n)*? {4}env: \{ PART: (\w+) \}\n/g)].map(
+    ([, part]) => part,
+  );
+  assert.deepEqual([...left.keys()].sort(), jobs.sort());
+  for (const folder of new Set(folders(read('pnpm-workspace.yaml'))))
+    assert.equal(jobs.filter((part) => !left.get(part).includes(folder)).length, 1, folder);
+});
+
 // Catches: a review's FAIL waved through by a re-run, or a change to a check merging with no PASS.
 test('the review: a FAIL stands, and a change to the checks, the screens or a journey test needs a PASS', () => {
   const review = (verdict, over = {}) => ({
@@ -109,7 +129,7 @@ test('the review: a FAIL stands, and a change to the checks, the screens or a jo
     steps: [{ name: 'Verdict', conclusion: verdict }],
     ...over,
   });
-  const judged = (attempts, files = ['services/svc-pay/src/a.ts']) => judgeReview({ attempts, files }).state;
+  const judged = (attempts, files = ['services/svc-pay/src/a.ts'], early = true) => judgeReview({ attempts, files, early }).state;
   assert.equal(judged([]), 'wait');
   assert.equal(judged([[review('success')]]), 'pass');
   assert.equal(judged([[review('failure')], [review('success')]]), 'fail');
@@ -128,6 +148,28 @@ test('the review: a FAIL stands, and a change to the checks, the screens or a jo
     assert.equal(judged(silent, [f]), 'wait', f);
   }
   assert.equal(judged(silent, null), 'wait', 'files that could not be listed');
+
+  // Catches: once real money moves, a change to what moves it, signs it or lets somebody in merging while the reviewer is down.
+  for (const f of [
+    'crates/svc-ledger/src/posting.rs',
+    'packages/ledger-client/src/recipes.ts',
+    'services/svc-protocol/src/venue/withdraw.ts',
+    'services/svc-identity/src/auth/auth-service.ts',
+    'services/svc-identity/drizzle/0001.sql',
+    'packages/auth/src/scopes.ts',
+    'packages/real-money-lock/src/lock.ts',
+    'packages/venue-hyperliquid/src/sign.ts',
+    'crates/trade-signer/src/lib.rs',
+    'services/svc-trade/src/venue/place.ts',
+    'services/svc-payout-desk/contracts/PayoutDesk.sol',
+    'services/svc-money/src/promises.ts',
+    'tooling/host/host.mjs',
+  ]) {
+    assert.equal(judged(silent, [f]), 'pass', `${f}: as until now`);
+    assert.equal(judged(silent, [f], false), 'wait', f);
+    assert.equal(judged([[review('success')]], [f], false), 'pass', f);
+  }
+  for (const f of ['services/svc-academy/src/a.ts', 'services/svc-money/README.md']) assert.equal(judged(silent, [f], false), 'pass', f);
 });
 
 // Catches: a change that breaks a critical journey, or claims a step that doesn't pass, merging.
@@ -273,6 +315,7 @@ test('main moved: only the same file holds a change, and for money, sign-in and 
 
 test('the verdict is written on the commit, and a waiting one is finished rather than doubled', async () => {
   const calls = [];
+  const said = [];
   const call = (open) => async (method, path, body) => {
     calls.push([method, path, body?.conclusion ?? body?.status]);
     return { check_runs: open };
@@ -281,6 +324,14 @@ test('the verdict is written on the commit, and a waiting one is finished rather
   await say('wait', []);
   await say('pass', [{ id: 7, status: 'in_progress' }]);
   await say('fail', []);
+  await post({
+    repo: 'o/r',
+    sha: 's',
+    verdict: { state: 'pass', parts: [], counted: ['10.1', '20.2'] },
+    runUrl: 'u',
+    call: async (method, path, body) => (method === 'POST' && said.push(body.external_id), { check_runs: [] }),
+  });
+  assert.deepEqual(said, ['10.1 20.2'], 'it says which finished runs it was judged with');
   assert.deepEqual(
     calls.filter(([m]) => m !== 'GET'),
     [
@@ -334,7 +385,7 @@ test('judgePull starts files, CI, and review fetches concurrently and fails clos
     runs: async (workflow) => {
       started.push(`runs:${workflow}`);
       if (workflow === 'ci.yml') return [{ id: 10, status: 'completed' }];
-      if (workflow === 'ci-review.yml') return [{ id: 20, run_attempt: 2 }];
+      if (workflow === 'ci-review.yml') return [{ id: 20, run_attempt: 2, status: 'in_progress', check_suite_id: 21 }];
       return [];
     },
     jobs: async (run, attempt) => {
@@ -367,6 +418,7 @@ test('judgePull starts files, CI, and review fetches concurrently and fails clos
     verdict.parts.map((p) => p.state),
     ['pass', 'pass', 'pass', 'pass', 'pass', 'pass'],
   );
+  assert.deepEqual([verdict.counted, verdict.running], [['10.1'], [21]], 'the runs it was judged with, and the ones still going');
   if (building) assert.deepEqual(treesCalled, [], 'building phase skips git/trees API call for journeys');
 
   // Pre-started CI or review fetch rejection fails closed without an unhandled rejection.
@@ -421,6 +473,67 @@ test('judgePull starts files, CI, and review fetches concurrently and fails clos
   assert.equal(burst.state, 'pass');
   assert.equal(seenAttempts.length, 7);
   assert.ok(maxInFlight <= 4, `expected <= 4 concurrent attempt fetches, got ${maxInFlight}`);
+});
+
+// Catches: a green change that waited for ever, because GitHub's list of its runs was empty when the seal was asked again (#19605).
+test('an empty list of runs is read again when the seal is asked again, and only then', async () => {
+  const ask = async (lists, again) => {
+    const waits = [];
+    let reads = 0;
+    const runs = await listed(async () => (reads++, lists.shift() ?? []), { again, sleep: async (ms) => waits.push(ms) });
+    return { ids: runs.map((r) => r.id), reads, waits: waits.length };
+  };
+  assert.deepEqual(await ask([[], [], [{ id: 1 }]], true), { ids: [1], reads: 3, waits: 2 });
+  assert.deepEqual(await ask([[{ id: 1 }]], true), { ids: [1], reads: 1, waits: 0 });
+  assert.deepEqual(await ask([[], [{ id: 1 }]], false), { ids: [], reads: 1, waits: 0 }, 'a change that just opened may have none yet');
+  assert.deepEqual(await ask([], true), { ids: [], reads: 5, waits: 4 }, 'one that stays empty is not made up');
+  await assert.rejects(
+    listed(async () => Promise.reject(new Error('HTTP 502')), { again: true, sleep: async () => {} }),
+    /HTTP 502/,
+  );
+});
+
+// Catches: a seal that comes only after two more machines have started, one that leaves before CI has ended, and one that never leaves.
+test('a verdict that waits is given again as soon as a run it waits for has ended, and is left when nothing can change it', async () => {
+  const follow = async (verdicts, lists = []) => {
+    let clock = 0;
+    let looks = 0;
+    const rounds = [];
+    const state = await stay({
+      judge: async (round) => (rounds.push(round), verdicts.length > 1 ? verdicts.shift() : verdicts[0]),
+      suites: async () => {
+        looks += 1;
+        const list = lists.length > 1 ? lists.shift() : lists[0];
+        if (list === 'unreadable') throw new Error('HTTP 502');
+        return Object.entries(list).map(([id, status]) => ({ id: Number(id), status }));
+      },
+      now: () => clock,
+      sleep: async (ms) => (clock += ms),
+    });
+    return { state, rounds: rounds.length, looks, seconds: clock / 1000 };
+  };
+  const stillFor = (...running) => ({ state: 'wait', running });
+  const going = { 7: 'in_progress', 8: 'in_progress', 9: 'completed' };
+  const review = { ...going, 8: 'completed' };
+  const all = { ...review, 7: 'completed' };
+
+  assert.deepEqual(await follow([{ state: 'pass' }]), { state: 'pass', rounds: 1, looks: 0, seconds: 0 });
+  assert.deepEqual(
+    await follow([stillFor(7, 8), stillFor(7), { state: 'pass' }], [going, going, review, review, all]),
+    { state: 'pass', rounds: 3, looks: 5, seconds: 10 },
+    'a round after the review, a round after CI, and none for a run that had ended before',
+  );
+  assert.equal((await follow([stillFor(7, 8), { state: 'fail' }], [review])).state, 'fail', 'a failed review ends it while CI still runs');
+  assert.deepEqual(
+    await follow([stillFor(7), stillFor(7), { state: 'pass' }], [all]),
+    { state: 'pass', rounds: 3, looks: 2, seconds: 4 },
+    'the list of runs may lag behind the end of one',
+  );
+  assert.deepEqual(await follow([stillFor()]), { state: 'wait', rounds: 4, looks: 0, seconds: 6 }, 'nothing runs that could change it');
+  assert.deepEqual(await follow([stillFor(7)], ['unreadable']), { state: 'wait', rounds: 1, looks: 1, seconds: 2 });
+  const hung = await follow([stillFor(7)], [going]);
+  assert.equal(hung.state, 'wait');
+  assert.ok(hung.seconds > 1200 && hung.seconds < 1210, `${hung.seconds} s for a run that hangs`);
 });
 
 // Catches: merge-seal.yml sparse-checkout omitting a file that merge-seal.mjs, model-check.mjs, test-shards.mjs, workflow-writes.mjs or outsideReaders() read from disk.

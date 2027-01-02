@@ -1,0 +1,43 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Trailing stop',
+  called: ['trailing', 'trail', 'trailing stop loss'],
+  for: 'A stop that follows the best price at a fixed distance.',
+  never: [
+    'It only ever moves in the trade’s favour, and only closes.',
+    'The exchange moves it where it can (trailsStops). Screens say who holds it.',
+    'Where it can’t be had it is refused, never sent as a plain stop.',
+    'Where it goes alone (trailsStopsAlone), a plain stop leaves with the entry and stays until it stands.',
+  ],
+  note: 'Hyperliquid names it by number only. Read currentTrigger. Another distance is a new stop.',
+  reads: ['position', 'price', 'permission'],
+  changes: ['protection'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/TrailField.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#ExitForm' },
+  code: [
+    'apps/customer/src/next/base/trail.ts#trailStart',
+    'apps/customer/src/next/live/orders/trail.ts#beginTrail',
+    'apps/customer/src/next/live/orders/rules.ts#judgeProtect',
+    'apps/customer/src/next/ui/desk/parts/TrailField.tsx#TrailField',
+    'apps/customer/src/next/base/use-trail.ts#useTrail',
+    'apps/customer/src/next/ui/phone/pro.tsx',
+    'packages/venue-contracts/src/trail.ts#trailOn',
+    'services/svc-trade/src/venue/protections.ts#trailing_stop',
+    'services/svc-trade/src/venue/protection-store.ts#setBest',
+    'services/svc-trade/src/venue/user-venue-door.ts#unnamedStop',
+    'packages/venue-hyperliquid/src/venue.ts#trailWire',
+    'packages/contracts/src/trade-venue-door.ts#PROTECTION_KINDS',
+  ],
+  marks: ['trailing_stop', 'trailingDistance', 'trailingPercent', 'trailsStops', 'trailsStopsUnnamed', 'trailsStopsAlone'],
+  proof: [
+    'apps/customer/src/next/live/orders/trailing-stop.test.ts',
+    'apps/customer/src/next/ui/columns/following-stop.test.tsx',
+    'packages/venue-contracts/src/trail.test.ts',
+    'packages/venue-practice/src/trail.test.ts',
+    'services/svc-trade/src/venue/protections.test.ts',
+    'services/svc-trade/src/venue/unnamed-stop.test.ts',
+    'packages/venue-hyperliquid/src/venue.test.ts',
+    'apps/customer/tests/real-app/next-hl-exits-venue.pw.mjs',
+    'services/svc-trade/src/venue/server-agent-freeze-revoke.test.ts',
+  ],
+} satisfies Feature;

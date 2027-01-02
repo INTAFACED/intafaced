@@ -80,3 +80,103 @@ fn every_connection_opened_at_once_is_answered_while_the_others_stay_open() {
         });
     }
 }
+
+fn with_echo(check: impl FnOnce(std::net::SocketAddr)) {
+    struct Echo;
+    impl Door for Echo {
+        fn next_request_id(&self) -> String {
+            "test".to_owned()
+        }
+        fn handle_as(&self, req: &Request<'_>, _: &str) -> Response {
+            Response {
+                status: 200,
+                body: req.body.to_owned(),
+            }
+        }
+    }
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let addr = server.server_addr().to_ip().unwrap();
+    let app = App {
+        wire: Echo,
+        service_name: "svc-test".to_owned(),
+        ready_body: "{}".to_owned(),
+    };
+    let log = Logger::new("error", Box::new(std::io::sink()));
+    let telemetry = Telemetry::start(
+        false,
+        "svc-test",
+        "",
+        "test",
+        Arc::new(UreqFetch::new()),
+        log.clone(),
+    );
+    let stop = Arc::new(AtomicBool::new(false));
+    std::thread::scope(|scope| {
+        scope.spawn(|| serve(&server, &app, &log, &telemetry, &stop));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(addr)));
+        stop.store(true, Ordering::SeqCst);
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    });
+}
+
+fn request(addr: std::net::SocketAddr, head: &str) -> TcpStream {
+    let mut stream = TcpStream::connect(addr).unwrap();
+    stream.set_read_timeout(Some(ANSWER_WITHIN)).unwrap();
+    write!(
+        stream,
+        "{head}\r\nHost: svc-test\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    stream
+}
+
+fn reply(mut stream: TcpStream) -> String {
+    let mut text = String::new();
+    stream.read_to_string(&mut text).unwrap();
+    text
+}
+
+#[test]
+fn complete_requests_are_answered_while_uploads_are_still_in_progress() {
+    with_echo(|addr| {
+        let receiving: Vec<_> = (0..service_kit::server::WORKERS)
+            .map(|_| request(addr, "POST /echo HTTP/1.1\r\nContent-Length: 2048"))
+            .collect();
+        let mut slow = request(addr, "POST /echo HTTP/1.1\r\nContent-Length: 6");
+        slow.write_all(b"ab").unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+        let health = reply(request(addr, "GET /health HTTP/1.1"));
+        assert!(health.starts_with("HTTP/1.1 200") && health.contains("svc-test"));
+        let mut ordinary = request(addr, "POST /echo HTTP/1.1\r\nContent-Length: 2");
+        ordinary.write_all(b"{}").unwrap();
+        assert!(reply(ordinary).ends_with("{}"));
+
+        // Longer in total than one idle period, but progress all the way.
+        std::thread::sleep(Duration::from_secs(3));
+        slow.write_all(b"cd").unwrap();
+        std::thread::sleep(Duration::from_secs(3));
+        slow.write_all(b"ef").unwrap();
+        assert!(reply(slow).ends_with("abcdef"));
+        for stream in receiving {
+            let text = reply(stream);
+            assert!(text.is_empty() || text.starts_with("HTTP/1.1 408"));
+        }
+    });
+}
+
+#[test]
+fn only_complete_bodies_within_the_limit_reach_the_door() {
+    with_echo(|addr| {
+        let too_big = request(addr, "POST /echo HTTP/1.1\r\nContent-Length: 1048577");
+        assert!(reply(too_big).starts_with("HTTP/1.1 413"));
+        let mut partial = request(addr, "POST /echo HTTP/1.1\r\nContent-Length: 2048");
+        partial.write_all(b"{}").unwrap();
+        partial.shutdown(std::net::Shutdown::Write).unwrap();
+        assert!(reply(partial).starts_with("HTTP/1.1 400"));
+        let mut chunks = request(addr, "POST /echo HTTP/1.1\r\nTransfer-Encoding: chunked");
+        chunks.write_all(b"2\r\n{}\r\n0\r\n\r\n").unwrap();
+        assert!(reply(chunks).ends_with("{}"));
+    });
+}

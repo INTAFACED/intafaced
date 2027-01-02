@@ -1,14 +1,14 @@
-import { abs, add, cmp, div, min, mul, round, sub } from '../../base/dec';
+import { nearest } from '../../base/cents.ts';
+import { abs, add, cmp, div, min, mul, sub } from '../../base/dec';
 import type { Dec } from '../../plug';
 import type { ReplayFutureOutcome, ReplayPosition, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
 
-export const cents = (value: string) => round(value, 2, 'half-up');
-export const displayedChange = (end: string, start: string) => sub(cents(end), cents(start));
+export const displayedChange = (end: string, start: string) => sub(nearest(end), nearest(start));
 
 /** A negative fee is a rebate. Keep the rounded net and expose any cent left by the two displayed inputs. */
 export function fillTotals(gross: string, fee: string) {
-  const net = cents(sub(gross, fee));
-  return { gross: cents(gross), paid: cents(fee), net, adjustment: sub(net, displayedChange(gross, fee)) };
+  const net = nearest(sub(gross, fee));
+  return { gross: nearest(gross), paid: nearest(fee), net, adjustment: sub(net, displayedChange(gross, fee)) };
 }
 
 export function marketRows(result: ReplayRunResult) {
@@ -17,24 +17,24 @@ export function marketRows(result: ReplayRunResult) {
   const rows = raw
     .map(({ symbol, pricePnlA, pricePnlB }) => ({
       symbol,
-      a: cents(pricePnlA),
-      b: cents(pricePnlB),
+      a: nearest(pricePnlA),
+      b: nearest(pricePnlB),
       diff: displayedChange(pricePnlB, pricePnlA),
     }))
     .sort((l, r) => cmp(abs(r.diff), abs(l.diff)) || cmp(abs(r.a), abs(l.a)) || l.symbol.localeCompare(r.symbol));
   const sum = (which: 'a' | 'b') => rows.reduce((s, r) => add(s, r[which]), '0');
-  const a = sub(cents(result.baseline.breakdown.pricePnl), sum('a'));
-  const b = sub(cents(result.changed.breakdown.pricePnl), sum('b'));
+  const a = sub(nearest(result.baseline.breakdown.pricePnl), sum('a'));
+  const b = sub(nearest(result.changed.breakdown.pricePnl), sum('b'));
   if (cmp(a, '0') || cmp(b, '0')) rows.push({ symbol: '', a, b, diff: sub(b, a) });
   return rows;
 }
 
 function column(o: ReplayFutureOutcome) {
   const { pricePnl, liquidationPnl, feesTotal, fundingTotal } = o.breakdown;
-  const price = cents(pricePnl),
-    liquidation = cents(liquidationPnl),
-    fees = cents(feesTotal),
-    funding = cents(fundingTotal);
+  const price = nearest(pricePnl),
+    liquidation = nearest(liquidationPnl),
+    fees = nearest(feesTotal),
+    funding = nearest(fundingTotal);
   const total = displayedChange(o.endEquity, o.startEquity);
   return { price, liquidation, fees, funding, rounding: sub(total, add(price, liquidation, fees, funding)) };
 }
@@ -179,8 +179,8 @@ export function stepBreakdown(result: ReplayRunResult, scenario: ReplayScenarioP
   const symbols = new Set<string>([...a.byMarket.keys(), ...b.byMarket.keys()]);
   const markets: StepMarketRow[] = [...symbols]
     .map((symbol) => {
-      const aCents = cents(a.byMarket.get(symbol) ?? '0');
-      const bCents = cents(b.byMarket.get(symbol) ?? '0');
+      const aCents = nearest(a.byMarket.get(symbol) ?? '0');
+      const bCents = nearest(b.byMarket.get(symbol) ?? '0');
       return {
         symbol,
         markPrice: markAt.get(symbol) ?? null,
@@ -192,9 +192,9 @@ export function stepBreakdown(result: ReplayRunResult, scenario: ReplayScenarioP
     .sort((l, r) => cmp(abs(r.diff), abs(l.diff)) || cmp(abs(r.a), abs(l.a)) || l.symbol.localeCompare(r.symbol));
 
   const heroDiff = displayedChange(b.equity, a.equity);
-  const feesDiff = sub(cents(b.fees), cents(a.fees));
-  const liquidationDiff = sub(cents(b.liquidation), cents(a.liquidation));
-  const fundingDiff = sub(cents(b.funding), cents(a.funding));
+  const feesDiff = sub(nearest(b.fees), nearest(a.fees));
+  const liquidationDiff = sub(nearest(b.liquidation), nearest(a.liquidation));
+  const fundingDiff = sub(nearest(b.funding), nearest(a.funding));
   const marketsSum = markets.reduce((sum, m) => add(sum, m.diff), '0');
   const rounding = sub(heroDiff, add(marketsSum, feesDiff, liquidationDiff, fundingDiff));
 

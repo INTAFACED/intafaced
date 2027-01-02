@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 import { until } from '@intafaced/feature-test-kit';
 import { formatAmount, parseAmount, sub } from '@intafaced/money-math';
 import { Person, addressOf, call, newWallet } from '../support/client.js';
-import { freePort, migrate, startFakeVenue, startService, type Running } from '../support/processes.js';
+import { migrate, startFakeVenue, startOnFreePort, type Running } from '../support/processes.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'partner-desk-practice-'));
 const running: Running[] = [];
@@ -18,9 +18,10 @@ let venue = '';
 let databaseUrl = '';
 
 async function start(): Promise<void> {
-  const [exchange, port] = [await startFakeVenue(0, join(folder, 'exchange')), await freePort()];
+  const exchange = await startFakeVenue(0, join(folder, 'exchange'));
+  running.push(exchange.process);
   venue = exchange.url;
-  const service = startService({
+  const settings = (port: number) => ({
     // As tooling/beta/beta-rooms.mjs starts it.
     APP_ENV: 'staging',
     INTAFACED_BETA_POSTURE: 'test-networks',
@@ -38,17 +39,10 @@ async function start(): Promise<void> {
     PARTNER_DESK_EARLY_DAYS: '365',
     VENUE_WEIGHT_PER_MINUTE: '100000',
   });
-  running.push(exchange.process, service);
-  base = `http://127.0.0.1:${port}`;
-  const answers = () =>
-    call(base, 'GET', '/health').then(
-      () => true,
-      () => {
-        if (service.ended) throw new Error(service.output);
-        return false;
-      },
-    );
-  await until('the practice service to answer', answers, { good: (is) => is, seconds: 60, told: () => service.output });
+  await startOnFreePort(settings, (service, url) => {
+    running.push(service);
+    base = url;
+  });
 }
 const kill = async () => {
   for (const one of running.splice(0).reverse()) await one.kill();
@@ -56,7 +50,7 @@ const kill = async () => {
 
 beforeAll(async () => {
   const name = `partner_desk_${process.pid}_practice_test`;
-  const admin = postgres(inject('postgresUrl'), { max: 1 });
+  const admin = postgres(inject('postgresUrl'), { infer: true, max: 1 });
   // Staging refuses the password that the databases of tests have.
   const password = randomBytes(24).toString('hex');
   await admin.unsafe(`CREATE ROLE ${name} LOGIN PASSWORD '${password}'`);
@@ -138,6 +132,7 @@ it('six made-up people join and trade at one press, and whoever leads closes the
   const { id } = await member.trade('order:mine', { size: '0.03', limitPrice: String(Math.round(Number(BTC) * 1.01)) });
   const mine = await until('the trade and its fee', () => member.order(id), { good: (o) => o.paid.length > 0, seconds: 60 });
   const own = parseAmount(mine.paid.find((p) => p.role === 'recipient')!.amount);
+  await leader.clockIsPast(desk.id, Math.max(...mine.fills.map((f) => Date.parse(f.at))));
   const statement = await until('the close', () => leader.closeToday(desk.id), { good: (s) => s.state === 'closed', seconds: 60 });
   expect(statement).toMatchObject({ result: 'matched', recipients: [{ address: leader.address, difference: '0' }] });
   // About $102,300 were traded in five made-up trades. The app fee is 0.025% of it, and 60% of that is the leader's.

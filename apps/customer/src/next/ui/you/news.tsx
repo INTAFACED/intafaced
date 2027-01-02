@@ -2,10 +2,12 @@
  * What happened while they were away: every notice, newest first, day by day. A notice counts as read once it stood in sight for two seconds: one that
  * is filtered out, or further down, stays new. It keeps its mark for this visit, so that nobody loses what was new by looking.
  */
-import { memo, useEffect, useRef, useState, type JSX, type RefObject } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type JSX, type RefObject } from 'react';
+import type { Visit } from '../../base/house.ts';
+import { COPY_PART } from '../../places.ts';
 import type { Message } from '../../plug/markets.ts';
 import type { Plug, Position } from '../../plug.ts';
-import { Face, day, hour, many, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, HouseIs, day, hour, many, useKnown, usePlug } from '../columns/kit.tsx';
 import { noticeWords } from '../columns/made.ts';
 import { Why } from '../columns/state.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
@@ -51,6 +53,14 @@ function pageOf(plug: Plug, m: Message): Page | null {
   return m.about === 'money' ? { k: 'activity' } : null;
 }
 
+/** The very thing in another room that a notice is about. It goes before the page of its coin. */
+function roomOf(plug: Plug, m: Message): Visit | null {
+  if (m.place) return { room: 'more', part: m.place };
+  if (plug.follow && m.look) return { room: 'follow', part: m.look };
+  if (plug.follow && m.copy) return { room: 'follow', part: COPY_PART + m.copy };
+  return plug.alone && m.idea ? { room: 'lab', part: m.idea } : null;
+}
+
 type Inbox = NonNullable<Plug['daily']>['inbox'];
 /** Marks what was really seen, and each notice only once: one that the service didn't take stays new. */
 function useSeen(box: RefObject<HTMLElement | null>, inbox: Inbox | undefined, unread: string): void {
@@ -72,7 +82,7 @@ function useSeen(box: RefObject<HTMLElement | null>, inbox: Inbox | undefined, u
     const look = setInterval(() => {
       const now = Date.now();
       // In another tab, or under a sheet that lies over it, nobody reads it.
-      if (document.visibilityState !== 'visible' || box.current?.closest('[inert]')) {
+      if (document.visibilityState !== 'visible' || box.current?.closest('[inert],[data-shut]')) {
         for (const id of since.keys()) since.set(id, now);
         return;
       }
@@ -91,6 +101,7 @@ function useSeen(box: RefObject<HTMLElement | null>, inbox: Inbox | undefined, u
 /** `most`: only the first few, for a page that has more to say. */
 export function News({ most, open }: { most?: number; open(page: Page): void }): JSX.Element {
   const plug = usePlug(),
+    { leave } = useContext(HouseIs),
     inbox = plug.daily?.inbox,
     box = useKnown(inbox),
     [kind, pick] = useState<Kind>('all'),
@@ -157,15 +168,15 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
                 page={pageOf(plug, m)}
                 base={m.market ? baseOf(plug, m.market) : null}
                 open={open}
+                to={leave ? roomOf(plug, m) : null}
+                leave={leave}
               />
             </div>
           );
         })}
         {!list.length ? (
           <p className="y-say">
-            {kind === 'all'
-              ? 'Nothing has happened yet. Every order that fills and every dollar that arrives is told here.'
-              : 'Nothing of that kind in what was read so far.'}
+            {kind === 'all' ? 'No activity yet. Fills and deposits show here.' : 'No matches in the history loaded so far.'}
           </p>
         ) : null}
         {whole && box.list.length >= PAGE && more !== 'none' ? (
@@ -180,7 +191,7 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
               );
             }}
           >
-            {more === 'busy' ? 'Reading…' : 'Look further back'}
+            {more === 'busy' ? 'Reading…' : 'Load earlier'}
           </Press>
         ) : null}
       </div>
@@ -194,6 +205,8 @@ const One = memo(function One({
   page,
   base,
   open,
+  to,
+  leave,
 }: {
   m: Message;
   words: string;
@@ -201,6 +214,8 @@ const One = memo(function One({
   page: Page | null;
   /** The coin it is about. */ base: string | null;
   open(page: Page): void;
+  /** The answer about a trader, the idea at work, or the card, that it tells of. */ to: Visit | null;
+  leave: ((to: Visit) => void) | undefined;
 }): JSX.Element {
   const inside = (
     <>
@@ -222,8 +237,8 @@ const One = memo(function One({
   );
   return (
     <>
-      {page ? (
-        <button type="button" className="y-one" onClick={() => open(page)}>
+      {page || to ? (
+        <button type="button" className="y-one" onClick={() => (to ? leave?.(to) : page && open(page))}>
           {inside}
         </button>
       ) : (

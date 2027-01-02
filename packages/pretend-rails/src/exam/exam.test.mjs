@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import * as broken from './broken.mjs';
+import * as pretend from './pretend.mjs';
+import { QUESTIONS, sitAll } from './questions.mjs';
+
+async function sits(t, { open }, how, without = []) {
+  const folder = mkdtempSync(join(tmpdir(), 'partner-exam-test-'));
+  const partner = await open(folder, how);
+  t.after(async () => {
+    await partner.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  for (const hand of without) delete partner.hands[hand];
+  return sitAll(partner);
+}
+const numbersOf = (said, isRight) => said.flatMap((one, n) => (one.isRight === isRight ? [n + 1] : []));
+/** Not for a partner that our own balance pays: what becomes of a guest's dollars. */
+const ALL = QUESTIONS.flatMap((one, n) => (one.offers === 'guests' ? [] : [n + 1]));
+
+describe('the exam for payment partners', { concurrency: 4 }, () => {
+  for (const how of ['ever', 'day', 'slow'])
+    test(`the pretend partner passes: ${how}`, async (t) => {
+      const said = await sits(t, pretend, how);
+      assert.deepEqual(numbersOf(said, true), ALL, JSON.stringify(said));
+    });
+
+  // An exam that lets one of these through proves nothing about a partner. Each has to fail at its own question, and for its own reason.
+  const fails = {
+    midnight: [[2, 17], /Rp 128,406 have left it for a payment of Rp 64,203/],
+    again: [[1, 2, 5, 17], /Rp 195,002 have left it for a payment of Rp 97,501/],
+    silence: [[3], /nobody answers, and it says “stopped”/],
+    no: [[4], /after a late cancel it says “stopped”/],
+    yes: [[5, 17], /have left it for a payment that was cancelled/],
+    refund: [[6, 17], /Rp 80,005 came back for two parts of Rp 50,003/],
+    empty: [[11, 12], /it has Rp 10,000 and says yes to Rp 10,001/],
+    last: [[12], /the same rupiah are set aside for both/],
+    file: [[17], /the lines of .* come to/],
+    twice: [[17], /its file has 2 lines for .*, not 1/],
+    unasked: [[17], /-Rp 5,000 under .*, and nobody asked for that/],
+    slow: [[7], /the slowest tenth (69|7\d) s or more, and after 20 s it is in doubt, so people would pay twice\. It needs (90|100) s/],
+    margin: [[8], /it gives Rp 18,336 for a dollar, and the market Rp 18,522/],
+    fixed: [[8], /Rp 20,000 cost 27\.8% more than at the market’s rate/],
+    stranger: [[9, 12], /a stranger said that it is paid, and it believed that/],
+    silentback: [[10, 17], /its rupiah are back, and it says “arrived”/],
+    nameless: [ALL, /doesn’t say which national number the shop has/],
+  };
+  assert.deepEqual(Object.keys(fails), Object.keys(broken.WAYS));
+  for (const [how, [questions, why]] of Object.entries(fails))
+    test(`one that ${broken.WAYS[how].about} fails`, async (t) => {
+      const said = await sits(t, broken, how);
+      assert.deepEqual(numbersOf(said, false), questions, JSON.stringify(said));
+      assert.match(said[questions[0] - 1].why, why);
+    });
+
+  test('what couldn’t be asked is never called right', async (t) => {
+    const said = await sits(t, pretend, 'ever', ['clock']);
+    assert.deepEqual(
+      numbersOf(said, null).filter((n) => ALL.includes(n)),
+      [2, 3, 4, 5],
+    );
+    assert.deepEqual(numbersOf(said, false), []);
+  });
+
+  test('the command ends with 0 only for one that passes', () => {
+    const at = (name) => fileURLToPath(new URL(name, import.meta.url));
+    const ends = (name) => spawnSync(process.execPath, [at('./exam.mjs'), at(name)], { encoding: 'utf8' });
+    const [good, bad] = [ends('./pretend.mjs'), ends('./broken.mjs')];
+    assert.deepEqual([good.status, bad.status], [0, 1], good.stderr + bad.stderr);
+    assert.match(good.stdout, /\nPassed: 13 of 13 right/);
+    assert.match(bad.stdout, /\nFailed: 11 of 13 right, 2 wrong/);
+  });
+});

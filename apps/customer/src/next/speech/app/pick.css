@@ -1,0 +1,19 @@
+.app-languages {
+  display: flex;
+  justify-content: center;
+  align-self: center;
+}
+.app-language {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--w3);
+  &:hover {
+    color: var(--w1);
+  }
+}
+/* "Llave de acceso" is longer than its neighbours, and three equal parts would cut it off. */
+.dr .dr-ways:lang(es) {
+  grid-auto-columns: auto;
+}

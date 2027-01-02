@@ -18,6 +18,7 @@ import {
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
 import {
   birthDateIso,
   fetchSignInChallenge,
@@ -37,13 +38,14 @@ import {
 import { callAs, type ApiClient, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
 import type { Answer, Door, DoorOrder, Invite, Limit, Person, Proof } from '../../plug/person';
 import { cell } from '../cell';
+import { NEXT_JOIN } from '../../../app/next-paths';
 import { standing } from '../you/facts';
 import { done, failed, mayHaveHappened, refused } from '../you/parts';
 import { createBackIn } from './back-in';
 import { countries, homeOf } from './countries';
 import type { FromMail } from './from-mail';
 import { keep, keptCode, type Waiting } from './kept';
-import { CLOSED, FROZEN, no, noAccount, RULE, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
+import { CLOSED, FROZEN, no, noAccount, RULE, US_REQUIRED, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
 
 export interface DoorDeps {
   api(): ApiClient;
@@ -56,8 +58,12 @@ export interface DoorDeps {
   look(): Promise<void>;
   /** The wallet of whoever came in with one click. `made`: the account is new, so it waits a little for its wallet. */
   wallet(): Promise<void>;
+  /** Whether a freeze signed this device out, just now or before this page started again. */
+  endedByFreeze(): boolean;
   /** What the link that opened this page brought along. Asking takes it out of the address. */
   fromMail(): FromMail | null;
+  /** Who invites to the group behind a leader's link, in a sentence. Null: it leads to none, or nobody can say. */
+  leads(code: string): Promise<string | null>;
 }
 export type AtDoor = Pick<Person, 'door' | 'enter' | 'removal'>;
 
@@ -82,6 +88,8 @@ const OVER = new Set([
 ]);
 /** After these, only signing in or a new code helps. */
 const AGAIN = new Set(['identity.signup_expired', 'identity.signup_code_used', 'auth.email_taken']);
+/** The mail with the code speaks the language of the page it was asked for on. */
+const mailed = (): { lang?: 'es' } => (globalThis.document?.documentElement.lang === 'es' ? { lang: 'es' } : {});
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 const NONE_DUE = refused('nothing_waits', 'That step is over. Start again.');
 
@@ -94,8 +102,24 @@ export function createDoor(deps: DoorDeps): AtDoor {
   };
   let back: string | null = null;
   let inviteToken: string | null = null;
-  /** Our service says who invited somebody only once they have joined. */
-  const invite = (): Invite | null => (inviteToken ? { from: null, state: 'unread', words: 'Your invitation comes along.' } : null);
+  /** The leader's link they go back to, and who stands behind it. */
+  let leader: { readonly code: string; readonly words: string } | null = null;
+  const codeIn = (to: string | null): string | null => (to?.startsWith(NEXT_JOIN) ? to.slice(NEXT_JOIN.length).split(/[?#]/)[0]! : null);
+  /** Of other invitations our service says who sent them only once somebody has joined. */
+  const invite = (): Invite | null => {
+    const code = codeIn(back);
+    if (code !== null && leader?.code === code) return { from: null, state: 'good', words: leader.words };
+    return inviteToken ? { from: null, state: 'unread', words: 'Your invitation will be applied.' } : null;
+  };
+  async function readLeader(): Promise<void> {
+    const code = codeIn(back);
+    if (code === null || leader?.code === code) return;
+    const words = await deps.leads(code);
+    if (words === null || codeIn(back) !== code) return;
+    leader = { code, words };
+    const now = here();
+    if (now.at === 'name' && !now.ended) stand({ ...now, invite: invite() });
+  }
   /** Counts the steps: an answer to a step that somebody has left is none. */
   let turn = 0;
   let stop: AbortController | null = null;
@@ -127,6 +151,11 @@ export function createDoor(deps: DoorDeps): AtDoor {
     keep(null);
     stand({ at: 'name', invite: invite(), back, ...(said ? { said } : {}), ...(good ? { good } : {}) });
   };
+  /** Nobody is let in by themselves here: whoever holds the device now has to show who they are. */
+  const toNameAfterFreeze = (): void => {
+    toName();
+    stand({ at: 'name', invite: invite(), back, ended: 'freeze' });
+  };
   const toCode = (one: Waiting): void => {
     sent = one;
     keep(one);
@@ -136,11 +165,16 @@ export function createDoor(deps: DoorDeps): AtDoor {
   // ---------------------------------------------------------------- they are in
 
   async function frozenByThem(): Promise<readonly Limit[]> {
-    const limit = new AbortController(),
-      late = setTimeout(() => limit.abort(), FREEZE_MS);
-    const answer = await deps.api().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal: limit.signal });
-    clearTimeout(late);
-    return answer.ok ? standing(answer.data, { case: null }, null).limits : [];
+    const inTime = async <T>(ask: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+      const limit = new AbortController(),
+        late = setTimeout(() => limit.abort(), FREEZE_MS);
+      return ask(limit.signal).finally(() => clearTimeout(late));
+    };
+    const answer = await inTime((signal) => deps.api().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal }));
+    if (!answer.ok || !answer.data.frozen) return [];
+    // Which way back they have. Without an answer it names both.
+    const has = await inTime((signal) => deps.api().call(IDENTITY_FACTOR_STATUS, undefined, { signal }));
+    return standing(answer.data, { case: null }, has.ok ? has.data : null).limits;
   }
   async function isIn(more: { new?: boolean; codesLeft?: number | undefined } = {}): Promise<Answer> {
     forget();
@@ -166,7 +200,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
   /** Nobody knows what became of it. If it went through, this browser is signed in, and our service says so. */
   async function lost(): Promise<Answer> {
     await deps.look();
-    return deps.signedIn() ? isIn() : refused('no_answer', 'No answer came, and nobody was signed in. Try again.');
+    return deps.signedIn() ? isIn() : refused('no_answer', 'No response. You aren’t signed in. Try again.');
   }
 
   // ---------------------------------------------------------------- what our service said
@@ -192,7 +226,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
         ...(options?.totp !== false && way.again ? (['authenticator', 'recovery code'] as const) : []),
       ];
       if (good.length === 0)
-        return refused('no_second_step', 'This account asks for a second step that this way in can’t take. Use a code by mail.');
+        return refused('no_second_step', 'This account needs a second step that this sign-in method doesn’t support. Use an email code.');
       if (second) clearTimeout(second.ends);
       second = { options, again: way.again, from: way.from, ends: setTimeout(() => toName(TOOK_TOO_LONG), HOLD_MS) };
       stand({ at: 'second step', good, until: Date.now() + HOLD_MS });
@@ -217,12 +251,12 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function sendCode(to: string, fresh: boolean): Promise<Answer> {
     const name = to.trim();
-    if (!name) return refused('no_name', 'Type your e-mail address first.', { field: 'name' });
+    if (!name) return refused('no_name', fresh ? 'Enter your email.' : 'Enter your email, phone or handle.', { field: 'name' });
     // Else a mail that can reach nobody is said to be on its way. Whoever has an account may type their name instead, and that has no space.
     if (fresh ? !MAIL.test(name) : /\s/.test(name))
-      return refused('no_email', 'That isn’t an e-mail address. One looks like you@example.com.', { field: 'name' });
+      return refused('no_email', 'Enter a valid email, like you@example.com.', { field: 'name' });
     const mine = turn;
-    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name }, { signal: signal() });
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name, ...mailed() }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;
     if (!answer.ok) return no(answer, 'name');
     toCode({
@@ -238,7 +272,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
     const was = sent,
       mine = turn;
     if (!was) return NONE_DUE;
-    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_RESEND, { flowId: was.flowId }, { signal: signal() });
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_RESEND, { flowId: was.flowId, ...mailed() }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;
     if (!answer.ok) return no(answer, 'code');
     toCode({ ...was, againAt: Date.now() + answer.data.resendAfterSeconds * 1000, until: Date.parse(answer.data.expiresAt) });
@@ -284,7 +318,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
       .call(IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING, undefined, { signal: signal() })
       .then((answer) => {
         if (mine === turn && answer.ok && answer.data.breachedList === 'unset')
-          rules(`${RULE} We can’t check it against lists of stolen ones here.`);
+          rules(`${RULE} We can’t check for stolen passwords right now.`);
       });
   }
   /** What became of asking for an account. Null: there is none, and the answer says why. */
@@ -300,7 +334,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
     if (!answer.ok && !mayHaveHappened(answer)) return null;
     await deps.look();
     if (deps.signedIn()) return isIn({ new: true });
-    if (mine === turn) toName('No answer came, so your account may be open already. Sign in with your address.');
+    if (mine === turn) toName('Account creation unconfirmed. Try signing in with your email.');
     return NONE_DUE;
   }
   async function tellAbout(it: Extract<DoorOrder, { do: 'tell about you' }>): Promise<Answer> {
@@ -310,13 +344,12 @@ export function createDoor(deps: DoorDeps): AtDoor {
     const born = birthDateIso(it.born),
       legalName = it.legalName.trim(),
       provinces = countries().find(({ code }) => code === it.country)?.provinces;
-    if (legalName.length < 2) return refused('no_name', 'Type your full name, as on your papers.', { field: 'legal name' });
-    if (!born) return refused('no_date', 'Type the day, the month and the year you were born: 24 12 1990.', { field: 'born' });
+    if (legalName.length < 2) return refused('no_name', 'Enter your full legal name.', { field: 'legal name' });
+    if (!born) return refused('no_date', 'Enter your birth date as DD MM YYYY, for example 05 03 1994.', { field: 'born' });
     if (!it.nationality) return refused('no_nationality', 'Choose your nationality.', { field: 'nationality' });
     if (!it.country) return refused('no_country', 'Choose the country you live in.', { field: 'country' });
     if (provinces && !it.province) return refused('no_province', 'Choose the province you live in.', { field: 'province' });
-    if (it.usPerson === null)
-      return refused('not_said', 'Say whether you are a US person. We never take silence for a no.', { field: 'us person' });
+    if (it.usPerson === null) return refused('not_said', US_REQUIRED, { field: 'us person' });
     if (it.password.length < 12) return refused('short_password', RULE, { field: 'password' });
     // Never cut off halfway: whoever goes back meanwhile may have an account already.
     const answer = await deps.api().call(IDENTITY_AUTH_SIGN_UP_FINISH, {
@@ -341,8 +374,8 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function withPassword(typed: string, password: string): Promise<Answer> {
     const identifier = typed.trim();
-    if (!identifier) return refused('no_name', 'Type your e-mail address or handle first.', { field: 'name' });
-    if (!password) return refused('no_password', 'Type your password.', { field: 'password' });
+    if (!identifier) return refused('no_name', 'Enter your email, phone or handle.', { field: 'name' });
+    if (!password) return refused('no_password', 'Enter your password.', { field: 'password' });
     const ask = async (totpCode?: string): Promise<In> => {
       const input = { identifier, password, ...(totpCode ? { totpCode } : {}) },
         to = { signal: signal() };
@@ -361,7 +394,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   async function withPasskey(typed: string): Promise<Answer> {
     const name = typed.trim();
-    if (!name) return refused('no_name', 'Type your e-mail address or handle first, then press Passkey.', { field: 'name' });
+    if (!name) return refused('no_name', 'Enter your email, phone or handle, then select Passkey.', { field: 'name' });
     const mine = turn;
     const answer = await signInWithPasskey(deps.api(), name, {
       signal: signal(),
@@ -383,10 +416,9 @@ export function createDoor(deps: DoorDeps): AtDoor {
           signal: signal(),
         }),
       );
-      if (signed.status === 'none') return { said: refused('no_wallet', 'No wallet answered in this browser.') };
-      if (signed.status === 'rejected')
-        return { said: refused('wallet_rejected', 'You turned it down in your wallet. Nobody was signed in.') };
-      if (signed.status === 'failed') return { said: refused('wallet_failed', 'Your wallet couldn’t sign. Nobody was signed in.') };
+      if (signed.status === 'none') return { said: refused('no_wallet', 'No wallet found in this browser.') };
+      if (signed.status === 'rejected') return { said: refused('wallet_rejected', 'Rejected in your wallet. You aren’t signed in.') };
+      if (signed.status === 'failed') return { said: refused('wallet_failed', 'Your wallet couldn’t sign. You aren’t signed in.') };
       if (signed.status === 'refused') return { done: signed.result };
       const { flowId, message, signature } = signed.answer;
       const input = { flowId, message, signature, ...(totpCode ? { totpCode } : {}) };
@@ -425,7 +457,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
       return mine === turn ? take(answer, { name: sent?.name ?? '', field: undefined, from: was.from, again: was.again }) : NONE_DUE;
     }
     const code = proof === 'authenticator' ? typed.replace(/\s/g, '') : typed.trim();
-    if (!code || !was.again) return refused('no_code', 'Type the code first.', { field: 'code' });
+    if (!code || !was.again) return refused('no_code', 'Enter the code first.', { field: 'code' });
     const answer = await was.again(code);
     return mine === turn ? take(answer, { name: sent?.name ?? '', field: 'code', from: was.from, again: was.again }) : NONE_DUE;
   }
@@ -504,7 +536,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
       if (!validAuthSession(session)) return false;
       deps.arrive(session);
       const wallet = deps.wallet();
-      if (opened) stand({ at: 'outside', invite: null, said: 'Your account is open. Its wallet is being made.' });
+      if (opened) stand({ at: 'outside', invite: null, said: 'Account created. Setting up its wallet.' });
       if (opened) await Promise.race([wallet, pause(NEW_WALLET_MS)]);
       await isIn({ new: opened });
       return true;
@@ -514,6 +546,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
   async function open({ back: to, invite: asked, help, fresh = false }: Extract<DoorOrder, { do: 'open' }>): Promise<Answer> {
     back = to ?? null;
     inviteToken = asked ?? inviteToken;
+    void readLeader();
     const { at } = here();
     const mail = deps.fromMail();
     if (mail) {
@@ -529,6 +562,10 @@ export function createDoor(deps: DoorDeps): AtDoor {
       return done('');
     }
     if (deps.signedIn()) return at === 'in' ? done('You are in.') : isIn();
+    if ((at === 'outside' || at === 'in') && deps.endedByFreeze()) {
+      toNameAfterFreeze();
+      return done('');
+    }
     if (at === 'code' && sent && (sent.fresh ?? false) !== fresh) toName();
     if (here().at !== 'outside' && here().at !== 'in') return done('');
     forget();
@@ -582,13 +619,16 @@ export function createDoor(deps: DoorDeps): AtDoor {
       case 'use the link':
         return backIn.useLink(order.password);
       default:
-        return Promise.resolve(refused('not_here', 'That can’t be done here.'));
+        return Promise.resolve(refused('not_here', 'Not available here.'));
     }
   }
   let running: Promise<Answer> | null = null;
   // Who was let in and is out again finds the door as it was at first, never still "in".
   deps.watch(() => {
-    if (here().at === 'in' && !deps.signedIn()) stand({ at: 'outside', invite: null });
+    if (deps.signedIn()) return;
+    const { at } = here();
+    if ((at === 'in' || at === 'outside' || at === 'name') && deps.endedByFreeze()) toNameAfterFreeze();
+    else if (at === 'in') stand({ at: 'outside', invite: null });
   });
   const removal = cell<string | null>();
   return {

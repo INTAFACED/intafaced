@@ -49,6 +49,7 @@ use service_kit::approvals::{
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
+use service_kit::pg::Pool;
 use service_kit::s2s::{self, system_seconds};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::{Reply, Request};
@@ -57,6 +58,7 @@ use sha3::{Digest, Keccak256};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
+use svc_bank::partner::journal::Postgres;
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::partner::{AccountRef, Funding, TestPartner};
 use svc_bank::ramps::onramp::payin::{self, PayinSim};
@@ -256,11 +258,15 @@ struct Bank {
 }
 
 fn rates(seconds: i64, lines: &[(&str, &str)]) -> sim::OnrampSim {
+    rates_with_fee("1", seconds, lines)
+}
+
+fn rates_with_fee(fee: &str, seconds: i64, lines: &[(&str, &str)]) -> sim::OnrampSim {
     let quotes: Vec<String> = lines
         .iter()
         .map(|(country, method)| {
             format!(
-                r#"{{"country":"{country}","method":"{method}","asset":"USDT","payCurrency":"EUR","rate":"2","fee":"1","deliveryEstimate":{}}}"#,
+                r#"{{"country":"{country}","method":"{method}","asset":"USDT","payCurrency":"EUR","rate":"2","fee":"{fee}","deliveryEstimate":{}}}"#,
                 if seconds == 30 { r#""TEST 1 day""# } else { "null" }
             )
         })
@@ -307,22 +313,35 @@ fn priced(pay: TestPay) -> Opts {
     }
 }
 
-impl Bank {
-    fn door(&self, o: Opts) -> BankDoor {
-        let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
-            .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-            .collect();
-        let mut transfers = TransfersWiring::none();
-        transfers.approvals = Box::new(self.desk.clone());
-        let onramp = OnrampWiring {
+fn ramps(o: Opts) -> RampsWiring {
+    RampsWiring {
+        settings: RampSettings {
+            destination_sanctions: Some(o.sanctions.unwrap_or(CLEAR_LIST).to_owned())
+                .filter(|s| !s.is_empty()),
+            app_env: Some("test".to_owned()),
+            node_env: Some("test".to_owned()),
+            ..RampSettings::default()
+        },
+        book: svc_bank::ramps::book::Wiring::none(),
+        onramp: OnrampWiring {
             quotes: o
                 .quotes
                 .then(|| Box::new(TestQuotes) as Box<dyn QuoteSource>),
             stand_in: o.stand_in,
             payments: o.payments,
             partner: o.payin,
-        };
+        },
+    }
+}
+
+impl Bank {
+    fn door(&self, mut o: Opts) -> BankDoor {
+        let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        let mut transfers = TransfersWiring::none();
+        transfers.approvals = Box::new(self.desk.clone());
         BankDoor::new(DoorConfig {
             edge_secret: SECRET.to_owned(),
             services: ServiceAuth {
@@ -336,7 +355,7 @@ impl Bank {
         })
         .unwrap()
         .with_partner(PartnerWiring {
-            partner: o.partner,
+            partner: o.partner.take(),
             freeze: Box::new(Open),
             cash_legs: None,
             pay_in: None,
@@ -357,17 +376,7 @@ impl Bank {
             tables: Tables { currencies: None },
         })
         .with_transfers(transfers)
-        .with_ramps(RampsWiring {
-            settings: RampSettings {
-                destination_sanctions: Some(o.sanctions.unwrap_or(CLEAR_LIST).to_owned())
-                    .filter(|s| !s.is_empty()),
-                app_env: Some("test".to_owned()),
-                node_env: Some("test".to_owned()),
-                ..RampSettings::default()
-            },
-            book: svc_bank::ramps::book::Wiring::none(),
-            onramp,
-        })
+        .with_ramps(ramps(o))
     }
     fn sql(&self, q: &str) {
         self.db.client().batch_execute(q).unwrap();
@@ -1842,6 +1851,231 @@ fn returned_is_taken_back_at_the_partner_once_its_hold_goes_and_the_ledger_posts
     assert!(holds.holds.is_empty());
 }
 
+/// The partner says "paid" again for a payment it already took back: nothing is credited and it still reads returned,
+/// also for somebody whose money is no longer kept at the partner.
+#[test]
+fn a_returned_payment_said_to_be_paid_again_credits_nothing_and_stays_returned() {
+    let Some(b) = bank() else { return };
+    let door = at_partner(&b);
+    fund(&door, "fund-ada-50p", "50");
+    let (quote, request) = opened(&door, ADA);
+    let id = s(&request, "requestId");
+    let pay = s(&quote, "payAmount");
+    paid(&door, &id, &pay, "EUR", None).body();
+    returned(&door, &id).body();
+    for _ in 0..2 {
+        assert_eq!(
+            s(&paid(&door, &id, &pay, "EUR", None).body(), "status"),
+            "returned"
+        );
+        assert_eq!(partner_balance(&door), amt("50"));
+    }
+    {
+        let p = door.partner().partner.as_ref().unwrap();
+        let mut st = p.lock();
+        let mut sw = st.board.get(ADA);
+        sw.custody = "on".to_owned();
+        st.board.set(ADA, sw);
+    }
+    assert_eq!(
+        paid(&door, &id, &pay, "EUR", None).cause(),
+        "bank.no_partner_bank"
+    );
+    assert_eq!(partner_balance(&door), amt("50"));
+    assert_eq!(s(&request_of(&door, ADA, &id).ok(), "status"), "returned");
+}
+
+/// The fee goes up after somebody accepted a quote: what they opened keeps its own terms when it is read, sent again,
+/// paid, returned and said to be paid once more, and only a new quote has the new ones. The partner credits a payment
+/// by bank and never a plain bank transfer, so the transfer keeps its terms and its details and adds nothing.
+#[test]
+fn an_opened_payment_keeps_the_terms_accepted_when_the_fee_goes_up_and_through_its_return() {
+    let Some(b) = bank() else { return };
+    let with_fee = |fee: &str| Opts {
+        stand_in: Some(rates_with_fee(
+            fee,
+            600,
+            &[("NL", "pay_by_bank"), ("NL", "bank_transfer")],
+        )),
+        payin: Some(pay_in(true)),
+        ..Opts::default()
+    };
+    let accept = |door: &BankDoor, m: &str, fee: &str, pay: &str| {
+        let quote = quote_id(&methods(door, ADA, "20", "NL"), m);
+        let input = with(
+            ask("20", "NL"),
+            &[
+                ("requestId", Json::str(uuid())),
+                ("method", Json::str(m)),
+                ("quoteId", Json::str(&quote)),
+            ],
+        );
+        let request = start(door, ADA, &input).ok();
+        matches(
+            request.get("onramp").unwrap(),
+            &obj(&[
+                ("quoteId", Json::str(&quote)),
+                ("amount", Json::str("20")),
+                ("payAmount", Json::str(pay)),
+                ("fee", Json::str(fee)),
+                ("payCurrency", Json::str("EUR")),
+            ]),
+        );
+        (input, request)
+    };
+    let door = b.door(Opts {
+        partner: Some(held_at_partner()),
+        ..with_fee("1")
+    });
+    fund(&door, "fund-ada-50t", "50");
+    let (by_bank, transfer) = (
+        accept(&door, "pay_by_bank", "1", "41"),
+        accept(&door, "bank_transfer", "1", "41"),
+    );
+    assert_ne!(
+        s(transfer.1.get("onramp").unwrap(), "bankInstructions"),
+        "null"
+    );
+
+    // The same bank and the same partner, with a higher fee from here on.
+    let door = door.with_ramps(ramps(with_fee("3")));
+    let newer = [
+        accept(&door, "pay_by_bank", "3", "43").1,
+        accept(&door, "bank_transfer", "3", "43").1,
+    ];
+    for (input, request) in [&by_bank, &transfer] {
+        let id = s(request, "requestId");
+        assert_eq!(&request_of(&door, ADA, &id).ok(), request);
+        assert_eq!(&start(&door, ADA, input).ok(), request);
+    }
+
+    let id = s(&by_bank.1, "requestId");
+    let receipt = |status: &str| {
+        let now = request_of(&door, ADA, &id).ok();
+        assert_eq!(s(&now, "status"), status);
+        assert_eq!(now.get("onramp"), by_bank.1.get("onramp"));
+        now
+    };
+    paid(&door, &id, "41", "EUR", None).body();
+    receipt("credited");
+    assert_eq!(partner_balance(&door), amt("70"));
+    returned(&door, &id).body();
+    let after = receipt("returned");
+    assert_eq!(partner_balance(&door), amt("50"));
+    paid(&door, &id, "41", "EUR", None).body();
+    returned(&door, &id).body();
+    assert_eq!(receipt("returned"), after);
+
+    let wire = s(&transfer.1, "requestId");
+    assert_eq!(
+        paid(&door, &wire, "41", "EUR", None).cause(),
+        "bank.ramp_conflict"
+    );
+    for untouched in newer.iter().chain([&transfer.1]) {
+        let id = s(untouched, "requestId");
+        assert_eq!(&request_of(&door, ADA, &id).ok(), untouched);
+    }
+    assert_eq!(partner_balance(&door), amt("50"));
+}
+
+/// Replace both adapters while a payment is pending. Only the database survives each restart.
+#[test]
+fn a_pending_payment_outlives_its_price_source_and_is_credited_and_returned_once_across_restarts() {
+    let Some(b) = bank() else { return };
+    let partner = || held_at_partner().with_journal(Box::new(Postgres(Pool::new(&b.db.url, 1))));
+    let door = b.door(Opts {
+        partner: Some(partner()),
+        ..stack()
+    });
+    fund(&door, "fund-before-restart", "50");
+    let (quote, request) = opened(&door, ADA);
+    let id = s(&request, "requestId");
+    let input = |id: &str, quote: &Json| {
+        with(
+            ask("12.345678", "NL"),
+            &[
+                ("requestId", Json::str(id)),
+                ("method", Json::str("pay_by_bank")),
+                ("quoteId", Json::str(s(quote, "quoteId"))),
+            ],
+        )
+    };
+    assert_eq!(s(&quote, "payAmount"), "25.691356");
+    assert_eq!(s(&quote, "fee"), "1");
+    assert_eq!(approve(&door, &id).0, 303);
+    let pending = request_of(&door, ADA, &id).ok();
+    assert_eq!(s(&pending, "status"), "pending");
+    assert_eq!(pending.get("onramp"), request.get("onramp"));
+    drop(door);
+
+    let replacement = TestPay::default();
+    let restart = || {
+        b.door(Opts {
+            partner: Some(partner()),
+            payin: Some(pay_in(false)),
+            ..priced(replacement.clone())
+        })
+    };
+    let door = restart();
+    let fresh = methods(&door, ADA, "12.345678", "NL");
+    let next = method(&fresh, "pay_by_bank").get("quote").unwrap();
+    assert_eq!(s(next, "payAmount"), "20.5");
+    assert_eq!(s(next, "fee"), "0");
+    assert_eq!(start(&door, ADA, &input(&id, &quote)).ok(), pending);
+    assert_eq!(
+        request_of(&door, BOB, &id).cause(),
+        "bank.add_money_request_missing"
+    );
+    assert_eq!(
+        start(&door, BOB, &input(&id, &quote)).cause(),
+        "bank.ramp_conflict"
+    );
+
+    // The next instruction needs today's permission, even with a valid new quote.
+    let denied = call(
+        &door,
+        ADA,
+        &["bank:read"],
+        "addMoney.start",
+        &input(&uuid(), next),
+    );
+    assert_eq!(denied.trpc(), "FORBIDDEN");
+    assert_eq!(requests(&door, ADA), vec![pending]);
+    assert!(replacement.opened().is_empty());
+    assert_eq!(
+        paid(&door, &id, "20.5", "EUR", None).cause(),
+        "bank.onramp_paid_mismatch"
+    );
+    assert_eq!(partner_balance(&door), amt("50"));
+    let credit = paid(&door, &id, "25.691356", "EUR", None).body();
+    assert_eq!(s(&credit, "creditedAmount"), "12.345678");
+    assert_eq!(partner_balance(&door), amt("62.345678"));
+    drop(door);
+
+    let door = restart();
+    assert_eq!(paid(&door, &id, "25.691356", "EUR", None).body(), credit);
+    assert_eq!(partner_balance(&door), amt("62.345678"));
+    let back = returned(&door, &id).body();
+    assert_eq!(s(&back, "status"), "returned");
+    assert_eq!(partner_balance(&door), amt("50"));
+    drop(door);
+
+    let door = restart();
+    assert_eq!(paid(&door, &id, "25.691356", "EUR", None).body(), back);
+    assert_eq!(returned(&door, &id).body(), back);
+    assert_eq!(
+        request_of(&door, ADA, &id).ok().get("onramp"),
+        request.get("onramp")
+    );
+    assert_eq!(partner_balance(&door), amt("50"));
+    assert_eq!(b.count("SELECT count(*) FROM bank.partner_moves"), 3);
+    for kind in ["purchase", "return"] {
+        assert_eq!(b.count(&format!(
+            "SELECT count(*) FROM bank.partner_moves WHERE key = 'pay-in:{kind}:{ADA}|deposit:payin-sim:add-money:{id}'"
+        )), 1);
+    }
+}
+
 #[test]
 fn a_crash_after_the_partner_took_it_back_and_before_the_row_said_so_catches_up_taken_back_once() {
     let Some(b) = bank() else { return };
@@ -2126,6 +2360,8 @@ fn holds_not_reported_read_not_reported_never_nothing_held_and_what_can_be_withd
         &holds,
         &obj(&[
             ("held", Json::Bool(true)),
+            // Another coin alone: the limit for dollars says nothing about it, and no zero either.
+            ("day", Json::Null),
             ("reported", Json::Bool(false)),
             ("asOf", Json::Null),
             ("holds", Json::Array(vec![])),
@@ -2161,4 +2397,46 @@ fn a_person_the_partner_holds_no_money_for_has_no_partner_holds() {
             .get("held"),
         Some(&Json::Bool(true))
     );
+}
+
+#[test]
+fn what_lay_in_spending_at_a_moment_is_told_to_its_owner_alone() {
+    let Some(b) = bank() else { return };
+    let door = at_partner(&b);
+    fund(&door, "fund-ada-10", "10");
+    let at = |moments: &[&str]| {
+        obj(&[(
+            "at",
+            Json::Array(moments.iter().map(|m| Json::str(*m)).collect()),
+        )])
+    };
+    let asked = at(&["2100-01-01T00:00:00.000Z", "2000-01-01T00:00:00.000Z"]);
+    let told = |at: &str, assets: Vec<Json>| {
+        obj(&[("at", Json::str(at)), ("assets", Json::Array(assets))])
+    };
+    assert_eq!(
+        call(&door, ADA, CUSTOMER, "partnerPast", &asked).ok(),
+        obj(&[
+            ("held", Json::Bool(true)),
+            (
+                "moments",
+                Json::Array(vec![
+                    told(
+                        "2100-01-01T00:00:00.000Z",
+                        vec![obj(&[
+                            ("assetId", Json::str("USDT")),
+                            ("came", Json::str("10")),
+                            ("left", Json::str("0")),
+                        ])]
+                    ),
+                    told("2000-01-01T00:00:00.000Z", vec![]),
+                ])
+            ),
+        ])
+    );
+    assert_eq!(
+        call(&door, BOB, CUSTOMER, "partnerPast", &asked).ok(),
+        obj(&[("held", Json::Bool(false))])
+    );
+    assert_eq!(call(&door, ADA, CUSTOMER, "partnerPast", &at(&[])).0, 400);
 }

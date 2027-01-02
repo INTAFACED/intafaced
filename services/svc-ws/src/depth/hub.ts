@@ -85,11 +85,6 @@ export function toSnapshot(book: DepthBook): DepthSnapshot {
   return { type: 'snapshot', marketId: book.marketId, sequence: book.sequence, bids: side(book.bids), asks: side(book.asks) };
 }
 
-export function snapshotHasRestingDepth(snapshot: DepthSnapshot): boolean {
-  const book = bookFromSnapshot(snapshot);
-  return book.bids.size > 0 || book.asks.size > 0;
-}
-
 function bookHasRestingDepth(book: DepthBook): boolean {
   return book.bids.size > 0 || book.asks.size > 0;
 }

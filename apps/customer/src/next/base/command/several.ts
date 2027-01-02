@@ -1,16 +1,19 @@
-/** "Show me nvidia and gold", "zeig mir btc, eth und sol": a sentence that only names two to four markets, in the order they were said. */
+/** "Show me nvidia and gold", "compare btc eth sol", "zeig mir btc, eth und sol": a sentence that only names two to four markets, in the order they were said. */
 import type { Market } from '../../plug.ts';
 import { soundsLikeATrade } from './lines.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
-import { soundsLikeQuestion } from './question-words.ts';
+import { soundsLikeQuestion } from './shared-words.ts';
 import type { Seen } from './rows.ts';
 
 const LEAD =
-    /^(?:(?:please|pls|bitte|can you|could you)[\s,]+)*(?:(?:show(?:\s+me)?|open|zeige?(?:\s+mir)?|öffne)\s+)?(?:(?:please|bitte)\s+)?/i,
+    /^(?:(?:please|pls|bitte|can you|could you)[\s,]+)*(?:(?:show(?:\s+me)?|open|zeige?(?:\s+mir)?|öffne|compare|vergleiche?)\s+)?(?:(?:please|bitte)\s+)?/i,
   TAIL = /[\s,]+(?:please|pls|bitte)[.!]*$/i,
   /** "S&P 500" is one name: a sign joins two only where it stands alone. */ BETWEEN =
-    /\s*[,;]\s*(?:(?:and|und|&|\+)\s+)?|\s+(?:and|und|&|\+)\s+/i,
+    /\s*[,;]\s*(?:(?:and|und|&|\+)\s+)?|\s+(?:and|und|&|\+|vs\.?|versus|against|with|mit)\s+/i,
+  /** To compare needs no word between the names. */ COMPARES =
+    /^\W*(?:(?:please|pls|bitte|can you|could you)[\s,]+)*(?:compare|vergleiche?)\s/i,
+  SETS = /\b(?:compare|vergleiche?|vs|versus|against|with|mit)\b/i,
   THE = /^(?:the|den|die|das)\s+/i,
   /** Theirs, or all of it: no name of a market. */ OWN = /^(?:i|me|my|all|everything|mein\w*|alle\w*)$/;
 const tight = (x: string): string => plain(x).replaceAll(' ', '');
@@ -35,8 +38,16 @@ function meant(s: Seen, names: Shelf, said: string): Market | null {
 /** Null: the text is something else, such as one market alone or a sentence that trades. `unknown`: the first name that nothing here has. */
 export function several(s: Seen, names: Shelf, text: string): { markets: readonly Market[] } | { unknown: string } | null {
   const rest = text.trim().replace(TAIL, '').replace(LEAD, ''),
-    said = rest.split(BETWEEN).map((x) => x.replace(THE, '').trim());
-  if (said.length < 2 || said.length > 4 || said.some((x) => !tight(x)) || names.calls.has(tight(rest)) || soundsLikeATrade(rest))
+    parts = rest.split(BETWEEN).map((x) => x.replace(THE, '').trim()),
+    said = COMPARES.test(text) ? parts.flatMap((x) => (meant(s, names, x) ? [x] : x.split(/\s+/))) : parts;
+  // Two set against each other have an answer of their own: which did better.
+  if (
+    said.length < (SETS.test(text) ? 3 : 2) ||
+    said.length > 4 ||
+    said.some((x) => !tight(x)) ||
+    names.calls.has(tight(rest)) ||
+    soundsLikeATrade(rest)
+  )
     return null;
   const found = said.map((x) => meant(s, names, x)),
     markets = [...new Set(found.filter((m) => m !== null))],

@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join, relative, resolve } from 'node:path';
 
@@ -172,10 +172,4 @@ export function readInfraProbes(runId = process.env[RUN_ID_ENV]): InfraProbe[] {
     } catch {}
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
-}
-
-export function clearInfraProbes(): void {
-  try {
-    rmSync(infraJournalDir(), { recursive: true, force: true });
-  } catch {}
 }

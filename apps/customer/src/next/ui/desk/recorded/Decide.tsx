@@ -4,6 +4,7 @@ import { cmp, isDec, isZero, mul, add, sub } from '../../../base/dec';
 import type { Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { cash, costs, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
+import { useNumber } from '../../columns/number';
 import { useRecorded, type RecordedDesk } from './now';
 import { firstStop, roundUp } from './steps';
 
@@ -50,6 +51,7 @@ function Four({ r, m, now }: { r: Position; m: Market; now: RecordedDesk }) {
     [fault, tell] = useState(''),
     [typing, type] = useState(false);
   const stop = now.stop ?? '',
+    typed = useNumber(stop, now.askStop),
     valid = isDec(stop) && cmp(stop, '0') > 0,
     closes = p.preview({ do: 'close', market: r.market, share: '1', kind: 'market' }),
     turns = p.preview({ do: 'flip', market: r.market }),
@@ -119,11 +121,14 @@ function Four({ r, m, now }: { r: Position; m: Market; now: RecordedDesk }) {
             aria-label="Stop price"
             inputMode="decimal"
             autoComplete="off"
-            value={valid && !typing ? price(stop, m) : stop}
+            value={valid && !typing ? price(stop, m) : typed.value}
             disabled={now.running}
             onFocus={() => type(true)}
-            onBlur={() => type(false)}
-            onChange={(e) => now.askStop(e.target.value.replace(/[^\d.]/g, ''))}
+            onBlur={() => {
+              type(false);
+              typed.left();
+            }}
+            onChange={typed.onChange}
             onKeyDown={(e) => {
               if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
               e.preventDefault();
@@ -154,7 +159,7 @@ function Four({ r, m, now }: { r: Position; m: Market; now: RecordedDesk }) {
         facts={[
           ['Keeps', `${units(r.size)} ${m.base}`],
           ['Liquidation', r.liquidation === null ? 'None' : price(r.liquidation, m)],
-          ['Open P&L now', <b className={tone(r.profit)}>{cash(r.profit, true)}</b>],
+          ['Unrealized PnL now', <b className={tone(r.profit)}>{cash(r.profit, true)}</b>],
         ]}
       />
     </div>

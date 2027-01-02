@@ -43,12 +43,33 @@ it('names the coin a person sends, never the balance the exchange credits', () =
     asset: 'USDC',
     most: '40',
     off: null,
-    dangers: ['Less than 5 USDC is never credited and doesn’t come back.'],
+    dangers: ['Less than 5 USDC is never credited and can’t be recovered.'],
   });
   expect(JSON.stringify(ways)).not.toContain('USDC-PERP');
 });
 
-// Catches: "$0.00 can go" and "No USDC in your wallet can leave now." for dollars that lie there, because nobody could read them.
+// Catches: a withdrawal that only says no, while the exchange has said which order or trade keeps the money.
+it('says beside a no why less may leave trading', () => {
+  const words = 'Your waiting ETH order can open a trade, so up to $303.30 stays behind it.',
+    out = (leaves: string | null) =>
+      waysOf({
+        address: '0xme',
+        exchange: 'Hyperliquid',
+        route: { value: route as never, at: 1 },
+        networks: [{ chainId: 421614, name: 'Test', coins: { value: [], at: 1 }, unread: [], gas: 'ETH' }],
+        leaves,
+        because: [{ what: 'order', market: 'ETH-PERP', words }],
+        stays: false,
+        dollar: 'USDC',
+        terms: { missing: 'loading' },
+        spending: null,
+        into: null,
+      }).find((one) => one.from === 'trading')!;
+  expect(out('0').off?.words).toBe(`No USDC in your trading account can be withdrawn now. ${words}`);
+  expect(out('400')).toMatchObject({ off: null, because: words });
+});
+
+// Catches: "$0.00 can go" and "No USDC in your wallet can be withdrawn now." for dollars that lie there, because nobody could read them.
 it('says that the dollars in a wallet can’t be read, and never that there are none', () => {
   const out = (coins: Network['coins'], unread: readonly string[] = []) =>
     waysOf({
@@ -71,7 +92,7 @@ it('says that the dollars in a wallet can’t be read, and never that there are 
   });
   // it stands there still, so the press that leads to it stays
   expect(out(none, ['USDC'])?.off).not.toHaveProperty('closed');
-  expect(out(none, ['ETH'])).toMatchObject({ most: '0', off: { words: 'No USDC in your wallet can leave now.', closed: true } });
+  expect(out(none, ['ETH'])).toMatchObject({ most: '0', off: { words: 'No USDC in your wallet can be withdrawn now.', closed: true } });
   expect(out({ missing: 'loading' })).toBeUndefined();
 });
 
@@ -178,4 +199,74 @@ it('offers with play money only what leads somewhere', () => {
   expect(offered(false, [], false)).toEqual([true, false, true, true]);
   expect(offered(false, [])).toEqual([true, true, true, true]);
   expect(offered(false, [{ asset: 'USDC', amount: '40', sure: true }], false)).toEqual([true, true, true, true]);
+});
+
+// Catches: "The network's own" fee and a time nobody knows in the form, where the review says that we pay and it takes ten seconds (the beta, 1 Jan 2027).
+it('says of dollars that our service sends what the review says, and only of those', () => {
+  // Two dollars of one name: only the contract that our service sends is said to be sent by us.
+  const coins = ['0xours', '0xother'].map((token) => ({ asset: 'USDC', token, amount: '5', sure: true })),
+    out = (ours: number | null) =>
+      waysOf({
+        address: '0xme',
+        exchange: 'Hyperliquid',
+        route: { value: null, at: 1 },
+        networks: [1, 2].map((chainId) => ({ chainId, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' })),
+        sentByUs: ({ chainId, token }) => chainId === ours && token === '0xours',
+        leaves: '10',
+        stays: false,
+        dollar: 'USDC',
+        terms: { missing: 'loading' },
+        spending: null,
+        into: null,
+      }).filter((one) => one.to === 'somebody' && one.from === 'wallet');
+  expect(out(1).map((one) => !!one.weSend)).toEqual([true, false, false, false]);
+  // It needs no coin of the network's own either.
+  expect(out(1)[0]).toMatchObject({ fee: '0', takes: 10, off: null, feeWords: 'We pay the network fee' });
+  expect(out(1)[1]!.off?.words).toContain('You need ETH');
+  expect(out(null).every((one) => !one.weSend && one.takes === null && one.off !== null)).toBe(true);
+});
+
+// Catches: "You need ETH" on the way back to trading, from a wallet whose dollars our service hands in.
+it('asks for none of the network’s coin where our service brings a wallet’s dollars home', () => {
+  const coins = [{ asset: 'USDC', token: '0xours', amount: '150', sure: true }];
+  const door = { chainId: 1, asset: 'USDC', token: '0xours', tokenDecimals: 6, address: '0xdoor', minimum: '5', arrivalSeconds: 60 };
+  const out = (byUs: boolean) =>
+    waysOf({
+      address: '0xme',
+      exchange: 'INTAFACED',
+      route: { value: door as never, at: 1 },
+      networks: [{ chainId: 1, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' }],
+      movedByUs: ({ chainId, token }) => byUs && chainId === 1 && token === '0xours',
+      leaves: '10',
+      stays: false,
+      dollar: 'USDC',
+      terms: { missing: 'loading' },
+      spending: { label: 'Bank', leaves: [] },
+      into: { chainId: 1, asset: 'USDC', token: '0xours', fee: '0', takes: 60, mined: 5 },
+    }).filter((one) => one.from === 'wallet' && one.to !== 'somebody');
+  expect(out(true)).toMatchObject([
+    { to: 'trading', most: '150', off: null, weSend: true, feeWords: 'We pay the network fee' },
+    { to: 'spending', most: '150', off: null, weSend: true },
+  ]);
+  for (const one of out(false)) expect([one.off?.words, one.weSend]).toEqual([expect.stringContaining('You need ETH'), undefined]);
+});
+
+// Catches: dollars offered a way into Spending where they lie in the own wallet, and what still lies in Spending without a way out.
+it('leads out of Spending and never into it where dollars lie in the own wallet', () => {
+  const coins = [{ asset: 'USDC', token: '0xours', amount: '150', sure: true }];
+  const ways = waysOf({
+    address: '0xme',
+    exchange: 'INTAFACED',
+    route: { value: null, at: 1 },
+    networks: [{ chainId: 1, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' }],
+    leaves: '10',
+    stays: false,
+    dollar: 'USDC',
+    terms: { missing: 'loading' },
+    spending: { label: 'Bank', leaves: [{ asset: 'USDC', amount: '7', sure: true }] },
+    staysHome: true,
+    into: { chainId: 1, asset: 'USDC', token: '0xours', fee: '0', takes: 60, mined: 5 },
+  });
+  expect(ways.filter(({ to }) => to === 'spending')).toEqual([]);
+  expect(ways.find(({ from, to }) => from === 'spending' && to === 'wallet')).toMatchObject({ most: '7', off: null });
 });

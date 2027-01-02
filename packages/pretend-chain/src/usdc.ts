@@ -119,6 +119,7 @@ export class Usdc implements Contract<UsdcState> {
   readonly code: Hex = '0x60806040523661001357610011610017565b005b';
   readonly domain: { readonly name: string; readonly version: string; readonly chainId: number; readonly verifyingContract: Address };
   readonly address: Address;
+  since?: number;
 
   /** `name`: the test networks' token signs as "USDC", most main networks' as "USD Coin". */
   constructor(

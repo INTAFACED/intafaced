@@ -12,7 +12,7 @@ import http from 'node:http';
 import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
-import { databaseRetrySeconds } from '@intafaced/db';
+import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyRequestHandler, fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -84,7 +84,7 @@ import { parseDormancyDays } from './controls/account-archive.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
 import { SocialSignin } from './social/social-signin.js';
 import { createPreferencesRouter } from './preferences/preferences-router.js';
-import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
+import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest, testNetworksAllowed } from '@intafaced/config';
 import { createIdentityRequestContext, configuredIdentityOperationOwners } from './controls/founder-context.js';
 import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
@@ -101,7 +101,8 @@ import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createSecurityLogRouter } from './security-log-router.js';
 import { createEmbeddedWalletRouter } from './embedded-wallet/router.js';
-import { turnkeyFromSettings } from './embedded-wallet/turnkey.js';
+import { turnkeyFromSettings, turnkeyTestUrl } from './embedded-wallet/turnkey.js';
+import { walletWayBack } from './embedded-wallet/way-back.js';
 import { embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './embedded-wallet/route.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
 import { createServerTimeRouter } from './server-time-router.js';
@@ -149,6 +150,9 @@ import { installApiKeyIpExchange, requestIpAls } from './auth/auth-service-ip.js
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
+import { createAssistantRouter } from './agents/assistant-router.js';
+import { AssistantJobs } from './agents/assistant-jobs.js';
+import { followStops } from './agents/assistant-notices.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { installApiKeyRateExchange, parseRatePolicy } from './auth/api-rate-limits.js';
@@ -160,6 +164,7 @@ import { assertSignUpCanLeadToTrading, bootKycVault } from './kyc/boot-vault.js'
 import { parseKycDocKey } from './kyc/document-crypto.js';
 import { TradingChecksDesk, parseSanctionsPersonsList } from './kyc/trading-checks.js';
 import { identityReadyHonesty } from './ready-honesty.js';
+import { IDENTITY_LOG_SERIALIZERS, loggedPath } from './request-logging.js';
 import { SqlActionApprovalStore } from './auth/action-approval-store.js';
 import { ActionApprovalService } from './auth/action-approval-service.js';
 import { ConsolePolicyRows } from './staff/policy-rows.js';
@@ -176,14 +181,17 @@ import { SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
 import { SubAccountEditService } from './sub-accounts/sub-account-edit.js';
 import { AntiPhishingService, antiPhishingKey } from './profile/anti-phishing.js';
 import { SubAccountFeatureService, parseFeatureEligibility } from './sub-accounts/sub-account-features.js';
-import { closeDueAccounts, registerClosureFinalize, registerGraceClosureFinalize } from './closure/closure-job.js';
+import { closeDueAccounts, finishGraceClosures, registerClosureFinalize, registerGraceClosureFinalize } from './closure/closure-job.js';
 import { createClosureOpsRouter } from './closure/closure-ops-router.js';
-import { AccountClosureService } from './closure/closure-service.js';
+import { AccountClosureService, closingIsOpen } from './closure/closure-service.js';
 import { SqlWaitlistStore } from './waitlist/waitlist-store.js';
 import { parseWaveSize, WaitlistService } from './waitlist/waitlist-service.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
+import { accountPause, bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
+import { openAccount, registerOpenAccountRead } from './open-account-read.js';
+import { registerSelfFreezeRead } from './self-freeze-read.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 import { subscribeXpEvents } from './events.js';
@@ -216,9 +224,10 @@ const requestSignWindowSeconds = parseRequestSignWindow(env.IDENTITY_REQUEST_SIG
 const streamTokenTtlSeconds = parseStreamTokenTtl(env.IDENTITY_STREAM_TOKEN_TTL_SECONDS);
 
 const sql = postgres(env.DATABASE_URL, {
+  infer: true,
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
-  ssl: env.DATABASE_SSL ? 'require' : false,
+  ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   // The limits createDb gives the other services: a statement or a transaction that waits for ever gives its connection back.
   connection: {
     search_path: 'identity,public',
@@ -266,9 +275,9 @@ await sql`SELECT code_hash FROM password_reset_proofs LIMIT 0`.catch((cause) => 
     cause,
   });
 });
-await sql`SELECT successor_refresh FROM sessions LIMIT 0`.catch((cause) => {
+await sql`SELECT successor_refresh, ended_by_freeze FROM sessions LIMIT 0`.catch((cause) => {
   throw new Error(
-    'identity schema is out of date: sessions.successor_refresh is missing — run its migrations before starting svc-identity',
+    'identity schema is out of date: sessions.successor_refresh or sessions.ended_by_freeze is missing — run its migrations before starting svc-identity',
     { cause },
   );
 });
@@ -635,6 +644,7 @@ const account = new AccountChange({
   maxAttempts: env.IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS,
   now: () => new Date(),
   log: { warn() {} },
+  mailQueued: () => setImmediate(drainRecoveryMail),
 });
 const closureSecret = env.INTERNAL_SERVICE_SECRET;
 const bankClosureCheck = httpClosureChecker({
@@ -664,7 +674,7 @@ const subAccountFeatures = new SubAccountFeatureService({ sql, eligibility: pars
 const closure = new AccountClosureService({
   sql,
   approvals: actionApprovals,
-  enabled: env.IDENTITY_ACCOUNT_CLOSE_ENABLED,
+  enabled: closingIsOpen(env),
   coolingOffDays: env.IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS,
   founderUserIds: founderPair ?? [],
   doors: closureDoors,
@@ -680,8 +690,29 @@ const embeddedWalletMaker = turnkeyFromSettings({
   organizationId: env.TURNKEY_ORGANIZATION_ID,
   apiPublicKey: env.TURNKEY_API_PUBLIC_KEY,
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
+  baseUrl: turnkeyTestUrl(env.TURNKEY_TEST_URL, isExplicitDevOrTest(process.env.APP_ENV)),
+});
+const walletBack = walletWayBack({
+  sql,
+  provider: embeddedWalletMaker,
+  waitSeconds: env.IDENTITY_WALLET_RECOVERY_WAIT_SECONDS,
+  now: () => new Date(),
+  afterCommit: () => void setImmediate(drainRecoveryMail),
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const assistantJobs = new AssistantJobs(sql, testNetworksAllowed(), isExplicitDevOrTest(process.env.APP_ENV));
+const assistantPositions = isExplicitDevOrTest(process.env.APP_ENV)
+  ? followStops(
+      () => bus.subscribe('assistantRunObserved', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-positions' }),
+      () => app.log.warn('assistant.waiting_for_positions'),
+    )
+  : null;
+const assistantEnd = isExplicitDevOrTest(process.env.APP_ENV)
+  ? followStops(
+      () => bus.subscribe('strategyRunEnded', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-ended' }),
+      () => app.log.warn('assistant.waiting_for_trade'),
+    )
+  : null;
 const inlineSchema1 = z.object({ email: z.string().nullable() }).array();
 
 const embeddedWalletRouteOf = async (userId: string) => {
@@ -731,6 +762,7 @@ export const appRouter = mergeRouters(
   createClosureOpsRouter(sql),
   createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
+  createAssistantRouter(assistantJobs, env.IDENTITY_LAB_URL, env.IDENTITY_PAY_URL),
   createDeveloperKeysRouter({
     sql,
     gate: auth,
@@ -805,7 +837,7 @@ export const appRouter = mergeRouters(
   createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
   createFactorStatusRouter(sql),
   createSecurityLogRouter(sql),
-  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf),
+  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf, walletBack),
   createSigninMethodsRouter(sql, securityStepUp, { wallet: auth.walletConfig(), social, phone: { sms } }),
   createServerTimeRouter(),
   createSelfFreezeLiftRouter(selfFreezeLift, securityStepUp),
@@ -873,7 +905,7 @@ const flushReqLog = () => {
 };
 const recordIncomingRequest = infoLogsEnabled
   ? (method: string, url: string) => {
-      reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(method)},"url":${JSON.stringify(url)}}}\n`;
+      reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(method)},"url":${JSON.stringify(loggedPath(url))}}}\n`;
       if (reqLogBuf.length >= 8192) {
         flushReqLog();
       } else if (!reqLogTimer) {
@@ -903,7 +935,7 @@ const interceptHotDoors = createHotDoorsHttpInterceptor({
 });
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: IDENTITY_LOG_SERIALIZERS },
   disableRequestLogging: true,
   maxParamLength: 5_000,
   serverFactory: (handler) =>
@@ -935,7 +967,7 @@ if (recordIncomingRequest) {
 
 app.addHook('onError', async (req, reply, err) => {
   if (reply.statusCode >= 500) {
-    app.log.error({ err, method: req.method, url: req.url, statusCode: reply.statusCode }, err.message);
+    app.log.error({ err, method: req.method, url: loggedPath(req.url), statusCode: reply.statusCode }, err.message);
   }
 });
 
@@ -949,6 +981,10 @@ app.get('/ready', async () => ({
     launchDrop: env.LAUNCH_DROP,
   }),
   argon2: await argon2Available(),
+  database: await sql`SELECT 1`.then(
+    () => true,
+    () => false,
+  ),
   founderControls: founderControls.readiness(),
   signInChallenge: ((unset) => ({ ready: unset.length === 0, unset }))(signInChallenge.unset()),
   operationAdmission: configuredIdentityOperationOwners({
@@ -1113,6 +1149,15 @@ app.get<{ Params: { sessionId: string } }>('/internal/sessions/:sessionId', asyn
   return row;
 });
 
+app.get<{ Params: { sessionId: string } }>('/internal/sign-ins/:sessionId', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
+    return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
+  }
+  const { sessionId } = req.params;
+  const found = z.string().guid().safeParse(sessionId).success ? await placeDoor.signInOf(sessionId) : null;
+  return found ?? reply.code(404).send({ error: 'session not found', code: 'identity.session_not_found' });
+});
+
 app.get<{ Params: { userId: string } }>('/internal/account/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1198,19 +1243,47 @@ registerTradingRestrictionRoute(app, {
   kyc: tradingRestrictionKyc,
 });
 
-app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (req, reply) => {
-  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
-    return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
-  }
-  const userId = req.params.userId;
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
-    return reply.code(404).send({ error: 'account not found', code: 'identity.account_not_found' });
-  }
-  const state = await auth.selfFreezeState(userId);
-  if (!state) {
-    return reply.code(404).send({ error: 'account not found', code: 'identity.account_not_found' });
-  }
-  return state;
+app.post('/internal/assistant-connections', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service !== 'svc-trade')
+    return reply.code(401).send({ error: 'service credentials required' });
+  const input = z.strictObject({ userId: z.uuid(), stop: z.boolean() }).safeParse(req.body);
+  if (!input.success) return reply.code(400).send({ error: 'unavailable' });
+  const { userId, stop } = input.data;
+  return { userId, stop, connections: await assistantJobs.connections(userId, stop) };
+});
+
+app.get<{ Params: { userId: string; id: string } }>('/internal/assistant-review/:userId/:id', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service !== 'svc-trade')
+    return reply.code(401).send({ error: 'service credentials required' });
+  const { userId, id } = req.params;
+  if (!z.uuid().safeParse(userId).success || !z.uuid().safeParse(id).success) return reply.code(404).send({ error: 'unavailable' });
+  const review = await assistantJobs.reviewNow(userId, id);
+  if (review === 'over') return reply.code(410).send({ error: 'over' });
+  if (!review) return reply.code(404).send({ error: 'unavailable' });
+  return { userId, id, review };
+});
+
+registerBankFreezes(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  read: (userId) => bankFreezes(sql, userId),
+});
+
+registerOpenAccountRead(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  readSecret: env.IDENTITY_OPEN_ACCOUNT_READ_SECRET,
+  s2s: doorS2s,
+  read: (userId) => openAccount(sql, userId),
+});
+
+registerSelfFreezeRead(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  readSecret: env.IDENTITY_FREEZE_READ_SECRET,
+  s2s: doorS2s,
+  stateOf: (userId) => auth.selfFreezeState(userId),
+  pauseOf: (userId) => accountPause(sql, userId),
 });
 
 app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: string } }>(
@@ -1280,7 +1353,7 @@ registerCurrentAuthorityDoor(app, {
 });
 
 await app.register(async (trpcApp) => {
-  const refreshCookieOf = installRefreshCookieHooks(trpcApp);
+  const refreshCookieOf = installRefreshCookieHooks(trpcApp, { localStack: isExplicitDevOrTest(process.env.APP_ENV) });
   trpcApp.addHook('onRequest', (req, _reply, done) => {
     const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
     const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
@@ -1364,7 +1437,16 @@ setInterval(() => {
       staffFreezeRelayRunning = false;
     });
 }, 1_000).unref();
-if (env.IDENTITY_ACCOUNT_CLOSE_ENABLED) setInterval(closeDueAccounts(closure, app.log), 60_000).unref();
+if (closingIsOpen(env))
+  setInterval(
+    closeDueAccounts((limit) => closure.finalize(limit), app.log),
+    60_000,
+  ).unref();
+// The day that two founders set for an account comes too, whether or not people may close theirs.
+setInterval(
+  closeDueAccounts((limit) => finishGraceClosures(founderControls, limit), app.log),
+  60_000,
+).unref();
 let kycCaseRelayRunning = false;
 setInterval(() => {
   if (kycCaseRelayRunning) return;
@@ -1405,6 +1487,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(lapseTimer);
       await closeWhenAnswered(app);
       await lapseSweep;
+      await assistantPositions?.unsubscribe();
+      await assistantEnd?.unsubscribe();
       await xpSub.unsubscribe();
       await bus.close();
       await sql.end({ timeout: 5 });

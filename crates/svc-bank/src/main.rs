@@ -22,6 +22,8 @@ use svc_bank::env::{self, BankEnv, DEFAULT_PORT};
 use svc_bank::kyc_gates;
 use svc_bank::migrate;
 use svc_bank::partner::custody::LedgerFreeze;
+use svc_bank::partner::day::MoneyHttp;
+use svc_bank::partner::journal::{Postgres, SinceBlock};
 use svc_bank::partner::router::Wiring;
 use svc_bank::partner::{TestPartner, cash_leg, pay_in};
 use svc_bank::ramps;
@@ -59,9 +61,75 @@ fn main() -> ExitCode {
 
 type Job<'a> = Box<dyn Fn() -> Result<(), String> + Sync + 'a>;
 
-fn jobs<'a>(door: &'a BankDoor, _env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)> {
+fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)> {
     let mut out: Vec<(&'static str, Job<'a>)> = Vec::new();
+    if timers::till_enabled(env) || timers::retire_till(env) {
+        out.push((
+            "Test till",
+            Box::new(move || {
+                door.run_till_jobs()
+                    .map_err(|_| "The till will check the receipt again.".to_owned())
+            }),
+        ));
+    }
+    if timers::receipts_only(env) {
+        out.push((
+            "Card receipts",
+            Box::new(move || {
+                door.recover_card_receipts()
+                    .map_err(|_| "The bank will check card receipts again.".to_owned())
+            }),
+        ));
+    }
+    if timers::bank_enabled(env) {
+        out.push((
+            "Test bank transfers",
+            Box::new(move || {
+                door.run_bank_orders()
+                    .map_err(|_| "A test bank transfer needs another check.".to_owned())
+            }),
+        ));
+    }
+    out.push((
+        "Shops switched off",
+        Box::new(move || {
+            door.end_alarms_of_closed_shops()
+                .map_err(|_| "An alarm about shops that are switched off still rings.".to_owned())
+        }),
+    ));
+    if timers::weekly_enabled(env) {
+        out.push((
+            "Dated bills",
+            Box::new(move || {
+                door.automations_deps(door.now(), |d| {
+                    automations::pay_yourself::bills::run(d)
+                        .map_err(|_| "Some bills need another look.".to_owned())
+                })
+            }),
+        ));
+        out.push((
+            "Weekly earnings",
+            Box::new(move || {
+                door.automations_deps(door.now(), |d| {
+                    automations::pay_yourself::run_weekly(d)
+                        .map_err(|_| "The weekly proposals could not be prepared.".to_owned())
+                })
+            }),
+        ));
+    }
     let wiring = door.partner();
+    if timers::shared_day_enabled(env)
+        && let Some(partner) = wiring.partner.as_ref()
+    {
+        out.push((
+            "Shared daily amount",
+            Box::new(move || {
+                partner
+                    .retry_shared_day(door.now())
+                    .map_err(|_| "The daily amount will be checked again.".to_owned())
+            }),
+        ));
+    }
     if let (Some(partner), Some(rail)) = (wiring.partner.as_ref(), wiring.pay_in.as_ref()) {
         out.push((
             "TEST pay-in chain poll",
@@ -69,6 +137,23 @@ fn jobs<'a>(door: &'a BankDoor, _env: &'a BankEnv) -> Vec<(&'static str, Job<'a>
         ));
     }
     out
+}
+
+/// Who we are to one other service.
+fn signs_for(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
+    let s2s = s2s_from_env(
+        env.str("S2S_AUTH_MODE").unwrap_or("off"),
+        env.str("S2S_KEYRING"),
+        env.str("S2S_SIGNING_KID"),
+        env.str("S2S_SIGNING_KEY"),
+        "svc-bank",
+    )?;
+    let keyed = match (s2s.signer, s2s.mode) {
+        (Some(signer), Some(mode)) => Some((signer, mode)),
+        _ => None,
+    };
+    let secret = env.str("INTERNAL_SERVICE_SECRET").unwrap_or_default();
+    Ok(CallSigner::new("svc-bank", audience, secret, keyed))
 }
 
 fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
@@ -79,13 +164,47 @@ fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
         raw("APP_ENV"),
         raw("NODE_ENV"),
     )?;
-    let pay_in = pay_in::for_stack(
+    // One connection of its own: a move waits for its row, and nobody else's work.
+    let partner = match partner {
+        Some(p) => match db::open(
+            env.str("DATABASE_URL").unwrap_or_default(),
+            env.str("SERVICE_NAME").unwrap_or_default(),
+            1,
+            env.flag("DATABASE_SSL").unwrap_or(false),
+        )? {
+            Store::Pool(pool) => {
+                let p = p.with_journal(Box::new(Postgres(pool)));
+                Some(match env.str("BANK_MONEY_URL") {
+                    Some(url) => {
+                        let signer = money_signer(env, "svc-money")?;
+                        p.asking(MoneyHttp::new(url, signer, Box::new(UreqFetch::new())))
+                    }
+                    None => p,
+                })
+            }
+            Store::Down(why) => return Err(why),
+        },
+        None => None,
+    };
+    let pay_in = match pay_in::for_stack(
         partner.is_some(),
         env.str("BANK_TEST_PAY_IN_RPC_URL"),
         env.str("BANK_TEST_PAY_IN_CHAIN_ID"),
         env.str("BANK_TEST_PAY_IN_TOKEN"),
         Box::new(UreqFetch::new()),
-    )?;
+    )? {
+        // Asked once at a start, so it takes no connection from anybody.
+        Some(rail) => match db::open(
+            env.str("DATABASE_URL").unwrap_or_default(),
+            env.str("SERVICE_NAME").unwrap_or_default(),
+            1,
+            env.flag("DATABASE_SSL").unwrap_or(false),
+        )? {
+            Store::Pool(pool) => Some(rail.keeping(Box::new(SinceBlock(pool)))),
+            Store::Down(why) => return Err(why),
+        },
+        None => None,
+    };
     let cash_legs = cash_leg::for_stack(
         env.str("BANK_TEST_CASH_LEG_RATES"),
         env.str("BANK_TEST_CASH_LEG_VENUE_URL"),
@@ -312,6 +431,18 @@ fn earn_settings(env: &BankEnv) -> earn::Settings {
     }
 }
 
+/// For the rooms of people's wallets: by the word the bank shares with them alone, where there is one.
+fn money_signer(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
+    match env.str("BANK_MONEY_SIGNING") {
+        // Too short a word would be refused at every payment, so the bank says it at its start.
+        Some(word) if word.len() < 32 => {
+            Err("BANK_MONEY_SIGNING needs 32 characters or more".into())
+        }
+        Some(word) => Ok(CallSigner::new("svc-bank", audience, word, None)),
+        None => signs_for(env, audience),
+    }
+}
+
 fn call_signer(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -467,15 +598,23 @@ fn pay_and_own_moves_wiring(
                 env.str("TRADE_URL").unwrap_or_default(),
                 call_signer(env, "svc-trade")?,
                 Box::new(UreqFetch::new()),
-            ),
+            )
+            .with_weekly(timers::weekly_enabled(env)),
         )),
+        to_wallet: timers::payday_to_wallet(env),
     };
     wiring.own_moves = automations::own_moves::Wiring {
         deliver: deliver
             .map(|d| Box::new(d) as Box<dyn automations::own_moves::delivery::Delivery>),
         sanctions: env.str("BANK_DESTINATION_SANCTIONS").map(str::to_owned),
         deposits: None,
+        at_home: timers::dollars_at_home(env),
     };
+    if let Some(url) = env.str("BANK_WALLET_URL").filter(|url| !url.is_empty()) {
+        let signer = money_signer(env, "svc-personal-pay")?;
+        let fetch = Box::new(UreqFetch::new());
+        wiring.spends = Some(automations::bank::Spends::new(url, signer, fetch));
+    }
     Ok(wiring)
 }
 

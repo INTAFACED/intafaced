@@ -3,6 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { dollars } from '../base/dollars';
 import type { Dec, Draft, Live, Market, Plug, Position, Reviewed } from '../plug';
 import { HouseIs, type House } from '../ui/columns/kit';
 import { Sure } from '../ui/columns/sure';
@@ -51,15 +52,21 @@ const open = (size: Dec, more: object = {}): Draft => ({
 });
 
 /** What stands on a page that shows this review: its sentence, and everything under it. */
-async function page(on: (draft: Draft) => JSX.Element, made: Reviewed, positions: readonly Position[]): Promise<[string, string]> {
+async function page(
+  on: (draft: Draft) => JSX.Element,
+  made: Reviewed,
+  positions: readonly Position[],
+  market = partial<Market>({ id: BTC, base: 'BTC', quote: 'USDC', name: 'Bitcoin', kind: 'perp', priceStep: () => '1' }),
+): Promise<[string, string]> {
   const quote = live({ mark: '50000' });
   const plug = partial<Plug>({
     mode: 'test',
     account: live({ equity: '80000', free: '80000', marginUsed: '0' }) as never,
     who: live({ as: 'person', name: null, blocked: null }) as never,
-    markets: live([partial<Market>({ id: BTC, base: 'BTC', quote: 'USDC', name: 'Bitcoin', kind: 'perp', priceStep: () => '1' })]),
+    markets: live([market]),
     positions: live(positions),
     orders: live([]),
+    fills: live([]),
     holds: live([]),
     told: live([]),
     holdings: live([]),
@@ -85,7 +92,15 @@ async function page(on: (draft: Draft) => JSX.Element, made: Reviewed, positions
   for (let i = 0; i < 20; i += 1) await act(async () => vi.advanceTimersByTimeAsync(50));
   const all = box.textContent!,
     // The words of the engine, as this page writes them.
-    said = [...box.querySelectorAll('p')].map((x) => x.textContent!).find((x) => x.startsWith(made.words.slice(0, 20))) ?? '';
+    said =
+      [...box.querySelectorAll('p')]
+        .map((x) => x.textContent!)
+        .find(
+          (x) =>
+            x.startsWith(made.words.slice(0, 20)) ||
+            x === made.preview.riskSummary?.market?.title ||
+            x === made.preview.orderSummary?.title,
+        ) ?? '';
   await act(async () => root.unmount());
   box.remove();
   return [said, all.replace(said, '')];
@@ -104,7 +119,8 @@ it.each(PAGES)('%s: an amount of the sentence stands in the rows to the same cen
   let seen = 0;
   const holds = async (made: Reviewed, positions?: readonly Position[]): Promise<void> => {
     const [said, rows] = await page(on, made, positions ?? []),
-      amounts = cents(said),
+      // A compact review puts the loss in its rows only. Check every amount in the full terms against those rows too.
+      amounts = [...new Set([...cents(said), ...cents(dollars(made.words))])],
       under = cents(rows);
     expect(said).not.toBe('');
     expect(said + rows).not.toContain('USDC');
@@ -119,6 +135,7 @@ it.each(PAGES)('%s: an amount of the sentence stands in the rows to the same cen
   };
   for (const size of ['0.017', '0.123', '0.4', '0.007']) {
     await holds(await reviewed(exchange().tab(), open(size)));
+    await holds(await reviewed(exchange().tab(), open(size, { target: 'none' })));
     await holds(await reviewed(exchange().tab(), open(size, { side: 'short', stop: '50719', target: '48611' })));
     // Catches: a limit order whose review names its stop in the sentence alone, on the Mac and on the phone.
     await holds(await reviewed(exchange().tab(), open(size, { kind: 'limit', price: '49831' })));
@@ -138,4 +155,30 @@ it.each(PAGES)('%s: an amount of the sentence stands in the rows to the same cen
   ] as Draft[])
     await holds(await reviewed(tab, draft), held);
   expect(seen).toBeGreaterThan(20);
+});
+
+// Catches: "Trading account now $4,248.52, after $4,248.53" and "Reserved $100.01" under "100.00 is kept aside for it" (the beta, 31 December 2026).
+it.each(PAGES)('%s: a coin order that waits doesn’t raise the account, and sets aside what its sentence says', async (_, on) => {
+  const x = exchange(),
+    free = '4248.528349',
+    read = (value: object) => async () => ({ ok: true, data: { venueId: 'sim', value, asOf: new Date().toISOString() } });
+  // One balance for coins and futures, with nothing open and nothing set aside.
+  Object.assign(x.asked.venue, {
+    accountSummary: read({ asset: 'USDC', equity: free, free, usedMargin: '0', crossAvailable: { known: true, value: free } }),
+    balances: read([{ asset: 'USDC', free, locked: '0', total: free }]),
+  });
+  const draft = open('1.25', { market: 'SOL-USDC', kind: 'limit', price: '80', stop: 'none', target: 'none' }),
+    coin = partial<Market>({ id: 'SOL-USDC', base: 'SOL', quote: 'USDC', name: 'Solana', kind: 'spot', priceStep: () => '0.01' }),
+    made = await reviewed(x.tab(), draft);
+  expect(made.words).toContain('100.00 USDC is kept aside for it');
+  expect(made.preview).toMatchObject({
+    before: { equity: free, free, marginUsed: '0' },
+    after: { equity: free, free: '4148.528349', marginUsed: '100' },
+  });
+  const [said, rows] = await page(on, made, [], coin);
+  expect(said).toContain('$100.00 is kept aside for it');
+  expect(rows).toMatch(/Reserved\$0\.00(?: → )?\$100\.00/);
+  expect(rows).toMatch(/\$4,248\.52(?: → )?\$4,248\.52/);
+  expect(rows).toMatch(/\$4,248\.52(?: → )?\$4,148\.52/);
+  expect(rows).not.toMatch(/4,248\.53|100\.01/);
 });

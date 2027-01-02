@@ -25,10 +25,3 @@ export function codeWords(value: string): string {
   const last = value.slice(value.lastIndexOf('.') + 1).replace(/_/g, ' ');
   return last.charAt(0).toUpperCase() + last.slice(1);
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function actorRef(actor: string | null | undefined): string {
-  if (!actor) return '—';
-  return UUID.test(actor) ? `Account, id ends …${actor.slice(-4)}` : actor;
-}

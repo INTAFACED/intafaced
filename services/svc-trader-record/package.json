@@ -24,7 +24,7 @@
     "@intafaced/money-math": "workspace:*",
     "@intafaced/trader-record-contract": "workspace:*",
     "fastify": "^5.12.10",
-    "postgres": "^3.4.5",
+    "postgres": "^4.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

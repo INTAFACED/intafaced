@@ -153,6 +153,15 @@ test('testerServiceEnv: only the LOCAL TEST settings no compose service sets, ne
     BREACHED: '/repo/tooling/data/breached.txt',
     OUTBOX: '/state/email-outbox.log',
     TEST_AGE_DOOR: 'on',
+    RAIL_BANK: 'stand-in',
+    RAIL_BANK_URL: 'http://127.0.0.1:14527',
+    RAIL_BANK_SECRET_FILE: '/state/bank.signing',
+    RAIL_BANK_STATUS: 'unavailable',
+    RAIL_ISSUER: 'stand-in',
+    RAIL_MAKER: 'stand-in',
+    RAIL_ISSUER_URL: 'http://127.0.0.1:14526',
+    RAIL_ISSUER_SECRET_FILE: '/state/issuer.signing',
+    RAIL_ISSUER_STATUS: 'unavailable',
   };
   const composeKeys = new Set(['JWT_ACCESS_SECRET', 'HTTP_PORT']);
   const opts = { root: '/repo', state: '/state' };

@@ -5,7 +5,8 @@ import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { ActionApprovalError } from '../auth/action-approval-service.js';
 import type { PasswordResetMail } from '../auth/password-reset.js';
-import { compromiseFreezeHolds } from '../auth/freeze-link.js';
+import { AuthError } from '../auth/auth-service.js';
+import { assertFactorsMayChange } from '../auth/factor-gate.js';
 import { generateToken, hashToken } from '../auth/passwords.js';
 import { userCopy } from '../user-copy.js';
 
@@ -56,6 +57,8 @@ export type ContactDeps = {
   maxAttempts: number | undefined;
   now: () => Date;
   log: ContactLog;
+  /** A mail waits in the outbox: send it now, not on the next round. */
+  readonly mailQueued?: () => void;
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -247,7 +250,12 @@ export async function assertLiveSession(tx: Queryable, userId: string, sessionId
 }
 
 export async function assertContactsMayChange(tx: Queryable, userId: string): Promise<void> {
-  if (await compromiseFreezeHolds(tx, userId)) throw new ContactError('identity.account_frozen_self');
+  try {
+    await assertFactorsMayChange(tx, userId);
+  } catch (err) {
+    if (err instanceof AuthError && err.code === 'identity.account_frozen_self') throw new ContactError('identity.account_frozen_self');
+    throw err;
+  }
 }
 
 export async function revokeOtherSessions(tx: Queryable, userId: string, sessionId: string): Promise<string[]> {
@@ -279,32 +287,17 @@ export async function writeAudit(
     event: 'confirm';
     oldTarget: string | null;
     newTarget: string | null;
-    oldNotice: 'sent' | 'failed' | 'unsent';
   },
 ): Promise<string> {
   const rows = await tx<Array<{ id: string }>>`
-    INSERT INTO contact_change_audit (user_id, session_id, channel, event, old_target, new_target, old_notice)
+    INSERT INTO contact_change_audit (user_id, session_id, channel, event, old_target, new_target)
     VALUES (
       ${input.userId}, ${input.sessionId}, ${input.channel}, ${input.event},
-      ${input.oldTarget}, ${input.newTarget}, ${input.oldNotice}
+      ${input.oldTarget}, ${input.newTarget}
     )
     RETURNING id
   `;
   return rows[0]!.id;
-}
-
-export async function markNotice(sql: Sql, auditId: string, oldNotice: 'sent' | 'failed' | 'unsent'): Promise<void> {
-  await sql`UPDATE contact_change_audit SET old_notice = ${oldNotice} WHERE id = ${auditId}`;
-}
-
-export async function deliver(deps: ContactDeps, input: { userId: string; run: () => Promise<void> }): Promise<'sent' | 'failed'> {
-  try {
-    await input.run();
-    return 'sent';
-  } catch {
-    deps.log.warn({ userId: input.userId, reason: 'delivery' }, 'identity.contact_change_notice_failed');
-    return 'failed';
-  }
 }
 
 export { transaction, INVALID as invalidCode };

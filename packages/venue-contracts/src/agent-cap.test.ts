@@ -12,6 +12,7 @@ import {
   type AgentCapVenue,
   type MaybeKnown,
   type PendingAgentOrder,
+  type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueBalance,
@@ -425,6 +426,56 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     });
     await expect(signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:p:err')), cap)).rejects.toThrow('store unavailable');
     expect(raw).not.toHaveBeenCalled();
+  });
+});
+
+describe('an entry that is signed together with its stop', () => {
+  const withStop = (amount: string, exit: Partial<PlaceUserOrderIntent> = {}): VenueIntent => {
+    const entry = placed(buy('BTC-PERP', amount, '60000', 'algo:order:r:1:open:entry', { type: 'market', timeInForce: 'IOC' }));
+    const stop: PlaceUserOrderIntent = {
+      ...entry,
+      side: 'sell',
+      price: A('53100'),
+      reduceOnly: true,
+      trigger: { price: A('59000'), source: 'mark', role: 'stop_loss' },
+      parentClientOrderKey: entry.clientOrderKey,
+      clientOrderKey: 'algo:order:r:1:open:stop_loss',
+      ...exit,
+    };
+    return { kind: 'place_orders', actionKey: 'algo:order:r:1:open', orders: [entry, stop] };
+  };
+  const placed = (intent: VenueIntent): PlaceUserOrderIntent => {
+    if (intent.kind !== 'place_order') throw new Error('an order was asked for');
+    return intent;
+  };
+
+  // Catches: an agent that gets past its cap with a stop beside the entry, or that signs only half of what is sent.
+  it('is judged like the entry alone, and signed whole', async () => {
+    const { signer, raw } = setup();
+    const refused = await refusal(signer.sign(prepared(withStop('0.004')), cap));
+    expect(refused.code).toBe('agent_cap_exceeded');
+    expect(raw).not.toHaveBeenCalled();
+    const both = prepared(withStop('0.003'));
+    expect((await signer.sign(both, cap)).check.commitment).toBe(A('180'));
+    expect(raw).toHaveBeenCalledExactlyOnceWith(both);
+  });
+
+  // Catches: a second order that opens something, signed in the shadow of the first.
+  it('is signed only when everything beside the entry closes that entry', async () => {
+    const others: Partial<PlaceUserOrderIntent>[] = [
+      { reduceOnly: false },
+      { side: 'buy' },
+      { amount: A('0.01') },
+      { symbol: 'ETH-USDC' },
+      { trigger: undefined },
+      { parentClientOrderKey: undefined },
+    ];
+    for (const other of others) {
+      const { signer, raw } = setup();
+      const refused = await refusal(signer.sign(prepared(withStop('0.001', other)), cap));
+      expect(refused.code).toBe('agent_outside_capped_account');
+      expect(raw).not.toHaveBeenCalled();
+    }
   });
 });
 

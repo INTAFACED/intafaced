@@ -16,6 +16,7 @@ export function openRoom(name: string, w: number, h: number): Window | null {
   doc.open();
   doc.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
   doc.close();
+  win.addEventListener('pagehide', () => beside.delete(win), { once: true });
   dressed(win);
   doc.title = name;
   doc.documentElement.lang = document.documentElement.lang;

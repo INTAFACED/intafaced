@@ -1,11 +1,23 @@
 /** Money: everything together, one place, people, and where a move is on its way. */
+import { TestMoney } from '../rooms/test-money.tsx';
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
-import type { Change, Dec, Range } from '../../plug.ts';
+import { canGo } from '../../base/can-go.ts';
+import { cmp } from '../../base/dec.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { useFrozen } from '../../base/frozen.ts';
+import { AlonePages } from './alone-pages.tsx';
+import { linesElsewhere, useElsewhere } from './beside.tsx';
+import type { Change, Dec, Live, Range } from '../../plug.ts';
+import type { Also } from '../../plug/also.ts';
+import { usePart } from '../../base/use-live.ts';
 import type { Where } from '../../plug/money.ts';
-import { inCents } from '../../base/total.ts';
+import { gapLine, inCents } from '../../base/total.ts';
+import { handleIn, putAs } from '../pay/elsewhere.ts';
+import { usePay, useTellsRoom } from '../pay/here.ts';
+import { FROZEN } from '../pay/words.ts';
 import { Moves } from './below.tsx';
-import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
+import { PASTE, ends, feeCoinWords, isFeeCoin, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
@@ -13,7 +25,8 @@ import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
-import { NOT_SAID, useLeaves } from './leaves.ts';
+import { heldAt, heldShort, notSaid, useByName, useLeaves } from './leaves.ts';
+import { BecauseOf } from './because.tsx';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Face,
@@ -39,13 +52,32 @@ import {
   useOpen,
   usePlug,
   when,
+  useSomeRead,
 } from './kit.tsx';
-import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
-import { baseOf, coinOf } from './trail.ts';
+import { gets } from './cents.ts';
+import { dueWords, moveAmounts, outcomeOf, sumIn } from './outcome.ts';
+import { moveSays, proofSays, stepSays, useBroughtIn } from '../pay/brought.ts';
+import { baseOf, coinOf, known, placePage } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
-export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
-const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
+export const NAME: Record<Where, string> = {
+  trading: 'Trading',
+  wallet: 'Your wallet',
+  spending: 'Spending',
+  savings: 'Savings',
+  protected: 'Protected money',
+  ideas: 'Ideas and copies',
+  orders: 'Wallet for orders',
+};
+const SIGN: Record<Where, string> = {
+  trading: 'chart',
+  wallet: 'wallet',
+  spending: 'card',
+  savings: 'grows',
+  protected: 'shield',
+  ideas: 'find',
+  orders: 'clock',
+};
 const RANGES = [
   ['1D', 'Day'],
   ['1W', 'Week'],
@@ -73,6 +105,7 @@ const ended = (t: Times, how: 'stop' | 'target'): Cell => {
   const all = (t.ahead?.ends ?? []).filter((e) => e.ends === how).map((e) => t.engine.now.markets.get(e.market)?.base ?? e.market);
   return all.length ? [all.length > 2 ? `${all.length} trades` : all.join(', ')] : ['none', 'old'];
 };
+const NO_IDEAS: Live<Also> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
 export function Everything(): JSX.Element {
   const plug = usePlug(),
     col = useCol(),
@@ -84,7 +117,9 @@ export function Everything(): JSX.Element {
     c = useKnown(plug.change(range, 'everything')),
     places = useKnown(plug.money?.places),
     papers = useKnown(plug.money?.statements),
-    gaps = useKnown(plug.money?.gaps);
+    gaps = useKnown(missingOf(plug)),
+    elsewhere = useElsewhere(plug),
+    hasIdeas = known(usePart(plug.also ?? NO_IDEAS, (all: Also) => all.ideas.length > 0)) === true;
   const tall = Math.min(13, Math.max(8, Math.floor(col.rows * 0.24))),
     tabs = (
       <>
@@ -116,10 +151,16 @@ export function Everything(): JSX.Element {
       {line('It was', START, true, ['You have now', (t) => money(t.engine.now.all)])}
       {Number(c.deposits) ? line('You added', (x) => x.deposits, false, ['Your dollars', () => ['stay', 'old']]) : null}
       {Number(c.withdrawals) ? line('You took out', (x) => x.withdrawals) : null}
-      {line('Your coins', (x) => x.coins, false, ['Your coins', (t) => money(t.ahead && t.ahead.change - t.ahead.trades, true)])}
-      {line('Your trades', (x) => x.trading, false, ['Your trades, exits inside', (t) => money(t.ahead && t.ahead.trades, true)])}
-      {line('Funding', (x) => x.funding, false, ['Auto-exits reached', (t) => ended(t, 'stop')])}
-      {line('Fees', (x) => x.fees, false, ['Targets reached', (t) => ended(t, 'target')])}
+      {line('Your coins', (x) => x.coins, false, [
+        'Your coins',
+        (t) => money(t.ahead && t.ahead.change - t.ahead.trades - t.ahead.byIdeas, true),
+      ])}
+      {line('Your trades', (x) => x.trading, false, [
+        hasIdeas ? 'Your trades, ideas and copies, incl. exits' : 'Your trades, incl. exits',
+        (t) => money(t.ahead && t.ahead.trades + t.ahead.byIdeas, true),
+      ])}
+      {line('Funding', (x) => x.funding, false, ['Stop losses reached', (t) => ended(t, 'stop')])}
+      {line('Fees', (x) => x.fees, false, ['Take profits hit', (t) => ended(t, 'target')])}
       {line('It is', END, true, ['It would be', (t) => money(t.whole())])}
       {c.note ? <Words>{c.note}</Words> : null}
     </>
@@ -133,27 +174,36 @@ export function Everything(): JSX.Element {
         <Row
           key={p.where}
           id={`place:${p.where}`}
-          to={{ k: 'place', where: p.where }}
+          to={placePage(p.where)}
           face={<Sign of={SIGN[p.where]} />}
           name={PLACE[p.where]}
-          more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : p.keptBy}
+          more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : heldShort(p)}
           b={p.read === 'unknown' ? 'Not read' : p.aside ? cash(p.value) : <At of={(t) => money(t.place(p.where))}>{cash(p.value)}</At>}
+        />
+      ))}
+      {elsewhere.flatMap(linesElsewhere).map((x) => (
+        <Row
+          key={x.id}
+          id={`other:${x.id}`}
+          face={<Sign of="wallet" />}
+          name={x.name}
+          b={x.amount === null ? 'Not read' : cash(x.amount)}
         />
       ))}
       {gaps
         ?.filter((g) => !g.aside)
         .map((g) => (
           <Words key={g.id} warn>
-            {g.words}
+            {gapLine(g)}
           </Words>
         ))}
       <Row id="add" to={{ k: 'add' }} face={<Sign of="in" />} name="Add money" />
-      <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send to somebody" />
+      <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send money" />
     </>
   );
   const months = papers?.length ? (
     <>
-      <Part name="Month by month" b="at the end" />
+      <Part id="months" to={{ k: 'months' }} name="Month by month" b="at the end" />
       {papers.slice(0, 8).map((s) => (
         <Fact key={s.id} name={s.name} b={cash(s.end)} title={s.running ? undefined : everywhere(s.to)} />
       ))}
@@ -209,15 +259,18 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
   const plug = usePlug(),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     may = useLeaves(p),
+    byName = useByName(p),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useSomeRead(plug.money?.ways),
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
       useState<Range>('1W'),
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
     today = useMadeInADay(trades ? 'place' : null, p?.value),
     done = useKnown(plug.trades) ?? [],
+    { leave } = useContext(HouseIs),
     { rows } = useCol();
+  useKnown(plug.money?.feeCoinFrom);
   if (!p || !may)
     return (
       <>
@@ -231,7 +284,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       <Head
         face={<Sign of={SIGN[where]} />}
         name={PLACE[where]}
-        sub={p.keptBy ? `Kept by: ${p.keptBy}` : ''}
+        sub={where === 'trading' ? heldAt(p) : p.keptBy ? `Kept by: ${p.keptBy}` : ''}
         figure={p.read === 'unknown' ? 'Not read' : cash(p.value)}
         more={
           today ? (
@@ -250,10 +303,20 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             <Worth points={points} height={Math.min(14, Math.max(8, Math.floor(rows * 0.2))) * 25} days={range !== '1D'} />
           </>
         ) : null}
-        <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
-        {p.stuck.map((s) => (
+        {/* "Can leave now $0.00" over money that can be paid this moment would read as a no */}
+        {byName && may.amount !== null && cmp(may.amount, '0') <= 0 ? null : (
+          <Fact name={may.label} b={may.amount === null ? notSaid(p) : cash(may.amount)} />
+        )}
+        <BecauseOf of={p.because} />
+        {byName ? (
+          <>
+            <Fact name="Can be paid by name now, free" b={cash(byName.amount)} />
+            <Words>{byName.needs}.</Words>
+          </>
+        ) : null}
+        {(byName?.stuck ?? p.stuck).map((s) => (
           <div key={s.why}>
-            <Part name={s.words} b={cash(s.amount)} />
+            <Part whole name={s.words} b={cash(s.amount)} />
             {s.parts?.map((x) => (
               <Row
                 key={x.id}
@@ -279,10 +342,21 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               name={`Move to ${o === 'wallet' ? 'your wallet' : o}`}
             />
           ))}
+        {byName ? <Row id="pay" to={{ k: 'pay' }} face={<Sign of="person" />} name="Pay somebody by name" /> : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? (
-          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send to somebody" />
+          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send money'} />
         ) : null}
-        <Part name="What lies here" a="amount" b="worth" c="24h" />
+        {where === 'ideas' && leave ? (
+          <AlonePages
+            plug={plug}
+            leave={leave}
+            row={({ id, sign, name, go }) => <Row key={id} id={id} press={go} face={<Sign of={sign} />} name={name} />}
+          />
+        ) : null}
+        {where === 'savings' && leave ? (
+          <Row id="savings" press={() => leave({ room: 'more', part: 'savings' })} face={<Sign of="go" />} name="Open your savings" />
+        ) : null}
+        <Part name="Balance" a="amount" b="worth" c="24h" />
         {mine
           .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0))
           .map((h) => (
@@ -292,14 +366,13 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               to={h.asset === 'USDC' ? null : { k: 'coin', id: h.asset }}
               face={<Face of={h.asset} />}
               name={h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset)}
+              more={where === 'wallet' && isFeeCoin(plug, h.asset) ? feeCoinWords(plug, h.asset, 'Pays network fees') : null}
               a={h.asset === 'USDC' ? '' : many(h.amount)}
               b={cash(inCents(h))}
               c={h.asset === 'USDC' ? '' : <span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
           ))}
-        {!mine.length ? (
-          <p className="empty">{p.read === 'unknown' ? 'What lies here can’t be read right now.' : 'Nothing lies here yet.'}</p>
-        ) : null}
+        {!mine.length ? <p className="empty">{p.read === 'unknown' ? 'Balance unknown right now.' : 'No balance yet.'}</p> : null}
         {p.address ? (
           <>
             <Part name="Its address" />
@@ -320,7 +393,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
                       to={coinOf(plug, t.market)}
                       face={<Face of={b} share={t.market.includes(':')} />}
                       name={b}
-                      more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
+                      more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', at stop loss' : t.ended === 'target' ? ', at take profit' : ', liquidated'}`}
                       b={<span className={tone(t.result)}>{cash(t.result, true)}</span>}
                       c={when(t.closedAt)}
                     />
@@ -337,32 +410,49 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
   );
 }
 
-export const NO_WAY_IN = 'No way to add money from outside is open for you right now.';
+export const NO_WAY_IN = 'No deposit method is available to you right now.';
 /** Why there is nothing to send. A wallet that couldn’t be read is never called empty. */
 function NothingToSend(): JSX.Element {
   const money = usePlug().money,
     unread = useKnown(money?.gaps)?.find((g) => g.id.startsWith('wallet-')),
     trading = useKnown(money?.ways)?.find((w) => w.from === 'trading' && w.to === 'somebody');
-  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${cash(trading.most)} from your trading account.`}</Words>;
+  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${gets(canGo(trading))} from your trading account.`}</Words>;
   return unread ? (
-    <Words warn>{`${unread.words}. What lies there can’t be sent until it answers.`}</Words>
+    <Words warn>{`${unread.words}. Funds there can’t be sent until it can be.`}</Words>
   ) : (
-    <Why what="What you can send" of={[money?.ways, money?.gaps]} none="There is nothing in your wallet to send yet." />
+    <Why what="What you can send" of={[money?.ways, money?.gaps]} none="Nothing to send in your wallet." />
   );
 }
-export function People({ asset, amount }: { asset?: string; amount?: string }): JSX.Element {
-  const what = { ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) };
+export function People({ asset, amount, from = 'wallet' }: { asset?: string; amount?: string; from?: Where }): JSX.Element {
+  const what = { ...(asset ? { asset } : {}), ...(amount ? { amount } : {}), ...(from === 'wallet' ? {} : { from }) };
   const plug = usePlug(),
     open = useOpen(),
     people = useKnown(plug.money?.people) ?? [],
-    coins = (useKnown(plug.money?.ways) ?? []).filter((w) => w.to === 'somebody' && w.from === 'wallet' && Number(w.most) > 0),
+    coins = (useKnown(plug.money?.ways) ?? []).filter((w) => w.to === 'somebody' && w.from === from && Number(w.most) > 0),
     [to, set] = useState(''),
-    name = !looksUpNames(plug) && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
-    stays = staysHome(plug),
-    ok = to.trim().length > 10 && !name;
+    pay = usePay(),
+    line = useTellsRoom(),
+    /** There is no wrong field: a handle is paid by name, and a code or a link goes on to where it is read. */
+    handle = pay ? handleIn(to) : null,
+    /** People are paid in dollars, so an amount of another coin stays behind. */
+    dollars = !asset || asset === 'USDC',
+    read = pay && line && putAs(to)?.is === 'line' ? line : null,
+    name = !looksUpNames(plug) && !handle && !read && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
+    stays = from === 'wallet' ? staysHome(plug) : null,
+    ok = !!handle || !!read || (to.trim().length > 10 && !name),
+    go = (): void => {
+      if (handle) open('new', { k: 'pay', names: [handle], ...(amount && dollars ? { amount } : {}) }, true);
+      else if (read) read(to.trim());
+      else if (ok) open('new', { k: 'send', to: to.trim(), name: null, ...what }, true);
+    },
+    frozen = useFrozen(plug);
   return (
     <>
-      <Head face={<Sign of="person" />} name={asset ? `Send ${asset}` : 'Send money'} sub="To somebody you know, or to an address" />
+      <Head
+        face={<Sign of="person" />}
+        name={from === 'trading' ? 'Withdraw to an address' : asset ? `Send ${asset}` : 'Send money'}
+        sub={from === 'trading' ? 'From trading' : 'To a saved name or an address'}
+      />
       <div className="body">
         {people.length ? <Part name="People" c="last" /> : null}
         {people.map((p) => (
@@ -376,35 +466,20 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
             c={p.lastSent ? when(p.lastSent) : ''}
           />
         ))}
-        <Part name="Somebody new" />
-        <Field
-          label="To"
-          wide
-          value={to}
-          set={set}
-          placeholder="0x…"
-          go={() => {
-            if (ok) open('new', { k: 'send', to: to.trim(), name: null, ...what }, true);
-          }}
-        />
+        <Part name={from === 'trading' ? 'New address' : 'Somebody new'} />
+        <Field label="To" wide value={to} set={set} placeholder="0x…" go={go} />
         {name ? <Words warn>{PASTE}</Words> : null}
-        <Go
-          kind="quiet"
-          press={() => {
-            if (ok) open('new', { k: 'send', to: to.trim(), name: null, ...what }, true);
-          }}
-          off={!ok}
-        >
-          Go on
+        <Go kind="quiet" press={go} off={!ok}>
+          {handle ? `Pay @${handle}${dollars ? '' : ' in dollars'}` : 'Go on'}
         </Go>
-        {coins.length ? <Part name="You can send" a="" b="at most" /> : <NothingToSend />}
-        {coins.map((w) => (
+        {frozen ? <Words warn>{FROZEN}</Words> : coins.length ? <Part name="You can send" a="" b="at most" /> : <NothingToSend />}
+        {(frozen ? [] : coins).map((w) => (
           <Row
             key={w.id}
             id={`can:${w.id}`}
             face={<Face of={w.asset} />}
             name={w.asset === 'USDC' ? 'Dollars' : w.asset}
-            b={!w.most ? '–' : w.asset === 'USDC' ? cash(w.most) : many(w.most)}
+            b={!w.most ? '–' : w.asset === 'USDC' ? gets(canGo(w)) : many(w.most)}
           />
         ))}
         {stays ? <Words>{stays}</Words> : null}
@@ -417,8 +492,10 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
     money = plug.money!,
     { move: m, why } = useMove(id),
+    speech = useBroughtIn(m),
+    { say, heard } = speech,
     [code, type] = useState(''),
-    [bad, say] = useState<string | null>(null),
+    [bad, tell] = useState<string | null>(null),
     [busy, work] = useState(false);
   if (!m)
     return (
@@ -430,17 +507,17 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
   const reply = async (x: Parameters<typeof money.reply>[1]): Promise<void> => {
     if (busy) return;
     work(true);
-    say(null);
-    const r = await money.reply(m.id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+    tell(null);
+    const r = await money.reply(m.id, x).catch(() => ({ refused: 'x', words: 'No response. Check again in a moment.' }));
     work(false);
-    if ('refused' in r) say(r.words);
+    if ('refused' in r) tell(r.words);
     else {
       type('');
       if (typeof x === 'object' && 'code' in x) void sign(money, m.id);
     }
   };
   const need = m.endedAt ? null : m.needs,
-    o = outcomeOf(m);
+    o = moveSays(m, speech, (words) => words);
   return (
     <>
       <Head
@@ -448,47 +525,56 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
         name={o.lead}
         sub={o.under}
         figure={o.figure}
-        more={when(m.startedAt)}
+        more={speech.date(when(m.startedAt), m.startedAt)}
       />
       <div className="body">
-        {m.state === 'arrived' ? null : <p className="lead">{m.state === 'moving' ? dueWords(m) : m.now.words}</p>}
-        {m.problem ? <Words warn>{m.problem}</Words> : null}
+        {o.now ? <p className="lead">{o.now}</p> : null}
+        {m.problem ? <Words warn>{heard(m.problem)}</Words> : null}
         {need?.what === 'code' ? (
           <>
-            <Words>{need.words}</Words>
+            <Words>{heard(need.words)}</Words>
             <Field
               main
-              label="Code"
+              label={say('Code')}
               value={code}
               set={type}
               placeholder="123456"
               go={() => void reply({ code: code.trim() })}
               wrong={bad}
             />
-            {bad ? <Words warn>{bad}</Words> : plug.mode === 'practice' ? <Words>Any six digits work here.</Words> : null}
+            {bad ? <Words warn>{heard(bad)}</Words> : plug.mode === 'practice' ? <Words>Any six digits work here.</Words> : null}
             <Go off={!/^\d{6}$/.test(code.trim()) || busy} press={() => void reply({ code: code.trim() })}>
-              Confirm the code
+              {say('Confirm the code')}
             </Go>
           </>
         ) : null}
         {need?.what === 'signature' ? (
           <>
-            <Words>{need.words}</Words>
-            {bad ? <Words warn>{bad}</Words> : null}
+            <Words>{heard(need.words)}</Words>
+            {bad ? <Words warn>{heard(bad)}</Words> : null}
             <Go off={busy} press={() => void reply({ signature: 'yes' })}>
-              Sign it
+              {say('Sign it')}
             </Go>
           </>
         ) : null}
         {need?.what === 'go on' ? (
           <>
-            <Words>{need.words}</Words>
+            <Words>{heard(need.words)}</Words>
             <Go off={busy} press={() => void reply('go on')}>
-              Go on
+              {say('Go on')}
             </Go>
           </>
         ) : null}
-        <Part name="Step by step" c="at" />
+        {bad && !need ? <Words warn>{heard(bad)}</Words> : null}
+        {m.raise && !m.endedAt ? (
+          <>
+            <Words>{say('The network hasn’t taken it yet. It stays one payment and goes through once.')}</Words>
+            <Go off={busy} press={() => void reply({ raise: m.raise!.most })}>
+              {say('Raise the fee to at most {amount}', { amount: speech.money(sumIn(m.raise.asset, m.raise.most)) })}
+            </Go>
+          </>
+        ) : null}
+        <Part name={say('Step by step')} c={speech.lang === 'en' ? 'at' : ''} />
         {m.steps.map((s, i) => (
           <Fact
             key={i}
@@ -497,15 +583,16 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
                 className={s.state === 'now' ? 'warn' : s.state === 'failed' ? 'down' : ''}
                 style={s.state === 'done' ? { color: 'var(--text)' } : undefined}
               >
-                {s.words}
+                {stepSays(s.words, m.from.where, speech)}
               </span>
             }
             c={
               s.state === 'now' ? (
-                m.expected && !need ? (
+                // The countdown has English words; when it should be there stands above in any language.
+                m.expected && !need && speech.lang === 'en' ? (
                   <Left to={m.expected} />
                 ) : (
-                  <span className="warn">now</span>
+                  <span className="warn">{say('now')}</span>
                 )
               ) : s.at ? (
                 hour(s.at)
@@ -515,17 +602,24 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
             }
           />
         ))}
-        <Part name="The sum" />
-        {moveAmounts(m).map(([name, value]) => (
+        <Part name={say('The sum')} />
+        {m.bankDelivery?.currency === 'IDR' ? <TestMoney /> : null}
+        {o.facts.map(([name, value]) => (
           <Fact key={name} name={name}>
-            {value ?? 'Not known'}
+            {value ?? say('Not known')}
           </Fact>
         ))}
         {m.canStop && !m.endedAt ? (
-          <Row id="stop" press={() => void reply('stop')} face={<Sign of="shut" />} name="Call it back" more="nothing has left yet" />
+          <Row
+            id="stop"
+            press={() => void reply('stop')}
+            face={<Sign of="shut" />}
+            name={say('Call it back')}
+            more={say('nothing sent yet')}
+          />
         ) : null}
-        {m.proof ? <Fact name={m.proof.words} /> : null}
-        <Moves name="All your moves" />
+        {m.proof ? <Fact name={proofSays(m.proof.words, speech)} /> : null}
+        {speech.lang === 'en' ? <Moves name="All your moves" /> : null}
       </div>
     </>
   );

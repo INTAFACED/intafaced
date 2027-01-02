@@ -134,9 +134,16 @@ export const SECURITY_FACTOR_CHANGES = [
   'recovery_codes_renewed',
   'passkey_added',
   'passkey_removed',
+  'signin_method_added',
+  'signin_method_removed',
+  'passkey_step_on',
+  'passkey_step_off',
   'password_changed',
   'new_device',
   'api_key_revoked',
+  'wallet_recovery_started',
+  'wallet_recovery_stopped',
+  'wallet_recovery_done',
 ] as const;
 
 export const securityFactorChanged = defineEvent(
@@ -287,21 +294,6 @@ export const ledgerFreezeUpdated = defineEvent(
   'Ledger posting was frozen or thawed. Durable state, not a process signal — every replica reads the same row (§4.2).',
 );
 
-export const buybackExecuted = defineEvent(
-  'token',
-  'buyback',
-  'completed',
-  1,
-  z.object({
-    runId: z.string().guid(),
-    tokensBought: amountSchema,
-    tokensBurned: amountSchema,
-    tokensToRewards: amountSchema,
-    revenueWindow: z.object({ from: z.string(), to: z.string() }),
-  }),
-  'Structural buyback & burn ran. One flywheel across both planes (§17.3).',
-);
-
 export const supportTicketResolved = defineEvent(
   'support',
   'ticket',
@@ -313,30 +305,6 @@ export const supportTicketResolved = defineEvent(
     resolvedAt: z.string().datetime({ offset: true }),
   }),
   'A support request was resolved. The owner can now rate it; svc-notify turns this into the rating request.',
-);
-
-export const quantOrderFilled = defineEvent(
-  'quant',
-  'order',
-  'filled',
-  1,
-  z.object({
-    eventId: z.string().min(1).max(300),
-    userId: userIdSchema,
-    strategyId: z.string().min(1).max(128),
-    strategyVersion: z.number().int().positive(),
-    runId: z.string().min(1).max(128),
-    alertId: z.string().min(1).max(128),
-    mode: z.literal('paper'),
-    symbol: z.string().min(1).max(64),
-    side: z.enum(['buy', 'sell']),
-    qty: amountSchema,
-    price: amountSchema,
-    filledAt: z.string().datetime({ offset: true }),
-    message: z.string().min(1).max(600),
-    channels: z.array(z.enum(['email', 'sms', 'push'])).max(3),
-  }),
-  'A paper strategy run filled an order under a fill alert. svc-notify writes one inbox notice per event id.',
 );
 
 export const orderFilled = defineEvent(
@@ -508,348 +476,57 @@ export const protocolSessionKeyCancelled = defineEvent(
   'A session key was revoked on chain. Consumers stop routing agent execution through it.',
 );
 
-export const agentActionCompleted = defineEvent(
-  'agents',
-  'action',
-  'completed',
-  1,
-  z.object({
-    sessionId: z.string().guid(),
-    userId: userIdSchema,
-    agentId: z.string(),
-    sequence: z.number().int().min(0),
-    kind: z.enum(['session_open', 'session_close', 'completion', 'embedding', 'tool_call', 'usage_settlement']),
-    task: z.string().nullable(),
-    tool: z.string().nullable(),
-    inputTokens: z.number().int().min(0),
-    outputTokens: z.number().int().min(0),
-  }),
-  'An agent did something on a user’s behalf. The public half of the Agentic Law (§8.2).',
-);
+export const PROTECTED_ACCOUNT_WARNINGS = [
+  'payment_asked',
+  'leave_asked',
+  'change_asked',
+  'friend_agreed',
+  'daily_changed',
+  'allowance_given',
+  'all_stopped',
+  'owner_named',
+  'owner_overruled',
+  'claim_stopped',
+  'owner_changed',
+  'heir_waits',
+  'silence',
+  'unfollowed',
+  'left_out',
+  'own_account',
+] as const;
 
-export const agentActionRejected = defineEvent(
-  'agents',
-  'action',
-  'rejected',
-  1,
-  z.object({
-    sessionId: z.string().guid(),
-    userId: userIdSchema,
-    agentId: z.string(),
-    sequence: z.number().int().min(0),
-    refusalCode: z.string(),
-    tool: z.string().nullable(),
-    task: z.string().nullable(),
-  }),
-  'A guardrail refused an action before it ran. Compliance consumes this; so does the user’s own log.',
-);
-
-export const agentUsageSettled = defineEvent(
-  'agents',
-  'usage',
-  'settled',
-  1,
-  z.object({
-    sessionId: z.string().guid(),
-    userId: userIdSchema,
-    windowId: z.string(),
-    amount: amountSchema,
-    assetId: assetIdSchema,
-    chargeKey: z.string(),
-  }),
-  'A metered usage window was billed through the ledger (§8.2 premium agent tiers).',
-);
-
-export const agentUsageAlertCrossed = defineEvent(
-  'agents',
-  'usage_alert',
-  'crossed',
-  1,
-  z.object({
-    alertKey: z.string().min(1).max(200),
-    userId: userIdSchema,
-    agentId: z.string().guid(),
-    month: z.string().regex(/^\d{4}-\d{2}$/),
-    alertAt: amountSchema,
-    spent: amountSchema,
-    assetId: assetIdSchema,
-    email: z.boolean(),
-  }),
-  'An own agent’s spend this month reached the alert its owner set. Published once per agent and month, so the owner is told once.',
-);
-
-export const agentAlertFired = defineEvent(
-  'agents',
-  'alert',
+export const protocolProtectedAccountWarned = defineEvent(
+  'protocol',
+  'protected_account',
   'triggered',
   1,
   z.object({
-    alertKey: z.string().min(1).max(200),
-    alertId: z.string().guid(),
     userId: userIdSchema,
-    ruleName: z.string().min(1).max(80),
-    measure: z.enum(['refusal_rate', 'failure_rate', 'cost']),
-    value: z.string().regex(/^\d{1,20}(\.\d{1,18})?$/),
-    threshold: z.string().regex(/^\d{1,20}(\.\d{1,18})?$/),
-    windowStart: z.string().datetime({ offset: true }),
-    windowEnd: z.string().datetime({ offset: true }),
+    chainId: z.number().int().positive(),
+    account: evmAddressSchema,
+    warning: z.enum(PROTECTED_ACCOUNT_WARNINGS),
+    /** They showed the very key that owns it. Absent: it is one they help with or inherit, or nobody could say. */
+    own: z.literal(true).optional(),
+    /** From when it can happen. Null: it has happened. */
+    from: z.string().datetime({ offset: true }).nullable(),
+    warningKey: z.string().min(1).max(256),
   }),
-  'An operator’s agent alert rule went above its threshold in one window (AG-analytics-02). Published once per rule and window while alert notifications are on.',
+  'Something is under way on a protected account that this person follows. Read from the chain: nothing here can cause or stop it. Consumers dedupe on (warningKey).',
 );
 
-export const agentApprovalRequested = defineEvent(
-  'agents',
-  'approval',
-  'requested',
-  1,
-  z.object({
-    requestId: z.string().guid(),
-    userId: userIdSchema,
-    agentId: z.string().guid(),
-    sessionId: z.string().guid(),
-    tool: z.string().min(1).max(120),
-    expiresAt: z.string().datetime(),
-  }),
-  'An own agent’s tool call waits for its owner’s approval. Published once per request, so the owner is told once.',
-);
-
-export const agentRunCompleted = defineEvent(
-  'agents',
-  'run',
+export const followLookCompleted = defineEvent(
+  'follow',
+  'look',
   'completed',
   1,
   z.object({
-    runId: z.string().guid(),
+    lookId: z.string().guid(),
     userId: userIdSchema,
-    sessionId: z.string().guid(),
-    agentId: z.string().min(1).max(120),
-    notice: z.enum(['inapp', 'email', 'sms', 'push']),
-    finishedAt: z.string().datetime(),
+    /** `failed`: their past could not be read. That nobody can say what it would have left is an answer. */
+    outcome: z.enum(['answered', 'failed']),
+    askedAt: z.string().datetime(),
   }),
-  'A background run of an agent session finished. Published once per run, so the person is told once.',
-);
-
-export const p2pOfferCreated = defineEvent(
-  'p2p',
-  'offer',
-  'created',
-  1,
-  z.object({
-    offerId: z.string().guid(),
-    makerId: userIdSchema,
-    side: z.enum(['buy', 'sell']),
-    asset: assetIdSchema,
-    fiatCurrency: z.string().length(3),
-    priceType: z.enum(['fixed', 'float']),
-    price: amountSchema,
-    minAmount: amountSchema,
-    maxAmount: amountSchema,
-  }),
-  'A P2P offer is live and takeable.',
-);
-
-export const p2pEscrowLocked = defineEvent(
-  'p2p',
-  'escrow',
-  'locked',
-  1,
-  z.object({
-    tradeId: z.string().guid(),
-    offerId: z.string().guid(),
-    sellerId: userIdSchema,
-    buyerId: userIdSchema,
-    asset: assetIdSchema,
-    amount: amountSchema,
-    fiatCurrency: z.string().length(3),
-    fiatAmount: amountSchema,
-    paymentDeadline: z.string().datetime({ offset: true }),
-  }),
-  'Seller crypto is in escrow. The clock on this trade is now running.',
-);
-
-export const p2pEscrowReleased = defineEvent(
-  'p2p',
-  'escrow',
-  'released',
-  1,
-  z.object({
-    tradeId: z.string().guid(),
-    sellerId: userIdSchema,
-    buyerId: userIdSchema,
-    asset: assetIdSchema,
-    amount: amountSchema,
-    fee: amountSchema,
-    resolvedBy: z.enum(['seller', 'moderator']),
-    releaseSeconds: z.number().int().nonnegative(),
-  }),
-  'Escrow released to the buyer — the trade completed.',
-);
-
-export const p2pEscrowRefunded = defineEvent(
-  'p2p',
-  'escrow',
-  'refunded',
-  1,
-  z.object({
-    tradeId: z.string().guid(),
-    sellerId: userIdSchema,
-    buyerId: userIdSchema,
-    asset: assetIdSchema,
-    amount: amountSchema,
-    resolvedBy: z.enum(['buyer', 'seller', 'moderator', 'timeout']),
-    reason: z.string(),
-  }),
-  'Escrow returned to the seller — cancelled, timed out, or resolved in their favour.',
-);
-
-export const p2pTradeDisputed = defineEvent(
-  'p2p',
-  'trade',
-  'disputed',
-  2,
-  z.object({
-    tradeId: z.string().guid(),
-    disputeId: z.string().guid(),
-    openedBy: userIdSchema,
-    buyerId: userIdSchema.optional(),
-    sellerId: userIdSchema.optional(),
-    reason: z.string(),
-    moderatorDeadline: z.string().datetime({ offset: true }),
-  }),
-  'A trade is contested. Escrow stays locked until a moderator rules.',
-);
-
-export const p2pDisputeResolved = defineEvent(
-  'p2p',
-  'dispute',
-  'resolved',
-  2,
-  z.object({
-    disputeId: z.string().guid(),
-    tradeId: z.string().guid(),
-    buyerId: userIdSchema.optional(),
-    sellerId: userIdSchema.optional(),
-    moderatorId: z.string().min(1),
-    resolution: z.enum(['release', 'refund']),
-    automatic: z.boolean(),
-    notes: z.string().optional(),
-  }),
-  'A moderator ruled. The decision is recorded before the ledger post, so the trail always explains the movement.',
-);
-
-export const p2pTradeExpired = defineEvent(
-  'p2p',
-  'trade',
-  'expired',
-  2,
-  z.object({
-    tradeId: z.string().guid(),
-    buyerId: userIdSchema.optional(),
-    sellerId: userIdSchema.optional(),
-    from: z.string(),
-    outcome: z.enum(['released', 'refunded', 'voided', 'disputed']),
-  }),
-  'A deadline passed and the timeout path acted. Every live state has a clock, and every clock acts.',
-);
-
-export const p2pTradeFiatSent = defineEvent(
-  'p2p',
-  'trade_fiat',
-  'sent',
-  1,
-  z.object({
-    tradeId: z.string().guid(),
-    buyerId: userIdSchema,
-    sellerId: userIdSchema,
-    markedAt: z.string().datetime({ offset: true }),
-  }),
-  'The buyer marked the fiat payment as sent. The seller must check and release. A trade is marked paid once, so consumers dedupe on tradeId.',
-);
-
-export const p2pTradeReminderSent = defineEvent(
-  'p2p',
-  'trade_reminder',
-  'sent',
-  1,
-  z.object({
-    tradeId: z.string().guid(),
-    n: z.number().int().positive(),
-    buyerId: userIdSchema,
-    sellerId: userIdSchema,
-    remindedAt: z.string().datetime({ offset: true }),
-  }),
-  'The buyer reminded the seller to check the payment and release. A reminder is sent once per (tradeId, n).',
-);
-
-export const p2pOfferPaused = defineEvent(
-  'p2p',
-  'offer',
-  'paused',
-  1,
-  z.object({
-    instrumentId: z.string().guid(),
-    makerId: userIdSchema,
-    methodId: z.string().min(1).max(64),
-    offerIds: z.array(z.string().guid()).min(1).max(1000),
-    reason: z.literal('method_removed'),
-    pausedAt: z.string().datetime({ offset: true }),
-  }),
-  'Active sell ads were paused because the maker removed the only payment method they could still be paid with. Sent once per removed instrument.',
-);
-
-export const p2pTraderPosted = defineEvent(
-  'p2p',
-  'trader',
-  'posted',
-  1,
-  z.object({
-    offerId: z.string().guid(),
-    traderId: userIdSchema,
-    followerId: userIdSchema,
-    side: z.enum(['buy', 'sell']),
-    asset: z.string().min(1).max(32),
-    fiatCurrency: z.string().min(3).max(8),
-    postedAt: z.string().datetime({ offset: true }),
-  }),
-  'A trader someone follows posted a new public ad. Sent once per (offerId, followerId); an ad edit sends nothing.',
-);
-
-export const p2pRemarkCaseOpened = defineEvent(
-  'p2p',
-  'remark_case',
-  'opened',
-  1,
-  z.object({
-    caseId: z.string().guid(),
-    tradeId: z.string().guid(),
-    reportedId: userIdSchema,
-    reporterRole: z.enum(['buyer', 'seller']),
-    openedAt: z.string().datetime({ offset: true }),
-  }),
-  'A party to a P2P order reported a sensitive remark in its payment note; a case was opened. Sent once per case.',
-);
-
-const recurringRuleIdSchema = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9:._-]*$/);
-
-export const recurringBuySuspended = defineEvent(
-  'trade',
-  'recurring_buy',
-  'paused',
-  1,
-  z.object({
-    ruleId: recurringRuleIdSchema,
-    userId: userIdSchema,
-    slot: z.number().int().min(0),
-    asset: z.string().regex(/^[A-Z0-9]{2,20}$/),
-    amount: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
-    free: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
-    suspendedAt: z.string().datetime({ offset: true }),
-  }),
-  'A recurring buy was suspended for insufficient funds at one slot. No funds move; consumers dedupe on (ruleId, slot). The person is told once.',
+  'What following a trader would have left is worked out, or could not be read, and the person who asked wasn’t looking. Published once per look. At whom they looked is their own matter and stands nowhere in it.',
 );
 
 export const venueDelistingScheduled = defineEvent(
@@ -937,7 +614,10 @@ export const venueOrderFilled = defineEvent(
     symbol: z.string().min(1).max(64),
     market: z.enum(['spot', 'perpetual']),
     side: z.enum(['buy', 'sell']),
+    /** Exact, also where it is the average of several fills. */
     price: amountSchema,
+    /** The step of this market's prices there, for whoever writes the price out for a person. */
+    priceStep: amountSchema.optional(),
     amount: amountSchema,
     test: z.boolean(),
     filledAt: z.string().datetime({ offset: true }),
@@ -962,8 +642,10 @@ export const venueOrderFilled = defineEvent(
       .min(1)
       .max(100)
       .optional(),
+    /** An order over time: these are fills of its pieces. `last`: the last piece is among them. */
+    spread: z.object({ total: amountSchema, last: z.boolean() }).optional(),
   }),
-  "The new fills of one order of a person on their venue account, spot or perpetual, as far as one reading found them. svc-trade's balance watch publishes the fills it has not seen before it records them, republishing until recorded; consumers dedupe on (fillKey). An order that fills over several readings comes several times: orderKey is the same each time, and a fill can come twice after a stop, so whoever adds up an order goes by the fillId of its fills. An order the venue doesn't name comes fill by fill, without orderKey. result, fee and stillOpen come with what made a perpetual position smaller, as the venue states them; one it did not state is left out.",
+  "The new fills of one order of a person on their venue account, spot or perpetual, as far as one reading found them. svc-trade's balance watch publishes the fills it has not seen before it records them, republishing until recorded; consumers dedupe on (fillKey). An order that fills over several readings comes several times: orderKey is the same each time, and a fill can come twice after a stop, so whoever adds up an order goes by the fillId of its fills. An order the venue doesn't name comes fill by fill, without orderKey. The pieces of an order over time are one order here: orderKey is the same for all of them, and spread says what the whole order wants. result, fee and stillOpen come with what made a perpetual position smaller, as the venue states them; one it did not state is left out.",
 );
 
 export const venueCopyClosed = defineEvent(
@@ -1034,8 +716,10 @@ export const venueExitFailed = defineEvent(
     kind: z.enum(['take_profit', 'stop_loss']),
     triggerPrice: amountSchema,
     unprotected: amountSchema,
+    /** Our engine goes on by itself: the stop went off and not all is closed, or the exchange hasn't taken it yet. Absent: it gave up. */
+    stillTrying: z.enum(['to_close', 'to_set']).optional(),
   }),
-  'A stop or target typed with a resting entry could not be set, or could not close what filled past its price. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
+  'A stop or target typed with a resting entry could not be set, or could not close what filled past its price, or a stop on a coin has not sold all it was set for: some seconds after it fired, and again when it gives up. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
 );
 
 export const venueAutoTopUpEnded = defineEvent(
@@ -1054,6 +738,73 @@ export const venueAutoTopUpEnded = defineEvent(
   'Automatic top-up left the app, and one that was switched on for this trade has ended: nothing goes into it by itself any more. svc-trade publishes before it writes the end down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per trade.',
 );
 
+export const strategyRunEnded = defineEvent(
+  'trade',
+  'strategy_run',
+  'closed',
+  1,
+  z.object({
+    endKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    runId: z.string().uuid(),
+    /** What the person called it. */
+    name: z.string().min(1).max(256),
+    /** `*`: it follows a trader through every market. */
+    symbol: z.string().min(1).max(64),
+    reason: z.enum([
+      'attempts_exhausted',
+      'daily_loss',
+      'total_loss',
+      'person_daily_loss',
+      'unprotected',
+      'strategy_failed',
+      'day_unread',
+      'service_away',
+      'trader_over',
+      'trader_unread',
+      'end_time',
+    ]),
+    endedAt: z.string().datetime({ offset: true }),
+    exposure: z.object({ at: z.string().datetime({ offset: true }), state: z.enum(['closed', 'closing', 'unknown']) }).optional(),
+  }),
+  'A strategy that traded by itself has ended without its person asking for it. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per run.',
+);
+
+export const assistantRunObserved = defineEvent(
+  'trade',
+  'assistant_run',
+  'updated',
+  1,
+  z.object({
+    userId: userIdSchema,
+    runId: z.uuid(),
+    reason: z.enum([...strategyRunEnded.schema.shape.reason.options, 'user_stop', 'liquidated', 'account_frozen']),
+    endedAt: z.iso.datetime(),
+    exposure: z.object({ at: z.iso.datetime(), state: z.enum(['closed', 'closing', 'unknown']) }),
+  }),
+  'Current practice account observation for a connected job. Only Identity reads this, without sending another stop notification.',
+);
+
+export const strategyPermissionEnds = defineEvent(
+  'trade',
+  'strategy_permission',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    runId: z.string().uuid(),
+    /** What the person called it. */
+    name: z.string().min(1).max(256),
+    /** `*`: it follows a trader through every market. */
+    symbol: z.string().min(1).max(64),
+    /** `soon`: within two weeks. `last_day`: within a day. `over`: it has ended, so the strategy opens and closes nothing. */
+    when: z.enum(['soon', 'last_day', 'over']),
+    endsAt: z.string().datetime({ offset: true }),
+  }),
+  'The permission under which a strategy trades by itself ends, and its person can give the next one with one signature. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (noticeKey), so the person is told each of the three once.',
+);
+
 export const venueUrgentNotice = defineEvent(
   'trade',
   'venue_urgent_notice',
@@ -1069,16 +820,124 @@ export const venueUrgentNotice = defineEvent(
     danger: z.enum(['forced_close', 'no_stop', 'part_stop', 'late_stop']),
     side: z.enum(['long', 'short']),
     cost: z.string().max(40).nullable(),
+    /** `cost` is the most the trade can take, said as "up to". Absent on a notice from before this field. */
+    costIsMost: z.boolean().optional(),
     basis: z.enum(['worst_day', 'ten_pct', 'liquidation', 'unread']),
+    /** In percent, for `forced_close` alone. "0": the price is at the liquidation or past it. */
     distancePct: z
       .string()
       .regex(/^\d{1,10}(\.\d{1,6})?$/)
       .nullable(),
     coveredShare: z.string().max(32).nullable(),
     test: z.boolean(),
+    /** Told again because a forced close got nearer: 2 under 5%, 3 under 2%. Absent on the first notice of a danger. */
+    worse: z.number().int().min(2).max(3).optional(),
     raisedAt: z.string().datetime({ offset: true }),
   }),
-  'One urgent risk on an open perpetual position that cannot wait while the app is closed: a trade without a protective exchange stop (missing, partial, or past liquidation) or a forced close that is near (<10% from liquidation). Never a push to trade. svc-trade publishes before disarming its per-trade-and-danger mark, republishing until disarmed; svc-notify dedupes on (userId, sourceSubject, alertKey) and delivers on push only to people who allowed pushes.',
+  'One urgent risk on an open perpetual position that cannot wait while the app is closed: a trade without a protective exchange stop (missing, partial, or past liquidation) or a forced close that is near (<10% from liquidation, told again under 5% and under 2%). Never a push to trade. svc-trade publishes before disarming its per-trade-and-danger mark, republishing until disarmed; svc-notify dedupes on (userId, sourceSubject, alertKey) and delivers on push only to people who allowed pushes.',
+);
+
+export const venueUnwatched = defineEvent(
+  'trade',
+  'venue_unwatched',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    /** When the account was last read, and its trades have been unseen since. */
+    since: z.string().datetime({ offset: true }),
+    minutes: z.number().int().min(1),
+    /** It is a loan that can't be seen, and no trade. */
+    loan: z.literal(true).optional(),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'The exchange hasn’t let svc-trade read an account with an open trade or a loan for a while, so none of its dangers would be told. svc-trade publishes once until a read works again; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
+);
+
+export const venueWalkAwayBroken = defineEvent(
+  'trade',
+  'venue_walk_away',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    what: z.enum(['opened', 'stop_gone', 'stuck', 'larger', 'several']),
+    symbol: z.string().min(1).max(64),
+    coin: z.string().min(1).max(64),
+    side: z.enum(['long', 'short']),
+    /** Every trade it is about: more than one only with `several`. */
+    coins: z.array(z.string().min(1).max(64)).min(1),
+    /** How much of the trade its stops still cover ("66%"). Null: nothing of it, or it is no news. */
+    coveredShare: z.string().max(16).nullable(),
+    /** With `larger`: how much more the stops can lose than when they left, in dollars without the sign. */
+    more: z.string().max(40).nullable(),
+    leftAt: z.string().datetime({ offset: true }),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'Somebody walked away while every trade had a stop for all of it, and that isn’t true any more: a stop is gone or couldn’t close all of its trade, something opened that no stop covers whole, or the stops can lose much more. Once for each time they walk away. svc-trade publishes before it forgets that they are away, republishing until then; svc-notify dedupes on (noticeKey).',
+);
+
+export const venueLoanNear = defineEvent(
+  'trade',
+  'venue_loan_near',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    /** The one coin behind the loan, and below which price the exchange sells of it, as it is said. Null: several stand behind it. */
+    coin: z.string().min(1).max(32).nullable(),
+    price: z.string().min(1).max(40).nullable(),
+    /** In percent. "0": the price is there, or past it. */
+    distancePct: z.string().regex(/^\d{1,3}(\.\d{1,6})?$/),
+    /** Told again because it got nearer: 2 under 5%, 3 under 2%. */
+    worse: z.number().int().min(2).max(3).optional(),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'The coins behind a loan at the exchange are near the price at which it sells them (under 10%, told again under 5% and under 2%, and anew after 15%). svc-trade publishes before it marks the step as told; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
+);
+
+export const venueLoanSold = defineEvent(
+  'trade',
+  'venue_loan_sold',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    sold: z
+      .array(z.object({ coin: z.string().min(1).max(32), amount: amountSchema }))
+      .min(1)
+      .max(20),
+    /** In dollars and cents, as it is said: what is owed less for it, what was owed right before it, and right after. "0.00": nothing. */
+    paid: z.string().min(1).max(40),
+    /** Left out by a version that didn't say it yet. */
+    before: z.string().min(1).max(40).optional(),
+    owed: z.string().min(1).max(40),
+    soldAt: z.string().datetime({ offset: true }),
+  }),
+  'The exchange sold of the coins behind a loan, because their price had fallen too far. svc-trade publishes once for each sale, from the moves that Activity lists; svc-notify dedupes on (noticeKey), and it goes to the phones of people who allowed pushes.',
+);
+
+export const venueOrderStays = defineEvent(
+  'trade',
+  'venue_order_stays',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    symbol: z.string().min(1).max(64),
+    side: z.enum(['buy', 'sell']),
+    amount: amountSchema,
+    price: amountSchema,
+    /** How many still stand, this one included. */
+    orders: z.number().int().min(1),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'A person’s own rule (a day’s loss, a pause, “done for now”) lets nothing new open, and a waiting order of theirs that should have been cancelled still stands: svc-trade may not cancel for them, or the exchange didn’t take the cancel. svc-trade publishes once a day for the same orders; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
 );
 
 export const personalTransferPosted = defineEvent(
@@ -1097,6 +956,99 @@ export const personalTransferPosted = defineEvent(
     postedAt: z.string().datetime({ offset: true }),
   }),
   'A personal send posted. svc-notify writes pay.transfer_sent for the sender and pay.transfer_received for the recipient.',
+);
+
+export const billToNewPayee = defineEvent(
+  'bank',
+  'new_payee_bill',
+  'created',
+  1,
+  z.object({
+    billId: z.string().guid(),
+    userId: userIdSchema,
+    name: z.string().min(1).max(128),
+    amount: amountSchema,
+    assetId: assetIdSchema,
+    leavesAt: z.string().datetime({ offset: true }),
+    /** Sent on to somebody else later, the same bill is set up anew and told of again. */
+    setUpAt: z.string().datetime({ offset: true }),
+  }),
+  'A larger bill was set up for somebody this person never paid before. svc-notify tells the owner at once, while it can still be stopped.',
+);
+
+export const otherShopNumber = defineEvent(
+  'bank',
+  'shop_number',
+  'disputed',
+  1,
+  z.object({
+    userId: userIdSchema,
+    name: z.string().min(1).max(128),
+    /** The national number behind the code that was scanned, and the one of this person's shop. */
+    number: z.string().min(1).max(32),
+    yours: z.string().min(1).max(32),
+  }),
+  'Somebody scanned a code with the name of this person’s shop and another number behind it. svc-notify tells the owner to look at the code at their till.',
+);
+
+export const shopRefundAsked = defineEvent(
+  'bank',
+  'shop_refund',
+  'requested',
+  1,
+  z.object({
+    askId: z.string().guid(),
+    /** The shop's owner, who alone gives money back. */
+    userId: userIdSchema,
+    saleId: z.string().guid(),
+    cashier: z.string().min(1).max(128),
+    /** In the shop's own money, as it is read: "Rp 405,000". */
+    amount: z.string().min(1).max(32),
+    /** The shop in dollars, which has pages of its own. */
+    dollars: z.boolean(),
+  }),
+  'A cashier asks for money of one sale to go back. svc-notify tells the shop’s owner, who gives it back or says no.',
+);
+
+export const billExpired = defineEvent(
+  'bank',
+  'bill',
+  'expired',
+  1,
+  z.object({
+    /** One month of a repeating bill has its own. */
+    billId: z.string().guid(),
+    userId: userIdSchema,
+    /** False: it was asked to go at once. */
+    scheduled: z.boolean(),
+    dueAt: z.string().datetime({ offset: true }),
+    expiredAt: z.string().datetime({ offset: true }),
+  }),
+  'The time to pay a bill ran out before the bank took it, and it is certain that nothing left. A skip, a stop or a duplicate never sends this. svc-notify tells the owner once per bill.',
+);
+
+export const moneyNotice = defineEvent(
+  'money',
+  'notice',
+  'created',
+  1,
+  z.object({
+    /** The same thing always has the same one. */
+    noticeKey: z.string().min(1).max(240),
+    userId: userIdSchema,
+    /**
+     * `got`: somebody paid them. `came_back`: something they paid came back. Both only once nobody can take it back. `higher_limit`: a higher one was asked
+     * for and holds from `holdsFrom`. `payments_on`: the payments they had stopped go again. `card_asks`: a payment with a card they shared waits for their yes.
+     * `paid_into_asked`: what they sell is to be paid into another wallet, which counts from `holdsFrom`. `paid_into_counts`: it counts now. `links_paused`: none
+     * of their links takes a payment until they say so.
+     */
+    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on', 'card_asks', 'paid_into_asked', 'paid_into_counts', 'links_paused']),
+    /** What came, how much may then leave in 24 hours, or what they are asked for. Null: there is none to say, and it is never written as 0. */
+    amount: amountSchema.nullable(),
+    holdsFrom: z.string().datetime({ offset: true }).nullable(),
+    at: z.string().datetime({ offset: true }),
+  }),
+  'Money came to somebody’s wallet, what protects it was loosened, or a payment waits for their yes. svc-notify writes one line for each noticeKey. Who paid, and for what, stands in the app and not here.',
 );
 
 const reconciliationAlertIdSchema = z.string().guid();
@@ -1270,35 +1222,6 @@ export const coreOpsRestoreFailed = defineEvent(
   'A joint restore step failed or was refused; nothing was finalised. Business key ops:restore:failed:<restoreNo>:<step>.',
 );
 
-export const CUSTODY_AUDIT_CATEGORIES = ['withdrawal', 'address_change', 'limit_change', 'freeze', 'policy_change'] as const;
-export const custodyAuditCategorySchema = z.enum(CUSTODY_AUDIT_CATEGORIES);
-export type CustodyAuditCategory = z.infer<typeof custodyAuditCategorySchema>;
-
-export const custodyAuditEntryPayloadSchema = z
-  .object({
-    entryKey: z.string().min(1).max(256),
-    category: custodyAuditCategorySchema,
-    action: z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/, 'action is a lower-case dotted token'),
-    actor: z.object({
-      type: z.enum(['user', 'operator', 'service', 'system']),
-      id: z.string().min(1).max(128),
-    }),
-    subjectUserId: z.string().min(1).max(128).nullable(),
-    clientContext: z.object({
-      ip: z.string().min(1).max(64).nullable(),
-      userAgent: z.string().min(1).max(512).nullable(),
-      apiKeyId: z.string().min(1).max(128).nullable(),
-    }),
-    requestId: z.string().min(1).max(128).nullable(),
-    occurredAt: z.string().datetime({ offset: true }),
-  })
-  .strict()
-  .refine((e) => e.category !== 'withdrawal' || e.requestId !== null, {
-    message: 'a withdrawal audit entry names its request id',
-    path: ['requestId'],
-  });
-export type CustodyAuditEntryPayload = z.infer<typeof custodyAuditEntryPayloadSchema>;
-
 export const payDepositCreditPostedPayloadSchema = z
   .object({
     depositId: z.string().guid(),
@@ -1311,7 +1234,6 @@ export const payDepositCreditPostedPayloadSchema = z
     creditedAt: z.string().datetime({ offset: true }),
   })
   .strict();
-export type PayDepositCreditPostedPayload = z.infer<typeof payDepositCreditPostedPayloadSchema>;
 
 export const payDepositCreditPosted = defineEvent(
   'pay',
@@ -1321,49 +1243,6 @@ export const payDepositCreditPosted = defineEvent(
   payDepositCreditPostedPayloadSchema,
   'A crypto deposit was credited to the customer (the ledger deposit post is the credit). For the inbox notice; deduplicated by depositId.',
 );
-
-export const WITHDRAWAL_STATUS_VALUES = [
-  'requested',
-  'pending_review',
-  'approved',
-  'held',
-  'dispatching',
-  'broadcast',
-  'confirming',
-  'settled',
-  'rejected',
-  'canceled',
-  'failed',
-  'needs_review',
-] as const;
-export const withdrawalStatusSchema = z.enum(WITHDRAWAL_STATUS_VALUES);
-export type WithdrawalStatusValue = z.infer<typeof withdrawalStatusSchema>;
-
-export const payWithdrawalStatusUpdatedPayloadSchema = z
-  .object({
-    withdrawalId: z.string().guid(),
-    userId: userIdSchema,
-    seq: z.number().int().min(1),
-    attempt: z.number().int().min(0),
-    from: withdrawalStatusSchema.nullable(),
-    to: withdrawalStatusSchema,
-    failureCode: z
-      .string()
-      .regex(/^[a-z][a-z0-9_.]{0,63}$/, 'failureCode is a lower-case dotted token')
-      .nullable(),
-    occurredAt: z.string().datetime({ offset: true }),
-  })
-  .strict()
-  .refine((e) => e.from !== e.to, { message: 'a move changes the status', path: ['to'] })
-  .refine((e) => (e.from === null) === (e.seq === 1) && (e.from !== null || e.to === 'requested'), {
-    message: 'only the first move (seq 1) has no previous status, and it is requested',
-    path: ['from'],
-  })
-  .refine((e) => !(e.to === 'failed' || e.to === 'rejected') || e.failureCode !== null, {
-    message: 'a failed or rejected withdrawal names its failure code',
-    path: ['failureCode'],
-  });
-export type PayWithdrawalStatusUpdatedPayload = z.infer<typeof payWithdrawalStatusUpdatedPayloadSchema>;
 
 export const EVENT_CATALOG = {
   xpEarned,
@@ -1393,10 +1272,13 @@ export const EVENT_CATALOG = {
   coreOpsRestoreCompleted,
   coreOpsRestoreFailed,
   payDepositCreditPosted,
-  buybackExecuted,
   supportTicketResolved,
-  quantOrderFilled,
   personalTransferPosted,
+  billToNewPayee,
+  otherShopNumber,
+  shopRefundAsked,
+  billExpired,
+  moneyNotice,
   orderFilled,
   orderUpdated,
   fillSettled,
@@ -1405,26 +1287,8 @@ export const EVENT_CATALOG = {
   protocolAccountCreated,
   protocolSessionKeyCreated,
   protocolSessionKeyCancelled,
-  agentActionCompleted,
-  agentActionRejected,
-  agentUsageSettled,
-  agentUsageAlertCrossed,
-  agentAlertFired,
-  agentApprovalRequested,
-  agentRunCompleted,
-  p2pOfferCreated,
-  p2pEscrowLocked,
-  p2pEscrowReleased,
-  p2pEscrowRefunded,
-  p2pTradeDisputed,
-  p2pDisputeResolved,
-  p2pTradeExpired,
-  p2pTradeFiatSent,
-  p2pTradeReminderSent,
-  p2pOfferPaused,
-  p2pTraderPosted,
-  p2pRemarkCaseOpened,
-  recurringBuySuspended,
+  protocolProtectedAccountWarned,
+  followLookCompleted,
   venueDelistingScheduled,
   venueRiskAlerted,
   venueMarginUseWarned,
@@ -1434,7 +1298,15 @@ export const EVENT_CATALOG = {
   venueProfitLockReady,
   venueExitFailed,
   venueUrgentNotice,
+  venueUnwatched,
+  venueWalkAwayBroken,
+  venueLoanNear,
+  venueLoanSold,
+  venueOrderStays,
   venueAutoTopUpEnded,
+  strategyRunEnded,
+  assistantRunObserved,
+  strategyPermissionEnds,
 } as const;
 
 export type EventCatalog = typeof EVENT_CATALOG;
@@ -1481,14 +1353,6 @@ export const WIRING_SOCKETS: readonly WiringSocket[] = [
     reason:
       'No subscriber yet: svc-notify writes the reject notice with the reason and resubmit link in its own PR, so no mail is promised; the customer reads the reason and the resubmit action on /verification. svc-identity publishes it from the case history row after commit (I-kyc-compliance-01).',
   },
-  {
-    event: 'buybackExecuted',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Publisher waits on a buyback ledger recipe. The token server that would publish it left the code until its turn (project-state decision PR #5314). No existing ledger-client recipe books tokensBought (burn spends fee-funded engine; mintEmission prints supply). Nothing observes a buy that did not happen; the recipe PR owns the publisher.',
-  },
-
   {
     event: 'ledgerTxPosted',
     missing: 'subscriber',
@@ -1574,13 +1438,6 @@ export const WIRING_SOCKETS: readonly WiringSocket[] = [
       'No consumer is owed: the restore record is durable and the admin /restore room reads it. The subject exists so the audit trail and a later notice can follow without polling.',
   },
   {
-    event: 'buybackExecuted',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      "No service consumes buybackExecuted. The flywheel it would describe is not a live buy (no buyback ledger recipe exists), so no consumer is load-bearing; the subject exists so the public burn record (§17.3) can be built from the stream rather than from a query against another service's tables.",
-  },
-  {
     event: 'protocolAccountCreated',
     missing: 'subscriber',
     class: 'A',
@@ -1600,55 +1457,6 @@ export const WIRING_SOCKETS: readonly WiringSocket[] = [
     class: 'A',
     reason:
       'The revocation is effective on chain the moment it is mined; a consumer would only ever be catching up with a fact that is already binding. It stays unconsumed until there is an agent-routing surface that needs to stop sending — and that surface must re-read the chain anyway rather than trust this stream.',
-  },
-  {
-    event: 'agentUsageSettled',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'The ledger post has already happened when this is published, and it carries the chargeKey precisely so reconciliation can be done against the ledger rather than by accumulating this stream. A consumer that added up these amounts would be a balance outside packages/ledger-client (§0.6), so the absence here is deliberate.',
-  },
-  {
-    event: 'p2pOfferCreated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      "The offer book is served from svc-p2p's own tables through packages/contracts; a consumer would be a second copy of a list its owner already answers for. The subject exists so a future search or feed index can be built from the stream instead of reading svc-p2p's tables directly (§2).",
-  },
-  {
-    event: 'p2pDisputeResolved',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      "Deliberately NOT fanned out: svc-notify's wiring notes that this payload carries a moderatorId (which may be the system principal `system:p2p-backstop`) and no party ids, so there is no user to notify without inventing one. The escrow movement itself is published separately as p2pEscrowReleased / p2pEscrowRefunded, which do name both sides and ARE consumed.",
-  },
-  {
-    event: 'p2pTradeExpired',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      "Same reason as p2pDisputeResolved and recorded in svc-notify's wiring comment: the payload names a trade and an outcome, not a user, so nothing can address a notification from it. The outcome it reports is also published on a subject that does carry both parties, so no user-visible fact depends on a consumer here.",
-  },
-  {
-    event: 'p2pTradeReminderSent',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      "svc-p2p publishes it from its reminder outbox (P-trade-orders-15, J-p2p-02 #2), and the seller sees the reminder on the order itself. svc-notify turns it into the seller's inbox notice in its own PR, idempotent by tradeId and n; until then no inbox notice is promised.",
-  },
-  {
-    event: 'quantOrderFilled',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'svc-quant left the code under project-state decision PR #5314 / #5610 (tag before-purge-2026-12-25), so nothing publishes paper strategy fill alerts.',
-  },
-  {
-    event: 'quantOrderFilled',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'No service consumes quantOrderFilled after svc-quant was retired under project-state decision PR #5314 / #5610 (tag before-purge-2026-12-25).',
   },
 ];
 

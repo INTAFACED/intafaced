@@ -130,18 +130,6 @@
   & .saidwas b.neg {
     color: var(--down);
   }
-  & .tradeReceipt {
-    width: 100%;
-    justify-content: flex-start;
-    padding: 8px 0;
-    font-size: var(--body);
-    border-top: 1px solid var(--line);
-    border-radius: var(--square);
-  }
-  & .tradeReceipt .saidwas {
-    flex-wrap: wrap;
-    gap: 4px 14px;
-  }
   & .strip .nextFunding {
     justify-content: start;
     justify-items: start;
@@ -183,45 +171,6 @@
   }
 }
 .summit {
-  & .cleared h2.earned {
-    font-size: 27px;
-    line-height: 1.15;
-    letter-spacing: -0.03em;
-    margin: 4px 0 2px;
-  }
-  & .cleared > small {
-    display: block;
-  }
-  & .cleared .facts .pair {
-    min-height: 25px;
-  }
-  & .cleared .facts .minor {
-    margin: 0;
-    padding: 2px 8px;
-  }
-}
-.summit {
-  & .tradeEnd {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    border-top: 1px solid var(--line);
-  }
-  & .tradeEnd .tradeReceipt {
-    border-top: 0;
-    flex: 1;
-    min-width: 0;
-  }
-  & .tradeAgain {
-    width: 100%;
-    justify-content: flex-start;
-    min-height: 34px;
-    padding: 8px 0;
-    color: var(--fg);
-    font-size: var(--body);
-    border-top: 1px solid var(--line);
-    border-radius: var(--square);
-  }
   & .pictureWord {
     height: auto;
     min-height: 22px;
@@ -232,64 +181,53 @@
   & .pictureWord:hover {
     color: var(--fg);
   }
-  & .window.picture {
-    width: min(720px, calc(calc(100 * var(--vw, 1vw)) - 24px));
-    margin-top: calc(7 * var(--vh, 1vh));
-    max-height: calc(92 * var(--vh, 1vh));
-    white-space: normal;
-  }
-  & .window.picture {
-    visibility: visible;
-  }
-  & .window.beneath:not(.picture) {
-    background: none;
-    border-color: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-  & .window.beneath:not(.picture) > * {
-    visibility: hidden;
-  }
-  & .pictureBar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 14px;
-    font-size: var(--body);
-  }
-  & .pictureBar .minor {
-    margin: 0;
-    height: 28px;
+}
+.summit {
+  & .noteWord {
     display: inline-flex;
     align-items: center;
-    border-radius: var(--corner);
-    color: var(--text);
-    text-decoration: none;
-  }
-  & .pictureBar .minor[aria-disabled='true'] {
-    opacity: 0.45;
-  }
-  & .pictureBar .primary {
-    width: 72px;
-    height: 28px;
-    padding: 0;
-  }
-  & .pictureStage {
-    display: grid;
-    place-items: center;
-    width: 100%;
-    background: var(--quiet);
-    border-radius: var(--r);
+    gap: 6px;
+    max-width: 190px;
     overflow: hidden;
+    white-space: nowrap;
   }
-  & .pictureStage[data-shape='tall'] {
-    width: min(100%, calc((calc(92 * var(--vh, 1vh)) - 150px) * 0.8));
-    margin-inline: auto;
+  & .noteWord > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  & .pictureStage img {
+  & .noteWord > b {
+    flex: 0 0 auto;
+    max-width: 120px;
+    color: var(--fg);
+    font-weight: 550;
+  }
+  & .ledger .rowActions .noteIcon {
+    color: var(--soft);
+    opacity: 0;
+  }
+  & .ledger .rowActions .noteIcon[data-has] {
+    color: var(--fg);
+    opacity: 1;
+  }
+  & .ledger .rowActions .noteIcon > b {
     display: block;
-    width: 100%;
-    height: auto;
-    -webkit-touch-callout: default;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 550;
+  }
+  & tr:is(:hover, :focus-within) .noteIcon {
+    opacity: 1;
+  }
+  & .orderNoteWindow {
+    display: contents;
+  }
+  /* Every button of the desk is a flex box that centres its words: one too long loses both ends there, and no ellipsis appears. */
+  & .orderNote {
+    display: inline-block;
+    max-width: 14ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

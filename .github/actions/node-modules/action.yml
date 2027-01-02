@@ -1,0 +1,56 @@
+name: Node and its packages
+description: >-
+  Node, pnpm and everything pnpm installs, ready for a job on Linux right after its checkout. The folders of a finished install are kept
+  whole, by the lockfile, so a job unpacks them instead of installing pnpm and linking every package anew. When none are kept yet, pnpm
+  installs as before. The job that keeps them always asks pnpm whether every package.json still agrees with the lockfile.
+
+inputs:
+  save:
+    description: Whether this job keeps the folders for the others when none are there yet. One job of a run is enough.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/node
+    - id: kept
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          node_modules
+          apps/*/node_modules
+          packages/*/node_modules
+          services/*/node_modules
+          tooling/*/node_modules
+          ~/.cache/node/corepack
+        # Never one of another lockfile: what a new one leaves out would still be there. This file says what is kept, so it counts too.
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', '.npmrc', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.github/actions/node-modules/action.yml') }}
+    # The pnpm that package.json names. The folder of node, so that a clean PATH with node in it has pnpm too.
+    - shell: bash
+      env:
+        KEPT: ${{ inputs.save != 'true' && steps.kept.outputs.cache-hit }}
+      run: |
+        corepack enable pnpm
+        if [ "$KEPT" != true ]; then
+          # corepack asks once and gives up. A new lockfile sends every machine of a run there at once, and npm hangs up on some (#21225).
+          for wait in 2 5 15; do corepack install && break; sleep "$wait"; done
+          pnpm install --frozen-lockfile
+        fi
+    # A third of the files is of no use here: programs built for another C library (musl), and the source maps of packages.
+    - if: inputs.save == 'true' && steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      run: rm -rf node_modules/.pnpm/*musl* && find node_modules -name '*.map' -type f -delete
+    - if: inputs.save == 'true' && steps.kept.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      env:
+        ZSTD_CLEVEL: 10 # packed once per lockfile, fetched forty times a run
+      with:
+        path: |
+          node_modules
+          apps/*/node_modules
+          packages/*/node_modules
+          services/*/node_modules
+          tooling/*/node_modules
+          ~/.cache/node/corepack
+        key: ${{ steps.kept.outputs.cache-primary-key }}

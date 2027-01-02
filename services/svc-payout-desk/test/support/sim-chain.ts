@@ -23,6 +23,7 @@ import {
   type Wanted,
   type Trouble,
 } from '../../src/chain/chain.js';
+import { CIRCLE } from '../../src/chain/network.js';
 import { authorizationNonce, DESK_ABI, firmTypedData, listHash, NOBODY, secondTypedData, type PayLine } from '../../src/chain/desk.js';
 
 /**
@@ -50,6 +51,7 @@ interface Waiting {
   nonce: bigint;
   data: Hex | null;
   fee: bigint;
+  tip: bigint;
 }
 const FEE = 1_000_000_000n;
 export const FINAL_AFTER = 20;
@@ -62,6 +64,7 @@ export const signed = (who: Address, digest: Hex): Hex =>
 
 export class SimChain {
   readonly contract: Address = `0x${'de'.repeat(20)}`;
+  readonly dollar = CIRCLE;
   logRange = 200;
   readonly blocks: SimBlock[] = [];
   readonly waiting: Waiting[] = [];
@@ -95,7 +98,11 @@ export class SimChain {
   /** Every payout whose block was dropped, by its number on the chain, and how often. */
   readonly dropped = new Map<Hex, number>();
   private branch = 0;
-  private clock = 1_800_000_000n;
+  /**
+   * A day ahead of this computer. The service reads how old its newest block is by its own clock, and the time in here goes by with the blocks alone: behind
+   * it, every test would begin with a chain that has stood still. A fixed day, as it was before, comes sooner or later.
+   */
+  private clock = BigInt(Math.floor(Date.now() / 1000) + 86_400);
 
   constructor(private readonly relayer: Address) {
     this.mine();
@@ -183,10 +190,11 @@ export class SimChain {
       this.other.blocks.push({ ...there, hash: keccak256(toHex(`other:${last.hash}:${there.time}`)) });
     }
     const put = (op: Op) => {
-      const s = this.state();
+      // What there was before it. Working that out reads the whole chain, so only for the one kind that asks.
+      const s = op.kind === 'pay' ? this.state() : null;
       block.ops.push(op);
       if (op.kind === 'empty') block.results.set(op.hash, { landed: null });
-      if (op.kind !== 'pay') return;
+      if (op.kind !== 'pay' || s === null) return;
       const r = this.run(op.data, block.time, s);
       if (typeof r === 'string') return void block.results.set(op.hash, { landed: null });
       const sum = (outcome: string) => r.lines.reduce((all, l) => (l.outcome === outcome ? all + l.units : all), 0n);
@@ -210,7 +218,7 @@ export class SimChain {
       block.results.set(op.hash, { landed });
     };
     for (const op of ops) put(op);
-    for (let next = this.state().sent; ; next++) {
+    for (let next = this.waiting.length > 0 ? this.state().sent : 0n; ; next++) {
       const at = this.waiting.findIndex((t) => t.nonce === next);
       if (at < 0) break;
       const [t] = this.waiting.splice(at, 1);
@@ -433,10 +441,13 @@ export class SimChain {
       const same = this.waiting.findIndex((x) => x.nonce === nonce);
       if (same >= 0) {
         if (this.waiting[same]!.hash === hash) throw new Error('already known');
-        if (this.waiting[same]!.fee >= (t.maxFeePerGas ?? 0n)) throw new Error('replacement transaction underpriced');
+        // As nodes do it: a tenth more, of both.
+        const old = this.waiting[same]!;
+        if ((t.maxFeePerGas ?? 0n) * 10n < old.fee * 11n || (t.maxPriorityFeePerGas ?? 0n) * 10n < old.tip * 11n)
+          throw new Error('replacement transaction underpriced');
         this.waiting.splice(same, 1);
       }
-      this.waiting.push({ hash, nonce, data: t.data ?? null, fee: t.maxFeePerGas ?? 0n });
+      this.waiting.push({ hash, nonce, data: t.data ?? null, fee: t.maxFeePerGas ?? 0n, tip: t.maxPriorityFeePerGas ?? 0n });
       if (this.automine) this.mine();
       return hash;
     },

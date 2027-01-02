@@ -1,50 +1,16 @@
 import { decodeFunctionResult, encodeFunctionData, isHex, parseAbi, type Hex } from 'viem';
 import { compare, mul, parseAmount, type Amount } from '@intafaced/ledger-client/money';
-import type { UserVenueWithdrawalNetwork } from '@intafaced/venue-contracts';
 import type { FetchLike } from './core.js';
+import type { CircleChain, CircleContracts } from './network.js';
 import { arr, messageOf, obj, str, type Json } from './wire-json.js';
 
 /**
  * External: Hyperliquid's `sendToEvmWithData` sends USDC from the trading account to a wallet on another network: HyperCore hands it to
  * Circle's CoreDepositWallet on HyperEVM, which burns it over CCTP, and Circle's forwarder mints it on the other network
  * (developers.circle.com/cctp/concepts/cctp-on-hypercore; Hyperliquid docs, exchange endpoint, "Send to EVM with data").
- * TESTNET ONLY: every address below is a test network's, and nothing here can name another.
+ * Every address comes with the network the adapter was started on (`network.ts`).
  */
-export interface FastWithdrawalChain extends UserVenueWithdrawalNetwork {
-  /** External: Circle's own number for the network (developers.circle.com/cctp/concepts/supported-chains-and-domains). */
-  readonly domain: number;
-  readonly rpcUrl: string;
-  /** External: how many blocks the network's public RPC answers in one `eth_getLogs`. */
-  readonly logRange: number;
-}
-
-export const FAST_WITHDRAWAL_CHAINS: readonly FastWithdrawalChain[] = [
-  {
-    chainId: 421_614,
-    network: 'Arbitrum Sepolia',
-    token: '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d',
-    tokenDecimals: 6,
-    domain: 3,
-    rpcUrl: 'https://sepolia-rollup.arbitrum.io/rpc',
-    logRange: 400_000,
-  },
-  {
-    chainId: 84_532,
-    network: 'Base Sepolia',
-    token: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
-    tokenDecimals: 6,
-    domain: 6,
-    rpcUrl: 'https://sepolia.base.org',
-    logRange: 200,
-  },
-];
-
-const HYPER_EVM_RPC_URL = 'https://rpc.hyperliquid-testnet.xyz/evm';
 const HYPER_EVM_DOMAIN = 19;
-const CORE_DEPOSIT_WALLET = '0x0b80659a4076e9e93c7dbe0f10675a16a3e5c206';
-/** External: Circle's CCTP V2 contracts have one address on every test network. */
-const MESSAGE_TRANSMITTER = '0xe737e5cebeeba77efe34d4aa090756590b1ce275';
-const TOKEN_MESSENGER = '0x8fe6b999dc680ccfdd5bf7eb0974218be2542daa';
 const MESSAGE_RECEIVED = '0xff48c13eda96b1cceacc6b9edeedc9e9db9d6226afbc30146b720c19d3addb1c';
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 /** The gas the wallet signs for on HyperEVM. Circle's guide for a forwarded withdrawal names this number. */
@@ -83,7 +49,7 @@ const fromHex = (value: Json | undefined, what: string): number => {
 const usdc = (units: bigint): Amount => units * 10n ** 12n;
 
 export interface FastWithdrawalArrival {
-  readonly chain: FastWithdrawalChain;
+  readonly chain: CircleChain;
   readonly txHash: string;
   readonly recipient: string;
   /** What left the trading account, and what of it the network's fee took. */
@@ -93,7 +59,7 @@ export interface FastWithdrawalArrival {
 }
 
 export interface FastWithdrawalOpen {
-  readonly chain: FastWithdrawalChain;
+  readonly chain: CircleChain;
   readonly networkFee: Amount;
   readonly arrivalSeconds: number | null;
 }
@@ -111,15 +77,15 @@ interface Message {
  * whose hook data CoreDepositWallet fills with the Hyperliquid account it came from and the nonce that account signed. Only a message
  * the CoreDepositWallet itself burnt counts: anybody can write the same hook data into a burn of their own.
  */
-export function readMessage(data: string): Message | null {
+export function readMessage(data: string, circle: CircleContracts): Message | null {
   const d = data.slice(2).toLowerCase();
   if (d.length < 256 || Number.parseInt(d.slice(0, 64), 16) !== HYPER_EVM_DOMAIN) return null;
-  if (d.slice(88, 128) !== TOKEN_MESSENGER.slice(2)) return null;
+  if (d.slice(88, 128) !== circle.tokenMessenger.slice(2)) return null;
   const at = Number.parseInt(d.slice(128, 192), 16) * 2;
   const length = Number.parseInt(d.slice(at, at + 64), 16) * 2;
   const body = d.slice(at + 64, at + 64 + length);
   const bytes = (from: number, count: number) => body.slice(from * 2, (from + count) * 2);
-  if (body.length < (228 + 60) * 2 || bytes(112, 20) !== CORE_DEPOSIT_WALLET.slice(2)) return null;
+  if (body.length < (228 + 60) * 2 || bytes(112, 20) !== circle.coreDepositWallet.slice(2)) return null;
   return {
     recipient: `0x${bytes(48, 20)}`,
     units: BigInt(`0x${bytes(68, 32)}`),
@@ -134,15 +100,15 @@ export class FastWithdrawals {
   private readonly searchedTo = new Map<string, number>();
   private readonly paces = new Map<number, number>();
   private readonly took: { readonly chainId: number; readonly seconds: number }[] = [];
-  private opened: { readonly atMs: number; readonly read: Promise<readonly { chain: FastWithdrawalChain; networkFee: Amount }[]> } | null =
-    null;
+  private opened: { readonly atMs: number; readonly read: Promise<readonly { chain: CircleChain; networkFee: Amount }[]> } | null = null;
   private usual: { readonly atMs: number; readonly read: Promise<void> } | null = null;
 
   constructor(
     private readonly deps: {
       readonly fetch: FetchLike;
+      readonly circle: CircleContracts;
       /** The networks it is offered to. */
-      readonly to: readonly FastWithdrawalChain[];
+      readonly to: readonly CircleChain[];
       readonly clock: () => Date;
       readonly timeoutMs: number;
       readonly warn: (message: string) => void;
@@ -167,11 +133,14 @@ export class FastWithdrawals {
   private async readOpen() {
     const abi = CORE_DEPOSIT_WALLET_ABI;
     const call = async (data: Hex): Promise<Hex> => {
-      const answer = await this.rpc(HYPER_EVM_RPC_URL, 'eth_call', [{ to: CORE_DEPOSIT_WALLET, data }, 'latest']);
+      const answer = await this.rpc(this.deps.circle.hyperEvmRpcUrl, 'eth_call', [
+        { to: this.deps.circle.coreDepositWallet, data },
+        'latest',
+      ]);
       if (!isHex(answer)) throw new Error('eth_call answered no bytes');
       return answer;
     };
-    const feeTo = async (chain: FastWithdrawalChain) => {
+    const feeTo = async (chain: CircleChain) => {
       const functionName = 'calculateCrossChainWithdrawalFee';
       const data = await call(encodeFunctionData({ abi, functionName, args: [true, chain.domain] }));
       return { chain, networkFee: usdc(decodeFunctionResult({ abi, functionName, data })) };
@@ -188,7 +157,7 @@ export class FastWithdrawals {
    * worth in USDC. The venue publishes no exact figure and took up to twice this sum, so this is the most it can be, in whole cents.
    */
   async sendCost(hypePrice: Amount): Promise<Amount> {
-    const wei = BigInt(str(await this.rpc(HYPER_EVM_RPC_URL, 'eth_gasPrice', []), 'gas price'));
+    const wei = BigInt(str(await this.rpc(this.deps.circle.hyperEvmRpcUrl, 'eth_gasPrice', []), 'gas price'));
     const most = mul(wei * BigInt(FAST_WITHDRAWAL_GAS) * 3n, hypePrice, 'ceil');
     const cents = (most + CENT - 1n) / CENT;
     return (cents > 0n ? cents : 1n) * CENT;
@@ -199,7 +168,7 @@ export class FastWithdrawals {
     const key = `${of.from.toLowerCase()}:${of.nonce}`;
     const known = this.found.get(key);
     if (known) return known;
-    const chains = FAST_WITHDRAWAL_CHAINS.filter((c) => of.chainId === undefined || c.chainId === of.chainId);
+    const chains = this.deps.circle.chains.filter((c) => of.chainId === undefined || c.chainId === of.chainId);
     const seen = await Promise.all(
       chains.map((chain) =>
         this.search(chain, key, of).catch((error: unknown) => {
@@ -217,7 +186,7 @@ export class FastWithdrawals {
   }
 
   private async search(
-    chain: FastWithdrawalChain,
+    chain: CircleChain,
     key: string,
     of: { readonly from: string; readonly nonce: string },
   ): Promise<FastWithdrawalArrival | null> {
@@ -229,7 +198,7 @@ export class FastWithdrawals {
     for (let i = 0; i < RANGES_PER_READ && from <= head.number; i++) {
       const to = Math.min(from + chain.logRange - 1, head.number);
       for (const log of await this.messages(chain, from, to)) {
-        const message = readMessage(str(log.data, 'log data'));
+        const message = readMessage(str(log.data, 'log data'), this.deps.circle);
         if (message === null || message.nonce !== of.nonce || message.from !== of.from.toLowerCase()) continue;
         const arrived = await this.paid(chain, log, message);
         if (arrived !== null) return arrived;
@@ -241,7 +210,7 @@ export class FastWithdrawals {
   }
 
   /** The money itself: the transaction went through and its token moved to the wallet, all but the fee. */
-  private async paid(chain: FastWithdrawalChain, log: Record<string, Json>, message: Message): Promise<FastWithdrawalArrival | null> {
+  private async paid(chain: CircleChain, log: Record<string, Json>, message: Message): Promise<FastWithdrawalArrival | null> {
     const txHash = str(log.transactionHash, 'log transaction').toLowerCase();
     const receipt = await this.rpc(chain.rpcUrl, 'eth_getTransactionReceipt', [txHash]);
     if (receipt === null) return null;
@@ -283,7 +252,7 @@ export class FastWithdrawals {
   private async measure(now: number): Promise<void> {
     if (this.usual === null || now - this.usual.atMs >= USUAL_FRESH_MS) {
       const first = this.usual === null;
-      const read = Promise.all(FAST_WITHDRAWAL_CHAINS.filter((c) => c.logRange >= USUAL_BLOCKS).map((chain) => this.lately(chain))).then(
+      const read = Promise.all(this.deps.circle.chains.filter((c) => c.logRange >= USUAL_BLOCKS).map((chain) => this.lately(chain))).then(
         (lists) => {
           const lately = lists.flat();
           if (lately.length >= USUAL_NEEDS) this.took.splice(0, this.took.length, ...lately);
@@ -296,11 +265,11 @@ export class FastWithdrawals {
     if (this.took.length === 0) await this.usual.read;
   }
 
-  private async lately(chain: FastWithdrawalChain) {
+  private async lately(chain: CircleChain) {
     const head = await this.block(chain, 'latest');
     const logs = await this.messages(chain, Math.max(0, head.number - USUAL_BLOCKS + 1), head.number);
     const ours = logs.flatMap((log) => {
-      const message = readMessage(str(log.data, 'log data'));
+      const message = readMessage(str(log.data, 'log data'), this.deps.circle);
       return message === null ? [] : [{ log, nonce: Number(message.nonce) }];
     });
     return Promise.all(
@@ -311,23 +280,23 @@ export class FastWithdrawals {
     );
   }
 
-  private async messages(chain: FastWithdrawalChain, from: number, to: number): Promise<Record<string, Json>[]> {
-    const filter = { address: MESSAGE_TRANSMITTER, topics: [MESSAGE_RECEIVED], fromBlock: hex(from), toBlock: hex(to) };
+  private async messages(chain: CircleChain, from: number, to: number): Promise<Record<string, Json>[]> {
+    const filter = { address: this.deps.circle.messageTransmitter, topics: [MESSAGE_RECEIVED], fromBlock: hex(from), toBlock: hex(to) };
     return arr(await this.rpc(chain.rpcUrl, 'eth_getLogs', [filter]), 'logs').map((l) => obj(l, 'log'));
   }
 
-  private async secondOf(chain: FastWithdrawalChain, log: Record<string, Json>): Promise<number> {
+  private async secondOf(chain: CircleChain, log: Record<string, Json>): Promise<number> {
     if (typeof log.blockTimestamp === 'string') return fromHex(log.blockTimestamp, 'log time');
     return (await this.block(chain, str(log.blockNumber, 'log block'))).second;
   }
 
-  private async block(chain: FastWithdrawalChain, at: string): Promise<{ number: number; second: number }> {
+  private async block(chain: CircleChain, at: string): Promise<{ number: number; second: number }> {
     const b = obj(await this.rpc(chain.rpcUrl, 'eth_getBlockByNumber', [at, false]), 'block');
     return { number: fromHex(b.number, 'block number'), second: fromHex(b.timestamp, 'block time') };
   }
 
   /** Seconds a block, over the last thousand. */
-  private async pace(chain: FastWithdrawalChain, head: { number: number; second: number }): Promise<number> {
+  private async pace(chain: CircleChain, head: { number: number; second: number }): Promise<number> {
     const known = this.paces.get(chain.chainId);
     if (known !== undefined) return known;
     const before = await this.block(chain, hex(Math.max(0, head.number - 1000)));
@@ -338,7 +307,7 @@ export class FastWithdrawals {
 
   /** A block shortly before the second the wallet signed for. */
   private async blockBefore(
-    chain: FastWithdrawalChain,
+    chain: CircleChain,
     head: { number: number; second: number },
     at: { readonly second: number; readonly pace: number },
   ): Promise<number> {
@@ -375,12 +344,8 @@ export class FastWithdrawals {
   }
 }
 
-export const fastWithdrawalChains = (notTo: readonly number[] = []): readonly FastWithdrawalChain[] =>
-  FAST_WITHDRAWAL_CHAINS.filter((c) => !notTo.includes(c.chainId));
-
-export function fastWithdrawalChain(chainId: number): FastWithdrawalChain | null {
-  return FAST_WITHDRAWAL_CHAINS.find((c) => c.chainId === chainId) ?? null;
-}
+export const fastWithdrawalChains = (circle: CircleContracts, notTo: readonly number[] = []): readonly CircleChain[] =>
+  circle.chains.filter((c) => !notTo.includes(c.chainId));
 
 /**
  * Whether this account still owes the one-time fee, from its own history (oldest first): it is spent once the venue took it, once somebody

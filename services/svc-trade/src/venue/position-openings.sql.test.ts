@@ -1,24 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { AsOf, UserVenuePosition } from '@intafaced/venue-contracts';
 import { partial } from '@intafaced/service-kit/testing';
 import { SqlPositionOpenings } from './position-openings.js';
-
-const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 let db: TestDatabase;
 beforeAll(async () => {
-  const url = process.env.TEST_DATABASE_URL?.trim();
-  if (!url) throw new Error('TEST_DATABASE_URL is unset. This test does not start Docker.');
-  db = await createTestDatabase({ service: 'trade', url, migrations });
+  db = await createTradeDatabase();
 });
 afterAll(() => db?.drop());
 

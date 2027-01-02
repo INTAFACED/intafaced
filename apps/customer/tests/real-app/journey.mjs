@@ -10,6 +10,8 @@ import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
 import { fromTop, pageText, takePicture } from './step-picture.mjs';
 import { workerApproverSessions } from './worker-approvers.mjs';
+import { opens } from './opens.mjs';
+import { pageLog } from './page-log.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does). Everything else is Playwright's own.
@@ -87,15 +89,29 @@ const runningFile = () => {
   }
 };
 
+const pages = pageLog();
 const watched = new WeakSet();
-function watchContext(context) {
+async function watchContext(context) {
   if (watched.has(context)) return context;
   watched.add(context);
   noted(() => fileContexts.opened(context, runningFile()));
   context.on('request', (req) => {
     recordSignIn(req.url(), req.postData() ?? undefined);
   });
+  if (context.browser()?.browserType().name() === 'webkit') provesNewTabs(context);
+  await pages.hears(context);
   return context;
+}
+
+/** Each new tab of this WebKit context has opened a page before a walk gets it (opens.mjs). What it took is kept with the test. */
+function provesNewTabs(context) {
+  const newPage = context.newPage.bind(context);
+  const say = (what) =>
+    noted(() => {
+      console.log(what);
+      base.info().annotations.push({ type: 'a new tab that did not open', description: what });
+    });
+  context.newPage = async () => opens(await newPage(), say);
 }
 const watchSignIns = watchContext;
 
@@ -105,7 +121,7 @@ function watchBrowser(browser) {
   browser.newContext = async (...args) => watchContext(await newContext(...args));
   // browser.newPage(options) is a page in a context of its own, closed with the page: made here the same way.
   browser.newPage = async (options) => {
-    const context = watchContext(await newContext(options));
+    const context = await watchContext(await newContext(options));
     const page = await context.newPage();
     const close = page.close.bind(page);
     page.close = async (...a) => {
@@ -167,7 +183,7 @@ const extended = base.extend({
     { scope: 'worker' },
   ],
   context: async ({ context }, use) => {
-    watchSignIns(context);
+    await watchSignIns(context);
     await use(context);
   },
   // The founders' sessions, signed in once per journey file in this worker and kept for the file's steps
@@ -251,6 +267,9 @@ const extended = base.extend({
       await enterOwnFile(testInfo.file);
       await enterFile(testInfo.file);
       await use();
+      // This fixture ends among the last, so it knows how the walk ended. One that failed says what its pages went through (page-log.mjs).
+      const told = pages.told();
+      if (testInfo.status !== testInfo.expectedStatus && told.length) console.log(`What the pages went through:\n${told.join('\n')}`);
     },
     { auto: true, timeout: 150_000 },
   ],

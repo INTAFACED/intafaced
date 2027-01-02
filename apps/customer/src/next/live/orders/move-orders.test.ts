@@ -104,7 +104,7 @@ describe('moving every order that waits', () => {
     x.state.ends = ({ price }) => (price === '45100' ? '40500' : '39000');
     const made = await reviewed(tab, move('100'));
     expect(made.preview.problems[0]?.words).toBe(
-      '45,000 stays: the exchange would close this trade near 40,500, before your stop is reached.',
+      '45,000 stays: this trade would be liquidated near 40,500, before your stop loss can fill.',
     );
     expect(lines(await running(tab.send(made)))).toEqual(['done: Buy 0.1 BTC at 44,000 → 44,100']);
     expect([at(x), stops(x)]).toEqual([['45000', '44100'], 2]);
@@ -118,6 +118,32 @@ describe('moving every order that waits', () => {
     expect([at(x), stops(x)]).toEqual([['45000'], 1]);
     x.state.ends = '39000';
     expect((await reviewed(tab, change)).preview.liquidation.after).toBe('39000');
+  });
+
+  // Catches: replacing the unfilled remainder without the exits that already protect the first fill.
+  it('keeps a partially filled entry with active exits out of both individual and group changes', async () => {
+    const { x, tab } = await bids(['45000']);
+    const id = idAt(x, '45000');
+    x.fill(id, '0.04');
+    const stop = x.resting(BTC).find((o) => o.parentClientOrderId === id)!;
+    x.orders.set(stop.venueClientOrderId!, { ...stop, remaining: '0.04', waitsForEntry: false });
+    const before = x.state.submits;
+    for (const terms of [{ price: '45100' }, { size: '0.09' }]) {
+      expect(await running(tab.review({ do: 'change order', orderId: id, ...terms }))).toMatchObject({
+        refused: 'next.stop_not_together',
+      });
+    }
+    expect(await running(tab.review(move('100')))).toMatchObject({
+      refused: 'next.nothing_moves',
+      words: expect.stringContaining('already active'),
+    });
+    expect(x.state.submits).toBe(before);
+    expect(
+      x
+        .resting(BTC)
+        .map((o) => o.remaining)
+        .sort(),
+    ).toEqual(['0.04', '0.06']);
   });
 
   // Catches: "3 moved" while one of them filled, was cancelled or was changed since the review, or a second order for one that is gone.
@@ -169,7 +195,7 @@ describe('moving every order that waits', () => {
     const answer = await running(tab.send(made));
     expect(answer.result).toBe('refused');
     expect(lines(answer)[0]).toContain('0.04 BTC of the old order filled before it was gone.');
-    expect(lines(answer)[0]).toContain('The stop at 40,000 covers the 0.04 you keep.');
+    expect(lines(answer)[0]).toContain('The stop loss at 40,000 covers the 0.04 you keep.');
     expect(x.resting(BTC).map((o) => [o.trigger?.price, o.remaining])).toEqual([['40000', '0.04']]);
   });
 

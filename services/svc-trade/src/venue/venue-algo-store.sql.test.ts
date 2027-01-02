@@ -1,25 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlVenueAlgoStore, type VenueAlgoOrder } from './venue-algo-store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
-
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The venue algo store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 const USER = '11111111-1111-4111-8111-1111111111a6';
 const OWNER = '0x00000000000000000000000000000000000000a6';
@@ -57,11 +40,29 @@ describe('SqlVenueAlgoStore on Postgres (trade.user_venue_algo_orders)', () => {
   let db: TestDatabase | undefined;
   let store: SqlVenueAlgoStore;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase();
     store = new SqlVenueAlgoStore(db.sql);
   });
   afterAll(async () => {
     await db?.drop();
+  });
+
+  it('recovers the exact spread stop and closing price limit from a fresh store', async () => {
+    const stop = { trigger: a('49000.25'), worst: a('47000') };
+    const started = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000ab', 'spread-2', { spreadBps: 50, stop }));
+    expect((await new SqlVenueAlgoStore(db!.sql).get(USER, started.id))?.stop).toEqual(stop);
+  });
+
+  it('a start racing its settlement can only leave the order it reported, or no order and no late start', async () => {
+    const spread = row('aaaaaaaa-0000-4000-8000-0000000000aa', 'spread-1', { spreadBps: 50 });
+    const [id, created] = await Promise.all([
+      store.settleSpread(USER, OWNER, spread.clientKey),
+      store.createOnce(spread).catch(() => null),
+    ]);
+    expect((await store.byClientKey(USER, OWNER, spread.clientKey))?.id ?? null).toBe(id);
+    expect(created?.id ?? null).toBe(id);
+    if (id === null) await expect(store.createOnce(spread)).rejects.toThrow('never started');
+    else expect((await store.createOnce(spread)).id).toBe(id);
   });
 
   it('claims a slice as sending and holds cancelling as live until cancelled, with only one writer winning a claim vs cancel race', async () => {

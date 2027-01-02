@@ -16,6 +16,17 @@ const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 export const PROVE_ON_MAIN_FLAG = '--prove-on-main';
 export const PROVE_ON_MAIN_HINT = '(pass --prove-on-main to also run changed tests against main)';
+/** What Bombadil (tooling/bombadil) plays on: how orders, trades, stops and money are sent and shown. Tests, words for the record and looks are not. */
+const PLAYED =
+  /^apps\/customer\/src\/(?:next\/(?:live\/(?:orders|money|protected|moves|risk)\/|ui\/(?:desk|phone)\/|base\/(?:dec|cents|held|trail|use-hold))|features\/trade\/)/;
+/** One line for whoever changed that, with the command for the part they changed. It stops nobody. */
+export function bombadilHint(files) {
+  const played = files.filter((f) => PLAYED.test(f) && /\.tsx?$/.test(f) && !/\.(?:test|testkit|feature|fixtures)\./.test(f));
+  if (!played.length) return null;
+  const all = (part) => played.every((f) => f.includes(part));
+  const where = all('/live/money/') ? ' --room /money --mood money' : all('/ui/phone/') ? ' --phone' : '';
+  return `(you changed how orders or money are sent or shown: once it is pushed, let Bombadil try what you wouldn't, about 9 minutes: node tooling/bombadil/bombadil.mjs --branch <branch>${where})`;
+}
 export const TYPECHECK_ARGS = Object.freeze(['--run', 'typecheck']);
 
 const ROOT_BUILD_CONFIG_FILES = new Set([
@@ -259,6 +270,12 @@ export async function runBounded(tasks, limit) {
 
 class OutOfTime extends Error {}
 
+// Each step reports a failure by returning its diagnostic. An empty diagnostic would count as a pass.
+export function commandResult(code, signal, out) {
+  if (code !== 0 && !out.trim()) out = signal ? `Stopped by ${signal} before producing output` : `Exited with code ${code} without output`;
+  return { code: code ?? 1, out };
+}
+
 async function main(argv = process.argv.slice(2)) {
   const { proveOnMain } = parseCheckArgs(argv);
   const only = onlyPart(argv);
@@ -304,10 +321,10 @@ async function main(argv = process.argv.slice(2)) {
       child.stdout.on('data', (d) => (out += d));
       child.stderr.on('data', (d) => (out += d));
       child.on('error', (e) => done({ code: 1, out: String(e) }));
-      child.on('close', (code) => {
+      child.on('close', (code, signal) => {
         running.delete(child);
         if (over) stop(new OutOfTime());
-        else done({ code: code ?? 1, out });
+        else done(commandResult(code, signal, out));
       });
     });
   }
@@ -442,6 +459,12 @@ async function main(argv = process.argv.slice(2)) {
   });
 
   await Promise.all([
+    // Every time, because a test that moves or a panel anywhere in the app can leave a record behind.
+    wants('lint') &&
+      step('feature records', async () => {
+        const { code, out } = await run(process.execPath, ['tooling/features/feature.mjs', '--check']);
+        return code && out.trim();
+      }),
     wants('lint') &&
       step('lint', async () => {
         const { code, out } = await run(process.execPath, [
@@ -508,6 +531,28 @@ async function main(argv = process.argv.slice(2)) {
               );
             }),
       );
+      // The list of what each screen tells renews itself for the files that changed, and never by a line that breaks its law.
+      const screens = only ? [] : screensIn(touched);
+      if (screens.length)
+        vitestTasks.unshift(() =>
+          step('figures under their words', async () => {
+            const law = 'src/next/laws-source.test.ts',
+              at = join(ROOT, 'apps/customer', law),
+              was = readFileSync(at, 'utf8');
+            const { code, out } = await run(bin('vitest'), ['run', law], join(ROOT, 'apps/customer'), {
+              ...builtEnv,
+              TOLD: 'renew',
+              TOLD_FILES: screens.join(' '),
+            });
+            if (readFileSync(at, 'utf8') !== was) console.log(`Renewed for the files you changed, commit it too: apps/customer/${law}\n`);
+            return (
+              code &&
+              lines(out.slice(Math.max(0, out.search(/ FAIL |Error/))))
+                .slice(0, 40)
+                .join('\n')
+            );
+          }),
+        );
       const oldCodeTasks = [...vitests]
         .map(([dir, tests]) =>
           scheduleOldCode({
@@ -540,8 +585,9 @@ async function main(argv = process.argv.slice(2)) {
 
   if (oldCode.length) console.log(`On the code as it is on main, the changed tests say:\n  ${oldCode.join('\n  ')}\n`);
   if (skippedOldCode) console.log(PROVE_ON_MAIN_HINT);
-  if (notRun.length)
-    console.log(`(tests that skipped themselves here, mostly for want of a test database: ${notRun.join(', ')}; CI runs them)`);
+  if (notRun.length) console.log(`(tests skipped in this run: ${notRun.join(', ')})`);
+  const played = bombadilHint(files);
+  if (played) console.log(played);
   if (left) console.log(`(${left} more test files import what you changed; CI runs them)`);
   if (late.length) console.log(`(not finished in ${LIMIT_MS / 1000} s on this machine, so not checked: ${late.join(' · ')}; CI runs it)`);
   console.log(
@@ -549,6 +595,14 @@ async function main(argv = process.argv.slice(2)) {
   );
   process.exitCode = failures.length ? 1 : 0;
 }
+
+/** The screens' own files that changed, by the names `laws-source.test.ts` knows them by. */
+const NEXT = 'apps/customer/src/next/';
+export const screensIn = (files) =>
+  files
+    .filter((f) => f.startsWith(NEXT) && /\.tsx?$/.test(f) && !/\.(?:test|testkit|fixtures)\.|\/recorded\//.test(f))
+    .map((f) => f.slice(NEXT.length))
+    .filter((f) => /^(?:ui|live)\//.test(f));
 
 const isDirectRun =
   Boolean(process.argv[1]) && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));

@@ -1,24 +1,15 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db';
+import { postgresAvailable, type TestDatabase } from '@intafaced/db';
 import { SqlStaffBook } from './desk-staff.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzleDir = join(here, '..', 'drizzle');
-const migrations = readdirSync(drizzleDir)
-  .filter((name) => name.endsWith('.sql') && !name.endsWith('.down.sql'))
-  .sort()
-  .map((name) => readFileSync(join(drizzleDir, name), 'utf8'));
+import { createSupportDatabase, emptySupportTables } from './support-database.testkit.js';
 
 async function harnessUrl(): Promise<string | null> {
   const raw = process.env.TEST_DATABASE_URL;
   if (!raw || !(await postgresAvailable(raw))) return null;
   const name = new URL(raw).pathname.replace(/^\//, '').split('/')[0] ?? '';
   if (name.endsWith('_test')) return raw;
-  const admin = postgres(raw, { max: 1, onnotice: () => undefined });
+  const admin = postgres(raw, { infer: true, max: 1, onnotice: () => undefined });
   try {
     await admin.unsafe('CREATE DATABASE adminops_harness_test');
   } catch (err) {
@@ -39,14 +30,14 @@ if (!url) {
     it('skipped', () => undefined);
   });
 } else {
-  const db: TestDatabase = await createTestDatabase({ service: 'support', url, migrations });
+  const db: TestDatabase = await createSupportDatabase(url);
 
   afterAll(async () => {
     await db.drop();
   });
 
   beforeEach(async () => {
-    await db.truncateAll();
+    await emptySupportTables(db.sql);
   });
 
   describe('SqlStaffBook and ticket assignment', () => {

@@ -1,0 +1,211 @@
+# A walk (walk.yml) whose steps press on a phone: an iPhone in Apple's simulator with its Safari, or an Android in Google's emulator with its
+# Chrome. Started by hand alone: `node tooling/walk/walk.mjs start --on iphone` or `--on android`. It pushes START on a walks/ branch that
+# carries this file in place of walk.yml, so no pull request and no other walk waits for it.
+#
+# Started on main by hand it only keeps the Mac's Rust builds, so that the next iPhone doesn't make them again.
+name: Walk on a phone
+on:
+  push:
+    branches: ['walks/**']
+    paths: [START]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: walk-phone-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  iphone:
+    name: iPhone
+    if: github.event_name == 'workflow_dispatch' || endsWith(github.ref_name, '-iphone')
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - name: The version it walks
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.head_commit.message }}
+          persist-credentials: false
+      - name: The walk's own files
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .walk
+          persist-credentials: false
+      - run: echo .walk >> .git/info/exclude
+      - name: The phone starts meanwhile
+        if: github.event_name == 'push'
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -I -c '
+          import json, sys
+          all = json.load(sys.stdin)["devices"]
+          newest = sorted((r for r in all if ".iOS-" in r and all[r]), key=lambda r: [int(x) for x in r.split("iOS-")[1].split("-")])[-1]
+          print(next(d["udid"] for d in all[newest] if d["name"] == "iPhone 17"))')
+          echo "PHONE_ID=$id" >> "$GITHUB_ENV"
+          nohup xcrun simctl boot "$id" > "$RUNNER_TEMP/boot.log" 2>&1 &
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # What .github/actions/journey-runner does on Linux.
+      - name: The stack's programs
+        run: |
+          fetch() { curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/$1" "$2" && echo "$3  $RUNNER_TEMP/$1" | shasum -a 256 -c -; }
+          fetch nats.tgz https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-darwin-arm64.tar.gz \
+            4077bf18b37bb2aa0d15118fec3f9b1218c605ccb130cddff626f4df6726cca9
+          fetch anvil.tgz https://github.com/foundry-rs/foundry/releases/download/v1.5.1/foundry_v1.5.1_darwin_arm64.tar.gz \
+            b3bf1752be066e0877911721e0624058171c88fc5616e228937fe4620b41c40d
+          tar -xzf "$RUNNER_TEMP/nats.tgz" -C "$RUNNER_TEMP" --strip-components=1 nats-server-v2.10.24-darwin-arm64/nats-server
+          tar -xzf "$RUNNER_TEMP/anvil.tgz" -C "$RUNNER_TEMP" anvil
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install -q postgresql@16
+          {
+            echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state"
+            echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server"
+            echo "LOCAL_STACK_ANVIL_BIN=$RUNNER_TEMP/anvil"
+            echo "LOCAL_STACK_PG_BIN=$(brew --prefix postgresql@16)/bin"
+          } >> "$GITHUB_ENV"
+          ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: The Rust builds' key
+        id: rust
+        run: echo "bins=stack-bins-$RUNNER_OS-$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | shasum -a 256 | cut -c1-24)" >> "$GITHUB_OUTPUT"
+      - name: Main's Rust builds
+        id: bins
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+          restore-keys: stack-bins-${{ runner.os }}-
+      - name: The beta's settings, under a name that leads nowhere
+        if: github.event_name == 'push'
+        run: node .walk/tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
+      - name: Build
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Keep the Rust builds
+        if: steps.bins.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+      - name: Start the app (TEST funds only)
+        if: github.event_name == 'push'
+        env:
+          INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+          INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+        run: |
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/scripts/local-test-gates.mjs apply
+      # Apple's own test runner, which touches the phone's screen as a finger does and types on its keyboard.
+      - name: The hand
+        if: github.event_name == 'push'
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/hand.zip" \
+            https://github.com/appium/WebDriverAgent/releases/download/v16.15.3/WebDriverAgentRunner-Build-Sim-arm64.zip
+          echo "02f22b68338bd9c63b30626bb0c639f9e7d6fb260d3b9e30e72c3eb2dd710e1e  $RUNNER_TEMP/hand.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/hand.zip" -d "$RUNNER_TEMP/hand"
+          echo "127.0.0.1 app.local-test.invalid desks.local-test.invalid payouts.local-test.invalid record.local-test.invalid" | sudo tee -a /etc/hosts
+      - name: Walk
+        if: github.event_name == 'push'
+        uses: ./.walk/tooling/walk
+      - name: Keep the app's logs
+        if: failure() && github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs
+          path: ${{ runner.temp }}/stack-state/logs
+          if-no-files-found: ignore
+          retention-days: 1
+
+  android:
+    name: Android
+    if: github.event_name == 'push' && endsWith(github.ref_name, '-android')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: The version it walks
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.head_commit.message }}
+          persist-credentials: false
+      - name: The walk's own files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .walk
+          persist-credentials: false
+      - run: echo .walk >> .git/info/exclude
+      # Google's picture of a phone with Google's services, whose Chrome reads its settings from a file. The one with the Play Store doesn't.
+      - name: The phone starts meanwhile
+        env:
+          IMAGE: system-images;android-35;google_apis;x86_64
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          cat > "$RUNNER_TEMP/phone.sh" <<SH
+          yes | "$tools/sdkmanager" --install emulator "$IMAGE" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
+          # Without Vulkan: its drawing in software ended the whole phone twice within ten minutes. Should it end anyway, it starts again as it was.
+          while :; do
+            "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 3072 -cores 2
+            sleep 2
+          done
+          SH
+          nohup bash "$RUNNER_TEMP/phone.sh" > "$RUNNER_TEMP/boot.log" 2>&1 &
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: The Rust builds' key
+        id: rust
+        run: echo "bins=stack-bins-$RUNNER_OS-$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)" >> "$GITHUB_OUTPUT"
+      - name: Main's Rust builds
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+          restore-keys: stack-bins-${{ runner.os }}-
+      - name: The beta's settings, under a name that leads nowhere
+        run: node .walk/tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
+      - name: Build
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Start the app (TEST funds only)
+        env:
+          INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+          INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+        run: |
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/scripts/local-test-gates.mjs apply
+      - name: Walk
+        uses: ./.walk/tooling/walk
+      - name: Keep the app's logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs
+          path: |
+            ${{ runner.temp }}/stack-state/logs
+            ${{ runner.temp }}/boot.log
+          if-no-files-found: ignore
+          retention-days: 1

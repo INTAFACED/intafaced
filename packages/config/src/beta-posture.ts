@@ -1,19 +1,11 @@
 import { BETA_POSTURE_ENV, BETA_POSTURE_VALUE } from './app-env.js';
+import { BETA_TESTNET_CHAIN_IDS } from './test-networks.js';
 
 type Env = Record<string, unknown>;
 
 export const BETA_POSTURE_REFUSE_CODE = 'config.beta_posture_refused' as const;
 
-export const BETA_TESTNET_CHAIN_IDS: ReadonlyMap<number, string> = new Map([
-  [11155111, 'Ethereum Sepolia'],
-  [560048, 'Ethereum Hoodi'],
-  [17000, 'Ethereum Holesky'],
-  [84532, 'Base Sepolia'],
-  [421614, 'Arbitrum Sepolia'],
-  [11155420, 'OP Sepolia'],
-  [80002, 'Polygon Amoy'],
-  [998, 'HyperEVM testnet'],
-]);
+export { BETA_TESTNET_CHAIN_IDS };
 
 const MAINNET_HOSTS = new Set(['api.hyperliquid.xyz', 'cloudflare-eth.com', 'eth.llamarpc.com', 'base.llamarpc.com']);
 
@@ -37,6 +29,32 @@ export class BetaPostureError extends Error {
   }
 }
 
+/** Settings that name several nodes at once: JSON {"<chainId>": "<node URL>"}. */
+const NODE_URLS_KEY = /_(?:NODE|RPC)_URLS$/;
+
+/** What is wrong inside such a setting. Whatever can't be read is wrong as well, since nobody can say where it leads. */
+function nodeUrlsIssue(value: string): string | null {
+  let nodes: unknown;
+  try {
+    nodes = JSON.parse(value);
+  } catch {
+    nodes = null;
+  }
+  if (typeof nodes !== 'object' || nodes === null || Array.isArray(nodes)) return 'is not JSON {"<chainId>": "<node URL>"}';
+  for (const [chainId, node] of Object.entries(nodes)) {
+    if (!/^[1-9]\d*$/.test(chainId) || !BETA_TESTNET_CHAIN_IDS.has(Number(chainId)))
+      return 'names a chain that is not a public TEST network (a mainnet route)';
+    let url: URL;
+    try {
+      url = new URL(String(node).trim());
+    } catch {
+      return 'names a node without a URL';
+    }
+    if (isMainnetHost(url.hostname)) return 'points at a mainnet endpoint (a mainnet route)';
+  }
+  return null;
+}
+
 export function betaPostureIssues(env: Env = process.env): string[] {
   const raw = env[BETA_POSTURE_ENV];
   if (typeof raw !== 'string' || raw.trim() === '') return [];
@@ -56,6 +74,11 @@ export function betaPostureIssues(env: Env = process.env): string[] {
       if (!Number.isInteger(id) || !BETA_TESTNET_CHAIN_IDS.has(id)) {
         issues.push(`${key} names a chain that is not a public TEST network (a mainnet route)`);
       }
+      continue;
+    }
+    if (NODE_URLS_KEY.test(key)) {
+      const wrong = nodeUrlsIssue(v);
+      if (wrong) issues.push(`${key} ${wrong}`);
       continue;
     }
     if (BANK_ROUTE_KEY.test(key)) {

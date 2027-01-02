@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { UserVenue } from '@intafaced/venue-contracts';
@@ -56,7 +56,9 @@ async function setup(opts: { keys?: AgentKeyReader; calls?: AgentKeyCallReader; 
           }),
         } as unknown as UserVenue)
       : opts.venue;
+  const off = vi.fn(async () => undefined);
   const desk = new AgentDesk({
+    byItself: { off },
     connections,
     accounts,
     audit,
@@ -82,16 +84,18 @@ async function setup(opts: { keys?: AgentKeyReader; calls?: AgentKeyCallReader; 
     venue: venue ? async () => venue : null,
     now: () => T0,
   });
-  return { desk, connections, audit };
+  return { desk, connections, audit, off };
 }
 
 describe('AgentDesk (J-agents-21 #15)', () => {
   it('quarantine ends the connection and writes one audit row naming the founder and the reason; a repeat reads it back', async () => {
-    const { desk, connections, audit } = await setup();
+    const { desk, connections, audit, off } = await setup();
     const first = await desk.quarantine(FOUNDER, { keyId: KEY, reason: 'TEST suspicious calls', requestId: 'agents-desk:q:1' });
     expect(first.replayed).toBe(false);
     expect(first.quarantine).toMatchObject({ operatorId: FOUNDER.userId, reason: 'TEST suspicious calls', keyId: KEY, userId: USER });
     expect(await connections.active(KEY)).toBeNull();
+    // Catches: an order of that key that was decided before the quarantine and leaves after it.
+    expect(off).toHaveBeenCalledWith(USER, { sender: 'assistant', id: KEY });
     const again = await desk.quarantine(FOUNDER, { keyId: KEY, reason: 'another reason', requestId: 'agents-desk:q:2' });
     expect(again.replayed).toBe(true);
     expect(again.quarantine.reason).toBe('TEST suspicious calls');

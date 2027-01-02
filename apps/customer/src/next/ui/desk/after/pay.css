@@ -1,0 +1,30 @@
+/* "Pay myself" on a win: a flat button, and beside it what it covers. In a narrow window the words stand under it. */
+.summit {
+  & .payLine {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+  & .payLine .minor {
+    flex: none;
+    margin: 0;
+    color: var(--fg);
+    box-shadow: var(--hair);
+  }
+  & .payLine small {
+    flex: 1 1 180px;
+    min-width: 0;
+    text-wrap: pretty;
+  }
+  & .payWord {
+    flex: none;
+    height: auto;
+    min-height: 22px;
+    padding: 0 4px;
+    color: var(--fg);
+    white-space: nowrap;
+  }
+}

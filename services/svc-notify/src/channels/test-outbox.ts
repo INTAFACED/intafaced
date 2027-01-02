@@ -49,6 +49,8 @@ export class TestOutboxPushChannel implements NotificationChannel {
       to: message.address,
       title: `TEST · ${message.title}`,
       body: `TEST — written by the LOCAL TEST push stand-in, not sent. ${message.body}`,
+      ...(message.quiet ? { quiet: message.quiet } : {}),
+      href: message.href,
       at: new Date().toISOString(),
     };
     await mkdir(path.dirname(this.file), { recursive: true });

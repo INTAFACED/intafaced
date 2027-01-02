@@ -6,6 +6,11 @@ export function isNotOfferedError(err: unknown): boolean {
   return err instanceof VenueRefusalError && err.refusal.code === 'not_offered';
 }
 
+/** Nobody can say right now: the venue is away, or its live prices are missing. Every other refusal is about what was asked. */
+export function isVenueAwayError(err: unknown): boolean {
+  return err instanceof VenueRefusalError && (err.refusal.code === 'venue_down' || err.refusal.code === 'feed_stale');
+}
+
 export function isRateLimitError(err: unknown): boolean {
   let cur: unknown = err;
   for (let i = 0; i < 4 && cur !== null && cur !== undefined; i += 1) {

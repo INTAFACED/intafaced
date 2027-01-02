@@ -7,6 +7,7 @@ import {
   entryWithExitsOf,
   entryWithExitsProblem,
   isTriggerEntry,
+  trailProblem,
   triggerEntryProblem,
   venueClientOrderId,
   triggerChangeRule,
@@ -25,6 +26,7 @@ import {
   type VenueRefusalCode,
   type VenueSignature,
   type VenueSigner,
+  type VenueTrail,
   type VenueTrigger,
   type VenueSubmitOutcome,
   type VenueTimeInForce,
@@ -45,19 +47,20 @@ import {
   amt,
   arr,
   int,
+  messageOf,
   obj,
   refusal,
   str,
   type FetchLike,
   type HlMarket,
-  type HyperliquidTestnetOptions,
+  type HyperliquidOptions,
   type Json,
   type Traded,
   numberOfOrder,
 } from './core.js';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
-import { FAST_WITHDRAWAL_GAS, fastWithdrawalChain } from './fast-withdrawal.js';
+import { FAST_WITHDRAWAL_GAS } from './fast-withdrawal.js';
 import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
 import { accountFeeRates } from './fee-rates.js';
 import { L2_LEVELS } from './l2-book.js';
@@ -65,11 +68,16 @@ import { HyperliquidMarketStream } from './market-stream.js';
 import { unpack } from './unpack.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
 import { HyperliquidReads, marginAccountOf } from './reads.js';
+import { realMoneyMoves, type WhatIsSigned } from './real-money.js';
+import type { RealMoneyLock, RealMoneyMove } from '@intafaced/real-money-lock';
+import { HL_TESTNET, type HlMainnet, type HlTestnet } from './network.js';
 import {
-  HL_TESTNET_CHAIN,
   USER_SIGNED_TYPES,
   type HlAbstraction,
   actionHash,
+  assertSignedFor,
+  CLAIM_REWARDS_ACTION,
+  setReferrerAction,
   createSubAccountAction,
   l1TypedData,
   subAccountTransferAction,
@@ -123,7 +131,6 @@ export function keylessStandIn(revoked: string, nonce: string): string {
 export {
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
-  HL_TESTNET_BRIDGE_CHAIN_ID,
   HL_TESTNET_VENUE_ID,
   InMemoryNonceSource,
   PERP_COLLATERAL_ASSET,
@@ -131,7 +138,7 @@ export {
   type HlBook,
   type HlBookLevel,
   type HyperliquidNonceSource,
-  type HyperliquidTestnetOptions,
+  type HyperliquidOptions,
 } from './core.js';
 export { mapOrderStatus, withCancelReason } from './reads.js';
 
@@ -231,6 +238,7 @@ function statusLine(response: Json): StatusLine {
     return { kind: 'accepted', venueRef: address };
   }
   const data = obj(r.data, 'response.data');
+  if (r.type === 'trailingStop') return { kind: 'accepted', venueRef: String(int(data.oid, 'oid')), placed: 'resting' };
   const statuses = arr(data.statuses, 'response.data.statuses');
   if (statuses.length !== 1) throw new Error(`venue answer: expected one status, got ${statuses.length}`);
   return oneStatus(statuses[0]!);
@@ -238,7 +246,8 @@ function statusLine(response: Json): StatusLine {
 
 function oneStatus(s: Json): StatusLine {
   if (s === 'waitingForFill' || s === 'waitingForTrigger') return { kind: 'accepted', venueRef: null, held: true };
-  if (typeof s === 'string') return { kind: 'accepted', venueRef: null };
+  if (s === 'success') return { kind: 'accepted', venueRef: null };
+  // Any other word is one we don't know, so it is neither taken nor refused until it is read back.
   const o = obj(s, 'status');
   if (typeof o.error === 'string') return { kind: 'error', text: o.error };
   const placed = (o.resting ?? o.filled) as Json | undefined;
@@ -446,7 +455,7 @@ async function ordersOutcome(
     readonly cloids: readonly string[];
     readonly entryFirst: boolean;
     readonly asOf: Date;
-    readonly placed: (cloid: string, line: StatusLine) => Promise<UserVenueOrder | null>;
+    readonly placed: (cloid: string, line: StatusLine, at: number) => Promise<UserVenueOrder | null>;
   },
 ): Promise<VenueSubmitOutcome> {
   let lines: StatusLine[];
@@ -470,7 +479,7 @@ async function ordersOutcome(
     lines.map(async (line, i): Promise<VenueLegOutcome> => {
       const refused = answers[i];
       if (refused?.definite) return refused;
-      const read = await placed(cloids[i] ?? '', line);
+      const read = await placed(cloids[i] ?? '', line, i);
       const order = read && waits && i > 0 ? { ...read, waitsForEntry: true, parentClientOrderId: cloids[0] ?? null } : read;
       return { definite: true, accepted: true, venueRef: venueRefOf(line), order, asOf };
     }),
@@ -500,6 +509,9 @@ function triggerWire(
       'not_offered',
       `${venue.displayName} judges a trigger order on its mark price only, not the ${trigger.source} price`,
     );
+  // It has an action of its own (`trailWire`). In a group or a replacement a plain stop would go out in its place and stand still.
+  if (trigger.trail)
+    throw refusal(venueId, 'not_offered', `on ${venue.displayName} a stop that follows the price goes out alone, once the trade is open`);
   const entryIssue = isTriggerEntry(intent) ? triggerEntryProblem(intent) : null;
   if (entryIssue) throw refusal(venueId, 'not_offered', entryIssue);
   if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
@@ -507,6 +519,39 @@ function triggerWire(
   const triggerIssue = priceProblem(trigger.price, m.szDecimals, m.kind);
   if (triggerIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol} trigger: ${triggerIssue}`);
   return { isMarket: intent.type === 'market', triggerPx: toWire(trigger.price), tpsl: trigger.role === 'take_profit' ? 'tp' : 'sl' };
+}
+
+/**
+ * External: Hyperliquid's own trailing stop (exchange endpoint page, read 31 Dec 2026; each part tried on its test network on 1 Jan 2027). It follows
+ * the best mark price from now on. A percent carries its sign. A client order id or a builder's fee makes it unreadable there. The venue bounds the
+ * market order itself, a tenth beyond the trigger.
+ */
+function trailWire(
+  venue: { readonly id: string; readonly displayName: string },
+  m: HlMarket,
+  intent: PlaceUserOrderIntent,
+  trail: VenueTrail,
+): Record<string, MsgpackValue> {
+  if (m.kind !== 'perpetual') throw refusal(venue.id, 'not_offered', `${m.symbol} is spot: a stop is offered on perpetuals only`);
+  const problem = trailProblem(intent);
+  if (problem) throw refusal(venue.id, 'not_offered', problem);
+  if (intent.parentClientOrderKey)
+    throw refusal(venue.id, 'not_offered', `on ${venue.displayName} a stop that follows the price goes out alone, once the trade is open`);
+  if (intent.builderFee)
+    throw refusal(venue.id, 'not_offered', `${venue.displayName} takes no builder fee on a stop that follows the price`);
+  const issue =
+    sizeProblem(intent.amount, m.szDecimals) ?? (trail.by === 'price' ? priceProblem(trail.retracement, m.szDecimals, m.kind) : null);
+  if (issue) throw refusal(venue.id, 'venue_rejected', `${m.symbol}: ${issue}`);
+  const away = toWire(trail.retracement);
+  return {
+    type: 'trailingStop',
+    asset: m.asset,
+    isBuy: intent.side === 'buy',
+    sz: toWire(intent.amount),
+    reduceOnly: true,
+    retracement: trail.by === 'percent' ? { pct: `${away}%` } : { px: away },
+    activationPx: null,
+  };
 }
 
 /**
@@ -540,7 +585,7 @@ function togetherBuilderFee(venueId: string, orders: readonly PlaceUserOrderInte
   return first;
 }
 
-function heldAgainst(reads: { state: Json | null; openOrders: Json | null }, coin: string, side: 'buy' | 'sell'): Amount {
+function heldAgainst(reads: { state: Json | null; openOrders: readonly Json[] | null }, coin: string, side: 'buy' | 'sell'): Amount {
   const { state, openOrders } = reads;
   if (state === null) return ZERO;
   let held = ZERO;
@@ -554,7 +599,7 @@ function heldAgainst(reads: { state: Json | null; openOrders: Json | null }, coi
   }
   if (held === ZERO || openOrders === null) return held;
   let claimed = ZERO;
-  for (const raw of arr(openOrders, 'open orders')) {
+  for (const raw of openOrders) {
     const o = obj(raw, 'open order');
     if (str(o.coin, 'open order coin') !== coin || o.reduceOnly === true || o.isTrigger === true) continue;
     if (str(o.side, 'open order side') !== (side === 'buy' ? 'B' : 'A')) continue;
@@ -568,9 +613,23 @@ function entryIdOf(venueId: string, orders: readonly PlaceUserOrderIntent[]): st
   return group ? venueClientOrderId(venueId, group.entry.clientOrderKey) : null;
 }
 
-export class HyperliquidTestnetUserVenue extends HyperliquidReads implements UserVenue {
-  constructor(options: HyperliquidTestnetOptions) {
-    super(options, (stream) => new HyperliquidMarketStream({ ...stream, unpack }));
+/** What this adapter asks of the founders' lock. */
+export type VenueLock = Pick<RealMoneyLock, 'check' | 'take' | 'giveBack' | 'counted' | 'release'>;
+
+/** The one network, fixed at the start. The real one can't be had without the lock. */
+export type HlStart = { readonly network: HlTestnet; readonly lock?: never } | { readonly network: HlMainnet; readonly lock: VenueLock };
+
+const lockRefused = (error: unknown): error is Error & { readonly reason: string } =>
+  error instanceof Error && 'code' in error && typeof error.code === 'string' && error.code.startsWith('real_money.');
+
+export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue {
+  private readonly lock: VenueLock | null;
+
+  constructor(options: HyperliquidOptions, start: HlStart) {
+    super(options, start.network, (stream) => new HyperliquidMarketStream({ ...stream, unpack }));
+    this.lock = start.lock ?? null;
+    if (start.network.proofLevel === 'live' && this.lock === null)
+      throw refusal(this.venue.id, 'real_money_locked', 'the real exchange is never opened without the lock');
   }
 
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
@@ -591,7 +650,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       this.info({ type: 'userFees', user }),
       perp ? this.info({ type: 'activeAssetData', user, coin: m.coin }) : Promise.resolve(null),
       perp ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
-      perp && !intent.reduceOnly ? this.info({ type: 'frontendOpenOrders', user, ...dex }) : Promise.resolve(null),
+      perp && !intent.reduceOnly ? this.waitingOrders(user, dex) : Promise.resolve(null),
     ]);
 
     const levels = book === null ? [[], []] : arr(obj(book, 'l2Book').levels, 'l2Book levels');
@@ -740,6 +799,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const nonce = await this.nonceSource.next(signer.address, this.clock().getTime());
     if (!/^\d+$/.test(nonce)) throw new Error(`nonce source returned ${nonce}, not a millisecond nonce`);
     const built = await this.build({ account, intent, nonce, signedExpiryMs: landBy?.getTime() });
+    await this.askLock({ action: built.action, owner: account.owner, nonce });
     const fee =
       intent.kind === 'place_order'
         ? intent.builderFee
@@ -773,6 +833,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
 
   private async build(of: Pick<PreparedVenueAction, 'account' | 'intent' | 'nonce' | 'signedExpiryMs'>): Promise<BuiltAction> {
     const built = await this.buildOwn(of);
+    assertSignedFor(this.network.signing, built.typedData);
     try {
       await assertSigningAgrees({ ...built, nonce: of.nonce });
     } catch (error) {
@@ -794,7 +855,10 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const l1 = (action: Record<string, MsgpackValue>): BuiltAction => ({
       action,
       vaultAddress: vault,
-      typedData: l1TypedData(actionHash(action, vault, BigInt(nonce), signedExpiryMs === undefined ? null : BigInt(signedExpiryMs))),
+      typedData: l1TypedData(
+        actionHash(action, vault, BigInt(nonce), signedExpiryMs === undefined ? null : BigInt(signedExpiryMs)),
+        this.network.signing,
+      ),
       ...(signedExpiryMs === undefined ? {} : { expiresAfter: signedExpiryMs }),
     });
     const userSigned = (
@@ -807,15 +871,16 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       const action: Record<string, MsgpackValue> = {
         type,
         signatureChainId,
-        hyperliquidChain: HL_TESTNET_CHAIN,
+        hyperliquidChain: this.network.signing.chain,
         ...fields,
         [nonceField]: Number(nonce),
       };
       const typedData = userSignedTypedData(
         primaryType,
         USER_SIGNED_TYPES[primaryType],
-        { hyperliquidChain: HL_TESTNET_CHAIN, ...signed, [nonceField]: BigInt(nonce) },
+        { hyperliquidChain: this.network.signing.chain, ...signed, [nonceField]: BigInt(nonce) },
         signatureChainId,
+        this.network.signing,
       );
       return { action, typedData, vaultAddress: null };
     };
@@ -824,6 +889,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     switch (intent.kind) {
       case 'place_order': {
         const m = await this.market(intent.symbol);
+        if (intent.trigger?.trail) return l1(trailWire(this.venue, m, intent, intent.trigger.trail));
         const order = this.orderWire(m, intent);
         const action: Record<string, MsgpackValue> = { type: 'order', orders: [order], grouping: 'na' };
         if (intent.builderFee) action.builder = builderWire(venueId, intent.builderFee);
@@ -993,8 +1059,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         const problem = sizeProblem(intent.amount, WITHDRAW_DECIMALS);
         if (problem) throw refusal(venueId, 'venue_rejected', `withdrawal: ${problem}`);
         if (intent.route !== undefined) {
-          const to = fastWithdrawalChain(intent.route.chainId);
-          if (to === null) throw refusal(venueId, 'not_offered', `network ${intent.route.chainId} is not one this venue withdraws to`);
+          const { chainId } = intent.route;
+          const to = this.network.circle.chains.find((c) => c.chainId === chainId);
+          if (to === undefined) throw refusal(venueId, 'not_offered', `network ${intent.route.chainId} is not one this venue withdraws to`);
           if (compare(intent.amount, intent.route.networkFee) <= 0)
             throw refusal(venueId, 'venue_rejected', `the network fee of ${toWire(intent.route.networkFee)} would take all of it`);
           return userSigned(
@@ -1115,6 +1182,12 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           'nonce',
         );
       }
+      case 'claim_rewards':
+        return l1(CLAIM_REWARDS_ACTION);
+      case 'set_referrer':
+        if ((await this.referral(account)).value.referredBy)
+          throw refusal(venueId, 'venue_rejected', 'this account has named who brought it there, and that stands for good');
+        return l1(setReferrerAction(intent.code));
       case 'approve_agent': {
         const name = intent.agentName;
         if (name.trim() === '') throw refusal(venueId, 'venue_rejected', 'an agent needs a name, so it can be listed and replaced');
@@ -1268,12 +1341,25 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       this.subAccountMoves.set(prepared.nonce, { subAccount: subAccount.toLowerCase(), direction, asset, amount });
     }
 
-    const accounts = [prepared.account.owner, prepared.account.subAccount, built.vaultAddress].filter(
+    const other = prepared.intent.kind === 'sub_account_transfer' ? prepared.intent.subAccount : null;
+    const accounts = [prepared.account.owner, prepared.account.subAccount, built.vaultAddress, other].filter(
       (a): a is string => typeof a === 'string' && a !== '',
     );
     const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
-    this.spend(`exchange:${String(built.action.type)}`, 1 + Math.floor(batch / 40));
-    const sent = await this.post(body, accounts, String(built.action.type));
+    this.spendSent(String(built.action.type), 1 + Math.floor(batch / 40), this.user(prepared.account));
+    const counted = await this.takeFromLock({ action: built.action, owner: prepared.account.owner, nonce: prepared.nonce });
+    if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
+    const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
+    await this.giveBackRefused(prepared.intent, counted, outcome);
+    return outcome;
+  }
+
+  private async sendAndRead(
+    prepared: PreparedVenueAction,
+    { body, accounts, type }: { readonly body: string; readonly accounts: readonly string[]; readonly type: string },
+  ): Promise<VenueSubmitOutcome> {
+    const venueId = this.venue.id;
+    const sent = await this.post(body, accounts, type);
     if (sent.kind === 'unknown') return { definite: false, reason: sent.reason };
     const asOf = this.clock();
     if (prepared.intent.kind === 'cancel_orders') {
@@ -1292,12 +1378,14 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       return inTraderWords(answered, prepared.intent);
     }
     if (prepared.intent.kind === 'place_orders') {
-      const cloids = prepared.intent.orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
+      const { orders } = prepared.intent;
+      const cloids = orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
+      const entry = entryWithExitsOf(orders)?.entry;
       const answered = await ordersOutcome(venueId, sent.json, {
         cloids,
-        entryFirst: entryWithExitsOf(prepared.intent.orders) !== null,
+        entryFirst: entry !== undefined,
         asOf,
-        placed: (cloid, line) => this.placed(prepared.account, cloid, { line }),
+        placed: (cloid, line, at) => this.placed(prepared.account, cloid, { line, ...(at === 0 && entry ? { intent: entry } : {}) }),
       });
       return inTraderWords(answered, prepared.intent);
     }
@@ -1311,6 +1399,74 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       return { definite: false, reason: 'venue_error_after_send' };
     }
     return inTraderWords(await this.outcomeOf(prepared, line, asOf), prepared.intent);
+  }
+
+  private async priceNow(m: HlMarket): Promise<Amount | null> {
+    const mids = obj(await this.info({ type: 'allMids', ...(m.dex ? { dex: m.dex.name } : {}) }), 'allMids');
+    const mid = mids[m.coin];
+    return mid === undefined ? null : amt(mid, 'mid price');
+  }
+
+  private async movesOf(signed: WhatIsSigned): Promise<readonly RealMoneyMove[]> {
+    return await realMoneyMoves(signed, {
+      market: (asset) => this.marketByNumber(asset),
+      priceNow: (m) => this.priceNow(m),
+    });
+  }
+
+  private async askLock(signed: WhatIsSigned): Promise<void> {
+    const { lock } = this;
+    if (lock === null) return;
+    try {
+      for (const move of await this.movesOf(signed)) await lock.check(move);
+    } catch (error) {
+      if (lockRefused(error)) throw refusal(this.venue.id, 'real_money_locked', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Counts what goes out now, before it does. What this try counted comes back, so that only it can be given back. `maybe_sent`: the lock
+   * says no, and an earlier try of the same order was counted, so "nothing was sent" would be a guess.
+   */
+  private async takeFromLock(signed: WhatIsSigned): Promise<readonly RealMoneyMove[] | 'maybe_sent'> {
+    const { lock } = this;
+    if (lock === null) return [];
+    const moves = await this.movesOf(signed);
+    const taken: RealMoneyMove[] = [];
+    try {
+      for (const move of moves) if (await lock.take(move)) taken.push(move);
+      return taken;
+    } catch (error) {
+      await this.giveBack(taken);
+      if (!lockRefused(error)) throw error;
+      const mine = new Set(taken.map((move) => move.key));
+      for (const move of moves) {
+        const before = mine.has(move.key) ? false : await lock.counted(move).catch(() => true);
+        if (before) return 'maybe_sent';
+      }
+      throw refusal(this.venue.id, 'real_money_locked', error.message);
+    }
+  }
+
+  /** Only what the exchange definitely refused frees its room again. A lost answer stays counted. */
+  private async giveBackRefused(intent: VenueIntent, taken: readonly RealMoneyMove[], outcome: VenueSubmitOutcome): Promise<void> {
+    if (!outcome.definite) return;
+    if (!outcome.accepted) return await this.giveBack(taken);
+    const { legs } = outcome;
+    if (intent.kind !== 'place_orders' || legs === undefined) return;
+    const refused = new Set(
+      intent.orders.filter((_, i) => legs[i]?.accepted === false).map((order) => venueClientOrderId(this.venue.id, order.clientOrderKey)),
+    );
+    await this.giveBack(taken.filter((move) => refused.has(move.key)));
+  }
+
+  /** What can't be given back stays counted: the day's room is then smaller than it could be, and the answer to the person stays true. */
+  private async giveBack(moves: readonly RealMoneyMove[]): Promise<void> {
+    for (const move of moves)
+      await this.lock
+        ?.giveBack(move)
+        .catch((error: unknown) => this.warn(`real money: a refused order stays counted: ${messageOf(error)}`));
   }
 
   private async outcomeOf(prepared: PreparedVenueAction, line: StatusLine, asOf: Date): Promise<VenueSubmitOutcome> {
@@ -1373,7 +1529,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         asOf,
       };
     }
-    const cloid = prepared.venueClientOrderId;
+    // The venue knows a stop that follows the price by its own number only.
+    const cloid = intent.kind === 'place_order' && intent.trigger?.trail ? line.venueRef : prepared.venueClientOrderId;
     const order = intent.kind === 'place_order' && cloid !== null ? await this.placed(prepared.account, cloid, { line, intent }) : null;
     return { definite: true, accepted: true, venueRef: line.venueRef, order, asOf };
   }
@@ -1388,8 +1545,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (intent !== undefined) {
       const fast = fullFillFromReply(intent, line);
       if (fast !== null) {
-        const m = await this.market(intent.symbol);
-        return synthesizedFullFill({ intent, cloid, lockedAsset: m.quote, ...fast });
+        // The exchange took it. A market that is gone a moment later doesn't make that a refusal.
+        const m = await this.market(intent.symbol).catch(() => null);
+        if (m !== null) return synthesizedFullFill({ intent, cloid, lockedAsset: m.quote, ...fast });
       }
     }
     return placedOrder({
@@ -1440,5 +1598,12 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       clearTimeout(timer);
       this.forgetReads(accounts, actionType);
     }
+  }
+}
+
+/** Hyperliquid's test network, which is what everything but the start of the real one opens. */
+export class HyperliquidTestnetUserVenue extends HyperliquidUserVenue {
+  constructor(options: HyperliquidOptions) {
+    super(options, { network: HL_TESTNET });
   }
 }

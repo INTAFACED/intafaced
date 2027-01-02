@@ -44,11 +44,11 @@ test('J-identity-13 #5 report missing money on the same case once and leave ever
   await account();
   await button(page, /^Somebody got in/).click(wait);
   await page
-    .getByRole('region', { name: 'Somebody got into my account' })
+    .getByRole('region', { name: 'Unauthorized account access' })
     .getByLabel(/^Your password/)
     .fill(who.password);
   const started = page.waitForResponse((r) => r.url().includes('account.compromised.start'));
-  await button(page, /^Hold to throw them out/).click({ delay: 1500 });
+  await button(page, /^Hold to freeze account/).click({ delay: 1500 });
   expect((await started).ok()).toBe(true);
   await expect.poll(async () => (await other.get(status)).status, wait).toBe(401);
   const now = await api(who);
@@ -73,10 +73,10 @@ test('J-identity-13 #5 report missing money on the same case once and leave ever
   const text = 'TEST report for ' + handle;
   await page.getByRole('textbox', { name: /^What happened/ }).fill(text);
   const saved = page.waitForResponse((r) => r.url().includes('account.compromised.reportStolenFunds'));
-  await button(page, 'Send it to us').click();
+  await button(page, 'Send report').click();
   const answer = await saved;
   expect(answer.ok()).toBe(true);
-  await expect(page.getByText('We have your report.', { exact: true })).toBeVisible(wait);
+  await expect(page.getByText('Report received.', { exact: true })).toBeVisible(wait);
   const replay = await page.request.fetch(answer.request());
   expect(replay.ok()).toBe(true);
   expect((await replay.json()).result.data.noteId === (await answer.json()).result.data.noteId).toBe(true);

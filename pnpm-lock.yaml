@@ -24,11 +24,11 @@ overrides:
   brace-expansion@>=2.0.0 <2.1.7: 2.1.7
   cross-spawn@>=7.0.0 <7.1.2: 7.1.2
   esbuild@<0.25.0: 0.25.12
-  glob@>=9.0.0 <14.0.6: 14.0.6
-  minimatch@>=7.0.0 <11.0.10: 11.0.10
-  tar@>=7.5.22 <8.0.0: 8.0.4
+  glob@>=9.0.0 <15.0.14: 15.0.14
+  minimatch@>=7.0.0 <11.0.25: 11.0.25
+  tar@>=7.5.22 <8.2.2: 8.2.2
   tmp@<0.2.6: 0.2.7
-  viem>ws: 8.23.0
+  ws@>=8.0.0 <8.23.4: 8.23.4
 
 patchedDependencies:
   metal-fx@2.0.11:
@@ -64,8 +64,8 @@ importers:
         specifier: 1.98.0
         version: 1.98.0
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
@@ -157,15 +157,54 @@ importers:
       '@intafaced/account-reader':
         specifier: workspace:*
         version: link:../../packages/account-reader
+      '@intafaced/conditions':
+        specifier: workspace:*
+        version: link:../../packages/conditions
       '@intafaced/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@intafaced/follow-contract':
+        specifier: workspace:*
+        version: link:../../packages/follow-contract
+      '@intafaced/get-paid-contract':
+        specifier: workspace:*
+        version: link:../../packages/get-paid-contract
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math
+      '@intafaced/onchain-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-contract
+      '@intafaced/payout-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/payout-desk-contract
+      '@intafaced/personal-pay-contract':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
+      '@intafaced/rail-kit':
+        specifier: workspace:*
+        version: link:../../packages/rail-kit
+      '@intafaced/savings-contract':
+        specifier: workspace:*
+        version: link:../../packages/savings-contract
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
+      '@intafaced/spendable':
+        specifier: workspace:*
+        version: link:../../packages/spendable
+      '@intafaced/strategy-lab-contract':
+        specifier: workspace:*
+        version: link:../../packages/strategy-lab-contract
       '@intafaced/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -304,6 +343,9 @@ importers:
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math
+      '@intafaced/spendable':
+        specifier: workspace:*
+        version: link:../../packages/spendable
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../../packages/venue-contracts
@@ -393,6 +435,22 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/conditions:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/config:
     dependencies:
       zod:
@@ -427,9 +485,6 @@ importers:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
-      '@typescript/typescript6':
-        specifier: 6.0.2
-        version: 6.0.2
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -450,10 +505,10 @@ importers:
     dependencies:
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@3.4.11)
+        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.4.0)
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
     devDependencies:
       '@testcontainers/postgresql':
         specifier: 11.14.0
@@ -548,19 +603,88 @@ importers:
       embedded-postgres:
         specifier: 16.16.0-beta.19
         version: 16.16.0-beta.19
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       rimraf:
         specifier: ^6.1.5
         version: 6.1.5
       tsx:
         specifier: ^4.23.15
         version: 4.23.16
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/follow-contract:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../money-math
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/follow-sum:
+    dependencies:
+      '@intafaced/ledger-client':
+        specifier: workspace:*
+        version: link:../ledger-client
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/get-paid-contract:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@intafaced/personal-pay-contract':
+        specifier: workspace:*
+        version: link:../personal-pay-contract
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -638,6 +762,80 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/money-contract:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../money-math
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/money-judge:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../feature-kit
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../feature-test-kit
+      '@intafaced/get-paid-contract':
+        specifier: workspace:*
+        version: link:../get-paid-contract
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../money-contract
+      '@intafaced/personal-pay-contract':
+        specifier: workspace:*
+        version: link:../personal-pay-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../personal-pay-vault
+      '@intafaced/pretend-chain':
+        specifier: workspace:*
+        version: link:../pretend-chain
+      postgres:
+        specifier: ^4.4.0
+        version: 4.4.0
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+
   packages/money-math:
     dependencies:
       '@intafaced/ledger-client':
@@ -653,6 +851,33 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/onchain-desk-contract:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/onchain-desk-solidity: {}
 
   packages/partner-desk-contract:
     dependencies:
@@ -698,6 +923,56 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/personal-pay-contract:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../money-contract
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/personal-pay-vault:
+    dependencies:
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      prettier:
+        specifier: ^3.10.3
+        version: 3.10.3
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      solc:
+        specifier: 0.8.28
+        version: 0.8.28
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/pretend-chain:
     dependencies:
       '@intafaced/feature-kit':
@@ -720,6 +995,12 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/pretend-rails:
+    dependencies:
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+
   packages/pretend-venue:
     dependencies:
       '@intafaced/contracts':
@@ -738,8 +1019,8 @@ importers:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
       ws:
-        specifier: ^8.23.3
-        version: 8.23.3
+        specifier: ^8.23.4
+        version: 8.23.4
     devDependencies:
       '@intafaced/feature-test-kit':
         specifier: workspace:*
@@ -760,6 +1041,37 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/rail-kit:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/real-money-lock:
+    dependencies:
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../money-math
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/safe-regex:
     dependencies:
       re2js:
@@ -772,6 +1084,53 @@ importers:
       rimraf:
         specifier: ^6.1.5
         version: 6.1.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/savings-contract:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/savings-pool:
+    dependencies:
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      prettier:
+        specifier: ^3.10.3
+        version: 3.10.3
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      solc:
+        specifier: 0.8.28
+        version: 0.8.28
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -800,6 +1159,47 @@ importers:
       rimraf:
         specifier: ^6.1.5
         version: 6.1.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/spendable:
+    dependencies:
+      '@intafaced/account-reader':
+        specifier: workspace:*
+        version: link:../account-reader
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../money-math
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/strategy-lab-contract:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -874,9 +1274,6 @@ importers:
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../i18n
-      '@tanstack/react-virtual':
-        specifier: 3.15.3
-        version: 3.15.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -942,6 +1339,9 @@ importers:
       '@intafaced/ledger-client':
         specifier: workspace:*
         version: link:../ledger-client
+      '@intafaced/real-money-lock':
+        specifier: workspace:*
+        version: link:../real-money-lock
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../venue-contracts
@@ -979,6 +1379,9 @@ importers:
       '@intafaced/market-reader':
         specifier: workspace:*
         version: link:../market-reader
+      '@intafaced/spendable':
+        specifier: workspace:*
+        version: link:../spendable
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../venue-contracts
@@ -1054,8 +1457,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1069,6 +1472,134 @@ importers:
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  services/svc-follow:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/follow-contract':
+        specifier: workspace:*
+        version: link:../../packages/follow-contract
+      '@intafaced/follow-sum':
+        specifier: workspace:*
+        version: link:../../packages/follow-sum
+      '@intafaced/ledger-client':
+        specifier: workspace:*
+        version: link:../../packages/ledger-client
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: ^4.4.0
+        version: 4.4.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  services/svc-get-paid:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/get-paid-contract':
+        specifier: workspace:*
+        version: link:../../packages/get-paid-contract
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../../packages/money-math
+      '@intafaced/personal-pay-contract':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
+      '@intafaced/real-money-lock':
+        specifier: workspace:*
+        version: link:../../packages/real-money-lock
+      '@intafaced/trader-record-contract':
+        specifier: workspace:*
+        version: link:../../packages/trader-record-contract
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: ^4.4.0
+        version: 4.4.0
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -1112,8 +1643,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1171,8 +1702,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1202,11 +1733,75 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  services/svc-money:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: ^4.4.0
+        version: 4.4.0
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@intafaced/pretend-chain':
+        specifier: workspace:*
+        version: link:../../packages/pretend-chain
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   services/svc-notify:
     dependencies:
       '@intafaced/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@intafaced/conditions':
+        specifier: workspace:*
+        version: link:../../packages/conditions
       '@intafaced/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -1222,6 +1817,9 @@ importers:
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@intafaced/ledger-client':
+        specifier: workspace:*
+        version: link:../../packages/ledger-client
       '@intafaced/service-kit':
         specifier: workspace:*
         version: link:../../packages/service-kit
@@ -1238,8 +1836,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1253,6 +1851,64 @@ importers:
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  services/svc-onchain-desk:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../../packages/money-math
+      '@intafaced/onchain-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-contract
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: ^4.4.0
+        version: 4.4.0
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@intafaced/onchain-desk-solidity':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-solidity
+      '@intafaced/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -1287,8 +1943,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1333,8 +1989,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.5
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1345,6 +2001,9 @@ importers:
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
+      '@intafaced/venue-practice':
+        specifier: workspace:*
+        version: link:../../packages/venue-practice
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
@@ -1381,6 +2040,9 @@ importers:
       '@intafaced/feature-kit':
         specifier: workspace:*
         version: link:../../packages/feature-kit
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math
@@ -1391,8 +2053,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.5
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1428,6 +2090,73 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  services/svc-personal-pay:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
+      '@intafaced/personal-pay-contract':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
+      '@intafaced/rail-kit':
+        specifier: workspace:*
+        version: link:../../packages/rail-kit
+      '@intafaced/savings-contract':
+        specifier: workspace:*
+        version: link:../../packages/savings-contract
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: ^4.4.0
+        version: 4.4.0
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   services/svc-protocol:
     dependencies:
       '@intafaced/auth':
@@ -1445,6 +2174,27 @@ importers:
       '@intafaced/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../../packages/money-math
+      '@intafaced/onchain-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
+      '@intafaced/real-money-lock':
+        specifier: workspace:*
+        version: link:../../packages/real-money-lock
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       '@intafaced/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry
@@ -1456,13 +2206,13 @@ importers:
         version: 11.37.1(@types/ws@8.18.2)(fastify@5.12.10)(next@16.5.3(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@3.4.11)
+        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.4.0)
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1470,6 +2220,21 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@intafaced/ledger-client':
+        specifier: workspace:*
+        version: link:../../packages/ledger-client
+      '@intafaced/venue-contracts':
+        specifier: workspace:*
+        version: link:../../packages/venue-contracts
+      '@intafaced/venue-hyperliquid':
+        specifier: workspace:*
+        version: link:../../packages/venue-hyperliquid
+      '@intafaced/venue-practice':
+        specifier: workspace:*
+        version: link:../../packages/venue-practice
+      '@intafaced/venue-sim':
+        specifier: workspace:*
+        version: link:../../packages/venue-sim
       '@noble/post-quantum':
         specifier: 0.8.0
         version: 0.8.0
@@ -1485,6 +2250,125 @@ importers:
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  services/svc-savings:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
+      '@intafaced/savings-contract':
+        specifier: workspace:*
+        version: link:../../packages/savings-contract
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: ^4.4.0
+        version: 4.4.0
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  services/svc-strategy-lab:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../../packages/money-math
+      '@intafaced/strategy-lab-contract':
+        specifier: workspace:*
+        version: link:../../packages/strategy-lab-contract
+      '@jitl/quickjs-wasmfile-release-sync':
+        specifier: 0.32.0
+        version: 0.32.0
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: 4.4.0
+        version: 4.4.0
+      quickjs-emscripten-core:
+        specifier: 0.32.0
+        version: 0.32.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/conditions':
+        specifier: workspace:*
+        version: link:../../packages/conditions
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -1525,8 +2409,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1549,6 +2433,9 @@ importers:
       '@intafaced/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@intafaced/conditions':
+        specifier: workspace:*
+        version: link:../../packages/conditions
       '@intafaced/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -1564,6 +2451,9 @@ importers:
       '@intafaced/exchange-contract':
         specifier: workspace:*
         version: link:../../packages/exchange-contract
+      '@intafaced/follow-sum':
+        specifier: workspace:*
+        version: link:../../packages/follow-sum
       '@intafaced/ledger-client':
         specifier: workspace:*
         version: link:../../packages/ledger-client
@@ -1586,8 +2476,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1595,6 +2485,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@intafaced/follow-contract':
+        specifier: workspace:*
+        version: link:../../packages/follow-contract
+      '@intafaced/onchain-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/onchain-desk-contract
+      '@intafaced/personal-pay-contract':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-contract
       '@intafaced/venue-hyperliquid':
         specifier: workspace:*
         version: link:../../packages/venue-hyperliquid
@@ -1644,8 +2543,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.5
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1711,8 +2610,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       ws:
-        specifier: ^8.23.3
-        version: 8.23.3
+        specifier: ^8.23.4
+        version: 8.23.4
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2443,8 +3342,14 @@ packages:
     resolution: {integrity: sha512-3cKScz9Jx2/Pr9ijj1OzGlBDfcmx7OMVBt4+P1uRR0SSW4cm1/y3Mo4OY3lfkuaYifMNBW8Wz6lQHbs1bihr7A==}
     engines: {node: '>=16.0.0'}
 
-  '@isaacs/nonrecursive-glob-match@1.1.9':
-    resolution: {integrity: sha512-uXuV6TxU6czn7KUFnzIMwFCv4WJjOQWFViuBHIagewb5IVG4wvziEE6PIecZ68onEFrvfIRFoI1CqsQrKnC3tA==}
+  '@isaacs/nonrecursive-glob-match@1.1.14':
+    resolution: {integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==}
+
+  '@jitl/quickjs-ffi-types@0.32.0':
+    resolution: {integrity: sha512-v9T+GQpmk43VDJ7d72sf0Nexhk+ArvtUihW27dy7lqAl0zBObFKtSBBIm5RBjwIhE8VwsPPm9PNuvPvNqLWUEg==}
+
+  '@jitl/quickjs-wasmfile-release-sync@0.32.0':
+    resolution: {integrity: sha512-BKNDI/TPBfGlLNGYpLrhcDGXmIk4xHm4MRAisOBnOzpXVn9HZWsfmMAc9WMBrAHjvvds6HOikKeaOBKdPdpVrg==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -3460,15 +4365,6 @@ packages:
   '@tailwindcss/postcss@4.3.5':
     resolution: {integrity: sha512-FAV37Tlx9wBiT/hkfgVD0Q6CWsP2oUX3lf28nrfjW8+ksILjnpuFulUqWDfNR4/ZiEHHDRBX8DUTzD1Rys687A==}
 
-  '@tanstack/react-virtual@3.15.3':
-    resolution: {integrity: sha512-wKsV7pkmzp0dtZ4NImBaTph4zxYNE8HGSIXod424L4crIFlLkcJU0fxIMeh0SFznTrMV3pXMD6BcNtrn9gCMjw==}
-    peerDependencies:
-      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-
-  '@tanstack/virtual-core@3.22.1':
-    resolution: {integrity: sha512-2J0eSn/KcSCY9uhKQ9FjCKX3itD2U3rHDbI1cJt6c+0VmQI8Al1urfRsUsRlSS7KuFB4iKNdxg870nazEGUW8A==}
-
   '@testcontainers/postgresql@11.14.0':
     resolution: {integrity: sha512-wYbJn8GRTj8qfqzfVubxioYWlHJU/ImIjuzPwyy9C5Qfo6g3GLduPZAj+BifvqTZjgT3gd4gFVLCPhBji7dc1w==}
 
@@ -3818,10 +4714,6 @@ packages:
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
-
-  '@typescript/typescript6@6.0.2':
-    resolution: {integrity: sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w==}
-    hasBin: true
 
   '@vitest/expect@4.1.12':
     resolution: {integrity: sha512-vFlTt+YEu9WBpNjdGayNmlMVzrWPi1+sv853/7t2FU7hpO5gAFBKHzQmkCq5Xjpr+evegF2994LQT3hF3mRlqQ==}
@@ -4648,12 +5540,8 @@ packages:
     resolution: {integrity: sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A==}
     engines: {node: '>=10.13.0'}
 
-  glob@14.0.6:
-    resolution: {integrity: sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==}
-    engines: {node: 18 || 20 || >=22}
-
-  glob@15.0.8:
-    resolution: {integrity: sha512-7VD35dP9lPgD6E8QIlQcFxUv28cu04HE7EsLOzb4fvbJmdy3NazgLGMd+SGrZWjob0ZPYubRz95Am9M7bH/RDQ==}
+  glob@15.0.14:
+    resolution: {integrity: sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==}
     engines: {node: 20 || >=22}
 
   globals@14.0.0:
@@ -4812,7 +5700,7 @@ packages:
   isows@1.0.7:
     resolution: {integrity: sha512-I1fSfDCZL5P0v33sVqeTDSpcstAg/N+wF5HS033mogOVIp4B+oHC7oOCsA3axAbBSGTJ8QubbNmnIRN/h8U7hg==}
     peerDependencies:
-      ws: '*'
+      ws: 8.23.4
 
   jake@10.9.4:
     resolution: {integrity: sha512-wpHYzhxiVQL+IV05BLE2Xn34zW1S223hvjtqk0+gsPrwd/8JNLXJgZZM/iPFsYc1xyphF+6M6EvdE5E9MBGkDA==}
@@ -4972,10 +5860,6 @@ packages:
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
-  lru-cache@11.5.2:
-    resolution: {integrity: sha512-4pfM1Ff0x50o0tQwb5ucw/RzNyD0/YJME6IVcStalZuMWxdt3sR3huStTtxz4PUmvZfRguvDejasvQ2kifR11g==}
-    engines: {node: 20 || >=22}
-
   lucide-react@1.94.0:
     resolution: {integrity: sha512-24k8ZpNKUwjFWDVjNwywaE6Do7tWZNidqAk2oRWxvRd8u6xVOnmrcqUHpnwAJey76Kv3HHGZb0F/doLvuunJSQ==}
     peerDependencies:
@@ -5015,12 +5899,12 @@ packages:
   minimalistic-assert@1.0.1:
     resolution: {integrity: sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==}
 
-  minimatch@11.0.10:
-    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
+  minimatch@11.0.25:
+    resolution: {integrity: sha512-Oru0C4Ixg+f5WOkcNlaA3a3ZSsLFuCcAlQ0WLA38XtPK55REJF5HwH2nU/c2uCwdDf4vpzrXsYQ/Bx4oigVlVA==}
     engines: {node: 20 || >=22}
 
-  minimatch@11.0.18:
-    resolution: {integrity: sha512-sL8R+gWZvASkF/qbV/71se5RXpyx5SkNvOZbJUVQX5fHHVnuMKJ5nm3l+pAyr+nlaYuKdRJLikWQDD4w324DvA==}
+  minimatch@11.0.31:
+    resolution: {integrity: sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -5029,10 +5913,6 @@ packages:
   minimatch@5.1.9:
     resolution: {integrity: sha512-7o1wEA2RyMP7Iu7GNba9vc0RWWGACJOCZBJX2GJWip0ikV+wcOsgVuY9uE8CPiyQhkGFSlhuSkZPavN7u1c2Fw==}
     engines: {node: '>=10'}
-
-  minipass@7.1.3:
-    resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
-    engines: {node: '>=16 || 14 >=14.17'}
 
   mkdirp-classic@0.5.3:
     resolution: {integrity: sha512-gKLcREMhtuZRwRAfqP3RFW+TK4JqApVBtOIftVgjuABpAtpxhPGaDcfvbhNvD0B8iD1oUr/txX35NjcaY6Ns/A==}
@@ -5225,12 +6105,8 @@ packages:
     resolution: {integrity: sha512-haREypq7xkM7ErfgIyA0z+Bj4AGKlMSdlQE2jvJo6huWD1EdkKYV+G/T4nq0YEF2vgTT8kqMFKo1uHn950r4SQ==}
     engines: {node: '>=12'}
 
-  path-scurry@3.0.3:
-    resolution: {integrity: sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==}
-    engines: {node: 18 || 20 || >=22}
-
-  path-scurry@4.1.4:
-    resolution: {integrity: sha512-BbWFe6YCp4XxBVXBsoZwkQWr+hvVJnfVQNIQ8uE1OqLklAdM2WMRtY4qrMQZHyLT7bQPrkoA4HZB7grXy9vCRw==}
+  path-scurry@4.1.8:
+    resolution: {integrity: sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==}
     engines: {node: 20 || >=22}
 
   pathe@2.0.3:
@@ -5332,9 +6208,9 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
-  postgres@3.4.11:
-    resolution: {integrity: sha512-Nq+91BoO4YpEuINyPO+Vq61gyZSqLnhYxxlmTM4yFnJNljC8awbwLlIfUyWlLFLb05Vkx3pPfv6FSvCu/CA2CA==}
-    engines: {node: '>=12'}
+  postgres@4.4.0:
+    resolution: {integrity: sha512-OR7jbRWqjJO0XIKDPkNF7la2bG0ANYGYsrdOsU/CuaPmU+ACp8KsUrlrRlXA6BghcImnLswCI3NZABcdguKs6w==}
+    engines: {node: '>=18'}
 
   powershell-utils@0.1.0:
     resolution: {integrity: sha512-dM0jVuXJPsDN6DvRpea484tCUaMiXWjuCn++HGTqUWzGDjv5tZkEZldAJ/UMlqRYGFrD/etByo4/xOuC/snX2A==}
@@ -5410,6 +6286,9 @@ packages:
 
   quick-format-unescaped@4.0.4:
     resolution: {integrity: sha512-tYC1Q1hgyRuHgloV/YXs2w15unPVh8qfu/qCTfhTYamaw7fyhumKa2yGpdSo87vY32rIclj+4fWYQXUMs9EHvg==}
+
+  quickjs-emscripten-core@0.32.0:
+    resolution: {integrity: sha512-QFnPfjFey8EqknSrSxe1hZrf1/8z7/6s1QzGOmKo6++02r7QRRX7ZoyNaZh7JuVjWsVW87KnQrbZqnHkOAzUyg==}
 
   re2js@2.11.0:
     resolution: {integrity: sha512-AUEYOZh80ndDTsO4lge/I158J/3DPdBMyl1Al7v01bRbLfbrmTAYY+QzJaNNhNosEyyl0JsPw6aXL/TOCrru0Q==}
@@ -5698,8 +6577,8 @@ packages:
   tar-stream@3.2.1:
     resolution: {integrity: sha512-nqsEO8zLZJvrOMdEwkA0QdCLFbetHMn95Zqu4fKwX+hkaTWJPZZOrxx/PwtxoK0MMGQmBQNRW3CPs8IFYQz4cQ==}
 
-  tar@8.1.9:
-    resolution: {integrity: sha512-Plyss5boVYRxjz6MJKWsEvXdCsIHqIheY/E/ZqbNIbsPhh0IBIvfumnSHzjeZT3tNV3k5+37+YR5sGoFi9ZIBg==}
+  tar@8.2.2:
+    resolution: {integrity: sha512-SD0n5qq4mQyn/g6I2TpxzUPzMiCquZOH2E6dRmJ/E9PfV6XFz9Al2lKnGjFIBEVG69k8xnkBCmw+RmD1y7M90w==}
     engines: {node: '>=22'}
 
   teex@1.0.1:
@@ -5806,11 +6685,6 @@ packages:
 
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
-    engines: {node: '>=14.17'}
-    hasBin: true
-
-  typescript@6.0.3:
-    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
     engines: {node: '>=14.17'}
     hasBin: true
 
@@ -6007,20 +6881,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.23.3:
-    resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -6156,7 +7018,7 @@ snapshots:
       prompts: 2.4.2
       rimraf: 6.1.5
       semver: 7.8.6
-      tar: 8.1.9
+      tar: 8.2.2
       tslib: 2.9.1
       xcode: 4.0.0
       xml2js: 0.6.2
@@ -6729,7 +7591,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@isaacs/nonrecursive-glob-match@1.1.9': {}
+  '@isaacs/nonrecursive-glob-match@1.1.14': {}
+
+  '@jitl/quickjs-ffi-types@0.32.0': {}
+
+  '@jitl/quickjs-wasmfile-release-sync@0.32.0':
+    dependencies:
+      '@jitl/quickjs-ffi-types': 0.32.0
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -6940,7 +7808,7 @@ snapshots:
       get-package-type: 0.1.0
       indent-string: 4.0.0
       lilconfig: 3.1.5
-      minimatch: 11.0.18
+      minimatch: 11.0.25
       semver: 7.8.6
       string-width: 4.2.3
       supports-color: 8.1.1
@@ -7573,14 +8441,6 @@ snapshots:
       postcss: 8.5.32
       tailwindcss: 4.3.5
 
-  '@tanstack/react-virtual@3.15.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@tanstack/virtual-core': 3.22.1
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-
-  '@tanstack/virtual-core@3.22.1': {}
-
   '@testcontainers/postgresql@11.14.0':
     dependencies:
       testcontainers: 11.14.0
@@ -7789,7 +8649,7 @@ snapshots:
       '@typescript-eslint/types': 8.77.0
       '@typescript-eslint/visitor-keys': 8.77.0
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.10
+      minimatch: 11.0.25
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3(patch_hash=b36ac69c8b1d9f2db6fd4bd090ccf2cae0dcd626658e2d06c479e6692ee80db1))
@@ -7876,10 +8736,6 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
-
-  '@typescript/typescript6@6.0.2':
-    dependencies:
-      '@typescript/old': typescript@6.0.3
 
   '@vitest/expect@4.1.12':
     dependencies:
@@ -7991,7 +8847,7 @@ snapshots:
 
   archiver-utils@5.0.2:
     dependencies:
-      glob: 14.0.6
+      glob: 15.0.14
       graceful-fs: 4.2.12
       is-stream: 2.0.1
       lazystream: 1.0.1
@@ -8311,11 +9167,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@3.4.11):
+  drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.4.0):
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       pg: 8.23.1
-      postgres: 3.4.11
+      postgres: 4.4.0
 
   ecdsa-sig-formatter@1.0.11:
     dependencies:
@@ -8665,16 +9521,10 @@ snapshots:
     dependencies:
       is-glob: 4.0.3
 
-  glob@14.0.6:
+  glob@15.0.14:
     dependencies:
-      minimatch: 11.0.10
-      minipass: 7.1.3
-      path-scurry: 3.0.3
-
-  glob@15.0.8:
-    dependencies:
-      minimatch: 11.0.18
-      path-scurry: 4.1.4
+      minimatch: 11.0.31
+      path-scurry: 4.1.8
 
   globals@14.0.0: {}
 
@@ -8692,7 +9542,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.3
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -8787,9 +9637,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isows@1.0.7(ws@8.23.0):
+  isows@1.0.7(ws@8.23.4):
     dependencies:
-      ws: 8.23.0
+      ws: 8.23.4
 
   jake@10.9.4:
     dependencies:
@@ -8925,8 +9775,6 @@ snapshots:
 
   long@5.3.2: {}
 
-  lru-cache@11.5.2: {}
-
   lucide-react@1.94.0(@types/react@19.3.4)(react@19.3.1):
     dependencies:
       react: 19.3.1
@@ -8958,14 +9806,14 @@ snapshots:
 
   minimalistic-assert@1.0.1: {}
 
-  minimatch@11.0.10:
+  minimatch@11.0.25:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.9
+      '@isaacs/nonrecursive-glob-match': 1.1.14
       brace-expansion: 5.1.6
 
-  minimatch@11.0.18:
+  minimatch@11.0.31:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.9
+      '@isaacs/nonrecursive-glob-match': 1.1.14
       brace-expansion: 5.1.6
 
   minimatch@3.1.5:
@@ -8975,8 +9823,6 @@ snapshots:
   minimatch@5.1.9:
     dependencies:
       brace-expansion: 2.1.7
-
-  minipass@7.1.3: {}
 
   mkdirp-classic@0.5.3: {}
 
@@ -9196,12 +10042,7 @@ snapshots:
 
   path-key@4.0.0: {}
 
-  path-scurry@3.0.3:
-    dependencies:
-      lru-cache: 11.5.2
-      minipass: 7.1.3
-
-  path-scurry@4.1.4: {}
+  path-scurry@4.1.8: {}
 
   pathe@2.0.3: {}
 
@@ -9306,7 +10147,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  postgres@3.4.11: {}
+  postgres@4.4.0: {}
 
   powershell-utils@0.1.0: {}
 
@@ -9377,6 +10218,10 @@ snapshots:
 
   quick-format-unescaped@4.0.4: {}
 
+  quickjs-emscripten-core@0.32.0:
+    dependencies:
+      '@jitl/quickjs-ffi-types': 0.32.0
+
   re2js@2.11.0: {}
 
   react-dom@19.3.1(react@19.3.1):
@@ -9436,7 +10281,7 @@ snapshots:
 
   rimraf@6.1.5:
     dependencies:
-      glob: 15.0.8
+      glob: 15.0.14
       package-json-from-dist: 1.0.1
 
   rolldown@1.5.1:
@@ -9702,7 +10547,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.1.9: {}
+  tar@8.2.2: {}
 
   teex@1.0.1:
     dependencies:
@@ -9832,8 +10677,6 @@ snapshots:
 
   typescript@5.9.3(patch_hash=b36ac69c8b1d9f2db6fd4bd090ccf2cae0dcd626658e2d06c479e6692ee80db1): {}
 
-  typescript@6.0.3: {}
-
   typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646):
     optionalDependencies:
       '@typescript/typescript-aix-ppc64': 7.0.2
@@ -9898,9 +10741,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
-      isows: 1.0.7(ws@8.23.0)
+      isows: 1.0.7(ws@8.23.4)
       ox: 0.16.7(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
-      ws: 8.23.0
+      ws: 8.23.4
     optionalDependencies:
       typescript: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
     transitivePeerDependencies:
@@ -10087,9 +10930,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.0: {}
-
-  ws@8.23.3: {}
+  ws@8.23.4: {}
 
   wsl-utils@0.4.0:
     dependencies:

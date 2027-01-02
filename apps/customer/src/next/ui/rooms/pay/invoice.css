@@ -1,0 +1,183 @@
+.rm .py-invoice {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--w1);
+  font-size: 14px;
+  line-height: 1.45;
+  & header,
+  .inv-payee {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  & header {
+    justify-content: space-between;
+    color: var(--w3);
+    font-size: var(--rk-small);
+  }
+  & h2 {
+    font-size: 21px;
+    font-weight: 570;
+    letter-spacing: -0.025em;
+  }
+  & .inv-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 20px;
+  }
+  & .inv-block {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    min-width: 0;
+  }
+  & textarea {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 185px;
+    max-height: 50vh;
+    padding: 14px;
+    resize: vertical;
+    background: rgba(var(--g0), 0.34);
+    color: var(--w1);
+    border: 1px solid rgba(var(--t3), 0.17);
+    border-radius: var(--r);
+    font: inherit;
+    line-height: 1.6;
+    user-select: text;
+  }
+  & textarea:focus-visible {
+    outline: 1px solid var(--w2);
+  }
+  & .inv-file {
+    position: relative;
+    cursor: pointer;
+    justify-self: start;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  & .inv-file input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & .inv-file:focus-within {
+    outline: 1px solid var(--w2);
+  }
+  & .m-copy {
+    justify-self: start;
+  }
+  & .rk-field {
+    min-width: 0;
+  }
+  & .rk-field input {
+    text-align: right;
+  }
+  /* An account is checked before it is paid, so it is never cut: beside its name where it fits, else below it, on as many lines as it needs. */
+  & .inv-account {
+    flex-wrap: wrap;
+    gap: 0 10px;
+    height: auto;
+    min-height: 36px;
+    padding-block: 7px;
+  }
+  /* The same text, unseen, gives the box its size. */
+  & .inv-whole {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 1.4;
+    text-align: right;
+    &::after {
+      content: attr(data-text);
+      display: block;
+      visibility: hidden;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    & textarea {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+      min-height: 0;
+      max-height: none;
+      padding: 0;
+      overflow: hidden;
+      resize: none;
+      background: none;
+      border: 0;
+      border-radius: 0;
+      outline: 0;
+      line-height: inherit;
+      text-align: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      &::placeholder {
+        color: var(--w4);
+      }
+    }
+  }
+  & .rk-warn input {
+    appearance: auto;
+  }
+}
+.ph .py-invoice textarea,
+.ph .rm .py-invoice .inv-whole {
+  font-size: 16px;
+}
+.ph .rm .py-invoice .inv-account {
+  height: auto;
+  min-height: 48px;
+}
+
+.rm .py-invoice .inv-danger {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid currentColor;
+  border-radius: var(--r);
+  color: var(--warn);
+  & strong {
+    font-size: 21px;
+    line-height: 1.15;
+  }
+}
+.rm .py-invoice .inv-who {
+  font-size: 20px;
+  line-height: 1.2;
+}
+.rm .py-invoice summary {
+  cursor: pointer;
+  color: var(--w2);
+}
+
+.rm .py-invoice .hold[aria-disabled='true'] {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.rm .py-invoice .inv-danger label {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: inherit;
+}
+.rm .py-invoice .inv-danger input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+/* The phone pane already supplies Back. */
+.ph .py-invoice header .m-copy {
+  display: none;
+}

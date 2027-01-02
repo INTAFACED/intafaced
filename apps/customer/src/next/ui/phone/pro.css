@@ -1,0 +1,397 @@
+/* ---- Pro: the book beside the order */
+.ph .pro {
+  & .p-sides,
+  & .p-ways {
+    display: grid;
+    grid: auto / auto-flow minmax(0, 1fr);
+    gap: 6px;
+  }
+  & .p-sides button {
+    --bh: 36px;
+    --bf: 13px;
+    --bl: 0.16;
+  }
+  & .p-ways {
+    gap: 2px;
+    margin-top: 4px;
+  }
+}
+.ph .p-two {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  gap: 10px;
+  margin: 6px 12px 0;
+  min-height: 404px;
+  /* More of the book where the phone is taller. */
+  @media (min-height: 800px) {
+    min-height: 446px;
+  }
+  /* the book lies under the left thumb as it lies under the right one */
+  &:not(.left) .p-form {
+    order: 2;
+  }
+  &:not(.left) {
+    grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
+  }
+}
+/* Without a book the form has the whole width. */
+.ph .p-two.alone {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.ph .p-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  & .f-end {
+    padding: 0 11px;
+    flex: none;
+    & small {
+      min-height: 0;
+    }
+  }
+  & .f-slide {
+    margin: -4px 12px -6px;
+  }
+  & .f-chips {
+    margin: 1px 0 3px;
+  }
+}
+.ph .p-now {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 11px;
+  border-radius: var(--r);
+  background: rgba(var(--t3), 0.045);
+  font-size: 12px;
+  color: var(--w3);
+  & b {
+    margin-inline-start: auto;
+    font-size: 16px;
+    font-weight: 560;
+    color: var(--w2);
+  }
+}
+.ph .p-form .p-size {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  height: 88px;
+  padding-block: 4px;
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 30px;
+  }
+  & .p-unit {
+    font-size: 13px;
+    color: var(--w2);
+  }
+  & input {
+    flex: none;
+    height: 30px;
+    font-size: 21px;
+    text-align: start;
+    font-weight: 580;
+  }
+  & small {
+    height: 14px;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--w3);
+    white-space: nowrap;
+  }
+}
+.ph :is(.pro, .ps-room) .p-pick {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding-inline: 8px 6px;
+  border-radius: var(--r);
+  color: var(--w1);
+  font-size: 12px;
+  white-space: nowrap;
+  background: rgba(var(--t3), 0.07);
+  & svg {
+    width: 9px;
+    height: 9px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+    opacity: 0.7;
+  }
+  & > span {
+    display: block;
+    font-size: inherit;
+    color: inherit;
+  }
+  /* The ground a thumb hits is 44 tall, and the letters in it are large enough for an iPhone not to draw the page larger. */
+  & select {
+    position: absolute;
+    inset: -8px -4px;
+    width: calc(100% + 8px);
+    height: 44px;
+    margin: 0;
+    opacity: 0;
+    font-size: 16px;
+    appearance: none;
+  }
+  &:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+}
+.ph .p-form .p-size .p-pick {
+  margin-inline-end: -5px;
+}
+.ph .p-trail .p-pick {
+  flex: none;
+  padding-inline: 7px 5px;
+}
+.ph .p-count {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  font-size: 12px;
+  color: var(--w3);
+  & > span {
+    flex: 1;
+    padding-inline-start: 11px;
+  }
+  & b {
+    min-width: 22px;
+    text-align: center;
+    font-size: 15px;
+    color: var(--w1);
+  }
+  & button {
+    width: 44px;
+    height: 44px;
+    font-size: 19px;
+    color: var(--w1);
+    &:disabled {
+      color: var(--w4);
+    }
+  }
+}
+.ph .p-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin: -5px 3px 0;
+  & .f-tick {
+    font-size: 12px;
+    gap: 7px;
+  }
+}
+.ph .p-away {
+  margin-top: 4px;
+  & > span {
+    min-width: 62px;
+  }
+}
+.ph .p-lever {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding-inline-start: 11px;
+  font-size: 12px;
+  color: var(--w3);
+  & > span:first-child {
+    margin-inline-end: auto;
+  }
+  & b {
+    color: var(--w2);
+    font-weight: 530;
+  }
+  /* On the narrowest phone the two presses say it by themselves. */
+  @media (max-width: 374px) {
+    & > span:first-child {
+      display: none;
+    }
+  }
+}
+
+/* ---- the book */
+.ph .p-book {
+  position: relative;
+  min-width: 0;
+}
+.ph .p-book-in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ph .p-heads {
+  display: flex;
+  justify-content: space-between;
+  height: 20px;
+  padding-inline: 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--w3);
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -12px 0;
+  }
+}
+.ph .p-rows {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overflow: clip;
+  & .asks,
+  & .bids {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  & .asks {
+    justify-content: flex-end;
+  }
+  & .asks button,
+  & .bids button {
+    position: relative;
+    flex: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 21px;
+    padding-inline: 5px;
+    font-size: 12px;
+    line-height: 21px;
+    font-variant-numeric: tabular-nums;
+    border-radius: 2px;
+    touch-action: pan-y;
+  }
+  & i {
+    position: absolute;
+    inset-block: 1px;
+    inset-inline-end: 0;
+    border-radius: 2px;
+    opacity: 0.13;
+    background: currentColor;
+  }
+  & .ask {
+    color: var(--down);
+  }
+  & .bid {
+    color: var(--up);
+  }
+  & span,
+  & b {
+    position: relative;
+  }
+  & button > b {
+    font-weight: 480;
+    color: var(--w1);
+  }
+  /* their own orders, their stop and the price that stands in the order: each has a sign of its own and not only a colour */
+  & .mine::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: -1px;
+    width: 3px;
+    height: 13px;
+    border-radius: 2px;
+    background: rgb(var(--t1));
+  }
+  & .stop {
+    box-shadow: inset 0 -1px 0 var(--down);
+  }
+  & .picked {
+    box-shadow: inset 0 0 0 1px rgba(var(--t1), 0.5);
+  }
+  & .under {
+    background: rgba(var(--t1), 0.2);
+  }
+}
+.ph .p-rows .p-mid {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  height: 40px;
+  padding-inline: 5px;
+  & b {
+    font-size: 15px;
+    line-height: 18px;
+    font-weight: 600;
+  }
+  & small {
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--w3);
+    white-space: nowrap;
+  }
+}
+.ph .p-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 44px;
+  & .p-swap {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-inline-end: -8px;
+    color: var(--w3);
+    & svg {
+      width: 15px;
+      height: 15px;
+    }
+  }
+}
+.ph .p-loupe {
+  width: 160px;
+  padding-block: 9px;
+  animation: none;
+}
+/* One-click trading: the switch at the foot of the page, and over the button what the last hold did */
+.ph .p-once {
+  margin: 6px 12px 0;
+  padding-inline: calc(var(--pad) - 12px) 0;
+  & .p-switch {
+    width: 100%;
+    height: 44px;
+    padding-inline: 0 2px;
+    justify-content: space-between;
+    &::before {
+      content: none;
+    }
+  }
+  & p {
+    margin: 0 0 8px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & .press {
+    --bh: 44px;
+    --bf: 13px;
+  }
+  & > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+}

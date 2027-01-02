@@ -1,15 +1,20 @@
 import { defineProcedure, NO_INPUT, type RefusalStatus, type Refusals } from './procedure.js';
 import {
+  protocolEmbeddedWalletBackedUpInputSchema,
   protocolEmbeddedWalletBackedUpOutputSchema,
   protocolEmbeddedWalletCreateInputSchema,
   protocolEmbeddedWalletOutcomeInputSchema,
   protocolEmbeddedWalletOutcomeOutputSchema,
+  protocolEmbeddedWalletReadAllInputSchema,
+  protocolEmbeddedWalletReadAllOutputSchema,
   protocolEmbeddedWalletReadInputSchema,
   protocolEmbeddedWalletReadOutputSchema,
   protocolEmbeddedWalletSpendInputSchema,
   protocolEmbeddedWalletSpendOutputSchema,
   protocolEmbeddedWalletCreateOutputSchema,
   protocolEmbeddedWalletStatusOutputSchema,
+  protocolEmbeddedWalletTicketInputSchema,
+  protocolEmbeddedWalletTicketOutputSchema,
   protocolTestGiftStatusOutputSchema,
   WALLET_NODE_DOWN,
   WALLET_NODE_NO_WALLET,
@@ -33,19 +38,22 @@ import {
   protocolVenueWalletStatusOutputSchema,
 } from './protocol-venue-wallet.js';
 
-const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } as const;
+export const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } as const;
 const serviceBase = { service: 'svc-protocol', transport: 'trpc' } as const;
 const SIGNATURE_PREPARE_SERVICES = { caller: 'service', callers: ['svc-trade'] } as const;
 
 const SIGNED_IN = { caller: 'scope', scope: 'protocol:read', module: 'protocol', plane: 'protocol' } as const;
-const PERSON = { ...SIGNED_IN, person: true } as const;
+export const PERSON = { ...SIGNED_IN, person: true } as const;
 
-const refuse = (status: RefusalStatus, ...codes: string[]): Refusals => Object.fromEntries(codes.map((c) => [c, status]));
-const join = (...parts: Refusals[]): Refusals => Object.freeze(Object.assign({}, ...parts) as Refusals);
+export const refuse = (status: RefusalStatus, ...codes: string[]): Refusals => Object.fromEntries(codes.map((c) => [c, status]));
+export const join = (...parts: Refusals[]): Refusals => {
+  const all: Refusals = Object.assign({}, ...parts);
+  return Object.freeze(all);
+};
 
 const ADDRESS = '0x00000000000000000000000000000000000a11ce';
 
-const PAID_SIGNATURES = join(
+export const PAID_SIGNATURES = join(
   refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_spent'),
   refuse('PRECONDITION_FAILED', 'wallet.paid_signature_ceiling_unset'),
 );
@@ -218,6 +226,23 @@ export const PROTOCOL_EMBEDDED_WALLET_READ = defineProcedure({
   ],
 });
 
+/** Several of those reads on one network in one question. Each is checked as if it came alone. */
+export const PROTOCOL_EMBEDDED_WALLET_READ_ALL = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.readAll',
+  kind: 'query',
+  path: 'embeddedWallet.readAll',
+  access: PERSON,
+  refusals: join(refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET), refuse('NOT_FOUND', WALLET_NODE_NO_WALLET)),
+  input: protocolEmbeddedWalletReadAllInputSchema,
+  output: protocolEmbeddedWalletReadAllOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: 421614, reads: [{ method: 'eth_getBalance', params: [ADDRESS, 'latest'] }] } },
+    { verdict: 'refuse', input: { chainId: 421614, reads: [{ method: 'eth_sendRawTransaction', params: ['0x00'] }] } },
+    { verdict: 'refuse', input: { chainId: 421614, reads: [] } },
+  ],
+});
+
 export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
   ...base,
   name: 'protocol.embeddedWallet.create',
@@ -239,6 +264,22 @@ export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
   ],
 });
 
+/** The person who is signed in lets their TEST wallet do one thing, right now. */
+export const PROTOCOL_EMBEDDED_WALLET_TICKET = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.ticket',
+  kind: 'mutation',
+  path: 'embeddedWallet.ticket',
+  access: PERSON,
+  refusals: join(),
+  input: protocolEmbeddedWalletTicketInputSchema,
+  output: protocolEmbeddedWalletTicketOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { act: 'sign', hash: 'a'.repeat(43) } },
+    { verdict: 'refuse', input: { act: 'everything', hash: 'a'.repeat(43) } },
+  ],
+});
+
 export const PROTOCOL_EMBEDDED_WALLET_BACKED_UP = defineProcedure({
   ...base,
   name: 'protocol.embeddedWallet.backedUp',
@@ -246,9 +287,15 @@ export const PROTOCOL_EMBEDDED_WALLET_BACKED_UP = defineProcedure({
   path: 'embeddedWallet.backedUp',
   access: PERSON,
   refusals: join(),
-  input: NO_INPUT,
+  input: protocolEmbeddedWalletBackedUpInputSchema,
   output: protocolEmbeddedWalletBackedUpOutputSchema,
-  samples: [{ verdict: 'accept' }],
+  samples: [
+    { verdict: 'accept' },
+    { verdict: 'accept', input: { with: 'key' } },
+    { verdict: 'accept', input: { with: 'passkey', credentialId: 'TEST-credential', synced: null } },
+    { verdict: 'accept', input: { with: 'mail', on: true } },
+    { verdict: 'refuse', input: { with: 'mail' } },
+  ],
 });
 
 export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
@@ -275,11 +322,12 @@ export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
   kind: 'mutation',
   path: 'embeddedWallet.spend',
   access: SIGNATURE_PREPARE_SERVICES,
-  refusals: PAID_SIGNATURES,
+  refusals: join(PAID_SIGNATURES, refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_gone'), refuse('BAD_REQUEST', 'wallet.send_refused')),
   input: protocolEmbeddedWalletSpendInputSchema,
   output: protocolEmbeddedWalletSpendOutputSchema,
   samples: [
     { verdict: 'accept', input: { userId: ID, address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'accept', input: { userId: ID, address: ADDRESS, actionKey: 'venue:owner:revoke-agent:1', json: '{}' } },
     { verdict: 'refuse', input: { userId: 'not-a-uuid', address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
     { verdict: 'refuse', input: { userId: ID, address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
     { verdict: 'refuse', input: { userId: ID, address: ADDRESS, actionKey: '' } },
@@ -297,21 +345,3 @@ export const PROTOCOL_TEST_GIFT_STATUS = defineProcedure({
   output: protocolTestGiftStatusOutputSchema,
   samples: [{ verdict: 'accept' }],
 });
-
-export const PROTOCOL_WALLET_PROCEDURES = [
-  PROTOCOL_VENUE_WALLET_CHALLENGE,
-  PROTOCOL_VENUE_WALLET_OPEN,
-  PROTOCOL_VENUE_WALLET_STATUS,
-  PROTOCOL_VENUE_WALLET_DISCONNECT,
-  PROTOCOL_VENUE_WALLET_AUTHORIZE,
-  PROTOCOL_VENUE_WALLET_CHECK,
-  PROTOCOL_VENUE_WALLET_SCREEN,
-  PROTOCOL_VENUE_WALLETS_OF,
-  PROTOCOL_EMBEDDED_WALLET_STATUS,
-  PROTOCOL_EMBEDDED_WALLET_READ,
-  PROTOCOL_EMBEDDED_WALLET_CREATE,
-  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
-  PROTOCOL_EMBEDDED_WALLET_OUTCOME,
-  PROTOCOL_EMBEDDED_WALLET_SPEND,
-  PROTOCOL_TEST_GIFT_STATUS,
-] as const;

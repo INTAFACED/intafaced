@@ -31,6 +31,32 @@ it('reads until two readings agree: the first one mixed two prices, and its doll
   expect(exchange.asked.map(({ body }) => body.type)).toEqual(['allPerpMetas']);
 });
 
+it('takes the entry and the liquidation price of a position as the exchange prints them', async () => {
+  const at = async (more: Parameters<typeof position>[0]) =>
+    (await reading({ open: [position(more)], coins: [usdc('6000.0')] }).reader.account(ADDRESS)).lists[0]!.positions[0]!;
+  const told = await at({ entryPx: '90000.1', liquidationPx: '41464.1847616553' });
+  expect([formatAmount(told.entry!), formatAmount(told.liquidation!)]).toEqual(['90000.1', '41464.1847616553']);
+  expect((await at({ liquidationPx: null })).liquidation).toBeNull();
+  expect(await at({})).not.toHaveProperty('liquidation');
+});
+
+it('reads what an account lent and owes, each with its interest', async () => {
+  const { exchange, reader } = reading();
+  const side = (value: string) => ({ basis: '1.0', value });
+  exchange.answers.borrowLendUserState = {
+    tokenToState: [
+      [0, { borrow: side('741.21360735'), supply: side('0.0') }],
+      [197, { borrow: side('0.0'), supply: side('0.0242645075') }],
+      [360, { borrow: side('0.0'), supply: side('0.0') }],
+    ],
+  };
+  const loans = await reader.loans(ADDRESS);
+  expect(loans.map(({ token, total }) => [token, formatAmount(total)])).toEqual([
+    [0, '-741.21360735'],
+    [197, '0.0242645075'],
+  ]);
+});
+
 it('asks how an account keeps its money only when the live line does not say it', async () => {
   const { exchange, reader } = reading({ coins: [usdc('5.0')] });
   exchange.money = null;
@@ -99,15 +125,53 @@ it('tells every kind of order apart, and an exit from the entry it hangs on', as
   expect(leverage.get('ETH')).toEqual({ leverage: 3, isolated: true });
 });
 
+// Catches: "Your BTC long has no auto-sell" about an account whose stop is number 101 of its orders (#19580).
+it('says that orders may be missing once the exchange named as many as it ever names, and counts no exit inside an entry as one', async () => {
+  const some = (many: number) => Array.from({ length: many }, (_, i) => order({ oid: 1_000 + i }));
+  const cut = async (orders: Moment['orders']) => (await reading({ open: [position()], orders }).reader.account(ADDRESS)).ordersCut;
+  const inside = order({
+    oid: 1,
+    children: [order({ oid: 2, orderType: 'Stop Market', isTrigger: true, triggerPx: '90000.0', side: 'A' })],
+  });
+  expect(await cut(some(100))).toBe(true);
+  expect(await cut([...some(98), inside])).toBe(false);
+  // Every person's account with more than 100 was named whole, up to 2,000.
+  expect(await cut(some(171))).toBe(false);
+  expect(await cut(some(2_000))).toBe(true);
+  expect(await cut([])).toBe(false);
+});
+
 it('says whose account a trading key trades for, and which other accounts somebody has', async () => {
   const { exchange, reader } = reading({});
   exchange.answers['userRole'] = { role: 'agent', data: { user: ADDRESS } };
   exchange.answers['subAccounts'] = [{ name: 'second', subAccountUser: ADDRESS, master: ADDRESS }];
   expect(await reader.role(ADDRESS)).toEqual({ is: 'trading key', of: ADDRESS });
   expect(await reader.others(ADDRESS)).toEqual([{ name: 'second', address: ADDRESS }]);
+  // The one with the most money first, whether it lies in futures or in dollars beside them, and none without any.
+  const holding = (n: number, futures: string, dollars: string) => ({
+    name: `s${n}`,
+    subAccountUser: `0x${String(n).repeat(40)}`,
+    master: ADDRESS,
+    clearinghouseState: { marginSummary: { accountValue: futures } },
+    spotState: {
+      balances: [
+        { coin: 'USDC', token: 0, total: dollars },
+        { coin: 'MEME', token: 7, total: '900000000' },
+      ],
+    },
+  });
+  exchange.answers['subAccounts'] = [holding(1, '0.0', '0.0'), holding(2, '100.5', '0.0'), holding(3, '1.0', '2000.0')];
+  expect(await reader.othersWithMoney(ADDRESS)).toEqual([3, 2].map((n) => `0x${String(n).repeat(40)}`));
   exchange.answers['userRole'] = { role: 'missing' };
   exchange.answers['subAccounts'] = null;
   expect(await reader.role(ADDRESS)).toEqual({ is: 'never used' });
+  // Both have money and trades, and neither is simply somebody who trades.
+  exchange.answers['userRole'] = { role: 'vault' };
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'vault' });
+  exchange.answers['userRole'] = { role: 'subAccount', data: { master: ADDRESS } };
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'sub-account' });
+  exchange.answers['userRole'] = { role: 'user' };
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'account' });
   expect(await reader.others(ADDRESS)).toEqual([]);
 });
 
@@ -148,6 +212,98 @@ it('tells every fill from the moment on at which both lists are whole, and count
   ]);
 });
 
+// Catches: a few full answers about a trader's months that go far over their share, because what they cost was counted only afterwards.
+it('sets aside the most a list can cost before it asks for the months of a trader, and gives back what it did not', async () => {
+  const { exchange, allowance, reader } = reading();
+  const gaveBack: number[] = [];
+  allowance.room.mockImplementation((async () => (unused: number) => void gaveBack.push(unused)) as never);
+  exchange.answers.userFills = [];
+  exchange.answers.userTwapSliceFills = [];
+  exchange.answers.userFunding = Array.from({ length: 30 }, (_, i) => ({
+    time: i,
+    delta: { coin: 'BTC', szi: '0.1', fundingRate: '0.0000125', usdc: '-0.12' },
+  }));
+  await reader.fills(ADDRESS, 'follow');
+  await reader.funding(ADDRESS, { fromMs: 0, untilMs: 9_000 }, 'follow');
+  expect(allowance.room.mock.calls).toEqual([
+    [120, 'follow'],
+    [120, 'follow'],
+    [45, 'follow'],
+  ]);
+  expect(gaveBack).toEqual([100, 100, 23]);
+  // The control: whoever sits in front of it still waits for the question alone.
+  allowance.room.mockClear();
+  await reader.funding(ADDRESS, { fromMs: 0, untilMs: 9_000 }, 'person');
+  expect(allowance.room.mock.calls).toEqual([
+    [20, 'person'],
+    [2, 'person'],
+  ]);
+});
+
+// Catches: every page of somebody's transfers still being asked for after the person who wanted them has gone.
+it('stops asking for transfers when nobody wants them any more', async () => {
+  const pages = async (leave: boolean): Promise<number> => {
+    const { exchange, allowance, reader } = reading();
+    const gone = new AbortController();
+    // Every page is full, so there is always a next one.
+    let from = 0;
+    allowance.room.mockImplementation(async () => {
+      exchange.answers.userNonFundingLedgerUpdates = Array.from({ length: 500 }, (_, i) => ({
+        time: (from += 1),
+        hash: `0x${from}`,
+        delta: { type: 'deposit', usdc: '1.0', at: i },
+      }));
+      if (leave && allowance.room.mock.calls.length === 3) gone.abort();
+      return undefined;
+    });
+    await reader.moves(ADDRESS, 0, { turn: 'follow', signal: gone.signal }).catch(() => undefined);
+    return exchange.asked.length;
+  };
+  expect(await pages(false)).toBeGreaterThan(5);
+  expect(await pages(true)).toBe(2);
+});
+
+// Catches: somebody waiting ten seconds and more for trades that are here, because the minute has no room for what they cost (measured, 27 Dec 2026).
+// And a search, or a list that goes on, no longer waiting for it, so that many of them take more than their share.
+it('hands the trades over as soon as they are here and still counts what they cost. What goes on asking waits for room first', async () => {
+  const { exchange, allowance, reader } = reading();
+  exchange.answers.userFills = Array.from({ length: 2_000 }, (_, i) => ({
+    coin: 'BTC',
+    side: 'B',
+    px: '100.0',
+    sz: '1.0',
+    startPosition: '0.0',
+    dir: 'Open Long',
+    closedPnl: '0.0',
+    crossed: true,
+    fee: '0.01',
+    feeToken: 'USDC',
+    tid: i,
+    oid: i,
+    time: 9_000 - i,
+  }));
+  exchange.answers.userTwapSliceFills = [];
+  exchange.answers.userFunding = Array.from({ length: 499 }, (_, i) => ({
+    time: i,
+    delta: { coin: 'BTC', szi: '0.1', fundingRate: '0.0000125', usdc: '-0.12' },
+  }));
+  let makeRoom = (): void => undefined;
+  const room = new Promise<undefined>((go) => (makeRoom = () => go(undefined)));
+  // a full minute: a question still fits, what its answer cost doesn't
+  allowance.room.mockImplementation(async (weight) => (weight > 20 ? room : undefined));
+  expect((await reader.fills(ADDRESS, 'person')).lines).toHaveLength(1_999);
+  expect(allowance.room.mock.calls).toContainEqual([100, 'person']);
+
+  const waits = [reader.fills(ADDRESS, 'replay'), reader.funding(ADDRESS, { fromMs: 0, untilMs: 9_000 }, 'person')];
+  const done = vi.fn();
+  for (const one of waits) void one.then(done);
+  await vi.waitFor(() => expect(allowance.room.mock.calls.filter(([weight]) => weight > 20)).toHaveLength(3));
+  await new Promise((go) => setImmediate(go));
+  expect(done).not.toHaveBeenCalled();
+  makeRoom();
+  await Promise.all(waits);
+});
+
 // Catches: the funding of one stretch of time told with a hole in it, or with hours of another one, so that a sum is wrong and nobody sees it.
 it('tells the funding of a stretch of time whole, in as many answers as it takes, or says that it can’t', async () => {
   const { exchange, allowance, reader } = reading();
@@ -171,7 +327,7 @@ it('tells the funding of a stretch of time whole, in as many answers as it takes
 });
 
 // Catches: daily-aggregated Hyperliquid funding rows losing nSamples in address-reader so copied accounts cannot attribute opening-day funding.
-it('preserves nSamples >= 2 on daily-aggregated funding rows and omits samples on hourly or 1-sample rows', async () => {
+it('preserves nSamples on daily-aggregated funding rows and omits samples on hourly rows', async () => {
   const { exchange, reader } = reading();
   const day1 = Date.parse('2026-11-10T00:00:00.000Z');
   const day2 = day1 + 86_400_000;
@@ -187,7 +343,7 @@ it('preserves nSamples >= 2 on daily-aggregated funding rows and omits samples o
   expect(lines?.map((row) => [row.atMs, row.samples, 'samples' in row])).toEqual([
     [day1, 7, true],
     [day2, 24, true],
-    [day3, undefined, false],
+    [day3, 1, true],
     [day3 + 3_600_000, undefined, false],
     [day3 + 7_200_000, undefined, false],
   ]);
@@ -243,11 +399,11 @@ it('passes over a paid request allowance and keeps what is older, but still stop
   const move = (time: number, type: string) => ({ time, hash: `0x${String(time).padStart(64, '0')}`, delta: { type, usdc: '10.0' } });
   const told = async (type: string) => {
     exchange.answers['userNonFundingLedgerUpdates'] = [move(1_000, 'deposit'), move(2_000, type), move(3_000, 'deposit')];
-    const { fromMs, lines } = await reader.moves(ADDRESS, 500);
-    return { fromMs, at: lines.map(({ atMs }) => atMs) };
+    const { fromMs, lines, older = [] } = await reader.moves(ADDRESS, 500);
+    return { fromMs, at: lines.map(({ atMs }) => atMs), older: older.map(({ atMs }) => atMs) };
   };
-  expect(await told('reserveRequestWeight')).toEqual({ fromMs: 500, at: [1_000, 3_000] });
-  expect(await told('somethingNew')).toEqual({ fromMs: 2_001, at: [3_000] });
+  expect(await told('reserveRequestWeight')).toEqual({ fromMs: 500, at: [1_000, 3_000], older: [] });
+  expect(await told('somethingNew')).toEqual({ fromMs: 2_001, at: [3_000], older: [1_000] });
 });
 
 // Catches: one balance that nobody knows refusing the whole account, with all its trades (a tester, 25 Dec 2026).
@@ -280,6 +436,25 @@ it('reads everything else of an account that holds something without a number, a
     undefined,
   ]);
   expect(pairs.get('#14881')).toEqual({ token: side, paidIn: 0 });
+});
+
+// Catches: an account of $318.96 told as $13,339.96, for 26,042 sides of predictions that nobody ever traded.
+it('has no price for a side of a prediction market that nobody trades', async () => {
+  const { exchange, reader } = reading();
+  const start = { midPx: null, markPx: '0.5', prevDayPx: '0.0', dayNtlVlm: '0.0' };
+  exchange.answers['spotMetaAndAssetCtxs'] = [
+    { tokens: [{ name: 'HYPE', index: 150 }], universe: [{ name: '@107', tokens: [150, 0] }] },
+    [
+      { ...start, coin: '#912630' },
+      { ...start, coin: '#912631', midPx: '0.5' },
+      { ...start, coin: '#963270', markPx: '0.94225', prevDayPx: '0.88635', dayNtlVlm: '1337.3327' },
+      { ...start, coin: '@107' },
+    ],
+  ];
+  const { prices, pairs } = await reader.coins();
+  const told = [100_912_630, 100_912_631, 100_963_270, 150].map((token) => prices.get(token));
+  expect(told.map((price) => price && formatAmount(price))).toEqual([undefined, '0.5', '0.94225', '0.5']);
+  expect(pairs.get('#912630')).toEqual({ token: 100_912_630, paidIn: 0 });
 });
 
 // Catches: an account told $89,968 too low, and the difference called vaults and staking, because one of its coins trades only against another dollar.
@@ -452,6 +627,12 @@ it('reads perp positions across main and builder market lists over HTTP and trac
   const win = await reader.fillsByTime(ADDRESS, { fromMs: 1_000, untilMs: 20_000 }, { turn: 'replay' });
   expect(win.truncated).toBe(true);
   expect(win.lines).toHaveLength(2_000);
+
+  // A slice after the last ordinary fill is no place to read on from: the ordinary fills in between were never told.
+  exchange.answers.userTwapSliceFillsByTime = [{ fill: { ...usual, fee: '0.01', feeToken: 'USDC', tid: 9_999, oid: 9_999, time: 15_000 } }];
+  const both = await reader.fillsByTime(ADDRESS, { fromMs: 1_000, untilMs: 20_000 }, { turn: 'replay' });
+  expect(both.lines.at(-1)?.atMs).toBe(15_000);
+  expect(both.wholeBeforeMs).toBe(2_999);
 });
 
 // Catches: HTTP money/spot/states/marginMoves miscomputing margin cash effects for accountClassTransfer, send, vaults, staking, or withdrawals.
@@ -560,4 +741,86 @@ it('reads account mode, spot balances, targeted dex states, and exact margin-poo
     ['liquidation', null, null, null],
     ['futureUnknown', null, null, null],
   ]);
+});
+
+// Catches: a stop that never filled missing from what an account had at a minute, one that was set off without its price, or its end taken for its beginning.
+it('reads what became of each order from the lines Hyperliquid keeps of it, after the ones that stand now', async () => {
+  // External: the shape of `historicalOrders` as public accounts were answered on 27 Dec 2026. The numbers are ours.
+  const stop = {
+    coin: 'xyz:TSLA',
+    side: 'A',
+    limitPx: '354.88',
+    sz: '0.0',
+    oid: 12,
+    timestamp: 2_000,
+    triggerCondition: 'Price below 394.32',
+    isTrigger: true,
+    triggerPx: '394.32',
+    children: [],
+    isPositionTpsl: true,
+    reduceOnly: true,
+    orderType: 'Stop Market',
+    origSz: '0.0',
+    tif: null,
+    cloid: null,
+  };
+  const entry = {
+    ...stop,
+    side: 'B',
+    isTrigger: false,
+    triggerPx: '0.0',
+    triggerCondition: 'N/A',
+    isPositionTpsl: false,
+    reduceOnly: false,
+  };
+  const limit = { ...entry, oid: 10, orderType: 'Limit', limitPx: '400.5', origSz: '3.0', tif: 'Gtc', timestamp: 1_000 };
+  const beside = { ...stop, oid: 11, sz: '3.0', origSz: '3.0', isPositionTpsl: false, timestamp: 1_000 };
+  const { exchange, allowance, reader } = reading();
+  exchange.answers = {
+    frontendOpenOrders: [
+      { ...stop, oid: 20, orderType: 'Trailing Stop Market', triggerCondition: 'Activation immediate, retracement 30%, best 401' },
+    ],
+    historicalOrders: [
+      {
+        order: { ...stop, triggerCondition: 'Triggered', isTrigger: false, triggerPx: '0.0', timestamp: 5_000, origSz: '3.0' },
+        status: 'filled',
+        statusTimestamp: 5_000,
+      },
+      { order: stop, status: 'triggered', statusTimestamp: 5_000 },
+      { order: beside, status: 'reduceOnlyCanceled', statusTimestamp: 4_000 },
+      { order: { ...limit, sz: '0.0', children: [beside] }, status: 'filled', statusTimestamp: 3_000 },
+      { order: stop, status: 'open', statusTimestamp: 2_000 },
+      { order: beside, status: 'open', statusTimestamp: 1_000 },
+      { order: { ...limit, sz: '3.0', children: [{ ...beside, oid: 10 }] }, status: 'open', statusTimestamp: 1_000 },
+    ],
+  };
+  const { standing, past } = await reader.orders(ADDRESS, ['', 'para'], { turn: 'replay' });
+  expect(exchange.asked.map(({ body }) => body)).toEqual([
+    { type: 'frontendOpenOrders', user: ADDRESS },
+    { type: 'frontendOpenOrders', user: ADDRESS, dex: 'para' },
+    { type: 'historicalOrders', user: ADDRESS },
+  ]);
+  expect(allowance.room.mock.calls.every(([, turn]) => turn === 'replay')).toBe(true);
+  // A trailing stop moves its price, and nobody tells where it stood before.
+  expect(standing[0]).toMatchObject({ id: '20', kind: 'unknown', endedAtMs: null });
+  // Older lines than the first may be cut off anywhere among those of its moment.
+  expect(past.fromMs).toBe(1_001);
+  const told = past.lines.map((o) => ({ ...o, trigger: o.trigger === null ? null : formatAmount(o.trigger), sent: formatAmount(o.sent) }));
+  expect(told).toHaveLength(3);
+  expect(told).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: '12',
+        kind: 'stop',
+        trigger: '394.32',
+        sent: '0',
+        wholePosition: true,
+        placedAtMs: 2_000,
+        firedAtMs: 5_000,
+        endedAtMs: 5_000,
+      }),
+      expect.objectContaining({ id: '11', kind: 'stop', trigger: '394.32', sent: '3', behind: '10', firedAtMs: null, endedAtMs: 4_000 }),
+      expect.objectContaining({ id: '10', kind: 'limit', trigger: null, sent: '3', behind: null, placedAtMs: 1_000, endedAtMs: 3_000 }),
+    ]),
+  );
 });

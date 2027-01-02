@@ -7,6 +7,7 @@
  * in one direction are: a review is held against the first one, not against the one before it.
  */
 import type { VenuePosition } from '../../../features/trade/plain';
+import { sizeWent } from '../../base/resized';
 import type { Draft } from '../../plug';
 import { paysCents } from '../moves/coin-figures';
 import { compare, dec, SCALE, sub, ZERO, type Scaled } from './amounts';
@@ -14,6 +15,7 @@ import { positionIn, type Facts } from './facts';
 import { pastHalf, same, type Plan } from './plan';
 import type { Turned } from './plans';
 import { leverageFor, PASSED, standing } from './rules';
+import { paidIn } from './names';
 import { coinOf, shown } from './words';
 
 /** After this long a review is a first look again. */
@@ -49,7 +51,7 @@ function exitsMoved(was: Facts, is: Facts): string[] {
     const name = role === 'stop_loss' ? 'stop' : 'target';
     const [before, now] = [at(was, role), at(is, role)];
     if (before === now) return [];
-    if (!now) return [`Your ${coin} position has no ${name} any more.`];
+    if (!now) return [`Your ${coin} position no longer has a ${name}.`];
     return [
       before
         ? `The ${name} of your ${coin} position went from ${before} to ${now}.`
@@ -63,7 +65,7 @@ function leverageMoved(draft: Draft, was: Facts, is: Facts): string[] {
   const uses = (f: Facts) => (draft.do === 'flip' ? f.leverage : leverageFor(draft, f).leverage);
   const [before, now] = [uses(was), uses(is)];
   if (!before || !now || (before.leverageBps === now.leverageBps && before.marginMode === now.marginMode)) return [];
-  const said = (one: typeof now) => `${one.leverageBps / 10_000}x ${one.marginMode}`;
+  const said = (one: typeof now) => `${one.leverageBps / 10_000}× ${one.marginMode}`;
   return [`The leverage in ${coinOf(is.market.symbol)} went from ${said(before)} to ${said(now)}.`];
 }
 
@@ -71,7 +73,7 @@ function leverageMoved(draft: Draft, was: Facts, is: Facts): string[] {
 const far = (before: Scaled, now: Scaled): boolean => (now > before ? sub(now, before) : sub(before, now)) * 20n > before;
 
 function pricesMoved({ plan: before }: Judged['made'], { plan: now }: Judged['made'], was: Facts, is: Facts): string[] {
-  const { symbol, lotSize, quoteAsset } = is.market;
+  const { symbol, lotSize } = is.market;
   const lines: string[] = [];
   const [size, sized] = [dec(before.preview.size), dec(now.preview.size)];
   // On its smallest steps a size can only jump.
@@ -81,7 +83,7 @@ function pricesMoved({ plan: before }: Judged['made'], { plan: now }: Judged['ma
     far(size, sized) &&
     compare(size > sized ? sub(size, sized) : sub(sized, size), dec(lotSize) ?? ZERO) > 0
   )
-    lines.push(`The size went from ${shown(before.preview.size!)} to ${shown(now.preview.size!)} ${coinOf(symbol)}.`);
+    lines.push(sizeWent(shown(before.preview.size!), shown(now.preview.size!), coinOf(symbol)));
   const { best: then } = was;
   const { best: today } = is;
   const orders = before.steps.flatMap((step) => (step.do === 'order' && step.intent.timeInForce === 'IOC' ? [step.intent] : []));
@@ -92,7 +94,7 @@ function pricesMoved({ plan: before }: Judged['made'], { plan: now }: Judged['ma
   }
   const [fee, fees] = [dec(before.preview.fee), dec(now.preview.fee)];
   if (fee !== null && fees !== null && fees > fee && far(fee, fees) && paysCents(fee) !== paysCents(fees))
-    lines.push(`The fee went from ${paysCents(fee)} to ${paysCents(fees)} ${quoteAsset}.`);
+    lines.push(`The fee went from ${paysCents(fee)} to ${paysCents(fees)} ${paidIn(is.market)}.`);
   return lines;
 }
 
@@ -152,7 +154,7 @@ export function reviewMemory() {
     /** What is different now, in words. It then counts as said. */
     since(draft: Draft, each: readonly Judged[], turned: readonly Turned[] = []): readonly string[] {
       // What is cancelled is named, and nothing about it follows from the account.
-      if (draft.do === 'cancel') return [];
+      if (draft.do === 'cancel' || draft.do === 'leave') return [];
       const at = Date.now();
       for (const [key, one] of seen) if (at - one.at > FORGOTTEN_MS) seen.delete(key);
       const key = accountOf(each[0]!.made) + JSON.stringify(draft);

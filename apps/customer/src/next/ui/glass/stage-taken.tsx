@@ -6,7 +6,7 @@ import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Draft, MarketId } from '../../plug.ts';
 import { makes } from '../columns/cents.ts';
 import { cash, day, many, pct, plain, priced, tone } from '../columns/kit.tsx';
-import { offOf, useGiven, useTaken } from '../columns/taken.ts';
+import { LINK_DETAILS, SHARE_DETAILS, offOf, useGiven, useTaken } from '../columns/taken.ts';
 import { Form, Head, useAsk } from './stage-forms.tsx';
 import { useShown, type Line } from './stage-lines.ts';
 import { useGo } from './stage-own.tsx';
@@ -49,7 +49,9 @@ export function TakenForm(): JSX.Element {
                 ),
               ]
             : []),
-          ...(t.target ? [line('new:target', t.target, target.makes ? `Target ${makes(target.makes)}` : 'Target', 'target')] : []),
+          ...(t.target
+            ? [line('new:target', t.target, target.makes ? `Take profit ${makes(target.makes)}` : 'Take profit', 'target')]
+            : []),
         ]
       : [],
     bands: t
@@ -61,8 +63,8 @@ export function TakenForm(): JSX.Element {
   });
   if (!t || !a || !m)
     return (
-      <Group name="A trade for you">
-        <Say>{x.why ?? (t && !a && !m ? 'Its market isn’t traded here.' : 'Reading it…')}</Say>
+      <Group name="Shared trade">
+        <Say>{x.why ?? (t && !a && !m ? 'Market not supported.' : 'Loading trade…')}</Say>
       </Group>
     );
   const { taking } = t,
@@ -70,19 +72,21 @@ export function TakenForm(): JSX.Element {
     review = (): void => void x.take().then((d) => d && ask(d));
   return (
     <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
-      <Head more={<small>{t.onRecord ? 'Shared with you' : 'Sent to you as a link'}</small>}>
+      <Head more={<small>{t.onRecord ? 'Shared with you' : 'Shared by link'}</small>}>
         <b>
           {up ? 'Long' : 'Short'} {a.name ?? a.symbol}
         </b>
       </Head>
-      <Tell name="They got in at">
+      <Tell name="Shared entry">
         {priced(m, t.entry)}
         {x.moved && t.closedAt === null ? <small> {pct(x.moved, 1)} since</small> : null}
       </Tell>
       <Tell name={t.stop ? `Their ${stopNoun(t.side)}, ${off(t.stop.price)}` : `Their ${stopNoun(t.side)}`}>
-        {t.stop ? priced(m, t.stop.price) : 'not said'}
+        {t.stop ? priced(m, t.stop.price) : 'Not shared'}
       </Tell>
-      <Tell name={t.target ? `Their target, ${off(t.target)}` : 'Their target'}>{t.target ? priced(m, t.target) : 'none'}</Tell>
+      <Tell name={t.target ? `Their take profit, ${off(t.target)}` : 'Their take profit'}>
+        {t.target ? priced(m, t.target) : 'Not shared'}
+      </Tell>
       {t.closedAt !== null ? (
         <Tell name={`Closed ${day(t.closedAt)}`}>
           <span className={tone(t.result, 3)}>{pct(t.result, 1)}</span>
@@ -90,14 +94,14 @@ export function TakenForm(): JSX.Element {
       ) : null}
       {t.stop?.part ? (
         <Say warn>
-          Their {stopNoun(t.side)} is for {many(t.stop.part.covers)} of their {many(t.stop.part.of)} {a.symbol} only.
+          Their {stopNoun(t.side)} covers {many(t.stop.part.covers)} of {many(t.stop.part.of)} {a.symbol}.
         </Say>
       ) : null}
-      {t.stop?.late ? <Say warn>They would be liquidated before that {stopNoun(t.side)}.</Say> : null}
+      {t.stop?.late ? <Say warn>Their liquidation price comes before their {stopNoun(t.side)}.</Say> : null}
       {taking.is === 'open' ? (
         <>
           <Big
-            label={`Loss at the ${stopNoun(t.side)}`}
+            label="Risk amount"
             dollars
             value={x.share ? (x.risk ?? '') : x.text}
             set={(p) => {
@@ -105,32 +109,32 @@ export function TakenForm(): JSX.Element {
               x.type(p);
             }}
             go={review}
-            under={<span>{v?.size ? `So your size is ${many(v.size)} ${a.symbol}, ${cash(v.value)}` : ' '}</span>}
+            under={<span>{v?.size ? `Your size ${many(v.size)} ${a.symbol}, ${cash(v.value)}` : ' '}</span>}
           />
-          <Picks label="How much of what you trade with" of={SHARES} on={x.share ?? ''} set={x.pick} />
+          <Picks label="Risk percentage" of={SHARES} on={x.share ?? ''} set={x.pick} />
           {x.needs ? (
-            <Small label={stopFormLabel(t.side)} dollars value={x.stop} set={x.put} go={review} placeholder="or press on the chart" />
+            <Small label={stopFormLabel(t.side)} dollars value={x.stop} set={x.put} go={review} placeholder="or select on chart" />
           ) : null}
-          <Tell name={stop.at ? `If the ${stopNoun(t.side)} at ${priced(m, stop.at)} fires` : `If the ${stopNoun(t.side)} fires`}>
+          <Tell name={stop.at ? `Est. PnL at ${stopNoun(t.side)} ${priced(m, stop.at)}` : `Est. PnL at ${stopNoun(t.side)}`}>
             {stop.makes ? <span className={tone(stop.makes)}>{makes(stop.makes)}</span> : '–'}
           </Tell>
           {t.target ? (
-            <Tell name="At the target">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Tell>
+            <Tell name="At take profit">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Tell>
           ) : null}
           {x.trouble ? <Say warn>{plain(x.trouble)}</Say> : x.note ? <Say>{plain(x.note)}</Say> : null}
           <Press press={review} off={!!x.trouble || x.busy || !v?.size} step={x.step}>
-            {x.busy ? 'Reading the price again…' : 'Review'}
+            {x.busy ? 'Checking price…' : 'Review'}
           </Press>
         </>
       ) : (
         <>
           <Say warn>{taking.words}</Say>
           <Press press={() => go(x.own?.page ?? { k: 'coin', id: a.id })} step={x.step}>
-            {x.own ? (x.own.waits ? `Wait for ${priced(m, x.own.waits)}` : 'Plan your own') : `See ${a.name ?? a.symbol}`}
+            {x.own ? (x.own.waits ? `Wait for ${priced(m, x.own.waits)}` : 'Plan trade') : `See ${a.name ?? a.symbol}`}
           </Press>
         </>
       )}
-      {t.onRecord ? null : <Say>Only these prices came with the link. It can’t say whose trade it is, or whether it is still open.</Say>}
+      {t.onRecord ? null : <Say>{LINK_DETAILS}</Say>}
     </Form>
   );
 }
@@ -143,7 +147,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
   if (!p || !a || !m)
     return (
       <Group name="Share a trade">
-        <Say>{g.why ?? 'Reading it…'}</Say>
+        <Say>{g.why ?? 'Loading trade…'}</Say>
       </Group>
     );
   const copy = (): void => {
@@ -152,34 +156,31 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
       () => tell('Copied'),
       () => {
         field.current?.select();
-        tell('Copy what is marked');
+        tell('Couldn’t copy. Copy the selected link.');
       },
     );
   };
   return (
     <div className="form">
-      <Head more={<small>This and nothing else goes along</small>}>
+      <Head more={<small>Shared prices</small>}>
         <b>
           Share your {p.side} in {a.name ?? a.symbol}
         </b>
       </Head>
-      <Tell name="You got in at">{priced(m, p.entry)}</Tell>
-      <Tell name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : 'none'}</Tell>
-      <Tell name="Target">{g.target ? priced(m, g.target) : 'none'}</Tell>
-      <Say>
-        Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their own
-        review.
-      </Say>
+      <Tell name="Your entry">{priced(m, p.entry)}</Tell>
+      <Tell name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : g.none}</Tell>
+      <Tell name="Take profit">{g.target ? priced(m, g.target) : g.none}</Tell>
+      <Say>{SHARE_DETAILS}</Say>
       {g.note ? <Say warn>{g.note}</Say> : null}
       {g.why ? <Say warn>{g.why}</Say> : null}
       {url ? (
         <label className="small-field wide">
-          <span>The link</span>
+          <span>Trade link</span>
           <input ref={field} value={url} readOnly onFocus={(e) => e.target.select()} />
         </label>
       ) : null}
       <Press press={copy} off={!url}>
-        {said || 'Copy the link'}
+        {said || 'Copy link'}
       </Press>
     </div>
   );

@@ -88,6 +88,7 @@ const URGENCY_RANK: Readonly<Record<Urgency, number>> = {
   'day-limit': 2,
   'safe-money': 3,
   win: 4,
+  told: 5,
 };
 
 const BASE_TIME = Date.UTC(2026, 11, 26, 0, 0, 0);
@@ -369,6 +370,22 @@ function makeConflictSituation(
     }));
   }
 
+  if (rng() < 0.65) {
+    const stake = randomDec(rng, 1, 90_000);
+    const id = lineId('sold', `stop:${index}`);
+    generatedIds.push(id);
+    speakers.push(() => ({
+      id,
+      moment: 'sold',
+      words: `Your stop loss sold at $49,000. The price is lower now: 1 BTC is worth $${stake} less.`,
+      button: 'OK',
+      press: { open: 'dismiss' },
+      stake,
+      until: null,
+      figures: [{ name: 'worth less now', amount: stake, unit: 'USDC' }],
+    }));
+  }
+
   // Adversarial malformed candidates that MUST ALWAYS be rejected by the arbitrator:
   if (rng() < 0.4) {
     const kind = Math.floor(rng() * 5);
@@ -455,7 +472,7 @@ describe('THE NUMBER: 10,000 made-up situations proof', () => {
     let figurelessLines = 0;
     let unauthorizedPushes = 0;
     let unprovableWording = 0;
-    const tierCounts: Record<Urgency, number> = { forced: 0, unprotected: 0, 'day-limit': 0, 'safe-money': 0, win: 0 };
+    const tierCounts: Record<Urgency, number> = { forced: 0, unprotected: 0, 'day-limit': 0, 'safe-money': 0, win: 0, told: 0 };
 
     // 1. 2,000 calm (and watched) accounts -> COMPLETE SILENCE.
     for (let i = 0; i < CALM_COUNT; i += 1) {
@@ -504,7 +521,7 @@ describe('THE NUMBER: 10,000 made-up situations proof', () => {
         /:(?:no-stop|late-stop|part-stop)$/.test(winner.id) &&
         !winner.unread &&
         facts.account.is === 'known' &&
-        cmp(winner.stake, facts.account.value.equity) > 0
+        cmp(winner.stake, facts.account.value.equity ?? '0') > 0
       ) {
         unprovableWording += 1;
       }
@@ -548,7 +565,7 @@ describe('THE NUMBER: 10,000 made-up situations proof', () => {
     expect(figurelessLines).toBe(0);
     expect(unauthorizedPushes).toBe(0);
     expect(unprovableWording).toBe(0);
-    // All five urgency tiers exercised in the 10,000-situation proof.
+    // All six urgency tiers exercised in the 10,000-situation proof.
     for (const tier of URGENCY_ORDER) expect(tierCounts[tier]).toBeGreaterThan(0);
   }, 30_000);
 });

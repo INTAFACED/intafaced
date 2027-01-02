@@ -81,6 +81,7 @@ fn bank(db: &TestDb, age_open: bool) -> Bank {
         store: db.store(),
     })
     .unwrap()
+    .with_transfers(support::open_accounts())
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(freeze.clone()),
@@ -171,12 +172,24 @@ fn spend(b: &Bank, user: &str, id: &str, amount: &str) -> String {
 
 fn book(b: &Bank, user: &str) -> (usize, String) {
     let account = format!(r#"{{"account":{{"venueId":"test-partner-bank","owner":"{user}"}}}}"#);
-    let (status, moves) = send(b, "POST", "/test-partner/moves", &account, Vec::new());
+    let (status, moves) = send(
+        b,
+        "POST",
+        "/test-partner/moves",
+        &account,
+        signed("local-test-stack", &account),
+    );
     assert_eq!(status, 200);
     let Some(Json::Array(moves)) = moves.get("value") else {
         panic!("moves")
     };
-    let (_, balances) = send(b, "POST", "/test-partner/balances", &account, Vec::new());
+    let (_, balances) = send(
+        b,
+        "POST",
+        "/test-partner/balances",
+        &account,
+        signed("local-test-stack", &account),
+    );
     let Some(Json::Array(rows)) = balances.get("value") else {
         panic!("balances")
     };
@@ -400,4 +413,48 @@ fn open_ages_the_named_invite_once_unsigned_a_v1_signature_edited_after_signing_
             "2026-11-29T09:57:55.000Z".to_owned()
         )
     );
+}
+
+#[test]
+fn an_account_that_is_open_and_still_empty_is_there_to_send_money_to() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, false);
+    let listed = || {
+        let input = "/trpc/spaces.list?input=%7B%22limit%22%3A200%7D";
+        let (status, answer) = send(&b, "GET", input, "", person(ADA));
+        assert_eq!(status, 200, "{}", answer.compact());
+        let Some(Json::Array(rows)) = answer.get("result").and_then(|r| r.get("data")).cloned()
+        else {
+            panic!("spaces")
+        };
+        rows.iter()
+            .map(|r| {
+                assert_ne!(r.get("heldAt"), Some(&Json::Null));
+                (
+                    r.get("assetId").unwrap().compact(),
+                    r.get("balance").unwrap().compact(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        mutate(&b, ADA, "testPartner.set", r#"{"custody":"off"}"#).0,
+        200
+    );
+    assert_eq!(listed(), []);
+    let partner = b.door.partner().partner.as_ref().unwrap();
+    partner
+        .lock()
+        .open_currency(ADA, "USDC", door::system_now())
+        .unwrap();
+    let empty = [("\"USDC\"".to_owned(), "\"0\"".to_owned())];
+    assert_eq!(listed(), empty);
+    // Whoever took it off their list doesn't get it back as long as nothing lies there.
+    db.client()
+        .execute("UPDATE bank.spaces SET removed_at=now()", &[])
+        .unwrap();
+    assert_eq!(listed(), []);
+    let fund = r#"{"fundId":"fund-first-usdc","assetId":"USDC","amount":"5"}"#;
+    assert_eq!(mutate(&b, ADA, "testPartner.fund", fund).0, 200);
+    assert_eq!(listed(), [("\"USDC\"".to_owned(), "\"5\"".to_owned())]);
 }

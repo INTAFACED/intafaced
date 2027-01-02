@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { hurtFixture, stopOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
+import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { atItsEnd, atLiquidation, ifClosed } from '../base/at-price';
 import { Command } from '../base/command/command';
@@ -22,7 +22,7 @@ const known = vi.hoisted(() => ({ sums: new Map<string, unknown>(), bps: null as
 vi.mock('./account', async (real) => ({
   ...(await real<object>()),
   soFars: { read: () => ({ is: 'known', value: known.sums, at: 0 }), watch: () => () => undefined },
-  leaveBps: () => known.bps,
+  leaveBps: (_get: unknown, _market: string, resting: boolean) => (resting ? 2_000_000_000_000_000_000n : known.bps),
 }));
 beforeEach(() => {
   // A line that nobody can read is told to the browser, and has to fail here.
@@ -174,7 +174,7 @@ it('counts the whole trade once a part of it closed, and says so', () => {
 
 it('names no loss at a price its stop never lets it reach, or while its stop isn’t read', () => {
   const { plug, trade } = there(SEEN, [stopOrder(BTC, 'sell', '48372', '0.84')]);
-  expect(row(plug)).toMatch(/after its auto-sell/);
+  expect(row(plug)).toMatch(/after its stop loss/);
   expect(row(plug)).not.toMatch(/\$/);
   expect(row({ ...plug, positions: live([{ ...trade, guardsRead: 'unknown' as const }]) })).not.toMatch(/\$/);
 });
@@ -223,4 +223,28 @@ it('says of an order without a stop what the way to its liquidation costs, and n
   expect(atItsEnd({ ...v, liquidation: { before: null, after: null } }, 'long')).toBeNull();
   expect(atItsEnd({ ...v, noLiquidationAfter: true }, 'long')).toBeNull();
   expect(atItsEnd(null, 'long')).toBeNull();
+});
+
+// A limit on the way used to turn the whole At each level column into a before-fees price move.
+it('charges resting fills and split exits exactly once without changing the gross price study', () => {
+  const x: One = { ...SEEN, entry: '48097', size: '0.02068', mark: '48113', liquidation: '20000', mode: 'isolated' };
+  known.bps = 5_000_000_000_000_000_000n;
+  known.sums.set(BTC, paid(x, null, '0.49732298', '0'));
+  const stop = stopOrder(BTC, 'sell', '47134', x.size);
+  const order = waitingOrder({
+    symbol: BTC,
+    side: 'buy',
+    price: '47500',
+    amount: '0.01052',
+    remaining: '0.01052',
+    venueClientOrderId: 'buy',
+  });
+  const exit = { ...stopOrder(BTC, 'sell', '47134', '0.01052'), waitsForEntry: true, parentClientOrderId: 'buy' };
+  const at = (orders: VenueOrder[]) => there(x, orders).plug.whatIf({ [BTC]: '47134' }).positions[0];
+  expect(at([stop, order, exit])).toMatchObject({ profit: '-23.76516', whole: '-25.09771338' });
+  expect(at([stop])).toMatchObject({ whole: '-20.89952854' });
+  expect(at([stopOrder(BTC, 'sell', '47600', '0.01034'), stopOrder(BTC, 'sell', '47134', '0.01034')])).toMatchObject({
+    profit: '-15.0964',
+    whole: '-16.08349776',
+  });
 });

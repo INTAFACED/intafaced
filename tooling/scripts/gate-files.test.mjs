@@ -47,7 +47,7 @@ test('gate files: the review additions (rules every agent loads, repo-wide confi
     'services/svc-x/CLAUDE.md',
     'packages/a/b/CLAUDE.md',
     '.agents/skills/x/SKILL.md',
-    'docs/agents/build-slice.md',
+    'docs/agents/build.md',
     'services/svc-x/AGENTS.md',
     'tooling/x/SKILL.md',
     '.cursor/rules/any.mdc',

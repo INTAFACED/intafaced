@@ -1,0 +1,153 @@
+/* One page for a whole morning. It stands in a window of the desk, and on Home and the phone in their own: colours and letters come from there. */
+.mornings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  & ul,
+  & dl {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  & li {
+    padding: 10px 0;
+    border-block-end: 1px solid rgb(255 255 255 / 0.1);
+  }
+  & li b {
+    font-weight: 600;
+  }
+  & p {
+    margin: 2px 0 0;
+    opacity: 0.72;
+    line-height: 1.45;
+  }
+  & li[data-off] :is(.m-off, [role='status']) {
+    color: #ffc38a;
+    opacity: 1;
+  }
+  & li[data-done] [role='status'] {
+    color: #69e4b4;
+    opacity: 1;
+  }
+  & summary {
+    width: fit-content;
+    margin-block-start: 4px;
+    font-size: 12px;
+    opacity: 0.6;
+    cursor: pointer;
+  }
+  & .m-line {
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    align-items: flex-start;
+    & > div {
+      min-width: 0;
+    }
+  }
+  & .m-acts {
+    display: flex;
+    opacity: 0.75;
+    flex: none;
+    gap: 4px;
+  }
+  & button:not(.primary) {
+    padding: 4px 8px;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-align: center;
+    cursor: pointer;
+    &:hover:enabled {
+      background: rgb(255 255 255 / 0.08);
+    }
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+  & .m-pick {
+    display: block;
+    width: 100%;
+    margin-block-start: 8px;
+    padding: 10px 12px;
+    text-align: start;
+    line-height: 1.45;
+  }
+  & dl > div {
+    display: grid;
+    grid-template-columns: 3.4em 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding-block-start: 6px;
+  }
+  & dd {
+    margin: 0;
+  }
+  & form {
+    display: flex;
+    gap: 8px;
+    margin-block-start: 8px;
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 6px;
+    background: rgb(255 255 255 / 0.04);
+    color: inherit;
+    font: inherit;
+  }
+  & .m-next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-block-start: 8px;
+  }
+  & .m-end {
+    display: grid;
+    gap: 6px;
+  }
+}
+/* On a low screen the lines scroll behind it: the press and what it does stay in sight. */
+.window .mornings .m-end {
+  position: sticky;
+  bottom: -20px;
+  margin-block-end: -20px;
+  padding-block: 10px 20px;
+  background: var(--panel);
+}
+:is(.glass, .ph) .mornings {
+  padding: 0 22px 22px;
+  & .primary {
+    min-height: 46px;
+    padding: 10px 18px;
+    border: 1px solid rgb(255 255 255 / 0.5);
+    border-radius: 10px;
+    background: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.03));
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+}
+@media (pointer: coarse) {
+  .mornings summary {
+    padding-block: 8px;
+  }
+  .mornings :is(button, input) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

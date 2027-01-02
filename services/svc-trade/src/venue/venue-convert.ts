@@ -286,6 +286,8 @@ export interface ConvertAsk {
   readonly to: string;
   readonly amount: Amount;
   readonly quoteKey: string;
+  /** How far from the best price this person lets it go, in hundredths of a percent. It only ever tightens our own cap. */
+  readonly slippageBps?: number;
 }
 
 export type ConvertSigner = { readonly role: 'owner' | 'agent'; readonly address: string };
@@ -453,6 +455,9 @@ export class VenueConverts {
     if (typeof ask.quoteKey !== 'string' || !KEY_RE.test(ask.quoteKey))
       bad('quoteKey must be 8 to 80 letters, digits, "_" or "-", made once per ask and reused on a retry');
     if (typeof ask.amount !== 'bigint' || ask.amount <= 0n) bad('amount must be a positive decimal string');
+    const own = ask.slippageBps;
+    if (own !== undefined && (!Number.isInteger(own) || own < 1 || own >= 10_000))
+      bad('slippageBps must be a whole number of hundredths of a percent, from 1 to 9999');
     const owner = (await door.account(ask.owner)).owner;
     const had = await this.deps.store.get(principal.userId, ask.quoteKey);
     if (had) return same(had, owner, ask);
@@ -465,7 +470,8 @@ export class VenueConverts {
         'trade.convert_cash_not_enough',
         422,
       );
-    const cap = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const ours = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const cap = own === undefined ? ours : Math.min(own, ours);
     const venue = await door.venue();
     const best = venue.bestPrices ? await venue.bestPrices(market.symbol) : null;
     const reference = best ? (side === 'buy' ? best.value.ask : best.value.bid) : null;
@@ -496,9 +502,11 @@ export class VenueConverts {
           detail: 'our builder fee is not published (owner value blank), so no sell is priced',
         });
       const discount = preview.value.feeDiscount;
+      // The preview knows what they agreed to, so its rate is the one their order carries.
+      const rate = preview.value.builderFeeBps ?? published.feeBps;
       builderFee = {
         kind: 'quote_asset',
-        bps: discount ? discountedBuilderFee(published.feeBps, discount.bps) : published.feeBps,
+        bps: discount ? discountedBuilderFee(rate, discount.bps) : rate,
         amount: preview.value.builderFee.known ? { known: true, value: preview.value.builderFee.value.amount } : { known: false },
       };
     }
@@ -545,16 +553,17 @@ export class VenueConverts {
     const stored = await door.stored(principal, key);
     if (!stored?.signature) await this.assertFreshOrReadLeg(q);
     if (q.cashLeg) {
+      const intent = orderOf({
+        symbol: q.market,
+        side: q.side,
+        amount: q.size,
+        price: q.limitPrice,
+        timeInForce: 'IOC',
+        clientOrderKey: key,
+      });
+      if (!(await this.cashWent(q))) await door.assertAdmitsNew(principal, { owner, intent }, { convert: true });
       const cashLeg = await this.carryCash(door, principal, { q, leg: q.cashLeg });
-      const prepared = await door.prepare(
-        principal,
-        {
-          owner,
-          signer: orderSigner(agent, owner),
-          intent: orderOf({ symbol: q.market, side: q.side, amount: q.size, price: q.limitPrice, timeInForce: 'IOC', clientOrderKey: key }),
-        },
-        { convert: true },
-      );
+      const prepared = await door.prepare(principal, { owner, signer: orderSigner(agent, owner), intent }, { convert: true });
       return { ...prepared, cashLeg };
     }
     return door.prepare(
@@ -644,7 +653,10 @@ export class VenueConverts {
     if (read.state === 'accepted') return { state: 'accepted', detail: null, coinKept: null };
     if (read.state !== 'refused') return { state: 'waiting', detail: null, coinKept: null };
     const never = await neverArrived();
-    return read.refusal?.code === 'nonce_rejected' ? never : { ...never, state: 'refused', detail: read.refusal?.detail ?? null };
+    const { code } = read.refusal ?? {};
+    return code === 'nonce_rejected' || code === 'never_sent'
+      ? never
+      : { ...never, state: 'refused', detail: read.refusal?.detail ?? null };
   }
 
   async history(door: UserVenueDoor, principal: Principal, owner: string): Promise<{ conversions: Conversion[]; asOf: Date | null }> {
@@ -688,6 +700,13 @@ export class VenueConverts {
     for (const q of linked.values()) conversions.push(await this.linkedOf(q, null));
     conversions.sort((a, b) => b.acceptedAt.getTime() - a.acceptedAt.getTime());
     return { conversions, asOf: fills.asOf };
+  }
+
+  /** Once the partner has it, the coin in between is theirs already, and only the rest of the way is left. */
+  private async cashWent(q: ConvertQuote): Promise<boolean> {
+    if (!q.cashLeg?.acceptedAt) return false;
+    const read = await (this.deps.cashLeg ?? NO_CASH_LEG).leg(this.forwarded, cashLegKey(q.owner, q.quoteId));
+    return read !== null && read !== 'unread';
   }
 
   private async carryCash(
@@ -857,7 +876,13 @@ function orderOf({
 }
 
 function same(q: ConvertQuote, owner: string, ask: ConvertAsk): ConvertQuote {
-  if (q.owner !== owner || q.from !== ask.from || q.to !== ask.to || q.spend !== ask.amount)
+  if (
+    q.owner !== owner ||
+    q.from !== ask.from ||
+    q.to !== ask.to ||
+    q.spend !== ask.amount ||
+    q.slippageBps > (ask.slippageBps ?? q.slippageBps)
+  )
     refuse('this quoteKey already priced a different conversion: make a new key for a new ask', 'trade.convert_quote_key_reused', 409);
   return q;
 }

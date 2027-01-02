@@ -4,13 +4,14 @@
  * Approved by owner for closed-app urgent warnings (project-state decision PR #5728).
  *
  * Security invariants:
- * - Listens ONLY on 127.0.0.1 (never exposed off-box).
+ * - Listens ONLY on 127.0.0.1 (never exposed off-box). `--inside` is for a container on a host (tooling/host/host.yml): it listens on that
+ *   container's own network, which has no published port, and still wants the bearer token.
  * - Uses maintained `web-push` for RFC 8291 AES-128-GCM encryption and RFC 8292 VAPID ES256 signing.
  * - Generates its VAPID keypair + bearer token once on disk with mode 0600; never prints or logs secrets.
  * - Closed allowlist of browser push hosts (Google, Mozilla, Apple, Microsoft) over HTTPS:443 only,
  *   plus public-IP DNS verification and zero redirect following (prevents SSRF & DNS rebinding).
  * - Deduplicates on Idempotency-Key across retries and restarts so the same key never sends twice.
- * - Encrypts minimal screen-matching text only ({ title, body, href }); never includes user/account metadata.
+ * - Encrypts the text a screen shows and nothing else ({ title, body, href, full, calm, tag }); never user or account metadata.
  * - Returns HTTP 410 on upstream 404/410 so svc-notify deletes dead subscriptions automatically.
  */
 import crypto from 'node:crypto';
@@ -37,13 +38,59 @@ const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,256}$/;
 const B64URL_KEY_RE = /^[A-Za-z0-9_-]{16,256}$/;
 const RELATIVE_HREF_RE = /^\/(?!\/|\\)/;
 
-/** Closed allowlist of notification kinds permitted over push. */
+/** So long a push service keeps a message for a phone that is off or without net. A code is no use any more once it has run out. */
+const KEPT_FOR_S = 3 * 86_400;
+const CODE_KEPT_FOR_S = 15 * 60;
+
+/** What a phone is told: the same list as `PHONE_KINDS` in `services/svc-notify/src/channels/channel.ts`, and the test compares the two. */
 export const ALLOWED_PUSH_KINDS = new Set([
   'notify.channel.verify',
   'trade.urgent.forced_close',
   'trade.urgent.no_stop',
   'trade.urgent.part_stop',
   'trade.urgent.late_stop',
+  'trade.urgent.unwatched',
+  'trade.urgent.walk_away',
+  'trade.urgent.loan',
+  'trade.urgent.loan_sold',
+  'trade.urgent.order_stays',
+  'trade.exit_failed.stop_loss',
+  'trade.exit_failed.take_profit',
+  'trade.position.liquidated',
+  'trade.risk.margin',
+  'trade.risk.margin_call',
+  'trade.risk.liquidation',
+  // Urgent and about their own account (project-state decision PR #6092).
+  'bank.bill.missed',
+  'bank.shop.other_number',
+  'bank.shop.refund_asked',
+  'money.card_asks',
+  'money.guard.higher_limit',
+  // Where a seller's sales go, only to that seller (project-state decision PR #6092).
+  'money.guard.paid_into_asked',
+  'money.guard.paid_into_counts',
+  // Only to the owner of the account (project-state decision PR #6092). A friend's or an heir's warning has another name and is refused here (project-state#5944).
+  'protocol.protected_account.own.payment_asked',
+  'protocol.protected_account.own.leave_asked',
+  'protocol.protected_account.own.change_asked',
+  'protocol.protected_account.own.friend_agreed',
+  'protocol.protected_account.own.daily_changed',
+  'protocol.protected_account.own.allowance_given',
+  'protocol.protected_account.own.all_stopped',
+  'protocol.protected_account.own.owner_named',
+  'protocol.protected_account.own.owner_overruled',
+  'protocol.protected_account.own.claim_stopped',
+  'protocol.protected_account.own.owner_changed',
+  'protocol.protected_account.own.heir_waits',
+  'protocol.protected_account.own.unfollowed',
+  'protocol.protected_account.own.own_account',
+  'trade.fill',
+  'trade.wait.ready',
+  'trade.wait.ended',
+  'alert.price.crossed',
+  'alert.funding.crossed',
+  'alert.watch.crossed',
+  'alert.scan.matched',
 ]);
 
 /** Closed allowlist of official browser push vendor hosts (Google, Mozilla, Apple, Microsoft). */
@@ -190,17 +237,41 @@ function hasControlChar(value) {
   return false;
 }
 
-/** Minimal screen-matching payload: strictly title, body, and optional safe same-site href only. */
-export function buildWirePayload({ title, body, data }) {
-  const safeTitle = typeof title === 'string' ? title.trim().slice(0, 200) : '';
-  const safeBody = typeof body === 'string' ? body.trim().slice(0, 500) : '';
+const textOf = ({ title, body }) => ({
+  title: typeof title === 'string' ? title.trim().slice(0, 200) : '',
+  body: typeof body === 'string' ? body.trim().slice(0, 500) : '',
+});
+
+const isMoment = (at) => Number.isSafeInteger(at) && at > 0;
+
+/**
+ * What the device gets: the text, a safe address in our own app, and whether it can wait while somebody is looking at the app (`calm`).
+ * A message with amounts carries them only in `full`: a device shows that one when it knows that its owner shows amounts (`push-sw.js`),
+ * and in every doubt the text without them.
+ */
+export function buildWirePayload({ title, body, quiet, calm, tag, at, moment, data }) {
+  const full = textOf({ title, body });
+  const without = quiet && typeof quiet === 'object' ? textOf(quiet) : null;
   const rawHref = data && typeof data === 'object' ? data.href : null;
   const safeHref =
     typeof rawHref === 'string' && RELATIVE_HREF_RE.test(rawHref) && !hasControlChar(rawHref) && rawHref.length <= 512 ? rawHref : null;
   return {
-    title: safeTitle,
-    body: safeBody,
+    ...(without ?? full),
     ...(safeHref ? { href: safeHref } : {}),
+    ...(without ? { full } : {}),
+    ...(calm === true ? { calm: true } : {}),
+    // A phone that was off shows it later, and then says when it happened (`push-sw.js`).
+    ...(isMoment(at) ? { at } : {}),
+    // A time that the text names in UTC. The device writes its own there. Only words that stand in the text already travel, so it can't say anything new.
+    ...(isMoment(moment?.at) && typeof moment.text === 'string' && moment.text && full.body.includes(moment.text)
+      ? { moment: { text: moment.text, at: moment.at } }
+      : {}),
+    ...(typeof tag === 'string' &&
+    /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9}|away:\d{1,9}|one-line:loan:near(?::[23])?|loan-sold:\d{1,9})$/.test(
+      tag,
+    )
+      ? { tag }
+      : {}),
   };
 }
 
@@ -404,7 +475,7 @@ export async function sendEncryptedWebPush({
   wirePayload,
   vapid,
   urgency = 'high',
-  ttlSeconds = 3600,
+  ttlSeconds = KEPT_FOR_S,
   timeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS,
   lookup = (hostname) => dns.lookup(hostname, { all: true, verbatim: true }),
   requestImpl = https.request,
@@ -573,7 +644,7 @@ export function createPushGatewayServer({
     const bodyRes = await readBoundedJson(req);
     if (!bodyRes.ok) return sendJson(res, bodyRes.status, { error: bodyRes.error });
 
-    const { channel, kind, to, title, body, severity, data } = bodyRes.value;
+    const { channel, kind, to, title, body, quiet, calm, tag, at, moment, severity, data } = bodyRes.value;
     if (channel !== 'push' || typeof title !== 'string' || typeof body !== 'string') {
       return sendJson(res, 400, { error: 'invalid_push_request' });
     }
@@ -588,7 +659,7 @@ export function createPushGatewayServer({
       return sendJson(res, 422, { error: 'endpoint_not_allowed' });
     }
 
-    const wirePayload = buildWirePayload({ title, body, data });
+    const wirePayload = buildWirePayload({ title, body, quiet, calm, tag, at, moment, data });
     const urgency = severity === 'critical' || severity === 'action' ? 'high' : 'normal';
 
     const outcome = await dedupStore.runOnce(idempotencyKey, async () => {
@@ -601,6 +672,7 @@ export function createPushGatewayServer({
           privateKey: secrets.privateKey,
         },
         urgency,
+        ttlSeconds: kind === 'notify.channel.verify' ? CODE_KEPT_FOR_S : KEPT_FOR_S,
       });
       if (sent.ok) {
         log(`push status=${sent.status}`);
@@ -633,31 +705,33 @@ function parseCliArgs(argv) {
   let secretsPath = null;
   let dedupPath = null;
   let port = DEFAULT_PUSH_GATEWAY_PORT;
+  let host = LOOPBACK_HOST;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--secrets') secretsPath = argv[++i];
     else if (arg === '--dedup') dedupPath = argv[++i];
     else if (arg === '--port') port = Number(argv[++i]);
+    else if (arg === '--inside') host = '0.0.0.0';
   }
   if (!secretsPath) throw new Error('--secrets <path> is required');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error(`invalid --port ${port}`);
-  return { secretsPath: path.resolve(secretsPath), dedupPath: dedupPath ? path.resolve(dedupPath) : null, port };
+  return { secretsPath: path.resolve(secretsPath), dedupPath: dedupPath ? path.resolve(dedupPath) : null, port, host };
 }
 
 const SELF = fileURLToPath(import.meta.url);
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
-  const { secretsPath, dedupPath, port } = parseCliArgs(process.argv.slice(2));
+  const { secretsPath, dedupPath, port, host } = parseCliArgs(process.argv.slice(2));
   const secrets = await ensurePushSecrets(secretsPath);
   const dedupStore = new PushIdempotencyStore(dedupPath);
   const log = (line) => process.stdout.write(`${new Date().toISOString()} ${line}\n`);
   const server = createPushGatewayServer({ secrets, dedupStore, log });
   server.on('error', (err) => {
     const code = err && typeof err === 'object' && 'code' in err ? err.code : 'listen_error';
-    log(`beta-push-gateway failed to listen on ${LOOPBACK_HOST}:${port} code=${String(code)}`);
+    log(`beta-push-gateway failed to listen on ${host}:${port} code=${String(code)}`);
     process.exit(1);
   });
-  server.listen(port, LOOPBACK_HOST, () => {
-    log(`beta-push-gateway listening on ${LOOPBACK_HOST}:${port}`);
+  server.listen(port, host, () => {
+    log(`beta-push-gateway listening on ${host}:${port}`);
   });
   const shutdown = () => {
     server.close(() => process.exit(0));

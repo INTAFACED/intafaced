@@ -1,6 +1,8 @@
+import { bigDatesReader } from './market-facts/big-dates.js';
 import { coinFactsReader } from './market-facts/coin-facts.js';
+import { dayRatesReader } from './market-facts/day-rates.js';
 import Fastify, { LogController } from 'fastify';
-import { databaseRetrySeconds } from '@intafaced/db';
+import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
@@ -9,11 +11,11 @@ import { createIdentityOperationDecisionClient } from '@intafaced/contracts/oper
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { createStepUpCheck } from '@intafaced/contracts/step-up-check';
-import { loadBotVerificationPolicy } from './algo/bots-verification.js';
 import { TradingControls } from './controls/trading-controls.js';
 import { createLiveTradingOperator } from './controls/identity-port.js';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
-import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv } from '@intafaced/config';
+import { createConnectionControl, createReviewRead } from './quant/live-run/assistant-review.js';
+import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { env } from './env.js';
 import { TradeService } from './spot/trade-service.js';
 import { readOcoIntents } from './spot/oco-intent.js';
@@ -25,13 +27,13 @@ import { createLedgerClient } from './ledger-client.js';
 import { createLedgerPages } from './ledger-history.js';
 import { VenueMarginSamples } from './venue/venue-margin-samples.js';
 import { registerClosureCheck } from './closure/closure-check.js';
-import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
+import { caughtUp, subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
 import { OwnAgentPlans } from './venue/own-agent-plans.js';
 import { OwnRuleWatch } from './venue/own-rule-watch.js';
 import type { OwnAgentsDoor } from './venue/own-agents-router.js';
 import { identityApprovalBook } from './admin/identity-approval.js';
-import { createLiveTierClient } from './recurring/live-tier.js';
+import { createLiveTierClient } from './live-tier.js';
 import { PlatformPauseDesk, sameSymbol } from './controls/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
@@ -54,18 +56,38 @@ import { registerVipRest } from './spot/vip-rest.js';
 import { createRequestEdgeContext } from './edge-trust.js';
 import { installRouteInventory } from './route-inventory.js';
 import { installOwnWalletGuard } from './venue/own-wallets.js';
-import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
+import { RISK_KINDS, SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlKeptMonthsStore } from './statements/kept-months.js';
+import { FreezeLeft, SqlFreezeLeftStore } from './venue/freeze-left.js';
+import { SqlTradeNotesStore } from './venue/trade-notes.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { parseBuilderFee } from './venue/user-venue-door.js';
+import { OrderSender, SENDER_LINE } from './venue/who-sends.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
 import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
 import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
+import { SignalRuns } from './quant/live-run/signal-runs.js';
+import { EverythingOff } from './quant/live-run/everything-off.js';
+import { labTests } from './quant/live-run/lab-tests.js';
+import { labWants } from './quant/live-run/lab-wants.js';
+import { followStands } from './quant/live-run/trader-stands.js';
+import { followEnded } from './quant/live-run/trader-ended.js';
+import { traderWants } from './quant/live-run/trader-wants.js';
+import { registerAlertDoor } from './quant/live-run/alerts.js';
+import { otherSenders } from './quant/live-run/other-senders.js';
+import { asksStill } from './quant/live-run/still-acts.js';
+import { observePositions } from './quant/live-run/assistant-positions.js';
+import { busRunEnded, keepTelling, tellEnded } from './quant/live-run/run-ended-notice.js';
+import { busPermissionEnds, tellPermissionEnds } from './quant/live-run/run-permission-notice.js';
+import { StrategyDoor } from './quant/live-run/strategy-door.js';
+import { strategyOrderBound } from './quant/live-run/signal-start.js';
+import { SignalStore } from './quant/live-run/signal-store.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createIdentityFreezeRead } from './quant/live-run/ports.js';
+import { assertCannotRaise, assertIdeasHaveLogin } from './quant/live-run/ideas-login.js';
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
@@ -76,14 +98,21 @@ import { AutoTopUpEnded, busAutoTopUpEnded, endAutoTopUps } from './venue/auto-t
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
 import { installRequestLane } from './venue/venue-lane.js';
 import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
+import { spreadPieces } from './venue/spread-fills.js';
 import { WalletArrivalWatch, walletWatchFromEnv } from './venue/wallet-arrival-watch.js';
 import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
+import { ReachedByAccount } from './venue/reached-by-account.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
 import { SqlMarginUseStore } from './venue/margin-use-store.js';
+import { registerNewOrdersStop, SqlNewOrdersStop } from './venue/new-orders-stop.js';
+import { busUncoveredNotices } from './venue/uncovered-notice.js';
 import { UrgentNoticeWatch } from './venue/urgent-notice-watch.js';
+import { coinOfSymbol } from './venue/urgent-notice-math.js';
 import { SqlUrgentNoticeStore } from './venue/urgent-notice-store.js';
+import { SqlWalkAwayStore } from './venue/walk-away-store.js';
+import { WalkAways } from './venue/walk-away.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
@@ -108,11 +137,8 @@ import { presentPairRisk } from './spot/pair-rules.js';
 import { writeOperatorAudit } from './admin/common.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
-import { closeWhenAnswered, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
-import { RecurringBuys } from './recurring/recurring-buys.js';
-import { loadRecurringTopUpCap } from './recurring/policy.js';
-import { busRecurringNotices } from './recurring/notices.js';
-import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
+import { closeWhenAnswered, loggedRequest, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { stillWorking } from './venue/still-working.js';
 import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
@@ -133,13 +159,14 @@ registerProcessHooks(
 assertNoLocalTestFixtures(process.env);
 const testAgeDoor = testAgeDoorOpen(process.env);
 
-const sql = postgres(env.DATABASE_URL, {
-  max: env.DATABASE_POOL_MAX,
+const line = {
+  infer: true,
   backoff: databaseRetrySeconds,
-  ssl: env.DATABASE_SSL ? 'require' : false,
+  ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
-});
+} as const;
+const sql = postgres(env.DATABASE_URL, { ...line, max: env.DATABASE_POOL_MAX });
 await sql`SELECT 1 FROM trade.markets LIMIT 1`.catch((cause) => {
   throw new Error('trade schema is missing — run migrations before starting svc-trade', { cause });
 });
@@ -178,7 +205,7 @@ const bus = await JetStreamEventBus.connect({
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
   logController: new LogController({ disableRequestLogging: true }),
   maxParamLength: 5_000,
 });
@@ -197,10 +224,6 @@ installAgentKeyConfinement(app, {
   confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
 });
 retainRawBody(app);
-const botVerification = loadBotVerificationPolicy({
-  TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
-  TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
-});
 const trade = new TradeService(sql, {
   accountAdmission: tradingControls,
   marketLifecycle,
@@ -222,7 +245,24 @@ const stepUp = createStepUpCheck({
       })
     : null,
 });
-const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s, doorS2s });
+// There is no goodbye when this process ends: its last order may still be on its way then (who-sends.ts).
+const sender = new OrderSender(sql, postgres(env.DATABASE_URL, { ...line, ...SENDER_LINE }));
+await sender.start();
+const walkAwayStore = new SqlWalkAwayStore(sql);
+const userVenueWiring = wireUserVenue({
+  app,
+  sql,
+  sender,
+  bus,
+  stepUp,
+  perks,
+  outS2s,
+  doorS2s,
+  stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
+  cameBack: (who, at) => walkAwayStore.over(who, at),
+});
+const newOrdersStop = new SqlNewOrdersStop(sql);
+registerNewOrdersStop(app, { stop: newOrdersStop, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,
@@ -233,6 +273,7 @@ const {
   venueDelistingNotices,
   venueConverts,
   dailyLossStore,
+  personDays,
   coolDownStore,
   tradeLimitStore,
 } = userVenueWiring;
@@ -278,10 +319,16 @@ const {
 const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
+const protectionEngineMs = env.TRADE_PROTECTION_ENGINE_INTERVAL_MS;
+if (userVenue && protectionEngineMs === 0)
+  process.stderr.write(
+    `${JSON.stringify({ level: 'error', msg: 'trade.protection_engine.off', message: 'TRADE_PROTECTION_ENGINE_INTERVAL_MS is 0: no stop follows a fill, and nobody hears of one' })}\n`,
+  );
 const venueEntryExits = userVenue
   ? new VenueEntryExits({
       door: userVenue,
       store: new SqlEntryExitStore(sql),
+      watchPractice: protectionEngineMs > 0,
       keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
       notices: busEntryExitNotices(bus),
       closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -303,6 +350,7 @@ const venueProtections: VenueProtections | null =
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         liveTier: (userId) => protectionTier.tierOf(userId),
         freeze: protectionFreeze,
+        notices: busUncoveredNotices(bus),
         now: () => new Date(),
       })
     : null;
@@ -319,6 +367,7 @@ const venueSpotConditionals: VenueSpotConditionals | null = userVenue
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => protectionTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
+      notices: busUncoveredNotices(bus),
       now: () => new Date(),
     })
   : null;
@@ -339,6 +388,7 @@ const venueAlgo =
     ? new VenueAlgoOrders({
         door: userVenue,
         store: new SqlVenueAlgoStore(sql),
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         agent: venueSpotConditionals,
         pauses: platformPauses,
         now: () => new Date(),
@@ -347,6 +397,7 @@ const venueAlgo =
 venueAlgoRef = venueAlgo;
 if (userVenue) endAutoTopUps(new AutoTopUpEnded({ sql, door: userVenue, tell: busAutoTopUpEnded(bus), now: () => new Date() }));
 const venueDeskUsers = new ActiveUsers(VENUE_DESK_ACTIVE_MS);
+const balanceWatchStore = new SqlBalanceWatchStore(sql);
 const venueBalanceWatch = userVenue
   ? new VenueBalanceWatch({
       venue: () => userVenue.venue(),
@@ -355,7 +406,7 @@ const venueBalanceWatch = userVenue
         users: () => venueDeskUsers.active(),
         accountsOf: (venueId, userId) => userVenueStore.ownerSignedAccounts(userId, venueId),
       },
-      store: new SqlBalanceWatchStore(sql),
+      store: balanceWatchStore,
       pace: new AccountPace(
         accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
           BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
@@ -364,6 +415,7 @@ const venueBalanceWatch = userVenue
       publish: async (userId, change) => {
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
+      pieces: (account, since) => spreadPieces(sql, account, since),
       publishFill: async (userId, fill) => {
         marginUseWatch.filled(fill);
         urgentNoticeWatch.filled(fill);
@@ -402,10 +454,27 @@ const marginUseWatch = new MarginUseWatch({
 const urgentNoticeWatch = new UrgentNoticeWatch({
   venue: userVenue ? () => userVenue.venue() : null,
   accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
-  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
+  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since, RISK_KINDS),
   store: new SqlUrgentNoticeStore(sql),
   publish: async (notice) => {
     await bus.publish('venueUrgentNotice', notice, { idempotencyKey: notice.alertKey });
+  },
+  loanNear: async (notice) => {
+    await bus.publish('venueLoanNear', notice, { idempotencyKey: notice.noticeKey });
+  },
+  loanSold: async (notice) => {
+    await bus.publish('venueLoanSold', { ...notice, sold: [...notice.sold] }, { idempotencyKey: notice.noticeKey });
+  },
+  moved: (account, at) => balanceWatchStore.moved(account, at),
+  unwatched: async (notice) => {
+    await bus.publish('venueUnwatched', notice, { idempotencyKey: notice.noticeKey });
+  },
+  away: {
+    store: walkAwayStore,
+    broken: async ({ symbols, ...notice }) => {
+      const coins = symbols.map(coinOfSymbol);
+      await bus.publish('venueWalkAwayBroken', { ...notice, coins }, { idempotencyKey: notice.noticeKey });
+    },
   },
   now: () => new Date(),
   restPerMinute:
@@ -413,7 +482,12 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
     (accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
       BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE),
 });
-const venueDailyLoss = userVenue ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date() }) : null;
+const venueDailyLoss = userVenue
+  ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date(), days: personDays })
+  : null;
+const walkAways = userVenue
+  ? new WalkAways({ door: userVenue, store: walkAwayStore, signed: userVenueStore, now: () => new Date() })
+  : null;
 const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
 const venueTradeLimits = userVenue ? new VenueTradeLimits({ door: userVenue, store: tradeLimitStore, now: () => new Date() }) : null;
 const venueRiskAlerts = userVenue
@@ -432,9 +506,6 @@ const venueProfitLocks = userVenue
       readEveryMs: env.TRADE_PROFIT_LOCK_READ_EVERY_MS,
     })
   : null;
-const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  ? Number(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  : 0;
 if (venueProtections && protectionEngineMs > 0) {
   let busy = false;
   setInterval(() => {
@@ -462,8 +533,13 @@ const ownRuleWatch =
         door: userVenue,
         limits: dailyLossStore,
         coolDowns: coolDownStore,
+        orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
+        tellStays: async (notice) => {
+          await bus.publish('venueOrderStays', notice, { idempotencyKey: notice.noticeKey });
+        },
         keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
         now: () => new Date(),
+        days: personDays,
       })
     : null;
 if (ownRuleWatch && protectionEngineMs > 0) {
@@ -482,9 +558,7 @@ if (ownRuleWatch && protectionEngineMs > 0) {
       });
   }, protectionEngineMs).unref();
 }
-const balanceWatchMs = /^\d+$/.test(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
-  ? Number(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
-  : protectionEngineMs;
+const balanceWatchMs = env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS;
 if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
   let busy = false;
   setInterval(() => {
@@ -562,8 +636,40 @@ const liveRunTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_
 const quantHalts = new StrategyHaltDesk({
   sql,
   approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
+  byItself: userVenue?.byItself ?? null,
   now: () => new Date(),
 });
+const strategiesMayTrade = env.TRADE_STRATEGY_RUNS === 'on';
+assertIdeasHaveLogin({ trade: strategiesMayTrade, url: env.TRADE_IDEAS_DATABASE_URL, isTest: isExplicitDevOrTest(process.env.APP_ENV) });
+const ideasSql = env.TRADE_IDEAS_DATABASE_URL
+  ? postgres(env.TRADE_IDEAS_DATABASE_URL, {
+      infer: true,
+      max: Math.min(4, env.DATABASE_POOL_MAX),
+      backoff: databaseRetrySeconds,
+      ...sslFor(env.TRADE_IDEAS_DATABASE_URL, env.DATABASE_SSL),
+      connection: { search_path: 'trade,public', application_name: `${env.SERVICE_NAME}-ideas` },
+      onnotice: () => undefined,
+    })
+  : sql;
+if (ideasSql !== sql) await assertCannotRaise(ideasSql);
+const strategyRuns =
+  userVenue && agentAccountValues.asset !== null
+    ? new SignalRuns({
+        door: userVenue,
+        runs: new SqlLiveRunStore(sql),
+        store: new SignalStore(ideasSql, sql),
+        personLimits: dailyLossStore,
+        asset: agentAccountValues.asset,
+        worstPriceBps: agentAccountValues.bounds.worstPriceBps,
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
+        largestOrder: strategiesMayTrade ? strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL) : null,
+        asks: labWants(env.TRADE_LAB_URL),
+        asksTrader: traderWants(env.TRADE_FOLLOW_URL),
+        tellsEnded: followEnded(env.TRADE_FOLLOW_URL),
+        isOn: strategiesMayTrade,
+        now: () => new Date(),
+      })
+    : null;
 const liveRuns = userVenue
   ? new LiveRuns({
       door: userVenue,
@@ -581,30 +687,33 @@ const liveRuns = userVenue
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       liveTier: (userId) => liveRunTier.tierOf(userId),
       halts: quantHalts,
+      signals: strategyRuns,
       now: () => new Date(),
     })
   : null;
-liveRuns?.supervise();
+if (strategyRuns && isExplicitDevOrTest(process.env.APP_ENV))
+  keepTelling(() =>
+    observePositions(sql, strategyRuns, {
+      now: () => new Date(),
+      tell: async (seen) => {
+        await bus.publish('assistantRunObserved', seen, { idempotencyKey: 'assistant-position:' + seen.runId + ':' + seen.exposure.at });
+      },
+    }),
+  );
+if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus, strategyRuns), () => new Date()));
+if (strategyRuns) keepTelling(() => tellPermissionEnds(sql, busPermissionEnds(bus), () => new Date()));
 await userVenueWiring.startAtBoot();
-const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
+const builderFeeWiring = wireBuilderFees({
+  sql,
+  ledger,
+  userVenue,
+  userVenueDoors,
+  leadersSharesAt: userVenueWiring.partnerDesk?.sharesAt,
+  tellForgotten: userVenueWiring.partnerDesk?.tellForgotten,
+  log: app.log,
+});
 const { builderFees } = builderFeeWiring;
 const readPlatformPauses = () => platformPauses.snapshot();
-const recurringTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const recurringBuys = userVenue
-  ? new RecurringBuys({
-      door: userVenue,
-      store: new SqlRecurringStore(sql),
-      keys: serverAgentKeys,
-      verification: () => botVerification,
-      keySeed: env.TRADE_AGENT_KEY_SEED,
-      liveTier: (userId) => recurringTier.tierOf(userId),
-      freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
-      notices: busRecurringNotices(bus, (message, fields) => app.log.warn(fields, message)),
-      platformPauses: readPlatformPauses,
-      topUpCap: loadRecurringTopUpCap(process.env),
-      now: () => new Date(),
-    })
-  : null;
 const tradeOpsApprovals = currentTradingRestrictApprovals() ?? identityApprovalBook(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const ownAgentsDoor: OwnAgentsDoor | null =
   userVenue && ownAgentTrading && ownAgentRebalance
@@ -613,6 +722,7 @@ const ownAgentsDoor: OwnAgentsDoor | null =
           store: ownAgentPlanStore,
           events: ownAgentPlanStore,
           trading: ownAgentTrading,
+          door: userVenue,
           rebalance: ownAgentRebalance,
           protections: venueProtections,
           venue: () => userVenue.venue(),
@@ -628,6 +738,33 @@ const ownAgentsDoor: OwnAgentsDoor | null =
           now: () => new Date(),
         },
       }
+    : null;
+const strategyDoor =
+  userVenue && liveRuns
+    ? new StrategyDoor({
+        door: userVenue,
+        live: liveRuns,
+        runs: new SqlLiveRunStore(sql),
+        signals: strategyRuns,
+        everything: new EverythingOff({
+          paired: createConnectionControl(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
+          byItself: userVenue.byItself,
+          runs: liveRuns,
+          others: otherSenders({
+            parts: venueAlgo,
+            plans: ownAgentsDoor?.plans ?? null,
+            assistants: agentOrders,
+            entries: venueSpotConditionals,
+          }),
+          still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL, signed: env.TRADE_MONEY_URL }),
+        }),
+        lab: labTests(env.TRADE_LAB_URL),
+        follows: followStands(env.TRADE_FOLLOW_URL),
+        review: isExplicitDevOrTest(process.env.APP_ENV) ? createReviewRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s) : null,
+        builder: env.TRADE_USER_VENUE_BUILDER_ADDRESS.trim().toLowerCase() || null,
+        asset: agentAccountValues.asset,
+        now: () => new Date(),
+      })
     : null;
 export const appRouter = createTradeRouter(
   trade,
@@ -661,7 +798,6 @@ export const appRouter = createTradeRouter(
   { venue: userVenue ? () => userVenue.venue() : null, store: new SqlPreparedActionStore(sql) },
   agentDesk,
   quantHalts,
-  recurringBuys,
   {
     audit: (row, at) => writeOperatorAudit(sql, row, at),
     venue: userVenue ? () => userVenue.venue() : null,
@@ -689,6 +825,8 @@ export const appRouter = createTradeRouter(
   venueEntryExits,
   {
     coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
+    dayRates: dayRatesReader(env.TRADE_DAY_RATES_SOURCE),
+    bigDates: bigDatesReader(env.TRADE_BIG_DATES_SOURCE),
     dayLines: userVenueWiring.dayLines,
   },
   venueCoolDowns,
@@ -711,6 +849,23 @@ export const appRouter = createTradeRouter(
     await bus.publish('venueCopyClosed', copy, { idempotencyKey: `${copy.copyKey}:${copy.userId}` });
   },
   new SqlKeptMonthsStore(sql),
+  userVenue
+    ? {
+        working: stillWorking({
+          uses: [venueSpotConditionals, venueProtections],
+          waitingFor: (userId, owner) => venueEntryExits?.waitingFor(userId, owner) ?? Promise.resolve(0),
+          liveRuns: new SqlLiveRunStore(sql),
+          plans: ownAgentPlanStore,
+        }),
+        strategies: strategyRuns ? (whose) => strategyRuns.store.working(whose) : undefined,
+        told: new ReachedByAccount(sql),
+      }
+    : null,
+  strategyDoor,
+  new SqlTradeNotesStore(sql),
+  new FreezeLeft({ doors: userVenueDoors, signed: userVenueStore, store: new SqlFreezeLeftStore(sql), now: () => new Date() }),
+  protectionEngineMs > 0 && venueProtections ? venueAlgo : null,
+  walkAways,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -728,14 +883,20 @@ const freezeConsumers = {
   liveRuns,
   agentOrders,
   ownAgentTrading,
-  recurringBuys,
   venueProtections,
   venueSpotConditionals,
   venueAlgo,
 };
-subscriptions.push(await subscribeSelfFreeze(bus, freezeConsumers));
-subscriptions.push(await subscribeSupportAccountFreeze(bus, freezeConsumers));
-subscriptions.push(await subscribeStaffAccountFreeze(bus, freezeConsumers));
+const freezeWords = [
+  await subscribeSelfFreeze(bus, freezeConsumers),
+  await subscribeSupportAccountFreeze(bus, freezeConsumers),
+  await subscribeStaffAccountFreeze(bus, freezeConsumers),
+];
+subscriptions.push(...freezeWords);
+void caughtUp(freezeWords, { withinMs: 60_000 }).then((isDone) => {
+  if (!isDone) app.log.warn('freezes from before this start still wait; strategies are watched again all the same');
+  liveRuns?.supervise();
+});
 const venueMoneyJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'venue money job tick failed') });
 builderFeeWiring.scheduleJobs(venueMoneyJobs);
 userVenueWiring.partnerDesk?.schedule(venueMoneyJobs, userVenueDoors);
@@ -756,8 +917,6 @@ const feeTierJobs = startFeeTierJobs({
 });
 const ownAgentPlans = ownAgentsDoor?.plans;
 const planJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'plan tick failed') });
-if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
-  planJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
 if (env.TRADE_ALGO_JOBS_ENABLED && ownAgentPlans)
   planJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
@@ -768,7 +927,12 @@ app.get('/ready', async (_req, reply) => {
     app.log.warn({ err }, 'not ready: the trade database did not answer');
     return reply.code(503).send({ ready: false, reason: 'the trade database did not answer' });
   }
-  return { ready: true };
+  // Nobody knows is a third answer: svc-edge tells people whether they can trade.
+  const newOrders = await newOrdersStop.stands().then(
+    (stopped) => (stopped ? 'stopped' : 'open'),
+    () => 'unknown',
+  );
+  return { ready: true, newOrders };
 });
 registerPublicRest(app, {
   markets: (limit) => trade.markets(limit),
@@ -833,7 +997,6 @@ registerTestAgeDoor(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
   subjects: {
-    'recurring-buy': ageRecurringBuy(sql),
     'daily-loss-limit': ageDailyLossLimit(sql),
     'cool-down': ageCoolDown(sql),
     'trade-limit': ageTradeLimit(sql),
@@ -841,6 +1004,10 @@ registerTestAgeDoor(app, {
   },
   installRawBody: false,
 });
+registerAlertDoor(
+  app,
+  strategiesMayTrade && strategyRuns ? { runs: new SqlLiveRunStore(sql), store: strategyRuns.store, now: () => new Date() } : null,
+);
 registerPrivateRest(app, {
   userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
   userVenueSpreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
@@ -868,8 +1035,8 @@ registerPrivateRest(app, {
     (await sql`SELECT 1 FROM trade.positions WHERE user_id = ${principal.userId} AND status IN ('open', 'closing') LIMIT 1`).length > 0,
   userBalances: (userId) => ledger.balances('user', userId),
   subAccountBalances: (subAccountId) => ledger.balances('subaccount', subAccountId),
-  recurring: recurringBuys,
   userVenue: userVenueRouter,
+  groups: userVenueWiring.groups,
   agentAccounts,
   agentOrders,
   agentActivity,
@@ -923,7 +1090,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();
       const heard = Date.now();
-      await sql.end({ timeout: 5 });
+      await Promise.all([...new Set([sql, ideasSql])].map((one) => one.end({ timeout: 5 })));
       // Whoever ends late is killed after 10 s, with everybody at the door of the new version: this says which part took it.
       app.log.info({ answeredMs: answered - since, eventsMs: heard - answered, databaseMs: Date.now() - heard }, 'svc-trade ended');
       process.exit(0);

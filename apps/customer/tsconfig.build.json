@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "files": ["src/main.tsx", "vite.config.ts"],
+  "files": ["src/main.tsx", "src/next/frame/keys.ts", "vite.config.ts"],
   "include": ["src/**/*.d.ts", "src/**/*.worker.ts"]
 }

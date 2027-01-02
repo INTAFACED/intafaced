@@ -14,22 +14,30 @@ const PAID_OUT_TOKEN = '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d';
 /** Where the exchange sends USDC that leaves it for another network ("System addresses", token 0). */
 const LEAVES_TO = '0x2000000000000000000000000000000000000000';
 
-/** One question to the exchange. Asked again only while it says it is busy (429), never when it answers something unwanted. */
+/**
+ * One question to the exchange. Asked again while it says it is busy (429) and while no answer comes at all: the runner's own line was away for half
+ * a minute on 1 January 2027, and reading twice changes nothing there. Never when it answers something unwanted.
+ */
 export async function info(body) {
   let answer;
   const ask = async () => {
-    const res = await fetch(HL_INFO, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (res.ok) answer = await res.json();
-    return res.status;
+    try {
+      const res = await fetch(HL_INFO, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (res.status === 429) return 'busy';
+      if (res.ok) answer = await res.json();
+      return 'answered';
+    } catch (err) {
+      return `no answer: ${err.cause?.code ?? err.name}`;
+    }
   };
   await expect
-    .poll(ask, { message: `Hyperliquid's test network answers ${body.type}`, timeout: 60_000, intervals: [5_000, 10_000] })
-    .not.toBe(429);
+    .poll(ask, { message: `Hyperliquid's test network answers ${body.type}`, timeout: 120_000, intervals: [5_000, 10_000] })
+    .toBe('answered');
   if (answer === undefined) throw new Error(`Hyperliquid's test network refused ${body.type}`);
   return answer;
 }

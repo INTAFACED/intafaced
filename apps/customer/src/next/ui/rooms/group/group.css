@@ -1,0 +1,328 @@
+/* A leader's invitation. White in its four strengths carries it: the brightest part of the bar is the one the invitation is about. */
+:is(.glass, .ph) {
+  & .gi-asks {
+    & p:first-child {
+      font-size: 12.5px;
+      line-height: 17px;
+      color: var(--w3);
+    }
+    & h2 {
+      margin-top: 2px;
+      font-size: 21px;
+      line-height: 26px;
+      font-weight: 600;
+      letter-spacing: -0.016em;
+      color: var(--w1);
+      overflow-wrap: anywhere;
+    }
+    & .gi-who {
+      margin-top: 5px;
+      font-size: 12px;
+      line-height: 17px;
+      color: var(--w3);
+      text-wrap: pretty;
+    }
+    & .gi-lead {
+      margin-top: 6px;
+      font-size: 13px;
+      line-height: 19px;
+      color: var(--w2);
+      text-wrap: pretty;
+    }
+  }
+  & .gi-pane {
+    padding: 14px 16px 15px;
+  }
+  & .gi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 24px;
+    & h2 {
+      min-width: 0;
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 600;
+      color: var(--w1);
+      overflow-wrap: anywhere;
+    }
+  }
+  & .gi-sizes {
+    display: flex;
+    flex: none;
+    margin-inline-end: -7px;
+    & button {
+      position: relative;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      line-height: 24px;
+      color: var(--w3);
+      &[aria-checked='true'] {
+        color: var(--w1);
+        background: rgba(var(--t3), 0.13);
+      }
+      &:focus-visible {
+        box-shadow: 0 0 0 1px var(--w2);
+      }
+    }
+  }
+  & .gi-sum {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    margin-top: 7px;
+    & b {
+      font-size: 20px;
+      line-height: 25px;
+      font-weight: 600;
+      letter-spacing: -0.014em;
+      color: var(--w1);
+    }
+    & span {
+      font-size: 12.5px;
+      color: var(--w3);
+    }
+  }
+  & .gi-bar {
+    display: flex;
+    gap: 2px;
+    height: 6px;
+    margin-top: 9px;
+    & i {
+      flex: 1 1 0;
+      min-width: 3px;
+      border-radius: 1.5px;
+    }
+  }
+  & .gi-bar .ex,
+  & .gi-dot.ex {
+    background: rgba(var(--t3), 0.26);
+  }
+  & .gi-bar .le,
+  & .gi-dot.le {
+    background: var(--w1);
+  }
+  & .gi-bar .us,
+  & .gi-dot.us {
+    background: rgba(var(--t3), 0.58);
+  }
+  & .gi-rows {
+    margin-top: 5px;
+  }
+  & .gi-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--hair);
+    font-size: 13px;
+    line-height: 18px;
+    & dt {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      color: var(--w2);
+    }
+    & dd {
+      flex: none;
+      font-weight: 560;
+      color: var(--w1);
+    }
+  }
+  & .gi-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+  & .gi-foot {
+    margin-top: 9px;
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  /* The line of the leader's own list, as it stands there. */
+  & .gi-seen {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 9px;
+    padding: 9px 11px;
+    border-radius: 7px;
+    background: rgba(var(--t3), 0.075);
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--w3);
+    & b {
+      font-weight: 580;
+      color: var(--w1);
+      white-space: nowrap;
+    }
+    & em {
+      margin-inline-start: auto;
+      font-style: normal;
+      color: var(--w2);
+      text-align: end;
+    }
+  }
+  & .gi-face {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: rgba(var(--t3), 0.16);
+    font-size: 11px;
+    line-height: 20px;
+    font-weight: 600;
+    text-align: center;
+    color: var(--w1);
+  }
+  & .gi-never {
+    margin-top: 9px;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & .gi-cannot {
+    margin-top: 5px;
+    list-style: none;
+    font-size: 13px;
+    line-height: 18px;
+    & li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--hair);
+      &:last-child {
+        padding-bottom: 0;
+        border-bottom: 0;
+      }
+    }
+    & svg {
+      flex: none;
+      width: 12px;
+      height: 12px;
+      fill: none;
+      stroke: var(--w3);
+      stroke-width: 1.3;
+      stroke-linecap: round;
+    }
+    & b {
+      font-weight: 540;
+      color: var(--w1);
+    }
+    & span {
+      margin-inline-start: auto;
+      color: var(--w3);
+      font-size: 12px;
+      text-align: end;
+    }
+  }
+  & .gi-join {
+    margin-top: 16px;
+    & .press {
+      width: 100%;
+      justify-content: center;
+      text-align: center;
+    }
+    & p {
+      margin-top: 8px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--w3);
+      text-wrap: balance;
+    }
+    & .gi-no {
+      color: var(--warn);
+    }
+    & .gi-out {
+      display: block;
+      min-height: 32px;
+      margin: 4px auto 0;
+      padding: 0 12px;
+      font-size: 12px;
+      color: var(--w3);
+      &:hover {
+        color: var(--w1);
+      }
+      &:disabled {
+        color: var(--w4);
+      }
+    }
+  }
+  & .gi-wait {
+    font-size: 13px;
+    color: var(--w3);
+  }
+}
+.ph .gi-pane {
+  padding: 14px 16px 15px;
+  & .gi-sizes button {
+    height: 28px;
+    line-height: 28px;
+    /* What a thumb presses reaches further than what it sees. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -9px 0;
+    }
+  }
+  & .gi-join .press {
+    --bh: 46px;
+    --bf: 14px;
+  }
+  & .gi-join .gi-out {
+    min-height: 44px;
+  }
+}
+.glass main.rm[data-room='group'] {
+  display: grid;
+}
+.glass .gi-mac {
+  display: grid;
+  grid-template-columns: minmax(380px, 1fr) minmax(360px, 1.1fr);
+  gap: 11px;
+  place-self: start center;
+  width: min(100%, 1040px);
+  max-height: 100%;
+  min-height: 0;
+  &.one {
+    grid-template-columns: minmax(0, 480px);
+    justify-content: center;
+  }
+  & .gi-column {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+  & .gi-pane {
+    flex: none;
+    padding: 17px 20px 18px;
+  }
+  & .gi-first {
+    align-self: start;
+  }
+  & .gi-join .press {
+    --bh: 40px;
+    --bf: 13.5px;
+  }
+}
+@media (max-width: 900px) {
+  .glass .gi-mac {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden auto;
+  }
+}

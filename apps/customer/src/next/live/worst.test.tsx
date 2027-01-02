@@ -184,7 +184,7 @@ it('is the figure without a stop past the forced close, and the price alone befo
         const way = side === 'long' ? -1 : 1,
           end = String(50_000 + way * off * 50_000),
           { tab, danger } = await trade({ side, end, ...(alone ? { alone } : {}) });
-        for (const at of [0.004, 0.019, 0.035]) {
+        for (const at of [0.004, 0.018, 0.035]) {
           if (at >= off) continue;
           const stop = String(50_000 + way * at * 50_000),
             { preview } = await reviewed(tab, stopAt(stop)),
@@ -221,7 +221,7 @@ it('says it for a new trade too, in the sentence and in the figures', async () =
     stop: '49000',
     target: 'none',
   });
-  expect(made.words).toContain('If the price leaps past it, the exchange closes the trade near 47,500.');
+  expect(made.words).toContain('In a price gap the exchange liquidates the trade near 47,500.');
   expect(made.words).not.toContain('44,100');
   expect(made.preview.stopReach).toMatchObject({ price: '47500', forced: true });
   const most = made.preview.stopReach!.makes!;

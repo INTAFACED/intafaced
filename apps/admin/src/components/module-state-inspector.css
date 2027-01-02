@@ -91,8 +91,7 @@
 }
 .module-inspector .mi-read-failure,
 .module-inspector .mi-current,
-.module-inspector .mi-history,
-.module-inspector .mi-write-boundary {
+.module-inspector .mi-history {
   display: grid;
   gap: 12px;
   min-width: 0;
@@ -109,8 +108,7 @@
   border-radius: 8px;
 }
 .module-inspector .mi-read-failure > p,
-.module-inspector .mi-current > p,
-.module-inspector .mi-write-boundary > p {
+.module-inspector .mi-current > p {
   margin: 0;
   font-size: 14px;
   line-height: 22px;
@@ -145,7 +143,6 @@
 .module-inspector .mi-audit time {
   overflow-wrap: anywhere;
 }
-.module-inspector .mi-write-boundary,
 .module-inspector .mi-controls {
   border-top: 1px solid var(--if-border);
   padding-top: 20px;
@@ -174,17 +171,6 @@
 .mi-registry .mi-registry-intro p {
   margin: 0;
 }
-.adm-alertstrip.mi-console-boundary {
-  align-items: flex-start;
-  gap: 12px;
-  background: var(--if-surface);
-  border-bottom-color: var(--if-border-strong);
-}
-.mi-console-boundary .adm-chip {
-  flex-shrink: 0;
-  font-size: 11px;
-  line-height: 20px;
-}
 .mi-boundary-body {
   display: flex;
   flex: 1;
@@ -192,30 +178,6 @@
   align-items: center;
   gap: 4px 20px;
   min-width: 0;
-}
-.mi-boundary-summary {
-  flex: 1 1 360px;
-  margin: 0;
-  min-width: 0;
-  color: var(--if-text-muted);
-  font-size: 13px;
-  line-height: 20px;
-}
-.mi-deployment {
-  min-width: 0;
-  max-width: 100%;
-}
-.mi-deployment[open] {
-  flex-basis: 100%;
-}
-.mi-deployment > summary {
-  min-height: 44px;
-  padding: 12px 0;
-  cursor: pointer;
-  color: var(--if-text);
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 500;
 }
 .mi-deployment-facts {
   display: grid;
@@ -230,15 +192,8 @@
   margin: 0;
 }
 @media (max-width: 600px) {
-  .adm-alertstrip.mi-console-boundary {
-    gap: 8px;
-  }
-  .mi-boundary-body,
-  .mi-deployment {
+  .mi-boundary-body {
     width: 100%;
-  }
-  .mi-boundary-summary {
-    flex-basis: auto;
   }
 }
 @media (max-width: 900px) {
@@ -255,9 +210,6 @@
     flex-direction: column;
   }
   .module-inspector .mi-heading > .adm-btn {
-    width: 100%;
-  }
-  .module-inspector .mi-write-boundary > .adm-btn {
     width: 100%;
   }
 }

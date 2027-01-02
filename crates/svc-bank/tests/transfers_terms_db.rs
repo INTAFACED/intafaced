@@ -158,3 +158,29 @@ fn the_daily_limit_counts_what_was_posted_today_and_a_fresh_reservation_and_a_qu
         over.unwrap();
     }
 }
+
+#[test]
+fn quote_and_send_share_the_same_window_across_midnight() {
+    let Some(db) = tdb() else { return };
+    let mut c = db.client();
+    publish_usdt(&db);
+    let at = Instant(terms::utc_day_start(now()).0 + 60_000);
+    for (id, age) in [
+        ("across-midnight", 120_000_i64),
+        ("one-day-old", 86_400_000),
+    ] {
+        c.execute(
+            "INSERT INTO bank.personal_transfers (transfer_id, ledger_tx_id, from_user_id, from_space_id, to_user_id, asset_id, amount, status, created_at)
+             VALUES ($1,'tx-' || $1,$2,gen_random_uuid(),$3,'USDT',80,'posted',timestamptz 'epoch' + $4::int8 * interval '1 millisecond')",
+            &[&id, &ADA, &BOB, &(at.0 - age)],
+        ).unwrap();
+    }
+    let q = terms::quote(&mut c, ADA, "USDT", amt("21"), at).unwrap();
+    assert_eq!(q.remaining_today, amt("20"));
+    assert!(!q.within_daily);
+    terms::assert_within_terms(&mut c, ADA, "USDT", amt("20"), at).unwrap();
+    assert_eq!(
+        code_of(terms::assert_within_terms(&mut c, ADA, "USDT", amt("21"), at).unwrap_err()),
+        "bank.personal_transfer_daily_limit_exceeded"
+    );
+}

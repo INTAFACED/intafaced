@@ -1,4 +1,7 @@
 /** Keeps the figures beside the timeline current and draws the account history when a header is mounted. */
+import { alsoNow } from '../../base/also.ts';
+import { noneOpen } from '../../base/also-said.ts';
+import { coverOf } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
 import { toPixel } from '../../base/dec.ts';
 import { exactGain } from '../../base/made.ts';
@@ -154,6 +157,8 @@ export class Engine {
       this.go();
     };
     for (const range of ['3M', '1D'] as const) this.headOffs.push(this.plug.worth(range, 'everything').watch(redraw));
+    // It answers after the trades do, and the words under the line rest on it.
+    for (const l of [this.plug.leaving, this.plug.also]) if (l) this.headOffs.push(l.watch(() => this.go(true)));
   }
   private detachHead(): void {
     for (const off of this.headOffs.splice(0)) off();
@@ -294,7 +299,11 @@ export class Engine {
       // What is still on its way hasn't come yet, so it can't be taken back either.
       if ('where' in m.to && m.to.where === where) {
         if (m.state === 'arrived' && !m.elsewhere) out.push({ t: at, v: toPixel(m.arrives ?? m.amount) });
-      } else if ('where' in m.from && m.from.where === where && m.startedAt >= from) out.push({ t: m.startedAt, v: -toPixel(m.amount) });
+      } else if ('where' in m.from && m.from.where === where && m.startedAt >= from) {
+        // What is only held or set aside there hasn't left it.
+        const left = toPixel(m.amount) - toPixel(m.waits ?? '0');
+        if (left !== 0) out.push({ t: m.startedAt, v: -left });
+      }
     }
     return out.sort((a, b) => a.t - b.t);
   }
@@ -329,7 +338,7 @@ export class Engine {
       p.veil.style.left = `${x}px`;
       p.veil.style.width = `${W1 - x}px`;
     } else p.veil.hidden = true;
-    const whole = m.is === 'then' ? this.worthAtTime(m.t) : m.is === 'if' && i ? n.all + i.change : null,
+    const whole = m.is === 'then' ? this.worthAtTime(m.t) : m.is === 'if' && i && !n.apart ? n.all + i.change : null,
       says =
         m.is === 'then'
           ? stamp(m.t, this.line.span)
@@ -353,49 +362,67 @@ export class Engine {
           .filter((q) => isWithout(q) && (q.side === 'long') === m.move < 0)
           .map((q) => n.markets.get(q.market)?.base ?? q.market);
       const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
-      const hasShort = [...n.positions.values()].some((q) => q.side === 'short');
-      const guard = hasShort ? 'auto-close' : 'auto-sell';
+
+      const guard = 'stop loss';
       put(
         p.words,
         [
-          gone.length ? `${list(gone)} would be force-closed.` : '',
-          i.unsure ? 'A forced close can’t be ruled out.' : '',
+          gone.length ? `${list(gone)} would be liquidated.` : '',
+          i.unsure ? 'Liquidation can’t be ruled out.' : '',
           stops.length
-            ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? `their ${guard}s` : `its ${guard}`}.`
+            ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? `their ${guard}es` : `its ${guard}`}.`
             : '',
           targets.length
-            ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their targets' : 'its target'}.`
+            ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their take profits' : 'its take profit'}.`
             : '',
           bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no ${guard} and keep${bare.length > 1 ? '' : 's'} losing.` : '',
-          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? `No ${guard} and no target is reached.` : '',
+          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? `No ${guard} or take profit is hit.` : '',
         ]
           .filter(Boolean)
           .join(' '),
         bare.length || gone.length ? 'warn' : '',
       );
     } else {
-      const l = held(this.plug.leaving?.read()),
-        bare = l?.bare.map((id) => n.markets.get(id)?.base ?? id) ?? [],
-        hasShort = [...n.positions.values()].some((q) => q.side === 'short'),
-        guard = hasShort ? 'auto-close' : 'auto-sell';
-      put(
-        p.words,
-        !n.positions.size
-          ? n.all
-            ? 'No trade is open.'
-            : ''
-          : bare.length
-            ? l!.bare.some((id) => n.positions.get(id)?.fired || n.positions.get(id)?.stop)
-              ? `Don’t leave it alone yet. ${l!.words}`
-              : `Don’t leave it alone yet: ${bare.join(' and ')} ha${bare.length > 1 ? 've' : 's'} no ${guard}.`
-            : `Every trade has its ${guard}.`,
-        bare.length ? 'warn' : '',
-      );
+      const said = this.aloneSays();
+      put(p.words, said.words, said.warn ? 'warn' : '');
     }
     if (!this.headDirty && Date.now() - this.worthAt < 1000) return;
     this.headDirty = false;
     this.worthAt = Date.now();
     this.headPicture(p, t, W1, W2, H);
+  }
+  /** Whether the trades can be left alone, in words. What wasn't read is no "none" and no "every": then it says so instead. */
+  private aloneSays(): { words: string; warn?: true } {
+    const { positions, positionsRead, markets, all } = this.now,
+      trades = [...positions.values()];
+    if (!trades.length && !all) return { words: '' };
+    if (positionsRead !== 'known')
+      return { words: positionsRead === 'loading' ? 'Loading positions…' : 'Your trades can’t be read right now.' };
+    if (!trades.length) return { words: noneOpen(alsoNow(this.plug.also?.read()), 'No trade is open.', 'No trade of your own is open.') };
+    const guard = 'stop loss',
+      unread = { words: `Your ${guard}es can’t be read right now.` },
+      l = this.plug.leaving?.read();
+    if (!l) return { words: '' };
+    if (l.is === 'loading') return { words: `Reading your ${guard}es…` };
+    if (l.is !== 'known') return unread;
+    const { bare, words } = l.value;
+    if (bare.length) {
+      // One that covers a part, or that fired, is no "none": what stays at the exchange has the words for it.
+      const some = bare.some((id) => {
+        const q = positions.get(id);
+        return q && !isWithout(q);
+      });
+      const names = bare.map((id) => markets.get(id)?.base ?? id);
+      return {
+        words: some
+          ? `Don’t leave it alone yet. ${words}`
+          : `Don’t leave it alone yet: ${names.join(' and ')} ha${names.length > 1 ? 've' : 's'} no ${guard}.`,
+        warn: true,
+      };
+    }
+    if (trades.some((q) => q.guardsRead !== 'known')) return unread;
+    // What is known of the trades may be newer than `leaving`: one that has just opened isn't in it yet.
+    return { words: trades.every((q) => coverOf(q).is === 'whole') ? `Every trade has its ${guard}.` : '' };
   }
   private headPicture(h: HeadParts, t: Then, W1: number, W2: number, H: number): void {
     const p = pen(h.canvas, W1 + W2, H),
@@ -465,7 +492,7 @@ export class Engine {
     }
     // Both halves say what they are, right where they begin.
     const c = held(this.plug.change(rangeOf(this.line.span), 'everything').read()),
-      by = c ? toPixel(exactGain(c)) : null;
+      by = c && !c.misses ? toPixel(exactGain(c)) : null;
     if (drawn && seen.length > 2 && by !== null) {
       const s = `${spanOf(this.line.span).says}  `,
         w = g.measureText(s).width,
@@ -525,7 +552,11 @@ export class Engine {
           }
         }
       g.fillStyle = C.soft;
-      g.fillText(W2 < 300 ? 'If all prices move' : 'If every price moves, you make', X(-REACH), 29 * k);
+      g.fillText(
+        W2 < 300 ? 'If all prices move' : n.apart ? 'If every price moves, the open wallet makes' : 'If every price moves, you make',
+        X(-REACH),
+        29 * k,
+      );
       const a = dollars(all[0]![1], 0, true),
         b = dollars(all.at(-1)![1], 0, true),
         low = y(all[0]![1]),

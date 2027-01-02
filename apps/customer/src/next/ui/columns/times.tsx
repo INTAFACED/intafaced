@@ -2,7 +2,9 @@
  * The one line that runs through Home: to the left it goes back in time, to the right it moves every price. Its picture stands in Everything, and
  * the figures beside it follow. Each cell asks for its own figure, so that a moving line draws a few words again and never a page.
  */
+import { someRead } from '../../base/known.ts';
 import { exactGain } from '../../base/made.ts';
+import { metNoun } from '../../base/stop-words.ts';
 import { cmp, sub, toPixel, add, div, mul, isZero } from '../../base/dec.ts';
 import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import type { Change, Dec, Holding, MarketId, Plug } from '../../plug.ts';
@@ -57,6 +59,12 @@ const total = (all: readonly { value: number | null }[]): number | null =>
 /** A chart sample already has pixel precision. Scale it before dividing so a small place cannot round out of a large balance. */
 export const sampleShare = (sample: number, piece: Dec, whole: Dec): number | null =>
   isZero(whole) ? (sample === 0 ? 0 : null) : (sample * toPixel(piece)) / toPixel(whole);
+
+/** What a move brings to the dollars of one place: the trades and what is sold to trading, and what the ideas hold to the ideas. */
+export function comesTo(where: string, { trades, byIdeas, own }: Pick<If, 'trades' | 'byIdeas' | 'own'>): number {
+  if (where === 'ideas') return byIdeas;
+  return where === 'trading' ? trades + own.reduce((n, x) => n + toPixel(x.cash), 0) : 0;
+}
 
 /**
  * The dollars in trading at a moment of the past: what is left of the total of that moment once everything else is taken out, so that the rows add up to
@@ -166,7 +174,7 @@ export class Times {
     const events = known(this.plug.events.read());
     if (!events || events === this.read) return;
     this.read = events;
-    const moves = known(this.plug.money?.moves.read()) ?? [],
+    const moves = someRead(this.plug.money?.moves.read()),
       lots: { asset: string; many: number; paid: number; at: number }[] = [],
       came: { t: number; v: number }[] = [],
       added: { t: number; v: number }[] = [];
@@ -190,7 +198,7 @@ export class Times {
       }
     }
     // What was bought or sold at the exchange itself.
-    for (const f of known(this.plug.fills.read()) ?? []) {
+    for (const f of someRead(this.plug.fills.read())) {
       const m = this.engine.now.markets.get(f.market);
       if (m?.kind === 'spot') lots.push({ asset: m.base, many: (f.side === 'buy' ? 1 : -1) * toPixel(f.size), paid: 0, at: f.at });
     }
@@ -216,7 +224,7 @@ export class Times {
   whole(): number | null {
     const m = this.at;
     if (m.is === 'then') return this.engine.worthAtTime(m.t);
-    if (m.is === 'if') return this.ahead ? this.engine.now.all + this.ahead.change : null;
+    if (m.is === 'if') return this.ahead && !this.engine.now.apart ? this.engine.now.all + this.ahead.change : null;
     return this.engine.now.all;
   }
   /** The price of then against the price of now. */
@@ -289,7 +297,7 @@ export class Times {
   since(): { made: number; added: number } | null {
     const u = this.until(),
       c = known(this.plug.change(rangeOf(this.line.span), 'everything').read());
-    if (!u || !c) return null;
+    if (!u || !c || c.misses) return null;
     return {
       made: toPixel(sub(exactGain(c), exactGain(u))),
       added: toPixel(sub(add(c.deposits, c.withdrawals), add(u.deposits, u.withdrawals))),
@@ -355,14 +363,15 @@ export class Times {
       const v = toPixel(value ?? '0');
       if (m.is === 'then') {
         const recorded = this.engine.dollarsAt(where, v, m.t),
-          was = where === 'trading' ? leftFor(this.whole(), this.beside(), recorded) : recorded;
+          // What another wallet held is in the whole and in no place here, so there only the record can say it.
+          was = where === 'trading' && !this.engine.now.apart ? leftFor(this.whole(), this.beside(), recorded) : recorded;
         if (was === null || where !== 'wallet') return was;
         return Math.max(
           0,
           was + this.lots.reduce((n, x) => (x.at > m.t ? n + x.paid : n), 0) - this.came.reduce((n, x) => (x.t > m.t ? n + x.v : n), 0),
         );
       }
-      return v + (where === 'trading' ? (this.ahead?.trades ?? 0) + (this.ahead?.own ?? []).reduce((n, x) => n + toPixel(x.cash), 0) : 0);
+      return v + (this.ahead ? comesTo(where, this.ahead) : 0);
     });
   }
   /** Everything they had then beside the dollars in trading. Null: a piece isn't known, or a coin was there that they have no more and no row names. */
@@ -452,9 +461,8 @@ export class Times {
       q = toPixel(this.engine.now.quotes[market]?.mark ?? p.mark);
     return b === null ? none : say((q * b - Number(p.entry)) * toPixel(p.size) * (p.side === 'long' ? 1 : -1));
   }
-  /** Which moment it is, in words. */
-  word(): string {
-    const m = this.at;
+  /** Which moment it is, in words. What draws with the line itself names the line's own moment: `at` follows only with the next frame. */
+  word(m: Moment = this.at): string {
     return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move, m.only?.symbol) : '';
   }
 }
@@ -494,8 +502,12 @@ export const tradeMade = (t: Times, m: MarketId): Cell => {
   const x = t.trade(m);
   return x.end === 'not open' ? [x.end, 'old'] : money(x.made, true);
 };
-const ENDS: Record<string, Cell> = { stop: ['stopped', 'down'], target: ['at target', 'up'], liquidation: ['forced', 'down'] };
-export const tradeShare = (t: Times, m: MarketId): Cell => {
+const ENDS: Record<string, Cell> = {
+  stop: [metNoun('stop'), 'down'],
+  target: [metNoun('target'), 'up'],
+  liquidation: [metNoun('liquidation'), 'down'],
+};
+export const tradeShare = (t: Pick<Times, 'trade'>, m: MarketId): Cell => {
   const x = t.trade(m);
   return (x.end && ENDS[x.end]) || (x.share === null ? [''] : [pct(x.share, 1), tone(x.share)]);
 };
@@ -527,12 +539,14 @@ export function useHead(): { word: string; figure: string; tone: string; more: s
     const v = t.whole(),
       all = t.engine.now.all,
       then = t.at.is === 'then',
-      c = v === null ? null : then ? (t.since()?.made ?? all - v) : v - all;
+      /** What the open wallet would make, where the whole isn't known. */
+      lone = t.at.is === 'if' && t.engine.now.apart ? (t.ahead?.change ?? null) : null,
+      c = v === null ? lone : then ? (t.since()?.made ?? all - v) : v - all;
     return [
       t.word(),
-      v === null ? 'Not known' : dollars(v, 0),
+      v !== null ? dollars(v, 0) : lone === null ? 'Not known' : dollars(lone, 0, true),
       tone(c),
-      c === null ? '' : then ? `${gained(c)} since then` : `${dollars(c, 0, true)}  ${all ? pct(c / all, 1) : ''}`,
+      c === null || v === null ? '' : then ? `${gained(c)} since then` : `${dollars(c, 0, true)}  ${all ? pct(c / all, 1) : ''}`,
       then ? '1' : '',
     ].join('|');
   });

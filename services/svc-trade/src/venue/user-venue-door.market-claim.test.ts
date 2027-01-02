@@ -85,6 +85,45 @@ describe('one action at a time may change a position on a market', () => {
     expect(await kit.positions()).toEqual([`long ${a('1.7')}`]);
   });
 
+  // Catches: the phone that sends an order a second time, because the exchange took it from the laptop and doesn't show it yet.
+  it('holds the same order back while the exchange does not show the last one, and nothing else', async () => {
+    const press = async (door: UserVenueDoor, order: PlaceUserOrderIntent) => {
+      const { actionKey, prepared } = await kit.prepare(door, order, { reviewedAt: new Date(kit.clock).toISOString() });
+      return (await door.submit(kit.principal, actionKey, await kit.sign(prepared))).outcome;
+    };
+    expect(await press(tab, market('order:late:laptop', 'buy', '0.2'))).toMatchObject({ accepted: true });
+    kit.setClock(kit.clock + 5_000);
+    kit.shows = false;
+    await expect(press(otherTab, market('order:late:phone', 'buy', '0.2'))).rejects.toMatchObject({
+      code: 'trade.venue_same_order_sent',
+      message: expect.stringContaining('does not show it yet'),
+    });
+    expect(await kit.positions()).toEqual([`long ${a('1.2')}`]);
+    expect(await press(otherTab, market('order:late:other', 'buy', '0.3'))).toMatchObject({ accepted: true });
+    expect(await press(otherTab, close('close:late', '0.5'))).toMatchObject({ accepted: true });
+    kit.shows = true;
+    expect(await press(otherTab, market('order:late:wanted', 'buy', '0.2'))).toMatchObject({ accepted: true });
+    kit.shows = false;
+    kit.setClock(kit.clock + 60_001);
+    expect(await press(otherTab, market('order:late:minute', 'buy', '0.2'))).toMatchObject({ accepted: true });
+  });
+
+  // Catches: an entry with two alike targets of which only the first part is bought, and the whole entry bought twice by a second review.
+  it('takes every part of one entry, each once, and refuses the same entry from another review', async () => {
+    const SAME = { code: 'trade.venue_same_order_sent' };
+    const reviewedAt = new Date(kit.clock).toISOString();
+    const press = async (door: UserVenueDoor, key: string) => {
+      const { actionKey, prepared } = await kit.prepare(door, market(key, 'buy', '0.1'), { reviewedAt });
+      return (await door.submit(kit.principal, actionKey, await kit.sign(prepared))).outcome;
+    };
+    expect(await press(tab, 'order:parts:one:p1')).toMatchObject({ accepted: true });
+    expect(await press(tab, 'order:parts:one:p2')).toMatchObject({ accepted: true });
+    await press(tab, 'order:parts:one:p2').catch(() => null);
+    for (const again of ['order:parts:two:p1', 'order:parts:two:p2', 'order:parts:two'])
+      await expect(press(otherTab, again)).rejects.toMatchObject(SAME);
+    expect(await kit.positions()).toEqual([`long ${a('1.2')}`]);
+  });
+
   // Catches: signedSince read before holdMarkets missing an order signed by another key while holdMarkets runs.
   it('refuses as sent already when another key signs the same order while holdMarkets runs', async () => {
     const SAME = { code: 'trade.venue_same_order_sent' };

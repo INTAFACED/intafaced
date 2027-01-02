@@ -1,11 +1,5 @@
 import { TradeError } from './types.js';
 
-export interface TradableOptions {
-  readonly futuresEnabled?: boolean;
-  readonly optionsSettlementLawStamped?: boolean;
-  readonly now?: Date;
-}
-
 export function requireMarketSlippageCapBps(slippageCapBps: number | null | undefined): number {
   if (slippageCapBps == null || !Number.isInteger(slippageCapBps) || slippageCapBps < 1 || slippageCapBps > 5000) {
     throw new TradeError(

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { stopOf, targetOf } from '../../base/exits';
-import type { Draft } from '../../plug';
+import { lossAtStop, marketReview, reviewLine, reviewStop, stopOf, targetOf } from '../../base/exits';
+import type { Draft, Preview } from '../../plug';
 import { exchange } from './exchange.testkit';
 
 const long = (stop: string, over: Partial<Extract<Draft, { do: 'open' }>> = {}): Draft => ({
@@ -32,9 +32,27 @@ it('says about what the stop loses, what it loses at the price that is shown, an
   expect(-Number(reach.makes)).toBeCloseTo((Number(worst) - 44_550) * Number(size) + (Number(worst) + 44_550) * Number(size) * 0.00055, 4);
   expect(stopOf(made.preview)).toEqual({ at: '49500', makes: ifStop, near: filled?.ifStop, reach, whole: null });
   expect(made.words).toMatch(
-    /you lose about 49\.\d\d USDC, fees included, or about 3\d\.\d\d USDC if the order gets in at 50,001\. If the price leaps past it, it may fill down to 44,550, for a loss of about \d+\.\d\d USDC\./,
+    /est\. loss 49\.\d\d USDC, fees included, or 3\d\.\d\d USDC if the order fills at 50,001\. In a price gap it may fill down to 44,550: est\. loss \d+\.\d\d USDC\./,
   );
   expect(made.words).not.toMatch(/at most|maximum/);
+  const market = marketReview(made);
+  expect(market?.title).toBe(`Buy ${size} BTC · Market`);
+  expect(market?.leverage).toMatch(/× (Cross|Isolated)/);
+  expect(marketReview({ ...made, words: `${made.words} Warning.` })).toBeNull();
+  const rows = reviewStop(made.draft, made.preview, !!market);
+  expect(rows.makes).toBe(filled?.ifStop);
+  expect(rows.other).toMatchObject({ price: worst, makes: ifStop });
+  expect(rows.other?.label('50,251')).toBe('Loss at worst entry 50,251');
+  // Keep both loss scenarios when the opening order forms part of a reversal.
+  const reverse = { words: `Close first. Then: ${made.words}`, preview: { ...made.preview, effect: 'turns' as const } };
+  expect(marketReview(reverse)).toBeNull();
+  expect(reviewLine(reverse)).toBe(reverse.words);
+  expect(reviewLine(reverse)).toContain('44,550');
+  const compact = reviewLine(made);
+  expect(compact).toContain('Estimates include fees. A stop loss can fill at a worse price or fail to fill.');
+  expect(compact).not.toContain('you lose about');
+  expect(reviewLine({ ...made, words: `${made.words} Extra warning.` })).toBe(`${compact} Extra warning.`);
+  expect(reviewLine({ ...made, words: 'Changed terms' })).toBe('Changed terms');
   // A limit fills at its own price or better: there is only one figure.
   const waits = await tab.review(long('49500', { kind: 'limit', price: '49900' }));
   if ('refused' in waits) throw new Error(waits.words);
@@ -63,4 +81,35 @@ it('says of a near target what it makes at the price that is shown, and names th
   const waits = await tab.review(long('49500', { kind: 'limit', price: '49900', target: '50150' }));
   if ('refused' in waits) throw new Error(waits.words);
   expect(targetOf(waits.preview).limit).toBeNull();
+});
+
+// Catches: one stop with three losses. The review of an order typed by its size led with the worst entry, its levels and the position afterwards with the real one.
+it('leads with the loss at the price that is shown, and says what the other one counts', async () => {
+  const x = exchange();
+  x.alone('BTC-PERP', '10000');
+  const tab = x.tab();
+  const made = await tab.review(long('49500', { size: { in: 'base', amount: '0.05' } }));
+  if ('refused' in made) throw new Error(made.words);
+  const { filled, ifStop, worst } = made.preview;
+  for (const summarized of [true, false]) {
+    const rows = reviewStop(made.draft, made.preview, summarized);
+    expect(rows.makes).toBe(filled?.ifStop);
+    expect(rows.other).toMatchObject({ price: worst, makes: ifStop });
+  }
+  const [, first, then] = /est\. loss ([\d.]+) USDC, fees included, or ([\d.]+) USDC if the order fills at/.exec(made.words)!;
+  // The sentence rounds a loss up to the cent.
+  expect(Number(first)).toBeCloseTo(-Number(filled?.ifStop), 1);
+  expect(Number(then)).toBeCloseTo(-Number(ifStop), 1);
+  expect(Number(first)).toBeLessThan(Number(then));
+});
+
+// Catches: the loss of an added part shown as the loss of the whole trade, in a list that has room for one figure.
+it('a list counts the whole trade where an order adds to one, and says nothing while that is unread', () => {
+  const v = (over: Partial<Preview>) => {
+    const some: Partial<Preview> = { effect: 'opens', ifStop: '-12', filled: { ifStop: '-10', ifTarget: null }, ...over };
+    return some as Preview;
+  };
+  expect(lossAtStop(v({}))).toBe('-10');
+  expect(lossAtStop(v({ effect: 'adds', ifStop: '-293' }))).toBe('-293');
+  expect(lossAtStop(v({ ifStop: null }))).toBeNull();
 });

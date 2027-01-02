@@ -118,7 +118,7 @@ export async function earnedFor(ctx: Context, desk: Desk, now: number): Promise<
 const asItStands = (tx: Tx, hour: number) => tx`
   told_hour_ms = ${hour}, told_here = m.left_at IS NULL,
   told_signed = m.left_at IS NULL AND m.accepted_version = (SELECT max(version) FROM partner_desk.desk_splits s WHERE s.desk_id = m.desk_id)
-    AND CASE WHEN m.venue_max_read_ms IS NULL THEN m.told_signed ELSE m.venue_max_tenths_bp IS NOT DISTINCT FROM m.agreed_max_tenths_bp END`;
+    AND CASE WHEN m.venue_max_read_ms IS NULL THEN m.told_signed ELSE coalesce(m.venue_max_tenths_bp >= m.agreed_max_tenths_bp, false) END`;
 
 /**
  * Keeps for each full hour what the leader is told of the members until the next one. The service does this by itself: taken when somebody

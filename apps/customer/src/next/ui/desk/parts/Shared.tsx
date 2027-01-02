@@ -160,7 +160,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             {t.result !== null && <small>{t.afterFees ? ' after fees' : ' before fees'}</small>}
           </Pair>
         )}
-        <Pair name="Stop / target">
+        <Pair name="SL / TP">
           {t.stop ? price(t.stop.price, m) : 'None shown'} / {t.target ? price(t.target, m) : 'None shown'}
         </Pair>
         {t.since && (
@@ -181,7 +181,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
           Their {stopNoun(t.side)} covers only {units(t.stop.part.covers)} of {units(t.stop.part.of)} {m.base}.
         </p>
       )}
-      {t.stop?.late && <p className="warn">Their position would be closed by force before it reaches that {stopNoun(t.side)}.</p>}
+      {t.stop?.late && <p className="warn">Their position would be liquidated before that {stopNoun(t.side)}.</p>}
       {taking.is === 'no' ? (
         <>
           <p className="warn">{dollars(taking.words)}</p>
@@ -359,7 +359,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
           : !m.open
             ? 'Market closed'
             : target && !valid(target)
-              ? 'Check target price'
+              ? 'Check take profit price'
               : [stop, target].some((v) => v && cmp(toStep(v, step(v), 'floor'), v) !== 0)
                 ? 'Check the price step'
                 : null;
@@ -396,7 +396,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         <Pair name={t.at ? stamp(t.at) : 'Entry'}>
           {units(t.size)} {m.base} at {price(t.entry, m)}
         </Pair>
-        <Pair name="Stop / target">
+        <Pair name="SL / TP">
           {t.stop ? price(t.stop, m) : 'None'} / {t.target ? price(t.target, m) : 'None'}
         </Pair>
         <Pair name="Mark at share">{price(t.mark, m)}</Pair>
@@ -424,7 +424,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
             </button>
           )}
         </Field>
-        <Field label="Target price" value={target} change={aim} step={step(target)} unit={m.quote} />
+        <Field label="Take profit price" value={target} change={aim} step={step(target)} unit={m.quote} />
         <div className="facts">
           <Pair name="Order size">{v?.size ? units(v.size) + ' ' + m.base : '—'}</Pair>
           <Pair name={`At ${stopNoun(side)} · after fees`}>

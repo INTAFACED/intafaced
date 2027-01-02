@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it, type TestContext } from 'vitest';
 import type { OrderView, PreparedOrderView } from '@intafaced/partner-desk-contract';
 import { splitSignature } from '@intafaced/venue-hyperliquid';
 import type { StopPoint } from '../../src/env.js';
@@ -6,13 +6,22 @@ import type { Person } from '../support/client.js';
 import { until } from '@intafaced/feature-test-kit';
 import { World } from '../support/world.js';
 
-let world: World;
-afterEach(() => world?.close());
+/** Every test has a world of its own, which ends with it. */
+async function worldFor(test: Pick<TestContext, 'onTestFinished'>, settings: Record<string, string> = {}): Promise<World> {
+  const world = await World.open(settings);
+  test.onTestFinished(() => world.close());
+  return world;
+}
 
 const finished = (o: OrderView): boolean => ['filled', 'canceled', 'rejected', 'not_placed'].includes(o.state);
 
 /** One order at the venue, none missing here, each fill counted once, and a statement that adds up. */
-async function expectExactlyOne(leader: Person, deskId: string, member: Person, orderId: string, { fills = 1 } = {}): Promise<void> {
+async function expectExactlyOne(
+  world: World,
+  { leader, desk, member }: Awaited<ReturnType<World['desk']>>,
+  orderId: string,
+  { fills = 1 } = {},
+): Promise<void> {
   const order = await until(
     'the order to finish',
     () => member.order(orderId),
@@ -24,7 +33,7 @@ async function expectExactlyOne(leader: Person, deskId: string, member: Person, 
   expect(venue.fills).toHaveLength(fills);
   const statement = await until(
     'the check',
-    () => leader.statement(deskId),
+    () => leader.statement(desk.id),
     (s) => s.result !== 'pending',
   );
   expect(statement.result).toBe('adds_up');
@@ -36,7 +45,7 @@ async function expectExactlyOne(leader: Person, deskId: string, member: Person, 
 }
 
 /** Submits an order, waits until the service stops at the named point, and kills it there with SIGKILL. */
-async function submitAndKill(member: Person, stop: StopPoint): Promise<{ prepared: PreparedOrderView; signature: string }> {
+async function submitAndKill(world: World, member: Person, stop: StopPoint): Promise<{ prepared: PreparedOrderView; signature: string }> {
   // The service would place a signed order by itself in its next pass. Here it has to be dead before that.
   world.settings.SYNC_EVERY_MS = '60000';
   await world.restart(stop);
@@ -53,35 +62,51 @@ async function submitAndKill(member: Person, stop: StopPoint): Promise<{ prepare
   return { prepared, signature };
 }
 
+/** The signed bytes go to the exchange, and not through the service. */
+const sendByHand = async (world: World, p: PreparedOrderView, signature: string): Promise<unknown> => {
+  const answer = await fetch(`${world.venueUrl}/exchange`, {
+    method: 'POST',
+    body: JSON.stringify({
+      action: JSON.parse(p.actionJson),
+      nonce: Number(p.nonce),
+      signature: splitSignature(signature),
+      vaultAddress: null,
+      expiresAfter: Number(p.expiresAfter),
+    }),
+  });
+  return answer.json();
+};
+
 /** The short run has two kills: an order that is at the venue and nobody here knows it, and one that never arrived. The long run has all. */
 const SHORT = process.env.PARTNER_DESK_SHORT === '1';
 
-describe('killed with SIGKILL while placing an order', () => {
+// Side by side: most of the time each waits for its own service.
+describe.concurrent('killed with SIGKILL while placing an order', () => {
   const POINTS: [StopPoint, number][] = [
     ['signed_stored', 0],
     ['sent_marked', 0],
     ['sent_not_stored', 1],
   ];
-  it.each(POINTS.filter(([stop]) => !SHORT || stop === 'sent_not_stored'))(
+  it.for(POINTS.filter(([stop]) => !SHORT || stop === 'sent_not_stored'))(
     'at %s: exactly one order at the venue',
-    async (stop, atVenueWhenKilled) => {
-      world = await World.open();
+    async ([stop, atVenueWhenKilled], test) => {
+      const world = await worldFor(test);
       const { leader, desk, member } = await world.desk();
-      const { prepared, signature } = await submitAndKill(member, stop);
+      const { prepared, signature } = await submitAndKill(world, member, stop);
       expect((await world.venueState()).orders).toHaveLength(atVenueWhenKilled);
       await world.start();
       // The member does what anyone would do: asks again, with the same key and the same signature.
       const again = await member.prepare('k');
       expect([again.order.id, again.actionJson]).toEqual([prepared.order.id, prepared.actionJson]);
       await member.submit(prepared.order.id, signature);
-      await expectExactlyOne(leader, desk.id, member, prepared.order.id);
+      await expectExactlyOne(world, { leader, desk, member }, prepared.order.id);
     },
   );
 
-  it.skipIf(SHORT)('at signed_stored, and the member never comes back: the service places it by itself', async () => {
-    world = await World.open();
+  it.skipIf(SHORT)('at signed_stored, and the member never comes back: the service places it by itself', async (test) => {
+    const world = await worldFor(test);
     const { member } = await world.desk();
-    await submitAndKill(member, 'signed_stored');
+    await submitAndKill(world, member, 'signed_stored');
     await world.start();
     await until(
       'the order',
@@ -92,23 +117,35 @@ describe('killed with SIGKILL while placing an order', () => {
 
   it.skipIf(SHORT)(
     'at sent_not_stored, restarted only after the order has expired: the venue is asked, and the order is found',
-    async () => {
-      world = await World.open();
+    async (test) => {
+      const world = await worldFor(test);
       const { leader, desk, member } = await world.desk();
-      const { prepared } = await submitAndKill(member, 'sent_not_stored');
+      const { prepared } = await submitAndKill(world, member, 'sent_not_stored');
       await world.set({ clockOffsetMs: 600_000 });
       await world.start();
       // Nobody read the total for ten minutes right around the trade. The sums still say all there is to say.
-      await expectExactlyOne(leader, desk.id, member, prepared.order.id);
+      await expectExactlyOne(world, { leader, desk, member }, prepared.order.id);
     },
   );
 
-  it('at sent_marked, restarted only after the order has expired: not placed, nothing at the venue, and a new key works', async () => {
-    world = await World.open();
+  it('at sent_marked, restarted only after the order has expired: not placed, nothing at the venue, and a new key works', async (test) => {
+    const world = await worldFor(test);
     const { leader, desk, member } = await world.desk();
-    const { prepared } = await submitAndKill(member, 'sent_marked');
+    const { prepared, signature } = await submitAndKill(world, member, 'sent_marked');
     await world.set({ clockOffsetMs: 600_000 });
+    // By the exchange's own clock it is too late: it refuses the very bytes that never arrived.
+    expect(await sendByHand(world, prepared, signature)).toMatchObject({
+      status: 'err',
+      response: expect.stringContaining('Order expired'),
+    });
     await world.start();
+    // Two looks have to find nothing, further apart on the exchange's clock than an answer can be old. That clock jumps over the wait.
+    await until(
+      'the first look',
+      () => world.sql`SELECT 1 FROM partner_desk.order_intents WHERE id = ${prepared.order.id} AND absent_since_ms IS NOT NULL`,
+      (rows) => rows.length === 1,
+    );
+    await world.set({ clockOffsetMs: 610_000 });
     const gone = await until('giving up', () => member.order(prepared.order.id), finished);
     expect(gone).toMatchObject({ state: 'not_placed', mayRetryWithNewKey: true });
     expect((await world.venueState()).orders).toHaveLength(0);
@@ -124,25 +161,25 @@ describe('killed with SIGKILL while placing an order', () => {
 });
 
 describe.skipIf(SHORT)('killed while reading fills', () => {
-  it.each<[StopPoint, number]>([
+  it.for<[StopPoint, number]>([
     ['fills_between_pages', 3],
     ['fills_inside_page', 0],
-  ])('at %s: every fill is counted once', async (stop, storedWhenKilled) => {
-    world = await World.open({ HL_FILLS_PAGE: '3' });
+  ])('at %s: every fill is counted once', async ([stop, storedWhenKilled], test) => {
+    const world = await worldFor(test, { HL_FILLS_PAGE: '3' });
     const { leader, desk, member } = await world.desk();
     await world.set({ pieces: 10, piecesApartMs: 1, fillsPage: 3 });
-    const { prepared } = await submitAndKill(member, stop);
+    const { prepared } = await submitAndKill(world, member, stop);
     expect(await world.sql`SELECT 1 FROM partner_desk.fills`).toHaveLength(storedWhenKilled);
     await world.start();
-    await expectExactlyOne(leader, desk.id, member, prepared.order.id, { fills: 10 });
+    await expectExactlyOne(world, { leader, desk, member }, prepared.order.id, { fills: 10 });
   });
 });
 
 describe.skipIf(SHORT)('killed while closing a statement', () => {
-  it.each<StopPoint>(['statement_started', 'statement_computed'])(
+  it.for<StopPoint>(['statement_started', 'statement_computed'])(
     'at %s: one closed statement, finished without being asked again',
-    async (stop) => {
-      world = await World.open();
+    async (stop, test) => {
+      const world = await worldFor(test);
       const { leader, desk, member } = await world.desk();
       await member.trade('today');
       // The total is read as on any day. Here the clock jumps to the next day right after it.
@@ -173,7 +210,7 @@ describe.skipIf(SHORT)('killed while closing a statement', () => {
 });
 
 describe.skipIf(SHORT)('the answer is lost, the process lives', () => {
-  it.each([
+  it.for<[string, Record<string, unknown>]>([
     ['the connection drops after the venue took the order', { answer: 'dropped', answerFor: 1 }],
     ['a gateway page comes back instead of an answer', { answer: 'html502', answerFor: 1 }],
     ['the message never arrives', { answer: 'lost_before_handling', answerFor: 1 }],
@@ -185,16 +222,16 @@ describe.skipIf(SHORT)('the answer is lost, the process lives', () => {
       'the same, and the venue also refuses a repeated order id',
       { answer: 'dropped', answerFor: 1, orderShownAfterMs: 1500, refuseSameCloid: true },
     ],
-  ])('%s: exactly one order', async (_name, trouble) => {
-    world = await World.open();
+  ])('%s: exactly one order', async ([_name, trouble], test) => {
+    const world = await worldFor(test);
     const { leader, desk, member } = await world.desk();
     await world.set(trouble);
     const order = await member.trade('k');
-    await expectExactlyOne(leader, desk.id, member, order.id);
+    await expectExactlyOne(world, { leader, desk, member }, order.id);
   });
 
-  it("nothing ever arrives: it stays 'sent' until the deadline has passed on the venue's clock, then it is not placed", async () => {
-    world = await World.open();
+  it("nothing ever arrives: it stays 'sent' until the deadline has passed on the venue's clock, then it is not placed", async (test) => {
+    const world = await worldFor(test);
     const { member } = await world.desk();
     await world.set({ answer: 'lost_before_handling', answerFor: 1_000_000 });
     const order = await member.trade('k');
@@ -217,33 +254,24 @@ describe.skipIf(SHORT)('the answer is lost, the process lives', () => {
     expect((await world.venueState()).orders).toHaveLength(0);
   });
 
-  it("our clock is ten minutes ahead of the venue's: an order the venue may still take is not given up", async () => {
-    world = await World.open();
+  it("our clock is ten minutes ahead of the venue's: an order the venue may still take is not given up", async (test) => {
+    const world = await worldFor(test);
     await world.set({ clockOffsetMs: -600_000 });
     // For the service the venue's clock never goes back, so it must not have read it before.
     await world.restart();
     const { leader, desk, member } = await world.desk();
     await world.set({ answer: 'dropped', answerFor: 1, orderShownAfterMs: 3000 });
     const order = await member.trade('k');
-    await expectExactlyOne(leader, desk.id, member, order.id);
+    await expectExactlyOne(world, { leader, desk, member }, order.id);
   });
 
-  it('a member who sends the signed bytes to the venue themselves is still counted, once', async () => {
-    world = await World.open();
+  it('a member who sends the signed bytes to the venue themselves is still counted, once', async (test) => {
+    const world = await worldFor(test);
     const { leader, desk, member } = await world.desk();
     const p = await member.prepare('k');
     const signature = await member.sign(p);
-    await fetch(`${world.venueUrl}/exchange`, {
-      method: 'POST',
-      body: JSON.stringify({
-        action: JSON.parse(p.actionJson),
-        nonce: Number(p.nonce),
-        signature: splitSignature(signature),
-        vaultAddress: null,
-        expiresAfter: Number(p.expiresAfter),
-      }),
-    });
+    await sendByHand(world, p, signature);
     await member.submit(p.order.id, signature);
-    await expectExactlyOne(leader, desk.id, member, p.order.id);
+    await expectExactlyOne(world, { leader, desk, member }, p.order.id);
   });
 });

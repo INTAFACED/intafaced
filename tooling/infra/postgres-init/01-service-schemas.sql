@@ -25,7 +25,7 @@ DECLARE
     -- Phase 4 · BLUEPRINT
     'blueprint',
     -- Phase 5 · SURFACES
-    'bank', 'launch', 'academy', 'market', 'mining_pool', 'agents', 'core_ops', 'ops', 'notify', 'support', 'quant', 'tax', 'campaigns', 'partner_desk', 'payout_desk', 'trader_record',
+    'bank', 'launch', 'academy', 'market', 'mining_pool', 'agents', 'core_ops', 'ops', 'notify', 'support', 'quant', 'tax', 'campaigns', 'partner_desk', 'payout_desk', 'personal_pay', 'get_paid', 'money', 'savings', 'strategy_lab', 'trader_record', 'onchain_desk', 'follow',
     -- Protocol Plane (v1.1 §17.5) — svc-dex absorbed into svc-protocol
     'chain', 'indexer', 'bridge', 'protocol'
   ];
@@ -46,6 +46,16 @@ BEGIN
     -- test schema mirror, used by the drizzle test DB harness (§1 Testing)
     EXECUTE format('CREATE SCHEMA IF NOT EXISTS %I AUTHORIZATION %I', 'test_' || svc, 'svc_' || svc);
   END LOOP;
+END
+$$;
+
+-- What an idea trades with: beside svc_trade, in the same schema, without the right to raise a limit. svc-trade's migrations say what it may do.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_trade_ideas') THEN
+    CREATE ROLE svc_trade_ideas LOGIN PASSWORD 'svc_trade_ideas';
+  END IF;
+  ALTER ROLE svc_trade_ideas SET search_path TO trade, public;
 END
 $$;
 

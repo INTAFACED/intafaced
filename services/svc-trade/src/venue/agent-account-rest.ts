@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import { VenueRefusalError, VenueWireError, decodeVenueWire, encodeVenueWire, type VenueSignature } from '@intafaced/venue-contracts';
-import { privateRead, privateWrite } from '../route-inventory.js';
+import { letsKeys, privateRead, privateWrite } from '../route-inventory.js';
 import { AgentAccountError, type AgentAccounts } from './agent-account.js';
 import { AgentVenueRefusal, type AgentOrders } from './agent-orders.js';
 import { activityCsv, type AgentActivity } from './agent-order-calls.js';
@@ -193,7 +193,7 @@ export function attachAgentAccountRoutes(
     if (!ok) req.log.warn({ requestId }, 'trade: assistant order call not recorded');
   }
 
-  app.post(AGENT_ORDERS_PATH, privateWrite, async (req, reply) => {
+  app.post(AGENT_ORDERS_PATH, letsKeys('trades', privateWrite), async (req, reply) => {
     const principal = admit(req, reply, 'trade:write');
     if (!principal) return;
     const named = (req.body as { clientOrderId?: unknown } | null)?.clientOrderId;

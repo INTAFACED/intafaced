@@ -12,6 +12,8 @@ import type { Positions, VenueFill, VenueOrder } from '../venue/client.js';
  *   1. the order's status, the positions, the trades, and the overall view with the open orders in it;
  *   2. the order history, the open orders, the order's status again, and the positions again.
  *
+ * Both lists of open orders are all of them, or the question fails: one that may have ended early shows nothing (`waiting` in client.ts).
+ *
  * This sequence is part of the rule. Between the halves an order can go from waiting to filled. If the first half missed it while it
  * waited, the history of the second half names it, and the last positions hold its trade. With the history first, an order that waited then
  * and filled afterwards could be missed by the history, by the open orders and by the trades.
@@ -35,6 +37,10 @@ export interface Doubt {
   readonly coin: string;
   /** After this moment on the venue's clock it can no longer be accepted. */
   readonly deadline: number;
+  /** From when on its trades are searched for. */
+  readonly from: number;
+  /** More trades happened since than a search could go through. Then it is searched for by itself: see `searchesFor`. */
+  readonly hole?: boolean;
   /** The API wallet that signed it, when only its owner is still to be asked: see `belongsElsewhere`. */
   readonly wallet?: string;
   /** It was called "not placed" already, and is searched for again. The day it belongs to only closes after such a look: see `searched`. */
@@ -72,10 +78,21 @@ export const keyOf = (f: Pick<VenueFill, 'time' | 'coin' | 'tid'>): string => `$
  * says nothing about it either.
  */
 export function listsAreBehind({ orders, trades }: Known, read: FillsRead, began: number): boolean {
-  if (orders.some((o) => o.at <= began && o.traded > o.listed)) return true;
-  const listed = new Set(read.all.map(keyOf));
-  return trades.some((t) => t.at <= began && t.time >= read.from && t.time <= read.to && !listed.has(t.key));
+  return orders.some((o) => o.at <= began && o.traded > o.listed) || notListed(trades, read).some((t) => t.at <= began);
 }
+const notListed = (trades: Known['trades'], read: FillsRead): Known['trades'] => {
+  const listed = new Set(read.all.map(keyOf));
+  return trades.filter((t) => t.time >= read.from && t.time <= read.to && !listed.has(t.key));
+};
+
+const GONE_AFTER_MS = 86_400_000;
+/**
+ * Whether a trade is missing that an earlier list had shown a day before this look. No server is that far behind. External: Hyperliquid, info
+ * endpoint, `userFillsByTime`: only the 10,000 newest trades of an account can be had. Whatever else is from then can be gone as well, the
+ * trades of an order in doubt too, and no later look will say more.
+ */
+export const tradesAreGone = ({ trades }: Known, read: FillsRead, began: number): boolean =>
+  notListed(trades, read).some((t) => t.at + GONE_AFTER_MS <= began);
 
 /** A position that does not fit speaks against it whatever the lists show. Lists that are behind say nothing, neither for it nor against it. */
 export const saysOf = (fit: Fit, behind: boolean): Contradiction | 'behind' | null =>

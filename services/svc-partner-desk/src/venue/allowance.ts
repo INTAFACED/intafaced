@@ -31,6 +31,38 @@ export class Allowance {
   }
 }
 
+/**
+ * The room for new orders, between the groups. While several ask, each has the same part of it. One that asks alone may use it all but for a last
+ * quarter, which waits for the others, so nobody else's first order has to sit out a minute that one busy group has used up.
+ */
+export class GroupRoom {
+  private asked = new Map<string, number>();
+  private spent: { at: number; group: string; points: number }[] = [];
+  constructor(
+    private readonly perMinute: number,
+    /** What one step of an order can cost. Every group gets that much, however many there are. */
+    private readonly least: number,
+  ) {}
+
+  /** Takes `points` for a step that begins, or says in how many milliseconds they fit. `cost` is what the step did cost in the end. */
+  take(group: string, points: number, others: boolean): { ok: true; cost: (points: number) => void } | { ok: false; retryInMs: number } {
+    const now = performance.now();
+    this.spent = this.spent.filter((s) => s.at > now - MINUTE);
+    for (const [who, at] of this.asked) if (at <= now - MINUTE) this.asked.delete(who);
+    this.asked.set(group, now);
+    const part = this.asked.size > 1 ? 1 / this.asked.size : others ? 0.75 : 1;
+    const own = this.spent.filter((s) => s.group === group);
+    let over = own.reduce((sum, s) => sum + s.points, 0) + points - Math.max(this.least, Math.floor(this.perMinute * part));
+    if (over > 0) {
+      for (const s of own) if ((over -= s.points) <= 0) return { ok: false, retryInMs: s.at + MINUTE - now };
+      return { ok: false, retryInMs: MINUTE };
+    }
+    const entry = { at: now, group, points };
+    this.spent.push(entry);
+    return { ok: true, cost: (did) => void (entry.points = did) };
+  }
+}
+
 const TRIES = 3;
 
 /**

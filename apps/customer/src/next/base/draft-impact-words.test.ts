@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftImpact } from '../plug.ts';
-import { shownOpenSums } from './dollars.ts';
+import { add, cmp, sub } from './dec.ts';
+import { shownOpenSums, shownShort } from './dollars.ts';
 import { impactLine } from './draft-impact-words.ts';
 
 const baseImpact = (over: Partial<DraftImpact>): DraftImpact => ({
@@ -258,23 +259,45 @@ describe('draft-impact-words', () => {
     expect(said({ cumulativeNeeded: '2500', shortfallAfter: '2500' })).toBe('Leaves $2,500 too little for Rent.');
   });
 
+  // Catches: "Free to use $7,313.19" in the review and "Available $7,313.19" on the desk, where 7,313.1885 is there and the form says $7,313.18.
+  it('never shows a cent as free that is not there, and what stands beside it still comes to the whole', () => {
+    const before = { equity: '9535.4085', free: '7313.1885', marginUsed: '2222.22' };
+    expect(shownShort(before)).toEqual({ equity: '9535.4', free: '7313.18', marginUsed: '2222.22' });
+    expect(shownShort({ equity: null, free: null, marginUsed: '1.005' })).toEqual({ equity: null, free: null, marginUsed: '1.01' });
+    // Set aside and free aren't all of it here, so each is told by itself.
+    expect(shownShort({ equity: '100', free: '50.009', marginUsed: '20' })).toEqual({ equity: '100', free: '50', marginUsed: '20' });
+    // A close, which has no margin of its own to take away from what is free.
+    const closes = shownOpenSums({ before, after: { equity: '9535.4085', free: '7862.9285', marginUsed: '1672.48' } });
+    expect(closes).toMatchObject({ freeAfter: '7862.92', marginUsedAfter: '1672.48', equityAfter: '9535.4' });
+    // An order that waits: 7,313.18 less 100 of margin.
+    const waits = shownOpenSums({
+      margin: '100',
+      fee: '0.05',
+      before,
+      after: { equity: '9535.4085', free: '7213.1885', marginUsed: '2322.22' },
+    });
+    expect(waits).toMatchObject({ freeAfter: '7213.18', marginUsedAfter: '2322.22', equityAfter: '9535.4' });
+    expect(add(waits.freeAfter!, waits.marginUsedAfter!)).toBe(waits.equityAfter);
+  });
+
   it('reconciles displayed cents for shownOpenSums and names funding, wallet cash, or withdrawal floor so every number adds up', () => {
     // Market ETH isolated 1x at ask 1573.6 (mark 1573.5, worst 1581.4): on Hyperliquid isolated the fee comes out of isolated margin,
-    // so free drops by mark margin + spread (1492.56): Now $2,188.09 - $1,491.81 - $0.75 = $695.53 exact, Set aside +$1,491.81.
+    // so free drops by mark margin + spread (1492.56): Now $2,188.09 - $1,491.81 - $0.75 = $695.53 exact, Set aside +$1,491.72,
+    // because the $0.09 paid above the mark is lost already.
     const sums = shownOpenSums({
       margin: '1499.9579',
       fee: '0.74997895',
       price: '1573.6',
       worst: '1581.4',
       before: { equity: '4146.18', free: '2188.09', marginUsed: '1958.09' },
-      after: { equity: '4145.3388702', free: '695.5304', marginUsed: '3449.9033202' },
+      after: { equity: '4145.3388702', free: '695.5304', marginUsed: '3449.8084702' },
     });
     expect(sums).toEqual({
       margin: '1491.81',
       fee: '0.75',
       freeAfter: '695.53',
       equityAfter: '4145.34',
-      marginUsedAfter: '3449.9',
+      marginUsedAfter: '3449.81',
       feeOnFill: false,
     });
 
@@ -311,8 +334,8 @@ describe('draft-impact-words', () => {
       margin: '4838.16',
       fee: '0.97',
       waits: '1900',
-      freeAfter: '1.67',
-      equityAfter: '10539.828314',
+      freeAfter: '1.66',
+      equityAfter: '10539.83',
       marginUsedAfter: '8638.16',
       feeOnFill: true,
     });
@@ -458,5 +481,95 @@ describe('draft-impact-words', () => {
       { base: 'ETH', price: '1581.4', sizeStep: '0.0001', availableAfter: '695.53', exactAfterFree: '695.5304' },
     );
     expect(withFloor?.sentence).toBe('Leaves $1,300 too little for Rent on the 1st ($500.00 can leave).');
+  });
+});
+
+// Catches: an unused fraction of a cent shown as a reserve on an empty trading account (#20107).
+it('keeps all free money rounded down and a zero reserve at zero, including after a close', () => {
+  const after = { equity: '5972.2785', free: '5972.2785', marginUsed: '0.000' };
+  expect(shownShort(after)).toEqual({ equity: '5972.27', free: '5972.27', marginUsed: '0' });
+  const waiting = { ...after, free: '5971.2785', marginUsed: '1' };
+  expect(shownOpenSums({ before: after, after: waiting, margin: '1', fee: '0.01' })).toMatchObject({
+    equityAfter: '5972.27',
+    freeAfter: '5971.27',
+    marginUsedAfter: '1',
+  });
+  expect(shownOpenSums({ before: waiting, after })).toMatchObject({
+    equityAfter: '5972.27',
+    freeAfter: '5972.27',
+    marginUsedAfter: '0',
+  });
+});
+
+// Catches: "Trading account now $4,248.52, after $4,248.53" and "Set aside $100.01" for a coin that waits at a price with $100.00 kept aside for it.
+describe('an account whose free money ends in a part of a cent', () => {
+  const free = '4248.528349';
+  const has = (aside: string) => ({ equity: free, free: sub(free, aside), marginUsed: aside });
+  const now = { equity: '4248.52', free: '4248.52', marginUsed: '0' };
+
+  it('stays the same when a coin order only sets money aside, and says the cents that are kept', () => {
+    expect(shownShort(has('0'))).toEqual(now);
+    const review = { before: has('0'), after: has('100'), margin: null, fee: '0.04' };
+    expect(shownOpenSums(review)).toMatchObject({ equityAfter: '4248.52', freeAfter: '4148.52', marginUsedAfter: '100' });
+    // The next review starts where this one ended, and cancelling the order leads back to it.
+    expect(shownShort(has('100'))).toEqual({ equity: '4248.52', free: '4148.52', marginUsed: '100' });
+    expect(shownOpenSums({ before: has('100'), after: has('0') })).toMatchObject({
+      equityAfter: '4248.52',
+      freeAfter: '4248.52',
+      marginUsedAfter: '0',
+    });
+    // Its sentence rounds what is kept up: "$100.01 is kept aside".
+    expect(shownOpenSums({ ...review, after: has('100.007') })).toMatchObject({
+      equityAfter: '4248.52',
+      freeAfter: '4148.51',
+      marginUsedAfter: '100.01',
+    });
+    // All of it, to the last part of a cent: never less than nothing left.
+    expect(shownOpenSums({ ...review, after: has('4248.525') })).toMatchObject({
+      equityAfter: '4248.52',
+      freeAfter: '0',
+      marginUsedAfter: '4248.52',
+    });
+  });
+
+  it('keeps a figure that doesn’t change as it stands there now, where a coin is bought or sold at once', () => {
+    for (const aside of ['0', '100', '100.007']) {
+      const before = has(aside);
+      for (const left of [sub(before.free, '50'), add(before.free, '50')])
+        expect(shownOpenSums({ before, after: { equity: null, free: left, marginUsed: aside } })).toMatchObject({
+          equityAfter: null,
+          marginUsedAfter: shownShort(before).marginUsed,
+        });
+    }
+  });
+
+  it('never raises the account by a futures order, waiting or at once', () => {
+    for (const part of ['0', '0.001', '0.004', '0.005', '0.008349', '0.009999'])
+      for (const aside of ['0', '100', '100.004', '100.007'])
+        for (const margin of ['50', '50.004', '50.006'])
+          for (const fee of ['0.0001', '0.003', '0.02']) {
+            const equity = add('4248.52', part);
+            const before = { equity, free: sub(equity, aside), marginUsed: aside };
+            const holds = { free: sub(before.free, margin), marginUsed: add(aside, margin) };
+            const waits = shownOpenSums({ before, after: { equity, ...holds }, margin, fee });
+            const goes = shownOpenSums({
+              before,
+              after: { ...holds, equity: sub(equity, fee), free: sub(holds.free, fee) },
+              margin,
+              fee,
+              price: '100',
+              worst: '100',
+            });
+            const was = shownShort(before);
+            expect(waits.equityAfter).toBe(was.equity);
+            expect(cmp(goes.equityAfter!, was.equity!)).toBeLessThanOrEqual(0);
+            for (const { freeAfter, marginUsedAfter, equityAfter } of [waits, goes]) {
+              expect(add(freeAfter!, marginUsedAfter!)).toBe(equityAfter);
+              expect(cmp(freeAfter!, holds.free)).toBeLessThanOrEqual(0);
+            }
+            // Where free and set aside aren't known afterwards, the total doesn't rise either.
+            const unknown = shownOpenSums({ before, after: { equity: sub(equity, fee), free: null, marginUsed: null }, margin, fee });
+            expect(cmp(unknown.equityAfter!, was.equity!)).toBeLessThanOrEqual(0);
+          }
   });
 });

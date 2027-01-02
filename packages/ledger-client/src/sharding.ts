@@ -2,19 +2,6 @@ import { createHash } from 'node:crypto';
 import { formatAmount, type Amount } from './money.js';
 import type { LedgerTx, PostedEntry } from './types.js';
 
-export class LedgerShardUnwiredError extends Error {
-  readonly code = 'ledger.shard_unwired';
-
-  constructor() {
-    super('Per-asset ledger hash-chain sharding is not wired in this deployment');
-    this.name = 'LedgerShardUnwiredError';
-  }
-}
-
-export function assertLedgerShardingEnabled(enabled = false): void {
-  if (!enabled) throw new LedgerShardUnwiredError();
-}
-
 export interface AssetHashInput {
   readonly id: string;
   readonly module: string;

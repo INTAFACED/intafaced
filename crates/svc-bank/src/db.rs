@@ -100,7 +100,7 @@ fn with_session(
     Ok(url.into())
 }
 
-const NO_TLS: &str = "DATABASE_SSL=true: svc-bank's Rust port has no TLS client yet; it refuses to connect without it";
+const NO_TLS: &str = "DATABASE_SSL=true: say sslmode=verify-full in DATABASE_URL instead; svc-bank has no encrypted line that checks nobody";
 
 pub fn open(
     database_url: &str,
@@ -143,24 +143,22 @@ pub fn transaction<T>(
     isolation: IsolationLevel,
     f: impl FnOnce(&mut Transaction<'_>) -> Result<T, StoreError>,
 ) -> Result<T, StoreError> {
-    let mut conn = pool.get()?;
-    let client: &mut Client = conn.client()?;
-    let mut tx = client
-        .build_transaction()
-        .isolation_level(isolation)
-        .start()?;
-    let out = f(&mut tx)?;
-    tx.commit()?;
-    Ok(out)
+    pool.with_session_client(|client| {
+        let mut tx = client
+            .build_transaction()
+            .isolation_level(isolation)
+            .start()?;
+        let out = f(&mut tx)?;
+        tx.commit()?;
+        Ok(out)
+    })?
 }
 
 pub fn with_client<T>(
     pool: &Pool,
     f: impl FnOnce(&mut Client) -> Result<T, StoreError>,
 ) -> Result<T, StoreError> {
-    let mut conn = pool.get()?;
-    let client = conn.client()?;
-    f(client)
+    pool.with_session_client(f)?
 }
 
 #[cfg(test)]

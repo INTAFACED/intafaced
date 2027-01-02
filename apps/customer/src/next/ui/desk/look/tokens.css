@@ -34,6 +34,6 @@
   --edge-corner:2px;--drag-base:#0a0d0cb8;--drag-tab:#0a0d0c8c;
   --active-box:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent);
 }
-/* The lit edge takes its colour where the side is known. */
-.summit :is(.long,.short){--action-edge:inset 0 0 0 1px color-mix(in srgb,var(--act) 30%,transparent)}
+/* The lit edge takes its colour from the button: a side, a danger, or the plain letters. */
+.summit :is(.long,.short,.primary){--action-edge:inset 0 0 0 1px color-mix(in srgb,var(--act) 30%,transparent)}
 .summit .ring{--link-edge:inset 0 0 0 1px color-mix(in srgb,var(--link) 62%,transparent)}

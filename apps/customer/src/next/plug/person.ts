@@ -10,7 +10,8 @@
  *    is confirming and which proofs are good. The proof belongs to that one order and works once.
  * 3. **`before` says what an order takes away, or why it can't be done.** Show it before the press, never after.
  */
-import type { Dec, Live, Time } from '../plug.ts';
+import type { AssistantInvite, AssistantDecision, AssistantJob, AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
+import type { Dec, Live, MarketId, Refused, Time } from '../plug.ts';
 import type { Letters } from './letters.ts';
 
 // ---------------------------------------------------------------- answers
@@ -64,7 +65,13 @@ export interface Ask {
 
 export type Answer =
   /** `once` holds what is shown one time. The person has to say that they kept it before you let it go. */
-  | { result: 'done'; words: string; once?: readonly Secret[] }
+  | {
+      result: 'done';
+      words: string;
+      once?: readonly Secret[];
+      /** The name that others see from now on. */ named?: string;
+      /** An address outside the app that they open next, by their own press. */ opens?: string;
+    }
   | { result: 'asks'; ask: Ask }
   /** Nothing changed. `field` is where to say it, `until` is when it may be tried again. */
   | { result: 'refused'; code: string; words: string; field?: Field; until?: Time }
@@ -111,7 +118,14 @@ export type Door =
    */
   | { at: 'link'; for: 'prove email' | 'freeze' | 'new password' | 'get back in'; words: string; dead: string | null }
   /** Typing a name. `back` is where they were: they land there again. `said`: why they are here again, such as a step that ran out. */
-  | { at: 'name'; invite: Invite | null; back: string | null; said?: string; /** What is said is good news. */ good?: true }
+  | {
+      at: 'name';
+      invite: Invite | null;
+      back: string | null;
+      said?: string;
+      /** What is said is good news. */ good?: true;
+      /** A freeze signed this device out. */ ended?: 'freeze';
+    }
   /** The same words for a new and a known address: never say which it is. */
   | { at: 'code'; sentTo: string; againAt: Time; until: Time; tip?: string }
   | { at: 'password'; name: string }
@@ -204,6 +218,19 @@ export interface First {
   steps: readonly { what: 'account' | 'wallet' | 'dollars' | 'first trade' | 'second step' | 'back up'; words: string; done: boolean }[];
 }
 
+/** The way back into a wallet whose passkey is lost. They can stop it from every device until it is done. */
+export interface WayBack {
+  asked: Time;
+  /** From then on the code can be mailed. */ due: Time;
+  /** After this it begins anew. */ ends: Time;
+  /**
+   * How far this page is. `code`: one was mailed, to `sentTo`. `passkey`: the code was right, and only the new passkey is missing.
+   * `earlier`: that one is there, and the ones before it may still open the wallet.
+   */
+  step: 'waits' | 'due' | 'code' | 'passkey' | 'earlier';
+  sentTo: string | null;
+}
+
 /** The wallets this person can trade from here. Which one is theirs to use only they say: the page never picks between two that aren't ours. */
 export interface Wallets {
   /** The one INTAFACED made with them; null: none yet. We never hold its key. */
@@ -212,8 +239,16 @@ export interface Wallets {
     /** Who keeps it, by name; null: nobody to name, such as on a test network. */ keptBy: string | null;
     /** What opens it, also on a device that never had it. */ opens: 'passkey' | 'sign-in';
     /** A second way back to it that can be had now. */ backup: readonly ('key' | 'second passkey')[];
+    /** What opens it after this device is lost. `nothing`: then it is gone. `unknown`: whether its one passkey has a copy, nobody said. */
+    outlives: 'sign-in' | 'second passkey' | 'copied passkey' | 'mail' | 'key' | 'nothing' | 'unknown';
+    /** A mailed code lets them back in after a wait. `on`: to this address, mostly hidden. Null: that isn't offered. Left out: not read, or only while the card is open. */
+    mail?: { on: string } | { to: string; waitSeconds: number } | null;
+    /** Somebody who is signed in as them asked for that. Null: nobody did. Left out: not read, or there is no such way. */
+    back?: WayBack | null;
     backedUp: Time | null;
     /** When it was made. */ since: Time;
+    /** What it can still confirm this month, how many times beside that it can still end something, and when all of it is back. Null: there is no such limit. */
+    left?: { more: number; ends: number; again: Time } | null;
   } | null;
   /** Theirs opens only with its passkey, and one that opens with their sign-in can be made beside it. */
   second?: true;
@@ -286,6 +321,11 @@ export interface WayIn {
   /** What it is good for. `second step` also confirms changes and money out. */
   for: readonly ('sign in' | 'second step')[];
 }
+/**
+ * Whether every change to signing in is refused. `by`: whose lock it is, `us` for Support and null where nobody could say. `until`: when it ends by itself,
+ * once its owner asked for that. `unread` is never the same as `open`.
+ */
+export type SignInLock = { is: 'open' | 'loading' | 'unread' } | { is: 'locked'; by: 'you' | 'us' | null; until: Time | null };
 export interface Security {
   ways: readonly WayIn[];
   /** Null: no authenticator, so there are none. */
@@ -296,8 +336,7 @@ export interface Security {
   asksForPasskey: boolean;
   /** On: a device that was never here has to answer a mailed code first. Not every place has it on, so never say it without reading it. */
   knowsDevices: boolean;
-  /** On: nothing about sign-in can change. Ends at `until` once an unlock was asked for. */
-  lock: { on: boolean; until: Time | null };
+  lock: SignInLock;
   /** Signed out after this many seconds without use. `range` is what may be chosen. */
   idle: { seconds: number | null; range: { from: number; to: number } };
   /** A second step is being reset. If it wasn't you, stop it. */
@@ -353,13 +392,6 @@ export interface Reach {
 
 // ---------------------------------------------------------------- keys for programs and agents
 
-export interface Permission {
-  id: string;
-  words: string; // "Place and cancel orders"
-  /** Why it can't be put on a key; null when it can. Taking money out is never possible with one. */
-  never: string | null;
-  neverForAgents: string | null;
-}
 export interface Key {
   id: string;
   name: string;
@@ -376,16 +408,25 @@ export interface Key {
   used: Time | null;
   over: { at: Time; words: string } | null;
 }
+export type { AssistantInvite, AssistantJob, AssistantProposal } from '@intafaced/contracts/identity-assistant-procedures';
+
+export interface AssistantInbox {
+  owner: string;
+  now: Live<{ enabled: boolean; invite?: AssistantInvite | undefined; canStart?: boolean | undefined; jobs: AssistantJob[] }>;
+  decide(input: AssistantDecision): Promise<AssistantReply>;
+}
 export interface Keys {
+  assistant?: AssistantInbox;
   list: readonly Key[];
   /** Null: we haven't set one, and then none can be made. */
   most: number | null;
-  permissions: readonly Permission[];
 }
 /** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
 export interface Trader {
-  /** `app`: this device, for the orders they press. `stops`: the exits INTAFACED sets for them. Any other: another device of theirs. */
+  /** `app`: this device, for the orders they press. `stops`: the exits INTAFACED sets for them. Any other: another device of theirs, or a `program`. */
   id: string;
+  /** Another program than ours, by the name it has at the exchange. Absent: a device of theirs, or the stops. */
+  program?: string;
   /** Of another device: the `id` it has among `devices`, also after it was signed out. */
   device: string | null;
   /** Of another device: false once it is signed out, and then no order of it is taken. Null: nobody could say. */
@@ -409,6 +450,8 @@ export interface KeyUse {
 
 // ---------------------------------------------------------------- being told, and settings
 
+/** The `code` of an answer that waits for the digits in the message we sent to this device. */
+export const PUSH_NEEDS_CODE = 'push_needs_code';
 export type Way = 'app' | 'email' | 'push' | 'sms' | 'telegram';
 /** How we may reach this person. What we told them is `plug.daily.inbox`, and `daily.alerts.ways` is the part of this that price alerts use. */
 export interface Telling {
@@ -416,6 +459,7 @@ export interface Telling {
    * `off`: we can't send this way now, and `words` says so.
    * For `push`: `here` is true only when this browser holds the active subscription; `step` is the one next step when this browser
    * cannot allow alerts yet (for example iPhone Safari before Add to Home Screen); `note` is a device caveat (for example Brave restart).
+   * For `telegram`: a `step` says that their chat is linked and no longer takes our messages.
    */
   ways: readonly {
     way: Way;
@@ -423,6 +467,9 @@ export interface Telling {
     to: string | null;
     words: string;
     here?: boolean;
+    /** So many other devices of theirs hear us too. */
+    others?: number;
+    devices?: readonly string[];
     step?: string;
     note?: string;
   }[];
@@ -456,7 +503,10 @@ export type PersonOrder =
   /** From now on they trade from this one of `wallets.here`. It asks for a yes in that wallet; without one, the wallet before it stays. */
   | { do: 'connect a wallet'; id: string }
   /** `key` comes back once, as a `Secret`. */
-  | { do: 'back up the wallet'; with: 'key' | 'second passkey' }
+  | { do: 'back up the wallet'; with: 'key' | 'second passkey' | 'mail' | 'no mail' }
+  /** For whoever lost the device that opens it. `ask` begins the wait and tells everyone on the account, and any device of theirs can `stop` it. */
+  | { do: 'get back into the wallet'; step: 'ask' | 'stop' | 'send the code' | 'make the passkey' }
+  | { do: 'get back into the wallet'; step: 'use the code'; code: string }
   /** Says who brought this person. Once, and only for a while after joining. */
   | { do: 'accept the invite' }
   // who I am
@@ -507,21 +557,24 @@ export type PersonOrder =
   | { do: 'close account' }
   | { do: 'keep account' }
   // keys
-  | { do: 'make key'; name: string; for: 'program' | 'agent'; allows: readonly string[]; addresses: readonly string[]; ends: Time | null }
-  /** The old one goes on working for `overlap` seconds. */
-  | { do: 'replace key'; id: string; overlap: number }
   | { do: 'end key'; id: string; why?: string }
   | { do: 'end all keys' }
   | { do: 'stop trading for me'; id: Trader['id'] }
   // being told, and settings
+  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. Telegram: `chat` asks for the address that links it, null ends it. */
   | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
   | { do: 'tell me about'; id: string; way: Way; on: boolean }
   | {
       do: 'set';
       settings: Partial<Pick<Settings, 'language' | 'currency' | 'hideAmounts' | 'clearColours' | 'sounds' | 'keys' | 'size' | 'calm'>>;
-    }
-  /** Everything we keep about this person, as one file on their machine. No password, key or code is in it. */
-  | { do: 'take my data' };
+    };
+
+/** A file for the person, to be saved on their device. */
+export interface DataFile {
+  name: string;
+  type: string;
+  text: string;
+}
 
 /** What closing the account would meet right now: at the exchange, in our own books, and in what still runs for them. */
 export interface Closing {
@@ -532,6 +585,18 @@ export interface Closing {
   /** How many days it stays open after they asked. Null: our service doesn't say. */
   waitDays: number | null;
   /** The last time it was due it stayed open, because of this. */ stopped: { at: Time; why: readonly string[] } | null;
+}
+
+/** What a freeze leaves at the exchange: it ends the stops we set and takes back only what we send by ourselves. */
+export interface LeftStanding {
+  /** Stops it ended, as long as what they protected is still held and nothing else protects it. */
+  stops: readonly { id: string; coin: string; holds: 'long' | 'short' | 'coin'; size: Dec; price: Dec }[];
+  /** Orders that can still open something. `stopCannotFollow`: we were to set its stop once it fills, and can't now. */
+  orders: readonly { id: string; coin: string; side: 'buy' | 'sell'; size: Dec; price: Dec; stopCannotFollow: boolean }[];
+  /** Stops on a coin that go on: each was set more than a day before, and only sells that coin into dollars on the same account. */
+  keeps: readonly { id: string; market: MarketId; coin: string; size: Dec; price: Dec }[];
+  /** An account of theirs couldn't be read, so there may be more. */
+  unread: boolean;
 }
 
 // ---------------------------------------------------------------- the part of the plug
@@ -564,6 +629,13 @@ export interface Person {
   settings: Live<Settings>;
   /** What still stands in the way of closing the account, and what stays the person's own. Asked fresh each time; `no`: why nobody can say. */
   closing(): Promise<Closing | { no: string }>;
+  /**
+   * What we keep about their account, as one file: how they get in, their devices, what happened, their letters and price alerts. No password, key or code is
+   * in it. Trades and money have a file of their own (`money.file`).
+   */
+  data(): Promise<DataFile | Refused>;
+  /** What their freeze left at the exchange. Asked fresh each time, and it fails where nobody can say. */
+  leftStanding(): Promise<LeftStanding>;
 
   before(order: PersonOrder): Before;
   do(order: PersonOrder): Promise<Answer>;
@@ -582,5 +654,6 @@ export type PersonHere = Pick<
 > &
   Partial<Omit<Person, 'settings'>> & {
     /** Only the settings that change something here. */ settings?: Live<Partial<Settings>>;
+    /** Whether the actions file has loaded (omitted when actions are always ready). */ ready?: Live<boolean>;
     can(what: PersonOrder['do']): boolean;
   };

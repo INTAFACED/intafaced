@@ -1,8 +1,10 @@
 import Fastify, { LogController } from 'fastify';
-import { databaseRetrySeconds } from '@intafaced/db';
+import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
+import { MOST_WATCHED_SCANS } from '@intafaced/contracts/notify-scan-procedures';
+import { createIdentityLiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { createIdentityWatchlistsClient } from '@intafaced/contracts/identity-watchlists-client';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -39,10 +41,13 @@ import { MessageTemplates } from './ops-config/templates.js';
 import { PostgresTemplateStore } from './ops-config/templates.pg.js';
 import { PostgresTargetRateLimiter } from './target-rate-limit.js';
 import { NotifyService } from './notify-service.js';
+import { renderInboxCopy } from './channels/render.js';
+import { hearTelegram, telegramApi, telegramBot } from './telegram/bot.js';
 import { TELEGRAM_SWEEP_INTERVAL_MS, TelegramDesk } from './telegram/desk.js';
 import { PostgresTelegramStore, ageTelegramLinkCode } from './telegram/store.js';
+import { toldOnTelegram } from './telegram/told.js';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
-import { createTradeDeskClient, telegramTestBotTransport, telegramTransportFromToken, webhookSecretMatches } from './telegram/wire.js';
+import { createTradeDeskClient, telegramTestBotTransport, webhookSecretMatches } from './telegram/wire.js';
 import { createNotifyRouter, type NotifyRouter } from './router.js';
 import { subscribeNotificationEvents } from './events.js';
 import { SqlReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
@@ -51,6 +56,9 @@ import { runAlertSweepPass, serialSweep } from './alerts/sweep-driver.js';
 import { AlertOwnerValues, parseAccountPlans } from './alerts/owner-values.js';
 import { PostgresAlertStore } from './alerts/store.js';
 import { PostgresWatchRuleStore, WatchRuleService } from './alerts/watch-rules.js';
+import { createMarketLook } from './scans/market-look.js';
+import { SCAN_LOOK_EVERY_MS, ScanWatch } from './scans/service.js';
+import { PostgresScanStore } from './scans/store.js';
 import { PostgresAlertTriggerLog } from './alerts/trigger-log.js';
 import {
   ALERT_WEBHOOK_TICK_MS,
@@ -66,7 +74,7 @@ import { snapshotPositions } from './alerts/position-reader.js';
 import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-mark.js';
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
-import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, loggedRequest, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
 registerProcessHooks(
@@ -79,10 +87,11 @@ registerProcessHooks(
 );
 
 const sql = postgres(env.DATABASE_URL, {
+  infer: true,
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   idle_timeout: 30,
-  ssl: env.DATABASE_SSL ? 'require' : false,
+  ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   connection: { search_path: 'notify,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
 });
@@ -149,10 +158,31 @@ await sql`SELECT wait FROM notify.price_alerts LIMIT 1`.catch((cause) => {
   });
 });
 
+await sql`SELECT watch FROM notify.price_alerts LIMIT 1`.catch((cause) => {
+  throw new Error('notify.price_alerts has no watch column — run migration 20261231150000_notify_alert_watch before starting svc-notify', {
+    cause,
+  });
+});
+
+await sql`SELECT 1 FROM notify.watched_scans LIMIT 1`.catch((cause) => {
+  throw new Error('notify.watched_scans is missing — run migration 20261231230000_notify_watched_scans before starting svc-notify', {
+    cause,
+  });
+});
+
 await sql`SELECT source FROM notify.alert_fires LIMIT 1`.catch((cause) => {
   throw new Error(
     'notify.alert_fires has no source column — run migration 20261222050000_notify_alert_fire_source before starting svc-notify',
     { cause },
+  );
+});
+
+await sql`SELECT sign_in FROM notify.push_devices LIMIT 1`.catch((cause) => {
+  throw new Error(
+    'notify.push_devices has no sign_in column — run migration 20270101120000_notify_device_sign_in before starting svc-notify',
+    {
+      cause,
+    },
   );
 });
 
@@ -241,6 +271,12 @@ const maxAttempts = publishedMaxDeliveryAttempts(env.NOTIFY_MAX_DELIVERY_ATTEMPT
 const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
   maxAttempts,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
+  liveSignIns: createIdentityLiveSignInsRead({
+    service: 'svc-notify',
+    baseUrl: process.env.IDENTITY_URL?.trim() ?? '',
+    internalSecret: process.env.INTERNAL_SERVICE_SECRET ?? '',
+    s2s: s2sKey,
+  }),
   disabledChannels: () => channelSettings.disabled(),
   mutePrefsOf: (userId) => muteStore.get(userId),
   planOutOfApp: planOutOfApp(categories),
@@ -330,11 +366,13 @@ const alerts = new AlertService(
   { webhooks: alertWebhooks, policy: webhookPolicy },
 );
 alerts.attachVenueMarks(venueMarks ?? darkVenueMarks);
-const watchRules = new WatchRuleService(
-  alerts,
-  new PostgresWatchRuleStore(sql),
-  createIdentityWatchlistsClient({ identityUrl: process.env.IDENTITY_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
-  async () => (ownMarketMarks ? ownMarketMarks.watchableIdsBySymbol() : null),
+const watchlists = createIdentityWatchlistsClient({
+  identityUrl: process.env.IDENTITY_URL,
+  secret: process.env.INTERNAL_SERVICE_SECRET,
+  s2s: s2sKey,
+});
+const watchRules = new WatchRuleService(alerts, new PostgresWatchRuleStore(sql), watchlists, async () =>
+  ownMarketMarks ? ownMarketMarks.watchableIdsBySymbol() : null,
 );
 let telegramSweepPasses = 0;
 let lastTelegramSweepAt: string | null = null;
@@ -367,17 +405,44 @@ alerts.attachOwnerValues(
 );
 const reconAlertFeed = new SqlReconAlertFeedStore(sql);
 let reconAlertFeedAttached = false;
-const telegramBot = telegramTransportFromToken(env.NOTIFY_TELEGRAM_BOT_TOKEN, { timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS });
-const telegramTestBot = telegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
+const ourTelegramBot = telegramBot(env.NOTIFY_TELEGRAM_BOT_TOKEN, {
+  api: telegramApi(env.NOTIFY_TELEGRAM_API, env.APP_ENV),
+  timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS,
+});
+const telegramTestBot = ourTelegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
 const tradeDesk = createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey });
 alerts.attachPositions(snapshotPositions(tradeDesk));
+const scans = new ScanWatch({
+  store: new PostgresScanStore(sql),
+  notify,
+  read: env.TRADE_URL ? createMarketLook({ baseUrl: env.TRADE_URL }) : null,
+  own: {
+    // The first list is the watchlist.
+    async watchlist(userId) {
+      const read = await watchlists.read({ userId });
+      return read.state === 'read' ? new Set(read.lists[0]?.symbols) : null;
+    },
+    async held(userId) {
+      const read = await tradeDesk.read({ userId, since: new Date().toISOString() });
+      return read.state === 'read' ? new Set(read.accounts.flatMap((one) => one.positions.map(({ symbol }) => symbol))) : null;
+    },
+  },
+  most: MOST_WATCHED_SCANS,
+});
 const telegramDesk = new TelegramDesk({
   store: new PostgresTelegramStore(sql),
-  transport: telegramBot ?? telegramTestBot,
+  transport: ourTelegramBot ?? telegramTestBot,
   testBot: telegramTestBot !== null,
   bot: env.NOTIFY_TELEGRAM_BOT_NAME ?? null,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
   reader: tradeDesk,
+  async news(userId, since) {
+    const { items } = await store.list({ userId, limit: 100, unreadOnly: false });
+    return items
+      .filter((one) => one.createdAt >= since)
+      .reverse()
+      .flatMap((one) => toldOnTelegram(one) ?? []);
+  },
 });
 export const appRouter = createNotifyRouter(
   notify,
@@ -404,6 +469,7 @@ export const appRouter = createNotifyRouter(
   watchRules,
   { store: reconAlertFeed, attached: () => reconAlertFeedAttached },
   telegramDesk,
+  scans,
 );
 export type AppRouter = typeof appRouter;
 
@@ -416,7 +482,7 @@ const edgeContext = createGuestIngressContext({
 });
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
   logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
 });
@@ -446,6 +512,7 @@ const ready = () => ({
   deliveryReap: { lastRetired: lastReapRetired, lastAt: lastReapAt },
   alerts: {
     ...alerts.evaluationStatus(),
+    venue: alerts.venueEvaluationStatus(),
     unpublishedKinds: UNPUBLISHED_ALERT_KINDS,
     unpublishedCode: ALERT_KIND_UNPUBLISHED,
     sweep: { lastAt: lastAlertSweepAt, ...(lastAlertSweep ?? { markets: 0, fired: 0, held: 0, refused: 0, refusals: {} }) },
@@ -522,6 +589,29 @@ const alertSweep = setInterval(() => {
 }, ALERT_SWEEP_INTERVAL_MS);
 alertSweep.unref();
 
+// Beside the prices and never in their way: reading candles takes longer than reading one price.
+const watchSweepOnce = serialSweep(async () => {
+  try {
+    const looked = await alerts.evaluateDueWatches();
+    if (looked.fired > 0) app.log.info({ ...looked }, 'svc-notify watches rang');
+  } catch (err) {
+    app.log.error({ err }, 'svc-notify watch sweep failed — studies, lines and funding were not looked at on this tick');
+  }
+});
+const watchSweep = setInterval(() => void watchSweepOnce(), ALERT_SWEEP_INTERVAL_MS);
+watchSweep.unref();
+
+const scanLookOnce = serialSweep(async () => {
+  try {
+    const looked = await scans.look();
+    if (looked.told > 0) app.log.info({ ...looked }, 'svc-notify told of new matches of a scan');
+  } catch (err) {
+    app.log.error({ err }, 'svc-notify scan look failed — watched scans wait for the next one');
+  }
+});
+const scanLook = setInterval(() => void scanLookOnce(), SCAN_LOOK_EVERY_MS);
+scanLook.unref();
+
 const postWebhook = httpPostWebhook(webhookPolicy);
 let webhookTickRunning = false;
 const alertWebhookWorker = setInterval(() => {
@@ -558,6 +648,13 @@ const telegramSweep = setInterval(() => {
     });
 }, TELEGRAM_SWEEP_INTERVAL_MS);
 telegramSweep.unref();
+
+const telegramEnds = new AbortController();
+if (ourTelegramBot && telegramDesk.on && !env.NOTIFY_TELEGRAM_WEBHOOK_SECRET)
+  void hearTelegram(ourTelegramBot, (update) => telegramDesk.handleUpdate(update), {
+    signal: telegramEnds.signal,
+    failed: (err) => app.log.error({ err }, 'svc-notify could not hear Telegram — who writes to the bot waits for the next try'),
+  });
 
 const channelProbe = setInterval(() => {
   void channels.probeAll().catch(() => undefined);
@@ -613,7 +710,9 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(reaper);
       clearInterval(channelProbe);
       clearInterval(alertSweep);
+      clearInterval(watchSweep);
       clearInterval(alertWebhookWorker);
+      telegramEnds.abort();
       for (const sub of subscriptions) await sub.unsubscribe().catch(() => undefined);
       await closeWhenAnswered(app);
       await bus.close();

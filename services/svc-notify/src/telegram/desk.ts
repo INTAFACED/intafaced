@@ -3,14 +3,13 @@ import { z } from 'zod';
 import type { TradeDeskSnapshot, TradeDeskSnapshotPort } from '@intafaced/contracts/trade-desk-snapshot';
 import { NOTIFY_TELEGRAM_LINK_CODE_MINUTES, type NotifyTelegramStatus } from '@intafaced/contracts/notify-telegram-procedures';
 import { compareDecimalStrings, parseDecimalString } from '../alerts/decimal.js';
-import type { TelegramStore } from './store.js';
+import { TelegramBusy, TelegramGone } from './bot.js';
+import type { TelegramLink, TelegramStore } from './store.js';
 
 export const TELEGRAM_OFF_TOKEN_UNSET = 'notify.telegram_token_unset' as const;
 const TELEGRAM_OFF_OUT_OF_APP = 'notify.out_of_app_off' as const;
 export type TelegramOffReason = typeof TELEGRAM_OFF_TOKEN_UNSET | typeof TELEGRAM_OFF_OUT_OF_APP;
 const TELEGRAM_TARGET_INVALID = 'notify.telegram_target_invalid' as const;
-
-const MARGIN_USE_LEVELS = ['80', '90'] as const;
 
 const PRIVATE_ONLY_REPLY = 'This bot works only in a private chat with you, so no one else sees your figures.';
 
@@ -63,6 +62,15 @@ export class TelegramTargetInvalidError extends Error {
 
 export interface TelegramTransport {
   send(chatId: string, text: string): Promise<void>;
+  /** The address that opens the bot and hands it this code. */
+  door?(code: string): Promise<string>;
+}
+
+/** Something that happened, in the words of the inbox. Two with one key are told once. */
+export interface TelegramNews {
+  readonly key: string;
+  readonly text: string;
+  readonly at: Date;
 }
 
 export interface TelegramDeskDeps {
@@ -70,6 +78,8 @@ export interface TelegramDeskDeps {
   readonly transport: TelegramTransport | null;
   readonly outOfAppEnabled?: boolean;
   readonly reader: TradeDeskSnapshotPort;
+  /** What this person is told outside the app since then, oldest first (`told.ts`). */
+  readonly news?: (userId: string, since: Date) => Promise<readonly TelegramNews[]>;
   readonly now?: () => Date;
   readonly bot?: string | null;
   readonly testBot?: boolean;
@@ -95,10 +105,24 @@ const TelegramUpdate = z.object({
   }),
 });
 
+const TelegramMembership = z.object({
+  my_chat_member: z.object({
+    chat: z.object({ id: z.union([z.number().int(), z.string().min(1).max(64)]), type: z.string() }),
+    new_chat_member: z.object({ status: z.string() }),
+  }),
+});
+
 const handleOf = (chat: { username?: string | undefined; first_name?: string | undefined }): string | null =>
   chat.username ? `@${chat.username}` : chat.first_name?.trim() ? chat.first_name.trim() : null;
 
 const OUTBOX_BATCH = 100;
+
+/** News is news for so long. After a longer rest it stands in the app and no more in the chat. */
+const NEWS_MS = 3_600_000;
+/** What comes later than this says when it was. */
+const LATE_MS = 120_000;
+/** So many failures in a row are Telegram's own trouble, and the rest waits for the next pass. */
+const FAILURES = 3;
 
 export const TELEGRAM_SWEEP_INTERVAL_MS = 15_000;
 
@@ -107,6 +131,7 @@ const digestOf = (code: string) => createHash('sha256').update(code, 'utf8').dig
 export class TelegramDesk {
   private readonly now: () => Date;
   private readonly newCode: () => string;
+  private quietUntil = 0;
 
   constructor(private readonly deps: TelegramDeskDeps) {
     this.now = deps.now ?? (() => new Date());
@@ -130,17 +155,27 @@ export class TelegramDesk {
     const bot = this.deps.bot ?? null;
     const test = this.deps.testBot === true;
     return link
-      ? { state: 'linked', bot, test, linkedAt: link.linkedAt.toISOString(), handle: link.handle, profitTarget }
+      ? {
+          state: 'linked',
+          bot,
+          test,
+          linkedAt: link.linkedAt.toISOString(),
+          handle: link.handle,
+          profitTarget,
+          ...(link.lostAt ? { lost: true } : {}),
+        }
       : { state: 'unlinked', bot, test, profitTarget };
   }
 
-  async issueLinkCode(userId: string): Promise<{ code: string; command: string; expiresAt: string }> {
+  async issueLinkCode(userId: string): Promise<{ code: string; command: string; link: string | null; expiresAt: string }> {
     const off = this.offReason;
     if (off) throw new TelegramDeskOffError(off);
     const code = this.newCode();
     const expiresAt = new Date(this.now().getTime() + NOTIFY_TELEGRAM_LINK_CODE_MINUTES * 60_000);
     await this.deps.store.putCode(userId, digestOf(code), expiresAt);
-    return { code, command: `/start ${code}`, expiresAt: expiresAt.toISOString() };
+    // Without its name there is no address. The code works all the same, sent by hand.
+    const link = (await this.deps.transport?.door?.(code).catch(() => null)) ?? null;
+    return { code, command: `/start ${code}`, link, expiresAt: expiresAt.toISOString() };
   }
 
   async unlink(userId: string): Promise<{ unlinked: boolean }> {
@@ -162,11 +197,19 @@ export class TelegramDesk {
 
   async handleUpdate(update: unknown): Promise<void> {
     const transport = this.deps.transport;
+    if (!transport || !this.on) return;
+    const moved = TelegramMembership.safeParse(update);
+    if (moved.success) {
+      const { chat, new_chat_member: bot } = moved.data.my_chat_member;
+      if (chat.type === 'private') await this.deps.store.setLost(String(chat.id), bot.status === 'kicked' ? this.now() : null);
+      return;
+    }
     const parsed = TelegramUpdate.safeParse(update);
-    if (!transport || !this.on || !parsed.success) return;
+    if (!parsed.success) return;
     const { chat, text } = parsed.data.message;
     const chatId = String(chat.id);
     if (chat.type !== 'private') return transport.send(chatId, PRIVATE_ONLY_REPLY);
+    await this.deps.store.setLost(chatId, null);
     await transport.send(chatId, await this.reply(chatId, text, handleOf(chat)));
   }
 
@@ -181,8 +224,7 @@ export class TelegramDesk {
       return 'This chat is not linked. Get a one-time code in the app under Settings, Notifications, then send /start <code> here.';
     const read = await this.deps.reader.read({ userId: link.userId, since: link.linkedAt.toISOString() });
     if (read.state === 'off') return 'No venue is connected on this deployment, so there are no figures to show.';
-    if (read.state === 'unreadable')
-      return `${read.test ? 'TEST · ' : ''}${read.venue} could not be read just now, so no figures are shown. Try again in a moment.`;
+    if (read.state === 'unreadable') return `${read.venue} could not be read just now, so no figures are shown. Try again in a moment.`;
     if (read.state !== 'read') return 'Your venue account could not be read just now, so no figures are shown. Try again in a moment.';
     return command === '/positions' ? positionsText(read) : pnlText(read);
   }
@@ -190,11 +232,12 @@ export class TelegramDesk {
   private async link(chatId: string, code: string | undefined, handle: string | null): Promise<string> {
     if (!code) return 'Send /start followed by the one-time code from Settings, Notifications in the app.';
     const out = await this.deps.store.redeemCode(digestOf(code), { chatId, handle }, this.now());
+    if (!out.ok && out.reason === 'chat_taken') return 'This chat is already linked to another account. Unlink it there first.';
     if (!out.ok)
-      return out.reason === 'chat_taken'
-        ? 'This chat is already linked to another account. Unlink it there first.'
+      return (await this.deps.store.linkByChat(chatId))
+        ? 'That code is not valid: it is wrong, used or expired. This chat stays linked as it was.'
         : 'That code is not valid: it is wrong, used or expired. Nothing was linked. Get a new one in Settings, Notifications.';
-    return `Linked. ${READ_ONLY_REPLY} Alerts: your fills, margin use at 80% and 90%, and your weekly profit target.`;
+    return `Linked. ${READ_ONLY_REPLY} You hear of your alerts, of orders that fill, of a trade in danger and of low margin.`;
   }
 
   async sweep(): Promise<TelegramSweepReport> {
@@ -203,73 +246,60 @@ export class TelegramDesk {
     let raised = 0;
     let unread = 0;
     for (const link of links) {
+      if (link.lostAt) continue;
+      raised += await this.raiseNews(link);
+      // Only the profit target needs the exchange. Everything else stands in the inbox already.
+      const target = await this.deps.store.profitTarget(link.userId);
+      if (target === null) continue;
       const read = await this.deps.reader.read({ userId: link.userId, since: link.linkedAt.toISOString() });
-      if (read.state !== 'read') {
-        unread += 1;
-        continue;
-      }
-      raised += await this.raise(link.userId, read);
+      if (read.state !== 'read') unread += 1;
+      else raised += await this.raiseTarget(link.userId, target, read);
     }
     return { linked: links.length, unread, raised, sent: await this.flush() };
   }
 
-  private async raise(userId: string, desk: TradeDeskSnapshot): Promise<number> {
-    const { store } = this.deps;
-    const at = this.now();
-    const label = desk.test ? 'TEST · ' : '';
+  /** Once each: its notice gives the key. */
+  private async raiseNews({ userId, linkedAt }: TelegramLink): Promise<number> {
+    if (!this.deps.news) return 0;
+    const since = new Date(Math.max(linkedAt.getTime(), this.now().getTime() - NEWS_MS));
     let raised = 0;
-    const claim = async (key: string, text: string) => {
-      if (await store.claimAlert({ userId, alertKey: key, text: `${label}${text}`, at })) raised += 1;
-    };
-
-    for (const f of desk.fills) {
-      const realised = f.realisedPnl === null ? '' : `, realised ${f.realisedPnl}`;
-      await claim(`fill:${f.fillId}`, `Fill: ${f.symbol} ${f.side} ${f.amount} at ${f.price}${realised}, fee ${f.fee} ${f.feeAsset}.`);
-    }
-
-    for (const a of desk.accounts) {
-      if (a.marginUse === null) continue;
-      const account = `${a.owner}${a.subAccount ? `/${a.subAccount}` : ''}`;
-      for (const level of MARGIN_USE_LEVELS) {
-        const name = `margin:${account}:${level}`;
-        const mark = await store.mark(userId, name);
-        const past = compareDecimalStrings(a.marginUse, level) >= 0;
-        if (!past) {
-          if (!mark.armed) await store.setMark(userId, name, { episode: mark.episode + 1, armed: true });
-          continue;
-        }
-        if (!mark.armed) continue;
-        await claim(
-          `${name}:${mark.episode}`,
-          `Margin use ${level}%: account ${short(a.owner)} is at ${a.marginUse}% (margin ${a.marginUsed} of ${a.accountValue ?? '?'}). ${nearestText(a.positions)} From the venue, as of ${desk.asOf}.`,
-        );
-        await store.setMark(userId, name, { episode: mark.episode, armed: false });
-      }
-    }
-
-    const target = await store.profitTarget(userId);
-    if (target !== null && compareDecimalStrings(desk.week.profit, target) >= 0) {
-      await claim(
-        `profit-lock:${desk.weekStart}`,
-        `Profit lock: this week's realised profit is ${desk.week.profit} ${desk.week.asset}, at or past your target of ${target} ${desk.week.asset}.`,
-      );
-    }
+    for (const { key, text, at } of await this.deps.news(userId, since))
+      if (await this.deps.store.claimAlert({ userId, alertKey: `rang:${key}`, text, at })) raised += 1;
     return raised;
   }
 
+  private async raiseTarget(userId: string, target: string, { week, weekStart }: TradeDeskSnapshot): Promise<number> {
+    if (compareDecimalStrings(week.profit, target) < 0) return 0;
+    const text = `Profit target: this week's realised profit is ${week.profit} ${week.asset}, at or past your target of ${target} ${week.asset}.`;
+    return (await this.deps.store.claimAlert({ userId, alertKey: `profit-lock:${weekStart}`, text, at: this.now() })) ? 1 : 0;
+  }
+
+  /** One that fails is tried again at the next pass and holds up nobody else. */
   private async flush(): Promise<number> {
-    const transport = this.deps.transport;
-    if (!transport || !this.on) return 0;
+    const { transport, store } = this.deps;
+    const now = this.now();
+    if (!transport || !this.on || now.getTime() < this.quietUntil) return 0;
+    const gone = new Set<string>();
     let sent = 0;
-    for (const row of await this.deps.store.unsent(OUTBOX_BATCH)) {
-      const link = await this.deps.store.linkByUser(row.userId);
-      if (!link) continue;
+    let failures = 0;
+    for (const { userId, alertKey, chatId, text, at } of await store.unsent(OUTBOX_BATCH, new Date(now.getTime() - NEWS_MS))) {
+      if (gone.has(chatId)) continue;
+      const late = now.getTime() - at.getTime() > LATE_MS;
       try {
-        await transport.send(link.chatId, row.text);
-      } catch {
+        await transport.send(chatId, late ? `${text}\nAt ${at.toISOString().slice(11, 16)} UTC.` : text);
+      } catch (err) {
+        if (err instanceof TelegramBusy) {
+          this.quietUntil = now.getTime() + err.waitMs;
+          break;
+        }
+        if (err instanceof TelegramGone) {
+          gone.add(chatId);
+          await store.setLost(chatId, now);
+        } else if (++failures === FAILURES) break;
         continue;
       }
-      await this.deps.store.markSent(row.userId, row.alertKey, this.now());
+      failures = 0;
+      await store.markSent(userId, alertKey, this.now());
       sent += 1;
     }
     return sent;
@@ -278,8 +308,10 @@ export class TelegramDesk {
 
 const short = (owner: string) => (owner.length > 12 ? `${owner.slice(0, 6)}…${owner.slice(-4)}` : owner);
 
+const utc = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+
 function positionsText(desk: TradeDeskSnapshot): string {
-  const lines = [`${desk.test ? 'TEST · ' : ''}Positions as of ${desk.asOf}`];
+  const lines = [`Positions, ${utc(desk.asOf)}`];
   let any = false;
   for (const a of desk.accounts) {
     const use = a.marginUse === null ? 'margin use not reported' : `margin use ${a.marginUse}%`;
@@ -297,46 +329,9 @@ function positionsText(desk: TradeDeskSnapshot): string {
 function pnlText(desk: TradeDeskSnapshot): string {
   const { week, today } = desk;
   return [
-    `${desk.test ? 'TEST · ' : ''}P&L as of ${desk.asOf}`,
-    `Today from ${desk.dayStart}: realised ${today.realisedPnl}, fees ${today.fees}, profit ${today.profit} ${today.asset}`,
-    `This week from ${desk.weekStart}: realised ${week.realisedPnl}, fees ${week.fees}, profit ${week.profit} ${week.asset}`,
+    `P&L, ${utc(desk.asOf)}`,
+    `Today: realised ${today.realisedPnl}, fees ${today.fees}, profit ${today.profit} ${today.asset}`,
+    `This week, from ${desk.weekStart.slice(0, 10)}: realised ${week.realisedPnl}, fees ${week.fees}, profit ${week.profit} ${week.asset}`,
     ...desk.accounts.map((a) => `Account ${short(a.owner)} open positions: unrealised ${a.unrealisedPnl} ${week.asset}`),
   ].join('\n');
-}
-
-type DeskPosition = TradeDeskSnapshot['accounts'][number]['positions'][number];
-
-function onOneScale(...values: string[]): bigint[] {
-  const parsed = values.map((v) => {
-    const p = parseDecimalString(v);
-    if (!p.ok) throw new Error(`invalid decimal from the venue: ${p.reason}`);
-    return p;
-  });
-  const places = Math.max(...parsed.map((p) => p.frac.length));
-  return parsed.map((p) => {
-    const whole = BigInt(`${p.int}${p.frac}`) * 10n ** BigInt(places - p.frac.length);
-    return p.negative ? -whole : whole;
-  });
-}
-
-const abs = (v: bigint) => (v < 0n ? -v : v);
-
-export function nearestLiquidation(positions: readonly DeskPosition[]): DeskPosition | null {
-  let best: DeskPosition | null = null;
-  for (const p of positions) {
-    if (p.liquidationPrice === null || compareDecimalStrings(p.markPrice, '0') <= 0) continue;
-    if (best === null || best.liquidationPrice === null) {
-      best = p;
-      continue;
-    }
-    const [m1 = 0n, l1 = 0n, m2 = 0n, l2 = 0n] = onOneScale(p.markPrice, p.liquidationPrice, best.markPrice, best.liquidationPrice);
-    if (abs(m1 - l1) * m2 < abs(m2 - l2) * m1) best = p;
-  }
-  return best;
-}
-
-function nearestText(positions: readonly DeskPosition[]): string {
-  const p = nearestLiquidation(positions);
-  if (!p) return 'The venue reports no liquidation price for any open position.';
-  return `Nearest liquidation: ${p.symbol} ${p.side} ${p.size}, mark ${p.markPrice}, liquidation ${p.liquidationPrice}.`;
 }

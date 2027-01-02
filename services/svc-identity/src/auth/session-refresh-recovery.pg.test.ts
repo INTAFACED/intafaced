@@ -8,6 +8,7 @@ import { MemoryEventBus } from '@intafaced/events';
 import postgres from 'postgres';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService, AuthError, type SessionTokens } from './auth-service.js';
+import { SecurityLock } from './security-lock.js';
 import { RankService } from '../rank/rank-service.js';
 import { hashToken } from './passwords.js';
 
@@ -33,7 +34,7 @@ async function harnessUrl(): Promise<string | null> {
   const url = new URL(raw);
   const name = url.pathname.replace(/^\//, '').split('/')[0] ?? '';
   if (!name.endsWith('_test')) {
-    const admin = postgres(raw, { max: 1, onnotice: () => undefined });
+    const admin = postgres(raw, { infer: true, max: 1, onnotice: () => undefined });
     try {
       await admin.unsafe('CREATE DATABASE intafaced_test');
     } catch (err) {
@@ -45,7 +46,7 @@ async function harnessUrl(): Promise<string | null> {
     url.pathname = '/intafaced_test';
   }
   const target = url.toString();
-  const sql = postgres(target, { max: 1, onnotice: () => undefined });
+  const sql = postgres(target, { infer: true, max: 1, onnotice: () => undefined });
   try {
     await sql.unsafe('CREATE EXTENSION IF NOT EXISTS citext');
     await sql.unsafe('CREATE EXTENSION IF NOT EXISTS pgcrypto');
@@ -123,8 +124,44 @@ if (!databaseUrl) {
     return { phone, laptop, rotated };
   }
 
+  async function openAssistant(user: string) {
+    const pairing = randomBytes(32).toString('base64url');
+    await db.sql`INSERT INTO assistant_jobs(user_id,pairing,control_version,ends_at)
+      SELECT id,${pairing},identity_control_version,clock_timestamp()+interval '1 hour' FROM users WHERE id=${user}`;
+    await db.sql`INSERT INTO assistant_invites(user_id,control_version) SELECT id,identity_control_version FROM users WHERE id=${user}`;
+    expect(await db.sql`SELECT id FROM assistant_jobs WHERE user_id=${user} AND ended_at IS NULL`).toHaveLength(1);
+    expect(await db.sql`SELECT id FROM assistant_invites WHERE user_id=${user}`).toHaveLength(1);
+  }
+
+  async function stillEnded(user: string) {
+    const [owner] = await db.sql<{ handle: string }[]>`SELECT handle FROM users WHERE id=${user}`;
+    if (!owner) throw new Error('missing owner');
+    await auth.login({ identifier: owner.handle, password: PASSWORD, device: 'phone' });
+    expect(await db.sql`SELECT id FROM assistant_jobs WHERE user_id=${user} AND ended_at IS NOT NULL`).toHaveLength(1);
+    expect(await db.sql`SELECT id FROM assistant_jobs WHERE user_id=${user} AND ended_at IS NULL`).toHaveLength(0);
+    expect(await db.sql`SELECT id FROM assistant_invites WHERE user_id=${user}`).toHaveLength(0);
+  }
+
+  it.each(['freeze', 'lock'])('leaves the old assistant and invitation ended after lifting a %s', async (action) => {
+    const {
+      phone: { userId },
+    } = await twoDevices(auth);
+    await openAssistant(userId);
+    if (action === 'freeze') {
+      await auth.freezeIdentity(userId);
+      await auth.unfreezeIdentity(userId);
+    } else {
+      const lock = new SecurityLock(db.sql, 0);
+      await lock.lock(userId, { kind: 'self', userId });
+      await lock.requestUnlock(userId);
+      expect((await lock.read(userId))?.locked).toBe(false);
+    }
+    await stillEnded(userId);
+  });
+
   it('burns every session at 121s, and ignores a sealed copy that is still on the row', async () => {
     const { phone, laptop, rotated } = await lostReply(auth, 121);
+    await openAssistant(phone.userId);
     const seal = await db.sql<Array<{ successor_refresh: string | null }>>`
       SELECT successor_refresh FROM sessions WHERE id = ${phone.sessionId}
     `;
@@ -137,6 +174,7 @@ if (!databaseUrl) {
     expect(Number(live[0]?.n ?? 0)).toBe(0);
     await expect(auth.refresh(rotated.refreshToken)).rejects.toThrow(AuthError);
     await expect(auth.refresh(laptop.refreshToken)).rejects.toThrow(AuthError);
+    await stillEnded(phone.userId);
     expectNoRawToken(await sessionsText(phone.userId), phone.refreshToken, rotated.refreshToken);
   });
 

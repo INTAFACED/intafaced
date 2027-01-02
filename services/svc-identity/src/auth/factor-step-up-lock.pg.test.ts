@@ -7,6 +7,8 @@ import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context, SamePersonActionType } from '@intafaced/contracts';
+import { doorForScope } from '@intafaced/contracts/customer-step-up';
+import { deviceKeyProofMessage } from '@intafaced/contracts/device-signature';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';
@@ -20,6 +22,20 @@ import { createIdentityRouter } from '../router.js';
 import { createStepUpRouter } from '../step-up-router.js';
 import { createSecurityLockRouter } from '../security-lock-router.js';
 import { totp } from './totp.js';
+import { TotpLifecycle } from './totp-lifecycle.js';
+import { SqlPendingTotpEnrolmentStore } from './pending-totp-store.js';
+import { setPasskeyPurposes, setPasskeySecondStep } from './passkey-manage.js';
+import { createPasskeyManageRouter } from '../passkey-manage-router.js';
+import { createTotpLifecycleRouter } from '../totp-lifecycle-router.js';
+import { EmailChange } from '../account/email-change.js';
+import { ReceiveContactService } from '../account/receive-contacts.js';
+import { SocialSignin } from '../social/social-signin.js';
+import { DeviceKeys } from './device-keys.js';
+import { hybridPair } from './hybrid-pair.testkit.js';
+import { hybridFingerprintOf } from './hybrid-signature.js';
+import { completeDueMfaReset, confirmMfaReset, startMfaReset } from './mfa-reset.js';
+import { RecoveryKeys } from './recovery-keys.js';
+import { linkEmailCode, unlinkSigninMethod } from './signin-methods.js';
 import { encodeCbor } from './cbor.js';
 import { b64urlEncode, buildAuthenticatorData, buildClientDataJSON, coseKeyFromJwk, type RegistrationResponseJSON } from './webauthn.js';
 
@@ -110,19 +126,10 @@ if (!available) {
     url: URL,
     migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'identity', schema)),
   });
+  const totpKey = randomBytes(32);
   const bus = new MemoryEventBus('svc-identity');
   const rank = new RankService(db.sql, bus);
-  const auth = new AuthService(
-    db.sql,
-    bus,
-    rank,
-    tokenConfig,
-    webauthnConfig,
-    randomBytes(32).toString('base64'),
-    undefined,
-    undefined,
-    25,
-  );
+  const auth = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey.toString('base64'), undefined, undefined, 25);
   const stepUpStore = new SqlCustomerStepUpStore(db.sql);
   const approvals = new ActionApprovalService(
     new SqlActionApprovalStore(db.sql),
@@ -260,6 +267,50 @@ if (!available) {
     expect(await stateOf(userId)).toEqual({ totp: false, credIds: [credentialId] });
   });
 
+  // Catches: somebody with a passkey who signed in with their password told to "sign in yourself" (#22114), or a password changed without a proof of their own, for this change, used once.
+  it('changes the password of a sign-in without a second step only with a fresh proof for exactly that', async () => {
+    const { userId, key } = await accountWithPasskey();
+    const c = await sessionCtx(userId, false);
+    const { id } = callersFor(c);
+    const old = 'correct horse battery staple';
+    const change = (ask: string, stepUpApprovalId?: string, currentPassword = old, newPassword = 'another long passphrase entirely') =>
+      id.auth.changePassword({ currentPassword, newPassword, ...(stepUpApprovalId ? { clientRequestId: ask, stepUpApprovalId } : {}) });
+    const mint = (who: Context, with_: ReturnType<typeof softAuthenticator>, ask: string) =>
+      mintWithPasskey(who, with_, 'identity.step_up.password_change_with_second_factor', 'account.password.change', ask, {
+        clientRequestId: ask,
+      });
+    const hash = async () => (await db.sql<Array<{ password_hash: string }>>`SELECT password_hash FROM users WHERE id = ${userId}`)[0];
+    const before = await hash();
+    const ask = randomUUID();
+
+    await expect(change(ask)).rejects.toMatchObject(precondition('identity.step_up_required'));
+    await expect(change(ask, undefined, 'not the password')).rejects.toMatchObject(precondition('identity.step_up_required'));
+
+    const forAnother = await mintWithPasskey(c, key, 'identity.step_up.totp_add', 'account.totp.add', ask, { clientRequestId: ask });
+    await expect(change(ask, forAnother)).rejects.toMatchObject(precondition('identity.step_up_target'));
+    const other = await accountWithPasskey();
+    const theirs = await mint(await sessionCtx(other.userId, false), other.key, ask);
+    await expect(change(ask, theirs)).rejects.toMatchObject(precondition('identity.step_up_not_yours'));
+    const elsewhere = await mint(await sessionCtx(userId, false), key, ask);
+    await expect(change(ask, elsewhere)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect(await hash()).toEqual(before);
+
+    const mine = await mint(c, key, ask);
+    await expect(change(randomUUID(), mine)).rejects.toMatchObject(precondition('identity.step_up_target'));
+    await expect(change(ask, mine, 'not the password')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      cause: { code: 'auth.invalid_credentials' },
+    });
+    expect(await hash()).toEqual(before);
+    await expect(change(ask, mine)).resolves.toEqual({ ok: true });
+    const after = await hash();
+    expect(after).not.toEqual(before);
+    await expect(change(ask, mine, 'another long passphrase entirely', 'a third long passphrase entirely')).rejects.toMatchObject(
+      precondition('identity.step_up_used'),
+    );
+    expect(await hash()).toEqual(after);
+  });
+
   // Catches: a thief on a signed-in device changing the password under a security lock, opening it without a fresh second step or before its wait, or moving its end; only a browser walk that no longer runs checked it.
   it('a security lock stops a password change; opening it takes a fresh step-up and the whole wait, and locking again withdraws that', async () => {
     const { userId, key } = await accountWithPasskey();
@@ -347,6 +398,187 @@ if (!available) {
     ).rejects.toMatchObject(precondition('identity.security_locked'));
 
     expect(await stateOf(userId)).toEqual({ totp: false, credIds: [credentialId] });
+  });
+
+  // Catches: a change to an authenticator, a passkey or the e-mail address that goes through although the owner or support has locked every change to signing in, or the owner has frozen the account.
+  it('changes no authenticator, recovery code, passkey or e-mail address while a security lock or a freeze of the owner holds', async () => {
+    const { userId, credentialId, key } = await accountWithPasskey();
+    const c = await sessionCtx(userId, true);
+    const started = await auth.startTotpEnrolment(userId, VERIFIED_FACTOR);
+    await auth.confirmTotpEnrolment(userId, VERIFIED_FACTOR, started.secret, totp(started.secret));
+    const lifecycle = new TotpLifecycle({ sql: db.sql, key: totpKey, pending: new SqlPendingTotpEnrolmentStore(db.sql) });
+    const mfa = createTotpLifecycleRouter(lifecycle, securityStepUp).createCaller(c).totpManage;
+    const passkeys = createPasskeyManageRouter(db.sql, securityStepUp).createCaller(c);
+    const mailed: string[] = [];
+    const email = new EmailChange({
+      sql: db.sql,
+      approvals: { consume: async () => undefined },
+      mail: { send: async (m) => void mailed.push(m.code) },
+      ttlSeconds: 600,
+      maxAttempts: 3,
+      now: () => new Date(),
+      log: { warn() {} },
+    });
+    const mine = { userId, sessionId: c.principal!.sid };
+    await email.begin({ ...mine, newEmail: 'moved@example.com', stepUpApprovalId: 'approval' });
+    const fresh = await lifecycle.replaceStart(userId);
+    const all = async () =>
+      (
+        await db.sql`SELECT email, totp_secret, recovery_code_hashes, webauthn_creds->0->'purposes' AS purposes, passkey_second_step
+          FROM users WHERE id = ${userId}`
+      )[0];
+    const before = await all();
+
+    const proved = async (scope: SamePersonActionType, fields: Record<string, string>) => {
+      const clientRequestId = randomUUID();
+      const signed: Record<string, string> = { ...fields, clientRequestId };
+      const door = doorForScope(scope)!;
+      const target = signed[door.targetField ?? ''] ?? '';
+      return { clientRequestId, stepUpApprovalId: await mintWithPasskey(c, key, scope, door.purpose, target, signed) };
+    };
+    const codes = await proved('identity.step_up.recovery_codes_regenerate', {});
+    const off = await proved('identity.step_up.totp_disable', {});
+    const other = await proved('identity.step_up.totp_replace', {});
+    const purposes = await proved('identity.step_up.passkey_purposes', { credentialId, purposes: 'signin' });
+    const second = await proved('identity.step_up.passkey_second_step', { on: 'on' });
+    const doors: Record<string, () => Promise<unknown>> = {
+      'new recovery codes': () => mfa.newRecoveryCodes(codes),
+      'authenticator off': () => mfa.disable({ ...off, code: totp(started.secret) }),
+      'another authenticator, begun': () => mfa.replaceStart(),
+      'another authenticator, confirmed': () =>
+        mfa.replaceConfirm({ ...other, secret: fresh.secret, newCode: totp(fresh.secret), currentCode: totp(started.secret) }),
+      'what a passkey is for': () => passkeys.setPasskeyPurposes({ ...purposes, credentialId, purposes: 'signin' }),
+      'passkey as second step': () => passkeys.setPasskeySecondStep({ ...second, on: true }),
+    };
+    const addresses: Record<string, () => Promise<unknown>> = {
+      'another address, begun': () => email.begin({ ...mine, newEmail: 'elsewhere@example.com', stepUpApprovalId: 'approval' }),
+      'another address, confirmed': () => email.confirm({ ...mine, code: mailed[0]! }),
+    };
+
+    await securityLock.lock(userId, { kind: 'support', userId });
+    for (const [door, knock] of Object.entries(doors))
+      await expect(knock(), door).rejects.toMatchObject(precondition('identity.security_locked'));
+    for (const [door, knock] of Object.entries(addresses))
+      await expect(knock(), door).rejects.toMatchObject({ code: 'identity.security_locked' });
+    expect(await all()).toEqual(before);
+
+    await db.sql`DELETE FROM account_security_locks WHERE user_id = ${userId}`;
+    await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, 'compromise')`;
+    for (const [door, change] of Object.entries({
+      'new recovery codes': () => lifecycle.renewRecoveryCodes(userId),
+      'authenticator off': () => lifecycle.disable(userId, totp(started.secret)),
+      'another authenticator, begun': () => lifecycle.replaceStart(userId),
+      'what a passkey is for': () => setPasskeyPurposes(db.sql, userId, credentialId, ['signin']),
+      'passkey as second step': () => setPasskeySecondStep(db.sql, userId, true),
+    }))
+      await expect(change(), door).rejects.toMatchObject({ code: 'identity.account_frozen_self' });
+    expect(await all()).toEqual(before);
+
+    await db.sql`DELETE FROM account_self_freezes WHERE user_id = ${userId}`;
+    await email.confirm({ ...mine, code: mailed[0]! });
+    await expect(setPasskeySecondStep(db.sql, userId, true)).resolves.toBe(true);
+  });
+
+  // Catches: a way in that still changes on a locked or self-frozen account, so whoever holds a stolen session or mailbox swaps the owner's ways in for their own while the owner believes it is shut.
+  it('changes no way in, no device key, no recovery key and no contact while a security lock or a freeze of the owner holds', async () => {
+    const { userId, credentialId } = await accountWithPasskey();
+    const c = await sessionCtx(userId, true);
+    const sid = c.principal!.sid!;
+    const device = randomUUID();
+    await db.sql`INSERT INTO trusted_devices (id, user_id, device_key_hash, label, first_seen_at, last_seen_at, trusted_by)
+      VALUES (${device}, ${userId}, ${'0'.repeat(64)}, 'laptop', now(), now(), 'sign-up')`;
+    await db.sql`UPDATE sessions SET trusted_device_id = ${device} WHERE id = ${sid}`;
+    await db.sql`UPDATE users SET email_verified_at = now() WHERE id = ${userId}`;
+    const started = await auth.startTotpEnrolment(userId, VERIFIED_FACTOR);
+    await auth.confirmTotpEnrolment(userId, VERIFIED_FACTOR, started.secret, totp(started.secret));
+    const wallet = `0x${'ab'.repeat(20)}`;
+    await db.sql`INSERT INTO wallet_identities (address, user_id) VALUES (${wallet}, ${userId})`;
+    await db.sql`INSERT INTO social_identities (provider, subject, user_id) VALUES ('google', ${userId}, ${userId})`;
+
+    const proved = { require: async () => undefined };
+    const owner = { ...c.principal!, mfa: true } as never;
+    const recovery = new RecoveryKeys(db.sql, proved as never);
+    const added = await recovery.add(owner, {
+      kind: 'key',
+      label: 'safe',
+      publicKey: generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'jwk' }) as never,
+      clientRequestId: randomUUID(),
+    });
+    const reset = {
+      sql: db.sql,
+      mail: { send: async () => undefined },
+      waitSeconds: 0,
+      codeTtlSeconds: 600,
+      maxAttempts: 5,
+      subjectKey: 'a-subject-key-that-is-long-enough-for-tests',
+      now: () => new Date(),
+      log: { warn() {} },
+    };
+    const begun = await startMfaReset(reset, userId);
+    const [queued] = await db.sql<Array<{ code: string }>>`
+      SELECT code FROM mail_outbox WHERE dedupe_key = ${`mfa-reset-code:${begun.resetId}`}`;
+    const contacts = new ReceiveContactService({
+      sql: db.sql,
+      settings: { max: 5, codeTtlSeconds: 600, codeMaxAttempts: 5 },
+      mail: { send: async () => undefined },
+      log: { warn() {} },
+    } as never);
+    const me = { userId, sessionId: sid } as never;
+    const { publicKey, sign } = hybridPair();
+    const keyRequest = randomUUID();
+    const { fingerprint } = (await hybridFingerprintOf(publicKey))!;
+    const proof = sign(deviceKeyProofMessage({ fingerprint, clientRequestId: keyRequest }));
+    const social = new SocialSignin(db.sql, {} as never);
+
+    const doors: Record<string, () => Promise<unknown>> = {
+      'a passkey removed': () => auth.removeWebauthnCredential(userId, VERIFIED_FACTOR, credentialId),
+      'a wallet removed': () => unlinkSigninMethod(db.sql, userId, `wallet_siwe:${wallet}` as never),
+      'the e-mail code added': () => linkEmailCode(db.sql, userId),
+      'a provider account added': () => social.link(userId, 'apple', { subject: 'else' } as never),
+      'a provider account removed': () => social.unlink(userId, 'google'),
+      'a signing key added': () => new DeviceKeys(db.sql, proved as never).add(owner, { publicKey, proof, clientRequestId: keyRequest }),
+      'a recovery key revoked': () => recovery.revoke(owner, { keyId: added.keys[0]!.id, clientRequestId: randomUUID() }),
+      'another heir': () => recovery.setPlan(owner, { heirHandle: 'somebody', threshold: 1, clientRequestId: randomUUID() }),
+      'the second step reset, begun': () => startMfaReset(reset, userId),
+      'the second step reset, confirmed': () => confirmMfaReset(reset, { resetId: begun.resetId, code: queued!.code }),
+      'a contact added': () => contacts.add(me, { channel: 'email', target: 'elsewhere@example.com' }),
+    };
+    const all = async () =>
+      (
+        await db.sql`
+          SELECT password_hash, totp_secret, webauthn_creds, email_code_signin,
+                 (SELECT count(*)::int FROM wallet_identities WHERE user_id = u.id) AS wallets,
+                 (SELECT array_agg(provider) FROM social_identities WHERE user_id = u.id) AS providers,
+                 (SELECT count(*)::int FROM device_signing_keys WHERE user_id = u.id) AS device_keys,
+                 (SELECT count(*)::int FROM recovery_keys WHERE user_id = u.id AND revoked_at IS NULL) AS recovery_keys,
+                 (SELECT count(*)::int FROM receive_contacts WHERE user_id = u.id) AS contacts,
+                 (SELECT array_agg(state) FROM mfa_resets WHERE user_id = u.id) AS resets
+            FROM users u WHERE id = ${userId}`
+      )[0];
+    const before = await all();
+
+    await securityLock.lock(userId, { kind: 'self', userId });
+    for (const [door, knock] of Object.entries(doors))
+      await expect(knock(), door).rejects.toMatchObject({ code: 'identity.security_locked' });
+    expect(await all()).toEqual(before);
+
+    await db.sql`DELETE FROM account_security_locks WHERE user_id = ${userId}`;
+    for (const reason of ['compromise', 'temporary']) {
+      await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, ${reason})`;
+      for (const [door, knock] of Object.entries(doors))
+        await expect(knock(), `${door} (${reason})`).rejects.toMatchObject({ code: 'identity.account_frozen_self' });
+      expect(await all()).toEqual(before);
+      await db.sql`DELETE FROM account_self_freezes WHERE user_id = ${userId}`;
+    }
+
+    // A reset whose time ran out before the freeze waits on, and goes through once the owner is back.
+    await confirmMfaReset(reset, { resetId: begun.resetId, code: queued!.code });
+    await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, 'compromise')`;
+    await expect(completeDueMfaReset(reset, userId)).resolves.toBe(false);
+    expect((await stateOf(userId)).totp).toBe(true);
+    await db.sql`DELETE FROM account_self_freezes WHERE user_id = ${userId}`;
+    await expect(doors['a signing key added']!()).resolves.toMatchObject({ trustedDevice: true });
+    await expect(completeDueMfaReset(reset, userId)).resolves.toBe(true);
   });
 
   // Catches: a new add-factor door that checks only the security lock, letting a factorless self-frozen session enrol a factor and lift its own freeze; the freeze lives in its own table, so no type or other test ties it to these doors.

@@ -15,6 +15,8 @@ export type Link = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export interface BoxProps<S = unknown> {
   /** The same for as long as the box lives, also after a reload. */
   id: string;
+  /** Tells it apart from a box of the same name that stands in a window of its own. Absent: its `id` does. */
+  seat?: string;
   /** The market this box shows, already worked out through its link. A box that follows no market ignores it. */
   market: MarketId;
   /** Another market, here and in every box of the same link. */
@@ -66,7 +68,7 @@ export const madeAt = ({ draft, preview }: Held, from: Dec, to: Dec): Dec | null
 /** The one pair of hands of the desk. */
 export interface Hands {
   /** Somebody pressed a price in a chart, a book or the tape: the ticket takes it. `side` when the press said so. */
-  press(market: MarketId, price: Dec, side?: 'long' | 'short'): void;
+  press(market: MarketId, price: Dec, side?: 'long' | 'short', /** It becomes the price a stop entry waits for. */ breaks?: boolean): void;
   /** The one review. Nothing is sent past it. */
   review(draft: Draft): void;
   /** Opens a position or an order to be changed. */

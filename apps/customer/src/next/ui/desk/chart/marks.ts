@@ -1,7 +1,10 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
+import { pulledTo, trailShown } from '../../../base/trail.ts';
+import { alertStateShort, isOpen } from '../../../base/alerts.ts';
+import { comesLate, endSays } from '../../../base/cover.ts';
 import { madeInCents } from '../../../base/total.ts';
 import type { Alert } from '../../../plug/markets.ts';
-import type { Wait, WaitLook } from '../../../plug/waits.ts';
+import type { PriceWhen, Wait, WaitLook } from '../../../plug/waits.ts';
 import { add, cmp, div, mul, sub } from '../../../base/dec.ts';
 import { waitingSize } from '../../../base/distance.ts';
 import type { Dec, Draft, Order, Position } from '../../../plug.ts';
@@ -13,6 +16,8 @@ export interface Mark {
   kind: 'last' | 'entry' | 'stop' | 'target' | 'liq' | 'order' | 'draft' | 'draft stop' | 'draft target' | 'alert' | 'wait' | 'even';
   value: Dec;
   name: string;
+  /** The whole of it for a screen reader, where the name is short. */
+  says?: string;
   /** Behind the name when there is room. */
   extra?: string;
   ink: MarkInk;
@@ -27,10 +32,20 @@ export interface Mark {
   end?: 'from' | 'to';
   /** Can be taken back with one press: an order, an alert. */
   gone?: 'order' | 'alert' | 'wait';
+  /** The price a thumb points at: it leads as the last one does, and says that it can be pulled. */
+  thumb?: true;
   /** The length of the candle whose close it waits for. */
   closes?: string;
   id?: string;
 }
+// Use the whole trading term or its short form. A state, price direction or rung number must survive a narrow chart.
+export function tagName(name: string, arrow: string, extra: string | undefined, fits: (label: string) => boolean): string {
+  const full = arrow + name;
+  if (extra && fits(`${full} ${extra}`)) return `${full} ${extra}`;
+  if (fits(full)) return full;
+  return full.replace(/\b[Tt]ake profit\b/, 'TP').replace(/^(↑ |↓ )?(\d+) more$/, '$1$2');
+}
+
 export interface Mine {
   position?: Position;
   /** The positions are old or couldn't be read. */
@@ -77,6 +92,13 @@ function rungsOf(d: Extract<Held['draft'], { do: 'ladder' }>, { rungs }: Held['p
   return near === 'from' ? marks : marks.reverse();
 }
 
+/** What `endSays` says, short enough for a line's name. */
+const LINE: Record<NonNullable<ReturnType<typeof endSays>>, string> = {
+  'Below liq. price': 'below liq.',
+  'Above liq. price': 'above liq.',
+  'Too close to liq. price': 'at liq.',
+  'Close to liq. price': 'near liq.',
+};
 export function marksOf(m: Mine): Mark[] {
   const out: Mark[] = [];
   const p = m.position;
@@ -100,21 +122,37 @@ export function marksOf(m: Mine): Mark[] {
       if (alike[0] !== g) continue;
       const covers = add(...alike.map((x) => x.covers)),
         whole = cmp(covers, p.size) >= 0;
-      const word = g.kind === 'stop' ? 'Stop' : 'Target';
+      const word = g.kind === 'stop' ? 'Stop' : 'Take profit';
       const sure = p.guardsRead === 'known';
       const first = (g.kind === 'stop' ? p.stop : p.target)?.orderId,
         only = alike.some((x) => x.orderId === first);
-      const name = !sure ? `${word}?` : { armed: word, waiting: `${word} waits`, asked: `${word} sent`, lost: `${word} lost` }[g.state];
+      // The liquidation comes first, or is about to: the line says so itself, and one that comes too late is never drawn as protection.
+      const ends = g.kind === 'stop' && g.state === 'armed' && sure ? endSays(p, g.trigger) : null,
+        late = ends !== null && comesLate(p, g.trigger);
+      const name = !sure
+        ? `${word}?`
+        : {
+            armed: ends ? `${word} ${LINE[ends]}` : word,
+            waiting: `${word} waits`,
+            asked: `${word} sent`,
+            lost: `${word} lost`,
+          }[g.state];
       out.push({
         key: g.orderId,
         id: g.orderId,
         kind: g.kind,
         value: g.trigger,
         name,
-        ...(whole || g.state !== 'armed' ? {} : { extra: m.share(div(covers, p.size, 'floor')) }),
-        ink: g.state === 'lost' ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
-        firm: sure && g.state === 'armed', // a moved stop takes the place of every other, whichever of them was pulled
-        drag: sure && (only || g.kind === 'stop') && g.state === 'armed',
+        ...(!whole && g.state === 'armed'
+          ? { extra: m.share(div(covers, p.size, 'floor')) }
+          : g.trail
+            ? { extra: `trails ${trailShown(g.trail)}` }
+            : alike.every((x) => x.rests === 'ours') && g.state === 'armed'
+              ? { extra: 'our server' }
+              : {}),
+        ink: g.state === 'lost' || late ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
+        firm: sure && g.state === 'armed' && !late, // a moved stop takes the place of every other, whichever of them was pulled
+        drag: sure && (only || g.kind === 'stop' || alike.length === 1) && g.state === 'armed' && !alike.some((x) => x.rests === 'ours'),
       });
     }
     for (const kind of ['stop', 'target'] as const) {
@@ -126,8 +164,8 @@ export function marksOf(m: Mine): Mark[] {
         id: e.orderId,
         kind,
         value: e.trigger,
-        name: (kind === 'stop' ? 'Stop' : 'Target') + (sure ? '' : '?'),
-        ...(e.covers ? { extra: m.share(e.covers) } : {}),
+        name: (kind === 'stop' ? 'Stop' : 'Take profit') + (sure ? '' : '?'),
+        ...(e.covers ? { extra: m.share(e.covers) } : e.trail ? { extra: `trails ${trailShown(e.trail)}` } : {}),
         ink: kind === 'stop' ? 'warn' : 'up',
         firm: sure,
         drag: sure,
@@ -147,11 +185,11 @@ export function marksOf(m: Mine): Mark[] {
       id: o.id,
       kind: 'order',
       value,
-      name: (o.side === 'buy' ? 'Buy' : 'Sell') + (waits ? ' if' : ''),
+      name: (o.side === 'buy' ? 'Buy' : 'Sell') + (waits ? (o.side === 'buy' ? ' above' : ' below') : ''),
       extra: m.size(left),
       ink: o.side === 'buy' ? 'up' : 'down',
       firm: !waits,
-      drag: o.kind === 'limit',
+      drag: o.kind === 'limit' || (waits && !o.closesOnly),
       gone: 'order',
     });
     for (const kind of ['stop', 'target'] as const) {
@@ -162,7 +200,7 @@ export function marksOf(m: Mine): Mark[] {
           id: o.id,
           kind: 'order',
           value: at,
-          name: kind === 'stop' ? 'Stop waits' : 'Target waits',
+          name: kind === 'stop' ? 'Stop waits' : 'Take profit waits',
           ink: kind === 'stop' ? 'warn' : 'up',
           firm: false,
           drag: false,
@@ -183,25 +221,56 @@ export function marksOf(m: Mine): Mark[] {
           ...(h.preview.size ? { extra: m.size(h.preview.size) } : {}),
           ink: 'draft',
           firm: false,
-          drag: h.draft.when === undefined,
+          drag: true,
         });
     }
     const stands = (kind: 'stop' | 'target', at: Dec) => p?.[kind] && cmp(p[kind].trigger, at) === 0;
     if (h.draft.stop !== 'none' && !stands('stop', h.draft.stop))
       out.push({ key: 'draft-stop', kind: 'draft stop', value: h.draft.stop, name: 'Stop', ink: 'warn', firm: false, drag: true });
-    if (h.draft.target !== 'none' && !stands('target', h.draft.target))
+    if (h.draft.target !== 'none' && !stands('target', h.draft.target)) {
+      const parts = h.preview.targets ?? [];
       out.push({
         key: 'draft-target',
         kind: 'draft target',
         value: h.draft.target,
-        name: 'Target',
+        name: 'Take profit',
+        ...(parts[0] ? { extra: m.size(parts[0].size) } : {}),
         ink: 'up',
         firm: false,
         drag: true,
       });
+      // The one the price meets first is pulled here; the others are typed.
+      for (const [i, one] of parts.slice(1).entries())
+        out.push({
+          key: `draft-target-${i + 2}`,
+          kind: 'draft target',
+          value: one.at,
+          name: `Take profit ${i + 2}`,
+          extra: m.size(one.size),
+          ink: 'up',
+          firm: false,
+          drag: false,
+        });
+    }
   }
   for (const a of m.alerts) {
     if (a.state === 'ended') continue;
+    if (isOpen(a)) {
+      // Nobody has said yet that it watches here, so it is as faint and broken as whatever isn't placed. The next pull goes after this one.
+      out.push({
+        key: `alert-${a.id}`,
+        id: a.id,
+        kind: 'alert',
+        value: a.price,
+        name: a.state === 'saving' ? 'Saving' : a.state === 'leaving' ? 'Going' : 'Not sure',
+        says: `Alert ${alertStateShort(a)}`,
+        ink: 'draft',
+        firm: false,
+        drag: a.state !== 'leaving' && !a.fresh,
+        ...(a.state === 'leaving' || a.fresh ? {} : { gone: 'alert' as const }),
+      });
+      continue;
+    }
     out.push({
       key: `alert-${a.id}`,
       id: a.id,
@@ -215,9 +284,10 @@ export function marksOf(m: Mine): Mark[] {
       gone: 'alert',
     });
   }
-  const named = (w: Wait['when']) => (w.is === 'close' ? `${w.step} close` : 'Waits');
+  const named = (w: PriceWhen) => (w.is === 'close' ? `${w.step} close` : 'Waits');
   for (const w of m.waits)
-    if (w.state === 'waiting')
+    // What isn't one price has no place on the scale of prices.
+    if (w.state === 'waiting' && w.when.is !== 'watch')
       out.push({
         key: `wait-${w.id}`,
         id: w.id,
@@ -231,7 +301,7 @@ export function marksOf(m: Mine): Mark[] {
         ...(w.when.is === 'close' ? { closes: w.when.step } : {}),
       });
   const t = m.typed?.when;
-  if (t)
+  if (t && t.is !== 'watch')
     out.push({
       key: 'wait-typed',
       kind: 'wait',
@@ -255,8 +325,12 @@ export function asks(mark: Mark, to: Dec, p: Position | undefined, now: Dec): Dr
   if (mark.kind === 'order' && mark.id) return { do: 'change order', orderId: mark.id, price: to };
   if (!p) return null;
   const kind = mark.kind === 'entry' ? exitAt(p, to, now) : mark.kind;
-  if (kind === 'stop') return { do: 'protect', market: p.market, stop: to, target: 'keep' };
-  if (kind === 'target') return { do: 'protect', market: p.market, stop: 'keep', target: to };
+  // Of several targets only the one in the hand moves, and one for a part goes on closing that part.
+  const armed = p.guards?.filter((g) => g.kind === 'target' && g.state === 'armed') ?? [],
+    own = armed.length > 1 || armed.some((g) => cmp(g.covers, p.size) < 0),
+    of = kind === 'target' && mark.kind === 'target' && own && mark.id ? { of: mark.id } : {};
+  if (kind === 'stop') return pulledTo({ ...p, mark: now }, to);
+  if (kind === 'target') return { do: 'protect', market: p.market, stop: 'keep', target: to, ...of };
   return null;
 }
 /** Pulled out of the entry: on the losing side of the price now it is a stop, on the other side a target. */

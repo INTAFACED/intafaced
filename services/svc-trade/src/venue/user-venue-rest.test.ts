@@ -431,7 +431,7 @@ describe('/api/v1/venue/*', () => {
     const sig = await other.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
     await post('/submit', { prepared: opened, signature: { digest: opened.digest, signature: sig, signedBy: otherMain.owner } });
     const sibling = (await post<{ value: { subAccount: string }[] }>('/sub-accounts', { account: otherMain })).value[0]!.subAccount;
-    for (const path of ['positions', 'balances', 'orders/open']) {
+    for (const path of ['positions', 'balances', 'orders/open', 'orders/over-time']) {
       const res = await app.inject({ method: 'GET', url: `/api/v1/venue/${path}?owner=${owner}&subAccount=${sibling}` });
       expect(res.statusCode, path).toBe(403);
       expect(res.json().intafacedCode).toBe('trade.venue_sub_account_not_own');
@@ -677,10 +677,11 @@ describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
 });
 
 describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => {
-  const fault = { fillsDown: false, sendNoAnswer: false };
+  const fault = { fillsDown: false, sendNoAnswer: false, refuses: false };
   afterEach(() => {
     fault.fillsDown = false;
     fault.sendNoAnswer = false;
+    fault.refuses = false;
   });
   async function switchable(): Promise<UserVenue> {
     const v = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
@@ -690,7 +691,14 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
       submit: (...args: Parameters<typeof v.submit>) =>
         fault.sendNoAnswer
           ? Promise.reject(new VenueRefusalError({ venueId: v.venue.id, code: 'venue_down', detail: 'TEST: no answer to the send' }))
-          : v.submit(...args),
+          : fault.refuses
+            ? Promise.resolve({
+                definite: true as const,
+                accepted: false as const,
+                refusal: { venueId: v.venue.id, code: 'venue_rejected' as const, detail: 'TEST: refused' },
+                asOf: new Date(TEST_NOW_MS),
+              })
+            : v.submit(...args),
     });
   }
   async function blockingDoor() {
@@ -804,6 +812,40 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
     expect(maybe.statusCode, maybe.body).toBe(500);
     expect(maybe.json().intafacedCode).toBe('trade.public_agent_key_seed');
     expect(maybe.json()).not.toHaveProperty('sent');
+  });
+
+  // Catches: a program whose order was refused once and then never goes out again: the new signature is held against the old try.
+  it('an order sent again after a refusal under the same Idempotency-Key goes out with its own signature, once', async () => {
+    sim.deposit(account(), 'USDC', parseAmount('500'), 'chain:rest-again:1');
+    await mount(new UserVenueDoor({ ...doorDeps(), connect: switchable }));
+    const headers = { 'idempotency-key': 'order:TEST:again' };
+    const send = async (more: object = {}) => {
+      const intent = {
+        kind: 'place_order',
+        symbol: 'BTC-USDC',
+        side: 'buy',
+        type: 'limit',
+        amount: '0.001',
+        price: '59000',
+        timeInForce: 'GTC',
+        reduceOnly: false,
+        builderFee: null,
+      };
+      const payload = { owner, signer: { role: 'owner', address: owner }, intent, ...more };
+      const prep = await app.inject({ method: 'POST', url: '/api/v1/venue/prepare', headers, payload });
+      expect(prep.statusCode, prep.body).toBe(200);
+      const { digest, typedData, venueClientOrderId } = prep.json().prepared;
+      const signature = { digest, signature: await key.signTypedData(typedData), signedBy: owner };
+      const sent = await app.inject({ method: 'POST', url: '/api/v1/venue/submit', headers, payload: { signature } });
+      return { sent, cloid: venueClientOrderId as string };
+    };
+    fault.refuses = true;
+    expect((await send()).sent.json().outcome).toMatchObject({ definite: true, accepted: false });
+    fault.refuses = false;
+    const { sent, cloid } = await send({ retryRefused: true });
+    expect(sent.statusCode, sent.body).toBe(200);
+    expect(sent.json().outcome).toMatchObject({ definite: true, accepted: true });
+    expect((await sim.openOrders(account())).value.filter((o) => o.venueClientOrderId === cloid)).toHaveLength(1);
   });
 
   it('a send the venue gave no answer to stays a 503 with no such word: it may have been sent', async () => {

@@ -1,5 +1,6 @@
 /** What a press made, from the exchange's own record of its orders: the same on the Mac, on the phone and after a reload. */
 import { cmp, mul } from '../../base/dec.ts';
+import { sizeAfterFill } from '../../base/fill-words.ts';
 import type { Dec, Draft, OrderRecord, Outcome, Position, Time, Trade } from '../../plug.ts';
 import type { Message } from '../../plug/markets.ts';
 import { cash, many, useKnown, usePlug } from './kit.tsx';
@@ -24,6 +25,14 @@ const ENDS = ['closed', 'turned'],
   CLOSES = ['made smaller', ...ENDS];
 /** It took something away from a trade that was open, so what that made is its figure. */
 export const closed = (r: OrderRecord): boolean => r.did !== null && CLOSES.includes(r.did);
+
+/**
+ * What was left after `r` made a trade smaller has closed since. Only the same list of the exchange says so: an order that began to fill later and ended
+ * a trade in this market. Whatever is open there now is then another trade. One that began before `r` may have ended the trade before this one.
+ */
+export const closedSince = (r: OrderRecord | null, records: readonly OrderRecord[] | null): boolean =>
+  r?.did === 'made smaller' &&
+  !!records?.some((x) => x.id !== r.id && x.market === r.market && x.did !== null && ENDS.includes(x.did) && x.from > r.at);
 
 export function madeOf(r: OrderRecord): Made {
   const ended = r.did !== null && ENDS.includes(r.did),
@@ -83,7 +92,7 @@ export const becameWords = (became: Became | null, b: string, side: string): str
   became === 'closed'
     ? `${b} is closed`
     : became === 'smaller'
-      ? `${b} is smaller now`
+      ? `${b} position reduced`
       : became === 'open'
         ? `${b} ${side} is open`
         : 'Your order filled';
@@ -95,7 +104,7 @@ export function turnedWords(became: Became | null, b: string, clear: boolean, r:
   const side = r?.side === 'buy' ? 'long' : 'short';
   if (became === 'closed' || became === 'smaller') return `${becameWords(became, b, '')}, the ${side} didn’t open`;
   if (r && (clear || became === 'open')) return `${b} ${side} is open`;
-  return clear ? `${b} is turned around` : 'Not all of it is done';
+  return clear ? `${b} position reversed` : 'Not all of it is done';
 }
 /** What the side made that a turn closed, its fees and funding included. Null: nothing was turned, or it isn't read yet. */
 export function useTurned(draft: Draft, since: number | undefined): Trade | null {
@@ -131,10 +140,10 @@ export function noticeWords(m: Message, records: readonly OrderRecord[] | null, 
     ),
     made = near.length === 1 ? madeOf(near[0]!) : NONE,
     what = !made.amount
-      ? `This alone made ${cash(c.net, true)} after its fees.`
+      ? `Realized PnL ${cash(c.net, true)} after closing fees.`
       : made.whole
-        ? `The whole trade made ${cash(made.amount, true)} after fees and funding${made.alone ? `, this close alone ${cash(made.alone, true)}` : ''}.`
-        : `This part made ${cash(made.amount, true)} after its fee.`;
+        ? `Net PnL ${cash(made.amount, true)} after fees and funding${made.alone ? `. Final close ${cash(made.alone, true)} after closing fees` : ''}.`
+        : `Realized PnL ${cash(made.amount, true)} after closing fees.`;
   return `${c.said} ${what} ${leftWords(c, m.market, open)}`;
 }
 /**
@@ -142,13 +151,13 @@ export function noticeWords(m: Message, records: readonly OrderRecord[] | null, 
  * exactly this left, it says so as of now: `open`.
  */
 function leftWords(c: NonNullable<Message['closes']>, market: string | null, open: Position | null | undefined): string {
-  if (cmp(c.open, '0') === 0) return 'That closed the trade.';
+  if (cmp(c.open, '0') === 0) return sizeAfterFill(null);
   const left = `${many(c.open, 8)}${market ? ` ${market.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, '')}` : ''}`,
     stands = open && open.market === market && (open.side === 'long') === (c.side === 'sell') && cmp(open.size, c.open) === 0;
-  return stands ? `${left} is open now.` : `After it, ${left} was still open.`;
+  return stands ? `${left} is open now.` : sizeAfterFill(left);
 }
 /** What it was worth. */
 export const worthOf = (size: Dec, price: Dec | null | undefined): Dec | null =>
   price && cmp(size, '0') > 0 ? mul(price, size, 'half-up') : null;
 /** What the figure of a close counts, in the few words that stand under it. */
-export const countsWords = (made: Made): string => (made.whole ? 'the whole trade, after fees' : 'this part, after its fee');
+export const countsWords = (made: Made): string => (made.whole ? 'Net PnL' : 'Realized PnL · net of closing fee');

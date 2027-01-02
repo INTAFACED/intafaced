@@ -13,11 +13,11 @@ const MONEY = { words: 'Open Money', to: 'money' } as const;
 const TOPICS = [
   topic(
     'stop',
-    'How auto-sell and auto-close work',
+    'How stop losses work',
     [
-      'An auto-sell (stop loss on a long or coin, or auto-close on a short) sends an order that closes your position once the price gets there.',
-      'It rests at the exchange, so it works with this page closed.',
-      'In a fast market it can fill at a worse price than the one you set.',
+      'A stop loss triggers an order to sell a long or buy back a short.',
+      'An exchange stop stays active when you close the app.',
+      'It may fill at a worse price or fail to fill.',
     ],
     DESK,
     'stop loss sl auto-sell auto-close protect offline closed laptop',
@@ -26,8 +26,8 @@ const TOPICS = [
     'liquidation',
     'Liquidation',
     [
-      'When the money behind a position falls below what the exchange asks for, the exchange closes it.',
-      'The price where that happens is an estimate. With cross margin your other positions move it.',
+      'The exchange can liquidate a position if margin falls below the maintenance requirement.',
+      'The liquidation price is an estimate. Other cross-margin positions can change it.',
     ],
     DESK,
     'liquidated liq margin call lost everything',
@@ -35,10 +35,7 @@ const TOPICS = [
   topic(
     'fees',
     'Trading costs',
-    [
-      'The review shows the estimated fee before you send. Each fill shows the fee you really paid.',
-      'Perpetuals also pay or earn funding while you hold them.',
-    ],
+    ['Review shows the estimated fee. Fills show actual fees.', 'You may also pay or receive funding on perpetuals.'],
     DESK,
     'fee cost commission price funding maker taker tier',
   ),
@@ -46,7 +43,7 @@ const TOPICS = [
     'withdraw',
     'Withdrawals',
     [
-      'Money that stands behind a position or an order can’t leave until that is closed.',
+      'You can’t withdraw funds reserved for positions or open orders.',
       'Check the network, the address and the fee. A transfer to a wrong address can’t be undone.',
     ],
     MONEY,
@@ -55,14 +52,14 @@ const TOPICS = [
   topic(
     'late',
     'Delayed transfers',
-    ['Money shows where a transfer stands.', 'Don’t send it a second time while the first is on its way.'],
+    ['Check the transfer status in Money.', 'Don’t resend a pending transfer.'],
     MONEY,
     'deposit missing pending stuck delayed late arrive',
   ),
   topic(
     'refused',
-    'Declined orders',
-    ['The order says why it didn’t go through.', 'Most often there was too little free margin, or the price had moved on.'],
+    'Rejected orders',
+    ['Check the order for the rejection reason.', 'Possible causes include insufficient margin or a price change.'],
     DESK,
     'order rejected refused declined failed not filled cancelled',
   ),
@@ -72,7 +69,7 @@ const TOPICS = [
     [
       'Freeze your account in Security first.',
       'Then end the sessions you don’t know.',
-      'Nobody of ours asks for a password, a code or recovery words.',
+      'Never share your password, verification codes or recovery phrase.',
     ],
     { words: 'Open Security', to: 'security' },
     'hacked stolen compromised freeze phishing scam someone else lost phone',

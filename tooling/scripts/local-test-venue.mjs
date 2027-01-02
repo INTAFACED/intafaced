@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TEST_CHAIN_ID } from './local-test-chain.mjs';
-import { STACK_PORTS, localStackState } from './local-test-facts.mjs';
+import { STACK_PORTS, localStackState, stackUrl } from './local-test-facts.mjs';
 import { testRealMarket } from './local-test-real-market.mjs';
+import { oneFileOf } from './one-file.mjs';
 import { loadProfile } from './owner-settings.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -131,6 +133,7 @@ export async function serveTestVenue({
   strict = false,
   hl = { recording: null, trader: null },
   practiceFile = null,
+  protocolDb = null,
   env = process.env,
 }) {
   const refused = liveTestNetworkRefusal(kind, env);
@@ -142,6 +145,7 @@ export async function serveTestVenue({
       appEnv,
       betaPosture,
       file: practiceFile,
+      protocolDb,
       route: testVenueDepositRoute({ rpcUrl, token: depositToken }),
       rpcUrl,
       market: kind === PRACTICE_TEST ? testRealMarket() : null,
@@ -334,12 +338,60 @@ export const practiceAccountsFile = (state) => path.join(state, 'practice-accoun
 /** Written whole every hour by the venue itself; the beta's backup takes this one, never the file in use. */
 export const PRACTICE_ACCOUNTS_COPY = 'practice-accounts.copy.sqlite';
 
-async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route, rpcUrl, market }) {
+async function atTestProvider(address) {
+  const reply = await fetch(`${stackUrl('test-wallet-provider')}/server/test-wallet`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ address }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!reply.ok) throw new Error('TEST wallet provider unavailable');
+  const answer = await reply.json();
+  if (answer?.label !== 'TEST' || typeof answer.known !== 'boolean') throw new Error('unknown TEST wallet provider reply');
+  return answer.known;
+}
+
+// Protocol records an embedded wallet only after the provider confirms the account owner.
+// A pasted destination, contact or connected external wallet is never evidence of that.
+export function practiceWalletCheck(sql, atProvider = atTestProvider) {
+  return async (address) => {
+    if (typeof address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(address)) return false;
+    if (await atProvider(address)) return true;
+    if (!sql) return false;
+    try {
+      const [row] = await sql`
+        SELECT EXISTS (
+          SELECT 1 FROM protocol.embedded_wallets
+          WHERE provider = 'turnkey' AND test = false AND lower(address) = ${address.toLowerCase()}
+        ) AS known`;
+      if (typeof row?.known === 'boolean') return row.known;
+    } catch {
+      // Only a definite no lets the receipt scanner advance. Keep database details out of the chain log.
+    }
+    throw new Error('TEST account wallet lookup unavailable');
+  };
+}
+
+async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route, rpcUrl, market, protocolDb }) {
   if (!file) throw new Error('practice trading needs the file that holds its accounts');
   if (!fs.existsSync(VENUE_PRACTICE_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_PRACTICE_DIST)} is not built: pnpm --filter @intafaced/venue-practice... build`);
   }
-  const { startPracticeServer } = await import(pathToFileURL(VENUE_PRACTICE_DIST).href);
+  const { startPracticeServer } = await import(
+    pathToFileURL(oneFileOf(REPO, process.env.LOCAL_STACK_ONE_FILE_KEY, VENUE_PRACTICE_DIST)).href
+  );
+  let sql = null;
+  if (route && protocolDb && appEnv === 'dev') {
+    const { default: postgres } = createRequire(path.join(REPO, 'packages', 'db', 'package.json'))('postgres');
+    sql = postgres(protocolDb, {
+      max: 1,
+      connect_timeout: 2,
+      idle_timeout: 10,
+      onnotice: () => {},
+      connection: { default_transaction_read_only: 'on', statement_timeout: 2000 },
+    });
+  }
   const started = await startPracticeServer({
     host,
     port,
@@ -347,17 +399,20 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
     betaPosture,
     chainId: TEST_APP_CHAIN_ID,
     // Its terms stand beside the app's own name for the network, so nothing more is said about it.
-    chain: route && { route: { ...route, warning: null }, rpcUrl },
+    chain: route && { route: { ...route, warning: null }, rpcUrl, isTestWallet: practiceWalletCheck(sql) },
     file,
     copy: path.join(path.dirname(file), PRACTICE_ACCOUNTS_COPY),
     candles: path.join(path.dirname(file), 'real-candles.sqlite'),
+    interest: path.join(path.dirname(file), 'real-open-interest.sqlite'),
     start: PRACTICE_START,
     coins: null,
     dexs: HL_TESTNET_PERP_DEXS,
     noStart: practiceNoStart(),
+    lends: process.env.PRACTICE_VENUE_LENDS === 'on',
     // The made-up market has no people, so no public account is ever found there.
     ...(market ? { reader: market.reader, addresses: market.addresses } : {}),
   });
+  if (sql) started.server.once('close', () => void sql.end({ timeout: 2 }));
   if (market) answerTestsAt(started.server, market);
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => void started.close().finally(() => process.exit(0)));
   process.stdout.write(
@@ -366,10 +421,12 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
   return started;
 }
 
-/** What a test may do to the made-up market: move a price, as on the simulator, and cut the line to it for some seconds. Every other request is the exchange's own. */
+/** What a test may do to the made-up market: move a price, as on the simulator, leave less in a book, and cut the line to it for some seconds. Every other request is the exchange's own. */
 function answerTestsAt(server, market) {
   const does = {
     '/test/set-mark': ({ symbol, price }) => market.setPrice(symbol, price),
+    '/test/set-depth': ({ symbol, dollars }) => market.setDepth(symbol, dollars),
+    '/test/set-funding': ({ symbol, rate }) => market.setFunding(symbol, rate),
     '/test/cut-line': ({ seconds }) => market.cutLine(seconds),
   };
   const [exchange] = server.listeners('request');

@@ -12,6 +12,16 @@ import {
   type TokenWatchlistValue,
 } from './protocol-watches.js';
 import { SAFE_MONEY_NAMESPACE, parseSafeMoney, type SafeMoneyPreferenceValue } from './safe-money.js';
+import {
+  SETUP_CHARTS_NAMESPACE,
+  SETUP_DESKS_NAMESPACE,
+  SETUP_NAMESPACES,
+  SETUP_SETTINGS_NAMESPACE,
+  setupValueSchema,
+  type SetupNamespace,
+  type SetupValue,
+} from '@intafaced/contracts/setup-preferences';
+import { parseSetup } from './setup.js';
 import type { SavedScreensValue, WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import {
   NO_WATCHLIST_CAPS,
@@ -41,9 +51,10 @@ export type PreferenceNamespace =
   | typeof SAVED_SCREENS_NAMESPACE
   | typeof TOKEN_WATCHLIST_NAMESPACE
   | typeof ADDRESS_WATCHES_NAMESPACE
-  | typeof SAFE_MONEY_NAMESPACE;
+  | typeof SAFE_MONEY_NAMESPACE
+  | SetupNamespace;
 export type PreferenceValue =
-  UiViewValue | WatchlistsValue | SavedScreensValue | TokenWatchlistValue | AddressWatchesValue | SafeMoneyPreferenceValue;
+  UiViewValue | WatchlistsValue | SavedScreensValue | TokenWatchlistValue | AddressWatchesValue | SafeMoneyPreferenceValue | SetupValue;
 
 export type PreferenceSettings = {
   readonly displayCurrencies: readonly string[];
@@ -68,7 +79,8 @@ export type PreferenceView =
   | { readonly namespace: typeof SAVED_SCREENS_NAMESPACE; readonly version: number; readonly value: SavedScreensValue | null }
   | { readonly namespace: typeof TOKEN_WATCHLIST_NAMESPACE; readonly version: number; readonly value: TokenWatchlistValue | null }
   | { readonly namespace: typeof ADDRESS_WATCHES_NAMESPACE; readonly version: number; readonly value: AddressWatchesValue | null }
-  | { readonly namespace: typeof SAFE_MONEY_NAMESPACE; readonly version: number; readonly value: SafeMoneyPreferenceValue | null };
+  | { readonly namespace: typeof SAFE_MONEY_NAMESPACE; readonly version: number; readonly value: SafeMoneyPreferenceValue | null }
+  | { readonly namespace: SetupNamespace; readonly version: number; readonly value: SetupValue | null };
 
 type StoredResult = {
   outcome: 'stored' | 'conflict';
@@ -108,6 +120,9 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   [TOKEN_WATCHLIST_NAMESPACE]: { shape: (value) => parseTokenWatchlist(value) },
   [ADDRESS_WATCHES_NAMESPACE]: { shape: (value) => parseAddressWatches(value) },
   [SAFE_MONEY_NAMESPACE]: { shape: (value) => parseSafeMoney(value) },
+  [SETUP_DESKS_NAMESPACE]: { shape: (value) => parseSetup(value) },
+  [SETUP_CHARTS_NAMESPACE]: { shape: (value) => parseSetup(value) },
+  [SETUP_SETTINGS_NAMESPACE]: { shape: (value) => parseSetup(value) },
 };
 
 function requireNamespace(namespace: string): PreferenceNamespace {
@@ -122,6 +137,15 @@ function refusedAs(err: unknown): PreferencesError {
   return new PreferencesError(code, code);
 }
 
+/**
+ * An older desk kept its layouts under a name that a setup uses now, in a shape nobody reads any more. Such a record counts as nothing arranged, at its own
+ * version, so that the next change is written in its place. Otherwise every look at it would fail, and those desks would never follow their person.
+ */
+function readable(namespace: PreferenceNamespace, value: PreferenceValue): PreferenceValue | null {
+  const setup = SETUP_NAMESPACES.some((one) => one === namespace);
+  return setup && !setupValueSchema.safeParse(value).success ? null : value;
+}
+
 export async function getPreferences(sql: Sql, context: Context, namespace: string): Promise<PreferenceView> {
   const userId = callerId(context);
   const named = requireNamespace(namespace);
@@ -129,7 +153,7 @@ export async function getPreferences(sql: Sql, context: Context, namespace: stri
     SELECT version::text AS version, value FROM user_preferences WHERE user_id = ${userId} AND namespace = ${named}
   `;
   if (!row) return { namespace: named, version: 0, value: null } as PreferenceView;
-  return { namespace: named, version: Number(row.version), value: row.value } as PreferenceView;
+  return { namespace: named, version: Number(row.version), value: readable(named, row.value) } as PreferenceView;
 }
 
 function fingerprint(namespace: string, value: PreferenceValue, ifVersion: number): string {

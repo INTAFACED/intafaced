@@ -102,8 +102,8 @@ it.each(['desktop', 'phone'])('names the selected passkey before confirming remo
     ),
   );
   expect(ask).toHaveBeenCalledWith(remove);
-  expect(document.querySelector('.y-act h2, .y-head')?.textContent).toBe('Take away Travel phone');
-  if (screen === 'desktop') expect(document.querySelector('.y-hand')?.getAttribute('aria-label')).toBe('Take away Travel phone');
+  expect(document.querySelector('.y-act h2, .y-head')?.textContent).toBe('Remove Travel phone');
+  if (screen === 'desktop') expect(document.querySelector('.y-hand')?.getAttribute('aria-label')).toBe('Remove Travel phone');
 });
 
 // Catches: "your account has none" over nothing but "Try again", which can never work.
@@ -160,7 +160,7 @@ it('starts again after the proof stood open for too long', async () => {
       }),
       prove: async (ask): Promise<Answer> =>
         ask.id === '1'
-          ? { result: 'refused', code: 'next.too_late', words: 'That took too long. Start again.' }
+          ? { result: 'refused', code: 'next.too_late', words: 'Timed out. Start again.' }
           : { result: 'done', words: 'Your account stays open.' },
     }),
     house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug: partial<Plug>({ person }) });
@@ -176,6 +176,44 @@ it('starts again after the proof stood open for too long', async () => {
   await press('Try again');
   await press('Confirm with my passkey');
   expect(said()).toContain('Your account stays open.');
+});
+
+// Catches: a wrong old password that shows only after the passkey, with nothing left on the page to type the right one in.
+it('goes back to the passwords when the old one didn’t fit after the proof', async () => {
+  const over = vi.fn(),
+    nothing = { read: () => ({ is: 'loading' as const }), watch: () => () => undefined },
+    person = partial<PersonHere>({
+      security: still({ is: 'known', value: partial<Security>({ ways: [], open: [] }), at: 0 }),
+      standing: nothing,
+      devices: nothing,
+      me: nothing,
+      before: () => ({ refused: null, takes: [] }),
+      over,
+      do: async (): Promise<Answer> => ({ result: 'asks', ask: { id: '1', words: 'Change password', good: ['passkey'], until: 0 } }),
+      prove: async (): Promise<Answer> => ({
+        result: 'refused',
+        code: 'auth.invalid_credentials',
+        words: 'Wrong password.',
+        field: 'now',
+      }),
+    }),
+    press = async (name: string): Promise<void> => {
+      const one = [...document.querySelectorAll('button')].find((b) => b.textContent === name)!;
+      await act(async () => one.click());
+    };
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({ person }) })}>
+        <AccountForm act={{ do: 'change password' }} back={() => undefined} go={() => undefined} />
+      </HouseIs.Provider>,
+    ),
+  );
+  await press('Save password');
+  expect(document.querySelector('[name="now"]')).toBeNull();
+  await press('Confirm with my passkey');
+  expect(document.body.textContent).toContain('Wrong password.');
+  expect(document.querySelector('[name="now"]')?.getAttribute('aria-invalid')).toBe('true');
+  expect(over).toHaveBeenCalledOnce();
 });
 
 // Catches: signing out clearing session and unmounting the form before p.do() resolves, skipping the reload to Home (#18759).

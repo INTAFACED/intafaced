@@ -13,7 +13,7 @@ import { Indexer } from './indexer.js';
 import { shutdownIndexer } from './shutdown.js';
 import { createIndexerRouter } from './router.js';
 import { registerIndexerPublicHttp } from './public-http.js';
-import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, loggedRequest, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -44,16 +44,17 @@ const evmSource = env.INDEXER_RPC_URL
   ? new EvmChainSource({
       chainId: env.INDEXER_CHAIN_ID,
       rpcUrl: env.INDEXER_RPC_URL,
+      localTest: env.APP_ENV === 'dev' || env.APP_ENV === 'test',
       venue: env.INDEXER_VENUE_ADDRESS as `0x${string}`,
     })
   : null;
 const source = evmSource ?? new NullChainSource(env.INDEXER_CHAIN_ID);
 const chainSource = evmSource ? 'evm' : 'null';
 
-let ingestEnabled = env.INDEXER_INGEST_ENABLED;
+const ingestEnabled = env.INDEXER_INGEST_ENABLED;
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
   logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
 });
@@ -79,7 +80,10 @@ export const appRouter = createIndexerRouter({
     listLimit: parseExplorerListLimit(env.INDEXER_EXPLORER_LIST_LIMIT),
   },
   address: {
-    txs: (q) => store.explorerAddressTxs(q),
+    txs: async (q) => {
+      const rows = await store.explorerAddressTxs(q);
+      return evmSource?.checkHistory ? evmSource.checkHistory(q.address.toLowerCase(), rows) : rows;
+    },
     traced: () => store.explorerTraced(),
   },
   ...(evmSource
@@ -170,10 +174,6 @@ app.log.info(
   },
   'svc-indexer ready — non-custodial, permissionless, read-only',
 );
-
-export function setIngestEnabled(next: boolean): void {
-  ingestEnabled = next;
-}
 
 let shutdownPromise: Promise<void> | undefined;
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

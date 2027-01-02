@@ -50,7 +50,7 @@ test('J-identity-22 #1 a known trader is refused as well as a new one when the l
     expect(reply.status()).toBe(412);
     const data = (await reply.json()).error.data;
     expect(data.intafacedCode ?? data.cause?.code ?? data.code).toBe('identity.screening_unset');
-    await expect(page.getByRole('alert')).toContainText(/haven.t set which countries/, wait);
+    await expect(page.getByRole('alert')).toHaveText('Country checks are unavailable. You couldn’t sign in. Try again later.', wait);
     expect(await session(page)).toBe(false);
     await expect(page).toHaveURL(/\/login/);
   } finally {
@@ -74,7 +74,7 @@ test('J-identity-04 #5 the ten recovery codes are shown once, one works and the 
   const { secret } = await enrolOnAccount(page, totp);
   const kept = button(page, 'I kept them');
   await expect(kept).toBeVisible(wait);
-  const list = page.getByText('They are shown only now, and each works once.', { exact: true }).locator('..').getByRole('list');
+  const list = page.getByText('Shown only once. Each code works once.', { exact: true }).locator('..').getByRole('list');
   const values = await list.getByRole('listitem').allTextContents();
   await kept.click();
   await expect(kept).toBeHidden(wait);
@@ -96,7 +96,7 @@ test('J-identity-04 #5 the ten recovery codes are shown once, one works and the 
     await button(page, 'Sign in').click();
   };
   await enter();
-  await expect(page.getByText(/That recovery code is spent. You have 9 left/)).toBeVisible(wait);
+  await expect(page.getByText(/Recovery code used\. 9 left\./)).toBeVisible(wait);
   await button(page, 'Go on').click();
   await expectSignedIn(page, person);
   await enter();

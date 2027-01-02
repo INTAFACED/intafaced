@@ -1,13 +1,10 @@
 import http from 'node:http';
 import { partial } from '@intafaced/service-kit/testing';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { OwnAgentRules } from '@intafaced/contracts/trade-own-agents-procedures';
-import { createTestDatabase } from '@intafaced/db';
 import { compare, formatAmount, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   subAccountTransferAssetOf,
@@ -17,19 +14,14 @@ import {
   type UserVenueAccount,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
-import {
-  moveTestLadder,
-  seedTestVenue,
-  startTestVenueServer,
-  type TestVenueSimulator,
-  type TestVenueTypedData,
-} from '@intafaced/venue-sim';
+import { moveTestLadder, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
+import { createTradeDatabase } from '../trade-database.testkit.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { parseAgentAccountValues } from './agent-account.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryAllowanceStore } from './own-agent-allowance-store.js';
 import { InMemoryPlanStore, SqlPlanStore, type PlanRecord } from './own-agent-plan-store.js';
-import { OwnAgentPlans, planOrderId } from './own-agent-plans.js';
+import { OwnAgentPlans, planOrderId, type OwnAgentPlansDeps } from './own-agent-plans.js';
 import type { OwnAgentPolicy, OwnAgentPolicyAnswer } from './own-agent-policy-client.js';
 import { InMemoryRebalanceStore, OwnAgentRebalance } from './own-agent-rebalance.js';
 import { fillResults, ownAgentResults } from './own-agent-results.js';
@@ -39,6 +31,7 @@ import { ProtectionError, type ProtectionCreated, type VenueProtections } from '
 import { UserVenueDoor } from './user-venue-door.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { listedTestStore } from './venue-listing-store.js';
+import { applyUnsigned, askDirectly, seedTestVenueUnsigned, SignedHere } from './venue-without-wait.testkit.js';
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111f1';
@@ -74,9 +67,12 @@ describe('what a trading agent does by itself (TEST venue)', () => {
   let runs = 0;
   let subA: UserVenueAccount;
   let plans: OwnAgentPlans;
+  let deps: OwnAgentPlansDeps;
+  let submissions: number;
   let store: InMemoryPlanStore;
   let allowances: InMemoryAllowanceStore;
   let actions: InMemoryPreparedActionStore;
+  let tradingDoor: UserVenueDoor;
   let venue: () => Promise<UserVenue>;
   let paused: () => boolean;
   let clock: Date;
@@ -85,23 +81,15 @@ describe('what a trading agent does by itself (TEST venue)', () => {
   let stopRefusal: ProtectionError | null;
   const main = (): UserVenueAccount => ({ venueId: sim.venue.id, owner, subAccount: null });
 
-  async function sign(prepared: PreparedVenueAction) {
-    const t = prepared.typedData as TestVenueTypedData;
-    const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-    return { digest: prepared.digest, signature, signedBy: owner };
-  }
-  async function own(account: UserVenueAccount, intent: VenueIntent) {
-    const prepared = await sim.prepare(account, { role: 'owner', address: owner }, intent);
-    const outcome = await sim.submit(prepared, await sign(prepared));
-    expect(outcome).toMatchObject({ definite: true, accepted: true });
-    return outcome as { venueRef: string };
-  }
+  const signedHere = new SignedHere();
+  const sign = (prepared: PreparedVenueAction) => signedHere.sign(key, prepared);
+  const own = (account: UserVenueAccount, intent: VenueIntent) => applyUnsigned(sim, account, intent);
 
   beforeAll(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2040-01-01T00:00:00.000Z'));
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
-    await seedTestVenue(sim);
+    await seedTestVenueUnsigned(sim);
   });
   afterAll(async () => {
     vi.useRealTimers();
@@ -113,6 +101,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
 
   beforeEach(async () => {
     runs += 1;
+    submissions = 0;
     submitFault = 'none';
     paused = () => false;
     stops = [];
@@ -123,9 +112,9 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     sim.deposit(main(), 'USDC', a('1000'), `deposit:test:plans:${runs}`);
     subA = {
       ...main(),
-      subAccount: (await own(main(), { kind: 'create_sub_account', name: `p-${runs}`, subAccountKey: `p:${runs}` })).venueRef,
+      subAccount: own(main(), { kind: 'create_sub_account', name: `p-${runs}`, subAccountKey: `p:${runs}` }).venueRef,
     };
-    await own(main(), {
+    own(main(), {
       kind: 'sub_account_transfer',
       subAccount: subA.subAccount!,
       direction: 'into_sub_account',
@@ -133,15 +122,16 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       amount: a('200'),
       moveKey: `p:${runs}:fund`,
     });
-    await own(subA, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
+    own(subA, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
     actions = new InMemoryPreparedActionStore();
-    const door = new UserVenueDoor({
+    const door = (tradingDoor = new UserVenueDoor({
       connect: async () =>
-        new Proxy(await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }), {
+        new Proxy(await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000, fetch: askDirectly(server) }), {
           get(target, prop, receiver) {
             const v = Reflect.get(target, prop, receiver);
             if (prop === 'submit')
               return async (...args: Parameters<UserVenue['submit']>) => {
+                submissions += 1;
                 const fault = submitFault;
                 submitFault = 'none';
                 const answer = await target.submit(...args);
@@ -160,7 +150,8 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       now: () => clock,
-    });
+      recoverSigner: signedHere.recover,
+    }));
     venue = () => door.venue();
     store = new InMemoryPlanStore();
     allowances = new InMemoryAllowanceStore();
@@ -186,7 +177,8 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     for (let i = 0; v.next && i < 3; i += 1)
       v = await trading.submit(person, AGENT, v.allowanceId, v.next.actionKey, await sign(v.next.prepared));
     expect(v.status).toBe('active');
-    plans = new OwnAgentPlans({
+    deps = {
+      door: tradingDoor,
       store,
       events: store,
       trading,
@@ -203,6 +195,8 @@ describe('what a trading agent does by itself (TEST venue)', () => {
           otherUses: 0,
           waitingExits: 0,
           revokePending: false,
+          makesRoom: null,
+          placesFull: false,
         }),
         create: async (_, input) => {
           if (stopRefusal) throw stopRefusal;
@@ -213,7 +207,8 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       venue,
       gates: { liveTier: async () => 'basic', freeze: new MemoryFreezeRead() },
       now: () => clock,
-    });
+    };
+    plans = new OwnAgentPlans(deps);
   });
 
   async function running(rules: OwnAgentRules) {
@@ -296,6 +291,52 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     expect(await fills()).toHaveLength(2);
   });
 
+  // Catches: a late error moving a settled daily buy back to a minute from now, so another order leaves today.
+  it('keeps the next date when a second worker finds the lost buy before the first one times out', async () => {
+    const db = await createTradeDatabase();
+    try {
+      const saved = () => new SqlPlanStore(db.sql);
+      const restart = () => new OwnAgentPlans({ ...deps, store: saved() });
+      const read = async () => (await saved().find(USER, AGENT))!;
+      plans = restart();
+      await running(DCA);
+      const before = submissions;
+      const day = 86_400_000;
+      const start = clock.getTime();
+      const advance = (ms: number) => vi.setSystemTime(later(ms));
+      submitFault = 'lost_after_send';
+      await plans.tick();
+      const first = await read();
+      expect(first.state).toMatchObject({ n: 0, pending: { size: '0.0003' } });
+      expect(first.nextAt).toEqual(new Date(start + 60_000));
+      expect(submissions - before).toBe(1);
+      advance(2 * day);
+      paused = () => true;
+      await restart().tick();
+      expect(await read()).toMatchObject({ state: first.state, lastCode: 'agents.agent.paused' });
+      paused = () => false;
+      advance(60_000);
+      const lookup = vi.spyOn(tradingDoor, 'orderByKey').mockImplementationOnce(async () => {
+        await restart().tick();
+        throw new VenueRefusalError({ venueId: sim.venue.id, code: 'venue_down', detail: 'TEST late timeout' });
+      });
+      await restart().tick();
+      expect(lookup).toHaveBeenCalledTimes(2);
+      advance(60_000);
+      await restart().tick();
+      expect(submissions - before).toBe(1);
+      expect((await fills()).map((f) => f.amount)).toEqual([a('0.0003')]);
+      expect(await read()).toMatchObject({ state: { n: 1, pending: null }, nextAt: new Date(start + 3 * day), lastCode: null });
+      advance(day - 120_000);
+      await restart().tick();
+      expect(submissions - before).toBe(2);
+      expect(await fills()).toHaveLength(2);
+      expect((await read()).nextAt).toEqual(new Date(start + 4 * day));
+    } finally {
+      await db.drop();
+    }
+  }, 180_000);
+
   // Catches: the engine sending past the signed allowance, or a refused order still using it up.
   it('it never spends past its allowance: the order over it is refused, shown with what was asked and left, and costs nothing', async () => {
     await running({ ...DCA, amount: '40' } as OwnAgentRules);
@@ -353,12 +394,12 @@ describe('what a trading agent does by itself (TEST venue)', () => {
         clientOrderKey: `order:${owner}:${tag}`,
         builderFee: null,
       });
-    await own(main(), { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' });
-    await open('0.001', 'before');
+    own(main(), { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' });
+    open('0.001', 'before');
     await running({ kind: 'stop', owner, distancePct: '5' });
     await plans.tick();
     expect(stops).toEqual([]);
-    await open('0.002', 'after');
+    open('0.002', 'after');
     stopRefusal = new ProtectionError('trade.protection_agent_unapproved', 'TEST refusal', 409);
     await plans.tick();
     expect(stops).toEqual([]);
@@ -379,12 +420,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
 describe('SqlPlanStore (shared test postgres)', () => {
   // Catches: two passes both writing one plan, so one order goes out twice: only the real table holds the revision check.
   it('keeps one plan an agent, lets one writer win, holds a running plan, and keeps an event once', async () => {
-    const dir = join(import.meta.dirname, '..', '..', 'drizzle');
-    const migrations = readdirSync(dir)
-      .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-      .sort()
-      .map((f) => readFileSync(join(dir, f), 'utf8'));
-    const db = await createTestDatabase({ service: 'trade', url: process.env.TEST_DATABASE_URL!, migrations });
+    const db = await createTradeDatabase();
     try {
       const store = new SqlPlanStore(db.sql);
       const at = new Date('2026-12-13T02:00:00Z');
@@ -412,6 +448,8 @@ describe('SqlPlanStore (shared test postgres)', () => {
       ]);
       expect([one, two].filter(Boolean)).toHaveLength(1);
       expect(await store.due(at)).toHaveLength(1);
+      expect((await store.runningFor(USER)).map((plan) => plan.agentId)).toEqual([AGENT]);
+      expect(await store.runningFor(uuid('97b'))).toEqual([]);
       expect(await store.due(new Date(at.getTime() - 1))).toEqual([]);
       expect(await store.put({ ...made, planId: uuid('97a') })).toBeNull();
       const event = { userId: USER, agentId: AGENT, key: 'refused:x', kind: 'refused', detail: { code: 'c' }, at } as const;

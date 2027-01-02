@@ -3,7 +3,7 @@ import { TRPCError } from '@intafaced/contracts/trpc';
 import { z } from 'zod';
 import { userCopy } from '../user-copy.js';
 import { AuthError } from './auth-service.js';
-import { assertNotSecurityLocked, SecurityLockError } from './security-lock.js';
+import { assertNotSecurityLocked, securityLockHolds, SecurityLockError } from './security-lock.js';
 import { SecurityStepUpError, type SecurityStepUp, type SecurityStepUpPrincipal } from './security-step-up.js';
 
 export const FactorGateRow = z.object({
@@ -59,14 +59,26 @@ export async function assertMayAddFactor(sql: Queryable, userId: string, actor: 
         Array<{ totp_secret: string | null; webauthn_creds: unknown }>
       >`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`;
   if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
-  await assertFactorAddOpen(sql, userId);
+  await assertFactorsMayChange(sql, userId);
   checkMayAddFactor(rows[0], actor);
 }
 
-export async function assertFactorAddOpen(sql: Queryable, userId: string): Promise<void> {
+async function ownerFroze(sql: Queryable, userId: string): Promise<boolean> {
+  return (await sql`SELECT 1 FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen'`).length > 0;
+}
+
+/**
+ * The one place that decides whether a way into an account may change: the security lock and the owner's own freeze both stop it. Asked inside
+ * every such change, once its `users` row is held. `ways-in-doors.test.ts` finds the changes that don't ask.
+ */
+export async function assertFactorsMayChange(sql: Queryable, userId: string): Promise<void> {
   await assertNotSecurityLocked(sql, userId);
-  const frozen = await sql`SELECT 1 FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen'`;
-  if (frozen.length > 0) throw new AuthError('You froze this account', 'identity.account_frozen_self');
+  if (await ownerFroze(sql, userId)) throw new AuthError('You froze this account', 'identity.account_frozen_self');
+}
+
+/** The same answer for a change that waits its time out: it isn't refused, it waits on. */
+export async function factorsMayChange(sql: Queryable, userId: string): Promise<boolean> {
+  return !(await securityLockHolds(sql, userId)) && !(await ownerFroze(sql, userId));
 }
 
 export function checkMayAddFactor(row: { totp_secret: string | null; webauthn_creds: unknown }, actor: FactorActor): void {

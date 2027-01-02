@@ -3,6 +3,7 @@ import { preparedAnswerSchema, submitAnswerSchema } from '@intafaced/contracts/t
 import { createApiClient } from '../../../shared/api';
 import type { VenueIntent } from '../venue-api';
 import { createVenueActions, keyOf, type Acting } from './send-action';
+import { withdraw } from './approvals.testkit';
 import { deskMemory } from './send-memory';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -27,7 +28,7 @@ function world() {
     fetch: async (url, init) => {
       const step = String(url).endsWith('/submit') ? 'submit' : 'prepare';
       if (door[step] === 'not sent') return reply({ code: 'edge.not_sent', message: 'TEST not sent', sent: false }, 503);
-      const { actionKey: key } = JSON.parse(String(init?.body)) as { actionKey: string };
+      const { actionKey: key, kind } = JSON.parse(String(init?.body)) as { actionKey: string; kind?: string };
       const row = rows.get(key);
       if (step === 'prepare') {
         rows.set(key, row ?? { signed: false, done: false });
@@ -38,7 +39,7 @@ function world() {
             signer: { role: 'owner', address: OWNER },
             nonce: '7',
             venueClientOrderId: null,
-            typedData: TYPED,
+            typedData: kind === 'withdraw' ? withdraw(OWNER, '100') : TYPED,
             digest: `0x${'cd'.repeat(32)}`,
           },
           reused: row !== undefined,
@@ -54,12 +55,16 @@ function world() {
   });
   const venue = {
     prepare: ({ intent }: { intent: VenueIntent }) =>
-      api.rest('/venue/prepare', preparedAnswerSchema, { method: 'POST', body: { actionKey: keyOf(intent, undefined) } }),
+      api.rest('/venue/prepare', preparedAnswerSchema, {
+        method: 'POST',
+        body: { actionKey: keyOf(intent, undefined), kind: intent.kind },
+      }),
     submit: (actionKey: string, signature: unknown) =>
       api.rest('/venue/submit', submitAnswerSchema, { method: 'POST', body: { actionKey, signature } }),
   };
   const acting: Acting = {
     owner: OWNER,
+    on: { venueId: 'hl', test: true },
     venue: partial<Acting['venue']>(venue as Partial<Acting['venue']>),
     sign: async () => ({ status: 'signed', signature: '0xowner' }),
     connect: async () => ({ ok: true }) as never,

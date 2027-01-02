@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_LINE_STEP_MS, decodeCompactDayLine } from '@intafaced/contracts/trade-day-lines-procedures';
 import { decodeCompactMarketDays } from '@intafaced/contracts/trade-market-days-procedures';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { rsi } from '@intafaced/conditions';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
-import { VenueDayLines, type DayLineStore } from './venue-day-lines.js';
+import { hourlyRsiOf, VenueDayLines, type DayLineStore } from './venue-day-lines.js';
 
 const HOUR = 3_600_000;
 const HALF = HOUR / 2;
@@ -28,7 +29,9 @@ function exchange(began: number, quiet: readonly number[] = [], filled = began, 
     }),
   );
   const lookedAt = new Map<string, number>();
+  const venue = partial<Awaited<ReturnType<Door['venue']>>['venue']>({ practice: true });
   const door: Door = {
+    venue: async () => partial<Awaited<ReturnType<Door['venue']>>>({ venue }),
     lookedAt,
     markets: async () => partial<Markets>({ venueId: 'v', value: listed }),
     publicTickers: async () => partial<Awaited<ReturnType<Door['publicTickers']>>>({ value: {} }),
@@ -164,6 +167,44 @@ describe('the last three months of every market', () => {
     expect(await read(400)).toEqual(new Set(symbols.filter((symbol) => !looked.includes(symbol))));
   });
 
+  // Catches: scans that can't check most markets for hours after a start at night (the beta, 31 Dec 2026): half of the turns asked for days that had no
+  // answer yet, and each of those questions held up the lines for four seconds.
+  it('has the closed hour of every market within half an hour of a start after midnight, and asks for no day before its line is there', async () => {
+    const symbols = Array.from({ length: 346 }, (_, i) => `M${i}-PERP`);
+    const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [], undefined, symbols);
+    const store = memory();
+    const keeper = () => new VenueDayLines({ door: market.door, store, now: () => new Date(market.now), paceMs: 1_000 });
+    market.now = Date.parse('2026-12-24T23:50:00Z');
+    await ticks(keeper(), 700);
+
+    // The reader brings back what a market lacks at 15 a minute, in the order they were asked for. Until then it answers with what it had.
+    const begun = Date.parse('2026-12-25T00:05:00Z');
+    const line: string[] = [];
+    const isBack = (symbol: string) => line.includes(symbol) && begun + (line.indexOf(symbol) + 15) * 4_000 <= market.now;
+    const early: string[] = [];
+    const candles = market.door.marketCandles;
+    const started = new VenueDayLines({
+      store,
+      now: () => new Date(market.now),
+      paceMs: 1_000,
+      door: {
+        ...market.door,
+        marketCandles: async (read) => {
+          if (!line.includes(read.symbol)) line.push(read.symbol);
+          if (isBack(read.symbol)) return candles(read);
+          if (read.interval === '1d') early.push(read.symbol);
+          market.knownTo = Date.parse('2026-12-25T00:03:00Z') - 5 * 60_000;
+          return candles(read).finally(() => (market.knownTo = Infinity));
+        },
+      },
+    });
+    for (market.now = begun; market.now < begun + 30 * 60_000; market.now += 1_000) await started.tick();
+    const lines = Object.values((await started.answer('30m')).lines);
+    expect(lines).toHaveLength(346);
+    expect(lines.filter((one) => Date.parse(one.readAt) < begun)).toEqual([]);
+    expect(early).toEqual([]);
+  });
+
   // Catches: a line that ends before the exchange's restart said to run up to now, or an older answer put in the place of a newer line.
   it('says of a line until when it is known, and never goes back to an older one', async () => {
     const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
@@ -277,5 +318,295 @@ describe('the last three months of every market', () => {
     const expiredCompactDays = await lines.days({ compact: true });
     expect(expiredCompactDays).not.toBe(compactDays1);
     expect(expiredCompactDays.compact?.['BTC-PERP']?.weekAgo).toBeNull();
+  });
+});
+
+// Catches: a trade from the new hour passed to scans as proof of the last close while an earlier gap is still under repair, even after a restart.
+it('shows no candle beyond the confirmed time in saved, compact or hourly lines, then publishes the repair', async () => {
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
+  const store = memory();
+  const hour = Math.floor(market.now / HOUR) * HOUR;
+  const held = new Date(hour - 1_000).toISOString();
+  const candles = market.door.marketCandles;
+  let busy = true;
+  const keeper = () =>
+    new VenueDayLines({
+      store,
+      now: () => new Date(market.now),
+      paceMs: 1_000,
+      door: {
+        ...market.door,
+        marketCandles: async (read) => {
+          const answer = await candles(read);
+          return busy ? { ...answer, reportedAt: new Date(held) } : answer;
+        },
+      },
+    });
+  const first = keeper();
+  await first.tick();
+  const latest = async (lines: VenueDayLines) => {
+    const compact = (await lines.answer('30m', { compact: true })).compact!['BTC-PERP']!;
+    return [
+      (await lines.answer()).lines['BTC-PERP']!,
+      (await lines.answer('30m')).lines['BTC-PERP']!,
+      decodeCompactDayLine(compact, HALF)!,
+    ].map((line) => Date.parse(line.openAt.at(-1)!));
+  };
+  expect(await latest(first)).toEqual([hour - HOUR, hour - HALF, hour - HALF]);
+  const existing = (await store.all('v')).get('BTC-PERP')!;
+  const later = new Date(hour).toISOString();
+  await store.save('v', 'BTC-PERP', {
+    ...existing,
+    openAt: [...existing.openAt, later],
+    open: [...existing.open, '1'],
+    high: [...existing.high, '1'],
+    low: [...existing.low, '1'],
+    close: [...existing.close, '1'],
+    volume: [...existing.volume, '1'],
+  });
+  const restarted = keeper();
+  expect(await latest(restarted)).toEqual([hour - HOUR, hour - HALF, hour - HALF]);
+  busy = false;
+  await restarted.tick();
+  expect(await latest(restarted)).toEqual([hour, hour, hour]);
+});
+
+// Catches: after a second restart on the same day, yesterday's unfinished reads pinned both slots for four seconds apiece while scans waited.
+it('recovers across the hour beside busy history without asking for days behind a queued repair', async () => {
+  const symbols = Array.from({ length: 346 }, (_, i) => 'M' + i + '-PERP');
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [], undefined, symbols);
+  const store = memory();
+  const hour = Date.parse('2026-12-25T02:00:00Z');
+  const begun = hour - 12 * 60_000;
+  const before = begun - 60_000;
+  market.now = before;
+  const deps = { store, now: () => new Date(market.now), paceMs: 1_000 };
+  const seed = new VenueDayLines({ ...deps, door: market.door });
+  const initial = await market.door.marketCandles({ symbol: symbols[0]!, interval: '30m', limit: 50 });
+  await seed.tick();
+  const kept = (await store.all('v')).get(symbols[0]!)!;
+  for (const symbol of symbols) await store.save('v', symbol, kept);
+  const queue = new Map<string, number>();
+  const early: string[] = [];
+  const last = new Map<string, number>();
+  const slots = [0, 0];
+  let slot = 0;
+  market.now = begun;
+  const restarted = new VenueDayLines({
+    ...deps,
+    door: {
+      ...market.door,
+      marketCandles: async (read) => {
+        if (!queue.has(read.symbol)) queue.set(read.symbol, begun + 60_000 + queue.size * 4_000);
+        const ready = queue.get(read.symbol)!;
+        const key = read.symbol + read.interval;
+        if (market.now - (last.get(key) ?? 0) < (read.interval === '30m' ? 30_000 : 300_000)) throw new Error('retry too soon');
+        last.set(key, market.now);
+        if (market.now < ready) {
+          if (read.interval === '1d') {
+            early.push(read.symbol);
+            slots[slot] = market.now + 4_000;
+            throw new Error('busy');
+          }
+          return initial;
+        }
+        return market.door.marketCandles(read);
+      },
+    },
+  });
+  for (market.now = begun; market.now < begun + 30 * 60_000; market.now += 1_000) {
+    if (market.now === hour) expect(queue.size).toBe(346);
+    slot = slots.findIndex((free) => free <= market.now);
+    if (slot >= 0)
+      await restarted.tick().catch((error: unknown) => {
+        if (!(error instanceof Error && error.message === 'busy')) throw error;
+      });
+  }
+  const lines = Object.values((await restarted.answer()).lines);
+  expect(lines.filter((line) => Date.parse(line.readAt) >= hour && Date.parse(line.openAt.at(-1)!) === hour)).toHaveLength(346);
+  expect(early).toHaveLength(0);
+  expect(Object.keys((await restarted.days()).markets).length).toBeGreaterThan(300);
+});
+
+// Catches: starting a new round early on a venue where a visit costs a new upstream read.
+it('keeps the scheduled round on a restart outside practice', async () => {
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
+  const venue = partial<Awaited<ReturnType<Door['venue']>>['venue']>({});
+  const door = { ...market.door, venue: async () => partial<Awaited<ReturnType<Door['venue']>>>({ venue }) };
+  const deps = { door, store: memory(), now: () => new Date(market.now), paceMs: 12_000 };
+  await ticks(new VenueDayLines(deps), 2);
+  market.asked.length = 0;
+  market.now += 60_000;
+  const after = new VenueDayLines(deps);
+  await after.tick();
+  expect(market.asked).toEqual([]);
+  market.now += 5 * 60_000;
+  await after.tick();
+  expect(market.asked.map((one) => one.interval)).toEqual(['30m']);
+});
+
+// Catches: a scan of hundreds of markets waiting behind them all for its benchmark, or taking the first trade for proof of an unchecked hour.
+it('asks for Bitcoin first at the hour and retries on pace until both the close and the new bar have arrived', async () => {
+  const symbols = [...Array.from({ length: 80 }, (_, i) => 'M' + i + '-PERP'), 'BTC-PERP'];
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [], undefined, symbols);
+  const hour = Date.parse('2026-12-24T11:00:00Z');
+  market.now = hour - 60_000;
+  const store = memory();
+  const candles = market.door.marketCandles;
+  const lines = new VenueDayLines({
+    store,
+    now: () => new Date(market.now),
+    paceMs: 1_000,
+    door: {
+      ...market.door,
+      marketCandles: async (read) => {
+        const reply = await candles(read);
+        return market.now === hour + 30_000 ? { ...reply, value: reply.value.slice(0, -1) } : reply;
+      },
+    },
+  });
+  await ticks(lines, 2 * symbols.length);
+  market.asked.length = 0;
+  const latest = async () => (await lines.answer('30m')).lines['BTC-PERP']!;
+  market.knownTo = hour - 1_000;
+  market.now = hour;
+  await lines.tick();
+  expect(market.asked[0]?.symbol).toBe('BTC-PERP');
+  expect(Date.parse((await latest()).readAt)).toBeLessThan(hour);
+  market.knownTo = Infinity;
+  market.now += 29_000;
+  await lines.tick();
+  expect(market.asked.at(-1)?.symbol).not.toBe('BTC-PERP');
+  market.now += 1_000;
+  await lines.tick();
+  expect(Date.parse((await latest()).readAt)).toBe(market.now);
+  expect(Date.parse((await latest()).openAt.at(-1)!)).toBeLessThan(hour);
+  market.now += 30_000;
+  await lines.tick();
+  expect(Date.parse((await latest()).openAt.at(-1)!)).toBe(hour);
+  market.now += 30_000;
+  await lines.tick();
+  expect(market.asked.at(-1)?.symbol).not.toBe('BTC-PERP');
+});
+
+// Catches: repeated attempts at the busiest markets consuming the hour while hundreds of other closes are ready.
+it('still checks the rest of the list promptly when the busiest markets all lack the close', async () => {
+  const symbols = Array.from({ length: 346 }, (_, i) => 'M' + i + '-PERP');
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [], undefined, symbols);
+  const hour = Date.parse('2026-12-24T11:00:00Z');
+  market.now = hour - 60_000;
+  const store = memory();
+  const candles = market.door.marketCandles;
+  const door = {
+    ...market.door,
+    marketCandles: async (read: Parameters<typeof candles>[0]) => {
+      market.knownTo = symbols.indexOf(read.symbol) < 40 ? hour - 1 : Infinity;
+      return candles(read);
+    },
+  };
+  const deps = { store, now: () => new Date(market.now), paceMs: 1000, door };
+  const lines = new VenueDayLines(deps);
+  await ticks(lines, 2);
+  const seed = (await store.all('v')).get(symbols[0]!)!;
+  for (const symbol of symbols) await store.save('v', symbol, seed);
+  const restarted = new VenueDayLines(deps);
+  for (market.now = hour; market.now < hour + 7 * 60_000; market.now += 1_000) await restarted.tick();
+  const all = [...(await store.all('v')).values()];
+  expect(all.filter((line) => Date.parse(line.readAt) >= hour)).toHaveLength(306);
+});
+
+// Catches: a restart queuing a second repair for markets that already have the close ahead of markets still missing it,
+// or leaving a first trade that came after a market's turn unseen for half an hour.
+it.each(['a stale line', 'a late opening trade'])('picks up a quiet market with %s before the next long round', async (missing) => {
+  const symbols = Array.from({ length: 245 }, (_, i) => 'M' + i + '-PERP');
+  const last = symbols.at(-1)!;
+  const hour = Date.parse('2026-12-24T11:00:00Z');
+  const began = Date.parse('2026-12-01T00:00:00Z');
+  const store = memory();
+  const seed = exchange(began);
+  const keeper = new VenueDayLines({ door: seed.door, store, now: () => new Date(seed.now), paceMs: 1_000 });
+  seed.now = hour - 60_000;
+  await ticks(keeper, 2);
+  const behind = (await store.all('v')).get('BTC-PERP')!;
+  seed.now = hour + 60_000;
+  await keeper.tick();
+  const ready = (await store.all('v')).get('BTC-PERP')!;
+  expect(Date.parse(ready.readAt)).toBe(seed.now);
+  for (const symbol of symbols) await store.save('v', symbol, ready);
+  await store.save('v', last, missing === 'a stale line' ? behind : { ...behind, readAt: ready.readAt });
+  const market = exchange(began, [], undefined, symbols);
+  market.now = missing === 'a stale line' ? hour + 10 * 60_000 : seed.now;
+  const lines = new VenueDayLines({ door: market.door, store, now: () => new Date(market.now), paceMs: 1_000 });
+  if (missing === 'a stale line') {
+    await lines.tick();
+    expect(market.asked.map((read) => read.symbol)).toEqual([last]);
+  } else {
+    market.now = hour + 4 * 60_000;
+    await lines.tick();
+    expect(market.asked).toHaveLength(0);
+    expect(Date.parse((await store.all('v')).get(last)!.openAt.at(-1)!)).toBe(hour - HALF);
+    market.knownTo = hour - 60_000;
+    market.now = hour + 5 * 60_000;
+    await ticks(lines, 45);
+    expect(market.asked.filter((r) => r.symbol === last)).toHaveLength(1);
+    expect(Date.parse((await store.all('v')).get(last)!.openAt.at(-1)!)).toBe(hour - HALF);
+    market.knownTo = Infinity;
+    market.asked.length = 0;
+    market.now = hour + 6 * 60_000;
+    await ticks(lines, 45);
+    expect(market.asked.some((r) => r.symbol === last)).toBe(false);
+    market.now = hour + 10 * 60_000;
+    await ticks(lines, 45);
+    expect(market.asked.filter((r) => r.symbol === last)).toHaveLength(1);
+    expect(market.asked.some((r) => r.symbol === symbols.at(-2))).toBe(false);
+  }
+  expect(Date.parse((await store.all('v')).get(last)!.openAt.at(-1)!)).toBe(hour);
+});
+
+describe('the RSI of the last closed hour', () => {
+  /** A walk of half hours, the last of them the running one. */
+  const walk = (end: number, hours: number) => {
+    let price = 3_000,
+      seed = 4_242;
+    return Array.from({ length: hours * 2 + 1 }, (_, i) => {
+      seed = (seed * 16_807) % 2_147_483_647;
+      price *= 1 + (seed / 2_147_483_647 - 0.5) / 60;
+      const at = parseAmount(price.toFixed(4));
+      return { openAt: new Date(end - (hours * 2 - i) * HALF), openPrice: at, highPrice: at, lowPrice: at, closePrice: at, baseVolume: 1n };
+    });
+  };
+  const end = Date.parse('2026-12-24T10:00:00Z');
+
+  // Catches: the scanner finding a market below 30 whose chart and alert stand at 34, because it counted from one day.
+  it('is the number the chart shows over a month of hours, from the week we read', () => {
+    const month = walk(end, 720);
+    const closes = month
+      .filter((c) => c.openAt.getTime() < end && c.openAt.getTime() % HOUR === HALF)
+      .map((c) => Number(formatAmount(c.closePrice)));
+    const chart = rsi(Float64Array.from(closes), 14).at(-1)!;
+    const week = hourlyRsiOf(month.slice(-2 * 171), end + 20 * 60_000)!;
+    expect(week.closedAt).toBe('2026-12-24T10:00:00.000Z');
+    expect(week.rsi).toBeCloseTo(chart, 2);
+    expect(Math.abs(hourlyRsiOf(month.slice(-49), end + 20 * 60_000)!.rsi - chart)).toBeGreaterThan(0.1);
+  });
+
+  // Catches: a running hour taken for a closed one, a young market given a number, and an hour nobody traded in passed off as the last.
+  it('says nothing until a candle proves the hour is over, or without enough hours', () => {
+    const line = walk(end, 40);
+    expect(hourlyRsiOf(line.slice(0, -1), end + 60_000)).toBeUndefined();
+    expect(hourlyRsiOf(walk(end, 14), end + 60_000)).toBeUndefined();
+    expect(hourlyRsiOf(walk(end, 15), end + 60_000)).toBeDefined();
+    expect(hourlyRsiOf([...line.slice(0, -3), ...line.slice(-1)], end + 60_000)).toBeUndefined();
+  });
+
+  it('is told for the hour that closed last and for no other, and never inside the line itself', async () => {
+    const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
+    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now), paceMs: 12_000 });
+    await ticks(lines, 1);
+    // Its price only rises.
+    expect(await lines.hourlyRsi()).toEqual({ kept: true, markets: { 'BTC-PERP': { closedAt: '2026-12-24T10:00:00.000Z', rsi: 100 } } });
+    expect(Object.keys((await lines.answer('30m')).lines['BTC-PERP']!)).not.toContain('hourly');
+    market.now += HOUR;
+    expect((await lines.hourlyRsi()).markets).toEqual({});
   });
 });

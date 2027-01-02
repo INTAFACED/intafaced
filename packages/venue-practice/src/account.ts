@@ -6,11 +6,13 @@ import {
   type UserVenueAgent,
   type UserVenueLiquidationPart,
   type UserVenueOrder,
+  type UserVenueReferral,
   type VenueMarginMode,
   type OrderBuilderFee,
 } from '@intafaced/venue-contracts';
 import { coinOf, heldOf } from './coins.js';
 import { firstSetting, type PracticeMarket } from './market.js';
+import type { Loan } from './loans.js';
 
 export const HOUR_MS = 3_600_000;
 export const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
@@ -22,6 +24,8 @@ export const midnightOf = (ms: number): number => Math.floor(ms / (24 * HOUR_MS)
  * average price is ever rounded into the money.
  */
 export interface Position {
+  /** Sizes immediately before consecutive spread fills. An unrelated trade resets this. */
+  beforePieces?: readonly Amount[];
   size: Amount;
   cost: Amount;
   /** The position's own money on isolated margin; zero on cross. */
@@ -46,8 +50,16 @@ export interface PlacedOrder {
   readonly seq: number;
   readonly placedAt: Date;
   readonly builderFee: OrderBuilderFee | null;
-  /** The entry this exit was signed with. While that entry is live the exit waits behind it and closes nothing. */
+  /** The entry this exit was signed with. A live entry may still receive more fills. */
   parent: { readonly cloid: string; live: boolean } | null;
+  /** On an entry signed with protection for each fill. Older entries keep their original handover. */
+  protectEachFill?: true;
+  /** On a target signed for a part of its entry: how much of that part it still has to close. It never grows into the other targets' parts. */
+  part?: Amount;
+  /** The entry this order closes a filled part of. Unlike an exit with a parent it never waits. */
+  readonly closes?: string;
+  /** On an entry: what the orders that belong to it have closed so far. */
+  closed?: Amount;
   /** When this order left the live book (filled, canceled, or rejected). Absent on older rows saved before this field existed. */
   endedAt?: Date;
   /** Historical trigger prices before each move, oldest first, so replay can restore the trigger that stood at an earlier minute. */
@@ -117,13 +129,18 @@ export interface AccountState {
   putIn: Amount;
   /** The coins the person owns here, beside the dollars. No order stands behind them, and none of them is margin. */
   readonly coins: Map<string, Amount>;
+  /** Dollars borrowed on some of these coins. They lie in `cash` and are no money of theirs. Kept in a table of its own (`store.ts`). */
+  loan?: Loan;
   /** The person placed, moved or cancelled something here, or moved money. A leverage or a trading key alone doesn't count. */
   used: boolean;
   seq: number;
+  spreadClosedThrough?: Map<string, number>;
   readonly positions: Map<string, Position>;
   readonly orders: Map<string, PlacedOrder>;
   readonly settings: Map<string, { x: number; mode: VenueMarginMode }>;
   readonly builderApprovals: Map<string, Amount>;
+  /** Who brought this person here, as they said themselves. It stands for good, also on an account that takes the place of this one. */
+  referredBy?: UserVenueReferral['referredBy'];
   readonly agents: Map<string, UserVenueAgent>;
   readonly retiredAgents: Set<string>;
   owed: OwedFunding[];
@@ -167,6 +184,8 @@ export const settingOf = (s: AccountState, m: PracticeMarket): { x: number; mode
 
 /** What futures have made on this account, with everything the open ones would bring now. */
 export const madeOf = (s: AccountState, equity: Amount): Amount => sub(sub(equity, s.granted), s.putIn);
+/** What of it is theirs: borrowed dollars stand behind trades like any other, and are owed. */
+export const ownOf = (s: AccountState, equity: Amount): Amount => sub(equity, s.loan?.owed ?? ZERO);
 
 export const isWaiting = (o: PlacedOrder): boolean => o.order.trigger?.state === 'waiting';
 
@@ -264,6 +283,9 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
       p.margin = add(p.margin, sub(posted, openFees));
     } else s.cash = sub(s.cash, openFees);
   }
+  delete p.beforePieces;
+  if (before !== ZERO && (p.size === ZERO || before > ZERO !== p.size > ZERO))
+    (s.spreadClosedThrough ??= new Map()).set(m.symbol, f.at.getTime());
   if (p.size === ZERO) s.positions.delete(m.symbol);
   else s.positions.set(m.symbol, p);
   return { pnl, settledPnl: made, before, covered, change: add(sub(made, f.fees), covered) };
@@ -318,9 +340,9 @@ export function coinHoldsOf(s: AccountState): Map<string, Amount> {
   return holds;
 }
 
-/** How much of a coin no resting sale stands on. */
+/** How much of a coin no resting sale stands on, and no loan. */
 export function freeCoin(s: AccountState, coin: string): Amount {
-  let free = heldOf(s.coins, coin);
+  let free = sub(heldOf(s.coins, coin), s.loan?.pledged.get(coin) ?? ZERO);
   for (const { order } of s.orders.values()) if (order.side === 'sell' && coinOf(order.symbol) === coin) free = sub(free, order.remaining);
   return free;
 }

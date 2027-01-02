@@ -22,7 +22,38 @@ pub enum Read {
     Unread(String),
 }
 
+#[derive(Debug, Clone)]
+pub struct Withdrawal {
+    pub owner: String,
+    pub nonce: String,
+    pub amount: Amount,
+    pub destination: String,
+    pub tx_hash: String,
+}
 pub trait RealisedSource: Send + Sync {
+    fn can_skip(&self, _user_id: &str, _key: &str) -> bool {
+        false
+    }
+    fn completed(&self, _user_id: &str, _key: &str) -> Option<Withdrawal> {
+        None
+    }
+
+    fn weekly_enabled(&self) -> bool {
+        false
+    }
+    /// Whether they bought or sold anything since then. Nothing: nobody could say.
+    fn trades(&self, _user_id: &str, _since: Instant) -> Option<bool> {
+        None
+    }
+    fn net(
+        &self,
+        _user_id: &str,
+        _asset: &str,
+        _since: Instant,
+        _until: Instant,
+    ) -> Result<Read, Refusal> {
+        Ok(Read::Unread(REALISED_UNREAD.to_owned()))
+    }
     fn realised(
         &self,
         user_id: &str,
@@ -33,14 +64,58 @@ pub trait RealisedSource: Send + Sync {
 }
 
 pub struct TradeRealised {
+    weekly: bool,
     base: String,
     signer: CallSigner,
     fetch: Box<dyn Fetch>,
 }
 
+fn can_skip(view: &Json) -> bool {
+    matches!(view.get("proof"), Some(Json::Null))
+        && matches!(view.get("state"),Some(Json::String(s)) if matches!(s.as_str(),"none"|"unsent"|"refused"))
+}
 impl TradeRealised {
+    fn payday(&self, user_id: &str, key: &str) -> Option<Json> {
+        if !self.weekly {
+            return None;
+        }
+        let target = format!(
+            "/internal/venue/realised?userId={}&payday={}",
+            form_encode(user_id),
+            form_encode(key)
+        );
+        self.get(&target)
+    }
+    /// Nothing: no answer, or a no.
+    fn get(&self, target: &str) -> Option<Json> {
+        let mut headers = self
+            .signer
+            .sign("", "GET", target, "application/json")
+            .ok()?;
+        headers.insert(
+            0,
+            ("content-type".to_owned(), "application/json".to_owned()),
+        );
+        let res = self
+            .fetch
+            .fetch(&HttpRequest {
+                method: "GET".into(),
+                url: format!("{}{target}", self.base),
+                headers,
+                body: None,
+                timeout_ms: Some(2_000),
+                refuse_redirect: true,
+            })
+            .ok()?;
+        if !res.ok() {
+            return None;
+        }
+        json::parse(&res.body).ok()
+    }
+
     pub fn new(trade_url: &str, signer: CallSigner, fetch: Box<dyn Fetch>) -> TradeRealised {
         TradeRealised {
+            weekly: false,
             base: trade_url.strip_suffix('/').unwrap_or(trade_url).to_owned(),
             signer,
             fetch,
@@ -126,12 +201,75 @@ fn code_shape(c: &str) -> bool {
 }
 
 impl RealisedSource for TradeRealised {
+    fn can_skip(&self, user_id: &str, key: &str) -> bool {
+        self.payday(user_id, key)
+            .is_some_and(|view| can_skip(&view))
+    }
+    fn completed(&self, user_id: &str, key: &str) -> Option<Withdrawal> {
+        let parsed = self.payday(user_id, key)?;
+        let body = parsed.get("proof")?;
+        let text = |k: &str| match body.get(k) {
+            Some(Json::String(s)) => Some(s.as_str()),
+            _ => None,
+        };
+        if text("userId")? != user_id || text("moveKey")? != key {
+            return None;
+        }
+        Some(Withdrawal {
+            owner: text("owner")?.into(),
+            nonce: text("nonce")?.into(),
+            amount: parse_amount(text("amount")?).ok()?,
+            destination: text("destination")?.into(),
+            tx_hash: text("txHash")?.into(),
+        })
+    }
+    fn weekly_enabled(&self) -> bool {
+        self.weekly
+    }
+    fn trades(&self, user_id: &str, since: Instant) -> Option<bool> {
+        let said = self.get(&format!(
+            "/internal/venue/realised?userId={}&asset=USDC&since={}",
+            form_encode(user_id),
+            form_encode(&since.iso())
+        ))?;
+        said.get("trades")
+            .and_then(Json::as_whole)
+            .map(|trades| trades > 0)
+    }
+    fn net(
+        &self,
+        user_id: &str,
+        asset: &str,
+        since: Instant,
+        until: Instant,
+    ) -> Result<Read, Refusal> {
+        if !self.weekly {
+            return Ok(Read::Unread(REALISED_UNREAD.to_owned()));
+        }
+        self.read(user_id, asset, since, Some(until), true)
+    }
     fn realised(
         &self,
         user_id: &str,
         asset: &str,
         since: Instant,
         until: Option<Instant>,
+    ) -> Result<Read, Refusal> {
+        self.read(user_id, asset, since, until, false)
+    }
+}
+impl TradeRealised {
+    pub fn with_weekly(mut self, on: bool) -> Self {
+        self.weekly = on;
+        self
+    }
+    fn read(
+        &self,
+        user_id: &str,
+        asset: &str,
+        since: Instant,
+        until: Option<Instant>,
+        net: bool,
     ) -> Result<Read, Refusal> {
         let unread = || Ok(Read::Unread(REALISED_UNREAD.to_owned()));
         let mut query = vec![
@@ -141,6 +279,9 @@ impl RealisedSource for TradeRealised {
         ];
         if let Some(u) = until {
             query.push(("until", u.iso()));
+        }
+        if net {
+            query.push(("basis", "net".into()));
         }
         let query: Vec<String> = query
             .iter()
@@ -180,6 +321,13 @@ impl RealisedSource for TradeRealised {
         else {
             return unread();
         };
+        if net
+            && (venue_id != "intafaced-practice"
+                || !matches!(body.get("basis"),Some(Json::String(b)) if b=="net")
+                || until.is_none_or(|end| as_of.0 < end.0))
+        {
+            return unread();
+        }
         let amount = |s: &str| parse_amount(s).map_err(Refusal::Other);
         let mut accounts = Vec::new();
         let realised = amount(&realised)?;
@@ -263,6 +411,29 @@ mod tests {
     }
 
     #[test]
+    fn who_trades_is_said_or_not_known() {
+        let asks = |reply| {
+            let answer: &'static Answer = Box::leak(Box::new(Answer {
+                reply,
+                asked: Mutex::new(Vec::new()),
+            }));
+            let signer = CallSigner::new(
+                "svc-bank",
+                "svc-trade",
+                "a-bank-to-trade-internal-secret-long-enough",
+                None,
+            );
+            TradeRealised::new("http://trade:4003", signer, Box::new(answer))
+                .trades("user 1", Instant(1_763_337_600_000))
+        };
+        assert_eq!(asks(Ok((200, r#"{"trades":2}"#))), Some(true));
+        assert_eq!(asks(Ok((200, r#"{"trades":0}"#))), Some(false));
+        for reply in [Ok((200, GOOD)), Ok((503, "{}")), Err("down")] {
+            assert_eq!(asks(reply), None);
+        }
+    }
+
+    #[test]
     fn every_failure_is_unread_never_zero() {
         let unread = |reply| match read(reply).0 {
             Ok(Read::Unread(c)) => c,
@@ -291,4 +462,20 @@ mod tests {
             REALISED_UNREAD
         );
     }
+}
+
+#[test]
+fn skip_needs_a_known_unsent_week() {
+    for state in ["none", "unsent", "refused", "on_its_way", "done", ""] {
+        let answer = Json::obj([("state", Json::str(state)), ("proof", Json::Null)]);
+        assert_eq!(
+            can_skip(&answer),
+            matches!(state, "none" | "unsent" | "refused")
+        );
+    }
+    assert!(!can_skip(&Json::obj([("proof", Json::Null)])));
+    assert!(!can_skip(&Json::obj([
+        ("state", Json::str("none")),
+        ("proof", Json::str("sent"))
+    ])));
 }

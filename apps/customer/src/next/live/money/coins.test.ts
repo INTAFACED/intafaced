@@ -21,6 +21,36 @@ const fill = (side: 'buy' | 'sell', amount: string, price: string, days: number,
 const after = (...fills: ReturnType<typeof fill>[]) => movedOf({ ...none, fills });
 
 describe('what a coin did', () => {
+  // Catches: one side of a prediction held since ever and its purchase owed beside it, because its trades and its balance go by two names.
+  it('knows what was bought of a prediction as what is held of it', () => {
+    const all = after({ ...fill('buy', '50', '0.22', 2), symbol: '#797341' }, { ...fill('buy', '20', '0.23', 1), symbol: '#797341' });
+    const held = { ...eth, asset: '+797341', amount: '70', price: '0.25', value: '17.5' };
+    expect(boughtOf(held, all)).toMatchObject({ cost: '15.6', gain: '1.9' });
+  });
+
+  // Catches: a new quote showing the previous gain, or another history keeping the old purchase price.
+  it('uses the current value, quantity and history when the same coin changes', () => {
+    const first = after(fill('buy', '0.1', '3000', 2));
+    const next = after(fill('buy', '0.1', '3200', 2));
+    expect(boughtOf(eth, first)).toMatchObject({ cost: '300', gain: '30.05' });
+    expect(boughtOf({ ...eth, value: '329' }, first)).toMatchObject({ cost: '300', gain: '29' });
+    expect(boughtOf({ ...eth, amount: '0.11' }, first)).toBeNull();
+    expect(boughtOf(eth, next)).toMatchObject({ cost: '320', gain: '10.05' });
+    expect(boughtOf(eth, first)).toMatchObject({ cost: '300', gain: '30.05' });
+  });
+
+  // Catches: keeping a sale for a second day when the list stays the same and only time changes.
+  it('drops a sale at the exact 24-hour boundary', () => {
+    const all = after(fill('buy', '0.2', '3000', 2), fill('sell', '0.1', '3100', 1));
+    expect(soldInADay(eth, all, NOW - 1)).toBe(true);
+    expect(soldInADay(eth, all, NOW)).toBe(false);
+    expect(dayOf(eth, all, NOW)).toEqual(dayOf(eth, [], NOW));
+    const unknown = { ...all[0]!, at: NaN };
+    const mixed = [unknown, ...all];
+    expect(soldInADay(eth, mixed, NOW)).toBe(false);
+    expect(dayOf(eth, mixed, NOW - 1)).toEqual(dayOf(eth, all, NOW - 1));
+  });
+
   it('counts a coin held for longer than a day by its price, and one bought today by what was paid', () => {
     // 330.05 is 10 % above 300.0454…
     expect(Number(dayOf(eth, moved, NOW))).toBeCloseTo(30.0045, 3);

@@ -458,6 +458,67 @@ export function liveSessions(secrets, userIds) {
   return new Map(rows.map(([userId, sessionId]) => [userId, sessionId]));
 }
 
+/** What each person has in Spending, as the TEST partner's own book adds up: free, and set aside in a space. In millionths, as the TEST dollar counts. */
+export function spendingBook(secrets) {
+  const rows = psqlRead(
+    secrets,
+    'svc_bank',
+    `SELECT who, sum(free) * 1000000, sum(aside) * 1000000 FROM (
+       SELECT to_user AS who, CASE WHEN to_space IS NULL THEN amount ELSE 0 END AS free, CASE WHEN to_space IS NULL THEN 0 ELSE amount END AS aside
+         FROM bank.partner_moves WHERE asset = 'USDC'
+       UNION ALL
+       SELECT from_user, CASE WHEN from_space IS NULL THEN -amount ELSE 0 END, CASE WHEN from_space IS NULL THEN 0 ELSE -amount END
+         FROM bank.partner_moves WHERE asset = 'USDC') AS moved
+     GROUP BY who ORDER BY who`,
+  );
+  const whole = (text) => {
+    const [units, rest = ''] = text.split('.');
+    if (/[1-9]/.test(rest)) throw new Error('the TEST partner holds less than a millionth of a dollar somewhere');
+    return BigInt(units);
+  };
+  return new Map(rows.filter(([who]) => UUID_RE.test(who)).map(([who, free, aside]) => [who, { free: whole(free), aside: whole(aside) }]));
+}
+
+/** Every payment on the TEST chain that the bank has put into somebody's Spending, by its transaction. */
+export const paidIntoSpending = (secrets) =>
+  new Set(
+    psqlRead(secrets, 'svc_bank', `SELECT split_part(key, ':', 4) FROM bank.partner_moves WHERE key LIKE 'bank.pay-in:usdc:%'`).map(
+      ([tx]) => tx,
+    ),
+  );
+
+/** Who has a bill that goes from Spending every month, by the words svc-bank pays it by (monthly.rs). It would find nothing there. */
+export const monthlyFromSpending = (secrets) =>
+  new Set(
+    psqlRead(
+      secrets,
+      'svc_bank',
+      `SELECT DISTINCT user_id FROM bank.bank_plans WHERE monthly_zone IS NOT NULL AND NOT monthly_stopped`,
+    ).map(([who]) => who),
+  );
+
+/** Whose savings fill by themselves from what lies in their wallet. */
+export const savesByItself = (secrets) =>
+  new Set(
+    psqlRead(secrets, 'svc_savings', `SELECT DISTINCT user_id::text FROM savings.plans WHERE signature IS NOT NULL AND off_at IS NULL`).map(
+      ([who]) => who,
+    ),
+  );
+
+/** The wallet each person has here: the one we made with them, or else the one they connected last. */
+export function walletsOf(secrets) {
+  const rows = psqlRead(
+    secrets,
+    'svc_protocol',
+    `SELECT DISTINCT ON (who) who, lower(address) FROM (
+       SELECT user_id::text AS who, address, 0 AS rank, created_at AS at FROM protocol.embedded_wallets WHERE address IS NOT NULL
+       UNION ALL
+       SELECT user_id::text, address, 1, connected_at FROM protocol.venue_wallet_connections WHERE revoked_at IS NULL AND expires_at > now()) AS own
+     ORDER BY who, rank, at DESC`,
+  );
+  return new Map(rows.filter(([who, address]) => UUID_RE.test(who) && /^0x[0-9a-f]{40}$/.test(address)));
+}
+
 export function endSessions(secrets, userIds) {
   const ids = userIds.filter((id) => UUID_RE.test(id));
   if (ids.length === 0) return 0;
@@ -1498,7 +1559,7 @@ function localDbUrl(ctx) {
 
 async function seedFuturesListing(ctx) {
   const { createRequire } = await import('node:module');
-  const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
+  const { default: postgres } = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
   const { evaluateSeedRequest, insertFuturesTestListing } = await import('./seed-futures-test-listing.mjs');
   const fixturePath = path.join(REPO, TEST_FUTURES_FIXTURE);
   const env = { TRADE_DATABASE_URL: localDbUrl(ctx) };
@@ -1516,7 +1577,7 @@ async function seedFuturesListing(ctx) {
 
 async function seedSpotTestListings(ctx) {
   const { createRequire } = await import('node:module');
-  const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
+  const { default: postgres } = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
   const { TEST_SPOT_LISTINGS, localTestDatabaseUrl, insertSpotTestListing } = await import('./seed-spot-test-listing.mjs');
   const databaseUrl = localTestDatabaseUrl(localDbUrl(ctx));
   assertActiveLocalStack({ stateDir: ctx.paths.stateDir });

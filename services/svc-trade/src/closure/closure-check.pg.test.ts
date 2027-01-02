@@ -1,18 +1,12 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import Fastify from 'fastify';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { registerClosureCheck } from './closure-check.js';
 import type { VenueLeft } from './venue-left.js';
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
-const drizzle = join(import.meta.dirname, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((file) => file.endsWith('.sql') && !file.endsWith('.down.sql'))
-  .sort()
-  .map((file) => readFileSync(join(drizzle, file), 'utf8'));
 const SECRET = 'svc-trade-closure-check-secret-at-least-32-characters';
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '11111111-1111-4111-8111-111111111112';
@@ -21,9 +15,7 @@ const NOTHING: VenueLeft = { positions: 0, orders: 0, walletNotKept: false, bala
 
 let db: TestDatabase;
 beforeAll(async () => {
-  const url = new URL(process.env.TEST_DATABASE_URL!);
-  if (url.pathname === '/test') url.pathname = '/intafaced_test';
-  db = await createTestDatabase({ service: 'trade', url: url.toString(), migrations });
+  db = await createTradeDatabase();
 }, 120_000);
 afterAll(() => db?.drop());
 

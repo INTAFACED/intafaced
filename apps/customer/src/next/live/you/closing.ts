@@ -25,8 +25,8 @@ const WAY: Readonly<Record<string, (count: number) => Omit<Closing['inTheWay'][n
     to: 'home',
   }),
   open_order: (c) => ({
-    words: n(c, 'An order still waits', '# orders still wait'),
-    first: n(c, 'Take it back first.', 'Take them back first.'),
+    words: n(c, 'An order is still open', '# orders still wait'),
+    first: n(c, 'Cancel it first.', 'Cancel them first.'),
     to: 'home',
   }),
   running_plan: (c) => ({
@@ -36,13 +36,13 @@ const WAY: Readonly<Record<string, (count: number) => Omit<Closing['inTheWay'][n
   }),
   wallet_not_kept: () => ({
     words: 'Only this account opens your wallet',
-    first: 'Write down its key first. Then nothing in it can be lost.',
+    first: 'Back up its key first, so you keep access.',
     to: 'wallet',
   }),
-  balance_remaining: () => ({ words: 'Money is still in your account here', first: 'Take it out first.', to: 'money' }),
+  balance_remaining: () => ({ words: 'Your account still has a balance', first: 'Withdraw it first.', to: 'money' }),
   open_loan: (c) => ({
     words: n(c, 'A loan is still open', '# loans are still open'),
-    first: n(c, 'Pay it back first.', 'Pay them back first.'),
+    first: n(c, 'Repay it first.', 'Repay them first.'),
     to: null,
   }),
   earn_position: () => ({ words: 'Something still earns for you', first: 'End it first.', to: 'money' }),
@@ -53,29 +53,29 @@ const WAY: Readonly<Record<string, (count: number) => Omit<Closing['inTheWay'][n
   }),
   active_schedule: (c) => ({
     words: n(c, 'A payment is still planned', '# payments are still planned'),
-    first: n(c, 'Take it back first.', 'Take them back first.'),
+    first: n(c, 'Cancel it first.', 'Cancel them first.'),
     to: null,
   }),
-  pending_ramp: () => ({ words: 'Money is still on its way', first: 'It has to arrive first.', to: 'money' }),
-  convert_hold: () => ({ words: 'A swap isn’t finished yet', first: 'It ends by itself in a moment.', to: null }),
+  pending_ramp: () => ({ words: 'Money is still on its way', first: 'It must arrive first.', to: 'money' }),
+  convert_hold: () => ({ words: 'A swap isn’t finished yet', first: 'It completes automatically in a moment.', to: null }),
   open_offer: (c) => ({
-    words: n(c, 'An offer to other people is still up', '# offers to other people are still up'),
-    first: n(c, 'Take it down first.', 'Take them down first.'),
+    words: n(c, 'A P2P offer is still active', '# offers to other people are still up'),
+    first: n(c, 'Remove it first.', 'Remove them first.'),
     to: null,
   }),
   open_trade: (c) => ({
-    words: n(c, 'A trade with somebody isn’t finished', '# trades with other people aren’t finished'),
+    words: n(c, 'A P2P trade isn’t finished', '# trades with other people aren’t finished'),
     first: n(c, 'Finish it first.', 'Finish them first.'),
     to: null,
   }),
-  open_dispute: () => ({ words: 'A dispute is still open', first: 'It has to be decided first.', to: null }),
-  open_withdrawal_hold: () => ({ words: 'Money is still on its way out', first: 'It has to leave first.', to: 'money' }),
+  open_dispute: () => ({ words: 'A dispute is still open', first: 'It must be decided first.', to: null }),
+  open_withdrawal_hold: () => ({ words: 'Money is still on its way out', first: 'It must be sent first.', to: 'money' }),
   open_screening_case: () => ({
-    words: 'We are still looking at a payment',
-    first: 'That has to end first. Support can say more.',
+    words: 'A payment is still under review',
+    first: 'The review must end first. Ask Support for details.',
     to: null,
   }),
-  open_deposit_hold: () => ({ words: 'Money is still on its way in', first: 'It has to arrive first.', to: 'money' }),
+  open_deposit_hold: () => ({ words: 'Money is still on its way in', first: 'It must arrive first.', to: 'money' }),
 };
 const OTHER: Omit<Closing['inTheWay'][number], 'id'> = { words: 'Something is still open', first: 'Support can say what it is.', to: null };
 const whatOf = ({ code, count }: { code: string; count: number }): Closing['inTheWay'][number] => ({
@@ -104,7 +104,7 @@ export async function readClosing(api: ApiClient, now: Now | null): Promise<Clos
   if (answer.ok) return closingOf(answer.data, now);
   return {
     no: mayHaveHappened(answer)
-      ? 'What is still open can’t be read right now, so it can’t be closed yet. Try again in a minute.'
+      ? 'We can’t read what is still open, so the account can’t be closed yet. Try again in a minute.'
       : wordsOf(answer),
   };
 }

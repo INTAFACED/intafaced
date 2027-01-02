@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -106,9 +106,16 @@ if (!available) {
       const phone = await auth.login({ identifier: handle, password: PASSWORD });
       const [laptopSignIn, phoneSignIn] = [await family(laptop.accessToken), await family(phone.accessToken)];
       await auth.refresh(laptop.refreshToken);
-      expect((await read(laptop.userId)).json()).toEqual({ userId: laptop.userId, signIns: [laptopSignIn, phoneSignIn].sort() });
+      const both = (await read(laptop.userId)).json<{ usedAt: Record<string, string> }>();
+      expect(both).toMatchObject({ userId: laptop.userId, signIns: [laptopSignIn, phoneSignIn].sort() });
+      // The laptop signed in first and was used last.
+      expect(Date.parse(both.usedAt[laptopSignIn]!)).toBeGreaterThan(Date.parse(both.usedAt[phoneSignIn]!));
       await auth.logout(phone.refreshToken);
-      expect((await read(laptop.userId)).json()).toEqual({ userId: laptop.userId, signIns: [laptopSignIn] });
+      expect((await read(laptop.userId)).json()).toEqual({
+        userId: laptop.userId,
+        signIns: [laptopSignIn],
+        usedAt: { [laptopSignIn]: both.usedAt[laptopSignIn] },
+      });
       expect((await read(laptop.userId, 'svc-pay')).statusCode).toBe(403);
       expect((await read('00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
       await app.close();
@@ -171,6 +178,24 @@ if (!available) {
       await expect(door.getSessionOwnership(t1.sessionId)).resolves.toMatchObject({ revoked: true });
       await expect(auth.refresh(t1.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
       await expect(auth.refresh(t0.refreshToken)).rejects.toMatchObject({ code: 'auth.session_reused' });
+    });
+
+    // Catches: something that was handed out for a sign-in and goes on working after it ended, or that stops when its tokens are renewed.
+    it('knows a sign-in by any of its sessions: open through every renewal, and over after signing out, there or everywhere', async () => {
+      const { session: s0 } = await register();
+      const s1 = await auth.refresh(s0.refreshToken);
+      const open = { userId: s0.userId, isOpen: true };
+      const [first, second] = [await door.signInOf(s0.sessionId), await door.signInOf(s1.sessionId)];
+      expect(first).toMatchObject(open);
+      expect(second).toEqual(first);
+      expect(Math.abs(Date.now() - Date.parse(first?.since ?? ''))).toBeLessThan(60_000);
+      const { session: other } = await register();
+      await auth.logout(s1.refreshToken);
+      for (const one of [s0, s1]) expect(await door.signInOf(one.sessionId)).toMatchObject({ ...open, isOpen: false });
+      expect(await door.signInOf(other.sessionId)).toMatchObject({ userId: other.userId, isOpen: true });
+      await auth.logoutAll(other.userId);
+      expect(await door.signInOf(other.sessionId)).toMatchObject({ isOpen: false });
+      expect(await door.signInOf(randomUUID())).toBeNull();
     });
 
     it('prevents API-key, sub-account, and service-forwarded principals from ending the owner session', async () => {

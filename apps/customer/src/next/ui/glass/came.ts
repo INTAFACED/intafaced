@@ -1,31 +1,39 @@
 /** Money that came or went, in the words under Home's line. */
-import { add, cmp, neg, round, sign, toPixel } from '../../base/dec.ts';
+import { nearest } from '../../base/cents.ts';
+import { add, cmp, isZero, round, sign } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import { dollars } from '../sheet/figures.ts';
 
-/** One sum for several is exact to the cent. One amount alone stays in whole dollars, as everything on this line. What went out is below zero. */
-export function cameSaid(amounts: readonly Dec[]): string {
-  if (amounts.length === 1) return `${dollars(toPixel(amounts[0]!), 0, true)} ${sign(amounts[0]!) < 0 ? 'taken out' : 'added'}`;
-  const sum = (of: readonly Dec[], word: string): string[] => {
-    const all = add('0', ...of),
-      size = sign(all) < 0 ? neg(all) : all;
-    return of.length ? [`${dollars(all, cmp(size, round(size, 0, 'floor')) ? 2 : 0, true)} ${word}`] : [];
+/** Money that crossed: in dollars, below zero when it went out. Null: a coin of which nobody knows what it was worth. */
+export interface Crossing {
+  amount: Dec | null;
+  out?: boolean;
+}
+/** To the cent, and without cents where there are none. A coin that no sum can count is said beside it. */
+export function cameSaid(all: readonly Crossing[]): string {
+  const side = (of: readonly Crossing[], word: string): string[] => {
+    const known = of.flatMap(({ amount }) => amount ?? []),
+      coins = of.length - known.length,
+      sum = add('0', ...known),
+      cents = nearest(sum),
+      whole = cmp(cents, round(cents, 0, 'floor')) === 0;
+    return [
+      ...(known.length ? [`${isZero(cents) ? 'less than a cent' : dollars(sum, whole ? 0 : 2, true)} ${word}`] : []),
+      ...(coins ? [`${coins === 1 ? 'a coin' : `${coins} coins`} of unknown worth ${word}`] : []),
+    ];
   };
+  const isOut = ({ amount, out }: Crossing): boolean => (amount === null ? !!out : sign(amount) < 0);
   return [
-    ...sum(
-      amounts.filter((a) => sign(a) >= 0),
+    ...side(
+      all.filter((one) => !isOut(one)),
       'added',
     ),
-    ...sum(
-      amounts.filter((a) => sign(a) < 0),
-      'taken out',
-    ),
+    ...side(all.filter(isOut), 'taken out'),
   ].join(', ');
 }
 
-export interface Moved {
+export interface Moved extends Crossing {
   /** Where its mark stands. */ x: number;
-  amount: Dec;
 }
 export interface Told {
   said: string;
@@ -53,7 +61,7 @@ export function movedWords(
   again: for (;;) {
     const out: (Told & { to: number; i: number })[] = [];
     for (const [i, of] of groups.entries()) {
-      const said = cameSaid(of.map((m) => m.amount)),
+      const said = cameSaid(of),
         w = wide(said),
         first = of[0]!.x,
         last = of.at(-1)!.x,

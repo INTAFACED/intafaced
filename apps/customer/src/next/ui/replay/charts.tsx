@@ -8,7 +8,7 @@ import { cmp, toPixel } from '../../base/dec';
 import { cover, veil } from '../../base/veil';
 import type { Dec } from '../../plug';
 import type { ReplayCandle, ReplayEvent, ReplayFrame, ReplayPosition } from '../../plug/replay';
-import { coinOf, fixedDec, px, signedUsd, usd, clock } from './format';
+import { coinOf, fixedDec, keptApart, px, signedUsd, usd, clock } from './format';
 import { displayedChange } from './receipt';
 
 const DOTS = '••••';
@@ -196,8 +196,15 @@ export function DualRaceChart({
   }
   const maxLabelY = h - padB - (compact ? 16 : 18);
   const minLabelY = padT + (compact ? 12 : 14);
-  labelYB = Math.max(minLabelY, Math.min(maxLabelY, labelYB));
-  labelYA = Math.max(minLabelY, Math.min(maxLabelY, labelYA));
+  if (compact || identical) {
+    labelYB = Math.max(minLabelY, Math.min(maxLabelY, labelYB));
+    labelYA = Math.max(minLabelY, Math.min(maxLabelY, labelYA));
+  } else {
+    // A low chart has no room for two names between its usual edges: there they may use the space above the plot and down to the times.
+    const [top, bottom] = maxLabelY - minLabelY >= minSep ? [minLabelY, maxLabelY] : [14, h - padB - 2];
+    const [upper, lower] = keptApart(Math.min(labelYA, labelYB), Math.max(labelYA, labelYB), minSep, top, bottom);
+    [labelYB, labelYA] = bAbove ? [upper, lower] : [lower, upper];
+  }
 
   // Event beads along Future B (stop / target / liquidation)
   const triggerDots: { x: number; y: number; kind: ReplayEvent['what'] }[] = [];

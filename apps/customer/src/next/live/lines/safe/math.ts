@@ -7,9 +7,10 @@
  * and `parseBillAmount` / `toImpactBills` from `live/risk/bills.ts`).
  */
 import { coinName } from '@intafaced/contracts/coin-name';
+import { CENT, centsDown, centsNear, centsUp, usd } from '../../../base/cents.ts';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import type { Bill, Dec, Holding } from '../../../plug.ts';
-import type { Gap, Place } from '../../../plug/money.ts';
+import type { Gap, Place, Where } from '../../../plug/money.ts';
 import { parseBillAmount, toImpactBills } from '../../risk/bills.ts';
 import { formatDec, mmOf, parseDec, SCALE, singleMarketLiqPrice, type MarginTier } from '../../risk/draft-impact.ts';
 import type {
@@ -22,7 +23,7 @@ import type {
   SafeTargetResult,
 } from './types.ts';
 
-export const CENT = 10n ** 16n; // $0.01
+export { CENT };
 export const VENUE_USDC_STEP = 10n ** 12n; // $0.000001 (6 decimals)
 const HOURS_PER_DAY = 24n;
 /** 90-day carry horizon (double the 45-day bill/crash horizon) with a 2x rally safety factor for path-dependent positive funding. */
@@ -43,17 +44,6 @@ export function divFloor(a: bigint, b: bigint): bigint {
   return -((-a + b - 1n) / b);
 }
 
-export function divHalfUp(a: bigint, b: bigint): bigint {
-  if (b === 0n) throw new Error('Division by zero');
-  const negative = a < 0n !== b < 0n;
-  const n = a < 0n ? -a : a;
-  const d = b < 0n ? -b : b;
-  const q = n / d;
-  const r = n % d;
-  const rounded = r * 2n >= d ? q + 1n : q;
-  return negative ? -rounded : rounded;
-}
-
 export function mulCeil(a: bigint, b: bigint): bigint {
   return divCeil(a * b, SCALE);
 }
@@ -66,26 +56,9 @@ export function roundStepFloor(v: bigint, step: bigint): bigint {
   return divFloor(v, step) * step;
 }
 
-export function roundStepCeil(v: bigint, step: bigint): bigint {
-  return divCeil(v, step) * step;
-}
-
-export function roundStepHalfUp(v: bigint, step: bigint): bigint {
-  return divHalfUp(v, step) * step;
-}
-
-export const roundCentsFloor = (v: bigint): bigint => roundStepFloor(v, CENT);
-export const roundCentsCeil = (v: bigint): bigint => roundStepCeil(v, CENT);
-export const roundCentsHalfUp = (v: bigint): bigint => roundStepHalfUp(v, CENT);
-
 export function roundDecimalsFloor(v: bigint, decimals: number): bigint {
   const step = 10n ** BigInt(18 - Math.max(0, Math.min(18, decimals)));
   return roundStepFloor(v, step);
-}
-
-export function roundDecimalsCeil(v: bigint, decimals: number): bigint {
-  const step = 10n ** BigInt(18 - Math.max(0, Math.min(18, decimals)));
-  return roundStepCeil(v, step);
 }
 
 export const minBig = (a: bigint, b: bigint): bigint => (a < b ? a : b);
@@ -109,17 +82,15 @@ export function parseExactDec(raw: Dec | null | undefined, nonNeg = false): bigi
 /** Format a non-negative scaled bigint as a dollar string with explicit rounding direction (`floor`, `ceil`, or `half-up`). */
 export function formatUsd(v: bigint, rounding: 'floor' | 'ceil' | 'half-up'): string {
   const safe = v < 0n ? 0n : v;
-  const rounded = rounding === 'ceil' ? roundCentsCeil(safe) : rounding === 'half-up' ? roundCentsHalfUp(safe) : roundCentsFloor(safe);
-  const whole = rounded / SCALE;
-  const cents = (rounded % SCALE) / CENT;
-  const grouped = whole.toString().replace(/\B(?=(\d{3})+$)/g, ',');
-  if (cents === 0n) return `$${grouped}`;
-  return `$${grouped}.${cents.toString().padStart(2, '0')}`;
+  return usd(formatDec((rounding === 'ceil' ? centsUp : rounding === 'half-up' ? centsNear : centsDown)(safe)), { bare: true });
 }
+
+/** Where dollars lie that can go to trading at any moment. Everything else goes back by a page of its own, with a limit or a wait of its own. */
+export const isFree = (where: Where): where is 'wallet' | 'spending' => where === 'wallet' || where === 'spending';
 
 /** Whether a gap makes settled cash outside trading (`wallet` or `spending`) unreadable. */
 function blocksOutsideSafeCash(g: Gap): boolean {
-  if (g.aside || g.where === 'trading') return false;
+  if (g.aside || (g.where !== null && !isFree(g.where))) return false;
   if (g.id === 'spending' || g.id.startsWith('wallet') || g.id.startsWith('leaves-')) return true;
   if (g.asset !== null && PAR_ASSETS.has(coinName(g.asset))) return true;
   return false;
@@ -150,7 +121,7 @@ export function computeSafeOutsideCash(
       status: 'unknown',
       amount: null,
       inTransitToSafe: 0n,
-      reason: 'Your wallet and Spending balances are still loading or couldn’t be read.',
+      reason: 'Your balances are still loading or couldn’t be read.',
     };
   }
 
@@ -167,7 +138,7 @@ export function computeSafeOutsideCash(
   const mayLeaveByWhere = new Map<'wallet' | 'spending', bigint>();
   let sawOutsidePlace = false;
   for (const p of places) {
-    if (p.aside || p.where === 'trading') continue;
+    if (p.aside || !isFree(p.where)) continue;
     sawOutsidePlace = true;
     if (p.read !== 'known') {
       return {
@@ -200,9 +171,11 @@ export function computeSafeOutsideCash(
   }
 
   const parByWhere = new Map<'wallet' | 'spending', bigint>();
+  /** As Home writes them. Null: nobody has shared out the cents of one of them. */
+  const centsByWhere = new Map<'wallet' | 'spending', bigint | null>();
   let inTransitToSafe = 0n;
   for (const h of holdings) {
-    if (h.aside || h.where === 'trading') continue;
+    if (h.aside || !isFree(h.where)) continue;
     if (!PAR_ASSETS.has(coinName(h.asset))) continue;
     const val = parseExactDec(h.value, true);
     if (val === null) {
@@ -218,16 +191,21 @@ export function computeSafeOutsideCash(
       continue;
     }
     parByWhere.set(h.where, (parByWhere.get(h.where) ?? 0n) + val);
+    const [sum, cents] = [centsByWhere.get(h.where), h.cents === undefined ? null : parseExactDec(h.cents, true)];
+    centsByWhere.set(h.where, sum === null || cents === null ? null : (sum ?? 0n) + cents);
   }
 
   let total = 0n;
+  let cents = 0n;
   for (const [where, mayLeave] of mayLeaveByWhere) {
     const par = parByWhere.get(where) ?? 0n;
     const usable = minBig(par, mayLeave);
-    if (usable > 0n) total += usable;
+    if (usable <= 0n) continue;
+    total += usable;
+    cents += (usable === par ? centsByWhere.get(where) : null) ?? centsDown(usable);
   }
 
-  return { status: 'known', amount: total, inTransitToSafe, reason: null };
+  return { status: 'known', amount: total, cents, inTransitToSafe, reason: null };
 }
 
 // ---------------------------------------------------------------- Pillar 1: unified safe money + bills target
@@ -444,7 +422,7 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
 
     // Any short on shared:USDC ALWAYS has a finite liquidation price that moves nearer on any equity reduction.
     if (p.side === 'short') {
-      return { known: true, max: 0n, why: `Withdrawing would bring your ${p.symbol} short closer to a forced close.` };
+      return { known: true, max: 0n, why: `Withdrawing would bring your ${p.symbol} short closer to liquidation.` };
     }
     const mark = parseExactDec(p.markPrice ?? m.mark, true);
     const tickSize = parseExactDec(m.tickSize, true);
@@ -461,7 +439,7 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
     }
     // If exchange reports a finite liquidation price (not 'none'), withdrawing reduces equity and brings it nearer.
     if (p.liquidationPrice.known) {
-      return { known: true, max: 0n, why: `Withdrawing would bring your ${p.symbol} forced close nearer.` };
+      return { known: true, max: 0n, why: `Withdrawing would bring your ${p.symbol} liquidation price closer.` };
     }
     if (!p.liquidationPrice.none) {
       return { known: false, max: null, why: `Liquidation price for ${p.symbol} couldn’t be read.` };
@@ -553,7 +531,7 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
     }
     const excess = poolEq - totalLongNotional - totalFundingReserve - MIN_CROSS_BUFFER;
     if (excess <= 0n) {
-      return { known: true, max: 0n, why: 'Withdrawing would move your cross positions closer to a forced close.' };
+      return { known: true, max: 0n, why: 'Withdrawing would bring your cross positions closer to liquidation.' };
     }
     cap = minBig(cap, excess);
     const floored = roundDecimalsFloor(cap, 6);
@@ -564,7 +542,7 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
       const before = singleMarketLiqPrice(p.tiers, p.signedSize, p.mark, p.tickSize, poolEq, totalMM);
       const after = singleMarketLiqPrice(p.tiers, p.signedSize, p.mark, p.tickSize, poolEq - floored - totalFundingReserve, totalMM);
       if (before.is !== 'none' || after.is !== 'none') {
-        return { known: true, max: 0n, why: `Withdrawing would create a forced-close price for ${p.pos.symbol}.` };
+        return { known: true, max: 0n, why: `Withdrawing would give your ${p.pos.symbol} position a liquidation price.` };
       }
     }
     return { known: true, max: floored, why: null };

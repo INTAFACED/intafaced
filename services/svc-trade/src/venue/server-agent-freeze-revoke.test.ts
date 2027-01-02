@@ -8,8 +8,7 @@ import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
-import { InMemoryRecurringStore } from '../recurring/store.js';
-import { RecurringBuys } from '../recurring/recurring-buys.js';
+import { NO_PAUSES } from '../controls/platform-pauses.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze } from '../self-freeze-events.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
@@ -21,6 +20,8 @@ import { InMemorySpotConditionalStore } from './spot-conditional-store.js';
 import { VenueSpotConditionals } from './spot-conditionals.js';
 import { InMemoryServerAgentKeyStore, SERVER_AGENT_RENEW_BEFORE_MS, SERVER_AGENT_TTL_MS, ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoor } from './user-venue-door.js';
+import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
+import { VenueAlgoOrders } from './venue-algo.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -204,6 +205,10 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
       now: () => clock,
+      // The door waits here for the venue to end an agent: the test's own clock moves on by that time.
+      wait: async (ms: number) => {
+        clock = new Date(clock.getTime() + ms);
+      },
     } as never);
     freeze = new MemoryFreezeRead();
     keys = new InMemoryServerAgentKeyStore();
@@ -211,103 +216,13 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       await door.prepare(person, {
         owner,
         signer: { role: 'owner', address: owner },
-        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
         actionKey: `bf:${owner}:${id('b')}`,
       }),
     );
   });
 
-  it('recurring buy: validUntil within 180d, self-freeze stops and stays stopped after lift, re-enable uses a new key', async () => {
-    const store = new InMemoryRecurringStore();
-    const recurring = new RecurringBuys({
-      door,
-      store,
-      keys,
-      verification: () => ({ mode: 'required', level: 'full' }),
-      keySeed: SEED,
-      liveTier: async () => 'full',
-      freeze,
-      now: () => clock,
-    });
-    const bus = new MemoryEventBus();
-    await subscribeSelfFreeze(bus, { liveRuns: null, agentOrders: null, ownAgentTrading: null, recurringBuys: recurring });
-
-    const created = await recurring.create(
-      person,
-      {
-        clientRequestId: `rec-${id('r')}-0001`,
-        owner,
-        funding: 'venue',
-        basket: [{ symbol: sym, weightPct: '100' }],
-        amount: '10',
-        frequency: 'hourly',
-      },
-      REGION,
-    );
-    expect(created.next?.step).toBe('approve_agent');
-    const firstAgent = created.venue.agentAddress;
-    await recurring.submitPermission(person, {
-      ruleId: created.ruleId,
-      actionKey: created.next!.actionKey,
-      signature: await signNext(created.next!),
-    });
-
-    const listed = (await agents()).find((x) => x.address.toLowerCase() === firstAgent);
-    expect(listed?.validUntil).not.toBeNull();
-    expect(listed!.validUntil!.getTime() - clock.getTime()).toBeLessThanOrEqual(180 * DAY_MS);
-    expect(listed!.validUntil!.getTime() - clock.getTime()).toBeGreaterThan(0);
-
-    freeze.frozenUsers.add(USER);
-    await bus.publish(
-      'selfFreezeApplied',
-      { userId: USER, freezeId: '22222222-2222-4222-8222-222222222201', since: clock.toISOString() },
-      { idempotencyKey: 'identity.self_freeze.frozen:22222222-2222-4222-8222-222222222201' },
-    );
-    const frozenView = await recurring.get(person, created.ruleId);
-    expect(frozenView.status).toBe('terminated');
-    expect(frozenView.statusReason).toBe('account_frozen');
-    expect(frozenView.next?.step).toBe('revoke_agent');
-
-    const duringFreeze = await free('USDC');
-    freeze.frozenUsers.delete(USER);
-    clock = new Date(clock.getTime() + 3_700_000);
-    await recurring.tickAll();
-    expect(await free('USDC')).toBe(duringFreeze);
-
-    const second = await recurring.create(
-      person,
-      {
-        clientRequestId: `rec-${id('r')}-0002`,
-        owner,
-        funding: 'venue',
-        basket: [{ symbol: sym, weightPct: '100' }],
-        amount: '10',
-        frequency: 'hourly',
-      },
-      REGION,
-    );
-    expect(second.status).toBe('signing');
-    expect(second.venue.agentAddress).not.toBe(firstAgent);
-    expect(second.next?.step).toBe('approve_agent');
-    await recurring.submitPermission(person, {
-      ruleId: second.ruleId,
-      actionKey: second.next!.actionKey,
-      signature: await signNext(second.next!),
-    });
-    expect(await free('USDC')).toBe(sub(duringFreeze, a('10')));
-
-    const secondKey = second.venue.agentAddress;
-    const ended = await recurring.terminate(person, second.ruleId);
-    expect(ended.next?.step).toBe('revoke_agent');
-    await recurring.submitPermission(person, {
-      ruleId: second.ruleId,
-      actionKey: ended.next!.actionKey,
-      signature: await signNext(ended.next!),
-    });
-    expect((await agents()).some((x) => x.address.toLowerCase() === secondKey)).toBe(false);
-  });
-
-  it('engine protections: staff freeze cancels armed engine stops, leaves venue reduce-only stops, and revokeAgent rotates key', async () => {
+  it('engine protections: a staff freeze hands an engine stop to the exchange at its price, leaves the one that rests there, ends the key, and revokeAgent rotates it', async () => {
     await openIsolatedEthLong();
     const protections = new VenueProtections({
       door,
@@ -324,7 +239,31 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       now: () => clock,
     });
     const bus = new MemoryEventBus();
-    await subscribeStaffAccountFreeze(bus, { liveRuns: null, agentOrders: null, ownAgentTrading: null, venueProtections: protections });
+    // All that sign with the same key hear of the freeze at once, as in the service.
+    const spot = new VenueSpotConditionals({
+      door,
+      store: new InMemorySpotConditionalStore(),
+      keys,
+      keySeed: SEED,
+      liveTier: async () => 'full',
+      freeze,
+      now: () => clock,
+    });
+    const algo = new VenueAlgoOrders({
+      door,
+      store: new InMemoryVenueAlgoStore(),
+      agent: spot,
+      pauses: { snapshot: async () => NO_PAUSES, symbolPausedMs: async () => 0 },
+      now: () => clock,
+    });
+    await subscribeStaffAccountFreeze(bus, {
+      liveRuns: null,
+      agentOrders: null,
+      ownAgentTrading: null,
+      venueProtections: protections,
+      venueSpotConditionals: spot,
+      venueAlgo: algo,
+    });
 
     const prep = await protections.prepareAgent(person, owner);
     await signAndSend(prep);
@@ -373,8 +312,13 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     );
     const listAfter = await protections.list(person, owner);
     expect(listAfter.find((p) => p.restsOn === 'engine')?.status).toBe('cancelled');
-    expect(listAfter.find((p) => p.restsOn === 'engine')?.cancelReason).toBe('account_frozen');
-    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === ETH && o.reduceOnly)).toHaveLength(1);
+    expect(listAfter.find((p) => p.restsOn === 'engine')?.cancelReason).toBe('handed_to_exchange');
+    const stops = (await sim.openOrders(account())).value.filter((o) => o.symbol === ETH && o.reduceOnly);
+    expect(stops.map((o) => [o.side, o.remaining, o.trigger?.price]).sort()).toEqual([
+      ['sell', a('0.1'), a('2800')],
+      ['sell', a('0.1'), a('2900')],
+    ]);
+    expect((await keys.list({ userId: USER, venueId, owner, kind: 'protections' })).map((k) => k.status)).toEqual(['stopped']);
 
     freeze.frozenUsers.delete(USER);
     const agentAfterLift = await protections.agent(person, owner);
@@ -417,7 +361,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(await agents()).toEqual(before);
 
     freeze.frozenUsers.add(USER);
-    await spot.applySelfFreeze(USER);
+    await spot.applySelfFreeze(USER, null);
     expect(await resting()).toEqual([]);
   });
 
@@ -491,10 +435,11 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       },
     );
 
-    // Catches: a person who trades in three browsers signs for the stops, and only then reads the exchange's own words that there is no place.
-    it('three devices leave no place for the stops: that is said before anybody signs, and one that ends makes the place', async () => {
+    // Catches: a person whose other programs hold all three places signs for the stops, and only then reads the exchange's own words that there is none.
+    // Three browsers of theirs make room instead: `permission-places.test.ts`.
+    it('three other programs leave no place for the stops: that is said before anybody signs, and one that ends makes the place', async () => {
       const { protections } = both();
-      for (const one of ['trade-session', 'trade-session2', 'trade-session3']) await device(one);
+      for (const one of ['grid', 'copier', 'journal']) await device(one);
       const asked = await protections.prepareAgent(person, owner).then(
         () => null,
         (e: unknown) => e as { code: string; status: number; message: string },
@@ -502,7 +447,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       expect(asked).toMatchObject({ code: 'trade.venue_permission_places_full', status: 409 });
       expect(asked!.message).toMatch(/3 permissions.*end one.*Nothing was sent/);
 
-      const last = (await agents()).find((one) => one.name === 'trade-session3')!;
+      const last = (await agents()).find((one) => one.name === 'journal')!;
       await signAndSend(
         await door.prepare(person, {
           owner,
@@ -513,10 +458,10 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       );
       await signAndSend(await protections.prepareAgent(person, owner));
       // All three places are held again, one of them by the stops themselves: asked for again, that is no new place.
-      expect(await names()).toEqual(['protections', 'trade-session', 'trade-session2']);
+      expect(await names()).toEqual(['copier', 'grid', 'protections']);
       clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
       await signAndSend(await protections.prepareAgent(person, owner));
-      expect(await names()).toEqual(['protections', 'trade-session', 'trade-session2']);
+      expect(await names()).toEqual(['copier', 'grid', 'protections']);
     });
 
     // Catches: the permission was ended on the exchange's own page, and every press on Allow answers with the old approval, which never works again.
@@ -546,7 +491,15 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     it('names the stops of orders that have not filled at both sides, also when nothing else runs', async () => {
       const { protections, spot, exits } = both();
       await signAndSend(await protections.prepareAgent(person, owner));
-      const waits = { userId: USER, venueId, owner, entryKey: id('entry'), symbol: ETH, side: 'sell', region: REGION } as const;
+      const waits = {
+        userId: USER,
+        venueId,
+        owner,
+        entryKey: `manual:${owner}:${id('entry')}`,
+        symbol: ETH,
+        side: 'sell',
+        region: REGION,
+      } as const;
       await exits.save({ ...waits, clientKey: id('stop'), kind: 'stop_loss', triggerPrice: a('90'), triggerSource: 'mark' });
       for (const one of [spot, protections])
         expect(await one.agent(person, owner)).toMatchObject({ activeUses: 0, otherUses: 0, waitingExits: 1 });
@@ -590,7 +543,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       const had = await free(baseAsset);
       expect(await sell()).toMatchObject({ kind: 'done' });
       expect(await free(baseAsset)).toBe(sub(had, a('1')));
-      await spot.applySelfFreeze(USER);
+      await spot.applySelfFreeze(USER, null);
       expect(await sell()).toMatchObject({ kind: 'refused' });
       expect(await free(baseAsset)).toBe(sub(had, a('1')));
     });

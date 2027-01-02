@@ -1,0 +1,58 @@
+/* What can stand on Home before the payment form opens. */
+.ph .pay-face,
+.ph .sure .s-head .pay-face {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.13);
+  &.good {
+    box-shadow: 0 0 0 1.5px var(--up);
+  }
+  & .face {
+    background: none;
+  }
+}
+.ph :is(.pay-state, .pay-parts small, .pay-each b, .pay-line span span) {
+  &.good {
+    color: var(--up);
+  }
+  &.doubt {
+    color: var(--warn);
+  }
+}
+.ph .pay-bar {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  margin: 2px var(--pad) 8px;
+  & i {
+    flex: 1 1 0;
+    background: rgba(var(--t3), 0.16);
+  }
+  & i.good {
+    background: var(--up);
+  }
+  & i.doubt {
+    background: var(--warn);
+  }
+}
+.ph .pay-line .pay-bar {
+  width: 64px;
+  margin: 0;
+}
+/* "@trader_0123456789ab, every week": what a row is stands behind the name, so it goes on under it. A bill is called by its note, which its own page has whole. */
+.ph .ln-row.pay-line:not(.bill) {
+  padding-block: 4px;
+}
+.ph .pay-line:not(.bill) .ln b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}

@@ -146,6 +146,7 @@ describe('UserVenueDoor: a refused order retried under its own client order id (
 
     const second = await d.prepare(principal, { owner, signer, intent: perp(key, 'sell'), retryRefused: true });
     expect(second).toMatchObject({ actionKey: `${key}:retry:2`, reused: false, signed: false, lastOutcome: null });
+    expect(await d.orderByKey(principal, key)).toMatchObject({ state: 'refused', actionKey: key });
     expect((await d.submit(principal, second.actionKey, await sign(second.prepared))).outcome).toMatchObject({ accepted: false });
 
     await switches({ refuseClose: null });
@@ -163,6 +164,14 @@ describe('UserVenueDoor: a refused order retried under its own client order id (
     const after = await d.prepare(principal, { owner, signer, intent: perp(key, 'sell'), retryRefused: true });
     expect(after).toMatchObject({ actionKey: `${key}:retry:3`, reused: true, signed: true, lastOutcome: { accepted: true } });
     expect((await store.placedOrder(USER, first.prepared.venueClientOrderId!))?.businessKey).toBe(`${key}:retry:3`);
+
+    // Read back it is one order, and it went through: whoever asks by the key it was placed under never sends another.
+    expect(await d.orderByKey(principal, key)).toMatchObject({ state: 'accepted', order: { status: 'filled' } });
+    expect(await d.ownOrderState(USER, key)).toMatchObject({ state: 'accepted' });
+    const closes = (await d.orders(principal, owner, undefined, undefined)).orders.filter((one) => one.clientOrderKey === key);
+    expect(closes.map((one) => [one.actionKey, one.state])).toEqual([[`${key}:retry:3`, 'accepted']]);
+    expect(await d.keyOfSignedTry(principal, key, second.prepared.digest)).toBe(`${key}:retry:2`);
+    expect(await d.keyOfSignedTry(principal, key, undefined)).toBe(`${key}:retry:3`);
   });
 
   it('an order the venue took, or one whose answer is not known, is never sent again by a retry', async () => {

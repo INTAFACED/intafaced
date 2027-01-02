@@ -1,6 +1,4 @@
 import { z } from 'zod';
-
-export const requestedSchema = z.object({ accepted: z.literal(true) });
 export const limitsSchema = z
   .object({
     requestMax: z.number().int().positive(),

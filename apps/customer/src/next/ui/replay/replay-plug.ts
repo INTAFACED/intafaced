@@ -142,14 +142,23 @@ const unknownPrints: Live<readonly Print[]> = { read: () => PRINTS_UNKNOWN, watc
 // moving from the opening mark and its exact open P&L.
 const profitAt = (p: ReplayPosition, price: Dec) => add(p.unrealisedPnl, moved(p.side, p.size, p.markPrice, price));
 
-function replayFee(value: Dec, bps: Dec): Dec {
-  const fee = div(mul(value, bps, 'half-up'), '10000', 'half-up');
-  return toStep(fee, '0.000001', cmp(fee, '0') < 0 ? 'ceil' : 'floor');
+/** What the exchange charges and our own part. Each is rounded by itself, as on a fill. */
+interface Rate {
+  readonly venue: Dec;
+  readonly platform: Dec;
 }
 
-function exitResult(pos: ReplayPosition, trigger: Dec, feeBps: Dec): Exit {
+function replayFee(value: Dec, { venue, platform }: Rate): Dec {
+  const part = (bps: Dec) => {
+    const fee = div(mul(value, bps, 'half-up'), '10000', 'half-up');
+    return toStep(fee, '0.000001', cmp(fee, '0') < 0 ? 'ceil' : 'floor');
+  };
+  return add(part(venue), part(platform));
+}
+
+function exitResult(pos: ReplayPosition, trigger: Dec, rate: Rate): Exit {
   const raw = profitAt(pos, trigger);
-  const fee = replayFee(mul(pos.size, trigger, 'half-up'), feeBps);
+  const fee = replayFee(mul(pos.size, trigger, 'half-up'), rate);
   const net = sub(raw, fee);
   const aheadRaw =
     pos.side === 'long' ? mul(pos.size, sub(trigger, pos.markPrice), 'half-up') : mul(pos.size, sub(pos.markPrice, trigger), 'half-up');
@@ -191,7 +200,7 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
       };
     case 'close':
       if (draft.kind === 'limit' && (draft.stopTo !== undefined || draft.targetTo !== undefined)) {
-        return { error: 'Stop and target edits apply to market closes only in ten-minute replay. Use Edit exits separately.' };
+        return { error: 'Stop loss and take profit edits apply to market closes only in a replay. Use Edit exits separately.' };
       }
       return {
         kind: 'close',
@@ -208,8 +217,8 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
         ...(draft.targetTo !== undefined ? { targetAction: 'set', targetPrice: draft.targetTo } : {}),
       };
     case 'open': {
-      if (draft.when !== undefined) return { error: 'Trigger entries are not offered in ten-minute replay. Use a market or limit order.' };
-      if (draft.lasts && draft.lasts !== 'rests') return { error: 'Only standard resting limit orders are offered in ten-minute replay.' };
+      if (draft.when !== undefined) return { error: 'Trigger entries are not offered in a replay. Use a market or limit order.' };
+      if (draft.lasts && draft.lasts !== 'rests') return { error: 'Only standard resting limit orders are offered in a replay.' };
       const mOpen = scenario.markets.find((x) => x.symbol === draft.market);
       const posOpen = scenario.positions.find((x) => x.symbol === draft.market);
       if (mOpen && draft.marginMode) {
@@ -241,6 +250,8 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
         return { error: 'Replay can close one position or all positions in full. Choose one of those.' };
       }
       return { kind: 'close_all' };
+    case 'leave':
+      return { error: 'Replay has nobody to leave it to. Set a stop or cancel an order by itself.' };
     case 'protect all':
       return { error: 'Replay can set one stop at a time.' };
     case 'leverage': {
@@ -273,9 +284,9 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
         symbol: draft.market ?? null,
       };
     case 'ladder':
-      return { error: 'Ladder orders are not supported in a ten-minute replay. Choose a single order, stop, or close.' };
+      return { error: 'Ladder orders are not supported in a replay. Choose a single order, stop, or close.' };
     case 'withdraw':
-      return { error: 'Withdrawals are not part of a ten-minute trade replay.' };
+      return { error: 'Withdrawals are not part of a replay.' };
     case 'change order':
     case 'move orders': {
       const hasOrders = scenario.orders.length > 0;
@@ -295,15 +306,25 @@ export interface ReplayPlugOptions {
   readonly onDecision: (decision: ReplayDecision) => Promise<ReplayDecisionOutcome>;
   /** The boxes it opens with where it stands on the desk itself, in the places they have there. Its charts then show the hidden minutes as empty room. */
   readonly boxes?: unknown;
+  /** What a review says where the decision is no choice between two futures. */
+  readonly says?: (draft: Draft, preview: Preview) => string;
 }
 
 /**
  * Creates a self-contained Plug locked to `scenario` at T0.
  * Never reads or writes to any real account; confirming any Review runs `onDecision`.
  */
-export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOptions): Plug {
+export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPlugOptions): Plug {
   const at = scenario.startMs;
   const marketById = new Map<MarketId, ReplayMarketInfo>(scenario.markets.map((m) => [m.symbol, m]));
+  const feesIn = (market: MarketId): { readonly maker: Rate; readonly taker: Rate } => {
+    const m = marketById.get(market);
+    const platform = m?.platformFeeBps ?? '0';
+    return {
+      maker: { venue: m?.makerFeeBps ?? scenario.makerFeeBps, platform },
+      taker: { venue: m?.takerFeeBps ?? scenario.takerFeeBps, platform },
+    };
+  };
   const posByMarket = new Map<MarketId, ReplayPosition>(scenario.positions.map((p) => [p.symbol, p]));
   const leadByMarket = new Map<MarketId, readonly ReplayCandle[]>(scenario.leadCandles.map((s) => [s.symbol, s.candles]));
 
@@ -378,12 +399,13 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
     const first = sorted[0];
     if (!first || first.triggerPrice === null) return null;
     let remaining = p.size;
-    const parts: { readonly size: Dec; readonly trigger: Dec }[] = [];
+    const { taker } = feesIn(p.symbol);
+    const parts: { readonly size: Dec; readonly trigger: Dec; readonly rate: Rate }[] = [];
     for (const ord of sorted) {
       if (cmp(remaining, '0') <= 0 || ord.triggerPrice === null) break;
       const take = min(remaining, ord.size);
       if (cmp(take, '0') <= 0) continue;
-      parts.push({ size: take, trigger: ord.triggerPrice });
+      parts.push({ size: take, trigger: ord.triggerPrice, rate: { ...taker, platform: ord.platformFeeBps ?? taker.platform } });
       remaining = sub(remaining, take);
     }
     if (cmp(remaining, '0') > 0 && cmp(p.size, '0') > 0) {
@@ -398,7 +420,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       };
     }
     const aheadRaw = parts.reduce<Dec>((sum, pt) => add(sum, moved(p.side, pt.size, p.markPrice, pt.trigger)), '0');
-    const fee = parts.reduce<Dec>((sum, pt) => add(sum, replayFee(mul(pt.size, pt.trigger, 'half-up'), scenario.takerFeeBps)), '0');
+    const fee = parts.reduce<Dec>((sum, pt) => add(sum, replayFee(mul(pt.size, pt.trigger, 'half-up'), pt.rate)), '0');
     const net = sub(add(p.unrealisedPnl, aheadRaw), fee);
     return {
       orderId: first.id,
@@ -480,8 +502,9 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
   ];
 
   const ordersComplete =
-    (scenario.source === 'practice' || scenario.source === 'recorded') &&
-    !scenario.gaps.some((g) => g.includes('left out of the starting book'));
+    scenario.ordersWhole ??
+    ((scenario.source === 'practice' || scenario.source === 'recorded') &&
+      !scenario.gaps.some((g) => g.includes('left out of the starting book')));
   const dangers: readonly Danger[] = ordersComplete
     ? positions
         .filter((p) => !p.stop)
@@ -547,6 +570,28 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
     return null;
   }
 
+  /** A limit away from the price only waits: nothing is closed, earned or paid until it fills. `way`: the side it buys or sells for. */
+  const rests = (
+    draft: { readonly kind: 'market' | 'limit'; readonly price?: Dec },
+    way: ReplayPosition['side'],
+    m: ReplayMarketInfo,
+  ): boolean => draft.kind === 'limit' && !!draft.price && (way === 'long' ? cmp(draft.price, m.ask) < 0 : cmp(draft.price, m.bid) > 0);
+
+  /** The account once these parts are closed and `setAside` is reserved anew. `net`: what the part brings, its fee taken off. */
+  function once(gone: readonly { readonly pos: ReplayPosition; readonly part: Dec; readonly net: Dec }[], setAside: Dec = '0'): Short {
+    let { startEquity: equity, free, marginUsed } = scenario;
+    for (const { pos, part, net } of gone) {
+      const share = (all: Dec): Dec => (cmp(part, pos.size) === 0 ? all : div(mul(all, part, 'half-up'), pos.size, 'half-up')),
+        [profit, margin] = [share(pos.unrealisedPnl), share(pos.margin)],
+        more = sub(net, profit);
+      equity = add(equity, more);
+      marginUsed = sub(marginUsed, margin);
+      // On its own margin a profit comes free with the trade. Shared, it counted all along.
+      free = add(free, add(add(margin, more), pos.marginMode === 'isolated' ? profit : '0'));
+    }
+    return { equity, free: max('0', sub(free, setAside)), marginUsed: add(marginUsed, setAside) };
+  }
+
   function preview(draft: Draft): Preview {
     const problems: Problem[] = [];
     const baseEmpty: Preview = {
@@ -600,14 +645,14 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
             field: 'target',
             words:
               pos.side === 'long'
-                ? `Target must sit above ${m.markPrice} for a long.`
-                : `Target must sit below ${m.markPrice} for a short.`,
+                ? `Take profit must sit above ${m.markPrice} for a long.`
+                : `Take profit must sit below ${m.markPrice} for a short.`,
             weight: 'stops',
           });
         }
       }
-      const stopInfo = stopPx ? exitResult(pos, stopPx, scenario.takerFeeBps) : null;
-      const targetInfo = targetPx ? exitResult(pos, targetPx, scenario.takerFeeBps) : null;
+      const stopInfo = stopPx ? exitResult(pos, stopPx, feesIn(draft.market).taker) : null;
+      const targetInfo = targetPx ? exitResult(pos, targetPx, feesIn(draft.market).taker) : null;
       return {
         ...baseEmpty,
         price: m.markPrice,
@@ -634,16 +679,17 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       if (draft.kind === 'limit' && (draft.stopTo !== undefined || draft.targetTo !== undefined)) {
         problems.push({
           field: 'price',
-          words: 'Stop and target edits apply to market closes only in ten-minute replay. Use Edit exits separately.',
+          words: 'Stop loss and take profit edits apply to market closes only in a replay. Use Edit exits separately.',
           weight: 'stops',
         });
         return baseEmpty;
       }
-      const px = draft.kind === 'limit' && draft.price ? draft.price : pos.side === 'long' ? m.bid : m.ask;
+      // A limit through the market fills at the market, and pays as one.
+      const waits = rests(draft, pos.side === 'long' ? 'short' : 'long', m);
+      const px = waits && draft.price ? draft.price : pos.side === 'long' ? m.bid : m.ask;
       const sz = cmp(draft.share, '1') >= 0 ? pos.size : max(m.lotSize, toStep(mul(pos.size, draft.share, 'floor'), m.lotSize, 'floor'));
       const val = mul(sz, px, 'half-up');
-      const bps = draft.kind === 'limit' ? scenario.makerFeeBps : scenario.takerFeeBps;
-      const fee = replayFee(val, bps);
+      const fee = replayFee(val, feesIn(draft.market)[waits ? 'maker' : 'taker']);
       const gross = profitAt(pos, px);
       const rawPnl = cmp(sz, pos.size) === 0 ? gross : div(mul(gross, sz, 'half-up'), pos.size, 'half-up');
       const net = sub(rawPnl, fee);
@@ -658,6 +704,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         liquidation: { before: pos.liquidationPrice, after: cmp(draft.share, '1') >= 0 ? null : pos.liquidationPrice },
         // What stays is smaller than what the engine ruled it out for.
         ...(pos.noLiquidation && cmp(draft.share, '1') < 0 ? { noLiquidationAfter: true } : {}),
+        after: waits ? beforeShort : once([{ pos, part: sz, net }]),
       };
     }
 
@@ -671,18 +718,20 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         return baseEmpty;
       }
       let totalFee = '0';
+      const gone: Parameters<typeof once>[0][number][] = [];
       const closes = scenario.positions.map((pos) => {
         const m = marketById.get(pos.symbol);
         if (!m) problems.push({ field: 'market', words: 'A closing quote is unavailable.', weight: 'stops' });
         const px = m ? (pos.side === 'long' ? m.bid : m.ask) : pos.markPrice;
         const val = mul(pos.size, px, 'half-up');
-        const fee = replayFee(val, scenario.takerFeeBps);
+        const fee = replayFee(val, feesIn(pos.symbol).taker);
         totalFee = add(totalFee, fee);
-        const rawPnl = profitAt(pos, px);
-        return { market: pos.symbol, size: pos.size, brings: sub(rawPnl, fee) };
+        const brings = sub(profitAt(pos, px), fee);
+        gone.push({ pos, part: pos.size, net: brings });
+        return { market: pos.symbol, size: pos.size, brings };
       });
       if (closes.length === 0) problems.push({ field: 'account', words: 'There are no open positions at this minute.', weight: 'stops' });
-      return { ...baseEmpty, effect: 'closes', fee: totalFee, closes };
+      return { ...baseEmpty, effect: 'closes', fee: totalFee, closes, after: once(gone) };
     }
 
     if (draft.do === 'flip') {
@@ -695,7 +744,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       const px = pos.side === 'long' ? m.bid : m.ask;
       const sz = mul(pos.size, '2', 'floor');
       const val = mul(sz, px, 'half-up');
-      const fee = replayFee(val, scenario.takerFeeBps);
+      const fee = replayFee(val, feesIn(draft.market).taker);
       return {
         ...baseEmpty,
         effect: 'turns',
@@ -704,26 +753,30 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         price: px,
         fee,
         liquidation: { before: pos.liquidationPrice, after: null },
+        after: once(
+          [{ pos, part: pos.size, net: sub(profitAt(pos, px), fee) }],
+          div(mul(pos.size, px, 'ceil'), String(pos.leverage), 'ceil'),
+        ),
       };
     }
 
     if (draft.do === 'open') {
       const m = marketById.get(draft.market);
       if (!m) {
-        problems.push({ field: 'market', words: `${draft.market} is not part of this ten-minute replay.`, weight: 'stops' });
+        problems.push({ field: 'market', words: `${draft.market} is not part of this replay.`, weight: 'stops' });
         return baseEmpty;
       }
       if (draft.when !== undefined) {
         problems.push({
           field: 'price',
-          words: 'Trigger entries are not offered in ten-minute replay. Use a market or limit order.',
+          words: 'Trigger entries are not offered in a replay. Use a market or limit order.',
           weight: 'stops',
         });
       }
       if (draft.lasts && draft.lasts !== 'rests') {
         problems.push({
           field: 'price',
-          words: 'Only standard resting limit orders are offered in ten-minute replay.',
+          words: 'Only standard resting limit orders are offered in a replay.',
           weight: 'stops',
         });
       }
@@ -737,8 +790,11 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         });
       }
       const lev = draft.leverage ?? (pos ? String(pos.leverage) : String(Math.min(10, m.maxLeverage)));
-      const px = draft.kind === 'limit' && draft.price ? draft.price : draft.side === 'long' ? m.ask : m.bid;
-      const bps = draft.kind === 'limit' ? scenario.makerFeeBps : scenario.takerFeeBps;
+      const waits = rests(draft, draft.side, m);
+      const px = waits && draft.price ? draft.price : draft.side === 'long' ? m.ask : m.bid;
+      const { maker, taker } = feesIn(draft.market);
+      const rate = waits ? maker : taker;
+      const bps = add(rate.venue, rate.platform);
       const size = resolveSize({ draft, m, refPrice: px, lev, bps });
       if (!size || cmp(size, '0') <= 0) {
         problems.push({ field: 'size', words: 'Enter a size above zero.', weight: 'stops' });
@@ -762,7 +818,10 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       const openingSize = !opposing ? size : cmp(size, pos.size) > 0 ? sub(size, pos.size) : '0';
       const openingValue = mul(openingSize, px, 'ceil');
       const margin = cmp(openingSize, '0') > 0 ? div(openingValue, lev, 'ceil') : '0';
-      const fee = replayFee(value, bps);
+      const shrinks = opposing ? sub(size, openingSize) : '0';
+      const fee = replayFee(value, rate);
+      // What opens at one price closes at another, and always as a market order.
+      const bothFees = (exit: Dec) => add(fee, replayFee(mul(size, exit, 'half-up'), taker));
       if (!draft.closesOnly && cmp(openingSize, '0') > 0 && cmp(add(margin, fee), scenario.free) > 0) {
         const lot = cmp(m.lotSize, '0') > 0 ? m.lotSize : '0.001';
         const fitsNotional = maxNotionalForFree({ budget: scenario.free, lev, bps });
@@ -788,16 +847,17 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         draft.stop !== 'none'
           ? sub(
               draft.side === 'long' ? mul(size, sub(draft.stop, px), 'half-up') : mul(size, sub(px, draft.stop), 'half-up'),
-              mul(fee, '2', 'ceil'),
+              bothFees(draft.stop),
             )
           : null;
       const ifTarget =
         draft.target !== 'none'
           ? sub(
               draft.side === 'long' ? mul(size, sub(draft.target, px), 'half-up') : mul(size, sub(px, draft.target), 'half-up'),
-              mul(fee, '2', 'ceil'),
+              bothFees(draft.target),
             )
           : null;
+      const own = { stop: draft.stop === 'none' ? null : draft.stop, target: draft.target === 'none' ? null : draft.target };
       return {
         ...baseEmpty,
         effect,
@@ -809,18 +869,27 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         fee,
         ifStop: effect === 'adds' ? null : ifStop,
         ifTarget: effect === 'adds' ? null : ifTarget,
+        ...(effect === 'opens' && waits ? { ownAt: own } : effect === 'opens' || effect === 'turns' ? { exits: own } : {}),
         ...(pos && effect === 'adds'
           ? {
               ownIfStop: ifStop,
               ownIfTarget: ifTarget,
-              ownAt: { stop: draft.stop === 'none' ? null : draft.stop, target: draft.target === 'none' ? null : draft.target },
+              ownAt: own,
               stops: {
                 covers: add(closingTriggerCover(pos, 'stop'), draft.stop === 'none' ? '0' : size),
                 of: add(pos.size, size),
               },
             }
           : {}),
-        after: { equity: scenario.startEquity, free: max('0', sub(scenario.free, margin)), marginUsed: add(scenario.marginUsed, margin) },
+        after: waits
+          ? { ...beforeShort, free: max('0', sub(scenario.free, margin)), marginUsed: add(scenario.marginUsed, margin) }
+          : opposing
+            ? once([{ pos, part: shrinks, net: sub(div(mul(profitAt(pos, px), shrinks, 'half-up'), pos.size, 'half-up'), fee) }], margin)
+            : {
+                equity: sub(scenario.startEquity, fee),
+                free: max('0', sub(scenario.free, add(margin, fee))),
+                marginUsed: add(scenario.marginUsed, margin),
+              },
       };
     }
 
@@ -828,9 +897,9 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       const m = marketById.get(draft.market);
       const lev = Number(draft.leverage);
       if (!m) {
-        problems.push({ field: 'market', words: `${draft.market} is not part of this ten-minute replay.`, weight: 'stops' });
+        problems.push({ field: 'market', words: `${draft.market} is not part of this replay.`, weight: 'stops' });
       } else if (!Number.isFinite(lev) || lev < 1 || lev > m.maxLeverage) {
-        problems.push({ field: 'leverage', words: `Leverage must be between 1x and ${m.maxLeverage}x.`, weight: 'stops' });
+        problems.push({ field: 'leverage', words: `Leverage must be between 1× and ${m.maxLeverage}×.`, weight: 'stops' });
       }
       const pos = posByMarket.get(draft.market);
       if (pos && pos.marginMode !== draft.marginMode) {
@@ -878,7 +947,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
     if (draft.do === 'ladder') {
       problems.push({
         field: 'market',
-        words: 'Ladder orders are not supported in a ten-minute replay. Choose a single order, stop, or close.',
+        words: 'Ladder orders are not supported in a replay. Choose a single order, stop, or close.',
         weight: 'stops',
       });
       return baseEmpty;
@@ -907,7 +976,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
     if (draft.do === 'margin')
       return `${draft.change === 'add' ? 'Add' : 'Remove'} $${draft.amount} margin on ${draft.market.replace(/-PERP$/, '')} and run both futures.`;
     if (draft.do === 'leverage')
-      return `Set ${draft.market.replace(/-PERP$/, '')} to ${draft.leverage}x ${draft.marginMode} and run both futures.`;
+      return `Set ${draft.market.replace(/-PERP$/, '')} to ${draft.leverage}× ${draft.marginMode} and run both futures.`;
     return 'Run both 10-minute futures with this decision.';
   }
 
@@ -1157,12 +1226,13 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         id: `replay-rev-${++reviewSeq}`,
         draft,
         preview: p,
-        words:
-          summaryFor(draft, p) +
-          (decision && (decision.kind === 'protect' || decision.kind === 'open') && decision.stopPrice
-            ? ' Stops fill at the trigger within a modeled minute or at the opening quote after a gap.'
-            : '') +
-          ' Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.',
+        words: says
+          ? says(draft, p)
+          : summaryFor(draft, p) +
+            (decision && (decision.kind === 'protect' || decision.kind === 'open') && decision.stopPrice
+              ? ' Stops fill at the trigger within a modeled minute or at the opening quote after a gap.'
+              : '') +
+            ' Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.',
         until: Date.now() + 120_000,
       } as Reviewed;
       sealedDecisions.set(rev, decision);

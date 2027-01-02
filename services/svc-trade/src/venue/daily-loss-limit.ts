@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { compare, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
+import { onlyThePersonLoosens } from '@intafaced/contracts/trpc';
 import type { dailyLossViewSchema } from '@intafaced/contracts/trade-daily-loss-procedures';
 import {
   isTestVenue,
@@ -67,7 +68,25 @@ export function changedBy<T>(loosen: (from: T | null, to: T | null) => boolean) 
   };
 }
 
+/** A key may make a rule stricter and never looser: not than what stands, and not than what the person already chose to come. */
+export function keyNeverLoosens<T>(loosen: (from: T | null, to: T | null) => boolean) {
+  return (principal: Principal, rec: RuleRecord<T> | null, change: { readonly to: T | null; readonly now: Date }): void => {
+    const stands = rec && inForce(rec, change.now);
+    const looser = (from: T | null | undefined) => from !== undefined && loosen(from, change.to);
+    onlyThePersonLoosens(principal, looser(stands?.active) || looser(stands?.pending?.terms));
+  };
+}
+
 export const changed = changedBy<DailyLossTerms>(loosens);
+
+/** The same from the next day on: what holds today holds until then. A looser one waits as long as ever, so this is no way around that wait. */
+export function changedTomorrow(rec: DailyLossRecord, to: DailyLossTerms, now: Date): DailyLossRecord {
+  const current = inForce(rec, now);
+  if (loosens(current.active, to)) return changed(rec, to, now);
+  return { ...current, pending: { terms: to, effectiveAt: nextUtcDay(startOfUtcDay(now)) }, updatedAt: now };
+}
+
+const keyNeverLoosensLoss = keyNeverLoosens<DailyLossTerms>(loosens);
 
 function limitField(raw: string): Amount {
   const v = (raw ?? '').trim();
@@ -83,7 +102,7 @@ export interface DailyLossDeps {
   readonly door: UserVenueDoor;
   readonly store: DailyLossLimitStore;
   readonly now: () => Date;
-  readonly days?: DayCounter;
+  readonly days?: DayCounter | undefined;
 }
 
 /** The day a limit that stops new trades was reached is over for new trades, also when the loss gets smaller again. */
@@ -151,23 +170,36 @@ export class VenueDailyLossLimits {
   }
 
   async set(principal: Principal, input: { owner: string; limit: string; mode?: 'advisory' | 'blocking' }): Promise<DailyLossView> {
-    const limit = limitField(input.limit);
-    return this.change(principal, input.owner, { mode: input.mode ?? 'advisory', limit });
+    const to: DailyLossTerms = { mode: input.mode ?? 'advisory', limit: limitField(input.limit) };
+    return this.change(principal, { owner: input.owner, to }, changed);
+  }
+
+  async setForTomorrow(
+    principal: Principal,
+    input: { owner: string; limit: string; mode?: 'advisory' | 'blocking' },
+  ): Promise<DailyLossView> {
+    const to: DailyLossTerms = { mode: input.mode ?? 'advisory', limit: limitField(input.limit) };
+    return this.change(principal, { owner: input.owner, to }, changedTomorrow);
   }
 
   async off(principal: Principal, owner: string): Promise<DailyLossView> {
-    return this.change(principal, owner, null);
+    return this.change(principal, { owner, to: null }, changed);
   }
 
-  private async change(principal: Principal, owner: string, to: DailyLossTerms | null): Promise<DailyLossView> {
+  private async change<T extends DailyLossTerms | null>(
+    principal: Principal,
+    { owner, to }: { readonly owner: string; readonly to: T },
+    by: (rec: DailyLossRecord, to: T, now: Date) => DailyLossRecord,
+  ): Promise<DailyLossView> {
     const { account, venue } = await this.read(owner);
     const key = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
     const had = await this.deps.store.get(key);
     const asset = had?.asset ?? (await this.assetOf(venue));
     const now = this.deps.now();
-    const saved = await this.deps.store.update(key, (current) =>
-      changed(current ?? { ...key, asset, active: null, pending: null, createdAt: now, updatedAt: now }, to, now),
-    );
+    const saved = await this.deps.store.update(key, (current) => {
+      keyNeverLoosensLoss(principal, current, { to, now });
+      return by(current ?? { ...key, asset, active: null, pending: null, createdAt: now, updatedAt: now }, to, now);
+    });
     return this.view({ userId: principal.userId, venue, account, asset: saved.asset, rec: inForce(saved, now) });
   }
 
@@ -213,9 +245,14 @@ export class VenueDailyLossLimits {
 
 export class DailyLossGuard {
   private readonly days: DayCounter;
+  private readonly whose: string;
+  private readonly have: string;
 
-  constructor(private readonly deps: { readonly store: DailyLossLimitStore; readonly now: () => Date; readonly days?: DayCounter }) {
+  constructor(
+    private readonly deps: { readonly store: DailyLossLimitStore; readonly now: () => Date; readonly days?: DayCounter | undefined },
+  ) {
     this.days = deps.days ?? new DayCounter();
+    [this.whose, this.have] = deps.days ? ['your accounts together', 'have'] : ['this account', 'has'];
   }
 
   read(key: DailyLossKey): Promise<DailyLossRecord | null> {
@@ -253,18 +290,18 @@ export class DailyLossGuard {
     const reached = reachedOn(rec, since);
     if (reached)
       throw new UserVenueDoorError(
-        `today's loss on this account (UTC) was seen at ${reached.toISOString()} reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
+        `today's loss on ${this.whose} (UTC) was seen at ${reached.toISOString()} reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
         'trade.daily_loss_limit_reached',
         422,
       );
     let loss: Amount | null = null;
-    let why = `today's loss on this account could not be read from ${venue.venue.displayName} just now`;
+    let why = `today's loss on ${this.whose} could not be read from ${venue.venue.displayName} just now`;
     let status = 503;
     try {
       ({ loss } = await this.days.count(venue, account, { asset: rec.asset, since }));
     } catch (error) {
       if (error instanceof DayUnreadError && error.why === 'uncountable') {
-        why = `today's loss on this account can't be counted in ${rec.asset}: ${error.message}`;
+        why = `today's loss on ${this.whose} can't be counted in ${rec.asset}: ${error.message}`;
         status = 422;
       }
     }
@@ -284,7 +321,7 @@ export class DailyLossGuard {
     if (active.mode === 'blocking') {
       await this.deps.store.noteReached(key, now, since);
       throw new UserVenueDoorError(
-        `this account has lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
+        `${this.whose} ${this.have} lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
         'trade.daily_loss_limit_reached',
         422,
       );
@@ -302,7 +339,7 @@ export class DailyLossGuard {
     return [
       {
         code: 'trade.daily_loss_limit_reached',
-        message: `this account has lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}`,
+        message: `${this.whose} ${this.have} lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}`,
         asset: rec.asset,
         limit,
         loss: lost,

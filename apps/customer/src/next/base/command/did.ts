@@ -1,7 +1,9 @@
 /** The last thing a person changed, wherever they did it: in a form, on a chart or by a sentence. So that "undo" always speaks about that one. */
-import type { Draft, MarketId, Order, Outcome, Plug } from '../../plug.ts';
+import type { Draft, Guard, MarketId, Order, Outcome, Plug } from '../../plug.ts';
 import { isZero } from '../dec.ts';
 import { heldIn } from '../held.ts';
+import { standingAims, waitingAims } from '../targets.ts';
+import { sameTrail } from '../trail.ts';
 import { marketsOf, val, type Undo } from './rows.ts';
 
 export interface Did {
@@ -24,18 +26,31 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
     const held = () => heldIn(d.market, { positions: val(plug.positions.read()), owned: plug.owned ? val(plug.owned.read()) : null }),
       p = held(),
       stop = p?.stop?.trigger ?? 'none',
-      target = p?.target?.trigger ?? 'none';
+      target = p?.target?.trigger ?? 'none',
+      trail = d.stop === 'keep' ? undefined : p?.stop?.trail,
+      aims = p && d.target !== 'keep' ? standingAims(p.size, p.guards) : undefined,
+      at = (p: { guards?: readonly Guard[] } | null | undefined) =>
+        (p?.guards ?? []).flatMap((one) => (one.kind === 'target' ? [one.trigger] : [])).join();
     // A stop that couldn't be read was perhaps there: then nobody offers to take it away again.
     if (!p || (d.stop !== 'keep' && p.read === 'unknown')) return null;
     return {
-      words: `the change to your ${base} ${d.stop !== 'keep' ? 'stop' : 'target'}`,
+      words: `the change to your ${base} ${d.stop !== 'keep' ? 'stop loss' : 'take profit'}`,
       do: {
         to: 'review',
-        draft: { do: 'protect', market: d.market, stop: d.stop === 'keep' ? 'keep' : stop, target: d.target === 'keep' ? 'keep' : target },
+        draft: {
+          do: 'protect',
+          market: d.market,
+          stop: d.stop === 'keep' ? 'keep' : stop,
+          target: d.target === 'keep' ? 'keep' : target,
+          ...(aims && { targets: aims }),
+          ...(trail && { trail }),
+        },
       },
       still: () => {
         const n = held();
-        return !!n && n.side === p.side && ((n.stop?.trigger ?? 'none') !== stop || (n.target?.trigger ?? 'none') !== target);
+        // One that follows the price moves by itself, and that is no change of theirs.
+        const moved = trail ? !sameTrail(n?.stop?.trail, trail) : (n?.stop?.trigger ?? 'none') !== stop;
+        return !!n && n.side === p.side && (moved || (n.target?.trigger ?? 'none') !== target || (!!aims && at(n) !== at(p)));
       },
     };
   }
@@ -68,6 +83,8 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
   if (d.do === 'cancel' && d.orders !== 'all' && d.orders.length === 1) {
     const o = val(plug.orders.read())?.find((x) => x.id === d.orders[0]);
     if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || !unfilled(o.filled)) return null;
+    const trail = val(plug.orders.read())?.find((x) => x.waitsFor === o.id && x.trail)?.trail;
+    const aims = waitingAims(o, val(plug.orders.read()) ?? []);
     return {
       words: 'cancelling the order: it is placed again',
       do: {
@@ -80,7 +97,9 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
           kind: 'limit',
           price: o.price,
           stop: o.stop ?? 'none',
+          ...(o.stop && trail ? { trail } : {}),
           target: o.target ?? 'none',
+          ...(aims && { targets: aims }),
           ...(o.closesOnly ? { closesOnly: true } : {}),
         },
       },
@@ -92,20 +111,25 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
   if (d.do === 'change order') {
     const find1 = () => val(plug.orders.read())?.find((o) => o.id === d.orderId),
       o = find1(),
-      was = o?.price ?? o?.trigger;
+      was = o?.trigger ?? o?.price;
     return o && was
       ? {
           words: 'the change to your order',
           do: { to: 'review', draft: { do: 'change order', orderId: o.id, price: was, size: o.size } },
           still: () => {
             const n = find1();
-            return !!n && ((n.price ?? n.trigger) !== was || n.size !== o.size);
+            return !!n && ((n.trigger ?? n.price) !== was || n.size !== o.size);
           },
         }
       : null;
   }
   return null;
 }
+/** Of the most of a margin less may have come out than was reviewed, and only that goes back in. */
+const tookLess = (d: Draft, out: Outcome, before: Undo | null): Undo | null =>
+  before && d.do === 'margin' && out.result === 'accepted' && out.took
+    ? { ...before, do: { to: 'review', draft: { do: 'margin', market: d.market, change: 'add', amount: out.took } } }
+    : before;
 /**
  * What an order left behind can take it back: one that waits for its price is cancelled, as long as nothing of it was filled. Everything else as `undoOf` said
  * before it went out. Of several orders some may fill and the others wait: then the ones that wait can still go.
@@ -139,7 +163,7 @@ export function undoAfter(plug: Plug, d: Draft, out: Outcome, before: Undo | nul
   if (out.result === 'accepted' && out.parts?.some((x) => x.state !== 'done'))
     return { undo: null, why: 'Not every part of it is known to be done. Your positions and orders show what stands.' };
   return {
-    undo: before,
+    undo: tookLess(d, out, before),
     ...(d.do === 'cancel'
       ? { why: 'What was cancelled is gone. You can place it again.' }
       : before

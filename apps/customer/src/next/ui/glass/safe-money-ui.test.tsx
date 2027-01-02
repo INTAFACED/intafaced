@@ -3,7 +3,9 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { billAsked } from '../../base/bill-asked.ts';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
+import { safeShortWords } from '../../base/safe-short.ts';
 import { still } from '../../base/still.ts';
 import { createSafeMoneyRemote, type SafeMoneyRecord } from '../../live/lines/safe/remote.ts';
 import type { Answer, Store } from '../../live/store.ts';
@@ -24,6 +26,7 @@ import {
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Done } from '../columns/sure.tsx';
 import { Opens } from '../phone/opens.ts';
+import { PhoneBills } from '../phone/room-money.tsx';
 import { PhoneSureMoney } from '../phone/sure.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Form, Review, type Till } from './money-form.tsx';
@@ -168,6 +171,7 @@ function makePlug(over: {
     who: live<Who>({ as: 'person', name: 'Trader', blocked: null }),
     bills: Object.assign(live<readonly Bill[]>(over.bills ?? []), { set: vi.fn() }),
     holdings: live([]),
+    positions: live([]),
     account: live(partial({ equity: '5000', free: '5000', withdrawable: '5000', marginUsed: '0', openProfit: '0' })),
     markets: live([]),
     money,
@@ -204,7 +208,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     const { plug, open } = makePlug({});
     await render(plug, open, <BillsPane />);
     expect(box.textContent).toContain('Upcoming bills');
-    expect(box.textContent).not.toContain('Choose how much money to keep separate from trading.');
+    expect(box.textContent).not.toContain('Keep out of trading');
     expect(box.textContent).not.toContain('Safe money');
 
     // S3: With one-line OFF, a failed bill save MUST still show its error instead of failing silently.
@@ -243,7 +247,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     };
     await render(plug, open, <BillsPane />);
     expect(box.textContent).toContain('Safe money');
-    expect(box.textContent).toContain('Choose how much money to keep separate from trading.');
+    expect(box.textContent).toContain('Keep out of trading');
   });
 
   it('renders unified Safe money + Upcoming bills pane when one-line is ON and opens review on Move click', async () => {
@@ -283,12 +287,56 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(open).toHaveBeenCalledWith('home', 0, 'go', { k: 'suremoney', draft: moveDraft }, true);
   });
 
+  // Catches: where Pay yourself keeps the bills, a rent can only be reserved from Spending, and whoever has all their money in trading can't note one.
+  it('lets a bill be noted where Pay yourself keeps them', async () => {
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    const { plug, open } = makePlug({});
+    const set = vi.fn();
+    const managed = partial<Plug>({
+      ...plug,
+      mode: 'practice',
+      editPayday: vi.fn(),
+      readPayHistory: vi.fn(),
+      payPlan: live({ weekly: true, moves: [], rule: null, bills: [] }),
+      bills: { ...live<readonly Bill[]>([]), set },
+    });
+    await render(managed, open, <BillsPane />);
+    expect(box.textContent).toContain('Review bills and reminders in Pay yourself.');
+    const press = (name: string) => [...box.querySelectorAll('button')].find((one) => one.textContent === name)!;
+    await act(async () => press('+ Add reminder').click());
+    const write = async (at: string, value: string) =>
+      act(async () => {
+        const input = box.querySelector<HTMLInputElement>(at)!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await write('input[placeholder="Rent on the 1st"]', 'Rent');
+    await write('input[placeholder="2500"]', '4800');
+    await act(async () => press('Save reminder').click());
+    expect(set).toHaveBeenCalledWith([expect.objectContaining({ name: 'Rent', amount: '4800', dueDays: 7 })]);
+  });
+
+  // Catches: a bill told to Search that Money opens without, or that still lies there for whoever comes later.
+  it('opens the form with what Search was told, once, and saves nothing by itself', async () => {
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    const { plug, open } = makePlug({});
+    const set = vi.fn();
+    billAsked.set({ name: 'Rent', amount: '9500', days: '2' });
+    await render(partial<Plug>({ ...plug, bills: { ...live<readonly Bill[]>([]), set } }), open, <BillsPane />);
+    const values = () => [...box.querySelectorAll<HTMLInputElement>('.mb-form input')].slice(-3).map((one) => one.value);
+    expect(values()).toEqual(['Rent', '9500', '2']);
+    expect([billAsked.read(), set.mock.calls.length]).toEqual([null, 0]);
+    // Another one while it stands open: the sum that isn't said again stays as it was written.
+    await act(async () => billAsked.set({ name: 'Phone', days: '' }));
+    expect(values()).toEqual(['Phone', '9500', '']);
+  });
+
   it('shows WORDS start copy with dimmed Keep separate when unset, honest unread when offline, shortfall when all in trading, and "All of it" when covered', async () => {
     localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
     const unset = makePlug({});
     await render(unset.plug, unset.open, <BillsPane />);
-    expect(box.textContent).toContain('Choose how much money to keep separate from trading.');
-    expect(box.textContent).toContain('Rent or another bill coming up? Add it and it counts as safe money until it’s paid.');
+    expect(box.textContent).toContain('Keep out of trading');
+    expect(box.textContent).toContain('Add a bill and its amount counts as safe money until it’s paid.');
     expect(box.querySelector('.ms-input em')?.textContent).toBe('$');
     const input = box.querySelector<HTMLInputElement>('.ms-input input');
     expect(input?.placeholder).toBe('');
@@ -305,7 +353,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     };
     await render(offline.plug, offline.open, <BillsPane />);
     expect(box.textContent).toContain('Your safe money and bills can’t be read right now.');
-    expect(box.textContent).not.toContain('Choose how much money to keep separate from trading.');
+    expect(box.textContent).not.toContain('Keep out of trading');
     const retryBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
     expect(retryBtn).toBeDefined();
     await act(async () => retryBtn!.click());
@@ -336,24 +384,23 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(box.textContent).toContain('Move $2,501 out');
 
     // Cap MUST NOT say "$2,500 of it is still in trading." when trading is empty ($0) or money is already on its way out!
-    const emptyTrading = makePlug({
-      status: {
-        configured: true,
-        target: '2500',
-        explicitTarget: '2500',
-        suggestedFromBills: null,
-        billsTotal: '0',
-        extraCushion: '2500',
-        outsideSafe: '0',
-        inTransitToSafe: '0',
-        shortfall: '2500',
-        covered: false,
-        singleBalanceExchange: false,
-        maxSafeWithdraw: '0',
-        moveOffer: null,
-        unknownReason: null,
-      },
-    });
+    const emptyTradingStatus: SafeMoneyStatus = {
+      configured: true,
+      target: '2500',
+      explicitTarget: '2500',
+      suggestedFromBills: null,
+      billsTotal: '0',
+      extraCushion: '2500',
+      outsideSafe: '0',
+      inTransitToSafe: '0',
+      shortfall: '2500',
+      covered: false,
+      singleBalanceExchange: false,
+      maxSafeWithdraw: '0',
+      moveOffer: null,
+      unknownReason: null,
+    };
+    const emptyTrading = makePlug({ status: emptyTradingStatus });
     emptyTrading.plug.account = live(
       partial({ equity: '0', inTrading: '0', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0' }),
     );
@@ -361,6 +408,33 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(box.textContent).not.toContain('still in trading');
     expect(box.textContent).toContain('$0 is outside trading');
     expect(box.textContent).toContain('$2,500 short');
+
+    // Catches: "$2,500.50 short" here beside "$2,500.5 short" in the answer to "Am I safe?" (#19786).
+    for (const shortfall of ['2500.5', '0.1', '8000']) {
+      const some = makePlug({ status: { ...emptyTradingStatus, shortfall } });
+      some.plug.account = emptyTrading.plug.account;
+      await render(some.plug, some.open, <BillsPane />);
+      const drawn = /— (\S+) short/.exec(box.textContent!)?.[1];
+      expect(safeShortWords({ ...emptyTradingStatus, shortfall }, false)).toBe(`Your safe money is ${drawn} short`);
+    }
+    // Catches: "$4,323.49 short" here, "$4,323.50 short" on Home and "$4,323.50 arrives" in the move under it (#22952).
+    const move = {
+      amount: '4324.5',
+      fee: '1',
+      arrives: '4323.5',
+      draft: partial<MoneyDraft & { do: 'move' }>({ do: 'move' }),
+      coversAll: true,
+    };
+    const fraction = { ...emptyTradingStatus, target: '8000', explicitTarget: '8000', shortfall: '4323.493706', moveOffer: move };
+    const wallet = { outsideSafe: '3676.506294', outsideCents: '3676.51' };
+    const cent = makePlug({ status: { ...fraction, ...wallet } });
+    for (const phone of [false, true]) {
+      await render(cent.plug, cent.open, phone ? <PhoneBills /> : <BillsPane />);
+      expect(box.textContent, phone ? 'phone' : 'laptop').toMatch(
+        /\$3,676\.51 is outside trading — \$4,323\.50 short\..*\$4,323\.50 arrives/,
+      );
+    }
+    expect(safeShortWords(fraction, false)).toBe('Your safe money is $4,323.50 short');
 
     // Covered -> "All of it is outside trading." + win sentence without repeating the button
     const covered = makePlug({

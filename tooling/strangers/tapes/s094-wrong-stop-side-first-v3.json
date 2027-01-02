@@ -23,10 +23,6 @@
       "text": "Sign in",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1484,
-        "y": 32
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -44,13 +40,9 @@
       "step": 3,
       "stage": "signIn",
       "action": "click_text",
-      "text": "Send me a code",
+      "text": "Send code",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 768,
-        "y": 314
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -79,10 +71,6 @@
       "text": "Markets",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 43,
-        "y": 143
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -93,10 +81,6 @@
       "text": "Long",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1301,
-        "y": 96
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -107,20 +91,15 @@
       "text": "$100",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1180,
-        "y": 280
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 10,
       "stage": "tradeWithStop",
-      "action": "click_xy",
-      "x": 772,
-      "y": 667,
-      "doubleClick": false,
+      "action": "click_text",
+      "text": "Moves like it",
+      "index": 0,
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -131,15 +110,30 @@
       "text": "Desk",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 43,
-        "y": 701
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 12,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Size in",
+      "index": 0,
+      "once": "How much loss is okay?",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 12.1,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "USDC",
+      "index": 0,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 12.2,
       "stage": "tradeWithStop",
       "action": "type",
       "intoText": "Size",
@@ -152,9 +146,10 @@
       "step": 13,
       "stage": "tradeWithStop",
       "action": "type",
-      "intoText": "Stop price",
+      "intoText": "Auto-sell price",
       "clear": true,
-      "text": "51000",
+      "relativeToMarkBps": 500,
+      "decimals": 0,
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -165,10 +160,6 @@
       "text": "Allow trading, agree to the fee of 0.005%",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1409,
-        "y": 429
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -176,9 +167,10 @@
       "step": 15,
       "stage": "tradeWithStop",
       "action": "type",
-      "intoText": "Stop price",
+      "intoText": "Auto-sell price",
       "clear": true,
-      "text": "48400",
+      "relativeToMarkBps": -200,
+      "decimals": 0,
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -189,10 +181,6 @@
       "text": "Review · long",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1409,
-        "y": 468
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -203,10 +191,6 @@
       "text": "Confirm buy BTC",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1445,
-        "y": 390
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -217,10 +201,6 @@
       "text": "Done",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1476,
-        "y": 432
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -231,10 +211,6 @@
       "text": "Close",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1255,
-        "y": 577
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -245,10 +221,6 @@
       "text": "Confirm close position",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1429,
-        "y": 281
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -259,10 +231,6 @@
       "text": "Done",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1476,
-        "y": 191
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -270,13 +238,8 @@
       "step": 23,
       "stage": "tradeWithStop",
       "action": "click_text",
-      "text": "Me",
+      "text": "Home",
       "index": 0,
-      "doubleClick": false,
-      "fallbackXY": {
-        "x": 21,
-        "y": 16
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -287,10 +250,6 @@
       "text": "Withdraw",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 686,
-        "y": 95
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -311,10 +270,6 @@
       "text": "Review",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 768,
-        "y": 612
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -324,10 +279,6 @@
       "action": "hold_text",
       "text": "Hold to withdraw $15.00",
       "durationMs": 1800,
-      "fallbackXY": {
-        "x": 768,
-        "y": 477
-      },
       "screenChanged": true,
       "alertsAfter": []
     },

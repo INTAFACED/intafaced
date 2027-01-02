@@ -1,0 +1,23 @@
+{
+  "code": "lab.not_understood",
+  "error": {
+    "code": "lab.not_understood",
+    "message": "line 1: the lab expected \"crosses above\", \"crosses below\", \"is above\" or \"is below\" (\"overheated , but not on weekends\")"
+  },
+  "problems": [
+    {
+      "line": 1,
+      "text": "overheated , but not on weekends",
+      "why": "the lab expected \"crosses above\", \"crosses below\", \"is above\" or \"is below\""
+    }
+  ],
+  "offers": [
+    {
+      "kind": "like_it",
+      "text": "Buy BTC when the 14 RSI is below 30. Stop at 4%.",
+      "changed": [
+        "This is only a part of your idea. Left out is “sell when it is overheated, but not on weekends”, which the lab cannot read. So nothing but the stop ends a trade here."
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import type { MarketId } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { Face, cash, day, many, pct, plain, priced, tone } from '../columns/kit.tsx';
-import { offOf, useGiven, useTaken } from '../columns/taken.ts';
+import { LINK_DETAILS, SHARE_DETAILS, offOf, useGiven, useTaken } from '../columns/taken.ts';
 import { PhoneCandles } from './candles.tsx';
 import { makes } from './cents.ts';
 import { Finger } from './finger.tsx';
@@ -41,12 +41,11 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
     () => [
       ...(t ? [{ price: t.entry, word: 'Entry', kind: 'entry' as const }] : []),
       ...(stopAt ? [{ price: stopAt, word: stopCap(t?.side), kind: needs ? ('new' as const) : ('stop' as const) }] : []),
-      ...(t?.target ? [{ price: t.target, word: 'Target', kind: 'target' as const }] : []),
+      ...(t?.target ? [{ price: t.target, word: 'Take profit', kind: 'target' as const }] : []),
     ],
     [t, stopAt, needs],
   );
-  if (!t || !a || !m)
-    return <Plain name="A trade for you" words={x.why ?? (t && !a && !m ? 'Its market isn’t traded here.' : 'Reading it…')} />;
+  if (!t || !a || !m) return <Plain name="Shared trade" words={x.why ?? (t && !a && !m ? 'Market not supported.' : 'Loading trade…')} />;
   const { taking } = t,
     off = (p: string): string => pct(offOf(p, t.entry), 1),
     coin = (): void => open({ k: 'coin', id: a.id }, at),
@@ -57,7 +56,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
         <Top
           face={<Face of={a.symbol} share={a.group === 'stock'} />}
           name={`${up ? 'Long' : 'Short'} ${a.name ?? a.symbol}`}
-          sub={t.onRecord ? 'Shared with you' : 'Sent to you as a link'}
+          sub={t.onRecord ? 'Shared with you' : 'Shared by link'}
           market={t.market}
         />
         <div className="f-chart">
@@ -70,15 +69,15 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
           )}
         </div>
         <div className="facts">
-          <Fact name="They got in at">
+          <Fact name="Shared entry">
             {priced(m, t.entry)}
             {x.moved && t.closedAt === null ? <small className="old"> {pct(x.moved, 1)} since</small> : null}
           </Fact>
           <Fact name={t.stop ? `Their ${stopNoun(t.side)}, ${off(t.stop.price)}` : `Their ${stopNoun(t.side)}`}>
-            {t.stop ? priced(m, t.stop.price) : <span className="old">not said</span>}
+            {t.stop ? priced(m, t.stop.price) : <span className="old">Not shared</span>}
           </Fact>
-          <Fact name={t.target ? `Their target, ${off(t.target)}` : 'Their target'}>
-            {t.target ? priced(m, t.target) : <span className="old">none</span>}
+          <Fact name={t.target ? `Their take profit, ${off(t.target)}` : 'Their take profit'}>
+            {t.target ? priced(m, t.target) : <span className="old">Not shared</span>}
           </Fact>
           {t.closedAt !== null ? (
             <Fact name={`Closed ${day(t.closedAt)}`}>
@@ -88,14 +87,14 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
         </div>
         {t.stop?.part ? (
           <p className="f-say warn">
-            Their {stopNoun(t.side)} is for {many(t.stop.part.covers)} of their {many(t.stop.part.of)} {a.symbol} only.
+            Their {stopNoun(t.side)} covers {many(t.stop.part.covers)} of {many(t.stop.part.of)} {a.symbol}.
           </p>
         ) : null}
-        {t.stop?.late ? <p className="f-say warn">They would be liquidated before that {stopNoun(t.side)}.</p> : null}
+        {t.stop?.late ? <p className="f-say warn">Their liquidation price comes before their {stopNoun(t.side)}.</p> : null}
         {taking.is === 'open' ? (
           <>
             <Amount
-              label={`Loss at the ${stopNoun(t.side)}`}
+              label="Risk amount"
               unit="$"
               text={x.text}
               set={x.type}
@@ -119,13 +118,13 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
               </div>
             ) : null}
             <div className="facts">
-              <Fact name={stop.at ? `If the ${stopNoun(t.side)} at ${priced(m, stop.at)} fires` : `If the ${stopNoun(t.side)} fires`}>
+              <Fact name={stop.at ? `Est. PnL at ${stopNoun(t.side)} ${priced(m, stop.at)}` : `Est. PnL at ${stopNoun(t.side)}`}>
                 {stop.makes ? <span className={tone(stop.makes)}>{makes(stop.makes)}</span> : '–'}
               </Fact>
               {t.target ? (
-                <Fact name="At the target">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Fact>
+                <Fact name="At take profit">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Fact>
               ) : null}
-              <Fact name="So your size is">{v?.size ? `${many(v.size)} ${a.symbol} · ${cash(v.value)}` : '–'}</Fact>
+              <Fact name="Your size">{v?.size ? `${many(v.size)} ${a.symbol} · ${cash(v.value)}` : '–'}</Fact>
             </div>
             {often ? <p className="f-say">{often.words}</p> : null}
             {x.trouble ? <p className="f-say warn">{plain(x.trouble)}</p> : x.note ? <p className="f-say">{plain(x.note)}</p> : null}
@@ -133,9 +132,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
         ) : (
           <p className="f-say warn">{taking.words}</p>
         )}
-        {t.onRecord ? null : (
-          <p className="f-say old">Only these prices came with the link. It can’t say whose trade it is, or whether it is still open.</p>
-        )}
+        {t.onRecord ? null : <p className="f-say old">{LINK_DETAILS}</p>}
         <div className="sh-end" />
       </div>
       {taking.is === 'open' ? (
@@ -148,11 +145,11 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
           }}
           answer={x.trouble ? plain(x.trouble) : v?.size ? `${many(v.size)} ${a.symbol} · ${cash(v.value)}` : null}
         >
-          {x.busy ? 'Reading the price again…' : 'Review'}
+          {x.busy ? 'Checking price…' : 'Review'}
         </GoBar>
       ) : (
         <GoBar off={false} step={x.step} press={() => (x.own ? open(x.own.page, at) : coin())}>
-          {x.own ? (x.own.waits ? `Wait for ${priced(m, x.own.waits)}` : 'Plan your own') : `See ${a.name ?? a.symbol}`}
+          {x.own ? (x.own.waits ? `Wait for ${priced(m, x.own.waits)}` : 'Plan trade') : `See ${a.name ?? a.symbol}`}
         </GoBar>
       )}
     </>
@@ -163,12 +160,12 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
   const g = useGiven(market),
     { p, a, m, url } = g,
     [said, tell] = useState('');
-  if (!p || !a || !m) return <Plain name="Share a trade" words={g.why ?? 'Reading it…'} />;
+  if (!p || !a || !m) return <Plain name="Share a trade" words={g.why ?? 'Loading trade…'} />;
   const copy = (): void => {
       if (!url) return;
       void (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject(new Error('no clipboard'))).then(
         () => tell('Copied'),
-        () => tell('Your phone didn’t allow it'),
+        () => tell('Couldn’t copy link'),
       );
     },
     way = typeof navigator.share === 'function',
@@ -179,22 +176,19 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
         <Top
           face={<Face of={a.symbol} share={a.group === 'stock'} />}
           name={`Share your ${p.side}`}
-          sub={`${a.name ?? a.symbol}, and nothing else goes along`}
+          sub={`${a.name ?? a.symbol} · Shared prices`}
         />
         <div className="facts">
-          <Fact name="You got in at">{priced(m, p.entry)}</Fact>
-          <Fact name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : <span className="old">none</span>}</Fact>
-          <Fact name="Target">{g.target ? priced(m, g.target) : <span className="old">none</span>}</Fact>
+          <Fact name="Your entry">{priced(m, p.entry)}</Fact>
+          <Fact name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : <span className="old">{g.none}</span>}</Fact>
+          <Fact name="Take profit">{g.target ? priced(m, g.target) : <span className="old">{g.none}</span>}</Fact>
         </div>
-        <p className="f-say">
-          Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their
-          own review.
-        </p>
+        <p className="f-say">{SHARE_DETAILS}</p>
         {g.note ? <p className="f-say warn">{g.note}</p> : null}
         {g.why ? <p className="f-say warn">{g.why}</p> : null}
         {way ? (
           <button type="button" className="f-link" aria-disabled={!url || undefined} onClick={copy}>
-            {said || 'Copy the link'}
+            {said || 'Copy link'}
           </button>
         ) : null}
         <div className="sh-end" />
@@ -211,7 +205,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
               .catch((e: unknown) => (e instanceof DOMException && e.name === 'AbortError' ? undefined : copy()));
         }}
       >
-        {way ? 'Send the link' : said || 'Copy the link'}
+        {way ? 'Share link' : said || 'Copy link'}
       </GoBar>
     </>
   );

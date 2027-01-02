@@ -24,8 +24,10 @@ import {
 } from '../../../features/trade/plain';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Draft, Preview, Problem } from '../../plug';
+import { noBetter } from '../../base/cents';
 import { stopNoun } from '../../base/stop-words';
 import { isCoin } from './coin';
+import { oursOn, wayOf, type OurWay } from '../our-fee';
 import { freeFor, positionIn, type Facts } from './facts';
 import {
   CHANGED,
@@ -38,6 +40,7 @@ import {
   sameBehind,
   settingMoved,
   unchanged,
+  leverageWords,
   sharesSaid,
   type Planned,
   type RungOf,
@@ -48,6 +51,7 @@ import {
   blank,
   coverWords,
   exitsOn,
+  feesUnknown,
   forcedAt,
   judgeOpen,
   leverageFor,
@@ -67,6 +71,8 @@ import {
   type Judged,
 } from './rules';
 import { toStep, up } from './so-far';
+import { stillWords } from './trail';
+import { paidIn } from './names';
 import { coinOf, shown, type Refusal } from './words';
 
 export type Ladder = Extract<Draft, { do: 'ladder' }>;
@@ -166,8 +172,8 @@ const tooSmall = (sizes: Sizes, least: Sizes): boolean => sizes.some((size, i) =
 const largest = (all: Sizes): Scaled => all.reduce((most, one) => (one > most ? one : most), ZERO);
 
 /** What our fee is on top of the exchange's: `in` for one that waited, `most` for the dearer way in, `out` for a stop or a target. Null: not known. */
-function ratesOf({ market, status, best }: Facts, side: Side, price: string) {
-  const ours = status.builder?.feeBps ?? null;
+function ratesOf({ market, status, best }: Facts, side: Side, price: string, way: OurWay) {
+  const ours = oursOn(status, way);
   const [maker, taker] = [market.makerFeeBps, market.takerFeeBps].map((rate) => (rate.known ? rate.value : null)) as [
     string | null,
     string | null,
@@ -187,13 +193,14 @@ function makesAt(
   rungs: readonly Rung[],
   f: Facts,
   side: Side,
+  way: OurWay,
   dearest = false,
 ): { readonly bare: Scaled; readonly paid: Scaled | null } {
   let [bare, paid]: [Scaled, Scaled | null] = [ZERO, ZERO];
   for (const { price, size } of rungs) {
     // While a size is looked for, there can be too few steps for every price.
     if (dec(size) === ZERO) continue;
-    const rates = ratesOf(f, side, price);
+    const rates = ratesOf(f, side, price, way);
     const basis = { side, entry: price, size, stepAt: (near: string) => priceStepOf(f.market, near) };
     const [free, full] = [
       exitResultAt(at, { ...basis, entryFeeBps: null, exitFeeBps: null }),
@@ -214,11 +221,10 @@ function byRisk(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fou
   if (stop === null) return stopping('stop', 'next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.');
   const sized = (steps: bigint) => evenly(steps, prices.length).map((one) => one * lot);
   const loses = (steps: bigint) => {
-    const { bare, paid } = makesAt(stop, rungsOf(prices, sized(steps)), f, side, true);
+    const { bare, paid } = makesAt(stop, rungsOf(prices, sized(steps)), f, side, wayOf(draft), true);
     return { bare: -bare, paid: paid === null ? null : -paid };
   };
-  if (loses(1n).paid === null)
-    return stopping('size', 'trade.risk_size.fee_unpublished', "The fees aren't known right now, so a size by risk can't be worked out.");
+  if (loses(1n).paid === null) return feesUnknown(f);
   // The one closest to the stop loses the least: with all of it there, no more steps than these could fit.
   const closest = prices.map((price) => sub(dec(price)!, dec(stop)!)).map((away) => (away < ZERO ? -away : away));
   const nearest = closest.reduce((least, one) => (one < least ? one : least));
@@ -251,7 +257,7 @@ function byShare(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
   if (share > SCALE) return stopping('size', 'next.size_share', 'Say how much of what fits you want to use, up to all of it.');
   const [lot, side, least] = [lotOf(f), sideOf(draft), leastOf(prices, f)];
   const { leverageBps: leverage, marginMode } = leverageOf(draft, f) ?? {};
-  const [free, fee] = [dec(freeFor(onceItsLeverage(draft, f), marginMode, side)), dec(ratesOf(f, side, prices[0]!).in)];
+  const [free, fee] = [dec(freeFor(onceItsLeverage(draft, f), marginMode, side)), dec(ratesOf(f, side, prices[0]!, wayOf(draft)).in)];
   if (free === null || fee === null || !leverage)
     return stopping('size', 'next.most_unread', "How much fits can't be worked out right now. Set the size in coins or by its value.");
   // value × (1 ÷ leverage + fee) = free, both of them out of ten thousand. A little stays back for the last digits, which are rounded up.
@@ -285,7 +291,7 @@ function byShare(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
 /** How big each one is. Never more together than what was asked for, and nothing that one of them can't be is quietly left out. */
 function sizesOf(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Found {
   const { market } = f;
-  const [coin, quote, lot, amount] = [coinOf(market.symbol), market.quoteAsset, lotOf(f), dec(draft.size.amount) ?? ZERO];
+  const [coin, quote, lot, amount] = [coinOf(market.symbol), paidIn(market), lotOf(f), dec(draft.size.amount) ?? ZERO];
   if (amount <= ZERO) return stopping('size', 'next.size_missing', 'Set a size above zero.');
   if (lot <= ZERO) return stopping('size', 'next.size_unread', `How small an order in ${coin} may be isn't known right now.`);
   const sizes =
@@ -306,7 +312,8 @@ function sizesOf(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
     prices.map(() => least),
   );
   const value = up(largest(prices.map((price, i) => dec(price)! * each[i]!)) * count, SCALE);
-  const lost = draft.size.in === 'risk' && draft.stop !== 'none' ? makesAt(draft.stop, all, f, sideOf(draft), true).paid : null;
+  const lost =
+    draft.size.in === 'risk' && draft.stop !== 'none' ? makesAt(draft.stop, all, f, sideOf(draft), wayOf(draft), true).paid : null;
   const [coins, money] = [`${shown(str(least * count))} ${coin}`, `about ${shown(centsUp(str(value)))} ${quote}`];
   const worth = market.minOrderNotional ? `worth at least ${shown(market.minOrderNotional)} ${quote}` : '';
   const same = each.every((one) => one === least);
@@ -332,21 +339,21 @@ function otherLeverage(draft: Ladder, then: Facts, now: Facts): Refusal | null {
   if (was && !is)
     return {
       refused: 'next.leverage_unread',
-      words: `Your leverage in ${coin} can't be read right now. Nothing was sent. Review it again.`,
+      words: `${coin} leverage can't be read right now. Nothing was sent. Review it again.`,
     };
   const same = was?.leverageBps === is?.leverageBps && was?.marginMode === is?.marginMode;
   if (same && (leverageFor(draft, then).changes || !leverageFor(draft, now).changes)) return null;
   return {
     refused: 'next.leverage_changed',
-    words: `Your leverage or margin in ${coin} has changed since your review. Nothing was sent. Review it again.`,
+    words: `${coin} leverage or margin has changed since your review. Nothing was sent. Review it again.`,
   };
 }
 
 /** Whether these very orders still lose no more than the person said, with the fees of now: a size by risk is a promise about the money, not about the coins. */
-function pastRisk({ size, stop }: Ladder, rungs: readonly Rung[], f: Facts, side: Side): Refusal | null {
+function pastRisk({ size, stop, lasts }: Ladder, rungs: readonly Rung[], f: Facts, side: Side): Refusal | null {
   if (size.in !== 'risk' || stop === 'none') return null;
-  const { paid } = makesAt(stop, rungs, f, side, true);
-  const { quoteAsset: quote } = f.market;
+  const { paid } = makesAt(stop, rungs, f, side, wayOf({ lasts }), true);
+  const quote = paidIn(f.market);
   if (paid === null)
     return {
       refused: 'trade.risk_size.fee_unpublished',
@@ -355,7 +362,7 @@ function pastRisk({ size, stop }: Ladder, rungs: readonly Rung[], f: Facts, side
   if (-paid <= dec(size.amount)!) return null;
   return {
     refused: 'next.risk_passed',
-    words: `With the fees of now these orders would lose ${shown(centsUp(str(-paid)))} ${quote} at their stop, more than the ${shown(size.amount)} ${quote} you risk. Nothing was sent. Review it again.`,
+    words: `With the fees of now these orders would lose ${shown(centsUp(str(-paid)))} ${quote} at their stop, more than the ${shown(quote === f.market.quoteAsset ? size.amount : noBetter(size.amount))} ${quote} you risk. Nothing was sent. Review it again.`,
   };
 }
 
@@ -418,7 +425,7 @@ function endOf(draft: Ladder, filled: readonly Rung[], f: Facts) {
       position: held ?? leverageFor(draft, f).leverage ?? undefined,
       held: held ?? undefined,
       reduceOnly: false,
-      builderFeeBps: status.builder?.feeBps ?? null,
+      builderFeeBps: oursOn(status, wayOf(draft)),
     }),
   );
 }
@@ -434,7 +441,7 @@ function pastStop(draft: Ladder, rungs: readonly Rung[], f: Facts): Found | null
     const { at } = endOf(draft, rungs.slice(0, many), f);
     if (at === null || !stopPastLiquidation({ side: sideOf(draft), stop, liquidation: at, reduceOnly: false })) continue;
     const some = many === 1 ? 'the first of these orders has' : `the first ${many} of these orders have`;
-    const early = `Once only ${some} filled, the exchange would close the trade near ${shown(at)}, before your stop is reached.`;
+    const early = `Once only ${some} filled, the trade would be liquidated near ${shown(at)}, before your stop loss can fill.`;
     return stopping('stop', PAST_END, many === rungs.length ? pastEnd(at) : early);
   }
   return null;
@@ -443,7 +450,7 @@ function pastStop(draft: Ladder, rungs: readonly Rung[], f: Facts): Found | null
 /** Every rule for exactly these orders, and what they come to together. Pure: `again` asks the same of what was reviewed. */
 function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<LadderOrder> {
   const { market } = f;
-  const [coin, quote, side, held] = [coinOf(market.symbol), market.quoteAsset, sideOf(draft), positionIn(f)];
+  const [coin, quote, side, held] = [coinOf(market.symbol), paidIn(market), sideOf(draft), positionIn(f)];
   const each = rungs.map((rung) => judgeOpen(oneOf(draft, rung), f));
   const problems = rulesOf(each);
   const leverage = leverageOf(draft, f);
@@ -484,10 +491,10 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
   else if (past) problems.push(past);
   const { at: end, never } = missing ? { at: null, never: false } : endOf(draft, rungs, f);
 
-  const atStop = stop ? makesAt(stop, rungs, f, side) : null;
-  const atTarget = target ? makesAt(target, rungs, f, side) : null;
+  const atStop = stop ? makesAt(stop, rungs, f, side, wayOf(draft)) : null;
+  const atTarget = target ? makesAt(target, rungs, f, side, wayOf(draft)) : null;
   const reach = stop ? reachOf(side === 'buy' ? 'sell' : 'buy', stop, f) : null;
-  const atReach = reach ? makesAt(reach, rungs, f, side).paid : null;
+  const atReach = reach ? makesAt(reach, rungs, f, side, wayOf(draft)).paid : null;
   const own = (one: ReturnType<typeof makesAt> | null) => decOrNull(one?.paid ?? null);
   const bare = (one: ReturnType<typeof makesAt> | null) => (one && one.paid === null ? str(one.bare) : null);
   const unpaid = held ? null : { stop: bare(atStop), target: bare(atTarget) };
@@ -497,7 +504,7 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     if (held?.side !== draft.side) return null;
     const mine = role === 'stop_loss' ? stop : target;
     const closing = [...exitsOn(held, f.orders, role), ...(mine ? [{ trigger: { price: mine }, remaining: str(size) }] : [])];
-    return onceAdded(held, { parts: rungs, inBps: ratesOf(f, side, rungs[0]!.price).in }, closing, role, f, until);
+    return onceAdded(held, { parts: rungs, inBps: ratesOf(f, side, rungs[0]!.price, wayOf(draft)).in }, closing, role, f, until);
   };
   const [stops, targets] = [grown('stop_loss', end), grown('take_profit', null)];
   const late = stops && end !== null ? tooLate(held!, f.orders, end) : [];
@@ -538,8 +545,8 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     ownAt: { stop, target },
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
-    ...(stops?.rest ? { restIfStop: str(stops.rest) } : {}),
-    ...(targets?.rest ? { restIfTarget: str(targets.rest) } : {}),
+    ...(stops?.rest != null ? { restIfStop: str(stops.rest), carriedByRest: stops.carriedByRest } : {}),
+    ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     ...(stops ? { stops: { covers: str(stops.closes), of: str(stops.of) } } : {}),
     ...reaches(side, reach, decOrNull(atReach), end),
     // All of them wait: nothing on the position changes yet, and without one there is nothing to guard yet.
@@ -552,8 +559,6 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
 /** The same, with its stop fixed. */
 function judgeBand(draft: Ladder, f: Facts): Judged<LadderOrder> {
   const none = (problems: readonly Found[]): Judged<LadderOrder> => ({ problems, order: null, preview: { ...blank(f), problems } });
-  if (draft.size.in === 'risk' && draft.size.atReach !== undefined)
-    return none([stopping('size', 'next.loss_single_order', 'Choose a size for a ladder. This loss amount is for one order.')]);
   const smallest = (price: string): Rung => ({ price, size: f.market.lotSize });
   const prices = pricesOf(draft, f);
   if ('code' in prices) {
@@ -586,6 +591,7 @@ export function judgeLadder(draft: Ladder, f: Facts): Judged<LadderOrder> {
     judge: (stop) => judgeBand({ ...draft, stop }, f),
     say: (order) => order,
     fills: 'all of these orders fill',
+    follows: false,
   });
 }
 
@@ -604,18 +610,19 @@ function wordsOf(draft: Ladder, { side, rungs, exits }: LadderOrder, made: Previ
       ? coverWords({ closes: dec(stops.covers)!, of: dec(stops.of)! }, coin, true, 'they fill', draft.side)
       : null;
   let protection: string;
-  if (stop && target) protection = `Each has its own ${guard} at ${shown(stop)} and target at ${shown(target)}.`;
+  if (stop && target) protection = `Each has its own ${guard} at ${shown(stop)} and take profit at ${shown(target)}.`;
   else if (stop) protection = `Each has its own ${guard} at ${shown(stop)}.`;
-  else if (target && covers) protection = `They bring no ${guard} of their own. ${covers} Each has its own target at ${shown(target)}.`;
-  else if (target) protection = `Each has its own target at ${shown(target)}, with no ${guard}.`;
-  else if (covers) protection = `They bring no ${guard} of their own. ${covers}`;
+  else if (target && covers) protection = `No ${guard} on these orders. ${covers} Each has its own take profit at ${shown(target)}.`;
+  else if (target) protection = `Each has its own take profit at ${shown(target)}, with no ${guard}.`;
+  else if (covers) protection = `No ${guard} on these orders. ${covers}`;
   else protection = `They have no ${guard}.`;
   return [
     `${side === 'buy' ? 'Buy' : 'Sell'} ${shown(made.size!)} ${coin} with ${rungs.length} orders between ${shown(low)} and ${shown(high)}.`,
     ...(draft.lasts === 'maker only' ? ['Each is post only.'] : []),
     protection,
+    ...(cover?.taken && cover.still ? [stillWords(guard)] : []),
     ...(cover?.why ? [cover.why] : []),
-    'They are sent one after another; if one is refused or has no answer, the rest are not sent.',
+    'Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.',
   ].join(' ');
 }
 
@@ -628,7 +635,7 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
   const { steps, wanted, keeps } = sooner;
-  if (!wanted.leverage) return no('next.leverage_unread', `Your leverage in ${coin} can't be read right now. Try again in a moment.`);
+  if (!wanted.leverage) return no('next.leverage_unread', `${coin} leverage can't be read right now. Try again in a moment.`);
   const before = steps.map((step) => step.words);
   // One name for the ladder and one for each order in it, both fixed here: whatever is sent, asked about or tried again later goes by these.
   const name = newDraft();
@@ -667,12 +674,33 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
   const { cover: _asked, ...asked } = draft;
   /** What was reviewed: neither the prices, nor the sizes, nor the stop follow the account on the way out. */
   const fixed: Ladder = { ...asked, stop: exits.find(([kind]) => kind === 'stop_loss')?.[1] ?? 'none' };
+  const words = [
+    ...before,
+    ...keeps,
+    wordsOf(draft, order, preview, coin),
+    ...sharesSaid(preview, side, paidIn(market)),
+    // Where it is set first, its step has said it.
+    ...(wanted.changes ? [] : [leverageWords(f, wanted)]),
+  ].join(' ');
+  const summary: Preview['orderSummary'] =
+    !before.length && !keeps.length && !preview.shares && !preview.cover && !preview.stops && !positionIn(f) && preview.size
+      ? {
+          terms: words,
+          title: `${side === 'buy' ? 'Buy' : 'Sell'} ${shown(preview.size)} ${coin} · ${rungs.length} ${draft.lasts === 'maker only' ? 'post-only ' : ''}limit orders`,
+          rows: [['Leverage', `${wanted.leverage.leverageBps / 10000}× ${wanted.leverage.marginMode === 'cross' ? 'Cross' : 'Isolated'}`]],
+          notes: [
+            exits.some(([kind]) => kind === 'stop_loss') ? 'Each order has its own stop loss.' : 'No stop loss on these orders.',
+            ...(exits.some(([kind]) => kind === 'take_profit') ? ['Each order has its own take profit.'] : []),
+            'Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.',
+          ],
+        }
+      : undefined;
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      preview,
-      words: [...before, ...keeps, wordsOf(draft, order, preview, coin), ...sharesSaid(preview, side, market.quoteAsset)].join(' '),
+      preview: summary ? { ...preview, orderSummary: summary } : preview,
+      words,
       steps,
       spends: true,
       closes: false,

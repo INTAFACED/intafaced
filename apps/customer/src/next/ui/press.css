@@ -5,7 +5,9 @@
  * Heights are 24, 28, 32 and 40, under a thumb 32, 36, 44 and 48; one corner, --r. What needs another height, width, size or ink says so where it stands:
  * --bh, --bp, --bf, --bi. These rules weigh little, so that such a word always wins. Read after glass.css and phone.css.
  */
-:is(.glass, .ph) {
+/* One ancestor class for Home, phone, sign-in and wallet. When a native dialog makes the desk inert,
+ * the browser can skip these control rules for the thousands of elements behind it. */
+.surfaceControls {
   --bi: var(--t1);
   --bl: 0.17;
   --hl: 0.7px;
@@ -19,8 +21,8 @@
 .ph {
   --hl: 0.66667px;
 }
-:is(.glass, .ph)
-  :is(button, em):where(
+.surfaceControls
+  :is(button, em, a:where(.press)):where(
     .who > *,
     .do > *,
     .s-do > *,
@@ -93,6 +95,7 @@
   font-style: normal;
   white-space: nowrap;
   text-align: center;
+  text-decoration: none;
   transition:
     border-color 0.08s linear,
     background-color var(--quick),
@@ -111,7 +114,7 @@
   }
   @media (hover: hover) {
     &:hover,
-    button:hover & {
+    button:hover &:where(em) {
       border-color: rgba(var(--bi), 0.62);
     }
   }
@@ -139,7 +142,7 @@
   }
 }
 /* A choice that isn't chosen, and a way back, step back a little. */
-:is(.glass, .ph)
+.surfaceControls
   button:where(
     .picks > *,
     .m-chips > *,
@@ -172,8 +175,8 @@
   }
 }
 /* Not now: its own letters say why. */
-:is(.glass, .ph)
-  button:where(.press, .main-do, .m-go, .m-act, .go, .hold, .hold-it, .picks > *, .m-also, .tn-back):is(
+.surfaceControls
+  button:where(.press, .main-do, .m-go, .m-act, .go, .hold, .hold-it, .picks > *, .f-chips > *, .m-also, .tn-back):is(
     [aria-disabled]:not([data-fresh]),
     :disabled
   ) {
@@ -188,17 +191,17 @@
     visibility: hidden;
   }
 }
-:is(.glass, .ph) kbd {
+.surfaceControls kbd {
   border-radius: calc(3px * var(--k));
   background: none;
   border: var(--hl) solid rgba(var(--t3), 0.2);
 }
-:is(.glass, .ph) :focus-visible:not(input) {
+.surfaceControls :focus-visible:not(input) {
   outline: 1.5px solid rgba(var(--t1), 0.82);
   outline-offset: 1.5px;
 }
 /* Press and hold: the same plate, and light of its own tone fills it at one even pace behind one bright edge. The letters stay as they are, and it goes out when the edge has reached the end. */
-:is(.glass, .ph) button:where(.hold, .hold-it) {
+.surfaceControls button:where(.hold, .hold-it) {
   position: relative;
   display: block;
   flex: none;
@@ -250,7 +253,7 @@
   }
 }
 /* ---- one of a few: a plate that slides to the choice and stops there */
-:is(.glass, .ph) .lens {
+.surfaceControls .lens {
   position: relative;
   display: flex;
   height: var(--bh, 28px);
@@ -320,7 +323,7 @@
   }
 }
 /* ---- what is typed into: a line around a darker ground, lit while it listens */
-:is(.glass, .ph)
+.surfaceControls
   :where(
     .big,
     .small-field,
@@ -341,15 +344,15 @@
   box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.17);
   transition: box-shadow 0.08s linear;
 }
-:is(.glass, .ph)
+.surfaceControls
   :where(.big, .small-field, .money .m-line, .a-find, .field, .f-amount, .f-end, .typing .say):where(:focus-within, .typing .say) {
   box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
 }
-:is(.glass, .ph) :where(.big, .small-field, .field, .f-amount, .f-end, .end).wrong {
+.surfaceControls :where(.big, .small-field, .field, .f-amount, .f-end, .end).wrong {
   box-shadow: 0 0 0 1.2px var(--warn);
 }
 /* ---- a line of a list */
-:is(.glass, .ph)
+.surfaceControls
   :is(button, a):where(
     .item,
     .fline,

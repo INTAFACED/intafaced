@@ -1,3 +1,8 @@
+import { useOverTime, useSpreads } from '../../columns/spread';
+import { workingSpread } from '../../../base/spread';
+import { later } from '../../columns/later';
+import { recordedOffered } from '../../../base/recorded';
+import { guestTitle } from '../parts/guest-title';
 import { PreviewCanvas, usePreviewMarket } from '../ChartPreview';
 // Any box can be anything, and it stays where I put it.
 import { useFinish } from '../look/finish';
@@ -9,6 +14,7 @@ import {
   startTransition,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -18,19 +24,25 @@ import {
   type PointerEvent as Press,
   type KeyboardEvent as Key,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
 import type { ChartChoice } from '../chart';
+import { readInterval } from '../chart/steps';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
+import { useGuest } from '../parts/TakeOver';
 import { Strip } from '../parts/Markets';
 import { madeOf, useBox } from '../chart';
-import { metaOf, type Box, type Link } from './desks';
+import { beginsOn, type Box, kinds, type Link } from './desks';
+import { KINDS, marks, sends } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
-import { glide, Hand, place } from './hand';
-import { roomOf } from '../../../base/size';
+import { place } from './place';
+import { Hand } from './hand';
+import { roomOf, sharpOf } from '../../../base/size';
+import { wanted } from '../../../base/wanted';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
+import { type KeysAsk, MainAsks, type OrderAt, useOrderAsk, useUnasked } from './order-ask';
 import { Pop } from './Pop';
 import { useKeys } from './keys';
 import { useWaits } from '../waits';
@@ -39,7 +51,11 @@ import './narrow.css';
 import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 import { nextFrame } from '../../../base/windows';
+import { afterNextPicture } from '../../../base/free';
+import { builtBehind, whenLaidOut } from '../../../base/rest';
+import { way } from '../../../base/way';
 import { useAskAtHand } from '../../../base/ask-ahead';
+import { usePast } from '../past/now';
 
 function MarketBar({ market }: { market: string }) {
   const preview = usePreviewMarket(),
@@ -52,16 +68,13 @@ export const parts: readonly Part[] = [
   ...views,
   {
     kind: 'strip',
-    name: 'Market bar',
-    market: true,
-    least: { w: 300, h: 46 },
-    likes: { w: 900, h: 46 },
+    ...KINDS.strip,
     first: undefined,
     view: MarketBar,
   },
 ];
 export const partOf = (kind: string) => parts.find((p) => p.kind === kind);
-export const kinds = new Map(parts.map((p) => [p.kind, metaOf(p)]));
+export { kinds };
 
 /** `homes`: how each box in a window of its own comes back. `room` opens a whole desk in one. */
 export type Bench = {
@@ -69,6 +82,8 @@ export type Bench = {
   hand: Hand;
   windows: Map<Id, Window>;
   homes: Map<Id, () => void>;
+  separate: boolean;
+  /** The order panels of every window that follow the order. */ orders: Set<OrderAt>;
   second: (on: string) => Bench;
   room: (id: string) => void;
 };
@@ -84,17 +99,23 @@ function useSome<T>(pick: (n: Now) => T): T {
 }
 
 /** Around the whole desk, so that the bar above, ⌘K and the boxes speak of the same thing. */
-export function Bench({ children, bolder }: { children: ReactNode; bolder?: boolean }) {
+export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?: boolean; keys?: KeysAsk }) {
   const p = usePlug(),
     came = useContext(DeskSeat),
     size = useContext(DeskSize),
-    seat = p.borrowed ? null : came;
-  const initialOn = useRef(bolder ? 'open' : undefined),
+    seat = p.borrowed ? null : came,
+    { market } = useShell(),
+    past = usePast(),
+    front = useRef(market);
+  front.current = market;
+  const begins = useRef(!!bolder),
     opens = useRef(size);
   const bench = useMemo<Bench>(() => {
     const top = () => {
-      const all = val(p.markets.read()),
-        quotes = val(p.quotes.read());
+      // In a replay the prices come one after another. Lined up by those, each small chart would show the first market again.
+      const lists = past?.real ?? p,
+        all = val(lists.markets.read()),
+        quotes = val(lists.quotes.read());
       // What is open comes first, the largest in front; then what the film showed them; then the most traded.
       const held = [...(val(p.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)).map((x) => x.market),
         traded = (all ?? [])
@@ -112,27 +133,33 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       ];
     };
     const kept = p.kept?.<unknown>('desk:boxes', null) ?? null;
-    const make = (store: Store): Bench => ({
+    const orders = new Set<OrderAt>();
+    const make = (store: Store, separate = false): Bench => ({
+      separate,
+      orders,
       store,
       hand: new Hand(store),
       windows: new Map(),
       homes: new Map(),
       room: () => {},
-      second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
+      second: (on) => make(new Store(kinds, kept, undefined, top, { on, opener: store }), true),
     });
     const room = typeof window !== 'undefined' ? roomOf(window, opens.current ?? undefined) : null;
+    // The bars above and below, as `desk.css` puts them on whole dots. One point off, and the whole desk is drawn and laid out twice as it opens.
+    const sharp = !room ? 1 : opens.current === null ? sharpOf() : (devicePixelRatio || 1) * opens.current,
+      on = (v: number): number => Math.round(v * sharp) / sharp;
     const initialArea =
       room && room.w > 8 && room.h > 62
-        ? { w: Math.max(300, Math.round(room.w - 8)), h: Math.max(200, Math.round(room.h - 62)) }
+        ? { w: Math.max(300, Math.round(room.w - 8)), h: Math.max(200, Math.round(room.h - on(39) - on(23))) }
         : undefined;
-    return make(
+    const main = make(
       new Store(
         kinds,
         kept,
         val(p.kept?.<unknown>('desk:my-layouts', null).read() ?? { is: 'loading' }),
         top,
         undefined,
-        seat?.desk ?? initialOn.current,
+        seat?.desk ?? (begins.current ? beginsOn(initialArea?.w ?? 0) : undefined),
         initialArea,
         seat
           ? {
@@ -144,15 +171,22 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
           : undefined,
       ),
     );
-  }, [p, seat]);
+    // A desk that is built behind Home draws its boxes for this market at once, and not all of them again in the press that opens it.
+    main.store.face(front.current, !!p.borrowed);
+    return main;
+  }, [p, seat, past]);
   // The small charts are drawn one picture after the rest and would ask for their candles only then. They stood last, in a wide window half a second.
-  const { market } = useShell();
   useAskAtHand(p, () =>
     bench.store
       .soon(market)
-      .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step))),
+      .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step), 'chart')),
   );
-  useEffect(() => bench.store.listen(), [bench]);
+  useEffect(() => {
+    const stop = bench.store.listen(),
+      id = p.borrowed ? null : wanted('desk');
+    if (id) bench.store.brings(id);
+    return stop;
+  }, [bench, p]);
   useEffect(() => {
     const meet = () => bench.store.meet(!!val(p.markets.read()) && !!val(p.quotes.read()) && !!val(p.positions.read()));
     const offs = [p.markets.watch(meet), p.quotes.watch(meet), p.positions.watch(meet)];
@@ -166,12 +200,22 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
     },
     [bench],
   );
-  return <BenchContext.Provider value={bench}>{children}</BenchContext.Provider>;
+  return (
+    <BenchContext.Provider value={bench}>
+      <MainAsks keys={keys}>{children}</MainAsks>
+    </BenchContext.Provider>
+  );
 }
 /** The market a box shows, worked out through its link. */
 export const marketOf = (b: Box | undefined, n: Now, main: string) =>
   !b || b.link === 1 ? main : b.link === 0 ? (b.market ?? main) : (n.desks.links[b.link] ?? main);
 
+const Keys = later(() => import('./WindowKeys').then((m) => m.WindowKeys));
+/** What explains the trading keys in another window. It comes with the first such window, and until then nothing is missing there. */
+export function KeysThere({ win }: { win: Window }) {
+  const { is: It } = Keys.useWay(true);
+  return It ? <It win={win} /> : null;
+}
 class Guard extends Component<{ name: string; close: () => void; children: ReactNode }, { broken: boolean }> {
   override state = { broken: false };
   private last = 0;
@@ -214,13 +258,16 @@ class Guard extends Component<{ name: string; close: () => void; children: React
 function Count({ kind }: { kind: string }) {
   const p = usePlug(),
     s = useFeed<readonly unknown[]>(kind === 'positions' ? p.positions : p.orders),
-    waits = useWaits();
-  return s.is === 'known' && (kind === 'positions' || kind === 'orders') ? (
-    <small>{s.value.length + (kind === 'orders' ? waits.length : 0)}</small>
+    waits = useWaits(),
+    spreads = val(useSpreads(p))?.filter(workingSpread).length ?? 0,
+    timed = useOverTime(p);
+  return s.is === 'known' && (kind === 'positions' || (kind === 'orders' && timed.is === 'known')) ? (
+    <small>{s.value.length + (kind === 'orders' ? waits.length + spreads + (val(timed)?.length ?? 0) : 0)}</small>
   ) : null;
 }
 export function useName(id: Id) {
-  const { market } = useShell();
+  const { market } = useShell(),
+    guest = useGuest();
   return useSome((n) => {
     const b = boxOf(n, id),
       part = partOf(b?.kind ?? '');
@@ -228,7 +275,7 @@ export function useName(id: Id) {
       const step = (b.chosen as { step?: string } | undefined)?.step;
       return base(marketOf(b, n, market)) + (step ? ' ' + step : '');
     }
-    return part?.name ?? 'Box';
+    return (guest && b ? guestTitle(b.kind, recordedOffered()) : undefined) ?? part?.name ?? 'Box';
   });
 }
 function Tab({ id, g }: { id: Id; g: Group }) {
@@ -252,41 +299,111 @@ function Tab({ id, g }: { id: Id; g: Group }) {
     </button>
   );
 }
+// Measure the complete rows together. A hidden tab has no width, and moving one
+// button can change the space left for the other tabs and the overflow menu.
+interface TabMeasure {
+  row: HTMLElement;
+  more: HTMLElement;
+  tabs: HTMLElement[];
+  show(out: Id[]): void;
+}
+function fitRows(rows: Set<TabMeasure>) {
+  for (const { tabs, more } of rows) {
+    for (const t of tabs) if (t.hidden) t.hidden = false;
+    if (!more.hidden) more.hidden = true;
+  }
+  const crowded = [...rows].filter(({ row }) => row.scrollWidth > row.clientWidth + 1);
+  // Beside the number the open tab may shrink, so every tab is measured before the number stands there.
+  const widths = new Map(
+    crowded.map(({ row, tabs }) => {
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      return [row, new Map(tabs.map((t) => [t, t.offsetWidth + gap]))];
+    }),
+  );
+  for (const { more } of crowded) more.hidden = false;
+  const hidden = new Map<TabMeasure, Id[]>();
+  for (const item of crowded) {
+    const { row, tabs, more } = item;
+    const wide = widths.get(row)!,
+      front = tabs.find((t) => t.classList.contains('active'));
+    let room = row.clientWidth - more.offsetWidth - (front ? wide.get(front)! : 0),
+      full = false;
+    const out: Id[] = [];
+    for (const t of tabs) {
+      if (t === front) continue;
+      full ||= wide.get(t)! > room;
+      if (full) out.push(t.dataset.tab!);
+      else room -= wide.get(t)!;
+    }
+    hidden.set(item, out);
+  }
+  for (const [item, out] of hidden) for (const t of item.tabs) t.hidden = out.includes(t.dataset.tab!);
+  // The count and menu must agree with the buttons in this same picture.
+  flushSync(() => {
+    for (const row of rows) row.show(hidden.get(row) ?? []);
+  });
+}
+
+const tabEyes = new WeakMap<Window, ResizeObserver>();
+const measured = new WeakMap<Element, TabMeasure>();
+function watchRow(item: TabMeasure) {
+  const { row, tabs } = item,
+    win = row.ownerDocument.defaultView ?? window;
+  let eye = tabEyes.get(win);
+  if (!eye) {
+    eye = new win.ResizeObserver((entries) => {
+      const rows = new Set<TabMeasure>();
+      for (const entry of entries) {
+        const item = measured.get(entry.target);
+        if (item) rows.add(item);
+      }
+      fitRows(rows);
+    });
+    tabEyes.set(win, eye);
+  }
+  const parts = [row, row.parentElement!, ...tabs];
+  for (const el of parts) {
+    measured.set(el, item);
+    eye.observe(el);
+  }
+  return () => {
+    for (const el of parts) {
+      measured.delete(el);
+      eye.unobserve(el);
+    }
+  };
+}
+
 /** The tabs that can be read whole. The others stand in a menu that says how many they are. */
 function TabRow({ g }: { g: Group }) {
-  const { store } = useBench(),
+  const { store, hand } = useBench(),
     ref = useRef<HTMLDivElement>(null),
     [rest, setRest] = useState<readonly Id[]>([]);
   useLayoutEffect(() => {
-    const row = ref.current!,
-      more = row.querySelector<HTMLElement>('[data-rest]')!,
-      tabs = [...row.querySelectorAll<HTMLElement>('[data-tab]')];
-    const measure = () => {
-      for (const t of tabs) t.hidden = false;
-      more.hidden = true;
-      const out: Id[] = [];
-      if (row.scrollWidth > row.clientWidth + 1) {
-        more.hidden = false;
-        const gap = parseFloat(getComputedStyle(row).columnGap) || 0,
-          wide = new Map(tabs.map((t) => [t, t.offsetWidth + gap])),
-          front = tabs.find((t) => t.classList.contains('active'));
-        let room = row.clientWidth - more.offsetWidth - (front ? wide.get(front)! : 0),
-          full = false;
-        for (const t of tabs) {
-          if (t === front) continue;
-          full ||= wide.get(t)! > room;
-          if (full) out.push(t.dataset.tab!);
-          else room -= wide.get(t)!;
-        }
-        for (const t of tabs) t.hidden = out.includes(t.dataset.tab!);
-      }
-      setRest((was) => (was.join() === out.join() ? was : out));
-    };
-    measure();
-    const eye = new (row.ownerDocument.defaultView ?? window).ResizeObserver(measure);
-    for (const el of [row, row.parentElement!, ...tabs]) eye.observe(el);
-    return () => eye.disconnect();
+    const row = ref.current!;
+    return watchRow({
+      row,
+      more: row.querySelector<HTMLElement>('[data-rest]')!,
+      tabs: [...row.querySelectorAll<HTMLElement>('[data-tab]')],
+      show: (out) => setRest((was) => (was.join() === out.join() ? was : out)),
+    });
   }, [g]);
+  // Every tab's box draws a row of its own, so an arrow's keyboard goes over to the row that has just come up with the new tab.
+  useLayoutEffect(() => {
+    if (!hand.tabTo || !g.tabs.includes(hand.tabTo)) return;
+    const row = ref.current!,
+      at = row.ownerDocument.activeElement,
+      meant = hand.tabTo === g.on;
+    hand.tabTo = null;
+    // A chart can come a moment later than its box. Whoever has gone on to something else by then stays there.
+    if (meant && (!at || at === row.ownerDocument.body || at.closest('[data-tab]'))) {
+      const tab = row.querySelector<HTMLElement>(`[data-tab="${g.on}"]`);
+      if (tab) {
+        tab.hidden = false;
+        tab.focus();
+      }
+    }
+  }, [g, hand]);
   return (
     <div className="boxTabs" ref={ref}>
       <div
@@ -297,15 +414,15 @@ function TabRow({ g }: { g: Group }) {
           if (!d || e.altKey) return;
           e.preventDefault();
           const to = g.tabs[(g.tabs.indexOf(g.on) + d + g.tabs.length) % g.tabs.length]!;
+          hand.tabTo = to;
           store.show(to);
-          requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-tab="${to}"]`)?.focus());
         }}
       >
         {g.tabs.map((id) => (
           <Tab key={id} id={id} g={g} />
         ))}
       </div>
-      <Pop kind="tabRest" label={`${rest.length} more`} data-rest="" face={`+${rest.length}`}>
+      <Pop kind="tabRest" label={`${rest.length} more`} data-rest="" hidden face={`+${rest.length}`}>
         {(close) =>
           rest.map((id, i) => (
             <TabLine
@@ -334,23 +451,67 @@ function TabLine({ id, start, pick }: { id: Id; start: boolean; pick: () => void
   );
 }
 
+/** A direct visit skips the Desk button's early read. While this visible panel waits for its frame,
+ * join the same feed its chart will take over in a layout effect, before this passive effect lets go. */
+function FirstCandles({ market, chosen }: { market: string; chosen: unknown }) {
+  const plug = usePlug(),
+    listed = useMarket(market)?.id,
+    step = (chosen as Partial<ChartChoice> | undefined)?.step;
+  useEffect(() => {
+    if (!listed || plug.borrowed || plug.replayAt !== undefined || typeof step !== 'string' || readInterval(step) !== step) return;
+    const feed = plug.candles(listed, madeOf(step), 'chart');
+    if (feed.read().is === 'loading') return feed.watch(() => {});
+  }, [plug, listed, step]);
+  return null;
+}
+
+/** What the desk opens with: its bar, its charts and the order. */
+const FIRST: ReadonlySet<string> = new Set(['strip', 'chart', 'ticket']);
+/**
+ * Whether the lists are still to come. A desk that was built behind Home connected all of its boxes to their prices inside the press that opened it, so the
+ * hand waited for every list. Now what it opens with comes first and the lists two pictures later, each in the place it has. That is for the first way in
+ * alone, which draws its lines from box to box meanwhile (`desk-way.ts`). Without those, all of it comes at once.
+ */
+function useListsLater(): boolean {
+  const { watchlist } = usePlug();
+  const [toCome, set] = useState(builtBehind);
+  useLayoutEffect(() => {
+    if (!toCome) return;
+    if (!way.runs) return set(false);
+    let left = false;
+    // Nobody on Home has to have read it, and the list shows nothing before it is read anew. So that read starts with the press, and not with the list.
+    const read = watchlist.watch(() => {});
+    // In one stroke: each list reads what is true now before it is seen.
+    afterNextPicture(() => afterNextPicture(() => left || flushSync(() => set(false))));
+    return () => {
+      left = true;
+      read();
+    };
+  }, [toCome, watchlist]);
+  return toCome;
+}
+
 /** What stands in a box. It never moves in React, so it keeps its state wherever its box goes, also into another window. */
 const Content = memo(function Content({
   id,
   at,
+  seat,
   box,
   g,
   rect,
   shown,
-  many,
+  comes,
+  marked,
 }: {
   id: Id;
   /** The same id, with `@` when it stands in its own window. */ at: Id;
+  /** Its place in React, which goes along into a window of its own. */ seat: string;
   box: Box;
   g: Group | null;
   rect: { w: number; h: number };
   shown: boolean;
-  many: boolean;
+  /** It isn't connected yet (`useListsLater`). */ comes: boolean;
+  /** Its head says its group. */ marked: boolean;
 }) {
   const bench = useBench(),
     { store, hand } = bench,
@@ -362,6 +523,9 @@ const Content = memo(function Content({
     full = useSome((n) => n.full === at),
     // Its market isn't known yet. Until then it stays quiet: it never shows the big chart's for a moment.
     waits = useSome((n) => box.kind === 'chart' && box.link === 0 && !box.market && !n.found);
+  // Activity stops the ticket's own effects while another tab is open, even before the ticket's first visit.
+  const hiddenTicket = !shown && box.kind === 'ticket';
+  useLayoutEffect(() => (hiddenTicket ? shell.drafts?.stands(market, seat, true) : undefined), [hiddenTicket, shell.drafts, market, seat]);
   const seen = useRef(shown);
   if (shown) seen.current = true;
   // Secondary (beside) charts mount one animation frame after the primary desk so Frame 1 stays lean and responsive,
@@ -375,17 +539,42 @@ const Content = memo(function Content({
     return nextFrame(() => startTransition(() => hydrate(true)), win);
   }, [ready, shown, hand, id]);
   const tabs = g && g.tabs.length > 1;
+  // The order is shared even when the other window looks like a self-contained desk. Whatever would move it from there asks first.
+  const outside = bench.separate || at !== id,
+    where = (at !== id && bench.windows.get(id)) || bench,
+    { ask, asks, question } = useOrderAsk(
+      where,
+      outside
+        ? {
+            lead: box.kind === 'ticket' ? 'Every order panel shares one market.' : `${name} is linked to the order.`,
+            hint: (from, to) =>
+              part?.market || sends(box.kind)
+                ? `To explore separately, keep ${base(from)} and choose another group in the ${name} header.`
+                : `To look at ${base(to)} separately, keep ${base(from)} and use a chart in another group.`,
+          }
+        : null,
+      shown && box.link,
+    ),
+    follows = box.kind === 'ticket' && box.link === 1;
+  useLayoutEffect(() => {
+    if (!follows) return;
+    const one = { seat, where };
+    bench.orders.add(one);
+    return () => void bench.orders.delete(one);
+  }, [follows, seat, where, bench]);
   const frame = useMemo(
     () => ({
       tabs: tabs ? <TabRow g={g} /> : null,
-      mark: (many || at !== id) && part?.market ? <Mark id={at} /> : null,
+      mark: marked || (outside && (part?.market || sends(box.kind))) ? <Mark id={at} outside={outside} /> : null,
       menu: <BoxMenu id={at} />,
     }),
-    [tabs, g, many, part, at, id],
+    [tabs, g, marked, part, box.kind, at, outside],
   );
-  const here = useMemo(
+  const here = useMemo<typeof shell>(
     () => ({
       ...shell,
+      // Rows and the market picker in the head must ask the same question.
+      ...asks,
       // In a box that has a market of its own, "find a market" means this box.
       popup: (what: Parameters<typeof shell.popup>[0], text?: string) => {
         if (what === 'search' && !text && box.link !== 1)
@@ -397,19 +586,25 @@ const Content = memo(function Content({
       workspace: full ? ('Chart focus' as const) : ('Trading' as const),
       layout: () => store.fill(id),
     }),
-    [shell, box.link, id, full, store, hand],
+    [shell, box.link, id, full, store, hand, asks],
   );
   const toTrade = useToTrade();
   if (!part || !seen.current) return null;
   const View = part.view;
   // One press on a position turns the desk to that trade; the same press again brings back what stood there.
   const go = (m: string) => {
-    if (box.kind === 'positions') toTrade(m);
-    else if (box.link === 1) shell.go('desk', m);
-    else store.market(at, m);
+    if (box.kind === 'positions') {
+      const { turned } = store.read();
+      ask(turned?.to === m ? turned.from : m, () => toTrade(m));
+    } else if (box.link === 1) here.go('desk', m);
+    else {
+      store.market(at, m);
+      if (sends(box.kind) && box.link && !store.joined(box.link, null, true))
+        store.tell(`${base(m)} went to group ${box.link}. No panel here shows that group yet.`);
+    }
   };
   return (
-    <Activity mode={shown ? 'visible' : 'hidden'}>
+    <Activity mode={shown && !comes ? 'visible' : 'hidden'}>
       <FrameContext.Provider value={frame}>
         <Shell.Provider value={here}>
           <Guard name={name} close={() => store.close([id], name)}>
@@ -417,6 +612,7 @@ const Content = memo(function Content({
               <>
                 <View
                   id={id}
+                  seat={seat}
                   market={market}
                   show={go}
                   w={rect.w}
@@ -429,10 +625,13 @@ const Content = memo(function Content({
                 )}
               </>
             ) : (
-              <section className="chart panel" data-market={waits ? undefined : market} />
+              <section className="chart panel" data-market={waits ? undefined : market}>
+                {shown && !ready && box.link === 0 && box.market && <FirstCandles market={box.market} chosen={box.chosen} />}
+              </section>
             )}
           </Guard>
         </Shell.Provider>
+        {question}
       </FrameContext.Provider>
     </Activity>
   );
@@ -457,7 +656,7 @@ const stepFor = (since: number | null) => {
 export function useToTrade() {
   const { store } = useBench(),
     p = usePlug(),
-    shell = useShell();
+    shell = useUnasked();
   return (m: string) => {
     const turned = store.read().turned;
     if (turned?.to === m) {
@@ -471,44 +670,43 @@ export function useToTrade() {
 }
 function Slot({
   id,
+  kind,
   rect,
   shown,
+  comes,
   full,
   host,
-  gliding,
+  goes,
 }: {
   id: Id;
+  kind: string;
   rect: Rect;
   shown: boolean;
+  comes: boolean;
   full: boolean;
   host: HTMLElement;
-  gliding: boolean;
+  /** The whole desk goes, and not only this box. */
+  goes: { readonly all: boolean };
 }) {
   const { hand } = useBench(),
-    ref = useRef<HTMLDivElement>(null),
-    was = useRef<Rect | null>(null);
+    ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
-    el.append(host);
+    // A desk that comes back finds everything in its place. Put there once more, all of it would be styled anew and lose how far it was scrolled.
+    if (host.parentElement !== el) el.append(host);
     hand.slots.set(id, el);
     return () => {
       hand.slots.delete(id);
+      // What a box showed fades only where the desk stays. For one that goes as a whole nobody asks how far each list was scrolled: that lays the page out.
+      hand.glide.drop(id, el, goes.all ? host.ownerDocument.createElement('div') : host);
     };
-  }, [host, hand, id]);
+  }, [host, hand, id, goes]);
   // The four numbers are the place; the object around them is new at every draw.
   const { x, y, w, h } = rect;
   useLayoutEffect(() => {
-    const el = ref.current!,
-      old = was.current,
-      rect = { x, y, w, h };
-    place(el, rect);
-    if (gliding && shown && (!old || old.x !== rect.x || old.y !== rect.y || old.w !== rect.w || old.h !== rect.h)) {
-      if (old) glide(el, old, rect);
-      else if (was.current === null) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
-    }
-    was.current = shown ? rect : null;
-  }, [x, y, w, h, shown, gliding]);
-  return <div className={'box' + (full ? ' fills' : '')} data-box={id} ref={ref} hidden={!shown} />;
+    hand.glide.put(id, ref.current!, kind, shown ? { x, y, w, h } : null);
+  }, [hand, id, kind, x, y, w, h, shown]);
+  return <div className={'box' + (full ? ' fills' : '')} data-box={id} data-comes={comes ? '' : undefined} ref={ref} hidden={!shown} />;
 }
 /** A box in a window of its own. It comes home when that window closes. */
 function Away({ id, host, sized }: { id: Id; host: HTMLElement; sized: (id: Id, w: number, h: number) => void }) {
@@ -552,7 +750,8 @@ function Away({ id, host, sized }: { id: Id; host: HTMLElement; sized: (id: Id, 
       window.removeEventListener('pagehide', home);
     };
   }, [host, id, store, windows, homes, sized]);
-  return null;
+  const win = windows.get(id);
+  return win && !win.closed ? <KeysThere win={win} /> : null;
 }
 
 /** The extra of round one: the same desk with what is open beside it. */
@@ -586,20 +785,26 @@ export function Desk() {
   useLayoutEffect(() => {
     store.measure(w, h);
   }, [store, w, h]);
+  // React ends the effects of a parent before those of what stands in it, so every box can ask this as it goes.
+  const goes = useRef({ all: false, back: false }).current;
+  useLayoutEffect(() => {
+    goes.all = false;
+    goes.back = true;
+    return () => void (goes.all = true);
+  }, [goes]);
   useLayoutEffect(() => {
     hand.root = ref.current;
     hand.layer = layer.current;
   }, [hand]);
   useKeys(bench, ref);
+  const toCome = useListsLater();
   const look = useFinish();
   const { desk, area } = now,
     rects = useMemo(() => standIn(look, store, desk, area), [look, store, desk, area]);
   const all = useMemo(() => groups(desk.tree), [desk]);
-  const live = [...Object.values(desk.boxes), ...Object.values(now.away)].filter((b) => partOf(b.kind)?.market);
-  const many = new Set(live.map((b) => b.link || 'own')).size > 1 || live.some((b) => b.link === 0);
+  const marked = useMemo(() => marks([...Object.values(desk.boxes), ...Object.values(now.away)]), [desk, now.away]);
   // A box out there and one here may have the same name: every desk has a first chart. The one out there keeps its place in React.
-  const keyOf = (id: Id) =>
-    id[0] === '@' ? id.slice(1) + ':' + now.away[id.slice(1)]!.kind : (now.away[id] ? '~' : '') + id + ':' + desk.boxes[id]!.kind;
+  const keyOf = (id: Id) => store.panelKey(id, now);
   const host = (id: Id) => {
     const key = keyOf(id);
     let el = hosts.current.get(key);
@@ -610,12 +815,39 @@ export function Desk() {
     }
     return el;
   };
+  // A desk that is built behind Home has no layout effects yet, so its boxes stood empty and all they hold was laid out on the first way there.
+  useInsertionEffect(() =>
+    whenLaidOut((room, size) => {
+      if (ref.current || !w) return;
+      const slots = new Map([...room.querySelectorAll<HTMLElement>('.boxes > .box')].map((el) => [el.dataset.box, el]));
+      for (const g of all)
+        for (const id of g.tabs) {
+          const slot = slots.get(id);
+          slot?.append(host(id));
+          if (slot && g.on === id) place(slot, rects.groups.get(g.g)!, size);
+        }
+    }),
+  );
   // Only a change of the desk glides. A window that changes its size doesn't.
   const stood = area.w + 'x' + area.h,
     gliding = settled.current === stood;
   useEffect(() => {
     if (w) settled.current = stood;
   }, [stood, w]);
+  // Nor does a desk that the account brings, or what goes to a window of its own, stands there or comes home.
+  const last = useRef({ now, brought: store.brought }),
+    { away } = now;
+  useLayoutEffect(() => {
+    const was = last.current.now,
+      byHand = last.current.brought === store.brought;
+    last.current = { now, brought: store.brought };
+    const root = ref.current!,
+      here = root.ownerDocument === document;
+    // Nor one that somebody comes back to: nothing on it changed place, but every box had said goodbye as it was left.
+    hand.glide.go(root, here && byHand && was.away === away, !gliding || goes.back);
+    goes.back = false;
+  });
+  useEffect(() => hand.glide.listen(ref.current!.ownerDocument.defaultView ?? window), [hand]);
   useLayoutEffect(() => {
     store.face(market, lent);
   }, [store, market, lent]);
@@ -658,12 +890,14 @@ export function Desk() {
               const fills = now.full === id;
               return (
                 <Slot
-                  key={id}
+                  key={keyOf(id)}
                   id={id}
+                  kind={desk.boxes[id]!.kind}
                   host={host(id)}
-                  gliding={gliding}
+                  goes={goes}
                   full={fills}
                   shown={now.full ? fills : g.on === id}
+                  comes={toCome && !FIRST.has(desk.boxes[id]!.kind)}
                   rect={fills ? { x: 0, y: 0, w: area.w, h: area.h } : rects.groups.get(g.g)!}
                 />
               );
@@ -681,10 +915,12 @@ export function Desk() {
                 <Content
                   id={id}
                   at={at}
+                  seat={store.seat(key)}
                   box={b}
                   g={g}
-                  many={many}
+                  marked={marked(b)}
                   shown={!g || (now.full ? now.full === id : g.on === id)}
+                  comes={toCome && !FIRST.has(b.kind)}
                   rect={g ? (now.full === id ? area : rects.groups.get(g.g)!) : (sizes[id] ?? { w: 600, h: 400 })}
                 />,
                 host(at),

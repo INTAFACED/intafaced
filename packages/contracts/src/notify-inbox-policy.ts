@@ -22,4 +22,3 @@ export const NOTIFY_INBOX_POLICY = defineProcedure({
   }),
   samples: [{ verdict: 'accept' }],
 });
-export type NotifyInboxPolicy = z.output<typeof NOTIFY_INBOX_POLICY.output>;

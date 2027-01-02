@@ -14,7 +14,7 @@ import { derive, has, live, map, type Get, type Pace } from '../store';
 import { billDangersOf, dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { assessLiveDraft, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
 import { mostOf } from './most';
-import { atPrice, supposed } from './suppose';
+import { atPrice, sumsOnce, supposed } from './suppose';
 
 type WalkAwayModule = typeof import('./walk-away');
 
@@ -98,6 +98,22 @@ const heldNow = derive((get): readonly unknown[] => {
   ];
 });
 
+/**
+ * Which of what a warning rests on has come: the list of markets, the account, the fills and each trade's fee. Judged before, a trade has no stop to
+ * offer and a stop no cost, and that isn't left standing until the next price.
+ */
+const cameIn = derive((get): readonly boolean[] => {
+  const own = get(risked);
+  const trades = has(own) ? own.value.positions : [];
+  return [
+    valueOf(get(markets)) !== null,
+    valueOf(get(account)) !== null,
+    valueOf(get(positions)) !== null,
+    has(readFills(get)),
+    ...trades.map((one) => leaveBps(get, one.symbol) !== null),
+  ];
+});
+
 const sameRecord = (a: Readonly<Record<MarketId, Dec>>, b: Readonly<Record<MarketId, Dec>>): boolean => {
   const keysA = Object.keys(a);
   if (keysA.length !== Object.keys(b).length) return false;
@@ -126,7 +142,7 @@ function stopsCheck(
     return last;
   };
   // a trade, a stop or an order counts at once, and so does what this waits for
-  const but = derive((get): readonly unknown[] => [get(loader.loaded), worstDay && get(worstDay), get(holds), get(heldNow)]);
+  const but = derive((get): readonly unknown[] => [get(loader.loaded), worstDay && get(worstDay), get(holds), get(heldNow), get(cameIn)]);
   const check = (get: Get): Known<Readonly<Record<MarketId, Dec>>> => {
     if (!worstDay) return empty();
     const summary = get(leaving);
@@ -148,6 +164,14 @@ function stopsCheck(
   return derive(check, { everyMs: STOPS_EVERY_MS, but });
 }
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
+
+/** Orders in steps take from the bills what the one order takes that they come to once all of them filled: their size together, at their average price. */
+function onceFilled(draft: Draft, { size, price }: Preview): Extract<Draft, { do: 'open' }> | null {
+  if (draft.do === 'open') return draft;
+  if (draft.do !== 'ladder' || !size || !price) return null;
+  const { market, side, leverage, marginMode, stop, target } = draft;
+  return { do: 'open', market, side, kind: 'limit', size: { in: 'base', amount: size }, price, leverage, marginMode, stop, target };
+}
 
 export interface RiskDeps {
   /** Orders that have no answer yet. While nobody can read them, nothing new is proposed. */
@@ -197,7 +221,7 @@ export function createRisk({
       equity: dec(valueOf(get(account))?.equity ?? null),
       atStop: (market): Scaled | null => {
         const row = rows.find((one) => one.market === market);
-        const several = (row?.guards ?? []).filter((one) => one.kind === 'stop').length > 1;
+        const several = (row?.guards ?? []).filter((one) => one.kind === 'stop' && one.rests !== 'ours').length > 1;
         return several ? null : dec(row?.stop?.rest ?? row?.stop?.result ?? null);
       },
       leaveBps: (market) => leaveBps(get, market),
@@ -211,7 +235,7 @@ export function createRisk({
     };
   };
   const reading: Get = (one) => one.read();
-  const pace: Pace = { everyMs: DANGERS_EVERY_MS, but: derive((get): readonly unknown[] => [get(holds), get(heldNow)]) };
+  const pace: Pace = { everyMs: DANGERS_EVERY_MS, but: derive((get): readonly unknown[] => [get(holds), get(heldNow), get(cameIn)]) };
   const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))), pace);
   // Home needs only what stays at the exchange.
   const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))), pace);
@@ -224,10 +248,12 @@ export function createRisk({
     if (!has(own) || draft?.do !== 'open') return null;
     const then = preview(draft);
     const made = supposed(own.value, draft, then, setting(draft.market, draft));
-    return made && { account: made, sums: then.after };
+    const now = valueOf(account.read());
+    return made && { account: made, sums: sumsOnce(then, draft.market, now), rates: now };
   };
-  const impactFor = (draft: Draft, then: Preview): DraftImpact | undefined => {
-    if (draft.do !== 'open') return undefined;
+  const impactFor = (asked: Draft, then: Preview): DraftImpact | undefined => {
+    const draft = onceFilled(asked, then);
+    if (!draft) return undefined;
     const own = risked.read();
     if (!has(own)) return undefined;
     const sum = orNull(summary(reading));
@@ -269,6 +295,12 @@ export function createRisk({
     return impact ? { ...then, impact } : then;
   };
   return {
+    /** What a question about the whole account rests on beside its own reading. Null: the account isn't read yet. */
+    around: (get: Get): Around | null => {
+      const own = get(risked);
+      return has(own) ? around(get, own.value) : null;
+    },
+    pace,
     dangers,
     leaving,
     walkAway,

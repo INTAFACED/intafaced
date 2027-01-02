@@ -1,4 +1,5 @@
 import type { AlertWait } from '@intafaced/contracts/alert-wait';
+import type { Watch } from '@intafaced/contracts/alert-watch';
 import type { AlertPlan } from './owner-values.js';
 import {
   type SourcedAlertKind,
@@ -130,6 +131,8 @@ export type PriceAlert = {
   readonly unwatched?: AlertUnwatchedSpan | null;
   /** What to prepare when it happens. Such an alert is a waiting order: it fires once and is never edited. */
   readonly wait?: AlertWait | null;
+  /** What it waits for when that isn't one price. `targetPrice` is then the price when it was set. */
+  readonly watch?: Watch | null;
 };
 
 export type AlertUnwatchedSpan = { readonly from: Date; readonly to: Date };
@@ -147,11 +150,12 @@ export type AlertEdit = {
   readonly extras?: readonly AlertExtra[];
   readonly frequency?: AlertFrequency;
   readonly source?: AlertPriceSource;
+  readonly watch?: Watch;
 };
 
 export type AlertEditState = Pick<
   PriceAlert,
-  'direction' | 'targetPrice' | 'condition' | 'name' | 'message' | 'expiresAt' | 'extras' | 'frequency' | 'source'
+  'direction' | 'targetPrice' | 'condition' | 'name' | 'message' | 'expiresAt' | 'extras' | 'frequency' | 'source' | 'watch'
 >;
 
 export type CreatePriceAlertInput = {
@@ -173,6 +177,7 @@ export type CreatePriceAlertInput = {
   readonly maxOpen?: number;
   readonly plan?: AlertPlan;
   readonly wait?: AlertWait;
+  readonly watch?: Watch;
 };
 
 export type MarkQuote =

@@ -3,12 +3,17 @@
  * to do then by the reader of every other line, at the price it waits for. A line with "if" or "when" in it never means "now".
  */
 import { WAIT_FRAME_MS, WAIT_LONGEST_MS, type WaitFrame } from '@intafaced/contracts/alert-wait';
+import { hundredths } from '../../base/cents.ts';
 import { plainly } from '../../base/command/numbers';
-import type { Draft, Market, MarketId, Preview, Said, Time } from '../../plug';
-import type { WaitAsk, WaitLook, When } from '../../plug/waits';
+import type { Dec, Draft, Market, MarketId, Preview, Said, Time } from '../../plug';
+import { readCondition, whenOfWatch, type Found } from '../../base/conditions';
+import type { Away, WaitAsk, WaitLook, When } from '../../plug/waits';
+import { ordinary } from '../../base/command/ordinary';
 import { called, names, say } from '../say/reader';
+import { WATCH_FRAME_MS, type Watch } from '@intafaced/contracts/alert-watch';
 import { ONE, abs, div, mul, num, parse, posOf, text, toStep, usd, ZERO, type Amount, type Look, type Mine } from '../say/seen';
 import { coinOf } from '../orders/words';
+import { happensAt } from './happens';
 import { actWords, waitsFor } from './words';
 
 /** When the candle of now ends. */
@@ -31,6 +36,58 @@ export const shifted = (look: Look, id: MarketId, price: Amount, preview?: Look[
   best: (one) => (one === id ? { bid: price, ask: price } : look.best(one)),
 });
 
+const NO_PRICE = 'Name the price of the order, or leave it out: then it goes at the market.',
+  NO_STOP = 'Enter a stop price. The market price at that time isn’t known.';
+
+/** How far two shares of a price may lie apart because both stand on the steps of their market, in percent. */
+const STEPS = ONE / 20n;
+
+/**
+ * What to do then, read by the reader of every other line. Only futures can wait, so "buy eth" that could mean two markets means the one that can:
+ * nobody is asked a question with one answer.
+ */
+function readAct(all: readonly Market[], read: (of: readonly Market[]) => Said): { said: Said; all: readonly Market[] } {
+  const said = read(all),
+    fine = ({ draft, problems }: Said): boolean => draft !== null && !problems.some((one) => one.weight === 'stops');
+  if (fine(said)) return { said, all };
+  const futures = all.filter((one) => one.kind === 'perp'),
+    again = read(futures);
+  return fine(again) ? { said: again, all: futures } : { said, all };
+}
+
+/** The market an order is for. Not always the one it waits for: "if btc falls below 60k, buy eth". */
+const aimOf = (d: Draft, look: Look, m: Market): Market => ('market' in d && d.market ? look.market(d.market) : null) ?? m;
+
+/**
+ * What was said as a distance, by the same words read at another price of the order's own market: whatever moves along. Nobody knows that price
+ * at the moment it happens, so the distance is kept and the price worked out then.
+ */
+function distances(d: Draft, mark: Amount, read: (price: Amount) => Said, m: Market): { away: Away } | { problem: string } {
+  const at = (draft: Draft | null, one: 'stop' | 'target' | 'price'): Dec | undefined => {
+      const said: unknown = Object.entries(draft ?? {}).find(([name]) => name === one)?.[1];
+      return typeof said === 'string' && said !== 'none' && said !== 'keep' && said !== 'entry' ? said : undefined;
+    },
+    there = toStep(m, mark + mark / 20n),
+    other = read(there).draft,
+    moves = (one: 'stop' | 'target' | 'price'): boolean => at(d, one) !== undefined && at(d, one) !== at(other, one),
+    share = (dec: Dec, of: Amount): Amount => div(abs(parse(dec) - of), of) * 100n;
+  if (moves('price')) return { problem: NO_PRICE };
+  let away: Away = {};
+  for (const one of ['stop', 'target'] as const) {
+    if (!moves(one)) continue;
+    if (d.do !== 'open') return { problem: NO_STOP };
+    const [here, then] = [at(d, one)!, at(other, one)],
+      far = share(here, mark);
+    // "Target 2r" beside a stop at a price, or "stop 50 below", is another share of every price: nobody can say today which one it will be.
+    if (then === undefined || abs(far - share(then, there)) > STEPS) return { problem: `Say the ${one} as a price or in percent.` };
+    away = { ...away, [one]: hundredths(text(far), 'half-up') };
+  }
+  return { away };
+}
+
+/** "Limit 1% below", "limit 50 under": how far from a price, where the price itself has to stand. */
+const LIMIT_AWAY =
+  /\blimit\s+(?:at\s+|of\s+)?\$?\d[\d.,]*k?\s*(?:%|percent|(?:dollars?\s+|usdc?\s+)?(?:below|beneath|under|above|over|away|from|lower|higher)\b)/i;
 const IF = '(?:if|when|once|whenever|as soon as)';
 const TELL = /^(?:then\s+)?(?:please\s+)?(?:tell|alert|notify|ping|warn|remind|wake|let)\b[^,]*$/i;
 /** The one number of a condition, or null. `far`: "5 %", away from now. */
@@ -194,6 +251,8 @@ const EMPTY = { ask: null, does: null, effect: '', leaves: false, warns: null, w
 
 /** Null: this is no waiting order, and something else may read it. */
 export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: string, here: MarketId | null): WaitLook | null {
+  // "Put 200 on eth going up and get me out if it drops 3 percent" opens a trade now, and its "if" is the stop. Nothing that is open is closed by it.
+  if (ordinary(line, (w) => Boolean(called(w, names(all))?.length))) return null;
   const lead = new RegExp(`^\\s*(${IF})\\s+`, 'i').exec(line),
     until: Time = now + WAIT_LONGEST_MS;
   const pick = (ms: readonly Market[]): Market =>
@@ -202,6 +261,15 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
     ms.find((m) => m.kind === 'perp' && !m.id.includes(':')) ??
     ms.find((m) => m.kind === 'perp') ??
     ms[0]!;
+  const marketOf = (book: ReturnType<typeof names>) => (word: string) => {
+    const ms = called(word, book);
+    return ms?.length ? pick(ms) : null;
+  };
+  // An indicator, funding or open interest: that is no one price, and is read by its own reader.
+  const starts = lead?.[0].length ?? new RegExp(`^(.*\\S)\\s+${IF}\\s+(?=\\S)`, 'i').exec(line)?.[0].length;
+  const found = starts === undefined || /^\s*what\b/i.test(line) ? null : readCondition(line, starts, marketOf(names(all)));
+  if (found && starts !== undefined)
+    return onWatch({ mine: s, look, all, now, at: doesAt }, line, here, found, { starts, lead: !!lead }, pick);
   let r: Read,
     act: string,
     front = '',
@@ -364,12 +432,14 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
       : { ...sofar, act: 'tell me', ask: { line: said, market: m.id, when, draft: null }, effect: '', problem: null, next: [] };
   if (new RegExp(`\\b(?:${IF})\\b`, 'i').test(act)) return { ...sofar, problem: 'One “if” in a line.', next: [] };
   const there = happensAt(when, mark);
-  const x: Said = say(
-      s,
-      shifted(look, m.id, there, (draft) => doesAt(draft, m!.id, text(there))),
-      all,
-      act,
-      m.id,
+  const { said: x, all: among } = readAct(all, (of) =>
+      say(
+        s,
+        shifted(look, m!.id, there, (draft) => doesAt(draft, m!.id, text(there))),
+        of,
+        act,
+        m!.id,
+      ),
     ),
     wrong = x.problems.find((y) => y.weight === 'stops'),
     d = x.draft;
@@ -382,27 +452,166 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
   if (wrong && /takes no stop/.test(wrong.words) && bare !== act) on.unshift(whole(`${bare} no stop`));
   if (!d || wrong) return { ...sofar, problem: typing ? 'What then?' : (wrong?.words ?? 'What then?'), next: on.slice(0, 4) };
   if (d.do === 'withdraw' || d.do === 'leverage' || d.do === 'margin') return { ...sofar, problem: 'Only a trade can wait.', next: [] };
+  // In its own market the price of that moment is known now. In another one it is not.
+  const aim = aimOf(d, look, m),
+    aimed = aim.id === m.id ? null : look.mark(aim.id);
+  let kept: Away = {};
+  if (aim.id !== m.id) {
+    if (aimed === null) return { ...sofar, problem: `No price for ${aim.base} yet.`, next: [] };
+    const apart = distances(
+      d,
+      aimed,
+      (at) =>
+        say(
+          s,
+          shifted(look, aim.id, at, (draft) => doesAt(draft, aim.id, text(at))),
+          among,
+          act,
+          m!.id,
+        ),
+      aim,
+    );
+    if ('problem' in apart) return { ...sofar, problem: apart.problem, next: [] };
+    kept = apart.away;
+  }
   const does = doesAt(d, m.id, text(there)),
     no = does.problems.find((y) => y.weight === 'stops');
-  if (no) return { ...sofar, act: actWords(d, look.market), does, problem: no.words, next: on.slice(0, 4) };
-  const ask: WaitAsk = { line: said, market: m.id, when, draft: d };
+  if (no) return { ...sofar, act: actWords(d, look.market, kept), does, problem: no.words, next: on.slice(0, 4) };
+  const ask: WaitAsk = { line: said, market: m.id, when, draft: d, ...(kept.stop || kept.target ? { away: kept } : {}) };
   const warned = [...does.problems, ...x.problems].find((y) => y.weight === 'warns')?.words ?? null;
   return {
     ...sofar,
-    act: actWords(d, look.market),
+    act: actWords(d, look.market, kept),
     ask,
     does,
-    effect: effectOf(d, does, m),
+    effect: effectOf(d, does, aim),
+    ...termsOf(s, aim, d, does),
     warns: first(s, m, mark, there, d) ?? warned,
     problem: null,
     next: [],
   };
 }
 
-/** The price it happens at. A candle may close beyond a line that the price is past already: then the best anybody can say is the price now. */
-export function happensAt({ is, way, price }: When, mark: Amount | null): Amount {
-  const line = parse(price);
-  return is === 'close' && mark !== null && (way === 'up' ? mark > line : mark < line) ? mark : line;
+/** The same for a condition that was chosen by mouse: only what to do then is typed. A line somebody drew can be waited for this way alone. */
+export function readThen(reads: Reads, watch: Watch, market: Market, act: string): WaitLook {
+  const front = `If ${coinOf(market.id)} ${whenOfWatch(watch).says}`,
+    line = `${front}, ${act}`;
+  const found: Found<Market> = { market, watch, problem: null, next: [], strange: [], end: front.length };
+  const one = onWatch(reads, line, market.id, found, { starts: 0, lead: true }, (ms) => ms[0]!)!;
+  // Only what stands behind the condition was asked for.
+  return { ...one, next: one.next.map((x) => (x.startsWith(front) ? x.slice(front.length).replace(/^[\s,]+/, '') : x)) };
+}
+
+/** "If eth rsi goes below 30 on 1h, buy $500 stop 2%": the condition is read, and this is what to do then. Nobody knows at which price that will be. */
+function onWatch(
+  { mine: s, look, all, now, at: doesAt }: Reads,
+  line: string,
+  here: MarketId | null,
+  found: Found<Market>,
+  { starts, lead }: { starts: number; lead: boolean },
+  pick: (ms: readonly Market[]) => Market,
+): WaitLook | null {
+  const said = line.trim(),
+    after = line.slice(found.end),
+    skip = /^[\s,;:.→-]*(?:then\b[\s,]*)?/i.exec(after)![0].length,
+    before = line
+      .slice(0, starts)
+      .replace(new RegExp(`[\\s,;]+${IF}\\s+$`, 'i'), '')
+      .trim(),
+    act = lead ? after.slice(skip).trim() : before,
+    left = lead ? '' : after.replace(/[\s,;.!]+$/, '').trim(),
+    front = line.slice(0, found.end).trimEnd();
+  // "Tell me when eth rsi is below 30" is an alert, and Search has a line for it.
+  if (!lead && TELL.test(act)) return null;
+  let m = found.market;
+  if (!m && !lead) {
+    // The market may stand only in what to do.
+    const x = say(s, look, all, act, here).parts.find((p) => p.means && called(p.text.toLowerCase(), names(all))),
+      ms = x && called(x.text.toLowerCase(), names(all));
+    if (ms?.length) m = pick(ms);
+  }
+  m ??= here ? look.market(here) : null;
+  const base: WaitLook = { ...EMPTY, words: said, act, market: m?.id ?? null, problem: null, next: [], until: now + WAIT_LONGEST_MS };
+  const whole = (then: string): string =>
+    lead ? `${front}, ${then}` : `${then} ${line.slice(line.length - line.slice(before.length).length).trim()}`;
+  if (found.problem !== null) return { ...base, problem: found.problem, next: found.next.map((x) => `${front}${x}`) };
+  if (left) return { ...base, problem: `I don’t know “${left}”.` };
+  if (!m) return { ...base, problem: 'Which market?' };
+  const mark = look.mark(m.id);
+  const when: When = whenOfWatch(found.watch!),
+    { watch } = when,
+    words = waitsFor(m.id, when),
+    ends = watch.on === 'close' && watch.frame ? (Math.floor(now / WATCH_FRAME_MS[watch.frame]) + 1) * WATCH_FRAME_MS[watch.frame] : null;
+  const sofar: WaitLook = { ...base, words, when, closes: ends };
+  const p = posOf(s, m.id),
+    coin = m.base.toLowerCase();
+  if (!act)
+    return {
+      ...sofar,
+      problem: 'What then?',
+      next: [...(p ? [whole('close half'), whole(`close ${coin}`)] : [whole('buy $500 stop 2%')]), whole('tell me')],
+    };
+  if (TELL.test(act))
+    return {
+      ...sofar,
+      act: 'tell me',
+      until: null,
+      ask: {
+        line: said,
+        market: m.id,
+        when,
+        draft: null,
+        ...(/\b(?:whenever|every time|each time|always)\b/i.test(line) ? { again: true as const } : {}),
+      },
+      warns: null,
+    };
+  if (new RegExp(`\\b(?:${IF})\\b`, 'i').test(act)) return { ...sofar, problem: 'One “if” in a line.' };
+  if (LIMIT_AWAY.test(act)) return { ...sofar, problem: NO_PRICE };
+  if (mark === null) return { ...sofar, problem: `No price for ${m.base} yet.` };
+  const read = (of: Market, price: Amount, list: readonly Market[]): Said =>
+    say(
+      s,
+      shifted(look, of.id, price, (draft) => doesAt(draft, of.id, text(price))),
+      list,
+      act,
+      m!.id,
+    );
+  const { said: x, all: among } = readAct(all, (list) => read(m!, mark, list)),
+    wrong = x.problems.find((y) => y.weight === 'stops'),
+    d = x.draft,
+    typing = (wrong?.words ?? '').startsWith('What about ');
+  if (!d || wrong)
+    return { ...sofar, problem: typing ? 'What then?' : (wrong?.words ?? 'What then?'), next: x.next.map((y) => whole(y)).slice(0, 4) };
+  if (d.do === 'withdraw' || d.do === 'leverage' || d.do === 'margin') return { ...sofar, problem: 'Only a trade can wait.' };
+  const aim = aimOf(d, look, m),
+    aimed = look.mark(aim.id);
+  if (aimed === null) return { ...sofar, problem: `No price for ${aim.base} yet.` };
+  const apart = distances(d, aimed, (at) => read(aim, at, among), aim);
+  if ('problem' in apart) return { ...sofar, problem: apart.problem };
+  const { away } = apart;
+  const does = doesAt(d, aim.id, text(aimed)),
+    no = does.problems.find((y) => y.weight === 'stops');
+  if (no) return { ...sofar, act: actWords(d, look.market, away), does, problem: no.words };
+  const effect = effectOf(d, does, aim);
+  return {
+    ...sofar,
+    act: actWords(d, look.market, away),
+    ask: { line: said, market: m.id, when, draft: d, ...(away.stop || away.target ? { away } : {}) },
+    does,
+    effect: effect && `At the price now: ${effect}`,
+    ...termsOf(s, aim, d, does),
+    warns: [...does.problems, ...x.problems].find((y) => y.weight === 'warns')?.words ?? null,
+  };
+}
+
+/** An order that waits can't bring a leverage (plan.ts): it goes out at the ticket's, and that is said before it is kept. */
+function termsOf(s: Mine, m: Market, d: Draft, p: Preview): Pick<WaitLook, 'currentTerms'> {
+  if (d.do !== 'open' || m.kind !== 'perp' || p.effect === 'closes' || p.effect === 'shrinks') return {};
+  if (s.unread || s.old) return { currentTerms: null };
+  const open = posOf(s, m.id);
+  if (open) return { currentTerms: { leverage: text(open.lev), marginMode: open.iso !== null ? 'isolated' : 'cross' } };
+  const set = (s.usual ?? s.setting)(m.id);
+  return { currentTerms: set && { leverage: text(set.lev), marginMode: set.mode } };
 }
 
 /** The dollars of it, in one line. */
@@ -414,12 +623,12 @@ function effectOf(d: Draft, p: Preview, m: Market): string {
   }
   if (d.do === 'open' && p.size) {
     // Without a stop of its own, what `ifStop` holds is the position it adds to, and this line is about the order.
-    const at = d.stop === 'none' ? null : (p.ownIfStop ?? p.ifStop);
+    const at = d.stop === 'none' ? null : p.effect === 'adds' ? p.ownIfStop : (p.ownIfStop ?? p.ifStop);
     const stop = at
-      ? ` ≈${usd(abs(parse(at)))} ${parse(at) < ZERO ? 'loss' : 'gain'} if filled at the stop.`
+      ? ` ≈${usd(abs(parse(at)))} ${parse(at) < ZERO ? 'loss' : 'gain'} at the stop loss.`
       : d.stop === 'none'
-        ? ' No stop.'
-        : '';
+        ? ' No stop loss.'
+        : ' Loss at stop unknown.';
     return `${num(parse(p.size))} ${m.base}${p.price ? ` at ${num(parse(p.price))}` : ''}.${stop}`;
   }
   return '';

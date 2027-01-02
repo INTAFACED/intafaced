@@ -1,5 +1,6 @@
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
+import type { CountedDay } from './closed-desk-day.js';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
 export type DailyLossMode = 'advisory' | 'blocking';
@@ -44,6 +45,30 @@ export interface DailyLossLimitStore {
   forgetReached(key: DailyLossKey, from: Date): Promise<void>;
   /** Every limit that stops new trades at this moment. */
   blocking(venueId: string, now: Date): Promise<readonly DailyLossRecord[]>;
+  /** The last day that was counted whole for this account. Null: none, or it can't be read, so the day is counted. */
+  countedDay(key: DailyLossKey): Promise<CountedDay | null>;
+  keepCounted(key: DailyLossKey, day: CountedDay | null): Promise<void>;
+}
+
+const Exact = z.string().transform((text) => parseAmount(text));
+const Counted = z.object({
+  since: z.number(),
+  countedAt: z.number(),
+  asset: z.string(),
+  result: Exact,
+  paid: Exact,
+  look: z.object({
+    cash: Exact.nullable(),
+    coins: z.string(),
+    positions: z.array(z.object({ symbol: z.string(), side: z.enum(['long', 'short']), size: Exact, entryPrice: Exact, markPrice: Exact })),
+  }),
+});
+
+/** As it lies in the database: every amount as its exact text. */
+function countedText({ since, countedAt, asset, result, paid, look }: CountedDay): string {
+  const positions = look.positions.map(({ symbol, side, size, entryPrice, markPrice }) => ({ symbol, side, size, entryPrice, markPrice }));
+  const day = { since, countedAt, asset, result, paid, look: { cash: look.cash, coins: look.coins, positions } };
+  return JSON.stringify(day, (_name, value: unknown) => (typeof value === 'bigint' ? formatAmount(value) : value));
 }
 
 const id = (k: DailyLossKey) => `${k.userId}\n${k.venueId}\n${k.owner}`;
@@ -51,6 +76,7 @@ const id = (k: DailyLossKey) => `${k.userId}\n${k.venueId}\n${k.owner}`;
 export class InMemoryDailyLossLimitStore implements DailyLossLimitStore {
   readonly rows = new Map<string, DailyLossRecord>();
   readonly warnings = new Map<string, Map<string, DailyLossWarnedOrder>>();
+  readonly counted = new Map<string, CountedDay>();
   async get(key: DailyLossKey) {
     return this.rows.get(id(key)) ?? null;
   }
@@ -77,6 +103,13 @@ export class InMemoryDailyLossLimitStore implements DailyLossLimitStore {
   async forgetReached(key: DailyLossKey, from: Date) {
     const row = this.rows.get(id(key));
     if (row?.reachedAt && row.reachedAt >= from) this.rows.set(id(key), { ...row, reachedAt: null });
+  }
+  async countedDay(key: DailyLossKey) {
+    return this.counted.get(id(key)) ?? null;
+  }
+  async keepCounted(key: DailyLossKey, day: CountedDay | null) {
+    if (day) this.counted.set(id(key), day);
+    else this.counted.delete(id(key));
   }
   async blocking(venueId: string, now: Date) {
     return [...this.rows.values()].filter(
@@ -118,7 +151,17 @@ const recordOf = (r: Row): DailyLossRecord => ({
   updatedAt: r.updated_at,
 });
 
+/** The person's own limit inside of somebody else's step. Whoever changes it waits until that step is done. */
+export async function limitHeldBy(tx: TransactionSql, { userId, venueId, owner }: DailyLossKey): Promise<DailyLossRecord | null> {
+  const rows = Row.array().parse(
+    await tx`
+      SELECT * FROM trade.user_venue_daily_loss_limits WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} FOR SHARE`,
+  );
+  return rows[0] ? recordOf(rows[0]) : null;
+}
+
 const ReachedRow = z.object({ reached_at: z.date() });
+const CountedRow = z.object({ counted_day: z.string() });
 const WarnedRow = z.object({
   venue_client_order_id: z.string(),
   asset: z.string(),
@@ -191,6 +234,22 @@ export class SqlDailyLossLimitStore implements DailyLossLimitStore {
         AND CASE WHEN pending AND pending_effective_at <= ${now} THEN pending_mode ELSE mode END = 'blocking'`,
     );
     return rows.map(recordOf);
+  }
+
+  async countedDay({ userId, venueId, owner }: DailyLossKey) {
+    const rows = CountedRow.array().parse(
+      await this.sql`
+      SELECT counted_day FROM trade.user_venue_daily_loss_limits
+      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} AND counted_day IS NOT NULL`,
+    );
+    const kept = rows[0] && Counted.safeParse(JSON.parse(rows[0].counted_day));
+    return kept?.success ? kept.data : null;
+  }
+
+  async keepCounted({ userId, venueId, owner }: DailyLossKey, day: CountedDay | null) {
+    await this.sql`
+      UPDATE trade.user_venue_daily_loss_limits SET counted_day = ${day && countedText(day)}
+      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
   }
 
   async update(key: DailyLossKey, fn: (current: DailyLossRecord | null) => DailyLossRecord) {

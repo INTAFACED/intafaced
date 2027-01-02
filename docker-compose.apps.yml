@@ -41,6 +41,8 @@ x-app: &app
     context: .
     dockerfile: Dockerfile
     target: runtime
+    # Blank everywhere but on production (tooling/host/host.mjs): packages/real-money-lock opens nothing without it.
+    args: { BUILT_FROM: '${BUILT_FROM:-}' }
   restart: unless-stopped
   logging: *logs
 
@@ -167,22 +169,26 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       POSTGRES_DB: intafaced
+      # `?sslmode=verify-full` on a host (tooling/host): encrypted, and only to our own database. Blank: open, as on a laptop.
+      DATABASE_LINE: ${DATABASE_LINE:-}
       # Each role's rotated password, when a deployment set one (blank: the published dev password).
       SVC_IDENTITY_DB_PASSWORD: ${SVC_IDENTITY_DB_PASSWORD:-}
-      SVC_TOKEN_DB_PASSWORD: ${SVC_TOKEN_DB_PASSWORD:-}
       SVC_TRADE_DB_PASSWORD: ${SVC_TRADE_DB_PASSWORD:-}
-      SVC_PAY_DB_PASSWORD: ${SVC_PAY_DB_PASSWORD:-}
-      SVC_P2P_DB_PASSWORD: ${SVC_P2P_DB_PASSWORD:-}
-      SVC_BANK_DB_PASSWORD: ${SVC_BANK_DB_PASSWORD:-}
       SVC_PROTOCOL_DB_PASSWORD: ${SVC_PROTOCOL_DB_PASSWORD:-}
       SVC_INDEXER_DB_PASSWORD: ${SVC_INDEXER_DB_PASSWORD:-}
       SVC_NOTIFY_DB_PASSWORD: ${SVC_NOTIFY_DB_PASSWORD:-}
       SVC_SUPPORT_DB_PASSWORD: ${SVC_SUPPORT_DB_PASSWORD:-}
       SVC_OPS_DB_PASSWORD: ${SVC_OPS_DB_PASSWORD:-}
-      SVC_QUANT_DB_PASSWORD: ${SVC_QUANT_DB_PASSWORD:-}
       SVC_PARTNER_DESK_DB_PASSWORD: ${SVC_PARTNER_DESK_DB_PASSWORD:-}
       SVC_PAYOUT_DESK_DB_PASSWORD: ${SVC_PAYOUT_DESK_DB_PASSWORD:-}
       SVC_TRADER_RECORD_DB_PASSWORD: ${SVC_TRADER_RECORD_DB_PASSWORD:-}
+      SVC_PERSONAL_PAY_DB_PASSWORD: ${SVC_PERSONAL_PAY_DB_PASSWORD:-}
+      SVC_GET_PAID_DB_PASSWORD: ${SVC_GET_PAID_DB_PASSWORD:-}
+      SVC_MONEY_DB_PASSWORD: ${SVC_MONEY_DB_PASSWORD:-}
+      SVC_SAVINGS_DB_PASSWORD: ${SVC_SAVINGS_DB_PASSWORD:-}
+      SVC_ONCHAIN_DESK_DB_PASSWORD: ${SVC_ONCHAIN_DESK_DB_PASSWORD:-}
+      SVC_STRATEGY_LAB_DB_PASSWORD: ${SVC_STRATEGY_LAB_DB_PASSWORD:-}
+      SVC_FOLLOW_DB_PASSWORD: ${SVC_FOLLOW_DB_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -203,7 +209,7 @@ services:
     restart: 'no'
     command: ['/app/svc-ledger', 'migrate']
     environment:
-      DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced${DATABASE_LINE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -224,7 +230,7 @@ services:
       SERVICE_NAME: svc-ledger
       HTTP_PORT: '4001'
       IDENTITY_URL: http://svc-identity:4002
-      DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced${DATABASE_LINE:-}
       # svc-ledger merges `authEnvSchema` for its OPERATOR surface
       # (the operator doors, src/env.rs), so this is required at boot with no default — and it
       # was never set here. The service crash-looped on `JWT_ACCESS_SECRET:
@@ -346,6 +352,16 @@ services:
       SUPPORT_URL: http://svc-support:4017
       TAX_URL: http://svc-tax:4020
       OPS_URL: http://svc-ops:4022
+      # Services beside the app. Blank is off: the door says "not available", and the rest goes on.
+      LAB_URL: ${LAB_URL:-}
+      FOLLOW_URL: ${FOLLOW_URL:-}
+      PERSONAL_PAY_URL: ${PERSONAL_PAY_URL:-}
+      GET_PAID_URL: ${GET_PAID_URL:-}
+      MONEY_URL: ${MONEY_URL:-}
+      PAYOUTS_URL: ${PAYOUTS_URL:-}
+      SAVINGS_URL: ${SAVINGS_URL:-}
+      ONCHAIN_DESK_URL: ${ONCHAIN_DESK_URL:-}
+      EDGE_PAGE_ROOMS: ${EDGE_PAGE_ROOMS:-}
     ports: ['127.0.0.1:4000:4000']
     # The kill-switch state file (EDGE_KILL_STATE_PATH, relative to /app) outlives a recreated container, so an
     # incident halt is not lost on a redeploy. A new volume holds no file: the edge halts every module until an operator
@@ -374,7 +390,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-identity
       HTTP_PORT: '4002'
-      DATABASE_URL: postgres://svc_identity:${SVC_IDENTITY_DB_PASSWORD:-svc_identity}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_identity:${SVC_IDENTITY_DB_PASSWORD:-svc_identity}@postgres:5432/intafaced${DATABASE_LINE:-}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?missing — copy .env.example to .env}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
@@ -486,7 +502,9 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-trade
       HTTP_PORT: '4004'
-      DATABASE_URL: postgres://svc_trade:${SVC_TRADE_DB_PASSWORD:-svc_trade}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_trade:${SVC_TRADE_DB_PASSWORD:-svc_trade}@postgres:5432/intafaced${DATABASE_LINE:-}
+      # What an idea trades with: this login can't raise a limit.
+      TRADE_IDEAS_DATABASE_URL: postgres://svc_trade_ideas:${SVC_TRADE_IDEAS_DB_PASSWORD:-svc_trade_ideas}@postgres:5432/intafaced${DATABASE_LINE:-}
       LEDGER_URL: http://svc-ledger:4001
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
@@ -528,6 +546,10 @@ services:
       TRADE_FEE_SCHEDULE: ${TRADE_FEE_SCHEDULE:-}
       # The asset panel's coin facts: blank refuses by name; `coingecko` reads its public API (no key).
       TRADE_COIN_FACTS_SOURCE: ${TRADE_COIN_FACTS_SOURCE:-}
+      # Daily rates for the tax file: blank refuses by name; `ecb` reads the European Central Bank's public reference rates (no key).
+      TRADE_DAY_RATES_SOURCE: ${TRADE_DAY_RATES_SOURCE:-}
+      # Dates of rate decisions, inflation and jobs: blank refuses by name; `publishers` reads the publishers' public calendars (no key).
+      TRADE_BIG_DATES_SOURCE: ${TRADE_BIG_DATES_SOURCE:-}
       # Quant live deploy (R-quant / PX-S15). Empty = named refuse
       # (`trade.quant_live_deploy_unpinned`). Compose never invents a pin
       # or launches a live runtime. Paper still cannot ledger.
@@ -673,7 +695,7 @@ services:
     restart: 'no'
     command: ['/app/svc-bank', 'migrate']
     environment:
-      DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced${DATABASE_LINE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -693,7 +715,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-bank
       HTTP_PORT: '4009'
-      DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced${DATABASE_LINE:-}
       LEDGER_URL: http://svc-ledger:4001
       # Identity answers who a handle is, step-up approvals and account state.
       IDENTITY_URL: http://svc-identity:4002
@@ -794,7 +816,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-notify
       HTTP_PORT: '4015'
-      DATABASE_URL: postgres://svc_notify:${SVC_NOTIFY_DB_PASSWORD:-svc_notify}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_notify:${SVC_NOTIFY_DB_PASSWORD:-svc_notify}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Same public ticker surface svc-bank reads for portfolio values.
       # Without this, price watches stay dark forever in the compose stack even
       # though trade is up and the live MarkSource factory is wired in code.
@@ -845,7 +867,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-support
       HTTP_PORT: '4017'
-      DATABASE_URL: postgres://svc_support:${SVC_SUPPORT_DB_PASSWORD:-svc_support}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_support:${SVC_SUPPORT_DB_PASSWORD:-svc_support}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Read-only dependency. No LEDGER_URL, and there never will be one: this
       # mountain moves no value (§0.6) and a refund is a request it files, not a
       # transaction it posts.
@@ -888,7 +910,7 @@ services:
     restart: 'no'
     command: ['/app/svc-tax', 'migrate']
     environment:
-      DATABASE_URL: postgres://svc_tax:${SVC_TAX_DB_PASSWORD:-svc_tax}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_tax:${SVC_TAX_DB_PASSWORD:-svc_tax}@postgres:5432/intafaced${DATABASE_LINE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -924,7 +946,7 @@ services:
       # Role svc_tax and schema tax come from postgres-init.
       # svc-tax-migrate applies its migrations. Blank DATABASE_POOL_MAX (x-service-env)
       # refuses tax.database_pool_max_unset when this URL is set. Never invent a pool size.
-      DATABASE_URL: postgres://svc_tax:${SVC_TAX_DB_PASSWORD:-svc_tax}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_tax:${SVC_TAX_DB_PASSWORD:-svc_tax}@postgres:5432/intafaced${DATABASE_LINE:-}
     expose: ['4020']
     healthcheck:
       <<: *healthcheck
@@ -949,7 +971,7 @@ services:
       <<: *service-env
       SERVICE_NAME: svc-trader-record
       HTTP_PORT: '4036'
-      DATABASE_URL: postgres://svc_trader_record:${SVC_TRADER_RECORD_DB_PASSWORD:-svc_trader_record}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_trader_record:${SVC_TRADER_RECORD_DB_PASSWORD:-svc_trader_record}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Who asks, for the limit per caller: the web front says it, and whatever else svc-edge believes.
       TRADER_RECORD_FRONT_DOOR: ${EDGE_TRUST_PROXY:-172.30.0.10}
     # The signing key: key.json in .env.d/svc-trader-record/, made by services/svc-trader-record/scripts/new-key.mjs.
@@ -976,7 +998,7 @@ services:
       <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-payout-desk
       HTTP_PORT: '4035'
-      DATABASE_URL: postgres://svc_payout_desk:${SVC_PAYOUT_DESK_DB_PASSWORD:-svc_payout_desk}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_payout_desk:${SVC_PAYOUT_DESK_DB_PASSWORD:-svc_payout_desk}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Who asks, for the limits per caller: the web front says it, and whatever else svc-edge believes.
       PAYOUT_DESK_FRONT_DOOR: ${EDGE_TRUST_PROXY:-172.30.0.10}
     # secret.json, and relayer.json when it sends by itself, in .env.d/svc-payout-desk/.
@@ -990,9 +1012,165 @@ services:
       default:
       front: { ipv4_address: 172.30.0.15 }
 
+  # What following a trader would have left somebody, after every cost. It reads public past trades through the one reader of the real exchange,
+  # holds no money and no key, and sends no order. Where that reader stands and the app fee are in .env.d/svc-follow.env.
+  # OFF BY DEFAULT: it starts only under `--profile follow`, and until both are set it refuses every question and names what is missing.
+  # ONE instance: two would read the same trader twice.
+  svc-follow:
+    <<: *app
+    container_name: intafaced-svc-follow
+    profiles: ['follow']
+    command: ['node', 'services/svc-follow/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-follow.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify]
+      SERVICE_NAME: svc-follow
+      HTTP_PORT: '4061'
+      DATABASE_URL: postgres://svc_follow:${SVC_FOLLOW_DB_PASSWORD:-svc_follow}@postgres:5432/intafaced${DATABASE_LINE:-}
+    expose: ['4061']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
+  # A trading idea in somebody's own words, tried on past prices with every cost. It trades nothing and holds no key. Where the past prices
+  # come from and the app fee are in .env.d/svc-strategy-lab.env.
+  # OFF BY DEFAULT: it starts only under `--profile strategy-lab`, and without a reader of past prices beside it (LAB_HISTORY_URL) it refuses
+  # to start and names that. Only the practice exchange is such a reader, and no real server runs it.
+  svc-strategy-lab:
+    <<: *app
+    container_name: intafaced-svc-strategy-lab
+    profiles: ['strategy-lab']
+    command: ['node', 'services/svc-strategy-lab/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-strategy-lab.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify]
+      SERVICE_NAME: svc-strategy-lab
+      HTTP_PORT: '4037'
+      DATABASE_URL: postgres://svc_strategy_lab:${SVC_STRATEGY_LAB_DB_PASSWORD:-}@postgres:5432/intafaced${DATABASE_LINE:-}
+    expose: ['4037']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
+  # What is promised out of a person's own wallet, once for every part of the app that pays from it, so no dollar is promised twice. It holds no money
+  # and no key. Our own services ask it, and its owner what stands there. Its network and who pays from the wallets (MONEY_ROOMS) are in .env.d/svc-money.env.
+  # OFF BY DEFAULT: it starts only under `--profile money`, and it refuses every network but a test one.
+  svc-money:
+    <<: *app
+    container_name: intafaced-svc-money
+    profiles: ['money']
+    command: ['node', 'services/svc-money/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-money.env', required: false }]
+    environment:
+      <<: [*service-env, *internal-secret, *edge-verify]
+      SERVICE_NAME: svc-money
+      HTTP_PORT: '4062'
+      DATABASE_URL: postgres://svc_money:${SVC_MONEY_DB_PASSWORD:-svc_money}@postgres:5432/intafaced${DATABASE_LINE:-}
+      IDENTITY_URL: http://svc-identity:4002
+    expose: ['4062']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
+  # Dollars that wait earn, and are back in the wallet before a payment needs them. They lie in the person's own savings, moved by one contract that can't
+  # send them anywhere else, by what the person signed once. Only the app's front door asks it. Its network and its keys are in .env.d/svc-savings.env.
+  # OFF BY DEFAULT: it starts only under `--profile savings`, and it refuses every network but a test one.
+  svc-savings:
+    <<: *app
+    container_name: intafaced-svc-savings
+    profiles: ['savings']
+    command: ['node', 'services/svc-savings/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-savings.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify, *internal-secret]
+      SERVICE_NAME: svc-savings
+      HTTP_PORT: '4067'
+      DATABASE_URL: postgres://svc_savings:${SVC_SAVINGS_DB_PASSWORD:-svc_savings}@postgres:5432/intafaced${DATABASE_LINE:-}
+      PROTOCOL_URL: http://svc-protocol:4012
+      SAVINGS_MONEY_URL: http://svc-money:4062
+      IDENTITY_URL: http://svc-identity:4002
+    # The key that moves what people signed for (SAVINGS_RUNNER_KEY_FILE), in .env.d/svc-savings/.
+    volumes:
+      - ${SETTINGS_DIR:-./.env.d}/svc-savings:/run/savings:ro
+    expose: ['4067']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
+  # People pay each other from the app's own wallet: by name, a request, a bill, a repeat or a link. It keeps no money: each payment is signed in
+  # the wallet, and the token takes it once. Only the app's front door asks it. Its network and its fee key are in .env.d/svc-personal-pay.env.
+  # OFF BY DEFAULT: it starts only under `--profile personal-pay`, and it refuses every network but a test one.
+  svc-personal-pay:
+    <<: *app
+    container_name: intafaced-svc-personal-pay
+    profiles: ['personal-pay']
+    command: ['node', 'services/svc-personal-pay/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-personal-pay.env', required: false }]
+    environment:
+      <<: [*service-env, *internal-secret, *edge-verify]
+      SERVICE_NAME: svc-personal-pay
+      HTTP_PORT: '4038'
+      DATABASE_URL: postgres://svc_personal_pay:${SVC_PERSONAL_PAY_DB_PASSWORD:-svc_personal_pay}@postgres:5432/intafaced${DATABASE_LINE:-}
+      IDENTITY_URL: http://svc-identity:4002
+      LEDGER_URL: http://svc-ledger:4001
+      PROTOCOL_URL: http://svc-protocol:4012
+    # relayer.json, which pays the network's fees, in .env.d/svc-personal-pay/.
+    volumes:
+      - ${SETTINGS_DIR:-./.env.d}/svc-personal-pay:/run/personal-pay:ro
+    expose: ['4038']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
+  # People are paid by a link: once, by invoice, or every month with a place in a group. It keeps no money: each payment is signed in the buyer's
+  # wallet, and the token takes it once. The app's front door asks it, and svc-bank for a sale paid by card. Its network and its chats are in .env.d/svc-get-paid.env.
+  # OFF BY DEFAULT: it starts only under `--profile get-paid`, and it refuses every network but a test one.
+  svc-get-paid:
+    <<: *app
+    container_name: intafaced-svc-get-paid
+    profiles: ['get-paid']
+    command: ['node', 'services/svc-get-paid/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-get-paid.env', required: false }]
+    environment:
+      <<: [*service-env, *internal-secret, *edge-verify]
+      SERVICE_NAME: svc-get-paid
+      HTTP_PORT: '4064'
+      DATABASE_URL: postgres://svc_get_paid:${SVC_GET_PAID_DB_PASSWORD:-svc_get_paid}@postgres:5432/intafaced${DATABASE_LINE:-}
+      IDENTITY_URL: http://svc-identity:4002
+      LEDGER_URL: http://svc-ledger:4001
+      PROTOCOL_URL: http://svc-protocol:4012
+    # keys.json, which pays the network's fees and opens the doorman's chats, in .env.d/svc-get-paid/.
+    volumes:
+      - ${SETTINGS_DIR:-./.env.d}/svc-get-paid:/run/get-paid:ro
+    expose: ['4064']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
+  # Orders from a person's own wallet, filled by CoW Protocol on its test network. No money and no key here. Its node, our fee and the block to
+  # begin at are in .env.d/svc-onchain-desk.env.
+  # OFF BY DEFAULT: it starts only under `--profile onchain-desk`. Without its settings it refuses to start and names the missing one.
+  svc-onchain-desk:
+    <<: *app
+    container_name: intafaced-svc-onchain-desk
+    profiles: ['onchain-desk']
+    command: ['node', 'services/svc-onchain-desk/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-onchain-desk.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify, *internal-secret]
+      SERVICE_NAME: svc-onchain-desk
+      HTTP_PORT: '4039'
+      DATABASE_URL: postgres://svc_onchain_desk:${SVC_ONCHAIN_DESK_DB_PASSWORD:-svc_onchain_desk}@postgres:5432/intafaced${DATABASE_LINE:-}
+      # Whether somebody froze their account, asked right before anything of theirs goes out.
+      IDENTITY_URL: http://svc-identity:4002
+    expose: ['4039']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
   # Leaders of trading groups get a part of the app fee on their members' trades, from the exchange itself, on its test network. No money and no
   # key here. Its share of the exchange's limit, the fee and the shares are in .env.d/svc-partner-desk.env.
-  # OFF BY DEFAULT: it starts only under `--profile partner-desk`, and it refuses APP_ENV=prod.
+  # OFF BY DEFAULT: it starts only under `--profile partner-desk`, and with APP_ENV=prod only where PARTNER_DESK_PRODUCTION is on.
   # ONE instance, but for a change to a new version: two do the same work twice.
   svc-partner-desk:
     <<: *app
@@ -1004,7 +1182,7 @@ services:
       <<: *service-env
       SERVICE_NAME: svc-partner-desk
       HTTP_PORT: '4030'
-      DATABASE_URL: postgres://svc_partner_desk:${SVC_PARTNER_DESK_DB_PASSWORD:-svc_partner_desk}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_partner_desk:${SVC_PARTNER_DESK_DB_PASSWORD:-svc_partner_desk}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Who asks, for the limit per caller: the web front says it, and whatever else svc-edge believes.
       PARTNER_DESK_FRONT_DOOR: ${EDGE_TRUST_PROXY:-172.30.0.10}
     expose: ['4030']
@@ -1029,7 +1207,7 @@ services:
       # The CRM schema (`ops`, 6 migrations). Without this the fleet never creates it and
       # outreach intake refuses ops.crm.storage_unconfigured. Storage also needs a positive
       # OPS_DATABASE_POOL_MAX, which stays a blank pass-through: never invent a pool size.
-      DATABASE_URL: postgres://svc_ops:${SVC_OPS_DB_PASSWORD:-svc_ops}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_ops:${SVC_OPS_DB_PASSWORD:-svc_ops}@postgres:5432/intafaced${DATABASE_LINE:-}
       OPS_DATABASE_POOL_MAX: ${OPS_DATABASE_POOL_MAX:-}
       # IDENTITY_URL below is the founder authority and approval client.
       LEDGER_URL: http://svc-ledger:4001
@@ -1092,7 +1270,10 @@ services:
       # 4012: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4012'
       IDENTITY_URL: http://svc-identity:4002
-      DATABASE_URL: postgres://svc_protocol:${SVC_PROTOCOL_DB_PASSWORD:-svc_protocol}@postgres:5432/intafaced
+      # Asked whether payments are stopped for everybody, before a protected account pays somebody.
+      LEDGER_URL: http://svc-ledger:4001
+      TRADE_URL: http://svc-trade:4004
+      DATABASE_URL: postgres://svc_protocol:${SVC_PROTOCOL_DB_PASSWORD:-svc_protocol}@postgres:5432/intafaced${DATABASE_LINE:-}
       # No :-31337: unset must not echo Anvil as live. env.ts refuses blank.
       PROTOCOL_CHAIN_ID: ${PROTOCOL_CHAIN_ID:-}
       # No :-http://evm:8545: unset must not invent a live RPC. env.ts refuses
@@ -1148,7 +1329,7 @@ services:
       SERVICE_NAME: svc-indexer
       # 4013: every port from 4000 to 4012 is already taken above.
       HTTP_PORT: '4013'
-      DATABASE_URL: postgres://svc_indexer:${SVC_INDEXER_DB_PASSWORD:-svc_indexer}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_indexer:${SVC_INDEXER_DB_PASSWORD:-svc_indexer}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Matches PROTOCOL_CHAIN_ID — the two services describe one chain.
       # No :-31337: unset must not echo Anvil as live. env.ts refuses blank.
       INDEXER_CHAIN_ID: ${PROTOCOL_CHAIN_ID:-}

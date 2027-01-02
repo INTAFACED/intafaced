@@ -17,6 +17,8 @@ export const OFFER_GATES = {
   vault_transfer: { read: 'vaults' },
   staking_transfer: { read: 'staking' },
   staking_delegate: { read: 'staking' },
+  borrow: { read: 'loan' },
+  repay: { read: 'loan' },
 };
 
 /** A screen that may send a refused kind while its issue is being built: `{ file, kind, issue }`. */

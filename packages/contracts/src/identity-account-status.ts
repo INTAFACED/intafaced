@@ -28,7 +28,6 @@ export const ACCOUNT_RESTRICTION_KINDS = [
   'capability_off',
 ] as const;
 export const accountRestrictionKindSchema = z.enum(ACCOUNT_RESTRICTION_KINDS);
-export type AccountRestrictionKind = z.infer<typeof accountRestrictionKindSchema>;
 
 export const SELF_FREEZE_REASONS = ['compromise', 'temporary', 'personal'] as const;
 export const ACCOUNT_STATUS_REASONS = [...accountCloseReasonCodes, ...SELF_FREEZE_REASONS, 'set_by_you', 'set_by_support'] as const;
@@ -58,7 +57,6 @@ export const accountLiftSchema = z.discriminatedUnion('by', [
     })
     .strict(),
 ]);
-export type AccountLift = z.infer<typeof accountLiftSchema>;
 
 export const accountRestrictionSchema = z
   .object({

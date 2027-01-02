@@ -5,15 +5,20 @@ import {
   type ProcedureRecord,
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
+import { takeAhead } from './ahead';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
-import { canWaitForPolls, gatherer, readParsedBody } from './together';
+import { canWaitForPolls, gatherer, readParsedBody, waitsLike } from './together';
+import { isAside, isLineSilent, joinLine, overLine } from './silent-line';
 import { trpcBatcher } from './trpc-batch';
+import { noteTyped } from './typed-names';
 import {
   deviceAuthorisationSchema,
   errorEnvelopeSchema,
   p2pLimitSchema,
   resultEnvelopeSchema,
   secondStepSchema,
+  type textOfferSchema,
+  type textProblemSchema,
 } from '@intafaced/contracts/wire-envelope';
 import type { z, ZodType } from 'zod';
 import { readFast } from './read-fast';
@@ -37,11 +42,27 @@ export type ApiResult<T> =
       p2pLimit?: P2pLimit;
       deviceAuthorisation?: DeviceAuthorisation;
       secondStep?: SecondStep;
+      /** Place by place, what was wrong with a text somebody wrote. */
+      problems?: TextProblem[];
+      /** Whole texts near theirs that would do, the nearest first. */
+      offers?: TextOffer[];
+      /** Roughly how much longer what was asked for takes, when it is on its way. */
+      waitSeconds?: number;
+      /** What was read of a text that only lacks one thing. */
+      understood?: string[];
+      /** What of theirs would lose something by it. They have to say yes to each. */
+      wouldLose?: { ideaId: string; name: string }[];
+      /** The days, as "2026-10-29", on which the same can be had and nothing is lost. */
+      costsNothing?: { from: string; to: string };
+      /** The door in front of the services turned this try of a write away. That says nothing about an earlier one: `uncertain` beside it means that one is still without an answer. */
+      sent?: false;
     };
 
 export type DeviceAuthorisation = z.infer<typeof deviceAuthorisationSchema>;
 export type SecondStep = z.infer<typeof secondStepSchema>;
 export type P2pLimit = z.infer<typeof p2pLimitSchema>;
+export type TextProblem = z.infer<typeof textProblemSchema>;
+export type TextOffer = z.infer<typeof textOfferSchema>;
 export type RequestOptions = {
   signal?: AbortSignal;
   bearer?: string;
@@ -61,6 +82,9 @@ export type RestOptions = RequestOptions & {
 export const NOT_SENT = 'edge.not_sent';
 /** This call went nowhere. It says nothing about an earlier one for the same thing. */
 export const wentNowhere = (result: ApiResult<unknown>): boolean => !result.ok && result.code === NOT_SENT;
+/** What the door says of a try that it never passed on. A service that says `sent: false` itself has looked at what it was asked, so that one is an answer. */
+const turnedAway = (status: number, code: string | undefined, sent: false | undefined): boolean =>
+  code === NOT_SENT || code === 'edge.rate_limited' || (status >= 500 && sent === false && !!code?.startsWith('edge.'));
 /** The writes of this page that nobody answered, by their exact words. What signs somebody in isn't kept. */
 const unanswered = new Set<string>();
 
@@ -101,7 +125,9 @@ const callUrl = (record: Pick<AppProcedure, 'module' | 'path'>, input: unknown) 
 const restUrl = (path: string, query: RestOptions['query'] = {}) => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
-  return `/api/v1${path}${params.size ? `?${params}` : ''}`;
+  // These fixed reads belong to the bank. The versioned REST prefix belongs to trading.
+  const prefix = ['/bank/card-art/dragon', '/bank/card-art/tiger', '/bank/card-art/wolf'].includes(path) ? '/api' : '/api/v1';
+  return `${prefix}${path}${params.size ? `?${params}` : ''}`;
 };
 
 export function createApiClient(
@@ -114,7 +140,7 @@ export function createApiClient(
     onUnauthorized?: (requestToken: string | undefined) => unknown;
   } = {},
 ) {
-  const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const fetcher = overLine(options.fetch ?? globalThis.fetch.bind(globalThis));
   const credentials = options.credentials ?? 'same-origin';
   const together = gatherer((url, token, signal) => {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 15_000);
@@ -137,9 +163,10 @@ export function createApiClient(
     const result = await ask(url, method, schema, input, ...rest);
     if (method === 'GET' || url.startsWith('/api/identity/')) return result;
     const words = `${method} ${url} ${JSON.stringify(input)}`;
-    if (wentNowhere(result)) return unanswered.has(words) ? authoredRefusal('uncertain', { key: 'gatewayUncertain' }) : result;
+    if (!result.ok && result.sent === false)
+      return unanswered.has(words) ? { ...authoredRefusal('uncertain', { key: 'gatewayUncertain' }), sent: false } : result;
     if (!result.ok && result.reason === 'uncertain') unanswered.add(words);
-    else if (result.ok || result.reason !== 'aborted') unanswered.delete(words);
+    else if (result.ok || (result.reason !== 'aborted' && result.reason !== 'unauthorized')) unanswered.delete(words);
     return result;
   };
   async function ask<T>(
@@ -152,6 +179,8 @@ export function createApiClient(
     successor?: string,
   ): Promise<ApiResult<T>> {
     if (requestOptions.signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
+    const isLineRead = method === 'GET' && isAside(requestOptions.signal);
+    if (isLineRead && isLineSilent()) return authoredRefusal('unreachable', { key: 'serviceUnreachable' });
     if (method !== 'GET' && options.canWrite && !options.canWrite()) return authoredRefusal('aborted', { key: 'accountChanged' });
     const headers: Record<string, string> = input === undefined ? {} : { 'content-type': 'application/json' };
     const overridden = requestOptions.bearer !== undefined;
@@ -173,14 +202,20 @@ export function createApiClient(
       () => controller.abort(new Error('Request timed out')),
       requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000,
     );
+    const line = isLineRead ? joinLine(() => controller.abort(new Error('The line is silent'))) : undefined;
+    // The signal that the shared question hears: it has to end with this read, or the question would stay behind in the silence.
+    const sharedSignal = isLineRead ? waitsLike(controller.signal, requestOptions.signal) : requestOptions.signal;
     try {
+      const gathered = () =>
+        (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, sharedSignal) : undefined) ??
+        (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
+          ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
+          : undefined);
       const kept =
         method === 'GET'
           ? (takePrimed(primedKey(url, token, credentials)) ??
-            (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
-            (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
-              ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
-              : undefined))
+            takeAhead(url, token)?.then((said) => said ?? gathered() ?? null) ??
+            gathered())
           : undefined;
       const response =
         (kept && (await untilAborted(kept, controller.signal))) ??
@@ -280,9 +315,16 @@ export function createApiClient(
                 )
               : { ok: false as const, reason, message, status: response.status }),
           ...(code ? { code } : {}),
+          ...(method !== 'GET' && turnedAway(response.status, code, data?.sent) ? { sent: false as const } : {}),
           ...(requestId ? { requestId } : {}),
           ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
           ...(code === 'auth.account_frozen' && error?.data?.accountState ? { accountState: error.data.accountState } : {}),
+          ...(data?.problems?.length ? { problems: data.problems } : {}),
+          ...(data?.offers?.length ? { offers: data.offers } : {}),
+          ...(data?.waitSeconds === undefined ? {} : { waitSeconds: data.waitSeconds }),
+          ...(data?.understood?.length ? { understood: data.understood } : {}),
+          ...(data?.wouldLose?.length ? { wouldLose: data.wouldLose } : {}),
+          ...(data?.costsNothing ? { costsNothing: data.costsNothing } : {}),
           ...(error?.data?.p2pLimit ? { p2pLimit: error.data.p2pLimit } : {}),
           ...(code === 'auth.device_authorisation_required' && error?.data?.deviceAuthorisation
             ? { deviceAuthorisation: error.data.deviceAuthorisation }
@@ -304,6 +346,8 @@ export function createApiClient(
           { key: method === 'GET' ? 'unverifiedRead' : 'unverifiedWrite' },
           response.status,
         );
+      if (method !== 'GET') noteTyped(url, input);
+      noteTyped(url, data.data);
       return { ok: true, data: data.data };
     } catch {
       if (method === 'GET' && requestOptions.signal?.aborted) return authoredRefusal('aborted', { key: 'stopped' });
@@ -312,6 +356,7 @@ export function createApiClient(
       });
     } finally {
       clearTimeout(timeout);
+      line?.left();
       requestOptions.signal?.removeEventListener('abort', cancel);
     }
   }

@@ -8,7 +8,7 @@ import {
 } from '@intafaced/config';
 import { InvalidControlBodyError, statusForAuthError, type AdminApi } from './admin-api.js';
 import { DualControlError } from './dual-control.js';
-import { ActionApprovalConsumeError, edgeActionPayloadHash, readApprovalIds } from './action-approval-consume.js';
+import { ActionApprovalConsumeError, assertApprovalKind, edgeActionPayloadHash, readApprovalIds } from './action-approval-consume.js';
 import { evaluateGeoBlock, geoBlockHttpStatus, geoBlockPublicBody } from './geo-block.js';
 import { resolveRequestRegion, regionResolutionStatusLine } from './geo-region.js';
 import { isTrustedProxyPeerFromEnv } from './trust-proxy.js';
@@ -347,7 +347,10 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void
 
     let approverId: string | null = null;
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-    if (request.status === 'cleared' || request.status === 'rejected') {
+    // Whatever ends a case takes a reason and a second person. Only keeping it open takes neither.
+    if (request.status !== 'pending') {
+      const closes: Record<string, string> = { itemId, status: request.status, reason };
+      if (request.status === 'partner_cleared') closes.partnerRef = request.partnerRef.trim();
       if (reason.length < 12) {
         return reply.code(400).send({
           error: 'A disposition reason of at least 12 characters is required and is stored with the decision.',
@@ -360,13 +363,14 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void
           {
             approvalId: ids.approvalId,
             operationId: ids.operationId,
-            payloadHash: edgeActionPayloadHash('edge.compliance_disposition', { itemId, status: request.status, reason }),
+            payloadHash: edgeActionPayloadHash('edge.compliance_disposition', closes),
             targetService: 'svc-edge',
             targetId: `disposition:${itemId}`,
             expectedVersion: '1',
           },
           auth.principal,
         );
+        assertApprovalKind(consumed, 'edge.compliance_disposition');
         if (!consumed.approverId || consumed.approverId === auth.principal.userId) {
           return reply.code(400).send({
             error: 'The approver must be a different person from the operator who runs the disposition.',

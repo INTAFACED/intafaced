@@ -37,6 +37,7 @@ export type WalletRead =
   | 'openOrders'
   /** Somebody else's: without our own labels, which our server is asked for by address. */
   | 'theirOpenOrders'
+  | 'ordersOverTime'
   | 'orderByClientId'
   | 'orderHistory'
   | 'leverage'
@@ -44,9 +45,14 @@ export type WalletRead =
   | 'isolatedMargin'
   | 'fundingPayments'
   | 'feeTier'
+  | 'referral'
   | 'agents'
+  | 'arrivals'
+  | 'deposits'
   | 'departures'
-  | 'ownMoves';
+  | 'ownMoves'
+  | 'loan'
+  | 'lending';
 
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
 
@@ -144,6 +150,8 @@ export function walletReader(
       arg?: string | WalletHistoryQuery,
       fresh?: boolean,
     ): Promise<ApiResult<T>> {
+      // A loan is read only at our practice exchange, which has no reader here. At the real one nobody borrows through us.
+      if (read === 'loan') return refused('error', 'trade.venue.not_offered', '', 422);
       const account: UserVenueAccount = { venueId: target.venueId, owner: owner.trim().toLowerCase(), subAccount: null };
       let value: unknown;
       try {
@@ -183,6 +191,7 @@ export function walletReader(
           const shown = await labelled(account.owner, open.value);
           value = { ...open, value: shown.orders };
         } else if (read === 'theirOpenOrders') value = await reads.openOrders(account);
+        else if (read === 'ordersOverTime') value = await reads.ordersOverTime(account);
         else if (read === 'orderByClientId') {
           const one = await reads.orderByClientId(account, typeof arg === 'string' ? arg : '');
           if (one.value === null) value = one;
@@ -192,11 +201,16 @@ export function walletReader(
           }
         } else if (read === 'agents') {
           value = await reads.agents(account);
+        } else if (read === 'arrivals' || read === 'deposits') {
+          value = await reads[read](account);
         } else if (read === 'departures') {
           value = await reads.departures(account);
         } else if (read === 'ownMoves') {
           value = await reads.ownMoves(account);
-        } else if (read === 'feeTier') {
+        } else if (read === 'lending') {
+          value = await reads.lentAndOwed(account);
+        } else if (read === 'referral') value = await reads.referral(account);
+        else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);
       } catch (err) {

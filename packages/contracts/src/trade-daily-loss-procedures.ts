@@ -3,7 +3,9 @@ import { defineProcedure, type Refusals } from './procedure.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
-const WRITE = { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' } as const;
+/** Only the person loosens their own limit. A program's key may make it stricter where a call says so. */
+const WRITE = { caller: 'scope', scope: 'trade:write', keys: 'never', check: 'venueTradeClear' } as const;
+const TIGHTEN = { ...WRITE, keys: 'only_tighter' } as const;
 
 const decimal = z.string().regex(/^[0-9]+(\.[0-9]+)?$/);
 const owner = z.string().max(64);
@@ -36,6 +38,7 @@ export const dailyLossViewSchema = z.object({
 const refuse = (map: Record<string, 'BAD_REQUEST' | 'SERVICE_UNAVAILABLE'>): Refusals => Object.freeze(map);
 
 const COMMON = {
+  /** Nobody can say right now. From a call that changes the limit it also means that nothing was changed. */
   'trade.daily_loss_unavailable': 'SERVICE_UNAVAILABLE',
   'trade.daily_loss_request_invalid': 'BAD_REQUEST',
 } as const;
@@ -64,13 +67,33 @@ export const DAILY_LOSS_SET = defineProcedure({
   name: 'trade.dailyLoss.set',
   kind: 'mutation',
   path: 'dailyLoss.set',
-  access: WRITE,
+  access: TIGHTEN,
   refusals: refuse({ ...COMMON, 'trade.daily_loss_field_invalid': 'BAD_REQUEST' }),
   input: z.object({ owner, limit: z.string().max(64), mode: z.enum(DAILY_LOSS_MODES).optional() }),
   output: dailyLossViewSchema,
   samples: [
     { verdict: 'accept', input: { owner: OWNER, limit: '250' } },
     { verdict: 'accept', input: { owner: OWNER, limit: '100.5', mode: 'blocking' } },
+    { verdict: 'refuse', input: { owner: OWNER, limit: '100', mode: 'hard' } },
+    { verdict: 'refuse', input: { owner: OWNER } },
+  ],
+});
+
+/**
+ * The same limit, from the next day on (00:00 UTC): today stays as it is, also when it has lost more already. A looser one still waits its 24 hours.
+ * A call of its own, because a service that doesn't know it has to refuse: one that ignored a word in `set` would stop new trades at once.
+ */
+export const DAILY_LOSS_SET_FOR_TOMORROW = defineProcedure({
+  ...base,
+  name: 'trade.dailyLoss.setForTomorrow',
+  kind: 'mutation',
+  path: 'dailyLoss.setForTomorrow',
+  access: TIGHTEN,
+  refusals: refuse({ ...COMMON, 'trade.daily_loss_field_invalid': 'BAD_REQUEST' }),
+  input: z.object({ owner, limit: z.string().max(64), mode: z.enum(DAILY_LOSS_MODES).optional() }),
+  output: dailyLossViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, limit: '250', mode: 'blocking' } },
     { verdict: 'refuse', input: { owner: OWNER, limit: '100', mode: 'hard' } },
     { verdict: 'refuse', input: { owner: OWNER } },
   ],

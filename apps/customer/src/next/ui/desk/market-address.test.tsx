@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import './no-owner-stacks.testkit.ts';
 import { Activity, act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,11 +8,13 @@ import { cell } from '../../live/cell.ts';
 import type { Account, Fill, Known, Market, Order, Plug, Position, Quote, Who } from '../../plug.ts';
 import { useShell } from './core.tsx';
 
+const drawn = vi.hoisted(() => ({ desk: 0 }));
 vi.mock('./boxes/Boxes', () => ({
   Bench: ({ children }: { children: ReactNode }) => <>{children}</>,
   Bolder: () => null,
   Desk: () => {
     const shell = useShell();
+    drawn.desk++;
     return (
       <div>
         <span data-market={shell.market} />
@@ -33,7 +36,6 @@ vi.mock('./Workspace', () => ({ KeyGuide: () => null, Keys: () => null, DeskKeys
 vi.mock('./after', () => ({ Pulse: () => null }));
 vi.mock('./Moved', () => ({ LeftToday: () => null }));
 vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));
-vi.mock('../glass/wake.ts', () => ({ useWake: () => {} }));
 
 import Desktop from './index.tsx';
 
@@ -137,6 +139,32 @@ describe('Desk market address sync across watchlist switches and Activity re-ent
     expect(host.querySelector('[data-market]')?.getAttribute('data-market')).toBe('BTC-PERP');
     expect(calls).toEqual([{ room: 'desk', market: 'BTC-PERP' }]);
 
+    act(() => root.unmount());
+  });
+
+  // Catches: a new shell at every draw of the workspace. The whole desk, every box of it, was then drawn again at each way here, each window and each notice.
+  it('draws its boxes again only when what they show changed', () => {
+    const plug = makePlug(),
+      host = document.createElement('div'),
+      root = createRoot(host);
+    document.body.append(host);
+    const renderDesk = (at: Visit) => act(() => root.render(<Desktop plug={plug} version={1} at={at} here={() => {}} />));
+    renderDesk({ room: 'desk', market: 'BTC-PERP' });
+    drawn.desk = 0;
+
+    // Somebody comes back: the address is another object and says the same.
+    renderDesk({ room: 'desk', market: 'BTC-PERP' });
+    // A window opens over the desk, and goes.
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })));
+    expect(host.querySelector('.workArea')?.hasAttribute('data-shut')).toBe(true);
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })));
+    expect(host.querySelector('.workArea')?.hasAttribute('data-shut')).toBe(false);
+    expect(drawn.desk).toBe(0);
+
+    // Another market is something to draw.
+    renderDesk({ room: 'desk', market: 'SOL-PERP' });
+    expect(drawn.desk).toBeGreaterThan(0);
+    expect(host.querySelector('[data-market]')?.getAttribute('data-market')).toBe('SOL-PERP');
     act(() => root.unmount());
   });
 });

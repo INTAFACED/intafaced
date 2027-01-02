@@ -67,6 +67,8 @@ export interface Contract<S> {
   readonly address: Address;
   /** What `eth_getCode` says. Any text of hex digits will do. */
   readonly code?: Hex;
+  /** The block it came with: before that nobody finds anything at its address. It has always been there if nothing is said. */
+  since?: number;
   start(): S;
   copy(state: S): S;
   /** Answers with the bytes that the real contract would return, or throws `Reverted`. */
@@ -158,8 +160,8 @@ export interface WorldOptions {
   readonly start?: number;
 }
 export interface Replacement {
-  /** How many of the newest blocks. */
-  readonly blocks: number;
+  /** How many of the newest blocks. `upTo`: as many of them as can still be replaced by the time it happens, and maybe none. */
+  readonly blocks: number | { readonly upTo: number };
   /** What was in them: waits for a block again, is forgotten, or each with this chance. */
   readonly keep?: 'all' | 'none' | number;
   /** Whether the branch that is left goes on growing, with nothing in it. */
@@ -184,6 +186,8 @@ export class World {
   full = false;
   /** Answers calls without an address: code that is only sent along to look something up. Gets what every contract remembers. */
   codeOnly: ((data: Hex, contracts: ReadonlyMap<Address, unknown>) => Hex) | null = null;
+  /** Hears what time a block will have, before anybody can see that block. For whoever keeps the clocks of a story. */
+  onTime: ((ms: number) => void) | null = null;
   private readonly contracts = new Map<Address, Contract<unknown>>();
   private readonly byHash = new Map<Hex, Block>();
   private readonly inBlocks = new Map<Hex, Block[]>();
@@ -212,7 +216,11 @@ export class World {
     this.contracts.set(address, contract);
     return contract;
   }
-  contractAt = (address: Address): Contract<unknown> | undefined => this.contracts.get(lower(address));
+  /** What stood at an address as of a block, by now if none is given. */
+  contractAt = (address: Address, number = Infinity): Contract<unknown> | undefined => {
+    const contract = this.contracts.get(lower(address));
+    return contract === undefined || number < (contract.since ?? 0) ? undefined : contract;
+  };
   /** What a contract remembers as of a block, the newest one if none is given. */
   stateOf<S>(contract: Contract<S>, block: Block = this.newest): S {
     const state = block.state.contracts.get(lower(contract.address));
@@ -231,10 +239,10 @@ export class World {
       return s;
     };
     let empty: S | null = null;
-    const states = new Set([...this.byHash.values()].map((b) => b.state));
-    for (const state of states) {
-      const old = state.contracts.get(address);
-      const map = state.contracts;
+    // Blocks in which only a number was used up share what the contracts remember, and each of those changes once.
+    const maps = new Set([...this.byHash.values()].map((b) => b.state.contracts));
+    for (const map of maps) {
+      const old = map.get(address);
       if (!madeBy(contract, old)) {
         empty ??= fresh();
         map.set(address, empty);
@@ -293,10 +301,14 @@ export class World {
       void this.final;
     });
   }
+  /** Each time that went by at once, in the network's seconds. Whoever hasn't looked since still has the time before it. */
+  readonly jumps: { readonly from: number; readonly to: number }[] = [];
   /** The network makes no block for so long, and then one. A day costs nothing this way, where `pass` would make every block of it. */
   jump(seconds: number): Promise<void> {
     return this.alone(async () => {
+      const from = this.seconds;
       this.clock += seconds * 1000;
+      this.jumps.push({ from, to: this.seconds });
       await this.make(this.clock);
       void this.final;
     });
@@ -307,6 +319,7 @@ export class World {
   }
 
   private async make(ms: number): Promise<void> {
+    this.onTime?.(ms);
     const before = this.newest;
     const mined: Mined[] = [];
     let { state } = before;
@@ -356,7 +369,7 @@ export class World {
       const contracts = new Map(base);
       const touched = new Set<Address>();
       const logs: Log[] = [];
-      const contract = to === null ? undefined : this.contracts.get(to);
+      const contract = to === null ? undefined : this.contractAt(to, number);
       if (to === null) return { contracts, logs, answer: this.codeOnly?.(data, contracts) ?? NOTHING };
       if (contract === undefined) return { contracts, logs, answer: NOTHING };
       const mine = () => {
@@ -381,7 +394,7 @@ export class World {
           logs.push(...inner.logs);
           return inner.answer;
         },
-        isContract: (address) => this.contracts.has(lower(address)),
+        isContract: (address) => this.contractAt(address, number) !== undefined,
         hashOf: (n) => branch.get(n)?.hash ?? null,
       };
       const answer = await contract.run(call, mine());
@@ -404,7 +417,9 @@ export class World {
   replace(what: Replacement): Promise<Branch> {
     return this.alone(async () => {
       const { chain } = this;
-      const fork = Math.max(1, chain.top - what.blocks + 1);
+      const blocks = typeof what.blocks === 'number' ? what.blocks : Math.min(what.blocks.upTo, this.replaceable);
+      if (blocks < 1) return chain;
+      const fork = Math.max(1, chain.top - blocks + 1);
       if (fork <= this.final.number && !what.evenFinal)
         throw new Error(`block ${fork} is final: a network does not replace it. Say \`evenFinal\` if you mean it`);
       this.finalAt = Math.min(this.finalAt, fork - 1);

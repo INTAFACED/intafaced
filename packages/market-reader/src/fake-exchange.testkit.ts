@@ -8,11 +8,12 @@ interface Sent {
 export class FakeSocket implements ReaderSocket {
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ReaderSocket['onclose'] = null;
   onerror: (() => void) | null = null;
   readonly sent: Sent[] = [];
   closed = false;
   answersPings = true;
+  private confirmed = 0;
 
   constructor(readonly url: string) {}
 
@@ -32,6 +33,15 @@ export class FakeSocket implements ReaderSocket {
   }
   raw(data: string): void {
     this.onmessage?.({ data });
+  }
+  /**
+   * External: the exchange confirms each message in turn, and what a subscription brings comes only after that (1,219 books left and asked for again
+   * at once, 27 Dec 2026). `most` leaves the later ones unconfirmed.
+   */
+  confirms(most = Number.POSITIVE_INFINITY): void {
+    const next = this.sent.filter(({ method }) => method !== 'ping').slice(this.confirmed, this.confirmed + most);
+    this.confirmed += next.length;
+    for (const { method, subscription } of next) this.say('subscriptionResponse', { method, subscription });
   }
   subscribed(): string[] {
     return this.sent
@@ -71,7 +81,20 @@ const own = {
     ],
   ],
 };
-const xyz = { universe: [{ name: 'xyz:TSLA', szDecimals: 3, maxLeverage: 20, marginTableId: 20, onlyIsolated: true }], marginTables: [] };
+const xyz = {
+  universe: [
+    {
+      name: 'xyz:TSLA',
+      szDecimals: 3,
+      maxLeverage: 20,
+      marginTableId: 20,
+      onlyIsolated: true,
+      deployerFeeScale: '1.0',
+      growthMode: 'enabled',
+    },
+  ],
+  marginTables: [],
+};
 
 export const OWN_CTXS = [ctx('100.0'), ctx('1.0'), ctx('10.0'), ctx('1.0', { openInterest: '0.0' })];
 

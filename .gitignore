@@ -41,6 +41,8 @@ services/svc-protocol/cache/
 .env.local
 .env.*.local
 .env.d
+owner.env
+recovery-sheet*.txt
 !.env.example
 
 *.log
@@ -52,6 +54,9 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# the commit an image was built from (Dockerfile)
+.built-from
 
 # infra volumes
 .docker-data/

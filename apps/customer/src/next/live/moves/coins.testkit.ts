@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import { slippageLimit, type VenueOrder } from '../../../features/trade/plain';
 import type { ConvertQuote } from '../../../features/trade/venue-convert-api';
+import { capOf, slipOf, type OwnSlips } from '../../base/slippage';
 import type { Draft, Preview } from '../../plug';
 import type { Allow } from '../access';
 import { createOrders } from '../orders/engine';
@@ -28,7 +29,8 @@ const lost = { ok: false as const, reason: 'uncertain' as const, message: 'the c
 const says = (code: string, message: string) => ({ ok: false as const, reason: 'refused' as const, status: 422, code, message });
 const BPS = dec('10000')!;
 
-export type QuoteFault = 'cut' | 'fee unknown' | 'own fee unknown' | 'fill unknown' | 'thin' | 'no connection' | Partial<ConvertQuote>;
+export type QuoteFault =
+  'cut' | 'fee unknown' | 'own fee unknown' | 'fill unknown' | 'thin' | 'no connection' | 'too small' | Partial<ConvertQuote>;
 export type AcceptFault = 'cut' | 'other key' | 'other order' | 'other signer' | 'other exchange' | 'refused';
 export type SubmitFault = 'cut before' | 'cut after' | 'silent' | 'refused' | 'half' | 'nothing' | 'blind';
 interface Row {
@@ -56,6 +58,8 @@ export function world() {
     dollars: dec('1000')! as Scaled,
     coin: dec('0.5')! as Scaled,
     aside: ZERO as Scaled,
+    /** Dollars that open trades and orders keep. */
+    held: ZERO as Scaled,
     /** What another order keeps of the coin. */
     kept: ZERO as Scaled,
     /** What the wallet said the last time it was asked for something. */
@@ -75,7 +79,10 @@ export function world() {
     declines: false,
     storage: true,
     owner: OWNER as string | null,
+    practice: false,
     session: 'none' as 'none' | 'needed',
+    /** `read`: the page knows it. `asked`: only who asks hears it. */
+    frozen: null as 'read' | 'asked' | null,
     missing: [] as Allow[] | null,
     unread: [] as Allow[],
     /** Runs until it is known whether this browser may trade. */
@@ -87,6 +94,9 @@ export function world() {
     onQuote: null as null | (() => void),
     /** How long the person takes to sign. */
     signsIn: 0,
+    slips: { open: null, close: null } as OwnSlips,
+    /** A service from before it took a limit of their own. */
+    old: false,
     onTheWay: null as null | (() => void | Promise<void>),
   };
   const pair = { ...PAIR };
@@ -97,9 +107,11 @@ export function world() {
   const as = <T>(value: T) => ok({ venueId: 'sim', value, asOf: now() });
   const best = () => ({ symbol: pair.symbol, bid: state.bid, ask: state.ask });
 
-  function fix(body: { owner: string; from: string; to: string; amount: string; quoteKey: string }) {
+  function fix(body: { owner: string; from: string; to: string; amount: string; quoteKey: string; slippageBps?: number }) {
     const side = body.from === pair.quote ? 'buy' : 'sell';
-    const limit = dec(slippageLimit(side, best(), state.cap, pair.tickSize))!;
+    // An older service knows nothing of their own limit and answers with its own.
+    const cap = state.old ? state.cap : String(Math.min(body.slippageBps ?? Infinity, Number(state.cap)));
+    const limit = dec(slippageLimit(side, best(), cap, pair.tickSize))!;
     const lot = dec(pair.lotSize)!;
     const amount = dec(body.amount)!;
     const size = side === 'buy' ? (div(amount, limit, 'floor') / lot) * lot : amount;
@@ -125,7 +137,7 @@ export function world() {
       maxCost: side === 'buy' ? str(mul(size, limit, 'ceil')) : str(size),
       bestPrice: { price: str(at), asOf: now() },
       limitPrice: str(limit),
-      slippageBps: Number(state.cap),
+      slippageBps: Number(cap),
       builderFee:
         side === 'buy'
           ? { kind: 'none', reason: 'buy' }
@@ -205,6 +217,7 @@ export function world() {
       const fault = state.quote;
       if (fault === 'cut') return lost;
       if (fault === 'no connection') return says('trade.wallet_connection_none', 'prove the wallet first');
+      if (fault === 'too small') return says('trade.convert_amount_too_small', 'too small: the smallest order is 10 USDC');
       const kept = rows.get(`convert:${body.owner}:${body.quoteKey}`);
       if (kept && (kept.quote.from !== body.from || kept.quote.to !== body.to || kept.quote.spend !== body.amount))
         return says('trade.convert_quote_key_reused', 'this name already priced something else');
@@ -243,7 +256,7 @@ export function world() {
           signer: state.accept === 'other signer' ? { role: 'owner', address: '0x00000000000000000000000000000000000000ff' } : signer,
           nonce: '1',
           venueClientOrderId: state.accept === 'other order' ? '0xother' : venueClientOrderId('sim', key),
-          typedData: { domain: {}, types: {}, primaryType: 'Agent', message: {} },
+          typedData: { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'Agent', message: {} },
           digest: `0x${'1'.repeat(64)}`,
         },
         reused: false,
@@ -334,7 +347,7 @@ export function world() {
     },
   };
   const status = () => ({
-    venue: { id: 'sim' },
+    venue: { id: 'sim', practice: state.practice },
     test: true,
     chainId: 1,
     tradesSignedBy: 'owner_wallet',
@@ -355,13 +368,14 @@ export function world() {
     session: () => ({ tradesSignedBy: state.session === 'needed' ? 'session_key' : 'owner_wallet', live: null }),
     say: (words: string) => words,
   });
-  const have = () => ({ dollars: state.dollars, coin: state.coin, kept: state.kept, aside: state.aside });
+  const have = () => ({ dollars: state.dollars, coin: state.coin, kept: state.kept, aside: state.aside, held: state.held });
   const standing = () => ({ equity: '1000', free: '1000', marginUsed: '0' });
 
   /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps and its locks. */
   const tab = () => {
     const orders = createOrders({ api: () => api, venue: () => venue, status, acting, box: storage, locks } as never);
     const coins = createCoins({
+      slips: () => state.slips,
       convert: () => convert,
       venue: () => venue,
       status,
@@ -380,10 +394,11 @@ export function world() {
           pairs: state.mode ? [] : [{ ...pair }],
         }),
         have: () => (state.haveUnread ? { why: 'Your balance is still being read.' } : have()),
-        around: (_: unknown, side: 'buy' | 'sell') => ({
+        around: (_: unknown, side: 'buy' | 'sell', own: string | null) => ({
           bid: state.bid,
           ask: state.ask,
-          limit: slippageLimit(side, best(), state.cap, pair.tickSize),
+          limit: slippageLimit(side, best(), capOf(own, state.cap)!, pair.tickSize),
+          ...slipOf(capOf(own, state.cap), state.cap),
           depth: null,
           venueBps: state.venueBps,
           ownBps: state.ownBps,
@@ -397,6 +412,8 @@ export function world() {
         await state.checking;
         return state.session !== 'needed';
       },
+      isFrozen: () => state.frozen === 'read',
+      frozenNow: async () => state.frozen !== null,
       offer: (what: string) => ({ words: what, start: async () => undefined }),
       turnedDown: (what: string) => state.turnedDown[what] ?? null,
       standing,

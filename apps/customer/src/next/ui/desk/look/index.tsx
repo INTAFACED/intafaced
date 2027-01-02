@@ -1,6 +1,8 @@
 import { useFrame } from '../parts';
 import { useEffect, useRef, type MouseEvent, type ReactNode, type HTMLAttributes } from 'react';
+import { LAYS, layOver } from '../../../base/shut';
 import { boxOf } from '../../../base/size';
+import { paths, type IconName } from './icons';
 
 export function Pair({ name, children }: { name: ReactNode; children: ReactNode }) {
   return (
@@ -33,38 +35,7 @@ export function Tabs<T extends string>({
     </div>
   );
 }
-const paths = {
-  home: 'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
-  desk: 'M3 4h18v16H3z M9 4v16M16 4v16',
-  coin: 'M4 19 9 10l4 4 7-10M15 4h5v5',
-  markets: 'M3 20h18M5 16v-6m6 6V4m6 12V8',
-  candles: 'M6 3v4m0 8v6M3 7h6v8H3zM17 3v8m0 7v3m-3-10h6v7h-6z',
-  money: 'M21 7H5a2 2 0 0 1 0-4h12v4M3 5v14q0 2 2 2h16V7M21 12h-6v4h6',
-  search: 'M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0m-2 5 6 6',
-  down: 'M6 9l6 6 6-6',
-  up: 'M6 15l6-6 6 6',
-  right: 'M9 6l6 6-6 6',
-  expand: 'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6',
-  back: 'M21 12H3m8-8-8 8 8 8',
-  arrow: 'M3 12h18m-8-8 8 8-8 8',
-  minus: 'M4 12h16',
-  plus: 'M4 12h16M12 4v16',
-  close: 'M5 5l14 14M19 5 5 19',
-  star: 'm12 2 3 6.5 7 .9-5.1 4.9 1.3 7-6.2-3.4-6.2 3.4 1.3-7L2 9.4l7-.9z',
-  settings: 'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0m6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
-  list: 'M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1',
-  check: 'M4 12l5 5L20 6',
-  clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 3',
-  shield: 'M12 2 3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6',
-  panel: 'M2 4h20v16H2zM15 4v16',
-  line: 'M2 18l7-9 4 4 9-9',
-  north: 'M5 19 19 5M5 5h14v14',
-  history: 'M3 12a9 9 0 1 1 3 7M3 5v7h6M12 7v5l3 2',
-  edit: 'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',
-  move: 'M3 8h17l-5-5M21 16H4l5 5',
-  mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6',
-};
-export type IconName = keyof typeof paths;
+export type { IconName };
 export function Icon({ name, size = 15, fill = false }: { name: IconName; size?: number; fill?: boolean }) {
   return (
     <svg
@@ -155,18 +126,24 @@ export function Window({
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
+    cover = useRef<HTMLDivElement>(null),
+    away = useRef<(() => void) | null>(null),
     /** A press counts only where it began beside the window, and when it could already be put away. */ began = useRef(false);
   useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
+    const dialog = ref.current!,
+      line = dialog.querySelector<HTMLInputElement>('input[role=combobox]'),
+      at = line && ([line.selectionStart, line.selectionEnd, line.selectionDirection ?? undefined] as const);
+    // Let the native Search dialog land on the field directly instead of focusing the panel first.
+    if (kind === 'ink' && line) line.setAttribute('autofocus', '');
+    away.current = layOver(dialog, cover.current);
     // A picture takes the place of the window it was opened in.
     const under = kind === 'picture' ? dialog.parentElement!.closest('.window') : null;
     under?.classList.add('beneath');
     // What speaks about the order stands exactly on the order box, never half over its neighbour.
     const stand = () => {
-      const ticket = document.querySelector('.boxes .ticket'),
+      const ticket = kind === 'review' || kind === 'drawer' ? document.querySelector('.boxes .ticket') : null,
         box = ticket && boxOf(ticket),
-        beside = (kind === 'review' || kind === 'drawer') && box && box.width >= 250 && box.height >= 420;
+        beside = box && box.width >= 250 && box.height >= 420;
       dialog.classList.toggle('onOrder', !!beside);
       // A draft above the ticket uses the ticket's compact or spacious row settings.
       const order = ticket?.querySelector('.orderForm'),
@@ -189,52 +166,74 @@ export function Window({
     };
     window.addEventListener('resize', resized);
     const el = dialog.querySelector<HTMLElement>('[data-start], [data-command-focus], input[role=combobox]');
-    el?.focus();
+    if (document.activeElement !== el) el?.focus();
+    // Safari forgets where somebody writes when that was said before the window opened, and puts the rest of an amount in front of its beginning.
+    if (el === line) line?.setSelectionRange(...at!);
     return () => {
       under?.classList.remove('beneath');
       window.removeEventListener('resize', resized);
       cancelAnimationFrame(drawn);
-      dialog.close();
+      away.current?.();
     };
   }, [kind]);
   return (
-    <dialog
-      aria-label={title}
-      ref={ref}
-      className={'window ' + kind}
-      data-open={typed || undefined}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (performance.now() - escaped < 80) return;
-        escaped = performance.now();
-        if (busy) stop?.();
-        else close();
-      }}
-      // A page may refuse Escape twice; at the third the browser closes the window by itself. While an answer is awaited the window comes
-      // back. Otherwise the desk hears that it is gone: if not, everything behind it would stay locked.
-      onClose={() => {
-        if (!ref.current || ref.current.open) return;
-        if (busy) {
-          ref.current.showModal();
-          stop?.();
-        } else close();
-      }}
-      onPointerDown={(e) => void (began.current = !busy && beside && isBeside(e))}
-      onClick={(e) => {
-        const closes = began.current && !busy && beside && isBeside(e);
-        began.current = false;
-        if (closes) close();
-      }}
-    >
-      {!kind.includes('ink') && (
-        <div className="title">
-          <b>{title}</b>
-          <i className="grow" />
-          {!busy ? <Tool name="close" label="Dismiss" click={close} /> : stop && <Tool name="close" label="Stop" click={stop} />}
-        </div>
+    <>
+      {LAYS && (
+        <div
+          ref={cover}
+          popover="manual"
+          aria-hidden
+          className="windowCover"
+          // Whoever writes in the window goes on writing.
+          onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={() => void (began.current = !busy && beside)}
+          onClick={() => {
+            const closes = began.current && !busy && beside;
+            began.current = false;
+            if (closes) close();
+          }}
+        />
       )}
-      {children}
-    </dialog>
+      <dialog
+        aria-label={title}
+        ref={ref}
+        {...(LAYS ? { popover: 'manual' as const, closedby: 'closerequest', 'aria-modal': true } : {})}
+        className={'window ' + kind}
+        data-open={typed || undefined}
+        onCancel={(e) => {
+          e.preventDefault();
+          if (performance.now() - escaped < 80) return;
+          escaped = performance.now();
+          if (busy) stop?.();
+          else close();
+        }}
+        // A page may refuse Escape twice; at the third the browser closes the window by itself. While an answer is awaited the window comes
+        // back. Otherwise the desk hears that it is gone: if not, everything behind it would stay locked.
+        onClose={() => {
+          if (!ref.current || ref.current.open) return;
+          if (busy) {
+            away.current?.();
+            away.current = layOver(ref.current, cover.current);
+            stop?.();
+          } else close();
+        }}
+        onPointerDown={(e) => void (began.current = !busy && beside && isBeside(e))}
+        onClick={(e) => {
+          const closes = began.current && !busy && beside && isBeside(e);
+          began.current = false;
+          if (closes) close();
+        }}
+      >
+        {!kind.includes('ink') && (
+          <div className="title">
+            <b>{title}</b>
+            <i className="grow" />
+            {!busy ? <Tool name="close" label="Dismiss" click={close} /> : stop && <Tool name="close" label="Stop" click={stop} />}
+          </div>
+        )}
+        {children}
+      </dialog>
+    </>
   );
 }
 export { Field, Leverage } from './Field';

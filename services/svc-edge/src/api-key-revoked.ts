@@ -18,24 +18,6 @@ export class ApiKeyOwnershipUnavailableError extends ApiKeyRevokedError {
   }
 }
 
-export function optionalApiKeyRevoked(body: unknown): boolean | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const rec = body as Record<string, unknown>;
-  const raw = rec.revoked;
-  if (typeof raw !== 'boolean') return undefined;
-  return raw;
-}
-
-export function optionalApiKeyRevokedFromExchange(body: unknown): boolean | undefined {
-  if (!body || typeof body !== 'object') return undefined;
-  const envelope = body as {
-    result?: { data?: { json?: unknown; revoked?: unknown } };
-    revoked?: unknown;
-  };
-  const data = envelope.result?.data?.json ?? envelope.result?.data ?? body;
-  return optionalApiKeyRevoked(data);
-}
-
 export function apiKeyIsRevoked(revoked: boolean | null | undefined): boolean {
   return revoked === true;
 }

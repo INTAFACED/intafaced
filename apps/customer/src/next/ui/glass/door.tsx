@@ -6,7 +6,10 @@ import { useEffect, useRef, useState, type JSX, type PointerEvent } from 'react'
 import { usePress } from '../../base/press.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, MarketId, Plug } from '../../plug.ts';
-import { Price, Moved, cash, tone } from '../columns/kit.tsx';
+import type { Also } from '../../plug/also.ts';
+import { NEVER, Price, Moved, cash, tone } from '../columns/kit.tsx';
+import { alsoNow } from '../../base/also.ts';
+import { holdsNone } from '../../base/also-said.ts';
 import { useWhy } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { DoorFace } from './door-face.tsx';
@@ -78,7 +81,9 @@ export function Door({
       <button
         type="button"
         className="door"
+        data-saying={on || undefined}
         aria-label="Open the desk"
+        data-goes="desk"
         onPointerDown={press}
         {...presses}
         onPointerEnter={come}
@@ -98,6 +103,8 @@ function Say({ plug }: { plug: Plug }): JSX.Element {
   const read = useLive(plug.positions),
     all = known(read),
     why = useWhy('Your open trades', plug.positions),
+    beside = useLive<Also>(plug.also ?? NEVER),
+    also = alsoNow(plug.also && beside),
     a = known(useLive(plug.account)),
     made: Dec | null = a?.openProfit ?? null;
   return (
@@ -112,7 +119,11 @@ function Say({ plug }: { plug: Plug }): JSX.Element {
         </span>
       ) : (
         // Only an answer of now that is empty says that there are none.
-        <span>{read.is === 'known' ? 'No open trades' : (why ?? 'Your open trades can’t be read right now.')}</span>
+        <span>
+          {read.is === 'known'
+            ? `No open trades${holdsNone(also) ? '' : ' of your own'}`
+            : (why ?? 'Your open trades can’t be read right now.')}
+        </span>
       )}
     </div>
   );

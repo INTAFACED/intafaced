@@ -5,6 +5,7 @@
 import { useContext, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { openAgainAt } from '../../base/open-again.ts';
 import type { Answer, Ask, PersonHere, Proof, Secret } from '../../plug/person.ts';
+import { useSpeech } from '../../speech/speech.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { pressedEnter } from '../columns/meant.ts';
 import { useOn } from '../columns/kept.ts';
@@ -12,6 +13,8 @@ import { useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
 import { Mark, Press } from './bits.tsx';
+import { LockLine } from './parts.tsx';
+import { BeforeOpening, CantStop } from './left.tsx';
 import { squareCode } from './qr.ts';
 import { deedOf, midway, type Deed, type Field } from './words.ts';
 
@@ -23,6 +26,8 @@ export interface FormProps {
 }
 const NEW_FIRST = 'identity.self_freeze_lift_new_password',
   /** The proof stood open for too long, and no press can use it any more. */ TOO_LATE = 'next.too_late';
+/** What the lock on sign-in changes answers, also where it changed hands after the page was read. Trying again can't help: its line says what does. */
+const byLock = (code: string | undefined): boolean => !!code?.startsWith('identity.security_lock');
 type Wrong = { words: string; code?: string; field?: string; until?: number } | null;
 
 export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Element {
@@ -35,19 +40,41 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
     devices = useKnown(p?.devices),
     me = useKnown(p?.me),
     keys = useKnown(act.do === 'end key' || act.do === 'end all keys' ? p?.keys : undefined),
-    why = useWhy('Your account', p?.security, ...(act.do === 'end key' || act.do === 'end all keys' ? [p?.keys] : []));
+    needsActs = !!p?.ready && act.do !== 'sign out',
+    actsHere = useKnown(needsActs ? p?.ready : undefined),
+    why = useWhy(
+      'Your account',
+      p?.security,
+      ...(act.do === 'end key' || act.do === 'end all keys' ? [p?.keys] : []),
+      ...(act.do === 'ask to unlock' ? [p?.standing] : []),
+      ...(needsActs ? [p?.ready] : []),
+    );
   // What the form is about stays, also when the list it came from changes under it.
   const deed = useRef<Deed | null>(null),
     // An end of keys names them first, so it waits until they are read.
     named = !p?.keys || !!keys || (act.do !== 'end key' && act.do !== 'end all keys'),
-    ready = !!p && named && (!!safe || !!deedOf(act, null, null, null)?.always);
-  if (ready && !deed.current) deed.current = deedOf(act, safe, devices, me?.handle ?? null);
-  if (!p || !ready) return <p className="y-say">{why ?? 'This can’t be done here.'}</p>;
-  if (!deed.current) return <p className="y-say">This can’t be done here.</p>;
+    // Whose lock it is and whether the account is frozen decide what may be offered, so neither is guessed while it is on its way.
+    lockRead = act.do !== 'ask to unlock' || (!!st && !!safe && safe.lock.is !== 'loading'),
+    ready = !!p && named && lockRead && (!needsActs || actsHere === true) && (!!safe || !!deedOf(act, null, null, null)?.always);
+  const speech = useSpeech(),
+    said = useRef(speech);
+  if (ready && (!deed.current || said.current !== speech)) deed.current = deedOf(act, safe, devices, me ?? null, speech);
+  said.current = speech;
+  const cant = speech.say('This can’t be done here.');
+  // In another language one sentence stands for each of the two things that can be the matter.
+  if (!p || !ready)
+    return (
+      <p className="y-say">
+        {why === null ? cant : speech.heard(why, /eading /.test(why) ? 'One moment…' : 'Your account can’t be read right now.')}
+      </p>
+    );
+  if (!deed.current) return <p className="y-say">{cant}</p>;
   return <Doing p={p} deed={deed.current} act={act} phone={phone ?? false} back={back} go={go} />;
 }
 
 function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: Deed; phone: boolean }): JSX.Element {
+  // What a freeze says it stops is there once these are read.
+  useKnown(usePlug().protected?.accounts);
   const [ask, setAsk] = useState<Ask | null>(null),
     [done, setDone] = useState<{ words: string; once: readonly Secret[]; sure: boolean } | null>(null),
     [busy, setBusy] = useState(false),
@@ -57,8 +84,11 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     open = useRef<Ask | null>(null),
     on = useRef(true),
     order = useMemo(() => deed.order({}), [deed]),
+    lock = useKnown(p.security)?.lock,
     before = p.before(order),
     { href } = useContext(HouseIs),
+    speech = useSpeech(),
+    { say } = speech,
     broken = useRef(midway(useKnown(p.standing))),
     // Opening it after somebody got in signs every device out once more.
     leaves = deed.leaves ?? (order.do === 'unfreeze' && broken.current ? 'sign in' : null),
@@ -85,15 +115,26 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
       // Still here: a visitor may see this front too, and gets Home, not the page of an account that nobody is in.
       if (leaves === 'home' && door) return openAgainAt(door);
       if (leaves === 'sign in') leaving();
-      setDone({ words: a.words, once: a.once ?? [], sure: true });
-    } else if (a.result === 'unanswered') setDone({ words: a.words, once: [], sure: false });
+      setDone({ words: a.named ? say('Others see you as {name} now.', { name: a.named }) : a.words, once: a.once ?? [], sure: true });
+    } else if (a.result === 'unanswered')
+      setDone({
+        words: speech.heard(a.words, 'No response, so it may have gone through. This list reloads and shows the current state.'),
+        once: [],
+        sure: false,
+      });
     else {
       // Opening it needs a password that was renewed by mail first, or it took too long: the proof waits for nothing any more.
-      if ((a.code === NEW_FIRST || a.code === TOO_LATE) && open.current) {
+      // And what was typed before the proof and didn't fit is typed again, not proved again.
+      if ((a.code === NEW_FIRST || a.code === TOO_LATE || byLock(a.code) || deed.fields?.some((f) => f.id === a.field)) && open.current) {
         p.over(open.current);
         setAsk(null);
       }
-      setWrong({ words: a.words, code: a.code, ...(a.field ? { field: a.field } : {}), ...(a.until ? { until: a.until } : {}) });
+      setWrong({
+        words: speech.no(a.code, a.words),
+        code: a.code,
+        ...(a.field ? { field: a.field } : {}),
+        ...(a.until ? { until: a.until } : {}),
+      });
     }
   };
   const run = (work: Promise<Answer>): void => {
@@ -128,6 +169,10 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
         ? { words: 'Add a passkey', to: { do: 'add passkey' } }
         : null;
 
+  const locked = byLock(wrong?.code),
+    // Its line says why the unlock can't be asked for, so that isn't said a second time.
+    lineSays = !!before.refused && order.do === 'ask to unlock' && !!lock && lock.is !== 'open',
+    line = <LockLine go={go} asking={order.do === 'ask to unlock'} />;
   if (done)
     return done.once.length ? (
       <Once of={done.once} words={done.words} kept={() => setDone({ ...done, once: [] })} />
@@ -138,12 +183,12 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           <span>{done.words}</span>
         </p>
         {leaves && done.sure && door ? (
-          <Press press={() => location.assign(door)}>{leaves === 'sign in' ? 'Sign in again' : 'Good'}</Press>
+          <Press press={() => location.assign(door)}>{leaves === 'sign in' ? 'Sign in again' : say('Good')}</Press>
         ) : (
           <>
             {deed.next && done.sure ? <Press press={() => go(deed.next!.to)}>{deed.next.words}</Press> : null}
             <Press quiet={!!deed.next && done.sure} press={back}>
-              {deed.next && done.sure ? 'Not now' : 'Good'}
+              {say(deed.next && done.sure ? 'Not now' : 'Good')}
             </Press>
           </>
         )}
@@ -166,7 +211,11 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           ))}
         </ul>
       ) : null}
-      {before.refused ? <p className="y-wrong">{before.refused}</p> : null}
+      {order.do === 'freeze' || order.do === 'someone got in' ? (
+        <CantStop all={!(order.do === 'freeze' && order.why === 'a break')} />
+      ) : null}
+      {order.do === 'unfreeze' && phone ? <BeforeOpening /> : null}
+      {lineSays ? line : before.refused ? <p className="y-wrong">{before.refused}</p> : null}
       {ask ? (
         <Prove
           key={ask.id}
@@ -185,8 +234,9 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           ))}
           {order.do === 'set idle sign-out' ? <After p={p} on={after} set={setAfter} /> : null}
           {wrong ? <Wrongly of={wrong} /> : null}
-          {before.refused ? null : wrong?.code === NEW_FIRST ? (
-            <Press press={() => go({ do: 'renew password' })}>Take a new password</Press>
+          {locked && !lineSays ? line : null}
+          {before.refused || locked ? null : wrong?.code === NEW_FIRST ? (
+            <Press press={() => go({ do: 'renew password' })}>Change password</Press>
           ) : lacks ? (
             <Press press={() => go(lacks.to)}>{lacks.words}</Press>
           ) : deed.asks ? (
@@ -201,7 +251,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
             </Hold>
           ) : (
             <Press off={busy} press={send}>
-              {busy ? 'One moment…' : deed.go}
+              {busy ? say('One moment…') : deed.go}
             </Press>
           )}
         </>
@@ -296,14 +346,14 @@ const WITH: Readonly<Record<Proof, string>> = {
   password: 'my password',
   'new authenticator': 'the new authenticator',
   'new password': 'another password',
-  'mailed code': 'a code by mail',
+  'mailed code': 'an email code',
   'texted code': 'a code by text',
   wallet: 'my wallet',
 };
 const FIELD: Partial<Record<Proof, Field>> = {
-  'mailed code': { id: 'proof', label: 'The code from the mail' },
+  'mailed code': { id: 'proof', label: 'Email code' },
   password: { id: 'proof', label: 'Your password', kind: 'password now' },
-  'new password': { id: 'proof', label: 'Another new one', kind: 'password new', hint: '12 characters or more' },
+  'new password': { id: 'proof', label: 'A different password', kind: 'password new', hint: '12 characters or more' },
   'recovery code': { id: 'proof', label: 'One of your recovery codes' },
 };
 function Prove({
@@ -363,12 +413,12 @@ function Prove({
       ) : null}
       {typed ? (
         how === 'authenticator' || fresh ? (
-          <Digits label={fresh ? 'The 6 digits it shows now' : 'The 6 digits of your authenticator'} wrong={!!wrong} />
+          <Digits label={fresh ? 'Current authenticator code' : 'Authenticator code'} wrong={!!wrong} />
         ) : (
           <Typed key={how} f={FIELD[how] ?? { id: 'proof', label: 'The code' }} wrong={!!wrong} />
         )
       ) : null}
-      {ask.also ? <Typed f={{ id: 'also', label: 'The old one shows', hint: 'or a recovery code' }} wrong={false} /> : null}
+      {ask.also ? <Typed f={{ id: 'also', label: 'Code from the old one', hint: 'or a recovery code' }} wrong={false} /> : null}
       {wrong ? <Wrongly of={wrong} /> : null}
       {deed.grave ? (
         <Hold red off={busy} go={send} thumb={phone}>
@@ -432,7 +482,7 @@ function Setup({ of, phone }: { of: Secret; phone: boolean }): JSX.Element | nul
           viewBox={`-3 -3 ${n + 6} ${n + 6}`}
           shapeRendering="crispEdges"
           role="img"
-          aria-label="A square code to scan with your authenticator"
+          aria-label="QR code to scan with your authenticator"
         >
           <path d={code.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ''))).join('')} />
         </svg>
@@ -482,7 +532,7 @@ function Once({ of, words, kept }: { of: readonly Secret[]; words: string; kept(
   return (
     <div className="y-form">
       <p className="y-lead" role="status">
-        {words} Keep these codes: without your phone, one of them lets you in.
+        {words} Keep these codes. If you lose your phone, one of them signs you in.
       </p>
       <ol className="y-codes">
         {all.map((c) => (
@@ -502,7 +552,7 @@ function Once({ of, words, kept }: { of: readonly Secret[]; words: string; kept(
         </button>
         <small role="status">{said}</small>
       </span>
-      <p className="y-say">They are shown only now, and each works once.</p>
+      <p className="y-say">Shown only once. Each code works once.</p>
       <Press
         press={() => {
           for (const s of of) s.forget();

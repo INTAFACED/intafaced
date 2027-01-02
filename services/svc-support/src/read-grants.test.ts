@@ -101,14 +101,15 @@ describe('support reads a customer’s money only with that customer’s leave',
 describe('what is written on a request', () => {
   const PHRASE = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
   async function request() {
-    const support = new SupportService(new MemorySupportStore());
+    const store = new MemorySupportStore();
+    const support = new SupportService(store);
     const { id: ticketId } = await support.createTicket({ userId: ANN, category: 'account', subject: 'TEST help', body: 'TEST please' });
-    return { support, ticketId };
+    return { store, support, ticketId };
   }
 
   it('a note for staff only is read by staff and never by the customer', async () => {
-    const { support, ticketId } = await request();
-    await support.addInternalNote({ userId: DESK, ticketId, body: 'TEST she called twice', clientRequestId: 'note-1' });
+    const { store, support, ticketId } = await request();
+    await store.addComment({ ticketId, authorId: DESK, authorRole: 'operator', visibility: 'internal', body: 'TEST she called twice' });
     await support.comment({ userId: DESK, ticketId, body: 'TEST we are on it', asOperator: true });
     const read = async (who: { userId: string; asOperator?: boolean }) =>
       (await support.listComments({ ...who, ticketId, limit: 50 })).map((one) => one.body);
@@ -121,6 +122,20 @@ describe('what is written on a request', () => {
     expect(await read({ userId: ANN, asOperator: true })).toEqual(hers);
   });
 
+  it('a customer takes only their own requests with them, and another one’s reads as not there', async () => {
+    const { support, ticketId } = await request();
+    const limit = 50;
+    await support.comment({ userId: DESK, ticketId, body: 'TEST we are on it', asOperator: true });
+    expect((await support.listMyTickets({ userId: ANN, limit })).map((one) => one.id)).toEqual([ticketId]);
+    expect(await support.listMyTickets({ userId: BEN, limit })).toEqual([]);
+    for (const asOperator of [undefined, false])
+      await expect(
+        support.listComments({ userId: BEN, ticketId, limit, ...(asOperator === undefined ? {} : { asOperator }) }),
+      ).rejects.toMatchObject({
+        code: 'support.not_found',
+      });
+  });
+
   it.each(['TEST my card is 4111 1111 1111 1111', `TEST ${PHRASE}`])('refuses and stores nothing of: %s', async (body) => {
     const { support, ticketId } = await request();
     const all = () => support.listComments({ userId: DESK, ticketId, asOperator: true, limit: 50 });
@@ -128,7 +143,6 @@ describe('what is written on a request', () => {
     for (const write of [
       () => support.comment({ userId: ANN, ticketId, body }),
       () => support.comment({ userId: DESK, ticketId, body, asOperator: true }),
-      () => support.addInternalNote({ userId: DESK, ticketId, body, clientRequestId: 'note-2' }),
     ])
       await expect(write()).rejects.toMatchObject({ code: 'support.comment_secret_refused' });
     expect(await all()).toEqual(before);

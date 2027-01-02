@@ -9,6 +9,7 @@ import {
   listsAreBehind,
   saysOf,
   searched,
+  tradesAreGone,
   type Contradiction,
   type Doubt,
   type FillsRead,
@@ -16,7 +17,7 @@ import {
   type FirstHalf,
   type Known,
 } from './look.js';
-import { Looks, Prices } from './looks.js';
+import { Looks, Prices, searchesFor } from './looks.js';
 import { sharesOf, splitOf } from './split.js';
 import { sure } from '@intafaced/feature-kit';
 
@@ -363,7 +364,7 @@ async function readTrades(
 ): Promise<FillsRead> {
   const meter: Meter = { points: 0 };
   const read = await metered(meter, () => readFills(ctx, { account, venueClock, from: from - READ_BACK_MS, end }));
-  prices.note(account, 'trades', meter.points);
+  prices.noteTrades(account, from, meter.points);
   return read;
 }
 
@@ -397,6 +398,14 @@ async function noteLook(ctx: Context, account: string, asked: number): Promise<v
 }
 
 /**
+ * Whoever writes to several orders of one account in one step does it alone. Each goes through them in a sequence of its own (by trade, by id,
+ * as the database finds them), so two at once could each hold what the other waits for. Then the database gives one of them up, and that can
+ * be somebody who only wants to place an order.
+ */
+export const ordersAlone = (tx: Tx, account: string) =>
+  tx`SELECT pg_advisory_xact_lock(hashtextextended(${`partner_desk.orders:${account}`}, 0))`;
+
+/**
  * What the account held while nobody knew whether an order of it had arrived. If it had, one of these positions gives it away, whatever it was
  * read for: the client of the venue hands every one of them in here. One from
  * before the order was sent, from a server that is behind, says nothing about it.
@@ -406,6 +415,7 @@ export async function notePositions({ sql }: Pick<Context, 'sql'>, account: stri
     tx`account = ${account} AND NOT settled AND state IN ('signed', 'sent', 'unconfirmed') AND coalesce(submitted_ms, prepared_ms) <= ${held.at}`;
   if ((await sql`SELECT 1 FROM partner_desk.order_intents WHERE ${inDoubt(sql)} LIMIT 1`).length === 0) return;
   await sql.begin(async (tx) => {
+    await ordersAlone(tx, account);
     const open = await tx<Pick<OrderRow, 'id' | 'coin' | 'positions_seen'>[]>`
       SELECT id, coin, positions_seen FROM partner_desk.order_intents
       WHERE ${inDoubt(tx)} ORDER BY id FOR UPDATE`;
@@ -471,6 +481,8 @@ export function looksFor(ctx: Context): Looks {
     cloid: o.cloid,
     coin: o.coin,
     deadline: Number(o.expires_after),
+    from: Number(o.prepared_ms),
+    hole: o.contradiction === 'hole',
     ...(o.absent_since_ms !== null && o.signer !== null && o.signer !== o.account ? { wallet: o.signer } : {}),
   });
   return new Looks({
@@ -495,9 +507,7 @@ export function looksFor(ctx: Context): Looks {
         LIMIT 200`;
       const accounts = new Map<string, Doubt[]>();
       for (const row of rows) {
-        const orders = accounts.get(row.account) ?? [];
-        if (orders.length < ORDERS_PER_PASS) orders.push(doubtOf(row));
-        accounts.set(row.account, orders);
+        accounts.set(row.account, [...(accounts.get(row.account) ?? []), doubtOf(row)]);
       }
       // The day of one that was called "not placed" waits for one more whole look: see `lookAgain` for when.
       const given = await ctx.sql<OrderRow[]>`
@@ -505,11 +515,9 @@ export function looksFor(ctx: Context): Looks {
         ORDER BY look_again_at LIMIT 200`;
       const again = new Map<string, Doubt[]>();
       for (const row of given) {
-        const orders = again.get(row.account) ?? [];
-        if (orders.length < ORDERS_PER_PASS) orders.push({ ...doubtOf(row), again: true });
-        again.set(row.account, orders);
+        again.set(row.account, [...(again.get(row.account) ?? []), { ...doubtOf(row), again: true }]);
       }
-      return [...accounts, ...again].map(([account, orders]) => ({ account, orders }));
+      return [...accounts, ...again].flatMap(([account, orders]) => searchesFor(account, orders, ORDERS_PER_PASS));
     },
     asks: (account, orders) => {
       const ids = orders.map((o) => o.id);
@@ -560,8 +568,9 @@ export function looksFor(ctx: Context): Looks {
         openOrders: () => ctx.venue.openOrders(account),
         explained: async (order, read, { held, began }) => {
           const row = await orderById(ctx, order.id);
-          if (hidesOrder(read, row)) return 'hole';
-          const behind = listsAreBehind(await knownOf(ctx, account), read, began);
+          const known = await knownOf(ctx, account);
+          if (hidesOrder(read, row) || tradesAreGone(known, read, began)) return 'hole';
+          const behind = listsAreBehind(known, read, began);
           // By now the position says nothing about this order any more: see `searched`.
           if (order.again === true) return saysOf('fits', behind);
           if (!read.whole) return 'hole';
@@ -571,6 +580,17 @@ export function looksFor(ctx: Context): Looks {
           return saysOf(fits(await sidesNow(ctx, row, read.all), [sure(before), ...seenOf(row), ...held]), behind);
         },
       };
+    },
+    // Waiting does not help these. Said like this, their day waits for them as long as for any other that cannot be ruled out, and not for good.
+    neverFits: async (orders) => {
+      const began = ctx.venue.about();
+      if (began === null) return;
+      const finding: Finding = { kind: 'against', why: 'hole' };
+      for (const { id, again } of orders) {
+        const order = await orderById(ctx, id);
+        if (again === true) await concludeAgain(ctx, { order, firstHalf: { began }, finding });
+        else await conclude(ctx, { order, finding, began, ended: began });
+      }
     },
     done: async (account, first, findings) => {
       const ended = (await ctx.venue.stopwatch()).latest();
@@ -602,9 +622,9 @@ const nextTime = (ctx: Context) => ctx.sql`
     THEN now() + make_interval(secs => least(${LOOK_AGAIN_MAX_MS / 1000}::float8, ${ctx.env.LOOK_AGAIN_MS / 1000}::float8 * power(2, least(looks + 1, 20)))) END`;
 
 /** The order was called "not placed" before. If it turns up now, it is taken back, and the member is told: see `adopt` and `storePage`. */
-async function concludeAgain(
+export async function concludeAgain(
   ctx: Context,
-  { order, firstHalf: { began }, finding }: { order: OrderRow; firstHalf: FirstHalf; finding: Finding | undefined },
+  { order, firstHalf: { began }, finding }: { order: OrderRow; firstHalf: Pick<FirstHalf, 'began'>; finding: Finding | undefined },
 ): Promise<void> {
   if (order.state !== 'not_placed' || finding === undefined || finding.kind === 'found') {
     ctx.accountWaits.clear(order.account);
@@ -668,6 +688,7 @@ const hidesOrder = (read: FillsRead, order: OrderRow): boolean =>
  */
 async function markComplete(ctx: Context, { account, asked, whole }: { account: string; asked: number; whole: boolean }): Promise<void> {
   await ctx.sql.begin(async (tx) => {
+    await ordersAlone(tx, account);
     const unsure = await tx<{ id: string }[]>`SELECT id FROM partner_desk.order_intents WHERE account = ${account} AND size_unsure`;
     const sums = tx`
       SELECT i.id, coalesce(sum(f.size), 0) AS size, coalesce(bool_or(f.closes_position), false) AS closed
@@ -777,7 +798,9 @@ export const notRuledOut = (ctx: Context, now: number) => ctx.sql`(${hidden(ctx)
 
 /** Writes down since when the venue names more for an order than it lists. If still more goes missing, the time starts again. */
 async function noteUnlisted(ctx: Context, account: string, asked: number): Promise<void> {
-  await ctx.sql`
+  await ctx.sql.begin(async (tx) => {
+    await ordersAlone(tx, account);
+    await tx`
     UPDATE partner_desk.order_intents i
     SET unlisted_size = nullif(m.missing, 0),
         unlisted_since_ms = CASE WHEN m.missing = 0 THEN NULL WHEN m.missing > coalesce(i.unlisted_size, 0) THEN ${asked}::bigint ELSE i.unlisted_since_ms END
@@ -785,6 +808,7 @@ async function noteUnlisted(ctx: Context, account: string, asked: number): Promi
           FROM partner_desk.order_intents x LEFT JOIN partner_desk.fills f ON f.order_id = x.id
           WHERE x.account = ${account} AND NOT x.settled AND x.state <> 'prepared' GROUP BY x.id) m
     WHERE i.id = m.id AND nullif(m.missing, 0) IS DISTINCT FROM i.unlisted_size`;
+  });
 }
 
 /** Whether a trade `f` was stored before this order was made. Told by their numbers; older orders have none, and then by the clock. */
@@ -893,12 +917,13 @@ const atOnce = (order: OrderRow): string | null =>
     : null;
 
 /** A fill with one of our ids is proof of that order. It is stored whatever we thought of the order before. */
-async function storePage(
-  ctx: Context,
+export async function storePage(
+  ctx: Pick<Context, 'sql' | 'stopPoint' | 'venue'>,
   { account, page, seenMs }: { account: string; page: readonly VenueFill[]; seenMs: number },
 ): Promise<string[]> {
   return ctx.sql.begin(async (tx) => {
     const [look] = await tx<{ no: string }[]>`SELECT nextval('partner_desk.look_no') AS no`;
+    await ordersAlone(tx, account);
     const found = new Set<string>();
     let stored = 0;
     for (const f of page) {
@@ -995,8 +1020,9 @@ export async function searchFor(ctx: Context, address: string, now: number): Pro
   // While others trade, money comes before its trade every minute. An account with long lists is not looked through each time.
   const rest = (account: string): number => ctx.env.LOOK_AGAIN_MS * (prices.of(account, 'trades') > SHORT_LIST ? 10 : 1);
   const soon = waiting.filter((o) => o.state !== 'not_placed' || Number(o.absent_ms ?? 0) + rest(o.account) < now).map((o) => o.id);
-  if (soon.length > 0)
-    await ctx.sql`UPDATE partner_desk.order_intents SET look_again_at = now() WHERE id = ANY (${soon}::uuid[]) AND look_again_at > now()`;
+  // One at a time: they belong to several accounts.
+  for (const id of soon)
+    await ctx.sql`UPDATE partner_desk.order_intents SET look_again_at = now() WHERE id = ${id} AND look_again_at > now()`;
   await ctx.sql`
     UPDATE partner_desk.accounts SET deep_read_ms = -1
     WHERE deep_read_ms > 0 AND deep_read_ms + ${ctx.env.LOOK_AGAIN_MS} < ${now} AND account IN (
@@ -1013,10 +1039,13 @@ export async function accountsPaying(ctx: Context, recipients: readonly string[]
   return rows.map((r) => r.account);
 }
 
-/** Accounts with an order that is not finished, the one that has waited longest first. */
+/** Accounts with an order that is not finished, one of each group in turn, and in a group the one that has waited longest first. */
 export async function unsettledAccounts(ctx: Context): Promise<string[]> {
   const rows = await ctx.sql<{ account: string }[]>`
-    SELECT account FROM partner_desk.order_intents WHERE NOT settled AND NOT size_unsure
-    GROUP BY account ORDER BY min(coalesce(checked_at, to_timestamp(0)))`;
+    SELECT account FROM (
+      SELECT account, looked, row_number() OVER (PARTITION BY desk_id ORDER BY looked, account) AS turn FROM (
+        SELECT account, min(desk_id::text) AS desk_id, min(coalesce(checked_at, to_timestamp(0))) AS looked
+        FROM partner_desk.order_intents WHERE NOT settled AND NOT size_unsure GROUP BY account) a) b
+    ORDER BY turn, looked, account`;
   return rows.map((r) => r.account);
 }

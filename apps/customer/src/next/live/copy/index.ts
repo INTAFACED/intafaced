@@ -7,7 +7,7 @@ import {
   ACCOUNT_COPY_TAKE,
   ACCOUNT_LOOK_BOOKS,
 } from '@intafaced/contracts/trade-account-copy-procedures';
-import { accountChanged, accountStanding, accountTurn, watchAccountTurns } from '../../../shared/account-stands';
+import { accountChanged, accountStanding, accountTurn, UNCONNECTED, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Known, Live, Time } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
@@ -34,6 +34,7 @@ import {
   NOT_SENT,
   pastOf,
   REFUSED,
+  ORDERS_CUT,
   RESTLESS,
   TRYING,
   turnedOf,
@@ -42,6 +43,8 @@ import {
 } from './words';
 
 export interface CopyDeps {
+  /** A deposit made by this browser can arrive on an account after it was set aside. */
+  pendingElsewhere?(address: string, stands: string, paid: readonly string[]): boolean;
   api(): ApiClient;
   /** Whose play-money account it is. */
   readonly owner: Store<{ readonly address: string | null; readonly unknown: boolean }>;
@@ -77,7 +80,7 @@ const AGAIN_MS = 5_000;
 const UNAVAILABLE_MS = 5 * 60_000;
 
 /** Sleeps `ms`, pausing while the tab is hidden and waking immediately once visible again. */
-async function waitVisible(ms: number): Promise<void> {
+export async function waitVisible(ms: number): Promise<void> {
   await new Promise((go) => setTimeout(go, ms));
   if (typeof document === 'undefined' || document.visibilityState !== 'hidden' || typeof document.addEventListener !== 'function') return;
   await new Promise<void>((go) => {
@@ -92,7 +95,7 @@ async function waitVisible(ms: number): Promise<void> {
 
 type Source = Pick<
   NonNullable<View['copy']>,
-  'address' | 'at' | 'steady' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'
+  'address' | 'at' | 'steady' | 'ordersCut' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'
 >;
 const sourceOf = (one: Source, reading: Reading | null) => ({
   address: one.address,
@@ -100,6 +103,7 @@ const sourceOf = (one: Source, reading: Reading | null) => ({
   others: reading?.others ?? [],
   at: Date.parse(one.at),
   restless: one.steady ? null : RESTLESS,
+  ordersCut: one.ordersCut ? ORDERS_CUT : null,
   there: one.there,
   here: one.here,
   elsewhere: one.elsewhere,
@@ -150,7 +154,7 @@ const lacksLine = (view: View | null): boolean => {
 type Press = 'read' | 'copy' | 'clear' | 'forget';
 
 /** Nobody knows whether it arrived, or it never reached our service. A refusal is an answer. */
-const lost = (answer: ApiResult<View>): boolean =>
+export const lost = (answer: ApiResult<unknown>): boolean =>
   noAnswer(answer) || (!answer.ok && answer.reason === 'error' && (answer.status ?? 0) >= 500);
 
 function madeOf({ reading, copy, chart }: View): Copied | null {
@@ -189,9 +193,17 @@ function nowOf(view: View, pressed: Press | null): CopyNow {
 }
 
 /** `which`: the account our service last said stands there. It is asked for as long as somebody watches this or `now`. */
-export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
+export function createCopy({
+  api,
+  owner,
+  changed,
+  coming,
+  grew,
+  whole,
+  pendingElsewhere,
+}: CopyDeps): CopyPart & { readonly which: Store<Known<Which | null>> } {
   const now = cell<CopyNow>();
-  const which = cell<Which>();
+  const which = cell<Which | null>();
   let whose: string | null = null;
   let view: View | null = null;
   let pressed: Press | null = null;
@@ -204,6 +216,8 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
   /** The last change of the account behind this address that was looked into, and how many presses are on their way. */
   let changedAt = 0;
   let pressing = 0;
+  /** The exchange had named an account behind this address when our service was asked for the last time. */
+  let hadAccount = false;
 
   const say = (value: CopyNow) => now.set({ is: 'known', value: (last = value), at: Date.now() });
   /** The account they were asked about, or the copy they wanted to clear, still stands there. */
@@ -264,7 +278,8 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
   async function awaitPast(mine: number, of: string): Promise<void> {
     const looked = (asked: number) =>
       comes(view) || (asked < LINE_ASKED_MOST && (last.at === 'read' || last.at === 'copied') && lacksLine(view));
-    for (let asked = 0; looked(asked) || older(view); asked++) {
+    const waitingForDeposit = () => view?.paidElsewhere && pendingElsewhere?.(of, view.stands, view.paidElsewhere);
+    for (let asked = 0; looked(asked) || older(view) || (asked < PAST_ASKED && waitingForDeposit()); asked++) {
       const everyMs = asked < SOON_ASKED && looked(asked) ? EVERY_MS : asked < PAST_ASKED ? PAST_EVERY_MS : PAST_LATE_MS;
       await waitVisible(everyMs);
       if (mine !== turn) return;
@@ -273,7 +288,9 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
       if (!answer.ok) continue;
       // the newest comes first, so a week is whole long before a year is
       const came = [comes, older, lacksLine].some((misses) => misses(view) && !misses(answer.data));
-      if (came || whole(hereFrom(answer.data)) > whole(hereFrom(view))) show(answer.data, true);
+      const deposited =
+        answer.data.stands === view?.stands && answer.data.paidElsewhere?.some((ref, i) => view?.paidElsewhere?.[i] !== ref);
+      if (deposited || came || whole(hereFrom(answer.data)) > whole(hereFrom(view))) show(answer.data, true);
     }
   }
 
@@ -289,6 +306,8 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
         if (!running(answer.data)) return;
       } else if ((lost += 1) >= most) {
         coming(ALL_HERE);
+        // it said so itself: an account that this wallet isn't connected to can't stand here, copied or not
+        if (view === null && !answer.ok && answer.code === UNCONNECTED) which.set({ is: 'known', value: null, at: Date.now() });
         if (pressed) notSent(NOT_SENT);
         else now.set({ is: 'unknown', why: NOT_SENT });
         if (!pressed || view?.stands !== accountStanding(of)) void later(mine, of);
@@ -388,12 +407,17 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
     const changes = address === null ? 0 : accountTurn(address);
     const elsewhere = address === whose;
     if (elsewhere) {
-      if (address === null || changes === changedAt) return;
+      if (address === null) return;
+      // a wallet that was just connected: what our service said before was about none, and its next try can be minutes away
+      const said = which.read();
+      const isFirst = 'value' in said && said.value === null && !hadAccount && accountStanding(address) !== null;
+      if (changes === changedAt && !isFirst) return;
       if (pressing > 0) return coming(NONE_YET);
       changedAt = changes;
       if (view?.stands === accountStanding(address)) return;
     }
     [whose, changedAt] = [address, changes];
+    hadAccount = address !== null && accountStanding(address) !== null;
     again = AGAIN_MS;
     view = null;
     pressed = null;

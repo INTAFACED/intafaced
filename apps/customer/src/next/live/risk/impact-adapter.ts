@@ -2,8 +2,9 @@
  * Bridges INTAFACED's live account/market/money state (`HurtAccount`, `VenueMarket`, `Have`, `Place`, `Bill`)
  * to the pure BigInt `draft-impact.ts` engine and projects post-draft cross-margin liquidations for `suppose.ts`.
  *
- * Caching strategy: builds an immutable `ImpactAccount` memoized on structural book equality + live read identity so
- * `assessDraftImpact`'s `WeakMap<ImpactAccount, AccountPrep>` stays warm across every typing keystroke (< 2ms at 50 positions).
+ * Caching strategy: what a trial in any market shares (orders, positions, bills, markets) is worked out once for each live read. Each
+ * market tried on top of it keeps an immutable `ImpactAccount` of its own for as long as its book is the same, so that
+ * `assessDraftImpact`'s `WeakMap` caches stay warm across keystrokes, market switches and rows that each try another market.
  */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { add, dec, str, ZERO } from '../../../data/decimal';
@@ -15,7 +16,7 @@ import type { Gap, Place } from '../../plug/money';
 import type { Have } from '../money/have';
 import type { Depth } from '../orders/cost';
 import { isVenueOrderWorking } from '../orders/order-status';
-import { resolveSafeTarget } from '../lines/safe/math';
+import { isFree, resolveSafeTarget } from '../lines/safe/math';
 import { toImpactBills } from './bills';
 import {
   assessDraftImpact,
@@ -148,10 +149,10 @@ const mapped = new WeakMap<ImpactVenueMarket, { readonly fee: string | null; rea
  * A market as it came is worked out once for as long as it stays the same and our fee does. Five rows that each try a trade in a market of their own
  * would otherwise work out every market there is five times at every price. Its book belongs to one trial and is never kept here.
  */
-function impactMarketOf(m: ImpactVenueMarket, book: Depth | null, platformFeeBps: string | null): ImpactMarket {
+function impactMarketOf(m: ImpactVenueMarket, platformFeeBps: string | null): ImpactMarket {
   let had = mapped.get(m);
   if (!had || had.fee !== platformFeeBps) mapped.set(m, (had = { fee: platformFeeBps, market: mapVenueMarket(m, platformFeeBps) }));
-  return book ? { ...had.market, book: { bids: book.bids, asks: book.asks } } : had.market;
+  return had.market;
 }
 
 function mapHurtMarket(m: HurtMarket, fallbackSymbol?: string): ImpactMarket {
@@ -196,52 +197,80 @@ function mapPositions(positions: readonly VenuePosition[]): readonly ImpactPosit
   }));
 }
 
+type VenueOrder = NonNullable<HurtAccount['orders']>[number];
+type Protection = NonNullable<HurtAccount['protections']>[number];
+
+/** Null: it no longer rests. `positionSize`: what is held in its market, which is the size of a stop on the whole position. */
+function mapOrder(o: VenueOrder, positionSize: string | undefined): ImpactOrder | null {
+  if (!isVenueOrderWorking(o.status)) return null;
+  const trig = o.trigger ?? null;
+  // Already-triggered or failed triggers are no longer resting protection.
+  if (trig && trig.state !== 'waiting') return null;
+  const isTrig = trig !== null;
+  const kind: ImpactOrder['kind'] = isTrig ? (trig.role === 'take_profit' ? 'target' : 'stop') : 'limit';
+  const reliability: ImpactOrder['reliability'] = isTrig && o.type === 'limit' ? 'exchange_limit' : 'exchange_market';
+  const remaining = isTrig && o.reduceOnly && parseDec(o.remaining) === 0n ? (positionSize ?? o.remaining) : o.remaining;
+  // Only pass USD-denominated locks as dollar margin (never pass a locked spot coin quantity such as BTC as dollars).
+  const lockedIsUsd = o.lockedAsset === '' || PAR_ASSETS.has(coinName(o.lockedAsset));
+  return {
+    id: o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.side}:${o.price}`,
+    symbol: o.symbol,
+    side: o.side,
+    kind,
+    remaining,
+    price: o.price,
+    triggerPrice: trig ? trig.price : null,
+    reduceOnly: o.reduceOnly,
+    reliability,
+    lockedMargin: lockedIsUsd && o.locked && o.locked !== '0' ? o.locked : null,
+    ...(o.waitsForEntry ? { waitsForEntry: true } : {}),
+  };
+}
+
+function mapProtection(p: Protection): ImpactOrder | null {
+  if (p.restsOn !== 'engine' || p.status !== 'armed') return null;
+  const trigPx = p.currentTrigger ?? p.triggerPrice;
+  if (trigPx === null) return null;
+  return {
+    id: `server:${p.id}`,
+    symbol: p.symbol,
+    side: p.side,
+    kind: p.role === 'take_profit' ? 'target' : 'stop',
+    remaining: p.quantity,
+    price: p.limitPrice ?? trigPx,
+    triggerPrice: trigPx,
+    reduceOnly: true,
+    reliability: 'server',
+    lockedMargin: '0',
+  };
+}
+
+const mappedOrders = new WeakMap<VenueOrder, { readonly positionSize: string | undefined; readonly order: ImpactOrder | null }>();
+const mappedProtections = new WeakMap<Protection, { readonly order: ImpactOrder | null }>();
+const mappedLists = new WeakMap<readonly VenueOrder[], readonly ImpactOrder[]>();
+
+/**
+ * Each order is mapped once for as long as it is the same one, and the list stays the same list while all in it do. A new price makes a new
+ * account around the same orders: what `draft-impact.ts` read of them then still counts.
+ */
 function mapOrders(account: HurtAccount): readonly ImpactOrder[] {
   const out: ImpactOrder[] = [];
   const posSizeBySymbol = new Map(account.positions.map((p) => [p.symbol, p.size]));
   for (const o of account.orders ?? []) {
-    if (!isVenueOrderWorking(o.status)) continue;
-    const trig = o.trigger ?? null;
-    // Already-triggered or failed triggers are no longer resting protection.
-    if (trig && trig.state !== 'waiting') continue;
-    const isTrig = trig !== null;
-    const kind: ImpactOrder['kind'] = isTrig ? (trig.role === 'take_profit' ? 'target' : 'stop') : 'limit';
-    const reliability: ImpactOrder['reliability'] = isTrig && o.type === 'limit' ? 'exchange_limit' : 'exchange_market';
-    const remDec = parseDec(o.remaining);
-    const remaining = isTrig && o.reduceOnly && remDec === 0n ? (posSizeBySymbol.get(o.symbol) ?? o.remaining) : o.remaining;
-    // Only pass USD-denominated locks as dollar margin (never pass a locked spot coin quantity such as BTC as dollars).
-    const lockedIsUsd = o.lockedAsset === '' || PAR_ASSETS.has(coinName(o.lockedAsset));
-    out.push({
-      id: o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.side}:${o.price}`,
-      symbol: o.symbol,
-      side: o.side,
-      kind,
-      remaining,
-      price: o.price,
-      triggerPrice: trig ? trig.price : null,
-      reduceOnly: o.reduceOnly,
-      reliability,
-      lockedMargin: lockedIsUsd && o.locked && o.locked !== '0' ? o.locked : null,
-      ...(o.waitsForEntry ? { waitsForEntry: true } : {}),
-    });
+    const positionSize = posSizeBySymbol.get(o.symbol);
+    let had = mappedOrders.get(o);
+    if (!had || had.positionSize !== positionSize) mappedOrders.set(o, (had = { positionSize, order: mapOrder(o, positionSize) }));
+    if (had.order) out.push(had.order);
   }
   for (const p of account.protections ?? []) {
-    if (p.restsOn !== 'engine' || p.status !== 'armed') continue;
-    const trigPx = p.currentTrigger ?? p.triggerPrice;
-    if (trigPx === null) continue;
-    out.push({
-      id: `server:${p.id}`,
-      symbol: p.symbol,
-      side: p.side,
-      kind: p.role === 'take_profit' ? 'target' : 'stop',
-      remaining: p.quantity,
-      price: p.limitPrice ?? trigPx,
-      triggerPrice: trigPx,
-      reduceOnly: true,
-      reliability: 'server',
-      lockedMargin: '0',
-    });
+    let had = mappedProtections.get(p);
+    if (!had) mappedProtections.set(p, (had = { order: mapProtection(p) }));
+    if (had.order) out.push(had.order);
   }
+  if (!account.orders) return out;
+  const before = mappedLists.get(account.orders);
+  if (before && before.length === out.length && before.every((one, i) => one === out[i])) return before;
+  mappedLists.set(account.orders, out);
   return out;
 }
 
@@ -275,7 +304,7 @@ function mainPoolCrossEquityOf(account: HurtAccount, marketsBySymbol: ReadonlyMa
 
 /** Whether a gap leaves outside cash (wallet/spending dollars) uncertain. Ignores unpriced volatile altcoins. */
 function blocksOutsideCash(g: Gap): boolean {
-  if (g.aside || g.where === 'trading') return false;
+  if (g.aside || (g.where !== null && !isFree(g.where))) return false;
   if (g.id === 'spending' || g.id.startsWith('wallet') || g.id.startsWith('leaves-')) return true;
   if (g.asset !== null && PAR_ASSETS.has(coinName(g.asset))) return true;
   return false;
@@ -292,7 +321,7 @@ export function safeOutsideCashFromHave(have: Known<Have> | null): string | null
 
   const mayLeaveByWhere = new Map<'wallet' | 'spending', bigint>();
   for (const p of places) {
-    if (p.aside || p.where === 'trading') continue;
+    if (p.aside || !isFree(p.where)) continue;
     if (p.read !== 'known') return null;
     const leaves = dec(p.mayLeave);
     if (leaves === null) return null;
@@ -301,7 +330,7 @@ export function safeOutsideCashFromHave(have: Known<Have> | null): string | null
 
   const parByWhere = new Map<'wallet' | 'spending', bigint>();
   for (const h of holdings) {
-    if (h.aside || h.onItsWay || h.where === 'trading') continue;
+    if (h.aside || h.onItsWay || !isFree(h.where)) continue;
     if (!PAR_ASSETS.has(coinName(h.asset))) continue;
     const v = dec(h.value);
     if (v === null) return null;
@@ -326,7 +355,7 @@ export function safeOutsideCashOf(places: readonly Place[] | null, gaps: readonl
   if (gaps.some(blocksOutsideCash)) return null;
   let total = ZERO;
   for (const p of places) {
-    if (p.aside || p.where === 'trading') continue;
+    if (p.aside || !isFree(p.where)) continue;
     if (p.read !== 'known') return null;
     const v = dec(p.mayLeave);
     if (v === null) return null;
@@ -375,7 +404,8 @@ export interface LiveImpactInputs {
   readonly now: number;
 }
 
-interface MemoEntry {
+/** What a trial in any market shares, and the accounts that markets were tried on. */
+interface SharedMemo {
   readonly account: HurtAccount;
   readonly venueMarkets: readonly ImpactVenueMarket[] | null;
   readonly tradingWithdrawable: string | null;
@@ -385,46 +415,72 @@ interface MemoEntry {
   readonly bills: readonly Bill[];
   readonly safeMoneyTarget: string | null;
   readonly safeMoneyUnread: boolean;
-  readonly draftBook: Depth | null;
-  readonly draftMarketId: string;
   readonly dayBucket: number;
-  readonly built: ImpactAccount;
+  /** The account without the book of any market. */
+  readonly shared: ImpactAccount;
+  /** Where each market of the venue's listing stands in `shared.markets`. */
+  readonly listedAt: ReadonlyMap<string, number>;
+  readonly tried: Map<string, { readonly book: Depth; readonly built: ImpactAccount }>;
 }
 
-let lastMemo: MemoEntry | null = null;
+let lastShared: SharedMemo | null = null;
 
-/** Build (or reuse from single-slot memo) an `ImpactAccount` so `draft-impact.ts`'s `WeakMap` cache hits on every keystroke. */
+/** More markets than any page tries at once. */
+const MOST_TRIED = 32;
+/** Keeps it for this market, and lets go of the one that was kept first once there are too many. */
+function keepFor<T>(all: Map<string, T>, symbol: string, one: T): T {
+  all.delete(symbol);
+  if (all.size >= MOST_TRIED) all.delete(all.keys().next().value!);
+  all.set(symbol, one);
+  return one;
+}
+/** What was worked out on top of an account, one for each market. */
+function perMarket<T>(of: WeakMap<ImpactAccount, Map<string, T>>, base: ImpactAccount): Map<string, T> {
+  let had = of.get(base);
+  if (!had) of.set(base, (had = new Map()));
+  return had;
+}
+
+/** Build (or reuse) an `ImpactAccount` so `draft-impact.ts`'s `WeakMap` caches hit on every keystroke and in every market that is tried. */
 export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
+  const { shared, listedAt, tried } = sharedOf(inputs);
+  const book = inputs.draftBook;
+  const at = listedAt.get(inputs.draftMarketId);
+  if (!book || at === undefined) return shared;
+  const had = tried.get(inputs.draftMarketId);
+  if (had && sameBook(had.book, book)) return had.built;
+  const markets = [...shared.markets];
+  markets[at] = { ...markets[at]!, book: { bids: book.bids, asks: book.asks } };
+  return keepFor(tried, inputs.draftMarketId, { book, built: { ...shared, markets } }).built;
+}
+
+function sharedOf(inputs: LiveImpactInputs): SharedMemo {
   const dayBucket = Math.floor(inputs.now / 60_000);
   const aggHold = inputs.openOrdersMarginHold ?? null;
   const platBps = inputs.platformFeeBps ?? null;
   const safeTarget = inputs.safeMoneyTarget ?? null;
   const safeUnread = inputs.safeMoneyUnread === true;
   if (
-    lastMemo &&
-    lastMemo.account === inputs.account &&
-    lastMemo.venueMarkets === inputs.venueMarkets &&
-    lastMemo.tradingWithdrawable === inputs.tradingWithdrawable &&
-    lastMemo.openOrdersMarginHold === aggHold &&
-    lastMemo.safeOutsideCash === inputs.safeOutsideCash &&
-    lastMemo.platformFeeBps === platBps &&
-    lastMemo.bills === inputs.bills &&
-    lastMemo.safeMoneyTarget === safeTarget &&
-    lastMemo.safeMoneyUnread === safeUnread &&
-    lastMemo.draftMarketId === inputs.draftMarketId &&
-    lastMemo.dayBucket === dayBucket &&
-    sameBook(lastMemo.draftBook, inputs.draftBook)
+    lastShared &&
+    lastShared.account === inputs.account &&
+    lastShared.venueMarkets === inputs.venueMarkets &&
+    lastShared.tradingWithdrawable === inputs.tradingWithdrawable &&
+    lastShared.openOrdersMarginHold === aggHold &&
+    lastShared.safeOutsideCash === inputs.safeOutsideCash &&
+    lastShared.platformFeeBps === platBps &&
+    lastShared.bills === inputs.bills &&
+    lastShared.safeMoneyTarget === safeTarget &&
+    lastShared.safeMoneyUnread === safeUnread &&
+    lastShared.dayBucket === dayBucket
   ) {
-    return lastMemo.built;
+    return lastShared;
   }
 
   const marketsBySymbol = new Map<string, ImpactMarket>();
   if (inputs.venueMarkets) {
-    for (const vm of inputs.venueMarkets) {
-      const book = vm.symbol === inputs.draftMarketId ? inputs.draftBook : null;
-      marketsBySymbol.set(vm.symbol, impactMarketOf(vm, book, platBps));
-    }
+    for (const vm of inputs.venueMarkets) marketsBySymbol.set(vm.symbol, impactMarketOf(vm, platBps));
   }
+  const listedAt = new Map([...marketsBySymbol.keys()].map((symbol, i) => [symbol, i]));
   for (const hm of inputs.account.markets ?? []) {
     if (!marketsBySymbol.has(hm.symbol)) {
       marketsBySymbol.set(hm.symbol, mapHurtMarket(hm));
@@ -453,7 +509,7 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
     }
   }
 
-  const built: ImpactAccount = {
+  const shared: ImpactAccount = {
     mode: inputs.account.mode,
     poolCrossEquity,
     tradingWithdrawable: inputs.tradingWithdrawable,
@@ -465,79 +521,78 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
     markets: [...marketsBySymbol.values()],
     bills: impactBills,
   };
-  lastMemo = {
-    ...inputs,
+  lastShared = {
+    account: inputs.account,
+    venueMarkets: inputs.venueMarkets,
+    tradingWithdrawable: inputs.tradingWithdrawable,
     openOrdersMarginHold: aggHold,
+    safeOutsideCash: inputs.safeOutsideCash,
     platformFeeBps: platBps,
+    bills: inputs.bills,
     safeMoneyTarget: safeTarget,
     safeMoneyUnread: safeUnread,
     dayBucket,
-    built,
+    shared,
+    listedAt,
+    tried: new Map(),
   };
-  return built;
+  return lastShared;
 }
 
 interface FeeOverrideMemo {
-  readonly base: ImpactAccount;
-  readonly symbol: string;
   readonly taker: string | null;
   readonly maker: string | null;
   readonly built: ImpactAccount;
 }
-let lastFeeOverride: FeeOverrideMemo | null = null;
+const feeOverrides = new WeakMap<ImpactAccount, Map<string, FeeOverrideMemo>>();
 
 function withDraftFeeRates(base: ImpactAccount, symbol: string, taker: string | null, maker: string | null): ImpactAccount {
   const cur = base.markets.find((m) => m.symbol === symbol);
   if (!cur || (cur.takerFeeRate === taker && cur.makerFeeRate === maker)) return base;
-  if (
-    lastFeeOverride &&
-    lastFeeOverride.base === base &&
-    lastFeeOverride.symbol === symbol &&
-    lastFeeOverride.taker === taker &&
-    lastFeeOverride.maker === maker
-  ) {
-    return lastFeeOverride.built;
-  }
+  const kept = perMarket(feeOverrides, base);
+  const had = kept.get(symbol);
+  if (had && had.taker === taker && had.maker === maker) return had.built;
   const built: ImpactAccount = {
     ...base,
     markets: base.markets.map((m) => (m.symbol === symbol ? { ...m, takerFeeRate: taker, makerFeeRate: maker } : m)),
   };
-  lastFeeOverride = { base, symbol, taker, maker, built };
-  return built;
+  return keepFor(kept, symbol, { taker, maker, built }).built;
 }
 
 interface WaitsMemo {
-  readonly base: ImpactAccount;
-  readonly symbol: string;
   readonly more: string;
   readonly leverage: number;
   readonly built: ImpactAccount;
 }
-let lastWaits: WaitsMemo | null = null;
+const waitsAt = new WeakMap<ImpactAccount, Map<string, WaitsMemo>>();
 
 /**
  * The same account once the draft has set its leverage: own orders that wait in that market then keep `more` (`Preview.waits`), each at its own price, and
  * that much less may leave.
  */
 function withWaitsAt(base: ImpactAccount, symbol: string, more: string, leverage: number): ImpactAccount {
-  if (lastWaits?.base === base && lastWaits.symbol === symbol && lastWaits.more === more && lastWaits.leverage === leverage)
-    return lastWaits.built;
+  const made = perMarket(waitsAt, base);
+  const had = made.get(symbol);
+  if (had && had.more === more && had.leverage === leverage) return had.built;
   const [by, free, hold] = [parseDec(more), parseDec(base.tradingWithdrawable), parseDec(base.openOrdersMarginHold ?? null)];
   if (by === null || !Number.isInteger(leverage) || leverage < 1) return base;
   const noLower = (amount: bigint): string => formatDec(amount > 0n ? amount : 0n);
-  const kept = (o: ImpactOrder): string | null => {
+  /** The same order, where it keeps what it kept. */
+  const at = (o: ImpactOrder): ImpactOrder => {
+    if (o.symbol !== symbol || o.lockedMargin === null || o.triggerPrice !== null) return o;
     const [left, price] = [parseDec(o.remaining), parseDec(o.price)];
-    if (o.symbol !== symbol || o.lockedMargin === null || o.triggerPrice !== null || left === null || price === null) return o.lockedMargin;
-    return formatDec((up(left, price) + BigInt(leverage) - 1n) / BigInt(leverage));
+    if (left === null || price === null) return o;
+    const lockedMargin = formatDec((up(left, price) + BigInt(leverage) - 1n) / BigInt(leverage));
+    return lockedMargin === o.lockedMargin ? o : { ...o, lockedMargin };
   };
+  const orders = base.orders.map(at);
   const built: ImpactAccount = {
     ...base,
     ...(free === null ? {} : { tradingWithdrawable: noLower(free - by) }),
     ...(hold === null ? {} : { openOrdersMarginHold: noLower(hold + by) }),
-    orders: base.orders.map((o) => ({ ...o, lockedMargin: kept(o) })),
+    orders: orders.every((o, i) => o === base.orders[i]) ? base.orders : orders,
   };
-  lastWaits = { base, symbol, more, leverage, built };
-  return built;
+  return keepFor(made, symbol, { more, leverage, built }).built;
 }
 
 /** What the smaller order leaves room for: every open trade a hundredth against the person, and a thousandth more to get into this one. */
@@ -549,11 +604,12 @@ const plus = (amount: string | null, by: bigint): string | null => {
   return was === null ? amount : formatDec(was + by);
 };
 
-const moved = new WeakMap<ImpactAccount, { readonly symbol: string; readonly account: ImpactAccount }>();
+const moved = new WeakMap<ImpactAccount, Map<string, ImpactAccount>>();
 /** The same account once that has happened, for an order in `symbol`. Each amount rounds against the person. */
 function afterMove(base: ImpactAccount, symbol: string): ImpactAccount {
-  const had = moved.get(base);
-  if (had?.symbol === symbol) return had.account;
+  const kept = perMarket(moved, base);
+  const had = kept.get(symbol);
+  if (had) return had;
   let lost = 0n;
   let held = 0n;
   const positions = base.positions.map((p): ImpactPosition => {
@@ -587,8 +643,7 @@ function afterMove(base: ImpactAccount, symbol: string): ImpactAccount {
     poolCrossEquity: pool === null ? base.poolCrossEquity : { ...base.poolCrossEquity, [MAIN_USDC_POOL]: plus(pool, -lost)! },
     tradingWithdrawable: left === null ? base.tradingWithdrawable : formatDec(left > 0n ? left : 0n),
   };
-  moved.set(base, { symbol, account });
-  return account;
+  return keepFor(kept, symbol, account);
 }
 
 /**
@@ -636,6 +691,18 @@ function unknownImpact(reason: string, withdrawableBefore: string | null): Draft
   };
 }
 
+const billRow = (b: WhatKillsMeResult['bills'][number]): DraftImpact['billsInDanger'][number] => ({
+  id: b.id,
+  name: b.name,
+  amount: b.amount,
+  dueDays: b.dueDays,
+  cumulativeNeeded: b.cumulativeNeeded,
+  availableAfter: b.availableAfter,
+  shortfallBefore: b.shortfallBefore,
+  shortfallAfter: b.shortfallAfter,
+  beforeLiquidation: b.beforeLiquidation,
+});
+
 function toPlugImpact(res: WhatKillsMeResult, outsideCash: string | null, reserve: string | null): DraftImpact {
   return {
     status: res.status,
@@ -653,17 +720,8 @@ function toPlugImpact(res: WhatKillsMeResult, outsideCash: string | null, reserv
       roomAfter: t.roomAfter,
       reasons: t.reasons,
     })),
-    billsInDanger: res.billsInDanger.map((b) => ({
-      id: b.id,
-      name: b.name,
-      amount: b.amount,
-      dueDays: b.dueDays,
-      cumulativeNeeded: b.cumulativeNeeded,
-      availableAfter: b.availableAfter,
-      shortfallBefore: b.shortfallBefore,
-      shortfallAfter: b.shortfallAfter,
-      beforeLiquidation: b.beforeLiquidation,
-    })),
+    billsInDanger: res.billsInDanger.map(billRow),
+    bills: res.bills.map((b) => ({ ...billRow(b), after: b.statusAfter })),
     smallestCut: res.smallestCut,
   };
 }
@@ -672,11 +730,6 @@ function toPlugImpact(res: WhatKillsMeResult, outsideCash: string | null, reserv
 export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: Preview, setting: Setting | null): DraftImpact | undefined {
   const size = parseDec(preview.size);
   if (size === null || size <= 0n) return undefined;
-
-  // Trigger/stop entries hold zero margin on the venue until triggered, so modeling them as resting margin locks raises false bill alarms.
-  if (draft.when !== undefined) {
-    return unknownImpact('Conditional entry orders take margin only when their trigger price is reached.', inputs.tradingWithdrawable);
-  }
 
   const held = inputs.account.positions.find((p) => p.symbol === draft.market) ?? null;
   const venueMarket = inputs.venueMarkets?.find((m) => m.symbol === draft.market) ?? null;
@@ -732,8 +785,9 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
     symbol: draft.market,
     side: draft.side,
     size: preview.size!,
-    kind: draft.kind,
-    limitPrice: draft.kind === 'limit' ? (draft.price ?? preview.price ?? null) : null,
+    // One that waits for a breakout takes nothing until it fires, and nobody is asked again then. So it counts as the trade it becomes, at the price it gets there.
+    kind: draft.when === undefined ? draft.kind : 'limit',
+    limitPrice: draft.when !== undefined ? preview.price : draft.kind === 'limit' ? (draft.price ?? preview.price ?? null) : null,
     leverage,
     marginMode,
     stop: draft.stop === 'none' ? null : draft.stop,

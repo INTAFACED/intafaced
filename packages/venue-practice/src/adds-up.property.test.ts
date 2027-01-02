@@ -2,7 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
-import { a, BTC, exit, f, key, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
+import type { Person, World } from './practice.testkit.js';
+import { practiceForRandomRuns } from './random-run.testkit.js';
+
+const { a, BTC, exit, f, key, market, order, person, send, world } = await practiceForRandomRuns();
 
 /** The same run for the same seed, so a failure can be played again. */
 function dice(seed: number) {
@@ -66,6 +69,14 @@ async function byTheRecords(w: World, no: number, marks: ReadonlyMap<string, Amo
     if (gone.status !== 'failed') total -= n(gone.amount);
   }
   for (const r of all('SELECT body FROM fundings WHERE account = ?')) total += n(JSON.parse(r.body).amount);
+  // Borrowed dollars lie in the account until they are paid back, and a coin that was sold for a debt is gone.
+  for (const r of all('SELECT body FROM own_moves WHERE account = ?')) {
+    const move = JSON.parse(r.body);
+    expect(move.with).toBe('loan');
+    const by = move.direction === 'in' ? n(move.amount) : -n(move.amount);
+    if (move.asset === 'USDC') total += by;
+    else coins[move.asset] = (coins[move.asset] ?? ZERO) + by;
+  }
   for (const r of all("SELECT amount FROM entries WHERE account = ? AND kind IN ('start', 'covered', 'forfeit')"))
     total += BigInt(r.amount);
   db.close();
@@ -92,9 +103,10 @@ const said = ({ dollars, coins }: Held) => ({
   ),
 });
 
-async function play(seed: number) {
+async function play(seed: number, { lends = false } = {}) {
   const d = dice(seed);
-  const w = world();
+  const w = world({ lends });
+  if (lends) w.venue.onLoanRate('0.05');
   const people = [person(`a${seed}`), person(`b${seed}`)];
   const at = new Map(COINS.map((c) => [c.coin, c.from]));
   const price = (c: (typeof COINS)[number], away: number) => Number((at.get(c.coin)! * (1 + away)).toPrecision(5)).toString();
@@ -178,14 +190,44 @@ async function play(seed: number) {
           amount: a(String(1 + d.up(300))),
         }) as VenueIntent,
     ];
+    const behind = d.pick(['BTC', 'HYPE']);
+    const room = lends ? ((await w.venue.loan(who.account)).value.coins.find((one) => one.asset === behind)?.room ?? ZERO) : ZERO;
+    // Up to a tenth more than there is room for.
+    const wanted = ((room * BigInt(1 + d.up(110))) / 100n / 10n ** 12n) * 10n ** 12n;
+    // As much of it as that takes, now and then a little more or less.
+    const at = lends ? (await w.venue.loan(who.account)).value.coins.find((one) => one.asset === behind)?.price : null;
+    const [unit, times] = [10n ** 10n, BigInt(d.pick([400, 500, 500, 510]))];
+    const taken = at ? (((wanted === ZERO ? a('20') : wanted) * times * SCALE) / 100n / at / unit + 1n) * unit : ZERO;
+    const loans: (() => VenueIntent)[] = [
+      () => ({
+        kind: 'borrow',
+        asset: 'USDC',
+        amount: wanted === ZERO ? a('20') : wanted,
+        behind: { asset: behind, amount: taken },
+        moveKey: key('loan'),
+      }),
+      () => ({
+        kind: 'repay',
+        asset: 'USDC',
+        amount: a(String(1 + d.up(d.next() < 0.3 ? 90_000 : 900) / 7).slice(0, 8)),
+        moveKey: key('repay'),
+      }),
+    ];
     try {
-      const outcome = await send(w, who, d.pick(intents)());
+      const intent = lends && d.next() < 0.4 ? d.pick(loans)() : d.pick(intents)();
+      const outcome = await send(w, who, intent);
       if (outcome.definite && outcome.accepted) acted += 1;
+      // The answer got lost: the same wish is signed again, and it is done once.
+      if ('moveKey' in intent && d.next() < 0.3)
+        expect(await send(w, who, intent)).toMatchObject({ definite: true, accepted: outcome.definite && outcome.accepted });
     } catch (error) {
       if (!(error instanceof Error && error.name === 'VenueRefusalError')) throw error;
     }
   };
   for (const who of people) await send(w, who, { kind: 'approve_builder_fee', builder: `0x${'ab'.repeat(20)}`, maxFeeBps: a('5') });
+  for (const who of lends ? people : [])
+    for (const c of COINS.slice(0, 2))
+      await send(w, who, market('buy', { symbol: `${c.coin}-USDC`, amount: c.size(0), price: price(c, 0.05) }));
 
   let paidIn = 0;
   for (let step = 0; step < 160; step++) {
@@ -207,12 +249,14 @@ async function play(seed: number) {
     if (roll < 0.45) await act(d.pick(people));
     else if (roll < 0.75) {
       at.set(c.coin, at.get(c.coin)! * (1 + (d.next() - 0.5) * (d.next() < 0.08 ? 0.5 : 0.03)));
+      if (lends && d.next() < 0.3) at.set(c.coin, d.pick([c.from, c.from * 0.24, c.from * 0.1]));
       show(c);
     } else if (roll < 0.85)
       w.trade(c.coin, { px: price(c, (d.next() - 0.5) * 0.01), sz: c.size(d.up(60)), takerSide: d.pick(['buy', 'sell'] as const) });
     else if (roll < 0.9) {
       const hour = Math.floor(w.now / HOUR) * HOUR + HOUR;
       w.now = hour + 5_000;
+      if (lends && d.next() < 0.7) w.venue.onLoanRate(d.pick(['0.05', '0.31', '1']));
       COINS.forEach(show);
       w.venue.tick();
       for (const [n, rate] of ['0.0001', '-0.0003'].entries()) if (d.up(2) === n) w.rates.push({ timeMs: hour, rate, premium: null });
@@ -227,15 +271,33 @@ async function play(seed: number) {
     }
   }
   expect(w.warnings).toEqual([]);
-  let [fills, liquidated, coinTrades, coinWaited, wentOut] = [0, 0, 0, 0, 0];
+  let [fills, liquidated, coinTrades, coinWaited, wentOut, lent, sold] = [0, 0, 0, 0, 0, 0, 0];
   for (const who of people) {
     const waits = (await w.venue.openOrders(who.account)).value.filter((o) => o.symbol.endsWith('-USDC') && o.side === 'sell');
-    for (const { asset, free, locked, total } of (await w.venue.balances(who.account)).value) {
+    const loan = lends ? (await w.venue.loan(who.account)).value : null;
+    for (const { asset, free, locked, total, owed } of (await w.venue.balances(who.account)).value) {
       expect(f(free + locked), `seed ${seed}: ${asset} free and held`).toBe(f(total));
-      if (asset === 'USDC') continue;
-      const promised = waits.filter((o) => o.symbol === `${asset}-USDC`).reduce((sum, o) => sum + o.remaining, ZERO);
+      if (asset === 'USDC') {
+        expect(owed, `seed ${seed}: the debt beside the dollars`).toBe(loan?.owed);
+        continue;
+      }
+      const promised =
+        waits.filter((o) => o.symbol === `${asset}-USDC`).reduce((sum, o) => sum + o.remaining, ZERO) +
+        (loan?.coins.find((one) => one.asset === asset)?.pledged ?? ZERO);
       expect([free >= ZERO, f(locked)], `seed ${seed}: no ${asset} is promised twice`).toEqual([true, f(promised)]);
     }
+  }
+  for (const who of lends ? people : []) {
+    const { owed, charged } = (await w.venue.loan(who.account)).value;
+    const moves = (await w.venue.ownMoves(who.account)).value;
+    lent += moves.filter((m) => m.direction === 'in').length;
+    sold += moves.filter((m) => m.asset !== 'USDC').length;
+    // Each line says what it did to the debt, so together they are the debt, and those of the interest are what it cost.
+    const debt = (of: typeof moves) => f(of.reduce((sum, m) => sum + (m.debt ?? ZERO), ZERO));
+    expect([debt(moves), debt(moves.filter((m) => m.with === 'interest'))], `seed ${seed}: what is owed against the list`).toEqual([
+      f(owed),
+      f(charged),
+    ]);
   }
   const totals = async () => Promise.all(people.map((who) => byTheVenue(w, who)));
   const held = await totals();
@@ -244,7 +306,8 @@ async function play(seed: number) {
   for (const [i, { marks }] of held.entries()) records.push(said(await byTheRecords(w, i + 1, marks)));
   expect(records, `seed ${seed}: what each is worth against the records`).toEqual(before);
   w.restart();
-  COINS.forEach(show);
+  // Only the prices: the first book also goes on with a stop that had gone off and was filled in part.
+  for (const c of COINS) w.prices(c.coin, price(c, 0));
   expect((await totals()).map(said), `seed ${seed}: what each is worth after a restart`).toEqual(before);
   COINS.forEach(show);
   for (const who of people) {
@@ -267,10 +330,16 @@ async function play(seed: number) {
     }, ZERO);
     const inward = (await w.venue.arrivals(who.account)).value.reduce((sum, one) => sum + one.amount, ZERO);
     const outward = (await w.venue.departures(who.account)).value.reduce((sum, one) => sum + one.amount + (one.accountFee ?? ZERO), ZERO);
-    expect(f(made), `seed ${seed}: what futures made`).toBe(f(equity - a('10000') - inward + outward - moved));
+    // The record leaves out what is owed. Interest and a forced sale change the debt and no dollars, so they stand in it like a cost and like a sale.
+    const borrowed = (await w.venue.ownMoves(who.account)).value.reduce(
+      (sum, one) =>
+        sum - (one.debt ?? ZERO) + (one.asset !== 'USDC' || one.with !== 'loan' ? ZERO : one.direction === 'in' ? one.amount : -one.amount),
+      ZERO,
+    );
+    expect(f(made), `seed ${seed}: what futures made`).toBe(f(equity - a('10000') - inward + outward - moved - borrowed));
     liquidated += (await w.venue.liquidations(who.account, new Date(0))).value.length;
   }
-  return { acted, fills, liquidated, coinTrades, coinWaited, wentOut };
+  return { acted, fills, liquidated, coinTrades, coinWaited, wentOut, lent, sold };
 }
 
 // Catches: a rounding, a failed step, a restart, a liquidation or a funding hour that makes or loses practice money. The store checks each
@@ -296,5 +365,24 @@ describe('money adds up after any mix of orders, coins, deposits, withdrawals, p
     expect(total.coinTrades).toBeGreaterThan(40);
     expect(total.coinWaited).toBeGreaterThan(20);
     expect(total.wentOut).toBeGreaterThan(20);
+  });
+});
+
+// Catches: a dollar borrowed, paid back or charged that no record explains, a debt that a crash, a restart or a repeated wish changes twice, and a coin
+// that stands behind a loan and is sold all the same.
+describe('money adds up with loans on coins among all the rest', () => {
+  const total = { lent: 0, sold: 0 };
+  it.each(Array.from({ length: 12 }, (_, i) => i + 101))(
+    'seed %i',
+    async (seed) => {
+      const { lent, sold } = await play(seed, { lends: true });
+      total.lent += lent;
+      total.sold += sold;
+    },
+    60_000,
+  );
+  it('and the runs did lend, and did sell what stood behind a loan', () => {
+    expect(total.lent).toBeGreaterThan(30);
+    expect(total.sold).toBeGreaterThan(10);
   });
 });

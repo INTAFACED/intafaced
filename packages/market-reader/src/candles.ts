@@ -2,9 +2,20 @@ import { compare, parseAmount } from '@intafaced/ledger-client/money';
 import { DAY_MS, growBars, joinBars, openOfBars } from './bars.js';
 import { intervalMsOf } from './door.js';
 import { CANDLES_PER_READ } from './info.js';
-import { MarketReaderError, type KeptCandles, type KeptChart, type ReadTurn, type RealCandle, type RealTrade } from './types.js';
+import {
+  isLookup,
+  isUnseen,
+  MarketReaderError,
+  type KeptCandles,
+  type KeptChart,
+  type ReadTurn,
+  type RealCandle,
+  type RealTrade,
+} from './types.js';
 
 const MINUTE_MS = 60_000;
+const HALF_HOUR_MS = 30 * MINUTE_MS;
+const HOUR_MS = 2 * HALF_HOUR_MS;
 /** External: the exchange has no candle older than this many bars. */
 const OLDEST_BARS = CANDLES_PER_READ;
 /** Longer bars have no fixed length, so live trades can't start one. */
@@ -16,6 +27,8 @@ const MONEY_WAITS_MS = 15_000;
 const OWED_WAITS_MS = 120_000;
 /** Replay lookups run on their own low-priority budget (60s window rollover) and cancel cooperatively via signal instead of cutting off early. */
 const REPLAY_WAITS_MS = 75_000;
+/** Nobody waits for it, and it lets everybody go first. */
+const AHEAD_WAITS_MS = 300_000;
 /**
  * What a lookup read of the past stays in memory, so the next one asks only for what came since. It is read whole again after a day. Only what the
  * exchange itself answered is kept here: our own chart of a quiet market ends with its last trade, and a lookup would leave out the ten minutes after it.
@@ -34,8 +47,13 @@ const CHECKED_AFTER_MS = 120_000;
 /** Whatever is older than this has been heard, or the reader knows that it hears nothing. */
 const HEARD_LATE_MS = 30_000;
 const REPAIR_REACH_MS = 3 * DAY_MS;
-/** As long as the exchange's list can be late. */
-const OWN_MINUTES = SETTLED_MS / MINUTE_MS;
+/** What nobody looks at and may still lack a trade is read again after this long, well before a repair no longer reaches back to it. */
+const UNSURE_LONGEST_MS = DAY_MS;
+/** Of the charts kept before gaps were checked, one is read anew this often: a quarter of what nobody waits for may ask, so a start stays quick. */
+const HEAL_EVERY_MS = 15_000;
+const HEAL_AGAIN_MS = 600_000;
+/** The whole unsettled window, the open minute and one more if the response crosses a minute. */
+const OWN_MINUTES = SETTLED_MS / MINUTE_MS + 2;
 const RECENT_MS = 30_000;
 /**
  * The app reads at most 720 bars at once. A chart keeps only its newest once nobody has read further back lately. Our own services count
@@ -82,15 +100,21 @@ interface Chart {
   /** The newest read, and when its answer came. A trade made before the answer may already be in it. */
   readAtMs: number;
   answeredMs: number;
+  /** Latest direct exchange snapshot without a live overlay or evidence that it was late. */
+  snapshotMs: number;
   /** A trade may be missing from the newest bars: one of those was left out of the volume, or the exchange's list was late. */
   unsure: boolean;
-  /** The list was late from here on, null when it wasn't. */
+  /** The list was late from here on, or may have been where nobody heard the trades. Null when it wasn't. */
   lateFromMs: number | null;
   usedMs: number;
+  /** When somebody last asked for it. */
+  lookedMs: number;
   pagedMs: number;
   savedMs: number;
   /** Upper bound (exclusive) of backfilled older bars not yet saved, or -Infinity when clean. */
   dirtyOlderToMs: number;
+  /** It was kept before gaps were checked, so any of its bars may be a half one. Null once it was read anew, else when to try that. */
+  healFromMs: number | null;
 }
 
 interface SaveBudget {
@@ -135,6 +159,8 @@ interface Job {
   readonly done: Promise<void>;
   /** One more asks for it: it moves to the front. */
   want(turn: ReadTurn): void;
+  /** How long its question to the exchange still stands in the line at least; 0 once it is out. */
+  goesInMs(): number;
   /** Cooperative waiter tracking so aborting every replay waiter cancels an un-upgraded replay-only read cleanly. */
   attach(turn: ReadTurn, signal?: AbortSignal): () => void;
 }
@@ -158,7 +184,7 @@ export interface CandleSource {
     want: CandleWindow & { readonly toNow?: true },
     turn: ReadTurn,
     signal?: AbortSignal,
-  ): { readonly answer: Promise<RealCandle[]>; sentMs(): number | null; want(turn: ReadTurn): void };
+  ): { readonly answer: Promise<RealCandle[]>; sentMs(): number | null; goesInMs?(): number; want(turn: ReadTurn): void };
   waitMs(): number;
 }
 interface Taken {
@@ -166,6 +192,8 @@ interface Taken {
   readonly askedMs: number;
   readonly exact?: boolean;
   readonly late?: boolean;
+  /** The listed minutes alone can show whether the exchange had caught up through a gap in the stream. */
+  readonly minutes?: readonly RealCandle[];
 }
 interface Read {
   (want: CandleWindow): Promise<RealCandle[]>;
@@ -176,11 +204,25 @@ interface Read {
 const dayOf = (timeMs: number): number => Math.floor(timeMs / DAY_MS) * DAY_MS;
 const minuteOf = (timeMs: number): number => Math.floor(timeMs / MINUTE_MS) * MINUTE_MS;
 const before = (rows: readonly RealCandle[], openMs: number): RealCandle[] => rows.filter((row) => row.openMs < openMs);
+/** The rows that opened in this time. A list asks this of forty charts at once, nearly always for nearly all of each. */
+function between(rows: readonly RealCandle[], startMs: number, endMs: number): RealCandle[] {
+  let from = 0;
+  let to = rows.length;
+  while (from < to && (rows[from]?.openMs ?? startMs) < startMs) from += 1;
+  while (to > from && (rows[to - 1]?.openMs ?? endMs) > endMs) to -= 1;
+  return rows.slice(from, to);
+}
 const isBusy = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'busy';
 const isAborted = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'aborted';
 const openOf = (chart: Chart) => openOfBars(chart.barMs, chart.rows[0]?.openMs);
 /** Up to here a chart can be kept for good. */
-const sureToOf = (chart: Chart): number => (chart.unsure ? Math.min(chart.wholeToMs, chart.lateFromMs ?? chart.readAtMs) : chart.wholeToMs);
+const sureToOf = (chart: Chart): number =>
+  chart.unsure ? Math.min(chart.wholeToMs, chart.lateFromMs ?? chart.readAtMs - HEARD_LATE_MS) : chart.wholeToMs;
+const usesPastPage = (chart: Chart, startMs: number): boolean =>
+  startMs < chart.fromMs || (chart.rows.length > KEPT_BARS && startMs < (chart.rows.at(-KEPT_BARS)?.openMs ?? chart.fromMs));
+const volumeOf = (row: RealCandle | undefined) => parseAmount(row?.volume ?? '0');
+/** The day from which a chart is read again. */
+const againFromMs = (chart: Chart): number => dayOf(sureToOf(chart));
 /** The minutes heard before the one in which a read was asked for. */
 const heardBefore = (market: Market, askedMs: number): RealCandle[] => before(market.own, minuteOf(askedMs));
 
@@ -212,6 +254,21 @@ function fuller(
   );
 }
 
+/**
+ * From when on a read may lack trades that nobody heard, null when it can't. Nothing that was heard shows that the list is late there: a gap a few
+ * minutes long came as empty minutes, was believed, and left a half bar for good. The list is up to date when it has a trade in each minute of the
+ * gap and in a later one.
+ */
+function gapOf(heardSinceMs: number | null, heldToMs: number, { askedMs, minutes }: Pick<Taken, 'askedMs' | 'minutes'>): number | null {
+  const fromMs = Math.max(askedMs - SETTLED_MS, heldToMs);
+  const toMs = Math.min(askedMs, heardSinceMs ?? askedMs);
+  if (fromMs >= toMs) return null;
+  if (!minutes) return fromMs;
+  const traded = new Set(minutes.filter((row) => row.openMs >= minuteOf(fromMs) && volumeOf(row) > 0n).map((row) => row.openMs));
+  for (let openMs = minuteOf(fromMs); openMs <= toMs; openMs += MINUTE_MS) if (!traded.has(openMs)) return fromMs;
+  return [...traded].some((openMs) => openMs > toMs) ? null : fromMs;
+}
+
 const saveRank = (chart: Chart): number => (chart.dirtyOlderToMs > Number.NEGATIVE_INFINITY ? Number.NEGATIVE_INFINITY : chart.savedMs);
 const compareSaveRank = (a: MarketChart, b: MarketChart): number => {
   const ra = saveRank(a.chart);
@@ -231,6 +288,7 @@ export class Candles {
   private readingAhead = false;
   private readonly searchReads = new Set<string>();
   private savedAtMs = Number.NEGATIVE_INFINITY;
+  private healedAtMs = Number.NEGATIVE_INFINITY;
 
   constructor(
     private readonly source: CandleSource,
@@ -240,7 +298,12 @@ export class Candles {
 
   /** Oldest first. */
   rows(ask: CandleAsk): Promise<readonly RealCandle[]> {
-    const waits: Partial<Record<ReadTurn, number>> = { first: MONEY_WAITS_MS, owed: OWED_WAITS_MS, replay: REPLAY_WAITS_MS };
+    const waits: Partial<Record<ReadTurn, number>> = {
+      first: MONEY_WAITS_MS,
+      owed: OWED_WAITS_MS,
+      replay: REPLAY_WAITS_MS,
+      ahead: AHEAD_WAITS_MS,
+    };
     const budgetMs = waits[ask.turn] ?? PERSON_WAITS_MS;
     return this.until(ask, this.clock() + budgetMs);
   }
@@ -249,34 +312,80 @@ export class Candles {
    * What is held of a chart after at most `patienceMs`, and until when it is whole. What it still misses then is read for the next time.
    * With nothing held it waits. Whoever can do without the last `goodForMs` gets it at once, and what it misses is read behind everything
    * somebody waits for: after a break in the live line, a list of twenty markets used up what the chart in front of a person needed.
+   * Such a list waits only for a read that can be back within `patienceMs`: for one that stands in the line for longer it gets at once what it
+   * would get then, and `busy` when nothing is held. The read goes on as if the list had waited.
    */
   async soFar(ask: CandleAsk, patienceMs = 0, goodForMs = 0): Promise<CandlesSoFar> {
     if (ask.signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     const market = this.market(ask.coin);
     const { chart, job, endMs } = this.heldFor(market, ask);
+    const isList = patienceMs > 0 && goodForMs > 0;
     if (!chart) {
-      if (ask.turn === 'replay') throw new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs());
-      return { rows: await this.rows(ask), wholeToMs: endMs };
+      if (isLookup(ask.turn)) throw new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs());
+      const whole = this.rows(ask);
+      if (isList) await this.inTime(market, ask, { whole, patienceMs });
+      const rows = await whole;
+      const loaded = market.charts.get(ask.interval) ?? null;
+      return { rows, wholeToMs: this.confirmedTo(ask, loaded, endMs) };
     }
     // without the bar that was open then, nobody can tell a quiet time from one that wasn't kept
     const openMs = openOf(chart)(chart.wholeToMs) ?? chart.fromMs;
-    const wholeToMs = job === null ? endMs : (chart.rows.at(-1)?.openMs ?? 0) >= openMs ? chart.wholeToMs : openMs;
+    const heldToMs = job === null ? endMs : (chart.rows.at(-1)?.openMs ?? 0) >= openMs ? chart.wholeToMs : openMs;
+    const wholeToMs = this.confirmedTo(ask, chart, heldToMs);
     const goodEnough = endMs - wholeToMs <= goodForMs;
     if (job !== null && patienceMs > 0 && !goodEnough) {
-      job.want(ask.turn);
-      const detach = job.attach(ask.turn, ask.signal);
-      try {
-        await this.within(job.done, patienceMs, ask.signal).catch((err: unknown) => {
-          if (isAborted(err)) throw err;
-        });
-      } finally {
-        detach();
-      }
-      return this.soFar(ask);
+      const later = this.afterJob(ask, job, patienceMs);
+      if (!isList || !(await this.isTooLate(job, patienceMs))) return later;
+      later.catch(() => {});
     }
-    if (ask.turn !== 'later' && ask.turn !== 'replay') chart.usedMs = this.clock();
+    if (!isUnseen(ask.turn) && !isLookup(ask.turn)) chart.usedMs = chart.lookedMs = this.clock();
     job?.want(goodEnough ? 'later' : ask.turn);
-    return { rows: chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs), wholeToMs };
+    return { rows: between(chart.rows, ask.startMs, endMs), wholeToMs };
+  }
+
+  /** A scan uses the end of a line as proof of a close. A live chart can already show trades after a gap we still have to check. */
+  private confirmedTo(ask: CandleAsk, chart: Chart | null, toMs: number): number {
+    if (ask.turn !== 'lines' || !chart?.unsure) return toMs;
+    // A direct snapshot can be used as of its read even while the last minutes are too recent to save permanently.
+    // Live trades and inferred bars after a break cannot extend that snapshot.
+    return Math.min(toMs, Math.max(chart.snapshotMs, sureToOf(chart)));
+  }
+
+  private async afterJob(ask: CandleAsk, job: Job, patienceMs: number): Promise<CandlesSoFar> {
+    job.want(ask.turn);
+    const detach = job.attach(ask.turn, ask.signal);
+    try {
+      await this.within(job.done, patienceMs, ask.signal).catch((err: unknown) => {
+        if (isAborted(err)) throw err;
+      });
+    } finally {
+      detach();
+    }
+    return this.soFar(ask);
+  }
+
+  /** Waits for a chart of which nothing is held, and says `busy` as soon as it can't be here within `patienceMs`. */
+  private async inTime(
+    market: Market,
+    ask: CandleAsk,
+    { whole, patienceMs }: { readonly whole: Promise<unknown>; readonly patienceMs: number },
+  ): Promise<void> {
+    whole.catch(() => {});
+    const key = `${ask.coin} ${ask.interval}`;
+    const job = this.jobs.get(this.chart(market, ask.interval) ? `${key} back` : key);
+    if (job && (await this.isTooLate(job, patienceMs)))
+      throw new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs());
+    await this.within(
+      whole.then(() => {}),
+      patienceMs,
+      ask.signal,
+    );
+  }
+
+  private async isTooLate(job: Job, patienceMs: number): Promise<boolean> {
+    // A new job asks the exchange a moment after it was made: once everybody has said whose turn it is.
+    await Promise.resolve();
+    return job.goesInMs() >= patienceMs;
   }
 
   /** The chart held for this, null when it doesn't reach back that far, and the read it still misses. */
@@ -284,6 +393,7 @@ export class Candles {
     const endMs = Math.min(ask.endMs, this.clock());
     const chart = this.chart(market, ask.interval);
     if (!chart || ask.startMs < chart.fromMs) return { chart: null, job: null, endMs };
+    if (usesPastPage(chart, ask.startMs)) chart.pagedMs = this.clock();
     return { chart, job: this.missing(market, chart, { ...ask, endMs }), endMs };
   }
 
@@ -320,6 +430,7 @@ export class Candles {
       this.flush({ charts: SAVE_CHARTS_PER_TICK, bars: SAVE_BARS_PER_TICK });
     }
     this.readForSearches(coins);
+    this.heal(coins);
     if (this.readingAhead) return;
     this.readingAhead = true;
     void this.readAhead(coins).finally(() => {
@@ -391,6 +502,17 @@ export class Candles {
   private evict(all: readonly MarketChart[]): void {
     let rows = all.reduce((sum, { chart }) => sum + chart.rows.length, 0);
     if (rows <= MOST_ROWS) return;
+    // Restoring all timeframes can put us over the limit before the first round of repairs finishes. Reclaim the oldest
+    // unused pages first. Dropping a whole market here throws away its queued repair and makes the same read start again.
+    const now = this.clock();
+    for (const { chart } of all
+      .filter(({ chart }) => chart.rows.length > KEPT_BARS && now - chart.pagedMs >= PAGED_BACK_MS)
+      .sort((a, b) => a.chart.usedMs - b.chart.usedMs)) {
+      rows -= chart.rows.length - KEPT_BARS;
+      chart.rows = chart.rows.slice(-KEPT_BARS);
+      chart.fromMs = chart.rows[0]?.openMs ?? chart.fromMs;
+      if (rows <= MOST_ROWS) return;
+    }
     const usedMs = ({ charts }: Market) => Math.max(...[...charts.values()].map((chart) => chart.usedMs));
     for (const market of [...this.markets.values()].sort((a, b) => usedMs(a) - usedMs(b))) {
       if (rows <= MOST_ROWS) return;
@@ -410,13 +532,13 @@ export class Candles {
     if (!hasForward && !hasOlder) return null;
     const nextSavedMs = Math.max(savedMs, wholeToMs);
     const rows = chart.rows.filter((row) => {
-      const within = (chart.unsure ? row.openMs + barMs : row.openMs) <= (chart.unsure ? wholeToMs : nextSavedMs);
-      if (!within) return false;
+      // the newest ones of a chart that isn't sure go in for whoever looks right after a restart: `wholeToMs` says that they are read again
+      if (!chart.unsure && row.openMs > nextSavedMs) return false;
       return (hasOlder && row.openMs < dirtyOlderToMs) || (hasForward && row.openMs + barMs > savedMs);
     });
     return {
       chart,
-      kept: { coin, interval, fromMs, wholeToMs: nextSavedMs, rows },
+      kept: { coin, interval, fromMs, wholeToMs: nextSavedMs, rows, ...(chart.healFromMs === null ? {} : { doubted: true }) },
       nextSavedMs,
       dirtyOlderToMs,
     };
@@ -446,7 +568,8 @@ export class Candles {
       for (const kept of this.kept?.load(coin) ?? []) this.hold(charts, kept.interval, { ...kept, savedMs: kept.wholeToMs });
     }
     const held = charts.get(interval);
-    if (!held || held.live || this.clock() - held.wholeToMs <= held.barMs * (OLDEST_BARS - MOST_BARS)) return held ?? null;
+    if (!held || (held.live && !held.unsure) || this.clock() - sureToOf(held) <= held.barMs * (OLDEST_BARS - MOST_BARS))
+      return held ?? null;
     charts.delete(interval);
     return null;
   }
@@ -454,7 +577,7 @@ export class Candles {
   private hold(
     charts: Market['charts'],
     interval: string,
-    from: Pick<Chart, 'fromMs' | 'wholeToMs' | 'savedMs'> & Pick<KeptChart, 'rows'>,
+    from: Pick<Chart, 'fromMs' | 'wholeToMs' | 'savedMs'> & Pick<KeptChart, 'rows' | 'doubted'>,
   ): Chart {
     const never = Number.NEGATIVE_INFINITY;
     const chart: Chart = {
@@ -470,8 +593,11 @@ export class Candles {
       lateFromMs: null,
       readAtMs: never,
       answeredMs: never,
+      snapshotMs: never,
       usedMs: this.clock(),
-      pagedMs: this.clock(),
+      lookedMs: never,
+      pagedMs: from.savedMs === never ? this.clock() : never,
+      healFromMs: from.doubted ? never : null,
     };
     charts.set(interval, chart);
     return chart;
@@ -484,7 +610,7 @@ export class Candles {
   }
 
   private async until(ask: CandleAsk, giveUpMs: number): Promise<readonly RealCandle[]> {
-    if (ask.turn === 'replay') return this.replaySlice(ask, giveUpMs);
+    if (isLookup(ask.turn)) return this.replaySlice(ask, giveUpMs);
     const market = this.market(ask.coin);
     const { startMs } = ask;
     for (;;) {
@@ -493,8 +619,8 @@ export class Candles {
       const endMs = Math.min(ask.endMs, now);
       if (endMs < startMs) return [];
       const chart = this.chart(market, ask.interval);
-      if (chart && ask.turn !== 'later') chart.usedMs = now;
-      if (chart && startMs < chart.fromMs) chart.pagedMs = now;
+      if (chart && !isUnseen(ask.turn)) chart.usedMs = chart.lookedMs = now;
+      if (chart && usesPastPage(chart, startMs)) chart.pagedMs = now;
       const job = this.missing(market, chart, { ...ask, endMs });
       if (job === null) return (chart?.rows ?? []).filter((row) => row.openMs >= startMs && row.openMs <= endMs);
       job.want(ask.turn);
@@ -589,7 +715,7 @@ export class Candles {
   }
 
   /** The read this chart still waits for, or null when it can be answered. */
-  private missing(market: Market, chart: Chart | null, { interval, startMs, endMs }: CandleWindow): Job | null {
+  private missing(market: Market, chart: Chart | null, { interval, startMs, endMs, turn }: CandleAsk): Job | null {
     const { coin, charts } = market;
     const key = `${coin} ${interval}`;
     const now = this.clock();
@@ -614,11 +740,21 @@ export class Candles {
     if (market.heardSinceMs === null || chart.barMs > LONGEST_LIVE_MS) {
       if (now - chart.readAtMs < UNHEARD_FRESH_MS) return null;
     } else if (chart.live) {
-      if (chart.unsure && now - chart.readAtMs >= (chart.lateFromMs === null ? CHECKED_AFTER_MS : SETTLED_MS))
-        this.repair(market)?.want('later');
+      // A missing Bitcoin close holds up every comparison. Recheck it on the short cadence,
+      // within the same scan budget, without advancing the cutoff until the answer proves the gap.
+      const benchmark = turn === 'lines' && market.coin === 'BTC' && sureToOf(chart) < Math.floor(now / HOUR_MS) * HOUR_MS;
+      if (chart.unsure && now - chart.readAtMs >= (chart.lateFromMs === null || benchmark ? CHECKED_AFTER_MS : SETTLED_MS))
+        (this.repairable(market, chart) ? this.repair(market) : this.reread(market, chart))?.want(turn === 'lines' ? 'lines' : 'later');
       return null;
     } else if (this.repairable(market, chart) && [...charts.values()].filter((one) => !one.live).length > 1) return this.repair(market);
-    return this.job(key, async (read) => {
+    return this.reread(market, chart);
+  }
+
+  /** One chart alone, from its last bar that is surely whole. */
+  private reread(market: Market, chart: Chart): Job {
+    const { coin } = market;
+    const { interval } = chart;
+    return this.job(`${coin} ${interval}`, async (read) => {
       const sureMs = chart.rows.findLast((row) => row.openMs + chart.barMs <= sureToOf(chart))?.openMs ?? chart.fromMs;
       const { rows: newest, askedMs } = await read.toNow({ coin, interval, startMs: sureMs });
       this.put(market, chart, { rows: [...before(chart.rows, sureMs), ...newest], askedMs });
@@ -626,65 +762,159 @@ export class Candles {
   }
 
   /** Takes what was just read. Unless it is exact up to now, what was heard while it was on its way still has to come in. */
-  private put(market: Market, chart: Chart, { rows, askedMs, exact = false, late = false }: Taken): void {
+  private put(market: Market, chart: Chart, { rows, askedMs, exact = false, late = false, minutes }: Taken): void {
     const { barMs, fromMs } = chart;
     const heard = joinBars(heardBefore(market, askedMs), barMs, openOf(chart));
     const whole = fuller(rows, [chart.rows, heard], { barMs, fromMs, askedMs });
     const isLate = late || whole !== rows;
+    const isHeard = barMs <= LONGEST_LIVE_MS;
+    const gapFromMs = gapOf(isHeard ? market.heardSinceMs : null, sureToOf(chart), minutes ? { askedMs, minutes } : { askedMs });
     chart.rows = whole;
     chart.live = market.heardSinceMs !== null && market.heardSinceMs <= askedMs && chart.barMs <= LONGEST_LIVE_MS;
-    chart.unsure = isLate;
-    chart.lateFromMs = isLate ? askedMs - SETTLED_MS : null;
+    chart.snapshotMs = !chart.live && !isLate && !minutes ? askedMs : Number.NEGATIVE_INFINITY;
+    chart.unsure = isLate || gapFromMs !== null;
+    chart.lateFromMs = isLate ? askedMs - SETTLED_MS : gapFromMs;
     chart.readAtMs = askedMs;
     chart.answeredMs = exact ? Number.NEGATIVE_INFINITY : this.clock();
     chart.wholeToMs = askedMs;
     if (chart.live && !exact) for (const { trade, atMs } of market.recent) if (atMs >= askedMs) this.take(chart, trade);
   }
 
-  /** The day from which a chart is read again. */
-  private againFromMs({ wholeToMs, lateFromMs }: Chart): number {
-    const lateDayMs = lateFromMs === null ? Number.NEGATIVE_INFINITY : dayOf(lateFromMs);
-    return this.clock() - lateDayMs < REPAIR_REACH_MS ? Math.min(lateDayMs, dayOf(wholeToMs)) : dayOf(wholeToMs);
-  }
-
   private repairable(market: Market, chart: Chart): boolean {
-    if ((chart.live && !chart.unsure) || this.clock() - this.againFromMs(chart) >= REPAIR_REACH_MS) return false;
+    if ((chart.live && !chart.unsure) || this.clock() - againFromMs(chart) >= REPAIR_REACH_MS) return false;
     if (chart.barMs <= DAY_MS) return true;
     // A longer bar is joined from the days, so they have to reach back to where it opened.
     const days = this.chart(market, '1d');
-    const openMs = openOf(chart)(this.againFromMs(chart));
+    const openMs = openOf(chart)(againFromMs(chart));
     return days !== null && openMs !== null && days.fromMs <= openMs && (days.live || this.repairable(market, days));
   }
 
-  /** Every timeframe of a market at once, from the minutes since the day began in which the first trade was missed. */
+  /**
+   * The last half hour before which nothing is missing from any chart that lacks trades, when the half hours held of this market reach back to where
+   * the open bar of each began. They are all that is known of the day until then, so nothing before it has to be read again. Null when they don't.
+   */
+  private sureHalfHour(market: Market, broken: readonly Chart[]): { readonly fromMs: number; readonly halves: Chart } | null {
+    const halves = market.charts.get('30m');
+    const fromMs = Math.floor(Math.min(...broken.map(sureToOf)) / HALF_HOUR_MS) * HALF_HOUR_MS;
+    if (!halves || halves.healFromMs !== null || sureToOf(halves) < fromMs) return null;
+    return broken.every((chart) => this.fromHalves(chart, halves, fromMs) !== null) ? { fromMs, halves } : null;
+  }
+
+  /** From when on a chart of up to a day is joined again from the half hours before `fromMs` and the minutes after it. Null when they can't make it. */
+  private fromHalves(chart: Chart, halves: Chart, fromMs: number): number | null {
+    if (sureToOf(chart) < fromMs) return null;
+    if (chart.barMs > DAY_MS) return fromMs;
+    const openMs = openOf(chart)(fromMs) ?? fromMs;
+    const startMs = chart.fromMs > openMs ? chart.rows[0]?.openMs : openMs;
+    return startMs !== undefined && startMs >= halves.fromMs ? startMs : null;
+  }
+
+  /**
+   * Every timeframe of a market at once, from the minutes since the half hour in which the first trade was missed: one question of the smallest weight,
+   * however late in the day. Where the half hours before it aren't held, from the minutes since that day began.
+   */
   private repair(market: Market): Job | null {
     const { coin } = market;
-    const fromMs = Math.min(
-      ...[...market.charts.values()].filter((chart) => this.repairable(market, chart)).map((chart) => this.againFromMs(chart)),
-    );
-    if (!Number.isFinite(fromMs)) return null;
+    const broken = [...market.charts.values()].filter((chart) => this.repairable(market, chart));
+    if (broken.length === 0) return null;
+    const half = this.sureHalfHour(market, broken);
+    const fromMs = half?.fromMs ?? Math.min(...broken.map(againFromMs));
     return this.job(`${coin} repair ${fromMs}`, async (read) => {
       const { rows: listed, askedMs } = await read.toNow({ coin, interval: '1m', startMs: fromMs });
       if (market.heardSinceMs === null || market.heardSinceMs > askedMs) return;
       // A minute that was heard from its first moment is exact: from there on the heard ones count, and nothing is on its way.
       const minuteMs = minuteOf(askedMs);
       const exact = market.heardSinceMs <= minuteMs;
-      const minutesHeld = [before(market.charts.get('1m')?.rows ?? [], minuteMs), heardBefore(market, askedMs)];
-      const known = fuller(listed, minutesHeld, { barMs: MINUTE_MS, fromMs, askedMs });
-      const late = known !== listed;
+      // A minute heard from its very start can fill a delayed list. Only the list itself can prove
+      // what happened across a break. Keep checking if a partially heard minute or another chart adds volume.
+      const held = before(market.charts.get('1m')?.rows ?? [], minuteMs);
+      const heard = heardBefore(market, askedMs);
+      const since = market.heardSinceMs;
+      const range = { barMs: MINUTE_MS, fromMs, askedMs };
+      const complete =
+        minuteOf(this.clock()) <= minuteMs + MINUTE_MS ? fuller(listed, [heard.filter((row) => row.openMs >= since)], range) : listed;
+      const known = fuller(complete, [held, heard], range);
+      const late = known !== complete;
       const minutes = exact ? [...before(known, minuteMs), ...market.own.filter((row) => row.openMs >= minuteMs)] : known;
+      const sinceDay = half ? [...before(half.halves.rows, fromMs), ...minutes] : minutes;
+      const startOf = (chart: Chart): number | null => {
+        if (half) return this.fromHalves(chart, half.halves, fromMs);
+        if (againFromMs(chart) < fromMs) return null;
+        return chart.fromMs > fromMs ? (chart.rows[0]?.openMs ?? chart.fromMs) : fromMs;
+      };
       for (const chart of [...market.charts.values()].sort((a, b) => a.barMs - b.barMs)) {
-        if (!this.repairable(market, chart) || this.againFromMs(chart) < fromMs) continue;
+        const firstMs = this.repairable(market, chart) ? startOf(chart) : null;
+        if (firstMs === null) continue;
         const days = chart.barMs > DAY_MS ? this.chart(market, '1d') : null;
-        const firstMs = chart.fromMs > fromMs ? (chart.rows[0]?.openMs ?? chart.fromMs) : fromMs;
-        const startMs = days ? (openOf(chart)(this.againFromMs(chart)) ?? firstMs) : firstMs;
-        const parts = (days?.rows ?? minutes).filter((row) => row.openMs >= startMs);
+        const startMs = days ? (openOf(chart)(againFromMs(chart)) ?? firstMs) : firstMs;
+        const parts = (days?.rows ?? (chart.barMs < HALF_HOUR_MS ? minutes : sinceDay)).filter((row) => row.openMs >= startMs);
         const rows = [...before(chart.rows, startMs), ...joinBars(parts, chart.barMs, openOf(chart))];
-        this.put(market, chart, { rows, askedMs, exact: exact || days !== null, late });
+        this.put(market, chart, { rows, askedMs, exact: exact || days !== null, late, minutes: listed });
         if (days) chart.unsure = days.unsure;
         if (days) chart.lateFromMs = days.lateFromMs;
       }
     });
+  }
+
+  /**
+   * Reads one chart anew that was kept before gaps were checked, the one somebody looked at last first, then those of the most traded market: one
+   * whose stream was confirmed late isn't last for it. A market without a place in `coins` comes after those that have one. What is right comes back
+   * the same, and it is kept as checked, so this happens once.
+   */
+  private heal(coins: readonly string[]): void {
+    const now = this.clock();
+    if (now - this.healedAtMs < HEAL_EVERY_MS) return;
+    const places = new Map(coins.map((coin, at) => [coin, at]));
+    let next: { readonly market: Market; readonly chart: Chart; readonly place: number } | null = null;
+    for (const market of this.markets.values()) {
+      if (market.heardSinceMs === null) continue;
+      const place = places.get(market.coin) ?? coins.length;
+      for (const chart of market.charts.values()) {
+        if (chart.healFromMs === null || now < chart.healFromMs || (!chart.live && chart.barMs <= LONGEST_LIVE_MS)) continue;
+        // the newest longer bar is joined from the days, so those come first
+        if (chart.barMs > DAY_MS && (market.charts.get('1d')?.healFromMs ?? null) !== null) continue;
+        const { lookedMs } = chart;
+        if (next === null || lookedMs > next.chart.lookedMs || (lookedMs === next.chart.lookedMs && place < next.place))
+          next = { market, chart, place };
+      }
+    }
+    if (next === null) return;
+    const { market, chart } = next;
+    const { coin } = market;
+    const { interval, barMs } = chart;
+    this.healedAtMs = now;
+    chart.healFromMs = now + HEAL_AGAIN_MS;
+    const startMs = Math.max(chart.fromMs, now - barMs * OLDEST_BARS);
+    this.job(`${coin} ${interval} heal`, async (read) => {
+      const { rows, askedMs } = await read.toNow({ coin, interval, startMs });
+      if (rows.length > 0) this.healWith(chart, startMs, { rows, askedMs });
+    }).want('later');
+  }
+
+  /** Every bar that closed long enough ago is as the exchange lists it. Of a newer one the version with more volume lacks less. */
+  private healWith(chart: Chart, startMs: number, { rows: listed, askedMs }: Taken): void {
+    const held = new Map(chart.rows.map((row) => [row.openMs, row]));
+    const lastMs = listed.at(-1)?.openMs ?? startMs;
+    let lacked = false;
+    const healed = listed.map((row) => {
+      if (row.openMs + chart.barMs <= askedMs - SETTLED_MS) return row;
+      const known = held.get(row.openMs);
+      if (known && compare(volumeOf(row), volumeOf(known)) <= 0) return known;
+      lacked = true;
+      return row;
+    });
+    chart.rows = [...before(chart.rows, startMs), ...healed, ...chart.rows.filter((row) => row.openMs > lastMs)].filter(
+      (row) => row.openMs >= chart.fromMs,
+    );
+    if (lacked && !chart.unsure) {
+      // what was traded while the answer was on its way may not be in it
+      chart.unsure = true;
+      chart.snapshotMs = Number.NEGATIVE_INFINITY;
+      chart.lateFromMs = null;
+      chart.readAtMs = askedMs;
+    }
+    chart.dirtyOlderToMs = Math.max(chart.dirtyOlderToMs, askedMs);
+    chart.healFromMs = null;
   }
 
   /** The same read is made once, however many wait for it. One that failed a moment ago says so again. */
@@ -695,7 +925,7 @@ export class Candles {
     if (failed && this.clock() - failed.atMs < FAILED_MS) {
       const done = Promise.reject(failed.error);
       done.catch(() => {});
-      return { done, want() {}, attach: () => () => {} };
+      return { done, want() {}, goesInMs: () => 0, attach: () => () => {} };
     }
     let turn: ReadTurn = 'later';
     let asked: ReturnType<CandleSource['ask']> | null = null;
@@ -716,7 +946,7 @@ export class Candles {
       try {
         // Whoever asks says first whose turn it is.
         await Promise.resolve();
-        if (!pinnedByLive && turn === 'replay' && replayWaiters === 0) {
+        if (!pinnedByLive && isLookup(turn) && replayWaiters === 0) {
           throw new MarketReaderError('aborted', 'the read was cancelled');
         }
         await run(read);
@@ -731,13 +961,13 @@ export class Candles {
     const done = work();
     done.catch(() => {});
     const want = (again: ReadTurn) => {
-      if (again !== 'replay') pinnedByLive = true;
+      if (!isLookup(again)) pinnedByLive = true;
       if (asked) asked.want(again);
-      // `later` never takes back that somebody waits for it
-      else if (again !== 'later') turn = again;
+      // what nobody looks at never takes back that somebody waits for it
+      else if (again !== 'later' && (again !== 'lines' || turn === 'later')) turn = again;
     };
     const attach = (waiterTurn: ReadTurn, signal?: AbortSignal): (() => void) => {
-      if (waiterTurn !== 'replay') {
+      if (!isLookup(waiterTurn)) {
         pinnedByLive = true;
         return () => {};
       }
@@ -755,7 +985,7 @@ export class Candles {
       else signal?.addEventListener('abort', onAbort, { once: true });
       return () => leave(false);
     };
-    const job = { done, want, attach };
+    const job = { done, want, attach, goesInMs: () => asked?.goesInMs?.() ?? 0 };
     this.jobs.set(key, job);
     return job;
   }
@@ -809,7 +1039,8 @@ export class Candles {
       const market = this.market(coin);
       for (const interval of at < AHEAD_MARKETS ? ['1d', ...AHEAD_INTERVALS] : ['1d']) {
         if (market.heardSinceMs === null || this.clock() < market.aheadAgainMs) break;
-        if (this.chart(market, interval)?.live) continue;
+        const chart = this.chart(market, interval);
+        if (chart?.live && this.clock() - sureToOf(chart) < UNSURE_LONGEST_MS) continue;
         const barMs = intervalMsOf(interval);
         const endMs = this.clock();
         const startMs = (Math.floor(endMs / barMs) + 1 - (interval === '1d' ? AHEAD_DAYS : AHEAD_BARS)) * barMs;

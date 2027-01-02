@@ -2,12 +2,14 @@
 /** Which market a person actually opens when the coin and its future share a name. TEST markets. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
-import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
+import { openVeil } from '../base/veil.ts';
+import type { Account, Known, Market, Order, Plug, Position, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
+import type { Money, Move } from '../plug/money.ts';
 import type { Me } from '../plug/person.ts';
-import type { Agent, Rules } from '../plug/rest.ts';
+import type { Rules } from '../plug/rest.ts';
 import type { SafeMoneyStatus } from '../plug/safe-money.ts';
 import type { Leaving } from '../plug/waits.ts';
 import { useMarks } from './columns/coin.tsx';
@@ -16,14 +18,24 @@ import { HouseIs, type House } from './columns/kit.tsx';
 import { Line } from './sheet/moment.ts';
 import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
-import { Palette, useCommand } from './glass/palette.tsx';
-import { Dock } from './phone/dock.tsx';
+import { Found, Palette, useCommand } from './glass/palette.tsx';
+import { Dock, findsHere } from './phone/dock.tsx';
 import { Buy } from './glass/stage-lists.tsx';
 import { Opens } from './phone/opens.ts';
 import { MarketsList } from './phone/room-markets.tsx';
 
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
+/** What waits for the next picture. The phone answers a letter right after the picture in which it stands: phone/dock.test.tsx has the time between. */
+const afterPicture = vi.hoisted(() => [] as (() => void)[]);
+vi.mock('../base/free.ts', async (real) => ({
+  ...(await real<typeof import('../base/free.ts')>()),
+  afterNextPicture: (go: () => void) => void afterPicture.push(go),
+}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// The phone's search comes after its dock. How the two wait for each other: phone/dock.test.tsx.
+beforeAll(findsHere);
+// What the line finds comes a moment after the page. Here it is there already; before that is `glass/palette.test.tsx`.
+beforeAll(() => Found.prefetch());
 
 const partial = <T,>(fields: Partial<T>) => fields as T;
 const known = <T,>(value: T): Known<T> => ({ is: 'known', at: 1, value });
@@ -278,12 +290,14 @@ function search(desktop = false, chart = false, restored: string | null = null, 
   if (restored) show(restored);
   show(null);
   const field = box.querySelector<HTMLInputElement>('[role=combobox]')!;
-  const type = (value: string) =>
+  const type = (value: string) => {
       act(() => {
         field.focus();
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
         field.dispatchEvent(new Event('input', { bubbles: true }));
-      }),
+      });
+      act(() => afterPicture.splice(0).forEach((go) => go()));
+    },
     key = (key: string, options?: KeyboardEventInit) =>
       act(() => {
         field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
@@ -408,9 +422,9 @@ test('search keeps focus in the field and announces the coin Enter will open', (
   expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: other.base });
 });
 
-// Catches: trapping Tab when the last result disappears (#17720). The command engine never sees the browser's Tab.
-test('with no search result, Tab in either direction is left to the browser', () => {
-  const { field, type, open } = search(true);
+// Catches: trapping Tab once the list is gone, and Tab that leaves while rows stand there (#17720). The command engine never sees the browser's Tab.
+test('Tab moves over the nearest rows and opens none of them, and with the list gone it is left to the browser', () => {
+  const { field, type, key, open } = search(true);
   const taken = (shiftKey: boolean) => {
     const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
     act(() => {
@@ -421,6 +435,12 @@ test('with no search result, Tab in either direction is left to the browser', ()
   type('bt');
   expect(taken(false)).toBe(true);
   type('zzzzzzzzzz');
+  expect(field.getAttribute('aria-expanded')).toBe('true');
+  expect(taken(false)).toBe(true);
+  expect(taken(true)).toBe(true);
+  // The first empties the line, the second ends the search.
+  key('Escape');
+  key('Escape');
   expect(field.hasAttribute('aria-activedescendant')).toBe(false);
   expect(field.getAttribute('aria-expanded')).toBe('false');
   expect(taken(false)).toBe(false);
@@ -553,28 +573,24 @@ test.each([
   }
 });
 
-/** An account with one agent at work, whose stop is asked for in the search. */
-const agentStop = () => {
-  const stop = vi.fn(async () => ({ result: 'done' as const, words: 'No agent works any more.' }));
+/** Somebody who can't be found yet and asks in the search to change that. What it means for them is said first, as long as `takes` says something. */
+const findable = (takes: () => readonly string[] = () => ['Anybody finds you by @nia now.']) => {
+  const change = vi.fn(async () => ({ result: 'done' as const, words: 'Others find you now.' })),
+    unread = cell<never>();
   return {
-    stop,
-    rest: partial<NonNullable<Plug['rest']>>({
-      find: () => [],
-      asks: cell(known([])),
-      agents: cell(
-        known([
-          partial<Agent>({
-            id: 'a',
-            name: 'Regular buy',
-            state: 'runs',
-            result: '0',
-            limits: partial<Agent['limits']>({ lossADay: '50' }),
-            wishes: [],
-          }),
-        ]),
-      ),
-      before: () => ({ takes: ['Every agent stops now.'], refused: null }),
-      do: stop,
+    change,
+    person: partial<NonNullable<Plug['person']>>({
+      can: (what) => what === 'be findable',
+      me: cell(known(partial<Me>({ handle: 'nia', findable: false, handleChanges: null }))),
+      before: () => ({ takes: takes(), refused: null }),
+      do: change,
+      standing: unread,
+      security: unread,
+      devices: unread,
+      keys: unread,
+      traders: unread,
+      telling: unread,
+      settings: unread,
     }),
   };
 };
@@ -585,21 +601,21 @@ test.each([
 ])('what loses something is not confirmed by a plain Enter on %s', async (_, laptop) => {
   vi.useFakeTimers({ toFake: ['Date'] });
   try {
-    const { stop, rest } = agentStop(),
-      { type, key } = search(laptop, false, null, { rest }),
+    const { change, person } = findable(),
+      { type, key } = search(laptop, false, null, { person }),
       later = () => vi.setSystemTime(Date.now() + 2_000);
-    type('stop all agents');
+    type('find me by my handle');
     later();
     key('Enter');
-    expect(box.textContent).toContain('Every agent stops now.');
+    expect(box.textContent).toContain('Anybody finds you by @nia now.');
     later();
     key('Enter');
     await act(async () => {});
-    expect(stop).not.toHaveBeenCalled();
-    const button = [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Stop all agents'))!;
+    expect(change).not.toHaveBeenCalled();
+    const button = [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Let others find me'))!;
     act(() => button.click());
     await act(async () => {});
-    expect(stop).toHaveBeenCalledOnce();
+    expect(change).toHaveBeenCalledOnce();
   } finally {
     vi.useRealTimers();
   }
@@ -608,9 +624,9 @@ test.each([
 test('Enter on Back is left to that button, which goes back and does nothing else', () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   try {
-    const { stop, rest } = agentStop(),
-      { type, key } = search(true, false, null, { rest });
-    type('stop all agents');
+    const { change, person } = findable(),
+      { type, key } = search(true, false, null, { person });
+    type('find me by my handle');
     vi.setSystemTime(Date.now() + 2_000);
     key('Enter');
     const back = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Back')!,
@@ -622,35 +638,136 @@ test('Enter on Back is left to that button, which goes back and does nothing els
     // The browser presses the button by itself, as long as nobody takes the key away from it.
     expect(press.defaultPrevented).toBe(false);
     act(() => back.click());
-    expect(box.textContent).not.toContain('Every agent stops now.');
-    expect(stop).not.toHaveBeenCalled();
+    expect(box.textContent).not.toContain('Anybody finds you by @nia now.');
+    expect(change).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }
 });
 // Catches: "Review" on a button that does it at once, and "Open" on one that asks first.
 test('the button says whether a press asks first or does it at once', () => {
-  const { rest } = agentStop(),
-    unread = cell<never>(),
-    { type } = search(true, false, null, {
-      rest,
-      person: partial<NonNullable<Plug['person']>>({
-        can: (what) => what === 'be findable',
-        me: cell(known(partial<Me>({ handle: 'nia', findable: false, handleChanges: null }))),
-        before: () => ({ takes: [], refused: null }),
-        standing: unread,
-        security: unread,
-        devices: unread,
-        keys: unread,
-        traders: unread,
-        telling: unread,
-        settings: unread,
-      }),
-    }),
+  let takes = ['Anybody finds you by @nia now.'];
+  const { person } = findable(() => takes),
+    { type } = search(true, false, null, { person }),
     word = () => box.querySelector('.main-do')?.textContent ?? '';
-  type('stop all agents');
-  expect(word()).toMatch(/^Review/);
   type('find me by my handle');
   expect(box.textContent).toContain('Let others find me by my handle');
+  expect(word()).toMatch(/^Review/);
+  takes = [];
+  type('find me by handle');
+  expect(box.textContent).toContain('Let others find me by my handle');
   expect(word()).toMatch(/^Do it/);
+});
+
+const guarded = partial<Position>({
+    market: btc.id,
+    side: 'short',
+    size: '1',
+    guardsRead: 'known',
+    mark: '52000',
+    profit: '0',
+    stop: { orderId: 's', trigger: '51000', result: null, open: null },
+    target: { orderId: 't', trigger: '48000', result: null, open: null, ahead: '2000' },
+  }),
+  waits = (id: string, price: string): Order =>
+    partial<Order>({ id, market: btc.id, side: 'buy', role: 'entry', size: '1', filled: '0', price, trigger: null }),
+  arriving = partial<Move>({
+    id: 'one',
+    kind: 'deposit',
+    state: 'moving',
+    late: true,
+    expected: null,
+    asset: 'USDC',
+    needs: null,
+    problem: null,
+    now: { words: 'on its way' } as never,
+    amount: '50',
+    from: { where: 'wallet' },
+    arrives: '50',
+    to: { where: 'trading' },
+  }),
+  NONE = cell(known([])),
+  NO_MONEY: Partial<Money> = {
+    people: NONE,
+    gaps: NONE,
+    places: NONE,
+    ways: NONE,
+    statements: NONE,
+    mayLeave: cell<string>(),
+    activity: () => cell<never>(),
+  } as never,
+  NEXT_ASKED = ['upcoming', 'comes next', 'what comes next', 'What’s next?', 'what happens next', 'was kommt als Nächstes'];
+const told = () => ({
+  title: box.querySelector('.found')?.textContent ?? '',
+  lines: [...box.querySelectorAll('.a-told p')].map((x) => [...x.querySelectorAll('span,strong')].map((y) => y.textContent).join(': ')),
+});
+// Catches: "I can't answer that yet" right above the card on Home that says it, and on the phone a page in the place of the answer (#19821).
+test.each([false, true])('"what comes next" is answered with the lines of the card, the soonest first (desktop %s)', (desktop) => {
+  const { type, key, open, orders } = search(desktop, false, null, {
+    positions: cell<readonly Position[]>(known([guarded])),
+    quotes: cell(known({ [btc.id]: partial<Quote>({ mark: '50000' }) })),
+    money: partial<Money>({ ...NO_MONEY, moves: cell<readonly Move[]>(known([arriving])) }),
+  });
+  for (const words of NEXT_ASKED) {
+    type(words);
+    expect(told().title, words).toContain('3 things come by themselves');
+    expect(told().lines, words).toEqual([
+      'Deposit arrives: late, +$50.00',
+      'BTC stop loss: at 51,000, 2.0% away',
+      'BTC take profit: at 48,000, +$2,000.00',
+    ]);
+  }
+  act(() => orders.set(known([waits('a', '49500'), waits('b', '40000'), waits('c', '30000')])));
+  expect(told().title).toContain('6 things come by themselves');
+  expect(told().title).toContain('These are the next 5.');
+  expect(told().lines).toHaveLength(5);
+  expect(told().lines[1]).toBe('Buy 1 BTC: at 49,500, 1.0% away');
+  expect(told().lines.join()).not.toContain('30,000');
+  key('Enter');
+  expect(open.mock.calls.map(([page]) => page)).toEqual([{ k: 'next' }]);
+});
+// Catches: "nothing" said while an order, a stop or the whole list may be there and nobody has read it.
+test.each([false, true])('"what comes next" says nothing waits only once all of it was read (desktop %s)', (desktop) => {
+  const { type, orders } = search(desktop);
+  type('what comes next');
+  expect(told().title).toContain('No scheduled activity or pending price triggers.');
+  for (const [now, words] of [
+    [{ is: 'loading' }, 'Reading upcoming activity…'],
+    [{ is: 'old', value: [], at: 0 }, 'Checking upcoming activity…'],
+    [{ is: 'unknown', why: 'fetch failed' }, 'Upcoming activity can’t be read right now.'],
+  ] as const) {
+    act(() => orders.set(now));
+    expect(told().title, now.is).toContain(words);
+    expect(told().title, now.is).not.toContain('Nothing');
+  }
+});
+// Catches: lines that look like all there is while the orders beside them weren't read, or the exits of a trade.
+test('"what comes next" says that more may come where a part wasn’t read', () => {
+  const positions = cell<readonly Position[]>(known([guarded])),
+    { type, orders } = search(true, false, null, { positions });
+  type('what comes next');
+  expect(told().title).not.toContain('There may be more');
+  act(() => orders.set({ is: 'unknown', why: 'fetch failed' }));
+  expect(told().lines).toHaveLength(2);
+  expect(told().title).toContain('Upcoming activity can’t be read right now. There may be more.');
+  act(() => orders.set(known([])));
+  act(() => positions.set(known([guarded, partial<Position>({ market: other.id, side: 'long', size: '1', guardsRead: 'unknown' })])));
+  expect(told().title).toContain('can’t be read right now. There may be more.');
+});
+// Catches: what a target brings and how much is bought, readable over a shoulder in the answer while Home hides it.
+test('"what comes next" hides its amounts with the others, and keeps the prices', async () => {
+  const { type } = search(true, false, null, {
+    positions: cell<readonly Position[]>(known([guarded])),
+    orders: cell<readonly Order[]>(known([waits('a', '49500')])),
+  });
+  type('what comes next');
+  const off = openVeil({ read: () => true, watch: () => () => undefined });
+  try {
+    await act(async () => undefined);
+    expect(told().lines.join()).toMatch(/BTC take profit: at 48,000, \+\$••••/);
+    expect(told().lines.join()).toMatch(/Buy •••• BTC: at 49,500/);
+    expect(told().title).not.toContain('2,000');
+  } finally {
+    off();
+  }
 });

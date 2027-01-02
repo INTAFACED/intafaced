@@ -3,7 +3,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, TOKEN_USDC, chainBalance, fundOnTestChain, testChain } from './dex.mjs';
-import { chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
+import { chainFee, chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
 import { enrolOnAccount } from './next-authenticator.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
@@ -43,7 +43,8 @@ test('move dollars to trading and back once, matching the review to the chain an
     await expect(panel.getByRole('heading', { name: lead, exact: true })).toBeVisible({ timeout: 60_000 });
     const fact = (name) => panel.getByText(name, { exact: true }).locator('..').locator('b');
     await expect(fact('Arrived')).toHaveText(expected);
-    await expect(fact('Fee')).toHaveText(fee);
+    // The network's own fee is named once our list has its receipt. The open page reads that list again by itself.
+    await expect(fact('Fee')).toHaveText(fee, { timeout: 60_000 });
     await panel.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(panel.getByRole('tab', { name: /^(Move|Withdraw)$/ })).toBeVisible(wait);
   };
@@ -74,7 +75,7 @@ test('move dollars to trading and back once, matching the review to the chain an
     expect(await read('/deposits')).toMatchObject([{ asset: 'USDC', amount: '25', status: 'credited', txHash: sent[0].hash }]);
   await credited();
   expect(await chainUsd(owner)).toBe(before - 25_000_000n);
-  await receipt('Arrived in trading', '$25.00', 'The network’s own');
+  await receipt('Arrived in trading', '$25.00', `${await chainFee(owner, sent[0].hash)} ETH`);
   await open('$1,025.00');
   await move(false);
   const code = page.getByRole('textbox', { name: 'The six digits from your authenticator' });
@@ -142,7 +143,8 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await expect(receipt.getByRole('heading', { name: `${friend.slice(0, 6)}…${friend.slice(-4)} received` })).toBeVisible({
     timeout: 60_000,
   });
-  await expect(receipt.getByText('Arrived', { exact: true }).locator('..').locator('strong')).toHaveText('$4.27');
+  // "Received" while the network could still undo it, "Paid" once it can't.
+  await expect(receipt.getByText('Paid', { exact: true }).locator('..').locator('strong')).toHaveText('$4.27', { timeout: 60_000 });
   await page.reload();
   await expectFront(page, 'next');
   expect(await balance(owner)).toBe(before - 4_270_000n);
@@ -151,18 +153,68 @@ test('send dollars to the checked address once and reconcile both wallets on the
   expect(await other(friend)).toBe(0n);
   expect(browserWallet.sends).toHaveLength(1);
 
-  // Catches: a sliver of the recent address above Spending (#18179). A clipped button still passes toBeVisible.
-  const card = page.getByRole('region', { name: 'Send to somebody', exact: true });
+  // Catches: a sliver of the recent address at the card's lower edge (#18179). A clipped button still passes toBeVisible.
+  const card = page.getByRole('region', { name: 'Send money', exact: true });
   const address = new RegExp(`${friend.slice(0, 6)}…${friend.slice(-4)}`, 'i');
   const recent = card.getByRole('button', { name: address });
   await expect(recent).toBeInViewport({ ...wait, ratio: 1 });
   await page.setViewportSize({ width: 1280, height: 720 });
-  const heading = card.getByRole('button', { name: 'Send to somebody', exact: true });
+  const heading = card.getByRole('button', { name: 'Send money', exact: true });
   await expect(heading).toBeInViewport({ ratio: 1 });
   if (await recent.isVisible()) await expect(recent).toBeInViewport({ ratio: 1 });
-  const spending = page.getByRole('region', { name: 'Spending', exact: true });
+  // Nothing of theirs lies in Spending, so it takes no room here (#22566), and what comes next is the months.
+  await expect(page.getByRole('region', { name: 'Spending', exact: true })).toHaveCount(0);
   const { y, height } = await card.boundingBox();
-  expect(y + height).toBeLessThanOrEqual((await spending.boundingBox()).y);
+  expect(y + height).toBeLessThanOrEqual((await page.getByRole('region', { name: 'Month by month', exact: true }).boundingBox()).y);
+  // Catches: a tall sum above pushes the cards below it over Month by month (#22765). Somebody with a limit and six amounts has one.
+  const tall = await page.addStyleTag({ content: '.money .m-spend { min-height: 225px; }' });
+  const overMonths = async () => {
+    const [above, below] = [
+      await card.boundingBox(),
+      await page.getByRole('region', { name: 'Month by month', exact: true }).boundingBox(),
+    ];
+    return above.y + above.height - below.y;
+  };
+  await expect.poll(overMonths, wait).toBeLessThanOrEqual(0);
+  await tall.evaluate((style) => style.remove());
   await heading.click();
   await expect(receipt.getByRole('button', { name: address })).toBeInViewport({ ratio: 1 });
+
+  // Catches: one more part beside the form in half a window leaves the form 11 px high, and prints the parts over each other (#22159).
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click();
+  await expect.poll(async () => (await receipt.boundingBox()).height, wait).toBeGreaterThan(300);
+  await expect(amount).toBeInViewport({ ratio: 1 });
+  const parts = receipt.locator('xpath=following-sibling::*');
+  await expect(parts.nth(1)).toBeVisible(wait);
+  // A part that has just come rises 14 px into its place and lies over its neighbour meanwhile (#22631). Only where they come to rest counts.
+  const over = () =>
+    parts.evaluateAll((all) => {
+      if (all.some((part) => part.getAnimations({ subtree: true }).some((a) => a.animationName === 'rise'))) return 'still rising';
+      const boxes = all.map((part) => part.getBoundingClientRect()).filter((box) => box.height);
+      return (
+        boxes.slice(1).filter((box, i) => box.top < boxes[i].bottom).length +
+        all.filter((part) => part.scrollHeight > part.clientHeight + 1).length
+      );
+    });
+  await expect.poll(over, wait).toBe(0);
+
+  // Catches: Month by month drawn over Savings and Get paid (#22221). They share one line, and this stack runs neither room, so the front door names
+  // one here. The sum above is taller than any we saw, because nobody has Spending in this stack and that leaves more room.
+  await page.route('**/api/rooms', (route) => route.fulfill({ json: { rooms: [{ name: 'get-paid' }], away: [] } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  const place = page.getByRole('region', { name: 'Get paid', exact: true });
+  await expect(place).toBeVisible(wait);
+  await page.addStyleTag({ content: '.money .m-spend { min-height: 225px; }' });
+  const months = page.getByRole('region', { name: 'Month by month', exact: true });
+  const free = async () => {
+    const [above, below] = [await place.boundingBox(), await months.boundingBox()];
+    return below.y - above.y - above.height;
+  };
+  await expect.poll(free, wait).toBeGreaterThanOrEqual(0);
+  // Catches: Get paid gone from Money in a laptop's lower window, where nothing else there leads to it (#23166).
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(place).toBeInViewport({ ...wait, ratio: 1 });
+  await expect.poll(free, wait).toBeGreaterThanOrEqual(0);
 });

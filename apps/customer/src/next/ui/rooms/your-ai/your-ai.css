@@ -1,0 +1,577 @@
+/* Your AI: the days it was tested on lead, and what it asks for stands beside them. */
+.glass main.rm[data-room='ai'] {
+  display: grid;
+}
+.glass .ai {
+  display: grid;
+  grid-template-columns: minmax(560px, 1fr) 420px;
+  gap: 11px;
+  min-height: 0;
+  place-self: center;
+  width: min(100%, 1560px);
+  height: min(100%, 1060px);
+  /* Little stands in it yet: then it is as tall as that, in the middle. */
+  &.calm {
+    height: auto;
+    max-width: 1180px;
+    & > .ai-main {
+      align-self: start;
+    }
+  }
+  /* The way in, and beside it what they could ask for: both as tall as the taller one. */
+  &.first {
+    grid-template-columns: minmax(400px, 5fr) minmax(0, 7fr);
+    width: min(100%, 1240px);
+    height: auto;
+    max-height: 100%;
+    align-content: center;
+    overflow: hidden auto;
+    & > .ai-before {
+      grid-column: 1 / -1;
+    }
+    /* Six words to compare: nothing else beside them. */
+    &:has(.ai-words) {
+      grid-template-columns: minmax(0, 660px);
+      justify-content: center;
+    }
+  }
+}
+.ai:has(.ai-words) > .ai-could {
+  display: none;
+}
+.glass .ai-could .ai-example {
+  padding: 0 18px 18px;
+}
+.ai-example {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.glass .ai-example .ai-days {
+  height: 250px;
+}
+.glass .ai-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px 22px;
+  overflow: hidden auto;
+}
+.ph .ai-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 16px;
+}
+.ph .ai-pad {
+  display: grid;
+  /* A long name ends in dots, and never makes the page wider. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+.ph .ai-pad .alone-limits {
+  padding: 2px 0 4px;
+}
+.ph .ai-main > .alone-against {
+  flex: none;
+  margin: 0;
+  & .alone-track {
+    flex: none;
+    height: 236px;
+  }
+}
+.ph .rm .ai-main .lab-key {
+  flex-wrap: wrap;
+  height: auto;
+  overflow: visible;
+  gap: 2px 14px;
+  line-height: 19px;
+}
+.ph .ai-others {
+  margin: 0 -10px;
+}
+.ph .ai-presses .press {
+  flex: 1 0 auto;
+}
+.ai-side {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 0;
+  overflow: hidden auto;
+  & > * {
+    flex: none;
+  }
+}
+.rm :is(.ai, .aip) :is(ol, ul) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.glass .ai-main .press,
+.glass .ai-example .press,
+.glass .ai-main .hold {
+  width: auto;
+  padding-inline: 20px;
+}
+.glass .ai-main > .alone-against {
+  flex: 1 0 300px;
+  margin: 4px 0 0;
+}
+.rm .ai-main > .alone-against > .words {
+  margin: 0;
+  padding: 0 0 10px;
+}
+.rm :is(.ai-pad, .aip) > .words.dim {
+  margin: 0;
+  padding: 0;
+}
+.glass .ai-pad {
+  display: grid;
+  gap: 12px;
+  padding: 0 18px 16px;
+}
+.aip {
+  display: grid;
+  gap: 8px;
+}
+.rm :is(.ai-says, .ai-answer h2, .ai-connect h2, .ai-tell h2) {
+  font-size: 19px;
+  line-height: 25px;
+  font-weight: 560;
+  letter-spacing: -0.014em;
+  color: var(--w1);
+  text-wrap: balance;
+}
+.rm .ai-answer b {
+  font-weight: inherit;
+  &.up {
+    color: var(--up);
+  }
+  &.down {
+    color: var(--down);
+  }
+}
+.rm :is(.ai-answer, .ai-connect, .ai-tell) {
+  display: grid;
+  gap: 8px;
+}
+.rm :is(.ai-connect, .ai-tell) {
+  gap: 14px;
+  justify-items: start;
+}
+/* Where a job stands: what is behind it is lit, what comes is faint. */
+.ai-path {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+  font-size: var(--rk-small);
+  & li {
+    padding-top: 7px;
+    color: var(--w4);
+    border-top: 2px solid rgba(var(--t3), 0.14);
+    &.done {
+      color: var(--w2);
+      border-color: rgba(var(--t3), 0.5);
+    }
+    &.now {
+      color: var(--w1);
+      border-image: linear-gradient(90deg, rgba(var(--t3), 0.5) 40%, rgba(var(--t3), 0.14) 40%) 1;
+    }
+  }
+}
+.rm :is(.ai-rule, .ai-figures) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 6px;
+  & > div {
+    padding: 9px 12px 10px;
+    border-radius: 10px;
+    background: rgba(var(--t3), 0.045);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.12);
+  }
+  & dt {
+    font-size: var(--rk-read);
+    color: var(--w1);
+    font-weight: 520;
+  }
+  & dd {
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+}
+.rm .ai-figures {
+  & dt {
+    font-size: var(--rk-small);
+    font-weight: 440;
+    color: var(--w3);
+  }
+  & dd {
+    font-size: var(--rk-read);
+    color: var(--w1);
+    font-weight: 520;
+    font-variant-numeric: tabular-nums;
+  }
+  & small {
+    font-weight: 440;
+    color: var(--w3);
+  }
+}
+/* The days before anything was tested: open ones, and those behind a closed door. */
+.ai-days {
+  display: flex;
+  gap: 4px;
+  flex: 1 0 240px;
+  & > div {
+    position: relative;
+    overflow: hidden;
+    display: grid;
+    align-content: end;
+    gap: 2px;
+    min-width: 116px;
+    padding: 11px 12px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(var(--t3), 0.03), rgba(var(--t3), 0.1));
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.16);
+  }
+  & svg {
+    position: absolute;
+    inset: 14px 0 58px;
+    width: 100%;
+    height: calc(100% - 72px);
+    & path {
+      fill: none;
+      stroke: rgba(var(--t2), 0.75);
+      stroke-width: 1.4;
+      vector-effect: non-scaling-stroke;
+    }
+    & .under {
+      fill: rgba(var(--t3), 0.07);
+      stroke: none;
+    }
+  }
+  & .closed {
+    background: repeating-linear-gradient(115deg, rgba(var(--t3), 0.07) 0 1px, transparent 1px 7px);
+  }
+  & b {
+    font-size: var(--rk-read);
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & span {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+.ai-line {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 260px;
+  height: 260px;
+  min-width: 0;
+}
+.ph .ai-days {
+  height: 230px;
+  flex: none;
+  & svg {
+    inset: 12px 0 88px;
+    height: calc(100% - 100px);
+  }
+}
+/* Its test, once it trades: a line to open. */
+.ai-back {
+  border-top: var(--hl) solid rgba(var(--t3), 0.12);
+  padding-top: 12px;
+  & summary {
+    cursor: pointer;
+    font-size: var(--rk-read);
+    color: var(--w2);
+  }
+  & > :where(:not(:first-child)) {
+    margin-top: 14px;
+  }
+}
+.rm .ai-tell ul {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  & li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 11px 12px 11px 14px;
+    border-radius: 10px;
+    background: rgba(var(--t3), 0.045);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.13);
+  }
+  & q {
+    flex: 1;
+    font-size: var(--rk-read);
+    line-height: 1.5;
+    color: var(--w1);
+    quotes: none;
+    user-select: text;
+    text-wrap: pretty;
+  }
+  & button {
+    flex: none;
+    width: auto;
+  }
+}
+.ph .ai-line {
+  flex: none;
+  height: 230px;
+}
+.ai-trust {
+  font-size: var(--rk-read);
+  line-height: 1.5;
+  color: var(--w2);
+  text-wrap: pretty;
+}
+.ai-presses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.ai-more {
+  font-size: var(--rk-small);
+  line-height: 1.5;
+  color: var(--w3);
+  & summary {
+    cursor: pointer;
+    color: var(--w2);
+  }
+  & > :where(:not(:first-child)) {
+    margin-top: 6px;
+  }
+}
+.ai-allows {
+  display: grid;
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 7px 0;
+    border-bottom: var(--hl) solid rgba(var(--t3), 0.1);
+  }
+  & dt {
+    flex: none;
+    font-size: var(--rk-read);
+    color: var(--w3);
+  }
+  & dd {
+    font-size: var(--rk-read);
+    color: var(--w1);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.ai-checks {
+  display: grid;
+  gap: 6px;
+  & li:not(.rk-note) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: rgba(var(--t3), 0.045);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.14);
+    font-size: var(--rk-read);
+    color: var(--w1);
+  }
+  & li.bad {
+    box-shadow: 0 0 0 var(--hl) color-mix(in srgb, var(--down) 55%, transparent);
+  }
+  & b {
+    font-weight: 540;
+    &.down {
+      color: var(--down);
+    }
+  }
+  & small {
+    grid-column: 1 / -1;
+    font-size: var(--rk-small);
+    line-height: 1.45;
+    color: var(--w3);
+  }
+}
+.rm .ai-pays {
+  font-size: 16px;
+  color: var(--w2);
+  & b {
+    font-size: 19px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.rm .ai-never {
+  gap: 4px;
+  padding-top: 14px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.12);
+  & h3 {
+    margin: 0;
+    font-size: var(--rk-read);
+    font-weight: 540;
+    color: var(--w1);
+  }
+}
+.ai-may {
+  display: grid;
+  gap: 11px;
+  & li {
+    position: relative;
+    padding: 4px 0 4px 20px;
+    font-size: var(--rk-read);
+    line-height: 1.4;
+    color: var(--w1);
+    &::before {
+      content: '';
+      position: absolute;
+      left: 2px;
+      top: 0.72em;
+      width: 9px;
+      height: 5px;
+      border: solid var(--w2);
+      border-width: 0 0 1.4px 1.4px;
+      transform: rotate(-45deg);
+    }
+    &.not {
+      color: var(--w3);
+      &::before {
+        top: 0.95em;
+        height: 0;
+        border-width: 0 0 1.4px;
+        border-color: var(--w4);
+        transform: none;
+      }
+    }
+  }
+}
+.glass .ai-others {
+  padding: 0 8px 10px;
+}
+.ai-why {
+  display: grid;
+  gap: 2px;
+  counter-reset: why;
+  & li {
+    counter-increment: why;
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: 1px 12px;
+    padding: 9px 0;
+    &::before {
+      content: counter(why);
+      grid-row: 1 / 3;
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--w2);
+      background: rgba(var(--t3), 0.1);
+    }
+  }
+  & b {
+    font-size: var(--rk-read);
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & span {
+    font-size: var(--rk-small);
+    line-height: 1.45;
+    color: var(--w3);
+  }
+}
+/* Six words that are read aloud and compared, so each has room. */
+.ai-words {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+  & li {
+    padding: 11px 12px;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 540;
+    color: var(--w1);
+    border-radius: 10px;
+    background: rgba(var(--t3), 0.07);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.18);
+  }
+}
+.ai-how {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  counter-reset: how;
+  & li {
+    counter-increment: how;
+    position: relative;
+    display: grid;
+    gap: 7px;
+    justify-items: start;
+    padding-left: 40px;
+    &::before {
+      content: counter(how);
+      position: absolute;
+      left: 0;
+      top: -4px;
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--w2);
+      background: rgba(var(--t3), 0.1);
+    }
+  }
+  & b {
+    font-size: var(--rk-read);
+    font-weight: 540;
+    color: var(--w1);
+  }
+}
+/* While they connect, only that stands there. */
+.rm .ai-main:has(.ai-words, .ai-how) > :is(.ai-says, .ai-why, .ai-never) {
+  display: none;
+}
+.rm .ai-how q {
+  quotes: none;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: var(--rk-small);
+  line-height: 1.5;
+  color: var(--w2);
+  overflow-wrap: anywhere;
+  user-select: text;
+  background: rgba(var(--g0), 0.4);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.14);
+}
+.ph :is(.ai-side, .aip) .press.quiet {
+  justify-self: start;
+}
+@media (max-width: 1200px) {
+  .glass .ai:not(.first) {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    overflow: hidden auto;
+  }
+}
+.rm .lab-kept {
+  padding: 2px 0 0 10px;
+}
+/* Nothing to draw: the words alone, without the room a picture would take. */
+.glass .ai-main > .alone-against:not(:has(.alone-track)) {
+  flex: none;
+}

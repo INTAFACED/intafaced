@@ -1,9 +1,9 @@
 // A whole desk on the second screen. It is the same desk that is kept, and it follows the same markets as the first window.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { type Bench, BenchContext, Desk, useBench } from './Boxes';
+import { type Bench, BenchContext, Desk, KeysThere, useBench } from './Boxes';
 import { DeskBar } from './DeskBar';
-import { openRoom } from './window';
+import { withWindows } from './store';
 
 interface Room {
   n: number;
@@ -15,18 +15,19 @@ export function Rooms() {
   const bench = useBench(),
     [rooms, set] = useState<readonly Room[]>([]);
   useLayoutEffect(() => {
-    bench.room = (id) => {
-      const s = bench.store.read().desks.all.find((x) => x.id === id),
-        win = s && openRoom(s.name, Math.min(1440, screen.availWidth), Math.min(900, screen.availHeight));
-      if (!win) {
-        bench.store.tell('Allow pop-ups here to open a separate window.');
-        return;
-      }
-      const next: Room = { n: ++count, win, bench: bench.second(id) };
-      next.bench.room = bench.room;
-      win.addEventListener('pagehide', () => set((all) => all.filter((r) => r !== next)));
-      set((all) => [...all, next]);
-    };
+    bench.room = (id) =>
+      withWindows(bench.store, ({ openRoom }) => {
+        const s = bench.store.read().desks.all.find((x) => x.id === id),
+          win = s && openRoom(s.name, Math.min(1440, screen.availWidth), Math.min(900, screen.availHeight));
+        if (!win) {
+          bench.store.tell('Allow pop-ups here to open a separate window.');
+          return;
+        }
+        const next: Room = { n: ++count, win, bench: bench.second(id) };
+        next.bench.room = bench.room;
+        win.addEventListener('pagehide', () => set((all) => all.filter((r) => r !== next)));
+        set((all) => [...all, next]);
+      });
   }, [bench]);
   return rooms.map((r) =>
     createPortal(
@@ -69,6 +70,7 @@ function Inside({ room: { win, bench } }: { room: Room }) {
         </nav>
       </header>
       <Desk />
+      <KeysThere win={win} />
     </>
   );
 }

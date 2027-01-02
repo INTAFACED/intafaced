@@ -5,7 +5,7 @@ import { bars, climb, fileOf, firstCount, firstDay, wrong } from './days.js';
 import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, soon, utc } from './kit.js';
 import { go, lines, reach, toTheName } from './page.js';
 import { person, store } from './person.js';
-import { D, ONE, api, exchange, isPractice, now } from './service.js';
+import { D, ONE, api, exchange, inApp, isPractice, now } from './service.js';
 import { Act, AllOf, DAY, HOUR, KV, Pane, Press, Sheet, after, cents, copy, linkFor, state, tell, toast, today } from './shared.js';
 import { notTraded } from './way.js';
 
@@ -17,9 +17,11 @@ const RESULT = {
 };
 /** The three steps to a first trade, as a leader can post them. They are the slow part, so the message says so. */
 const STEPS = (desk) =>
-  isPractice()
-    ? `How to try it with us, in three steps:\n1. Open my link: ${linkFor(desk)}\n2. The page makes you a wallet, with $5,000 in it that isn’t real. Pay nothing in.\n3. Sign the fee, at most ${desk.terms.maximumFeePercent}, and make your first trade.\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`
-    : `How to trade with us, in three steps:\n1. Make a wallet that only you hold, for example Rabby or MetaMask.\n2. This is a beta, and the money in it isn’t real: the dollars for it come from app.hyperliquid-testnet.xyz, which gives them only to a wallet that has used the real exchange before. Don’t pay anything in for this.\n3. Open my link and sign the fee, at most ${desk.terms.maximumFeePercent}: ${linkFor(desk)}\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`;
+  inApp()
+    ? `How to trade with us, in three steps:\n1. Open my link: ${linkFor(desk)}\n2. Sign up. The app makes you a wallet that only you hold.${isPractice() ? ' The money in it isn’t real, so pay nothing in.' : ''}\n3. Join with one signature, and make your first trade.\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`
+    : isPractice()
+      ? `How to try it with us, in three steps:\n1. Open my link: ${linkFor(desk)}\n2. The page makes you a wallet, with $5,000 in it that isn’t real. Pay nothing in.\n3. Sign the fee, at most ${desk.terms.maximumFeePercent}, and make your first trade.\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`
+      : `How to trade with us, in three steps:\n1. Make a wallet that only you hold, for example Rabby or MetaMask.\n2. This is a beta, and the money in it isn’t real: the dollars for it come from app.hyperliquid-testnet.xyz, which gives them only to a wallet that has used the real exchange before. Don’t pay anything in for this.\n3. Open my link and sign the fee, at most ${desk.terms.maximumFeePercent}: ${linkFor(desk)}\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 /** Tells one post of a leader from another. It says nothing, and it is no secret. */
 const newMark = () => [...crypto.getRandomValues(new Uint8Array(4))].map((x) => LETTERS[x % LETTERS.length]).join('');
@@ -140,11 +142,11 @@ export function makeGroup() {
       const answer = await Sheet({
         title: 'Has anybody bought yet?',
         raw: 'You can close a day by hand once. Whatever is traded later is counted when the day is over. So let a member buy something first.',
-        yes: 'Go to the member’s side',
+        yes: inApp() ? 'Not yet' : 'Go to the member’s side',
         no: 'Close it now',
       });
       if (answer === null) return;
-      if (answer === 'yes') return void go('member', { code: desk.inviteCode });
+      if (answer === 'yes') return inApp() ? undefined : void go('member', { code: desk.inviteCode });
     }
     put(nowPress, `Closing ${day_}…`);
     const here = visit,
@@ -220,7 +222,8 @@ export function makeGroup() {
   }
   const Fill = () => {
     const { in: here, free } = desk.madeUp ?? { in: 0, free: [] };
-    if (!free.length) return null;
+    // Made-up people trade on this page, and members of a group in the app don't.
+    if (inApp() || !free.length) return null;
     return [
       here ? ` ${count(here)} made-up ${here > 1 ? 'people are' : 'person is'} in: ` : ' Or see a full group: ',
       h(
@@ -239,8 +242,9 @@ export function makeGroup() {
     nowPress.hidden = is.state !== 'ready';
     // Nothing to count yet, as far as this browser knows: then the next step is the member's, and closing stands behind it.
     const isNext = is.state === 'ready' && isToday() && !hasBought();
-    tryIt.hidden = !isNext;
-    nowPress.className = isNext ? 'press quiet' : 'main-do slim';
+    // In the app a leader can't join their own group.
+    tryIt.hidden = !isNext || inApp();
+    nowPress.className = isNext && !inApp() ? 'press quiet' : 'main-do slim';
     put(nowPress, isToday() ? 'Close today now' : `Close ${which()}`);
     put(
       r.nowNote,
@@ -253,7 +257,9 @@ export function makeGroup() {
         : is.state === 'closing'
           ? waits(is.waitsUntil)
           : isNext
-            ? ['Try it all here: join and buy something, then come back, close the day and read your pay.', Fill()]
+            ? inApp()
+              ? 'Once a member traded, close the day and read your pay.'
+              : ['Try it all here: join and buy something, then come back, close the day and read your pay.', Fill()]
             : !isToday()
               ? `Whatever was traded before ${clock(Date.parse(today()))} is in it. A new day has begun, and it can be closed after this one.`
               : desk.madeUp?.in && !desk.madeUp.free.length
@@ -377,11 +383,13 @@ export function makeGroup() {
             ? made.length === g.members
               ? 'All of them are made up.'
               : `${made.length} of them ${made.length > 1 ? 'are' : 'is'} made up.`
-            : isPractice()
-              ? 'They start with $5,000.'
-              : g.members
-                ? 'The slow step is money at Hyperliquid.'
-                : 'The slow step. Give it days.',
+            : inApp()
+              ? 'They join and trade in the app.'
+              : isPractice()
+                ? 'They start with $5,000.'
+                : g.members
+                  ? 'The slow step is money at Hyperliquid.'
+                  : 'The slow step. Give it days.',
           ['Copy the steps', () => copy(STEPS(desk), 'The three steps are copied. Paste them into your group.')],
         ],
         [
@@ -669,7 +677,7 @@ export function makeGroup() {
 
   const ours = () => desk.terms.recipients.reduce((sum, x) => sum + D.of(x.perThousandDollars), 0n);
   const words = (post) =>
-    `We trade our crypto through ${desk.name} now: ${linkFor(desk, post)}\n\nYou trade from your own wallet at Hyperliquid. I can’t touch your money or trade for you.\nThe app fee is ${desk.terms.feePercent}: ${dollars(desk.terms.feePerThousandDollars)} for every $1,000, on top of Hyperliquid’s own fee. ${dollars(ours())} of it comes to ${desk.terms.recipients.length === 1 ? 'me' : 'us'}.\n${desk.ledBy ? `The page says that ${desk.ledBy} leads the group. That’s me.` : `Before you sign, check that the page shows this whole address, mine: ${desk.leader}`}`;
+    `We trade our crypto through ${desk.name} now: ${linkFor(desk, post)}\n\nYou trade from your own wallet ${inApp() ? 'in INTAFACED’s app' : 'at Hyperliquid'}. I can’t touch your money or trade for you.\nThe app fee is ${desk.terms.feePercent}: ${dollars(desk.terms.feePerThousandDollars)} for every $1,000, on top of Hyperliquid’s own fee. ${dollars(ours())} of it comes to ${desk.terms.recipients.length === 1 ? 'me' : 'us'}.\n${desk.ledBy ? `The page says that ${desk.ledBy} leads the group. That’s me.` : `Before you sign, check that the page shows this whole address, mine: ${desk.leader}`}`;
   const bring = () => put(r.letter, words(mark));
   function post() {
     copy(words(mark), 'The message is copied. Paste it into your group.');
@@ -728,7 +736,11 @@ export function makeGroup() {
         await api('POST', `/v1/desks/${desk.id}/splits`, { recipients });
         editing = false;
         aside.classList.remove('editing');
-        toast('Saved. Your members see the new terms and have to accept them before their next order.');
+        toast(
+          inApp()
+            ? 'Saved. Each member stays on the old split until they agree to the new one.'
+            : 'Saved. Your members see the new terms and have to accept them before their next order.',
+        );
         update();
       },
       err,
@@ -740,7 +752,7 @@ export function makeGroup() {
       h(
         'p.small',
         { style: 'margin:8px 0' },
-        `Up to 5 addresses, together at most ${desk.leaderPart?.sharePercent ?? 'what is set'}. Every member has to accept a new split before their next order. Orders already made keep the old one.`,
+        `Up to 5 addresses, together at most ${desk.leaderPart?.sharePercent ?? 'what is set'}. ${inApp() ? 'Each member stays on the old split until they agree to the new one.' : 'Every member has to accept a new split before their next order.'} Orders already made keep the old one.`,
       ),
       h(
         'div.acts',
@@ -848,6 +860,8 @@ export function makeGroup() {
       Pane('.who-paid', 'Who is paid', null, h('div.body', null, r.paidTube, r.paidRows, r.paidEdit)),
     )),
   );
+  // A link into the app carries no mark of a post, so there is nothing to count by post.
+  if (inApp()) el.querySelector('.posts').remove();
   for (const f of [climbBox, barBox])
     f.addEventListener('pointerleave', () => {
       if (state.lit) {

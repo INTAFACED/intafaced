@@ -24,7 +24,7 @@ export type OpenedCase = { caseId: string; openedAt: Date; changed: boolean; ses
 export async function openCompromiseCase(tx: Queryable, userId: string): Promise<OpenedCase> {
   await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
   const sessions = await tx<Array<{ id: string }>>`
-    UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false RETURNING id`;
+    UPDATE sessions SET revoked = true, ended_by_freeze = true WHERE user_id = ${userId} AND revoked = false RETURNING id`;
   const keys = await tx<Array<{ id: string }>>`
     UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze'
     WHERE user_id = ${userId} AND revoked = false RETURNING id`;

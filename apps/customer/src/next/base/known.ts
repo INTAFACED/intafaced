@@ -9,6 +9,26 @@ const unwatch = (): (() => void) => noop;
  */
 export const still = <T>(snapshot: Known<T>): Live<T> => ({ read: () => snapshot, watch: unwatch });
 
+/**
+ * What could be read of a list, for going through it. It has no length and is no array: that nothing is there, or how many, is said from the reading
+ * itself, where "not known" is an answer of its own.
+ */
+export interface SomeRead<T> extends Iterable<T> {
+  map<U>(to: (one: T, at: number) => U): SomeRead<U>;
+  filter<U extends T>(is: (one: T, at: number) => one is U): SomeRead<U>;
+  filter(is: (one: T, at: number) => unknown): SomeRead<T>;
+  flatMap<U>(to: (one: T, at: number) => U | readonly U[]): SomeRead<U>;
+  find<U extends T>(is: (one: T, at: number) => one is U): U | undefined;
+  find(is: (one: T, at: number) => unknown): T | undefined;
+  some(is: (one: T, at: number) => unknown): boolean;
+  includes(one: T): boolean;
+  slice(from?: number, to?: number): SomeRead<T>;
+  forEach(f: (one: T, at: number) => void): void;
+  reduce<U>(f: (sum: U, one: T, at: number) => U, first: U): U;
+}
+const NOTHING: readonly never[] = [];
+export const someRead = <T>(k: Known<readonly T[]> | undefined): SomeRead<T> => (k && 'value' in k ? k.value : NOTHING);
+
 /** A filtered view cannot acknowledge the whole list. On the live engine only watching `became` leaves unseen orders protected. */
 export const filteredAnswers = (plug: Plug): Live<readonly Told[]> | undefined => plug.became ?? plug.told;
 
@@ -26,7 +46,7 @@ function seenPair(seen: WeakMap<object, WeakSet<object>>, a: object, b: object):
   return false;
 }
 
-function sameValue(a: unknown, b: unknown, seen?: WeakMap<object, WeakSet<object>>): boolean {
+export function sameValue(a: unknown, b: unknown, seen?: WeakMap<object, WeakSet<object>>): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
   const pairs = seen ?? new WeakMap<object, WeakSet<object>>();

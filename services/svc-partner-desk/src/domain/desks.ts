@@ -28,7 +28,7 @@ import { closeOfToday, earnedFor, madeUpIn, membersFor } from './for-leader.js';
 import { mustNotKeepFailing } from './orders.js';
 import { VENUE_CAP_TENTHS_BP, checkedRecipients, mayGiveOut, feePercent, splitOf, termsOf } from './split.js';
 import { SEEN_BEFORE } from './settle.js';
-import { pretendsToBeUs } from './pretends.js';
+import { pretendsToBeUs, seen } from './pretends.js';
 import { insertSplit, leaderPart, leaderShares, startOrRead, type LeaderShares } from './early.js';
 import { takeReadings } from './statement.js';
 import { sure } from '@intafaced/feature-kit';
@@ -68,6 +68,24 @@ async function startReadings(ctx: Context, recipients: readonly string[]): Promi
     throw new Refusal('venue.unavailable', 'The exchange didn’t answer just now, so nothing was saved. Try again in a few seconds.');
 }
 
+/**
+ * A name that another leader goes by, or that reads like it: a member would take one for the other. First come, first served, and two at the same moment
+ * wait for each other.
+ */
+async function nobodyElses(tx: Tx, leader: string, names: readonly string[]): Promise<void> {
+  await tx`SELECT pg_advisory_xact_lock(hashtext('partner_desk.names'))`;
+  const others = await tx<{ name: string; led_by: string | null }[]>`
+    SELECT name, led_by FROM partner_desk.desks WHERE leader <> ${leader} AND status = 'active'`;
+  // '@harbour' is the handle of Harbour. Inside a name the sign stands for an a.
+  const read = (name: string) => seen(name.trim().replace(/^@/, ''));
+  const taken = new Set(others.flatMap(({ name, led_by }) => [name, led_by ?? '']).map(read));
+  if (names.map(read).some((one) => one !== '' && taken.has(one)))
+    throw new Refusal(
+      'desk.name_someone_elses',
+      'Another group or leader goes by this name already, and members would take one for the other. Choose another one.',
+    );
+}
+
 export async function createDesk(
   ctx: Context,
   leader: string,
@@ -93,6 +111,7 @@ export async function createDesk(
   );
   const id = await ctx.sql
     .begin(async (tx) => {
+      await nobodyElses(tx, leader, [input.name, ...(input.ledBy === undefined ? [] : [input.ledBy])]);
       mayGiveOut(recipients, await startOrRead(tx, { shares: owner.shares, leader, now }));
       const [desk] = await tx<{ id: string }[]>`
         INSERT INTO partner_desk.desks (leader, name, led_by, invite_code, created_ms)
@@ -252,6 +271,7 @@ function walletChain(id: number | undefined): string {
 
 interface ApprovalRow {
   id: string;
+  member_id: string;
   desk_id: string;
   account: string;
   kind: 'approve' | 'withdraw';
@@ -352,30 +372,16 @@ export async function join(
   // the exchange takes only from an account, comes after the deposit: see `acceptSplit`.
   const isThere = await ctx.venue.hasAccount(account);
   const now = await ctx.venue.time();
-  return ctx.sql
-    .begin(async (tx) => {
-      const [desk] = await tx<{ leader: string }[]>`SELECT leader FROM partner_desk.desks WHERE id = ${deskId} FOR SHARE`;
-      const split = await splitOf(tx, deskId);
-      if (sure(desk).leader === account || split.recipients.some((r) => r.address === account) || split.builder === account)
-        throw new Refusal(
-          'member.earns_from_desk',
-          'This wallet is paid by the group, so it can’t trade in it. Use another wallet to trade.',
-        );
-      if (split.version !== input.splitVersion)
-        throw new Refusal('invite.terms_changed', 'The terms changed after you opened the invitation. Read the new ones, then join.');
-      const [active] = await tx<{ id: string; desk_id: string }[]>`
-        SELECT id, desk_id FROM partner_desk.members WHERE account = ${account} AND left_at IS NULL FOR UPDATE`;
-      if (active && active.desk_id !== deskId)
-        throw new Refusal('member.already_in_a_desk', 'This wallet is already in another group. Leave that one first.');
-      let memberId = active?.id;
-      if (memberId === undefined) {
-        const [row] = await tx<{ id: string }[]>`
-          INSERT INTO partner_desk.members (desk_id, account, agreed_max_tenths_bp, accepted_version, came_by, made_up)
-          VALUES (${deskId}, ${account}, ${split.feeTenthsBp}, ${split.version}, ${input.trade ?? null}, ${input.madeUp ?? null}) RETURNING id`;
-        memberId = sure(row).id;
-      } else {
-        await tx`UPDATE partner_desk.members SET agreed_max_tenths_bp = ${split.feeTenthsBp}, accepted_version = ${split.version} WHERE id = ${memberId}`;
-      }
+  return onceIn(
+    ctx.sql.begin(async (tx) => {
+      const { memberId, split } = await enter(tx, {
+        account,
+        deskId,
+        version: input.splitVersion,
+        most: (fee) => fee,
+        cameBy: input.trade ?? null,
+        madeUp: input.madeUp ?? null,
+      });
       const approval = isThere
         ? await newApproval(tx, now, {
             memberId,
@@ -388,14 +394,58 @@ export async function join(
           })
         : null;
       return { deskId, account, splitVersion: split.version, terms: termsOf(split), approval: approval && approvalView(approval) };
-    })
-    .catch((error: unknown) => {
-      if (isUniqueViolation(error, 'members_one_active_desk'))
-        throw new Refusal('member.already_in_a_desk', 'You joined a group a moment ago. Reload the page.');
-      if (isUniqueViolation(error, 'members_one_made_up_set'))
-        throw new Refusal('member.place_taken', 'This made-up person is in the group already. Each of them joins once.');
-      throw error;
-    });
+    }),
+  );
+}
+
+/** Two joins of one wallet at the same moment: the database lets one in. */
+export const onceIn = <T>(joining: Promise<T>): Promise<T> =>
+  joining.catch((error: unknown) => {
+    if (isUniqueViolation(error, 'members_one_active_desk'))
+      throw new Refusal('member.already_in_a_desk', 'You joined a group a moment ago. Reload the page.');
+    if (isUniqueViolation(error, 'members_one_made_up_set'))
+      throw new Refusal('member.place_taken', 'This made-up person is in the group already. Each of them joins once.');
+    throw error;
+  });
+
+/** Makes somebody a member on the terms they read, or keeps them one. Both ways in go through here: this page, and INTAFACED's app. */
+export async function enter(
+  tx: Tx,
+  {
+    account,
+    deskId,
+    version,
+    most,
+    cameBy,
+    madeUp = null,
+  }: {
+    account: string;
+    deskId: string;
+    version: number;
+    most: (feeTenthsBp: number) => number;
+    cameBy: string | null;
+    madeUp?: number | null;
+  },
+): Promise<{ memberId: string; split: Awaited<ReturnType<typeof splitOf>> }> {
+  const [desk] = await tx<{ leader: string }[]>`SELECT leader FROM partner_desk.desks WHERE id = ${deskId} FOR SHARE`;
+  const split = await splitOf(tx, deskId);
+  if (sure(desk).leader === account || split.recipients.some((r) => r.address === account) || split.builder === account)
+    throw new Refusal('member.earns_from_desk', 'This wallet is paid by the group, so it can’t trade in it. Use another wallet to trade.');
+  if (split.version !== version)
+    throw new Refusal('invite.terms_changed', 'The terms changed after you opened the invitation. Read the new ones, then join.');
+  const [active] = await tx<{ id: string; desk_id: string }[]>`
+    SELECT id, desk_id FROM partner_desk.members WHERE account = ${account} AND left_at IS NULL FOR UPDATE`;
+  if (active && active.desk_id !== deskId)
+    throw new Refusal('member.already_in_a_desk', 'This wallet is already in another group. Leave that one first.');
+  const agreed = most(split.feeTenthsBp);
+  if (active) {
+    await tx`UPDATE partner_desk.members SET agreed_max_tenths_bp = ${agreed}, accepted_version = ${split.version} WHERE id = ${active.id}`;
+    return { memberId: active.id, split };
+  }
+  const [row] = await tx<{ id: string }[]>`
+    INSERT INTO partner_desk.members (desk_id, account, agreed_max_tenths_bp, accepted_version, came_by, made_up)
+    VALUES (${deskId}, ${account}, ${agreed}, ${split.version}, ${cameBy}, ${madeUp}) RETURNING id`;
+  return { memberId: sure(row).id, split };
 }
 
 async function builderOf(ctx: Context, deskId: string): Promise<string> {
@@ -453,6 +503,20 @@ export async function acceptSplit(
   });
 }
 
+/**
+ * Whose permission there is to end: the newest address the member's wallet signed for and has not taken back since. INTAFACED's address can
+ * change between two terms, so it need not be the one in the newest terms, nor in those the member said yes to. Null: they never signed.
+ */
+async function signedFor(tx: Tx, account: string): Promise<string | null> {
+  const [row] = await tx<{ builder: string }[]>`
+    SELECT a.builder FROM partner_desk.fee_approvals a
+    WHERE a.account = ${account} AND a.kind = 'approve' AND a.body IS NOT NULL AND a.state <> 'rejected'
+      AND NOT EXISTS (SELECT 1 FROM partner_desk.fee_approvals w WHERE w.account = a.account AND w.builder = a.builder
+                      AND w.kind = 'withdraw' AND w.state = 'confirmed' AND w.nonce > a.nonce)
+    ORDER BY a.nonce DESC LIMIT 1`;
+  return row?.builder ?? null;
+}
+
 /** Leaving counts at once here. The zero-fee approval ends the fee at the venue as well, and can be asked for again until it is done. */
 export async function leave(
   ctx: Context,
@@ -462,8 +526,8 @@ export async function leave(
   // Leaving works also when the venue cannot be asked: then our clock carries on from its last answer.
   const { now } = await ctx.venue.clock();
   return ctx.sql.begin(async (tx) => {
-    const [member] = await tx<{ id: string; left_at: Date | null }[]>`
-      SELECT id, left_at FROM partner_desk.members WHERE account = ${account} AND desk_id = ${deskId} ORDER BY joined_at DESC LIMIT 1 FOR UPDATE`;
+    const [member] = await tx<{ id: string; accepted_version: number }[]>`
+      SELECT id, accepted_version FROM partner_desk.members WHERE account = ${account} AND desk_id = ${deskId} ORDER BY joined_at DESC LIMIT 1 FOR UPDATE`;
     const [elsewhere] =
       await tx`SELECT 1 FROM partner_desk.members WHERE account = ${account} AND desk_id <> ${deskId} AND left_at IS NULL`;
     if (!member || elsewhere) throw new Refusal('member.not_in_a_desk', 'This wallet isn’t in this group. Join it first.');
@@ -475,17 +539,42 @@ export async function leave(
       SELECT 1 FROM partner_desk.fee_approvals WHERE account = ${account}
       UNION ALL SELECT 1 FROM partner_desk.members WHERE account = ${account} AND venue_max_read_ms IS NOT NULL LIMIT 1`;
     if (!allowed) return { deskId, leftAt, approval: null };
-    const split = await splitOf(tx, deskId);
+    const builder = (await signedFor(tx, account)) ?? (await splitOf(tx, deskId, member.accepted_version)).builder;
     const approval = await newApproval(tx, now, {
       memberId: member.id,
       deskId,
       account,
       kind: 'withdraw',
-      builder: split.builder,
+      builder,
       maxTenthsBp: 0,
       walletChain: chain,
     });
     return { deskId, leftAt, approval: approvalView(approval) };
+  });
+}
+
+/**
+ * The venue shows that this permission is ended. If the wallet signed for another address of INTAFACED before, that one is still allowed: its end
+ * is prepared in the same step, so the page asks for it as well, also after a reload. The rows are locked in the order in which `leave` does it.
+ */
+async function endedOne(ctx: Context, row: ApprovalRow): Promise<void> {
+  await ctx.sql.begin(async (tx) => {
+    await tx`SELECT 1 FROM partner_desk.members WHERE id = ${row.member_id} FOR UPDATE`;
+    await tx`SELECT 1 FROM partner_desk.accounts WHERE account = ${row.account} FOR UPDATE`;
+    // Nothing is to be ended for somebody who joined again meanwhile: that replaced this one.
+    const ended = await tx`
+      UPDATE partner_desk.fee_approvals SET state = 'confirmed', detail = NULL WHERE id = ${row.id} AND state = 'sent' RETURNING 1`;
+    const builder = ended.length === 0 ? null : await signedFor(tx, row.account);
+    if (builder === null) return;
+    await newApproval(tx, ctx.venue.about() ?? 0, {
+      memberId: row.member_id,
+      deskId: row.desk_id,
+      account: row.account,
+      kind: 'withdraw',
+      builder,
+      maxTenthsBp: 0,
+      walletChain: row.wallet_chain,
+    });
   });
 }
 
@@ -581,7 +670,8 @@ async function sendSigned(
   const heldMaximumFeePercent = feePercent(held);
   await ctx.sql`UPDATE partner_desk.members SET venue_max_tenths_bp = ${held}, venue_max_read_ms = ${ctx.venue.about()} WHERE id = (SELECT member_id FROM partner_desk.fee_approvals WHERE id = ${row.id})`;
   if (held === row.max_tenths_bp) {
-    await ctx.sql`UPDATE partner_desk.fee_approvals SET state = 'confirmed', detail = NULL WHERE id = ${row.id} AND state = 'sent'`;
+    if (row.kind === 'withdraw') await endedOne(ctx, row);
+    else await ctx.sql`UPDATE partner_desk.fee_approvals SET state = 'confirmed', detail = NULL WHERE id = ${row.id} AND state = 'sent'`;
     return { approvalId: row.id, state: 'confirmed', detail: null, heldMaximumFeePercent };
   }
   // Answers can still be from before it. Only later one that does not show it says that it did not take effect.

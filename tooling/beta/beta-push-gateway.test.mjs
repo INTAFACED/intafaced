@@ -7,6 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { generateVAPIDKeys } from 'web-push';
 import {
+  ALLOWED_PUSH_KINDS,
   buildWirePayload,
   createPushGatewayServer,
   ensurePushSecrets,
@@ -146,7 +147,16 @@ test('buildWirePayload carries only screen sentence and safe same-site href, nev
   assert.deepEqual(evil, { title: 'BTC has no stop', body: 'BTC has no stop.' });
   assert.equal('href' in evil, false);
 
-  // Wire payload is strictly { title, body, href? } — never adds kind or extra metadata even for verify.
+  // Amounts travel only beside the text without them, and a danger is never one that can wait.
+  const fill = { title: 'Order filled', body: 'buy 2 ETH', quiet: { title: 'Order filled', body: 'buy •••• ETH' }, calm: true };
+  assert.deepEqual(buildWirePayload(fill), {
+    title: 'Order filled',
+    body: 'buy •••• ETH',
+    full: { title: 'Order filled', body: 'buy 2 ETH' },
+    calm: true,
+  });
+
+  // The rest of the wire payload is strictly { title, body, href? } — never adds kind or extra metadata even for verify.
   const verify = buildWirePayload({
     title: 'Confirm notifications',
     body: 'Code 123456',
@@ -155,6 +165,21 @@ test('buildWirePayload carries only screen sentence and safe same-site href, nev
   assert.deepEqual(verify, { title: 'Confirm notifications', body: 'Code 123456' });
   assert.equal('kind' in verify, false);
 
+  // A time that the text names goes along for the device to write in its own, and nothing that the text doesn't say already.
+  const body = 'It can leave from 1 January 2027 at 11:24 UTC.';
+  const moment = { text: '1 January 2027 at 11:24 UTC', at: 1_798_802_640_000 };
+  assert.deepEqual(buildWirePayload({ title: 'T', body, moment: { ...moment, account: 'secret' } }), { title: 'T', body, moment });
+  for (const bad of [
+    null,
+    'x',
+    {},
+    { ...moment, at: 'soon' },
+    { ...moment, at: -1 },
+    { ...moment, text: '' },
+    { ...moment, text: 'secret' },
+  ])
+    assert.deepEqual(buildWirePayload({ title: 'T', body, moment: bad }), { title: 'T', body });
+
   // Control characters in href are stripped.
   const crlf = buildWirePayload({
     title: 'T',
@@ -162,6 +187,14 @@ test('buildWirePayload carries only screen sentence and safe same-site href, nev
     data: { href: '/trade/futures?symbol=BTC-PERP\r\nX-Injected: 1' },
   });
   assert.deepEqual(crlf, { title: 'T', body: 'B' });
+});
+
+test('the gateway takes exactly the kinds the service sends to a phone', () => {
+  const file = new URL('../../services/svc-notify/src/channels/channel.ts', import.meta.url);
+  const list = /const PHONE_KINDS[^{]*\{([^}]*)\}/.exec(fs.readFileSync(file, 'utf8'))?.[1] ?? '';
+  const kinds = [...list.matchAll(/^\s*'([^']+)':/gm)].map((one) => one[1]);
+  assert.ok(kinds.length > 10);
+  assert.deepEqual([...ALLOWED_PUSH_KINDS].sort(), kinds.sort());
 });
 
 test('ensurePushSecrets creates VAPID keypair and token once with mode 0600 and reuses them', async () => {
@@ -317,7 +350,7 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     assert.equal(unauth.status, 401);
 
     // Non-urgent or missing kind -> 422 kind_not_allowed, zero outbound sends
-    for (const badKind of [undefined, 'trade.fill', 'wallet.received', 'transfer.received', 'alert.price.crossed', 'trade.urgent.promo']) {
+    for (const badKind of [undefined, 'wallet.received', 'transfer.received', 'news.product', 'trade.urgent.promo']) {
       const refused = await postJson(`${baseUrl}/push`, {
         headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': `k-bad-kind-${String(badKind)}` },
         body: { channel: 'push', ...(badKind === undefined ? {} : { kind: badKind }), to: goodSub, title: 'Filled', body: 'Filled 1 BTC' },
@@ -337,7 +370,9 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     assert.equal(calls.length, 0);
 
     // Concurrent + sequential retries with the same Idempotency-Key send strictly ONCE
+    const at = Date.now() - 3_600_000;
     const reqBody = {
+      at,
       channel: 'push',
       to: goodSub,
       kind: 'trade.urgent.no_stop',
@@ -365,6 +400,9 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     assert.ok(r2.status === 200 || r2.status === 201);
     assert.equal(rCoalesced.status, 201);
     assert.equal(calls.length, 1);
+    // Catches: a missing stop that a phone never hears of because it was off for 61 minutes, and one that it tells late as if it were now.
+    assert.equal(calls[0].ttlSeconds, 3 * 86_400);
+    assert.equal(calls[0].wirePayload.at, at);
 
     const r3 = await postJson(`${baseUrl}/push`, {
       headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': 'k-once' },

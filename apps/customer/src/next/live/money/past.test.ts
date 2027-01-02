@@ -22,7 +22,36 @@ import {
   soldOut,
 } from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
-import { changeOf, driftOf, feesBefore, madeOf, pastOf, readable, within } from './past';
+import { changeOf, driftOf, feesBefore, listedSince, madeOf, pastOf, readable, saidIn, within } from './past';
+
+describe('the same reading at different cutoffs', () => {
+  // Catches: counting the movement at the opening instant twice, or counting the wallet in trading.
+  it('adds only trading dollars strictly after the requested time', () => {
+    const leg = (where: Leg['where'], asset: string, amount: string): Leg => ({ where, asset, amount: d(amount) });
+    const first = { ...moved[0]!, at: ago(2), legs: [leg('trading', 'USDC', '19')] };
+    const last = {
+      ...moved[1]!,
+      at: ago(1),
+      legs: [leg('trading', 'USDC', '-0.000000000000000001'), leg('trading', 'ETH', '2'), leg('wallet', 'USDC', '3')],
+    };
+    const since = listedSince([last, first]);
+    expect(since(String(ago(1)))).toBe(ZERO);
+    expect(since(String(ago(2)))).toBe(-1n);
+    expect(since(String(-Infinity))).toBe(d('18.999999999999999999'));
+    expect(since('unknown')).toBe(ZERO);
+  });
+
+  // Catches: an unrequested reference period leaking into the chart or an invalid value replacing an earlier price.
+  it('uses the final valid value for repeated times and keeps only the requested periods', () => {
+    const point = (days: number, value: string) => ({ at: iso(ago(days)), value });
+    const reference = [point(3, '5'), point(1, '10'), point(0, '13')];
+    const detail = [point(2, '1'), point(2, '2'), point(2, '?'), point(1, '4')];
+    expect(madeOf([detail], reference)).toEqual([
+      { at: ago(2), until: d('5') },
+      { at: ago(1), until: d('3') },
+    ]);
+  });
+});
 
 const partsOf = (one: Change) =>
   str(sumOf([one.deposits, one.withdrawals, one.trading, one.coins, one.funding, one.fees].map((part) => d(part))));
@@ -98,7 +127,7 @@ describe('what changed everything a person has', () => {
     expect(drift).toBe(ZERO);
     const missing = driftOf(DOLLARS + d('250'), { at: -Infinity, worth: ZERO, made: result }, moved, ZERO);
     expect(missing).toBeNull();
-    expect(pastOf({ ...input, drift: missing })).toMatchObject({ why: expect.stringContaining('isn’t known') });
+    expect(pastOf({ ...input, drift: missing })).toMatchObject({ why: expect.stringContaining('is unknown') });
     // what the open trades made since the last record is no missing move
     expect(driftOf(DOLLARS + d('3'), { at: -Infinity, worth: ZERO, made: result }, moved, d('1000'))).toBe(d('3'));
   });
@@ -122,7 +151,7 @@ describe('what changed everything a person has', () => {
     expect(readable({ moved: all, dark: JSON.stringify([['Base', null]]) }).every((one, i) => one === all[i])).toBe(true);
   });
 
-  // Catches: "It began with −$99": a withdrawal to a wallet that can't be read, counted as money that lies there.
+  // Catches: "Opening balance −$99": a withdrawal to a wallet that can't be read, counted as money that lies there.
   it('counts nothing for what arrived where nobody can look', () => {
     const own = { ...month.left[0]!, status: 'done' as const };
     const wallet = (list: Parameters<typeof movedOf>[0]['passed'], dark: [string, string[] | null][]) =>
@@ -144,6 +173,69 @@ describe('what changed everything a person has', () => {
     expect(moments[0]!.t).toBe(ago(3));
     expect(past({ known: [{ from: ago(7), words: 'Not listed before then.' }] }).moments[0]!.t).toBe(ago(6));
     expect(pastOf({ ...input, known: [{ from: NOW, words: 'Not recorded.' }] })).toEqual({ why: 'Not recorded.' });
+  });
+});
+
+// Catches: every day off by the cents that the exchange's record of the futures leaves out: 13.87 where it wrote 14.528 for the whole account (35 of
+// 1,064 public accounts on 1 January 2027, $337.84 at the most).
+describe('the days the exchange wrote down', () => {
+  const at = (days: number, value: string) => ({ at: iso(ago(days)), value });
+  const arrived = { arrivalId: 'one', kind: 'deposit' as const, asset: 'USDC-PERP', amount: '1000', arrivedAt: iso(ago(20)) };
+  const moves = movedOf({ ...none, arrivals: [arrived] });
+  // ten cents more are left out at each change, and nothing was written for the whole of day 7
+  const futures = [at(19, '0'), at(10, '29.9'), at(7, '34.8'), at(1, '49.7'), at(0, '49.7')];
+  const whole = [at(21, '0'), at(19, '1000'), at(10, '1030'), at(1, '1050'), at(0, '1050')];
+  const said = { at: saidIn(whole), of: new Set(futures.map((one) => Date.parse(one.at))), within: d('1') };
+  const has = [{ where: 'trading' as const, asset: 'USDC', amount: d('1050') }];
+  const drift = driftOf(d('1050'), { at: -Infinity, worth: ZERO, made: d('49.7') }, moves, ZERO);
+  // and day 5 was worked out from now, trade by trade: 10 were made since
+  const made = [...madeOf([futures]), { at: ago(5), until: sub(d('10'), drift!) }].sort((a, b) => a.at - b.at);
+  const all = { ...input, has, worth: d('1050'), made, moved: moves, drift, said };
+  const told = (more: Partial<Parameters<typeof past>[0]> = {}) => past({ ...all, ...more }).moments.map((one) => str(one.worth));
+  const lists = ['1000', '1029.9', '1034.8', '1040', '1049.7', '1050'];
+
+  it('are worth what it wrote, and nothing was made since where nothing happened', () => {
+    expect(told()).toEqual(['1000', '1030', '1035.1', '1040', '1050', '1050']);
+    const { moments } = past(all);
+    expect(changeOf(moments.at(-2)!, moments.at(-1)!)).toMatchObject({ trading: '0', coins: '0' });
+    for (const a of moments) for (const b of moments) if (a.t < b.t) addsUp(changeOf(a, b));
+  });
+  it('are worth what the lists say where its figure counts something else', () => {
+    expect(told({ said: undefined })).toEqual(lists);
+    expect(told({ moved: [{ ...moves[0]!, beside: 'vault' }] }), 'a vault beside the account').toEqual(lists);
+    const vault = { ...moves[0]!, id: 'later', at: ago(6), legs: [], beside: 'vault' as const };
+    expect(told({ moved: [vault, ...moves] }), 'a vault since day 6').toEqual(['1000', '1030', '1034.8', '1040', '1049.7', '1050']);
+    expect(told({ unpriced: [{ where: 'trading', asset: 'ETH' }] }), 'a coin nobody has a price of').toEqual(lists);
+    const off = { ...said, at: new Map(said.at).set(ago(10), d('900')) };
+    expect(told({ said: off })[1], 'further off than what is left out: as the day after it').toBe('1030.2');
+  });
+  // Catches: a day of $963.39 told as $954.51, because 0.0083 HYPE lay beside the dollars, and one of $135.66 told as $136.96, because most of it lay in
+  // a coin (two public accounts, 2 January 2027).
+  it('are worth what it wrote also beside a coin, and what its price can explain is put to the coin', () => {
+    const beside = (worth: string) => {
+      const coin = { where: 'trading' as const, asset: 'ETH', amount: d(worth) };
+      const came: Moved = { ...moves[0]!, id: 'coin', at: ago(15), asset: 'ETH', amount: '1', legs: [coin] };
+      const at = new Map([...said.at].map(([t, one]) => [t, t >= ago(15) ? one + d(worth) : one]));
+      const { moments } = past({
+        ...all,
+        has: [...has, coin].map((one) => ({ ...one, value: one.amount })),
+        moved: [came, ...moves],
+        price: () => d('1'),
+        worth: d('1050') + d(worth),
+        said: { ...said, at },
+      });
+      for (const a of moments) for (const b of moments) if (a.t < b.t) addsUp(changeOf(a, b));
+      const [yesterday, now] = moments.slice(-2).map((one) => ({ ...one }));
+      return { worth: moments.map((one) => str(one.worth)), since: changeOf(yesterday!, now!) };
+    };
+    const little = beside('0.5');
+    expect(little.worth).toEqual(['1000', '1030.5', '1035.6', '1040.5', '1050.5', '1050.5']);
+    expect(little.since).toMatchObject({ trading: '0', coins: '0' });
+    // Two dollars of its price are more than the cents: each written day is exact all the same, and only day 7, of which nothing is written, is not.
+    const much = beside('100');
+    expect(much.worth).toEqual(['1000', '1130', '1134.8', '1140', '1150', '1150']);
+    expect(much.since).toMatchObject({ trading: '0.3', coins: '-0.3' });
+    expect(much.since.by?.find((one) => one.asset === 'ETH')).toMatchObject({ exact: '-0.3' });
   });
 });
 
@@ -222,7 +314,7 @@ describe('every move once', () => {
   });
 });
 
-// Catches: 8 to 9 cents a send that the network took and no sum of the month told, taken off "It began with" instead (intafaced#18148).
+// Catches: 8 to 9 cents a send that the network took and no sum of the month told, taken off "Opening balance" instead (intafaced#18148).
 describe('what the network took', () => {
   const ether = passed('in', 'ETH', '0.05', 19, hash('f'));
   const costs = [cost(hash('d'), '0.00005183', 2), cost(hash('b'), '0.0001', 18)];
@@ -250,6 +342,13 @@ describe('what the network took', () => {
     ]);
   });
 
+  // Catches: an unreadable fee becoming a zero in either history or the quick sum.
+  it('stops when an unconfirmed network fee enters the wallet history', () => {
+    const all = movedOf({ ...lists, costs: [cost(hash('b'), '0', 18, { amount: null })] });
+    expect(feesBefore({ ...input, paid: input.price, moved: all }, '1M')).toBeNull();
+    expect(past({ moved: all }).stopped).toBe('The network fee is unknown.');
+  });
+
   it('stands once, with what its transaction moved, or on a line of its own', () => {
     const swapped = [passed('out', 'USDC', '30', 1, hash('1')), passed('in', 'ETH', '0.01', 1, hash('1'))];
     const failed = passed('out', 'ETH', '0.02', 1, hash('2'), { failed: true });
@@ -274,6 +373,20 @@ describe('what the network took', () => {
         .map((one) => one.more)
         .sort(),
     ).toEqual(['For a transaction of your wallet', 'For a transaction that didn’t go through']);
+  });
+
+  // Catches: a shop paid out of the wallet and savings at once told as an exchange of dollars for dollars, which nobody made.
+  it('is no exchange when a part out of savings came in and left again in one payment', () => {
+    const [pool, shop] = [`0x${'5a'.repeat(20)}`, `0x${'5b'.repeat(20)}`];
+    const all = movedOf({
+      ...none,
+      savings: [pool],
+      passed: [passed('out', 'USDC', '125.86', 1, hash('1'), { with: shop }), passed('in', 'USDC', '25.86', 1, hash('1'), { with: pool })],
+    });
+    expect(all.map((one) => [one.words, one.kind, one.more, one.amount]).sort()).toEqual([
+      ['USDC moved to your wallet', 'own', 'From savings', '25.86'],
+      ['USDC sent', 'out', expect.stringMatching(/^To 0x5b5b/), '-125.86'],
+    ]);
   });
 
   it('costs nothing where the coin it was paid in can’t be read, and the rest of the line stays', () => {

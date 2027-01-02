@@ -3,6 +3,10 @@ import type { Column, DeskSpec, DeskSection, OpsDeskId, ReadSpec, Unavailable } 
 import {
   BANK_OPS_CUSTOMER_BALANCES,
   BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
+  BANK_OPS_SHOP_ALARMS,
+  BANK_OPS_SHOP_DAYS,
+  BANK_OPS_SHOP_MONEY,
+  BANK_OPS_SHOP_RAIL,
   BANK_OPS_TRANSFER_DETAIL,
 } from '@intafaced/contracts/bank-ops-procedures';
 import { BANK_HEALTH } from '@intafaced/contracts/bank-health-procedures';
@@ -32,6 +36,35 @@ const bankHealth: ReadSpec = {
   forbiddenText: FORBID_BANK,
 };
 
+export const SHOP_SECTION = 'shops';
+export const SHOP_ALARMS: ReadSpec = {
+  id: 'bank.shop-alarms',
+  title: 'Alarms',
+  note: 'What still holds comes first. Without an end it is still so. Most end by themselves. A partner that wasn’t paid, or a shop that was paid twice, ends when somebody here opens it and says that it is settled.',
+  ...readOf(BANK_OPS_SHOP_ALARMS),
+  shape: 'list',
+  idKey: 'id',
+  page: 50,
+  rowAction: 'bank.shop_alarm.settle',
+  cards: true,
+  columns: [
+    text('says', 'What happened'),
+    text('payment', 'Payment id', { nullable: true, under: 'says' }),
+    text('todo', 'What to do', { nullable: true }),
+    time('at', 'Since'),
+    time('endedAt', 'Over since', { nullable: true }),
+    text('settledWhy', 'Settled because', { nullable: true }),
+    text('settledByName', 'Settled by', { nullable: true, detail: true }),
+    text('settledBy', 'Settled by (account id)', { nullable: true, under: 'settledByName' }),
+    text('againWhy', 'Not settled after all, because', { nullable: true, detail: true }),
+    text('againByName', 'Taken back by', { nullable: true, detail: true }),
+    text('againBy', 'Taken back by (account id)', { nullable: true, under: 'againByName' }),
+    text('ends', 'Who ends it', { unseen: true, words: { settle: 'Somebody here', open: 'Settled by somebody here', none: 'Itself' } }),
+  ],
+  emptyText: 'No alarm about paying shops has been raised.',
+  forbiddenText: FORBID_BANK_OPS,
+};
+
 const bankSections: readonly DeskSection[] = [
   {
     id: 'service',
@@ -47,6 +80,77 @@ const bankSections: readonly DeskSection[] = [
         why: 'Run due transfers, accrue interest, risk sweep, resume or abandon pending loans, reconcile the loan reserve. They run as treasury jobs and already have their own forms.',
       },
     ],
+  },
+  {
+    id: SHOP_SECTION,
+    title: 'Paying shops',
+    intro: 'The rupiah that lie ready at the partner that pays shops, and everything about it that needs a look.',
+    reads: [
+      {
+        id: 'bank.shop-rail',
+        title: 'Rupiah for shops',
+        note: 'What the partner last said, at most half a minute old while it answers. Ready is what no payment under way has set aside. A payment that needs more is refused before any dollars move.',
+        ...readOf(BANK_OPS_SHOP_RAIL),
+        shape: 'record',
+        columns: [
+          amount('balance', 'Rupiah there', { nullable: true }),
+          amount('free', 'Rupiah ready', { nullable: true }),
+          bool('low', 'Running low', { nullable: true }),
+          time('readAt', 'Said at', { nullable: true }),
+        ],
+        emptyText: '',
+        forbiddenText: FORBID_BANK_OPS,
+      },
+      SHOP_ALARMS,
+      {
+        id: 'bank.shop-days',
+        title: 'Days beside the partner’s statement',
+        note: 'Every line is matched by its number: the dollars, our book, the partner’s statement and its rupiah. A day in Jakarta begins at 01:00 in Bali. It stays open while a single rupiah is unexplained, and the alarms name which.',
+        ...readOf(BANK_OPS_SHOP_DAYS),
+        shape: 'list',
+        idKey: 'day',
+        page: 31,
+        columns: [
+          text('day', 'Day'),
+          text('state', 'State'),
+          amount('unexplained', 'Rupiah unexplained'),
+          int('payments', 'Payments'),
+          amount('paid', 'Rupiah paid'),
+          amount('refunded', 'Rupiah given back'),
+          amount('balance', 'Rupiah left'),
+          time('checkedAt', 'Checked', { detail: true }),
+          time('closedAt', 'Closed', { nullable: true, detail: true }),
+        ],
+        emptyText: 'The partner has sent no statement yet.',
+        forbiddenText: FORBID_BANK_OPS,
+      },
+      {
+        id: 'bank.shop-money',
+        title: 'Who has what of each payment',
+        note: 'What went back is below zero. Our dollars lie at the bank that holds Spending, and our rupiah, half of what a shop gives for a new guest, at the partner that pays shops. Each part of ours stands in the ledger under the same number. A payment that doesn’t add up raises an alarm and keeps its day open.',
+        ...readOf(BANK_OPS_SHOP_MONEY),
+        shape: 'list',
+        idKey: 'id',
+        page: 50,
+        columns: [
+          time('at', 'When'),
+          text('what', 'What'),
+          amount('guest', 'Guest paid, USD'),
+          amount('shop', 'Shop got, IDR'),
+          amount('partner', 'Partner’s price, USD'),
+          amount('ours', 'Ours, USD'),
+          amount('oursRupiah', 'Ours, IDR'),
+          time('bookedAt', 'In the ledger', { nullable: true }),
+          amount('asked', 'Shop still has to give back, USD', { detail: true }),
+          text('payment', 'Payment', { detail: true }),
+        ],
+        emptyText: 'Nobody has paid at a shop yet.',
+        forbiddenText: FORBID_BANK_OPS,
+      },
+    ],
+    unavailable: [],
+    disabledActions: [],
+    links: [],
   },
   {
     id: 'pools',
@@ -246,13 +350,11 @@ export const DESKS: Readonly<Record<OpsDeskId, DeskSpec>> = {
     endpoint: '/api/bank-ops',
     title: 'Bank operations',
     intro:
-      'The earn pools and one customer’s balances, as svc-bank reports them. The one action here is an operator card freeze, which a second founder must approve.',
+      'The earn pools and one customer’s balances, as svc-bank reports them. A card freeze needs a second founder; a shop alarm that is sorted out one person settles alone.',
     sections: bankSections,
     commonSet: 'bank',
   },
 };
-
-export const DESK_IDS = Object.keys(DESKS) as OpsDeskId[];
 
 export function allReads(desk: DeskSpec): ReadSpec[] {
   return desk.sections.flatMap((s) => [...s.reads]);

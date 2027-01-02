@@ -13,8 +13,10 @@ import {
 } from '@intafaced/venue-contracts';
 import { DeskRefused, leaderPartSchema, sharesOf, type LeaderPartNote, type LeaderPartState, type PartnerDesk } from './desk-terms.js';
 
-/** External: the network that svc-partner-desk reads. An order from anywhere else is not one of its orders. */
-const DESK_VENUE = 'hyperliquid-testnet';
+/** The exchanges that svc-partner-desk can read. It reads one of them at a time, and says no to an order from another. */
+const OUR_PRACTICE = 'intafaced-practice';
+const DESK_VENUES = ['hyperliquid-testnet', OUR_PRACTICE] as const;
+export const deskVenueOf = (venueId: string) => DESK_VENUES.find((one) => one === venueId) ?? null;
 /** An order without a clear answer is told as unknown after this long. The desk's service asks the exchange itself then. */
 const UNANSWERED_MS = 2 * 60_000;
 const AT_ONCE = 100;
@@ -51,7 +53,7 @@ export class SqlLeaderPartOrders implements LeaderPartOrders {
     >`
       SELECT user_id, business_key, signed_at, prepared, last_outcome, leader_part, leader_part_state FROM trade.user_venue_actions
       WHERE leader_part_state IN ('to_report', 'to_check') AND signature IS NOT NULL
-        AND venue_id = ANY(${this.sql.array([...venueIds])})
+        AND venue_id = ANY(${[...venueIds]})
         AND (last_outcome->>'definite' = 'true' OR signed_at <= ${unansweredSince})
       ORDER BY signed_at LIMIT ${limit}`;
     return rows.map((row) => ({
@@ -91,7 +93,7 @@ export async function missedLeaderParts(sql: Sql, venueId: string, until: Date):
   });
 }
 
-const TIF = { GTC: 'Gtc', IOC: 'Ioc', ALO: 'Alo' } as const;
+export const TIF = { GTC: 'Gtc', IOC: 'Ioc', ALO: 'Alo' } as const;
 const TENTHS_PER_BP = parseAmount('10');
 const ONE = parseAmount('1');
 
@@ -144,7 +146,8 @@ export function reportOf(
     return [
       {
         cloid: venueClientOrderId(prepared.venueId, one.clientOrderKey),
-        venueOrderId: accepted?.venueRef ?? null,
+        // Our practice exchange names an order in letters too. The desk's service finds the number by the id the order was sent with.
+        venueOrderId: accepted?.venueRef && /^\d{1,20}$/.test(accepted.venueRef) ? accepted.venueRef : null,
         coin,
         side: one.side,
         size: formatAmount(one.amount),
@@ -156,8 +159,10 @@ export function reportOf(
     ];
   });
   if (orders.length === 0) return null;
+  const network = deskVenueOf(prepared.venueId);
+  if (!network) throw new DeskRefused(`it doesn't read ${prepared.venueId}`);
   return {
-    network: DESK_VENUE,
+    network,
     member: prepared.account.owner.toLowerCase(),
     account: (prepared.account.subAccount ?? prepared.account.owner).toLowerCase(),
     deskId: terms.deskId,
@@ -170,7 +175,7 @@ export function reportOf(
   };
 }
 
-type LeaderPartAlert = 'trade.leader_part_missed' | 'trade.leader_part_not_reported' | 'trade.leader_part_refused_by_venue';
+export type LeaderPartAlert = 'trade.leader_part_missed' | 'trade.leader_part_not_reported' | 'trade.leader_part_refused_by_venue';
 
 interface Deps {
   readonly orders: LeaderPartOrders;
@@ -246,10 +251,9 @@ async function finish(deps: Deps, order: LeaderPartOrder, venue: UserVenue): Pro
     return 'missed';
   }
   const fee = placed.find((one) => one.builderFee?.shares)?.builderFee;
-  // A practice exchange pays the part in play money, and the desk's service doesn't read it.
-  if (venue.venue.practice || !fee || !leaderPart.terms) return done();
+  // A practice exchange that nobody's service reads pays the part in play money, and that is the end of it.
+  if (!fee || !leaderPart.terms || (venue.venue.practice && prepared.venueId !== OUR_PRACTICE)) return done();
   try {
-    if (prepared.venueId !== DESK_VENUE) throw new DeskRefused(`it doesn't read ${prepared.venueId}`);
     const coins = new Map((await venue.markets(null)).value.map((market) => [market.symbol, market.baseAsset]));
     const report = reportOf(order, { terms: leaderPart.terms, fee }, coins);
     if (report) await desk.placedElsewhere(report);

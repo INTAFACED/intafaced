@@ -1,50 +1,10 @@
 /** The liquid behind the page, and the two kinds of glass on it: a pane that lies in the liquid, and a sheet that floats above the page. */
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type JSX,
-  type ReactNode,
-} from 'react';
-import { onBlank } from '../../base/blank.ts';
-import { Ghost } from './ghost.ts';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { PoolIs, stand, usePool, type Look, type Pool as PoolState } from './lens.tsx';
 import { startLiquid, type Liquid, type Pane as Drawn } from './liquid.ts';
 import { look, useLook } from './tone.ts';
 
-interface Pool {
-  liquid: Liquid | null;
-  /** Something moves: the panes are measured at every picture for that long. */ stir(ms?: number): void;
-  add(el: HTMLElement, look: Look): () => void;
-}
-interface Look {
-  r: number;
-  dark: number;
-  tint: readonly [number, number, number, number];
-  lift: number;
-  edge: number;
-}
-const PoolIs = createContext<Pool>({ liquid: null, stir: () => {}, add: () => () => {} });
-export const usePool = (): Pool => useContext(PoolIs);
-
-/** The liquid that stands on the page, for glass that lies on a room without being a part of it: the door, and the card with the wallets. */
-let stands: Pool | null = null;
-const hear = new Set<() => void>();
-function stand(pool: Pool | null): void {
-  stands = pool;
-  for (const f of hear) f();
-}
-const watchStanding = (f: () => void): (() => void) => {
-  hear.add(f);
-  return () => void hear.delete(f);
-};
-export const useStanding = (): Pool | null => useSyncExternalStore(watchStanding, () => stands);
+export { useLens, usePool, useStanding } from './lens.tsx';
 
 /** What shows of a pane in a column that scrolls (`data-rolls`): its glass ends where its letters do. */
 function shown(el: HTMLElement, b: DOMRect): { y: number; h: number } {
@@ -71,7 +31,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
     calmNow = useRef(calm),
     [bare, setBare] = useState(false);
-  const pool = useMemo<Pool>(() => {
+  const pool = useMemo<PoolState>(() => {
     const stir = (ms = 700): void => {
       until.current = Math.max(until.current, performance.now() + ms);
       stirred.current = true;
@@ -98,7 +58,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
   const flow = useEffectEvent((l: Liquid): ((keep: boolean) => void) => {
     made.current = l;
     l.calm = calmNow.current;
-    stand(pool);
+    const leave = stand(pool);
     l.tone(look.read());
     const seed = new URLSearchParams(location.search).get('t');
     if (seed) l.seed = Number(seed);
@@ -209,7 +169,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
         l.close();
       }
       made.current = null;
-      if (stands === pool) stand(null);
+      leave();
     };
   });
   useEffect(() => {
@@ -292,91 +252,5 @@ export function Pane({
     <As ref={el as never} className={`pane ${className}`} style={{ borderRadius: R, ...style }} aria-label={label}>
       {children}
     </As>
-  );
-}
-
-/** Glass over letters. Its ground is a small picture of what lies under it (ghost.ts); a browser that can't draw one, or has no liquid, frosts by itself. */
-const draws = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
-const OWN: CSSProperties = { backdropFilter: 'none', isolation: 'isolate' };
-export function useLens<E extends HTMLElement>(
-  corner: number,
-  edge = 22,
-  bend = 46,
-  /** The liquid it looks at where it isn't a part of that room. Null: none stands there yet, and it frosts until one does. */
-  over?: Pool | null,
-): { ref: React.RefObject<E | null>; filter: JSX.Element | null; style: CSSProperties } {
-  const ref = useRef<E>(null),
-    k = useLook().k,
-    inside = usePool(),
-    pool = over === undefined ? inside : over,
-    own = draws && !!pool?.liquid,
-    [turn, anew] = useState(0);
-  return {
-    ref,
-    filter: own ? <Ground key={turn} pool={pool!} over={over !== undefined} edge={edge} bend={bend} blank={() => anew(turn + 1)} /> : null,
-    style: { borderRadius: corner * k, ...(own ? OWN : {}) },
-  };
-}
-interface GroundProps {
-  pool: Pool;
-  over: boolean;
-  edge: number;
-  bend: number;
-  /** Its picture is gone. */ blank(): void;
-}
-function Ground({ pool, over, edge, bend, blank }: GroundProps): JSX.Element {
-  const ink = useRef<HTMLCanvasElement>(null),
-    tell = useEffectEvent(blank);
-  useEffect(() => onBlank(ink.current!, () => tell()), []);
-  useLayoutEffect(() => {
-    const l = pool.liquid,
-      sheet = ink.current!.parentElement!;
-    if (!l) return;
-    const g = new Ghost(ink.current!, sheet, l.canvas, edge, bend, over ? l.canvas.nextElementSibling : null),
-      paint = (): void => g.paint(),
-      free = l.cover();
-    g.place();
-    l.after.add(paint);
-    l.touch();
-    // The letters take longer than the liquid: defer past the opening paint so ⌘K/Stage accepts the first keystroke without a DOM-walk stall.
-    let dead = false,
-      firstFrame = 0;
-    const marks = (): void => {
-        if (dead) return;
-        g.letters();
-        l.touch();
-      },
-      // Under a sheet that was there before its room, that room still fills with what it reads.
-      timers = [620, ...(over ? [1600, 3200, 6400] : [])].map((ms) => setTimeout(marks, ms));
-    firstFrame = requestAnimationFrame(() => {
-      firstFrame = 0;
-      if (!dead) timers.push(setTimeout(marks, 32));
-    });
-    let late: ReturnType<typeof setTimeout> | undefined;
-    const o = new ResizeObserver(() => {
-      const moved = g.place();
-      if (moved === 'none') return;
-      l.redraw();
-      if (moved === 'full') {
-        clearTimeout(late);
-        late = setTimeout(marks, 160);
-      }
-    });
-    o.observe(sheet);
-    return () => {
-      dead = true;
-      cancelAnimationFrame(firstFrame);
-      free();
-      o.disconnect();
-      l.after.delete(paint);
-      clearTimeout(late);
-      for (const t of timers) clearTimeout(t);
-    };
-  }, [pool, over, edge, bend]);
-  return (
-    <>
-      <canvas ref={ink} className="ghost" aria-hidden />
-      <i className="ghost" aria-hidden />
-    </>
   );
 }

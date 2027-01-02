@@ -5,7 +5,8 @@ import { priceProblem, recoverTypedDataSigner, sizeProblem } from '@intafaced/ve
 import { instant, nextNonce, type Context, type Tx } from '../context.js';
 import { Refusal, nothingSent, oldAttempt } from '../errors.js';
 import { Once } from '../once.js';
-import { MIN_BUILDER_VALUE, builderHasEnough, builderModeIsStandard, onBehalfOf } from '../venue/client.js';
+import { GroupRoom } from '../venue/allowance.js';
+import { MIN_BUILDER_VALUE, builderHasEnough, builderModeIsStandard, metered, onBehalfOf, type Meter } from '../venue/client.js';
 import { maximumForOrder } from './approval.js';
 import { cloidOf, orderAction, orderTypedData, signedBody } from './order-bytes.js';
 import type { Seen } from './chain.js';
@@ -37,7 +38,7 @@ const CONTRADICTIONS: Record<Contradiction, string> = {
   open: 'Hyperliquid has this order: it stood among your open orders. What became of it is not known yet.',
   position: "Hyperliquid's lists do not show this order, but your position there does not fit without it.",
   unclear: "Hyperliquid's lists do not show this order, but your position and your other trades there do not rule it out either.",
-  hole: 'More trades happened in one millisecond than Hyperliquid hands out, and this order can be among them.',
+  hole: 'More trades happened there than Hyperliquid hands out or than we can read, and this order can be among them.',
   wallet: 'The trading key that signed this order belongs to another account at Hyperliquid now. This order can be in that account.',
 };
 /**
@@ -401,6 +402,32 @@ export async function payerOf(ctx: Context, account: string): Promise<{ lane: 'o
   const [traded] = await ctx.sql`SELECT 1 FROM partner_desk.fills WHERE account = ${account} LIMIT 1`;
   const able = traded || (await onBehalfOf({ lane: 'stranger', account }, () => ctx.venue.hasPerpsMoney(account, 30_000)));
   return able ? { lane: 'order', account, empty: false } : { lane: 'stranger', account, empty: true };
+}
+
+/** What one step of an order, to prepare it or to send it, costs as a rule and at most: see README.md, "How many desks one server can serve". */
+const STEP_WEIGHT = 12;
+const STEP_MOST = 64;
+
+/**
+ * Every group its part of the room for new orders. It is asked once, before a step begins: a step that has begun is never stopped because of it,
+ * and an order that only closes never asks.
+ */
+export function fairBetweenGroups(ctx: Context): (account: string) => AsCaller {
+  const room = new GroupRoom(ctx.venue.mostForOrders, STEP_MOST);
+  return (account) => async (run) => {
+    const [member] = await ctx.sql<{ group: string; others: boolean }[]>`
+      SELECT desk_id AS group, EXISTS (SELECT 1 FROM partner_desk.desks d WHERE d.id <> m.desk_id AND d.status = 'active') AS others
+      FROM partner_desk.members m WHERE account = ${account} AND left_at IS NULL`;
+    if (!member) return run();
+    const taken = room.take(member.group, STEP_WEIGHT, member.others);
+    if (!taken.ok)
+      throw new Refusal(
+        'venue.unavailable',
+        `Your group has used its part of this minute, and other groups trade too. Try again in ${Math.ceil(taken.retryInMs / 1_000)} seconds.`,
+      );
+    const meter: Meter = { points: 0 };
+    return metered(meter, run).finally(() => taken.cost(meter.points));
+  };
 }
 
 /** After a refused order, an account without money has to show some before anything else is asked for it. That question is a cheap one. */

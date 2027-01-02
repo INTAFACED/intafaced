@@ -3,7 +3,7 @@ import { test, expect, devices } from './journey.mjs';
 import { signOutBrowser } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo } from './venue.mjs';
-import { button, coin, allow, openReview } from './next-phone.mjs';
+import { button, coin, allow, inFull, openReview } from './next-phone.mjs';
 import { namedAccount, openAtHome } from './next-phone-wallet.mjs';
 import { expectFront, signInThere } from './next-front.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
@@ -54,6 +54,8 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
       await page.goto('/home');
       return (owned, shown) => owned.getByText(shown + ' BTC', { exact: true });
     },
-    '0.000001',
+    6,
+    // The first order opens its receipt by itself. The next one says it in a row.
+    (title, wait) => inFull(page, title, wait),
   );
 });

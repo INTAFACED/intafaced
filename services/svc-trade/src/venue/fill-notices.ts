@@ -3,12 +3,14 @@ import { abs, add, compare, div, formatAmount, isNegative, isZero, max, mul, sub
 import {
   isTestVenue,
   orderOriginOf,
+  priceStepOf,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueFill,
   type UserVenueMarket,
   type UserVenueOrderRecord,
 } from '@intafaced/venue-contracts';
+import type { PieceOf } from './spread-fills.js';
 import { isRateLimitError } from './venue-capabilities.js';
 
 export type VenueFillNotice = Omit<Payload<'venueOrderFilled'>, 'userId'>;
@@ -20,6 +22,8 @@ type Group = {
   readonly market: UserVenueMarket['kind'];
   /** The order they are all of. Null: the venue doesn't name it. */
   readonly order: string | null;
+  /** The order over time these are pieces of. */
+  readonly spread: { readonly total: string; last: boolean } | null;
   readonly fills: Fills;
 };
 
@@ -89,7 +93,7 @@ function outcomeOf(fills: Fills): Pick<VenueFillNotice, 'result' | 'fee' | 'asse
   const left = before.length < fills.length ? null : sub(before.reduce(max, ZERO), amount);
   return {
     ...(fills.every((fill) => fill.realisedPnl !== null)
-      ? { result: formatAmount(totalOf(fills, (fill) => fill.realisedPnl ?? ZERO)) }
+      ? { result: formatAmount(totalOf(fills, (fill) => add(fill.realisedPnl ?? ZERO, fill.settlementAdjustment ?? ZERO))) }
       : {}),
     fee: formatAmount(totalOf(fills, (fill) => add(fill.venueFee, fill.builderFee))),
     asset: first.feeAsset,
@@ -133,34 +137,47 @@ export async function fillNotices(input: {
   seen: ReadonlySet<string>;
   fills: readonly UserVenueFill[];
   markets: readonly UserVenueMarket[];
+  /** The pieces of orders over time, by the name each piece was sent under. */
+  pieces?: ReadonlyMap<string, PieceOf>;
   now: Date;
 }): Promise<VenueFillNotice[] | 'not_listed_yet'> {
   const { venue, account, seen, now } = input;
-  const kinds = new Map(input.markets.map((m) => [m.symbol, m.kind]));
-  const fresh = input.fills.filter((f) => !seen.has(`fill:${f.fillId}`) && kinds.has(f.symbol)).sort(asTheyWent);
-  const closing = fresh.filter((f) => kinds.get(f.symbol) === 'perpetual' && reduces(f));
+  const markets = new Map(input.markets.map((m) => [m.symbol, m]));
+  const fresh = input.fills.filter((f) => !seen.has(`fill:${f.fillId}`) && markets.has(f.symbol)).sort(asTheyWent);
+  const closing = fresh.filter((f) => markets.get(f.symbol)?.kind === 'perpetual' && reduces(f));
   const orders = await ordersBehind(closing, { venue, account, now });
   if (orders === 'not_listed_yet') return orders;
   const groups = new Map<string, Group>();
   for (const fill of fresh) {
-    const market = kinds.get(fill.symbol);
+    const market = markets.get(fill.symbol)?.kind;
     if (market === undefined) continue;
     const fired = reduces(fill) ? firedBy(orders, fill) : null;
-    const order = fill.venueOrderId ?? fill.venueClientOrderId ?? fired?.order ?? null;
+    // The person placed one order, and each piece of it is an order of its own to the venue.
+    const piece = (fill.venueClientOrderId !== null && input.pieces?.get(fill.venueClientOrderId)) || null;
+    const order = piece ? `spread:${piece.id}` : (fill.venueOrderId ?? fill.venueClientOrderId ?? fired?.order ?? null);
     const whose = order !== null ? `order:${order}` : fired ? `fired:${fired.key}` : `fill:${fill.fillId}`;
     const before = groups.get(whose);
     if (before && before.fills.length < FILLS_IN_ONE) {
       before.fills.push(fill);
+      if (piece?.last && before.spread) before.spread.last = true;
       continue;
     }
     // A full message stays as it is, and the order goes on in the next one.
     if (before) groups.set(`${whose}:${before.fills[0].fillId}`, before);
     groups.delete(whose);
-    groups.set(whose, { exit: fired?.exit ?? null, market, order, fills: [fill] });
+    groups.set(whose, {
+      exit: fired?.exit ?? null,
+      market,
+      order,
+      spread: piece && { total: piece.total, last: piece.last },
+      fills: [fill],
+    });
   }
-  return [...groups.values()].map(({ exit, market, order, fills }) => {
+  return [...groups.values()].map(({ exit, market, order, spread, fills }) => {
     const [first] = fills;
     const last = fills.at(-1) ?? first;
+    const price = formatAmount(averagePrice(fills));
+    const listed = markets.get(first.symbol);
     return {
       // The first and the last: after a stop the same order may be read again with more fills, and those are told too.
       fillKey: `venue-fill:${accountTag(account)}:${first.fillId}${fills.length > 1 ? `~${last.fillId}` : ''}`,
@@ -171,11 +188,13 @@ export async function fillNotices(input: {
       symbol: first.symbol,
       market,
       side: first.side,
-      price: formatAmount(averagePrice(fills)),
+      price,
+      ...(listed ? { priceStep: priceStepOf({ ...listed, tickSize: formatAmount(listed.tickSize) }, price) } : {}),
       amount: formatAmount(totalOf(fills, (fill) => fill.amount)),
       test: isTestVenue(venue.venue),
       filledAt: last.filledAt.toISOString(),
       ...(exit ? { exit } : {}),
+      ...(spread ? { spread } : {}),
       ...(market === 'perpetual' ? outcomeOf(fills) : {}),
     };
   });

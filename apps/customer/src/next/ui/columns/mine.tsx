@@ -2,26 +2,48 @@
 import { madeInCents } from '../../base/total.ts';
 import { type JSX } from 'react';
 import { liquidationOf } from '../../base/liquidation.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Also } from '../../plug/also.ts';
 import type { Where } from '../../plug/money.ts';
 import { Spark } from './chart.tsx';
 import { Stops } from './below.tsx';
-import { Away, Face, Head, Part, Row, Sign, cash, marketsBy, pct, priced, tone, useCol, useKnown, usePlug } from './kit.tsx';
+import {
+  NEVER,
+  Away,
+  Face,
+  Head,
+  Part,
+  Row,
+  Sign,
+  cash,
+  marketsBy,
+  pct,
+  priced,
+  tone,
+  useCol,
+  useKnown,
+  usePlug,
+  useSomeRead,
+} from './kit.tsx';
 import { baseOf, coinOf, idOf, known } from './trail.ts';
 import { useKept } from './kept.ts';
 import { Why } from './state.tsx';
+import { alsoNow } from '../../base/also.ts';
+import { noneOpen } from '../../base/also-said.ts';
 
 /** His trades, one line each with a quiet line of its day, and where every one of them ends by itself. */
 export function Trades(): JSX.Element {
   const plug = usePlug(),
     col = useCol(),
-    all = useKnown(plug.positions) ?? [],
+    all = useSomeRead(plug.positions),
     account = useKnown(plug.account),
     paths = useKnown(plug.daily?.paths?.('1D')),
     by = marketsBy(plug);
+  const also = useLive<Also>(plug.also ?? NEVER);
   const list = useKept([all], () => [...all].sort((a, b) => Number(b.value) - Number(a.value)));
   const lines = (
     <div className="quiet">
-      <Part name="Open trades" a="24h" b="so far" c="on margin" />
+      <Part name="Open positions" a="24h" b="so far" c="on margin" />
       {list.map((p) => {
         const b = baseOf(plug, p.market),
           path = paths?.[idOf(plug, p.market)];
@@ -78,7 +100,11 @@ export function Trades(): JSX.Element {
         more="so far, all of them"
       />
       {!list.length ? (
-        <Why what="Your trades" of={[plug.positions]} none="No trade is open." />
+        <Why
+          what="Your trades"
+          of={[plug.positions]}
+          none={noneOpen(alsoNow(plug.also && also), 'No trade is open.', 'No trade of your own is open.')}
+        />
       ) : col.span === 2 ? (
         <div className="two">
           <div>
@@ -101,4 +127,12 @@ export function Trades(): JSX.Element {
 }
 
 /** The places by what they hold: the wallet has coins and dollars, so it says so. */
-export const PLACE: Record<Where, string> = { trading: 'Trading', wallet: 'In your wallet, coins and dollars', spending: 'Spending' };
+export const PLACE: Record<Where, string> = {
+  trading: 'Trading',
+  wallet: 'In your wallet, coins and dollars',
+  spending: 'Spending',
+  savings: 'Savings',
+  protected: 'Protected money',
+  ideas: 'Ideas and copies',
+  orders: 'Wallet for orders',
+};

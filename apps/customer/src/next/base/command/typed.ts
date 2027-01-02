@@ -3,29 +3,52 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
+import { nearest } from '../cents.ts';
+import { dayOf, spanWords } from '../day.ts';
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
+import { wholeOf } from '../aside.ts';
 import { atThat, ifClosed } from '../at-price.ts';
 import { borrowedNow } from '../borrowed.ts';
-import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
+import { entry, ifMoved, type Coin } from '../if-moved.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
-import { madeBy } from '../made.ts';
-import { accountAmount, countedIn, madeInCents, unreadOf } from '../total.ts';
+import { madeBy, madeUntil } from '../made.ts';
+import { accountAmount, hasApart, hereOf, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
+import { liquidationOf } from '../liquidation.ts';
+import { metNoun } from '../stop-words.ts';
+import { whileOpen } from '../tell-here.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
-import { sendMoney } from './deeds.ts';
+import { ownedNow } from './beside.ts';
+import { room, sendMoney } from './deeds.ts';
+import { clockTime } from '../shared.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
-import type { Shelf } from './markets.ts';
+import { besideTheirs } from './looked-at.ts';
+import { label, type Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
-import { priceWord } from './numbers.ts';
+import { myNotes } from './my-notes.ts';
+import { myResults } from './my-results.ts';
+import { trailLine, watchLine } from './newer-lines.ts';
+import { targetsLine } from './several-targets.ts';
+import { term } from './terms.ts';
+import { asksSpend, canSpend, spendLive } from '../can-spend.ts';
+import { manual, pageAsked } from '../manual.ts';
+import { addLine, orderLine } from './what-is-there.ts';
+import { realMoney } from './plain-questions.ts';
+import { numbersIn, priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
 import { amountOf, cap, cash } from './words.ts';
+
+/** The row of an order that the exchange holds until the price breaks through. */
+export const STOP_ENTRY = 'stop-entry';
+/** The line under the answer to "can I sleep": the same question for an account that isn't here. Every screen that shows one answer shows this beside it. */
+export const ANY_ACCOUNT = 'step:sleep';
 
 type Tone = 'up' | 'down';
 interface Said {
@@ -39,6 +62,8 @@ interface Said {
   /** The same words can give a rate without a position, and money with one. */
   rate?: true;
   more?: readonly Act[];
+  /** What has to be said differently before there is an answer. */
+  off?: string;
 }
 const tone = (a: Dec): Tone | undefined => (sign(a) > 0 ? 'up' : sign(a) < 0 ? 'down' : undefined);
 const usd = (a: Dec, plus = false): string => `${cash(a, plus)} USDC`;
@@ -46,18 +71,23 @@ const share = (a: Dec): string => percent(a, { places: 2 });
 const at = (m: Market, p: Dec): string => price(p, m.priceStep(p));
 const ratio = (to: Dec, from: Dec): Dec => (isZero(from) ? '0' : div(sub(to, from), from, 'half-up'));
 
-/** The one market these words name. Several with the same name: what is in front, then the future, then what trades most; the row says which. */
-export function marketBy(s: Seen, names: Shelf, words: string): Market | null {
+/** Several with the same name: what is in front, then the future, then what trades most. */
+export function marketsBy(s: Seen, names: Shelf, words: string): Market[] {
   const k = plain(words).replaceAll(' ', '');
-  if (!k) return null;
+  if (!k) return [];
   let ms: readonly Market[] = names.calls.get(k) ?? [];
   if (!ms.length) ms = names.said.get(k) ?? [];
   if (!ms.length && k.length >= 3) {
     const q = typedOf(words);
     ms = names.list.filter((x) => (fits(q, x.names) ?? 9) <= BEGUN).map((x) => x.market);
   }
+  // The action writes a listing ID. A normalized pair alias can also name its future.
+  const exact = words.trim().toLowerCase();
   const rank = (m: Market): number => (m.id === s.here ? 1e18 : 0) + (m.kind === 'perp' ? 1e16 : 0) + (s.volume.get(m.id) ?? 0);
-  return [...ms].sort((a, b) => rank(b) - rank(a))[0] ?? null;
+  return [...ms].sort((a, b) => Number(b.id.toLowerCase() === exact) - Number(a.id.toLowerCase() === exact) || rank(b) - rank(a));
+}
+export function marketBy(s: Seen, names: Shelf, words: string): Market | null {
+  return marketsBy(s, names, words)[0] ?? null;
 }
 /**
  * "pen": PENGU or PENDLE. "anth": two things with one ticker, at different prices. Outside the desk a sentence that acts asks which one and never takes
@@ -121,7 +151,8 @@ function positionIn(s: Seen, m: Market) {
   const p = currentPosition(read.positions, m.id);
   return p ? ({ p, missing: null } as const) : ({ p: null, missing: `You have no ${m.base} position` } as const);
 }
-const NUM = String.raw`\$?\s?(?:\d[\d,]*(?:\.\d+)?|\.\d+)\s?(?:k|m)?`;
+const AMOUNT = String.raw`\$?\s?(?:\d[\d,]*(?:\.\d+)?|\.\d+)`;
+const NUM = String.raw`${AMOUNT}\s?(?:k|m)?`;
 const DOLLAR = String.raw`(?:usdc?|usdt|dollars?|bucks|\$)`;
 const num = (raw: string): Dec | null => {
   const m = /m$/i.test(raw.trim());
@@ -149,6 +180,9 @@ function convert(s: Seen, names: Shelf, t: string): Said | null {
   const from = isUsd(left) || a[1]!.includes('$') || !left ? null : marketBy(s, names, left),
     to = !a[3] || isUsd(a[3]) ? null : marketBy(s, names, a[3]);
   if ((left && !isUsd(left) && !from) || (a[3] && !isUsd(a[3]) && !to) || (!from && !to)) return null;
+  // "1.000 in btc": of a coin that is the number itself, of dollars it is one or a thousand.
+  const which = from ? null : whichDollars(a[1]!);
+  if (which) return { title: 'Check the number', note: '', off: which };
   let worth = n;
   if (from) {
     const p = markOf(s, from);
@@ -220,14 +254,16 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
     return {
       title:
         what === 'liquidation'
-          ? (p as { noLiquidation?: boolean }).noLiquidation
+          ? liquidationOf(p).is === 'none'
             ? `Your ${m.base} ${p.side} can’t be liquidated at this size`
             : 'No liquidation price known'
           : p.guardsRead === 'unknown' || p.guardsRead === 'old'
             ? `Your ${what} can’t be read right now`
             : what === 'stop' && p.fired
               ? `The stop on your ${m.base} ${p.side} fired and isn’t done`
-              : `No ${what} on your ${m.base} ${p.side}`,
+              : what === 'target' && p.targetFired
+                ? `The take profit on your ${m.base} ${p.side} fired and isn’t done`
+                : `No ${what} on your ${m.base} ${p.side}`,
       note: a[2] || what !== 'liquidation' ? '' : 'Try “what if” to see what a fall does',
       of,
       more: [go(s, m)],
@@ -283,22 +319,6 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
   };
 }
 
-/** What they own, each coin with the stops and the orders that wait on it, as Home counts it. Null: that isn't read. */
-function ownedNow({ plug }: Seen, names: Shelf): readonly Coin[] | null {
-  const read = plug.holdings.read(),
-    holdings = read.is === 'known' ? read.value : null,
-    quotes = val(plug.quotes.read());
-  return (
-    holdings &&
-    withWaits(
-      countedIn(holdings),
-      resting(val(plug.orders.read()) ?? []),
-      guarding(val(plug.owned?.read())),
-      (id) => coinIn(names.by.get(id)),
-      (id) => quotes?.[id]?.mark ?? null,
-    ).filter((c) => c.asset !== 'USDC')
-  );
-}
 /** What the coins themselves make, and the words for what of them is in no sum. */
 interface Coins {
   readonly change: Dec;
@@ -322,7 +342,7 @@ function moveOf(s: Seen, names: Shelf, t: string): Said | null {
     prices: Record<MarketId, Dec> = {},
     said: string[] = [],
     held = read.positions?.value ?? [],
-    lying = ownedNow(s, names),
+    lying = ownedNow(s.plug, names),
     gaps = val(s.plug.money?.gaps.read()) ?? [],
     /** How far each coin goes, and the price that was named for it. Said twice, the last one counts, as for the trades. */ moves = new Map<
       Coin,
@@ -435,7 +455,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
   const now = s.plug.account.read(),
     of = Object.keys(prices);
   if (now.is !== 'known') return { title: 'Your account can’t be read right now', note: words, of };
-  const equity = accountAmount(now.value, 'equity'),
+  const { equity } = wholeOf(now.value),
     w = s.plug.whatIf(prices),
     ends = w.positions.filter((p) => p.ends),
     // Another order fills on the way, so its stop or target closes only a part of it.
@@ -447,22 +467,21 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
   if (moved == null) return { title: 'Your account can’t be read right now', note: words, of };
   const how = [
     ...ends.map(
-      (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
+      (p) =>
+        `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${metNoun(p.ends!)}`}`,
     ),
     ...(w.opened ?? []).map(({ market, met, profit }) => {
       const m = names.by.get(market),
         name = m?.base ?? market;
       return profit === null
         ? `the order that waits in ${name} isn’t counted`
-        : `${name} ${met.map((x) => `${x.what} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
+        : `${name} ${met.map((x) => `${metNoun(x.what)} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
     }),
-    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
+    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${metNoun(what)}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
   ].join(', ');
-  /** In cents before they are added, so that both totals and the amount between them agree as they are written. */
-  const shown = (a: Dec): Dec => round(a, 2, 'half-up'),
-    held = here ? null : positionsNow(s).positions?.value,
+  const held = here ? null : positionsNow(s).positions?.value,
     /** Drawn only where a move of prices was asked about, and never beside a sum that leaves something out. */
     drawn = (from: Dec | null | undefined, change: Dec, own: Dec | null): { picture?: AccountPicture } => {
       const picture = held && from != null ? movePicture(held, w, { now: from, change, says: words, coins: own, to: prices }) : null;
@@ -474,14 +493,15 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       places = cmp(abs(exact), '0.01') < 0 ? 6 : 2,
       both = round(exact, places, 'half-up'),
       trades = round(moved, places, 'half-up'),
-      from = now.value.everything == null ? null : round(now.value.everything, 2, 'half-up'),
+      here = hereOf(now.value),
+      from = here === null ? null : nearest(here),
       to = from && add(from, both);
     return {
       title: usd(both, true),
       note: [
         words,
         `trades ${usd(trades, true)}, coins ${usd(sub(both, trades), true)}`,
-        from && to && `everything you have ${usd(from)} → ${usd(to)}`,
+        from && to && `${hasApart(now.value) ? 'the open wallet' : 'everything you have'} ${usd(from)} → ${usd(to)}`,
         how,
       ]
         .filter(Boolean)
@@ -502,7 +522,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
         : isZero(moved)
           ? 'Nothing would change'
           : usd(moved, true),
-    note: [words, balance && `account ${usd(shown(balance.from))} → ${usd(add(shown(balance.from), shown(moved)))}`, how]
+    note: [words, balance && `account ${usd(nearest(balance.from))} → ${usd(add(nearest(balance.from), nearest(moved)))}`, how]
       .filter(Boolean)
       .join(' · '),
     tone: tone(makes ?? moved),
@@ -535,7 +555,7 @@ function atPrice(s: Seen, names: Shelf, t: string): Said | null {
       rate: true,
       more,
     };
-  return { ...after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}`, undefined, here), more };
+  return { ...after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}${since(s, m)}`, undefined, here), more };
 }
 
 function fact(s: Seen, names: Shelf, t: string): Said | null {
@@ -559,7 +579,8 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
       more,
     });
   if (!q) return none(m);
-  const px = (v: Dec): string => at(m, v),
+  const { move, closed } = dayOf(q, s.now()),
+    px = (v: Dec): string => at(m, v),
     mine = (v: Dec | null | undefined, draw: (v: Dec) => string, words: string, x?: Tone): Said => {
       if (!p) return { title: missing ?? 'Not known right now', note: '', of, more };
       const answer = say(v, draw, `${words} of your ${m.base} ${p.side}`, x);
@@ -580,10 +601,10 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
     case 'open interest':
       return say(q.openInterest, (v) => usd(v), `${m.base}, all open positions`);
     case 'change':
-      return say(q.change24h, share, `${m.base} in 24 hours`, q.change24h ? tone(q.change24h) : undefined);
+      return say(move, share, `${m.base} ${spanWords(closed)}`, move ? tone(move) : undefined);
     case 'price':
     case 'mark':
-      return say(q.mark, px, `${m.base}${q.change24h ? `, ${share(q.change24h)} in 24 hours` : ''}`);
+      return say(q.mark, px, `${m.base}${move ? `, ${share(move)} ${spanWords(closed)}` : ''}`);
     case 'index':
       return say(q.index, px, `${m.base}, the average outside`);
     case 'max leverage':
@@ -604,6 +625,16 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
       return mine(p?.margin, (v) => usd(v), 'Margin');
     case 'liquidation':
     case 'liq':
+      // It moves with the money behind the trade, so one of before is no answer about now.
+      if (readAt !== undefined && p)
+        return {
+          title: `Your ${m.base} liquidation price can’t be confirmed`,
+          note: `position last read at ${clockTime(readAt)}`,
+          of,
+          more,
+        };
+      if (p && liquidationOf(p).is === 'none')
+        return { title: 'None at size', note: `Liquidation of your ${m.base} ${p.side}${since(s, m)}`, of, more };
       return mine(p?.liquidation, px, 'Liquidation');
     default:
       return mine((p as { breakEven?: Dec | null } | undefined)?.breakEven, px, 'Break-even');
@@ -623,27 +654,34 @@ function over<T>(source: Live<T> | undefined, get: (value: T) => Dec | null | un
 /** The same sum as in `results`, without waiting for what every coin cost all that time, where the engine tells it alone. */
 const feesOver = (p: Plug, range: Range): Figure | undefined =>
   p.fees ? over(p.fees(range), (v) => v) : over(p.money?.results(range), (r) => r.fees);
+/** What somebody can use or take out is never said higher than it is. */
+const floored = (a: Dec | null | undefined): Dec | null => (a ? noBetter(a) : null);
 const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?][] = [
-  [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => a.free), 'What a new trade may use'],
-  [/^(equity|futures account)$/, (p) => figure(p.account.read(), (a) => accountAmount(a, 'equity')), 'Your trading account'],
+  [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => floored(wholeOf(a).free)), 'What a new trade may use'],
+  [/^(equity|futures account)$/, (p) => figure(p.account.read(), (a) => wholeOf(a).equity), 'Your trading account'],
   [
     /^(balance|worth|total|net worth|everything i have)$/,
     // the trading account alone would be another sum under this name
     (p) => figure(p.account.read(), (a) => a.everything),
     'Everything you have',
   ],
-  [/^(margin|margin used)$/, (p) => figure(p.account.read(), (a) => a.marginUsed), 'Held behind your positions'],
+  [/^(margin|margin used)$/, (p) => figure(p.account.read(), (a) => wholeOf(a).marginUsed), 'Held behind your positions'],
   [/^(pnl|profit|open profit|open pnl|p&l)$/, (p) => figure(p.account.read(), (a) => a.openProfit), 'Open profit of all positions', true],
   [
     /^(today|pnl today|profit today|today pnl)$/,
-    (p) => over(p.change('1D', 'place'), madeBy),
+    (p) => {
+      const day = p.change('1D', 'place'),
+        a = val(p.account.read());
+      // of before a trade that ended since it is no answer about today
+      return over(day, (c) => (madeUntil(day.read(), a && placeOf(a)) ? madeBy(c) : null));
+    },
     'The last 24 hours, without deposits and withdrawals',
     true,
   ],
   [
     /^(withdrawable|can (i )?withdraw|may leave)$/,
-    (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => accountAmount(a, 'withdrawable'))),
-    'What may leave now',
+    (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => floored(accountAmount(a, 'withdrawable')))),
+    'Withdrawable now',
   ],
   // Only times that end now and are counted back from it. "This week" is Monday until now, and `rest.told` answers it: another sum under the same
   // words would contradict what the findings and the page around the box say.
@@ -669,15 +707,120 @@ function mine(s: Seen, t: string): Said | null {
   if (!hit) return null;
   const k = hit[1](s.plug),
     v = val(k);
+  // The figure of the last 24 hours can be missing where what their trades made today is known, and that answers it as well.
+  if (k?.is === 'unknown' && t !== 'change' && hit[2].startsWith('The last 24 hours')) return null;
+  const says = besideTheirs(s.plug) ? `Your own account · ${hit[2]}` : hit[2];
   return v === null || v === undefined
-    ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: hit[2], from: k?.from }
+    ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: says, from: k?.from }
     : {
         title: usd(v, hit[3]),
-        note: hit[2] + (k?.is === 'old' ? ` · ${age(k.at, s.now())} old` : ''),
+        note: says + (k?.is === 'old' ? ` · ${age(k.at, s.now())} old` : ''),
         tone: hit[3] ? tone(v) : undefined,
         from: k?.from,
         copy: v,
       };
+}
+
+/** "Slippage 50000 btc": what an order of that size pays over the best price, from the same preview the order itself gets. */
+function slip(s: Seen, names: Shelf, t: string): Said | null {
+  const a = /^(?:what(?:'s| is) the |how much )?(?:slippage|(?:price )?impact)(?: (?:on|for|of|in|if i buy))? (.+)$/.exec(t),
+    b = a && (new RegExp(String.raw`^(${NUM})(?: ?${DOLLAR})?(?: (?:of|in|on))? ([\w:-]+)$`, 'i').exec(a[1]!) ?? null),
+    c = a && !b ? new RegExp(String.raw`^([a-z][\w:-]*)(?: (?:of|for|with))? (${NUM})(?: ?${DOLLAR})?$`, 'i').exec(a[1]!) : null,
+    typed = b?.[1] ?? c?.[2],
+    m = typed && marketBy(s, names, b?.[2] ?? c![1]!),
+    amount = typed ? num(typed) : null;
+  if (!m || !amount || isZero(amount)) return null;
+  const which = whichDollars(typed!);
+  if (which) return { title: 'Check the number', note: '', off: which };
+  const cost = (side: 'long' | 'short'): Dec | null => {
+    const v = s.plug.preview({
+      do: 'open',
+      market: m.id,
+      side,
+      size: { in: 'quote', amount },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    });
+    if (!v.price || !v.value || v.slippage == null || isZero(v.value)) return null;
+    // Only a part of it could be filled from the prices in sight, and that part's figure would look far too good.
+    return cmp(add(v.value, mul(v.price, m.sizeStep, 'ceil')), amount) < 0 ? null : v.slippage;
+  };
+  const buy = cost('long'),
+    sell = m.kind === 'spot' ? null : cost('short'),
+    of = [m.id],
+    more = [go(s, m)];
+  if (buy === null)
+    return {
+      title: `${m.base}’s order book can’t answer that right now`,
+      note: `${usd(amount)} is more than the prices in sight fill, or they aren’t here yet`,
+      of,
+      more,
+    };
+  return {
+    title: usd(buy),
+    note: `${share(div(buy, amount, 'half-up'))} over the best price to buy ${usd(amount)} of ${m.base} at once${sell === null ? '' : ` · ${usd(sell)} to sell`}`,
+    of,
+    copy: buy,
+    more,
+  };
+}
+const HOW_BIG = new RegExp(
+  String.raw`^(?:how (?:big|much|many|large)|(?:position |lot )?siz(?:e|ing))(?: (?:an? )?(?:trade|position))?(?: (?:for|to|with|if i|can i))*(?: risk(?:ing)?)? (${NUM})(?: ?${DOLLAR})?(?: (?:of )?risk)?(?: (?:on|in|of))? ([a-z][\w:-]*),?(?: with)?(?: an?)? (?:stop|sl)(?:[ -]?loss)?(?: (?:at|of))? \$?(\d[\d.,]*)( ?%)?$`,
+);
+/** "How big for 100 risk btc stop 2%": the size alone, and no side is taken for them. It is the size the order itself would get. */
+function howBig(s: Seen, names: Shelf, t: string): Said | null {
+  const a = HOW_BIG.exec(t),
+    m = a && marketBy(s, names, a[2]!),
+    risk = a && num(a[1]!),
+    far = a && num(a[3]!);
+  if (!a || !m || m.kind !== 'perp' || !risk || !far || isZero(risk) || isZero(far)) return null;
+  const which = whichDollars(a[1]!);
+  if (which) return { title: 'Check the number', note: '', off: which };
+  const p = markOf(s, m),
+    of = [m.id];
+  if (!p) return none(m);
+  const short = !a[4] && cmp(far, p) > 0,
+    trigger = a[4] ? mul(p, sub('1', div(far, '100', 'half-up')), 'half-up') : far;
+  if (cmp(trigger, '0') <= 0) return null;
+  const stop = toStep(trigger, m.priceStep(trigger), 'half-up'),
+    v = s.plug.preview({
+      do: 'open',
+      market: m.id,
+      side: short ? 'short' : 'long',
+      size: { in: 'risk', amount: risk },
+      kind: 'market',
+      stop,
+      target: 'none',
+    });
+  if (!v.size || !v.value || isZero(v.size))
+    return { title: 'No size right now', note: v.problems[0]?.words ?? `${m.base} has no live price`, of };
+  const go2 = (side: 'long' | 'short', title: string): Act => ({
+    id: side,
+    title,
+    do: { to: 'line', text: `${side} ${m.base.toLowerCase()} risk $${risk} stop ${a[3]}${a[4] ? '%' : ''}` },
+  });
+  return {
+    title: `${size(v.size, m.sizeStep)} ${m.base}`,
+    note: `${usd(v.value)} · loses ${usd(risk)} at ${at(m, stop)}`,
+    of,
+    copy: v.size,
+    more: [...(short ? [] : [go2('long', 'Long it…')]), ...(short || a[4] ? [go2('short', 'Short it…')] : []), go(s, m)],
+  };
+}
+/** "1% of my account": what somebody risks is counted from the trading account, as the order form counts it. */
+function shareOf(s: Seen, t: string): Said | null {
+  const a = /^(\d+(?:\.\d+)?)\s?%\s+of\s+(?:my\s+|the\s+)?(?:trading\s+)?(account|balance|equity|portfolio|money|bankroll)$/.exec(t);
+  if (!a) return null;
+  const now = s.plug.account.read(),
+    all = val(now) && wholeOf(val(now)!).equity;
+  if (!all) return { title: now.is === 'loading' ? 'Loading' : 'Not known right now', note: 'Your trading account' };
+  const part = mul(all, div(a[1]!, '100', 'half-up'), 'floor');
+  return {
+    title: usd(part),
+    note: `${a[1]}% of your trading account, ${usd(all)}${now.is === 'old' ? ` · ${age(now.at, s.now())} old` : ''}`,
+    copy: part,
+  };
 }
 
 /** Exact sums with + - * / and brackets: "(88000-86500)*0.2". */
@@ -723,7 +866,9 @@ export function reckon(t: string): Dec | null {
     let v = term();
     while (tk[i] === '+' || tk[i] === '-') {
       const o = tk[i++],
-        b = term();
+        // "8500 + 10%" is a tenth of it more, as on every pocket calculator.
+        share = tk[i]?.endsWith('%') && !/^[*/]$/.test(tk[i + 1] ?? ''),
+        b = share ? mul(v, term(), 'half-up') : term();
       v = o === '+' ? add(v, b) : sub(v, b);
     }
     return v;
@@ -734,6 +879,30 @@ export function reckon(t: string): Dec | null {
   } catch {
     return null;
   }
+}
+
+/** "What can I spend": their own sum, as Money says it. */
+function spending(s: Seen, asked: string): Said | null {
+  const x = asksSpend(asked) ? canSpend(s.plug, (v) => `$${cash(v)}`, s.now()) : null;
+  return (
+    x && {
+      title: x.title,
+      note: x.words,
+      from: spendLive(s.plug),
+      ...(x.sum && !isZero(x.sum) ? { copy: x.sum } : {}),
+      more: [
+        { id: 'money', title: 'Open Money', do: room(s, 'money') },
+        { id: 'manual', title: 'Read more', do: { to: 'go', run: () => manual.open('money') } },
+      ],
+    }
+  );
+}
+/** What a word means, and the way to its page in the manual. */
+function explained(asked: string): Said | null {
+  const word = term(asked),
+    page = pageAsked(asked) ?? (word && pageAsked(`what is ${word.title}`)),
+    more: readonly Act[] = page ? [{ id: 'manual', title: 'Read more', do: { to: 'go', run: () => manual.open(page.id) } }] : [];
+  return word ? { ...word, more } : page && { title: page.title, note: page.opens, more };
 }
 
 export function answer(s: Seen, names: Shelf, text: string): Row | null {
@@ -752,12 +921,20 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     .replace(/^my\s+/, '')
     .trim();
   if (t.length < 2) return null;
-  const n = reckon(t);
+  const n = reckon(t.replace(/^(\d[\d.,]*\s?%)\s+of\s+\$?(\d[\d.,]*k?)$/, '$1 * $2'));
   const a: Said | null = paid
     ? mine(s, t)
     : n !== null
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
-      : (mine(s, t) ??
+      : (spending(s, asked) ??
+        explained(asked) ??
+        realMoney(s, t) ??
+        mine(s, t) ??
+        myResults(s, names, t) ??
+        myNotes(s, names, t) ??
+        shareOf(s, t) ??
+        slip(s, names, t) ??
+        howBig(s, names, t) ??
         whatIf(s, names, t) ??
         distance(s, names, t) ??
         funding(s, names, t) ??
@@ -765,9 +942,11 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
         convert(s, names, t) ??
         atPrice(s, names, t));
   if (!a) return null;
+  const opensList = a.more?.[0]?.id === 'closed';
   const acts: Act[] = [
+    ...(opensList ? (a.more ?? []) : []),
     ...(a.copy ? [{ id: 'copy', title: 'Copy it', do: { to: 'copy' as const, text: a.copy } }] : []),
-    ...(a.more ?? []),
+    ...(opensList ? [] : (a.more ?? [])),
     { id: 'save', title: 'Save as a word…', key: 'mod+s', do: { to: 'ask', ask: askWord(wording(s), '', text.trim()) } },
   ];
   return {
@@ -776,7 +955,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     note: a.note.replace(/^ · /, ''),
     word: null,
     thing: { is: 'step' },
-    off: null,
+    off: a.off ?? null,
     means: `answer|${t}|${a.of?.join(',') ?? ''}|${acts[0]!.id}|${a.rate ? 'rate' : 'value'}`,
     typed: true,
     tone: a.tone,
@@ -794,7 +973,7 @@ const TELL = String.raw`(?:alert|alarm|tell me|notify me|remind me|ping me|wake 
 const BESIDE = new Set(
   'a an my of all half third quarter part some new long short position trade so i can and then price alerts'.split(' '),
 );
-function alertLine(s: Seen, names: Shelf, text: string): Row | null {
+export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
   const alerts = s.plug.daily?.alerts,
     t = text.trim().toLowerCase();
   if (!alerts || !new RegExp(`(^|\\s)${TELL}(\\s|$)`).test(t)) return null;
@@ -834,11 +1013,11 @@ function alertLine(s: Seen, names: Shelf, text: string): Row | null {
     of: m ? [m.id] : [],
     acts,
   });
-  if (!m) return name ? null : make('Tell me at a price', 'alert btc 90000', 'Which market?');
+  if (!m) return name ? null : make('Set price alert', 'alert btc 90000', 'Which market?');
   const could = name ? unsure(s, names, name) : [];
-  if (could.length) return { ...make('Tell me at a price', could.map((x) => x.base).join(', '), WHICH), next: eachOf(could, text, name) };
-  if (more.length) return make(`Tell me about ${m.base}`, '', 'Which price? An alert takes one.');
-  if (!raw) return make(`Tell me about ${m.base}`, `alert ${m.base.toLowerCase()} ${markOf(s, m) ?? '90000'}`, 'At which price?');
+  if (could.length) return { ...make('Set price alert', could.map((x) => x.base).join(', '), WHICH), next: eachOf(could, text, name) };
+  if (more.length) return make(`Tell me about ${label(m, names.by)}`, '', 'Which price? An alert takes one.');
+  if (!raw) return make(`Tell me about ${label(m, names.by)}`, `alert ${name || m.id} ${markOf(s, m) ?? '90000'}`, 'At which price?');
   const mark = markOf(s, m),
     n = /^([+−-])?(.+?)(%)?$/.exec(raw)!,
     v = num(n[2]!),
@@ -848,12 +1027,12 @@ function alertLine(s: Seen, names: Shelf, text: string): Row | null {
     n[1] || n[3]
       ? mark && toStep(mul(mark, div(add('100', down ? neg(v) : v), '100', 'half-up'), 'half-up'), m.priceStep(mark), 'half-up')
       : v;
-  if (!goal) return make(`Tell me about ${m.base}`, '', `No price for ${m.base} yet.`);
+  if (!goal) return make(`Tell me about ${label(m, names.by)}`, '', `No price for ${label(m, names.by)} yet.`);
   const ask = { market: m.id, price: goal, again },
     l = alerts.look(ask),
     where = val(alerts.read())?.watched === 'while open' ? ' · rings while a page is open' : '';
   return make(
-    `Tell me when ${m.base} ${l.way === 'down' ? 'falls' : 'rises'} to ${at(m, goal)}`,
+    `Tell me when ${label(m, names.by)} ${l.way === 'down' ? 'falls' : 'rises'} to ${at(m, goal)}`,
     `${l.away ? `${percent(abs(l.away), { plus: false, places: 2 })} away` : ''}${again ? ', every time' : ''}${where}`,
     l.problem,
     [
@@ -868,10 +1047,10 @@ function alertLine(s: Seen, names: Shelf, text: string): Row | null {
               ? { to: 'told', words: r.words, good: false }
               : {
                   to: 'told',
-                  words: `You will hear when ${m.base} reaches ${at(m, r.price)}.`,
+                  words: `Alert set · ${label(m, names.by)} reaches ${at(m, r.price)}${whileOpen(s.plug)}.`,
                   good: true,
                   undo: {
-                    words: `the ${m.base} alert`,
+                    words: `the ${label(m, names.by)} alert`,
                     do: {
                       to: 'work',
                       run: async () => {
@@ -894,21 +1073,48 @@ function alertLine(s: Seen, names: Shelf, text: string): Row | null {
 // ---------------------------------------------------------------- money, and changing one coin into another
 
 const PLACE: readonly [RegExp, Where, string][] = [
-  [/\bwallet\b/, 'wallet', 'your wallet'],
-  [/\b(trading|futures|account|desk|margin)\b/, 'trading', 'trading'],
-  [/\b(spending|card)\b/, 'spending', 'spending'],
+  [/^wallet$/, 'wallet', 'your wallet'],
+  [/^(?:(?:trading|futures|margin)(?: account)?|account|desk)$/, 'trading', 'trading'],
+  [/^(?:spending(?: account)?|card)$/, 'spending', 'spending'],
 ];
 function moneyLine(s: Seen, text: string): Row | null {
   const money = s.plug.money,
-    t = text.trim(),
-    a = new RegExp(String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)|(${NUM}))?\s*(.*)$`, 'i').exec(
-      t,
-    );
+    // "1.000,50" is a thousand and a half on the desk as well.
+    t = numbersIn(text.trim()),
+    a = new RegExp(
+      String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)\b|(${AMOUNT}(?:\s?[km]\b)?))?\s*(.*)$`,
+      'i',
+    ).exec(t);
   // "move stop btc 44200" is a trade.
   if (!money || !a || (!a[2] && !a[3] && !/^(deposit|withdraw|send|transfer|pay|take out)\b/i.test(t)) || (!a[2] && !a[3] && a[4]))
     return null;
   const verb = a[1]!.toLowerCase(),
-    rest = a[4]!,
+    rest = a[4]!
+      .trim()
+      .replace(/[.!?]+$/, '')
+      .replace(/(?:^|,?\s+)please$/i, '')
+      .trim(),
+    amount = a[2] ? ('all' as const) : num(a[3] ?? '');
+  // Margin commands belong to the position. A blocked payment must never become a trade.
+  if (/^(withdraw|take out)$/.test(verb) && /^margin(?:\s+from\s+(?:my\s+)?[\w:/-]+)?$/i.test(rest) && !/0x/i.test(rest)) return null;
+  const place = (x: string) => {
+    const label = x
+      .toLowerCase()
+      .trim()
+      .replace(/^(?:(?:my|the)\s+)?(?:own\s+)?/, '')
+      .replace(/\s+/g, ' ');
+    return PLACE.find(([re]) => re.test(label));
+  };
+  const [before = '', behind, extra] = rest.split(/\b(?:to|into)\b/i);
+  const source = before.trim().replace(/^(?:of\s+)?(?:my\s+)?/i, '');
+  const asset = !place(source) && !/^from\b/i.test(source) ? /^([a-z][a-z0-9]{1,9})(?:\s+|$)/i.exec(source)?.[1] : undefined;
+  const coin = asset?.toUpperCase().replace(/^(USD|DOLLARS?)$/, 'USDC') ?? 'USDC';
+  const tail = source.slice(asset?.length ?? 0).trim();
+  const from = place(tail.replace(/^from\s+/i, '')),
+    who = behind?.trim() ?? '',
+    to = place(who),
+    // A form may fill in a missing amount or name. A source or conflicting directions stay with this command.
+    routed = !!from || (Boolean(tail) && behind !== undefined) || extra !== undefined,
     made = (title: string, note: string, off: string | null, draft?: MoneyDraft): Row => ({
       id: 'money',
       title,
@@ -917,22 +1123,27 @@ function moneyLine(s: Seen, text: string): Row | null {
       thing: { is: 'step' },
       off,
       means: `money|${JSON.stringify(draft ?? null)}`,
+      ...((draft || routed) && { moneyRoute: true as const }),
       typed: true,
-      acts: draft ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
+      acts: draft && !off ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
     });
-  const amount = a[2] ? ('all' as const) : num(a[3] ?? ''),
-    asset = /^([a-z][a-z0-9]{1,9})\b(?!\s*$)?/i.exec(rest.replace(/^(of|my)\s+/i, ''))?.[1],
-    coin =
-      asset && !/^(to|from|into|out|in|of|the|my)$/i.test(asset) && !PLACE.some(([re]) => re.test(asset))
-        ? asset.toUpperCase().replace(/^(USD|DOLLARS?)$/, 'USDC')
-        : 'USDC';
   if (!amount) return made(cap(verb), `${verb} 100`, 'How much?');
-  const [, before = '', behind = ''] = /^(.*?)(?:\b(?:to|into)\b\s*(.*))?$/i.exec(rest) ?? [],
-    place = (x: string) => PLACE.find(([re]) => re.test(x.toLowerCase()));
-  const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`,
-    from = place(before),
-    to = place(behind),
-    who = behind.trim();
+  const asks = a[3] ? whichDollars(a[3]) : null,
+    which = coin === 'USDC' ? asks : null;
+  if (which) return made(cap(verb), '', which);
+  const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`;
+  // "Withdraw 100 to": only the end of the sentence is missing yet.
+  if (behind !== undefined && !who && extra === undefined && (!tail || from))
+    return made(`${cap(verb)} ${shown}`, '', 'Add the recipient after “to”.');
+  // Consume the whole instruction before offering any default route.
+  if (
+    (tail && !from) ||
+    (behind !== undefined && !who) ||
+    extra !== undefined ||
+    (who && !to && /\b0x/i.test(who) && !/^0x[0-9a-f]{40}$/i.test(who))
+  ) {
+    return made(cap(verb), '', 'Check the source and use “to” before the recipient.');
+  }
   let draft: MoneyDraft, where: string;
   if (who && !to) {
     const people = val(money.people.read()) ?? [],
@@ -955,11 +1166,21 @@ function moneyLine(s: Seen, text: string): Row | null {
     draft = { do: 'move', asset: coin, amount, from: source, to: target };
     where = `from ${PLACE.find((p) => p[1] === source)![2]} to ${PLACE.find((p) => p[1] === target)![2]}`;
   }
+  // "1.500 eth" is a coin and a half or fifteen hundred. Where they have that many as well it is asked, because what was sent doesn't come back.
+  if (asks && !money.preview({ ...draft, amount: mul(amount as Dec, '1000', 'floor') }).problems.some((x) => x.weight === 'stops'))
+    return made(cap(verb), '', asks);
   const p = money.preview(draft),
-    stop = p.problems.find((x) => x.weight === 'stops')?.words ?? null;
+    stop = p.problems.find((x) => x.weight === 'stops')?.words ?? null,
+    leaves = draft.do === 'send' ? `from ${PLACE.find((p) => p[1] === draft.from)![2]}` : null;
+  // Home and phone can replace the note with their own summary. Keep the route visible there and on refusals.
+  const inTitle = stop !== null || !!s.host.money;
+  if (inTitle && leaves) where = `${leaves} ${where}`;
+  const title = `${draft.do === 'send' ? 'Send' : draft.from === 'trading' && draft.to === 'wallet' ? 'Withdraw' : 'Move'} ${shown} ${where}`;
+  if (stop !== null) return made(title, '', stop, draft);
   return made(
-    `${draft.do === 'send' ? 'Send' : draft.from === 'trading' && draft.to === 'wallet' ? 'Withdraw' : 'Move'} ${shown} ${where}`,
+    title,
     [
+      !inTitle && leaves,
       p.arrives && `${cash(p.arrives, false, 8)} ${coin} arrives`,
       p.fee && !isZero(p.fee) && `fee ${cash(p.fee, false, 8)}`,
       p.takes && `about ${p.takes < 90 ? `${p.takes} s` : `${Math.round(p.takes / 60)} min`}`,
@@ -1111,7 +1332,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
           mode === 'send'
             ? `Waits, and sends it by itself: ${w.act}.`
             : tell
-              ? 'You will hear when it happens.'
+              ? `Alert set${whileOpen(s.plug)}.`
               : 'It waits. You will be asked when it happens.',
         good: true,
         undo: {
@@ -1174,6 +1395,12 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
 export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   doneLine(s, names, text) ??
   limitLine(s, text) ??
+  s.plug.stopEntries?.reader?.()?.stopEntryLine(s, names, text) ??
+  trailLine(s, names, text) ??
+  targetsLine(s, names, text) ??
+  orderLine(s, names, text) ??
+  addLine(s, names, text) ??
+  watchLine(s, names, text) ??
   moveLine(s, names, text) ??
   waitLine(s, names, text) ??
   alertLine(s, names, text) ??
@@ -1181,3 +1408,12 @@ export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   moneyLine(s, text) ??
   swapLine(s, names, text) ??
   answer(s, names, text);
+/** What the same words can mean too: an order that the exchange lets go by itself, or one that asks first. Both are shown, and each says which it is. */
+export function typedToo(s: Seen, names: Shelf, text: string, first: Row): Row | null {
+  if (first.off) return null;
+  const reader = s.plug.stopEntries?.reader?.();
+  if (!reader) return null;
+  if (first.id === 'wait') return reader.stopEntryIn(s, names, text);
+  const line = first.id === STOP_ENTRY ? reader.asksFirst(s, names, text) : null;
+  return line ? waitLine(s, names, line) : null;
+}

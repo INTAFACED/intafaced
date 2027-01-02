@@ -23,6 +23,8 @@ tiny_http = { path = "../vendor/tiny_http" }
 # it, so a far end without ML-KEM agrees X25519 as before (intafaced#12935). `http::tls_config` hands it to every agent.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+# The line to the database (src/pg_line.rs), on the same rustls and the same provider.
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["aws-lc-rs"] }
 url = "2"
 
 [[test]]

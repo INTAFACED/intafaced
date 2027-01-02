@@ -12,35 +12,48 @@ import {
 import { encodeMsgpack, type MsgpackValue } from './msgpack.js';
 
 /**
- * External: Hyperliquid's two signing schemes, TESTNET ONLY.
+ * External: Hyperliquid's two signing schemes, each for one network at a time (`HlSigning`).
  *
  * 1. L1 actions (order, cancelByCloid, updateLeverage): the "phantom agent".
  *    `connectionId = keccak256(msgpack(action) ‖ nonce:u64be ‖ vaultFlag
  *    [‖ vault:20 bytes] [‖ 0x00 ‖ expiresAfter:u64be])`, then the wallet signs
  *    EIP-712 `Agent { source, connectionId }` in the `Exchange` domain
- *    (chain id 1337). `source` is "b" on testnet ("a" is mainnet and is refused
- *    here).
+ *    (chain id 1337). `source` is "b" on the test network and "a" on the
+ *    real one.
  * 2. User-signed actions (withdraw3, sendToEvmWithData, usdSend, spotSend, sendAsset, usdClassTransfer, approveAgent, approveBuilderFee,
  *    userSetAbstraction): EIP-712
  *    `HyperliquidTransaction:<Name>` in the `HyperliquidSignTransaction`
  *    domain, whose chain id is `signatureChainId`; the message carries
- *    `hyperliquidChain: "Testnet"` ("Mainnet" is refused here).
+ *    `hyperliquidChain: "Testnet"` or "Mainnet".
  *
  * Mirrors `hyperliquid/utils/signing.py` in the official Python SDK; proven
  * against that SDK's own vectors in `signing.test.ts`.
  */
 
 export const HL_TESTNET_API_URL = 'https://api.hyperliquid-testnet.xyz';
-export const HL_TESTNET_SOURCE = 'b';
 export const HL_TESTNET_CHAIN = 'Testnet';
+/** The words that bind a signature to one network. Whoever leaves the network out signs for the test network, which the real one refuses. */
+export interface HlTestnetSigning {
+  readonly name: 'testnet';
+  readonly source: 'b';
+  readonly chain: typeof HL_TESTNET_CHAIN;
+}
+export interface HlMainnetSigning {
+  readonly name: 'mainnet';
+  readonly source: 'a';
+  readonly chain: 'Mainnet';
+}
+export type HlSigning = HlTestnetSigning | HlMainnetSigning;
+export const HL_TESTNET_SIGNING: HlTestnetSigning = { name: 'testnet', source: 'b', chain: HL_TESTNET_CHAIN };
+export const HL_MAINNET_SIGNING: HlMainnetSigning = { name: 'mainnet', source: 'a', chain: 'Mainnet' };
 export const HL_SIGNATURE_CHAIN_ID = '0x66eee';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000' as const;
 
 export class HyperliquidNetworkRefusedError extends Error {
   readonly code = 'mainnet_refused' as const;
-  constructor(detail: string) {
-    super(`refused: ${detail}. This adapter is fixed to the Hyperliquid testnet.`);
+  constructor(detail: string, network: HlSigning['name'] = 'testnet') {
+    super(`refused: ${detail}. This adapter is fixed to the Hyperliquid ${network}.`);
     this.name = 'HyperliquidNetworkRefusedError';
   }
 }
@@ -51,8 +64,9 @@ export function assertTestnetUrl(baseUrl: string): string {
   return trimmed;
 }
 
-export function assertTestnetChain(chain: string): void {
-  if (chain !== HL_TESTNET_CHAIN) throw new HyperliquidNetworkRefusedError(`hyperliquidChain "${chain}" is not "${HL_TESTNET_CHAIN}"`);
+function assertChainOf(network: HlSigning, chain: string): void {
+  if (chain !== network.chain)
+    throw new HyperliquidNetworkRefusedError(`hyperliquidChain "${chain}" is not "${network.chain}"`, network.name);
 }
 
 function addressBytes(address: string): Hex {
@@ -88,10 +102,14 @@ export interface L1TypedData {
   readonly message: { readonly source: string; readonly connectionId: Hex };
 }
 
-export function l1TypedData(connectionId: Hex, source: string = HL_TESTNET_SOURCE): L1TypedData {
-  if (source !== HL_TESTNET_SOURCE) throw new HyperliquidNetworkRefusedError(`phantom agent source "${source}" is not the testnet's "b"`);
-  return { domain: L1_DOMAIN, types: L1_TYPES, primaryType: 'Agent', message: { source, connectionId } };
+export function l1TypedData(connectionId: Hex, network: HlSigning = HL_TESTNET_SIGNING): L1TypedData {
+  return { domain: L1_DOMAIN, types: L1_TYPES, primaryType: 'Agent', message: { source: network.source, connectionId } };
 }
+
+/** Pays what the venue owes the signer for builder and referral fees. Signed like an order. */
+export const CLAIM_REWARDS_ACTION = { type: 'claimRewards' } as const;
+
+export const setReferrerAction = (code: string) => ({ type: 'setReferrer', code }) as const;
 
 export const createSubAccountAction = (name: string) => ({ type: 'createSubAccount', name }) as const;
 
@@ -188,8 +206,9 @@ export function userSignedTypedData(
   types: readonly Eip712Field[],
   message: Readonly<Record<string, string | bigint | boolean>>,
   signatureChainId: string = HL_SIGNATURE_CHAIN_ID,
+  network: HlSigning = HL_TESTNET_SIGNING,
 ): UserSignedTypedData {
-  assertTestnetChain(String(message.hyperliquidChain));
+  assertChainOf(network, String(message.hyperliquidChain));
   const typed: Record<string, string | bigint | boolean> = {};
   for (const field of types) {
     const value = message[field.name];
@@ -210,6 +229,15 @@ export function userSignedTypedData(
 }
 
 export type HlTypedData = L1TypedData | UserSignedTypedData;
+
+/** The last look before something is signed or sent: what was built is for the one network this adapter was started on. */
+export function assertSignedFor(network: HlSigning, typed: HlTypedData): void {
+  const { message } = typed;
+  if (typed.primaryType !== 'Agent') return assertChainOf(network, 'hyperliquidChain' in message ? String(message.hyperliquidChain) : '');
+  const source = 'source' in message ? String(message.source) : '';
+  if (source !== network.source)
+    throw new HyperliquidNetworkRefusedError(`phantom agent source "${source}" is not "${network.source}"`, network.name);
+}
 
 export function usdSendAction(
   destination: string,
@@ -235,54 +263,8 @@ export function usdSendAction(
   return { action, typedData };
 }
 
-export function usdClassTransferAction(
-  amount: string,
-  toPerp: boolean,
-  nonce: bigint,
-): { readonly action: Record<string, MsgpackValue>; readonly typedData: UserSignedTypedData } {
-  if (!/^\d+(\.\d+)?$/.test(amount) || /^0+(\.0+)?$/.test(amount)) throw new Error(`usdClassTransfer: ${amount} is not a positive decimal`);
-  const typedData = userSignedTypedData(
-    'HyperliquidTransaction:UsdClassTransfer',
-    USER_SIGNED_TYPES['HyperliquidTransaction:UsdClassTransfer'],
-    { hyperliquidChain: HL_TESTNET_CHAIN, amount, toPerp, nonce },
-  );
-  const action: Record<string, MsgpackValue> = {
-    type: 'usdClassTransfer',
-    signatureChainId: HL_SIGNATURE_CHAIN_ID,
-    hyperliquidChain: HL_TESTNET_CHAIN,
-    amount,
-    toPerp,
-    nonce: Number(nonce),
-  };
-  return { action, typedData };
-}
-
 function positiveDecimal(label: string, amount: string): void {
   if (!/^\d+(\.\d+)?$/.test(amount) || /^0+(\.0+)?$/.test(amount)) throw new Error(`${label}: ${amount} is not a positive decimal`);
-}
-
-export function withdraw3Action(
-  destination: string,
-  amount: string,
-  nonce: bigint,
-): { readonly action: Record<string, MsgpackValue>; readonly typedData: UserSignedTypedData } {
-  const to = addressBytes(destination);
-  positiveDecimal('withdraw3', amount);
-  const typedData = userSignedTypedData('HyperliquidTransaction:Withdraw', USER_SIGNED_TYPES['HyperliquidTransaction:Withdraw'], {
-    hyperliquidChain: HL_TESTNET_CHAIN,
-    destination: to,
-    amount,
-    time: nonce,
-  });
-  const action: Record<string, MsgpackValue> = {
-    type: 'withdraw3',
-    signatureChainId: HL_SIGNATURE_CHAIN_ID,
-    hyperliquidChain: HL_TESTNET_CHAIN,
-    destination: to,
-    amount,
-    time: Number(nonce),
-  };
-  return { action, typedData };
 }
 
 export function spotSendAction(

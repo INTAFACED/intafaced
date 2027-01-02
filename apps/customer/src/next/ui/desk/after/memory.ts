@@ -2,7 +2,7 @@
  * What the desk remembers while nobody looks. One memory for each plug, so that
  * the line, the receipt and the history mean the same thing.
  */
-import type { Dec, Known, Live, MarketId, Plug, Time } from '../../../plug';
+import type { Dec, Known, Live, MarketId, Plug, Time, Who } from '../../../plug';
 
 const never: Known<null> = { is: 'known', value: null, at: 0 };
 /** Stands in for a part of the plug that this engine doesn't have. */
@@ -22,10 +22,10 @@ export interface Bare {
 }
 export interface Memory {
   /** Stays, over a reload too, until the stop stands, the position is gone or the person says to leave it so. */
-  bare: Live<Bare | null> & { set(next: Bare | null): void };
+  bare: Live<Bare | null> & { set(next: Bare | null): unknown };
   gap: Live<Gap | null>;
   /** What the account made in the gap that ended at `to`: it follows until the return has settled, and then it is the past. */
-  made(to: Time, since: Known<Dec | null>): Dec | null;
+  made(to: Time, since: Known<Dec | null>, who?: Known<Who>): Dec | null;
   /** The person has read it. */
   forget(): void;
   /** Listens to the page and the line. Returns how to stop. */
@@ -137,9 +137,12 @@ function remember(p: Plug): Memory {
   return {
     bare: p.kept?.<Bare | null>('desk:bare', null) ?? { ...nothing, set() {} },
     gap: gap.live,
-    made(to, since) {
-      // Being read from the beginning is another account in the place of the one before.
-      if (since.is === 'loading') last = null;
+    made(to, since, who = p.who?.read()) {
+      // An unanswered refresh can still belong to this account. Signing out or starting a new reading ends it.
+      if (since.is === 'loading' || (who && (!('value' in who) || who.value.as !== 'person'))) {
+        last = null;
+        return null;
+      }
       const now = 'value' in since ? since.value : null;
       if (now !== null && (last?.to !== to || Date.now() < to + SETTLED)) last = { to, made: now };
       return last?.to === to ? last.made : null;

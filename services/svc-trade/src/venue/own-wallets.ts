@@ -56,9 +56,9 @@ export class OwnWallets {
     return true;
   }
 
-  async assertOwn(userId: string, owner: string): Promise<void> {
-    if (this.allPublicResolved === true) return;
-    if (this.allPublicResolved === null && (await this.allPublic())) return;
+  /** `neverPublic`: also where the exchange shows every account to anybody. */
+  async assertOwn(userId: string, owner: string, { neverPublic = false }: { readonly neverPublic?: boolean } = {}): Promise<void> {
+    if (!neverPublic && (await this.allPublic())) return;
     const { connection, appEnv } = this.deps;
     if (!connection) {
       if (isExplicitDevOrTest(appEnv)) return;
@@ -176,7 +176,8 @@ const NOT_CONNECTED = ['trade.wallet_connection_none', 'trade.wallet_sanctioned'
 /**
  * The one place that decides whose account a request may see. It stands in front of every route and every tRPC call that names a wallet,
  * so a new one is covered without saying so. A request without a signed-in person is left to its route, which refuses it.
- * A route says for itself what holds before a wallet is connected (`beforeConnecting`) and when it takes something back (`takesBack`).
+ * A route says for itself what holds before a wallet is connected (`beforeConnecting`), when it takes something back (`takesBack`), and that it is
+ * nobody else's even where accounts are public (`neverPublic`).
  */
 export function installOwnWalletGuard(
   app: FastifyInstance,
@@ -190,12 +191,12 @@ export function installOwnWalletGuard(
     if (named.length === 0) return;
     const principal = deps.principalOf(req);
     if (!principal) return;
-    const { beforeConnecting, takesBack } = req.routeOptions.config;
+    const { beforeConnecting, takesBack, neverPublic } = req.routeOptions.config;
     try {
       if (named.length > WALLETS_PER_REQUEST)
         throw new UserVenueDoorError(`a request names at most ${WALLETS_PER_REQUEST} wallets`, 'trade.venue_request_invalid', 400);
       for (const owner of named)
-        await deps.wallets.assertOwn(principal.userId, owner).catch(async (err: unknown) => {
+        await deps.wallets.assertOwn(principal.userId, owner, { neverPublic }).catch(async (err: unknown) => {
           if (!takesBack?.(req.body) || !(await deps.wallets.hasSigned(principal.userId, owner))) throw err;
         });
     } catch (err) {

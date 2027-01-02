@@ -13,11 +13,6 @@ export const accountStateSchema = z.object({
 });
 export type AccountState = z.infer<typeof accountStateSchema>;
 
-export function accountArchiveOf(state: Pick<AccountState, 'archived'>): 'archived' | 'not_archived' | 'unread' {
-  if (state.archived === undefined) return 'unread';
-  return state.archived ? 'archived' : 'not_archived';
-}
-
 export const emailProofSchema = z
   .object({
     userId: z.string().guid(),
@@ -52,6 +47,7 @@ export const securityLockSchema = z
   .strict();
 export type SecurityLockView = z.infer<typeof securityLockSchema>;
 
+/** svc-bank takes this answer only with exactly these fields, and moves no money without it. Whatever else is to be known gets an answer of its own. */
 export const selfFreezeStateSchema = z
   .object({
     userId: z.string().guid(),
@@ -60,6 +56,21 @@ export const selfFreezeStateSchema = z
   })
   .strict();
 export type SelfFreezeState = z.infer<typeof selfFreezeStateSchema>;
+/**
+ * Whatever pauses an account: their own freeze, the security lock and an account that we froze, taken together. `changedAt`: when it began, or when the last
+ * one ended. Null: there never was one.
+ */
+export const accountPauseSchema = z
+  .object({ userId: z.string().guid(), now: z.boolean(), changedAt: z.string().datetime({ offset: true }).nullable() })
+  .strict();
+export type AccountPause = z.infer<typeof accountPauseSchema>;
+
+/**
+ * An account that is open, and its name now. Also of somebody who doesn't let others find them by their name, so it is asked only about whoever a person
+ * has to do with already, and never with a name somebody typed.
+ */
+export const openAccountSchema = z.object({ userId: z.string().guid(), handle: z.string().min(1) }).strict();
+export type OpenAccount = z.infer<typeof openAccountSchema>;
 
 export const IDENTITY_HOLDER_NAME_CHECK_PATH = '/internal/holder-name-check';
 export const holderNameCheckInputSchema = z
@@ -145,6 +156,23 @@ export const supportRecoveryCaseSchema = z
   })
   .strict();
 export type SupportRecoveryCase = z.infer<typeof supportRecoveryCaseSchema>;
+/** A security lock as support reads it, and what a second person has to approve to end it. Null: nothing holds. */
+export const supportLockSchema = z
+  .object({
+    lock: securityLockSchema,
+    approvalProposal: z
+      .object({
+        actionType: z.literal('identity.security_lock_end'),
+        targetService: z.literal('svc-identity'),
+        targetId: z.string().guid(),
+        expectedVersion: z.string().guid(),
+        payloadHash: z.string(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type SupportLock = z.infer<typeof supportLockSchema>;
 export const supportRecoveryRedeemSchema = z.object({ recovered: z.literal(true) }).strict();
 export const freezeLinkRedeemSchema = z
   .object({ frozen: z.literal(true), since: z.string(), firstUse: z.boolean(), frozenNow: z.boolean() })
@@ -179,9 +207,6 @@ export type ServiceMailRequest = z.infer<typeof serviceMailRequestSchema>;
 export const serviceMailAcceptedSchema = z.object({ accepted: z.literal(true), mailId: z.string().guid() }).strict();
 export type ServiceMailAccepted = z.infer<typeof serviceMailAcceptedSchema>;
 export const TRUSTED_DEVICE_READ_PATH = '/internal/trusted-devices/:userId/:deviceId' as const;
-export function trustedDeviceReadPath(userId: string, deviceId: string): string {
-  return `/internal/trusted-devices/${encodeURIComponent(userId)}/${encodeURIComponent(deviceId)}`;
-}
 export const trustedDeviceTrustedBySchema = z.enum(['sign-up', 'sign-in', 'approval']);
 export type TrustedDeviceTrustedBy = z.infer<typeof trustedDeviceTrustedBySchema>;
 export const trustedDeviceStateSchema = z
@@ -194,7 +219,6 @@ export const trustedDeviceStateSchema = z
 export type TrustedDeviceState = z.infer<typeof trustedDeviceStateSchema>;
 export const LINKED_WALLETS_PATH = '/internal/linked-wallets' as const;
 export const linkedWalletsRequestSchema = z.object({ userId: z.string().guid() }).strict();
-export type LinkedWalletsRequest = z.infer<typeof linkedWalletsRequestSchema>;
 export const linkedWalletsSchema = z.discriminatedUnion('state', [
   z
     .object({
@@ -208,7 +232,6 @@ export type LinkedWallets = z.infer<typeof linkedWalletsSchema>;
 
 export const AGENT_KEY_READ_PATH = '/internal/agent-keys/read' as const;
 export const agentKeyReadRequestSchema = z.object({ userId: z.string().guid(), keyId: z.string().guid() }).strict();
-export type AgentKeyReadRequest = z.infer<typeof agentKeyReadRequestSchema>;
 export const agentKeyReadSchema = z.discriminatedUnion('state', [
   z
     .object({
@@ -228,7 +251,6 @@ export const AGENT_KEY_CALLS_PATH = '/internal/agent-keys/calls' as const;
 export const agentKeyCallsRequestSchema = z
   .object({ userId: z.string().guid(), keyId: z.string().guid(), limit: z.number().int().min(1).max(API_KEY_CALL_LIMIT_MAX) })
   .strict();
-export type AgentKeyCallsRequest = z.infer<typeof agentKeyCallsRequestSchema>;
 export const agentKeyCallsSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('found'), keyId: z.string().guid(), asOf: z.string().datetime(), calls: z.array(apiKeyCallSchema) }).strict(),
   z.object({ state: z.literal('none') }).strict(),
@@ -256,70 +278,29 @@ export const rankStateSchema = z.object({
   nextRankAt: z.string().nullable(),
   updatedAt: z.string().datetime({ offset: true }),
 });
-export type RankState = z.infer<typeof rankStateSchema>;
-
-export const getRankInput = z.object({ userId: z.string().guid() });
-export const getPerksInput = z.object({ userId: z.string().guid() });
-
-export const awardXpInput = z.object({
-  userId: z.string().guid(),
-  sourceModule: z.string().min(1),
-  action: z.string().min(1),
-  xpDelta: z.number().int(),
-  idempotencyKey: z.string().min(8),
-  meta: z.record(z.string(), z.unknown()).optional(),
-});
-
-export const principalSummarySchema = z.object({
-  userId: z.string().guid(),
-  handle: z.string(),
-  tier: kycTierSchema,
-  region: z.string().length(2).nullable(),
-  rank: z.number().int(),
-  modes: z.array(z.enum(['trader', 'merchant', 'creator', 'student'])),
-  blueprintId: z.string().guid().nullable(),
-});
-export type PrincipalSummary = z.infer<typeof principalSummarySchema>;
-
-export interface IdentityContract {
-  rank: {
-    get(input: z.infer<typeof getRankInput>): Promise<RankState>;
-    perks(input: z.infer<typeof getPerksInput>): Promise<RankPerks>;
-    awardXp(input: z.infer<typeof awardXpInput>): Promise<RankState>;
-  };
-  me(): Promise<PrincipalSummary>;
-}
-
-export const BASE_PERKS: RankPerks = {
-  feeDiscountBps: 0,
-  p2pLimitMultiplier: 1,
-  copyFollowerCap: 0,
-  lobbyHostRights: false,
-  cardTier: 'none',
-  otcAccess: false,
-  launchpadTier: 0,
-};
 
 export const subAccountOwnershipSchema = z.object({
   id: z.string().guid(),
   parentUserId: z.string().guid(),
   revoked: z.boolean(),
 });
-export type SubAccountOwnership = z.infer<typeof subAccountOwnershipSchema>;
 
 export const apiKeyOwnershipSchema = z.object({
   id: z.string().guid(),
   userId: z.string().guid(),
   revoked: z.boolean(),
 });
-export type ApiKeyOwnership = z.infer<typeof apiKeyOwnershipSchema>;
 
 export const sessionOwnershipSchema = z.object({
   id: z.string().guid(),
   userId: z.string().guid(),
   revoked: z.boolean(),
 });
-export type SessionOwnership = z.infer<typeof sessionOwnershipSchema>;
+/** One sign-in, from the moment somebody signed in until it ends. It stays the same one while its tokens are renewed. */
+export const signInStateSchema = z
+  .object({ userId: z.string().guid(), isOpen: z.boolean(), since: z.string().datetime({ offset: true }) })
+  .strict();
+export type SignInState = z.infer<typeof signInStateSchema>;
 
 export const ANTI_PHISHING_CODE_PATTERN = /^[A-Za-z0-9]{4,20}$/;
 export const ANTI_PHISHING_STEP_UP_SCOPE = 'identity.step_up.anti_phishing_set' as const;
@@ -333,5 +314,4 @@ export const antiPhishingSetResultSchema = antiPhishingCodeSchema.extend({ chang
 export type AntiPhishingSetResult = z.infer<typeof antiPhishingSetResultSchema>;
 
 export const serverTimeSchema = z.object({ now: z.string().datetime({ offset: true }) });
-export type ServerTime = z.infer<typeof serverTimeSchema>;
 export const TOTP_STEP_SECONDS = 30;

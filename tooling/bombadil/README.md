@@ -1,0 +1,39 @@
+# Bombadil: a tester that never gets tired
+
+It uses the whole app by itself on GitHub's free machines, with TEST money, hundreds of presses a minute, in an order nobody would think of. While it does, prices jump, answers get lost, the line is cut and the same person trades on another device. All the time it compares what the desk says with what the exchange holds. What it finds comes back as the shortest list of presses that shows it. No AI takes part, so a night costs nothing.
+
+```sh
+node tooling/bombadil/bombadil.mjs --branch <pushed branch>   # your change, about 9 minutes
+node tooling/bombadil/bombadil.mjs --branch <b> --phone       # only the phone. Without it the hunt plays the desk three times, the phone and the money rooms once
+node tooling/bombadil/bombadil.mjs --branch <b> --room /money --mood money   # only the money rooms: dollars come and go while it walks from room to room
+node tooling/bombadil/bombadil.mjs --mood all --phone --minutes 5 --machines 6   # meet something again that the night found near money
+node tooling/bombadil/bombadil.mjs plants                     # is every rule awake? Each planted fault has to be caught
+```
+
+**Use it** before you call a change done that touches how an order, a trade, a stop or money is sent or shown. It doesn't replace the walk you do yourself: it knows what must always hold, and nothing of what is good. Each night it plays on main ([bombadil-nightly.yml](../../.github/workflows/bombadil-nightly.yml)) and opens one issue for each fault.
+
+**Read the answer.** `NOT TESTED` means that nothing the rule judges came up. It is never "fine". A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) is the world around the app. What is wrong near money is private until it is repaired: the command shows it to you alone, so don't copy it into an issue or a pull request here.
+
+## What you built gets a rule when it is
+
+- a fact that the exchange or a service also holds: both have to agree within seconds,
+- something that may never happen without a press, or twice,
+- a wait that has to end.
+
+1. What the page shows: read it in `look` in [rules.ts](rules.ts), and give the comparison a line in `agrees`: true, false, or null when it can't be seen. Then `export const yourRule = within(12, 'yours')`. What only the exchange and the sent orders can tell goes into [judge.mjs](judge.mjs), with a test.
+2. Its words, and whether it is near money: `RULES` in [tested.mjs](tested.mjs). When it has something to judge: `MET`, in the same file.
+3. A planted fault it has to catch: [plants.mjs](plants.mjs). **A rule without one isn't finished,** because a blind rule is always green.
+4. If random presses hardly reach it, a step a person takes: [moves.ts](moves.ts). If it needs a trade or an order to begin with: `day` in [world.mjs](world.mjs).
+
+## What catches you out
+
+- `rules.ts` may export only rules and the one list of `actions`. Its `extract` runs in the page and can't wait for an answer, so what the exchange holds is fetched beside it by [ears.js](ears.js).
+- In the money rooms it only looks. To move money takes the person's own wallet, which its browser doesn't have, so the dollars that come and go are the world's (`dollars arrive`, `dollars leave`).
+- On the phone a thumb holds to send, so `holds` in [moves.ts](moves.ts) stays on the button, and now and then lets go too early: then nothing may be sent.
+- Steps of our own are told apart by their name alone, so each kind of weather has its own.
+- Bombadil only logs a step of ours that fails. `ownStep` writes it down, and `ourStepsWork` turns red.
+- "An order nobody pressed" can also be a press that the robot didn't hear, because a button got new words or a new way to send was built. `yes` and `sent` under `seen` in `faults.json` show both side by side, with the picture of the review. Teach [ears.js](ears.js) the new way, never the judge to look away.
+- What is wrong only counts in good weather, so each minute begins with storms and ends calm (`rough` in [moves.ts](moves.ts)).
+- "It came right again" must be seen. A list that is out of sight is no proof, so `wrongFor` counts on.
+- The trading key belongs to one sign-in. All runs share it through the jar in [play.mjs](play.mjs).
+- Never `--quest-upload`: it sends what was played to somebody else.

@@ -40,7 +40,7 @@ vi.mock('../wallet', () => ({
   use: async () => at.used,
   useOurs: async (second = false) => void (second ? (at.openedSecond += 1) : (at.opened += 1)),
 }));
-const { createWallets } = await import('./wallets');
+const { createWallets, outlives } = await import('./wallets');
 
 const PROVIDER = { id: 'turnkey', displayName: 'TEST keeper', test: false, capabilities: { export: true, recovery: true } } as const;
 const WALLET = {
@@ -52,6 +52,7 @@ const WALLET = {
   test: false,
   holdsKey: false,
 } as const;
+const stays = <T>(value: T) => ({ now: { read: () => ({ value, at: 1 }), watch: () => () => undefined }, again: () => undefined });
 function open(said: Partial<ProtocolEmbeddedWalletStatus>) {
   const value: ProtocolEmbeddedWalletStatus = {
     provider: PROVIDER,
@@ -67,6 +68,9 @@ function open(said: Partial<ProtocolEmbeddedWalletStatus>) {
     said: store,
     readAgain: () => undefined,
     settle: async () => void (at.settled += 1),
+    kept: stays({ wallet: null, offers: null }),
+    back: stays({ recovery: null }),
+    picking: { read: () => ({ is: 'known', value: true, at: 0 }), watch: () => () => undefined },
     mine: (work) => ({
       read() {
         const answer = work((one) => one.read());
@@ -102,9 +106,14 @@ it('makes one, opens it, and says when the answer was lost instead of that nothi
   expect(at.opened).toBe(1);
   at.made = { status: 'refused', provider: PROVIDER, failure: { ok: false, reason: 'uncertain', message: '' } };
   const lost = await order({ do: 'make a wallet' });
-  expect(lost).toMatchObject({ result: 'refused', words: expect.stringContaining('may have been made') });
+  expect(lost).toMatchObject({ result: 'refused', words: expect.stringContaining('may have been created') });
   at.made = { status: 'no_passkey', provider: PROVIDER, failure: 'passkey' };
-  expect(await order({ do: 'make a wallet' })).toMatchObject({ words: expect.stringContaining('no wallet yet') });
+  expect(await order({ do: 'make a wallet' })).toMatchObject({ words: expect.stringContaining('No wallet was created') });
+  at.made = { status: 'no_passkey', provider: PROVIDER, failure: 'in_doubt' };
+  expect(await order({ do: 'make a wallet' })).toMatchObject({
+    result: 'refused',
+    words: 'Passkey setup unconfirmed. No wallet was created. Try again.',
+  });
   expect(at.opened).toBe(1);
 });
 
@@ -119,7 +128,7 @@ it('makes a second wallet only where one is offered, connects it and opens it', 
   at.second = { ok: false, reason: 'uncertain', message: '' };
   expect(await order({ do: 'make a wallet', second: true })).toMatchObject({
     result: 'refused',
-    words: expect.stringContaining('may have been made'),
+    words: expect.stringContaining('may have been created'),
   });
   expect(at.openedSecond).toBe(1);
 });
@@ -176,4 +185,19 @@ it('says which wallet they said no in', async () => {
   });
   expect(await order({ do: 'connect a wallet', id: 'TEST-gone' })).toMatchObject({ result: 'refused' });
   expect(order({ do: 'sign out' })).toBeNull();
+});
+
+// Catches: a page that says a wallet outlives the phone when it doesn't, and one that calls a passkey copied when nobody said so.
+it('says what opens it once this device is lost, and "unknown" where nobody can tell', () => {
+  const of = (ways: object, more: object = {}) =>
+    outlives({ provider: PROVIDER, wallet: WALLET, ways: { passkeys: [], mail: false, key: false, ...ways }, ...more } as never);
+  const [bound, copied, silent] = [false, true, null].map((synced) => ({ credentialId: `p${synced}`, synced }));
+  expect(of({ passkeys: [bound] })).toBe('nothing');
+  expect(of({ passkeys: [silent] })).toBe('unknown');
+  expect(of({ passkeys: [] })).toBe('unknown');
+  expect(of({ passkeys: [copied] })).toBe('copied passkey');
+  expect(of({ passkeys: [bound, bound] })).toBe('second passkey');
+  expect(of({ passkeys: [bound], mail: true })).toBe('mail');
+  expect(of({ passkeys: [bound], key: true })).toBe('key');
+  expect(of({}, { provider: { ...PROVIDER, noPasskey: true } })).toBe('sign-in');
 });

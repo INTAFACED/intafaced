@@ -8,6 +8,7 @@ import type { Gap, Place } from '../../plug/money';
 import type { Have } from '../money/have';
 import { billDangersOf, dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { assessLiveDraft, buildImpactAccount, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
+import { assessDraftImpact, type ImpactAccount, type ImpactDraft } from './draft-impact';
 import { supposed } from './suppose';
 
 const partial = <T>(some: Partial<T>): T => some as T;
@@ -87,7 +88,7 @@ describe('what can hurt', () => {
     expect(whole('-120700.24')).toMatchObject({
       cost: '190209',
       when: 'from now, if it rises 223.4%',
-      words: 'NEAR 223.4% higher: ≈−$190,209, 20% of equity from now if it fills at the auto-close. From its entry it then lost ≈$120,701.',
+      words: 'NEAR 223.4% higher: ≈−$190,209, 20% of equity from now if it fills at the stop loss. From its entry it then lost ≈$120,701.',
     });
     expect(whole('500')?.words).toMatch(/ From its entry it then made ≈\$500\.00\.$/);
   });
@@ -98,9 +99,9 @@ describe('what can hurt', () => {
       {
         kind: 'no stop',
         market: 'BTC-PERP',
-        words: 'BTC has no auto-sell. What that can cost can’t be worked out right now. Its liquidation price isn’t known right now.',
+        words: 'BTC has no stop loss. What that can cost can’t be worked out right now. Its liquidation price isn’t known right now.',
         cost: null,
-        title: 'BTC has no auto-sell',
+        title: 'BTC has no stop loss',
         when: 'if it falls 10%',
         move: '-0.1',
         fix: null,
@@ -116,37 +117,59 @@ describe('what can hurt', () => {
     });
     // an equity that wasn't read is no share of anything
     expect(said(own([position()]), { equity: null })[0]?.words).toBe(
-      'BTC has no auto-sell. 9% lower · Liquidation: ≈−$9.00 by its price, at worst ≈−$10.00.',
+      'BTC has no stop loss. 9% lower · Liquidation: ≈−$9.00 by its price, at worst ≈−$10.00.',
     );
+  });
+
+  // Catches: the only line that says a liquidation can’t be ruled out going away because nobody could read what the account is worth.
+  it('says what a fall of everything does, also where the account’s worth isn’t known', () => {
+    const crash = (account: HurtAccount) => said(account, { equity: null }).filter((one) => ['crash', 'one way'].includes(one.kind));
+    const both = (more: Partial<VenuePosition>) => [position(more), position({ ...more, symbol: 'ETH-PERP' })];
+    const blind = own(both({ marginMode: 'cross' }), { mode: null, markets: null });
+    expect(crash(blind)).toMatchObject([
+      { cost: null, words: 'Everything 20% lower: what that costs can’t be worked out right now, and a liquidation can’t be ruled out.' },
+    ]);
+    // each has $10 of its own behind it: that much is known, and it is no share of anything
+    expect(crash(own(both({})))).toMatchObject([{ cost: '20', words: 'Everything 20% lower: at worst ≈−$20.00. That liquidates you.' }]);
+    // nothing is closed there: whether it is much for this account, nobody knows
+    expect(crash(own(both({ liquidationPrice: { known: false, none: true }, margin: '100', leverageBps: 10_000 })))).toEqual([]);
   });
 
   // Catches: "up to $4,094" under a trade that loses twice that when the price goes to nothing, and "no stop" for one that a stop covers in part.
   it('names the move behind each figure, and the part that no stop covers', () => {
     const short = (one: ReturnType<typeof said>[number] | undefined) => [one?.title, one?.cost, one?.when];
     const far = { liquidationPrice: { known: false, none: true } } as const;
-    expect(short(said(own([position(far)]))[0])).toEqual(['BTC has no auto-sell', '50', 'if it falls 50%']);
-    expect(short(said(own([position({ ...far, side: 'short' })]))[0])).toEqual(['BTC has no auto-close', '50', 'if it rises 50%']);
+    expect(short(said(own([position(far)]))[0])).toEqual(['BTC has no stop loss', '50', 'if it falls 50%']);
+    expect(short(said(own([position({ ...far, side: 'short' })]))[0])).toEqual(['BTC has no stop loss', '50', 'if it rises 50%']);
     // Catches: the 10 that a liquidation can take at worst under the same words as the 9 that the trade's own page says for that price.
-    expect(short(said(own([position()]))[0])).toEqual(['BTC has no auto-sell', '10', 'at worst, if it falls 9%']);
+    expect(short(said(own([position()]))[0])).toEqual(['BTC has no stop loss', '10', 'at worst, if it falls 9%']);
     // of 1, 0.4 is sold at 95 and makes −2; the 0.6 that is left goes on to 50 and makes −30
     const inPart = said(own([position(far)], { orders: [stop('95', '0.4')] }))[0];
-    expect(short(inPart)).toEqual(['BTC: 0.6 of 1 has no auto-sell', '32', 'if it falls 50%']);
-    expect(inPart?.words).toBe('The auto-sell on BTC covers 0.4 of 1. 50% lower: ≈−$32.00, 3.2% of equity, if that auto-sell fills.');
+    expect(short(inPart)).toEqual(['BTC: 0.6 of 1 has no stop loss', '32', 'if it falls 50%']);
+    expect(inPart?.words).toBe('The stop loss on BTC covers 0.4 of 1. 50% lower: ≈−$32.00, 3.2% of equity, if that stop loss fills.');
     // Catches: a repair of a part that asks for another price, or for a second stop beside the first.
     expect(inPart?.fix).toEqual({ do: 'protect', market: 'BTC-PERP', stop: '95', target: 'keep' });
     // its stops stand at two prices: neither of them is the one for all of it
     const two = [stop('95', '0.4'), { ...stop('93', '0.2'), venueOrderId: '2', venueClientOrderId: 'c2' }];
     expect(said(own([position(far)], { orders: two }))[0]?.fix).toMatchObject({ stop: '97' });
+    // Catches: a stop that comes too late answered with one right beside the price, which the next minute sets off. It moves only as far as it must.
+    expect(said(own([position()], { orders: [stop('90')] }))[0]?.fix).toEqual({
+      do: 'protect',
+      market: 'BTC-PERP',
+      // 0.75% ahead of 91, on the market's step
+      stop: '91.7',
+      target: 'keep',
+    });
     // it is there, and it is the exchange that is met first
     expect(short(said(own([position()], { orders: [stop('90')] }))[0])).toEqual([
-      'BTC: the auto-sell comes too late',
+      'BTC: the stop loss comes too late',
       '10',
       'at worst, if it falls 9%',
     ]);
     expect(short(said(own([position()], { orders: [stop('95')] }))[0])).toEqual([
       'BTC is 9% from liquidation',
       '10',
-      'at worst there, without its auto-sell',
+      'at worst there, without its stop loss',
     ]);
   });
 
@@ -164,25 +187,25 @@ describe('what can hurt', () => {
     const first = (orders: VenueOrder[], one = half) => said(own([one], { orders }))[0];
     expect(first([fired()])).toMatchObject({
       kind: 'stop fired',
-      title: 'BTC auto-sell fired, still selling 0.0094',
+      title: 'BTC stop loss fired, still selling 0.0094',
       words: expect.stringMatching(
-        /^Your BTC auto-sell at 98,000 fired\. 0\.0094 is sold, and 0\.0094 is still being sold, at no guaranteed price\. 9% lower · Liquidation: ≈−\$/,
+        /^Your BTC stop loss at 98,000 fired\. 0\.0094 is sold, and 0\.0094 is still being sold, at no guaranteed price\. 9% lower · Liquidation: ≈−\$/,
       ),
       fix: null,
     });
     // nothing of it filled yet; and a short buys back
     expect(first([fired({ filled: '0', remaining: '0.0188' })])?.words).toMatch(/fired\. 0\.0094 is still being sold, at no/);
     const back = { ...half, side: 'short', liquidationPrice: { known: true, value: '109' } } as const;
-    expect(first([fired({ side: 'buy' })], back)?.title).toBe('BTC auto-close fired, still buying back 0.0094');
+    expect(first([fired({ side: 'buy' })], back)?.title).toBe('BTC stop loss fired, still buying back 0.0094');
     expect(
       leavingOf({ account: own([half], { orders: [fired()] }), equity: dec('1000'), fills: [], closed: () => null, silent: () => false }),
     ).toMatchObject({
-      words: 'Nothing of yours waits at the exchange. The auto-sell on BTC fired, and 0.0094 is still being sold.',
+      words: 'No open orders at the exchange. The stop loss on BTC fired, and 0.0094 is still being sold.',
       fix: null,
     });
     // the rest expired or was cancelled: now it has none
     for (const orders of [[], [fired({ status: 'cancelled' })], [fired({ status: 'expired' })]])
-      expect(first(orders)).toMatchObject({ kind: 'no stop', title: 'BTC has no auto-sell' });
+      expect(first(orders)).toMatchObject({ kind: 'no stop', title: 'BTC has no stop loss' });
   });
 
   // Catches: "BTC: a large loss at its stop" about the very stop the app had proposed a minute earlier (seen by a trader on 24 Dec 2026).
@@ -203,11 +226,11 @@ describe('what can hurt', () => {
         expect(fix).toEqual({ do: 'protect', market: 'BTC-PERP', stop: step, target: 'keep' });
         const taken = stopOrder('BTC-PERP', side === 'long' ? 'sell' : 'buy', step, size);
         const then = said(own([one], { orders: [taken] })).find((x) => x.kind === 'stop');
-        expect(then).toMatchObject({ title: `BTC: what its ${side === 'short' ? 'auto-close' : 'auto-sell'} costs`, fix: null });
+        expect(then).toMatchObject({ title: `BTC: what its stop loss costs`, fix: null });
       }
     // and a stop that he put farther away himself is still told
     const wide = said(own([position({ ...far, size: '50' })], { orders: [stop('97', '50')] })).find((x) => x.kind === 'stop');
-    expect(wide).toMatchObject({ title: 'BTC: a large loss at its auto-sell', fix: { do: 'close', share: '0.5' } });
+    expect(wide).toMatchObject({ title: 'BTC: a large loss at its stop loss', fix: { do: 'close', share: '0.5' } });
   });
 
   it('proposes nothing while the last order has no answer or the market takes none', () => {
@@ -265,9 +288,9 @@ describe('with the trade that is being drafted', () => {
     expect(after.positions[0]).toMatchObject({ size: '2', entryPrice: '100', margin: '20' });
     const [first] = dangersAfter(around(now), after, 'BTC-PERP');
     // the part with the stop loses 5 there, and the other one all of its 10
-    expect(first).toMatchObject({ kind: 'no stop', draft: true, cost: '15', title: 'BTC: 1 of 2 has no auto-sell', fix: null });
+    expect(first).toMatchObject({ kind: 'no stop', draft: true, cost: '15', title: 'BTC: 1 of 2 has no stop loss', fix: null });
     expect(first?.words).toBe(
-      'With this trade: The auto-sell on BTC covers 1 of 2. 9% lower · Liquidation: ≈−$14.00 by its price, at worst ≈−$15.00, 1.5% of equity, if that auto-sell fills.',
+      'With this trade: The stop loss on BTC covers 1 of 2. 9% lower · Liquidation: ≈−$14.00 by its price, at worst ≈−$15.00, 1.5% of equity, if that stop loss fills.',
     );
   });
 
@@ -638,7 +661,7 @@ describe('with the trade that is being drafted', () => {
     expect(platBill?.status).toBe('danger');
     expect(platBill?.billsInDanger.some((b) => b.id === 'b1')).toBe(true);
 
-    // 5. Stop entry (when defined) returns honest unknown with zero false bill alarm
+    // 5. A stop entry counts as the trade it becomes: once it stands nobody is asked again
     const stopEntry = assessLiveDraft(
       {
         account: now,
@@ -654,8 +677,8 @@ describe('with the trade that is being drafted', () => {
       { ...then, size: '0.2', value: '18200', margin: '910', price: '91000', fee: '8.19' },
       { leverageBps: 200_000, marginMode: 'cross' },
     );
-    expect(stopEntry?.status).toBe('unknown');
-    expect(stopEntry?.billsInDanger).toHaveLength(0);
+    expect(stopEntry?.status).toBe('danger');
+    expect(stopEntry?.billsInDanger.map(({ id }) => id)).toEqual(['rent']);
 
     // 6. Known -> unknown projection (portfolio margin) must NOT erase ETH's existing pre-draft warning
     const pmNow = own(
@@ -765,7 +788,7 @@ describe('with the trade that is being drafted', () => {
       worst: '1581.4',
       fee: '0.74997895',
       before: { equity: '2188.09', free: '2188.09', marginUsed: '0' },
-      after: { equity: '2187.2488702', free: '695.5304', marginUsed: '1491.8133202' },
+      after: { equity: '2187.2488702', free: '695.5304', marginUsed: '1491.7184702' },
     };
     const ethIsoImpact = assessLiveDraft(
       {
@@ -904,8 +927,147 @@ describe('the smaller order an impact warning offers', () => {
   it('tells how much of what is missing is safe money and not the bill', () => {
     const impact = at(220, 40_000);
     expect(impact).toMatchObject({ reserve: '1000', billsInDanger: [{ name: 'Rent', amount: '1500', cumulativeNeeded: '2500' }] });
+    // Every bill is told of, also where nothing is wrong: "Can I afford this?" calls none covered without it.
+    expect(impact.bills).toMatchObject([{ name: 'Rent', after: 'breached', shortfallAfter: impact.billsInDanger[0]!.shortfallAfter }]);
+    expect(at(220, 100).bills).toMatchObject([{ name: 'Rent', after: 'covered' }]);
     expect(billDangersOf(impact)[0]!.title).toMatch(/^Rent and safe money: /);
     expect(billDangersOf(impact)[0]!.words).toMatch(/^With this trade: Rent and safe money are \S+ short together \(due in 3d\)/);
+  });
+});
+
+// Catches: 1,000 orders read again for every market that is tried, which held the screen for 150 ms (intafaced#19954), and a kept answer that
+// is another than a fresh one.
+describe('an account with 1,000 orders that wait', () => {
+  const symbols = Array.from({ length: 10 }, (_, i) => `C${i}-PERP`);
+  const markets = symbols.map((symbol, i) => ({
+    symbol,
+    kind: 'perpetual' as const,
+    quoteAsset: 'USDC',
+    mark: { known: true as const, value: String(100 + i) },
+    funding: { known: true as const, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: '2026-12-25T13:00:00Z' } },
+    tickSize: '0.01',
+    lotSize: '0.001',
+    minOrderNotional: '10',
+    maxLeverageBps: 200_000,
+    takerFeeBps: { known: true as const, value: '4.5' },
+    makerFeeBps: { known: true as const, value: '1.5' },
+    listedBy: { known: true as const, value: { kind: 'venue' as const, name: 'Hyperliquid' } },
+    marginAccount: { known: true as const, value: { name: 'main', collateralAsset: 'USDC', marginMode: 'cross' as const } },
+    marginTiers: {
+      known: true as const,
+      value: [{ fromNotional: '0', maxLeverageBps: 200_000, maintenanceRate: '0.025', maintenanceDeduction: '0' }],
+    },
+  }));
+  const bills = [{ id: 'rent', name: 'Rent', amount: '1500', dueDays: 3 }];
+  const orders = Array.from({ length: 1_000 }, (_, k): VenueOrder => {
+    const id = { venueOrderId: String(k), venueClientOrderId: `c${k}` };
+    const symbol = symbols[k % 10]!;
+    // One in ten is a stop on the whole position, which takes its size from there.
+    if (k % 100 < 10) return { ...stopOrder(symbol, 'sell', String(80 + (k % 7)), '0'), ...id };
+    return waitingOrder({
+      ...id,
+      symbol,
+      side: k % 3 ? 'buy' : 'sell',
+      price: `${90 + (k % 17)}.37`,
+      remaining: '0.123',
+      locked: '1.2345',
+    });
+  });
+  /** The same thing, with each look at the field `remaining` counted. */
+  const counted = <T extends { readonly remaining: string }>(all: readonly T[], look: () => void): T[] =>
+    all.map((one) =>
+      Object.defineProperty({ ...one }, 'remaining', {
+        enumerable: true,
+        get: () => {
+          look();
+          return one.remaining;
+        },
+      }),
+    );
+  const account = (rests: VenueOrder[], size = '10') =>
+    own(
+      symbols
+        .slice(0, 4)
+        .map((symbol, i) =>
+          position({ symbol, size, markPrice: String(100 + i), marginMode: 'cross', liquidationPrice: { known: false } }),
+        ),
+      { orders: rests, markets: markets as never, crossAvailable: '3000' },
+    );
+  const trial = (from: HurtAccount, i: number, { waits, leverage = '5' }: { waits?: string; leverage?: string } = {}) => {
+    const price = String(100 + i);
+    return assessLiveDraft(
+      {
+        account: from,
+        venueMarkets: markets as never,
+        tradingWithdrawable: '2500',
+        openOrdersMarginHold: '1300',
+        safeOutsideCash: '0',
+        bills,
+        draftBook: i % 2 ? null : { bids: [{ price, size: '1000' }], asks: [{ price, size: '1000' }] },
+        draftMarketId: symbols[i]!,
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      {
+        do: 'open',
+        market: symbols[i]!,
+        side: 'long',
+        size: { in: 'base', amount: '60' },
+        kind: 'market',
+        stop: 'none',
+        target: 'none',
+        leverage,
+      },
+      partial<Preview>({ problems: [], size: '60', price, worst: price, fee: '3', ...(waits ? { waits } : {}) }),
+      { leverageBps: 50_000, marginMode: 'cross' },
+    )!;
+  };
+  const asked = [{}, { waits: '40' }, { waits: '90', leverage: '3' }];
+
+  it('answers in every market what an account that was never read before answers', () => {
+    const now = account(orders);
+    const round = (of: () => HurtAccount) => asked.flatMap((more) => symbols.map((_, i) => trial(of(), i, more)));
+    const kept = [round(() => now), round(() => now)];
+    const fresh = round(() => structuredClone(now));
+    expect(kept).toEqual([fresh, fresh]);
+    expect(new Set(fresh.map((one) => one.status))).toEqual(new Set(['safe', 'danger']));
+    // The size of a stop on the whole position is the size of now, around the very same orders.
+    expect(buildOf(account(orders, '20')).orders.find((one) => one.kind === 'stop')?.remaining).toBe('20');
+    expect(buildOf(now).orders.find((one) => one.kind === 'stop')?.remaining).toBe('10');
+  });
+  const buildOf = (from: HurtAccount) =>
+    buildImpactAccount({
+      account: from,
+      venueMarkets: markets as never,
+      tradingWithdrawable: '2500',
+      safeOutsideCash: '0',
+      bills,
+      draftBook: null,
+      draftMarketId: symbols[0]!,
+      now: 0,
+    });
+
+  // Counted and not timed: a busy machine is slow without a fault.
+  it('reads each order once, however many markets are tried and prices move', () => {
+    let looks = 0;
+    const rests = counted(orders, () => (looks += 1));
+    trial(account(rests), 0);
+    const once = looks;
+    expect(once).toBeGreaterThanOrEqual(orders.length);
+    for (const more of asked) for (const i of symbols.keys()) trial(account(rests), i, more);
+    expect(looks).toBe(once);
+  });
+
+  it('reads the figures of an order once for every account that holds it', () => {
+    let looks = 0;
+    const base = buildOf(account(orders));
+    const rests = counted(base.orders, () => (looks += 1));
+    const draft = (symbol: string): ImpactDraft => ({ symbol, side: 'long', size: '60', kind: 'market', leverage: 5, marginMode: 'cross' });
+    const holding = (more: Partial<ImpactAccount>): ImpactAccount => ({ ...base, orders: rests, ...more });
+    const answers = symbols.map((symbol) => assessDraftImpact(holding({}), draft(symbol)));
+    // Another list of the same orders, as after one of them was changed.
+    assessDraftImpact(holding({ orders: [...rests] }), draft(symbols[0]!));
+    expect(looks).toBe(orders.length);
+    expect(answers).toEqual(symbols.map((symbol) => assessDraftImpact(structuredClone(base), draft(symbol))));
   });
 });
 
@@ -917,7 +1079,7 @@ describe('what stays when the last page closes', () => {
       protections: [followedStop({ symbol: 'ETH-PERP', side: 'sell', triggerPrice: '95', quantity: '1' })],
     });
     expect(leavingOf(around(now))).toEqual({
-      words: '1 auto-sell and 1 order stay at the exchange. ETH has no auto-sell you can count on.',
+      words: '1 stop loss and 1 order stay at the exchange. ETH stop loss waits on our server and not at the exchange.',
       stays: { stops: 1, targets: 0, orders: 1 },
       ends: 0,
       bare: ['ETH-PERP'],
@@ -927,7 +1089,7 @@ describe('what stays when the last page closes', () => {
 
   it('says how much of a trade its stop leaves open, and offers the same stop for all of it', () => {
     expect(leavingOf(around(own([position()], { orders: [stop('95', '0.06')] })))).toMatchObject({
-      words: '1 auto-sell stays at the exchange. The auto-sell on BTC covers only 0.06 of 1.',
+      words: '1 stop loss stays at the exchange. The stop loss on BTC covers only 0.06 of 1.',
       bare: ['BTC-PERP'],
       fix: { do: 'protect', market: 'BTC-PERP', stop: '95', target: 'keep' },
     });

@@ -4,6 +4,7 @@ import {
   ACCOUNT_RATE_TERMS,
   VENUE_CANDLE_INTERVALS,
   VenueRefusalError,
+  refuseRealVenueOutsideProd,
   refuseTestVenueOutsideTest,
   type AsOf,
   type MaybeKnown,
@@ -12,26 +13,22 @@ import {
   type UserVenueFeeTerms,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
-import { AccountFeed, type AccountMove } from './account-feed.js';
-import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+import { AccountFeed, PUSH_FRESH_MS, type AccountMove } from './account-feed.js';
+import { AccountSeats } from './account-seats.js';
+import { carriesAnOrder, WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
-import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
+import { HL_TESTNET, type HlNetwork } from './network.js';
+import { HyperliquidNetworkRefusedError } from './signing.js';
+import { atMarks } from './reprice.js';
+import { MONEY_READS, ORDER_LISTS, StandingAnswers } from './standing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
-export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
-export const HL_TESTNET_BRIDGE_CHAIN_ID = 421_614;
-/** What Hyperliquid's own test network bridge takes in and pays out. */
-export const HL_TESTNET_BRIDGE_PAYS = {
-  chainId: HL_TESTNET_BRIDGE_CHAIN_ID,
-  network: 'Arbitrum Sepolia',
-  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
-  tokenDecimals: 6,
-} as const;
+export const HL_TESTNET_VENUE_ID = HL_TESTNET.venueId;
 export const HL_CANCELS_PER_ACTION = 20;
 /** Hyperliquid's own number of an order, or null for any other name. A client id starts with 0x, so the two are never mixed up. */
 export function numberOfOrder(name: string): number | null {
@@ -70,7 +67,7 @@ const MARKETS_REFRESH_GRACE_MS = 60_000;
 const MARKETS_MISS_REFRESH_MS = 10_000;
 const MARKETS_FAILED_HOLD_MS = 15_000;
 const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus']);
-const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
+const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs', 'twapHistory']);
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
 export const HOUR_MS = 3_600_000;
 export const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
@@ -92,6 +89,11 @@ const MODE_READS = new Set(['userAbstraction']);
 const ACCOUNT_HISTORY_READS = new Set(['portfolio', 'userFunding', 'userNonFundingLedgerUpdates']);
 const NAMED_READS = new Set([...RARE_READS, ...ACCOUNT_HISTORY_READS]);
 const APPROVALS: ReadonlySet<string> = new Set(['approveAgent', 'approveBuilderFee']);
+const PUSHED_BY: Readonly<Record<AccountMove['what'], readonly string[]>> = {
+  state: ['clearinghouseState', 'spotClearinghouseState'],
+  orders: ['frontendOpenOrders', 'openOrders'],
+  fills: ['userFillsByTime'],
+};
 const ORDER_ACTIONS: ReadonlySet<string> = new Set([
   'order',
   'cancel',
@@ -101,6 +103,7 @@ const ORDER_ACTIONS: ReadonlySet<string> = new Set([
   'scheduleCancel',
   'twapOrder',
   'twapCancel',
+  'trailingStop',
 ]);
 export const FILLS_GRID_MS = 3_600_000;
 const READ_HOLD_MS = 10_000;
@@ -110,6 +113,7 @@ export const parseJson = (text: string): Json => JSON.parse(text);
 const PER_ITEM_READS = new Set([
   'recentTrades',
   'historicalOrders',
+  'twapHistory',
   'userFills',
   'userFillsByTime',
   'userTwapSliceFillsByTime',
@@ -117,6 +121,25 @@ const PER_ITEM_READS = new Set([
   'userFunding',
   'userNonFundingLedgerUpdates',
 ]);
+/** The most a list can weigh. External: Hyperliquid answers at most 2,000 entries at once, and 500 of what funding paid. */
+const FUNDING_LISTS = new Set(['fundingHistory', 'userFunding']);
+const mostWeight = (type: string): number | null =>
+  PER_ITEM_READS.has(type) && type !== 'recentTrades' ? baseWeight(type) + (FUNDING_LISTS.has(type) ? 25 : 100) : null;
+/**
+ * An account's lists that begin at a time and go up to now, oldest first: where a row has its time. Each costs 20 and 1 more per 20 rows, so for a
+ * list this long or shorter the longest one that is read anyway answers for every later beginning, at less than a read of its own.
+ */
+const LISTS_SINCE: Readonly<Record<string, (row: Json) => Json | undefined>> = {
+  userFillsByTime: (row) => obj(row, 'fill').time,
+  userFunding: (row) => obj(row, 'funding entry').time,
+  userTwapSliceFillsByTime: (row) => obj(obj(row, 'twap slice fill').fill, 'twap slice fill.fill').time,
+};
+const LONGEST_SHARED = 400;
+/** So long after somebody asked for the longest one it is still read for the others. */
+const LONGEST_WANTED_MS = 10 * 60_000;
+const LONGEST_KEPT = 2_000;
+/** The long ones: what somebody did so far, and candles. What an account holds now, and the markets it is in, are none of them. */
+const isLongList = (type: string): boolean => mostWeight(type) !== null || type === 'portfolio' || type === 'candleSnapshot';
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
@@ -187,7 +210,7 @@ export type FetchLike = (
   text(): Promise<string>;
 }>;
 
-export interface HyperliquidTestnetOptions {
+export interface HyperliquidOptions {
   readonly baseUrl?: string;
   readonly appEnv: string | null | undefined;
   readonly betaPosture?: string | null;
@@ -207,6 +230,8 @@ export interface HyperliquidTestnetOptions {
         readonly after?: (ms: number, run: () => void) => () => void;
         readonly reconnectMs?: number;
       };
+  /** So many accounts that send orders are followed over a live connection of their own. Left out: none. */
+  readonly accountSeats?: number;
   readonly onAccountMoved?: (move: AccountMove) => void;
   readonly onAccountLive?: (user: string, live: boolean) => void;
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
@@ -282,6 +307,8 @@ export interface MarketIndex {
   readonly dexCollateral: ReadonlyMap<string, string | null>;
   /** Only unambiguous spot tokens from this listing. Never restore a name from a DEX whose latest listing failed. */
   readonly dexEquityAssets: ReadonlyMap<string, string>;
+  /** What the venue calls each spot token, by its number. */
+  readonly tokenNames: ReadonlyMap<number, string>;
 }
 
 export function refusal(venueId: string, code: VenueRefusalCode, detail: string): VenueRefusalError {
@@ -296,6 +323,8 @@ export type OpenMarketStream = (options: MarketStreamOptions) => HyperliquidMark
 
 export abstract class HyperliquidCore {
   readonly venue: UserVenueDescriptor;
+  /** Fixed at the start. Every host, chain, token and signing word comes from it. */
+  readonly network: HlNetwork;
   protected readonly baseUrl: string;
   protected readonly fetchImpl: FetchLike;
   protected readonly clock: () => Date;
@@ -305,7 +334,8 @@ export abstract class HyperliquidCore {
   private marketsCache: { index: MarketIndex; loadedAtMs: number } | null = null;
   /** What each perp DEX settles in, by its name. */
   private readonly dexCoins = new Map<string, string>();
-  private readsHeldUntilMs = 0;
+  /** Until when the venue's refusal holds reads: `lists` the long ones, for everybody, and `all` each of them. */
+  private readonly heldUntilMs = { lists: 0, all: 0 };
   private marketsInFlight: Promise<MarketIndex> | null = null;
   private marketsFailed: { error: VenueRefusalError; untilMs: number } | null = null;
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
@@ -316,9 +346,15 @@ export abstract class HyperliquidCore {
   private readonly keepMs: Readonly<Record<string, number>>;
   private readonly ownRead: () => boolean;
   protected readonly marketStream: HyperliquidMarketStream | null;
+  private readonly seats: AccountSeats | null;
+  /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
+  private readonly standing: StandingAnswers | null;
+  private marks: Map<string, string> | null = null;
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
-  private readonly kept = new Map<string, { text: string; atMs: number; user: string | null; type: string }>();
+  private readonly kept = new Map<string, { text: string; atMs: number; askedMs: number; user: string | null; type: string }>();
+  /** By account and list, without its beginning: the earliest one that was asked for lately and is short enough to share. */
+  private readonly longest = new Map<string, { readonly startTime: number; wantedMs: number }>();
   private readonly reading = new Map<
     string,
     { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean; callers: Set<AbortSignal | null> }
@@ -355,14 +391,17 @@ export abstract class HyperliquidCore {
   private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   readonly chainId: number;
 
-  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
-    this.baseUrl = assertTestnetUrl(options.baseUrl ?? HL_TESTNET_API_URL);
+  protected constructor(options: HyperliquidOptions, network: HlNetwork, openStream?: OpenMarketStream) {
+    this.network = network;
+    this.baseUrl = (options.baseUrl ?? network.apiUrl).replace(/\/+$/, '');
+    if (this.baseUrl !== network.apiUrl)
+      throw new HyperliquidNetworkRefusedError(`base URL ${this.baseUrl} is not ${network.apiUrl}`, network.signing.name);
     this.venue = {
-      id: HL_TESTNET_VENUE_ID,
+      id: network.venueId,
       displayName: 'Hyperliquid',
       kind: 'external-dex',
       sequencedDepth: false,
-      proofLevel: 'partner-sandbox',
+      proofLevel: network.proofLevel,
       figureStaleAfterMs: 60_000,
       publicAccounts: true,
       // External: An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337, which no wallet signs on.
@@ -377,16 +416,19 @@ export abstract class HyperliquidCore {
       ordersPerAction: HL_ORDERS_PER_ACTION,
       exitsWithEntry: true,
       entersOnTrigger: true,
+      trailsStops: true,
+      trailsStopsUnnamed: true,
+      targetsByPart: true,
       replacesCarryBuilderFee: false,
       // External: Hyperliquid's "Modify an order": without `always_place`, a replacement that is good till cancelled has its time in force overridden to ALO.
       replacedOrdersPostOnly: true,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       subAccountTransferAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
-      withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
+      withdrawalChainId: network.bridgePays.chainId,
       withdrawalNetworks: [
-        HL_TESTNET_BRIDGE_PAYS,
+        network.bridgePays,
         ...(options.fastWithdrawals
-          ? fastWithdrawalChains(options.fastWithdrawalsNotTo).map(({ chainId, network, token, tokenDecimals }) => ({
+          ? fastWithdrawalChains(network.circle, options.fastWithdrawalsNotTo).map(({ chainId, network, token, tokenDecimals }) => ({
               chainId,
               network,
               token,
@@ -397,6 +439,7 @@ export abstract class HyperliquidCore {
       withdrawalDecimals: WITHDRAW_DECIMALS,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
+    refuseRealVenueOutsideProd(this.venue, options.appEnv, options.betaPosture);
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.clock = options.clock ?? (() => new Date());
     this.timeoutMs = options.timeoutMs ?? 10_000;
@@ -420,24 +463,40 @@ export abstract class HyperliquidCore {
             this.forgetOutdated(move);
             onAccountMoved(move);
           });
-    this.marketStream =
+    const open =
       this.shareReads && stream !== undefined && openStream !== undefined
-        ? openStream({
-            url: `${this.baseUrl.replace(/^https:/, 'wss:')}/ws`,
-            clock: this.clock,
-            warn: (message) => this.warn(message),
-            ...(account === null ? {} : { account }),
-            ...(options.onAccountLive === undefined ? {} : { onAccountLive: options.onAccountLive }),
-            ...(stream === true
-              ? {}
-              : {
-                  connect: stream.connect,
-                  ...(stream.every ? { every: stream.every } : {}),
-                  ...(stream.after ? { after: stream.after } : {}),
-                  ...(stream.reconnectMs !== undefined ? { reconnectMs: stream.reconnectMs } : {}),
-                }),
-          })
+        ? (of: AccountFeed | null): HyperliquidMarketStream =>
+            openStream({
+              url: `${this.baseUrl.replace(/^https:/, 'wss:')}/ws`,
+              clock: this.clock,
+              warn: (message) => this.warn(message),
+              ...(of === null ? {} : { account: of }),
+              ...(options.onAccountLive === undefined ? {} : { onAccountLive: options.onAccountLive }),
+              ...(stream === true
+                ? {}
+                : {
+                    connect: stream.connect,
+                    ...(stream.every ? { every: stream.every } : {}),
+                    ...(stream.after ? { after: stream.after } : {}),
+                    ...(stream.reconnectMs !== undefined ? { reconnectMs: stream.reconnectMs } : {}),
+                  }),
+            })
         : null;
+    this.marketStream = open?.(account) ?? null;
+    this.seats =
+      open === null || account !== null || options.accountSeats === undefined
+        ? null
+        : new AccountSeats({ seats: options.accountSeats, clock: this.clock, open, moved: (move) => this.seatMoved(move) });
+    const trades = this.marketStream;
+    this.standing =
+      trades === null || account !== null
+        ? null
+        : new StandingAnswers({
+            trades,
+            clock: this.clock,
+            lists: ['', ...new Set(options.perpDexs ?? [])],
+            spent: () => (this.weightBudget === null ? 0 : this.weightBudget.used() / this.weightBudget.budget.limit),
+          });
     this.onWeightMinute = options.onWeightMinute ?? null;
     this.onStreamed = options.onStreamed ?? null;
     this.perpDexs = [...new Set(options.perpDexs ?? [])];
@@ -445,7 +504,8 @@ export abstract class HyperliquidCore {
     this.fastWithdrawals = options.fastWithdrawals
       ? new FastWithdrawals({
           fetch: options.fastWithdrawals,
-          to: fastWithdrawalChains(options.fastWithdrawalsNotTo),
+          circle: network.circle,
+          to: fastWithdrawalChains(network.circle, options.fastWithdrawalsNotTo),
           clock: this.clock,
           timeoutMs: this.timeoutMs,
           warn: (message) => this.warn(message),
@@ -464,11 +524,47 @@ export abstract class HyperliquidCore {
     return parseJson(await this.infoText(body, how));
   }
 
+  /** What only the live connection says: waited for a moment where it has just begun. Null: there is none, or it said nothing. */
+  protected async pushed(body: Record<string, Json>): Promise<Json | null> {
+    const stream = this.marketStream;
+    let text = stream?.answer(body);
+    if (text === undefined) {
+      await stream?.untilLive(body);
+      text = stream?.answer(body);
+    }
+    return text === undefined ? null : parseJson(text);
+  }
+
+  /** Asked at the venue now, and never answered with what was kept or pushed: for answers that have to follow one another. */
+  protected async infoNow(body: Record<string, Json>): Promise<Json> {
+    const caller = this.callerOf();
+    return parseJson(await this.readOnce(body, { retry429: true, wanted: () => caller?.aborted !== true }));
+  }
+
+  /** The answer, and when it was asked for: what happened after that can be missing from it, also where it was kept since. */
+  protected async infoAsked(
+    body: Record<string, Json>,
+    how: { readonly withinMs?: number } = {},
+  ): Promise<{ readonly answer: Json; readonly askedAt: Date }> {
+    const now = this.clock();
+    const answer = await this.info(body, how);
+    return { answer, askedAt: this.trueAt(body) ?? now };
+  }
+
+  /** The newest moment for which the kept answer is known to be true, or null where none is kept. */
+  protected trueAt(body: Record<string, Json>): Date | null {
+    const key = JSON.stringify(body);
+    const kept = this.kept.get(key);
+    if (kept === undefined) return null;
+    return new Date((kept.user === null ? null : this.standing?.trueUntil(key, kept.user)) ?? kept.askedMs);
+  }
+
   /** The answer as it came, for a caller that needs to know whether it is still the same one. */
   protected async infoText(
     body: Record<string, Json>,
-    { fresh = false, withinMs, forAll = false }: { fresh?: boolean; withinMs?: number; forAll?: boolean } = {},
+    how: { fresh?: boolean; withinMs?: number; forAll?: boolean; forShorter?: boolean } = {},
   ): Promise<string> {
+    const { fresh = false, withinMs, forAll = false, forShorter = false } = how;
     const caller = forAll ? null : this.callerOf();
     const callerWaits = () => caller?.aborted !== true;
     if (!this.shareReads) return await this.readOnce(body, { wanted: callerWaits });
@@ -478,10 +574,13 @@ export abstract class HyperliquidCore {
     const type = String(body.type);
     const rare = RARE_READS.has(type);
     // A rare read is good for minutes, so it opens a stream only for a caller that needs it newer than that.
-    const stream = rare && withinMs === undefined ? null : this.marketStream;
+    // What an order is judged by is asked for: an account can also move where no trade tells of it.
+    const isJudged = MONEY_READS.has(type) && carriesAnOrder(this.laneOf());
+    const seat = user === null || isJudged ? null : (this.seats?.of(user) ?? null);
+    const stream = seat?.stream ?? (rare && withinMs === undefined ? null : this.marketStream);
     // Orders and fills arrive on separate channels. Confirm a reduced order with a read started after that order.
     const confirmFills = fresh && type === 'userFillsByTime';
-    const streamed = confirmFills ? undefined : stream?.answer(body);
+    const streamed = confirmFills || seat !== null ? undefined : stream?.answer(body);
     if (streamed !== undefined) {
       if (rare) this.keep(key, { text: streamed, user, type });
       else if (user !== null) this.kept.delete(key);
@@ -489,11 +588,36 @@ export abstract class HyperliquidCore {
       return streamed;
     }
     const now = this.clock().getTime();
+    const pushed = confirmFills ? undefined : seat?.latest(body);
+    if (pushed !== undefined) this.keepPushed(key, { ...pushed, user, type });
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
+    // Whether a stop still waits is never answered from before, except to a page, which says of when it is.
+    const isAsked = fresh || isJudged || (ORDER_LISTS.has(type) && this.laneOf() !== 'person');
+    const trueMs = isAsked || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
+    if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) {
+      const text = this.textAt(body, kept, trueMs);
+      const longest = forShorter ? undefined : this.longest.get(this.longestKey(body));
+      if (longest !== undefined && longest.startTime === body.startTime) longest.wantedMs = now;
+      if (text !== null) return text;
+    }
+    if (pushed !== undefined && now - pushed.atMs < Math.min(PUSH_FRESH_MS, withinMs ?? PUSH_FRESH_MS)) {
+      this.streamed(body, pushed.text);
+      return pushed.text;
+    }
+    const sinceOf = LISTS_SINCE[type];
+    if (sinceOf && !fresh) {
+      const longer = this.longerThan(body, now);
+      if (longer !== null) {
+        const rows = arr(parseJson(await this.infoText({ ...body, startTime: longer }, { ...how, forShorter: true })), type);
+        // One that has grown past it may be cut at its end: then this caller reads its own.
+        if (rows.length <= LONGEST_SHARED)
+          return JSON.stringify(rows.filter((row) => int(sinceOf(row), `${type} time`) >= Number(body.startTime)));
+      }
+    }
     let inFlight = fresh ? undefined : this.reading.get(key);
-    if (this.laneOf() === 'order' && inFlight?.waitsForRoom() === true) inFlight = undefined;
+    if (carriesAnOrder(this.laneOf()) && inFlight?.waitsForRoom() === true) inFlight = undefined;
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
       const callers = new Set([caller]);
@@ -504,9 +628,10 @@ export abstract class HyperliquidCore {
         startedMs = this.clock().getTime();
         return this.readOnce(body, { retry429: true, onRoom: () => (waitsForRoom = false), wanted });
       };
-      const live = confirmFills ? null : (stream?.untilLive(body) ?? null);
+      const soon = seat === null ? (stream?.untilLive(body) ?? null) : carriesAnOrder(this.laneOf()) ? null : seat.untilPushed(body);
+      const live = confirmFills ? null : soon;
       const onceLive = () => {
-        const text = stream?.answer(body);
+        const text = seat === null ? stream?.answer(body) : seat.latest(body)?.text;
         if (text === undefined) return send();
         this.streamed(body, text);
         return text;
@@ -517,7 +642,11 @@ export abstract class HyperliquidCore {
           const newer = type === 'l2Book' ? stream?.answer(body) : undefined;
           const text = newer ?? answered;
           if (text !== answered) this.streamed(body, text);
-          if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type });
+          if (epoch === this.epochOf(user, type)) {
+            this.keep(key, { text, user, type }, startedMs);
+            if (user !== null) this.standing?.learn({ key, user, type, text, askedMs: startedMs });
+          }
+          if (sinceOf) this.noteLongest(body, text, forShorter);
           return text;
         })
         .finally(() => {
@@ -539,6 +668,35 @@ export abstract class HyperliquidCore {
     }
   }
 
+  private longestKey(body: Record<string, Json>): string {
+    return JSON.stringify({ ...body, startTime: null });
+  }
+
+  /** Where the longest list begins that is read anyway and holds this one. Null: this one is read by itself. */
+  private longerThan(body: Record<string, Json>, now: number): number | null {
+    const one = this.longest.get(this.longestKey(body));
+    if (!one || typeof body.startTime !== 'number' || now - one.wantedMs >= LONGEST_WANTED_MS) return null;
+    return one.startTime < body.startTime ? one.startTime : null;
+  }
+
+  private noteLongest(body: Record<string, Json>, text: string, forShorter: boolean): void {
+    if (typeof body.startTime !== 'number') return;
+    const key = this.longestKey(body);
+    const now = this.clock().getTime();
+    const known = this.longest.get(key);
+    if (known && known.startTime < body.startTime && now - known.wantedMs < LONGEST_WANTED_MS) return;
+    const answer = parseJson(text);
+    // A longer one than that serves nobody else, and the next longest takes its place.
+    if (!Array.isArray(answer) || answer.length > LONGEST_SHARED) {
+      if (known?.startTime === body.startTime) this.longest.delete(key);
+      return;
+    }
+    this.longest.delete(key);
+    const [oldest] = this.longest.keys();
+    if (oldest !== undefined && this.longest.size >= LONGEST_KEPT) this.longest.delete(oldest);
+    this.longest.set(key, { startTime: body.startTime, wantedMs: forShorter && known ? known.wantedMs : now });
+  }
+
   protected forgetReads(users: readonly string[], actionType?: string): void {
     const forget = new Set(users.map((u) => u.toLowerCase()));
     const named = actionType !== undefined && Object.hasOwn(RARE_CHANGED_BY, actionType) ? RARE_CHANGED_BY[actionType] : undefined;
@@ -550,6 +708,8 @@ export abstract class HyperliquidCore {
       const epoch = this.readsEpoch.get(u) ?? { orders: 0, named: new Map<string, number>() };
       for (const type of changed) epoch.named.set(type, (epoch.named.get(type) ?? 0) + 1);
       this.readsEpoch.set(u, { orders: epoch.orders + (approval ? 0 : 1), named: epoch.named });
+      if (!approval) this.standing?.moved(u, this.clock().getTime());
+      this.seats?.sent(u);
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
@@ -563,17 +723,71 @@ export abstract class HyperliquidCore {
       for (const [k, v] of reads) if (v.user === user && outdated.includes(v.type)) reads.delete(k);
   }
 
+  /** What the exchange pushed about an account is an answer like one that was asked for, as old as the push. */
+  private keepPushed(
+    key: string,
+    of: { readonly text: string; readonly atMs: number; readonly user: string | null; readonly type: string },
+  ) {
+    const { text, atMs, user, type } = of;
+    if (user === null || (this.kept.get(key)?.askedMs ?? Number.NEGATIVE_INFINITY) >= atMs) return;
+    this.kept.set(key, { text, user, type, atMs, askedMs: atMs });
+    this.standing?.learn({ key, user, type, text, askedMs: atMs, isPushed: true });
+  }
+
+  private seatMoved(move: AccountMove): void {
+    this.forgetOutdated(move);
+    for (const [k, v] of this.kept) if (v.user === move.user && PUSHED_BY[move.what].includes(v.type)) this.kept.delete(k);
+  }
+
+  /** A kept answer as it is at a later moment for which it is still true, or null where that can't be told. */
+  private textAt(body: Record<string, Json>, kept: { readonly text: string; readonly askedMs: number }, trueMs: number): string | null {
+    const said = parseJson(kept.text);
+    if (said === null || typeof said !== 'object' || Array.isArray(said)) return kept.text;
+    const time = typeof said.time === 'number' ? { time: said.time + trueMs - kept.askedMs } : {};
+    if (body.type !== 'clearinghouseState' || arr(said.assetPositions ?? [], 'assetPositions').length === 0)
+      return JSON.stringify({ ...said, ...time });
+    const { type: _type, ...of } = body;
+    const orders = this.kept.get(JSON.stringify({ type: 'frontendOpenOrders', ...of }));
+    const markets = this.marketsCache?.index.byCoin;
+    const marks = this.marksNow();
+    if (orders === undefined || markets === undefined) return null;
+    const now = atMarks(said, {
+      markOf: (coin) => marks.get(coin),
+      tiersOf: (coin) => markets.get(coin)?.marginTiers ?? null,
+      orders: arr(parseJson(orders.text), 'open orders').map((one) => obj(one, 'open order')),
+    });
+    return now && JSON.stringify({ ...now, ...time });
+  }
+
+  /** Every market's mark as the live connection says it, followed from the first time somebody needs one. */
+  private marksNow(): ReadonlyMap<string, string> {
+    if (this.marks === null) {
+      const marks = (this.marks = new Map<string, string>());
+      this.marketStream?.watchMarks({
+        onMarks: (pushed, isWhole) => {
+          if (isWhole) marks.clear();
+          for (const [coin, mark] of pushed) marks.set(coin, mark);
+        },
+        onRefusal: () => marks.clear(),
+      });
+    }
+    return this.marks;
+  }
+
   private epochOf(user: string | null, type: string): number {
     if (user === null) return 0;
     const epoch = this.readsEpoch.get(user);
     return epoch === undefined ? 0 : NAMED_READS.has(type) ? (epoch.named.get(type) ?? 0) : epoch.orders;
   }
 
-  private keep(key: string, read: { text: string; user: string | null; type: string }): void {
+  private keep(key: string, read: { text: string; user: string | null; type: string }, askedMs?: number): void {
     const now = this.clock().getTime();
     if (this.kept.size >= 2_000)
-      for (const [k, v] of this.kept) if (now - v.atMs >= (this.keepMs[v.type] ?? freshFor(v.type))) this.kept.delete(k);
-    this.kept.set(key, { ...read, atMs: now });
+      for (const [k, v] of this.kept) {
+        const stands = v.user !== null && this.standing !== null && this.standing.trueUntil(k, v.user, { isAsked: false }) !== null;
+        if (!stands && now - v.atMs >= (this.keepMs[v.type] ?? freshFor(v.type))) this.kept.delete(k);
+      }
+    this.kept.set(key, { ...read, atMs: now, askedMs: askedMs ?? now });
   }
 
   protected spend(type: string, weight: number, user: string | null = null): void {
@@ -586,8 +800,21 @@ export abstract class HyperliquidCore {
     current.byType.set(type, row);
   }
 
+  /** A signed action that goes out now: it spends the same minute as the reads, and is never held back for it. */
+  protected spendSent(action: string, weight: number, user: string): void {
+    this.spend(`exchange:${action}`, weight);
+    this.weightBudget?.sent(this.laneOf(), user, weight);
+    this.seats?.presses(user.toLowerCase(), { isOrder: ORDER_ACTIONS.has(action) || action === 'updateLeverage' });
+  }
+
+  /** What one address may ask of the exchange is counted here: what is left of it for a page right now. Null where nothing is counted. */
+  weightLeft(): number | null {
+    return this.weightBudget?.left() ?? null;
+  }
+
   closeMarketStream(): void {
     this.marketStream?.close();
+    this.seats?.close();
   }
 
   protected markBookDropped(symbol: string): void {
@@ -675,13 +902,15 @@ export abstract class HyperliquidCore {
   ): Promise<string> {
     const type = String(body.type);
     const user = typeof body.user === 'string' ? body.user : null;
+    const lane = this.laneOf();
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
+    let listDone = () => {};
     if (this.weightBudget !== null) {
-      const lane = this.laneOf();
-      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, {
-        weight: askedWeight(body),
-        wanted,
-      });
+      const who = user?.toLowerCase() === NO_ACCOUNT ? null : user;
+      const most = mostWeight(type);
+      const ask = { weight: askedWeight(body), wanted };
+      if (most === null) counted = await this.weightBudget.admit(lane, who, ask);
+      else ({ admitted: counted, done: listDone } = await this.weightBudget.admitList(lane, who, { ...ask, most }));
       if (!counted.ok) {
         const { reason, retryInMs } = counted.refusal;
         if (reason === 'nobody_waits')
@@ -705,7 +934,11 @@ export abstract class HyperliquidCore {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
+      // A refusal that somebody's history brought on holds up no order, close or cancel, and nobody's balances, positions or open orders: those ask
+      // all the same. Only when one of them is refused too, everything but the orders waits.
+      const which = isLongList(type) ? 'lists' : 'all';
+      const heldUntilMs = which === 'lists' ? Math.max(this.heldUntilMs.lists, this.heldUntilMs.all) : this.heldUntilMs.all;
+      const heldMs = held || carriesAnOrder(lane) ? 0 : heldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
         throw new VenueReadsHeldError(
           this.venue.id,
@@ -729,10 +962,11 @@ export abstract class HyperliquidCore {
       const weight = readWeight(type, answer);
       this.spend(type, weight, user);
       if (counted?.ok) this.weightBudget?.settle(counted.entry, weight);
+      listDone();
       if (res.status === 429) {
         const said = Number(res.headers?.get('retry-after') ?? NaN);
         const holdMs = Number.isFinite(said) && said > 0 ? Math.min(Math.max(said * 1000, READ_HOLD_MS), READ_HOLD_MAX_MS) : READ_HOLD_MS;
-        this.readsHeldUntilMs = Math.max(this.readsHeldUntilMs, this.clock().getTime() + holdMs);
+        this.heldUntilMs[which] = Math.max(this.heldUntilMs[which], this.clock().getTime() + holdMs);
         if (retry429) {
           clearTimeout(timer);
           await new Promise((r) => setTimeout(r, holdMs));
@@ -741,7 +975,7 @@ export abstract class HyperliquidCore {
         throw new VenueReadsHeldError(
           this.venue.id,
           `info ${String(body.type)} answered HTTP 429`,
-          this.readsHeldUntilMs - this.clock().getTime(),
+          this.heldUntilMs[which] - this.clock().getTime(),
         );
       }
       if (!res.ok) throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} answered HTTP ${res.status}`);
@@ -752,12 +986,18 @@ export abstract class HyperliquidCore {
       throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} failed: ${(error as Error).message}`);
     } finally {
       clearTimeout(timer);
+      listDone();
     }
   }
 
   protected asOf<T>(value: T, venueTimeMs?: number): AsOf<T> {
     const venueTime = venueTimeMs !== undefined ? new Date(venueTimeMs) : null;
     return { venueId: this.venue.id, value, asOf: venueTime ?? this.clock(), reportedAt: venueTime };
+  }
+
+  /** The same for a list whose answer may have been kept: it is of the time it was asked for, and can't know what happened since. */
+  protected asAsked<T>(value: T, askedAt: Date): AsOf<T> {
+    return { venueId: this.venue.id, value, asOf: askedAt, reportedAt: null };
   }
 
   protected user(account: UserVenueAccount): string {
@@ -776,7 +1016,7 @@ export abstract class HyperliquidCore {
     const usable = cached !== null && !onMiss && ageMs < MARKETS_TTL_MS + MARKETS_REFRESH_GRACE_MS;
     const failed = this.marketsFailed;
     // An order never waits out a failure that another caller met: it asks again itself.
-    if (failed && now < failed.untilMs && this.marketsInFlight === null && (usable || this.laneOf() !== 'order')) {
+    if (failed && now < failed.untilMs && this.marketsInFlight === null && (usable || !carriesAnOrder(this.laneOf()))) {
       if (usable) return cached.index;
       throw failed.error;
     }
@@ -924,7 +1164,8 @@ export abstract class HyperliquidCore {
         byCoin.set(market.coin, market);
       });
     }
-    return { bySymbol, byCoin, dexCollateral, dexEquityAssets };
+    const tokenNames = new Map([...tokens].map(([index, { name }]) => [index, name]));
+    return { bySymbol, byCoin, dexCollateral, dexEquityAssets, tokenNames };
   }
 
   /** External: A HIP-3 market's asset number is 100000 + the DEX's index × 10000 + its index in the DEX's own listing (Hyperliquid's asset-ids docs). */
@@ -1056,6 +1297,12 @@ export abstract class HyperliquidCore {
   protected async market(symbol: string): Promise<HlMarket> {
     const m = (await this.loadMarkets()).bySymbol.get(symbol) ?? (await this.loadMarkets(true)).bySymbol.get(symbol);
     if (!m) throw refusal(this.venue.id, 'unknown_market', `${symbol} is not listed on this venue`);
+    return m;
+  }
+
+  protected async marketByNumber(asset: number): Promise<HlMarket> {
+    const m = [...(await this.loadMarkets()).byCoin.values()].find((one) => one.asset === asset);
+    if (!m) throw refusal(this.venue.id, 'unknown_market', `market number ${asset} is not listed on this venue`);
     return m;
   }
 

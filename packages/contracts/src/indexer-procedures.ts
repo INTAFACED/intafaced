@@ -106,10 +106,14 @@ export const INDEXER_EXPLORER_ADDRESS_TXS = defineProcedure({
     address: addressSchema,
     cursor: txCursorSchema.optional(),
     limit: z.number().int().min(1).optional(),
+    /** So many pages in one answer, as if each had been asked for after the one before. Left out: one. */
+    pages: z.number().int().min(1).max(10).optional(),
   }),
   output: z.object({
     rows: z.array(addressTxRowSchema),
     nextCursor: txNextCursorSchema,
+    /** The `pages` that were asked for, said again. A service from before that input leaves it out, and its answer is one page. */
+    pages: z.number().int().min(1).optional(),
     /** False: the node gave no trace for some block, so a coin that a contract moved there may be missing. */
     traced: z.boolean(),
     asOf: z.string(),
@@ -121,6 +125,8 @@ export const INDEXER_EXPLORER_ADDRESS_TXS = defineProcedure({
   samples: [
     { verdict: 'accept', input: { chainId: 84532, address: A } },
     { verdict: 'accept', input: { chainId: 84532, address: A, cursor: { height: 1, index: 0, hash: H }, limit: 1 } },
+    { verdict: 'accept', input: { chainId: 84532, address: A, pages: 10 } },
+    { verdict: 'refuse', input: { chainId: 84532, address: A, pages: 11 } },
     { verdict: 'refuse', input: { chainId: 84532, address: 'not-an-address' } },
   ],
 });
@@ -151,4 +157,3 @@ export const INDEXER_REFUSAL_CODES: readonly string[] = [...new Set(INDEXER_PROC
 
 export type ClobHonesty = z.infer<typeof clobHonestySchema>;
 export type ExplorerAddressTxsPage = ProcedureOutput<typeof INDEXER_EXPLORER_ADDRESS_TXS>;
-export type ExplorerAddressSummary = ProcedureOutput<typeof INDEXER_EXPLORER_ADDRESS_SUMMARY>;

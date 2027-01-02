@@ -1,6 +1,6 @@
 /** One public account, live and only read, as "Can I walk away?" wants to see it. */
 import type { PublicAccount, PublicAway, PublicPrice } from '@intafaced/account-reader';
-import type { Reading, Source } from '../night';
+import { YEARS_AT_MOST, type Reading, type Source } from '../night';
 import { div, type Look, type MarketId, type Price, type Time } from '../night/sums';
 import type { Exchange } from './exchange';
 
@@ -8,7 +8,7 @@ import type { Exchange } from './exchange';
 const PATIENCE = 15_000;
 /** After a trade the money and a new market are read. So long it only says that it reads again, and then what is still missing. */
 const AGAIN_FOR = 5_000;
-/** So long the first look waits for the worst day of a trade without a stop once all else is here, or its stop would change under somebody's eyes. */
+/** So long the first look waits for the worst day of each trade once all else is here, or its stop and the amount would change under somebody's eyes. */
 const DAYS_FOR = 5_000;
 
 const priceFrom = ({ mark, oracle, funding, dayBefore }: PublicPrice): Price => ({
@@ -93,7 +93,6 @@ export function follow(exchange: Exchange, address: string, { days = false } = {
   }
 
   const worstDay = (id: MarketId) => exchange.worstDay(id, prices.get(id)?.price.change ?? null);
-  const isBare = (it: PublicAccount, id: MarketId) => !it.orders.some(({ coin, kind }) => coin === id && kind === 'stop');
 
   return {
     worstDay,
@@ -104,8 +103,8 @@ export function follow(exchange: Exchange, address: string, { days = false } = {
       const all = away === null && isWhole(account);
       if (days && all && !whole) {
         daysSince ??= now;
-        const bare = openIn(account).filter((id) => isBare(account!, id));
-        if (bare.map(worstDay).includes(null) && now - daysSince < DAYS_FOR) return 'reading';
+        const open = openIn(account);
+        if (open.length <= YEARS_AT_MOST && open.map(worstDay).includes(null) && now - daysSince < DAYS_FOR) return 'reading';
       }
       if (all) whole = true;
       if (!whole && now - began < PATIENCE) return 'reading';

@@ -11,7 +11,7 @@ import {
   PROTOCOL_VENUE_WALLETS_OF,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
-import type { EmbeddedWalletStore } from '../embedded-wallet/embedded.js';
+import { keptAlone, type EmbeddedWalletStore } from '../embedded-wallet/embedded.js';
 import { embeddedWalletTrpcError } from '../embedded-wallet/router.js';
 import { getAddress as toChecksum, type Address } from 'viem';
 import { WALLET_SESSION_UNSET, WALLET_SIGNATURE_NOT_OWNER } from '../address-book/session.js';
@@ -123,7 +123,7 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
         if (!deps.embedded) throw new Error('nothing here can say which wallet was made for this person');
         const [made, rows] = await Promise.all([deps.embedded.find(input.userId), deps.store.list(input.userId, deps.chainId())]);
         return {
-          made: made && { address: made.address, test: made.test, keptAt: made.backedUpAt?.toISOString() ?? null },
+          made: made && { address: made.address, test: made.test, keptAt: keptAlone(made)?.toISOString() ?? null },
           connected: rows.map((row) => row.address),
         };
       }),

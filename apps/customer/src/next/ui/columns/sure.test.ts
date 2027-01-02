@@ -4,20 +4,27 @@ import { onLine } from '../../base/exits.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import type { Danger, Draft, Live, Plug, Position } from '../../plug.ts';
 import { costOf, typedNumber } from './kit.tsx';
-import { hear } from './left.ts';
+import { leftFor } from './left.ts';
 import { closesWhat, draftTitle, guarded, notYet } from './sure.tsx';
 import { coinRisks, leadsTo, needs, received, pressOf } from './trail.ts';
+import { takesAway } from './waiting.ts';
 
 // Catches: "Hold to set the target" and "Your target stands" for a target that was taken away.
 it('never says of a stop or a target that was taken away that it stands', () => {
   const says = (stop: string, target: string) => Object.values(guarded({ do: 'protect', market: 'SOL-PERP', stop, target }));
-  expect(says('keep', 'none')).toEqual(['Take the target away', 'The target is gone']);
-  expect(says('none', 'keep')).toEqual(['Take the stop away', 'The stop is gone']);
-  expect(says('none', 'none')).toEqual(['Take the stop and the target away', 'The stop and the target are gone']);
-  expect(says('keep', '70')).toEqual(['Set the target', 'Your target stands']);
-  expect(says('entry', 'keep')).toEqual(['Set the stop', 'Your stop stands']);
-  expect(says('50', '70')).toEqual(['Set the stop and the target', 'Your stop and the target stand']);
-  expect(says('50', 'none')).toEqual(['Change the stop and the target', 'Your stop and the target are changed']);
+  expect(says('keep', 'none')).toEqual(['Remove take profit', 'Take profit removed']);
+  expect(says('none', 'keep')).toEqual(['Remove stop loss', 'Stop loss removed']);
+  expect(says('none', 'none')).toEqual(['Remove stop loss and take profit', 'Stop loss and take profit removed']);
+  expect(says('keep', '70')).toEqual(['Set take profit', 'Take profit placed']);
+  expect(says('entry', 'keep')).toEqual(['Set stop loss', 'Stop loss placed']);
+  expect(says('50', '70')).toEqual(['Set stop loss and take profit', 'Stop loss and take profit placed']);
+  expect(says('50', 'none')).toEqual(['Change stop loss and take profit', 'Stop loss and take profit changed']);
+});
+
+// Catches: "Its stop loss goes with it." and right below it "This takes your stop away." on the review of a close.
+it('says once that a stop goes: a close does so in its sentence', () => {
+  expect(takesAway({ removes: ['stop'], effect: 'closes' })).toBeNull();
+  expect(takesAway({ removes: ['stop'] })).toBe('This removes your stop loss.');
 });
 
 // Catches: "Hold to close everything" on a review that leaves one trade open or closes only a share.
@@ -39,7 +46,7 @@ it('counts only the stops that the review lets through', () => {
   const draft: Draft = { do: 'protect all', stops: both.map(({ market, stop }) => ({ market, stop })) };
   const says = (guards: typeof both) => draftTitle(whatGoes(draft, { guards }), '', false, (one) => one);
   expect(says(both)).toBe('Set 2 stops');
-  expect(says(both.slice(1))).toBe('Set the stop');
+  expect(says(both.slice(1))).toBe('Set stop loss');
   expect(whatGoes(draft, { guards: both.slice(1) })).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '95', target: 'keep' });
 });
 
@@ -51,6 +58,7 @@ it('says on Home what became of an order, until somebody read it', () => {
     markets: is([]),
     dangers: is([]),
     positions: is([]),
+    noticeScope: is('sure'),
     holds: is([{ market: 'BTC-PERP', since: 1, words: 'It has no answer yet.' }]),
     became: is([one, { ...one, at: Date.now() - 2 * 86_400_000 }]),
   } as Partial<Plug> as Plug;
@@ -58,7 +66,7 @@ it('says on Home what became of an order, until somebody read it', () => {
   expect(needs(plug).map(costOf)).toEqual(['We are asking the exchange', 'See what became of it']);
   const waits = ['BTC: no answer yet', { k: 'lost', market: 'BTC-PERP', since: 1, words: 'It has no answer yet.' }];
   expect(says()).toEqual([waits, ['SOL: it didn’t go through', { k: 'lost', market: 'SOL-PERP', since: one.at, words: '', only: true }]]);
-  hear([one]);
+  leftFor(plug).hear([one]);
   expect(says()).toEqual([waits]);
 });
 
@@ -128,16 +136,23 @@ it('Home omits just the repair its main sentence already names', () => {
   const stop = { orderId: '1', trigger: '50', result: null, open: null, covers: '0.05', bare: '1.9' },
     part = { market: 'BTC-PERP', side: 'long', size: '2', stop, guards: [], guardsRead: 'known' } as Partial<Position> as Position;
   expect(needs({ ...plug, positions: is([part]) }).flatMap((x) => (x.market && /stop/.test(x.id) ? [[x.act, x.page.k]] : []))).toEqual([
-    ['Set auto-sell', 'exit'],
+    ['Set stop loss', 'exit'],
     ['Cover it', 'sure'],
   ]);
   // A remembered row still has an amount and a price, but cannot certify today's stop.
   const old: Live<readonly Position[]> = { ...is([part]), read: () => ({ is: 'old', value: [part], at: 0 }) };
-  expect(needs({ ...plug, positions: old }).find((x) => x.market === 'BTC-PERP')?.page.k).toBe('exit');
+  const remembered = needs({ ...plug, positions: old }).find((x) => x.market === 'BTC-PERP');
+  expect(remembered).toMatchObject({
+    words: 'BTC: current risk can’t be confirmed',
+    cost: null,
+    act: 'Look at it',
+    page: { k: 'coin' },
+  });
+  expect(remembered!.page).not.toHaveProperty('draft');
   const warning = risk(part.market);
   for (const guardsRead of ['known', 'unknown', 'old'] as const) {
     const positions = [{ ...part, guardsRead }];
-    expect(coinRisks([part.market], positions, [warning])).toEqual([warning]);
+    expect(coinRisks(plug, [part.market], positions, [warning])).toEqual([warning]);
     expect(leadsTo({ ...plug, positions: is(positions) }, part.market, warning.fix!).covers).toBe(guardsRead === 'known');
   }
   // Catches: "Cover it" on Home that only opens the coin, where the same button waits for a second press (seen on the beta).
@@ -162,9 +177,19 @@ it('accepts decimal commas and US thousands in typed form numbers', () => {
 it('names a stop that isn’t at the exchange yet, and one that stands by its name alone', () => {
   expect(onLine('stop', { moves: false }, '−$709.95', true)).toBe('Stop, not set yet: −$709.95 from now');
   expect(onLine('stop', { moves: true }, null, false)).toBe('New stop, not set yet');
-  expect(onLine('target', null, '+$1,984.01', true)).toBe('Target +$1,984.01 from now');
+  expect(onLine('target', null, '+$1,984.01', true)).toBe('Take profit +$1,984.01 from now');
   const protect = (stop: string, target: string): Draft => ({ do: 'protect', market: 'BTC-PERP', stop, target });
-  expect(notYet(protect('50661', 'keep'))).toBe('This stop isn’t set yet.');
-  expect(notYet(protect('50661', '47550'))).toBe('This stop and target aren’t set yet.');
+  expect(notYet(protect('50661', 'keep'))).toBe('Stop loss not set yet.');
+  expect(notYet(protect('50661', '47550'))).toBe('Stop loss and take profit not set yet.');
   expect(notYet(protect('none', 'keep'))).toBeNull();
+  // Catches: "Not set yet" and "Set stop loss" over a stop that stands and is moved.
+  const says = (stop: string, target: string, ...shifts: ('stop' | 'target')[]) => {
+    const draft = protect(stop, target);
+    return [draftTitle(draft, 'BTC', false, (one) => one, shifts), notYet(draft, shifts)];
+  };
+  expect(says('50661', 'keep', 'stop')).toEqual(['Move stop loss', 'Stop loss not moved yet.']);
+  expect(says('keep', '47550', 'target')).toEqual(['Move take profit', 'Take profit not moved yet.']);
+  expect(says('50661', '47550', 'stop', 'target')).toEqual(['Move stop loss and take profit', 'Stop loss and take profit not moved yet.']);
+  expect(says('50661', '47550', 'stop')).toEqual(['Change stop loss and take profit', 'Stop loss and take profit not changed yet.']);
+  expect(says('50661', 'none', 'stop')).toEqual(['Change stop loss and take profit', 'Stop loss not moved yet.']);
 });

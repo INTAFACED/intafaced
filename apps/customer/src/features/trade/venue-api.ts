@@ -5,7 +5,12 @@ import { SHARED_TRADE_READ, SHARED_TRADE_SHARE } from '@intafaced/contracts/trad
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ACTION_RELEASE } from '@intafaced/contracts/trade-venue-action-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
-import { venueAgentsSchema, venueDeparturesSchema, venueOwnMovesSchema } from '@intafaced/contracts/protocol-venue-account';
+import {
+  venueAgentsSchema,
+  venueDeparturesSchema,
+  venueDepositsSchema,
+  venueOwnMovesSchema,
+} from '@intafaced/contracts/protocol-venue-account';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import { keptHere } from '../../shared/kept-here';
 import { notePractice } from '../../shared/practice';
@@ -40,11 +45,14 @@ import {
   venueCandlesReadSchema,
   venueBalanceSchema,
   venueOrderSchema,
+  venueOrderOverTimeSchema,
   venueHistoryPageSchema,
   type VenueHistoryQuery,
   venueFillSchema,
   venueArrivalSchema,
   venuePositionSchema,
+  venueLendingSchema,
+  venueLoanReadSchema,
   venueLeverageChangeSchema,
   venueIsolatedMarginSchema,
   venueAccountSummarySchema,
@@ -55,6 +63,7 @@ import {
   venueLeverageSchema,
   venueOpeningRoomSchema,
   venueFeeTierSchema,
+  venueReferralSchema,
   venuePreviewSchema,
   type VenueOutcome,
   type VenueWithdrawalAsset,
@@ -141,7 +150,9 @@ export interface OrderIntent {
   label?: string | null;
   clientOrderKey: string;
   parentClientOrderKey?: string;
-  trigger?: { price: string; source: 'mark'; role: 'stop_loss' | 'take_profit' };
+  trigger?: { price: string; source: 'mark'; role: 'stop_loss' | 'take_profit'; trail?: { by: 'price' | 'percent'; retracement: string } };
+  /** Of an order that opens once a price is reached: our service sets these on what fills. */
+  exitsOnFill?: readonly { role: 'stop_loss' | 'take_profit'; price: string; source: 'mark' }[];
   builderFee: null;
 }
 export type VenueIntent =
@@ -154,6 +165,7 @@ export type VenueIntent =
   | { kind: 'schedule_cancel'; timeoutSec: number; time: null }
   | { kind: 'update_leverage'; symbol: string; leverageBps: number; marginMode: VenueMarginMode }
   | { kind: 'approve_builder_fee'; builder: string; maxFeeBps: string }
+  | { kind: 'set_referrer'; code: string }
   | {
       kind: 'withdraw';
       asset: VenueWithdrawalAsset;
@@ -186,6 +198,8 @@ export type VenueIntent =
   | { kind: 'move_position'; subAccount: string; direction: 'into_sub_account' | 'out_of_sub_account'; symbol: string; moveKey: string }
   | { kind: 'vault_transfer'; vault: string; direction: 'deposit' | 'withdraw'; asset: string; amount: string; moveKey: string }
   | { kind: 'staking_transfer'; direction: 'to_staking' | 'to_spot'; asset: string; amount: string; moveKey: string }
+  | { kind: 'borrow'; asset: string; amount: string; behind: { asset: string; amount: string }; moveKey: string; changes: number }
+  | { kind: 'repay'; asset: string; amount: string; moveKey: string; changes: number }
   | { kind: 'staking_delegate'; validator: string; direction: 'delegate' | 'undelegate'; asset: string; amount: string; moveKey: string };
 
 const part = (value: string) => value.toLowerCase().replace(/[^a-z0-9.-]/g, '-');
@@ -205,6 +219,7 @@ export const keys = {
     venueId
       ? `builder-approval:${part(owner)}:${part(venueId)}:${part(builder)}:${maxFeeBps}:${draft}`
       : `builder-approval:${part(owner)}:${part(builder)}:${maxFeeBps}:${draft}`,
+  referrer: (owner: string, draft: string) => `referrer:${part(owner)}:${draft}`,
   withdraw: (owner: string, draft: string) => `withdraw:${part(owner)}:${draft}`,
   replacement: (owner: string, symbol: string, draft: string) => `order:${part(owner)}:${part(symbol)}:replace-${draft}`,
   cancelBatch: (owner: string, draft: string) => `cancel-batch:${part(owner)}:${draft}`,
@@ -372,6 +387,10 @@ function historyArgs(query: Record<string, string | undefined>): Record<string, 
   return filters;
 }
 
+const HOUR_MS = 3_600_000;
+/** `reportedAt`: the list holds every payment before it. It lies behind `asOf` at the first hour that still waits for its rate. */
+const fundingPaymentsRead = asOf(z.array(venueFundingPaymentSchema)).extend({ reportedAt: z.string().nullish() });
+
 export function isNotOffered(failure: { readonly code?: string } | null | undefined): boolean {
   return failure?.code === 'trade.venue.not_offered';
 }
@@ -506,7 +525,10 @@ export function venueApi(api: ApiClient) {
     return answer;
   };
   const status = async (signal?: AbortSignal): Promise<ApiResult<VenueStatus>> => {
-    const answer = await notePractice(api.rest('/venue/status', venueStatusSchema, { signal }));
+    const flight = api.rest('/venue/status', venueStatusSchema, { signal });
+    // Every read of the own account waits to hear how it is read: on a page that opens, this answer says it, and nobody asks a second time.
+    noteVenueStatusFlight(api, flight);
+    const answer = await notePractice(flight);
     if (!answer.ok) return answer;
     const says = JSON.stringify(answer.data);
     if (refused.status !== null && refused.status !== says) refused.answers.clear();
@@ -624,8 +646,12 @@ export function venueApi(api: ApiClient) {
     agents: (owner: string, signal?: AbortSignal) => ownRead('agents', '/agents', venueAgentsSchema, { owner }, signal),
     departures: (owner: string, signal?: AbortSignal) => ownRead('departures', '/departures', venueDeparturesSchema, { owner }, signal),
     ownMoves: (owner: string, signal?: AbortSignal) => ownRead('ownMoves', '/own-moves', venueOwnMovesSchema, { owner }, signal),
+    loan: (owner: string, signal?: AbortSignal) => ownRead('loan', '/loan', venueLoanReadSchema, { owner }, signal),
+    lending: (owner: string, signal?: AbortSignal) => ownRead('lending', '/lending', asOf(venueLendingSchema), { owner }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
+    ordersOverTime: (owner: string, signal?: AbortSignal) =>
+      ownRead('ordersOverTime', '/orders/over-time', asOf(z.array(venueOrderOverTimeSchema)), { owner }, signal),
     orderHistory: (owner: string, query: VenueHistoryQuery, signal?: AbortSignal) =>
       ownRead('orderHistory', '/orders/history', venueHistoryPageSchema, { ...query, owner }, signal),
     orderByClientId: (owner: string, clientOrderId: string, signal?: AbortSignal) =>
@@ -641,7 +667,9 @@ export function venueApi(api: ApiClient) {
       } = {},
     ) => ownRead('fills', '/fills', asOf(z.array(venueFillSchema)), { owner, since, ...at }, signal),
     arrivals: (owner: string, signal?: AbortSignal, at: { venueId?: string; subAccount?: string } = {}) =>
-      read('/arrivals', asOf(z.array(venueArrivalSchema)), { owner, ...at }, signal),
+      ownRead('arrivals', '/arrivals', asOf(z.array(venueArrivalSchema)), { owner, ...at }, signal),
+    /** For a screen. What sends money asks our service (`createVenueAccountApi`). */
+    deposits: (owner: string, signal?: AbortSignal) => ownRead('deposits', '/deposits', venueDepositsSchema, { owner }, signal),
     positions: (owner: string, signal?: AbortSignal, at: { venueId?: string; subAccount?: string } = {}) =>
       ownRead('positions', '/positions', asOf(z.array(venuePositionSchema)), { owner, ...at }, signal),
     subAccounts: (owner: string, signal?: AbortSignal, venueId?: string) =>
@@ -673,8 +701,21 @@ export function venueApi(api: ApiClient) {
       ownRead('accountMode', '/account-mode', asOf(venueAccountModeSchema), { owner, venueId }, signal),
     vaultHoldings: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/vault-holdings', asOf(venueVaultHoldingsSchema), { owner, venueId }, signal),
-    fundingPayments: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
-      ownRead('fundingPayments', '/funding-payments', asOf(z.array(venueFundingPaymentSchema)), { owner, since, venueId }, signal),
+    /** `pendingFrom`: the first full hour that was taken off the account while its rate, and so its amount, isn't published yet. */
+    fundingPayments: async (
+      owner: string,
+      since: string,
+      signal?: AbortSignal,
+      venueId?: string,
+    ): Promise<ApiResult<z.infer<typeof fundingPaymentsRead> & { pendingFrom?: string }>> => {
+      const read = await ownRead('fundingPayments', '/funding-payments', fundingPaymentsRead, { owner, since, venueId }, signal);
+      if (!read.ok) return read;
+      // the time of the read itself changes with each one, and an answer that says the same has to stay the same
+      const { reportedAt, ...data } = read.data;
+      const from = reportedAt ? Date.parse(reportedAt) : NaN;
+      const isOwed = from % HOUR_MS === 0 && from < Date.parse(data.asOf);
+      return { ...read, data: reportedAt && isOwed ? { ...data, pendingFrom: reportedAt } : data };
+    },
     leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string, fresh = false) =>
       ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal, ownReaderOf, fresh),
     /** Null where the browser doesn't read the exchange itself: nobody else has this figure newer than half an hour. */
@@ -685,6 +726,7 @@ export function venueApi(api: ApiClient) {
     },
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
+    referral: (owner: string, signal?: AbortSignal) => ownRead('referral', '/referral', asOf(venueReferralSchema), { owner }, signal),
     feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
     ordersByClientIdOn: (venueId: string, owner: string, clientOrderId: string, signal?: AbortSignal) =>
@@ -743,7 +785,9 @@ export function venueApi(api: ApiClient) {
     },
     /** Gives back the market of an action that was made ready and never sent. It goes on when the page closes. */
     release: (actionKey: string) => api.call(VENUE_ACTION_RELEASE, { actionKey }, { keepalive: true }),
-    protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
+    /** `engine`: only what our server holds, which costs the exchange nothing. Without it also every stop that was sent there. */
+    protections: (owner: string, signal?: AbortSignal, restsOn?: 'engine') =>
+      read('/protections', protectionListSchema, { owner, restsOn }, signal),
     entryExits: (owner: string, signal?: AbortSignal) => api.call(ENTRY_EXITS_LIST, { owner }, { signal }),
     shareTrade: (own: z.input<(typeof SHARED_TRADE_SHARE)['input']>, signal?: AbortSignal) => api.call(SHARED_TRADE_SHARE, own, { signal }),
     sharedTrade: (code: string, signal?: AbortSignal) => api.call(SHARED_TRADE_READ, { code }, { signal }),

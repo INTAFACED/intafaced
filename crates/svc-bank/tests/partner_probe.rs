@@ -107,6 +107,7 @@ fn mk_door(db: &TestDb, world: &Arc<Mutex<World>>) -> BankDoor {
         store: db.store(),
     })
     .unwrap()
+    .with_transfers(support::open_accounts())
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(StoryFreeze(Arc::clone(world))),
@@ -670,13 +671,15 @@ fn test_partner_validation_and_test_age_door() {
 
     // /test-partner/* validation and /internal/test/age auth & subject bounds.
     assert_eq!(call(&bank, "GET", "/test-partner/venue", &[], "").0, 200);
+    let account =
+        format!(r#"{{"account":{{"venueId":"other","owner":"{ADA}","subAccount":null}}}}"#);
     assert_eq!(
         call(
             &bank,
             "POST",
             "/test-partner/balances",
-            &[("content-type".to_owned(), "application/json".to_owned())],
-            &format!(r#"{{"account":{{"venueId":"other","owner":"{ADA}","subAccount":null}}}}"#)
+            &s2s_headers("local-test-stack", &account),
+            &account
         )
         .0,
         400

@@ -4,16 +4,17 @@
  */
 import type { Dec, Draft, Market } from '../../plug.ts';
 import type { RestOrder } from '../../plug/rest.ts';
-import { A_DAY, entries, lasting, looser, moment, morning } from '../reviews.ts';
+import { A_DAY, entries, lasting, looser, moment, morning, opensAt } from '../reviews.ts';
 import { cmp, div, mul, neg, plain as clean, sign, sub } from '../dec.ts';
 import { dayLimits } from '../day-limit.ts';
 import { percent, price } from '../format.ts';
 import { accountAmount } from '../total.ts';
 import { rest } from './deeds.ts';
-import type { Shelf } from './markets.ts';
+import { label, type Shelf } from './markets.ts';
+import { whichDollars } from './numbers.ts';
 import type { Row, Seen } from './rows.ts';
 import { val } from './rows.ts';
-import { marketBy } from './typed.ts';
+import { marketBy, marketsBy } from './typed.ts';
 import { amountOf, cash, comma } from './words.ts';
 
 const row = (id: string, title: string, note: string, off: string | null, means: string, more: Partial<Row> = {}): Row => ({
@@ -33,6 +34,27 @@ const usdc = (a: Dec): string => `${cash(a).replace(/\.00$/, '')} USDC`;
 
 // ---------------------------------------------------------------- no new trades
 
+/**
+ * "Until 9", "before 9:30am", "till noon": the next time their own clock says so. Null: it isn't a time. A time without am or pm is read on 24 hours, and the
+ * line says which day it means.
+ */
+export function clockAt(text: string, now: number): number | null {
+  const a =
+    /^(?:until|till|til|before)\s+(?:(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|o['’]?clock)?|(noon|midday|midnight))(?:\s+(?:today|tomorrow))?$/i.exec(
+      text,
+    );
+  if (!a) return null;
+  const half = a[3]?.toLowerCase(),
+    said = a[4] ? (/midnight/i.test(a[4]) ? 0 : 12) : Number(a[1]),
+    hour = half === 'pm' && said < 12 ? said + 12 : half === 'am' && said === 12 ? 0 : said,
+    minute = Number(a[2] ?? 0);
+  if (hour > 23 || minute > 59 || ((half === 'am' || half === 'pm') && (said > 12 || said < 1))) return null;
+  const at = new Date(now);
+  at.setHours(hour, minute, 0, 0);
+  if (at.getTime() <= now) at.setDate(at.getDate() + 1);
+  return at.getTime();
+}
+
 const HOURS = /^(?:for\s+)?(?:(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|hours?))?\s*(?:(\d+)\s*(?:m|mins?|minutes?))?$/i;
 /** "done", "done 1h", "done for today", "i'm done", "no more trades": nothing new opens until then. */
 export function doneLine(s: Seen, names: Shelf, text: string): Row | null {
@@ -48,7 +70,9 @@ export function doneLine(s: Seen, names: Shelf, text: string): Row | null {
   const open = entries(val(s.plug.orders.read()) ?? [], val(s.plug.positions.read()) ?? [], named).length,
     next = ['done', 'done 1h', 'done 4h'];
   let until: number;
-  if (!tail || /^(?:for )?(?:today|the day|now)$|^(?:un)?till? tomorrow$/i.test(tail)) until = morning(now);
+  const clock = clockAt(tail, now);
+  if (clock !== null) until = clock;
+  else if (!tail || /^(?:for )?(?:today|the day|now)$|^(?:un)?till? tomorrow$/i.test(tail)) until = morning(now);
   else {
     const h = HOURS.exec(tail);
     if (!h || (!h[1] && !h[2]))
@@ -66,7 +90,10 @@ export function doneLine(s: Seen, names: Shelf, text: string): Row | null {
     until = now + long;
   }
   // The review says the moment of the press, not of the last letter.
-  const order = (): RestOrder => ({ do: 'done', until: tail && until !== morning(now) ? s.now() + (until - now) : morning(s.now()) });
+  const order = (): RestOrder => ({
+    do: 'done',
+    until: clock !== null ? clock : tail && until !== morning(now) ? s.now() + (until - now) : morning(s.now()),
+  });
   return row(
     'done',
     `No new trades until ${moment(until, now)}`,
@@ -130,16 +157,21 @@ export function limitLine(s: Seen, text: string): Row | null {
     .replace(/^i(?:['’]?m| am)?\s+(?:down|lose|lost|losing)\s*/i, '')
     .replace(/^(?:losing|a loss of)\s*/i, '');
   const now = rules?.dayLoss.now ?? null,
-    has = now ? usdc(now.most) : 'none now',
+    // The first one can wait for the next day. Nothing counts until then, and it can be taken away like any other.
+    first = now ? null : (rules?.dayLoss.coming ?? null),
+    has = now ? usdc(now.most) : first?.to ? `${usdc(first.to.most)} from ${moment(first.at, s.now())}` : 'none now',
+    is = now !== null || !!first?.to,
     fits = now ? [] : fitting(s, rules?.today.lost ?? null),
-    next = now ? ['day limit off'] : fits,
+    next = is ? ['day limit off'] : fits,
     asks = `How much may a day lose?${next.length ? '' : ' Such as 500.'}`;
   if (/^(?:off|none|no|remove|away)$/i.test(tail))
-    return row('limit', 'Take the day limit off', now ? has : '', now ? null : 'There is no day limit.', 'off', {
+    return row('limit', 'Take the day limit off', is ? has : '', is ? null : 'There is no day limit.', 'off', {
       acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: null }, 'Take the day limit off', 'Take it off') }],
     });
   if (!tail) return row('limit', 'Day limit', has, asks, '', { next });
-  const n = /^(\$?\s?[\d.,]+\s?k?)\s*(.*)$/i.exec(tail),
+  // "300 from tomorrow": today stays as it is, also when it lost more already.
+  const later = /\s+(?:(?:from|starting)\s+)?tomorrow(?:\s+on)?$/i.exec(tail);
+  const n = /^(\$?\s?[\d.,]+\s?k?)\s*(.*)$/i.exec(later ? tail.slice(0, later.index) : tail),
     most = n && amountOf(n[1]!),
     left = n
       ? n[2]!
@@ -150,25 +182,34 @@ export function limitLine(s: Seen, text: string): Row | null {
   if (left.trim())
     return row('limit', 'Day limit', has, left.trim() === '%' ? 'Say it as an amount, such as 500.' : strange(left), tail, { next });
   if (!most || sign(most) <= 0) return row('limit', 'Day limit', has, asks, tail, { next });
+  const which = whichDollars(n[1]!);
+  if (which) return row('limit', 'Day limit', has, which, tail);
   const lost = rules?.today.lost ?? null,
-    to = { most, hard: true };
-  const over = lost !== null && cmp(lost, most) >= 0;
-  const note =
-    rules && looser(rules, { do: 'rule', dayLoss: to })
-      ? `now ${has} · larger counts a day later`
-      : lost === null
-        ? 'today’s loss can’t be read right now'
-        : over
-          ? `you lost ${usdc(lost)} today, so new trades would stop now`
-          : sign(lost) > 0
-            ? `${usdc(sub(most, lost))} left today`
-            : 'nothing lost today';
-  const part = over ? null : partOf(s, most);
-  return row('limit', `Day limit ${usdc(most)}`, part ? `${note} · ${part}` : note, null, clean(most), {
-    // One that is passed already does what it says, and the ones that leave something of the day stand under it.
-    ...(over ? { next: fits } : {}),
-    acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: to }, `Day limit ${usdc(most)}`, 'Set it') }],
-  });
+    to = { most, hard: true, ...(later ? { from: 'tomorrow' as const } : {}) };
+  const over = !later && lost !== null && cmp(lost, most) >= 0;
+  const today = (): string => {
+    if (lost === null) return 'today’s loss can’t be read right now';
+    if (over) return `you lost ${usdc(lost)} today, so new trades would stop now`;
+    return sign(lost) > 0 ? `${usdc(sub(most, lost))} left today` : 'nothing lost today';
+  };
+  const begins = (): string =>
+    `counts from ${rules ? moment(rules.today.until, s.now()) : 'tomorrow'}${now ? '' : ', nothing changes today'}`;
+  const note = rules && looser(rules, { do: 'rule', dayLoss: to }) ? `now ${has} · larger counts a day later` : later ? begins() : today();
+  const part = over ? null : partOf(s, most),
+    // "tomorrow" is how it is typed. The day of a limit often begins on this very one, so the title says when.
+    when = later ? ` from ${rules ? opensAt(rules.today.until, s.now()) : 'tomorrow'}` : '';
+  return row(
+    'limit',
+    `Day limit ${usdc(most)}${when}`,
+    part ? `${note} · ${part}` : note,
+    null,
+    `${clean(most)}${later ? ' from tomorrow' : ''}`,
+    {
+      // One that is passed already does what it says, and the ones that leave something of the day stand under it.
+      ...(over ? { next: fits } : {}),
+      acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: to }, `Day limit ${usdc(most)}${when}`, 'Set it') }],
+    },
+  );
 }
 
 // ---------------------------------------------------------------- all waiting orders at once
@@ -187,12 +228,47 @@ const SIDE: Readonly<Record<string, 'buy' | 'sell' | 'both'>> = {
 };
 const WAY: Readonly<Record<string, 1 | -1>> = { up: 1, higher: 1, raise: 1, down: -1, lower: -1, drop: -1 };
 const QUIET = /^(?:move|bump|shift|push|my|all|every|the|by|open|waiting|of|please|limit|and|more)$/;
+
+/** The first market moves. The others have matching orders that need a press of their own. */
+function moveMarkets(s: Seen, names: Shelf, said: string, side: 'buy' | 'sell' | 'both'): Market[] {
+  if (!said) {
+    const here = s.here && names.by.get(s.here);
+    return here ? [here] : [];
+  }
+  const base = said.replace(/ coin$/, '');
+  const options = marketsBy(s, names, base);
+  // Even the future can be quoted in USDC, so its pair name can look like the coin's exact id.
+  const exact = options.find((m) => m.id.toLowerCase() === said);
+  if (exact) return [exact];
+  const same = options.filter((m) => m.base === options[0]?.base && (base === said || m.kind === 'spot'));
+  if (same.length < 2) return same;
+  const orders = s.plug.orders.read();
+  if (orders.is !== 'known') return same.slice(0, 1);
+  // The plug's version of waiting in live/orders/move-orders.ts. An entry can have its own stop and still move.
+  const waiting = same.filter((m) =>
+    orders.value.some(
+      (o) =>
+        o.market === m.id &&
+        o.kind === 'limit' &&
+        o.price !== null &&
+        !o.trigger &&
+        !o.waitsFor &&
+        o.role !== 'stop' &&
+        o.role !== 'target' &&
+        (side === 'both' || o.side === side),
+    ),
+  );
+  return waiting.length ? waiting : same.slice(0, 1);
+}
+
 /** "btc bids up 0.1%", "asks down 50", "raise eth orders 0.2%", "btc bids +25". */
 export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
   const t = text.trim().toLowerCase();
   // "alert btc orders…", "if …" and "cancel btc orders" belong to others.
   if (/^(?:if|when|once|alert|alarm|tell|notify|remind|cancel|close|what)\b/.test(t)) return null;
   const words = t
+    // A bare buy or sell can start a new trade. Only read it as a side with an explicit group noun.
+    .replace(/\b(buy|sell)(?=\s+(?:limit\s+)?(?:orders|limits)\b)/g, '$1s')
     .replace(/([+−-])\s*(?=[\d.$])/g, ' $1')
     .replace(/(\d)\s+(%|percent|bps|usdc?|usdt|dollars?|bucks|\$)(?=\s|$)/g, '$1$2')
     .split(/[\s;]+/)
@@ -202,7 +278,13 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
   let way: 1 | -1 | null = null,
     side: 'buy' | 'sell' | 'both' | null = null,
     by: { in: 'share' | 'price'; amount: Dec } | null = null,
-    twice = false;
+    typedStep = '',
+    twice = false,
+    conflicting = false;
+  const direction = (value: 1 | -1) => {
+    if (way && way !== value) conflicting = true;
+    way = value;
+  };
   const left: string[] = [];
   for (const w of words) {
     const n = /^([+−-])?(\$?[\d.,]+k?)(%|percent|bps|usdc?|usdt|dollars?|bucks|\$)?$/.exec(w),
@@ -213,25 +295,31 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
         continue;
       }
       const unit = n[3];
+      typedStep = n[2]! + (unit ?? '');
       by =
         unit === '%' || unit === 'percent'
           ? { in: 'share', amount: div(v, '100', 'half-up') }
           : unit === 'bps'
             ? { in: 'share', amount: div(v, '10000', 'half-up') }
             : { in: 'price', amount: v };
-      if (n[1]) way = n[1] === '+' ? 1 : -1;
+      if (n[1]) direction(n[1] === '+' ? 1 : -1);
     } else if (w in SIDE) {
+      // “orders” and “limits” describe the group. They must never widen “bids” to both sides.
+      if (SIDE[w] === 'both') continue;
       if (side && side !== SIDE[w]) side = 'both';
       else side = SIDE[w]!;
-    } else if (w in WAY) way = WAY[w]!;
+    } else if (w in WAY) direction(WAY[w]!);
     else if (!QUIET.test(w)) left.push(w);
   }
-  if (!plural || !side || !way) return null;
+  if (!plural || !way) return null;
+  side ??= 'both';
   const said = left.join(' '),
-    m: Market | null = said ? marketBy(s, names, said) : s.here ? (names.by.get(s.here) ?? null) : null;
+    [m, ...others] = moveMarkets(s, names, said, side);
   const kind = side === 'buy' ? 'bids' : side === 'sell' ? 'asks' : 'orders',
     up = way === 1 ? 'up' : 'down',
-    low = (m?.base ?? 'btc').toLowerCase(),
+    named = m ? label(m, names.by) : 'btc',
+    name = m?.kind === 'spot' && named === m.base ? `${named} coin` : named,
+    low = said || m?.id.toLowerCase() || 'btc',
     next = [`${low} ${kind} ${up} 0.1%`, `${low} ${kind} ${up} 0.5%`];
   const title = (what: string): string => `Move ${what} ${up}`,
     odd =
@@ -240,8 +328,9 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
         .filter((w) => !marketBy(s, names, w))
         .join(' ') || said;
   if (!m) return row('moves', title(kind), `btc ${kind} ${up} 0.1%`, said ? strange(odd) : 'Which market?', t, {});
-  if (twice) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'Two steps in one line. Which one?', t, { next });
-  if (!by || sign(by.amount) <= 0) return row('moves', title(`${m.base} ${kind}`), next[0]!, 'By how much?', t, { next });
+  if (conflicting) return row('moves', `Move ${name} ${kind}`, '', 'Two directions in one line. Which one?', t, {});
+  if (twice) return row('moves', title(`${name} ${kind}`), next[0]!, 'Two steps in one line. Which one?', t, { next });
+  if (!by || sign(by.amount) <= 0) return row('moves', title(`${name} ${kind}`), next[0]!, 'By how much?', t, { next });
   const draft: Draft = {
     do: 'move orders',
     market: m.id,
@@ -254,17 +343,29 @@ export function moveLine(s: Seen, names: Shelf, text: string): Row | null {
     at = (x: Dec): string => price(x, m.priceStep(x));
   const step = by.in === 'share' ? `${cash(mul(by.amount, '100', 'half-up'), false, 8)}%` : cash(by.amount, false, 8),
     one = moves.length === 1;
+  const stays = others.map((o) => {
+    const what = o.kind === 'perp' && o.id === `${o.base}-PERP` ? `${o.base} futures` : label(o, names.by);
+    return `${what} ${kind} stay where they are`;
+  });
+  // "eth coin" where that is one market, else its id, and the original step, before any rounding for display.
+  const lone = (o: Market): boolean =>
+    o.kind === 'spot' && [...names.by.values()].filter((x) => x.kind === 'spot' && x.base === o.base).length === 1;
+  const more = others
+    .filter((o) => /^(?:\w+:\w+|(?:\w+:)?\w+-[a-z]+)$/i.test(o.id))
+    .map((o) => `${(lone(o) ? `${o.base} coin` : o.id).toLowerCase()} ${kind} ${up} ${typedStep}`);
   return row(
     'moves',
-    `Move ${moves.length || ''} ${m.base} ${one ? kind.slice(0, -1) : kind} ${up} ${step}`.replace(/\s+/g, ' '),
-    moves
-      .slice(0, 3)
-      .map((x) => `${at(x.from)} → ${at(x.to)}`)
-      .join(' · ') + (moves.length > 3 ? ` · ${moves.length - 3} more` : ''),
+    `Move ${moves.length || ''} ${name} ${one ? kind.slice(0, -1) : kind} ${up} ${step}`.replace(/\s+/g, ' '),
+    [
+      ...stays,
+      ...moves.slice(0, 3).map((x) => `${at(x.from)} → ${at(x.to)}`),
+      ...(moves.length > 3 ? [`${moves.length - 3} more`] : []),
+    ].join(' · '),
     stop,
     `${m.id}|${side}|${draft.by.in}|${draft.by.amount}|${moves.map((x) => x.order).join()}`,
     {
       of: [m.id],
+      ...(more.length ? { next: more } : {}),
       ...(stop ? {} : { acts: [{ id: 'review', title: 'Review', do: { to: 'review', draft } }] }),
     },
   );

@@ -10,7 +10,8 @@ use crate::errors::to_trpc;
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let out = super::auto_invest::answer(d, ctx)
         .or_else(|| super::pay_yourself::answer(d, ctx))
-        .or_else(|| super::own_moves::answer(d, ctx))?;
+        .or_else(|| super::own_moves::answer(d, ctx))
+        .or_else(|| super::spent::answer(d, ctx))?;
     Some(out.map(Some).map_err(|r| {
         to_trpc(r, || {
             service_kit::approvals::random_uuid().unwrap_or_default()

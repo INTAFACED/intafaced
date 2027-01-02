@@ -8,6 +8,7 @@ import {
   answerUserVenue,
   HL_TESTNET_WALLET_CHAIN_ID,
   requestCaller,
+  requestLane,
   startHyperliquidVenueServer,
   userVenueAnswerJson,
   userVenueHandler,
@@ -48,6 +49,13 @@ describe('the recorded TEST order (hl-recorded)', () => {
 });
 
 describe('the venue protocol over HTTP (answerUserVenue)', () => {
+  it('says what is left of the minute for a page, and null where nothing is counted', async () => {
+    const ask = async (more: object) =>
+      (await answerUserVenue(recorded(), { ...info, ...more }, { method: 'GET', path: '/weight', rawBody: '' }))[1];
+    expect(await ask({ weightLeft: () => 420 })).toEqual({ left: 420 });
+    expect(await ask({})).toEqual({ left: null });
+  });
+
   // Catches: a previous amount or a different account's fill sent after a trade, and a new row disappearing behind an old list.
   it('carries unchanged frozen fills across new lists and writes exactly the fresh amounts and times', async () => {
     const base = recorded();
@@ -78,6 +86,46 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     rows = Object.freeze([Object.freeze({ ...first, amount: parseAmount('7') })]);
     expect((await read())[0]).not.toBe(before[0]);
   });
+  // Catches: a market that moved sent with its old price or in another shape, and one that stayed still packed again for every new list.
+  it('writes only the markets that moved, and the whole list exactly as if every one had been written anew', async () => {
+    const base = recorded();
+    const at = new Date(RECORDED_ORDER_NOW_MS);
+    const rule = Object.freeze({ known: true, value: at });
+    const row = (symbol: string, price: string) =>
+      Object.freeze({
+        symbol,
+        mark: { known: true, value: parseAmount(price) },
+        tickSize: parseAmount('0.1'),
+        markRule: rule,
+        oracleRule: Object.freeze({ known: true, value: 7n }),
+        feeTerms: Object.freeze({ known: true, value: Object.freeze({ feeTimes: parseAmount('1'), left: undefined }) }),
+        orderTypes: Object.freeze(['limit', undefined, null]),
+        index: undefined,
+        maxOrderQty: null,
+      });
+    const still = row('BTC-PERP', '100000');
+    const answer = (value: readonly unknown[]) =>
+      Object.freeze({ venueId: base.venue.id, account: undefined, value: Object.freeze(value), asOf: at, reportedAt: at });
+    let list = answer([still, row('ETH-PERP', '1576.6'), { symbol: 'open', mark: 1n }]);
+    const venue = Object.assign(base, { markets: async () => list });
+    const plain = (value: unknown) =>
+      JSON.stringify(encodeVenueWire(value), (_key, inner: unknown) => (typeof inner === 'bigint' ? inner.toString() : inner));
+    const read = async () => {
+      const [status, wire] = await post(venue, '/markets', { account: null });
+      expect(status).toBe(200);
+      expect(userVenueAnswerJson(wire)).toBe(plain(list));
+      expect(userVenueAnswerJson(wire)).toBe(plain(list));
+      return (wire as { value: readonly unknown[] }).value;
+    };
+    const before = await read();
+    list = answer([still, row('ETH-PERP', '1576.7')]);
+    const after = await read();
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).toMatchObject({ mark: { value: '1576.7' } });
+    list = answer([]);
+    expect(await read()).toEqual([]);
+  });
+
   it("the scheduled-cancel read takes svc-trade's record of the signed ones over the wire, its times as times (#13209)", async () => {
     const at = new Date(RECORDED_ORDER_NOW_MS + 60_000);
     const signed = { unanswered: false, accepted: [{ preparedAt: new Date(RECORDED_ORDER_NOW_MS), cancelsAt: at }] };
@@ -317,6 +365,166 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     ]);
   });
 
+  // Catches: a claimed reward, an airdrop, a loan or a fee that stands in no list, so every day before it is told too high, and what stayed inside
+  // the account or stands in its result already told a second time (#19172). Shapes as the exchange lists them on public accounts.
+  it('the own-moves read lists what the exchange itself gave, lent and took, and nothing that stayed inside the account', async () => {
+    const NOW = RECORDED_ORDER_NOW_MS;
+    const lends = { type: 'borrowLend', token: 'USDC' };
+    const ledger = [
+      { type: 'accountActivationGas', token: 'USDC', amount: '1.0' },
+      { type: 'rewardsClaim', amount: '4487.624824', token: '' },
+      { type: 'rewardsClaim', amount: '12.5', token: 'USDH' },
+      { type: 'spotGenesis', token: 'KNTQ', amount: '20767.64622' },
+      { type: 'spotGenesis', token: 'MAX', amount: '0.0' },
+      { type: 'spotGenesis', token: 'USDC', amount: '-27581.486048' },
+      { ...lends, operation: 'supply', amount: '63.0', interestAmount: '0.0' },
+      { ...lends, operation: 'withdraw', amount: '63.73831119', interestAmount: '0.73831119' },
+      { ...lends, operation: 'borrow', amount: '500.0', interestAmount: '0.0' },
+      { ...lends, operation: 'repay', amount: '501.28183898', interestAmount: '1.28183898' },
+      { type: 'deployGasAuction', token: 'HYPE', amount: '500.0' },
+      { type: 'gossipPriorityGasAuction', token: 'HYPE', amount: '0.1' },
+      { type: 'activateDexAbstraction', dex: 'xyz', token: 'USDC', amount: '699.560636' },
+      { type: 'reserveRequestWeight', usdc: '10.0', weight: 20_000 },
+    ].map((delta, n) => ({ time: NOW + n, hash: `0x${n.toString(16).repeat(64)}`, delta }));
+    const answering = (rows: unknown) =>
+      new HyperliquidTestnetUserVenue({
+        appEnv: 'test',
+        clock: () => new Date(NOW + 60_000),
+        fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(rows) }),
+      });
+    const venue = answering(ledger);
+    const moves = (await venue.ownMoves(RECORDED_ORDER_ACCOUNT)).value;
+    expect(moves.map((one) => [one.with, one.direction, one.asset, formatAmount(one.amount), one.place])).toEqual([
+      ['opening', 'out', 'USDC', '1', ''],
+      ['reward', 'in', 'USDC', '4487.624824', ''],
+      ['reward', 'in', 'USDH', '12.5', ''],
+      ['airdrop', 'in', 'KNTQ', '20767.64622', ''],
+      ['airdrop', 'out', 'USDC', '27581.486048', ''],
+      ['lending', 'out', 'USDC', '63', ''],
+      ['lending', 'in', 'USDC', '63.73831119', ''],
+      ['loan', 'in', 'USDC', '500', ''],
+      ['loan', 'out', 'USDC', '501.28183898', ''],
+      ['auction', 'out', 'HYPE', '500', ''],
+      ['auction', 'out', 'HYPE', '0.1', ''],
+    ]);
+    // what of it is interest, which no balance had told before
+    expect(moves.flatMap((one) => (one.interest === undefined ? [] : [formatAmount(one.interest)]))).toEqual([
+      '0',
+      '0.73831119',
+      '0',
+      '1.28183898',
+    ]);
+    expect((await venue.arrivals(RECORDED_ORDER_ACCOUNT)).value).toEqual([]);
+    expect((await venue.departures(RECORDED_ORDER_ACCOUNT)).value).toEqual([]);
+    const odd = answering([{ time: NOW, hash: `0x${'1'.repeat(64)}`, delta: { ...lends, operation: 'swapped', amount: '1.0' } }]);
+    await expect(odd.ownMoves(RECORDED_ORDER_ACCOUNT)).rejects.toThrow('does not say what it did');
+  });
+
+  /** An account at the exchange whose loans can change after any answer about it. Figures as the test network told them of public accounts on 1 January 2027. */
+  const lender = (answers: { ledger?: string[]; loans: unknown[]; spot?: unknown; cash?: readonly string[] }) => {
+    const asked: string[] = [];
+    const moved = (answers.ledger ?? ['deposit', 'borrowLend']).map((type, n) => ({
+      time: RECORDED_ORDER_NOW_MS + n,
+      hash: `0x${String(n).repeat(64)}`,
+      delta: { type, token: 'USDC', amount: '1.0', operation: 'borrow' },
+    }));
+    const tokens = Object.entries({ 0: 'USDC', 1105: 'HYPE', 1204: 'USDH' }).map(([index, name]) => ({
+      name,
+      index: Number(index),
+      szDecimals: 2,
+      weiDecimals: 8,
+      tokenId: `0x${index.padStart(32, '0')}`,
+      isCanonical: true,
+    }));
+    const next = <T>(list: readonly T[], type: string): T => list[Math.min(asked.filter((one) => one === type).length, list.length) - 1]!;
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(RECORDED_ORDER_NOW_MS + 60_000),
+      fetch: async (_url, init) => {
+        const { type } = JSON.parse(String(init?.body)) as { type: string };
+        asked.push(type);
+        const says = (): unknown => {
+          if (type === 'userNonFundingLedgerUpdates') return moved;
+          if (type === 'borrowLendUserState') return { tokenToState: next(answers.loans, type), health: 'healthy', healthFactor: null };
+          if (type === 'spotClearinghouseState')
+            return (
+              answers.spot ?? {
+                balances: [{ coin: 'USDC', token: 0, total: next(answers.cash ?? [], type), hold: '0.0', entryNtl: '0.0' }],
+              }
+            );
+          return { meta: { universe: [], marginTables: [] }, spotMeta: { tokens, universe: [] }, perpDexs: [null] }[type] ?? [];
+        };
+        return { ok: true, status: 200, text: async () => JSON.stringify(says()) };
+      },
+    });
+    const read = async () => {
+      const [status, body] = await post(venue, '/lending', { account: RECORDED_ORDER_ACCOUNT });
+      expect(status).toBe(200);
+      const { value } = body as { value: { asset: string; total: string; lentOut: string; owed: string; interest: string }[] | null };
+      return value?.map((one) => [one.asset, one.total, one.lentOut, one.owed, one.interest]) ?? null;
+    };
+    return { venue, read, asked };
+  };
+  const lies = (basis: string, value = basis) => ({ basis, value });
+  const owes = (basis: string, value = basis) => [[0, { borrow: lies(basis, value), supply: lies('0.0') }]];
+
+  // Catches: borrowed dollars counted as their own and lent ones as gone (#19586), and a question more for everybody who never lent or borrowed.
+  it('the lending read says of one moment what lies in the account, what is lent out and what is owed', async () => {
+    const loans = [
+      [0, { borrow: lies('10.0', '10.11797787'), supply: lies('50.0', '50.05592224') }],
+      [1105, { borrow: lies('0.0'), supply: lies('1.0') }],
+      [1204, { borrow: lies('0.0'), supply: lies('5000.0', '5001.49689201') }],
+    ];
+    const balances = [
+      { coin: 'USDC', token: 0, total: '302.056534', hold: '0.0', entryNtl: '0.0' },
+      { coin: 'HYPE', token: 1105, total: '2.223603', hold: '0.0', entryNtl: '73.67181927' },
+    ];
+    const one = lender({ loans: [loans], spot: { balances } });
+    const told = [
+      ['HYPE', '2.223603', '1', '0', '0'],
+      ['USDC', '302.056534', '50.05592224', '10.11797787', '-0.06205563'],
+      ['USDH', '0', '5001.49689201', '0', '1.49689201'],
+    ];
+    expect(await one.read()).toEqual(told);
+    const first = one.asked.filter((type) => /State$/.test(type));
+    expect(first).toEqual(['borrowLendUserState', 'spotClearinghouseState', 'borrowLendUserState']);
+    // the last answer about the loans is the first of the next reading
+    expect(await one.read()).toEqual(told);
+    expect(one.asked.filter((type) => /State$/.test(type)).slice(first.length)).toEqual(['spotClearinghouseState', 'borrowLendUserState']);
+
+    const never = lender({ ledger: ['deposit', 'withdraw'], loans: [loans], spot: { balances } });
+    expect(await never.read()).toBeNull();
+    expect(never.asked).toEqual(['userNonFundingLedgerUpdates']);
+
+    // with portfolio margin the balance is what is theirs already
+    const portfolio = { portfolioMarginEnabled: true, balances: [{ ...balances[0], total: '661.25443027', borrowed: '834.96466374' }] };
+    expect(await lender({ loans: [owes('834.9')], spot: portfolio }).read()).toBeNull();
+  });
+
+  // Catches: $1,500 or $500 for $1,000 of their own, where somebody borrows or pays back between two answers (#19586).
+  it('the lending read never puts the loans of one moment beside the balance of another', async () => {
+    const own = (rows: string[][] | null) => (rows ?? []).map(([, total, , owed]) => Number(total) - Number(owed));
+    // borrowed after the first answer: the balance has it, and the loans before it don't
+    const borrows = lender({ loans: [[], owes('500.0')], cash: ['1500.0'] });
+    expect(own(await borrows.read())).toEqual([1000]);
+    expect(borrows.asked.filter((type) => type === 'spotClearinghouseState')).toHaveLength(2);
+    // borrowed after the balance
+    expect(own(await lender({ loans: [[], owes('500.0')], cash: ['1000.0', '1500.0'] }).read())).toEqual([1000]);
+    // paid back with its interest, before the balance and after it
+    expect(own(await lender({ loans: [owes('500.0', '500.02'), owes('0.0')], cash: ['999.98'] }).read())).toEqual([999.98]);
+    expect(own(await lender({ loans: [owes('500.0', '500.02'), owes('0.0')], cash: ['1500.0', '999.98'] }).read())).toEqual([999.98]);
+    // interest alone is no loan, and asks for nothing again
+    const waits = lender({ loans: [owes('500.0', '500.01'), owes('500.0', '500.02')], cash: ['1500.0'] });
+    expect(own(await waits.read())).toEqual([999.98]);
+    expect(waits.asked.filter((type) => type === 'borrowLendUserState')).toHaveLength(2);
+
+    // where the two can't be brought together, or one of them doesn't come, it is refused and never told without it
+    const restless = lender({ loans: ['100.0', '200.0', '300.0', '400.0', '500.0'].map((basis) => owes(basis)), cash: ['1500.0'] });
+    await expect(restless.venue.lentAndOwed(RECORDED_ORDER_ACCOUNT)).rejects.toThrow('the loans changed each time');
+    for (const bad of [undefined, [[999, { borrow: lies('5.0'), supply: lies('0.0') }]], [[0, { borrow: lies('5.0') }]]])
+      await expect(lender({ loans: [bad], cash: ['1500.0'] }).venue.lentAndOwed(RECORDED_ORDER_ACCOUNT)).rejects.toThrow();
+  });
+
   // Catches: "not known" for good after a move to a sub-account or a vault (#17004), the leader's part of a vault counted as money that
   // came back, a move of somebody else in the same vault, and a move told as money that arrived from or went to somebody. Shapes as the testnet answers them.
   it('the own-moves read lists what went to and from sub-accounts and vaults, and the other two lists leave it out', async () => {
@@ -444,6 +652,31 @@ describe('a user-signed action over HTTP', () => {
   });
 });
 
+describe('the lane a caller names', () => {
+  // Catches: a close, a cancel or a stop that loses the room kept for it, because its lane is not known here and counts as a job of our own.
+  it('is the one its reads are counted in, an exit too, and an unknown one is the last in line', async () => {
+    const heard: string[] = [];
+    const venue = Object.assign(recorded(), {
+      openOrders: async () => {
+        heard.push(requestLane());
+        return { venueId: 'TEST', value: [], asOf: new Date(0), reportedAt: null };
+      },
+    });
+    const server = http.createServer(userVenueHandler(venue, info));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/open-orders`;
+    const body = JSON.stringify(encodeVenueWire({ account: RECORDED_ORDER_ACCOUNT }));
+    try {
+      for (const lane of ['exit', 'order', 'person', 'watch', 'background', 'TEST'])
+        await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', [VENUE_LANE_HEADER]: lane }, body });
+      expect(heard).toEqual(['exit', 'order', 'person', 'watch', 'background', 'background']);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});
+
 describe('a caller that hangs up before its answer', () => {
   const owner = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
   const ask = (url: string, path: string, body: unknown, signal: AbortSignal = AbortSignal.timeout(10_000)) =>
@@ -473,12 +706,13 @@ describe('a caller that hangs up before its answer', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     try {
-      const signal = AbortSignal.timeout(300);
-      expect(await Promise.all([ask(url, '/submit', { prepared: {}, signature: {} }, signal), orders(url, 1, signal)])).toEqual([
-        'left',
-        'left',
-      ]);
-      await expect.poll(() => callers.get('read')?.aborted).toBe(true);
+      const leaving = new AbortController();
+      const { signal } = leaving;
+      const answers = Promise.all([ask(url, '/submit', { prepared: {}, signature: {} }, signal), orders(url, 1, signal)]);
+      await expect.poll(() => callers.size, { interval: 1 }).toBe(2);
+      leaving.abort();
+      expect(await answers).toEqual(['left', 'left']);
+      await expect.poll(() => callers.get('read')?.aborted, { interval: 1 }).toBe(true);
       expect(callers.get('submit')).toBeNull();
     } finally {
       server.closeAllConnections();

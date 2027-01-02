@@ -8,6 +8,8 @@ import {
   IDENTITY_AUTH_LOGOUT,
 } from '@intafaced/contracts/identity-auth-procedures';
 import { sessionSchema } from '@intafaced/contracts/customer-session-session-restore';
+import { opensAhead } from '../../data/page-away';
+import { lentTurn } from './lent-turn';
 import { channelMessage, tabChoice } from './session-restore-stored';
 export { sessionSchema } from '@intafaced/contracts/customer-session-session-restore';
 
@@ -18,10 +20,11 @@ export const REFRESH_RETRY_MS = 1_500;
 const BACKOFF_FIRST_MS = 5_000;
 const BACKOFF_MAX_MS = 60_000;
 
-export type SessionNotice = 'reused' | 'frozen' | 'idle' | 'subaccount_ended';
+export type SessionNotice = 'reused' | 'frozen' | 'idle' | 'subaccount_ended' | 'freeze';
 function noticeFor(code: string | undefined): SessionNotice | null {
   if (code === 'auth.session_reused') return 'reused';
   if (code === 'auth.account_frozen') return 'frozen';
+  if (code === 'auth.session_ended_by_freeze') return 'freeze';
   return code === 'auth.session_idle' ? 'idle' : null;
 }
 
@@ -68,9 +71,9 @@ function definiteRefusal(result: Extract<ApiResult<Session>, { ok: false }>): bo
 
 function browserLocks(): LockManagerLike | undefined {
   try {
-    return typeof navigator !== 'undefined' && navigator.locks
-      ? { request: (name, callback) => navigator.locks.request(name, callback) }
-      : undefined;
+    if (typeof navigator === 'undefined' || !navigator.locks) return undefined;
+    const own: LockManagerLike = { request: (name, callback) => navigator.locks.request(name, callback) };
+    return opensAhead() ? lentTurn(own) : own;
   } catch {
     return undefined;
   }
@@ -384,7 +387,7 @@ export function createSessionController(
       } else if (wanted?.userId === outcome.session.userId) {
         adopt(sessionSchema.parse(outcome.session));
       } else commit(outcome.session);
-    } else if (outcome.kind === 'signed_out') signOut(noticeFor(outcome.code));
+    } else if (outcome.kind === 'signed_out') ended(outcome.code);
     else {
       arm(Math.min(BACKOFF_MAX_MS, BACKOFF_FIRST_MS * 2 ** failures));
       failures += 1;
@@ -456,7 +459,7 @@ export function createSessionController(
             continue;
           }
           if (outcome.kind === 'signed_out') {
-            signOut(noticeFor(outcome.code));
+            ended(outcome.code);
             return answer;
           }
           answer = { ok: false, reason: 'unreachable', message: 'The main account could not be reached.' };
@@ -518,6 +521,12 @@ export function createSessionController(
     forgetDeviceSessionKeys();
     set({ session: null, restoring: false, restoreFailed: false, notice });
   }
+  /** Our service ended this sign-in. It says only once that a freeze did, so the tab that heard it tells the others. */
+  function ended(code: string | undefined) {
+    const notice = noticeFor(code);
+    if (notice === 'freeze') tell({ type: 'logout', by: 'freeze' });
+    signOut(notice);
+  }
   function clear() {
     signOut(null);
   }
@@ -531,7 +540,7 @@ export function createSessionController(
     if (message.data.type === 'session') refreshedAt = now();
     const current = state.session;
     if (message.data.type === 'logout') {
-      if (current || state.restoring) signOut(null);
+      if (current || state.restoring) signOut(message.data.by ?? null);
       return;
     }
     if (!current) return;
@@ -605,7 +614,7 @@ export function createSessionController(
         if (remembered) want(null);
         commit(outcome.session);
       }
-    } else if (outcome.kind === 'signed_out') signOut(noticeFor(outcome.code));
+    } else if (outcome.kind === 'signed_out') ended(outcome.code);
     else if (outcome.kind === 'refused') signOut(null);
     else bootOutage();
   }
@@ -726,7 +735,7 @@ export function createSessionController(
         tell({ type: 'session', session: outcome.session });
         want(null);
         adopt(sessionSchema.parse(outcome.session));
-      } else if (outcome.kind === 'signed_out') signOut(noticeFor(outcome.code));
+      } else if (outcome.kind === 'signed_out') ended(outcome.code);
       return outcome;
     },
   };

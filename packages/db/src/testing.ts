@@ -47,7 +47,7 @@ export async function createTestDb(options: TestDbOptions): Promise<TestDb> {
     throw new Error(`Refusing to create test schema with unsafe name: ${schema}`);
   }
 
-  const admin = postgres(url, { max: 1, onnotice: () => undefined });
+  const admin = postgres(url, { infer: true, max: 1, onnotice: () => undefined });
   let client: postgres.Sql | undefined;
   let schemaCreated = false;
 
@@ -62,6 +62,7 @@ export async function createTestDb(options: TestDbOptions): Promise<TestDb> {
     await admin.unsafe(`COMMENT ON SCHEMA "${schema}" IS '${stampFor()}'`);
 
     client = postgres(url, {
+      infer: true,
       max: 4,
       connection: { search_path: `${schema},public`, application_name: schema },
       onnotice: () => undefined,
@@ -107,6 +108,8 @@ export interface TestDatabaseOptions {
   migrations?: readonly string[];
   extensions?: readonly string[];
   searchPath?: string;
+  /** A database that already has the schema and its extensions: the new one starts as its copy. Nobody may be connected to it. External: FILE_COPY takes half the time of PostgreSQL's default here. */
+  template?: string;
 }
 
 export interface TestDatabase {
@@ -140,12 +143,17 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
     throw new Error(`Refusing to create test schema with unsafe name: ${schema}`);
   }
 
+  const { template } = options;
+  if (template !== undefined && !(SAFE_IDENT.test(template) && template.endsWith('_test'))) {
+    throw new Error(`Refusing to copy a database that is not a test database: ${template}`);
+  }
+
   const database = `${RUN_DB_PREFIX}${schema}_${process.pid}_${++counter}_${Math.random().toString(36).slice(2, 8)}_test`;
   if (!SAFE_IDENT.test(database) || database.length > 63) {
     throw new Error(`Refusing to create test database with unsafe name: ${database}`);
   }
 
-  const admin = postgres(adminUrl, { max: 1, onnotice: () => undefined });
+  const admin = postgres(adminUrl, { infer: true, max: 1, onnotice: () => undefined });
   let databaseCreated = false;
   let client: postgres.Sql | undefined;
 
@@ -155,7 +163,7 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
     await sweepStaleTestDatabases(admin);
 
     try {
-      await admin.unsafe(`CREATE DATABASE "${database}"`);
+      await admin.unsafe(`CREATE DATABASE "${database}"${template === undefined ? '' : ` TEMPLATE "${template}" STRATEGY FILE_COPY`}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (!/permission denied to create database/i.test(msg)) throw err;
@@ -175,6 +183,7 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
 
     const url = withDatabase(adminUrl, database);
     client = postgres(url, {
+      infer: true,
       max: 8,
       connection: { search_path: options.searchPath ?? `${schema},public`, application_name: database },
       onnotice: () => undefined,
@@ -183,12 +192,12 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
 
     await assertTestDatabase(sql, `createTestDatabase(${schema}) → ${database}`);
 
-    for (const ext of options.extensions ?? ['pgcrypto', 'citext']) {
+    for (const ext of options.extensions ?? (template === undefined ? ['pgcrypto', 'citext'] : [])) {
       if (!SAFE_IDENT.test(ext)) throw new Error(`Unsafe extension name: ${ext}`);
       await sql.unsafe(`CREATE EXTENSION IF NOT EXISTS "${ext}"`);
     }
 
-    await sql.unsafe(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+    if (template === undefined) await sql.unsafe(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
 
     for (const migration of options.migrations ?? []) {
       await sql.unsafe(migration);
@@ -328,7 +337,7 @@ export async function assertTestDatabase(sql: postgres.Sql, context: string): Pr
 
 export async function postgresAvailable(url?: string): Promise<boolean> {
   const target = url ?? process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
-  const sql = postgres(target, { max: 1, connect_timeout: 3, onnotice: () => undefined });
+  const sql = postgres(target, { infer: true, max: 1, connect_timeout: 3, onnotice: () => undefined });
   try {
     await sql`SELECT 1`;
     recordInfraProbe({ dependency: 'postgres', outcome: 'ran', target });
@@ -360,50 +369,4 @@ export function storedText(...values: unknown[]): string {
     .replace(UUID, '<uuid>')
     .replace(HEX_RUN, '<hash>')
     .replace(CLOCK_TIME, '<time>');
-}
-
-const MADE_BY_DATABASE =
-  /\b(now|clock_timestamp|statement_timestamp|transaction_timestamp|gen_random_uuid|uuid_generate_v\d)\(|\bcurrent_(timestamp|date|time)\b/i;
-
-export async function storedRows(sql: postgres.Sql, schema: string): Promise<string[]> {
-  if (!SAFE_IDENT.test(schema)) throw new Error(`Refusing to read rows of unsafe schema name: ${schema}`);
-  return sql.begin(async (tx) => {
-    await tx.unsafe(`SET LOCAL TIME ZONE 'UTC'`);
-    const columns = await tx<Array<{ table_name: string; column_name: string; column_default: string | null }>>`
-      SELECT table_name, column_name, column_default FROM information_schema.columns
-      WHERE table_schema = ${schema} ORDER BY table_name, ordinal_position
-    `;
-    const tables = new Map<string, string[]>();
-    for (const c of columns) {
-      let made = tables.get(c.table_name);
-      if (made === undefined) tables.set(c.table_name, (made = []));
-      if (c.column_default !== null && MADE_BY_DATABASE.test(c.column_default)) made.push(c.column_name);
-    }
-    const lines: string[] = [];
-    for (const [table, made] of tables) {
-      if (!SAFE_IDENT.test(table)) throw new Error(`Refusing to read rows of unsafe table name: ${schema}.${table}`);
-      const mask = made.map((c) => {
-        if (!SAFE_IDENT.test(c)) throw new Error(`Refusing to read rows with unsafe column name: ${table}.${c}`);
-        return ` || jsonb_build_object('${c}', CASE WHEN t."${c}" IS NULL THEN NULL ELSE '<database>' END)`;
-      });
-      const rows = await tx.unsafe<Array<{ row: string }>>(
-        `SELECT (to_jsonb(t)${mask.join('')})::text AS row FROM "${schema}"."${table}" t`,
-      );
-      for (const { row } of rows) lines.push(`${table} ${row}`);
-    }
-    return lines.sort();
-  });
-}
-
-export function rowsChange(before: readonly string[], after: readonly string[]): { added: string[]; removed: string[] } {
-  const left = new Map<string, number>();
-  for (const line of before) left.set(line, (left.get(line) ?? 0) + 1);
-  const added: string[] = [];
-  for (const line of after) {
-    const n = left.get(line) ?? 0;
-    if (n > 0) left.set(line, n - 1);
-    else added.push(line);
-  }
-  const removed = [...left].flatMap(([line, n]) => Array<string>(n).fill(line));
-  return { added, removed: removed.sort() };
 }

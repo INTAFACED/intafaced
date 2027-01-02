@@ -197,15 +197,12 @@ export type OpsAlertDetail = z.infer<typeof opsAlertDetailSchema>;
 export const opsAlertAcknowledgeInputSchema = z
   .object({ alertId: z.string().uuid(), note: z.string().max(1000), idempotencyKey: keySchema })
   .strict();
-export type OpsAlertAcknowledgeInput = z.infer<typeof opsAlertAcknowledgeInputSchema>;
 
 export const opsAlertSnoozeInputSchema = z
   .object({ alertId: z.string().uuid(), endsAt: isoSchema, reason: z.string().max(500).optional(), idempotencyKey: keySchema })
   .strict();
-export type OpsAlertSnoozeInput = z.infer<typeof opsAlertSnoozeInputSchema>;
 
 export const opsAlertUnsnoozeInputSchema = z.object({ alertId: z.string().uuid(), idempotencyKey: keySchema }).strict();
-export type OpsAlertUnsnoozeInput = z.infer<typeof opsAlertUnsnoozeInputSchema>;
 
 export const opsAlertResolveInputSchema = z
   .object({
@@ -226,7 +223,6 @@ export const opsAlertAcceptInputSchema = z
     operationId: z.string().min(1).max(200),
   })
   .strict();
-export type OpsAlertAcceptInput = z.infer<typeof opsAlertAcceptInputSchema>;
 
 export function opsAlertEvidenceCanonical(evidence: unknown): string {
   const parsed = opsAlertSchema.shape.evidence.parse(evidence);
@@ -278,7 +274,6 @@ export const opsReconciliationPeriodSchema = z
     green: z.boolean(),
   })
   .strict();
-export type OpsReconciliationPeriod = z.infer<typeof opsReconciliationPeriodSchema>;
 
 export const opsReconciliationPeriodsSchema = z
   .object({ source: opsAlertSourceSchema, periods: z.array(opsReconciliationPeriodSchema) })

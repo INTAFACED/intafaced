@@ -26,12 +26,14 @@ export const FULL_ALLOWLIST_PATHS = new Set([
   '/api/v1/venue/best-prices',
   '/api/v1/venue/trades',
   '/api/v1/venue/builder-fee-approval',
+  '/api/v1/venue/referral',
   '/api/v1/venue/protection-agent',
   '/api/v1/venue/status',
   '/api/v1/venue/balances',
   '/api/v1/venue/positions',
   '/api/v1/venue/orders/open',
   '/api/v1/venue/orders/history',
+  '/api/v1/venue/orders/over-time',
   '/api/v1/venue/fills',
   '/api/v1/venue/funding-payments',
   '/api/v1/venue/account-summary',
@@ -52,6 +54,8 @@ export const FULL_ALLOWLIST_PATHS = new Set([
   '/api/v1/venue/arrivals',
   '/api/v1/venue/departures',
   '/api/v1/venue/own-moves',
+  '/api/v1/venue/loan',
+  '/api/v1/venue/lending',
 ]);
 
 const VENUE_COPY_PREFIX = '/api/v1/venue/copy/';
@@ -68,6 +72,7 @@ export const ALLOWLISTED_TRADE_TRPC_PROCS = new Set([
   'facts.dayLines',
   'facts.marketDays',
   'facts.pastPrices',
+  'facts.openInterest',
   'tradeLimit.get',
   'dailyLoss.get',
   'coolDown.get',

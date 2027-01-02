@@ -1,34 +1,64 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { classify, SHARD_COUNT, shardMatrix } from './ci-affected.mjs';
 import { shardList, testPackages } from './test-shards.mjs';
 import { affectedPackagesForTask, exactCrossReadEdgesForFiles, loadWorkspace, scanFileExactCrossReads } from './workspace-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const TURBO_BIN = join(ROOT, 'node_modules', '.bin', 'turbo');
-const runTurbo = (args) =>
-  existsSync(TURBO_BIN)
-    ? execFileSync(TURBO_BIN, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })
-    : execFileSync('pnpm', ['-s', 'turbo', ...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+/** turbo's own program. `.bin/turbo` starts a shell and a Node first, only to find it. */
+const turboProgram = () => {
+  const bin = join(ROOT, 'node_modules', '.bin', 'turbo');
+  try {
+    const ofTurbo = createRequire(createRequire(join(ROOT, 'package.json')).resolve('turbo/package.json'));
+    return ofTurbo.resolve(`@turbo/${process.platform}-${process.arch === 'x64' ? '64' : process.arch}/bin/turbo`);
+  } catch {
+    return bin;
+  }
+};
+const TURBO_BIN = turboProgram();
+
+/**
+ * The workspace as turbo's graph sees it: every manifest, turbo.json and the lockfile, and no source. In the checkout itself, two
+ * thirds of turbo's time went into hashing files, which no answer below holds.
+ */
+const GRAPH = mkdtempSync(join(tmpdir(), 'workspace-graph-'));
+after(() => rmSync(GRAPH, { recursive: true, force: true }));
+const graphFiles = ['package.json', '**/package.json', 'turbo.json', '**/turbo.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
+const listed = execFileSync('git', ['ls-files', '-z', '--', ...graphFiles.map((f) => `:(glob)${f}`)], { cwd: ROOT, encoding: 'utf8' });
+for (const f of listed.split('\0').filter((f) => f && existsSync(join(ROOT, f)))) cpSync(join(ROOT, f), join(GRAPH, f));
+
+const run = promisify(execFile);
+const runTurbo = async (args) => {
+  const [bin, all] = existsSync(TURBO_BIN) ? [TURBO_BIN, args] : ['pnpm', ['-s', 'turbo', ...args]];
+  return (await run(bin, all, { cwd: GRAPH, encoding: 'utf8', maxBuffer: 64 << 20 })).stdout;
+};
+const dryRun = async (task, dir) => JSON.parse(await runTurbo(['run', task, '--dry-run=json', `--filter=...{./${dir}}`]));
+const ASKED = ['packages/ui', 'packages/money-math', 'apps/customer', 'services/svc-protocol', 'packages/db'];
+/** None of these questions needs another's answer, so turbo works on all of them while this file reads the workspace itself. */
+const turboAnswers = Promise.all(ASKED.map((dir) => Promise.all([dryRun('test', dir), dryRun('build', dir)])));
+
 const ws = loadWorkspace(ROOT);
 const crossReads = scanFileExactCrossReads(ROOT, ws);
 
 // Catches: pure-Node workspace-graph.mjs diverging from turbo's reverse-dependency graph and dropping a dependent package from CI.
-test('workspace-graph matches turbo --dry-run=json 1:1 on test tasks and customer build reach', () => {
-  for (const dir of ['packages/ui', 'packages/money-math', 'apps/customer', 'services/svc-protocol', 'packages/db']) {
+test('workspace-graph matches turbo --dry-run=json 1:1 on test tasks and customer build reach', async () => {
+  const answers = await turboAnswers;
+  for (const [i, dir] of ASKED.entries()) {
+    const [dry, dryBuild] = answers[i];
     const ours = affectedPackagesForTask([`${dir}/src/index.ts`], { root: ROOT, ws, task: 'test', crossReads: [] }).packages;
-    const dry = JSON.parse(runTurbo(['run', 'test', '--dry-run=json', `--filter=...{./${dir}}`]));
     const turboPkgs = [
       ...new Set((dry.tasks || []).filter((t) => t.task === 'test' && t.command && t.command !== '<NONEXISTENT>').map((t) => t.package)),
     ].sort();
     assert.deepEqual(ours, turboPkgs, `test mismatch for ${dir}`);
 
     const oursBuild = affectedPackagesForTask([`${dir}/src/index.ts`], { root: ROOT, ws, task: 'build', crossReads: [] }).packages;
-    const dryBuild = JSON.parse(runTurbo(['run', 'build', '--dry-run=json', `--filter=...{./${dir}}`]));
     const turboBuildsCustomer = (dryBuild.tasks || []).some((t) => t.task === 'build' && t.package === '@intafaced/customer');
     assert.equal(oursBuild.includes('@intafaced/customer'), turboBuildsCustomer, `customer build reach mismatch for ${dir}`);
   }
@@ -53,6 +83,15 @@ test('file-exact cross-package reads skip svc-trade on customer UI edits, includ
     true,
     'manual test-read-edges.json entry for @intafaced/i18n stays intact',
   );
+});
+
+// Catches: a change in the app that breaks Raycast's answers, their types or their guard, while every check of it is green (#19665, #19087).
+test("an edit of the app reaches Raycast's answers when they are made of that file, near or far, and only then", () => {
+  const reached = (file) => affectedPackagesForTask([file], { root: ROOT, ws, task: 'typecheck', crossReads }).packages;
+  assert.equal(reached('apps/customer/src/next/base/dec.ts').includes('intafaced-answers'), true, 'a file they import');
+  assert.equal(reached('apps/customer/src/features/session/page-session.ts').includes('intafaced-answers'), true, 'one behind it');
+  assert.equal(reached('apps/customer/src/app/boot.ts').includes('intafaced-answers'), false, 'one that only the app loads');
+  assert.deepEqual(Object.keys(exactCrossReadEdgesForFiles(['apps/customer/src/next/base/dec.ts'], crossReads)), ['apps/raycast']);
 });
 
 // Catches: shardMatrix re-introducing the unconditional svc-protocol Foundry shard on unrelated customer PRs, or dropping it when svc-protocol or one of its dependencies changes.

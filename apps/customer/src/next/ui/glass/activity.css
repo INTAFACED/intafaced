@@ -4,7 +4,7 @@
   inset: 64px 14px 14px 84px;
   display: grid;
   gap: 11px;
-  grid-template: 108px minmax(0, 1fr) 216px / minmax(0, 1fr) minmax(480px, 30.5%);
+  grid-template: 130px minmax(0, 1fr) 216px / minmax(0, 1fr) minmax(480px, 30.5%);
   grid-template-areas: 'lead list' 'cal list' 'under list';
   & .a-lead {
     grid-area: lead;
@@ -89,10 +89,13 @@
     fill: #fff;
   }
 }
+/* It has the height above the line to itself, and moves along with the day without leaving the chart. */
 .activity .a-tip {
   position: absolute;
+  top: -2px;
   white-space: nowrap;
   font-size: 11.5px;
+  line-height: 14px;
   color: var(--w2);
   pointer-events: none;
   text-shadow:
@@ -109,14 +112,14 @@
   grid-template-columns: repeat(2, minmax(148px, auto));
   column-gap: 26px;
   align-content: center;
-  row-gap: 3px;
+  row-gap: 2px;
   font-size: 12.5px;
   & > div {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    height: 26px;
+    height: 24px;
     position: relative;
     white-space: nowrap;
   }
@@ -128,6 +131,11 @@
     font-weight: 560;
     color: var(--w1);
   }
+}
+.activity .a-fewer {
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--w3);
 }
 .activity .a-split {
   position: absolute;
@@ -336,11 +344,11 @@
   }
   & .up b {
     bottom: calc(100% - var(--zero));
-    background: linear-gradient(rgba(var(--u), calc(0.88 * var(--seen))), rgba(var(--u), calc(0.66 * var(--seen))));
+    background-image: linear-gradient(rgba(var(--u), calc(0.88 * var(--seen))), rgba(var(--u), calc(0.66 * var(--seen))));
   }
   & .down b {
     top: var(--zero);
-    background: linear-gradient(rgba(var(--d), calc(0.7 * var(--seen))), rgba(var(--d), calc(0.88 * var(--seen))));
+    background-image: linear-gradient(rgba(var(--d), calc(0.7 * var(--seen))), rgba(var(--d), calc(0.88 * var(--seen))));
   }
   &.hours {
     & i {
@@ -351,6 +359,53 @@
       position: absolute;
       left: 50%;
       translate: -50% 0;
+    }
+    & .up .face {
+      top: calc(var(--zero) + 6px);
+    }
+    & .down .face {
+      top: auto;
+      bottom: calc(100% - var(--zero) + 6px);
+    }
+  }
+  /* More trades than have room side by side: they stand at their times, the smaller in front, and the coins that fit have places of their own. */
+  &.dense {
+    & > i {
+      position: absolute;
+      top: 0;
+    }
+    /* The dark of the day lies under each of them, so that the one behind doesn't shine through. */
+    & > i b {
+      background-color: rgba(var(--g0), calc(0.85 * var(--seen)));
+      box-shadow: 0 0 0 1px rgba(var(--g0), calc(0.7 * var(--seen)));
+    }
+    & :is(.coins, .shining) {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 50;
+      pointer-events: none;
+    }
+    /* As every coin in here: its own look, but once for all of them. */
+    & .coins {
+      filter: var(--coin);
+      color: var(--w1);
+      transition: opacity 0.2s;
+    }
+    & .shining > span {
+      position: absolute;
+    }
+    /* A long "253 of 400 won" goes under the hours, not into them. */
+    &.low u {
+      bottom: -12px;
+    }
+    &.low + .a-won {
+      bottom: 3px;
+    }
+  }
+  &:is(.hours, .dense) {
+    & .face {
       transition: opacity 0.2s;
       & .coin,
       & svg,
@@ -360,13 +415,6 @@
       }
       width: 15px;
       height: 15px;
-    }
-    & .up .face {
-      top: calc(var(--zero) + 6px);
-    }
-    & .down .face {
-      top: auto;
-      bottom: calc(100% - var(--zero) + 6px);
     }
     bottom: 28px;
     & u {
@@ -414,6 +462,12 @@
   }
   & .on b {
     filter: brightness(1.14);
+  }
+  & .coins {
+    opacity: calc(0.18 * 0.18);
+  }
+  & .shining .face {
+    opacity: 1;
   }
 }
 .activity .a-won {
@@ -655,6 +709,9 @@
   container: from / inline-size;
 }
 @container from (max-width: 350px) {
+  .activity .a-from .lens button {
+    padding-inline: 7px;
+  }
   .activity .a-from .a-rest {
     display: none;
   }
@@ -819,6 +876,13 @@
     margin-left: auto;
     flex: none;
   }
+  & i {
+    margin-left: 9px;
+    font-style: normal;
+    & + b {
+      margin-left: 5px;
+    }
+  }
   & b {
     margin-left: 9px;
     font-size: 12.5px;
@@ -861,6 +925,13 @@
     }
     & button:hover {
       color: var(--w1);
+    }
+    & small {
+      margin-inline-end: 6px;
+      font: inherit;
+    }
+    & b {
+      font: inherit;
     }
   }
   & h3 + .a-line {
@@ -1279,7 +1350,13 @@
 }
 @media (max-height: 860px) {
   .activity {
-    grid-template-rows: 92px minmax(0, 1fr) 190px;
+    grid-template-rows: 118px minmax(0, 1fr) 190px;
+  }
+  .activity .a-facts {
+    row-gap: 1px;
+    & > div {
+      height: 22px;
+    }
   }
   .activity.fresh {
     grid-template-rows: 92px minmax(0, 1fr) 360px;
@@ -1335,7 +1412,7 @@
 /* Half a window: the days take the whole width, and what they came from and the list share the rest. */
 @media (max-width: 1160px) {
   .activity {
-    grid-template: 92px minmax(0, 1fr) minmax(0, 0.86fr) / minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template: 130px minmax(0, 1fr) minmax(0, 0.86fr) / minmax(0, 1fr) minmax(0, 1.1fr);
     grid-template-areas: 'lead lead' 'cal cal' 'under list';
     & .a-under {
       grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
@@ -1345,7 +1422,7 @@
     }
   }
   .activity.fresh {
-    grid-template: 92px minmax(0, 0.9fr) minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template: 130px minmax(0, 0.9fr) minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr);
     grid-template-areas: 'lead lead' 'cal cal' 'begin list';
   }
   .activity .a-ways {
@@ -1406,14 +1483,14 @@
 /* Narrower than that the list needs the whole width too. */
 @media (max-width: 860px) {
   .activity {
-    grid-template: 92px minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: 130px minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
     grid-template-areas: 'lead' 'cal' 'list';
     & .a-under {
       display: none;
     }
   }
   .activity.fresh {
-    grid-template: 92px minmax(0, 0.8fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: 130px minmax(0, 0.8fr) minmax(0, 1fr) / minmax(0, 1fr);
     grid-template-areas: 'lead' 'cal' 'begin';
     & .a-list {
       display: none;

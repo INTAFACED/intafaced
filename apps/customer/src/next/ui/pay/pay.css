@@ -1,0 +1,922 @@
+/* Paying people, on the phone's own glass. The Mac's form is in glass.css's terms, at the foot. */
+.ph .pay-tabs {
+  display: flex;
+  gap: 20px;
+  padding: 0 var(--beside-x, 58px) 0 var(--pad);
+  & button {
+    min-height: 44px;
+    font-size: 16px;
+    font-weight: 560;
+    letter-spacing: -0.012em;
+    color: var(--w3);
+    position: relative;
+  }
+  & button[aria-selected='true'] {
+    color: var(--w1);
+  }
+  & button[aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 7px;
+    height: 1.5px;
+    background: var(--w1);
+  }
+  & b {
+    line-height: 44px;
+    font-size: 16px;
+    font-weight: 560;
+    letter-spacing: -0.012em;
+  }
+}
+.ph :is(.pay-form, .pay-sure) > .test-money {
+  padding: 0 var(--pad) 8px;
+  font-size: 13px;
+  color: var(--w2);
+}
+.ph .pay-form .f-chips:empty {
+  display: none;
+}
+.ph .pay-seek {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 8px 12px 0;
+  padding: 0 16px;
+  border-radius: var(--r);
+  background: rgba(var(--t3), 0.04);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.15);
+  & > span {
+    flex: none;
+    color: var(--w3);
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    text-align: end;
+    font-size: 16px;
+    font-weight: 480;
+    color: var(--w1);
+  }
+  & input::placeholder {
+    color: var(--w4);
+  }
+}
+.ph .pay-one {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  min-width: 0;
+  & b {
+    font-size: 15px;
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & i {
+    font-style: normal;
+    color: var(--w3);
+    font-size: 16px;
+  }
+  & .pay-face {
+    width: 26px;
+    height: 26px;
+    font-size: 11.5px;
+  }
+}
+.ph .pay-faces {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 10px 12px 4px;
+  mask: linear-gradient(90deg, transparent, #000 12px calc(100% - 40px), transparent);
+  & button {
+    flex: none;
+    width: 62px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+  & .pay-face {
+    width: 40px;
+    height: 40px;
+    font-size: 15px;
+  }
+  & button:active .pay-face {
+    background: rgba(var(--t1), 0.3);
+  }
+  & button[aria-pressed='true'] .pay-face {
+    box-shadow: 0 0 0 1.5px var(--w1);
+  }
+  & button > i {
+    position: absolute;
+    top: 25px;
+    left: 38px;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgb(var(--g1));
+    box-shadow: 0 0 0 1.5px var(--w1);
+  }
+  & button > i svg {
+    width: 11px;
+    height: 11px;
+    fill: none;
+    stroke: var(--w1);
+    stroke-width: 2;
+  }
+  & b {
+    margin-top: 6px;
+    max-width: 100%;
+    font-size: 11.5px;
+    line-height: 15px;
+    font-weight: 520;
+    color: var(--w2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.ph .pay-faces::-webkit-scrollbar {
+  display: none;
+}
+.ph :is(.pay-hit, .pay-hunt, .pay-to) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px var(--pad);
+  text-align: start;
+  & > span:not(.pay-face) {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & small {
+    font-size: 11.5px;
+    line-height: 15px;
+    color: var(--w3);
+  }
+  & small.warn {
+    color: var(--warn);
+  }
+}
+.ph .pay-hunt {
+  flex-wrap: wrap;
+  & > span:not(.pay-face) {
+    flex-basis: 90px;
+  }
+}
+.ph .pay-to {
+  margin-top: 8px;
+}
+.ph .pay-shares {
+  & .fct {
+    min-height: 44px;
+  }
+  & .pay-drop {
+    flex: none;
+    width: 30px;
+    height: 44px;
+    margin-inline: -14px -12px;
+    padding-inline-start: 6px;
+    color: var(--w3);
+    font-size: 16px;
+  }
+  & .fct > span {
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & input:not([type='checkbox']) {
+    flex: none;
+    width: 112px;
+    height: 34px;
+    margin-inline-end: -8px;
+    padding: 0 8px;
+    text-align: end;
+    font-size: 16px;
+    font-weight: 540;
+    color: var(--w1);
+    border-radius: 6px;
+    background: rgba(var(--t3), 0.07);
+  }
+  & input.own {
+    box-shadow: inset 0 0 0 1px rgba(var(--t1), 0.35);
+  }
+  & .check {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 0;
+    color: var(--w1);
+  }
+  & .pay-me > b {
+    font-size: 16px;
+  }
+  & .fct.pay-me .check input[type='checkbox'] {
+    appearance: none;
+    position: relative;
+    margin: 0;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1.5px rgba(var(--t1), 0.55);
+  }
+  & .fct.pay-me .check input:checked::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: 7px;
+    width: 6px;
+    height: 11px;
+    border: solid var(--w1);
+    border-width: 0 2px 2px 0;
+    transform: rotate(42deg);
+  }
+  & .fct.pay-me .check {
+    align-items: center;
+    margin: 0;
+    padding: 0;
+  }
+  & .fct.pay-me .check span {
+    padding: 0;
+  }
+}
+.ph .pay-times {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px 2px var(--pad);
+  & span {
+    flex: 1;
+    color: var(--w3);
+  }
+  & b {
+    min-width: 62px;
+    text-align: center;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & .press {
+    --bh: 32px;
+    min-width: 40px;
+  }
+}
+
+/* ---- the page of one of them */
+.ph .pay-sum {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 4px var(--pad) 6px;
+  & b {
+    font-size: 30px;
+    line-height: 36px;
+    font-weight: 570;
+    letter-spacing: -0.024em;
+    color: var(--w1);
+  }
+}
+.ph .pay-parts {
+  & .fct {
+    min-height: 48px;
+  }
+  & .fct > span:not(.pay-face) {
+    color: var(--w1);
+    display: flex;
+    flex-direction: column;
+  }
+  & small {
+    font-size: 11.5px;
+    line-height: 14px;
+    color: var(--w3);
+  }
+  & .press {
+    --bh: 30px;
+    --bf: 12px;
+    --bp: 11px;
+  }
+  & .fct > .pay-face {
+    padding: 0;
+    flex: none;
+    min-width: 0;
+    line-height: 1;
+    font-size: 11px;
+    color: var(--w1);
+  }
+}
+.ph .pay-each {
+  list-style: none;
+  padding: 2px var(--pad) 4px;
+  & li {
+    display: flex;
+    justify-content: space-between;
+    min-height: 28px;
+    align-items: center;
+    color: var(--w3);
+  }
+  & b {
+    font-weight: 500;
+    color: var(--w2);
+  }
+}
+.ph .pay-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 12px;
+  padding: 0 6px 0 14px;
+  min-height: 48px;
+  border-radius: var(--r);
+  background: rgba(var(--t3), 0.04);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.15);
+  & span {
+    flex: 1;
+    min-width: 0;
+    color: var(--w1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.ph .pay-no {
+  padding: 4px var(--pad) 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  & p {
+    flex-basis: 100%;
+    color: var(--w2);
+    font-size: 12px;
+    line-height: 17px;
+  }
+}
+.ph .pay-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  & .press {
+    --bh: 44px;
+    --bp: 18px;
+    text-decoration: none;
+  }
+  & .go {
+    flex: 1;
+    width: auto;
+  }
+}
+
+/* ---- in the Money room */
+.ph .pay-three {
+  display: flex;
+  gap: 6px;
+  padding: 2px 12px 4px;
+  & .press {
+    flex: 1;
+    --bh: 36px;
+  }
+}
+.ph .to-address {
+  min-height: 44px;
+  color: var(--w3);
+  font-size: 12px;
+}
+
+/* ---- on the Mac: in the hand of the Money room and in the sheet. What it shares with the other forms of money comes from money.css. */
+.money .pay-mac {
+  display: flex;
+  flex-direction: column;
+  & h3 + .m-lead {
+    margin-top: 6px;
+  }
+}
+.money .pay-ways {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 0 2px 6px;
+  & button {
+    min-height: 28px;
+    font-size: 13px;
+    font-weight: 560;
+    color: var(--w3);
+    position: relative;
+  }
+  & button:hover {
+    color: var(--w1);
+  }
+  & button[aria-selected='true'] {
+    color: var(--w1);
+  }
+  & button[aria-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 1px;
+    height: 1.5px;
+    background: var(--w1);
+  }
+  & .pay-out {
+    margin-inline-start: auto;
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+}
+.money .pay-back {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11.5px;
+  color: var(--w3);
+  padding: 0 2px 8px;
+  & button {
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.money .m-line .pay-one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  & b {
+    flex: 1;
+    min-width: 0;
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & i {
+    font-style: normal;
+    color: var(--w3);
+  }
+}
+.money .pay-chosen {
+  & b {
+    flex: 1;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & button {
+    font-size: 11.5px;
+    color: var(--w3);
+  }
+  & button:hover {
+    color: var(--w1);
+  }
+}
+.money .pay-found {
+  padding: 4px 0;
+  & button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    padding: 2px 8px;
+    text-align: start;
+    border-radius: 6px;
+  }
+  & button:hover {
+    background: rgba(var(--t3), 0.06);
+  }
+  & b {
+    flex: 1;
+    min-width: 0;
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & small {
+    color: var(--w3);
+    font-size: 11px;
+  }
+  & small.warn {
+    color: var(--warn);
+  }
+}
+.money .pay-hunted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 2px 2px;
+  font-size: 12px;
+  color: var(--w3);
+  & span {
+    flex: 1;
+    min-width: 120px;
+  }
+  & span b {
+    color: var(--w1);
+    font-weight: 560;
+  }
+  & .m-copy {
+    --bh: 26px;
+    --bp: 10px;
+  }
+}
+.money .pay-table {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 2px;
+  & > * {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 34px;
+    font-size: 12.5px;
+    color: var(--w2);
+  }
+  & span {
+    flex: 1;
+    min-width: 0;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+    font-variant-numeric: tabular-nums;
+  }
+  & small {
+    font-size: 11.5px;
+    color: var(--w3);
+  }
+  & small.good {
+    color: var(--up);
+  }
+  & small.doubt {
+    color: var(--warn);
+  }
+  & .m-copy {
+    --bh: 26px;
+    --bp: 10px;
+    --bf: 11.5px;
+  }
+  & .pay-off {
+    color: var(--w3);
+    font-size: 14px;
+    font-weight: 400;
+    width: 16px;
+  }
+  & input:not([type='checkbox']) {
+    width: 96px;
+    height: 27px;
+    padding: 0 8px;
+    text-align: end;
+    font-weight: 560;
+    color: var(--w1);
+    font-variant-numeric: tabular-nums;
+    border-radius: 5px;
+    background: rgba(var(--t3), 0.07);
+  }
+  & input.own {
+    box-shadow: inset 0 0 0 1px rgba(var(--t1), 0.35);
+  }
+  & .m-dot {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+}
+.money .pay-count {
+  & button {
+    width: 26px;
+    height: 24px;
+    border-radius: 5px;
+    color: var(--w1);
+    background: rgba(var(--t3), 0.07);
+  }
+  & button:disabled {
+    color: var(--w3);
+    opacity: 0.5;
+  }
+  & > span {
+    flex: 1;
+  }
+  & b {
+    min-width: 52px;
+    text-align: center;
+  }
+}
+.money .pay-text {
+  color: var(--w1);
+  font-weight: 560;
+}
+.money .pay-foot {
+  text-align: center;
+}
+.money .pay-paid {
+  & .pay-state.good {
+    color: var(--up);
+  }
+  & .pay-state.doubt {
+    color: var(--warn);
+  }
+}
+.money .pay-bar {
+  display: flex;
+  gap: 2px;
+  height: 3px;
+  margin: 2px 0 8px;
+  & i {
+    flex: 1 1 0;
+    background: rgba(var(--t3), 0.16);
+  }
+  & i.good {
+    background: var(--up);
+  }
+  & i.doubt {
+    background: var(--warn);
+  }
+}
+.money .pay-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0 0;
+  & .m-copy {
+    --bh: 30px;
+    --bp: 12px;
+    text-decoration: none;
+  }
+}
+.glass .pay-between {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 14px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  & h2 {
+    padding: 0 10px 6px;
+    font-size: 13px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & .m-note {
+    padding: 0 10px 8px;
+  }
+  & .pay-list {
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    padding-bottom: 18px;
+    mask: linear-gradient(#000 calc(100% - 26px), transparent);
+  }
+  & .pay-list button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 4px 10px;
+    text-align: start;
+    border-radius: 6px;
+  }
+  & .pay-list button:hover {
+    background: rgba(var(--t3), 0.06);
+  }
+  & .pay-list span {
+    flex: 1;
+    min-width: 0;
+  }
+  & .pay-list b {
+    display: block;
+    font-size: 12.5px;
+    line-height: 17px;
+    font-weight: 560;
+    color: var(--w1);
+    font-variant-numeric: tabular-nums;
+  }
+  & .pay-list small {
+    display: block;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .pay-list small.good {
+    color: var(--up);
+  }
+  & .pay-list small.doubt {
+    color: var(--warn);
+  }
+  & .pay-list em {
+    flex: none;
+    font-style: normal;
+    --bh: 24px;
+    --bp: 9px;
+    --bf: 11.5px;
+  }
+  & .m-dot {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-style: normal;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--w1);
+    background: rgba(var(--t3), 0.13);
+  }
+  & .m-dot.new {
+    background: none;
+    border: var(--hl) solid rgba(var(--t3), 0.3);
+  }
+  & .pay-bar {
+    width: 56px;
+    margin: 0;
+  }
+}
+.money .m-chips.pay-known {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  & button {
+    flex: none;
+    --bh: 27px;
+    --bp: 10px;
+    max-width: 100%;
+    gap: 5px;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .face {
+    width: 13px;
+    height: 13px;
+  }
+}
+.money .pay-table .pay-mine input {
+  appearance: auto;
+  accent-color: rgb(var(--t4));
+  width: 13px;
+  height: 13px;
+}
+/* The form is never cut for the list under it. */
+.money .hand:has(.pay-ways) .m-hand {
+  flex-shrink: 0;
+}
+/* Before somebody is paid a second time: what is still open towards them. */
+.pay-mac .pay-open,
+.ph .pay-sure .pay-open {
+  margin: 12px 0 14px;
+  padding: 11px 14px;
+  border-inline-start: 2px solid var(--warn);
+  background: rgba(var(--t3), 0.06);
+  & p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--w1);
+  }
+  & p + p {
+    margin-top: 6px;
+  }
+}
+.ph .pay-before {
+  display: grid;
+  gap: 8px;
+}
+
+/* ---- their own name, on both faces */
+.pay-me {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-block-start: 6px;
+  overflow-wrap: anywhere;
+  & button {
+    padding: 6px 0;
+    color: var(--w1);
+    font-weight: 560;
+    text-decoration: underline;
+    text-decoration-color: var(--w4);
+    text-underline-offset: 3px;
+  }
+}
+/* In the place of the code while nobody can find them: it begins where the title over it begins. A laptop's form has that space already. */
+.glass .pay-hidden {
+  padding: 0 18px 8px;
+}
+.ph .pay-hidden {
+  padding: 0 16px 8px;
+}
+.glass .m-form .pay-hidden {
+  padding: 0;
+}
+
+/* Their own name, to be read out or scanned. The code keeps the light squares that every camera needs. */
+.rm .pay-code,
+.sh .pay-code,
+.pay-code {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 14px 16px;
+  & > svg {
+    flex: none;
+    width: 108px;
+    height: 108px;
+    padding: 2px;
+    border-radius: 9px;
+    background: #c3c9c9;
+    & path {
+      fill: #0a0c0c;
+    }
+  }
+  & > div {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    justify-items: start;
+  }
+  & strong {
+    font-size: 23px;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+    user-select: text;
+    text-wrap: balance;
+    &.long {
+      font-size: 17px;
+    }
+  }
+  & p {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  & span {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 3px;
+    & button {
+      width: auto;
+      height: auto;
+      min-height: 0;
+      margin: 0;
+      padding: 8px 12px;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+  }
+}
+.m-form .pay-code,
+.pay-form .pay-code {
+  margin: 14px 0 0;
+  border-radius: 12px;
+  background: rgba(var(--t3), 0.05);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.16);
+}
+
+.sh .pay-form .pay-code {
+  margin: 13px 11px 0;
+}
+/* The way back to a payment whose money was brought over: always in sight, however long the steps above it are. */
+.ph .pay-on {
+  position: sticky;
+  bottom: 0;
+  padding: 10px var(--pad) 6px;
+}
+/* One quiet line with a way out of it, on both. */
+.pay-limit button {
+  min-height: 44px;
+  color: var(--w2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  &:hover {
+    color: var(--w1);
+  }
+}
+.ph .pay-limit button {
+  padding: 0 var(--pad);
+}

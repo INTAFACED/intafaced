@@ -7,6 +7,14 @@ const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals:
 
 export const stepUpApprovalField = z.string().min(1).max(128).optional();
 
+export const cardFinish = z.object({
+  image: z
+    .string()
+    .max(1400000)
+    .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/)
+    .nullable(),
+});
+
 export const cardOutput = z.object({
   id: z.string(),
   assetId: assetIdSchema,
@@ -38,6 +46,9 @@ export const cardOutput = z.object({
     .nullable(),
   usesAllowed: z.number().int().nullable(),
   designId: z.string().nullable(),
+  purpose: z.string().nullable().optional(),
+  onlyMerchant: z.string().nullable().optional(),
+  onlyCategory: z.string().nullable().optional(),
   deliverySpeed: z.string().nullable(),
   replacesCardId: z.string().nullable(),
   replacedByCardId: z.string().nullable(),
@@ -178,7 +189,11 @@ export const BANK_CARDS_LIST = defineProcedure({
       limit: z.number().int().min(1).max(200).optional(),
     })
     .optional(),
-  output: z.array(cardOutput),
+  output: z.array(
+    cardOutput.extend({
+      approved: z.array(z.object({ id: z.string(), to: z.string(), amount: amountString, since: z.string() })).optional(),
+    }),
+  ),
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },
@@ -195,6 +210,39 @@ export const BANK_CARDS_PARTNER_HELD = defineProcedure({
   output: z.object({
     heldBy: z.enum(['ledger', 'partner', 'none']),
     figures: partnerFiguresOutput.nullable(),
+    capacity: z
+      .object({
+        available: z.string(),
+        spending: z.string(),
+        held: z.string(),
+        limit: z.string(),
+        reason: z.string(),
+        waiting: z.string().optional(),
+        code: z.string().optional(),
+      })
+      .nullable()
+      .optional(),
+    notices: z
+      .array(
+        z.object({
+          id: z.string(),
+          purchase: z.string(),
+          kind: z.string(),
+          at: z.string(),
+          merchant: z.string().nullable(),
+          reason: z.string().nullable(),
+          minor: z.string(),
+          held: z.string(),
+          charged: z.string(),
+          returned: z.string(),
+          review: z.string(),
+          disputed: z.string(),
+          deadline: z.string(),
+          received: z.boolean(),
+          approved: z.boolean().nullable(),
+        }),
+      )
+      .optional(),
     authorizations: z.array(
       z.object({
         authorizationId: z.string(),

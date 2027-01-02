@@ -1,7 +1,10 @@
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  BETA_POSTURE_ENV,
+  BETA_POSTURE_VALUE,
   KNOWN_DEV_ADDRESSES,
   KNOWN_DEV_PRIVATE_KEYS,
   PUBLISHED_DATABASE_PASSWORDS,
@@ -23,6 +26,7 @@ const realProd = (extra: Env = {}): Env => ({
   APP_ENV: 'prod',
   INTERNAL_SERVICE_SECRET: REAL,
   INTERNAL_SERVICE_BODY_BIND: 'require',
+  S2S_AUTH_MODE: 'keypair',
   DATABASE_URL: cred('postgres', 'svc', 'Zr7LpT4nBw9K', 'db.internal:5432/app'),
   ...extra,
 });
@@ -51,6 +55,22 @@ describe('productionPostureIssues', () => {
       expect(productionPostureIssues(realProd({ HOT_KEY: k.slice(2).toUpperCase() })).length).toBe(1);
     }
     expect(KNOWN_DEV_PRIVATE_KEYS).toHaveLength(20);
+  });
+
+  // Catches: a seed that somebody typed, which would stand behind every person's trading key.
+  it('takes a key seed only as 32 random bytes, except for the TEST fees of the beta', () => {
+    const random = randomBytes(32).toString('hex');
+    for (const key of ['TRADE_AGENT_KEY_SEED', 'TRADE_BUILDER_KEY_SEED']) {
+      const issues = (value: string, more = {}) => productionPostureIssues({ APP_ENV: 'production', [key]: value, ...more });
+      for (const weak of ['a', 'correct horse battery staple', 'a'.repeat(64), 'ab'.repeat(32), random.slice(2)])
+        expect(issues(weak), weak).toEqual([expect.stringContaining(key)]);
+      expect(issues(random)).toEqual([]);
+      expect(issues('')).toEqual([]);
+      expect(productionPostureIssues({ APP_ENV: 'test', [key]: 'a' })).toEqual([]);
+      expect(issues('a', { APP_ENV: 'staging', [BETA_POSTURE_ENV]: BETA_POSTURE_VALUE })).toHaveLength(
+        key === 'TRADE_AGENT_KEY_SEED' ? 1 : 0,
+      );
+    }
   });
 
   it('refuses the Anvil mnemonic', () => {
@@ -184,10 +204,22 @@ describe('boot', () => {
 });
 
 describe('S2S key-pair mode in production posture', () => {
-  it('refuses dual (the migration setting) and accepts keypair, off and unset', () => {
-    expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: 'dual' })).join(' ')).toMatch(/S2S_AUTH_MODE/);
-    for (const mode of ['keypair', 'off', undefined]) {
-      expect(productionPostureS2sIssues(realProd(mode === undefined ? {} : { S2S_AUTH_MODE: mode }))).toEqual([]);
-    }
+  const secret = { INTERNAL_SERVICE_SECRET: 'a-real-random-secret-of-more-than-32-characters', INTERNAL_SERVICE_BODY_BIND: 'require' };
+  it('a service that holds the shared secret starts in production with its own key alone', () => {
+    for (const mode of ['off', undefined, 'dual', 'KEYPAIR', ''])
+      expect(productionPostureS2sIssues(realProd({ ...secret, S2S_AUTH_MODE: mode })).join(' ')).toMatch(/must be exactly "keypair"/);
+    expect(productionPostureS2sIssues(realProd({ ...secret, S2S_AUTH_MODE: 'keypair' }))).toEqual([]);
+  });
+
+  it('a staging host may still run on the secret, and never on both', () => {
+    for (const mode of ['keypair', 'off', undefined])
+      expect(productionPostureS2sIssues(realProd({ ...secret, APP_ENV: 'staging', S2S_AUTH_MODE: mode }))).toEqual([]);
+    expect(productionPostureS2sIssues(realProd({ ...secret, APP_ENV: 'staging', S2S_AUTH_MODE: 'dual' }))).toHaveLength(1);
+  });
+
+  it('a service that holds no secret needs no key, and dual is refused there too', () => {
+    for (const mode of ['keypair', 'off', undefined])
+      expect(productionPostureS2sIssues(realProd({ INTERNAL_SERVICE_SECRET: undefined, S2S_AUTH_MODE: mode }))).toEqual([]);
+    expect(productionPostureS2sIssues(realProd({ INTERNAL_SERVICE_SECRET: undefined, S2S_AUTH_MODE: 'dual' }))).toHaveLength(1);
   });
 });

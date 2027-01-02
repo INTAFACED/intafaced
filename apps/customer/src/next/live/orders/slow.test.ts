@@ -28,12 +28,13 @@ const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
 function slow(more: object = {}) {
   const x = exchange();
   /** True: always. A market: only about that one. */
-  const quiet: Record<'positions' | 'prepare' | 'submit' | 'builderFeeApproval' | 'protectionAgent', boolean | string> = {
+  const quiet: Record<'positions' | 'prepare' | 'submit' | 'builderFeeApproval' | 'protectionAgent' | 'feeTier', boolean | string> = {
     positions: false,
     prepare: false,
     submit: false,
     builderFeeApproval: false,
     protectionAgent: false,
+    feeTier: false,
   };
   let speak: (() => void)[] = [];
   const venue = new Proxy(x.asked.venue as Record<string, (...asked: unknown[]) => Promise<unknown>>, {
@@ -60,7 +61,14 @@ function slow(more: object = {}) {
     tab,
     quiet,
     async speaks() {
-      Object.assign(quiet, { positions: false, prepare: false, submit: false, builderFeeApproval: false, protectionAgent: false });
+      Object.assign(quiet, {
+        positions: false,
+        prepare: false,
+        submit: false,
+        builderFeeApproval: false,
+        protectionAgent: false,
+        feeTier: false,
+      });
       for (const go of speak) go();
       speak = [];
       await vi.advanceTimersByTimeAsync(5_000);
@@ -118,8 +126,8 @@ it('goes out when it was held near the end of its review, and not when that was 
   expect(x.state.submits).toBe(1);
 });
 
-// Catches: a quick refusal hidden by a slow, unrelated read. A close can still leave when it is the fee answer itself that is missing.
-it.each(['protectionAgent', 'builderFeeApproval'] as const)('uses the fee answer that is already in when %s hangs', async (waits) => {
+// Catches: a close that waits for a slow answer about permissions, or stays behind for a yes to our fee.
+it.each(['protectionAgent', 'builderFeeApproval'] as const)('closes at once when %s hangs, whatever they agreed to', async (waits) => {
   const { x, tab, quiet, speaks } = slow();
   await soon(tab.send(await reviewed(tab, buy)));
   const made = await reviewed(tab, half);
@@ -128,13 +136,32 @@ it.each(['protectionAgent', 'builderFeeApproval'] as const)('uses the fee answer
   x.state.feeAgreed = '0';
   const one = pressed(tab, made);
   await vi.advanceTimersByTimeAsync(1_000);
-  const known = waits === 'protectionAgent';
-  expect(one.answer).toMatchObject(known ? { result: 'refused', code: 'next.fee_not_allowed' } : { result: 'accepted' });
+  expect(one.answer).toMatchObject({ result: 'accepted' });
   await speaks();
-  expect(x.state.submits).toBe(sent + (known ? 0 : 1));
+  expect(x.state.submits).toBe(sent + 1);
 });
 
 // Catches: "Hold to long BTC" beside two blanks, because one question of ten hung until its time was up.
+// Catches: a way out that a slow account shut, and one that goes twice or bigger than it was read.
+it('lets a close go for half a minute more than its review speaks, once and never bigger, and nothing else', async () => {
+  const { x, tab } = slow();
+  await soon(tab.send(await reviewed(tab, buy)));
+  const [out, more] = [await reviewed(tab, half), await reviewed(tab, buy)];
+  expect(more.goesUntil).toBeUndefined();
+  expect(out.goesUntil! - out.until).toBe(30_000);
+  const before = x.state.submits;
+  await vi.advanceTimersByTimeAsync(more.until - Date.now());
+  expect(await soon(tab.send(more))).toMatchObject({ result: 'refused', code: 'next.review_old' });
+  await vi.advanceTimersByTimeAsync(out.goesUntil! - Date.now() - 1);
+  const both = Promise.all([tab.send(out), tab.send(out)]);
+  for (const one of await soon(both)) expect(one).toMatchObject({ result: 'accepted', filled: '0.2' });
+  expect(x.state.submits).toBe(before + 1);
+  const late = await reviewed(tab, half);
+  await vi.advanceTimersByTimeAsync(late.goesUntil! - Date.now());
+  expect(await soon(tab.send(late))).toMatchObject({ result: 'refused', code: 'next.review_old' });
+  expect(x.state.submits).toBe(before + 1);
+});
+
 it('offers no trade beside what it would leave free, unread, and has it at the next try', async () => {
   const { x } = slow();
   let away = true;
@@ -182,6 +209,29 @@ it.each(['positions', 'prepare'] as const)('is stopped at once before it left, a
   await speaks();
   expect(next).toMatchObject({ answer: { result: 'accepted', filled: '0.4' }, left: 1 });
   expect(x.took).toHaveLength(1);
+});
+
+// Catches: a cancel stopped while it was being made ready, which ended as an error of the app that nobody caught (#23157).
+it('stops a cancel before it left without breaking anything, and the order stands until the next one', async () => {
+  const { x, tab, quiet, speaks } = slow();
+  const broke = vi.fn();
+  vi.stubGlobal('reportError', broke);
+  const rests = { ...buy, kind: 'limit', price: '49000', stop: 'none' } as Draft;
+  await soon(tab.send(await reviewed(tab, rests)));
+  const before = x.state.submits;
+  const cancel: Draft = { do: 'cancel', orders: 'all' };
+  const made = await reviewed(tab, cancel);
+  quiet.prepare = true;
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(2_000);
+  one.stop();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(one).toMatchObject({ answer: { result: 'refused', code: 'next.stopped' }, left: 0 });
+  await speaks();
+  expect(broke).not.toHaveBeenCalled();
+  expect(x.state.submits).toBe(before);
+  expect(await soon(tab.send(await reviewed(tab, cancel)))).toMatchObject({ result: 'accepted' });
+  expect(x.state.submits).toBe(before + 1);
 });
 
 it('is never called back once it left: the answer that comes is told, and one that never comes is looked up', async () => {
@@ -309,4 +359,55 @@ it('shows what was read ahead about our fee, says that it is reading it, and con
   await speaks();
   expect(said).toMatchObject({ refused: 'next.fee_unread', words: expect.stringMatching(/^We can't see right now/) });
   expect(x.state.submits).toBe(0);
+});
+
+// Catches: Home saying on every load that the fees aren't known, while the first answer about them was only on its way (#19619).
+it('says that it is reading the fees until the first answer about them, and only then that they are not known', async () => {
+  const known = (value: string) => ({ known: true as const, value });
+  for (const own of [{ makerFeeBps: known('1.5'), takerFeeBps: known('4.5') }, null]) {
+    const x = slow();
+    const venue = x.x.asked.venue as Record<'markets' | 'feeTier', () => Promise<{ data: { value: object[] } }>>;
+    const { markets, feeTier } = venue;
+    // The exchange's public list names no fee: only the account's own answer does.
+    Object.assign(venue, {
+      markets: async () => {
+        const all = await markets();
+        const value = all.data.value.map((one) => ({ ...one, takerFeeBps: { known: false }, makerFeeBps: { known: false } }));
+        return { ...all, data: { ...all.data, value } };
+      },
+      feeTier: async () => {
+        const all = await feeTier();
+        return { ...all, data: { ...all.data, value: { account: own && { perpetual: own, spot: own } } } };
+      },
+    });
+    x.quiet.feeTier = true;
+    const size = { in: 'risk', amount: '100' } as const;
+    const byRisk = { ...buy, size } as Draft;
+    const ladder: Draft = {
+      do: 'ladder',
+      market: BTC,
+      side: 'long',
+      size,
+      from: '49500',
+      to: '49000',
+      count: 3,
+      stop: '48000',
+      target: 'none',
+    };
+    x.tab.preview(byRisk);
+    await vi.advanceTimersByTimeAsync(100);
+    const about = (draft: Draft) => x.tab.preview(draft).problems.filter((one) => one.field === 'size');
+    for (const draft of [byRisk, ladder]) {
+      expect(about(draft)).toMatchObject([{ words: 'Reading the fees.', weight: 'stops', reading: true }]);
+      expect(x.tab.preview(draft).size).toBeNull();
+    }
+    await x.speaks();
+    for (const draft of [byRisk, ladder]) {
+      if (own) expect(about(draft)).toEqual([]);
+      else {
+        expect(about(draft)).toMatchObject([{ words: expect.stringMatching(/^The fees aren't known right now/), weight: 'stops' }]);
+        expect(about(draft)[0]).not.toHaveProperty('reading');
+      }
+    }
+  }
 });

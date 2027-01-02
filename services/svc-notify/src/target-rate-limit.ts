@@ -1,7 +1,8 @@
 import type { Sql } from 'postgres';
 import type { ChannelId } from './channels/channel.js';
 
-export type TargetRateOp = 'register' | 'verify';
+/** `early`: a new device address was asked before its push service knew it. Such a try gives its `register` back, up to this many. */
+export type TargetRateOp = 'register' | 'verify' | 'early';
 
 export interface TargetRateLimitConfig {
   readonly max: number;
@@ -18,19 +19,27 @@ const DEFAULT_VERIFY_LIMIT: TargetRateLimitConfig = {
   windowMs: 15 * 60_000,
 };
 
+const DEFAULT_EARLY_LIMIT: TargetRateLimitConfig = {
+  max: 30,
+  windowMs: 15 * 60_000,
+};
+
 export interface TargetRateLimiterOptions {
   readonly register?: TargetRateLimitConfig;
   readonly verify?: TargetRateLimitConfig;
+  readonly early?: TargetRateLimitConfig;
   readonly now?: () => number;
 }
 
 export interface TargetRateLimiterPort {
   tryTake(userId: string, channel: ChannelId, op: TargetRateOp): Promise<boolean>;
+  giveBack(userId: string, channel: ChannelId, op: TargetRateOp): Promise<void>;
   reset?(): void | Promise<void>;
 }
 
 function resolveCfg(opts: TargetRateLimiterOptions, op: TargetRateOp): TargetRateLimitConfig {
-  return op === 'register' ? (opts.register ?? DEFAULT_REGISTER_LIMIT) : (opts.verify ?? DEFAULT_VERIFY_LIMIT);
+  if (op === 'register') return opts.register ?? DEFAULT_REGISTER_LIMIT;
+  return op === 'early' ? (opts.early ?? DEFAULT_EARLY_LIMIT) : (opts.verify ?? DEFAULT_VERIFY_LIMIT);
 }
 
 class MemoryTargetRateLimiter implements TargetRateLimiterPort {
@@ -57,6 +66,10 @@ class MemoryTargetRateLimiter implements TargetRateLimiterPort {
     recent.push(now);
     this.hits.set(key, recent);
     return true;
+  }
+
+  async giveBack(userId: string, channel: ChannelId, op: TargetRateOp): Promise<void> {
+    this.hits.get(`${userId}\0${channel}\0${op}`)?.pop();
   }
 
   reset(): void {
@@ -124,6 +137,17 @@ export class PostgresTargetRateLimiter implements TargetRateLimiterPort {
       `;
       return true;
     });
+  }
+
+  async giveBack(userId: string, channel: ChannelId, op: TargetRateOp): Promise<void> {
+    await this.sql`
+      UPDATE notify.target_rate_windows
+         SET hit_count = hit_count - 1
+       WHERE user_id = ${userId}
+         AND channel = ${channel}
+         AND op = ${op}
+         AND hit_count > 0
+    `;
   }
 
   async reset(): Promise<void> {

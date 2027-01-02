@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|load>
+// Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|alarms|load|day>
 // It launches nothing, reaches no exchange and no customer, and reads no secret of ours.
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
-import { writeCertificate, writeSettings } from './settings.mjs';
-import { ROOT, alsoUse, compose, containers, healthy, pause, run, said, services, start } from './stack.mjs';
+import { OUTSIDE, outsideCa, ownerFile, worldOutside } from './settings.mjs';
+import { ROOT, compose, containers, onHost, pause, run, said, services, weight } from './stack.mjs';
 
 const part = process.argv[2];
 const began = Date.now();
@@ -18,66 +18,103 @@ const fail = (line) => {
   console.log(`\n✖ ${line}`);
 };
 
-async function build() {
+/** An empty machine and its one command, as on the day itself (tooling/host/host.mjs). */
+async function make(posture, change, also = []) {
+  worldOutside();
+  setDefaultCACertificates([...getCACertificates(), outsideCa()]);
+  const { path, undecided } = ownerFile(ROOT, posture, change);
+  const at = (name) => `${OUTSIDE}/${name}`;
   const from = Date.now();
-  compose(['--progress', 'plain', 'build'], { quiet: true });
-  note(`every image built in ${Math.round((Date.now() - from) / 1000)} s`);
+  const made = onHost(
+    'first',
+    path,
+    '--as',
+    posture === 'prod' ? 'production' : 'rehearsal',
+    '--also',
+    ['tooling/launch/stand-in.yml', ...also].join(),
+    '--certificate',
+    `${at('site.pem')},${at('site.key')}`,
+    '--store-ca',
+    at('ca.pem'),
+    '--outside-ca',
+    at('ca.pem'),
+  );
+  if (!made.ok) throw new Error('the one command did not make the machine');
+  note(
+    `one command made the whole platform out of an empty machine in ${Math.round((Date.now() - from) / 1000)} s, its first backup included; it holds ${weight()}`,
+  );
+  return undecided;
 }
-
-/** The database first, with every role off its published password before anything connects. */
-async function database(sql) {
-  const broken = await start(['postgres']);
-  if (broken.length) throw new Error(`the database did not start: ${JSON.stringify(broken)}`);
-  compose(['exec', '-T', 'postgres', 'psql', '-q', '-U', 'intafaced', '-d', 'intafaced', '-v', 'ON_ERROR_STOP=1'], { input: sql });
-}
-
-const DOOR = ['svc-edge', 'vendor-shell'];
-const saysWhy = (broken) => {
-  for (const one of broken) {
-    fail(`${one.name} does not start: ${JSON.stringify(one)}`);
-    console.log(said(one.name));
-  }
-  return broken.length > 0;
-};
 
 /** The whole platform with its public address open. It can't be `prod`: there nobody gets in without the owner's sanctions list. */
-async function open(change) {
-  const { invited, foundersOpen } = await import('./founders.mjs');
-  let codes;
-  const { sql, undecided } = writeSettings(ROOT, 'test', (settings) => ((codes = invited(settings)), change?.(settings)));
-  setDefaultCACertificates([...getCACertificates(), writeCertificate(ROOT)]);
-  alsoUse('tooling/launch/stand-in.yml');
-  await build();
-  run('docker', ['tag', 'intafaced/app:dev', 'intafaced/app:outside']);
-  const from = Date.now();
-  await database(sql);
-  const all = services();
-  if (saysWhy(await start(all))) throw new Error('the platform did not start');
-  // What the runbook makes an operator do once on a new host: until then the door keeps every module shut.
-  compose(['exec', '-T', 'svc-edge', 'sh', '-c', 'printf %s "{\\"killed\\":[]}" > "$EDGE_KILL_STATE_PATH"']);
-  compose(['restart', 'svc-edge'], { quiet: true });
-  if (saysWhy(await healthy(all))) throw new Error('the public door did not open');
-  note(
-    `${all.length} containers healthy ${Math.round((Date.now() - from) / 1000)} s after the images were there; ${undecided.length} settings are made up, because the owner has not decided them`,
-  );
-  await foundersOpen({ codes, symbols: ['BTC-PERP', 'ETH-PERP', 'BTC-USDC'], note });
+async function open(change, also) {
+  const { foundersOpen } = await import('./founders.mjs');
+  const undecided = await make('test', change, also);
+  if (!onHost('open').ok) throw new Error('the public door did not open');
+  countriesAreKnown();
+  note(`${containers().length} containers; ${undecided} settings are made up, because the owner has not decided them`);
+  return foundersOpen({ symbols: ['BTC-PERP', 'ETH-PERP', 'BTC-USDC'], note });
+}
+
+/** As the front asks for somebody from there; who calls from outside can't say where they are, because the front says it anew. */
+function countriesAreKnown() {
+  const from = (address) =>
+    compose(
+      [
+        'exec',
+        '-T',
+        'front',
+        'wget',
+        '-qO-',
+        '--header',
+        `X-Forwarded-For: ${address}`,
+        'http://172.30.0.10/api/v1/venue/public-book?symbol=BTC-PERP',
+      ],
+      { quiet: true, allow: true },
+    );
+  // No market is offered yet, so whoever gets in hears that, and whoever doesn't hears 403.
+  const [tehran, jakarta, nowhere] = ['2.144.0.1', '110.139.0.1', '203.0.113.5'].map((address) => from(address).text.trim());
+  const refused = (text) => /\b403\b/.test(text);
+  if (refused(tehran) && refused(nowhere) && !refused(jakarta) && /\b422\b/.test(jakarta))
+    note('the door knows the country of a caller: a refused one and an unknown one stay out, another gets in');
+  else fail(`the door does not know where somebody comes from: ${[tehran, nowhere, jakarta].join(' / ').slice(0, 600)}`);
 }
 
 async function badDay() {
   const { badDay: play } = await import('./bad-day.mjs');
-  await open();
-  await play({ note, fail, ca: readFileSync(`${ROOT}/.env.d/ca.pem`, 'utf8') });
+  // Our books are compared with the exchange every half minute, and not every five as by default, so that the rehearsal needn't wait.
+  await open(({ own }) => ((own['svc-trade'] ??= {}).TRADE_BUILDER_FEE_RECON_INTERVAL_MS = '30000'));
+  await play({ note, fail, ca: outsideCa() });
+}
+
+async function ring() {
+  const { alarms: play } = await import('./alarms.mjs');
+  await play({ note, fail, founders: await open() });
+}
+
+/** A whole crowd comes from one address here, so what one address may do is lifted; on the launch day it isn't. */
+function oneAddress({ env, own }) {
+  env.EDGE_RATE_LIMIT_MAX = '10000000';
+  for (const name of ['WS_MAX_CONNECTIONS', 'WS_PER_IP_MAX_CONNECTIONS', 'WS_MUX_MAX_SEATS']) env[name] = '20000';
+  (own['svc-identity'] ??= {}).IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX = '10000';
+}
+
+/** Everything above as one day, with the people, the crash and the same questions at its end: WHICH_DAY, PEOPLE and MINUTES say which. */
+async function whole() {
+  const { day, daySettings, seedOf } = await import('./day.mjs');
+  const seed = seedOf(process.env.WHICH_DAY);
+  const people = Number(process.env.PEOPLE || 100);
+  const minutes = Number(process.env.MINUTES || 30);
+  note(`seed ${seed}: ${people} people come within ${minutes} minutes`);
+  const change = (owner) => (oneAddress(owner), daySettings(owner));
+  const founders = await open(change, ['tooling/launch/day.yml']);
+  await day({ note, fail, founders, ca: outsideCa(), seed, people, minutes, report });
 }
 
 async function load() {
   const { load: play } = await import('./load.mjs');
-  // The whole crowd comes from one address here, so what one address may do is lifted; on the launch day it isn't.
-  await open(({ env, own }) => {
-    env.EDGE_RATE_LIMIT_MAX = '10000000';
-    for (const name of ['WS_MAX_CONNECTIONS', 'WS_PER_IP_MAX_CONNECTIONS', 'WS_MUX_MAX_SEATS']) env[name] = '20000';
-    own['svc-identity'].IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX = '10000';
-  });
-  await play({ note, fail, ca: readFileSync(`${ROOT}/.env.d/ca.pem`, 'utf8') });
+  await open(oneAddress);
+  await play({ note, fail, ca: outsideCa() });
 }
 
 async function walk() {
@@ -88,13 +125,7 @@ async function walk() {
 
 /** Production's own rules, with what the owner hasn't decided left blank. */
 async function prod() {
-  const { sql } = writeSettings(ROOT, 'prod');
-  await build();
-  await database(sql);
-  const behind = services().filter((name) => !DOOR.includes(name));
-  const from = Date.now();
-  const broken = await start(behind);
-  if (!saysWhy(broken)) note(`${behind.length} containers healthy with APP_ENV=prod after ${Math.round((Date.now() - from) / 1000)} s`);
+  await make('prod');
   for (const one of containers()) console.log(one.name.padEnd(20), one.state, one.health ?? '-', `restarts=${one.restarts}`);
 
   await refuses('svc-edge', 'denied.screening_unconfigured', 'the public door stays shut: no signed sanctions list');
@@ -109,17 +140,44 @@ async function prod() {
       'config.dev_material_in_production_posture',
     ],
     ['svc-ledger', 'INTAFACED_SCREENING_FAIL_CLOSED', 'false', 'config.local_test_fixture_outside_dev_test'],
+    // One secret that every service knows, in place of a key of its own.
+    ['svc-trade', 'S2S_AUTH_MODE', 'off', 'config.s2s_body_bind_not_required'],
+    ['svc-bank', 'S2S_AUTH_MODE', 'dual', 'config.s2s_body_bind_not_required'],
   ]) {
     writeFileSync(`${ROOT}/planted.yml`, `services:\n  ${service}:\n    environment:\n      ${name}: '${value}'\n`);
     await refuses(service, code, `planted ${name} in ${service} is caught`, ['-f', 'planted.yml']);
   }
+  databaseIsShut();
+  // The owner's file here is silent about it, as it is until somebody decides.
+  if (services().includes('push')) fail('production pushes to phones although nobody said so');
+  else note("production pushes to nobody's phone until the owner says so");
+}
+
+/** Who stands inside our own network without our certificate, or comes with a password that everybody can read. */
+function databaseIsShut() {
+  const ask = (address) =>
+    run('docker', ['run', '--rm', '--network', 'intafaced_default', 'postgres:16-alpine', 'psql', address, '-c', 'SELECT 1'], {
+      quiet: true,
+      allow: true,
+    });
+  for (const [address, sign, words] of [
+    ['postgres://svc_trade:x@postgres/intafaced?sslmode=disable', 'no encryption', 'the database answers nobody without encryption'],
+    ['postgres://svc_trade:svc_trade@postgres/intafaced?sslmode=require', 'authentication failed', 'the published password opens nothing'],
+    [
+      'postgres://svc_trade_ideas:svc_trade_ideas@postgres/intafaced?sslmode=require',
+      'authentication failed',
+      'nor what an idea trades with',
+    ],
+    ['postgres://svc_launch:svc_launch@postgres/intafaced?sslmode=require', 'authentication failed', 'a role nobody uses signs in nowhere'],
+  ]) {
+    const { ok, text } = ask(address);
+    if (!ok && text.includes(sign)) note(words);
+    else fail(`${words}: it said ${text.slice(0, 300)}`);
+  }
 }
 
 async function refuses(service, code, words, more = []) {
-  run('docker', ['compose', '-f', 'docker-compose.apps.yml', ...more, 'up', '-d', '--no-build', '--no-deps', '--force-recreate', service], {
-    quiet: true,
-    allow: true,
-  });
+  compose([...more, 'up', '-d', '--no-build', '--no-deps', '--force-recreate', service], { quiet: true, allow: true });
   for (let i = 0; i < 40; i += 1) {
     const logs = said(service, 80);
     if (logs.includes(code)) return note(`${words} (${service}: ${code})`);
@@ -131,7 +189,7 @@ async function refuses(service, code, words, more = []) {
   console.log(said(service));
 }
 
-const PARTS = { prod, stranger: walk, 'bad-day': badDay, load };
+const PARTS = { prod, stranger: walk, 'bad-day': badDay, alarms: ring, load, day: whole };
 if (!PARTS[part]) {
   console.error(`usage: rehearse.mjs <${Object.keys(PARTS).join('|')}>`);
   process.exit(2);
@@ -140,6 +198,7 @@ try {
   await PARTS[part]();
 } catch (err) {
   fail(err instanceof Error ? err.message : String(err));
+  console.log(err instanceof Error ? err.stack : '');
 }
 writeFileSync(`${ROOT}/launch-report-${part}.json`, `${JSON.stringify(report, null, 2)}\n`);
 if (process.env.GITHUB_STEP_SUMMARY)

@@ -30,6 +30,7 @@ const beta = (extra: Env = {}): Env => ({
   [BETA_POSTURE_ENV]: 'test-networks',
   INTERNAL_SERVICE_SECRET: REAL,
   INTERNAL_SERVICE_BODY_BIND: 'require',
+  S2S_AUTH_MODE: 'keypair',
   PAY_CRYPTO_RPC_URL: 'https://sepolia.base.org',
   PAY_CRYPTO_CHAIN_ID: '84532',
   PROTOCOL_CHAIN_ID: '11155111',
@@ -57,7 +58,32 @@ describe('the beta posture boots on TEST networks', () => {
 });
 
 describe('the same posture refuses one planted mainnet, real bank or real card route', () => {
+  it('reads every network and every address inside a setting that names several nodes', () => {
+    const sepolia = 'https://eth-sepolia.example/v2/k';
+    const issues = (nodes: unknown, key = 'PROTOCOL_WALLET_NODE_URLS') =>
+      betaPostureIssues(beta({ [key]: typeof nodes === 'string' ? nodes : JSON.stringify(nodes) }));
+    expect(issues({ 84532: 'http://127.0.0.1:8545', 421614: 'https://sepolia-rollup.arbitrum.io/rpc', 11155111: sepolia })).toEqual([]);
+    const planted: Array<[string, unknown, string]> = [
+      ['a real network beside a test one', { 11155111: sepolia, 1: 'https://node.example' }, 'not a public TEST network'],
+      ['a real network behind an address of our own', { 8453: 'http://127.0.0.1:8545' }, 'not a public TEST network'],
+      ['a real address under the number of a test one', { 11155111: 'https://eth.llamarpc.com' }, 'mainnet endpoint'],
+      ['a real address in its own words', { 11155111: sepolia, 84532: 'https://base-mainnet.g.example/v2/k' }, 'mainnet endpoint'],
+      ['a number in other words', { '0xaa36a7': sepolia }, 'not a public TEST network'],
+      ['a number with something beside it', { ' 1': sepolia }, 'not a public TEST network'],
+      ['no address', { 11155111: 'somewhere' }, 'without a URL'],
+      ['a list', [sepolia], 'is not JSON'],
+      ['no JSON', '{"1":"https://node.example"', 'is not JSON'],
+    ];
+    for (const [what, nodes, why] of planted) {
+      expect(issues(nodes), what).toEqual([expect.stringContaining(why)]);
+      expect(issues(nodes, 'TEST_WALLET_PROVIDER_RPC_URLS'), what).toEqual([expect.stringMatching(/^TEST_WALLET_PROVIDER_RPC_URLS /)]);
+    }
+    // The address can hold a key, so what is said never repeats it.
+    expect(issues({ 1: 'https://node.example/v2/secret-key' }).join()).not.toContain('secret-key');
+  });
+
   it.each([
+    ['a real network in the wallet’s nodes', { PROTOCOL_WALLET_NODE_URLS: '{"1":"https://node.example"}' }, 'PROTOCOL_WALLET_NODE_URLS'],
     ['a Base mainnet chain id', { PAY_CRYPTO_CHAIN_ID: '8453' }, 'PAY_CRYPTO_CHAIN_ID'],
     ['an Ethereum mainnet chain id', { PROTOCOL_CHAIN_ID: '1' }, 'PROTOCOL_CHAIN_ID'],
     ['the Hyperliquid mainnet API', { TRADE_USER_VENUE_URL: 'https://api.hyperliquid.xyz' }, 'TRADE_USER_VENUE_URL'],

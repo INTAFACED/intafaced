@@ -5,8 +5,9 @@ import { createDb } from '@intafaced/db/drizzle';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
+import { RealMoneyLock } from '@intafaced/real-money-lock';
 import { betaShortcuts, checkAccess, edgeTrustFromEnv, isBetaPostureEnv, isExplicitDevOrTest } from '@intafaced/config';
-import { getAddress, type Address } from 'viem';
+import { getAddress, isAddressEqual, isHex, type Address } from 'viem';
 import { env } from './env.js';
 import { protocolGasPosture, venueVaultFromKek } from './chain/policy-surface.js';
 import * as schema from './db/schema.js';
@@ -22,21 +23,48 @@ import { createProtocolRouter } from './router.js';
 import { representationFromSetting } from './representation/representation.js';
 import { PostgresRepresentationStore } from './representation/representation.pg.js';
 import { walletSessionFromSetting } from './address-book/session.js';
-import { checkVenueWalletLive, venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
+import {
+  checkVenueWalletLive,
+  venueConnectionTtlFromSetting,
+  venueWalletSince,
+  walletSanctionsFromSetting,
+} from './venue-wallet/connection.js';
 import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-http.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
+import { registerSigningDoor } from './embedded-wallet/signing-door.js';
+import { closesForThem } from './embedded-wallet/closing-approval.js';
+import { coinsIn, leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
+import { whilePaused } from './embedded-wallet/while-paused.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
-import { walletNodesFromSetting } from './embedded-wallet/node-read.js';
+import { nodesBehindLock, walletNodesFromSetting } from './embedded-wallet/node-read.js';
 import { PostgresEmbeddedWalletStore, postgresSecondWallets } from './embedded-wallet/embedded.pg.js';
 import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
 import { PostgresTestGiftStore } from './test-gift/gift.pg.js';
 import { registerTestGiftDoor } from './test-gift/door.js';
+import { postgresHandInLimit } from './embedded-wallet/send-hours.js';
+import { PostgresTally } from './embedded-wallet/real-sends.js';
+import { PostgresSendStore } from './embedded-wallet/sends.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
+import { practiceDollars, practiceFees, practiceFromSetting, practiceKeyFees } from './keeper/practice.js';
+import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
+import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
+import { postgresFollowStore } from './keeper/warnings.pg.js';
+import { keeperClient } from './keeper/look.js';
+import { ownAccount, postgresOwnAccounts } from './keeper/own-account.js';
+import { protectedAccountUse } from './keeper/use.js';
+import { registerWalletOwners } from './keeper/wallet-owners.js';
+import { registerWalletStands } from './keeper/wallet-stands.js';
+import { freezeFromSetting, stopFromSetting, whileFrozen } from './keeper/while-frozen.js';
+import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
+import { isUrgent, postgresSendNotes } from './keeper/sends.js';
+import { whichWallet } from './keeper/which-wallet.js';
+import { postgresVouchStore } from './keeper/vouch.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
-import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { assertContractsOnTestNetwork } from './networks/test-only-contracts.js';
+import { closeWhenAnswered, loggedRequest, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -57,6 +85,8 @@ for (const tableName of [
   'embedded_wallets',
   'second_wallets',
   'test_gifts',
+  'followed_accounts',
+  'recovery_signatures',
 ]) {
   const [table] = await db.sql<Array<{ exists: boolean }>>`
     SELECT EXISTS (
@@ -94,7 +124,7 @@ const registry = new AccountRegistry(new PostgresAccountStore(db.drizzle), { cha
 
 const relay = new SessionRelay();
 
-let relayEnabled = env.PROTOCOL_RELAY_ENABLED;
+const relayEnabled = env.PROTOCOL_RELAY_ENABLED;
 
 const representationSetting = representationFromSetting(
   env.PROTOCOL_REPRESENTATION_VERSION,
@@ -122,7 +152,103 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
   env.IDENTITY_URL,
   { internalSecret: env.INTERNAL_SERVICE_SECRET, s2sMode: s2s.s2sMode, signer: s2s.signer },
 );
-const walletNodes = walletNodesFromSetting(env.PROTOCOL_WALLET_NODE_URLS);
+// Once a release has ended, what only takes something away still goes.
+const walletNodes = await nodesBehindLock(walletNodesFromSetting(env.PROTOCOL_WALLET_NODE_URLS), () =>
+  RealMoneyLock.open({ tally: new PostgresTally(db.sql), evenIfEnded: true }),
+);
+const keepers = keepersFromSetting(env.PROTOCOL_ACCOUNT_KEEPERS);
+const keeperNodeOf = (chainId: number) =>
+  (walletNodes.kind === 'set' ? walletNodes.urls.get(chainId) : undefined) ??
+  (chainId === env.PROTOCOL_CHAIN_ID ? env.PROTOCOL_RPC_URL : undefined);
+const protectedAccountPlaces = keeperPlaces({
+  keepers,
+  nodeOf: keeperNodeOf,
+  dollarsOn: (chainId) => (chainId === env.PROTOCOL_CHAIN_ID && env.PROTOCOL_PRICE_USD_TOKENS) || new Set(),
+});
+const keeperNode = (chainId: number): string => {
+  const url = keeperNodeOf(chainId);
+  if (!url) throw new Error(`no node is set for chain ${chainId}`);
+  return url;
+};
+const followStore = postgresFollowStore(db.sql);
+const ownAccounts = postgresOwnAccounts(db.sql);
+const pauses = freezeFromSetting({
+  needed: keepers.size > 0 || embeddedWalletSetting.kind === 'ready' || walletNodes.kind === 'set',
+  url: env.IDENTITY_URL,
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+});
+const leaves = {
+  ...leavesFromSetting({
+    url: env.PROTOCOL_MONEY_URL,
+    secret: env.PROTOCOL_MONEY_SECRET,
+    dollars: env.PROTOCOL_DOLLARS,
+    s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+  }),
+  ownAccount: ownAccount({
+    keyOf: (at) => ownAccounts.keyOf(at),
+    at: (chainId) => {
+      const keeper = keepers.get(chainId);
+      return keeper ? { client: keeperClient(keeperNode(chainId)), keeper } : null;
+    },
+  }),
+};
+const protectedAccountUses = protectedAccountUse({
+  places: protectedAccountPlaces,
+  open: (chainId) => keeperClient(keeperNode(chainId)),
+  since: (chainId, account) => followStore.since(chainId, account),
+  vouches: postgresVouchStore(db.sql),
+  whileFrozen: whileFrozen({
+    // Also the security lock, and an account that we froze.
+    freeze: { frozen: async (userId) => (await pauses.paused(userId)).now },
+    stop: stopFromSetting({ needed: keepers.size > 0, url: env.LEDGER_URL }),
+    peopleOf: postgresPeopleOf(db.sql),
+  }),
+  whichWallet: whichWallet({ made: (userId) => madeWallets(userId), all: (userId) => heldWallets(userId) }),
+  sends: postgresSendNotes(db.sql),
+  paysNobody: paysNobody(leaves),
+  feeWhenStopped: async (userId, of) => (await keeperPractice?.keyFees(userId, of)) ?? null,
+});
+const staysHere = whilePaused({
+  pauses,
+  signIns: pauses,
+  isLent: env.PRACTICE_VENUE_LENDS === 'on',
+  isCoin: coinsIn(leaves),
+  keeperOn: (chainId) => keepers.get(chainId),
+  tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
+  keptBack: protectedAccountUses.keptBack,
+  closesFor: closesForThem({
+    url: env.TRADE_URL,
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+  }),
+  pays: whatLeaves({
+    ...leaves,
+    keeperOn: (chainId) => keepers.get(chainId),
+    tightens: protectedAccountUses.tightens,
+  }),
+});
+/** Every wallet this person is known to hold: the one we made for them, a second one, and each they connected with a signature. */
+const heldWallets = async (userId: string): Promise<string[]> => {
+  const [made, second, connected] = await Promise.all([
+    embeddedWalletStore.find(userId),
+    secondWallets?.find(userId),
+    venueConnectionStore.list(userId, venueWalletDeps.chainId()),
+  ]);
+  return [...(made ? [made.address] : []), ...(second ? [second.address] : []), ...connected.map((one) => one.address)];
+};
+const protectedAccountWarnings = new ProtectedAccountWarnings({
+  places: protectedAccountPlaces,
+  store: followStore,
+  open: (chainId) => watchedChain(keeperNode(chainId)),
+  walletsOf: heldWallets,
+  publish: async (warning) => {
+    await bus.publish('protocolProtectedAccountWarned', warning, { idempotencyKey: warning.warningKey });
+  },
+  onError: (err, chainId) => app.log.warn({ err, chainId }, 'protected account warnings: the chain could not be read, asked again'),
+  behind: 3n,
+  own: ownAccounts,
+});
 const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
 const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);
 const pqRelaySendsPerDay = relayCapFromSetting(env.PROTOCOL_PQ_RELAY_SENDS_PER_DAY);
@@ -140,9 +266,25 @@ const gasSponsor = gasSponsorFromSetting(env.PROTOCOL_GAS_SPONSOR);
 const testGifts = new PostgresTestGiftStore(db.sql);
 const networksRegistryPath = networksRegistryPathFromSetting(env.PROTOCOL_TEST_NETWORKS_REGISTRY, process.env.APP_ENV);
 const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
+assertContractsOnTestNetwork(env, loadNetworks());
 
 const venueConnectionStore = new PostgresVenueConnectionStore(db.sql);
 const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
+const secondWallets = shortcuts.testWalletWithoutPasskey ? postgresSecondWallets(db.sql) : null;
+const keeperOn = (chainId: number) => keepers.get(chainId) ?? null;
+const isOwnKey = async (userId: string, chainId: number, key: Address): Promise<boolean> =>
+  (await followStore.of(userId)).some((one) => one.chainId === chainId && one.keys.some((shown) => isAddressEqual(shown, key)));
+const madeWallets = async (userId: string): Promise<string[]> =>
+  (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) => (one ? [one.address] : []));
+/** The fee is paid where the contract stands, whatever other networks this service reads. */
+const practiceNode = keeperNodeOf([...keepers.keys()][0] ?? env.PROTOCOL_CHAIN_ID) ?? env.PROTOCOL_RPC_URL;
+const keeperPractice = practiceFromSetting(env.PROTOCOL_ACCOUNT_KEEPER_PRACTICE, practiceNode)
+  ? {
+      fees: practiceFees({ node: practiceNode, walletsOf: madeWallets }),
+      keyFees: practiceKeyFees({ node: practiceNode }),
+      dollars: practiceDollars({ node: practiceNode, places: protectedAccountPlaces, walletsOf: madeWallets }),
+    }
+  : null;
 const venueWalletDeps = {
   chainId: () => env.PROTOCOL_VENUE_CHAIN_ID ?? env.PROTOCOL_CHAIN_ID,
   store: venueConnectionStore,
@@ -181,17 +323,33 @@ export const appRouter = createProtocolRouter({
   embeddedWallet: {
     store: embeddedWalletStore,
     setting: () => embeddedWalletSetting,
-    ...(shortcuts.testWalletWithoutPasskey
-      ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL), seconds: postgresSecondWallets(db.sql) }
-      : {}),
+    ...(secondWallets ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL), seconds: secondWallets } : {}),
     gasSponsor,
     outcomes: (line) => process.stdout.write(`${JSON.stringify(line)}\n`),
     paid: paidSignatureStore,
     paidCeiling: () => paidSignatureCeiling,
     paidLog: writeLine,
     nodes: () => walletNodes,
+    sends: new PostgresSendStore(db.sql),
+    mayHandIn: postgresHandInLimit(db.sql),
+    keeperOn,
+    isOwnKey,
+    staysHere,
   },
   testGifts,
+  protectedAccounts: {
+    places: protectedAccountPlaces,
+    warnings: protectedAccountWarnings,
+    use: protectedAccountUses,
+    stays: leaves.ownAccount,
+    ...(keeperPractice
+      ? {
+          used: (userId) =>
+            keeperPractice.fees(userId).catch((err: unknown) => app.log.warn({ err }, 'protected account practice: no coins for the fee')),
+          fill: keeperPractice.dollars,
+        }
+      : {}),
+  },
 });
 export type AppRouter = typeof appRouter;
 
@@ -211,7 +369,7 @@ const interceptHotDoors = createProtocolHotDoorsHttpInterceptor({
 });
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
   logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
   serverFactory: (handler) =>
@@ -268,6 +426,26 @@ registerTestGiftDoor(app, {
   store: testGifts,
 });
 
+registerWalletOwners(app, {
+  chainId: env.PROTOCOL_CHAIN_ID,
+  secret: env.INTERNAL_SERVICE_SECRET,
+  readSecret: env.PROTOCOL_WALLET_OWNER_READ_SECRET,
+  s2s: doorS2s,
+  peopleOf: postgresPeopleOf(db.sql),
+});
+registerWalletStands(app, {
+  secret: env.INTERNAL_SERVICE_SECRET,
+  readSecret: env.PROTOCOL_WALLET_STANDS_READ_SECRET,
+  s2s: doorS2s,
+  // On the network that wallets are connected on (`venueWallet.status`), which can be another one than where the wallets we make are.
+  since: (input) => venueWalletSince({ ...venueWalletDeps, embedded: embeddedWalletStore }, input),
+});
+registerSigningDoor(app, {
+  secret: env.INTERNAL_SERVICE_SECRET,
+  ...(doorS2s ? { s2s: doorS2s } : {}),
+  staysHere,
+});
+
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
@@ -277,6 +455,17 @@ await app.register(fastifyTRPCPlugin, {
 });
 
 observer.start();
+let warning = false;
+const warnings = setInterval(() => {
+  if (warning) return;
+  warning = true;
+  void protectedAccountWarnings
+    .tick()
+    .catch((err: unknown) => app.log.warn({ err }, 'protected account warnings: this round failed, asked again'))
+    .finally(() => {
+      warning = false;
+    });
+}, 20_000);
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info(
@@ -291,14 +480,11 @@ app.log.info(
   'svc-protocol ready — non-custodial, permissionless',
 );
 
-export function setRelayEnabled(next: boolean): void {
-  relayEnabled = next;
-}
-
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       observer.stop();
+      clearInterval(warnings);
       await closeWhenAnswered(app);
       await bus.close();
       await db.close();

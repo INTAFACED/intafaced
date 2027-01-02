@@ -1,0 +1,55 @@
+.spreadLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.spreadField input[type='number'] {
+  width: 5em;
+  background: transparent;
+  color: inherit;
+  border: 1px solid #82909a;
+  border-radius: 4px;
+  padding: 3px 5px;
+}
+.spreadRows {
+  flex: none;
+  overflow: auto;
+  max-height: 145px;
+}
+/* A position table can scroll wider than its box. Wrap the spread within the box, less the cell padding. */
+.ledger td .spreadRows {
+  max-width: calc(100cqi - 24px);
+  white-space: normal;
+}
+.spreadRows > .spreadLine {
+  padding: 7px 12px;
+  column-gap: 8px;
+  border-block-end: 1px solid #ffffff26;
+}
+.spreadLine button {
+  padding: 4px 8px;
+  border: 1px solid #82909a;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+.spreadLine button.stopSpread {
+  color: #ffafa6;
+  border-color: #eb968c99;
+}
+.spreadLine button:hover {
+  background: #ffffff14;
+}
+@media (pointer: coarse) {
+  .spreadLine button {
+    min-height: 44px;
+  }
+  .spreadRows {
+    max-height: 32vh;
+  }
+}

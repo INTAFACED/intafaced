@@ -1,5 +1,5 @@
 /**
- * One house, three products: the desk (`ui/desk`), the rest of the desktop (`ui/app`) and the phone (`ui/phone-a`, `ui/phone-b`).
+ * One house, three products: the desk (`ui/desk`), the rest of the desktop (`ui/glass`) and the phone (`ui/phone`).
  * This is how one of them opens a room of another. Nobody draws a room of another product.
  */
 import type { MarketId, Plug } from '../plug.ts';
@@ -21,6 +21,9 @@ export const PLACES = [
   'help',
   'door',
   'replay',
+  'follow',
+  'lab',
+  'more',
 ] as const;
 /** `deal` is one trade: an address, and no room somebody walks to. */
 export type Room = (typeof PLACES)[number] | 'deal';
@@ -28,8 +31,10 @@ export type Room = (typeof PLACES)[number] | 'deal';
 export interface Visit {
   room: Room;
   market?: MarketId;
-  /** A part of that room: "withdraw" in Money, "security" in the account. */
+  /** A part of that room: "withdraw" in Money, "security" in the account. In `more` the later room and its part, as they stand in the address: "card/limits". */
   part?: string;
+  /** Search is open on arrival with these words in it, as somebody typed them, and waits there. They stand in no address, and never are a saved name. */
+  deskSearch?: string;
 }
 
 export interface ProductProps {

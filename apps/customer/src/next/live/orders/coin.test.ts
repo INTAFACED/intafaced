@@ -118,6 +118,27 @@ describe('a coin at a price of one’s own', () => {
     expect((await reviewed(tab, sell('120'))).preview.size).toBe('0.05');
   });
 
+  it.each([
+    ['buy', buy('80'), '79.98', '840.04', '10'],
+    ['sell', sell('120', '0.5'), '119.99', '1000', '5'],
+  ] as const)('moves a coin %s only after cancellation, keeping the exact payment aside', async (side, order, to, dollars, coins) => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, order);
+    const old = x.resting(SOL)[0]!.venueClientOrderId!;
+    // Halfway between cents, a bid rounds down and an ask up.
+    const made = await reviewed(tab, { do: 'move orders', market: SOL, side, by: { in: 'price', amount: '-0.015' } });
+    expect(made.preview.moves).toMatchObject([{ order: old, side, to }]);
+    const beforeEachSend: string[][] = [];
+    x.state.onTheWay = () => beforeEachSend.push(x.resting(SOL).map((o) => o.venueClientOrderId!));
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
+    expect(beforeEachSend).toEqual([[old], []]);
+    expect(x.orders.get(old)?.status).toBe('canceled');
+    expect(rests(x)).toEqual([side === 'buy' ? 'buy 2 at 79.98' : 'sell 5 at 119.99']);
+    expect(x.has('USDC')).toEqual({ all: '1000', free: dollars });
+    expect(x.has('SOL')).toEqual({ all: '10', free: coins });
+  });
+
   it('is changed and cancelled like every order, on the money it frees itself', async () => {
     const x = exchange();
     const tab = x.tab();

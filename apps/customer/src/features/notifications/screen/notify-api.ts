@@ -3,6 +3,7 @@ import {
   NOTIFY_MARK_ALL_READ,
   NOTIFY_MARK_READ,
   NOTIFY_PUSH_KEY,
+  NOTIFY_KEEP_DEVICE,
   NOTIFY_REGISTER_TARGET,
   NOTIFY_REMOVE_TARGET,
   NOTIFY_TARGETS,
@@ -26,6 +27,7 @@ import {
   updateAlertReplySchema,
 } from '@intafaced/contracts/notify-room';
 import { WAIT_ANSWERED, WAIT_MOVED } from '@intafaced/contracts/alert-wait';
+import { sameWatch, type Watch } from '@intafaced/contracts/alert-watch';
 import { z } from 'zod';
 import { parsesAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import {
@@ -33,6 +35,7 @@ import {
   NOTIFY_SET_MUTE,
   NOTIFY_ALERTS,
   NOTIFY_CREATE_ALERT,
+  NOTIFY_CREATE_WATCH,
   NOTIFY_CATEGORY_PREFS,
   NOTIFY_SET_CATEGORY_PREF,
   NOTIFY_UPDATE_ALERT,
@@ -87,7 +90,11 @@ export const pushKey = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY
 export const registerTarget = (api: ApiClient, input: ProcedureInput<typeof NOTIFY_REGISTER_TARGET>) =>
   api.call(NOTIFY_REGISTER_TARGET, input);
 export const verifyTarget = (api: ApiClient, input: ProcedureInput<typeof NOTIFY_VERIFY_TARGET>) => api.call(NOTIFY_VERIFY_TARGET, input);
-export const removeTarget = (api: ApiClient, channel: OutOfAppChannel) => api.call(NOTIFY_REMOVE_TARGET, { channel });
+/** `device`: only the one with this endpoint. */
+export const removeTarget = (api: ApiClient, channel: OutOfAppChannel, device?: string) =>
+  api.call(NOTIFY_REMOVE_TARGET, { channel, ...(device ? { device } : {}) });
+/** This browser's push device hears for the sign-in it is in now. */
+export const keepDevice = (api: ApiClient, device: string) => api.call(NOTIFY_KEEP_DEVICE, { device });
 export function setMute(api: ApiClient, channel: OutOfAppChannel, muted: boolean): Promise<ApiResult<MutePref[]>> {
   return api.call(
     NOTIFY_SET_MUTE,
@@ -149,6 +156,8 @@ export interface AlertIntent {
   source?: AlertSource;
   channels?: AlertChannel[];
   webhookUrl?: string;
+  /** What it waits for when that isn't one price. `targetPrice` is then only the price of now. */
+  watch?: Watch;
 }
 
 const ALERT_CHANNELS = ['email', 'push'] as const;
@@ -167,11 +176,19 @@ export function isIntent(
     Partial<
       Pick<
         PriceAlert,
-        'market' | 'condition' | 'name' | 'message' | 'expiresAt' | 'extras' | 'frequency' | 'source' | 'channels' | 'webhookUrl'
+        'watch' | 'market' | 'condition' | 'name' | 'message' | 'expiresAt' | 'extras' | 'frequency' | 'source' | 'channels' | 'webhookUrl'
       >
     >,
   intent: AlertIntent,
 ): boolean {
+  if (intent.watch || row.watch)
+    return (
+      row.marketId === intent.marketId &&
+      sameWatch(row.watch ?? null, intent.watch ?? null) &&
+      (row.frequency ?? 'once') === (intent.frequency ?? 'once') &&
+      (row.message ?? '') === (intent.message ?? '') &&
+      (intent.expiresAt === undefined || (row.expiresAt != null && Date.parse(row.expiresAt) === Date.parse(intent.expiresAt)))
+    );
   const wanted = intent.condition ?? levelOfDirection(intent.direction);
   const stored = row.condition ?? levelOfDirection(row.direction);
   return (
@@ -217,6 +234,33 @@ export function canonicalPrice(raw: string): string {
   return frac ? `${int}.${frac}` : int;
 }
 
+export function createWatchAlert(
+  api: ApiClient,
+  intent: AlertIntent & { readonly watch: Watch },
+  userId: string,
+): Promise<ApiResult<{ alert: PriceAlert }>> {
+  return api.call(
+    NOTIFY_CREATE_WATCH,
+    {
+      symbol: intent.marketId,
+      watch: intent.watch,
+      ...(intent.message ? { message: intent.message } : {}),
+      ...(intent.expiresAt ? { expiresAt: intent.expiresAt } : {}),
+      ...(intent.frequency && intent.frequency !== 'once' ? { frequency: intent.frequency } : {}),
+    },
+    {
+      accept: parsesAs(
+        updateAlertReplySchema.extend({
+          alert: updateAlertReplySchema.shape.alert.refine(
+            (row) => row.userId === userId && isIntent(row, intent),
+            'Returned alert does not match',
+          ),
+        }),
+      ),
+    },
+  );
+}
+
 export function createPriceAlert(
   api: ApiClient,
   intent: AlertIntent,
@@ -260,6 +304,7 @@ export interface AlertEdit {
   expiresAt?: string | null;
   source?: AlertSource;
   frequency?: AlertFrequency;
+  watch?: Watch;
 }
 
 const sameInstant = (a: string | null, b: string | null) => (a === null || b === null ? a === b : Date.parse(a) === Date.parse(b));
@@ -277,6 +322,7 @@ export function updatePriceAlert(api: ApiClient, id: string, edit: AlertEdit, us
               row.userId === userId &&
               (edit.targetPrice === undefined || canonicalPrice(row.targetPrice) === canonicalPrice(edit.targetPrice)) &&
               (edit.condition === undefined || row.condition === edit.condition) &&
+              (edit.watch === undefined || sameWatch(row.watch ?? null, edit.watch)) &&
               (edit.name === undefined || (row.name ?? null) === edit.name) &&
               (edit.message === undefined || (row.message ?? null) === edit.message) &&
               (edit.source === undefined || (row.source ?? 'mark') === edit.source) &&
@@ -344,13 +390,14 @@ export type NewWait = ProcedureInput<typeof NOTIFY_CREATE_WAIT>;
 const sortedPlan = (plan: NewWait['wait']['plan']) => JSON.stringify(Object.entries(plan).sort(([a], [b]) => a.localeCompare(b)));
 /** The same order, agreed for the same position, that still waits. */
 const waitsAs =
-  ({ symbol, direction, targetPrice, wait }: NewWait) =>
+  ({ symbol, direction, targetPrice, watch, wait }: NewWait) =>
   (row: PriceAlert): boolean =>
     row.status === 'active' &&
     (!row.expiresAt || Date.parse(row.expiresAt) > Date.now()) &&
     row.marketId === symbol &&
-    row.direction === direction &&
-    canonicalPrice(row.targetPrice) === canonicalPrice(targetPrice) &&
+    (watch || targetPrice === undefined
+      ? sameWatch(row.watch ?? null, watch ?? null)
+      : !row.watch && row.direction === direction && canonicalPrice(row.targetPrice) === canonicalPrice(targetPrice)) &&
     !!row.wait &&
     !row.wait.fired &&
     !row.wait.answer &&

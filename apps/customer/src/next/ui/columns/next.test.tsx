@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** What comes next, from a TEST account. No other market event arrives between the reads. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
@@ -57,7 +58,7 @@ test.each([
     }),
     box = document.createElement('div'),
     root = createRoot(box),
-    empty = () => /no auto-(?:sell|close)/i.test(box.textContent!),
+    empty = () => /no stop loss/i.test(box.textContent!),
     useLines = Page === Next ? phoneLines : glassLines,
     render = (account: Plug) =>
       act(() =>
@@ -131,13 +132,13 @@ test.each([
     }
     const stop = { orderId: 'stop', trigger: '3200', result: null, open: null };
     act(() => owned.set(known([{ ...coin, stopsRead: 'known', stop }])));
-    for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toMatch(/ETH.*auto-sell/i);
+    for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toMatch(/ETH.*stop loss/i);
     act(() => owned.set(known([])));
     const answer = () => box.querySelector('output')?.textContent;
-    expect(answer()).toMatch(/no price alert/i);
+    expect(answer()).toMatch(/no alert/i);
     act(() => alerts.set({ is: 'old', at: 0, value: partial<Alerts>({ list: [] }) }));
     expect(empty()).toBe(false);
-    expect(answer()).not.toMatch(/no price alert/i);
+    expect(answer()).not.toMatch(/no alert/i);
     const alert = partial<Alert>({ id: 'one', market: 'ETH-PERP', price: '4000', state: 'watching' });
     act(() => alerts.set(known(partial<Alerts>({ list: [alert] }))));
     for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toContain('ETH');
@@ -158,7 +159,7 @@ test('a late transfer still waits on delivery', () => {
   expect(byTime({ page: { k: 'move', id: 'late' }, late: true } as Parameters<typeof byTime>[0])).toBe(true);
 });
 
-// Catches: "Money arrives +$50.00" on Home while nobody has read yet whether that deposit landed days ago, and "Nothing waits" in the same moment.
+// Catches: "Deposit arrives +$50.00" on Home while nobody has read yet whether that deposit landed days ago, and "Nothing waits" in the same moment.
 test('a deposit that should have landed is announced only once its list was read', () => {
   const deposit = partial<Move>({
       id: 'one',
@@ -180,6 +181,6 @@ test('a deposit that should have landed is announced only once its list was read
       }),
     unread = with1({ ...deposit, unread: true });
   expect(soon(unread)).toEqual([]);
-  expect(waitingFor(unread, true).none).toBe('Reading what waits…');
-  expect(soon(with1(deposit)).map((x) => x.name)).toEqual(['Money arrives']);
+  expect(waitingFor(unread, true).none).toBe('Reading upcoming activity…');
+  expect(soon(with1(deposit)).map((x) => x.name)).toEqual(['Deposit arrives']);
 });

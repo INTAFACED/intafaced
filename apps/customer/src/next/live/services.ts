@@ -8,14 +8,19 @@ import { browserStore } from '../../features/protocol/wallet/remembered';
 import { sessionApi } from '../../features/session/session-api';
 import { pageSession } from '../../features/session/page-session';
 import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
+import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { liveMarks } from '../../features/trade/venue/live-updates';
-import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
+import { asOfOf, clockOf, venueRead, type LiveRead, type Load } from '../../features/trade/venue/venue-reads';
+import { UNCONNECTED } from '../../shared/account-stands';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
+import { isOpening } from '../../shared/together';
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
+import { forgetTyped } from '../../shared/typed-names';
 import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
+import { isShut, shutWallet, walletName } from './wallet-shut';
 
 // ---------------------------------------------------------------- who
 
@@ -23,6 +28,18 @@ import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from 
 const session = pageSession;
 export const signIn: Store<ReturnType<typeof session.getState>> = { read: session.getState, watch: session.subscribe };
 export const userId = derive((get) => get(signIn).session?.userId ?? null);
+let frozeHere = false;
+/** They freeze their account in this very tab, and its own page tells them what comes next. */
+export const freezesHere = (is: boolean): void => void (frozeHere = is);
+/** A freeze signed this device out from somewhere else. */
+export const endedByFreeze = derive((get) => get(signIn).notice === 'freeze' && !frozeHere);
+let someoneIn = false;
+session.subscribe(() => {
+  const is = session.getState().session !== null;
+  // Whoever signs in now is told of the next freeze like everybody else.
+  if (is && !someoneIn) frozeHere = false;
+  someoneIn = is;
+});
 let visitorSoFar = false;
 /** Nobody has said yet who this is. In a page opened ahead, in a browser where nobody was ever signed in, that is a visitor until the server says otherwise. */
 export const asking = derive((get) => get(signIn).restoring && !visitorSoFar);
@@ -39,9 +56,14 @@ export interface Reading<T> {
   at: number;
   /** About an account: from before this page was seen again, or too long ago. It is being asked for again. */
   unsure?: boolean;
+  /** Its stream brings it at this moment. Absent: it is only asked for, or it has no stream. */
+  up?: true;
 }
 
+/** The reads that somebody watches, or left less than `HANDOVER_MS` ago, and the newest of those that nobody watched yet. */
 const readings = new Map<string, Store<Reading<unknown>>>();
+const unwatched = new Set<string>();
+const MOST_UNWATCHED = 40;
 /** Short handover window so Home <-> Desk and Room <-> Room switches never drop shared live subscriptions 1 -> 0 -> 1. */
 const HANDOVER_MS = 350;
 const handovers = new Set<() => void>();
@@ -52,6 +74,12 @@ export function flushHandovers(): void {
   for (const end of Array.from(handovers)) end();
 }
 userId.watch(flushHandovers);
+let whoseNames = userId.read();
+userId.watch(() => {
+  const was = whoseNames;
+  whoseNames = userId.read();
+  if (was !== null && was !== whoseNames) forgetTyped();
+});
 
 /**
  * A newer time over the same figures changes nothing anybody can see, and every read brings one every few seconds. So it wakes whoever
@@ -106,7 +134,7 @@ function tellTogether(tell: () => void) {
  */
 export function read<T>(
   key: string,
-  load: (signal: AbortSignal) => Promise<ApiResult<T>>,
+  load: Load<T>,
   everyMs: number,
   live?: LiveRead<T>,
   retryMs?: number,
@@ -117,15 +145,28 @@ export function read<T>(
   const one = venueRead(key, load, everyMs, live, retryMs, keepsLastAnswer);
   let made: Reading<T> = { data: null, failure: null, at: 0 };
   let of: string | null = null;
+  const { changes } = one;
+  /** The count of `changes` when `made` was last compared. Every figure on the page asks here at every price, and nearly always nothing has changed. */
+  let comparedAt = -1;
   const readingNow = (): Reading<T> => {
-    const { data, failure, unsure = false } = one.getSnapshot();
-    const stamp = clockOf(data as { asOf: string } | null).asOf();
-    if (made.data === data && made.failure === failure && (made.unsure ?? false) === unsure && (of === stamp || stamp === null))
+    if (changes) {
+      if (changes.count === comparedAt) return made;
+      comparedAt = changes.count;
+    }
+    const { data, failure, unsure = false, live: up = false } = one.getSnapshot();
+    const stamp = asOfOf(data as { asOf: string } | null);
+    if (
+      made.data === data &&
+      made.failure === failure &&
+      (made.unsure ?? false) === unsure &&
+      (made.up ?? false) === up &&
+      (of === stamp || stamp === null)
+    )
       return made;
     // A clock somewhere can be a little ahead of this one. Such an answer is of the moment it came, not of every moment it is looked at.
     const at = stamp === null ? 0 : stamp === of ? made.at : Math.min(Date.parse(stamp), Date.now()) || Date.now();
     of = stamp;
-    return (made = { data, failure, at, ...(unsure ? { unsure } : {}) });
+    return (made = { data, failure, at, ...(unsure ? { unsure } : {}), ...(up ? { up } : {}) });
   };
   let watchers = new Set<() => void>();
   let activeStop: (() => void) | null = null;
@@ -146,7 +187,9 @@ export function read<T>(
     if (watchers.size === 0) return;
     const now = readingNow();
     if (now === told) return;
-    if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure) tellLater(tell);
+    if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure && now.up === told.up) tellLater(tell);
+    // A page that opens hears some forty first answers within a second. Each was told by itself, and all of the page was counted and drawn for each.
+    else if (told.data === null && now.data !== null && isOpening()) tellTogether(tell);
     else tell();
   };
   const follow = () => {
@@ -172,12 +215,18 @@ export function read<T>(
     clock();
     clock = () => undefined;
     trackedData = undefined;
+    // whoever still holds this one doesn't hold its last answer with it
+    told = readingNow();
+    if (readings.get(key) === store) readings.delete(key);
   };
   const store: Store<Reading<T>> = {
     read: readingNow,
     watch(onChange) {
       const own = () => onChange();
       watchers.add(own);
+      // one that was let go and is watched again is shared again
+      if (!readings.has(key)) readings.set(key, store);
+      if (readings.get(key) === store) unwatched.delete(key);
       watchScope = scopeVersion;
       if (lingerTimer !== null) {
         clearTimeout(lingerTimer);
@@ -214,7 +263,34 @@ export function read<T>(
     },
   };
   readings.set(key, store);
+  unwatched.add(key);
+  for (const oldest of unwatched) {
+    if (unwatched.size <= MOST_UNWATCHED) break;
+    unwatched.delete(oldest);
+    readings.delete(oldest);
+  }
   return store;
+}
+
+export const own = <T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number, why: string) => {
+  const key = (user: string) => `next-${name}:${user}`;
+  return {
+    key,
+    now: derive((get): Answer<T> => {
+      const user = get(userId);
+      return user === null ? { missing: 'unread', why: 'Sign in to see it.' } : told(get(read(key(user), load, everyMs)), why);
+    }),
+    again() {
+      const user = userId.read();
+      if (user !== null) reloadVenueReads(key(user));
+    },
+  };
+};
+
+/** One of a person's own reads as it is now. `why` is said when nobody could read it. */
+export function told<T>(one: Reading<T>, why: string): Answer<T> {
+  if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
+  return one.failure ? { missing: 'unread', why } : LOADING;
 }
 
 /** What an exchange or its adapter says about a failed read is for us ("info clearinghouseState failed"), and never for a person. */
@@ -227,7 +303,9 @@ const readWords = ({ code, message }: { code?: string; message: string }, why: s
  */
 export function answered<T>(one: Reading<{ value: T }>, why = 'It could not be read.'): Answer<T> {
   if (one.data) return { value: one.data.value, at: one.at, ...(one.failure || one.unsure ? { late: true } : {}) };
-  return one.failure && heldReadSeconds(one.failure) === null ? { missing: 'unread', why: readWords(one.failure, why) } : LOADING;
+  if (!one.failure || heldReadSeconds(one.failure) !== null) return LOADING;
+  const unread = { missing: 'unread', why: readWords(one.failure, why) } as const;
+  return one.failure.code === UNCONNECTED ? { ...unread, unconnected: true } : unread;
 }
 
 /** One of the app's shared sources (`data/poll.ts`). */
@@ -331,16 +409,20 @@ export const firstStep = derive((get): 'sign-in' | 'verify' | null => {
 });
 export const venue: Store<VenueApi> = derive((get) => (get(firstStep) ? publicVenueApi(get(api)) : venueApi(get(api))));
 
+const STATUS_RETRY_MS = 4_000;
 export const statusRead = (user: string) =>
   read(
     `next-venue-status:${user}`,
     async (signal) => {
       const now = await venue.read().status(signal);
-      return now.ok ? { ok: true, data: { value: now.data, asOf: new Date().toISOString() } } : now;
+      if (!now.ok) return now;
+      // it is there and its exchange isn't yet, as in the first seconds after a start: nobody waits a minute to trade again
+      const soon = now.data.enabled && !now.data.available ? { againMs: STATUS_RETRY_MS } : {};
+      return { ok: true, data: { value: now.data, asOf: new Date().toISOString() }, ...soon };
     },
     60_000,
     undefined,
-    4_000,
+    STATUS_RETRY_MS,
   );
 /** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. */
 export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null } => {
@@ -430,7 +512,7 @@ export const passkeyHere = {
     const now = keptPasskey.read();
     return 'value' in now && now.value === address.toLowerCase();
   },
-  set: (address: string): void => keptPasskey.set(address.toLowerCase()),
+  set: (address: string): void => void keptPasskey.set(address.toLowerCase()),
 };
 
 const keptAddress = keeper(userId, { visitor: false })<string | null>('made-wallet', null);
@@ -475,16 +557,32 @@ export const probably = derive((get): string | null => {
  * The address this person trades from: the connected wallet, or else the one made for them. `unknown` while that is
  * still being read, so that nobody is told they have no positions before we know whose to read.
  */
-export const owner = derive((get): { address: string | null; unknown: boolean } => {
+/**
+ * `shut`: the wallet they chose, by name, which isn't open and won't open by itself. `unread`: nobody could say which wallet is theirs. Both end
+ * the waiting: what hangs on the address says why it isn't there.
+ */
+export interface Owner {
+  readonly address: string | null;
+  readonly unknown: boolean;
+  readonly shut?: string;
+  readonly unread?: true;
+}
+export const owner = derive((get): Owner => {
   const user = get(userId);
   if (user === null) return { address: null, unknown: get(asking) };
   // Whatever network it is on: it is the one an order goes out from, and signing asks it to change its network.
   const { status, address, wallets } = get(walletNow);
   if (status === 'connected' && address) return { address: address.toLowerCase(), unknown: false };
   // Theirs isn't open yet: the money of the one we made isn't what they asked to see.
-  if (chosenOf(wallets, get(choice))) return { address: null, unknown: true };
-  const { data } = get(madeWallet(user));
+  const theirs = chosenOf(wallets, get(choice));
+  if (theirs) {
+    get(shutWallet);
+    const shut = (status === 'connecting' || status === 'disconnected') && isShut(theirs.info.rdns);
+    return { address: null, unknown: true, ...(shut ? { shut: walletName(theirs.info.name) } : {}) };
+  }
+  const { data, failure } = get(madeWallet(user));
   const own = data?.value.wallet?.address;
   if (own) return { address: own.toLowerCase(), unknown: false };
-  return { address: null, unknown: !data || status === 'restoring' };
+  const unread = !data && !!failure && heldReadSeconds(failure) === null;
+  return { address: null, unknown: !data || status === 'restoring', ...(unread ? { unread } : {}) };
 });

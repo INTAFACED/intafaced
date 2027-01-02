@@ -12,6 +12,8 @@ export const entryExitSchema = z.object({
   unprotected: z.string(),
   failure: z.string().nullable(),
   venueHolds: z.boolean().optional(),
+  /** The venue's client id of the entry they are for. */
+  entryId: z.string().optional(),
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';

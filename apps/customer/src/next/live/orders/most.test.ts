@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { add } from '../../base/dec';
+import { shownOpenSums } from '../../base/dollars';
 import type { Draft } from '../../plug';
 import { withMoreFree, type Facts } from './facts';
 import { judgeOpen, leveragePreview } from './rules';
@@ -81,7 +83,8 @@ describe('a share of the most that fits', () => {
   it('stays so small that the stop comes before the liquidation, and the share is taken of that', () => {
     const stopped = (share: string) => judgeOpen(open('long', share, { stop: '95' }), facts(40));
     const [bare, whole, half] = [judgeOpen(open('long', '1'), facts(40)), stopped('1'), stopped('0.5')];
-    expect(whole.problems).toEqual([]);
+    // The very most leaves the stop close to the liquidation, and the order says so.
+    expect(whole.problems).toMatchObject([{ code: 'next.stop_close_to_liquidation', weight: 'warns' }]);
     expect(Number(whole.order!.size)).toBeLessThan(Number(bare.order!.size));
     const more = (Number(whole.order!.size) + 0.01).toFixed(2);
     expect(judgeOpen(open('long', '1', { stop: '95', size: { in: 'base', amount: more } }), facts(40)).problems).toMatchObject([
@@ -160,6 +163,39 @@ it.each([
   expect(preview).toMatchObject({ ...figures, margin, after });
 });
 
+// Catches: "All of it $6,139.67" over $6,066.54 free and $73.79 set aside, sixty-six cents apart: what a trade with its own margin pays above the mark
+// was gone from the one and still in the other (the beta, 29 December 2026).
+describe('an order with margin of its own', () => {
+  const at = { marginMode: 'isolated' } as const;
+  it.each([
+    ['long', '100.05'],
+    ['short', '99.95'],
+    // The price it gets is better than the mark.
+    ['long', '99.9'],
+    ['short', '100.1'],
+  ] as const)('a %s at %s leaves what is free and what is set aside to come to all of it', (side, price) => {
+    for (const practice of [true, false])
+      for (const x of [3, 5, 40]) {
+        const f = facts(x, { marginModes: ['isolated'], feed: { known: false } });
+        const status = { ...f.status, venue: { ...f.status.venue, practice } };
+        const { preview } = judgeOpen(open(side, '1', { ...at, size: { in: 'quote', amount: '500' } }), {
+          ...f,
+          status,
+          leverage: { ...f.leverage!, ...at },
+          best: { symbol: 'X-PERP', bid: price, ask: price },
+        } as Facts);
+        const { equity, free, marginUsed } = preview.after;
+        expect(add(free!, marginUsed!)).toBe(equity);
+        const shown = shownOpenSums(preview);
+        expect(add(shown.freeAfter!, shown.marginUsedAfter!)).toBe(shown.equityAfter);
+        // What the exchange takes from the account: the margin at the mark and what was paid above it. The fee comes out of that margin.
+        const [size, off] = [Number(preview.size), side === 'long' ? Number(price) - 100 : 100 - Number(price)];
+        expect(Number(free)).toBeCloseTo(1000 - (size * 100) / x - size * off, 9);
+        expect(Number(marginUsed)).toBeCloseTo((size * 100) / x - size * Number(price) * 0.00055, 9);
+      }
+  });
+});
+
 // Catches: a share or a warning worked out from what a cross order may use, for one with margin of its own or in another list of markets.
 describe('what is free in this market', () => {
   const split = (over: object = {}) => {
@@ -199,4 +235,23 @@ describe('what is free in this market', () => {
     });
     expect(withMoreFree({ ...f, summary: { ...f.summary!, free: null } }, 1n)!.free).toBeNull();
   });
+});
+
+// Catches: an order that goes out with its stop a hair before the liquidation, so that the first fee or fill puts the liquidation in front.
+it('turns down a stop at the liquidation, offers the size that clears it, and warns of one that is only close', () => {
+  const sized = (amount: string, stop: string, unit: 'base' | 'quote' = 'base') =>
+    judgeOpen(open('long', '1', { size: { in: unit, amount }, stop }), facts(20));
+  const end = Number(sized('150', '99').preview.liquidation.after);
+  const near = (share: number) => (Math.ceil(end * (1 + share) * 100) / 100).toFixed(2);
+  const hair = sized('150', near(0.0005));
+  expect(hair.order).toBeNull();
+  expect(hair.problems).toMatchObject([{ code: 'next.stop_past_liquidation', weight: 'stops' }]);
+  const { fits } = hair.problems[0]!;
+  expect(Number(fits)).toBeGreaterThan(0);
+  const taken = sized(fits!, near(0.0005), 'quote');
+  expect([taken.problems, Number(taken.order!.size) < 150]).toEqual([[], true]);
+  const close = sized('150', near(0.004));
+  expect(close.order).not.toBeNull();
+  expect(close.problems).toMatchObject([{ code: 'next.stop_close_to_liquidation', weight: 'warns' }]);
+  expect(sized('150', near(0.01)).problems).toEqual([]);
 });

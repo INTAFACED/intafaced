@@ -1,0 +1,552 @@
+/* ---- the big chart of a coin: candles of one length, under a finger */
+.ph .c-chart {
+  position: relative;
+}
+.ph .study {
+  overflow: hidden;
+  overflow: clip;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  & canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+}
+.ph .st-none {
+  position: absolute;
+  inset: 0 16px 0 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: var(--w3);
+}
+/* The presses over its corner. They step aside while a finger reads, because the words of the candle need the line. */
+.ph .c-tools {
+  position: absolute;
+  right: 6px;
+  top: -9px;
+  z-index: 2;
+  display: flex;
+  transition: opacity 0.12s;
+  & button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 40px;
+    color: var(--w3);
+  }
+  & button.on,
+  & button[aria-expanded='true'] {
+    color: var(--w1);
+  }
+  & svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+.ph .finger[data-on] ~ .c-tools {
+  opacity: 0;
+}
+.ph .st-now {
+  position: absolute;
+  left: -4px;
+  bottom: 26px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    border-radius: var(--r);
+    background: rgba(var(--g2), 0.92);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.3);
+  }
+  & svg {
+    position: relative;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: var(--w1);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+/* ---- candles of one length, or how far back: one of the two, and the press that brings the other */
+.ph .spans {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  & .lens {
+    flex: 1;
+    min-width: 0;
+  }
+  & > button {
+    flex: none;
+    position: relative;
+    width: 72px;
+    height: 38px;
+    text-align: center;
+    border-radius: var(--r);
+    font-size: 12.5px;
+    font-weight: 540;
+    color: var(--w2);
+    background: rgba(var(--t3), 0.05);
+    box-shadow: inset 0 0 0 var(--hl) rgba(var(--t3), 0.14);
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -4px 0;
+    }
+  }
+  & > span {
+    flex: none;
+    font-size: 11px;
+    color: var(--w3);
+  }
+}
+
+/* ---- the indicators, over what lies under the chart: the chart itself stays in sight */
+.ph .st-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: calc(10px - var(--pad));
+  right: 10px;
+  padding: 8px;
+  border-radius: calc(11px * var(--k));
+  background: rgb(var(--g1));
+  animation: come 0.18s var(--ease);
+  & p {
+    padding: 0 4px 5px;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--w3);
+  }
+  & .st-sets {
+    display: flex;
+    gap: 6px;
+    margin: 0 -8px 8px;
+    padding: 0 8px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  & .st-sets button {
+    flex: none;
+    max-width: 210px;
+    padding: 0 11px;
+    text-align: left;
+    overflow: hidden;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & b {
+    font-size: 12.5px;
+    line-height: 16px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    font-size: 10.5px;
+    line-height: 13px;
+    color: var(--w3);
+  }
+  & .st-all {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  & .st-all a {
+    display: grid;
+    place-items: center;
+    text-decoration: none;
+  }
+  & button,
+  & .st-all a {
+    height: 44px;
+    text-align: center;
+    border-radius: var(--r);
+    font-size: 12.5px;
+    font-weight: 540;
+    color: var(--w2);
+    background: rgba(var(--t3), 0.05);
+    box-shadow: inset 0 0 0 var(--hl) rgba(var(--t3), 0.14);
+  }
+  & button[aria-pressed='true'] {
+    color: var(--w1);
+    background: rgba(var(--t3), 0.14);
+    box-shadow: inset 0 0 0 1px rgba(var(--t2), 0.42);
+  }
+  & .st-all .st-wide {
+    grid-column: 1 / -1;
+  }
+  & .st-hours {
+    margin: 9px 4px 1px;
+    border-spacing: 0;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--w2);
+  }
+  & .st-hours :is(th, td) {
+    height: 17px;
+    padding: 0;
+    padding-inline-end: 12px;
+    font-weight: 540;
+    text-align: start;
+    white-space: nowrap;
+  }
+  & .st-hours td:last-child {
+    padding: 0;
+    color: var(--w3);
+  }
+  & button i {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 2px;
+    vertical-align: 0.5px;
+  }
+}
+
+/* ---- drawing: the row that stands where the lengths stood, and what the finger has in hand */
+.ph .st-pen {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: stretch;
+  & > div {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    overflow: auto hidden;
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+    touch-action: pan-x;
+  }
+  /* More of them lie behind the edge, and the last one comes clear of it. */
+  & > .shapes {
+    padding-inline-end: 22px;
+    mask-image: linear-gradient(to left, transparent, #000 28px);
+    &:dir(rtl) {
+      mask-image: linear-gradient(to right, transparent, #000 28px);
+    }
+  }
+  & > button {
+    border-inline-start: var(--hl) solid rgba(var(--t3), 0.18);
+  }
+  & button {
+    flex: 1 0 auto;
+    min-width: 50px;
+    padding: 0 6px;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    font-size: 11px;
+    line-height: 13px;
+    color: var(--w2);
+    border-radius: var(--r);
+  }
+  & > button {
+    flex: none;
+    border-radius: 0;
+  }
+  & button:disabled {
+    color: var(--w3);
+  }
+  & button[aria-pressed='true'] {
+    color: var(--w1);
+    background: rgba(var(--t3), 0.14);
+  }
+  & button.dot {
+    min-width: 44px;
+  }
+  & .dot i {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+  }
+  & svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    padding: 0 12px;
+    font-size: 16px;
+    color: var(--w1);
+    background: rgba(var(--t3), 0.07);
+    border-radius: var(--r);
+  }
+}
+/* ---- all that is drawn here, over the row of the tools */
+.ph .spans:has(> .st-drawn) {
+  position: relative;
+}
+.ph .st-menu.st-drawn {
+  left: 0;
+  right: 0;
+  max-height: 46vh;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  & .st-all {
+    margin-bottom: 4px;
+  }
+  & .row {
+    display: flex;
+    align-items: center;
+  }
+  & .row button {
+    flex: none;
+    width: 44px;
+    display: grid;
+    place-items: center;
+    background: none;
+    box-shadow: none;
+  }
+  & .row button:first-child {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 10px;
+    padding: 0 4px;
+  }
+  & .row .it {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+    text-align: start;
+  }
+  & .row b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .row small {
+    font-size: 11px;
+  }
+  & .hides button:first-child {
+    opacity: 0.5;
+  }
+  & svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+.ph .study > .loupe {
+  z-index: 3;
+  animation: none;
+  &.aim {
+    width: 132px;
+  }
+  & canvas {
+    position: static;
+    height: 72px;
+  }
+  &.pulled {
+    width: auto;
+    min-width: 120px;
+    max-width: 220px;
+    padding: 7px 12px 8px;
+  }
+  & b {
+    font-size: 16px;
+    line-height: 20px;
+  }
+}
+.ph .st-said {
+  position: absolute;
+  inset: auto 64px 34px 8px;
+  z-index: 3;
+  padding: 8px 11px;
+  border-radius: var(--r);
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--w1);
+  background: rgb(var(--g2));
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.42);
+  pointer-events: none;
+}
+
+/* ---- the chart alone: over the whole phone, standing or on its side */
+.ph .sh[data-large] {
+  & .sh-body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  & .sh-body > :not(.c-head, .c-now, .c-chart, .spans) {
+    display: none;
+  }
+  & .c-chart {
+    flex: 1;
+    min-height: 0;
+  }
+  & .c-chart > .finger {
+    height: 100%;
+    touch-action: none;
+  }
+  & .spans {
+    padding-bottom: calc(var(--foot) + 64px);
+  }
+  & .st-menu {
+    top: auto;
+    bottom: 8px;
+  }
+  /* Above the row of the tools, which closes it. */
+  & .st-menu.st-drawn {
+    bottom: calc(100% + 6px);
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .ph .sh[data-large] {
+    top: 0;
+    border-radius: 0;
+    --in-l: max(var(--pad), env(safe-area-inset-left, 0px));
+    --in-r: env(safe-area-inset-right, 0px);
+    & .sh-head {
+      position: absolute;
+      right: var(--in-r);
+      top: 0;
+      width: 58px;
+      height: 44px;
+    }
+    & .sh-head .grab {
+      display: none;
+    }
+    & .sh-x {
+      top: 1px;
+    }
+    & .feedback {
+      top: 8px;
+    }
+    & .sh-body {
+      display: grid;
+      grid-template: 44px minmax(0, 1fr) / auto auto minmax(0, 1fr);
+      align-items: center;
+      padding: 0 var(--in-r) 0 var(--in-l);
+    }
+    & .c-head {
+      padding: 0 12px 0 0;
+      gap: 8px;
+    }
+    & .c-head .c-face :is(.coin:is(img, i, span), .face) {
+      width: 22px;
+      height: 22px;
+    }
+    & .c-head .c-name small {
+      display: none;
+    }
+    & .c-head .c-name b {
+      max-width: 110px;
+      font-size: 14px;
+    }
+    & .c-now {
+      padding: 0 14px 0 0;
+      height: 24px;
+    }
+    & .c-now > span {
+      display: none;
+    }
+    & .c-now strong {
+      font-size: 17px;
+      line-height: 24px;
+      letter-spacing: -0.015em;
+    }
+    & .spans {
+      grid-area: 1 / 3;
+      padding: 0 var(--told, 62px) 0 0;
+    }
+    & .spans .lens button {
+      --bp: 0px;
+      flex: 1 0 auto;
+    }
+    & .spans .lens:first-of-type {
+      flex: 1.5;
+    }
+    & .spans > span + .lens ~ span {
+      margin-left: 6px;
+    }
+    & .c-chart {
+      grid-area: 2 / 1 / 3 / 4;
+      align-self: stretch;
+      margin: 0 0 max(4px, calc(var(--bottom) - 6px));
+    }
+    & .c-chart > .c-tools {
+      top: -4px;
+    }
+    /* What can be done at a price comes only once one is pointed at: the candles get the whole glass. */
+    & .c-acts {
+      left: auto;
+      right: calc(var(--in-r) + 84px);
+      bottom: 34px;
+      width: min(420px, 52%);
+    }
+    & .c-acts:not(:has(.act)) {
+      display: none;
+    }
+    & .c-acts::before {
+      display: none;
+    }
+    & .st-menu {
+      left: auto;
+      width: 380px;
+    }
+    & .st-menu .st-all {
+      grid-template-columns: repeat(5, 1fr);
+    }
+    & .st-menu .st-all :is(button, a) {
+      height: 38px;
+    }
+    & .st-menu.st-drawn {
+      top: calc(100% + 6px);
+      bottom: auto;
+      max-height: calc(100vh - 64px);
+    }
+    & .st-menu.st-drawn .st-all {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    & .st-menu.st-drawn .st-all button {
+      height: 44px;
+    }
+  }
+}
+
+/* ---- which candle the replay starts from: the chart waits for one tap, and the row under it says so */
+.ph .c-picks {
+  flex: 1;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w1);
+}

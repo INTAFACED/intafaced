@@ -1,6 +1,7 @@
-/** What the box remembers of one person: what they open, their own words, their last searches. Never an address, a key or a recovery phrase, never an amount to pay out. */
+/** What the box remembers of one person: what they open, their own words, their last searches. Never an address, a key or a recovery phrase, never whom they pay or an amount to pay out. */
 import { isPersonalText, QUESTION_WORDS } from '@intafaced/contracts/personal-text';
-import type { Live, MarketId, Plug, Time } from '../../plug.ts';
+import type { Known, Live, MarketId, Plug, Time } from '../../plug.ts';
+import { aboutPaying } from '../pay-said.ts';
 
 /** `line`: a whole trade with blanks, "long {market} risk {amount} stop 1%". `row`: the id of anything the box can find. */
 export type Word = { word: string; line: string; first: Readonly<Record<string, string>> } | { word: string; row: string; title: string };
@@ -35,6 +36,21 @@ const UNBROKEN = /[!-~]{20,}/;
 const ONLY_WORDS = /^[a-z]{1,19}(?:[-/'.,?!][a-z]{0,19})*$/i;
 const BLANKS = /\{(?:market|amount|price|stop|target)\}/g;
 
+/** Money that leaves the account: "withdraw 500", "cash out 500", "take 500 out", "move 500 to my wallet". Margin only moves inside it. */
+const LEAVES =
+  /\b(?:withdraw|cash ?out|send|transfer|pay)\b|\b(?:take|pull|move)\s+\$?(?:\d|\{amount\})\S*\s+(?:\S+\s+){0,3}?(?:out|(?:to|into)\s+(?:\S+\s+)?wallet)\b/i;
+const leaves = (text: string): boolean => LEAVES.test(text) && !/\bmargin\b/i.test(text);
+const saysPayout = (text: string): boolean => /\d/.test(text) && leaves(text);
+/** The examples a word may keep for its blanks: of a line that takes money out, never how much. It asks each time. */
+export function examplesOf(line: string, first: Readonly<Record<string, string>>): Readonly<Record<string, string>> {
+  return leaves(line) ? Object.fromEntries(Object.entries(first).filter(([, x]) => !/\d/.test(x))) : first;
+}
+/** The same object where nothing had to go: who edits a word knows it by that. */
+function withoutPayout(w: Word): Word {
+  const first = 'line' in w && w.first ? examplesOf(w.line, w.first) : null;
+  return first && 'line' in w && first !== w.first && Object.keys(first).length < Object.keys(w.first).length ? { ...w, first } : w;
+}
+
 function hasSeedPhrase(text: string): boolean {
   const spoken = text.toLowerCase().match(/[a-z]+/g) ?? [];
   let run = 0;
@@ -61,7 +77,8 @@ function isSecretTradeText(text: string): boolean {
   if (/\d(?:[ -]?\d){8}/.test(text)) return true;
   return hasSeedPhrase(text);
 }
-const isSecretText = (text: string): boolean => isPersonalText(text) || SECRET_TOKEN.test(text);
+/** A search that nobody else in this browser may find: a secret, or money between people. */
+const isSecretText = (text: string): boolean => isPersonalText(text) || SECRET_TOKEN.test(text) || aboutPaying(text) || saysPayout(text);
 const isSecretId = (id: string): boolean =>
   /0x[0-9a-f]{4}/i.test(id) ||
   /[0-9a-f]{32,}/i.test(id) ||
@@ -74,7 +91,7 @@ function isPersonalLast(last: Last): boolean {
   return (
     isSecretId(last.row) ||
     isSecretTradeText(last.act) ||
-    (last.text !== undefined && isSecretTradeText(last.text)) ||
+    (last.text !== undefined && (isSecretTradeText(last.text) || aboutPaying(last.text) || saysPayout(last.text))) ||
     (typeof last.here === 'string' && isSecretId(last.here))
   );
 }
@@ -83,9 +100,10 @@ export function isPersonalWord(w: Word): boolean {
   if ('line' in w)
     return (
       isSecretTradeText(w.line.replace(BLANKS, '')) ||
+      saysPayout(w.line) ||
       (!!w.first && Object.entries(w.first).some(([k, v]) => isSecretTradeText(k) || isSecretTradeText(v)))
     );
-  return isSecretId(w.row) || isSecretTradeText(w.title);
+  return isSecretId(w.row) || isSecretTradeText(w.title) || saysPayout(w.title);
 }
 function sanitize(kept: Kept): Kept {
   const uses: Record<string, Use> = {};
@@ -93,28 +111,53 @@ function sanitize(kept: Kept): Kept {
     if (!u || isSecretId(id)) continue;
     uses[id] = { ...u, texts: Array.isArray(u.texts) ? u.texts.filter((t) => t && !isSecretText(t)) : [] };
   }
-  const words = kept.words.filter((w) => !isPersonalWord(w)),
+  const words = kept.words.filter((w) => !isPersonalWord(w)).map(withoutPayout),
     recent = kept.recent.filter((t) => t.length >= 2 && !/0x|withdraw|send/i.test(t) && !isSecretText(t)),
     last = kept.last && !isPersonalLast(kept.last) ? kept.last : null;
   return { uses, words, recent, ...(last ? { last } : {}) };
 }
 
-/** The person's account keeps it when the plug can; else this browser does. */
+/** What an older version wrote down goes through today's rules too. A broken note is an empty one. */
+function cleaned(was: Partial<Kept> | null): Kept {
+  try {
+    if (!was) return EMPTY;
+    return sanitize({
+      uses: was.uses ?? {},
+      words: Array.isArray(was.words) ? was.words : [],
+      recent: Array.isArray(was.recent) ? was.recent : [],
+      last: was.last ?? null,
+    });
+  } catch {
+    return EMPTY;
+  }
+}
+
+/** The person's account keeps it when the plug can; else this browser does. Either way nothing is read that wouldn't be written today. */
 export function shelfOf(plug: Plug): Shelf {
-  if (plug.kept) return plug.kept<Kept>(NAME, EMPTY);
+  if (plug.kept) {
+    const kept = plug.kept<Kept>(NAME, EMPTY);
+    let raw: Known<Kept> | null = null,
+      clean: Known<Kept> | null = null;
+    return {
+      // Cleaned once for each thing the keeper holds, whoever wrote it, so a read stays the same object until something changes.
+      read: () => {
+        const now = kept.read();
+        if (clean === null || now !== raw) {
+          raw = now;
+          clean = 'value' in now ? { ...now, value: cleaned(now.value) } : now;
+        }
+        return clean;
+      },
+      watch: (f) => kept.watch(f),
+      set: (next) => kept.set(next),
+    };
+  }
   const store = (globalThis as { localStorage?: Storage }).localStorage,
     key = `intafaced:${NAME}`,
     on = new Set<() => void>();
   let now: Kept = EMPTY;
   try {
-    const was = JSON.parse(store?.getItem(key) ?? 'null') as Partial<Kept> | null;
-    if (was)
-      now = sanitize({
-        uses: was.uses ?? {},
-        words: Array.isArray(was.words) ? was.words : [],
-        recent: Array.isArray(was.recent) ? was.recent : [],
-        last: was.last ?? null,
-      });
+    now = cleaned(JSON.parse(store?.getItem(key) ?? 'null') as Partial<Kept> | null);
   } catch {
     /* a broken note is an empty one */
   }

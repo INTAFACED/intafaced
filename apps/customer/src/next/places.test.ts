@@ -2,8 +2,22 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
 import { PLACES, type Room } from './base/house';
-import { feesPlace, nowhereOf } from './base/nowhere';
-import { ROOM_AUTH, backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, isPrivateRoom, otherDoor, visitAt, whereIs } from './places';
+import { nowhereOf } from './base/nowhere';
+import {
+  ROOM_AUTH,
+  backFrom,
+  behind,
+  doorBefore,
+  hrefOf,
+  joinIn,
+  inviteIn,
+  isOwn,
+  isPrivateRoom,
+  otherDoor,
+  signInAt,
+  visitAt,
+  whereIs,
+} from './places';
 import { houseRoom } from './ui/columns/trail';
 
 const origin = 'https://app.example';
@@ -113,12 +127,12 @@ describe('the addresses of the account', () => {
     expect(at('/uc/safe/')).toEqual({ room: 'account', part: 'security' });
     for (const href of ['/uc/safe/compromised', '/uc/safe?at=compromised'])
       expect(at(href)).toEqual({ room: 'account', part: 'compromised' });
-    for (const part of [undefined, 'security', 'compromised'] as const) {
+    for (const part of [undefined, 'security', 'compromised', 'freeze', 'break'] as const) {
       const to = { room: 'account' as const, ...(part ? { part } : {}) };
       expect(at(hrefOf(to))).toEqual(to);
     }
   });
-  // Catches: "Someone else got in?" on the sign-in page, or a mail's link to the security page, that ends at "Sign in first" with no way to do it.
+  // Catches: "Unauthorized access?" on the sign-in page, or a mail's link to the security page, that ends at "Sign in first" with no way to do it.
   it('open the door first for somebody who isn’t signed in, and lead back there', () => {
     const asks = (href: string, signedIn = false) => doorBefore(new URL(href, origin), signedIn);
     for (const href of ['/uc/account', '/uc/safe', '/uc/safe/compromised', '/money', '/money/move?do=deposit', '/money/activity']) {
@@ -198,16 +212,42 @@ describe('an address from before', () => {
   });
   // Catches: "Sub-accounts · not here yet" in the account and in the search line. What the app doesn't hold is offered nowhere.
   it('promises nothing that isn’t in the app', () => {
-    for (const part of ['gone', 'nothing', 'fees']) expect(nowhereOf(part)!.words).not.toMatch(/\byet\b|soon|later/i);
-    expect(feesPlace(() => undefined)).toMatchObject({ title: 'Fees', kind: 'help' });
+    for (const part of ['gone', 'nothing']) expect(nowhereOf(part)!.words).not.toMatch(/\byet\b|soon|later/i);
+    expect(at('/fees')).toEqual({ room: 'more', part: 'fees' });
   });
 
   // Catches: a room in the search line or in the code that nothing draws, so that a press on it does nothing or opens an empty page.
   it('leaves no room of the house without a place', () => {
     for (const room of PLACES)
-      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'replay']).toContain(whereIs({ room }).room);
+      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'replay', 'lab', 'follow', 'more']).toContain(
+        whereIs({ room }).room,
+      );
     expect(visitAt({ pathname: '/replay', search: '' })).toEqual({ room: 'replay' });
     expect(hrefOf({ room: 'replay' })).toBe('/replay');
+    expect(visitAt({ pathname: '/follow', search: '' })).toEqual({ room: 'follow' });
+    expect(hrefOf({ room: 'follow' })).toBe('/follow');
+    // The address a notice carries: the answer it tells of, not only the room.
+    expect(at('/follow?look=l1')).toEqual({ room: 'follow', part: 'l1' });
+    expect(hrefOf({ room: 'follow', part: 'l1' })).toBe('/follow?look=l1');
+    // A message about a copy names the copy, and not the answer that it rests on.
+    const copy = '0d8d6c1e-1111-4111-8111-111111111111';
+    expect(at(`/follow?copy=${copy}`)).toEqual({ room: 'follow', part: `copy:${copy}` });
+    expect(hrefOf({ room: 'follow', part: `copy:${copy}` })).toBe(`/follow?copy=${copy}`);
+    expect(at('/follow?copy=x')).toEqual({ room: 'follow' });
+    expect(visitAt({ pathname: '/lab', search: '?symbol=ETH-PERP&run=1' })).toEqual({ room: 'lab', market: 'ETH-PERP' });
+    expect(hrefOf({ room: 'lab', market: 'ETH-PERP' })).toBe('/lab?symbol=ETH-PERP');
+    expect(hrefOf({ room: 'lab' })).toBe('/lab');
+    // The address of a message about one idea at work.
+    const run = '0d8d6c1e-1111-4111-8111-111111111111';
+    expect(at(`/lab?run=${run}`)).toEqual({ room: 'lab', part: run });
+    expect(hrefOf({ room: 'lab', part: run })).toBe(`/lab?run=${run}`);
+    // A room that came later stands at its own name, and each part of it is an address to come back to.
+    for (const [href, part] of [['/my'], ['/my/card', 'card'], ['/my/card/limits%20of', 'card/limits%20of']] as const) {
+      expect(at(href)).toEqual({ room: 'more', ...(part ? { part } : {}) });
+      expect(hrefOf(at(href))).toBe(href);
+    }
+    expect(at('/my/')).toEqual({ room: 'more' });
+    expect(at('/mystery')).toEqual({ room: 'home', part: 'nothing' });
     expect(whereIs({ room: 'account', part: 'telling' })).toEqual({ room: 'account', part: 'telling' });
     expect(whereIs({ room: 'alerts' })).toEqual({ room: 'account' });
     expect(whereIs({ room: 'agents', part: 'new' })).toEqual({ room: 'home', part: 'gone' });
@@ -249,6 +289,11 @@ describe('room auth policy', () => {
     const dealDoor = new URL(doorBefore(new URL('/deal/ETH-PERP/0xab', origin), false)!, origin);
     expect([visitAt(dealDoor), backFrom(dealDoor)]).toEqual([{ room: 'door' }, '/deal/ETH-PERP/0xab']);
     expect(doorBefore(new URL('/deal/ETH-PERP/0xab', origin), true)).toBeNull();
+    // The lab is open to everybody, and one idea at work in it is somebody's own: whoever signs in first still comes to it.
+    const idea = '/lab?run=0d8d6c1e-1111-4111-8111-111111111111',
+      ideaDoor = new URL(doorBefore(new URL(idea, origin), false)!, origin);
+    expect([visitAt(ideaDoor), backFrom(ideaDoor)]).toEqual([{ room: 'door' }, idea]);
+    expect(doorBefore(new URL('/lab', origin), false)).toBeNull();
   });
 
   // Catches: private pages (account, worth, next, trades, month, away, line, order, share, deal, money forms) missing from houseRoom(), allowing visitors to open them from ⌘K without hitting the sign-in door.
@@ -273,6 +318,7 @@ describe('room auth policy', () => {
       ],
       [{ k: 'money' }, { room: 'money' }],
       [{ k: 'worth' }, { room: 'money' }],
+      [{ k: 'months' }, { room: 'money' }],
       [{ k: 'place' }, { room: 'money' }],
       [{ k: 'move', id: 'm1' }, { room: 'money' }],
       [{ k: 'add' }, { room: 'money', part: 'add' }],
@@ -301,7 +347,7 @@ describe('room auth policy', () => {
 
 // Catches: a notice, push or mail that leads to a page the app doesn't have, to the door or to another website; svc-notify writes its links as text, so no type ties them to the addresses here.
 describe('the links svc-notify writes', () => {
-  const links = ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'alerts/waits.ts'].flatMap((file) => {
+  const links = ['events.ts', 'alerts/service.ts', 'alerts/waits.ts'].flatMap((file) => {
     const source = readFileSync(new URL(`../../../../services/svc-notify/src/${file}`, import.meta.url), 'utf8');
     const found = [...source.matchAll(/\bhref: (?:'([^'\n]*)'|`([^`\n]*)`)|'(\/[^'\n]*)'|`(\/[^`\n]*)`/g)].map((hit) =>
       hit
@@ -322,6 +368,34 @@ describe('the links svc-notify writes', () => {
     }
     // These say in one sentence that their page isn't in the app. Anything else has a page of its own.
     const waiting = links.filter((link) => nowhereOf(visitAt(new URL(link, origin)).part));
-    expect([...new Set(waiting)].sort()).toEqual(['/agents', '/agents/x1', '/p2p', '/p2p/orders/x1', '/p2p?makerId=x1', '/verification']);
+    expect([...new Set(waiting)].sort()).toEqual(['/verification']);
+  });
+});
+
+// Catches: a link to one part of the account that opens the whole account instead.
+it('who may act for somebody has an address that leads there', () => {
+  const href = hrefOf({ room: 'account', part: 'keys' });
+  expect(visitAt(new URL(href, 'https://here.invalid'))).toEqual({ room: 'account', part: 'keys' });
+});
+
+// Catches: a leader's link that leads nowhere because it was written another way, or loses its group on the way through the door.
+describe('a leader’s link', () => {
+  const CODE = 'F3VgSKeCTZf1anc5',
+    at = (link: string) => new URL(link, 'https://here.invalid');
+  it('leads into the group however it was written, and the door brings them back to it', () => {
+    for (const link of [`/#invite=${CODE}`, `/?invite=${CODE}`, `/#invite=${CODE}&post=aBcD`, `/register?invite=${CODE}`])
+      expect(joinIn(at(link)), link).toBe(`/join/${CODE}`);
+    const visit = visitAt(at(`/join/${CODE}`));
+    expect(visit).toEqual({ room: 'more', part: `group/${CODE}` });
+    expect(hrefOf(visit)).toBe(`/join/${CODE}`);
+    expect(isOwn(visit)).toBe(false);
+    expect(new URL(signInAt(at(`/join/${CODE}`), 'new'), 'https://here.invalid').searchParams.get('redirect')).toBe(`/join/${CODE}`);
+  });
+  it('is never mistaken for an invitation to the app, nor for anything that isn’t a code', () => {
+    const referral = '/?invite=0b0f7e8e-3c59-4f0e-9f5e-6a1f5b0c9d11';
+    expect(joinIn(at(referral))).toBeNull();
+    expect(inviteIn(at(referral))).not.toBeNull();
+    for (const link of ['/?invite=abc', '/#invite=..%2F..%2Fdesk', '/?invite=https://evil.test', `/join/${CODE}#invite=another_code1`])
+      expect(joinIn(at(link)), link).toBeNull();
   });
 });

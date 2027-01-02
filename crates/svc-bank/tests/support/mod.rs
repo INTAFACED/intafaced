@@ -184,6 +184,86 @@ impl Ledger for EmptyLedger {
     }
 }
 
+/// A ledger that books our own money under one key once, as svc-ledger does. `silent`: it books, and its answer gets lost.
+#[derive(Clone, Default)]
+pub struct OurLedger(pub std::sync::Arc<std::sync::Mutex<Booked>>);
+#[derive(Default)]
+pub struct Booked {
+    /// The key, the asset, where it lies, and how much: below zero went back.
+    pub posts: Vec<(String, String, String, Amount)>,
+    pub silent: bool,
+    pub down: bool,
+}
+impl Ledger for OurLedger {
+    fn balance(&self, of: &LedgerAccount) -> Result<Amount, String> {
+        let book = self.0.lock().unwrap();
+        if book.down {
+            return Err("no answer".to_owned());
+        }
+        let at = of.owner_id.trim_start_matches("partner-fee-receivable:");
+        let sum: i128 = book
+            .posts
+            .iter()
+            .filter(|(_, asset, place, _)| *asset == of.asset_id && place == at)
+            .map(|(_, _, _, amount)| amount.scaled())
+            .sum();
+        Ok(Amount::from_scaled(-sum))
+    }
+    fn balances(&self, _: &str, _: &str) -> Result<Vec<LedgerBalance>, String> {
+        Ok(Vec::new())
+    }
+    fn assets(&self) -> Result<Vec<Json>, String> {
+        Err("no registry".to_owned())
+    }
+    fn tx_by_id(&self, _: &str) -> Result<Option<LedgerTx>, String> {
+        Ok(None)
+    }
+    fn tx_by_key(&self, _: &str) -> Result<Option<LedgerTx>, String> {
+        Ok(None)
+    }
+    fn post_recipe(&self, recipe: &str, input: Json) -> Result<LedgerTx, String> {
+        let read = |name: &str| match input.get(name) {
+            Some(Json::String(s)) => s.clone(),
+            _ => panic!("{recipe} without {name}"),
+        };
+        let (place, asset) = (read("partnerId"), read("assetId"));
+        let amount = service_kit::money::parse_amount(&read("amount"))?;
+        let (key, signed) = match recipe {
+            "partnerShareEarn" => (format!("earned:{place}:{}", read("paymentId")), amount),
+            "partnerShareReturn" => (
+                format!("returned:{place}:{}", read("refundId")),
+                Amount::from_scaled(-amount.scaled()),
+            ),
+            other => return Err(format!("no recipe {other}")),
+        };
+        let mut book = self.0.lock().unwrap();
+        if book.down {
+            return Err("no answer".to_owned());
+        }
+        let was = book.posts.iter().find(|post| post.0 == key).cloned();
+        match was {
+            Some(was) if was.1 == asset && was.3 == signed => {}
+            Some(_) => return Err("ledger.idempotency_conflict".to_owned()),
+            None => book.posts.push((key.clone(), asset.clone(), place, signed)),
+        }
+        if book.silent {
+            return Err("no answer".to_owned());
+        }
+        let leg = |direction: &str| svc_bank::spaces::ports::TxEntry {
+            account_id: direction.to_owned(),
+            asset_id: asset.clone(),
+            direction: direction.to_owned(),
+            amount,
+        };
+        Ok(LedgerTx {
+            id: format!("tx:{key}"),
+            key,
+            posted_at: service_kit::time::Instant(0),
+            entries: vec![leg("debit"), leg("credit")],
+        })
+    }
+}
+
 /// A TEST partner bank that holds the money of these people.
 pub fn partner_of(users: &[&str]) -> TestPartner {
     let partner = TestPartner::new().unwrap();
@@ -291,5 +371,26 @@ impl Money<'_> {
     /// The partner makes the next move and its answer never arrives.
     pub fn lose_next_reply(&self, user: &str) {
         switch(self.0, user, |s| "lost".clone_into(&mut s.next_reply));
+    }
+}
+
+/// The owner's freeze and security lock, as a test turns them.
+#[derive(Clone, Default)]
+pub struct OwnersLock(pub std::sync::Arc<svc_bank::transfers::ports::MemoryIdentity>);
+
+impl svc_bank::transfers::ports::SecurityLock for OwnersLock {
+    fn read(
+        &self,
+        user_id: &str,
+    ) -> Result<svc_bank::transfers::ports::LockState, svc_bank::errors::Refusal> {
+        svc_bank::transfers::ports::SecurityLock::read(&*self.0, user_id)
+    }
+}
+
+/// Everything of a transfer unset, with accounts that nobody has shut.
+pub fn open_accounts() -> svc_bank::transfers::Wiring {
+    svc_bank::transfers::Wiring {
+        lock: Box::<OwnersLock>::default(),
+        ..svc_bank::transfers::Wiring::none()
     }
 }

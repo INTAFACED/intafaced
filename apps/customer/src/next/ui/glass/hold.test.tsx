@@ -194,3 +194,76 @@ test('a longer duration requires holding the full slower time and never shortens
   await pass(2_600);
   expect(go).toHaveBeenCalledTimes(1);
 });
+
+// Catches: somebody holds "Hold to close SOL" while its review is being read again, nothing goes out, and the button says nothing about it (27 Dec 2026).
+test('held while it can’t go out, and gone off under the hand, it says so and sends nothing', async () => {
+  const shows = (off: boolean) =>
+    act(async () =>
+      root.render(
+        <Hold off={off} why="Not ready yet" go={go}>
+          Hold to close
+        </Hold>,
+      ),
+    );
+  const says = () => document.querySelector('button span')!.textContent;
+  await shows(true);
+  expect(says()).toBe('Hold to close');
+  await hand('pointerdown');
+  await pass(700);
+  expect(says()).toBe('Not ready yet');
+  await hand('pointerup');
+  await pass(2_400);
+  expect(says()).toBe('Hold to close');
+  await shows(false);
+  await hand('pointerdown');
+  await pass(200);
+  await shows(true);
+  expect(says()).toBe('Not ready yet');
+  await pass(3_000);
+  await shows(false);
+  expect(says()).toBe('Hold to close');
+  expect(go).not.toHaveBeenCalled();
+});
+
+// Catches: a phone that wakes with its review open. The review is read again under the thumb and is back a blink later, so the reason was gone
+// before anybody could read it: the hold sent nothing and the button looked as if nobody had touched it (2 Jan 2027).
+test('a hold that came to nothing while its review was read says so until the next one, and never after something went out', async () => {
+  const unsent = { current: false };
+  const shows = (off: boolean, reads = true) =>
+    act(async () =>
+      root.render(
+        <Hold off={off} why="Not ready yet" unsent={reads ? unsent : undefined} go={go}>
+          Hold to close
+        </Hold>,
+      ),
+    );
+  const says = () => document.querySelector('button span')!.textContent;
+  await shows(false);
+  await hand('pointerdown');
+  await pass(200);
+  await shows(true);
+  await shows(false);
+  // The thumb still lies there, and what it holds now is another review.
+  await pass(3_000);
+  await hand('pointerup');
+  expect(says()).toBe('Not sent. Hold to close');
+  expect(go).not.toHaveBeenCalled();
+  // One that came down while it was off.
+  await shows(true);
+  await hand('pointerdown');
+  await shows(false);
+  await pass(3_000);
+  await hand('pointerup');
+  expect(says()).toBe('Not sent. Hold to close');
+  expect(go).not.toHaveBeenCalled();
+  await hand('pointerdown');
+  expect(says()).toBe('Hold to close');
+  await pass(700);
+  expect(go).toHaveBeenCalledTimes(1);
+  await shows(true, false);
+  await hand('pointerdown');
+  await shows(false);
+  await pass(3_000);
+  expect(says()).toBe('Hold to close');
+  expect(go).toHaveBeenCalledTimes(1);
+});

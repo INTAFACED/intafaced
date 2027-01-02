@@ -459,6 +459,9 @@ function parseJsonBuffer(buf) {
 /** The browser stamps some events and the front others. */
 const CLOCKS_APART_MS = 10_000;
 
+/** What only a person does. An open tab reports by itself every minute, and that is nobody's hand. */
+const HAND_KINDS = new Set(['ui.press', 'ui.hold', 'ui.key', 'ui.input', 'ui.nav']);
+
 export class RewindStore {
   constructor({
     dir,
@@ -550,6 +553,7 @@ export class RewindStore {
     let servedCommit = null;
     let lastRoute = null;
     let faults = 0;
+    let handMs = null;
 
     if (header && typeof header === 'object') {
       const rawCommit = typeof header.servedCommit === 'string' ? header.servedCommit.trim() : null;
@@ -582,6 +586,7 @@ export class RewindStore {
       }
       if (typeof cleanEv.route === 'string') lastRoute = cleanEv.route;
       if (isFaultEvent(cleanEv)) faults += 1;
+      if (HAND_KINDS.has(cleanEv.kind)) handMs = ts;
       lines.push(cleanEv);
     }
 
@@ -603,6 +608,7 @@ export class RewindStore {
       lastRoute: lastRoute && standInAddresses(this.getSalt(), lastRoute),
       events: lines.length,
       faults,
+      handMs,
     };
     // Keep browser time for replay. The host's receipt time determines expiry.
     const result = this._appendTape(ndjson, row, [], canaryContext, ts);
@@ -760,6 +766,7 @@ export class RewindStore {
       lastRoute: null,
       events: 1,
       faults: safeOk === false ? 1 : 0,
+      handMs: null,
     };
     const result = this._appendTape(ndjson, row, blobsToWrite, canaryContext);
     if (result.tripped) return { stored: false, tripped: true, categories: result.categories };
@@ -800,6 +807,7 @@ export class RewindStore {
       if (row.lastRoute) prev.lastRoute = row.lastRoute;
       prev.events += row.events;
       prev.faults += row.faults;
+      prev.handMs = Math.max(prev.handMs ?? 0, row.handMs ?? 0) || null;
     }
     this._pendingBytes += bytes;
     return { bytes: 0, hourKey, buffered: true };

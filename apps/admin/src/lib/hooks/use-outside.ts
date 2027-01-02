@@ -1,20 +1,10 @@
 'use client';
-import { useCallback, useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 
 function useLatest<T>(value: T): RefObject<T> {
   const latest = useRef(value);
   latest.current = value;
   return latest;
-}
-
-export function useLeaveSignal(): () => AbortSignal | undefined {
-  const alive = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    alive.current = controller;
-    return () => controller.abort();
-  }, []);
-  return useCallback(() => alive.current?.signal, []);
 }
 
 export function useInterval(callback: () => void, ms: number | null): void {

@@ -93,6 +93,12 @@ const partnerFeeEarnWire = z
     rate: FEE_RATE_BPS,
   })
   .strict();
+const partnerShareEarnWire = z
+  .object({ partnerId: MODULE, module: MODULE, paymentId: REF, assetId: ACCOUNT_ASSET, amount: AMOUNT })
+  .strict();
+const partnerShareReturnWire = z
+  .object({ partnerId: MODULE, module: MODULE, paymentId: REF, refundId: REF, assetId: ACCOUNT_ASSET, amount: AMOUNT })
+  .strict();
 const WINDOW_ID = z
   .string()
   .min(1)
@@ -218,6 +224,8 @@ const RECIPE_DOORS = {
   chargeCollect: door(chargeCollectWire, (i) => recipes.chargeCollect({ ...i, amount: parseAmount(i.amount) })),
   merchantFeeEarn: door(merchantFeeEarnWire, (i) => recipes.merchantFeeEarn({ ...i, grossAmount: parseAmount(i.grossAmount) })),
   partnerFeeEarn: door(partnerFeeEarnWire, (i) => recipes.partnerFeeEarn({ ...i, grossAmount: parseAmount(i.grossAmount) })),
+  partnerShareEarn: door(partnerShareEarnWire, (i) => recipes.partnerShareEarn({ ...i, amount: parseAmount(i.amount) })),
+  partnerShareReturn: door(partnerShareReturnWire, (i) => recipes.partnerShareReturn({ ...i, amount: parseAmount(i.amount) })),
   sweepFeesToRewards: door(sweepFeesWire, (i) => recipes.sweepFeesToRewards({ ...i, amount: parseAmount(i.amount) })),
   campaignRewardLock: door(campaignLockWire, (i) => recipes.campaignRewardLock({ ...i, amount: parseAmount(i.amount) })),
   campaignRewardForfeit: door(campaignLockWire, (i) => recipes.campaignRewardForfeit({ ...i, amount: parseAmount(i.amount) })),
@@ -273,6 +281,8 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('chargeCollect'),
   variant('merchantFeeEarn'),
   variant('partnerFeeEarn'),
+  variant('partnerShareEarn'),
+  variant('partnerShareReturn'),
   variant('sweepFeesToRewards'),
   variant('campaignRewardLock'),
   variant('campaignRewardForfeit'),
@@ -345,6 +355,8 @@ const samplePartnerFeeEarn = {
   grossAmount: '100',
   rate: { bps: 100 },
 };
+const samplePartnerShareEarn = { partnerId: 'shop-partner', module: 'bank', paymentId: SAMPLE_LOAN, assetId: 'USDC', amount: '0.32' };
+const samplePartnerShareReturn = { ...samplePartnerShareEarn, refundId: SAMPLE_USER, amount: '0.1' };
 const sampleSweep = { windowId: 'bank.card:2026-11', sourceModule: 'bank', assetId: 'USDC', amount: '10' };
 const SAMPLE_CAMPAIGN = '77777777-7777-4777-8777-777777777777';
 const sampleRewardKey = `task:${SAMPLE_CAMPAIGN}:${SAMPLE_USER}:once`;
@@ -398,7 +410,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
   path: '/trpc/postRecipe',
   access: {
     caller: 'service',
-    callers: ['svc-trade'],
+    callers: ['svc-bank', 'svc-trade'],
   },
   refusals: {
     [POST_RECIPE_UNKNOWN]: 'BAD_REQUEST',
@@ -417,6 +429,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     'ledger.caller_unbound': 'UNAUTHORIZED',
     'ledger.caller_forbidden': 'FORBIDDEN',
     'ledger.idempotency_conflict': 'CONFLICT',
+    'ledger.posting_reversed': 'CONFLICT',
     'ledger.frozen': 'PRECONDITION_FAILED',
     'ledger.custody_layer_off': 'PRECONDITION_FAILED',
     'ledger.writes_blocked_store_unavailable': 'SERVICE_UNAVAILABLE',
@@ -448,6 +461,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'merchantFeeEarn', input: { ...sampleMerchantFeeEarn, rate: { bps: null } } } },
     { verdict: 'accept', input: { recipe: 'partnerFeeEarn', input: samplePartnerFeeEarn } },
     { verdict: 'accept', input: { recipe: 'partnerFeeEarn', input: { ...samplePartnerFeeEarn, rate: { bps: null } } } },
+    { verdict: 'accept', input: { recipe: 'partnerShareEarn', input: samplePartnerShareEarn } },
+    { verdict: 'accept', input: { recipe: 'partnerShareReturn', input: samplePartnerShareReturn } },
     { verdict: 'accept', input: { recipe: 'sweepFeesToRewards', input: sampleSweep } },
     {
       verdict: 'accept',
@@ -517,6 +532,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'merchantFeeEarn', input: { ...sampleMerchantFeeEarn, paymentId: 'a:b' } } },
     { verdict: 'refuse', input: { recipe: 'merchantFeeEarn', input: { ...sampleMerchantFeeEarn, rate: { bps: 10_001 } } } },
     { verdict: 'refuse', input: { recipe: 'partnerFeeEarn', input: { ...samplePartnerFeeEarn, partnerId: 'Card-Sandbox' } } },
+    { verdict: 'refuse', input: { recipe: 'partnerShareEarn', input: samplePartnerShareReturn } },
+    { verdict: 'refuse', input: { recipe: 'partnerShareReturn', input: samplePartnerShareEarn } },
     { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'Trade' } } },
     { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'm'.repeat(33) } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, price: { perUnit: null } } } },
@@ -564,7 +581,6 @@ export const LEDGER_POST_RECIPE = defineProcedure({
 });
 
 export type PostRecipeCall = z.input<typeof LEDGER_POST_RECIPE.input>;
-export type PostRecipeReceipt = z.output<typeof LEDGER_POST_RECIPE.output>;
 
 export function postRecipeRequest(body: unknown): { readonly recipe: PostRecipeName; readonly request: PostRequest } {
   const named = isRecord(body) ? body.recipe : undefined;

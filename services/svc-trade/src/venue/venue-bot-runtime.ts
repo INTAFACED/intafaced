@@ -18,6 +18,7 @@ import {
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import type { Decision } from './by-itself.js';
 import { NO_PAUSES, type PauseSnapshot } from '../controls/platform-pauses.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
@@ -29,7 +30,8 @@ import {
   type ServerAgentKeyStore,
   type ServerAgentVenueStatus,
 } from './server-agent-keys.js';
-import { isInteractive, UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
+import type { SessionReplaced } from './session-key.js';
+import { assertInteractive, isInteractive, UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
 
 export const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 export const REQUEST_KEY = /^[A-Za-z0-9:._-]{8,120}$/;
@@ -139,7 +141,8 @@ export class VenueBotRuntime {
     if (fee === null || !builder) throw spec.onUnpublished();
     if (!fee.carries) return;
     const approved = (await venue.builderFeeApproval(account, builder.address)).value;
-    if (compare(approved, fee.feeBps) < 0) throw spec.onUnapproved(venue.venue.displayName, formatAmount(fee.feeBps));
+    // Who agreed to less sells at that (the door's `withinAgreed`). Only who never agreed to any couldn't sell.
+    if (compare(approved, fee.feeBps) < 0 && approved <= ZERO) throw spec.onUnapproved(venue.venue.displayName, formatAmount(fee.feeBps));
   }
 
   async mayTrade(userId: string, region: string, tier: Principal['tier']): Promise<boolean> {
@@ -237,6 +240,8 @@ export class VenueBotRuntime {
     allowStoppedForCancel?: boolean;
     catchDoorError?: boolean;
     checkTypedData?: boolean;
+    /** Asked once it is stored and right before it is signed. Null: whoever sends it was turned off meanwhile, so it is taken back. */
+    decide?: () => Promise<Decision | null>;
   }): Promise<'done' | 'refused' | 'pending'> {
     this.requireSeed();
     const venue = await this.deps.door.venue();
@@ -275,15 +280,21 @@ export class VenueBotRuntime {
     if (spec.checkTypedData && !isTypedData(answer.prepared.typedData)) {
       throw new Error(`order ${key} came back with no typed data to sign`);
     }
+    const sentBy = answer.signed ? undefined : await spec.decide?.();
+    if (sentBy === null) {
+      await this.deps.door.withdrawUnsent(spec.actor, answer.actionKey);
+      return 'refused';
+    }
     const signature = await signer.signTypedData(answer.prepared.typedData as TypedDataDefinition);
     let outcome: VenueSubmitOutcome;
     try {
       outcome = (
-        await this.deps.door.submit(spec.actor, answer.actionKey, {
-          digest: answer.prepared.digest,
-          signature,
-          signedBy: activeKey.agentAddress,
-        })
+        await this.deps.door.submit(
+          spec.actor,
+          answer.actionKey,
+          { digest: answer.prepared.digest, signature, signedBy: activeKey.agentAddress },
+          sentBy ? { sentBy } : {},
+        )
       ).outcome;
     } catch (err) {
       if (err instanceof VenueRefusalError) return err.refusal.code === 'venue_down' ? 'pending' : 'refused';
@@ -389,6 +400,10 @@ export class VenueBotRuntime {
     /** What stays on the list without this agent, and isn't set when its entry fills. */
     waitingExits: number;
     revokePending: boolean;
+    /** Every place at the exchange is taken, so allowing this ends trading in `replaces`. Null there: nobody trades with the one that goes. */
+    makesRoom: { readonly replaces: SessionReplaced | null } | null;
+    /** Every place is taken, and by nothing that can make room. */
+    placesFull: boolean;
   }> {
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
@@ -406,6 +421,16 @@ export class VenueBotRuntime {
           owner: account.owner,
           kind: this.deps.kind,
         });
+    const needed = status.approved
+      ? null
+      : await this.keys.placeNeeded({
+          door: this.deps.door,
+          principal: spec.principal,
+          kind: this.deps.kind,
+          owner: account.owner,
+          limit: venue.venue.namedAgentsOnMain,
+          status,
+        });
     const address = status.active?.agentAddress ?? this.deriveKey(spec.principal.userId, account.owner, nextGen).address.toLowerCase();
     return {
       agentAddress: address,
@@ -418,6 +443,8 @@ export class VenueBotRuntime {
       otherUses: others.reduce((all, one) => all + one, 0),
       waitingExits,
       revokePending: status.active === null && status.pendingRevoke !== null,
+      makesRoom: needed?.made ? { replaces: needed.made.replaces } : null,
+      placesFull: needed !== null && needed.made === null,
     };
   }
 
@@ -441,6 +468,8 @@ export class VenueBotRuntime {
     beforeStop?: (account: UserVenueAccount) => Promise<void>;
     afterStop?: (account: UserVenueAccount) => Promise<void>;
   }): Promise<{ readonly revoked: true; readonly agentAddress: string | null; readonly revoke: PreparedAnswer | null }> {
+    // Before anything ends: whoever may not take it back must not leave the person without what it was protecting.
+    assertInteractive(spec.principal, 'revoke_agent');
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
     // Asked while the key still signs, because what goes on with another one isn't ended, and first, so that nothing has ended when it fails.

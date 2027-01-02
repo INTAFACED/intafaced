@@ -22,6 +22,7 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
     'This device holds a signing key, so this confirmation must be signed by it. Confirm again in the browser that made the key.',
   'auth.device_signature_invalid': 'This device’s signature on the confirmation did not verify. Nothing was approved.',
   'auth.session_idle': 'You were signed out because this device was idle for longer than your idle sign-out. Sign in again.',
+  'auth.session_ended_by_freeze': 'This device was signed out because the account was frozen. Sign in again.',
   'auth.password_unchanged': 'Choose a new password that is different from your current one.',
   'auth.password_policy': 'Choose a password of at least 12 characters and at most 72 bytes, and not one character repeated.',
   'auth.password_breached': 'That password is known from a data breach. Choose a different one.',
@@ -80,7 +81,7 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.region_change_requires_review': 'Region is reviewed by the desk. You cannot change it here.',
   'identity.profile_version_conflict': 'Your profile was updated somewhere else. Review it and try again.',
   'identity.display_name_invalid': 'Use a display name of 1 to 60 characters, without hidden or control characters.',
-  'identity.handle_impersonation': "That display name matches someone else's handle. Choose a different name.",
+  'identity.handle_impersonation': 'That name belongs to somebody else. Choose a different one.',
   'identity.locale_unsupported': 'That language is not available.',
   'identity.profile_no_change': 'Nothing in your profile changed.',
   'identity.profile_missing': 'Your profile is not available.',
@@ -99,6 +100,10 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.self_freeze_lift_new_password':
     'Set a new password through the link we mail you first. The old password cannot reactivate an account someone else got into.',
   'identity.security_locked': 'Your security lock is on, so this change is refused until the lock ends.',
+  'identity.security_lock_by_support': 'Support locked this account, so only Support can unlock it. Write to us.',
+  'identity.security_lock_nothing_to_prove':
+    'This account has no passkey or authenticator app to unlock it with, and none can be added while it is locked. Write to us.',
+  'identity.security_lock_approval_required': 'A second person must approve this before the lock ends.',
   'identity.security_lock_unlock_wait_unset': 'Unlocking is not available. The waiting time is not published.',
   'identity.security_lock_not_found': 'That account was not found.',
   'identity.mfa_reset_unconfigured': 'Resetting the second step is not available yet. The waiting time is not published. Write to Support.',

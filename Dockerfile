@@ -34,7 +34,7 @@
 # X25519MLKEM768 first on every outgoing TLS call, with X25519 beside it for a
 # far end that lacks it, and it reports the group a connection agreed, which
 # services/svc-trade/src/venue/pq-tls.test.ts checks (intafaced#12935).
-FROM node:24-bookworm-slim AS base
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     CI=true
@@ -68,6 +68,7 @@ COPY apps/mobile/package.json                apps/mobile/
 COPY packages/account-reader/package.json    packages/account-reader/
 COPY packages/address-reader/package.json    packages/address-reader/
 COPY packages/auth/package.json              packages/auth/
+COPY packages/conditions/package.json        packages/conditions/
 COPY packages/config/package.json            packages/config/
 COPY packages/contracts/package.json         packages/contracts/
 COPY packages/db/package.json                packages/db/
@@ -77,6 +78,7 @@ COPY packages/i18n/package.json              packages/i18n/
 COPY packages/ledger-client/package.json     packages/ledger-client/
 COPY packages/market-data/package.json       packages/market-data/
 COPY packages/money-math/package.json        packages/money-math/
+COPY packages/real-money-lock/package.json   packages/real-money-lock/
 COPY packages/safe-regex/package.json        packages/safe-regex/
 COPY packages/service-kit/package.json       packages/service-kit/
 COPY packages/telemetry/package.json         packages/telemetry/
@@ -101,11 +103,32 @@ COPY services/svc-partner-desk/package.json services/svc-partner-desk/
 COPY packages/partner-desk-contract/package.json packages/partner-desk-contract/
 COPY services/svc-payout-desk/package.json services/svc-payout-desk/
 COPY packages/payout-desk-contract/package.json packages/payout-desk-contract/
+COPY packages/money-contract/package.json packages/money-contract/
+COPY packages/onchain-desk-contract/package.json packages/onchain-desk-contract/
+COPY packages/onchain-desk-solidity/package.json packages/onchain-desk-solidity/
+COPY packages/personal-pay-contract/package.json packages/personal-pay-contract/
+COPY packages/get-paid-contract/package.json packages/get-paid-contract/
+COPY services/svc-get-paid/package.json services/svc-get-paid/
+COPY packages/personal-pay-vault/package.json packages/personal-pay-vault/
+COPY packages/rail-kit/package.json packages/rail-kit/
+COPY packages/savings-pool/package.json packages/savings-pool/
+COPY services/svc-personal-pay/package.json services/svc-personal-pay/
+COPY services/svc-money/package.json services/svc-money/
+COPY packages/savings-contract/package.json packages/savings-contract/
+COPY services/svc-savings/package.json services/svc-savings/
+COPY services/svc-onchain-desk/package.json services/svc-onchain-desk/
 COPY packages/pretend-chain/package.json packages/pretend-chain/
 COPY services/svc-trader-record/package.json services/svc-trader-record/
 COPY packages/trader-record-contract/package.json packages/trader-record-contract/
+COPY services/svc-strategy-lab/package.json services/svc-strategy-lab/
+COPY packages/strategy-lab-contract/package.json packages/strategy-lab-contract/
+COPY packages/follow-sum/package.json packages/follow-sum/
+COPY packages/spendable/package.json packages/spendable/
+COPY packages/follow-contract/package.json packages/follow-contract/
+COPY services/svc-follow/package.json services/svc-follow/
 COPY packages/feature-kit/package.json packages/feature-kit/
 COPY packages/feature-test-kit/package.json packages/feature-test-kit/
+COPY packages/money-judge/package.json packages/money-judge/
 COPY packages/pretend-venue/package.json packages/pretend-venue/
 
 
@@ -148,6 +171,11 @@ COPY --from=build --chown=node:node /app /app
 # /app itself is root's (WORKDIR made it); a service's own state directory, `.data` (svc-edge's kill-switch file,
 # EDGE_KILL_STATE_PATH), is the node user's, or the service could never write it.
 RUN mkdir -p /app/.data && chown node:node /app/.data
+
+# The commit this image was built from, for packages/real-money-lock. Root owns it, so no service can change it, and it is left
+# out of the build's context. Without the argument the file is empty, and nothing in the image can ever move real money.
+ARG BUILT_FROM=
+RUN printf '%s' "$BUILT_FROM" > /app/.built-from && chmod 0444 /app/.built-from
 
 USER node
 

@@ -6,6 +6,7 @@ import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueInfo, venu
 import { nextVenue, wallet } from './next-venue.mjs';
 import {
   answer,
+  expectFront,
   fillTicket,
   numbersIn,
   openToTrade,
@@ -82,12 +83,12 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   });
   await fillTicket(page, { market, side: 'long', price: entry, size, stop, target: '2950' });
   const ticket = page.getByRole('form', { name: 'Order for ' + market });
-  await expect(ticket.getByRole('status').filter({ hasText: /target has to be above 3,000/ })).toBeVisible(wait);
+  await expect(ticket.getByRole('status').filter({ hasText: /take profit has to be above 3,000/ })).toBeVisible(wait);
   await expect(theTrade(page).button).toBeDisabled();
   expect(writes).toEqual([]);
   expect(await orders()).toEqual([]);
   await ticketLeverage(page, '5');
-  await ticket.getByRole('textbox', { name: 'Target price' }).fill(target);
+  await ticket.getByRole('textbox', { name: 'Take profit price' }).fill(target);
   await confirm(theTrade(page), [size, entry, stop, target]);
   await expect.poll(orders, wait).toHaveLength(3);
   const initial = await orders();
@@ -166,4 +167,56 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   expect(decimal(fresh[0].remaining)).toBe('0.2');
   expect(decimal(fresh[0].trigger.price)).toBe('3100');
   expect(covered.some((o) => o.venueOrderId === fresh[0].venueOrderId)).toBe(false);
+
+  // Catches: S doing nothing on a desk reached from another room, whose lists stay in the page unseen (#19687). By address none is there.
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await page.getByRole('tab', { name: 'Markets', exact: true }).click();
+  const markets = page.getByRole('listbox', { name: 'Markets', includeHidden: true });
+  await expect(markets).toBeVisible(wait);
+  await page.getByRole('button', { name: 'Open the desk', exact: true }).click();
+  await position(page, '0.2', 'Short', '3,100.0 / None');
+  await expect(markets).toBeHidden();
+  await expect(markets, 'the room they left is still in the page').toBeAttached();
+  // By its market: the row hides its exits button while the stop moves.
+  const mine = page.locator('table.openPositions tr[data-market="ETH-PERP"]:visible');
+  await mine.getByRole('cell').filter({ hasText: '3,000' }).first().click();
+  await expect(mine).toBeFocused();
+  await page.keyboard.press('s');
+  await expect(mine).toContainText('Stop 3,100.0');
+  await page.keyboard.press('Escape');
+  await expect(mine).not.toContainText('Stop 3,100.0');
+  expect(await orders()).toEqual(fresh);
+});
+
+// Catches: exits for only a part of the trade pushing Close off the table at 1440 × 900 (#22456).
+test('Half and Close are whole beside a stop and a take profit for a part of the trade', async ({ page }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  const btc = { market: 'BTC-PERP', side: 'long', stop: '57000' };
+  const { privateKey } = await wallet(btc.market);
+  await openToTrade(page, run.read().listed, privateKey);
+  await fillTicket(page, { ...btc, size: '0.0061' });
+  await confirm(theTrade(page), ['0.0061', '57000']);
+  await windowsAway(page);
+  await fillTicket(page, { ...btc, size: '0.0031', target: '66000' });
+  await page.getByRole('form', { name: 'Order for BTC-PERP' }).getByRole('checkbox', { name: 'Stop loss', exact: true }).uncheck();
+  await confirm(theTrade(page), ['0.0031', '66000']);
+  await windowsAway(page);
+  const row = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible');
+  await expect(row.getByRole('button', { name: 'Edit BTC exits', exact: true })).toContainText(
+    /Partial · 0\.0061.* \/ Partial · 0\.0031/,
+    wait,
+  );
+  for (const name of ['Close half of BTC', 'Close'])
+    await expect
+      .poll(
+        () =>
+          row.getByRole('button', { name, exact: true }).evaluate((button) => {
+            const end = (el) => el.getBoundingClientRect().right;
+            return end(button) <= end(button.closest('.scroll'));
+          }),
+        { ...wait, message: `${name} is whole` },
+      )
+      .toBe(true);
 });

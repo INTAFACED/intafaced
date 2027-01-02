@@ -6,6 +6,23 @@ import { z } from 'zod';
 import { createApiClient } from './api';
 
 describe('customer transport boundary', () => {
+  it('reads only the three exact card finishes on the bank route', async () => {
+    const seen: string[] = [];
+    const api = createApiClient({
+      fetch: async (url) => {
+        seen.push(String(url));
+        return new Response(JSON.stringify({ image: null }));
+      },
+    });
+    for (const name of ['dragon', 'tiger', 'wolf', 'other']) await api.rest('/bank/card-art/' + name, z.unknown());
+    expect(seen).toEqual([
+      '/api/bank/card-art/dragon',
+      '/api/bank/card-art/tiger',
+      '/api/bank/card-art/wolf',
+      '/api/v1/bank/card-art/other',
+    ]);
+  });
+
   it('sends no JSON content type on a body-less DELETE, so the trade service accepts a cancel', async () => {
     const seen: Array<{ method?: string; headers: Record<string, string>; body?: unknown }> = [];
     const api = createApiClient({
@@ -42,6 +59,36 @@ describe('customer transport boundary', () => {
     expect(await press()).toEqual(['uncertain', 'gatewayUncertain']);
     expect(await press()).toBe('done');
     expect(await press()).toEqual(['error', 'notSent']);
+  });
+  // Catches: "not available right now" over a request that may have been done, because the service was down when it was asked for again (#20448).
+  it('what the door says of a second try leaves the first without an answer, and what the service says ends it', async () => {
+    const says = {
+      lost: [502, { code: 'edge.unanswered', message: 'TEST' }],
+      away: [502, { code: 'edge.upstream_unavailable', message: 'TEST', sent: false }],
+      unwired: [503, { code: 'edge.upstream_unwired', message: 'TEST', sent: false }],
+      often: [429, { code: 'edge.rate_limited', message: 'TEST' }],
+      'signed out': [401, { code: 'auth.session_expired', message: 'TEST' }],
+      'refused unsent': [503, { intafacedCode: 'trade.daily_loss_unreadable', message: 'TEST', sent: false }],
+    } as const;
+    const press = async (...answers: (keyof typeof says)[]) => {
+      const left = [...answers];
+      const api = createApiClient({
+        fetch: async () => {
+          const [status, body] = says[left.shift()!];
+          return new Response(JSON.stringify(body), { status });
+        },
+      });
+      const heard = [];
+      for (const _ of answers) {
+        const one = await api.scopedRest('people-pay', '/v1/asks', z.unknown(), { method: 'POST', body: { id: 'TEST-1' } });
+        heard.push(one.ok ? 'done' : one.reason);
+      }
+      return heard;
+    };
+    expect(await press('away', 'unwired', 'often')).toEqual(['error', 'error', 'error']);
+    expect(await press('lost', 'away', 'unwired', 'often')).toEqual(['uncertain', 'uncertain', 'uncertain', 'uncertain']);
+    expect(await press('lost', 'signed out', 'away')).toEqual(['uncertain', 'unauthorized', 'uncertain']);
+    expect(await press('lost', 'refused unsent', 'away')).toEqual(['uncertain', 'error', 'error']);
   });
   // Catches: somebody new on the beta is shown "Create with a passkey" because an answer stopped halfway counted as an answer.
   it.each([

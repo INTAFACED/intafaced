@@ -34,9 +34,9 @@ use svc_bank::spaces::ports::{DirError, Directory, Lookup, Lookups};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::Rules;
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
+use svc_bank::transfers::Approvals;
 use svc_bank::transfers::ports::Bus;
 use svc_bank::transfers::step_up::payload_hash;
-use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
 use support::Money;
 pub use support::TestDb;
@@ -177,9 +177,16 @@ impl Freeze for Posting {
 
 struct NoPeople;
 
+/// The one person of the staff who has a name.
+pub const NAMED: &str = "55555555-5555-4555-8555-555555555555";
+
 impl Directory for NoPeople {
-    fn handles_of(&self, _ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        Ok(BTreeMap::new())
+    fn handles_of(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
+        Ok(ids
+            .iter()
+            .filter(|id| *id == NAMED)
+            .map(|id| (id.clone(), "the-staff".to_owned()))
+            .collect())
     }
     fn find_active(&self, _q: &Lookup) -> Result<Option<(String, String)>, DirError> {
         Ok(None)
@@ -188,6 +195,8 @@ impl Directory for NoPeople {
 
 pub struct Opts {
     pub partner: Option<TestPartner>,
+    /// The bank writes its book to the database, as it does on the beta.
+    pub lasts: bool,
     pub issuer: Issuer,
     pub rank: Box<dyn RankTier>,
     pub settings: Settings,
@@ -197,6 +206,7 @@ impl Default for Opts {
     fn default() -> Opts {
         Opts {
             partner: Some(support::partner_of(&[HOLDER, OTHER])),
+            lasts: false,
             issuer: Issuer::Sim(Box::new(partner_terms())),
             rank: Box::new(NoRankTier),
             settings: Settings::default(),
@@ -223,6 +233,8 @@ pub struct Kit {
     pub bus: Recorder,
     pub posting: Posting,
     pub door: BankDoor,
+    pub lock: support::OwnersLock,
+    pub ledger: support::OurLedger,
 }
 
 impl Kit {
@@ -242,15 +254,31 @@ impl Kit {
 }
 
 pub fn kit(o: Opts) -> Option<Kit> {
+    with_settings(o, BTreeMap::new())
+}
+
+pub fn with_settings(o: Opts, settings: BTreeMap<String, String>) -> Option<Kit> {
+    with_clock(o, settings, door::system_now)
+}
+
+pub fn with_clock(
+    o: Opts,
+    settings: BTreeMap<String, String>,
+    clock: fn() -> Instant,
+) -> Option<Kit> {
     let db = TestDb::new_migrated()?;
     let desk = Desk::default();
     let bus = Recorder::default();
     let posting = Posting::default();
-    let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
+    let mut env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
-    let mut transfers = TransfersWiring::none();
+    env.extend(settings);
+    let lock = support::OwnersLock::default();
+    let ledger = support::OurLedger::default();
+    let mut transfers = support::open_accounts();
+    transfers.lock = Box::new(lock.clone());
     transfers.approvals = Box::new(desk.clone());
     transfers.bus = Box::new(bus.clone());
     let door = BankDoor::new(DoorConfig {
@@ -261,18 +289,24 @@ pub fn kit(o: Opts) -> Option<Kit> {
             trpc_bind: BodyBind::AcceptBoth,
         },
         env,
-        now: door::system_now,
+        now: clock,
         store: db.store(),
     })
     .unwrap()
     .with_partner(PartnerWiring {
-        partner: o.partner,
+        partner: if o.lasts {
+            let pool = service_kit::pg::Pool::new(&db.url, 1);
+            let book = svc_bank::partner::journal::Postgres(pool);
+            o.partner.map(|p| p.with_journal(Box::new(book)))
+        } else {
+            o.partner
+        },
         freeze: Box::new(posting.clone()),
         cash_legs: None,
         pay_in: None,
     })
     .with_spaces(SpacesWiring {
-        ledger: Box::new(support::EmptyLedger),
+        ledger: Box::new(ledger.clone()),
         directory: Box::new(NoPeople),
         lookups: Lookups::default(),
         rules: Rules {
@@ -299,10 +333,25 @@ pub fn kit(o: Opts) -> Option<Kit> {
         bus,
         posting,
         door,
+        lock,
+        ledger,
     })
 }
 
 pub fn principal(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
+    principal_in(user, scopes, "99999999-9999-4999-8999-999999999999")
+}
+/// The same person in another session, as on another phone.
+pub fn principal_in(user: &str, scopes: &[&str], sid: &str) -> Vec<(String, String)> {
+    principal_of(user, scopes, sid, sid)
+}
+/// A session of a sign-in. Loading the page again begins the next session of the same one.
+pub fn principal_of(
+    user: &str,
+    scopes: &[&str],
+    sign_in: &str,
+    sid: &str,
+) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
         (
@@ -311,7 +360,8 @@ pub fn principal(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
         ),
         ("tier", Json::str("full")),
         ("mfa", Json::Bool(true)),
-        ("sid", Json::str("99999999-9999-4999-8999-999999999999")),
+        ("sid", Json::str(sid)),
+        ("fam", Json::str(sign_in)),
         ("userId", Json::str(user)),
         ("expiresAt", Json::str("2099-01-01T00:00:00.000Z")),
     ])
@@ -370,8 +420,10 @@ impl Answer {
 }
 
 pub fn call(k: &Kit, user: &str, scopes: &[&str], path: &str, input: &Json) -> Answer {
+    call_as(k, principal(user, scopes), path, input)
+}
+pub fn call_as(k: &Kit, mut headers: Vec<(String, String)>, path: &str, input: &Json) -> Answer {
     let input = input.compact();
-    let mut headers = principal(user, scopes);
     let (method, url, body) = match door::call(path).map(|c| c.kind) {
         Some(Kind::Query) => (
             "GET",

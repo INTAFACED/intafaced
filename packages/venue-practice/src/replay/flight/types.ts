@@ -265,8 +265,6 @@ export type FlightEvent =
   | FlightBeliefEvent
   | FlightFaultEvent;
 
-export type FlightEventKind = FlightEvent['kind'];
-
 export interface FlightTape {
   readonly version: 1;
   readonly sessionId: string;

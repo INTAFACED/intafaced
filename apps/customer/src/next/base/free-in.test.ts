@@ -10,6 +10,8 @@ it('each market says what the exchange lets a new trade use there', () => {
   expect(freeIn(account, 'BTC-PERP', 'isolated')).toBe('5329.92');
   for (const mode of ['cross', 'isolated', null] as const) expect(freeIn(account, 'xyz:SP500-PERP', mode)).toBe('5329.92');
   expect(buysWith(account)).toBe('5329.92');
+  // What a purchase is judged by wins over every other figure.
+  expect(buysWith({ free: '1857.24', withdrawable: '1857.24', buysCoins: '0' })).toBe('0');
   // Money of its own for coins, and an exchange with one figure for everything.
   expect(buysWith({ ...account, forCoins: { all: '12', free: '10' } })).toBe('10');
   const one = { free: '100', withdrawable: '80' };
@@ -33,6 +35,19 @@ it('own orders against an open trade: that market has its own figure, and only t
   // Nothing free: how much is held back too much is no longer said, so nobody promises money from it.
   expect(freeIn({ ...now, free: '0' }, 'ETH-PERP', 'cross')).toBeNull();
   expect(freeIn({ ...now, free: '0' }, 'BTC-PERP', 'cross')).toBe('0');
+});
+
+it('exits far from the price leave less for a trade on their side alone', () => {
+  const now: Spendable = {
+    free: '100',
+    withdrawable: '100',
+    heldAt: [
+      { symbol: 'BTC-PERP', heldMore: '4' },
+      { symbol: 'BTC-PERP', heldMore: '30', side: 'sell' },
+    ],
+  };
+  expect([freeIn(now, 'BTC-PERP', 'cross', 'long'), freeIn(now, 'BTC-PERP', 'cross', 'short')]).toEqual(['96', '66']);
+  expect(freeIn(now, 'BTC-PERP', 'cross')).toBe('96');
 });
 
 it('what nobody said is not known, and never the figure of another market', () => {
@@ -79,7 +94,7 @@ it('own orders that wait keep more at a lower leverage, and less at a higher one
     closesOnly: false,
   };
   const at = (picked: string, orders: Rests[] | null = [order], set: string | null = '2') =>
-    freeAt('297.57', 'XRP-PERP', { orders, set, picked, adds: true, side: 'long' });
+    freeAt('297.57', 'XRP-PERP', { orders, set, picked, adds: true, side: 'long', rate: '1' });
   expect([at('1'), at('2'), at('4')]).toEqual(['197.63', '297.57', '347.54']);
   expect(at('1', [{ ...order, size: '1000' }])).toBe('0');
   expect(at('1', [{ ...order, filled: { remaining: '263' } }])).toBe('197.63');
@@ -101,7 +116,7 @@ it('own orders that wait keep more at a lower leverage, and less at a higher one
   // 40 for the sale at 0.8.
   const sale: Rests = { ...order, side: 'sell', size: '100', filled: '0', price: '0.8' };
   const beside = (side: 'long' | 'short', picked = '2', adds = false, free = '297.57') =>
-    freeAt(free, 'XRP-PERP', { orders: [order, sale], set: '2', picked, adds, side });
+    freeAt(free, 'XRP-PERP', { orders: [order, sale], set: '2', picked, adds, side, rate: '1' });
   expect([beside('long'), beside('short'), beside('short', '2', true)]).toEqual(['297.57', '371.57', '297.57']);
   // At 1x the purchase needs 114 more, and 80 of it are the sale's.
   expect([beside('long', '1'), beside('short', '1')]).toEqual(['183.57', '331.57']);

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { createTestDatabase, postgresAvailable } from '@intafaced/db';
+import { postgresAvailable } from '@intafaced/db';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import type { ReconciliationEvaluation, ReconciliationEvaluationFeed } from '@intafaced/contracts/ledger-reconciliation';
-import { migrateOutreach } from '../db/migrate.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { createOpsRouter } from '../router.js';
 import type { EvaluationFeedPort, EvaluationFeedRead } from './feed-client.js';
 import { ingestReconciliationEvaluations } from './ingest.js';
@@ -99,13 +99,13 @@ if (!pg) {
     it('skipped', () => undefined);
   });
 } else {
-  describe('reconciliation alerts on real PostgreSQL', () => {
+  // Each case has a database of its own, so they run side by side.
+  describe('reconciliation alerts on real PostgreSQL', { concurrent: true }, () => {
     it('opens one alert per failing asset, counts repeats once, races an acknowledgement, snoozes and keeps periods red', async () => {
-      const database = await createTestDatabase({ service: 'ops' });
-      const sql = postgres(database.url, { max: 6, onnotice: () => undefined });
+      const database = await opsDatabase();
+      const sql = postgres(database.url, { infer: true, max: 6, onnotice: () => undefined });
       let clock = new Date('2026-10-29T10:01:00.000Z');
       try {
-        await migrateOutreach(sql);
         const store = new ReconciliationAlertStore(sql, { repeatSeconds: 90, now: () => clock });
         const router = createOpsRouter(undefined, { reconciliationAlerts: store });
         const a = await caller(router, A);
@@ -288,10 +288,9 @@ if (!pg) {
       }
     });
     it('stores a NOTHING_TO_COMPARE period, never green and raising nothing, and a missing side raises a finance alert for its asset', async () => {
-      const database = await createTestDatabase({ service: 'ops' });
-      const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
+      const database = await opsDatabase();
+      const sql = postgres(database.url, { infer: true, max: 4, onnotice: () => undefined });
       try {
-        await migrateOutreach(sql);
         const store = new ReconciliationAlertStore(sql, { repeatSeconds: 90, now: () => new Date('2026-10-29T10:01:00.000Z') });
         const router = createOpsRouter(undefined, { reconciliationAlerts: store });
         const a = await caller(router, A);
@@ -319,10 +318,9 @@ if (!pg) {
       }
     });
     it('never shows an ERROR or UNSET period green, and records a run it cannot store as the source failing', async () => {
-      const database = await createTestDatabase({ service: 'ops' });
-      const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
+      const database = await opsDatabase();
+      const sql = postgres(database.url, { infer: true, max: 4, onnotice: () => undefined });
       try {
-        await migrateOutreach(sql);
         const store = new ReconciliationAlertStore(sql, { repeatSeconds: 90, now: () => new Date('2026-10-29T10:01:00.000Z') });
         const router = createOpsRouter(undefined, { reconciliationAlerts: store });
         const a = await caller(router, A);

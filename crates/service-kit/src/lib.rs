@@ -26,6 +26,7 @@ pub mod money;
 pub mod nats;
 pub mod outbox;
 pub mod pg;
+pub mod pg_line;
 pub mod posture;
 pub mod s2s;
 pub mod s2s_verify;

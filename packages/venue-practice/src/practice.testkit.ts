@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
 import { keccak256, toHex } from 'viem';
@@ -8,8 +6,10 @@ import type { PlaceUserOrderIntent, UserVenueAccount, VenueIntent, VenueSigner, 
 import type { ListedCoin } from './market.js';
 import type { RealBook, RealHistory, RealTrade } from './engine.js';
 import { practiceTypedData } from './signing.js';
+import type { KeptInterest } from './interest-file.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue, type PublicReads } from './venue.js';
+import { ownDir } from './workspace.testkit.js';
 
 export const a = (value: string): Amount => parseAmount(value);
 export const f = (value: Amount): string => formatAmount(value);
@@ -38,7 +38,15 @@ export const COINS: readonly ListedCoin[] = [
     ],
   },
   { coin: 'HYPE', dex: null, szDecimals: 2, maxLeverage: 10, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 10 }] },
-  { coin: 'xyz:TSLA', dex: 'XYZ', szDecimals: 3, maxLeverage: 10, onlyIsolated: true, marginTiers: [{ from: '0', maxLeverage: 10 }] },
+  {
+    coin: 'xyz:TSLA',
+    dex: 'XYZ',
+    szDecimals: 3,
+    maxLeverage: 10,
+    onlyIsolated: true,
+    marginTiers: [{ from: '0', maxLeverage: 10 }],
+    feeTerms: { feeTimes: parseAmount('0.2'), rebateTimes: parseAmount('0.1') },
+  },
 ];
 
 /** Never a real key: made here from a word, for a test that signs. */
@@ -63,6 +71,8 @@ export interface World {
   readonly silent: Set<string>;
   /** Until when the candles held of a coin are whole; without one, up to now. */
   readonly heldToMs: Map<string, number>;
+  /** With `onlyNeeded`: the coins whose book the venue asked for last, and whether a book asked for comes at once. */
+  readonly books: { followed: readonly string[]; come: boolean };
   /** `between` gets the file while no venue has it. */
   restart(between?: () => void): void;
   close(): void;
@@ -79,51 +89,46 @@ export interface World {
   trade(coin: string, print: Omit<RealTrade, 'id' | 'timeMs'> & { readonly id?: string }): void;
 }
 
-const tempDirs = new Set<string>();
-let exitHooked = false;
-function cleanupOnExit(dir: string): void {
-  tempDirs.add(dir);
-  if (exitHooked) return;
-  exitHooked = true;
-  process.once('exit', () => {
-    for (const d of tempDirs) {
-      try {
-        rmSync(d, { recursive: true, force: true });
-      } catch {}
-    }
-    tempDirs.clear();
-  });
-}
-
 export function world(
   over: {
     readonly path?: string;
+    readonly venueId?: string;
     readonly start?: string;
     readonly now?: string;
     readonly addresses?: PublicReads;
     readonly history?: Partial<RealHistory>;
+    /** The venue hears only the books it asks for, each from the newest one on, as the real reader hands them over. */
+    readonly onlyNeeded?: boolean;
+    readonly interest?: KeptInterest;
+    readonly lends?: boolean;
   } = {},
 ): World {
-  let path = over.path;
-  if (!path) {
-    const ownDir = mkdtempSync(join(tmpdir(), 'practice-'));
-    cleanupOnExit(ownDir);
-    path = join(ownDir, 'accounts.sqlite');
-  }
+  const path = over.path || join(ownDir('practice-'), 'accounts.sqlite');
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
-  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent' | 'heldToMs'> = {
+  const newest = new Map<string, RealBook>();
+  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent' | 'heldToMs' | 'books'> = {
     warnings: [],
     rates: [],
     opens: [],
     wide: new Map(),
     silent: new Set(),
     heldToMs: new Map(),
+    books: { followed: [], come: true },
+  };
+  const hand = (coin: string) => {
+    const book = newest.get(coin);
+    if (book && kept.books.come && kept.books.followed.includes(coin)) w.venue.onBook(book);
+  };
+  const followBooks = (coins: readonly string[]) => {
+    const before = kept.books.followed;
+    kept.books.followed = coins;
+    for (const coin of coins) if (!before.includes(coin)) hand(coin);
   };
   const open = () =>
     new PracticeVenue({
-      id: 'practice',
+      id: over.venueId ?? 'practice',
       displayName: 'Practice',
       appEnv: 'test',
       chainId: CHAIN_ID,
@@ -133,7 +138,10 @@ export function world(
       markets: COINS,
       start: a(over.start ?? '10000'),
       addresses: over.addresses ?? null,
+      interest: over.interest ?? null,
+      lends: over.lends ?? false,
       warn: (message) => kept.warnings.push(message),
+      ...(over.onlyNeeded ? { followBooks } : {}),
       history: {
         candles: async ({ coin }) => (kept.silent.has(coin) ? new Promise(() => undefined) : kept.opens),
         candlesSoFar: async ({ coin, endMs }) =>
@@ -163,6 +171,7 @@ export function world(
       store.close();
       between?.();
       store = new PracticeStore(path);
+      kept.books.followed = [];
       w.venue = open();
     },
     async copy() {
@@ -171,7 +180,10 @@ export function world(
     },
     book(coin, { bid, ask, size = '100' }) {
       w.now += 1;
-      w.venue.onBook({ coin, timeMs: w.now, bids: [{ px: bid, sz: size }], asks: [{ px: ask, sz: size }] });
+      const book = { coin, timeMs: w.now, bids: [{ px: bid, sz: size }], asks: [{ px: ask, sz: size }] };
+      newest.set(coin, book);
+      if (over.onlyNeeded) hand(coin);
+      else w.venue.onBook(book);
     },
     prices(coin, mark, oracle = mark) {
       w.venue.onPrices({ coin, mark, oracle, dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null });

@@ -3,7 +3,10 @@ import { MODULE_IDS } from '@intafaced/config';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServiceSigner } from '@intafaced/contracts/service-keys';
+import { generateKeyPairSync } from 'node:crypto';
 import { KillSwitchState, type SharedKillStore } from './kill-switch.js';
+import { TradeStopTeller } from './trade-stop.js';
 
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
 const ownedDirectories: string[] = [];
@@ -174,4 +177,81 @@ describe('a kill two entry servers share (TRD-0512)', () => {
     expect(replica.decide('/api/v1/orders', 'POST')).toMatchObject({ refused: true, reason: 'undecidable' });
     expect(replica.decide('/api/trade/trpc/orders.cancel', 'POST')).toMatchObject({ refused: false, reason: 'lets-the-user-out' });
   });
+});
+
+it('lets what an order at the exchange is be judged by svc-trade while trading is off, and nothing else of trading', () => {
+  const state = new KillSwitchState();
+  state.set('trade', true, 'TEST operator', 'a test of the switch');
+  const said = (path: string, method = 'POST') => state.decide(path, method);
+  expect([said('/api/v1/venue/prepare'), said('/api/v1/venue/submit')].map((one) => [one.refused, one.reason])).toEqual([
+    [false, 'exits-only'],
+    [false, 'exits-only'],
+  ]);
+  expect([said('/api/v1/orders'), said('/api/v1/venuesubmit'), said('/api/trade/trpc/dailyLoss.off')].every((one) => one.refused)).toBe(
+    true,
+  );
+});
+
+// Catches: a strategy or an order in parts that nobody can end while trading is off, and a start that comes in beside it.
+it('lets what trades by itself be ended while trading is off, marked as a way out, and lets none of it start, go on or grow', () => {
+  const state = new KillSwitchState();
+  state.set('trade', true, 'TEST operator', 'a test of the switch');
+  const said = (line: string) => {
+    const [method = '', path = ''] = line.split(' ');
+    return state.decide(path, method).reason;
+  };
+  const ends = [
+    'POST /api/v1/quant/live-runs/r1/stop',
+    'POST /api/v1/quant/live-runs/r1/liquidate',
+    'POST /api/v1/algo/a1/cancel',
+    'DELETE /api/v1/algo/orders/a1',
+  ];
+  const opens = [
+    'POST /api/v1/quant/live-runs',
+    'POST /api/v1/quant/live-runs/r1/submit',
+    'POST /api/v1/quant/live-runs/r1/orders',
+    'POST /api/v1/quant/live-runs/r1/orders/stop',
+    'POST /api/v1/quant/live-runs/stop',
+    'POST /api/v1/quant/live-deploy',
+    'POST /api/v1/algo',
+    'POST /api/v1/algo/orders',
+    'PATCH /api/v1/algo/orders/a1',
+  ];
+  expect(ends.map(said)).toEqual(ends.map(() => 'exits-only'));
+  expect(opens.map(said)).toEqual(opens.map(() => 'module-killed'));
+});
+
+it('tells svc-trade of the switch, again until it has heard, and of the way back', async () => {
+  const state = new KillSwitchState();
+  const told: boolean[] = [];
+  let down = true;
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const x = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
+  const signer = createServiceSigner({
+    service: 'svc-edge',
+    kid: 'svc-edge.a',
+    privateKey: privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url'),
+    keyring: [{ kid: 'svc-edge.a', svc: 'svc-edge', use: 's2s', x }],
+  });
+  const fetchFn = (async (_url: unknown, init: RequestInit) => {
+    if (down) throw new Error('TEST: away');
+    told.push((JSON.parse(String(init.body)) as { stopped: boolean }).stopped);
+    return new Response('{}');
+  }) as typeof fetch;
+  const teller = new TradeStopTeller({
+    tradeUrl: 'http://svc-trade:4004',
+    s2s: { signer, mode: 'keypair' },
+    state,
+    warn: () => undefined,
+    fetchFn,
+    now: () => 0,
+  });
+  state.set('trade', true, 'TEST operator', 'a test of the switch');
+  await teller.look();
+  down = false;
+  await teller.look();
+  await teller.look();
+  state.set('trade', false, 'TEST operator', 'the test is over');
+  await teller.look();
+  expect(told).toEqual([true, false]);
 });

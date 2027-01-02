@@ -7,7 +7,6 @@ const usd = z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/);
 const signedUsd = z.string().regex(/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/);
 
 export const protocolPortfolioInputSchema = z.object({ address }).strict();
-export type ProtocolPortfolioInput = z.infer<typeof protocolPortfolioInputSchema>;
 
 export const protocolPortfolioHoldingSchema = z
   .object({

@@ -50,8 +50,6 @@ async function venuePlans(sql: Sql, userId: string): Promise<{ orders: number; p
       (SELECT count(*) FROM trade.user_venue_spot_conditionals
         WHERE user_id = ${userId} AND status IN ('placing', 'armed', 'firing', 'cancelling'))::int AS orders,
       ((SELECT count(*) FROM trade.user_venue_algo_orders WHERE user_id = ${userId} AND status IN ('active', 'sending', 'cancelling'))
-        + (SELECT count(*) FROM trade.recurring_buy_rules
-            WHERE user_id = ${userId} AND status IN ('active', 'suspended_insufficient_funds'))
         + (SELECT count(*) FROM trade.venue_grid_bots WHERE user_id = ${userId} AND status IN ('initializing', 'running', 'paused_range'))
         + (SELECT count(*) FROM trade.user_venue_own_agent_plans WHERE user_id = ${userId} AND status = 'running')
         + (SELECT count(*) FROM trade.quant_live_runs WHERE user_id = ${userId} AND state IN ('running', 'unknown')))::int AS plans`;

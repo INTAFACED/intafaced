@@ -2,11 +2,9 @@ import { z } from 'zod';
 
 export const NETWORK_KINDS = ['testnet', 'local', 'unconfirmed'] as const;
 export const networkKindSchema = z.enum(NETWORK_KINDS);
-export type NetworkKind = z.infer<typeof networkKindSchema>;
 
 export const FORBIDDEN_NETWORK_KINDS = ['mainnet', 'intachain'] as const;
 export const NETWORK_KIND_FORBIDDEN = 'protocol.network_kind_forbidden' as const;
-export const NETWORK_PARAMS_UNSET = 'protocol.network_params_unset' as const;
 
 const httpsUrl = z
   .string()
@@ -29,13 +27,6 @@ export const networkEntrySchema = z.object({
   ecosystem: z.array(z.object({ name: z.string().min(1), url: httpsUrl, kind: z.string().min(1) })).nullable(),
 });
 export type NetworkEntry = z.infer<typeof networkEntrySchema>;
-
-export const protocolNetworksListOutputSchema = z.object({ networks: z.array(networkEntrySchema) }).strict();
-export type ProtocolNetworksListOutput = z.infer<typeof protocolNetworksListOutputSchema>;
-
-export function canAddToWallet(network: Pick<NetworkEntry, 'name' | 'rpcUrls' | 'nativeCurrency'>): boolean {
-  return network.name !== null && network.rpcUrls !== null && network.nativeCurrency !== null;
-}
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 
@@ -65,7 +56,3 @@ export const protocolDeploymentsOutputSchema = z
   })
   .strict();
 export type ProtocolDeploymentsOutput = z.infer<typeof protocolDeploymentsOutputSchema>;
-
-export function routerIsSunset(router: Pick<z.infer<typeof routerVersionSchema>, 'sunsetAt'>, now: Date): boolean {
-  return router.sunsetAt !== null && now.getTime() >= Date.parse(router.sunsetAt);
-}

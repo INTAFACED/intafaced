@@ -157,6 +157,10 @@ export const en = {
   'notify.identity.security.recovery_codes_renewed.title': 'New recovery codes made',
   'notify.identity.security.passkey_added.title': 'Passkey added',
   'notify.identity.security.passkey_removed.title': 'Passkey removed',
+  'notify.identity.security.signin_method_added.title': 'Sign-in method added',
+  'notify.identity.security.signin_method_removed.title': 'Sign-in method removed',
+  'notify.identity.security.passkey_step_on.title': 'Passkey asked for at sign-in',
+  'notify.identity.security.passkey_step_off.title': 'Passkey no longer asked for at sign-in',
   'notify.identity.security.password_changed.title': 'Password changed',
   'notify.identity.security.password_changed.body':
     'The password of your account was changed. If this was not you, reset it now, open Security, sign out everywhere and contact Support.',
@@ -166,6 +170,14 @@ export const en = {
   'notify.identity.security.api_key_revoked.title': 'API key revoked',
   'notify.identity.security.api_key_revoked.body':
     'One of your API keys was revoked because a copy of it was reported found where it should not be. Programs using it are now refused. Make a new key in Security and keep it out of code you share.',
+  'notify.identity.security.wallet_recovery_started.title': 'Wallet recovery started',
+  'notify.identity.security.wallet_recovery_started.body':
+    'A new passkey was requested for your wallet from your account. If this was not you, open your wallet now and press Stop it, then sign out everywhere.',
+  'notify.identity.security.wallet_recovery_stopped.title': 'Wallet recovery stopped',
+  'notify.identity.security.wallet_recovery_stopped.body': 'No new passkey will be added to your wallet. It opens as before.',
+  'notify.identity.security.wallet_recovery_done.title': 'Wallet recovery code used',
+  'notify.identity.security.wallet_recovery_done.body':
+    'A new passkey can now open your wallet and remove the earlier ones. If this was not you, move your funds to another wallet while yours still opens, and freeze your account.',
   'notify.identity.security.factor_changed.body':
     'A way to sign in to your account changed. If this was not you, open Security, sign out everywhere and contact Support.',
   'notify.identity.rank.updated.title': 'Rank updated',
@@ -197,15 +209,18 @@ export const en = {
   'notify.trade.venue_fill.title': 'Order filled, {symbol}',
   'notify.trade.venue_fill.title_test': 'Order filled, {symbol}',
   'notify.trade.venue_fill.body_closed':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
-  'notify.trade.venue_exit.stop_loss.title': 'Your auto-close (stop loss) filled, {symbol}',
-  'notify.trade.venue_exit.stop_loss.title_test': 'Your auto-close (stop loss) filled, {symbol}',
-  'notify.trade.venue_exit.stop_loss.title_long': 'Your auto-sell filled, {symbol}',
-  'notify.trade.venue_exit.stop_loss.title_long_test': 'Your auto-sell filled, {symbol}',
-  'notify.trade.venue_exit.stop_loss.title_short': 'Your auto-close filled, {symbol}',
-  'notify.trade.venue_exit.stop_loss.title_short_test': 'Your auto-close filled, {symbol}',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
+  'notify.trade.spread_fill.title': 'Your spread order started, {symbol}',
+  'notify.trade.spread_fill.title_done': 'Your spread order is done, {symbol}',
+  'notify.trade.spread_fill.body': '{side} {qty} of {ofTotal} on {marketId} at {price}.',
+  'notify.trade.venue_exit.stop_loss.title': 'Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_test': 'Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_long': 'Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_long_test': 'Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_short': 'Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_short_test': 'Your stop loss filled, {symbol}',
   'notify.trade.venue_exit.take_profit.title': 'Your take profit filled, {symbol}',
   'notify.trade.venue_exit.take_profit.title_test': 'Your take profit filled, {symbol}',
   'notify.trade.venue_exit.liquidation.title': 'The venue liquidated your position, {symbol}',
@@ -213,76 +228,326 @@ export const en = {
   'notify.wallet.received.title': 'Money received',
   'notify.wallet.received.title_test': 'Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
+  'notify.protocol.protected_account.payment_asked.title': 'Withdrawal above an account’s limit requested',
+  'notify.protocol.protected_account.payment_asked.body':
+    'Protected account {account}. The withdrawal can go out from {from}. Not the owner? Stop it with the main key before then. If someone else has that key, friends must claim the account before then. That blocks all withdrawals.',
+  'notify.protocol.protected_account.leave_asked.title': 'Withdrawal of everything requested',
+  'notify.protocol.protected_account.leave_asked.body':
+    'Protected account {account}. Everything in it can go to another address, without protection, from {from}. Not the owner? Stop it with the main key before then. If someone else has that key, friends must claim the account before then. That blocks all withdrawals.',
+  'notify.protocol.protected_account.change_asked.title': 'Change to a protected account requested',
+  'notify.protocol.protected_account.change_asked.body':
+    'Protected account {account}. Its limits, friends, heir or main key can change from {from}. Not the owner? Stop it with the main key before then. If someone else has that key, friends must claim the account before then. That blocks all changes.',
+  'notify.protocol.protected_account.friend_agreed.title': 'A friend agreed to a request on a protected account',
+  'notify.protocol.protected_account.friend_agreed.body':
+    'Protected account {account}. Its main key requested something, and one of the friends agreed to it, so it can be done sooner: from {from}. Not the owner? Stop it with the main key before then. If someone else has that key, friends must claim the account before then. That blocks everything.',
+  'notify.protocol.protected_account.daily_changed.title': 'Everyday wallet of a protected account changed',
+  'notify.protocol.protected_account.daily_changed.body':
+    'Protected account {account}. Its everyday wallet was replaced or removed. An everyday wallet can pay within the account’s limits. Not the owner? The main key can remove the wallet and lower the limits, effective immediately.',
+  'notify.protocol.protected_account.allowance_given.title': 'Allowance given from a protected account',
+  'notify.protocol.protected_account.allowance_given.body':
+    'Protected account {account}. A person or an app can take money up to a limit, until an end date. It counts toward the account’s daily limit. Not the owner? The main key can end it at once: open the account and press “Stop everything”.',
+  'notify.protocol.protected_account.all_stopped.title': 'Everything stopped in a protected account',
+  'notify.protocol.protected_account.all_stopped.body':
+    'Protected account {account}. The everyday wallet, all allowances and all pending requests are off. Only the main key can pay or allow someone again. Not the owner? Someone else has one of its keys: friends can claim the account for a new main key.',
+  'notify.protocol.protected_account.owner_named.title': 'New main key requested for a protected account',
+  'notify.protocol.protected_account.owner_named.body':
+    'Protected account {account}. The new key can take over from {from}. If this is a mistake or a theft, stop it with the current main key before then.',
+  'notify.protocol.protected_account.owner_overruled.title': 'Recovery of a protected account started by friends',
+  'notify.protocol.protected_account.owner_overruled.body':
+    'Protected account {account}. Friends named a new main key, which can take over from {from}. No withdrawals until then. The current main key can’t stop this alone. If this is wrong, it needs friends to sign with it before then: open the account to see how many.',
+  'notify.protocol.protected_account.claim_stopped.title': 'Recovery of a protected account stopped',
+  'notify.protocol.protected_account.claim_stopped.body':
+    'Protected account {account}. Its main key stopped the friends. No withdrawals until {from}. If the main key is stolen, more friends must sign for the new key before then to overrule it. Otherwise no action is needed.',
+  'notify.protocol.protected_account.owner_changed.title': 'Main key of a protected account changed',
+  'notify.protocol.protected_account.owner_changed.body':
+    'Protected account {account}. The old keys no longer work, and earlier requests are cancelled. If friends or an heir took over, its limits, friends, heir and everyday wallet are cleared and have to be set again.',
+  'notify.protocol.protected_account.heir_waits.title': 'Heir requested a protected account',
+  'notify.protocol.protected_account.heir_waits.body':
+    'Protected account {account}. Its owner hasn’t used it for a long time, and the heir requested it. They can take over from {from}. A payment with the everyday wallet or any use of the main key before then stops this.',
+  'notify.protocol.protected_account.silence.title': 'Protected account unused for a long time',
+  'notify.protocol.protected_account.silence.body':
+    'Protected account {account}. Its heir can request it from {from}. A payment with the everyday wallet or any use of the main key restarts the wait.',
+  'notify.protocol.protected_account.unfollowed.title': 'Warnings about a protected account are off',
+  'notify.protocol.protected_account.unfollowed.body':
+    'Protected account {account}. If you didn’t turn them off, someone else is in your INTAFACED account: change your password and turn the warnings on again.',
+  'notify.protocol.protected_account.left_out.title': 'A protected account no longer names you',
+  'notify.protocol.protected_account.left_out.body':
+    'Protected account {address} names none of your known keys or wallets, so its warnings are off. Not your account? No action is needed. If it is yours, open “Protect your money” on the device with its main key and press “My main key is on this device”. Without that key, enter this address under “I lost my main key”.',
+  'notify.protocol.protected_account.own_account.title': 'Protected account added as yours',
+  'notify.protocol.protected_account.own_account.body':
+    'Protected account {account}. You confirmed its main key as yours. From {from}, transfers to it no longer count toward your limit. If this wasn’t you, someone else is in your INTAFACED account: change your password, open “Protect your money” and remove this account from your list. That ends it at once.',
+  // On a phone, to the owner alone. Anybody can read a locked screen, so these name no address, no amount and nobody.
+  'notify.protocol.protected_account.payment_asked.phone.title': 'Withdrawal above your limit requested',
+  'notify.protocol.protected_account.payment_asked.phone.body':
+    'It can leave your protected money from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.leave_asked.phone.title': 'Withdrawal of everything requested',
+  'notify.protocol.protected_account.leave_asked.phone.body':
+    'All of your protected money can leave from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.change_asked.phone.title': 'Change to your protected money requested',
+  'notify.protocol.protected_account.change_asked.phone.body':
+    'It can take effect from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.friend_agreed.phone.title': 'A friend agreed to your request',
+  'notify.protocol.protected_account.friend_agreed.phone.body':
+    'What your main key requested can be done sooner, from {from}. If you requested nothing, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.daily_changed.phone.title': 'Everyday wallet changed',
+  'notify.protocol.protected_account.daily_changed.phone.body':
+    'Another wallet, or none, can pay from your protected money now. If this was not you, open INTAFACED and remove it.',
+  'notify.protocol.protected_account.allowance_given.phone.title': 'Allowance given from your protected money',
+  'notify.protocol.protected_account.allowance_given.phone.body':
+    'Someone can take money up to a limit now. If this was not you, open INTAFACED and stop everything.',
+  'notify.protocol.protected_account.all_stopped.phone.title': 'Everything stopped',
+  'notify.protocol.protected_account.all_stopped.phone.body':
+    'Only your main key can pay from your protected money now. If this was not you, someone else has one of your keys: open INTAFACED.',
+  'notify.protocol.protected_account.owner_named.phone.title': 'New main key requested',
+  'notify.protocol.protected_account.owner_named.phone.body':
+    'It can take over your protected money from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.owner_overruled.phone.title': 'Recovery started by your friends',
+  'notify.protocol.protected_account.owner_overruled.phone.body':
+    'A new main key can take over your protected money from {from}. If this was not you, open INTAFACED: you and a friend can stop it together before then.',
+  'notify.protocol.protected_account.claim_stopped.phone.title': 'Recovery stopped',
+  'notify.protocol.protected_account.claim_stopped.phone.body':
+    'Nothing leaves your protected money until {from}. If this was not you, someone else has your main key: open INTAFACED and ask more friends to sign before then.',
+  'notify.protocol.protected_account.owner_changed.phone.title': 'Main key changed',
+  'notify.protocol.protected_account.owner_changed.phone.body':
+    'Your protected money has a new main key, and the earlier one no longer works. If this was not you, open INTAFACED and call your friends.',
+  'notify.protocol.protected_account.heir_waits.phone.title': 'Your heir asked for your protected money',
+  'notify.protocol.protected_account.heir_waits.phone.body':
+    'They can take it over from {from}. To stop it, open INTAFACED and end the claim before then.',
+  'notify.protocol.protected_account.unfollowed.phone.title': 'Warnings about your protected money are off',
+  'notify.protocol.protected_account.unfollowed.phone.body':
+    'If this was not you, someone else is in your account: change your password, then turn the warnings on again.',
+  'notify.protocol.protected_account.own_account.phone.title': 'Protected money added to your account',
+  'notify.protocol.protected_account.own_account.phone.body':
+    'From {from}, what you deposit there no longer counts toward your limit. If this was not you, open INTAFACED and take it off your list.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
-  'notify.trade.exit_failed.stop_loss.title': 'Auto-close (stop loss) not working: {symbol}',
+  'notify.trade.exit_open.to_close.title': 'Stop loss still closing: {symbol}',
+  'notify.trade.exit_open.to_close.body':
+    'Your stop loss at {price} triggered, and {amount} of your {symbol} position is not closed yet. We keep trying. Don’t place a second order. We tell you if it fails.',
+  'notify.trade.exit_open.to_set.title': 'Stop loss not set yet: {symbol}',
+  'notify.trade.exit_open.to_set.body':
+    'The exchange hasn’t accepted your stop loss at {price} for {amount} of your {symbol} position. That part has no stop loss yet. We keep trying and tell you if it fails.',
+  'notify.trade.exit_failed.stop_loss.title': 'Stop loss not working: {symbol}',
   'notify.trade.exit_failed.stop_loss.body':
-    'Your auto-close (stop loss) at {price} did not go through, so {amount} of your {symbol} position is no longer covered by it. Open the desk to see why, then close the position or set a new one.',
+    'Your stop loss at {price} failed, and it no longer covers {amount} of your {symbol} position. Open the desk to see why, then close the position or set a new stop loss.',
   'notify.trade.exit_failed.take_profit.title': 'Take profit not working: {symbol}',
   'notify.trade.exit_failed.take_profit.body':
-    'Your take profit at {price} did not go through, so {amount} of your {symbol} position has no take profit from that order. Open the desk to see why, then close the position or set a new take profit.',
+    'Your take profit at {price} failed, and it no longer covers {amount} of your {symbol} position. Open the desk to see why, then close the position or set a new take profit.',
   'notify.trade.auto_top_up.ended.title': 'Automatic top-up has ended for {coin}',
   'notify.trade.auto_top_up.ended.body':
-    'Nothing goes into your {coin} trade by itself any more. What was added stays in it, and you can still add margin yourself.',
+    'No more margin is added to your {coin} position automatically. Margin already added stays. You can still add margin yourself.',
   'notify.trade.auto_top_up.ended.body_unanswered':
-    'Nothing goes into your {coin} trade by itself any more. The exchange never confirmed the last top-up, so look at the margin of that trade. You can still add margin yourself.',
+    'No more margin is added to your {coin} position automatically. The exchange never confirmed the last top-up, so check the position’s margin. You can still add margin yourself.',
+  'notify.trade.strategy_run.ended.title': '“{name}” has stopped trading',
+  // Without an ending nobody could say what is still open, and so it stands in every message from before. `closing`: a trade of it is. `closed`: nothing is.
+  'notify.trade.strategy_run.ended.body_daily_loss':
+    'Its daily loss limit was reached, or its next trade could have exceeded it. Check whether it still has open positions.',
+  'notify.trade.strategy_run.ended.body_daily_loss_closing':
+    'Its daily loss limit was reached, or its next trade could have exceeded it. Its positions are being closed.',
+  'notify.trade.strategy_run.ended.body_daily_loss_closed':
+    'Its daily loss limit was reached, or its next trade could have exceeded it. It has no open positions.',
+  'notify.trade.strategy_run.ended.body_total_loss':
+    'Its total loss limit was reached, or its next trade could have exceeded it. Check whether it still has open positions.',
+  'notify.trade.strategy_run.ended.body_total_loss_closing':
+    'Its total loss limit was reached, or its next trade could have exceeded it. Its positions are being closed.',
+  'notify.trade.strategy_run.ended.body_total_loss_closed':
+    'Its total loss limit was reached, or its next trade could have exceeded it. It has no open positions.',
+  'notify.trade.strategy_run.ended.body_person_daily_loss':
+    'You reached your daily loss limit, so all automated trading stopped. Check whether it still has open positions. You can restart it when the new day begins.',
+  'notify.trade.strategy_run.ended.body_person_daily_loss_closing':
+    'You reached your daily loss limit, so all automated trading stopped. Its positions are being closed. You can restart it when the new day begins.',
+  'notify.trade.strategy_run.ended.body_person_daily_loss_closed':
+    'You reached your daily loss limit, so all automated trading stopped. It has no open positions. You can restart it when the new day begins.',
+  'notify.trade.strategy_run.ended.body_unprotected':
+    'Its position had no stop loss, so it has to be closed. Check whether it still has open positions.',
+  'notify.trade.strategy_run.ended.body_unprotected_closing':
+    'Its position had no stop loss, so it is being closed. Open it to see the result.',
+  'notify.trade.strategy_run.ended.body_unprotected_closed': 'Its position had no stop loss, so it was closed. Open it to see the result.',
+  'notify.trade.strategy_run.ended.body_strategy_failed':
+    'It didn’t respond for several candles in a row. Check whether it still has open positions. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_strategy_failed_closing':
+    'It didn’t respond for several candles in a row. Its positions are being closed. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_strategy_failed_closed':
+    'It didn’t respond for several candles in a row. It has no open positions. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_day_unread':
+    'Today’s result couldn’t be read for several minutes, so we couldn’t check the daily loss limit. Check whether it still has open positions. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_day_unread_closing':
+    'Today’s result couldn’t be read for several minutes, so we couldn’t check the daily loss limit. Its positions are being closed. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_day_unread_closed':
+    'Today’s result couldn’t be read for several minutes, so we couldn’t check the daily loss limit. It has no open positions. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_end_time':
+    'It reached the end time you set. No new trades. Check whether it still has open positions.',
+  'notify.trade.strategy_run.ended.body_end_time_closing':
+    'It reached the end time you set. No new trades. Its positions are being closed.',
+  'notify.trade.strategy_run.ended.body_end_time_closed': 'It reached the end time you set. No new trades. It has no open positions.',
+  'notify.trade.strategy_run.ended.body_service_away':
+    'We couldn’t run it for a day, and it won’t restart automatically. Check whether it still has open positions. We’re sorry. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_service_away_closing':
+    'We couldn’t run it for a day, and it won’t restart automatically. Its positions are being closed. We’re sorry. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_service_away_closed':
+    'We couldn’t run it for a day, and it won’t restart automatically. It has no open positions. We’re sorry. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted':
+    'It stopped after too many restarts. Check whether it still has open positions. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted_closing':
+    'It stopped after too many restarts. Its positions are being closed. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted_closed':
+    'It stopped after too many restarts. It has no open positions. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_trader_over':
+    'This trader can no longer be copied. Check whether it still has open positions, and its result.',
+  'notify.trade.strategy_run.ended.body_trader_over_closing':
+    'This trader can no longer be copied. Its positions are being closed. Open the copy to see the result.',
+  'notify.trade.strategy_run.ended.body_trader_over_closed':
+    'This trader can no longer be copied. It has no open positions. Open the copy to see the result.',
+  'notify.trade.strategy_run.ended.body_trader_unread':
+    'We couldn’t read the trader’s account for five minutes, so we didn’t know whether they had closed. Check whether it still has open positions. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_trader_unread_closing':
+    'We couldn’t read the trader’s account for five minutes, so we didn’t know whether they had closed. Its positions are being closed. You can restart it at any time.',
+  'notify.trade.strategy_run.ended.body_trader_unread_closed':
+    'We couldn’t read the trader’s account for five minutes, so we didn’t know whether they had closed. It has no open positions. You can restart it at any time.',
+  'notify.trade.strategy_run.permission.title_soon': '“{name}” needs your approval to continue',
+  'notify.trade.strategy_run.permission.body_soon':
+    'Its trading permission ends within two weeks. Sign once to renew it. Without it, no new trades open, and an open position keeps its stop loss.',
+  'notify.trade.strategy_run.permission.title_last_day': '“{name}”: trading permission ends in a day',
+  'notify.trade.strategy_run.permission.body_last_day':
+    'Sign once to renew it. Without it, no new trades open, and an open position keeps its stop loss.',
+  'notify.trade.strategy_run.permission.title_over': '“{name}”: trading permission expired',
+  'notify.trade.strategy_run.permission.body_over':
+    'It can’t open or close anything now. An open position keeps its stop loss. Sign once to renew it.',
+  'notify.trade.urgent.unwatched.title': 'We can’t read your positions',
+  'notify.trade.urgent.unwatched.body':
+    'We couldn’t read your account for {minutes} minutes, so we can’t warn you. Stop losses held at the exchange still work.',
+  'notify.trade.urgent.unwatched.title_loan': 'We can’t check your loan',
+  'notify.trade.urgent.unwatched.body_loan':
+    'We couldn’t read your loan or the price of its collateral for {minutes} minutes, so we can’t warn you before a liquidation.',
+  'notify.trade.urgent.walk_away.opened.title': '{coin} opened without a stop loss',
+  'notify.trade.urgent.walk_away.opened.title_part': '{coin} stop loss is partial',
+  'notify.trade.urgent.walk_away.opened.body': 'This changed after you walked away: a {coin} {side} is open, and no stop loss covers it.',
+  'notify.trade.urgent.walk_away.opened.body_part':
+    'Your {coin} {side} has grown since you walked away. Its stop loss covers {coveredShare} of it.',
+  'notify.trade.urgent.walk_away.stop_gone.title': '{coin} has no stop loss anymore',
+  'notify.trade.urgent.walk_away.stop_gone.title_part': '{coin} stop loss is partial',
+  'notify.trade.urgent.walk_away.stop_gone.body': 'Your {coin} {side} had a stop loss when you walked away. No stop loss covers it now.',
+  'notify.trade.urgent.walk_away.stop_gone.body_part':
+    'Your {coin} {side} was fully covered when you walked away. Its stop loss covers {coveredShare} of it now.',
+  'notify.trade.urgent.walk_away.stuck.title': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.title_part': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.body': 'The stop loss fired and couldn’t close your whole {coin} {side}. The rest is still open.',
+  'notify.trade.urgent.walk_away.stuck.body_part':
+    'A stop loss fired and couldn’t close its part of your {coin} {side}. Another still covers {coveredShare} of it.',
+  'notify.trade.urgent.walk_away.larger.title': 'Your worst case is larger',
+  'notify.trade.urgent.walk_away.larger.body': 'Your stops can lose ${cost} more than when you walked away. Most of it is {coin}.',
+  'notify.trade.urgent.walk_away.several.title': 'Several trades aren’t fully covered',
+  'notify.trade.urgent.walk_away.several.body': 'This changed after you walked away: no stop loss covers all of {coins}.',
+  'notify.trade.urgent.loan.title': 'Your loan is near liquidation',
+  'notify.trade.urgent.loan.title_nearer': 'Your loan is now even nearer to liquidation',
+  'notify.trade.urgent.loan.body':
+    '{coin} is {distancePct}% from ${price}. Below that, it can be sold to repay your loan. Repaying lowers that price.',
+  'notify.trade.urgent.loan.body_coins':
+    'Your collateral is {distancePct}% from liquidation. Below that, it can be sold to repay your loan. Repaying gives it more room.',
+  'notify.trade.urgent.loan.body_at': 'Your collateral is at its liquidation price and can be sold now to repay your loan.',
+  'notify.trade.urgent.loan_sold.title': 'Collateral sold to repay your loan',
+  'notify.trade.urgent.loan_sold.body':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You still owe ${left}.',
+  'notify.trade.urgent.loan_sold.body_over':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You owe nothing more.',
+  // What was owed before and after, as the app showed both. What came off, rounded by itself, can miss their difference by a cent.
+  'notify.trade.urgent.loan_sold.body_from':
+    'The exchange sold {amount} after the price fell too far. Your loan went from ${before} to ${left}.',
+  'notify.trade.urgent.loan_sold.body_from_over':
+    'The exchange sold {amount} after the price fell too far. That took the last ${before} off your loan. You owe nothing more.',
+  'notify.trade.urgent.order_stays.title': 'Your {coin} order is still open',
+  'notify.trade.urgent.order_stays.body_buy':
+    'Your own rule blocks new positions, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',
+  'notify.trade.urgent.order_stays.body_sell':
+    'Your own rule blocks new positions, but we couldn’t cancel this order: sell {amount} {coin} at {price}. It can still fill until you cancel it.',
+  'notify.trade.urgent.order_stays.body_buy_more':
+    'Your own rule blocks new positions, but we couldn’t cancel {orders} of your orders. One of them: buy {amount} {coin} at {price}. They can still fill until you cancel them.',
+  'notify.trade.urgent.order_stays.body_sell_more':
+    'Your own rule blocks new positions, but we couldn’t cancel {orders} of your orders. One of them: sell {amount} {coin} at {price}. They can still fill until you cancel them.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
-  'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. That would cost you ${cost}.',
+  'notify.trade.urgent.forced_close.title_nearer': '{coin} is now even nearer to liquidation',
+  'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
+  'notify.trade.urgent.forced_close.body_liquidation_most': '{coin} is {distancePct}% from liquidation. That would cost you up to ${cost}.',
   'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',
-  'notify.trade.urgent.no_stop.title': '{coin} has no auto-sell',
-  'notify.trade.urgent.no_stop.title_long': '{coin} has no auto-sell',
-  'notify.trade.urgent.no_stop.title_short': '{coin} has no auto-close',
+  'notify.trade.urgent.forced_close.body_at_most': '{coin} is at its liquidation price. That would cost you up to ${cost}.',
+  'notify.trade.urgent.forced_close.body_at': '{coin} is at its liquidation price.',
+  'notify.trade.urgent.no_stop.title': '{coin} has no stop loss',
+  'notify.trade.urgent.no_stop.title_long': '{coin} has no stop loss',
+  'notify.trade.urgent.no_stop.title_short': '{coin} has no stop loss',
   'notify.trade.urgent.no_stop.body_worst_day': '{coin}’s worst day this year would close your trade, costing ${cost}.',
+  'notify.trade.urgent.no_stop.body_worst_day_most': '{coin}’s worst day this year would close your trade, costing up to ${cost}.',
   'notify.trade.urgent.no_stop.body_ten_pct_long': 'A 10% fall would close your {coin} trade, costing ${cost}.',
+  'notify.trade.urgent.no_stop.body_ten_pct_long_most': 'A 10% fall would close your {coin} trade, costing up to ${cost}.',
   'notify.trade.urgent.no_stop.body_ten_pct_short': 'A 10% rise would close your {coin} trade, costing ${cost}.',
+  'notify.trade.urgent.no_stop.body_ten_pct_short_most': 'A 10% rise would close your {coin} trade, costing up to ${cost}.',
   'notify.trade.urgent.no_stop.body_unread':
-    'Your {coin} trade has no auto-sell on drops. What a bad move would cost can’t be read right now.',
+    'Your {coin} trade has no stop loss on drops. What a bad move would cost can’t be read right now.',
   'notify.trade.urgent.no_stop.body_unread_long':
-    'Your {coin} trade has no auto-sell on drops. What a bad move would cost can’t be read right now.',
+    'Your {coin} trade has no stop loss on drops. What a bad move would cost can’t be read right now.',
   'notify.trade.urgent.no_stop.body_unread_short':
-    'Your {coin} trade has no auto-close if {coin} rises. What a bad move would cost can’t be read right now.',
-  'notify.trade.urgent.part_stop.title': '{coin} auto-sell is partial',
-  'notify.trade.urgent.part_stop.title_long': '{coin} auto-sell is partial',
-  'notify.trade.urgent.part_stop.title_short': '{coin} auto-close is partial',
+    'Your {coin} trade has no stop loss if {coin} rises. What a bad move would cost can’t be read right now.',
+  'notify.trade.urgent.part_stop.title': '{coin} stop loss is partial',
+  'notify.trade.urgent.part_stop.title_long': '{coin} stop loss is partial',
+  'notify.trade.urgent.part_stop.title_short': '{coin} stop loss is partial',
   'notify.trade.urgent.part_stop.body_worst_day':
-    '{coin} auto-sell only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+    '{coin} stop loss only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_worst_day_long':
-    '{coin} auto-sell only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+    '{coin} stop loss only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_worst_day_long_most':
+    '{coin} stop loss only covers {coveredShare}. Its worst day this year would cost you up to ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_worst_day_short':
-    '{coin} auto-close only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+    '{coin} stop loss only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_worst_day_short_most':
+    '{coin} stop loss only covers {coveredShare}. Its worst day this year would cost you up to ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_ten_pct_long':
-    '{coin} auto-sell only covers {coveredShare}. A 10% fall would cost you ${cost} on the rest.',
+    '{coin} stop loss only covers {coveredShare}. A 10% fall would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_ten_pct_long_most':
+    '{coin} stop loss only covers {coveredShare}. A 10% fall would cost you up to ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_ten_pct_short':
-    '{coin} auto-close only covers {coveredShare}. A 10% rise would cost you ${cost} on the rest.',
+    '{coin} stop loss only covers {coveredShare}. A 10% rise would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_ten_pct_short_most':
+    '{coin} stop loss only covers {coveredShare}. A 10% rise would cost you up to ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_unread':
-    '{coin} auto-sell only covers {coveredShare}. What the rest would cost can’t be read right now.',
+    '{coin} stop loss only covers {coveredShare}. What the rest would cost can’t be read right now.',
   'notify.trade.urgent.part_stop.body_unread_long':
-    '{coin} auto-sell only covers {coveredShare}. What the rest would cost can’t be read right now.',
+    '{coin} stop loss only covers {coveredShare}. What the rest would cost can’t be read right now.',
   'notify.trade.urgent.part_stop.body_unread_short':
-    '{coin} auto-close only covers {coveredShare}. What the rest would cost can’t be read right now.',
-  'notify.trade.urgent.late_stop.title': '{coin} auto-sell comes after liquidation',
-  'notify.trade.urgent.late_stop.title_long': '{coin} auto-sell comes after liquidation',
-  'notify.trade.urgent.late_stop.title_short': '{coin} auto-close comes after liquidation',
+    '{coin} stop loss only covers {coveredShare}. What the rest would cost can’t be read right now.',
+  'notify.trade.urgent.late_stop.title': '{coin} stop loss doesn’t clear liquidation',
+  'notify.trade.urgent.late_stop.title_long': '{coin} stop loss doesn’t clear liquidation',
+  'notify.trade.urgent.late_stop.title_short': '{coin} stop loss doesn’t clear liquidation',
   'notify.trade.urgent.late_stop.body_worst_day':
-    '{coin} auto-sell comes after liquidation. Its worst day this year would cost you ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you ${cost}.',
   'notify.trade.urgent.late_stop.body_worst_day_long':
-    '{coin} auto-sell comes after liquidation. Its worst day this year would cost you ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_worst_day_long_most':
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you up to ${cost}.',
   'notify.trade.urgent.late_stop.body_worst_day_short':
-    '{coin} auto-close comes after liquidation. Its worst day this year would cost you ${cost}.',
-  'notify.trade.urgent.late_stop.body_ten_pct_long': '{coin} auto-sell comes after liquidation. A 10% fall would cost you ${cost}.',
-  'notify.trade.urgent.late_stop.body_ten_pct_short': '{coin} auto-close comes after liquidation. A 10% rise would cost you ${cost}.',
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_worst_day_short_most':
+    '{coin} stop loss doesn’t clear liquidation. Its worst day this year would cost you up to ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_long': '{coin} stop loss doesn’t clear liquidation. A 10% fall would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_long_most':
+    '{coin} stop loss doesn’t clear liquidation. A 10% fall would cost you up to ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_short': '{coin} stop loss doesn’t clear liquidation. A 10% rise would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_short_most':
+    '{coin} stop loss doesn’t clear liquidation. A 10% rise would cost you up to ${cost}.',
   'notify.trade.urgent.late_stop.body_unread':
-    '{coin} auto-sell comes after liquidation. What a bad move would cost can’t be read right now.',
+    '{coin} stop loss doesn’t clear liquidation. What a bad move would cost can’t be read right now.',
   'notify.trade.urgent.late_stop.body_unread_long':
-    '{coin} auto-sell comes after liquidation. What a bad move would cost can’t be read right now.',
+    '{coin} stop loss doesn’t clear liquidation. What a bad move would cost can’t be read right now.',
   'notify.trade.urgent.late_stop.body_unread_short':
-    '{coin} auto-close comes after liquidation. What a bad move would cost can’t be read right now.',
+    '{coin} stop loss doesn’t clear liquidation. What a bad move would cost can’t be read right now.',
   'notify.agents.approval.requested.comment.title': 'Your agent wants to send a comment',
   'notify.agents.approval.requested.title': 'Your agent wants to use a tool that needs your approval',
   'notify.agents.approval.requested.body': 'It waits for your approval. Nothing runs until you approve it.',
   'notify.agents.run.completed.title': 'Your agent run finished',
   'notify.agents.run.completed.body': 'Open the agent to see what it did.',
+  'notify.follow.look.answered.title': 'Your answer about a trader is ready',
+  'notify.follow.look.answered.body': 'See what following them would have left you.',
+  'notify.follow.look.failed.title': 'A trader couldn’t be read',
+  'notify.follow.look.failed.body': 'Their past didn’t come through this time. You can ask again.',
   'notify.pay.request_created.title': 'Payment request',
   'notify.pay.request_created.body': '{payeeHandle} asked you for {amount} {assetId}.',
   'notify.pay.request_paid.title': 'Request paid',
@@ -291,6 +556,38 @@ export const en = {
   'notify.pay.transfer_received.body': 'You received {amount} {assetId}.',
   'notify.pay.transfer_sent.title': 'Payment sent',
   'notify.pay.transfer_sent.body': 'You sent {amount} {assetId}.',
+  'notify.money.got.title': 'You got ${amount}',
+  'notify.money.got.body': 'It is in your wallet. Activity says who it came from.',
+  'notify.money.came_back.title': '${amount} came back to you',
+  'notify.money.came_back.body': 'It is in your wallet. Activity says what it was for.',
+  'notify.money.card_asks.title': '${amount} waits for your yes',
+  'notify.money.card_asks.body': 'Somebody wants to pay with a card you shared. Without an answer within five minutes, nothing is paid.',
+  'notify.money.guard.higher_limit.title': 'Your limit for a day goes up',
+  'notify.money.guard.higher_limit.body':
+    'From {holdsFrom} (UTC) up to ${amount} a day can leave your wallet. If this wasn’t you, keep the old limit and freeze your account.',
+  'notify.money.guard.no_limit.body':
+    'From {holdsFrom} (UTC) there is no limit for a day. If this wasn’t you, keep the old limit and freeze your account.',
+  'notify.money.guard.payments_on.title': 'Payments from your wallet go again',
+  'notify.money.guard.payments_on.body': 'You had stopped them. If this wasn’t you, stop them again and freeze your account.',
+  'notify.money.guard.paid_into_asked.title': 'Your sales go to another wallet from {holdsFrom} (UTC)',
+  'notify.money.guard.paid_into_asked.body':
+    'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.',
+  'notify.money.guard.paid_into_counts.title': 'Your sales go to another wallet now',
+  'notify.money.guard.paid_into_counts.body':
+    'Links from before have stopped and say so. If this wasn’t you, pause your links and freeze your account.',
+  'notify.money.guard.links_paused.title': 'Your payment links are paused',
+  'notify.money.guard.links_paused.body': 'Nobody can pay you by them until you resume them. If this wasn’t you, freeze your account.',
+  'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
+  'notify.bank.bill_new_payee.body':
+    '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',
+  'notify.bank.shop_other_number.title': 'Look at the code at your till',
+  'notify.bank.shop_other_number.body':
+    'Somebody scanned a code that says “{name}” and pays a number ending in {number}. Yours ends in {yours}. If it stands at your till, take it away.',
+  'notify.bank.shop_refund_asked.title': 'A cashier asks for a refund',
+  'notify.bank.shop_refund_asked.body': '{cashier} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.',
+  'notify.bank.bill_missed.title': 'A scheduled bill didn’t go out',
+  'notify.bank.bill_missed.now.title': 'A bank payment didn’t go out',
+  'notify.bank.bill_missed.body': 'Check the payment.',
   'notify.trade.recurring_buy_suspended.title': 'Recurring buy paused: not enough {asset}',
   'notify.trade.recurring_buy_suspended.body':
     'Your recurring buy needed {amount} {asset} and your venue account had {free} {asset} free, so nothing was bought. It resumes by itself once the funds arrive.',
@@ -309,13 +606,16 @@ export const en = {
 
   'notify.channel.verify.title': 'Confirm this address',
   'notify.channel.verify.body': 'Your confirmation code is {code}. It expires in {minutes} minutes.',
+  'notify.channel.verify.push.title': 'This is how we tell you',
+  'notify.channel.verify.push.body':
+    'An alert that rings, an order that fills or a trade in danger reaches you like this. If the app asks for a code: {code}.',
   'notify.channel.footer': 'You are receiving this because you confirmed this address for account alerts.',
   'notify.alert.price.crossed.title': 'Price alert',
   'notify.alert.price.crossed.body': '{marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
-  'notify.alert.price.fired.body': '{market} crossed {direction} {targetPrice} (mark {markPrice}) at {firedAt}.',
+  'notify.alert.price.fired.body': '{market} went {direction} {targetPrice}. The price was {markPrice}.',
   'notify.alert.price.crossed.named.title': '{name}',
   'notify.alert.price.crossed.message.body': '{message}',
-  'notify.alert.price.fired.note.body': '{market} crossed {direction} {targetPrice} (mark {markPrice}) at {firedAt}. {message}',
+  'notify.alert.price.fired.note.body': '{message} {market} went {direction} {targetPrice}. The price was {markPrice}.',
   'notify.alert.price.fired.bid.body': '{market} crossed {direction} {targetPrice} (best bid {markPrice}) at {firedAt}.',
   'notify.alert.price.fired.bid.note.body': '{market} crossed {direction} {targetPrice} (best bid {markPrice}) at {firedAt}. {message}',
   'notify.alert.price.fired.ask.body': '{market} crossed {direction} {targetPrice} (best ask {markPrice}) at {firedAt}.',
@@ -336,6 +636,18 @@ export const en = {
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.closed.gone.late.body':
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.watched.ready.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.watched.ready.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.watched.smaller.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
+  'notify.wait.watched.smaller.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
+  'notify.wait.watched.gone.body':
+    '{market}: {condition}. The price was {markPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.watched.gone.late.body':
+    '{market}: {condition}. The price was {markPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.reached.ready.body':
     '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
   'notify.wait.reached.ready.late.body':
@@ -356,6 +668,30 @@ export const en = {
     'You asked: “{sentence}”. You wrote it when we traded on another exchange, and its prices and your position there don’t count here. Nothing was sent. Type it again if you still want it.',
   'notify.alert.funding.crossed.title': 'Funding watch',
   'notify.alert.funding.crossed.body': 'Funding watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
+  'notify.alert.watch.crossed.title': '{market}: {condition}',
+  'notify.alert.watch.crossed.closed.body': 'The {frame} candle closed with it at {reading}. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.note.body': '{message} The {frame} candle closed with it at {reading}. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.late.body':
+    'The {frame} candle closed with it at {reading}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.late.note.body':
+    '{message} The {frame} candle closed with it at {reading}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.price_closed.body': 'The {frame} candle closed at {reading}. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.note.body': '{message} The {frame} candle closed at {reading}. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.late.body':
+    'The {frame} candle closed at {reading}, at {firedAt}. We couldn’t tell you then. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.late.note.body':
+    '{message} The {frame} candle closed at {reading}, at {firedAt}. We couldn’t tell you then. {other} was at {than}.',
+  'notify.alert.watch.crossed.touched.body':
+    'It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.touched.note.body':
+    '{message} It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.price.body': 'The price is {reading}. {other} is at {than}.',
+  'notify.alert.watch.crossed.price.note.body': '{message} The price is {reading}. {other} is at {than}.',
+  'notify.alert.watch.crossed.fact.body': 'It is at {reading} now. The price is {markPrice}.',
+  'notify.alert.watch.crossed.fact.note.body': '{message} It is at {reading} now. The price is {markPrice}.',
+  'notify.alert.scan.matched.title': '{scan}: {markets}',
+  'notify.alert.scan.matched.one.body': 'It matches now: {reading}.',
+  'notify.alert.scan.matched.many.body': '{count} markets newly match: {condition}.',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',
   'notify.alert.liquidation_proximity.crossed.body':
     'Liquidation-proximity watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
@@ -366,6 +702,8 @@ export const en = {
   'error.generic': 'Something went wrong. Try again.',
   'error.custodyLayerOff': 'INTAFACED does not hold customer money, so this money movement is not offered. Nothing was moved.',
   'error.network': 'No connection. Check your network.',
+  'error.unavailable': 'This is not available right now.',
+  'error.unanswered': 'No clear answer came back. It may have gone through: check that before you try again.',
   'error.notFound': 'We could not find that.',
   'error.unauthorized': 'Sign in to continue.',
   'error.forbidden': 'You do not have access to this.',

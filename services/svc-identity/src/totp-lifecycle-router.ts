@@ -1,6 +1,7 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from './auth/auth-service.js';
-import { SecurityStepUpError, toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
+import { factorGateTrpcError } from './auth/factor-gate.js';
+import { SecurityStepUpError, type SecurityStepUp } from './auth/security-step-up.js';
 import { TotpLifecycleError, type TotpLifecycle } from './auth/totp-lifecycle.js';
 import { userCopy } from './user-copy.js';
 import {
@@ -19,12 +20,14 @@ function mapError(err: unknown): never {
     const trpc = err.code === 'auth.not_found' ? 'NOT_FOUND' : err.code === 'identity.totp_label_invalid' ? 'BAD_REQUEST' : 'FORBIDDEN';
     throw new TRPCError({ code: trpc, message: userCopy(err.code), cause: err });
   }
+  const refused = factorGateTrpcError(err);
+  if (refused) throw refused;
   if (err instanceof AuthError) {
     const trpc =
       err.code === 'auth.mfa_invalid' ? 'UNAUTHORIZED' : err.code === 'auth.too_many_attempts' ? 'TOO_MANY_REQUESTS' : 'FORBIDDEN';
     throw new TRPCError({ code: trpc, message: userCopy(err.code), cause: err });
   }
-  return toSecurityStepUpTrpc(err);
+  throw err;
 }
 
 export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: SecurityStepUp) {

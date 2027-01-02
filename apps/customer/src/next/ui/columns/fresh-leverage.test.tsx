@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 /** A trade that is only typed so far, among the open ones on Home: which leverage its row names. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Dec, Draft, Known, Live, Market, Plug, Position, Preview, Setting } from '../../plug.ts';
 import { GlassHome } from '../glass/home.tsx';
 import { Would, WouldIs, wouldOf } from '../glass/would.ts';
@@ -61,7 +62,12 @@ const PREVIEW = partial<Preview>({
   value: '49.92',
 });
 
-afterEach(() => vi.unstubAllGlobals());
+// The top glides to what is typed for 420 ms. The test's own clock goes there at once, instead of drawing thousands of frames until then.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] }));
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 async function row(page: JSX.Element, setting: Live<Setting>, leverage?: Dec) {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
@@ -127,6 +133,7 @@ async function row(page: JSX.Element, setting: Live<Setting>, leverage?: Dec) {
       </HouseIs.Provider>,
     ),
   );
+  await act(async () => void vi.advanceTimersByTime(1_000));
   return {
     says: () => box.querySelector('.trade.would')?.textContent ?? 'no row',
     done: async () => {

@@ -7,6 +7,7 @@ import { parseAmount } from '@intafaced/ledger-client';
 import { type PreparedVenueAction, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
+import { sentUnanswered } from './lost-answer.testkit.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 import { MemoryConvertQuoteStore, VenueConverts } from './venue-convert.js';
@@ -113,11 +114,18 @@ describe('venue Convert: an order whose answer was lost', () => {
     let at = TEST_NOW_MS;
     const { door, converts, actions } = desk({ now: () => new Date(at) });
     const limit = await converts.limit(door, principal, limitAsk(nextKey()));
-    await actions.signOnce(USER, limit.actionKey, await sign(limit.prepared), new Date(at));
+    await sentUnanswered(actions, USER, limit.actionKey, await sign(limit.prepared), new Date(at));
     expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'waiting' });
     at = limit.prepared.expiresAtMs! + 60_000;
     expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'waiting' });
     at = limit.prepared.expiresAtMs! + 11 * 60_000;
+    expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'never_arrived' });
+  });
+
+  it('says at once that an order which was signed and never left never arrived', async () => {
+    const { door, converts, actions } = desk();
+    const limit = await converts.limit(door, principal, limitAsk(nextKey()));
+    await actions.signOnce(USER, limit.actionKey, await sign(limit.prepared), new Date(TEST_NOW_MS));
     expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'never_arrived' });
   });
 
@@ -129,6 +137,39 @@ describe('venue Convert: an order whose answer was lost', () => {
     expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'accepted' });
     const other = { ...principal, userId: '22222222-2222-4222-8222-2222222222e2' } as Principal;
     await expect(converts.resolveUnanswered(door, other, limit.actionKey)).rejects.toMatchObject({ code: 'trade.venue_action_unknown' });
+  });
+});
+
+// Catches: a person's own largest slippage that is ignored, or one that widens our cap.
+describe('venue Convert: a nearer limit of their own', () => {
+  it('tightens our cap and never widens it', async () => {
+    const { door, converts } = desk();
+    const ask = (slippageBps?: number) => ({
+      owner,
+      from: 'BTC',
+      to: 'USDC',
+      amount: a('0.01'),
+      quoteKey: nextKey(),
+      ...(slippageBps === undefined ? {} : { slippageBps }),
+    });
+    const ours = await converts.quote(door, principal, ask());
+    const near = ask(1);
+    const theirs = await converts.quote(door, principal, near);
+    expect(theirs.slippageBps).toBe(1);
+    expect(theirs.limitPrice).toBeGreaterThan(ours.limitPrice);
+    expect(theirs.limitPrice).toBeGreaterThanOrEqual((theirs.bestPrice.price * 9_999n) / 10_000n);
+    const wide = await converts.quote(door, principal, ask(9_999));
+    expect(wide).toMatchObject({ slippageBps: ours.slippageBps, limitPrice: ours.limitPrice });
+    // The same key is the same price, and never one that runs further than is asked for now.
+    expect(await converts.quote(door, principal, near)).toEqual(theirs);
+    const { quoteKey } = ask();
+    const first = await converts.quote(door, principal, { ...ask(), quoteKey });
+    await expect(converts.quote(door, principal, { ...ask(1), quoteKey })).rejects.toMatchObject({
+      code: 'trade.convert_quote_key_reused',
+    });
+    expect(first.slippageBps).toBeGreaterThan(1);
+    for (const wrong of [0, -1, 1.5, 10_000, Number.NaN])
+      await expect(converts.quote(door, principal, ask(wrong))).rejects.toMatchObject({ code: 'trade.venue_request_invalid' });
   });
 });
 

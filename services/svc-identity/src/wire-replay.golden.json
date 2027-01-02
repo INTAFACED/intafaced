@@ -1255,8 +1255,16 @@
       "type": "query"
     },
     {
+      "path": "supportRecovery.endLock",
+      "type": "mutation"
+    },
+    {
       "path": "supportRecovery.open",
       "type": "mutation"
+    },
+    {
+      "path": "supportRecovery.readLock",
+      "type": "query"
     },
     {
       "path": "supportRecovery.redeem",

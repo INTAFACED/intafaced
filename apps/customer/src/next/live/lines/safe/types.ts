@@ -117,7 +117,7 @@ export interface SafeAccountFacts {
   /** Timestamp when the person last dismissed or acted on a win sweep, or `null`. */
   readonly winHandledAt: Time | null;
   /** Timestamp of most recent withdrawal to wallet/spending (so a win already withdrawn isn't offered again), or `null`. */
-  readonly lastWithdrawalToSafeAt: Time | null;
+  readonly lastWithdrawalToSafeAt: Time | null | undefined;
   /** Optional in-progress money transfer draft (for `moment: 'loss'`). */
   readonly moveDraft?: SafeDraftMoveFact | null;
 }
@@ -126,6 +126,8 @@ export interface SafeOutsideCashResult {
   readonly status: 'known' | 'unknown';
   /** Settled usable par-USD cash strictly outside trading (`wallet` + `spending`). `null` when `status === 'unknown'`. */
   readonly amount: bigint | null;
+  /** `amount` in the cents that Home writes for those places (`Holding.cents`), and where only a part of one is free, rounded down. Left out: not known. */
+  readonly cents?: bigint;
   /** Settled par-USD currently in transit from trading to wallet/spending (NOT included in `amount`). */
   readonly inTransitToSafe: bigint;
   readonly reason: string | null;

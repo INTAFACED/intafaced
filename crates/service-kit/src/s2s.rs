@@ -25,23 +25,30 @@ const MIN_SECRET_LENGTH: usize = 32;
 const V2_DOMAIN: &str = "intafaced-s2s-v2";
 const V3_DOMAIN: &str = "intafaced-s2s-v3\n";
 
-pub const SERVICE_NAMES: [&str; 21] = [
+pub const SERVICE_NAMES: [&str; 28] = [
     "svc-academy", // left the code; a deployed keyring still names it, see `service-keys.ts`
     "svc-agents",
     "svc-bank",
     "svc-campaigns",
     "svc-edge",
+    "svc-get-paid",
     "svc-identity",
     "svc-ledger",
     "svc-market", // left the code; a deployed keyring still names it, see `service-keys.ts`
     "svc-matching",
     "svc-mining-pool", // left the code; a deployed keyring still names it, see `service-keys.ts`
+    "svc-money",
     "svc-notify",
+    "svc-onchain-desk",
     "svc-ops",
     "svc-p2p",
+    "svc-partner-desk",
     "svc-pay",
+    "svc-payout-desk",
+    "svc-personal-pay",
     "svc-protocol",
     "svc-quant",
+    "svc-savings",
     "svc-support",
     "svc-tax",
     "svc-token", // left the code; a deployed keyring still names it, see `service-keys.ts`
@@ -420,5 +427,21 @@ impl CallSigner {
             )?);
         }
         Ok(headers)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// A keyring names every service that signs; a name unknown here stops the ledger, the bank and tax at start.
+    #[test]
+    fn knows_every_service_the_keyring_may_name() {
+        let list = include_str!("../../../packages/contracts/src/service-keys.ts");
+        let list =
+            &list[list.find("SERVICE_NAMES = [").unwrap()..list.find("] as const;").unwrap()];
+        let there: Vec<&str> = list
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix('\'')?.split('\'').next())
+            .collect();
+        assert_eq!(super::SERVICE_NAMES.to_vec(), there);
     }
 }

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { keccak256, toHex } from 'viem';
+import { concat, keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { hlRecordingPath } from '../../../../tooling/scripts/local-test-venue.mjs';
 
@@ -41,7 +41,18 @@ export function hlLiveKey(env = process.env) {
   const hex = /^0x/i.test(text) ? text.slice(2) : text;
   if (!/^[0-9a-fA-F]{64}$/.test(hex))
     throw new HyperliquidFileError('hl_live_key_malformed', `${HL_TRADER_KEY_ENV} must be 64 hex digits, with or without 0x`);
-  return `0x${hex.toLowerCase()}`;
+  return ofWallet(`0x${hex.toLowerCase()}`, (env[HL_WALLET_ENV] ?? '').trim());
+}
+
+/** TEST: the daily run's "somebody else" on Arbitrum Sepolia. It only gets paid, and what it got goes back by hand (hl-test-purse.mjs, `fetched`). */
+export const SOMEBODY = '9';
+
+/** Which of the daily run's TEST wallets signs. The others' keys follow from the stored one, so there is one secret to keep. */
+const HL_WALLET_ENV = 'HL_DAILY_WALLET';
+function ofWallet(key, wallet) {
+  if (wallet === '' || wallet === '1') return key;
+  if (!/^[2-9]$/.test(wallet)) throw new HyperliquidFileError('hl_live_wallet_unknown', `${HL_WALLET_ENV} must be 1 to 9, or not set`);
+  return keccak256(concat([key, toHex(`intafaced TEST daily wallet ${wallet}`)]));
 }
 
 /** Whether a recording of this name is on disk. */

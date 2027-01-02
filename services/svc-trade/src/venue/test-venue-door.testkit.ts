@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { vi } from 'vitest';
-import { isHex, keccak256, toHex } from 'viem';
+import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
@@ -15,7 +15,7 @@ import type {
   VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { HYPERLIQUID_NOT_OFFERED } from '@intafaced/venue-hyperliquid';
-import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
+import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -23,6 +23,9 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { ActionGuards } from './action-guard.js';
 import { InMemoryPositionOpenings } from './position-openings.js';
 import { UserVenueDoor, type BuilderFeeValue, type DoorCaller, type UserVenueDoorDeps } from './user-venue-door.js';
+import { applyUnsigned, seedTestVenueUnsigned, SignedHere } from './venue-without-wait.testkit.js';
+
+export { seedTestVenueUnsigned };
 
 const a = parseAmount;
 const START = Date.parse('2026-12-13T00:00:00.000Z');
@@ -40,7 +43,7 @@ const principal: Principal = {
   expiresAt: new Date(START + 600_000),
 };
 
-type Wire = 'through' | 'answer lost' | 'never arrives';
+type Wire = 'through' | 'answer lost' | 'never arrives' | 'refuses cancels';
 
 interface AskedOfTheDoor {
   readonly as?: PrivateKeyAccount;
@@ -74,7 +77,10 @@ export class TestVenueDoor {
   readonly owner = this.wallet.address.toLowerCase();
   readonly store = new InMemoryPreparedActionStore();
   readonly guards = new ActionGuards({ seed: 'TEST seed for account addresses', openings: new InMemoryPositionOpenings() });
+  private readonly signedHere = new SignedHere();
   wire: Wire = 'through';
+  /** False: the exchange took what was sent and, asked for an order by its name, knows none yet. */
+  shows = true;
   sends = 0;
   clock = START;
 
@@ -96,12 +102,12 @@ export class TestVenueDoor {
       mergesSameId: false,
       ...(bothModes ? { positionModes: ['one_way', 'hedge'] } : { realVenue: HYPERLIQUID_NOT_OFFERED }),
     });
-    await seedTestVenue(sim);
+    await seedTestVenueUnsigned(sim);
     const kit = new TestVenueDoor(server, sim, url);
     sim.deposit(kit.account, 'USDC', a('100000'), 'deposit:test:venue-door');
-    await kit.onVenue({ kind: 'approve_agent', agentAddress: kit.agent.address.toLowerCase(), agentName: 'door', validUntil: null });
-    await kit.onVenue({ kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') });
-    await kit.onVenue({ kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' });
+    kit.stands({ kind: 'approve_agent', agentAddress: kit.agent.address.toLowerCase(), agentName: 'door', validUntil: null });
+    kit.stands({ kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') });
+    kit.stands({ kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' });
     return kit;
   }
 
@@ -134,21 +140,31 @@ export class TestVenueDoor {
       slippageCapBps: 50,
       closeSlippageBps: 1000,
       guards: this.guards,
+      recoverSigner: this.signedHere.recover,
       ...over,
     });
   }
 
-  async connect(): Promise<UserVenue> {
-    const venue = await HttpUserVenue.connect({ baseUrl: this.url, timeoutMs: 5000 });
+  async connect(onRead?: (path: string) => void): Promise<UserVenue> {
+    const venue = await HttpUserVenue.connect({ baseUrl: this.url, timeoutMs: 5000, ...(onRead ? { onRead } : {}) });
     return new Proxy(venue, {
       get: (target, prop) => {
         if (prop === 'submit')
           return async (prepared: PreparedVenueAction, signature: VenueSignature) => {
             this.sends += 1;
             if (this.wire === 'never arrives') return lost;
+            if (this.wire === 'refuses cancels' && prepared.intent.kind === 'cancel_order')
+              return {
+                definite: true,
+                accepted: false,
+                refusal: { venueId: prepared.venueId, code: 'venue_rejected', detail: 'TEST: not now' },
+                asOf: new Date(this.clock),
+              } satisfies VenueSubmitOutcome;
             const answered = await target.submit(prepared, signature);
             return this.wire === 'answer lost' ? lost : answered;
           };
+        if (prop === 'orderByClientId' && !this.shows)
+          return async () => ({ venueId: target.venue.id, value: null, asOf: new Date(this.clock) });
         const value: unknown = Reflect.get(target, prop);
         return typeof value === 'function' ? value.bind(target) : value;
       },
@@ -168,10 +184,13 @@ export class TestVenueDoor {
     return new Proxy(venue, { get: (target, prop) => (prop === 'preview' ? preview : Reflect.get(target, prop)) });
   }
 
-  async sign(prepared: PreparedVenueAction, as: PrivateKeyAccount = this.agent): Promise<VenueSignature> {
-    if (!isHex(prepared.digest)) throw new Error(`no digest to sign: ${prepared.digest}`);
-    const signature = await as.sign({ hash: prepared.digest });
-    return { digest: prepared.digest, signature, signedBy: as.address.toLowerCase() };
+  sign(prepared: PreparedVenueAction, as: PrivateKeyAccount = this.agent): Promise<VenueSignature> {
+    return this.signedHere.sign(as, prepared);
+  }
+
+  /** A permission or a setting that a test only stands on, unsigned. */
+  stands(intent: VenueIntent): void {
+    applyUnsigned(this.sim, this.account, intent);
   }
 
   async onVenue(intent: VenueIntent): Promise<void> {

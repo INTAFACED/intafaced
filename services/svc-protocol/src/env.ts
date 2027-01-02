@@ -133,10 +133,28 @@ const schema = serviceEnvSchema
       PROTOCOL_EMBEDDED_WALLET_TEST_URL: blankIsUnset(z.string().max(200).optional()),
       /** The nodes a made wallet's own balances are read from, as JSON {"<chainId>": "<node URL>"} (src/embedded-wallet/node-read.ts). The owner's setting, NO DEFAULT: blank refuses every read (`wallet.node_unset`) and a wallet at the owner's provider shows its balances unread. */
       PROTOCOL_WALLET_NODE_URLS: blankIsUnset(z.string().max(4000).optional()),
+      /** Where the protected account's contract stands, as JSON {"<chainId>": "<address>"} (src/keeper/where.ts). The owner's setting, NO DEFAULT: blank is switched off. Test networks only: another chain refuses to boot. */
+      PROTOCOL_ACCOUNT_KEEPERS: blankIsUnset(z.string().max(1000).optional()),
+      /** `on`: whoever opens protected money finds the coins for the network's fee in their wallet (src/keeper/practice.ts). Blank is off. Any chain but one of ours on this machine refuses to boot. */
+      PROTOCOL_ACCOUNT_KEEPER_PRACTICE: blankIsUnset(z.enum(['on']).optional()),
+      /** The practice exchange lends on coins (the same switch as there), so a loan can be paid back while the account is frozen. */
+      PRACTICE_VENUE_LENDS: blankIsUnset(z.enum(['on']).optional()),
       /** The calendar month's (UTC) ceiling on signatures prepared for wallets at the owner's paid provider (src/embedded-wallet/paid-signatures.ts). The owner's setting, NO DEFAULT: blank refuses every one (`wallet.paid_signature_ceiling_unset`); a wallet at the TEST provider is never counted. */
       PROTOCOL_PAID_SIGNATURES_PER_MONTH: blankIsUnset(z.string().max(16).optional()),
       IDENTITY_URL: blankIsUnset(z.string().url().optional()),
+      /** svc-ledger, asked right before a protected account pays somebody: payments can be stopped for everybody (src/keeper/while-frozen.ts). NO DEFAULT protocol.stop_unset */
+      LEDGER_URL: blankIsUnset(z.string().url().optional()),
+      /** svc-trade, asked whether a permission is the one that closes trades in a freeze (src/embedded-wallet/closing-approval.ts). Blank: a freeze lets none through. */
+      TRADE_URL: blankIsUnset(z.string().url().optional()),
+      PROTOCOL_WALLET_OWNER_READ_SECRET: blankIsUnset(z.string().min(32).optional()),
+      /** Opens one question alone: whether this wallet is still connected by this person (src/keeper/wallet-stands.ts). Never the one above: whoever holds that can ask whose any wallet is. */
+      PROTOCOL_WALLET_STANDS_READ_SECRET: blankIsUnset(z.string().min(32).optional()),
       INTERNAL_SERVICE_SECRET: blankIsUnset(z.string().min(32).optional()),
+      /** Where a person's payments are counted and stopped (svc-money), asked right before a wallet we made signs one (src/embedded-wallet/what-leaves.ts). Blank: nobody is asked. With it PROTOCOL_MONEY_SECRET, the word svc-money knows us by, and PROTOCOL_DOLLARS are needed too. */
+      PROTOCOL_MONEY_URL: blankIsUnset(z.string().url().optional()),
+      PROTOCOL_MONEY_SECRET: blankIsUnset(z.string().min(32).optional()),
+      /** The coin that counts for the day, and where it stays its person's own, as JSON {"chainId", "token", "trading": ["<address>"], "spending": "TEST" | null}. */
+      PROTOCOL_DOLLARS: blankIsUnset(z.string().max(4000).optional()),
       INTERNAL_SERVICE_BODY_BIND: z.enum(['accept-both', 'require']).default('accept-both'),
       /** Who pays the network fee of a person's own deposit when their wallet holds none of the chain's gas token (J-wallet-24 #2). The owner's setting, NO DEFAULT: sponsoring gas is INTAFACED's spending, so blank is unset and no sponsored deposit is offered (`wallet.gas_sponsor_unset`). This build pays no one's gas, so any value refuses to boot (src/embedded-wallet/gas-sponsor.ts). */
       PROTOCOL_GAS_SPONSOR: blankIsUnset(z.string().max(64).optional()),

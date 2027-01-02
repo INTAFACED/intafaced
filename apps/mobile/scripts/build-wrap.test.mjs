@@ -63,6 +63,18 @@ test('native staging rejects unsafe origins without making HTTP requests', () =>
   }
 });
 
+// Xcode itself runs on no machine of ours. It refused this project because its root was named and never written down.
+test('the iPhone project names nothing that it does not hold', () => {
+  const project = readFileSync(join(mobile, 'ios/App/App.xcodeproj/project.pbxproj'), 'utf8');
+  const held = new Map([...project.matchAll(/^\t\t([0-9A-F]{24})\b.*? = \{\s*isa = (\w+);/gm)].map(([, id, kind]) => [id, kind]));
+  assert.equal(held.get(project.match(/rootObject = ([0-9A-F]{24})/)?.[1]), 'PBXProject');
+  assert.ok([...held.values()].includes('PBXNativeTarget'));
+  assert.deepEqual(
+    [...new Set(project.match(/\b[0-9A-F]{24}\b/g))].filter((id) => !held.has(id)),
+    [],
+  );
+});
+
 test(
   'verified HTTPS React deployment stages assets and the actual Capacitor loader binds the same origin',
   {

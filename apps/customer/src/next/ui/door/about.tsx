@@ -5,10 +5,21 @@ import { Head, Main, Refusal, Secret, submit, useOrder, type Enter } from './par
 import { typed } from './typed.ts';
 
 type At = Extract<Door, { at: 'about you' }>;
-/** "24121990" reads "24 12 1990" while it is typed. A date somebody writes in another way stays as it is. */
+/**
+ * "24121990" reads "24 12 1990" while it is typed, and "5 3 1994" reads "05 03 1994": no day begins with a 5, and a space, dot,
+ * slash or dash ends one. Whatever begins with the year, as a browser fills it in, stays as it is.
+ */
 const dated = (typed: string): string => {
-  const n = typed.replace(/\s/g, '');
-  return /^\d*$/.test(n) ? [n.slice(0, 2), n.slice(2, 4), n.slice(4, 8)].filter(Boolean).join(' ') : typed;
+  if (/[^\d\s./-]|^\d{4}[./-]/.test(typed)) return typed;
+  let rest = typed.replace(/[./-]/g, ' ');
+  const next = (most: number): string => {
+    const [all, one = '', two = ''] = /^\s*(\d?)(\d?)/.exec(rest)!;
+    const alone = one > '0' && (Number(one) > most || (!two && /^\s/.test(rest.slice(all.length))));
+    rest = rest.slice(all.length - (alone ? two.length : 0));
+    return alone ? `0${one} ` : one + two;
+  };
+  const [day, month, year] = [next(3), next(1), rest.replace(/\s/g, '').slice(0, 4)];
+  return [day, month, year].reduce((all, part) => (all && part && !all.endsWith(' ') ? `${all} ${part}` : all + part));
 };
 
 function Field({ label, wrong, children }: { label: string; wrong: boolean; children(id: string): ReactNode }): JSX.Element {
@@ -112,8 +123,8 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
           });
       })}
     >
-      <Head title="About you">We check every trader’s name and country before the first order. No document, no selfie.</Head>
-      <Field label="Full name, as on your papers" wrong={wrong('legal name')}>
+      <Head title="About you">We check your name and country before your first trade. No ID upload or selfie required.</Head>
+      <Field label="Full legal name" wrong={wrong('legal name')}>
         {(id) => (
           <input
             id={id}
@@ -129,7 +140,7 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
         )}
       </Field>
       <div className="dr-two">
-        <Field label="Born: day month year" wrong={wrong('born')}>
+        <Field label="Birth date · DDMMYYYY" wrong={wrong('born')}>
           {(id) => (
             <input
               id={id}
@@ -157,7 +168,7 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
       </div>
       <div className={provinces ? 'dr-two' : ''}>
         <Choose
-          label="Country you live in"
+          label="Country of residence"
           name="country"
           auto="country"
           value={country}
@@ -181,6 +192,8 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
           </label>
         ))}
       </div>
+      {/* Whose password it is. Without it an iPhone saves the password under no name, and can't fill it in at the next sign-in. */}
+      <input name="username" autoComplete="username" value={at.email} readOnly hidden />
       <Secret
         label="Choose a password"
         value={password}
@@ -197,11 +210,11 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
           {at.password}
         </p>
       )}
-      <Main busy={busy}>{busy ? 'Opening your account…' : 'Open my account'}</Main>
+      <Main busy={busy}>{busy ? 'Creating account…' : 'Create account'}</Main>
       <footer>
         <span className="dr-who">{at.invite ? at.invite.words : at.email}</span>
         <button type="button" className="dr-text" onClick={() => void enter({ do: 'step back' })}>
-          Another address
+          Change email
         </button>
       </footer>
     </form>

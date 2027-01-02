@@ -1,0 +1,14 @@
+.summit {
+  & .alertSound .spread {
+    min-height: 30px;
+  }
+  & .alertSound input[type='range'] {
+    flex: 0 1 160px;
+    min-width: 0;
+    accent-color: var(--accent);
+  }
+  & .alertsBox > .alertSound {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+}

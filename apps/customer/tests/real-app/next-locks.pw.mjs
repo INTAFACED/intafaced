@@ -30,7 +30,7 @@ async function invalid(res, code) {
   return data.retryAfterSeconds;
 }
 async function resend(page) {
-  const again = page.getByRole('button', { name: /^Send it again in [1-9]\d* s$/ });
+  const again = page.getByRole('button', { name: /^Resend code in [1-9]\d* s$/ });
   await expect(again).toBeVisible(wait);
   await expect(again).toBeDisabled(wait);
 }
@@ -42,11 +42,11 @@ test('J-identity-01 #5 the email code opens the right next step and cannot be sp
     await page.goto('/register?redirect=/home');
     await expectFront(page, 'next');
     await field(page, 'Email').fill(who.email);
-    await button(page, 'Send me a code').click();
-    await expect(page.getByText(/We sent 6 digits/)).toContainText(who.email, wait);
+    await button(page, 'Send code').click();
+    await expect(page.getByText(/We sent a code/)).toContainText(who.email, wait);
     await resend(page);
   };
-  const digits = field(page, 'The 6 digits');
+  const digits = field(page, '6-digit code');
   const locked = person();
   await ask(locked);
   const good = await nextMailedCode(locked.email);
@@ -65,7 +65,7 @@ test('J-identity-01 #5 the email code opens the right next step and cannot be sp
     expect(await signed(page)).toBe(false);
   }
   const first = person();
-  await button(page, 'Another address').click();
+  await button(page, 'Change email').click();
   await ask(first);
   await expect(digits).toBeVisible(wait);
   const spent = response(page, 'loginWithCode');
@@ -92,14 +92,14 @@ test('J-identity-03 #2 a reset locks after three misses and a completed link can
   browser,
 }) => {
   page.setDefaultTimeout(30_000);
-  const input = field(page, 'Code from the mail');
+  const input = field(page, 'Reset code');
   const fresh = person().password;
   async function ask(who) {
     await elsewhere(browser, who);
     await page.goto('/findPwd');
     await expectFront(page, 'next');
     await field(page, 'Email').fill(who.email);
-    await button(page, 'Mail me a link').click();
+    await button(page, 'Send reset link').click();
     await expect(input).toBeVisible(wait);
     await resend(page);
     const code = () => /code=([^\s&]+)/.exec(mailedLines(who.email, 'password-reset').at(-1) ?? '')?.[1];
@@ -118,7 +118,7 @@ test('J-identity-03 #2 a reset locks after three misses and a completed link can
     for (let i = 1; i <= 4; i++) {
       const reply = await attempt(i === 4 ? right : 'wrong-' + i + '-' + right);
       await invalid(reply, i < 3 ? 'auth.reset_proof_invalid' : 'auth.too_many_attempts');
-      await expect(page.getByRole('alert')).toContainText(i < 3 ? /doesn.t count/ : /Too many tries/, wait);
+      await expect(page.getByRole('alert')).toContainText(i < 3 ? /expired or is incomplete/ : /Too many tries/, wait);
       expect(await signed(page)).toBe(false);
     }
   } finally {

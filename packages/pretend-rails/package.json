@@ -1,0 +1,14 @@
+{
+  "name": "@intafaced/pretend-rails",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/issuer.mjs",
+    "exam": "node --disable-warning=ExperimentalWarning src/exam/exam.mjs",
+    "test": "node --test src/*.test.mjs src/exam/*.test.mjs src/connect/*.test.mjs"
+  },
+  "dependencies": {
+    "viem": "^2.58.14"
+  }
+}

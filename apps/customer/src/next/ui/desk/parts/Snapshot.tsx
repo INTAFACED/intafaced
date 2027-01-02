@@ -1,5 +1,7 @@
 import { dayDate } from '../../../base/shared.ts';
-import { useSinceBell } from '../change';
+import { hourDays } from '../../../base/begins.ts';
+import { dayOf } from '../../../base/day';
+import { nyTime } from '../../../base/sessions';
 import type { Market } from '../../../plug';
 import { snapped, Spark, useBars } from '../chart';
 import { compact, Pair, pct, price, stamp, State, tone, useMarket, useQuote, useShell, val } from '../core';
@@ -89,25 +91,22 @@ function Ranges({ m }: { m: Market }) {
     </>
   );
 }
-const HOUR = 3600000,
-  DAY = 24 * HOUR;
+const HOUR = 3600000;
 /** Each day's lowest and highest, the newest first. A day that misses an hour is left out: its range would be a guess. */
 function Days({ m }: { m: Market }) {
   const bars = val(useBars(m.id, '1h')[0]);
   if (!bars?.length) return null;
-  // The same day as "Today" beside the open orders: it starts at midnight in UTC+8.
-  const today = Math.floor((Date.now() + 8 * HOUR) / DAY) * DAY - 8 * HOUR,
+  const { days: begun, zone } = hourDays(Date.now(), 7),
     end = bars.at(-1)!.t + HOUR;
-  const days = [0, 1, 2, 3, 4, 5, 6].flatMap((n) => {
-    const from = today - n * DAY,
-      to = Math.min(from + DAY, end),
+  const days = begun.flatMap((from, n) => {
+    const to = Math.min(begun[n - 1] ?? Infinity, end),
       hours = bars.filter((b) => b.t >= from && b.t < to);
     return hours.length && hours.length === (to - from) / HOUR ? [{ from, hours }] : [];
   });
   if (!days.length) return null;
   return (
     <div className="dailyRange">
-      <Pair name={<b>Daily range</b>}>{null}</Pair>
+      <Pair name={<b>Daily range{zone}</b>}>{null}</Pair>
       <table>
         <thead>
           <tr>
@@ -119,7 +118,7 @@ function Days({ m }: { m: Market }) {
         <tbody>
           {days.map(({ from, hours }) => (
             <tr key={from}>
-              <td>{from === today ? 'Today' : dayDate(from, 'UTC+8')}</td>
+              <td>{from === begun[0] ? 'Today' : dayDate(from, zone ? 'UTC' : 'device')}</td>
               <td>{price(snapped(m, Math.min(...hours.map((b) => b.l))), m)}</td>
               <td>{price(snapped(m, Math.max(...hours.map((b) => b.h))), m)}</td>
             </tr>
@@ -144,7 +143,7 @@ export function LastWeek({ m }: { m: Market }) {
 export function Snapshot({ m }: { m: Market }) {
   const s = useQuote(m.id),
     q = val(s);
-  const bell = useSinceBell(m, q);
+  const { move, closed } = dayOf(q);
   return (
     <div className="marketSnapshot">
       <Pair name={<b>{m.base} · Last read</b>}>
@@ -159,9 +158,9 @@ export function Snapshot({ m }: { m: Market }) {
           <Pair name="24h change">
             <span className={tone(q.change24h, 'percent')}>{pct(q.change24h)}</span>
           </Pair>
-          {bell && (
-            <Pair name={bell.label}>
-              <span className={tone(bell.value, 'percent')}>{pct(bell.value)}</span>
+          {closed !== null && (
+            <Pair name={`vs ${nyTime(closed)} NY`}>
+              <span className={tone(move, 'percent')}>{pct(move)}</span>
             </Pair>
           )}
           <Pair name="24h volume">

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { anvilArgs, anvilBin } from './local-test-chain.mjs';
-import { keepChain, keepChainEvery, putChainBack } from './local-test-chain-kept.mjs';
+import { keepChain, keepChainEvery, putChainBack, runFromNow, watchChain } from './local-test-chain-kept.mjs';
 
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-kept-'));
@@ -36,6 +36,21 @@ test('a chain that starts anew goes on with what every wallet held', async (t) =
   assert.deepEqual(await putChainBack({ ask: next.ask, file, say: quiet }), { block: 41, savedAt: 7 });
   assert.deepEqual(next.held, { block: 41, wallets: { ann: '6.00' } });
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+// Catches: a good chain set aside at the next start, and every wallet back at an older snapshot, because a block came while it was being kept.
+test('a block that comes between the two questions costs nobody their wallet', async (t) => {
+  const file = folder(t);
+  const busy = chain({ block: 41, wallets: { ann: '6.00' } });
+  const ask = async (...asked) => {
+    const answer = await busy.ask(...asked);
+    busy.held = { ...busy.held, block: busy.held.block + 1 };
+    return answer;
+  };
+  await keepChain({ ask, file });
+  const next = chain();
+  assert.notEqual(await putChainBack({ ask: next.ask, file, say: assert.fail }), null);
+  assert.deepEqual(next.held.wallets, { ann: '6.00' });
 });
 
 // Catches: the wallets of everybody written over by a chain that has just started and is still empty.
@@ -69,6 +84,99 @@ test('an empty chain never takes the place of what was kept, and what can’t be
   assert.equal(await putChainBack({ ask: refuses.ask, file, say: (line) => said.push(line) }), null);
   assert.match(said.join(), /could not be put back \(Invalid request\)/);
   assert.equal(fs.readFileSync(`${file}.refused`, 'utf8'), before);
+});
+
+// Catches: more than an hour of test payments lost at a restart, because one slow copy put the next one off for 78 minutes (#23244).
+test('a slow copy puts the next one off by ten minutes at most, a quick one by two', async (t) => {
+  for (const [took, wait] of [
+    [100, 120_000],
+    [2_000, 400_000],
+    [23_400, 600_000],
+  ]) {
+    const waits = [];
+    let round;
+    let clock = 0;
+    const it = chain();
+    const ask = async (method, params) => {
+      if (method === 'anvil_dumpState') clock += took;
+      return it.ask(method, params);
+    };
+    const later = (work, ms) => {
+      waits.push(ms);
+      round = work;
+    };
+    const stop = keepChainEvery({ ask, file: folder(t), seeded: () => true, now: () => clock, later, warn: assert.fail });
+    round();
+    while (waits.length < 2) await new Promise(setImmediate);
+    stop();
+    assert.equal(waits[1], wait, `after a copy of ${took} ms`);
+  }
+});
+
+// Catches: a chain ended while it only writes itself out, or because the machine slept.
+test('a chain counts as frozen after two minutes without an answer, and not before', async () => {
+  let clock = 0;
+  let answers = true;
+  let turn;
+  const ended = [];
+  const ask = async () => {
+    if (answers) return '0x1';
+    clock += 10_000;
+    throw new Error('timeout');
+  };
+  const stop = watchChain({ ask, frozen: (ms) => ended.push(ms), now: () => clock, later: (work) => void (turn = work) });
+  const look = async (pause = 10_000) => {
+    const work = turn;
+    turn = null;
+    clock += pause;
+    work();
+    for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+  };
+  await look();
+  answers = false;
+  for (let i = 0; i < 4; i++) await look();
+  answers = true;
+  await look();
+  assert.deepEqual(ended, [], 'a minute and more of silence is a copy being written');
+
+  answers = false;
+  await look(3_600_000);
+  await look();
+  assert.deepEqual(ended, [], 'an hour the machine slept is no silence of the chain');
+  answers = true;
+  await look();
+
+  answers = false;
+  for (let i = 0; i < 5; i++) await look();
+  assert.deepEqual(ended, []);
+  await look();
+  assert.deepEqual(ended, [120_000]);
+  assert.equal(turn, null, 'told once');
+  stop();
+});
+
+// Catches: a chain that takes connections and answers none for as long as its process runs (#23244).
+test('a real chain that stands still is noticed, and can be ended', { skip: !anvilBin() && 'no anvil here' }, async (t) => {
+  const port = 40_000 + (process.pid % 20_000);
+  const child = spawn(anvilBin(), anvilArgs(port, 84532), { stdio: 'ignore' });
+  t.after(() => child.kill('SIGKILL'));
+  const ask = async (method, params = []) => {
+    const res = await fetch(`http://127.0.0.1:${port}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(1_000),
+    });
+    return (await res.json()).result;
+  };
+  let up = null;
+  for (const until = Date.now() + 30_000; !up && Date.now() < until;) up = await ask('eth_chainId').catch(() => null);
+  assert.ok(up, 'anvil did not answer');
+  const gone = new Promise((done) => child.once('exit', (_, signal) => done(signal)));
+  child.kill('SIGSTOP');
+  const stop = watchChain({ ask, silentMs: 2_000, everyMs: 50, frozen: () => child.kill('SIGKILL') });
+  t.after(stop);
+  assert.equal(await gone, 'SIGKILL');
 });
 
 // Catches: a chain older than a day, whose saved state is larger than anvil takes by itself, so that every wallet is empty after all.
@@ -116,5 +224,13 @@ test(
     assert.equal(await ask('eth_getBalance', [ann, 'latest']), '0x38d7ea4c68000');
     assert.equal((await ask('eth_getBlockByNumber', ['latest', false])).hash, last.hash, 'the indexer’s rows are of this chain');
     assert.equal((await ask('eth_getTransactionReceipt', [sent])).status, '0x1');
+
+    // Catches: every payment refused for five minutes after a whole restart, and a clock that ends a signed payment too early (#22193).
+    const from0 = Math.floor(Date.now() / 1000);
+    await runFromNow({ ask });
+    const final = await ask('eth_getBlockByNumber', ['finalized', false]);
+    assert.equal(await ask('eth_getBalance', [ann, { blockHash: final.hash, requireCanonical: true }]), '0x38d7ea4c68000');
+    const clock = Number((await ask('eth_getBlockByNumber', ['latest', false])).timestamp);
+    assert.ok(clock >= from0 && clock <= Math.floor(Date.now() / 1000) + 1, `the chain says ${clock}, and it is ${from0}`);
   },
 );

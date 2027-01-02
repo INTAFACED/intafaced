@@ -82,8 +82,7 @@
   }
   /* What was found, and what heads a sheet, goes on in a second line. */
   .ph .fr :is(b, small),
-  .ph .sh header p,
-  .ph .sh .row .name {
+  .ph .sh header p {
     white-space: normal;
     text-wrap: pretty;
   }
@@ -100,7 +99,7 @@
   }
   .ph .sh header {
     gap: 9px;
-    padding-inline-end: 52px;
+    padding-inline-end: var(--beside-x, 52px);
   }
   .ph .cells {
     grid-template-columns: repeat(3, auto);

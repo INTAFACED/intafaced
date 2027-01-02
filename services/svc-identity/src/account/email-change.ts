@@ -1,15 +1,14 @@
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
-import type { PasswordResetMail } from '../auth/password-reset.js';
+import { queueMail } from '../auth/mfa-reset.js';
+import { UNPROVED_ADDRESS } from '../auth/password-reset.js';
 import {
   assertContactsMayChange,
   assertLiveSession,
   consumeStepUp,
-  deliver,
   insertProof,
   invalidCode,
   killPasswordResetProofs,
   MAIL_PORT_KEY,
-  markNotice,
   normaliseContactEmail,
   postgresCode,
   requirePublishedBudget,
@@ -67,12 +66,9 @@ export class EmailChange {
       code: input.code,
       maxAttempts: budget.maxAttempts,
     });
-    let oldEmail = '';
-    let oldProved = false;
     let revoked: string[] = [];
-    let auditId = '';
     try {
-      const swapped = await transaction(
+      revoked = await transaction(
         this.deps.sql,
         async (tx) => {
           const locked = await tx<Array<{ email: string; status: string; proved: boolean }>>`
@@ -101,16 +97,22 @@ export class EmailChange {
             event: 'confirm',
             oldTarget: user.email,
             newTarget: proof.target,
-            oldNotice: 'unsent',
           });
-          return { oldEmail: user.email, oldProved: user.proved, revoked: others, auditId: id };
+          // In the same step as the change itself: whatever breaks after it, the old address still hears of it.
+          await queueMail(tx, {
+            userId: input.userId,
+            key: `email-change-notice:${id}`,
+            purpose: 'email-change-notice',
+            recipient: user.email,
+            code: null,
+            ...(user.proved ? {} : { detail: UNPROVED_ADDRESS }),
+            expiresAt: now,
+            now,
+          });
+          return others;
         },
         { isolation: 'read committed', maxAttempts: 1 },
       );
-      oldEmail = swapped.oldEmail;
-      oldProved = swapped.oldProved;
-      revoked = swapped.revoked;
-      auditId = swapped.auditId;
     } catch (err) {
       if (postgresCode(err) === '23505') {
         await this.bump(proof.id, budget.maxAttempts);
@@ -129,8 +131,7 @@ export class EmailChange {
         );
       }
     }
-    const notice = await this.notice(input.userId, oldEmail, oldProved);
-    await markNotice(this.deps.sql, auditId, notice);
+    this.deps.mailQueued?.();
     return { ok: true };
   }
 
@@ -139,15 +140,5 @@ export class EmailChange {
       UPDATE contact_change_proofs SET attempts = attempts + 1
       WHERE id = ${proofId} AND consumed_at IS NULL AND attempts < ${maxAttempts}
     `;
-  }
-
-  private async notice(userId: string, oldEmail: string, oldProved: boolean): Promise<'sent' | 'failed' | 'unsent'> {
-    const mail: PasswordResetMail | undefined = this.deps.mail;
-    if (!mail) return 'unsent';
-    const expiresAt = this.deps.now();
-    return deliver(this.deps, {
-      userId,
-      run: () => mail.send({ email: oldEmail, ...(oldProved ? { userId } : {}), code: '', expiresAt, purpose: 'email-change-notice' }),
-    });
   }
 }

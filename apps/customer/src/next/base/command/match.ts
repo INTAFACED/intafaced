@@ -1,4 +1,5 @@
 /** Does what a person typed fit a name, and how well? No list of markets lives here, only the comparing. */
+import { alsoCalled } from './heard.ts';
 
 export const EXACT = 0,
   BEGUN = 1,
@@ -53,6 +54,11 @@ export function namedOnce(title: string, also = '', called: readonly string[] = 
   }
   return n;
 }
+/** The same, and what it is called on the screen, where that isn't English. */
+export function inBoth(title: string, also = '', called: readonly string[] = []): Names {
+  const here = alsoCalled(title);
+  return namedOnce(title, also, here === null || here === title ? called : [...called, here]);
+}
 export interface Typed {
   all: string;
   parts: readonly string[];
@@ -86,6 +92,11 @@ export function fits(t: Typed, n: Names): Tier | null {
     for (const w of n.whole) if (w[0] === q[0] && w.length <= q.length * 4 && inOrder(q, w)) return GAPPED;
   return null;
 }
+/** Whether somebody speaks of one of these: every word of it was typed, whole, as its plural or nearly. Four letters of it can still become another word: "free", "freeze". */
+export const speaksOf = (t: Typed, things: readonly string[]): boolean =>
+  things.some((thing) =>
+    thing.split(' ').every((w) => t.parts.some((p) => p === w || p === `${w}s` || (p.length >= 5 && (w.startsWith(p) || near(p, w))))),
+  );
 function inOrder(q: string, w: string): boolean {
   let at = 0;
   for (const c of q) {

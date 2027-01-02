@@ -17,6 +17,13 @@ export const SECURITY_LOG_KINDS = [
   'recovery_codes_renewed',
   'passkey_added',
   'passkey_removed',
+  'signin_method_added',
+  'signin_method_removed',
+  'passkey_step_on',
+  'passkey_step_off',
+  'wallet_recovery_started',
+  'wallet_recovery_stopped',
+  'wallet_recovery_done',
   'password_changed',
   'anti_phishing_set',
   'anti_phishing_cleared',
@@ -32,6 +39,13 @@ export const SECURITY_MAIL_CHANGES = [
   'recovery_codes_renewed',
   'passkey_added',
   'passkey_removed',
+  'signin_method_added',
+  'signin_method_removed',
+  'passkey_step_on',
+  'passkey_step_off',
+  'wallet_recovery_started',
+  'wallet_recovery_stopped',
+  'wallet_recovery_done',
 ] as const;
 
 const at = z.string().datetime({ offset: true });

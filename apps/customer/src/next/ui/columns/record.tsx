@@ -2,16 +2,17 @@
  * One order, told line by line from the exchange's own record: what was asked for, what filled of it and when, what it cost and made, and what a
  * stop covers now. The receipt, a line of what happened and the phone say exactly this; only `as`, how a line is drawn, differs.
  */
+import { nearest } from '../../base/cents.ts';
 import type { ComponentType, JSX, ReactNode } from 'react';
-import { bareOf, several } from '../../base/cover.ts';
+import { bareOf, forAll, several } from '../../base/cover.ts';
 import { useLive } from '../../base/use-live.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
-import { firedWay } from '../../base/fired.ts';
+import { firedWay, stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import type { Dec, Draft, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
-import { cash, many, priced, tone, useMarket, usePlug } from './kit.tsx';
+import { cash, everyTrade, long, many, priced, tone, useKnown, useMarket, usePlug } from './kit.tsx';
 import { arrived, booked } from './cents.ts';
 import { timeWords } from './locale.ts';
 import { closed, countsWords, worthOf, type Made } from './made.ts';
@@ -24,7 +25,7 @@ const quantity = (size: Dec): string => money(size, { places: places(size) });
 /** A fill average can fall between market steps. Keep enough places to reproduce the receipt's worth to the cent. */
 function filledAt(m: Market | null, price: Dec, size: Dec): string {
   if (!m) return priced(m, price);
-  const worth = (p: Dec) => round(mul(p, size, 'half-up'), 2, 'half-up');
+  const worth = (p: Dec) => nearest(mul(p, size, 'half-up'));
   const paid = worth(price),
     last = places(price);
   let digits = places(m.priceStep(price));
@@ -77,6 +78,9 @@ export function OrderRows({
     m = useMarket(market),
     b = baseOf(plug, market),
     r = made.record,
+    // Match the closing fill, never an adjacent trade in the same market.
+    history = useKnown(closes && r?.did === 'closed' && got ? everyTrade(plug) : undefined),
+    trade = history?.find((t) => t.market === market && t.closingFillId && r?.fills.includes(t.closingFillId)),
     size = r?.size ?? got?.size ?? '0',
     price = r?.price ?? got?.price ?? null,
     some = cmp(size, '0') > 0,
@@ -85,52 +89,54 @@ export function OrderRows({
     rests = r?.state === 'waits',
     worth = worthOf(size, price),
     /** The size stands above as the outcome, so here only its price does. */ own = !!r && owned(r) && some && !part,
-    reading = <span className="old">being read</span>;
+    reading = <span className="old">Checking…</span>;
   return (
     <>
-      {r?.asked ? (
-        <One name="You asked for">{askedWords(r.asked, b, m)}</One>
-      ) : made.reads ? (
-        <One name="You asked for">{reading}</One>
-      ) : null}
+      {trade ? <One name="Entry">{priced(m, trade.entry)}</One> : null}
+      {r?.asked ? <One name="Requested">{askedWords(r.asked, b, m)}</One> : made.reads ? <One name="Requested">{reading}</One> : null}
       {r?.cutTo ? <One name="Cut by the exchange">{`to ${quantity(r.cutTo)} ${b}, as no more was open`}</One> : null}
       {own && price ? (
-        <One name="Price">{filledAt(m, price, size)}</One>
+        <One name="Fill price">{filledAt(m, price, size)}</One>
       ) : (
         <One name="Filled">
           {some
             ? `${quantity(size)} ${part ? `of ${quantity(all)} ` : ''}${b}${price ? ` at ${filledAt(m, price, size)}` : ''}`
             : rests
-              ? 'nothing yet'
-              : 'nothing'}
+              ? 'Pending'
+              : !r && !got
+                ? 'Unknown'
+                : 'None'}
         </One>
       )}
       {r && r.fills.length > 1 && r.at - r.from >= 1000 ? (
         <One name={`In ${r.fills.length} parts`}>{`${timeWords(r.from)} to ${timeWords(r.at)}`}</One>
       ) : null}
       {r?.remaining !== undefined ? (
-        <One name="Still open">
+        <One name="Remaining">
           {quantity(r.remaining)} {b}
         </One>
       ) : part && r?.state && r.state !== 'filled' ? (
-        <One name={`The other ${quantity(sub(all, size))} ${b}`}>{r.state === 'waits' ? 'still waits' : OVER[r.state]}</One>
+        <One name={`Remaining ${quantity(sub(all, size))} ${b}`}>{r.state === 'waits' ? 'Open' : OVER[r.state]}</One>
       ) : null}
       {r?.why ? <One name="Why">{r.why}</One> : null}
-      {worth && closes ? <One name="Worth">{cash(worth)}</One> : null}
+      {worth && closes ? <One name="Value">{cash(worth)}</One> : null}
       {/* A fee in the coin is inside what was paid. Any other comes on top, and then this is only the worth. */}
       {worth && r && owned(r) ? (
-        <One name={r.fee.asset === r.arrives?.asset && market.endsWith('-USDC') ? 'You paid' : 'Worth'}>{cash(worth)}</One>
+        <One name={r.fee.asset === r.arrives?.asset && market.endsWith('-USDC') ? 'You paid' : 'Value'}>{cash(worth)}</One>
       ) : null}
       {r?.did ? (
-        <One name="Fee">{r.fee.asset === 'USDC' ? booked(r.fee.amount) : `${quantity(r.fee.amount)} ${r.fee.asset}`}</One>
+        <One name={r.did === 'closed' ? 'Closing fee' : 'Fee'}>
+          {r.fee.asset === 'USDC' ? booked(r.fee.amount) : `${quantity(r.fee.amount)} ${r.fee.asset}`}
+        </One>
       ) : some && made.reads ? (
         <One name="Fee">{reading}</One>
       ) : null}
       {r?.arrives && (bare || r.arrives.asset !== 'USDC') ? (
         <One name={r.fee.asset === r.arrives.asset ? 'You got, after the fee' : 'You got'}>{arrived(r.arrives)}</One>
       ) : null}
-      {made.alone ? <One name="This close alone">{cash(made.alone, true)}</One> : null}
-      {closes && !made.amount ? <One name="What it made">{reading}</One> : null}
+      {trade ? <One name="Time held">{long(trade.closedAt - trade.openedAt)}</One> : null}
+      {made.alone ? <One name="Close PnL after fee">{cash(made.alone, true)}</One> : null}
+      {closes && !made.amount ? <One name="Realized PnL">{reading}</One> : null}
     </>
   );
 }
@@ -138,8 +144,8 @@ export function OrderRows({
 /** The stop that went out with an order, until the list has its trade: left out here, it looks like a trade without one. */
 export const stopSent = (draft: Draft): boolean => draft.do === 'open' && draft.stop !== undefined && draft.stop !== 'none';
 export const GuardSoon = ({ as: One }: { as: As }): JSX.Element => (
-  <One name="Protected now">
-    <span className="old">being read</span>
+  <One name="Stop loss covers">
+    <span className="old">Checking…</span>
   </One>
 );
 /** How much of the trade that is open now a stop closes, and where. `since`: only if it is still the trade of that moment. `over`: what stands above it. */
@@ -162,32 +168,33 @@ export function GuardedNow({
   const stop = currentStop(p),
     covers = (exit: Exit, what: 'stop' | 'target'): ReactNode => {
       if (what === 'stop' ? stop.is === 'late' : exit.covers !== undefined && isZero(exit.covers))
-        return <span className="warn">nothing, it closes by force first</span>;
+        return <span className="warn">None · Liquidation comes first</span>;
       const at = `${several(p, what) ? 'first at' : 'at'} ${priced(m, exit.trigger)}`;
-      if (exit.covers === undefined || cmp(exit.covers, '1') >= 0) return `all of it, ${at}`;
+      if (what === 'stop' && stop.is === 'unsure') return <span className="warn">{`Not certain, ${at}`}</span>;
+      if (forAll(exit)) return what === 'stop' ? `all ${size(p.size)}, ${at}` : `all of it, ${at}`;
       const much = `${many(sub(p.size, bareOf(exit, p.size)), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
       return what === 'stop' ? <span className="warn">{much}</span> : much;
     };
   const fired = p.fired,
     [did, goes] = firedWay(p.side),
-    from = fired?.trigger ? `the ${stopNoun(p.side)} at ${priced(m, fired.trigger)}` : `its ${stopNoun(p.side)}s`,
+    from = fired?.trigger ? `the ${stopNoun(p.side)} at ${priced(m, fired.trigger)}` : `its ${stopNoun(p.side)}es`,
     size = (x: Dec): string => `${many(x, 8)} ${b}`;
   return (
     <>
       {over}
-      <One name="Protected now">
+      <One name="Stop loss covers">
         {stop.is === 'unread' ? (
           p.guardsRead === 'old' && p.stop ? (
-            `not read now, last at ${priced(m, p.stop.trigger)}`
+            `Unknown · Last seen at ${priced(m, p.stop.trigger)}`
           ) : (
-            'not read'
+            'Unknown'
           )
         ) : p.stop ? (
           covers(p.stop, 'stop')
         ) : stop.is === 'fired' ? (
-          <span className="warn">nothing is guaranteed, its {stopNoun(p.side)} fired</span>
+          <span className="warn">Unconfirmed · {stopNoun(p.side)} triggered</span>
         ) : (
-          <span className="warn">nothing, it has no {stopNoun(p.side)}</span>
+          <span className="warn">None · No {stopNoun(p.side)}</span>
         )}
       </One>
       {fired ? (
@@ -200,7 +207,8 @@ export function GuardedNow({
           </One>
         </>
       ) : null}
-      {p.target && p.guardsRead === 'known' ? <One name="Target">{covers(p.target, 'target')}</One> : null}
+      {p.targetFired ? <One name="Take profit fired">{stillGoes({ side: p.side, fired: p.targetFired }, b, (x) => many(x, 8))}</One> : null}
+      {p.target && p.guardsRead === 'known' ? <One name="Take profit">{covers(p.target, 'target')}</One> : null}
     </>
   );
 }

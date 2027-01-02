@@ -122,7 +122,50 @@ const weekdaysBut =
   (date: string): Day =>
     isWeekend(date) || holidays.has(date) ? SHUT : { open };
 
-const KOREAN_HOLIDAYS: ReadonlySet<string> = new Set(['2026-12-25', '2026-12-31']);
+/**
+ * External, read 2 Jan 2027. The Korea Exchange's own 2027 calendar could not be read (its site refuses us), so these follow its
+ * published rule: shut on public holidays and on 31 December (article 5 of its business regulation, as the government's legal guide
+ * gives it: https://www.easylaw.go.kr/CSA/template/hwp/csm/1701/2-1-2-12/parsed/content.view.html). The public holidays, substitute
+ * days included, are the government's almanac for 2027: https://m.korea.kr/briefing/pressReleaseView.do?newsId=156768474
+ */
+const KOREAN_HOLIDAYS: ReadonlySet<string> = new Set([
+  '2026-12-25', // Christmas
+  '2026-12-31', // year-end closing
+  '2027-01-01', // New Year's Day
+  '2027-02-08', // Seollal
+  '2027-02-09', // substitute for Seollal
+  '2027-03-01', // Independence Movement Day
+  '2027-05-05', // Children's Day
+  '2027-05-13', // Buddha's Birthday
+  '2027-08-16', // substitute for Liberation Day
+  '2027-09-14', // Chuseok
+  '2027-09-15', // Chuseok
+  '2027-09-16', // Chuseok
+  '2027-10-04', // substitute for National Foundation Day
+  '2027-10-11', // substitute for Hangeul Day
+  '2027-12-27', // substitute for Christmas
+  '2027-12-31', // year-end closing
+]);
+/**
+ * The same almanac lists these two as substitutes for Labour Day and Constitution Day, public holidays only since April 2026, and the
+ * exchange has never closed on such a substitute yet. They stay unknown until its own calendar or trade.xyz's closures name them.
+ */
+const UNCONFIRMED_KOREAN_HOLIDAYS: ReadonlySet<string> = new Set(['2027-05-03', '2027-07-19']);
+/**
+ * External: the exchange's year-end notice, as https://www.koreatimes.co.kr/economy/20261230/krx-to-hold-first-trading-session-in-2027-on-jan-4
+ * reports it, read 1 Jan 2027: the first session starts at 10 AM, an hour late.
+ */
+const KOREAN_LATE_START = '2027-01-04';
+
+const KOREAN_EVENING: Span = [at(16), at(20)];
+const ordinaryKoreanDay = weekdaysBut(KOREAN_HOLIDAYS, [[at(9, 1), at(15, 20)], KOREAN_EVENING]);
+
+function koreanDay(date: string): Day {
+  if (UNCONFIRMED_KOREAN_HOLIDAYS.has(date)) return UNSURE;
+  // trade.xyz has not said when its outside price starts on the late morning.
+  if (date === KOREAN_LATE_START) return { open: [[at(10, 1), at(15, 20)], KOREAN_EVENING], unsure: [at(9, 1), at(10, 1)] };
+  return ordinaryKoreanDay(date);
+}
 
 /** External: https://www.jpx.co.jp/english/corporate/about-jpx/calendar/, the calendar trade.xyz's Japan page points to, read 22 Dec 2026. */
 const JAPANESE_HOLIDAYS: ReadonlySet<string> = new Set([
@@ -201,11 +244,8 @@ const KOREAN_STOCKS: HomeHours = {
   covers: 'stocks',
   timeZone: 'Asia/Seoul',
   words: 'Monday to Friday 9:01 AM to 3:20 PM and 4:00 to 8:00 PM Seoul time; closed on Korean market holidays',
-  until: '2026-12-31',
-  day: weekdaysBut(KOREAN_HOLIDAYS, [
-    [at(9, 1), at(15, 20)],
-    [at(16), at(20)],
-  ]),
+  until: CALENDARS_UNTIL,
+  day: koreanDay,
 };
 const JAPANESE_STOCKS: HomeHours = {
   homeMarket: 'Japanese stock market',
@@ -294,9 +334,14 @@ function instantOf(date: string, minute: number, timeZone: string): number {
   return wall - (wallClock(guess, timeZone) - guess);
 }
 
-function homeStateAt(hours: HomeHours, nowMs: number): { readonly open: boolean; readonly reopensAt: Date | null } | null {
-  const today = new Date(wallClock(nowMs, hours.timeZone)).toISOString().slice(0, 10);
-  if (today < CALENDARS_FROM || today > hours.until) return null;
+/** Whether an instant is still to come. */
+type IsAhead = (instantMs: number) => boolean;
+
+function homeStateAt(
+  hours: HomeHours,
+  today: string,
+  isAhead: IsAhead,
+): { readonly open: boolean; readonly reopensAt: number | null } | null {
   for (let i = 0; i < SCAN_DAYS; i += 1) {
     const date = addDays(today, i);
     if (date > hours.until) break;
@@ -307,10 +352,10 @@ function homeStateAt(hours: HomeHours, nowMs: number): { readonly open: boolean;
         from: instantOf(date, from, hours.timeZone),
         to: instantOf(date, to, hours.timeZone),
       }))
-      .filter((span) => span.to > nowMs)
+      .filter((span) => isAhead(span.to))
       .sort((x, y) => x.from - y.from)[0];
     if (!next) continue;
-    if (next.from > nowMs) return { open: false, reopensAt: next.sure ? new Date(next.from) : null };
+    if (isAhead(next.from)) return { open: false, reopensAt: next.sure ? next.from : null };
     return next.sure ? { open: true, reopensAt: null } : null;
   }
   return { open: false, reopensAt: null };
@@ -320,9 +365,7 @@ const LONG_CLOSE_MS = DAY_MS;
 const DAYS_BEFORE = 5;
 
 /** The stretch of a day or longer without an outside price that runs now, or the next one: a weekend or a holiday, never a nightly break. */
-function longCloseAt(hours: HomeHours, nowMs: number): { readonly from: Date; readonly until: Date | null } | null {
-  const today = new Date(wallClock(nowMs, hours.timeZone)).toISOString().slice(0, 10);
-  if (today < CALENDARS_FROM || today > hours.until) return null;
+function longCloseAt(hours: HomeHours, today: string, isAhead: IsAhead): { readonly from: number; readonly until: number } | null {
   let last: { to: number; sure: boolean } | null = null;
   for (let i = -DAYS_BEFORE; i < SCAN_DAYS; i += 1) {
     const date = addDays(today, i);
@@ -336,44 +379,85 @@ function longCloseAt(hours: HomeHours, nowMs: number): { readonly from: Date; re
       }))
       .sort((x, y) => x.from - y.from);
     for (const span of spans) {
-      if (last && span.from > nowMs && span.from - last.to >= LONG_CLOSE_MS)
-        return last.sure && span.sure ? { from: new Date(last.to), until: new Date(span.from) } : null;
+      if (last && span.from - last.to >= LONG_CLOSE_MS && isAhead(span.from))
+        return last.sure && span.sure ? { from: last.to, until: span.from } : null;
       last = { to: span.to, sure: span.sure };
     }
   }
   return null;
 }
 
-function lastCloseAt({ closes, timeZone, until }: HomeHours, nowMs: number): Date | null {
-  const today = new Date(wallClock(nowMs, timeZone)).toISOString().slice(0, 10);
-  if (!closes || today > until) return null;
+function lastCloseAt({ closes, timeZone }: HomeHours, today: string, isAhead: IsAhead): number | null {
+  if (!closes) return null;
   for (let i = 0; i < SCAN_DAYS; i += 1) {
     const date = addDays(today, -i);
     if (date < CALENDARS_FROM) return null;
     const minute = closes(date);
     const closedAt = minute === null ? null : instantOf(date, minute, timeZone);
-    if (closedAt !== null && closedAt <= nowMs) return new Date(closedAt);
+    if (closedAt !== null && !isAhead(closedAt)) return closedAt;
   }
   return null;
 }
 
+interface HomeAnswer {
+  readonly state: ReturnType<typeof homeStateAt>;
+  readonly longClose: ReturnType<typeof longCloseAt>;
+  readonly closedAt: number | null;
+}
+const OUTSIDE_THE_CALENDAR: HomeAnswer = { state: null, longClose: null, closedAt: null };
+
+/** The last answer of each schedule and the stretch it holds for, its end not included: one for each, so it never grows. */
+const kept = new Map<HomeHours, { readonly from: number; readonly until: number; readonly answer: HomeAnswer }>();
+
+/** Works the answer out once for a whole stretch: it only changes at midnight there, or at an instant it compared with now. */
+function homeAnswerAt(hours: HomeHours, nowMs: number): HomeAnswer {
+  const last = kept.get(hours);
+  if (last && nowMs >= last.from && nowMs < last.until) return last.answer;
+  const midnight = (date: string): number => instantOf(date, 0, hours.timeZone);
+  const today = new Date(wallClock(nowMs, hours.timeZone)).toISOString().slice(0, 10);
+  let from = -Infinity;
+  let until = Infinity;
+  let answer = OUTSIDE_THE_CALENDAR;
+  if (today < CALENDARS_FROM) until = midnight(CALENDARS_FROM);
+  else if (today > hours.until) from = midnight(addDays(hours.until, 1));
+  else {
+    from = midnight(today);
+    until = midnight(addDays(today, 1));
+    const isAhead: IsAhead = (instantMs) => {
+      if (instantMs > nowMs) until = Math.min(until, instantMs);
+      else from = Math.max(from, instantMs);
+      return instantMs > nowMs;
+    };
+    answer = {
+      state: homeStateAt(hours, today, isAhead),
+      longClose: longCloseAt(hours, today, isAhead),
+      closedAt: lastCloseAt(hours, today, isAhead),
+    };
+  }
+  kept.set(hours, { from, until, answer });
+  return answer;
+}
+
 export type HomeTerms = Pick<UserVenueMarket, 'session' | 'tradingHours'>;
+
+const dateOf = (ms: number | null): Date | null => (ms === null ? null : new Date(ms));
+const datesOf = ({ state, longClose, closedAt }: HomeAnswer) => ({
+  state: state && { open: state.open, reopensAt: dateOf(state.reopensAt) },
+  longClose: longClose && { from: new Date(longClose.from), until: new Date(longClose.until) },
+  closedAt: dateOf(closedAt),
+});
 
 /** What is published about each market's home market at one moment; a market with no published schedule is not known. */
 export function homeTermsAt(now: Date): (coin: string) => HomeTerms {
-  const states = new Map<HomeHours, ReturnType<typeof homeStateAt>>();
-  const longCloses = new Map<HomeHours, ReturnType<typeof longCloseAt>>();
-  const closedAts = new Map<HomeHours, Date | null>();
+  // Dates of this call's own: a caller that changes one changes nobody else's.
+  const dated = new Map<HomeHours, ReturnType<typeof datesOf>>();
   return (coin) => {
     const published = BY_COIN.get(coin);
     if (!published) return { session: { known: false }, tradingHours: { known: false } };
     const { hours, band, bandBps, bandMoves } = published;
-    if (!states.has(hours)) states.set(hours, homeStateAt(hours, now.getTime()));
-    const state = states.get(hours) ?? null;
-    if (!longCloses.has(hours)) longCloses.set(hours, longCloseAt(hours, now.getTime()));
-    const longClose = longCloses.get(hours) ?? null;
-    if (!closedAts.has(hours)) closedAts.set(hours, lastCloseAt(hours, now.getTime()));
-    const closedAt = closedAts.get(hours) ?? null;
+    let home = dated.get(hours);
+    if (!home) dated.set(hours, (home = datesOf(homeAnswerAt(hours, now.getTime()))));
+    const { state, longClose, closedAt } = home;
     return {
       tradingHours: { known: true, value: `24/7 on the venue. Outside price: ${hours.words}.` },
       session:

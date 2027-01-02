@@ -12,7 +12,7 @@ export default defineConfig({
   test: {
     ...TEST_BUDGET,
     globalSetup: ['test/support/global-setup.ts'],
-    include: ['src/**/*.test.ts', 'test/sim/**/*.test.ts', 'test/e2e/{desk,flow,kill,page}.test.ts'],
+    include: ['src/**/*.test.ts', 'test/sim/**/*.test.ts', 'test/e2e/{desk,flow,kill,kill-all-at-once,page,room,shut-out}.test.ts'],
     // Each file starts a network and servers of its own, one after the other.
     fileParallelism: false,
     // These only end a test that hangs. No test looks at how long something takes.

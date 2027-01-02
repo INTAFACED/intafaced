@@ -3,7 +3,9 @@ import { defineProcedure, type Refusals } from './procedure.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
-const WRITE = { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' } as const;
+/** Only the person loosens their own limit. A program's key may make it stricter where a call says so. */
+const WRITE = { caller: 'scope', scope: 'trade:write', keys: 'never', check: 'venueTradeClear' } as const;
+const TIGHTEN = { ...WRITE, keys: 'only_tighter' } as const;
 
 const owner = z.string().max(64);
 
@@ -50,7 +52,7 @@ export const COOL_DOWN_SET = defineProcedure({
   name: 'trade.coolDown.set',
   kind: 'mutation',
   path: 'coolDown.set',
-  access: WRITE,
+  access: TIGHTEN,
   refusals: refuse({ ...COMMON, 'trade.cool_down_field_invalid': 'BAD_REQUEST' }),
   input: z.object({ owner, minutes: z.number(), mode: z.enum(COOL_DOWN_MODES).optional() }),
   output: coolDownViewSchema,
@@ -68,7 +70,7 @@ export const COOL_DOWN_HOLD = defineProcedure({
   name: 'trade.coolDown.hold',
   kind: 'mutation',
   path: 'coolDown.hold',
-  access: WRITE,
+  access: TIGHTEN,
   refusals: refuse({ ...COMMON, 'trade.cool_down_field_invalid': 'BAD_REQUEST' }),
   input: z.object({ owner, until: z.string().datetime() }),
   output: z.object({ until: z.string() }),

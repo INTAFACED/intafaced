@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { reaching, readable, rounds } from './scale.ts';
+import { inSight, reaching, readable, rounds } from './scale.ts';
 
 // Catches (#18917): with six charts ZEC showed only its last price, so nobody could tell how far the candles moved.
 test('a small chart shows two prices beside the last one, wherever that one stands', () => {
@@ -30,4 +30,19 @@ test('a liquidation is in the picture while the candles can still be read', () =
   expect(reaching(minutes, 50_100)).toEqual({ lo: 49_380, hi: 50_100 });
   expect(reaching(minutes, 18_198)).toEqual(minutes);
   expect(reaching(minutes, Number.NaN)).toEqual(minutes);
+});
+
+// Catches: a day chart pulled down past its last candle that stood empty until Latest was pressed, also after leaving the room.
+test('however far the prices are pulled, the candles stay in the picture', () => {
+  const candles = { lo: 100, hi: 110 };
+  expect(inSight('linear', { lo: 200, hi: 240 }, candles)).toEqual({ lo: 100, hi: 140 });
+  expect(inSight('linear', { lo: 20, hi: 60 }, candles)).toEqual({ lo: 70, hi: 110 });
+  // Pulled large, a quarter of the height stays filled.
+  expect(inSight('linear', { lo: 120, hi: 124 }, candles)).toEqual({ lo: 109, hi: 113 });
+  // What still shows them is left alone.
+  const seen = { lo: 105, hi: 145 };
+  expect(inSight('linear', seen, { lo: 90, hi: 120 })).toBe(seen);
+  const far = inSight('log', { lo: 1000, hi: 2000 }, candles);
+  expect(far.lo).toBeLessThan(110);
+  expect(far.hi / far.lo).toBeCloseTo(2);
 });

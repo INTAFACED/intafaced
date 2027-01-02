@@ -2,14 +2,6 @@ export const IDENTITY_GROUNDING_UNWIRED = 'support.identity_grounding_unwired' a
 const IDENTITY_GROUNDING_UNPROBED = 'support.identity_grounding_unprobed' as const;
 const SUPPORT_STORE_UNPROBED = 'support.store_unprobed' as const;
 
-export class IdentityGroundingUnwiredError extends Error {
-  readonly code = IDENTITY_GROUNDING_UNWIRED;
-  constructor() {
-    super('identity grounding unwired: INTERNAL_SERVICE_SECRET missing (named refuse, not plane_dark)');
-    this.name = 'IdentityGroundingUnwiredError';
-  }
-}
-
 export function identitySecretSet(secret: string | undefined | null): boolean {
   return typeof secret === 'string' && secret.trim().length > 0;
 }

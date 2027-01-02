@@ -1,9 +1,11 @@
+import { edgeRooms } from '../../beta/beta-rooms-list.mjs';
 import { createHmac } from 'node:crypto';
 import { loadProfile } from '../owner-settings.mjs';
 import path from 'node:path';
 import { confirmFounderEmails } from '../local-test-founders.mjs';
 import { founderSignIn, makeContext } from '../local-test-gates.mjs';
 import { publicWords } from '../public-words.mjs';
+import { standInService } from '../stand-in-owner-provider.mjs';
 import { OPEN_LEVEL, outerLogin, REMEMBERED, shortWayIn } from '../short-way-in.mjs';
 
 export const TEST_MEMBERSHIP_TIERS = Object.freeze([
@@ -43,6 +45,28 @@ export async function confirmLocalFounderEmails({ STATE, marker, edgeUrl, say })
   }
 }
 
+const KEYS_OF_WALLETS = ['TURNKEY_ORGANIZATION_ID', 'TURNKEY_API_PUBLIC_KEY', 'TURNKEY_API_PRIVATE_KEY'];
+/**
+ * Who makes the wallets that open with a passkey. With LOCAL_STACK_TEST_OWNER_PROVIDER that is a stand-in on this machine, never behind a public address.
+ * With the owner's own one the wait for a mailed code stays blank, so nobody is offered one: how long it is, and that the provider then gets to know an address,
+ * is the owner's decision.
+ */
+export function walletProvider({ PUBLIC_ORIGIN, vendorKeys }, env = process.env) {
+  const wait = { IDENTITY_WALLET_RECOVERY_WAIT_SECONDS: testValue('IDENTITY_WALLET_RECOVERY_WAIT_SECONDS') };
+  const standIn = env.LOCAL_STACK_TEST_OWNER_PROVIDER ?? '';
+  if (env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET !== 'turnkey') return wait;
+  if (!standIn) return vendorKeys(KEYS_OF_WALLETS, undefined, 'LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey');
+  if (PUBLIC_ORIGIN) throw new Error('LOCAL_STACK_TEST_OWNER_PROVIDER is for a stack without a public address.');
+  const { organizationId, publicKey, privateKey } = standInService();
+  return {
+    ...wait,
+    TURNKEY_ORGANIZATION_ID: organizationId,
+    TURNKEY_API_PUBLIC_KEY: publicKey,
+    TURNKEY_API_PRIVATE_KEY: privateKey,
+    TURNKEY_TEST_URL: `TEST:${standIn}`,
+  };
+}
+
 function screeningSwitch(env) {
   const mode = process.env.LOCAL_STACK_IDENTITY_SCREENING;
   if (mode === 'only') return { ...env, INTAFACED_UNSIGNED_SANCTIONS_ROWS: 'off' };
@@ -59,6 +83,8 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
   name: 'identity',
   env: () => ({
     ...c('svc-identity', PORTS.identity),
+    ...(edgeRooms().PERSONAL_PAY_URL ? { IDENTITY_PAY_URL: edgeRooms().PERSONAL_PAY_URL } : {}),
+    ...(edgeRooms().LAB_URL ? { IDENTITY_LAB_URL: edgeRooms().LAB_URL } : {}),
     DATABASE_URL: dbUrl('svc_identity', secrets),
     ...(process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS
       ? { REFRESH_RECOVERY_SECONDS: process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS }
@@ -70,13 +96,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     WEBAUTHN_RP_ID: PUBLIC_ORIGIN ? new URL(PUBLIC_ORIGIN).hostname : 'localhost',
     WEBAUTHN_RP_NAME: PUBLIC_ORIGIN ? 'INTAFACED' : 'INTAFACED (LOCAL TEST)',
     WEBAUTHN_ORIGIN: PUBLIC_ORIGIN ?? CUSTOMER_LOCALHOST_ORIGIN,
-    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
-      ? vendorKeys(
-          ['TURNKEY_ORGANIZATION_ID', 'TURNKEY_API_PUBLIC_KEY', 'TURNKEY_API_PRIVATE_KEY'],
-          undefined,
-          'LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey',
-        )
-      : {}),
+    ...walletProvider({ PUBLIC_ORIGIN, vendorKeys }),
     ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' && process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS
       ? {
           IDENTITY_EMBEDDED_WALLET_WALKERS: `TEST:${process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS}`,
@@ -87,6 +107,10 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       : {}),
     IDENTITY_TRADE_ADMISSION_SECRET: secrets.tradeAdmission,
     IDENTITY_PAY_ADMISSION_SECRET: secrets.payAdmission,
+    // What the rooms that send for a person hold (`moneyRooms` in tooling/beta/beta-rooms-list.mjs) also says whether that person froze their account.
+    IDENTITY_FREEZE_READ_SECRET: secrets.moneyRooms,
+    // And to payments between people alone, what an account they have to do with is called now.
+    IDENTITY_OPEN_ACCOUNT_READ_SECRET: secrets.moneyRooms,
     IDENTITY_EDGE_AUTHORITY_SECRET: secrets.edgeAuthority,
     IDENTITY_WS_AUTHORITY_SECRET: secrets.wsAuthority,
     IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '600',
@@ -132,6 +156,8 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_NEW_DEVICE_CHECK: testValue('IDENTITY_NEW_DEVICE_CHECK'),
     IDENTITY_NEW_DEVICE_TTL_SECONDS: testValue('IDENTITY_NEW_DEVICE_TTL_SECONDS'),
     IDENTITY_NEW_DEVICE_MAX_ATTEMPTS: testValue('IDENTITY_NEW_DEVICE_MAX_ATTEMPTS'),
+    IDENTITY_CONTACT_CHANGE_TTL_SECONDS: testValue('IDENTITY_CONTACT_CHANGE_TTL_SECONDS'),
+    IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS: testValue('IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS'),
     ...(process.env.LOCAL_STACK_IDENTITY_MFA_RESET_WAIT === 'off'
       ? {}
       : { IDENTITY_MFA_RESET_WAIT_SECONDS: testValue('IDENTITY_MFA_RESET_WAIT_SECONDS') }),

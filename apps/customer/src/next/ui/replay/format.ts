@@ -2,6 +2,7 @@
  * Exact display formatting and plain trader wording for ten-minute twin-future replays.
  * Every cent rounding uses exact 18-decimal bigint math from `base/dec.ts`.
  */
+import { nearest, usd as dollars } from '../../base/cents.ts';
 import { abs, cmp, div, places, round } from '../../base/dec';
 import { utcDay } from '../../base/shared';
 import type { Dec } from '../../plug';
@@ -21,19 +22,10 @@ export function fixedDec(value: Dec, decimals: number): string {
 }
 
 /** Exact dollar amount to the cent: "$4,297.50" or "−$452.50". */
-export function usd(value: Dec): string {
-  const s = fixedDec(value, 2);
-  return s.startsWith('−') ? `−$${s.slice(1)}` : `$${s}`;
-}
+export const usd = (value: Dec): string => dollars(value);
 
 /** Exact signed dollar amount to the cent: "+$1,659.75", "−$42.10", "$0.00". */
-export function signedUsd(value: Dec): string {
-  const r = round(value, 2, 'half-up');
-  const c = cmp(r, '0');
-  if (c === 0) return '$0.00';
-  const mag = fixedDec(abs(r), 2);
-  return c > 0 ? `+$${mag}` : `−$${mag}`;
-}
+export const signedUsd = (value: Dec): string => dollars(value, { plus: true });
 
 /** Splits a signed or unsigned dollar string into whole-dollar head and `.cc` cents for quiet-cent hero typography. */
 export function splitUsd(formatted: string): { readonly head: string; readonly cents: string } {
@@ -44,7 +36,7 @@ export function splitUsd(formatted: string): { readonly head: string; readonly c
 
 /** Exact compact signed dollar for tight phone market chips: "+$157.6K", "−$1.2K", "+$767". */
 export function compactSignedUsd(value: Dec): string {
-  const r = round(value, 2, 'half-up');
+  const r = nearest(value);
   const c = cmp(r, '0');
   if (c === 0) return '$0';
   const mag = abs(r);
@@ -85,7 +77,7 @@ export const inOwnTime = (words: string, now: number = Date.now()): string =>
 
 /** Tone class for signed dollar values without relying on colour alone. */
 export function deltaTone(value: Dec): 'up' | 'down' | 'flat' {
-  const r = round(value, 2, 'half-up');
+  const r = nearest(value);
   const c = cmp(r, '0');
   return c > 0 ? 'up' : c < 0 ? 'down' : 'flat';
 }
@@ -105,11 +97,11 @@ export function decisionLabel(decision: ReplayDecision, fallback?: string): stri
       return 'Close everything';
     case 'protect': {
       const c = coinOf(decision.symbol);
-      if (decision.stopAction === 'set' && decision.stopPrice) return `${c} stop at ${px(decision.stopPrice)}`;
-      if (decision.stopAction === 'entry') return `${c} stop at entry`;
-      if (decision.stopAction === 'none') return `Remove ${c} stop`;
-      if (decision.targetAction === 'set' && decision.targetPrice) return `${c} target at ${px(decision.targetPrice)}`;
-      if (decision.targetAction === 'none') return `Remove ${c} target`;
+      if (decision.stopAction === 'set' && decision.stopPrice) return `${c} stop loss at ${px(decision.stopPrice)}`;
+      if (decision.stopAction === 'entry') return `${c} stop loss at entry`;
+      if (decision.stopAction === 'none') return `Remove ${c} stop loss`;
+      if (decision.targetAction === 'set' && decision.targetPrice) return `${c} take profit at ${px(decision.targetPrice)}`;
+      if (decision.targetAction === 'none') return `Remove ${c} take profit`;
       return fallback || `Update ${c} exits`;
     }
     case 'close': {
@@ -141,11 +133,11 @@ export function decisionGerund(decision: ReplayDecision, fallback?: string): str
       return 'Closing everything';
     case 'protect': {
       const c = coinOf(decision.symbol);
-      if (decision.stopAction === 'set' && decision.stopPrice) return `Setting a stop on ${c} at ${px(decision.stopPrice)}`;
-      if (decision.stopAction === 'entry') return `Moving the ${c} stop to entry`;
-      if (decision.stopAction === 'none') return `Removing the ${c} stop`;
-      if (decision.targetAction === 'set' && decision.targetPrice) return `Setting a target on ${c} at ${px(decision.targetPrice)}`;
-      if (decision.targetAction === 'none') return `Removing the ${c} target`;
+      if (decision.stopAction === 'set' && decision.stopPrice) return `Setting a stop loss on ${c} at ${px(decision.stopPrice)}`;
+      if (decision.stopAction === 'entry') return `Moving the ${c} stop loss to entry`;
+      if (decision.stopAction === 'none') return `Removing the ${c} stop loss`;
+      if (decision.targetAction === 'set' && decision.targetPrice) return `Setting a take profit on ${c} at ${px(decision.targetPrice)}`;
+      if (decision.targetAction === 'none') return `Removing the ${c} take profit`;
       return fallback || `Updating ${c} exits`;
     }
     case 'close': {
@@ -171,4 +163,13 @@ export function decisionGerund(decision: ReplayDecision, fallback?: string): str
 /** Removes any internal "A · " or "B · " prefixes from engine event wording for trader-facing copy. */
 export function plainEventWords(words: string): string {
   return plainNames(words.replace(/^(?:Future\s+)?[AB]\s*·\s*/i, ''));
+}
+
+/** Where two names stand between `top` and `bottom`: near their lines and never less than `gap` apart. At an edge both move, not only the one that meets it. */
+export function keptApart(upper: number, lower: number, gap: number, top: number, bottom: number): readonly [number, number] {
+  const within = (y: number, to: number): number => Math.max(top, Math.min(to, y));
+  const [a, b] = [within(upper, bottom), within(lower, bottom)];
+  if (b - a >= gap) return [a, b];
+  const first = within((a + b - gap) / 2, bottom - gap);
+  return [first, first + gap];
 }

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Live, Order, Position } from '../../plug';
+import { STRATEGY_RUN_ENDS } from '@intafaced/contracts/trade-strategy-runs-procedures';
+import type { Known } from '../../plug';
 import type { Answer } from '../../plug/person';
+import type { Trades } from '../../base/reviews';
 import { exchange, type Exchange } from '../orders/exchange.testkit';
 import type { Answer as Reading } from '../store';
 import type { Count, DayLoss, Pause } from './met';
@@ -34,6 +37,7 @@ const dayLoss = (over: Partial<DayLoss> = {}, today: Partial<NonNullable<DayLoss
   ...over,
 });
 const LOST = { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
+const AWAY = { ok: false as const, reason: 'uncertain' as const, status: 503, code: 'trade.daily_loss_unavailable', message: 'TEST: away' };
 const ok = <T>(data: T) => ({ ok: true as const, data });
 
 /** The rules on a pretend exchange that really cancels, with a service that keeps them. */
@@ -46,10 +50,13 @@ function world() {
     count: { ...sim, active: null, pending: null, countsFrom: null, counted: null } as Count,
     /** Its answer to a change is lost: before it arrived, or after. */
     lose: null as null | 'before' | 'after',
+    /** The exchange is away, so the limit for a day can't be read or changed. */
+    away: false,
     asked: [] as { name: string; input: Record<string, unknown> }[],
   };
   const change = <T>(name: string, input: Record<string, unknown>, apply: () => T) => {
     service.asked.push({ name, input });
+    if (service.away) return AWAY;
     if (service.lose === 'before') return LOST;
     const answer = ok(apply());
     return service.lose === 'after' ? LOST : answer;
@@ -66,7 +73,13 @@ function world() {
         service.loss = dayLoss({ active: { mode: input['mode']!, limit: input['limit']! } }, { ...service.loss.today, reached });
         return service.loss;
       });
-    if (name === 'trade.dailyLoss.get') return ok(service.loss);
+    if (name === 'trade.dailyLoss.setForTomorrow')
+      return change(name, input, () => {
+        const pending = { terms: { mode: input['mode']!, limit: input['limit']! }, effectiveAt: MIDNIGHT };
+        service.loss = { ...service.loss, pending };
+        return service.loss;
+      });
+    if (name === 'trade.dailyLoss.get') return service.away ? AWAY : ok(service.loss);
     if (name === 'trade.coolDown.get') return ok(service.pause);
     throw new Error(name);
   };
@@ -98,7 +111,13 @@ function world() {
     },
     watch: () => () => undefined,
   });
-  const seen = { orders: true, watched: true, borrowed: false, foreign: [] as string[] };
+  const seen = {
+    orders: true,
+    watched: true as boolean | null,
+    borrowed: false,
+    foreign: [] as string[],
+    ideas: { is: 'known', value: [], at: T0 } as Known<readonly Trades[]>,
+  };
   const reading = <T>(read: () => T) => ({ read: (): Reading<T> => ({ value: read(), at: T0 }), watch: () => () => undefined });
   const rules = createRules({
     whose: () => 'me',
@@ -111,6 +130,7 @@ function world() {
     orders: now(() => (seen.orders ? orders() : null)),
     positions: now(positions),
     names: (id) => ({ base: id.replace('-PERP', ''), priceStep: () => '1' }),
+    ideas: { read: () => seen.ideas as Known<readonly never[]>, watch: () => () => undefined },
     review: tab.review,
     send: tab.send,
     ours: (id) => !seen.foreign.includes(id),
@@ -155,7 +175,7 @@ describe('done for now', () => {
     expect(takes.slice(1)).toEqual([
       'Cancels 2 waiting orders: buy 0.1 BTC at 45,000 and sell 0.3 BTC at 61,000.',
       'BTC long stays open, without a stop.',
-      'Stops and targets stay, and you can always close.',
+      'Stop losses and take profits stay, and you can always close.',
       'It can’t be made shorter. It covers this desk only, not the exchange’s own page.',
     ]);
     const answer = await running(rules.do({ do: 'done', until }));
@@ -254,6 +274,31 @@ describe('the most to lose in a day', () => {
     expect(at(x)).toEqual([]);
   });
 
+  // Catches: a limit for tomorrow that stops today's new trades or takes a waiting order away, because today lost more than that already.
+  it('from tomorrow leaves today as it is, also when today has lost more', async () => {
+    const { x, service, rules, bid } = world();
+    await bid('45000');
+    service.loss = dayLoss({}, { loss: '600' });
+    const order = { do: 'rule', dayLoss: { most: '500', hard: true, from: 'tomorrow' } } as const;
+    const { refused, takes } = rules.before(order);
+    expect(refused).toBeNull();
+    expect(takes.slice(0, 2)).toEqual([
+      expect.stringMatching(/^Counts from .*: when a day’s loss reaches 500 USDC, new trades wait until that day is over\.$/),
+      'Nothing changes today. You can still trade, and no order is cancelled.',
+    ]);
+    // Also when the answer is lost on its way: what the service keeps now is the answer.
+    service.lose = 'after';
+    const answer = await running(rules.do(order));
+    expect([answer.result, words(answer)]).toEqual([
+      'done',
+      expect.stringMatching(/^It counts from (?:tomorrow )?\d\d:\d\d\. Today stays as it is\.$/),
+    ]);
+    expect(service.asked).toEqual([{ name: 'trade.dailyLoss.setForTomorrow', input: { owner: '0xa1', limit: '500', mode: 'blocking' } }]);
+    expect(at(x)).toEqual(['45000']);
+    const now = (rules.rules.read() as { value: { met: object | null; dayLoss: { now: object | null; coming: object | null } } }).value;
+    expect(now).toMatchObject({ met: null, dayLoss: { now: null, coming: { to: { most: '500', hard: true }, at: Date.parse(MIDNIGHT) } } });
+  });
+
   // Catches: "$0 lost" about an account that nobody could read, and "the limit is off" while its loss got smaller again.
   it('never calls an unread day a quiet one, and stays reached until the day is over', () => {
     const { service, rules } = world();
@@ -280,5 +325,123 @@ describe('the most to lose in a day', () => {
     // Nobody may cancel for them while they are away, so nobody promises it.
     seen.watched = false;
     expect(rules.before(limit('400')).takes[2]).toMatch(/^Orders that wait to open something stay until you cancel them/);
+  });
+
+  // Catches: "they are cancelled then" while nobody could read whether INTAFACED may cancel for them (#17515).
+  it('says that it can’t tell while the permission can’t be read, and promises nothing', () => {
+    const { seen, rules } = world();
+    seen.watched = null;
+    const { takes } = rules.before(limit('400'));
+    expect(takes[2]).toMatch(/may stay: whether INTAFACED may cancel them for you can’t be read right now\.$/);
+    seen.orders = false;
+    const done = rules.before({ do: 'done', until }).takes;
+    expect(done[1]).toMatch(/Cancel those that open something yourself: whether INTAFACED may do it for you can’t be read either\.$/);
+    expect([...takes, ...done].join(' ')).not.toMatch(/cancelled then|as soon as they can be/);
+  });
+});
+
+// Catches: "Stops and targets stay, and you can always close" over a limit that sold an idea's 0.5 ZEC and ended it for good (31 Dec 2026).
+describe('what trades automatically', () => {
+  const idea = (some: Partial<Trades> = {}): Trades => ({
+    state: 'running',
+    began: T0 - HOUR,
+    holds: [{ side: 'long', size: '0.5', coin: 'ZEC', stop: null }],
+    inAll: '-0.3351',
+    ...some,
+  });
+  const trading = (...value: Trades[]): Known<readonly Trades[]> => ({ is: 'known', value, at: T0 });
+  const day = (most: string, hard = true, from?: 'tomorrow') =>
+    ({ do: 'rule', dayLoss: { most, hard, ...(from ? { from } : {}) } }) as const;
+  const blocking = (most: string, today: Partial<NonNullable<DayLoss['today']>> = {}) =>
+    dayLoss({ active: { mode: 'blocking', limit: most } }, today);
+
+  // The service ends them with a limit for a day whether it is a first one, smaller, larger, off, from tomorrow or one that only warns.
+  const EVERY: readonly (readonly [string, DayLoss, Parameters<ReturnType<typeof world>['rules']['before']>[0]])[] = [
+    ['a first one', dayLoss({}, { loss: '1' }), day('500')],
+    ['one that today has passed', dayLoss({}, { loss: '600' }), day('500')],
+    ['one while today can’t be read', dayLoss({}, { loss: null }), day('500')],
+    ['one that only warns', dayLoss({}, { loss: '1' }), day('500', false)],
+    ['one that only warns and is passed', dayLoss({}, { loss: '600' }), day('500', false)],
+    ['one from tomorrow', dayLoss({}, { loss: '600' }), day('500', true, 'tomorrow')],
+    ['a smaller one', blocking('500', { loss: '1' }), day('400')],
+    ['a larger one', blocking('500', { loss: '1' }), day('900')],
+    ['a hard one that shall only warn', blocking('500', { loss: '1' }), day('500', false)],
+    ['none any more', blocking('500', { loss: '1' }), { do: 'rule', dayLoss: null }],
+  ];
+  it.each(EVERY)('is said to end before a yes to %s', (_, loss, order) => {
+    const { service, seen, rules } = world();
+    service.loss = loss;
+    const says = () => rules.before(order).takes.join(' ');
+    const before = says();
+    expect(before).not.toMatch(/idea/);
+    seen.ideas = trading(idea());
+    expect(says()).toMatch(
+      /[Yy]our idea closes what it holds( now)? and stops for good\. Right now it holds 0\.5 ZEC\. It has lost 0\.34 USDC so far\./,
+    );
+    expect(says()).not.toMatch(/(^|\. )Stop losses and take profits stay/);
+    seen.ideas = { is: 'unknown', why: '' };
+    expect(says()).toMatch(/What your ideas trade can’t be read right now\. .*stops for good\./);
+    seen.ideas = { is: 'loading' };
+    expect(says()).toMatch(/hasn’t been read yet\. .*stops for good\./);
+    // One that waits for their wallet or is over loses nothing by it.
+    seen.ideas = trading(idea({ state: 'waiting' }), idea({ state: 'over' }));
+    expect(says()).toBe(before);
+  });
+  it('is every reason of the service that is a rule of their own', () => {
+    // A new one here ends ideas as well: the review of that rule has to say so, and then it belongs into this list and into EVERY.
+    expect(STRATEGY_RUN_ENDS.filter((why) => why.startsWith('person_'))).toEqual(['person_daily_loss']);
+  });
+
+  it('is counted, with what is unread named and copied traders beside ideas', () => {
+    const { service, seen, rules } = world();
+    service.loss = dayLoss({}, { loss: '600' });
+    const says = (...all: Trades[]) => {
+      seen.ideas = trading(...all);
+      return rules.before(day('500')).takes;
+    };
+    const btc = idea({ holds: [{ side: 'short', size: '0.00978', coin: 'BTC', stop: null }], inAll: '2' });
+    expect(says(idea(), btc).slice(1, 3)).toEqual([
+      'Your 2 ideas close what they hold now and stop for good.',
+      'Right now they hold 0.5 ZEC and 0.00978 BTC sold short. Together they have made 1.66 USDC so far.',
+    ]);
+    expect(says(idea(), idea({ holds: null, inAll: null }))[2]).toBe(
+      'Right now they hold 0.5 ZEC. What one of them holds can’t be read, so there may be more. What they made can’t be read right now.',
+    );
+    expect(says(idea({ holds: [], inAll: '0' }))[2]).toBe('Right now it holds nothing. It has made nothing so far.');
+    expect(says(idea({ holds: null }))[2]).toBe('What it holds can’t be read right now. It has lost 0.34 USDC so far.');
+    expect(says(idea(), idea({ what: 'copy' }))[1]).toBe('Your idea and your copied trader close what they hold now and stop for good.');
+    expect(says(idea({ what: 'copy' }))[1]).toBe('Your copied trader closes what it holds now and stops for good.');
+  });
+
+  // The service ends only what traded already when the limit was reached.
+  it('goes on tomorrow when it began after the limit was reached', () => {
+    const { service, seen, rules } = world();
+    service.loss = blocking('500', { loss: '600', reached: true, reachedAt: new Date(T0 - 1_000).toISOString() });
+    seen.ideas = trading(idea({ began: T0 - 500, holds: [] }));
+    const says = rules.before(day('400')).takes.join(' ');
+    expect(says).toMatch(/Your idea opens nothing before .* either, and continues automatically after that\./);
+    expect(says).not.toMatch(/for good/);
+  });
+  it('is said once more when the limit is set, and only waits while they are done', async () => {
+    const { service, seen, rules } = world();
+    seen.ideas = trading(idea());
+    expect(rules.before({ do: 'done', until }).takes.join(' ')).toMatch(
+      /Your idea opens nothing before .* either, and continues automatically after that\./,
+    );
+    service.loss = dayLoss({}, { loss: '600' });
+    expect(words(await running(rules.do(day('500'))))).toMatch(
+      /^New trades wait until .*\. Your idea closes what it holds now and stops for good\.$/,
+    );
+  });
+
+  // Catches: "it may count already" about a limit that our service says it didn't change, because the exchange was away.
+  it('says that nothing is changed while the exchange is away', async () => {
+    const { service, rules } = world();
+    service.away = true;
+    expect(await running(rules.do(day('500')))).toMatchObject({
+      result: 'refused',
+      code: 'trade.daily_loss_unavailable',
+      words: 'Your limits can’t be read right now, so nothing is changed. Try again in a moment.',
+    });
   });
 });

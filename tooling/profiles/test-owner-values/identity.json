@@ -111,10 +111,25 @@
       "value": "1",
       "note": "TEST: after the cap a new request is refused for one hour after the last rejection (J-identity-08 #4)."
     },
+    "IDENTITY_CONTACT_CHANGE_TTL_SECONDS": {
+      "service": "identity",
+      "value": "600",
+      "note": "TEST: the code mailed to a new e-mail address works for ten minutes, so that a change of address and the notice to the old one can be tried (project-state#6129)."
+    },
+    "IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS": {
+      "service": "identity",
+      "value": "5",
+      "note": "TEST: five wrong codes end a change of e-mail address (project-state#6129)."
+    },
     "IDENTITY_MFA_RESET_WAIT_SECONDS": {
       "service": "identity",
       "value": "20",
       "note": "A locked-out second-step reset completes twenty seconds after its mailed code is confirmed, so the journey sees the waiting time, a stop from a signed-in session, and a reset that completes (J-identity-05 #2, #3)."
+    },
+    "IDENTITY_WALLET_RECOVERY_WAIT_SECONDS": {
+      "service": "identity",
+      "value": "20",
+      "note": "TEST: the code that lets somebody back into the wallet we made with them can be mailed twenty seconds after they asked, so the journey sees the wait, a stop from another device, and a lost phone replaced (project-state#6129)."
     },
     "IDENTITY_SELF_FREEZE_LIFT_WAIT_SECONDS": {
       "service": "identity",

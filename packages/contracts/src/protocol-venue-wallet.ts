@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-export const PROTOCOL_VENUE_WALLET_CONTRACT_VERSION = 1 as const;
-
 export const PROTOCOL_VENUE_WALLET_REFUSALS = [
   'protocol.wallet_session_unset',
   'protocol.wallet_session_origin_unlisted',
@@ -14,7 +12,6 @@ export const PROTOCOL_VENUE_WALLET_REFUSALS = [
   'protocol.venue_connection_none',
   'protocol.venue_connection_expired',
 ] as const;
-export type ProtocolVenueWalletRefusal = (typeof PROTOCOL_VENUE_WALLET_REFUSALS)[number];
 
 export const VENUE_WALLET_ACTIONS = ['deposit', 'withdraw'] as const;
 export type VenueWalletAction = (typeof VENUE_WALLET_ACTIONS)[number];

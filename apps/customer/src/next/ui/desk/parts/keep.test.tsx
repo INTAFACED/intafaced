@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import '../no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -67,6 +68,8 @@ test.each([
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   expect(field.value).toBe(typed);
+  // The files of the review came with the press on the size.
+  await act(async () => vi.dynamicImportSettled());
   await act(async () => document.querySelector<HTMLButtonElement>('#review')!.click());
   const sent = review.mock.lastCall?.[0];
   expect(sent?.do === 'close' ? sent.share : undefined).toBe(share);

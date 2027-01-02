@@ -1,17 +1,24 @@
 import {
+  EMBEDDED_WALLET_READS_AT_ONCE,
   PROTOCOL_EMBEDDED_WALLET_REFUSALS,
+  protocolEmbeddedWalletReadAllInputSchema,
   protocolEmbeddedWalletReadInputSchema,
   type EmbeddedWalletPasskey,
+  type ProtocolEmbeddedWalletBackedUp,
   type ProtocolEmbeddedWalletStatus,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
   PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_READ,
+  PROTOCOL_EMBEDDED_WALLET_READ_ALL,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_TICKET,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import type { NodeRead } from './provider-client';
+import { onWalletLeaving } from './leaving';
+import type { WalletDoor } from './owner-transaction';
+import type { NodeAsk, NodeRead, TicketFor } from './provider-client';
 
 const keepSessionFor = PROTOCOL_EMBEDDED_WALLET_REFUSALS;
 const SHARED_STATUS_TTL_MS = 30_000;
@@ -24,7 +31,12 @@ interface SharedStatusEntry {
 }
 
 let statusGeneration = 0;
-const sharedStatuses = new WeakMap<Pick<ApiClient, 'call'>, SharedStatusEntry>();
+let sharedStatuses = new WeakMap<Pick<ApiClient, 'call'>, SharedStatusEntry>();
+
+onWalletLeaving(() => {
+  statusGeneration += 1;
+  sharedStatuses = new WeakMap();
+});
 
 function awaitWithSignal<T>(flight: Promise<ApiResult<T>>, signal?: AbortSignal): Promise<ApiResult<T>> {
   if (!signal) return flight;
@@ -83,21 +95,55 @@ export function readSharedEmbeddedStatus(
   return awaitWithSignal(flight, signal);
 }
 
+/** The way to our service, there at once and opened when somebody needs it. */
+export const lateDoor = (opened: () => Promise<WalletDoor>): WalletDoor => ({
+  maySign: async (...asked) => (await opened()).maySign(...asked),
+  handedIn: async (...asked) => (await opened()).handedIn(...asked),
+  open: async (...asked) => (await opened()).open(...asked),
+  close: async (...asked) => (await opened()).close(...asked),
+  handIn: async (...asked) => (await opened()).handIn(...asked),
+  again: async (...asked) => (await opened()).again(...asked),
+  kept: async () => (await (await opened()).kept?.()) ?? null,
+});
+
 export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
   const read: NodeRead = async (method, params, chainId) => {
     const ask = protocolEmbeddedWalletReadInputSchema.safeParse({ chainId, method, params });
-    if (!ask.success) return null;
+    if (!ask.success) return undefined;
     const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_READ, ask.data, { keepSessionFor }).catch(() => null);
-    return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : null;
+    return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : undefined;
+  };
+  /** Several reads of one network in one question, each with its own answer in their order. Undefined: nobody answered that one. */
+  const readAll = async (asks: readonly NodeAsk[], chainId: number): Promise<unknown[]> => {
+    const some = asks.slice(0, EMBEDDED_WALLET_READS_AT_ONCE);
+    if (some.length === 0) return [];
+    const rest = readAll(asks.slice(some.length), chainId);
+    const ask = protocolEmbeddedWalletReadAllInputSchema.safeParse({ chainId, reads: some });
+    const answer = ask.success ? await api.call(PROTOCOL_EMBEDDED_WALLET_READ_ALL, ask.data, { keepSessionFor }).catch(() => null) : null;
+    const said = some.map((_, i) => {
+      const one = answer?.ok ? answer.data.answers[i] : null;
+      return one && one.error === null ? (one.result ?? null) : undefined;
+    });
+    return [...said, ...(await rest)];
+  };
+  /** Loaded when somebody signs, so nobody waits for it before the page stands. */
+  const door = lateDoor(async () => (await import('./wallet-door')).walletDoor(api, () => forgetEmbeddedWalletStatus(api)));
+  const ticketFor: TicketFor = async (act, hash) => {
+    const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_TICKET, { act, hash }, { keepSessionFor });
+    return answer.ok ? answer.data.ticket : null;
+  };
+  const status = async (signal?: AbortSignal) => {
+    const gen = statusGeneration;
+    const result = await api.call(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, { keepSessionFor, signal });
+    if (result.ok) storeStatus(api, gen, result.data);
+    return result;
   };
   return {
     read,
-    status: async (signal?: AbortSignal) => {
-      const gen = statusGeneration;
-      const result = await api.call(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, { keepSessionFor, signal });
-      if (result.ok) storeStatus(api, gen, result.data);
-      return result;
-    },
+    readAll,
+    door,
+    status,
+    ticketFor,
     create: async (passkey?: EmbeddedWalletPasskey) => {
       forgetEmbeddedWalletStatus(api);
       const result = await api.call(PROTOCOL_EMBEDDED_WALLET_CREATE, passkey ? { passkey } : {}, { keepSessionFor });
@@ -111,9 +157,10 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
       forgetEmbeddedWalletStatus(api);
       return result;
     },
-    backedUp: async () => {
+    /** `what`: what opens it beside that one passkey from now on. */
+    backedUp: async (what: ProtocolEmbeddedWalletBackedUp) => {
       forgetEmbeddedWalletStatus(api);
-      const result = await api.call(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, undefined, { keepSessionFor });
+      const result = await api.call(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, what, { keepSessionFor });
       forgetEmbeddedWalletStatus(api);
       return result;
     },

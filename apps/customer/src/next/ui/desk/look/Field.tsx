@@ -16,6 +16,7 @@ type Props = {
   /** How far the arrows, the wheel and a drag may go. What is typed stays as it is typed. */
   range?: readonly [least: Dec, most: Dec];
   hint?: string;
+  /** The window begins in this field. What stands in it is marked, so that typing replaces it. */
   startHere?: boolean;
   finish?: () => void;
 };
@@ -27,7 +28,8 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
   const id = useId(),
     box = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null);
-  const start = useRef<{ value: string; x: number; y: number; label: boolean } | null>(null);
+  const start = useRef<{ value: string; x: number; y: number; label: boolean } | null>(null),
+    begun = useRef(false);
   // The person's own signs stay until they leave the field: "1." is on its way to "1.5".
   const [raw, hear] = useState<string | null>(null);
   const moved = (from: string, n: number) => {
@@ -96,7 +98,7 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
       <label htmlFor={id}>{label}</label>
       <input
         ref={input}
-        data-start={startHere}
+        data-start={startHere || undefined}
         id={id}
         inputMode="decimal"
         autoComplete="off"
@@ -110,7 +112,9 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
           e.stopPropagation();
           adjust.current(stepCount(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey));
         }}
-        onFocus={() => {
+        onFocus={(e) => {
+          if (startHere && !begun.current) e.currentTarget.select();
+          begun.current = true;
           if (!readOnly) change?.(value);
         }}
         onBlur={() => {

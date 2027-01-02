@@ -1,12 +1,17 @@
 /** Which page stands in a column, and what it is called where you see your way. */
 import type { JSX } from 'react';
 import type { Plug } from '../../plug.ts';
-import { Activity, AwayIs, LineIs, Next, OrderIs, Told } from './lists.tsx';
+import { Activity, ClosedList, AwayIs, LineIs, Next, OrderIs, Told } from './lists.tsx';
 import { Everything, MoveIs, NAME, People, PlaceIs } from './money.tsx';
 import { Trades } from './mine.tsx';
+import { later } from './later.tsx';
+import { MonthsPage } from './months.tsx';
 import { Sold } from './sell.tsx';
+import { Taxes } from './taxes.tsx';
 import { Done, Lost } from './sure.tsx';
 import { baseOf, known, type Page } from './trail.ts';
+
+const MorningIs = later<{ said: string }>(() => import('./morning-is.tsx').then((m) => m.MorningIs));
 
 export function PageOf({ page: p }: { page: Page }): JSX.Element {
   switch (p.k) {
@@ -18,16 +23,24 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
       return <PlaceIs where={p.where} />;
     case 'next':
       return <Next />;
+    case 'closed':
+      return <ClosedList selection={p.selection} />;
     case 'away':
       return <AwayIs />;
     case 'activity':
       return <Activity />;
+    case 'taxes':
+      return <Taxes />;
+    case 'months':
+      return <MonthsPage />;
     case 'order':
       return <OrderIs id={p.id} />;
     case 'move':
       return <MoveIs id={p.id} />;
     case 'line':
       return <LineIs id={p.id} />;
+    case 'morning':
+      return <MorningIs said={p.said} />;
     case 'told':
       return <Told {...p} />;
     case 'lost':
@@ -57,9 +70,16 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'add':
     case 'send':
     case 'shift':
+    case 'leave':
     case 'sure':
     case 'suremoney':
     case 'suresell':
+    case 'pay':
+    case 'surepay':
+    case 'paid':
+    case 'collect':
+    case 'surewallet':
+    case 'fromwallet':
       return <></>;
   }
 }
@@ -76,10 +96,16 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Last 30 days';
     case 'money':
       return 'Money';
+    case 'taxes':
+      return 'Tax reports';
+    case 'months':
+      return 'Month by month';
     case 'place':
       return NAME[p.where];
     case 'next':
-      return 'What comes next';
+      return 'Upcoming';
+    case 'closed':
+      return 'Closed trades';
     case 'away':
       return 'Since you left';
     case 'activity':
@@ -110,6 +136,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return `Margin of ${name(p.id)}`;
     case 'alert':
       return 'Alert';
+    case 'morning':
+      return 'Your morning';
     case 'told':
       return 'Done';
     case 'lost':
@@ -124,12 +152,24 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Send';
     case 'send':
       return p.name ?? 'Address';
+    case 'pay':
+      return p.way === 'split' ? 'Split a bill' : p.way === 'ask' ? 'Ask for money' : 'Pay';
+    case 'paid':
+      return 'Between you';
+    case 'collect':
+      return known(plug.pay?.came.read())?.item?.way === 'out' ? 'Your link' : 'For you';
     case 'shift':
       return p.to === 'wallet' ? 'Withdraw' : 'Move';
+    case 'leave':
+      return 'Walk away';
     case 'sure':
     case 'suremoney':
     case 'suresell':
+    case 'surepay':
+    case 'surewallet':
       return 'Review';
+    case 'fromwallet':
+      return p.id ? 'Order' : 'From your wallet';
     case 'sold':
     case 'done':
       return 'Done';

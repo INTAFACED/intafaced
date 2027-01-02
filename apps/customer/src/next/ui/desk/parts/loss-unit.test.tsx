@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import '../no-owner-stacks.testkit.ts';
 import { act, type ContextType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -28,7 +29,7 @@ const market: Market = {
 
 // Catches: guessing a new trader from missing history, changing a size into a loss mid-edit,
 // dropping a stop on the way to Review, or overriding the unit the person picked.
-it('only offers loss first on a confirmed empty history and keeps the chosen unit', async () => {
+it('asks what a first order buys only on a confirmed empty history, and keeps the chosen unit', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box);
@@ -96,11 +97,13 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     const inherited = live([{ ended: 'filled' } as Past]);
     Object.assign(plug, { mode: 'practice', account: live(borrowed), money: { ...plug.money, hasTraded: live(true) } });
     await draw('borrowed', inherited);
-    expect(box.querySelector('[data-label="How much can you lose?"]')).toBeTruthy();
+    const asks = () => box.querySelector('.firstQuestion')?.textContent;
+    expect([asks(), unit()]).toEqual(['How much to buy', 'Dollars']);
+    // Dollars stand there already, and choosing them by hand is a choice too: then it is the ordinary ticket.
     await press('.unitNow');
     await press('[data-unit="quote"]');
     await draw('chose-size', inherited);
-    expect(unit()).toBe('USDC');
+    expect([asks(), unit()]).toEqual([undefined, 'USDC']);
     saved.clear();
     plug.account = still({ is: 'old', value: borrowed, at: 1 });
     await draw('stale', inherited);
@@ -130,6 +133,8 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     await press('[data-unit="loss"]');
     await draw('picked', live([{ ended: 'filled' } as Past]));
     expect(unit()).toBe('Loss');
+    // Catches: an empty field called Risk and nothing to press.
+    expect([...box.querySelectorAll('[data-size-chips] button')].map((one) => one.textContent)).toEqual(['$5.00', '$10.00', '$20.00']);
     saved.clear();
     plug.money = history;
     await draw('editing', NOT_YET);
@@ -146,19 +151,40 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
       ...preview(draft),
       effect: 'opens',
       price: '100',
+      worst: '100.5',
       size: '16',
-      ifStop: '-61.24',
+      ifStop: '-50',
       ifTarget: '23.76',
-      filled: { ifStop: '-50', ifTarget: '35' },
+      filled: { ifStop: '-40.8', ifTarget: '35' },
     });
+    // Catches: a first $100 that means what may be lost, more on offer than they can pay, and an order that goes to the review without its stop.
+    await draw('first', live([]));
+    const offered = () => [...box.querySelectorAll('[data-size-chips] button')].map((one) => one.textContent);
+    expect([asks(), offered()]).toEqual(['How much to buy', ['$100', '$500', '$1,000']]);
+    await act(async () => [...box.querySelectorAll<HTMLButtonElement>('[data-size-chips] button')][0]!.click());
+    expect(box.querySelector('.orderAction small')?.textContent).toBe(
+      'Buys 16 SOL. If SOL falls to 98.00, it sells for a loss of about $40.80, fees included.',
+    );
+    await press('.orderAction .cta');
+    expect(review.mock.lastCall![0]).toMatchObject({ do: 'open', side: 'long', size: { in: 'quote', amount: '100' }, stop: '98' });
+    review.mockClear();
+    // With Loss chosen, as before.
+    saved.set('desk:order-unit', 'loss');
     await draw('new', live([]), 'Daily limit reached');
     expect(unit()).toBe('Loss');
     expect(box.querySelector('.orderAction small')?.textContent).toBe('Daily limit reached');
     await draw('new', live([]));
-    expect(box.querySelector('[data-label="How much can you lose?"]')).toBeTruthy();
+    expect(box.querySelector('[data-label="Risk"]')).toBeTruthy();
     const submit = () => box.querySelector<HTMLButtonElement>('.orderAction button[type="submit"]')!;
-    expect(submit().disabled).toBe(true);
-    expect(box.querySelector('.orderAction small')?.textContent).toContain('Enter a loss in dollars');
+    // Without an amount the key puts the cursor where it belongs, says nothing and opens nothing.
+    const asksSize = async () => {
+      expect(box.querySelector('.orderAction small')?.textContent).toBe('');
+      await press('.orderAction .cta');
+      expect(document.activeElement).toBe(box.querySelector('.field:has(.unitNow) input'));
+      expect((document.activeElement as HTMLInputElement).value).toBe('');
+      expect(review).not.toHaveBeenCalled();
+    };
+    await asksSize();
     await type('50');
     expect(submit().disabled).toBe(false);
     // Catches: somebody asked to allow trading and to agree to a fee over an order that nothing on the screen describes.
@@ -208,17 +234,18 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     expect(box.querySelector('.profile')?.textContent).toContain('−$50.00');
     expect(box.querySelector('.levels [data-price="97"]')?.textContent).toContain('−$50.00');
     await press('.orderAction .cta');
-    expect(review).toHaveBeenCalledWith(expect.objectContaining({ size: { in: 'risk', amount: '50', atReach: false }, stop: '97' }));
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ size: { in: 'risk', amount: '50' }, stop: '97' }));
     expect(send).not.toHaveBeenCalled();
     await press('.unitNow');
     await press('[data-unit="base"]');
     await draw('back', live([]));
     expect(unit()).toBe('SOL');
-    expect(submit().disabled).toBe(true);
-    expect(box.querySelector('.orderAction small')?.textContent).toContain('Enter a size');
+    review.mockClear();
+    await asksSize();
     await type('16');
     expect(submit().disabled).toBe(false);
-    expect(box.querySelector('.profile')?.textContent).toContain('−$61.24');
+    // A typed risk counts from the worst price it may get. Any other size leads with what it makes from the price that is shown.
+    expect(box.querySelector('.profile')?.textContent).toContain('−$40.80');
   } finally {
     await act(async () => root.unmount());
     box.remove();

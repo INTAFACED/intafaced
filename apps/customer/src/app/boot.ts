@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
-import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
+import { askAhead } from './ask-ahead';
+import { asksAround } from './asks-around';
+import { watchFiles } from './late-files';
+import { MANUAL, NARROW, NEXT_PATHS, OPEN_PAGES, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
 type PageFiles = Readonly<Record<NextPage, readonly string[]>>;
@@ -78,14 +81,39 @@ export const STILL = `function (desk, narrow, W, H) {
  * What runs in the head, before any file of the app is there: it asks who is signed in, and asks for the files of the page that this address opens.
  * Each file names the next one only once it runs, a step to the server every time, so all of them are asked for here, in one.
  */
-export const bootScript = (files: PageFiles) => `(function () {
+export const bootScript = (
+  files: PageFiles,
+  frame = '',
+  sheets: readonly string[] = [],
+  rest?: string,
+  last?: string,
+  around: readonly string[] = [],
+  aroundPhone?: string,
+  keys = '',
+  spanish: readonly string[] = [],
+) => `(function () {
   try {${askEarly}
   } catch (e) {}
   var files = ${JSON.stringify(files)};
   var narrow = Math.min(screen.width, screen.height) < ${NARROW} || innerWidth < ${NARROW};
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
+  if (${MANUAL}.test(path) || ${OPEN_PAGES}.test(path)) return;
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
-  if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
+  // Whoever asks for it is shown around first, over the desk that this ends at.
+  // A phone gets its own (\`next/ui/phone-around/\`), and the film's link leads it elsewhere.
+  var isNew = false, shows = narrow ? ${JSON.stringify(aroundPhone ?? '')} : ${JSON.stringify(around[0] ?? '')};
+  if (shows && !(narrow && /[?&]from=film(&|$)/.test(location.search))) try {
+    isNew = window.__ifcAround = (${asksAround})(location);
+    // It begins at the beginning, also where this tab was in the middle of it.
+    if (isNew) sessionStorage.removeItem('intafaced.next.around.at');
+    isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
+  } catch (e) {}
+  if (isNew && !narrow) page = 'desk';
+  if (asked && page === 'desk' && !narrow && !isNew) asked.begins = ${askAhead};
+  // A link can select a desk and explicitly open the tour. Welcome is then the first frame,
+  // so it must not wait behind the film's render-blocking hold sheet.
+  var tourFirst = isNew && !narrow && new URLSearchParams(location.search).has('around');
+  if (!tourFirst && (path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
     // Read now: the app takes the film's words out of the address as soon as it starts.
     var seat = (${SEAT})(location.search), held = document.createElement('link');
     held.id = 'film-held';
@@ -115,7 +143,9 @@ export const bootScript = (files: PageFiles) => `(function () {
     } catch (e) {}
     var W = innerWidth / z, H = innerHeight / z, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Of a desk nobody knows here, only its outside: a box in a wrong place would jump. Of another room nothing but the words.
-    var boxes = !desk ? [] : theirs && !narrow ? [[4, 39, W - 8, H - 62]] : (${STILL})(signedIn ? 'open' : desk, narrow, W, H);
+    // An ultrawide begins on the Pro desk (\`next/ui/desk/boxes/desks.ts\`), whose many boxes aren't written here.
+    if (signedIn && desk) desk = 'open';
+    var boxes = !desk ? [] : !narrow && (theirs || (desk === 'open' && W >= 3008)) ? [[4, 39, W - 8, H - 62]] : (${STILL})(desk, narrow, W, H);
     var main = boxes[0] || [0, 0, W, H], what = !desk ? 'This page' : narrow ? 'Bitcoin' : 'The desk';
     var under = document.createElement('div'), line = document.querySelector('.opening'), size = 'calc(' + 1200 / innerWidth + ' * var(--vw, 1vw))';
     var rects = function (some, look) {
@@ -170,20 +200,83 @@ export const bootScript = (files: PageFiles) => `(function () {
       line.append(again);
     });
   }
-  files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
+  var is = page !== 'door' && narrow ? 'phone' : page, own = files[is], lettered;
+  var letters = own.find(function (href) { return /[.]woff2$/.test(href); });
+  // Until the files are here a frame of that page stands (\`next/frame/\`), for everybody who doesn't come from the film. The desk's asks for its other half
+  // itself, and on a first visit for its letters. The name of this script is the version: it holds the names of all files.
+  if (isNew && !held) {
+    document.documentElement.classList.add('comes-new');
+    var first = document.createElement('script');
+    first.type = 'module';
+    first.crossOrigin = '';
+    first.src = shows;
+    first.setAttribute('fetchpriority', 'high');
+    // What it brings along is asked for with it.
+    (narrow ? [] : ${JSON.stringify(around.slice(1))}).forEach(function (href) {
+      var beside = document.createElement('link');
+      beside.rel = 'modulepreload';
+      beside.setAttribute('fetchpriority', 'high');
+      beside.setAttribute('href', href);
+      document.head.append(beside);
+    });
+    document.head.append(first);
+    // Its words wait for the desk's own letters, so they never change their shape.
+    if (letters) try { document.fonts.add(new FontFace(narrow ? 'Glass' : 'Inter', 'url(' + letters + ')', narrow ? { weight: '200 900', stretch: '100% 104%', display: 'swap' } : { weight: '400 900' })); } catch (e) {}
+  }
+  if (is !== 'door' && !held && !isNew) try {
+    ${frame}
+    var desk = is === 'desk';
+    lettered = deskFrame({
+      page: is,
+      sheets: desk ? ${JSON.stringify(sheets)} : [],
+      letters: letters,
+      rest: desk ? ${JSON.stringify(rest)} : undefined,
+      last: ${JSON.stringify(last)},
+      version: (document.currentScript || {}).src,
+      asked: asked,
+    });
+  } catch (e) {}
+  // The desk's search and Home's line. The film's link leads to the desk too, and one of them to its search. The welcome hears its own keys.
+  if (!narrow && !isNew && (held ? seat !== null : is === 'desk' || is === 'home')) try {
+    ${keys}
+    deskKeys(!!held && /[?&]place=search(&|$)/.test(location.search));
+  } catch (e) {}
+  own.forEach(function (href) {
+    if (href === ${JSON.stringify(rest ?? '')} || (lettered && href === letters)) return;
+    // For letters that are asked for ahead of it Chrome holds back the page's first picture, up to 100 ms. Where that is the frame, the others come right after.
+    if (lettered && /[.]woff2$/.test(href)) requestAnimationFrame(function () { setTimeout(ask, 0, href); });
+    else ask(href);
+  });
+  function ask(href) {
     var hint = document.createElement('link');
     hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';
     if (hint.rel === 'preload') hint.as = /[.]css$/.test(href) ? 'style' : 'font';
     hint.crossOrigin = '';
     hint.setAttribute('href', href);
     document.head.append(hint);
-  });
+  }
+  // What stands there before the app does is said in the language of the app (\`next/speech/lang.ts\`), and only Spanish has words for it (\`next/speech/app/spanish/ahead.ts\`).
+  try {
+    var spoken = localStorage.getItem('if.speech');
+    if (!/^(en|es|id)$/.test(spoken)) spoken = (navigator.languages || []).map(function (one) { return one.slice(0, 2).toLowerCase(); }).find(function (one) { return /^(en|es|id)$/.test(one); });
+    if (spoken === 'es') ${JSON.stringify(spanish)}.forEach(function (href, i) {
+      var says = document.createElement(i ? 'link' : 'script');
+      if (i) says.rel = 'modulepreload';
+      else says.type = 'module';
+      says.crossOrigin = '';
+      says.setAttribute(i ? 'href' : 'src', href);
+      document.head.append(says);
+    });
+  } catch (e) {}
+  if (!held) (${watchFiles})(!!window.__ifcFrame || isNew);
 })();
 `;
 
 const APP = /\/src\/next\/boot\.tsx$/;
 const PAGE = /\/src\/main\.tsx$/;
 const DOOR = /\/src\/app\/next-door\.ts$/;
+/** What others wrote. It changes only when one of their versions does, or when the app begins to use another piece of it. */
+const PACKAGE = /\/node_modules\//;
 
 const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
   desk: /\/src\/next\/ui\/desk\/index\.tsx$/,
@@ -191,6 +284,15 @@ const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
   phone: /\/src\/next\/ui\/phone\/index\.tsx$/,
   door: /\/src\/next\/ui\/door\/index\.tsx$/,
 };
+/** What the desk's frame has beside its first picture. The head script asks for it, and no other file. */
+const REST = /\/src\/next\/frame\/run\.ts$/;
+/** What shows somebody their own last picture. Only where one is kept, so a first visit never loads it. */
+const LAST = /\/src\/next\/frame\/last-run\.ts$/;
+/** The way around, for whoever asks for it. Nobody else ever loads it. */
+const AROUND = /\/src\/next\/ui\/around\/first-run\.ts$/;
+const AROUND_PHONE = /\/src\/next\/ui\/phone-around\/run\.ts$/;
+/** What says those in Spanish. Only whoever chose it loads this file. */
+const SPANISH = /\/src\/next\/speech\/app\/spanish\/ahead\.ts$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
@@ -225,12 +327,15 @@ function firstFiles(bundle: Rolldown.OutputBundle, page: string, base: string): 
     return [...names].filter((name) => !page.includes(name)).map((name) => base + name);
   };
   const start = files(DOOR, APP);
+  // The first of them are those that nearly all of the page is written in.
   const letters = (is: NextPage) =>
-    Object.values(bundle).flatMap((one) =>
-      one.type === 'asset' && one.originalFileNames.some((name) => LETTERS[is].includes(name)) ? [base + one.fileName] : [],
+    LETTERS[is].flatMap((name) =>
+      Object.values(bundle).flatMap((one) => (one.type === 'asset' && one.originalFileNames.includes(name) ? [base + one.fileName] : [])),
     );
-  const more = (is: NextPage) => [...files(NEXT_PAGE[is]).filter((name) => !start.includes(name)), ...letters(is)];
-  return { start, pages: { desk: more('desk'), home: more('home'), phone: more('phone'), door: more('door') } };
+  const more = (is: NextPage, first: readonly string[] = []) => [
+    ...new Set([...first, ...files(NEXT_PAGE[is]).filter((name) => !start.includes(name)), ...letters(is)]),
+  ];
+  return { start, pages: { desk: more('desk', files(REST)), home: more('home'), phone: more('phone'), door: more('door') } };
 }
 
 /** What the modules of a build belong to. Every set holds whatever its members import, too. */
@@ -243,6 +348,10 @@ interface Parts {
   /** Whatever else the app fetches later, with the pages that can load it (`null` if reachable outside any single page). */
   readonly more: readonly { readonly name: string; readonly owners: ReadonlySet<NextPage> | null; readonly modules: ReadonlySet<string> }[];
 }
+
+/** Every room that came later (`/my`), as one part: what they share with a page is cut out once, and not once more for each new room. */
+const LATER_ROOM = /\/next\/(?:live|ui)\/rooms\//;
+const OPEN_ROOMS: ReadonlySet<NextPage> = new Set<NextPage>(['home', 'phone']);
 
 function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
   const reach = (from: string, later = false, stop?: (at: string) => boolean) => {
@@ -306,19 +415,25 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
     }
   }
   const more = [...otherRoots].map((root) => {
-    const owners = unowned.has(root) ? null : (ownersByRoot.get(root) ?? null);
-    const rawName = root.replace(/^.*\/src\/|(\/index)?\.\w+$/g, '').replaceAll('/', '_');
+    const room = LATER_ROOM.test(root);
+    // The engine of a later room is asked for by Home and Phone, whoever holds the way to it.
+    const owners = room && unowned.has(root) ? OPEN_ROOMS : unowned.has(root) ? null : (ownersByRoot.get(root) ?? null);
+    const rawName = room ? 'rooms' : root.replace(/^.*\/src\/|(\/index)?\.\w+$/g, '').replaceAll('/', '_');
     const name = owners && owners.size === 1 ? `${[...owners][0]}_later` : rawName;
     return { name, owners, modules: reach(root) };
   });
+  // Nothing of the app imports the rest of the desk's frame: the page itself asks for it. So what it shares with the desk has a file of its own.
+  more.push({ name: 'frame', owners: null, modules: reach(app.replace(/boot\.tsx$/, 'frame/run.ts')) });
   return { page: reach(page), door: reach(door), start: reach(app), pages, more };
 }
 
 /** More than the parts that the app fetches later. */
-const RANKS = 20;
+const RANKS = 21;
 
 /**
- * One file for what says that another one didn't come, one for the door that asks who this is, and one for what every page of the app starts with. What its pages need beside that is one file for
+ * One file for what says that another one didn't come, one for the door that asks who this is, and one for what every page of the app starts with. The
+ * packages that every page starts with (React, zod) have a file of their own, the door's too: it keeps its name from one version of the app to the next, so
+ * a browser that has it neither loads nor compiles it again. It is taken before the door and the start file, so it never needs one of them. What its pages need beside that is one file for
  * each set of parts that shares it, so nothing comes along that a page doesn't use. Cut by the bundler alone, a page came in a hundred files, most of
  * them tiny.
  */
@@ -329,8 +444,9 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
     parts ??= partsOf(id, ctx);
     if (!parts) return null;
     if (parts.page.has(id)) return { name: 'first', rank: RANKS - 1 };
-    if (parts.door.has(id)) return { name: 'door', rank: RANKS - 2 };
-    if (parts.start.has(id)) return { name: 'start', rank: RANKS - 3 };
+    if (parts.start.has(id) && PACKAGE.test(id)) return { name: 'vendor', rank: RANKS - 2 };
+    if (parts.door.has(id)) return { name: 'door', rank: RANKS - 3 };
+    if (parts.start.has(id)) return { name: 'start', rank: RANKS - 4 };
     const eager = [...parts.pages].filter(([, all]) => all.has(id)).map(([name]) => name);
     if (eager.length === 0) return null;
     const eagerSet = new Set<NextPage>(eager);
@@ -340,7 +456,7 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
       if (one.owners && [...one.owners].every((p) => eagerSet.has(p))) continue;
       by.add(one.name);
     }
-    return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 4) };
+    return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 5) };
   };
   // A group takes along what its modules import. Whatever more parts lean on is therefore taken first, into its own file.
   return Array.from({ length: RANKS }, (_, rank) => ({
@@ -352,7 +468,12 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
   }));
 }
 
-export function pageBoot(small: (script: string) => string = (script) => script): Plugin {
+/** `frame`: the first picture of the desk as one plain script that holds the function `deskFrame` (`next/frame/first.ts`), and `keys` holds `deskKeys`. */
+export function pageBoot(
+  small: (script: string) => string = (script) => script,
+  frame = async (): Promise<string> => '',
+  keys = async (): Promise<string> => '',
+): Plugin {
   let base = '/';
   return {
     name: 'intafaced:page-boot',
@@ -361,7 +482,7 @@ export function pageBoot(small: (script: string) => string = (script) => script)
     configResolved(config) {
       base = config.base;
     },
-    generateBundle(_options, bundle) {
+    async generateBundle(_options, bundle) {
       const lost = Object.entries(NEXT_PAGE).find(([, part]) => filesOf(bundle, part).scripts.length === 0);
       if (lost) return this.error(`page-boot: no file holds the app's ${lost[0]}, so it would open a step later`);
       const mute = Object.values(LETTERS)
@@ -372,7 +493,38 @@ export function pageBoot(small: (script: string) => string = (script) => script)
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('page-boot: index.html is missing');
       if (!html.source.includes('</title>')) return this.error('page-boot: index.html has no <title>');
       const { start, pages } = firstFiles(bundle, html.source, base);
-      const source = small(bootScript(pages));
+      const [rest] = filesOf(bundle, REST).scripts;
+      const late = filesOf(bundle, REST).scripts.find((name) => start.includes(base + name));
+      if (late) return this.error(`page-boot: the desk's frame needs ${late}, so it would stand no sooner than the app itself`);
+      const lasts = filesOf(bundle, LAST).scripts;
+      if (lasts.length > 1) return this.error(`page-boot: the last picture needs ${lasts.join(', ')}, so it would come a step later`);
+      const firsts = filesOf(bundle, AROUND).scripts;
+      if (firsts.length > 2)
+        return this.error(
+          `page-boot: the welcome needs ${firsts.join(', ')}. It stands before the app, so nothing of the app may come with it`,
+        );
+      const phones = filesOf(bundle, AROUND_PHONE).scripts;
+      if (phones.length > 1)
+        return this.error(`page-boot: the way around on a phone needs ${phones.join(', ')}, so it would come a step later`);
+      const spanish = filesOf(bundle, SPANISH).scripts;
+      const waits = spanish.find((name) => start.includes(base + name));
+      if (waits)
+        return this.error(`page-boot: the Spanish of the first picture needs ${waits}, so it would come no sooner than the app itself`);
+      // In the order in which the desk loads them: those of every page first.
+      const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
+      const source = small(
+        bootScript(
+          pages,
+          await frame(),
+          sheets,
+          rest && base + rest,
+          lasts[0] && base + lasts[0],
+          firsts.map((name) => base + name),
+          phones[0] && base + phones[0],
+          await keys(),
+          spanish.map((name) => base + name),
+        ),
+      );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       // Every page needs these, so they stand in the page itself: a browser asks for them before any script has run.
@@ -381,7 +533,10 @@ export function pageBoot(small: (script: string) => string = (script) => script)
           ? `<link rel="modulepreload" crossorigin href="${name}">`
           : `<link rel="preload" as="style" crossorigin href="${name}">`,
       );
-      html.source = html.source.replace('</title>', ['</title>', `<script src="${base}${fileName}"></script>`, ...links].join('\n    '));
+      html.source = html.source.replace(
+        '</title>',
+        ['</title>', `<script fetchpriority="high" src="${base}${fileName}"></script>`, ...links].join('\n    '),
+      );
     },
   };
 }

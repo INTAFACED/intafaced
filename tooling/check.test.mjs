@@ -9,6 +9,8 @@ import {
   PROVE_ON_MAIN_FLAG,
   PROVE_ON_MAIN_HINT,
   TYPECHECK_ARGS,
+  bombadilHint,
+  commandResult,
   executeTypecheck,
   isRootBuildConfig,
   neededBuilds,
@@ -23,6 +25,26 @@ import {
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const CHECK_SOURCE = readFileSync(fileURLToPath(new URL('./check.mjs', import.meta.url)), 'utf8');
+
+test('whoever changes how orders or money go hears of Bombadil, and nobody else', () => {
+  const app = 'apps/customer/src/next';
+  assert.match(bombadilHint([`${app}/live/orders/engine.ts`, 'docs/x.md']), /bombadil\.mjs --branch <branch>\)$/);
+  assert.match(bombadilHint([`${app}/live/money/index.ts`]), /--mood money\)$/);
+  assert.match(bombadilHint([`${app}/ui/phone/sure.tsx`]), /--phone\)$/);
+  assert.equal(bombadilHint([`${app}/live/orders/engine.test.ts`, `${app}/ui/desk/desk.css`, `${app}/ui/glass/home.tsx`]), null);
+});
+test('an interrupted or silent failing command still gives the step a failure to report', () => {
+  const killed = commandResult(null, 'SIGTERM', '');
+  assert.equal(killed.code, 1);
+  assert.match(killed.out, /SIGTERM/);
+  for (const output of ['', '\n', '  ']) {
+    const failed = commandResult(2, null, output);
+    assert.equal(failed.code, 2);
+    assert.match(failed.out, /code 2/);
+  }
+  assert.deepEqual(commandResult(1, null, 'original error'), { code: 1, out: 'original error' });
+  assert.deepEqual(commandResult(0, null, ''), { code: 0, out: '' });
+});
 
 test('parseCheckArgs keeps --prove-on-main opt-in by default', () => {
   assert.deepEqual(parseCheckArgs([]), { proveOnMain: false });

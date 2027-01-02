@@ -1,9 +1,11 @@
+import { endAccess } from './end-access.js';
 import type { KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import type { ApiVersion } from '@intafaced/contracts/api-versions';
 import { ApiVersionDefaults } from '../api-version-default.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { deviceApprovalMessage, WITHDRAW_TOKEN_APPROVAL, type WithdrawTokenApproval } from '@intafaced/contracts/device-signature';
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 import { API_KEY_CAP_WORDS, apiKeyCapRefusal, type ApiKeyCapByTier } from './api-key-cap.js';
 import { verifyHybrid } from './hybrid-signature.js';
 import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
@@ -80,10 +82,11 @@ import {
   WeakPasswordError,
 } from './passwords.js';
 import { assertNotSecurityLocked } from './security-lock.js';
+import { SecurityStepUpError } from './security-step-up.js';
 import { assertLeavesAWayIn, lockedSigninMethods, startWalletChallenge, walletSigninAccount, type WalletConfig } from './signin-methods.js';
 import {
   accountHasSecondFactor,
-  assertFactorAddOpen,
+  assertFactorsMayChange,
   assertMayAddFactor,
   assertMayRemoveFactor,
   checkMayAddFactor,
@@ -174,6 +177,7 @@ import {
   requestHandleRecovery,
   requestPasswordReset,
   type PasswordResetMail,
+  type MailLang,
 } from './password-reset.js';
 import type { MerchantEmailInviteClaimer } from './merchant-email-invite-claim.js';
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
@@ -234,6 +238,7 @@ export class AuthError extends Error {
       | 'auth.session_invalid'
       | 'auth.session_reused'
       | 'auth.session_idle'
+      | 'auth.session_ended_by_freeze'
       | 'auth.not_found'
       | 'auth.kyc_not_pending'
       | 'auth.kyc_self_review'
@@ -567,6 +572,7 @@ const RefreshRow = z.object({
   rotated_at: z.date().nullable(),
   successor_id: z.string().nullable(),
   successor_refresh: z.string().nullable(),
+  ended_by_freeze: z.boolean(),
   device: z.string().nullable(),
   family_id: z.string(),
   ip: z.string().nullable(),
@@ -1198,6 +1204,7 @@ export class AuthService {
 
   async loginCodeRequest(input: {
     identifier: string;
+    lang?: MailLang | undefined;
     sourceIp?: string | undefined;
     mayJoin: NewAddressMayJoin;
   }): Promise<LoginCodeAccepted> {
@@ -1205,7 +1212,12 @@ export class AuthService {
     return requestLoginCode(this.loginCodeDeps(), input);
   }
 
-  async loginCodeResend(input: { flowId: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin }): Promise<LoginCodeAccepted> {
+  async loginCodeResend(input: {
+    flowId: string;
+    lang?: MailLang | undefined;
+    sourceIp?: string | undefined;
+    mayJoin: NewAddressMayJoin;
+  }): Promise<LoginCodeAccepted> {
     return resendLoginCode(this.loginCodeDeps(), input);
   }
 
@@ -1429,7 +1441,9 @@ export class AuthService {
     return this.finishRegistration(userId, input);
   }
 
-  private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string): Promise<string> {
+  /** `ours`: a founder's or a colleague's account, made with an invitation from us. Nobody else gets a name that reads as ours. */
+  private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string, ours = false): Promise<string> {
+    if (!ours && readsAsOurs(input.handle)) throw new AuthError('That handle is taken', 'auth.handle_taken');
     const handleLower = input.handle.toLowerCase();
     const emailLower = input.email.toLowerCase();
     const claimKeys = [...new Set([handleLower, emailLower])].sort();
@@ -1477,7 +1491,7 @@ export class AuthService {
     let userId: string;
     try {
       userId = await transaction(this.sql, async (tx) => {
-        const id = await this.insertNewUser(tx, { handle, email: input.email, password: input.password }, passwordHash);
+        const id = await this.insertNewUser(tx, { handle, email: input.email, password: input.password }, passwordHash, true);
         await tx`UPDATE users SET email_verified_at = now() WHERE id = ${id}`;
         await claim(tx, id);
         return id;
@@ -1558,7 +1572,7 @@ export class AuthService {
           await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`founder-invite:${hash}`}, 0))`;
           if (await this.founderPairPinned(tx)) throw closed();
           if (await this.founderInviteSpent(tx, hash)) throw usedError();
-          const id = await this.insertNewUser(tx, input, passwordHash);
+          const id = await this.insertNewUser(tx, input, passwordHash, true);
           const claimed = HashRow.array().parse(
             await tx`INSERT INTO founder_invites_used (hash, user_id) VALUES (${hash}, ${id}) ON CONFLICT (hash) DO NOTHING RETURNING hash`,
           );
@@ -1895,7 +1909,7 @@ export class AuthService {
         if (!owner) throw new AuthError('Session not found', 'auth.session_invalid');
         await tx`SELECT id FROM users WHERE id = ${owner.user_id} FOR UPDATE`;
         const rows = RefreshRow.array().parse(
-          await tx`SELECT s.id, s.user_id, s.revoked, s.mfa, s.expires_at, u.status AS user_status, s.rotated_at, s.successor_id, s.successor_refresh, s.device, s.family_id, s.ip, s.user_agent, s.trusted_device_id, u.idle_signout_seconds, floor(extract(epoch FROM now() - coalesce(s.active_at, s.last_used_at, s.created_at)))::int AS idle_for, coalesce(s.active_at, s.last_used_at, s.created_at) AS active_since FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.refresh_hash = ${hash} FOR UPDATE OF s, u`,
+          await tx`SELECT s.id, s.user_id, s.revoked, s.mfa, s.expires_at, u.status AS user_status, s.rotated_at, s.successor_id, s.successor_refresh, s.ended_by_freeze, s.device, s.family_id, s.ip, s.user_agent, s.trusted_device_id, u.idle_signout_seconds, floor(extract(epoch FROM now() - coalesce(s.active_at, s.last_used_at, s.created_at)))::int AS idle_for, coalesce(s.active_at, s.last_used_at, s.created_at) AS active_since FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.refresh_hash = ${hash} FOR UPDATE OF s, u`,
         );
         const session = rows[0];
         if (!session) throw new AuthError('Session not found', 'auth.session_invalid');
@@ -1926,8 +1940,13 @@ export class AuthService {
             };
           }
           if (!session.rotated_at && !session.successor_id) {
+            // Only what the holder of this very sign-in may know: that a freeze ended it, not whose it was or whether it still stands.
+            if (session.ended_by_freeze) throw new AuthError('Signed out by a freeze', 'auth.session_ended_by_freeze');
             throw new AuthError('Session not found', 'auth.session_invalid');
           }
+          await endAccess(tx, session.user_id, { kind: 'assistant' });
+          await tx`UPDATE sessions SET revoked = true, reuse_detected_at = now() WHERE user_id = ${session.user_id} AND revoked = false`;
+          await tx`UPDATE sessions SET reuse_detected_at = now() WHERE id = ${session.id}`;
           return { kind: 'reuse', userId: session.user_id, sessionId: session.id };
         }
         if (session.expires_at.getTime() < Date.now()) {
@@ -2001,8 +2020,6 @@ export class AuthService {
       return result.tokens;
     }
     if (result.kind === 'reuse') {
-      await this.sql`UPDATE sessions SET revoked = true, reuse_detected_at = now() WHERE user_id = ${result.userId} AND revoked = false`;
-      await this.sql`UPDATE sessions SET reuse_detected_at = now() WHERE id = ${result.sessionId}`;
       await syncNavigatorSessionsClosedForUser(this.sql, result.userId);
       throw new AuthError('Refresh token reuse detected — all sessions revoked', 'auth.session_reused');
     }
@@ -2210,6 +2227,8 @@ export class AuthService {
     actor: FactorActor;
     currentPassword: string;
     newPassword: string;
+    /** A fresh second step for this one change, for a sign-in that had none: looked at first, and used up only once the old password fits. */
+    proof?: { held(): Promise<void>; spend(): Promise<void> } | undefined;
   }): Promise<void> {
     const { userId, sessionId, actor } = input;
     if (actor.delegated) {
@@ -2221,10 +2240,13 @@ export class AuthService {
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen');
-    if ((accountHasSecondFactor(user) || actor.privileged) && !actor.mfa) {
-      throw new AuthError('Verify with your second factor before changing your password', 'auth.mfa_required');
-    }
     await assertNotSecurityLocked(this.sql, userId);
+    const proof = actor.mfa ? undefined : input.proof;
+    if (!actor.mfa && !proof) {
+      if (accountHasSecondFactor(user)) throw new SecurityStepUpError('identity.step_up_required');
+      if (actor.privileged) throw new SecurityStepUpError('identity.second_factor_required');
+    }
+    await proof?.held();
     await this.reserve(userId, 'password');
     if (!(await verifyPassword(user.password_hash, input.currentPassword))) {
       throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
@@ -2242,6 +2264,7 @@ export class AuthService {
       throw new AuthError('The new password must differ from the current one', 'auth.password_unchanged');
     }
     const nextHash = await hashPassword(input.newPassword);
+    await proof?.spend();
     const { revokedIds, noticed } = await transaction(this.sql, async (tx) => {
       const locked = PasswordStatusRow.array().parse(await tx`SELECT password_hash, status FROM users WHERE id = ${userId} FOR UPDATE`);
       if (!locked[0] || locked[0].password_hash !== user.password_hash) {
@@ -2454,8 +2477,8 @@ export class AuthService {
     return accountHasSecondFactor(rows[0]);
   }
 
-  async assertNotSecurityLocked(userId: string): Promise<void> {
-    await assertNotSecurityLocked(this.sql, userId);
+  async assertFactorsMayChange(userId: string): Promise<void> {
+    await assertFactorsMayChange(this.sql, userId);
   }
 
   assertTotpSecretKeyConfigured(): void {
@@ -2472,7 +2495,7 @@ export class AuthService {
     const rows = TotpEnrolUserRow.array().parse(await this.sql`SELECT email, totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertFactorAddOpen(this.sql, userId);
+    await assertFactorsMayChange(this.sql, userId);
     checkMayAddFactor({ totp_secret: user.totp_secret, webauthn_creds: user.webauthn_creds }, actor);
     if (user.totp_secret) throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
     const secret = generateSecret();
@@ -2531,7 +2554,7 @@ export class AuthService {
     );
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    await assertFactorAddOpen(this.sql, userId);
+    await assertFactorsMayChange(this.sql, userId);
     checkMayAddFactor(user, actor);
     const existing = asCredentialList(user.webauthn_creds);
     const challenge = generateChallenge();
@@ -2702,7 +2725,7 @@ export class AuthService {
     const ended = await transaction(this.sql, async (tx) => {
       const rows = WebauthnCredsRow.array().parse(await tx`SELECT webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE`);
       if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
-      await assertNotSecurityLocked(tx, userId);
+      await assertFactorsMayChange(tx, userId);
       const creds = asCredentialList(rows[0].webauthn_creds);
       const next = creds.filter((c) => c.credentialId !== target);
       if (next.length === creds.length) return null;
@@ -3663,6 +3686,7 @@ export class AuthService {
       if (!users[0]) throw new AuthError('User not found', 'auth.not_found');
       if (users[0].status === 'closed') throw new AuthError('Closed accounts cannot be frozen', 'auth.account_frozen');
       await tx`UPDATE users SET status = 'frozen', updated_at = now() WHERE id = ${userId}`;
+      await endAccess(tx, userId, { kind: 'assistant' });
       await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false`;
       const revokedRows = IdRow.array().parse(
         await tx`UPDATE sub_accounts SET revoked = true WHERE parent_user_id = ${userId} AND revoked = false RETURNING id`,

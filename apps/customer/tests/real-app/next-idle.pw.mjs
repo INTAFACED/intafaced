@@ -16,7 +16,7 @@ async function out(page) {
   await expectFront(page, 'next');
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible(wait);
   await expect(page.getByRole('textbox', { name: 'Email, phone or handle', exact: true })).toBeVisible(wait);
-  await expect(button(page, /^Signed out by itself/)).toHaveCount(0);
+  await expect(button(page, /^Automatic sign-out/)).toHaveCount(0);
 }
 // Catches an idle value that is saved but ignored, or removing the newest browser when four sign in.
 test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused and only the oldest device loses access', async ({
@@ -35,7 +35,7 @@ test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused an
     await leaveIdle(sql, family, 16);
     await page.goto('/uc/account');
     await expectFront(page, 'next');
-    const row = button(page, /^Signed out by itself/);
+    const row = button(page, /^Automatic sign-out/);
     await row.click(wait);
     await page.getByRole('radiogroup', { name: 'Signed out after' }).getByRole('radio', { name: '15 minutes' }).click();
     const sent = page.waitForResponse((r) => r.url().includes('/trpc/setIdleSignout'));
@@ -77,8 +77,8 @@ test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused an
         await fresh.getByLabel('Email, phone or handle', { exact: true }).fill(many.handle);
         await fresh.getByLabel('Password', { exact: true }).fill(many.password);
         await button(fresh, 'Sign in').click();
-        await expect(fresh.getByRole('heading', { name: 'New on this browser' })).toBeVisible(wait);
-        await fresh.getByLabel('The 6 digits', { exact: true }).fill(await nextMailedCode(many.email, seen, 20_000, 'new-device-code'));
+        await expect(fresh.getByRole('heading', { name: 'Verify this browser' })).toBeVisible(wait);
+        await fresh.getByLabel('6-digit code', { exact: true }).fill(await nextMailedCode(many.email, seen, 20_000, 'new-device-code'));
       }
       await expectSignedIn(fresh, many);
       // Put the browser away between logins. A live Home would keep refreshing its session while others sign in.

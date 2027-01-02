@@ -8,6 +8,7 @@ import type { Plug } from '../../plug.ts';
 import type { Answer, PersonHere, PersonOrder, Secret, Wallets } from '../../plug/person.ts';
 import { day, Sign, useKnown } from '../columns/kit.tsx';
 import { Over } from '../over/index.tsx';
+import { Back, spanOf, Survives } from './ways.tsx';
 import './wallet.css';
 
 type Mine = PersonHere & Required<Pick<PersonHere, 'wallets' | 'picking'>>;
@@ -22,6 +23,7 @@ const MARK = {
   wallet: 'M2.800 5.500h12.400v9H2.800zM2.800 5.500 12 2.800v2.700M11.900 10h.2',
   finger:
     'M3.700 11V9a5.300 5.300 0 0 1 9-3.800M14.300 8c.1 1.900 0 3.700-.4 5.400M6.300 13.800V9.200a2.700 2.700 0 0 1 5.400 0c0 2.100-.2 3.900-.9 5.600M9 9.200c0 2.400-.2 4.200-.8 6',
+  mail: 'M2.800 4.800h12.400v8.600H2.800zM3.100 5.200 9 9.800l5.900-4.600',
   key: 'M6 6.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600zM8.800 9h6.700M12.700 9v2.500M15 9v1.900',
 } as const;
 const Mark = ({ of }: { of: keyof typeof MARK }): JSX.Element => (
@@ -29,6 +31,23 @@ const Mark = ({ of }: { of: keyof typeof MARK }): JSX.Element => (
     <path d={MARK[of]} />
   </svg>
 );
+/** Said before the last few, so that nobody finds out in the middle of something. */
+const FEW = 5;
+function Left({ of }: { of: NonNullable<Wallets['made']>['left'] }): JSX.Element | null {
+  if (!of || of.more > FEW) return null;
+  const { more, ends, again } = of,
+    then = `All of it is back on ${day(again)}.`;
+  const still = `ends orders and takes permissions away, ${ends === 1 ? 'once' : `${ends} times`}`;
+  return (
+    <p className="wl-small wl-heed" role="status">
+      {more > 0
+        ? `It can confirm ${more === 1 ? 'one more thing' : `${more} more things`} this month. After that it only ${still}. ${then}`
+        : ends > 0
+          ? `It has confirmed all it can this month. It still ${still}. ${then}`
+          : `It can confirm nothing more this month. Permissions you set still expire on their end date, and your main key still stops protected money. ${then}`}
+    </p>
+  );
+}
 const Line = ({
   face,
   name,
@@ -66,7 +85,7 @@ const Line = ({
   );
 };
 
-/** What is going on: the press that waits, what came of the last one, and a key that is shown once. */
+/** What is going on: the press that waits, what came of the last one, and a key while it is shown. */
 interface Now {
   waits: string | null;
   said: { words: string; good: boolean } | null;
@@ -88,8 +107,12 @@ function Card({ person }: { person: Mine }): JSX.Element {
     const dialog = box.current!;
     here.current = true;
     dialog.showModal();
+    // The page behind it blurs on the phone (`phone.css`).
+    const { dataset } = document.documentElement;
+    dataset['card'] = '';
     return () => {
       here.current = false;
+      delete dataset['card'];
       dialog.close();
     };
   }, []);
@@ -113,7 +136,7 @@ function Card({ person }: { person: Mine }): JSX.Element {
   return (
     <dialog
       ref={box}
-      className="glass over comes wl"
+      className="glass over comes wl surfaceControls"
       aria-labelledby={title}
       onCancel={(e) => {
         e.preventDefault();
@@ -140,7 +163,7 @@ function Card({ person }: { person: Mine }): JSX.Element {
         )}
         <div className="wl-in">
           <h1 id={title}>
-            {now.key ? 'Its key' : it && !it.made && !it.used && !('no' in it.make) ? 'A wallet of your own' : 'Your wallet'}
+            {now.key ? 'Its key' : it && !it.made && !it.used && !('no' in it.make) ? 'Set up your wallet' : 'Your wallet'}
           </h1>
           {now.key ? (
             <Key of={now.key} words={now.said?.words ?? ''} kept={() => (now.key?.forget(), set(QUIET))} />
@@ -188,10 +211,12 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
           {!canMake
             ? 'No wallet is open. Choose the one you trade with.'
             : make.opens === 'passkey'
-              ? 'Your money lies in a wallet that only you can open. We can’t, and there are no secret words to lose.'
-              : 'What you trade with lies in a wallet of your own.'}
+              ? 'Create a passkey to open your wallet. We can’t open it for you. No recovery words to save.'
+              : 'Create a wallet for trading.'}
         </p>
       )}
+      {/* Whichever wallet they trade from: somebody may be on the way into the other one. */}
+      {made?.back ? <Back of={made.back} busy={busy} waits={now.waits} press={(order, mark) => void give(order, mark)} /> : null}
       {address && (inUse?.ours ?? true) && made ? (
         <Ours
           made={made}
@@ -212,12 +237,10 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
             aria-disabled={busy || undefined}
             onClick={() => (busy ? undefined : void give({ do: 'make a wallet' }, 'make'))}
           >
-            {now.waits === 'make' ? (make.opens === 'passkey' ? 'Follow your browser…' : 'Making it…') : 'Make my wallet'}
+            {now.waits === 'make' ? (make.opens === 'passkey' ? 'Confirm in your browser…' : 'Creating wallet…') : 'Create wallet'}
           </button>
           <p className="wl-small">
-            {make.opens === 'passkey'
-              ? 'Your fingerprint, your face or this device’s code opens it.'
-              : 'It opens by itself wherever you sign in.'}
+            {make.opens === 'passkey' ? 'Confirm with your fingerprint, face or device PIN.' : 'This wallet opens when you sign in.'}
           </p>
         </>
       ) : null}
@@ -226,7 +249,7 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
           {now.said.words}
         </p>
       ) : null}
-      <h2>{inUse || made ? 'Trade from another one' : canMake ? 'Or use the one you have' : 'In this browser'}</h2>
+      <h2>{inUse || made ? 'Switch wallets' : canMake ? 'Connect an existing wallet' : 'In this browser'}</h2>
       {others.length > 0 ? (
         <ul>
           {others.map((one) => (
@@ -234,8 +257,8 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
               key={one.id}
               face={one.picture ? <img src={one.picture} alt="" /> : <Mark of="wallet" />}
               name={one.name}
-              {...(one.ours ? { more: 'the one we made with you' } : {})}
-              end={now.waits === one.id ? 'Say yes there…' : 'Use it'}
+              {...(one.ours ? { more: 'INTAFACED wallet' } : {})}
+              end={now.waits === one.id ? 'Confirm in wallet…' : 'Connect'}
               press={() => pick(one.id)}
               off={busy && (now.waits === one.id || now.waits === 'make')}
             />
@@ -247,7 +270,9 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
           {phone ? PHONE : 'open this page in the browser where it is installed'}.
         </p>
       )}
-      {address && others.length > 0 ? <p className="wl-small wl-foot">Every room then shows what lies in that one.</p> : null}
+      {address && others.length > 0 ? (
+        <p className="wl-small wl-foot">Switching wallets changes the balances and positions you see.</p>
+      ) : null}
     </>
   );
 }
@@ -271,10 +296,10 @@ function Address({
     <div className="wl-one">
       <span>
         <b>{name}</b>
-        <small>{open ? 'you trade from it' : asked ? '' : 'not open in this tab'}</small>
+        <small>{open ? 'Trading wallet' : asked ? '' : 'Disconnected in this tab'}</small>
         {press && !asked ? (
           <button type="button" className="press" onClick={press}>
-            Open it
+            Open wallet
           </button>
         ) : null}
         <button
@@ -283,7 +308,7 @@ function Address({
           onClick={() =>
             void navigator.clipboard.writeText(of).then(
               () => say('Copied'),
-              () => say('Copy it by hand'),
+              () => say('Select and copy the address'),
             )
           }
         >
@@ -311,22 +336,25 @@ function Ours({
   give: Give;
   shut(): void;
 }): JSX.Element {
-  const { opens, keptBy, backup, backedUp, since } = made;
+  const { opens, keptBy, backup, backedUp, since, mail, back } = made;
+  const press = (order: PersonOrder, mark: string): void => void give(order, mark);
   const then = (order: Parameters<Give>[0], waiting: string): void =>
     void give(order, waiting).then((answer) => {
       if (answer.result === 'done') shut();
     });
   if (opens === 'sign-in')
     return (
-      <p className="wl-small">It opens by itself wherever you sign in, so there is nothing to keep safe. What it holds isn’t real money.</p>
+      <>
+        <p className="wl-small">This wallet opens when you sign in. It holds simulated funds.</p>
+        <Survives of={made} />
+      </>
     );
   return (
     <>
       {second !== null ? (
         <>
           <p className="wl-small">
-            You made it on {day(since)}, and only the passkey from then opens it. If that passkey isn’t on this device, trade from a new
-            wallet that needs none.
+            This wallet requires the passkey you created on {day(since)}. If you don’t have it here, you can create a separate wallet.
           </p>
           <button
             type="button"
@@ -336,7 +364,7 @@ function Ours({
             aria-disabled={busy || undefined}
             onClick={() => (busy ? undefined : then({ do: 'make a wallet', second: true }, 'second'))}
           >
-            {waits === 'second' ? 'Making it…' : 'Make one without a passkey'}
+            {waits === 'second' ? 'Creating wallet…' : 'Create wallet without a passkey'}
           </button>
           <button
             type="button"
@@ -344,17 +372,19 @@ function Ours({
             aria-disabled={busy || undefined}
             onClick={() => (busy ? undefined : then({ do: 'connect a wallet', id: second }, 'first'))}
           >
-            I have its passkey here
+            Use existing passkey
           </button>
-          <p className="wl-small">It opens by itself wherever you sign in. The one above stays yours, and stays on this card.</p>
+          <p className="wl-small">This wallet opens when you sign in. Your original wallet stays on this list.</p>
         </>
       ) : (
         <p className="wl-small">
-          Your passkey opens it, and nothing else does{keptBy ? `. ${keptBy} keeps it locked, and we never have its key` : ''}. On a new
-          device, take the passkey saved with your Apple or Google account, or point your phone at the code your browser shows.
+          Use your passkey to open this wallet.{keptBy ? ` ${keptBy} protects it. We never have its key.` : ''} On another device, use your
+          saved Apple or Google passkey or scan the browser’s QR code with your phone.
         </p>
       )}
-      {backup.length > 0 ? (
+      <Survives of={made} />
+      <Left of={made.left} />
+      {backup.length > 0 || mail ? (
         <>
           <h2>{backedUp ? `A second way in, since ${day(backedUp)}` : 'Keep a second way in'}</h2>
           <ul>
@@ -363,8 +393,27 @@ function Ours({
                 face={<Mark of="finger" />}
                 name="Add a passkey"
                 more="this device, or a security key"
-                end={waits === 'passkey' ? 'Follow your browser…' : 'Add'}
+                end={waits === 'passkey' ? 'Confirm in your browser…' : 'Add'}
                 press={() => void give({ do: 'back up the wallet', with: 'second passkey' }, 'passkey')}
+                off={busy}
+              />
+            ) : null}
+            {mail && 'to' in mail ? (
+              <Line
+                face={<Mark of="mail" />}
+                name="Let an email code back in"
+                more={`to ${mail.to}, after a wait of ${spanOf(mail.waitSeconds)}`}
+                end={waits === 'mail' ? 'Confirm in your browser…' : 'Turn on'}
+                press={() => press({ do: 'back up the wallet', with: 'mail' }, 'mail')}
+                off={busy}
+              />
+            ) : mail ? (
+              <Line
+                face={<Mark of="mail" />}
+                name="An email code lets you back in"
+                more={`to ${mail.on}, after a wait`}
+                end={waits === 'mail' ? 'Confirm in your browser…' : 'Turn off'}
+                press={() => press({ do: 'back up the wallet', with: 'no mail' }, 'mail')}
                 off={busy}
               />
             ) : null}
@@ -372,19 +421,30 @@ function Ours({
               <Line
                 face={<Mark of="key" />}
                 name="Write down its key"
-                more="shown once"
-                end={waits === 'key' ? 'Follow your browser…' : 'Show it'}
+                more="opens it in any other wallet"
+                end={waits === 'key' ? 'Confirm in your browser…' : 'Show it'}
                 press={() => void give({ do: 'back up the wallet', with: 'key' }, 'key')}
                 off={busy}
               />
             ) : null}
           </ul>
         </>
-      ) : second !== null ? null : (
-        <p className="wl-small wl-heed">
-          There is no second way in yet. Keep this passkey: without it nobody can open your wallet, not even us.
-        </p>
-      )}
+      ) : null}
+      {mail && 'on' in mail && back === null ? (
+        <>
+          <h2>Lost the device with your passkey?</h2>
+          <ul>
+            <Line
+              face={<Mark of="wallet" />}
+              name="Get a new passkey by email"
+              more="a wait begins, and every device of yours is told"
+              end={waits === 'ask' ? 'Asking…' : 'Begin'}
+              press={() => press({ do: 'get back into the wallet', step: 'ask' }, 'ask')}
+              off={busy}
+            />
+          </ul>
+        </>
+      ) : null}
     </>
   );
 }
@@ -393,7 +453,7 @@ function Key({ of, words, kept }: { of: Secret; words: string; kept(): void }): 
   const [said, say] = useState('Copy it');
   return (
     <>
-      <p>{words} Whoever has it has your money. Write it down where only you look. It is shown now and never again.</p>
+      <p>{words} Whoever has it has your money. Write it down where only you look. We never have it, and this page forgets it now.</p>
       <code className="wl-key">{of.show()?.join('\n')}</code>
       <span className="wl-two">
         <button type="button" className="press wl-main" onClick={kept}>

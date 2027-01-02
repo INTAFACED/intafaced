@@ -7,6 +7,7 @@ export type Db = postgres.ISql<{ bigint: bigint }>;
 
 export function openDatabase(url: string, max: number): Sql {
   return postgres(url, {
+    infer: true,
     max,
     onnotice: () => undefined,
     // Nothing here needs long. One statement that does must not hold the locks that everybody waits for.

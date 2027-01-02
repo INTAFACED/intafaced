@@ -1,29 +1,12 @@
 import { z } from 'zod';
 
 export const OPS_CONTROL_POLICY_UNSET = 'ops.control_policy_unset' as const;
-export const OPS_CONTROL_MARGIN_UNSET = 'ops.control_margin_unset' as const;
 export const OPS_CONTROL_STATE_ILLEGAL = 'ops.control_state_illegal' as const;
-export const OPS_CONTROL_ACTOR_UNSET = 'ops.control_actor_unset' as const;
-export const OPS_CONTROL_REASON_REQUIRED = 'ops.control_reason_required' as const;
-export const LEDGER_RECONCILE_ASOF_INVALID = 'ledger.reconcile_asof_invalid' as const;
-export const LEDGER_RECONCILE_SOURCE_UNAVAILABLE = 'ledger.reconcile_source_unavailable' as const;
-export const LEDGER_RECONCILE_BUILTIN_IMMUTABLE = 'ledger.reconcile_builtin_immutable' as const;
-export const LEDGER_RECONCILE_CONTROL_NOT_FOUND = 'ledger.reconcile_control_not_found' as const;
-export const LEDGER_RECONCILE_RAIL_SOURCE_UNSET = 'ledger.reconcile_rail_source_unset' as const;
-export const LEDGER_RECONCILE_ITEMS_NOW_ONLY = 'ledger.reconcile_items_now_only' as const;
-export const LEDGER_RECONCILE_ITEMS_MOVED = 'ledger.reconcile_items_moved' as const;
-
-export const LEDGER_RECONCILE_NOT_REPORTED = 'ledger.reconcile_not_reported' as const;
 
 export const reconciliationRailSchema = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/);
 
 export const RECONCILIATION_REPORTERS = ['venue', 'partner'] as const;
-export type ReconciliationReporter = (typeof RECONCILIATION_REPORTERS)[number];
 export const reconciliationPlaceSchema = z.string().regex(/^[a-z0-9][a-z0-9:_-]{0,63}$/);
-export const RECONCILIATION_REPORT_ACCOUNTS: Readonly<Record<ReconciliationReporter, readonly string[]>> = {
-  venue: ['venue-builder-fee:', 'venue-builder-account:'],
-  partner: ['partner-reserve:', 'partner-fee-receivable:'],
-};
 
 export const RECONCILIATION_TEMPLATES = ['ledger_invariant', 'outside_balance', 'threshold', 'source_parity'] as const;
 export const RECONCILIATION_SEVERITIES = ['info', 'warning', 'critical'] as const;
@@ -80,7 +63,6 @@ export const reconciliationToleranceSchema = z
     byAsset: z.record(assetIdSchema, reconciliationDecimalSchema).optional(),
   })
   .strict();
-export type ReconciliationTolerance = z.infer<typeof reconciliationToleranceSchema>;
 
 export const reconciliationThresholdSchema = z
   .object({
@@ -89,7 +71,6 @@ export const reconciliationThresholdSchema = z
   })
   .strict()
   .refine((value) => Object.keys(value.byAsset).length > 0, { message: OPS_CONTROL_POLICY_UNSET });
-export type ReconciliationThreshold = z.infer<typeof reconciliationThresholdSchema>;
 
 const ownerTypeSchema = z.enum(['user', 'subaccount', 'module', 'house', 'treasury']);
 const accountKindSchema = z.enum(['available', 'hold', 'escrow', 'stake', 'collateral']);
@@ -144,10 +125,8 @@ const queryAccountSetSchema = z
   });
 
 export const operatorAccountSetSchema = z.union([explicitAccountSetSchema, queryAccountSetSchema]);
-export type OperatorAccountSet = z.infer<typeof operatorAccountSetSchema>;
 
 export const reconciliationAccountSetSchema = z.union([operatorAccountSetSchema, z.object({ mode: z.literal('all') }).strict()]);
-export type ReconciliationAccountSet = z.infer<typeof reconciliationAccountSetSchema>;
 
 const reasonSchema = z
   .string()
@@ -215,7 +194,6 @@ export const runReconciliationControlInputSchema = z
     operationId: z.string().min(1).max(128),
   })
   .strict();
-export type RunReconciliationControlInput = z.infer<typeof runReconciliationControlInputSchema>;
 
 const unsetSchema = z.object({ status: z.literal('unset') }).strict();
 
@@ -302,7 +280,6 @@ export const reconciliationReconcilingItemSchema = z
     amount: reconciliationSignedDecimalSchema,
   })
   .strict();
-export type ReconciliationReconcilingItem = z.infer<typeof reconciliationReconcilingItemSchema>;
 
 export const reconciliationReportSideSchema = z
   .object({
@@ -312,7 +289,6 @@ export const reconciliationReportSideSchema = z
     assets: z.array(reconciliationAssetEvidenceSchema),
   })
   .strict();
-export type ReconciliationReportSide = z.infer<typeof reconciliationReportSideSchema>;
 
 export const reconciliationControlRunSchema = z
   .object({
@@ -344,14 +320,12 @@ export const reconciliationControlRunSchema = z
 export type ReconciliationControlRunView = z.infer<typeof reconciliationControlRunSchema>;
 
 export const RECONCILIATION_RUN_LIST_MAX = 500;
-export const RECONCILIATION_RUN_LIST_DEFAULT = 100;
 export const listReconciliationControlRunsInputSchema = z
   .object({
     controlId: z.string().uuid(),
     limit: z.number().int().min(1).max(RECONCILIATION_RUN_LIST_MAX).optional(),
   })
   .strict();
-export type ListReconciliationControlRunsInput = z.infer<typeof listReconciliationControlRunsInputSchema>;
 export const reconciliationControlRunListSchema = z
   .object({
     controlId: z.string().uuid(),
@@ -388,68 +362,8 @@ export const reconciliationEvaluationFeedSchema = z
   })
   .strict();
 export type ReconciliationEvaluationFeed = z.infer<typeof reconciliationEvaluationFeedSchema>;
-
-export const LEDGER_TRANSACTIONS_EXIST_MAX = 20;
-export const ledgerTransactionsExistInputSchema = z
-  .object({ txIds: z.array(z.string().guid()).min(1).max(LEDGER_TRANSACTIONS_EXIST_MAX) })
-  .strict();
-export type LedgerTransactionsExistInput = z.infer<typeof ledgerTransactionsExistInputSchema>;
 export const ledgerTransactionsExistSchema = z
   .object({
     found: z.array(z.string().guid()),
   })
   .strict();
-export type LedgerTransactionsExist = z.infer<typeof ledgerTransactionsExistSchema>;
-
-const reconciliationBalanceRowSchema = z
-  .object({
-    assetId: assetIdSchema,
-    amount: reconciliationSignedDecimalSchema,
-  })
-  .strict();
-
-const reconciliationBalancesSchema = z
-  .array(reconciliationBalanceRowSchema)
-  .refine((rows) => new Set(rows.map((row) => row.assetId)).size === rows.length, {
-    message: 'asset ids must be unique',
-  });
-
-export const railBalanceSnapshotSchema = z
-  .object({
-    source: z.literal('rail'),
-    asOf: z.string().datetime({ offset: true }),
-    balances: reconciliationBalancesSchema,
-  })
-  .strict();
-export type RailBalanceSnapshot = z.infer<typeof railBalanceSnapshotSchema>;
-
-export const railStatementSchema = z
-  .object({
-    source: z.literal('rail'),
-    rail: reconciliationRailSchema,
-    asOf: z.string().datetime({ offset: true }),
-    balances: reconciliationBalancesSchema,
-  })
-  .strict();
-export type RailStatement = z.infer<typeof railStatementSchema>;
-
-export const outsideReportSchema = z.union([
-  z
-    .object({
-      source: z.literal('report'),
-      reporter: z.enum(RECONCILIATION_REPORTERS),
-      place: reconciliationPlaceSchema,
-      asOf: z.string().datetime({ offset: true }),
-      balances: reconciliationBalancesSchema,
-    })
-    .strict(),
-  z
-    .object({
-      source: z.literal('report'),
-      reporter: z.enum(RECONCILIATION_REPORTERS),
-      place: reconciliationPlaceSchema,
-      reported: z.literal(false),
-    })
-    .strict(),
-]);
-export type OutsideReport = z.infer<typeof outsideReportSchema>;

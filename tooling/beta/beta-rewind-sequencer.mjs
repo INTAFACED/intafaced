@@ -243,6 +243,15 @@ export function buildSequencerInitScript(config) {
     };
   }
 
+  // The beta's front marks a page that is recorded (beta-front.mjs), and the app draws one button more on it. Without the mark a press on it hits its neighbour.
+  const marked = () => {
+    if (globalThis.document?.documentElement?.dataset) globalThis.document.documentElement.dataset.felt = 'seen';
+  };
+  marked();
+  globalThis.document?.addEventListener?.('readystatechange', marked);
+  // The front takes a sentence there. Here nobody would, and the page would say that it didn't arrive.
+  globalThis.addEventListener?.('intafaced:felt', (e) => e.detail?.answer?.(true));
+
   // --- 3. Initial Storage & Throwaway Trading Key Seeding ---
   try {
     if (globalThis.location && globalThis.location.origin && globalThis.location.origin !== 'null') {
@@ -1570,11 +1579,24 @@ export function buildSequencerInitScript(config) {
       }
 
       case 'ui.nav': {
+        // A page that goes back gets there a moment later, outside the held clock. Sent there before that, it kept the page it was leaving (#21444).
+        const start = globalThis.location.pathname;
+        for (let i = 0; i < 25 && start !== String(ev.route).split(/[?#]/)[0] && globalThis.location.pathname === start; i += 1) {
+          await new Promise((go) => realSetTimeout(go, 20));
+        }
         const [here, there, from] = [globalThis.location.pathname, String(ev.route), lastRoute].map((one) => String(one).split(/[?#]/)[0]);
         lastRoute = there;
+        // It ran ahead, to where the recorded page went right after this.
+        const ahead = here !== there && TAPE.events.some((e) => e.kind === 'ui.nav' && e.seq > ev.seq && e.tMs <= ev.tMs + 1000 && String(e.route).split(/[?#]/)[0] === here);
+        if (ahead) return { ok: true };
         // The page went somewhere by itself, and the recorded one didn't go there: an earlier press hit something else.
         if (here !== there && here !== from && !there.includes('REDACTED')) {
           divergences.push({ kind: 'other_page', seq: ev.seq, tMs: ev.tMs, recorded: there, replayed: here });
+        }
+        // It is there by itself. Going there again would leave a second step behind, and "back" would then lead nowhere.
+        if (here === there && [...new URLSearchParams(String(ev.route).split('?')[1])].every(([k, v]) => new URLSearchParams(globalThis.location.search).get(k) === v)) {
+          await flushMicrotasks(8);
+          return { ok: true };
         }
         try {
           if (ev.navKind === 'replace') globalThis.history.replaceState(null, '', ev.route);

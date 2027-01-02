@@ -11,6 +11,7 @@ import { parseSelfFreezeLiftWait } from './auth/self-freeze-lift.js';
 import { parseAppealWindowDays } from './account/appeals.js';
 import { parseSecurityLockUnlockWait } from './auth/security-lock.js';
 import { parseMfaResetWait } from './auth/mfa-reset.js';
+import { parseWalletRecoveryWait } from './embedded-wallet/way-back.js';
 
 const boolish = z
   .union([z.boolean(), z.string()])
@@ -56,7 +57,7 @@ const schema = serviceEnvSchema
       REFRESH_RECOVERY_SECONDS: z
         .unknown()
         .optional()
-        .transform((raw, ctx): number | undefined => {
+        .transform((raw, ctx): number => {
           try {
             return parseRefreshRecoverySeconds(raw);
           } catch (err) {
@@ -73,6 +74,10 @@ const schema = serviceEnvSchema
       IDENTITY_FOUNDER_INVITE_EXPIRES_AT: founderInviteVar(parseInviteExpiry),
       IDENTITY_TRADE_ADMISSION_SECRET: z.string().min(32).optional(),
       IDENTITY_PAY_ADMISSION_SECRET: z.string().min(32).optional(),
+      /** Opens one door and no other: whether an account is frozen. For services of ours that don't hold INTERNAL_SERVICE_SECRET. */
+      IDENTITY_FREEZE_READ_SECRET: z.string().min(32).optional(),
+      /** The same for one other door: whether an account is open and what it is called, for payments between people alone. */
+      IDENTITY_OPEN_ACCOUNT_READ_SECRET: z.string().min(32).optional(),
       IDENTITY_WS_AUTHORITY_SECRET: z.string().min(32).optional(),
       IDENTITY_EDGE_AUTHORITY_SECRET: z.string().min(32).optional(),
       /** Registration open? §11 gates this behind the drop sequence.
@@ -105,6 +110,20 @@ const schema = serviceEnvSchema
       TURNKEY_ORGANIZATION_ID: z.string().max(64).optional(),
       TURNKEY_API_PUBLIC_KEY: z.string().max(200).optional(),
       TURNKEY_API_PRIVATE_KEY: z.string().max(200).optional(),
+      /** Only a local test stack: what stands for that provider, as TEST:http://127.0.0.1:<port>. Blank: the real one. */
+      TURNKEY_TEST_URL: z.string().max(200).optional(),
+      /** Owner-set wait, in seconds, from asking for a way back into a wallet whose passkey is lost to when its provider may mail the code. NO DEFAULT: blank / unset → no way back by mail is offered, and asking refuses (`identity.wallet_recovery_unset`). A change applies to later ones, never to one that waits already. */
+      IDENTITY_WALLET_RECOVERY_WAIT_SECONDS: z
+        .string()
+        .optional()
+        .transform((v, ctx) => {
+          try {
+            return parseWalletRecoveryWait(v);
+          } catch (error) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: error instanceof Error ? error.message : String(error) });
+            return z.NEVER;
+          }
+        }),
       IDENTITY_EMBEDDED_WALLET_WALKERS: z.string().max(80).optional(),
       IDENTITY_EMBEDDED_WALLET_OWNER_WALK: z.string().max(420).optional(),
       IDENTITY_AUTH_KEYS: z.string().optional().default(''),
@@ -114,6 +133,8 @@ const schema = serviceEnvSchema
       /** The owner's stream-token lifetime, whole seconds from 1 to 3600 (J-developer-09 #2): how long a token from `POST /api/v1/stream/token` opens the private stream. Blank = unset: every mint refuses `identity.stream_token_ttl_unset`. */
       IDENTITY_STREAM_TOKEN_TTL_SECONDS: z.string().optional().default(''),
       PAY_URL: z.string().url().optional(),
+      IDENTITY_PAY_URL: z.string().url().optional(),
+      IDENTITY_LAB_URL: z.string().url().optional(),
       PASSKEY_MAX_PER_ACCOUNT: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
@@ -578,16 +599,18 @@ const schema = serviceEnvSchema
         }),
       /** LOCAL AND TEST STACKS ONLY: the labelled TEST staff roster (`@intafaced/auth` `parseStaffTestRoster`), one TEST member per role (support, compliance, risk, finance), each role's TEST session scopes and staff permissions. Read raw at boot with the raw `APP_ENV`: a non-blank value refuses boot (`identity.staff_test_roster_refused`) unless APP_ENV is exactly dev or test. NO DEFAULT and never set in production: there the real staff roster and the built-in role mappings stay blank owner settings, every built-in role refuses `identity.role_mapping_unset`, and the console admits founders only. The owner and counsel set the real ones at launch prep (who is staff; what support, compliance and finance may do; whether risk is a built-in role). The TEST value lives in tooling/profiles/test-owner-values/identity.json. */
       IDENTITY_STAFF_TEST_ROSTER: z.string().optional(),
+      /** `off` stops people from closing their account. Blank: they can as soon as the days below are set. */
       IDENTITY_ACCOUNT_CLOSE_ENABLED: z.preprocess((v) => {
-        if (v === undefined || v === null) return false;
+        if (v === undefined || v === null) return undefined;
         if (typeof v === 'boolean') return v;
         if (typeof v === 'string') {
           const text = v.trim().toLowerCase();
-          if (text === '' || text === '0' || text === 'false' || text === 'off' || text === 'no') return false;
+          if (text === '') return undefined;
+          if (text === '0' || text === 'false' || text === 'off' || text === 'no') return false;
           if (text === '1' || text === 'true' || text === 'on' || text === 'yes') return true;
         }
         return v;
-      }, z.boolean().default(false)),
+      }, z.boolean().optional()),
       /** Owner-published cooling-off, in days, from 1 to 90.
        * NO DEFAULT identity.close_cooling_off_unset */
       IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS: z.preprocess((v) => {

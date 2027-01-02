@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { encodeVenueWire } from '@intafaced/venue-contracts';
-import { orderWrite, privateRead, privateWrite } from '../route-inventory.js';
+import { letsKeys, orderWrite, privateRead, privateWrite } from '../route-inventory.js';
 import { ProtectionError, type VenueProtections } from './protections.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
@@ -53,13 +53,14 @@ export function attachProtectionRoutes(
     return b !== null && typeof b === 'object' && !Array.isArray(b) ? (b as Record<string, unknown>) : {};
   };
 
-  app.get<{ Querystring: { owner?: string } }>(PROTECTIONS_PATH, privateRead, async (req, reply) => {
+  app.get<{ Querystring: { owner?: string; restsOn?: string } }>(PROTECTIONS_PATH, privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
-    return answer(reply, async (p) => ({ protections: await p.list(principal, req.query.owner ?? '') }));
+    const { owner = '', restsOn } = req.query;
+    return answer(reply, async (p) => ({ protections: await p.list(principal, owner, restsOn === 'engine' ? restsOn : undefined) }));
   });
 
-  app.post(PROTECTIONS_PATH, orderWrite, async (req, reply) => {
+  app.post(PROTECTIONS_PATH, letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(
@@ -69,13 +70,13 @@ export function attachProtectionRoutes(
     );
   });
 
-  app.post(`${PROTECTIONS_PATH}/breakeven`, orderWrite, async (req, reply) => {
+  app.post(`${PROTECTIONS_PATH}/breakeven`, letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, (p) => p.breakeven(principal, raw(req)));
   });
 
-  app.post(`${PROTECTIONS_PATH}/move`, orderWrite, async (req, reply) => {
+  app.post(`${PROTECTIONS_PATH}/move`, letsKeys('only_tighter', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, (p) => p.move(principal, raw(req)));

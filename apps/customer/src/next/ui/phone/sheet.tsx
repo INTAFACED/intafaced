@@ -3,24 +3,42 @@
  * first line when it is scrolled to the top; let go it keeps the finger's speed; in the air it can be taken again. From the left edge it is
  * pushed aside: one step back. A coin rises out of the line that was pressed, and goes back into it.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { ColIs, HouseIs, Sign, type Col, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { PageOf } from '../columns/pages.tsx';
+import { goBack } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
 import type { Page } from '../columns/trail.ts';
 import { AddMoney } from './add.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { PhoneDeal } from './deal.tsx';
-import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
+import { Feedback } from '../../base/feedback.tsx';
+import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { BehindSheet } from './pool.tsx';
 import { firstPicture } from '../../base/first-picture.ts';
+import type { Asked } from './compared.ts';
 import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
-import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
+import { usePro } from './pro-way.ts';
+import { PhoneLeave, PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
+import { InShop } from '../../speech/in-shop.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
+import { PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from '../from-wallet/phone.tsx';
+import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhoneSurePay } from '../pay/phone.tsx';
 import { AccountSheet } from '../you/sheet.tsx';
 import { EDGE, SWIPES, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
@@ -31,11 +49,13 @@ export interface Sheet {
   out: boolean;
   /** The line it was opened from. */ line: From | null;
   /** What had the focus when it was opened. */ back?: HTMLElement | null;
+  /** The comparison it was chosen from. */ asked?: Asked | undefined;
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
 /** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
 const FORMS: ReadonlySet<string> = new Set([
   'sure',
+  'leave',
   'suremoney',
   'suresell',
   'sell',
@@ -45,9 +65,27 @@ const FORMS: ReadonlySet<string> = new Set([
   'close',
   'shift',
   'send',
+  'pay',
+  'surepay',
+  'surewallet',
   'add',
 ]);
-const TALL = new Set(['coin', 'deal', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
+const TALL = new Set([
+  'coin',
+  'deal',
+  'markets',
+  'activity',
+  'worth',
+  'taxes',
+  'months',
+  'place',
+  'next',
+  'away',
+  'month',
+  'trades',
+  'money',
+  'order',
+]);
 const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'news' || p.act.do === 'keys' : TALL.has(p.k));
 
 /** Somebody asked for less movement. */
@@ -66,19 +104,22 @@ export interface SheetProps {
   /** It was taken out of the air and put back. False: something else took its place meanwhile. */ stay(): boolean;
   /** It is out of sight. */ gone(): void;
   /** What stepped back behind it, or null when that stays back for another sheet. */ under(): HTMLElement | null;
+  /** What became of the last orders (`sent.tsx`), over its foot. */ said?: ReactNode;
 }
 /** It comes down after the keyboard: the way its style gives it, and no second one over that. */
 const comesDown = (box: HTMLElement): boolean =>
   box.getAnimations().some((x) => 'transitionProperty' in x && x.transitionProperty === 'max-height');
 /** So far up, and the name at the top of a page is out of sight: from there on it stands in the narrow line. The keyboard likes to stop just past it. */
 const NAME_UP = 22;
-export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under }: SheetProps): JSX.Element {
+export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under, said }: SheetProps): JSX.Element {
   const el = useRef<HTMLDivElement>(null),
     veil = useRef<HTMLDivElement>(null),
     keys = useKeyboard(),
     types = keys.types,
     move_ = useRef<{ fly(out: boolean, v?: number): void } | null>(null),
-    speed = useRef(0);
+    speed = useRef(0),
+    /** It stood in its place once. */ stood = useRef(false),
+    /** The finger on it came down while it was still on its way up. */ hasty = useRef(false);
   const col = useMemo<Col>(() => ({ lane: 'sheet', at, pick: null, span: 1, rows: 34, next, from }), [at, next, from]);
   // Bind this sheet's stable id so async callbacks (e.g. a receipt arriving after the review was dismissed) never overwrite a newer sheet at its old index.
   const parentOpen = useOpens(),
@@ -211,15 +252,27 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     const stir = (): void => {
       box.dispatchEvent(new Event('transitionrun'));
     };
+    const before = sheet.back ?? (document.activeElement as HTMLElement | null);
+    /** They were led back to what opened it, while it still flies. */
+    let led = false;
     const fly = (out: boolean, v = 0): void => {
       const d = deep(),
         h = size();
-      if (out) (document.activeElement && box.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null)?.blur();
+      const on = document.activeElement as HTMLElement | null;
+      if (out && on && box.contains(on)) {
+        on.blur();
+        goBack(before);
+        led = true;
+      }
       if (!out) {
+        // Taken out of the air and put back: they are on it again.
+        if (led) box.focus({ preventScroll: true });
+        led = false;
         hide(true);
         stir();
         slide.go(0, v, 0, () => {
           box.dataset['still'] = '';
+          stood.current = true;
           stir();
         });
         d?.go(0, (v / h) * 1000, 0);
@@ -243,7 +296,6 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       d?.go(1000, (v / h) * 1000, 0);
     };
     move_.current = { fly };
-    const before = sheet.back ?? (document.activeElement as HTMLElement | null);
     if (!latest.current.out) {
       box.setAttribute('aria-label', box.querySelector('h2,.c-name b,.s-head b')?.textContent ?? 'Page');
       if (top) box.focus({ preventScroll: true });
@@ -254,6 +306,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       slide.set(0, 0);
       deep()?.set(0);
       box.dataset['still'] = '';
+      stood.current = true;
     } else {
       if (morph) slide.set(morph.p, 1);
       else slide.set(size(), 0);
@@ -316,7 +369,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         !target.closest('.hold-box,.found') &&
         !(field && field === document.activeElement) &&
         (slim || !!target.closest('.sh-head') || (body?.scrollTop ?? 0) <= 0);
-      // In the air: the finger takes it where it is. Nearly there it lets itself be pressed already.
+      // In the air: the finger takes it where it is. Nearly there it goes on by itself.
       if (slide.flying && latest.current.out) {
         late = may = true;
         side = false;
@@ -357,6 +410,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           return;
         }
         taken = true;
+        hasty.current = false;
         if (!pushed && !caught && !late) aside = false;
         // Only a drag can catch a sheet on its way out.
         if (late) {
@@ -405,6 +459,9 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     const end = (e: TouchEvent): void => {
         if (e.touches.length) return;
         if (!late || taken) {
+          // Neither its click nor the focus of a field: the finger never saw what lies there now.
+          if (hasty.current) e.preventDefault();
+          hasty.current = false;
           let_(false, e.timeStamp);
           return;
         }
@@ -412,7 +469,10 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         late = may = false;
         e.preventDefault();
       },
-      cancel = (): void => let_(true);
+      cancel = (): void => {
+        hasty.current = false;
+        let_(true);
+      };
     const edge = (e: TouchEvent): void => {
       if (!SWIPES && (e.touches[0]?.clientX ?? 99) < EDGE) start(e);
     };
@@ -427,8 +487,8 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     }
     // Who doesn't see it stands on it when it comes, and where they were when it is gone.
     return () => {
-      if (box.contains(document.activeElement) && before?.isConnected && !before.matches('input,textarea'))
-        before.focus({ preventScroll: true });
+      // A moment later: the page under it can't take the focus before it may be used again.
+      queueMicrotask(() => goBack(before));
       grow.disconnect();
       slide.set(slide.p, slide.k);
       hide(false);
@@ -464,19 +524,49 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     return () => box.removeEventListener('scroll', f, true);
   }, []);
   const p = sheet.page,
+    pro = usePro(useContext(HouseIs)?.plug).on && p.k === 'trade',
+    upright = pro || tall(p),
     on = !sheet.out;
+  /** The second of two quick taps lands beside a sheet that is still on its way up, and isn't meant to shut it (#19764). It counts from where the finger came down. */
+  const early = useRef(false),
+    rises = (): boolean => el.current?.dataset['still'] === undefined,
+    beside = (): void => {
+      const soon = early.current || rises();
+      early.current = false;
+      if (!soon) close();
+    };
   return (
     <>
-      <div ref={veil} className={`sh-veil${on ? ' on' : ''}`} onClick={top ? close : undefined} style={{ zIndex: 20 + z * 2 }} />
+      <div
+        ref={veil}
+        className={`sh-veil${on ? ' on' : ''}`}
+        onPointerDown={() => {
+          early.current = rises();
+        }}
+        onClick={top ? beside : undefined}
+        style={{ zIndex: 20 + z * 2 }}
+      />
       <div
         ref={el}
-        className={`sh${on ? ' on' : ''}${top ? '' : ' under'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
-        style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, tall(p)) : {}) }}
+        className={`sh${on ? ' on' : ''}${top ? '' : ' beneath'}${upright ? ' tall' : ''}${types && top ? ' typing' : ''}`}
+        style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, upright) : {}) }}
         role="dialog"
         aria-modal="true"
         data-page={p.k}
         data-id={sheet.id}
         tabIndex={-1}
+        // The second of two quick taps lands on whatever the rising sheet carries past the finger, and nobody picked that (#19917).
+        onPointerDownCapture={(e) => {
+          hasty.current = on && !stood.current;
+          if (hasty.current) e.stopPropagation();
+        }}
+        onClickCapture={(e) => {
+          if (hasty.current) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+          hasty.current = false;
+        }}
       >
         <Lens sheet edge={18} covered={!top} />
         <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null} inert={!on}>
@@ -484,6 +574,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         </div>
         <div className="sh-head" inert={!on}>
           <i className="grab" />
+          <Feedback />
           <button type="button" className="sh-x" aria-label="Close this page" onClick={close}>
             <Sign of="shut" />
           </button>
@@ -495,6 +586,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
                 <BehindSheet.Provider value={!top}>
                   <Guard close={close}>{body(p, at)}</Guard>
                 </BehindSheet.Provider>
+                {said}
               </div>
             </ColIs.Provider>
           </Opens.Provider>
@@ -534,13 +626,21 @@ function body(p: Any, at: number): JSX.Element {
     case 'sure':
       return (
         <div className="sh-body">
-          <PhoneSure draft={p.draft} said={p.said} at={at} />
+          <PhoneSure draft={p.draft} said={p.said} beside={p.beside} at={at} />
+        </div>
+      );
+    case 'leave':
+      return (
+        <div className="sh-body">
+          <PhoneLeave at={at} />
         </div>
       );
     case 'suremoney':
       return (
         <div className="sh-body">
-          <PhoneSureMoney draft={p.draft} at={at} />
+          <InShop is={!!p.shop}>
+            <PhoneSureMoney draft={p.draft} at={at} shop={p.shop} />
+          </InShop>
         </div>
       );
     case 'suresell':
@@ -550,7 +650,7 @@ function body(p: Any, at: number): JSX.Element {
         </div>
       );
     case 'sell':
-      return <SellForm id={p.id} at={at} />;
+      return <PhoneSwap id={p.id} way="sell" at={at} alone={<SellForm id={p.id} at={at} />} />;
     case 'trade':
       return <TradeForm page={p} at={at} />;
     case 'taken':
@@ -558,7 +658,29 @@ function body(p: Any, at: number): JSX.Element {
     case 'share':
       return <ShareTrade market={p.market} />;
     case 'swap':
-      return <SwapForm id={p.id} way={p.way} {...(p.amount ? { amount: p.amount } : {})} {...(p.at ? { first: p.at } : {})} at={at} />;
+      return (
+        <PhoneSwap
+          id={p.id}
+          way={p.way}
+          {...(p.amount ? { amount: p.amount } : {})}
+          {...(p.at ? { first: p.at } : {})}
+          {...(p.from ? { from: p.from } : {})}
+          at={at}
+        />
+      );
+    case 'surewallet':
+      return (
+        <div className="sh-body">
+          <PhoneSureWallet ask={p.ask} at={at} />
+        </div>
+      );
+    case 'fromwallet':
+      return (
+        <div className="sh-body">
+          {p.id ? <PhoneWalletOrder id={p.id} at={at} /> : <PhoneWalletPlace />}
+          <div className="sh-end" />
+        </div>
+      );
     case 'exit':
       return <ExitForm id={p.id} market={p.market} what={p.what} {...(p.at ? { first: p.at } : {})} at={at} />;
     case 'margin':
@@ -571,7 +693,45 @@ function body(p: Any, at: number): JSX.Element {
       return <ShiftForm from={p.from} to={p.to} {...(p.amount ? { amount: p.amount } : {})} at={at} />;
     case 'send':
       return (
-        <SendForm to={p.to} name={p.name} {...(p.asset ? { asset: p.asset } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
+        <SendForm
+          to={p.to}
+          name={p.name}
+          {...(p.asset ? { asset: p.asset } : {})}
+          {...(p.amount ? { amount: p.amount } : {})}
+          {...(p.note ? { said: p.note } : {})}
+          {...(p.from ? { leaves: p.from } : {})}
+          at={at}
+        />
+      );
+    case 'pay':
+      return <PhonePay asked={p} at={at} />;
+    case 'surepay':
+      return (
+        <div className="sh-body">
+          <PhoneSurePay draft={p.draft} at={at} simulated={p.simulated} />
+        </div>
+      );
+    case 'collect':
+      return (
+        <div className="sh-body">
+          <PhoneCollect at={at} />
+        </div>
+      );
+    case 'move':
+      return (
+        <div className="sh-body">
+          <InShop is={!!p.shop}>
+            <PageOf page={p} />
+            <GoOnPaying id={p.id} at={at} />
+          </InShop>
+          <div className="sh-end" />
+        </div>
+      );
+    case 'paid':
+      return (
+        <div className="sh-body">
+          <PhonePaid id={p.id} at={at} />
+        </div>
       );
     case 'markets':
       return (
@@ -588,7 +748,15 @@ function body(p: Any, at: number): JSX.Element {
         </div>
       );
     case 'alert':
-      return <AlertForm id={p.id} market={p.market} {...(p.at ? { first: p.at } : {})} at={at} />;
+      return (
+        <AlertForm
+          id={p.id}
+          market={p.market}
+          {...(p.at ? { first: p.at } : {})}
+          {...(p.since === undefined ? {} : { since: { t: p.since, step: p.step ?? '1h' } })}
+          at={at}
+        />
+      );
     case 'add':
       return (
         <div className="sh-body">

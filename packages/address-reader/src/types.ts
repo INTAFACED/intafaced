@@ -1,4 +1,5 @@
 import type { Amount } from '@intafaced/ledger-client/money';
+import type { Json } from '@intafaced/venue-hyperliquid/wire-json';
 
 export type AddressReaderErrorCode = 'refused' | 'down' | 'unreadable' | 'closed' | 'aborted';
 
@@ -25,6 +26,10 @@ export interface RealPosition {
   readonly size: Amount;
   readonly value: Amount;
   readonly profit: Amount;
+  /** External: the average price it got in at, as the exchange prints it. Worked out from `value` and `profit` it can lie one step beside that. */
+  readonly entry?: Amount;
+  /** External: the price at which the exchange closes it by force. Null: at no price. Absent: it didn't say. */
+  readonly liquidation?: Amount | null;
   /** The money behind it with its profit: its own when `isolated`, else its part of what all positions share. */
   readonly margin: Amount;
   readonly isolated: boolean;
@@ -51,6 +56,12 @@ export interface RealCoin {
   readonly total: Amount;
 }
 
+/** What an account lent at the exchange less what it owes there, of one token. Below zero: it owes more. */
+export interface RealLoan {
+  readonly token: number;
+  readonly total: Amount;
+}
+
 export interface RealOrder {
   readonly id: string;
   /** A coin itself is traded in a pair, whose name `RealCoins.pairs` knows. */
@@ -70,6 +81,16 @@ export interface RealOrder {
   readonly behind: string | null;
 }
 
+/** An order as the exchange last told of it, whether it still stands or not. `size`: what it had left then. */
+export interface RealPastOrder extends RealOrder {
+  /** What it was for when it was placed. Zero with `wholePosition`. */
+  readonly sent: Amount;
+  /** When its trigger was reached: from then on it is an order like any other. Null: it never was, or it has none. */
+  readonly firedAtMs: number | null;
+  /** Null: it still stands. */
+  readonly endedAtMs: number | null;
+}
+
 /** An order the exchange works off piece by piece. */
 export interface RealSlicedOrder {
   readonly coin: string;
@@ -87,6 +108,8 @@ export interface RealAccount {
   readonly lists: readonly RealList[];
   readonly coins: readonly RealCoin[];
   readonly orders: readonly RealOrder[];
+  /** The exchange named as many orders as it ever names at once. There may be more, and nobody knows which: a stop could be among them. */
+  readonly ordersCut: boolean;
   readonly sliced: readonly RealSlicedOrder[];
   /** For the markets that have an order and no position. */
   readonly leverage: ReadonlyMap<string, RealLeverage>;
@@ -104,8 +127,9 @@ export interface RealCoins {
   readonly named: ReadonlyMap<string, number | null>;
 }
 
-/** `of`: whose account a trading key trades for. */
-export type RealRole = { readonly is: 'account' | 'never used' } | { readonly is: 'trading key'; readonly of: string };
+/** `of`: whose account a trading key trades for. A vault holds the money of many people, and a sub-account is one of several of the same person. */
+export type RealRole =
+  { readonly is: 'account' | 'sub-account' | 'vault' | 'never used' } | { readonly is: 'trading key'; readonly of: string };
 
 /** Another account of the same person, with money and trades of its own. */
 export interface RealSubAccount {
@@ -184,6 +208,17 @@ export interface RealMarginMove {
   readonly dexDeltas?: Readonly<Record<string, Amount>>;
 }
 
+/** What an account that is followed holds this moment, with every trade in it that the exchange has told of since. */
+export interface RealNow {
+  readonly atMs: number;
+  readonly money: RealMoney;
+  /** Of all market lists together. */
+  readonly worth: Amount;
+  /** Both are below zero for a short. */
+  readonly open: readonly { readonly coin: string; readonly size: Amount; readonly price: Amount }[];
+  readonly coins: readonly RealCoin[];
+}
+
 /** What the exchange counted for the address at one moment, vaults and staking too. `made` counts up to now, so it ends at zero. */
 export interface RealPoint {
   readonly atMs: number;
@@ -200,11 +235,15 @@ export interface RealTotal {
   readonly futures: Amount;
 }
 
-/** The exchange's record of an account over time, the oldest first. `futures`: what trading futures alone made, funding and fees in it. */
+/**
+ * The exchange's record of an account over time, the oldest first. `futures`: what trading futures alone made, funding and
+ * fees in it, and as its `worth` the money in the futures part, where the record tells it. Where all dollars stand together that is only what is set
+ * aside for open positions.
+ */
 export interface RealRecord {
   readonly now: RealTotal;
   readonly points: readonly RealPoint[];
-  readonly futures: readonly Omit<RealPoint, 'worth'>[];
+  readonly futures: readonly (Omit<RealPoint, 'worth'> & Partial<Pick<RealPoint, 'worth'>>)[];
 }
 
 /** The oldest line first. `fromMs`: from here on nothing is missing. Null: there never was more. */
@@ -217,12 +256,19 @@ export interface RealLines<T> {
 export interface ReadOptions {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
+  /** Whoever reads in many questions and may be stopped in the middle keeps the answers here: a question it knows isn't asked again. */
+  readonly once?: (question: string, ask: () => Promise<Json>) => Promise<Json>;
 }
 
 /** How this reader takes its part of what one internet address may ask. It is counted together with the prices everybody uses. */
 export interface Allowance {
-  /** Waits until this much more may be asked. `first`: every account needs it, so it is asked once for all of them and waits behind none. */
-  room(weight: number, turn: 'first' | 'person' | 'past' | 'replay', signal?: AbortSignal): Promise<void>;
+  /** Waits until this much more may be asked. `first`: every account needs it, so it is asked once for all of them and waits behind none.
+   * It may answer with a way to give back what wasn't needed. */
+  room(
+    weight: number,
+    turn: 'first' | 'person' | 'past' | 'replay' | 'follow' | 'ahead',
+    signal?: AbortSignal,
+  ): Promise<((unused: number) => void) | undefined | void>;
   /** The exchange said that it was asked too often. */
   held(ms: number): void;
 }

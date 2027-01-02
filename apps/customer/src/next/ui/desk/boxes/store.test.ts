@@ -1,8 +1,10 @@
 import { expect, test, vi } from 'vitest';
 import type { Known } from '../../../plug.ts';
-import { charts as chartsOf, first, type Kinds, READY } from './desks.ts';
+import { FIRST_DESK } from '../../../base/around-desk.ts';
+import { beginsOn, charts as chartsOf, first, type Kinds, kinds as all, READY } from './desks.ts';
 import { groups, ids } from './layout.ts';
 import { besideWords } from './say.ts';
+import { showBeside } from './asked.ts';
 import { Store } from './store.ts';
 
 // Which desk stands when somebody opens the page: "Open charts" for whoever kept nothing, for everybody else the one they left.
@@ -40,6 +42,49 @@ test('an account that answers late brings its own desk, unless somebody already 
   other.open('scalp');
   chosen.set({ ...first(), on: 'majors' });
   expect(other.read().desks.on).toBe('scalp');
+});
+
+// Catches: an ultrawide that opens on the desk of the way around, or on "Open charts", for somebody who never chose one; and a desk of theirs that Pro replaces.
+test.each([
+  [6087, 1652, 'pro', 'pro'],
+  [3432, 1378, 'pro', 'pro'],
+  [1702, 918, 'open', 'first'],
+  [2552, 1378, 'open', 'first'],
+])('a first visit at %i × %i, by every way in', (w, h, plain, around) => {
+  const on = (kept: ReturnType<typeof account>) => new Store(all, kept, undefined, () => [], undefined, beginsOn(w), { w, h }),
+    laid = () => JSON.parse(JSON.stringify(FIRST_DESK)) as typeof FIRST_DESK;
+  // A market's link, and whoever signs in without any desk.
+  expect(on(account(null)).read().desks.on).toBe(plain);
+  // Skip, and the last page of the way around. Their desk from there stays in the list.
+  const kept = account(laid()),
+    store = on(kept);
+  expect(store.read().desks.on).toBe(around);
+  expect(store.read().desks.all.map((s) => s.name)).toContain('Morning');
+  // The account answers only once the desk stands.
+  const late = account(null),
+    waits = on(late);
+  waits.listen();
+  late.set(laid());
+  expect(waits.read().desks.on).toBe(around);
+  // They used the laptop's: on an ultrawide that is new to them nobody has chosen that desk yet.
+  const other = laid(),
+    first = other.all.at(-1)! as { at: Record<string, unknown> };
+  first.at = { ...first.at, laptop: first.at['wide'] };
+  expect(on(account(other)).read().desks.on).toBe(around);
+
+  // Whatever they choose or arrange here, they come back to.
+  for (const id of ['first', 'scalp']) {
+    store.open('focus');
+    store.open(id);
+    expect(on(kept).read().desks.on).toBe(id);
+  }
+  store.open('first');
+  const edited = on(kept);
+  edited.close(['funding1'], 'Funding');
+  const theirs = (kept.read() as { value: { by?: unknown } }).value;
+  expect(on(account(theirs)).read().desks.on).toBe('first');
+  // Also in a browser that is new to them, which doesn't know who wrote it.
+  expect(on(account({ ...theirs, by: undefined })).read().desks.on).toBe('first');
 });
 
 // Catches: a ready desk of ours that comes later moves somebody off the desk they work on, or changes what Alt and a number open.
@@ -175,7 +220,7 @@ test('a desk nobody has seen yet says which coins its small charts will show, an
   expect(store.soon('ANT')).toEqual([]);
 });
 
-test('a chart somebody chose keeps its market, also after a reload, and the other one goes on by itself', () => {
+test('a chart somebody chose keeps its market, also after a reload, and the other one continues', () => {
   const kept = account(null),
     store = charts(kept);
   store.face('ANT');
@@ -185,6 +230,144 @@ test('a chart somebody chose keeps its market, also after a reload, and the othe
   const again = charts(kept);
   again.face('HYPE');
   expect(small(again)).toEqual(['ETH', 'ANT']);
+});
+
+// Catches (#21134): the chart that stayed took the market of the one that was closed, so the closed market was still there and the kept one had gone.
+const markets = (store: Store) =>
+  Object.fromEntries(
+    Object.entries(store.read().desk.boxes).flatMap(([id, b]) => (b.kind === 'chart' && b.link === 0 ? [[id, b.market]] : [])),
+  );
+test.each([
+  ['chart2', 'chart3', 'BTC'],
+  ['chart3', 'chart2', 'HYPE'],
+])('closing %s leaves %s on its market, also after a reload, and undo brings both back', (shut, stays, market) => {
+  const kept = account(null),
+    store = charts(kept);
+  store.face('ANT');
+  const before = markets(store);
+  expect(before).toEqual({ chart2: 'HYPE', chart3: 'BTC' });
+  store.close([shut], 'Chart');
+  expect(markets(store)).toEqual({ [stays]: market });
+  const again = charts(kept);
+  again.face('ANT');
+  expect(markets(again)).toEqual({ [stays]: market });
+  store.undo();
+  expect(markets(store)).toEqual(before);
+  const back = charts(kept);
+  back.face('ANT');
+  expect(markets(back)).toEqual(before);
+  store.redo();
+  expect(markets(store)).toEqual({ [stays]: market });
+});
+
+// Catches: a chart that keeps its market after a close as if a hand had chosen it: twice on the desk, or in the way of a trade opened since.
+test('the chart that stays still gives way to its own market in front and to a new trade', () => {
+  let top = trades;
+  const store = charts(account(null), () => top);
+  store.face('ANT');
+  store.close(['chart2'], 'Chart');
+  store.face('BTC');
+  expect(small(store)).toEqual(['ANT']);
+
+  const other = charts(account(null), () => top);
+  other.face('ANT');
+  other.close(['chart2'], 'Chart');
+  top = ['LIT', ...trades];
+  other.face('SOL');
+  expect(small(other)).toEqual(['LIT']);
+});
+
+test('on a borrowed account the chart that stays keeps its market too, and that market never reaches their own desk', () => {
+  const kept = account(null),
+    lent = charts(kept, () => ['HYPE', 'LIT', 'XRP', 'BTC']);
+  lent.face('HYPE', true);
+  expect(small(lent)).toEqual(['LIT', 'XRP']);
+  lent.close(['chart2'], 'Chart');
+  expect(small(lent)).toEqual(['XRP']);
+  lent.show('orders1');
+  expect(small(lent)).toEqual(['XRP']);
+  expect(JSON.stringify(kept.read())).not.toMatch(/LIT|XRP/);
+  lent.undo();
+  expect(markets(lent)).toMatchObject({ chart3: 'XRP' });
+});
+
+test('a small chart that becomes another panel, joins a group or goes with the number of charts moves no other', () => {
+  const four = () => {
+    const store = charts(account(null), () => twenty);
+    store.face('BTC');
+    store.open('majors');
+    expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
+    return store;
+  };
+  const became = four();
+  became.become('chart2', 'trades');
+  expect(shown(became)).toEqual(['front', 'ZEC', 'SOL']);
+  became.become('chart4', 'trades');
+  expect(shown(became)).toEqual(['front', 'ZEC']);
+  became.undo();
+  expect(shown(became)).toEqual(['front', 'ZEC', 'SOL']);
+  const joined = four();
+  joined.link('chart2', 1, 'ETH');
+  expect(shown(joined)).toEqual(['front', 'front', 'ZEC', 'SOL']);
+  const two = four();
+  two.close(['chart2', 'chart3'], 'Charts');
+  expect(shown(two)).toEqual(['front', 'SOL']);
+  two.undo();
+  expect(shown(two)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
+  const oneByOne = four();
+  oneByOne.close(['chart2'], 'Chart');
+  oneByOne.close(['chart3'], 'Chart');
+  expect(shown(oneByOne)).toEqual(['front', 'SOL']);
+  // Each finds its own market again, also where they stood in another order than the desk would give them.
+  const turned = charts(account(null), () => twenty);
+  turned.face('SOL');
+  turned.open('majors');
+  turned.face('ETH');
+  expect(shown(turned)).toEqual(['front', 'SOL', 'BTC', 'ZEC']);
+  turned.close(['chart2', 'chart3'], 'Charts');
+  expect(shown(turned)).toEqual(['front', 'ZEC']);
+  turned.undo();
+  expect(shown(turned)).toEqual(['front', 'SOL', 'BTC', 'ZEC']);
+  // The market in front changed places with one of them, so the last chart shows the first market.
+  const fewer = charts(account(null), () => twenty);
+  fewer.face('SOL');
+  fewer.open('majors');
+  expect(shown(fewer)).toEqual(['front', 'ETH', 'BTC', 'ZEC']);
+  fewer.face('ETH');
+  expect(shown(fewer)).toEqual(['front', 'SOL', 'BTC', 'ZEC']);
+  fewer.count(2, fresh);
+  expect(shown(fewer)).toEqual(['front', 'SOL']);
+});
+
+test('a closed chart that comes back with the number of charts leaves the others their markets, also after a reload', () => {
+  const kept = account(null),
+    store = charts(kept, () => twenty);
+  store.face('BTC');
+  store.open('trading');
+  store.count(5, fresh);
+  expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL', 'M0']);
+  store.close(['chart2'], 'Chart');
+  store.face('SOL');
+  store.count(4, fresh);
+  const now = markets(store);
+  expect(now['chart3']).toBe('ZEC');
+  const again = charts(kept, () => twenty);
+  again.face('SOL');
+  expect(markets(again)).toEqual(now);
+});
+
+// Catches: a saved layout with something broken in it takes the desk along.
+test('a damaged list of closed markets in a saved layout is left out', () => {
+  const kept = account(null),
+    store = charts(kept);
+  store.face('ANT');
+  store.close(['chart2'], 'Chart');
+  const old = JSON.parse(JSON.stringify(kept.read())).value;
+  for (const s of old.all)
+    for (const d of Object.values<{ boxes: { chart3: object } }>(s.at)) Object.assign(d.boxes.chart3, { passed: [7, null, {}] });
+  const again = charts(account(old));
+  again.face('ANT');
+  expect(small(again)).toEqual(['HYPE']);
 });
 
 // Catches: opening a tab keeps the whole desk, and with it the markets we had found that day.
@@ -406,7 +589,7 @@ test('named markets take the first charts beside the main one, nothing else chan
   expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
   expect(store.beside()).toEqual(['chart2', 'chart3', 'chart4']);
   // SOL already stands on the last one: it stays there.
-  store.showBeside(['SOL', 'GOLD'], 'TEST');
+  showBeside(store, ['SOL', 'GOLD'], 'TEST');
   expect(shown(store)).toEqual(['front', 'SOL', 'GOLD', 'SOL']);
   const after = store.read().desk;
   expect(after.tree).toEqual(before.tree);
@@ -426,11 +609,48 @@ test('named markets take the first charts beside the main one, nothing else chan
   store.undo();
   expect(shown(store)).toEqual(['front', 'ETH', 'M9', 'SOL']);
 });
+// Catches a scan preview that names two independent charts but displaces a third automatically filled chart.
+test('a scan leaves the same market on an unrequested chart through reruns, undo and return', () => {
+  const kept = account(null),
+    store = charts(kept, () => twenty);
+  store.face('BTC');
+  store.open('majors');
+  const before = store.read().desk,
+    saved = kept.read();
+  const run = () =>
+    store.research('Leaders', [
+      { panel: 'chart2', id: 'SOL', chart: { step: '5m' } },
+      { panel: 'chart3', id: 'GOLD', chart: { step: '4h' } },
+    ]);
+  const check = (expected: string[]) => {
+    expect(shown(store)).toEqual(['front', ...expected, 'SOL']);
+    const { desk } = store.read();
+    expect(desk.boxes['chart1']).toEqual(before.boxes['chart1']);
+    expect(desk.boxes['chart4']!.chosen).toEqual(before.boxes['chart4']!.chosen);
+    expect(desk.tree).toEqual(before.tree);
+    expect(kept.read()).toEqual(saved);
+  };
+  expect(before.boxes['chart4']!.hand).toBeUndefined();
+  run();
+  check(['SOL', 'GOLD']);
+  store.research('Fewer', [{ panel: 'chart2', id: 'ZEC', chart: { step: '1h' } }]);
+  check(['ZEC', 'ZEC']);
+  expect(store.read().desk.boxes['chart3']!.chosen).toEqual(before.boxes['chart3']!.chosen);
+  store.undo();
+  check(['SOL', 'GOLD']);
+  store.undo();
+  expect(store.read().desk).toEqual(before);
+  store.redo();
+  check(['SOL', 'GOLD']);
+  store.open('majors');
+  expect(store.read().desk).toEqual(before);
+  expect(store.read().desks.all.some((s) => s.research)).toBe(false);
+});
 test('a chart nobody named keeps its market, though the desk itself would find it another one', () => {
   const store = charts(account(null), () => twenty);
   store.face('BTC');
   store.open('majors');
-  store.showBeside(['GOLD'], 'TEST');
+  showBeside(store, ['GOLD'], 'TEST');
   expect(shown(store)).toEqual(['front', 'GOLD', 'ZEC', 'SOL']);
   store.undo();
   expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
@@ -444,7 +664,7 @@ test('on a borrowed account the named markets and the way back stay out of the p
     lent = charts(kept, () => twenty);
   lent.face('BTC', true);
   const was = shown(lent);
-  lent.showBeside(['XRP', 'GOLD'], 'TEST');
+  showBeside(lent, ['XRP', 'GOLD'], 'TEST');
   expect(shown(lent)).toEqual(['front', 'XRP', 'GOLD', was[3]]);
   lent.undo();
   expect(shown(lent)).toEqual(was);
@@ -461,4 +681,63 @@ test('with fewer charts than named markets the line says what it does and who is
     note: 'Only 2 charts stand there, so SOL is left out',
   });
   expect(besideWords(['BTC', 'ETH'], 0).off).toBe('No chart stands beside the main one. Add one first.');
+});
+
+// Catches: two windows both calling their first BTC ticket ticket1. A panel id alone aliases their drafts and routes one price to both.
+test('a second desk owns different tickets even when both have ticket1', () => {
+  const kept = account(null),
+    main = opens(kept),
+    second = () => new Store(kinds, kept, undefined, () => [], { on: 'execution', opener: main }),
+    a = second(),
+    b = second(),
+    key = a.panelKey('ticket1');
+  expect(new Set([main.seat(key), a.seat(key), b.seat(key)]).size).toBe(3);
+  const seat = a.seat(key);
+  expect(a.leave('ticket1')).toBe(true);
+  expect(a.seat(a.panelKey('@ticket1'))).toBe(seat);
+  a.home('ticket1');
+  expect(a.seat(a.panelKey('ticket1'))).toBe(seat);
+});
+
+// Catches: a BTC ticket on a second desk taking over an ETH group because the first desk is absent from the local layout.
+test('joining a live group in another window keeps its market and stops counting it when closed', () => {
+  const kept = account(null),
+    main = new Store(kinds, kept, undefined, () => [], undefined, 'pro', { w: 5000, h: 1300 }),
+    stop = main.listen();
+  main.link('chart2', 2, 'ETH-PERP');
+  const room = new Store(kinds, kept, undefined, () => [], { on: 'execution', opener: main }),
+    close = room.listen();
+  expect(room.joined(2, 'chart2')).toBe(true);
+  room.link('ticket1', 2, 'BTC-PERP');
+  expect(main.read().desks.links[2]).toBe('ETH-PERP');
+  room.market('ticket1', 'SOL-PERP');
+  expect(main.read().desks.links[2]).toBe('SOL-PERP');
+  main.link('chart2', 1, 'SOL-PERP');
+  expect(main.joined(2, null, true)).toBe(true);
+  close();
+  expect(main.joined(2, null, true)).toBe(false);
+  stop();
+});
+
+// Catches: closing a detached order after changing desks silently replaces the new size. Each layout has a valid ticket1.
+test('two overlapping tickets stay distinct on return, in either direction', () => {
+  const store = opens(account(null)),
+    first = store.read().setUp.id,
+    key = (id = 'ticket1') => store.seat(store.panelKey(id)),
+    original = key();
+  expect(store.leave('ticket1')).toBe(true);
+  store.open('execution');
+  const second = key();
+  expect(second).not.toBe(original);
+  expect(key('@ticket1')).toBe(original);
+  store.home('ticket1');
+  expect(key()).toBe(second);
+  expect(store.leave('ticket1')).toBe(true);
+  store.open(first);
+  expect(key()).toBe(original);
+  expect(key('@ticket1')).toBe(second);
+  store.home('ticket1');
+  expect(key()).toBe(original);
+  store.open('execution');
+  expect(key()).toBe(second);
 });

@@ -21,15 +21,19 @@ coverage
 **/coverage
 
 # Secrets never enter an image layer. Compose injects them as environment.
-.env
-.env.local
-.env.*.local
-.env.d
+**/.env
+**/.env.*
+**/.env.d
+# What the owners of a host have filled in, and what they keep to bring it back (tooling/host).
+**/*.env
+**/*sheet*.txt
+!**/.env.example
 
 # Build output — image stages build their own.
 **/target
 
 # Host-side state
+.built-from
 .git
 .githooks
 .docker-data

@@ -78,9 +78,7 @@ describe('margin of one trade', () => {
       liquidation: { before: '40406', after: '39143' },
       ownMargin: { most: '80000', before: { margin: '4000', free: '80000' }, after: { margin: '4500.25', free: '79499.75' } },
     });
-    expect(made.words).toBe(
-      'Add 500.25 USDC of margin to your BTC long. The exchange then closes it by force at 39,143, where that is 40,406 now.',
-    );
+    expect(made.words).toBe('Add 500.25 USDC of margin to your BTC long. Liquidation price after: 39,143, now 40,406.');
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
     expect(x.margin(BTC)).toEqual({ held: '4500.25', free: '79499.75', changes: ['500.25'] });
     expect(x.held(BTC)).toBe('0.4');
@@ -98,10 +96,10 @@ describe('margin of one trade', () => {
     expect((await reviewed(tab, margin('take', '1600'))).preview.problems).toEqual([]);
     await press(tab, { do: 'protect', market: BTC, stop: '43000', target: 'keep' });
     const made = await reviewed(tab, margin('take', '1600'));
-    expect(made.words).toContain('before your stop at 43,000 is reached');
+    expect(made.words).toContain('before your stop loss at 43,000 can fill');
     const safe = await reviewed(tab, margin('add', '16500'));
     expect([safe.preview.noLiquidationAfter, safe.preview.liquidation.after]).toEqual([true, null]);
-    expect(safe.words).toContain('Then no price can make the exchange close it by force.');
+    expect(safe.words).toContain('It then has no liquidation price.');
   });
 
   it('works out what it takes to have that price somewhere else, and the exchange then puts it there', async () => {
@@ -197,6 +195,97 @@ describe('when something fails', () => {
     x.faults.set(BTC, 'orders');
     expect(await press(tab, margin('add', '500'))).toMatchObject({ result: 'refused' });
     expect(x.margin(BTC)).toEqual({ held: '4000', free: '80000', changes: [] });
+  });
+});
+
+// Catches: Most refused at the hold because the limit fell by cents while the review was read, and refused again from "Review it again" (#20725).
+describe('the most that can come out', () => {
+  const most = (amount: string): Draft => ({ ...margin('take', amount), most: true }) as Draft;
+  const said = (made: Reviewed) => /^Take the most margin out of your BTC long, up to ([\d,.]+) USDC\./.exec(made.words)?.[1];
+
+  it('comes out also when the limit fell after the review, never more than the review said, and the answer says how much', async () => {
+    const x = exchange();
+    const tab = await trade(x);
+    // At 50,000 it lets 1,999.6 go, and each dollar the price falls takes 0.36 of that.
+    const made = await reviewed(tab, most('1999.6'));
+    expect(said(made)).toBe('1,999.6');
+    x.priceTo(BTC, '49999');
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', took: '1999.24' });
+    expect(x.margin(BTC)).toEqual({ held: '2000.76', free: '81999.24', changes: ['-1999.24'] });
+    expect(await running(tab.send(made))).toMatchObject({ took: '1999.24' });
+    expect(x.margin(BTC).changes).toHaveLength(1);
+  });
+
+  it('never grows after the review, also when the limit fell before it and rose behind it', async () => {
+    const x = exchange();
+    const tab = await trade(x);
+    x.priceTo(BTC, '49999');
+    const made = await reviewed(tab, most('1999.6'));
+    expect([said(made), made.preview.ownMargin!.after!.margin]).toEqual(['1,999.24', '2000.76']);
+    x.priceTo(BTC, '50100');
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', took: '1999.24' });
+    expect(x.margin(BTC).changes).toEqual(['-1999.24']);
+  });
+
+  it('is read anew after a refusal with what comes out by then, and a typed amount above the limit stays refused', async () => {
+    const x = exchange();
+    const tab = await trade(x);
+    const typed = await reviewed(tab, margin('take', '1999.6'));
+    const first = await reviewed(tab, most('1999.6'));
+    x.priceTo(BTC, '49999');
+    expect(await running(tab.send(typed))).toMatchObject({ result: 'refused', code: 'next.margin_above_removable' });
+    expect(await no(tab, margin('take', '1999.6'))).toMatchObject({ refused: 'next.margin_above_removable' });
+    x.faults.set(BTC, 'orders');
+    expect(await running(tab.send(first))).toMatchObject({ result: 'refused' });
+    x.faults.clear();
+    // The limit falls again between the two tries.
+    x.priceTo(BTC, '49998');
+    const again = await reviewed(tab, first.draft);
+    expect(said(again)).toBe('1,998.88');
+    x.priceTo(BTC, '49997');
+    expect(await running(tab.send(again))).toMatchObject({ result: 'accepted', took: '1998.52' });
+    expect(x.margin(BTC).changes).toEqual(['-1998.52']);
+  });
+
+  it('is refused where nothing comes out any more', async () => {
+    const x = exchange();
+    const tab = await trade(x, '2000.5');
+    const made = await reviewed(tab, most('0.1'));
+    x.priceTo(BTC, '49999');
+    expect(await running(tab.send(made))).toMatchObject({ result: 'refused', code: 'next.margin_above_removable' });
+    expect(x.margin(BTC).changes).toEqual([]);
+  });
+
+  it('goes out once when its answer is lost, and is told with the amount that was sent', async () => {
+    for (const fault of ['cut after', 'cut before'] as const) {
+      const x = exchange();
+      const tab = await trade(x);
+      const before = x.state.submits;
+      const made = await reviewed(tab, most('1999.6'));
+      x.priceTo(BTC, '49999');
+      x.state.settle = false;
+      x.faults.set(BTC, fault);
+      const lost = await running(tab.send(made));
+      expect(lost).toMatchObject({
+        result: 'unanswered',
+        words: expect.stringContaining('Take 1,999.24 USDC of margin out of your BTC long.'),
+      });
+      // The limit falls again, and the same press and a new review of it still send nothing.
+      x.faults.clear();
+      x.priceTo(BTC, '49998');
+      expect(await running(tab.send(made))).toEqual(lost);
+      expect([(await no(tab, made.draft)).refused, (await no(x.tab(), made.draft)).refused]).toEqual(['next.held', 'next.held']);
+      expect(x.state.submits - before).toBe(1);
+      x.state.settle = true;
+      const stop = tab.start();
+      await vi.advanceTimersByTimeAsync(20_000);
+      stop();
+      expect(x.margin(BTC).changes).toEqual(fault === 'cut after' ? ['-1999.24'] : []);
+      const next = await no(tab, made.draft);
+      expect(next.refused).toBe(fault === 'cut after' ? 'next.arrived' : 'reviewed');
+      if (fault === 'cut before') expect(next.words).toContain('up to 1,998.88 USDC');
+      expect(x.state.submits - before).toBe(1);
+    }
   });
 });
 

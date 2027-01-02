@@ -3,7 +3,7 @@ import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
 import { backup, DatabaseSync, type StatementSync } from 'node:sqlite';
-import { add, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, min, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   COPIED,
   type AccountWorthThen,
@@ -15,14 +15,16 @@ import {
   type UserVenueLiquidation,
   type UserVenueMarginChange,
   type UserVenueOrderRecord,
+  type UserVenueOwnMove,
   type UserVenueWithdrawal,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
-import { moneyIn, newAccount, type AccountState, type OwedFunding, type PlacedOrder } from './account.js';
+import { midnightOf, moneyIn, newAccount, type AccountState, type OwedFunding, type PlacedOrder } from './account.js';
 import type { LentBook } from './books.js';
 import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
 import { KeptLists } from './kept-lists.js';
+import type { Loan, LoanRate } from './loans.js';
 import type { ListedCoin } from './market.js';
 import type { OlderPart, Past, PastMove, PastPoint } from './past.js';
 
@@ -31,6 +33,8 @@ CREATE TABLE IF NOT EXISTS venue (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS accounts (no INTEGER PRIMARY KEY, owner TEXT NOT NULL UNIQUE, version INTEGER NOT NULL, state TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
 CREATE TABLE IF NOT EXISTS coin_entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, coin TEXT NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
+CREATE TABLE IF NOT EXISTS loans (account INTEGER PRIMARY KEY, owed TEXT NOT NULL, charged TEXT NOT NULL, through INTEGER NOT NULL, pledged TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS loan_entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
 CREATE TABLE IF NOT EXISTS arrivals (account INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id)) STRICT;
 CREATE INDEX IF NOT EXISTS arrivals_id ON arrivals (id);
 CREATE TABLE IF NOT EXISTS withdrawals (account INTEGER NOT NULL, nonce TEXT NOT NULL, pending INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
@@ -49,10 +53,14 @@ CREATE INDEX IF NOT EXISTS fundings_account_at ON fundings (account, at, ref);
 CREATE TABLE IF NOT EXISTS liquidations (account INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id)) STRICT;
 CREATE INDEX IF NOT EXISTS liquidations_account_at ON liquidations (account, at, id);
 CREATE TABLE IF NOT EXISTS margin_changes (account INTEGER NOT NULL, nonce TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
+CREATE TABLE IF NOT EXISTS own_margins (account INTEGER NOT NULL, symbol TEXT NOT NULL, at INTEGER NOT NULL, size TEXT NOT NULL, margin TEXT NOT NULL, PRIMARY KEY (account, symbol, at)) STRICT;
 CREATE TABLE IF NOT EXISTS actions (account INTEGER NOT NULL, nonce TEXT NOT NULL, digest TEXT NOT NULL, at INTEGER NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
 CREATE INDEX IF NOT EXISTS actions_at ON actions (at);
 CREATE TABLE IF NOT EXISTS points (account INTEGER NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, pnl TEXT NOT NULL, PRIMARY KEY (account, at)) STRICT;
 CREATE TABLE IF NOT EXISTS copies (account INTEGER PRIMARY KEY, before INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS runs (account INTEGER PRIMARY KEY, kept_at INTEGER, since INTEGER) STRICT;
+CREATE TABLE IF NOT EXISTS sub_accounts (id TEXT PRIMARY KEY, account INTEGER NOT NULL UNIQUE, main INTEGER NOT NULL, name TEXT NOT NULL, UNIQUE (main, name)) STRICT;
+CREATE TABLE IF NOT EXISTS own_moves (account INTEGER NOT NULL, id TEXT NOT NULL, asked TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id), UNIQUE (account, asked)) STRICT;
 CREATE TABLE IF NOT EXISTS copy_charts (account INTEGER PRIMARY KEY, points TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS pasts (account INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS past_fills (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
@@ -62,7 +70,20 @@ CREATE TABLE IF NOT EXISTS builders (builder TEXT PRIMARY KEY, earned TEXT NOT N
 `;
 
 export interface Entry {
-  readonly kind: 'start' | 'fill' | 'funding' | 'covered' | 'forfeit' | 'coin' | 'deposit' | 'withdrawal' | 'returned' | 'copy';
+  readonly kind:
+    | 'start'
+    | 'grant'
+    | 'fill'
+    | 'funding'
+    | 'covered'
+    | 'forfeit'
+    | 'coin'
+    | 'deposit'
+    | 'withdrawal'
+    | 'returned'
+    | 'copy'
+    | 'own_move'
+    | 'loan';
   /** The business key of this movement. The same key on the same account is refused, so nothing is ever booked twice. */
   readonly ref: string;
   readonly amount: Amount;
@@ -73,6 +94,20 @@ export interface CoinEntry {
   readonly coin: string;
   readonly ref: string;
   readonly amount: Amount;
+}
+
+/** What one movement did to what is owed: borrowed, an hour's interest, paid back, or taken off for coins that were sold. */
+export interface LoanEntry {
+  readonly ref: string;
+  readonly amount: Amount;
+}
+
+/** An account beside the main one of the same person. `main` is the number of the account it was opened from, and it goes where that one goes. */
+export interface SubAccount {
+  readonly id: string;
+  readonly no: number;
+  readonly main: number;
+  readonly name: string;
 }
 
 export type Withdrawn = UserVenueWithdrawal & { readonly requestedAt: Date; readonly destination: string };
@@ -87,8 +122,13 @@ export interface Change {
   readonly state: AccountState;
   readonly entries: readonly Entry[];
   readonly coinEntries: readonly CoinEntry[];
+  readonly loanEntries: readonly LoanEntry[];
   readonly arrivals: readonly UserVenueArrival[];
   readonly withdrawals: readonly Withdrawn[];
+  /** `asked`: the key of the person's own wish. The same wish is done once, however often it is signed. */
+  readonly ownMoves: readonly { readonly asked: string; readonly move: UserVenueOwnMove }[];
+  /** Opened by this very change, with nothing in it. */
+  readonly opens: { readonly state: AccountState; readonly sub: SubAccount } | null;
   readonly orders: readonly PlacedOrder[];
   readonly fills: readonly UserVenueFill[];
   readonly fundings: readonly UserVenueFundingPayment[];
@@ -133,7 +173,7 @@ function stateOf(body: string): Omit<AccountState, 'orders'> {
   return { ...kept, owed };
 }
 
-const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
+export const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
 
 /** Stands in the owner of an account that another one took the place of, before its own number. No address has it. */
 const SET_ASIDE = '#';
@@ -160,10 +200,20 @@ const whole = (row: Row | undefined, key: string): number => {
 };
 
 type KeptPoint = UserVenueHistoryPoint & { readonly pnl: Amount };
+/** What a position on its own margin held, and how much of it. */
+export interface OwnMargin {
+  readonly size: Amount;
+  readonly margin: Amount;
+}
 interface AccountSnapshot {
   readonly booked: Amount;
   readonly coins: ReadonlyMap<string, Amount>;
+  readonly ownMargins: ReadonlyMap<string, OwnMargin>;
 }
+const ownMarginsOf = ({ positions, settings }: Pick<AccountState, 'positions' | 'settings'>): Map<string, OwnMargin> =>
+  new Map(
+    [...positions].flatMap(([symbol, { size, margin }]) => (settings.get(symbol)?.mode === 'isolated' ? [[symbol, { size, margin }]] : [])),
+  );
 interface AccountSeqs {
   readonly entry?: number;
   readonly coin?: number;
@@ -178,6 +228,36 @@ interface WrittenChange {
 const NO_BODIES: readonly string[] = [];
 /** A committed fill is a snapshot. The next list can carry the same row, including its wire representation. */
 const fillFromDisk = (body: string): UserVenueFill => Object.freeze(thaw<UserVenueFill>(body));
+/**
+ * Join the committed entries of one account, both on a warm append and on reopening older files. A fill can have its own
+ * cover. A takeover also settles the remainder once, on the last part of that liquidation. Funding has its own keys.
+ * The stored fill and replay's exact price result stay untouched.
+ */
+function settledFills(
+  fills: readonly UserVenueFill[],
+  liquidations: readonly UserVenueLiquidation[],
+  entries: readonly Pick<Entry, 'ref' | 'amount'>[],
+): readonly UserVenueFill[] {
+  if (liquidations.length === 0 && !entries.some((e) => e.ref.startsWith('covered:'))) return fills;
+  const booked = new Map(entries.map(({ ref, amount }) => [ref, amount]));
+  const forced = new Map<string, Amount>();
+  for (const { liquidationId, parts } of liquidations) {
+    for (const part of parts) forced.set(part.partId, ZERO);
+    const last = parts.at(-1);
+    if (last) forced.set(last.partId, booked.get(`forfeit:${liquidationId}`) ?? booked.get(`covered:${liquidationId}`) ?? ZERO);
+  }
+  return fills.map((fill) => {
+    const remainder = forced.get(fill.fillId);
+    const adjustment = add(booked.get(`covered:${fill.fillId}`) ?? ZERO, remainder ?? ZERO);
+    if (remainder === undefined && adjustment === ZERO) return fill;
+    return Object.freeze({
+      ...fill,
+      ...(remainder !== undefined ? { origin: 'liquidation' as const } : {}),
+      ...(adjustment !== ZERO ? { settlementAdjustment: adjustment } : {}),
+    });
+  });
+}
+
 const fillInOrder = (prev: UserVenueFill, next: UserVenueFill): boolean => prev.filledAt.getTime() <= next.filledAt.getTime();
 const fundingInOrder = (prev: UserVenueFundingPayment, next: UserVenueFundingPayment): boolean => {
   const prevAt = prev.periodAt.getTime();
@@ -252,6 +332,20 @@ export class PracticeStore {
     return r ? thaw(text(r, 'v')) : [];
   }
 
+  /** What the real exchange asked for a loan when that was last read, so that a restart doesn't forget it. */
+  loanRate(): LoanRate | null {
+    const r = this.row('SELECT v FROM venue WHERE k = ?', 'loan-rate');
+    return r ? thaw(text(r, 'v')) : null;
+  }
+
+  anyOwed(): boolean {
+    return this.row("SELECT 1 AS any FROM loans WHERE owed <> '0' LIMIT 1") !== undefined;
+  }
+
+  keepLoanRate(rate: LoanRate): void {
+    this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', 'loan-rate', freeze(rate));
+  }
+
   keepLent(all: readonly LentBook[]): void {
     this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', 'lent', freeze(all));
   }
@@ -288,6 +382,37 @@ export class PracticeStore {
     }
   }
 
+  /** The revision of the last committed state, paired with the account number. */
+  revision(no: number): number {
+    const revision = this.versions.get(no);
+    if (revision === undefined) throw new Error(`practice account ${no} was never opened`);
+    return revision;
+  }
+
+  /** The loan of an account, and none where nothing was ever borrowed. Its entries have to come to what is owed. */
+  private loanOf(no: number, coins: ReadonlyMap<string, Amount>): { readonly loan?: Loan } {
+    const r = this.row('SELECT owed, charged, through, pledged FROM loans WHERE account = ?', no);
+    if (!r) return {};
+    const owed = BigInt(text(r, 'owed'));
+    if (this.owedByEntries(no) !== owed) throw new Error(`practice account ${no} does not add up: its entries and its debt differ`);
+    // A version from before loans may have sold what stood behind this one.
+    const pledged = new Map<string, Amount>();
+    for (const [coin, amount] of thaw<ReadonlyMap<string, Amount>>(text(r, 'pledged'))) {
+      const there = min(amount, coins.get(coin) ?? ZERO);
+      if (there > ZERO) pledged.set(coin, there);
+    }
+    return { loan: { pledged, owed, charged: BigInt(text(r, 'charged')), through: whole(r, 'through') } };
+  }
+
+  /** How often the person or a forced sale changed the loan. Every such change has an entry, and no entry ever goes. */
+  loanChanges(no: number): number {
+    return whole(this.row("SELECT COUNT(*) AS many FROM loan_entries WHERE account = ? AND ref NOT LIKE 'interest:%'", no), 'many');
+  }
+
+  private owedByEntries(no: number): Amount {
+    return this.rows('SELECT amount FROM loan_entries WHERE account = ?', no).reduce((sum, r) => add(sum, BigInt(text(r, 'amount'))), ZERO);
+  }
+
   /** Reads every account back and adds its entries up again. One that does not add up stops the venue. */
   load(): AccountState[] {
     const orders = new Map<number, PlacedOrder[]>();
@@ -309,7 +434,8 @@ export class PracticeStore {
     }
     const loaded = this.rows('SELECT no, version, state FROM accounts WHERE owner NOT LIKE ? ORDER BY no', `%${SET_ASIDE}%`).map((r) => {
       const no = whole(r, 'no');
-      const state: AccountState = { ...stateOf(text(r, 'state')), orders: new Map() };
+      const kept = stateOf(text(r, 'state'));
+      const state: AccountState = { ...kept, ...this.loanOf(no, kept.coins), orders: new Map() };
       for (const o of orders.get(no) ?? []) state.orders.set(orderKey(o), o);
       const entries = booked.get(no) ?? ZERO;
       if (entries !== state.booked || moneyIn(state) !== state.booked)
@@ -317,7 +443,7 @@ export class PracticeStore {
       if (!sameCoins(coinSums(coins.get(no) ?? []), state.coins))
         throw new Error(`practice account ${no} does not add up: its entries and its coins differ`);
       this.versions.set(no, whole(r, 'version'));
-      this.snapshots.set(no, { booked: state.booked, coins: new Map(state.coins) });
+      this.snapshots.set(no, { booked: state.booked, coins: new Map(state.coins), ownMargins: ownMarginsOf(state) });
       this.seqs.delete(no);
       return state;
     });
@@ -331,11 +457,66 @@ export class PracticeStore {
 
   open(owner: string, at: Date): AccountState {
     const state = this.atomic(() => this.opened(newAccount(this.nextNo(), owner, at)));
-    this.versions.set(state.no, 0);
-    this.snapshots.set(state.no, { booked: ZERO, coins: new Map() });
-    this.seqs.set(state.no, { entry: 0, coin: 0, fill: 0 });
-    this.forgetLists(state.no);
+    this.isNew(state.no);
     return state;
+  }
+
+  private isNew(no: number): void {
+    this.versions.set(no, 0);
+    this.snapshots.set(no, { booked: ZERO, coins: new Map(), ownMargins: new Map() });
+    this.seqs.set(no, { entry: 0, coin: 0, fill: 0 });
+    this.forgetLists(no);
+  }
+
+  /** The main account that this one stands beside. Null: it stands beside none. */
+  mainOf(id: string): number | null {
+    const [row] = this.rows('SELECT main FROM sub_accounts WHERE id = ?', id);
+    return row ? whole(row, 'main') : null;
+  }
+
+  /** The accounts beside this one, the first opened first. */
+  subAccounts(main: number): SubAccount[] {
+    return this.rows('SELECT id, account, name FROM sub_accounts WHERE main = ? ORDER BY account', main).map((r) => ({
+      id: text(r, 'id'),
+      no: whole(r, 'account'),
+      main,
+      name: text(r, 'name'),
+    }));
+  }
+
+  ownMoves(no: number): UserVenueOwnMove[] {
+    return this.rows('SELECT body FROM own_moves WHERE account = ? ORDER BY at, id', no).map((r) => thaw(text(r, 'body')));
+  }
+
+  /** What the loan of an account cost, one line for each day (UTC), at the last hour that was counted of it. */
+  loanCosts(no: number, asset: string): UserVenueOwnMove[] {
+    const days = new Map<number, { amount: Amount; at: number }>();
+    for (const r of this.rows("SELECT ref, amount FROM loan_entries WHERE account = ? AND ref LIKE 'interest:%' ORDER BY seq", no)) {
+      const hour = Number(text(r, 'ref').slice('interest:'.length));
+      // The hour that ends at midnight belongs to the day before.
+      const day = midnightOf(hour - 1);
+      days.set(day, { amount: add(days.get(day)?.amount ?? ZERO, BigInt(text(r, 'amount'))), at: hour });
+    }
+    return [...days].map(([day, { amount, at }]) => ({
+      moveId: `loan-interest:${no}-${new Date(day).toISOString().slice(0, 10)}`,
+      with: 'interest',
+      direction: 'out',
+      asset,
+      amount,
+      place: '',
+      movedAt: new Date(at),
+      debt: amount,
+    }));
+  }
+
+  ownMoveAsked(no: number, asked: string): UserVenueOwnMove | null {
+    const r = this.row('SELECT body FROM own_moves WHERE account = ? AND asked = ?', no, asked);
+    return r ? thaw(text(r, 'body')) : null;
+  }
+
+  ownMove(no: number, id: string): UserVenueOwnMove | null {
+    const r = this.row('SELECT body FROM own_moves WHERE account = ? AND id = ?', no, id);
+    return r ? thaw(text(r, 'body')) : null;
   }
 
   private opened(state: AccountState): AccountState {
@@ -354,32 +535,28 @@ export class PracticeStore {
 
   /** A copy opens in place of this account. `before` is the one that comes back when the copy is taken back. */
   replace(no: number, change: Change, copy: { readonly before: number; readonly body: unknown }): void {
-    const { state } = change;
-    const committed = this.atomic(() => {
-      this.setAside(no, state.owner, state.no);
-      this.opened(newAccount(state.no, state.owner, state.createdAt));
-      this.run('INSERT INTO copies (account, before, body) VALUES (?, ?, ?)', state.no, copy.before, freeze(copy.body));
-      const out = this.write(change, 0);
-      this.forgetGone();
-      return out;
+    this.takePlace(no, change, () => {
+      this.run('INSERT INTO copies (account, before, body) VALUES (?, ?, ?)', change.state.no, copy.before, freeze(copy.body));
     });
-    this.versions.delete(no);
-    this.snapshots.delete(no);
-    this.seqs.delete(no);
-    this.versions.set(state.no, 1);
-    this.snapshots.set(state.no, committed.snapshot);
-    this.seqs.set(state.no, committed.seqs);
-    this.forgetLists(no);
-    this.forgetLists(state.no);
   }
 
   /** The account from before a copy stands there again. */
   bringBack(no: number, change: Change): void {
+    this.takePlace(no, change);
+  }
+
+  /** A new account, or one that was set aside, stands in the place of this one from now on. All of it is written, or nothing. */
+  private takePlace(no: number, change: Change, also: () => void = () => undefined): void {
     const { state } = change;
-    const version = whole(this.row('SELECT version FROM accounts WHERE no = ?', state.no), 'version');
+    const known = this.row('SELECT version FROM accounts WHERE no = ?', state.no);
+    const version = known ? whole(known, 'version') : 0;
     const committed = this.atomic(() => {
       this.setAside(no, state.owner, state.no);
-      this.run('UPDATE accounts SET owner = ? WHERE no = ?', state.owner, state.no);
+      if (known) this.run('UPDATE accounts SET owner = ? WHERE no = ?', state.owner, state.no);
+      else this.opened(newAccount(state.no, state.owner, state.createdAt));
+      // what stands there now is no longer one of those that are kept
+      this.run('UPDATE runs SET kept_at = NULL WHERE account = ?', state.no);
+      also();
       const out = this.write(change, version);
       this.forgetGone();
       return out;
@@ -394,13 +571,105 @@ export class PracticeStore {
     this.forgetLists(state.no);
   }
 
+  /**
+   * A fresh account of the same person, or one of theirs that was kept, stands in the place of this one. `keeps`: those that can be brought back from
+   * now on. What was signed until `since` was meant for the account before. A kept copy no longer says whose it is: nobody could press that any more.
+   */
+  turnRun(no: number, change: Change, { keeps, since }: { readonly keeps: readonly number[]; readonly since: number }): void {
+    this.takePlace(no, change, () => {
+      this.forgetAddresses(no);
+      for (const one of keeps)
+        this.run(
+          'INSERT INTO runs (account, kept_at) VALUES (?, ?) ON CONFLICT (account) DO UPDATE SET kept_at = excluded.kept_at',
+          one,
+          change.at.getTime(),
+        );
+      this.run(
+        'INSERT INTO runs (account, since) VALUES (?, ?) ON CONFLICT (account) DO UPDATE SET since = excluded.since',
+        change.state.no,
+        since,
+      );
+    });
+  }
+
+  /** Include set-aside and replaced accounts, even when they can no longer be brought back. */
+  accountsOf(owner: string): number[] {
+    const sql = `WITH mine(no) AS (SELECT no FROM accounts WHERE owner = ? OR owner = ? || no)
+      SELECT no FROM mine UNION SELECT account AS no FROM sub_accounts WHERE main IN (SELECT no FROM mine) ORDER BY no`;
+    return this.rows(sql, owner, `${owner}${SET_ASIDE}`).map((r) => whole(r, 'no'));
+  }
+
+  /** Whether this account is this person's, standing or set aside. */
+  isOf(no: number, owner: string): boolean {
+    return this.row('SELECT 1 FROM accounts WHERE no = ? AND owner IN (?, ?)', no, owner, `${owner}${SET_ASIDE}${no}`) !== undefined;
+  }
+
+  /**
+   * A change of an account that is set aside. In the same write it becomes one that can be brought back: nobody kept it while it was unused, or while
+   * a copy was taken back. One that the way back out of the copy standing there leads to anyway stays where it is.
+   */
+  commitAside(change: Change, standing: number): void {
+    const { no } = change.state;
+    const version = whole(this.row('SELECT version FROM accounts WHERE no = ?', no), 'version');
+    this.atomic(() => {
+      this.write(change, version);
+      this.run(
+        `WITH RECURSIVE behind (no) AS (SELECT before FROM copies WHERE account = ?1 UNION SELECT before FROM copies JOIN behind ON account = behind.no)
+          INSERT INTO runs (account, kept_at) SELECT ?2, ?3 WHERE ?2 NOT IN (SELECT no FROM behind)
+          ON CONFLICT (account) DO UPDATE SET kept_at = coalesce(kept_at, excluded.kept_at)`,
+        standing,
+        no,
+        change.at.getTime(),
+      );
+    });
+    this.forgetLists(no);
+  }
+
+  /** What this account was given on top of its start, and how many times. */
+  grants(no: number): { readonly nth: number; readonly added: Amount } {
+    const all = this.rows("SELECT amount FROM entries WHERE account = ? AND ref >= 'grant:' AND ref < 'grant;'", no);
+    return { nth: all.length, added: all.reduce((sum, r) => add(sum, BigInt(text(r, 'amount'))), ZERO) };
+  }
+
+  /** What was signed until then was meant for another account of this person. */
+  standsSince(no: number): number {
+    const since = this.row('SELECT since FROM runs WHERE account = ?', no)?.['since'];
+    return typeof since === 'number' ? since : 0;
+  }
+
+  /** The newest of those moments. What is prepared after a restart comes behind it too. */
+  lastTurn(): number {
+    return whole(this.row('SELECT COALESCE(MAX(since), 0) AS since FROM runs'), 'since');
+  }
+
+  /** The accounts of this person that can be brought back, the one kept last first. */
+  keptRuns(owner: string): { readonly no: number; readonly keptAt: Date }[] {
+    const sql = `SELECT no, kept_at FROM accounts JOIN runs ON account = no
+      WHERE owner > ? AND owner < ? AND kept_at IS NOT NULL ORDER BY kept_at DESC, no DESC`;
+    return this.rows(sql, `${owner}${SET_ASIDE}`, `${owner}${SET_ASIDE}:`).map((r) => ({
+      no: whole(r, 'no'),
+      keptAt: new Date(whole(r, 'kept_at')),
+    }));
+  }
+
+  /** Whether everything ever written on this account still comes to what it holds. */
+  addsUp({ no, booked, coins, loan }: AccountState): boolean {
+    const own = this.rows('SELECT coin, amount FROM coin_entries WHERE account = ?', no);
+    return (
+      this.bookedBefore(no, Number.MAX_SAFE_INTEGER) === booked &&
+      this.owedByEntries(no) === (loan?.owed ?? ZERO) &&
+      sameCoins(coinSums(own.map((r) => ({ coin: text(r, 'coin'), amount: BigInt(text(r, 'amount')) }))), coins)
+    );
+  }
+
   /** An account that was set aside, as it was then. */
   aside(no: number): AccountState {
     const orders = this.rows('SELECT body FROM orders WHERE live = 1 AND account = ? ORDER BY seq', no).map((r) =>
       thaw<PlacedOrder>(text(r, 'body')),
     );
     const body = text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state');
-    return { ...stateOf(body), orders: new Map(orders.map((o) => [orderKey(o), o])) };
+    const kept = stateOf(body);
+    return { ...kept, ...this.loanOf(no, kept.coins), orders: new Map(orders.map((o) => [orderKey(o), o])) };
   }
 
   /** Every placed order on this account, oldest first, so replay can restore standing stops, targets, and limits at an earlier minute. */
@@ -432,17 +701,20 @@ export class PracticeStore {
    * account, so they go.
    */
   forgetAddress(no: number): void {
+    this.atomic(() => this.forgetAddresses(no));
+  }
+
+  /** Inside one transaction, or not at all. */
+  private forgetAddresses(no: number): void {
     const mine = `WITH RECURSIVE mine (no) AS (VALUES (?) UNION SELECT before FROM copies JOIN mine ON account = mine.no)
       SELECT account FROM copies WHERE account IN (SELECT no FROM mine)`;
-    this.atomic(() =>
-      this.rows(mine, no).forEach((r) => {
-        const account = whole(r, 'account');
-        this.nameless(account);
-        this.pastMoves(account).forEach((move, seq) =>
-          this.run('UPDATE past_moves SET body = ? WHERE account = ? AND seq = ?', freeze(unnamed(move, seq)), account, seq),
-        );
-      }),
-    );
+    for (const r of this.rows(mine, no)) {
+      const account = whole(r, 'account');
+      this.nameless(account);
+      this.pastMoves(account).forEach((move, seq) =>
+        this.run('UPDATE past_moves SET body = ? WHERE account = ? AND seq = ?', freeze(unnamed(move, seq)), account, seq),
+      );
+    }
   }
 
   private nameless(no: number): void {
@@ -454,7 +726,8 @@ export class PracticeStore {
   /** A copy that can't come back any more keeps neither the address nor what happened there: both say whose account it was. */
   private forgetGone(): void {
     const gone = `WITH RECURSIVE kept (no) AS (
-        SELECT no FROM accounts WHERE owner NOT LIKE ? UNION SELECT before FROM copies JOIN kept ON account = kept.no
+        SELECT no FROM accounts WHERE owner NOT LIKE ? UNION SELECT account FROM runs WHERE kept_at IS NOT NULL
+        UNION SELECT before FROM copies JOIN kept ON account = kept.no
       ) SELECT account FROM copies WHERE account NOT IN (SELECT no FROM kept)
         AND (body NOT LIKE '%"address":null%' OR account IN (SELECT account FROM pasts) OR account IN (SELECT account FROM copy_charts))`;
     for (const r of this.rows(gone, `%${SET_ASIDE}%`)) {
@@ -571,6 +844,11 @@ export class PracticeStore {
     );
   }
 
+  /** When the last deposit was seen on the chain for this account that isn't in its dollars yet. */
+  landing(no: number): Date | null {
+    return this.chainDeposits(no).find(({ status }) => status === 'confirming')?.seenAt ?? null;
+  }
+
   /** Whether dollars are on their way to this account or from it. */
   moving(no: number): boolean {
     const sql = `SELECT 1 FROM withdrawals WHERE account = ?1 AND pending = 1
@@ -579,7 +857,8 @@ export class PracticeStore {
   }
 
   private bodyOf(state: AccountState): string {
-    const { orders: _kept, ...rest } = state;
+    // A loan stands in a table of its own. A version of this file from before loans writes the account without it, and then neither loses the other.
+    const { orders: _kept, loan: _loan, ...rest } = state;
     return freeze(rest);
   }
 
@@ -603,7 +882,7 @@ export class PracticeStore {
 
   private snapshotFromDb(no: number): AccountSnapshot {
     const before = stateOf(text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state'));
-    return { booked: before.booked, coins: coinSums([], before.coins) };
+    return { booked: before.booked, coins: coinSums([], before.coins), ownMargins: ownMarginsOf(before) };
   }
 
   commit(change: Change): void {
@@ -615,9 +894,7 @@ export class PracticeStore {
     if (changes.length === 0) return;
     const due = changes.map((change) => {
       const { no } = change.state;
-      const version = this.versions.get(no);
-      if (version === undefined) throw new Error(`practice account ${no} was never opened`);
-      return { change, version };
+      return { change, version: this.revision(no) };
     });
     let written: readonly { readonly change: Change; readonly version: number; readonly committed: WrittenChange }[];
     try {
@@ -636,11 +913,12 @@ export class PracticeStore {
   /** What is kept in memory follows, once it is on disk. */
   private took(change: Change, version: number, committed: WrittenChange): void {
     const { no } = change.state;
+    if (change.opens) this.isNew(change.opens.state.no);
     this.versions.set(no, version + 1);
     this.snapshots.set(no, committed.snapshot);
     this.seqs.set(no, committed.seqs);
     if (committed.fills.length > 0 && this.fillLists.has(no)) {
-      this.fillLists.append(no, committed.fills.map(fillFromDisk), fillInOrder);
+      this.fillLists.append(no, settledFills(committed.fills.map(fillFromDisk), change.liquidations, change.entries), fillInOrder);
     }
     if (committed.fundings.length > 0 && this.fundingLists.has(no)) {
       this.fundingLists.append(
@@ -651,6 +929,30 @@ export class PracticeStore {
     }
     if (change.liquidations.length > 0) this.liquidationLists.forget(no);
     if (change.orders.length > 0) this.orderLists.forget(no);
+  }
+
+  /** The debt and what stands behind it, with each step that made it. What is written has to come to what the account says. */
+  private writeLoan(
+    no: number,
+    { loan, entries, at }: { readonly loan: Loan; readonly entries: readonly LoanEntry[]; readonly at: number },
+  ): void {
+    const before = this.row('SELECT owed FROM loans WHERE account = ?', no);
+    const added = entries.reduce((sum, e) => add(sum, e.amount), ZERO);
+    if (add(before ? BigInt(text(before, 'owed')) : ZERO, added) !== loan.owed)
+      throw new Error(`practice account ${no} does not add up: the change of its debt was not written`);
+    this.run(
+      `INSERT INTO loans (account, owed, charged, through, pledged) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (account) DO UPDATE SET owed = excluded.owed, charged = excluded.charged, through = excluded.through, pledged = excluded.pledged`,
+      no,
+      loan.owed.toString(),
+      loan.charged.toString(),
+      loan.through,
+      freeze(loan.pledged),
+    );
+    if (entries.length === 0) return;
+    let seq = whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM loan_entries WHERE account = ?', no), 'seq');
+    for (const { ref, amount } of entries)
+      this.run('INSERT INTO loan_entries (account, seq, ref, amount, at) VALUES (?, ?, ?, ?, ?)', no, ++seq, ref, amount.toString(), at);
   }
 
   /** Inside one transaction, or not at all. */
@@ -696,8 +998,23 @@ export class PracticeStore {
           at,
         );
     }
+    if (state.loan) this.writeLoan(no, { loan: state.loan, entries: change.loanEntries, at });
     for (const a of change.arrivals)
       this.run('INSERT INTO arrivals (account, id, at, body) VALUES (?, ?, ?, ?)', no, a.arrivalId, a.arrivedAt.getTime(), freeze(a));
+    for (const { asked, move } of change.ownMoves)
+      this.run(
+        'INSERT INTO own_moves (account, id, asked, at, body) VALUES (?, ?, ?, ?, ?)',
+        no,
+        move.moveId,
+        asked,
+        move.movedAt.getTime(),
+        freeze(move),
+      );
+    if (change.opens) {
+      const { state: opened, sub: beside } = change.opens;
+      this.opened(opened);
+      this.run('INSERT INTO sub_accounts (id, account, main, name) VALUES (?, ?, ?, ?)', beside.id, beside.no, beside.main, beside.name);
+    }
     for (const w of change.withdrawals)
       this.run(
         'INSERT INTO withdrawals (account, nonce, pending, at, body) VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, nonce) DO UPDATE SET pending = excluded.pending, body = excluded.body',
@@ -748,6 +1065,20 @@ export class PracticeStore {
         l.startedAt.getTime(),
         freeze(l),
       );
+    // Whatever moved it: a trade, an hour of funding, a late one, or the person. So a replay starts with what really stood there.
+    const ownMargins = ownMarginsOf(state);
+    for (const [symbol, { size, margin }] of ownMargins) {
+      const was = before.ownMargins.get(symbol);
+      if (was?.size === size && was.margin === margin) continue;
+      this.run(
+        'INSERT INTO own_margins (account, symbol, at, size, margin) VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, symbol, at) DO UPDATE SET size = excluded.size, margin = excluded.margin',
+        no,
+        symbol,
+        at,
+        size.toString(),
+        margin.toString(),
+      );
+    }
     for (const c of change.marginChanges)
       this.run('INSERT INTO margin_changes (account, nonce, body) VALUES (?, ?, ?)', no, c.nonce, freeze(c));
     for (const [builder, amount] of change.builderEarned) {
@@ -769,7 +1100,7 @@ export class PracticeStore {
       );
     if (change.point) this.point(no, at, change.point);
     return {
-      snapshot: { booked: state.booked, coins: nextCoins },
+      snapshot: { booked: state.booked, coins: nextCoins, ownMargins },
       seqs: {
         ...(entrySeq === undefined ? {} : { entry: entrySeq }),
         ...(coinSeq === undefined ? {} : { coin: coinSeq }),
@@ -794,6 +1125,13 @@ export class PracticeStore {
     return r ? thaw(text(r, 'body')) : null;
   }
 
+  /** The newest orders whole, with how and when each ended. */
+  newestOrders(no: number, most: number): readonly PlacedOrder[] {
+    return this.rows('SELECT body FROM orders WHERE account = ? ORDER BY placed_at DESC, seq DESC LIMIT ?', no, most).map((r) =>
+      thaw<PlacedOrder>(text(r, 'body')),
+    );
+  }
+
   orderHistory(no: number, most: number): UserVenueOrderRecord[] {
     const previous = this.decodedOrders.get(no);
     const next = new Map<string, UserVenueOrderRecord>();
@@ -802,8 +1140,8 @@ export class PracticeStore {
       const body = text(row, 'body');
       let record = previous?.get(body);
       if (!record) {
-        const { order, placedAt } = thaw<PlacedOrder>(body);
-        record = { order, placedAt };
+        const { order, placedAt, endedAt } = thaw<PlacedOrder>(body);
+        record = { order, placedAt, ...(endedAt ? { endedAt } : {}) };
       }
       next.set(body, record);
       return record;
@@ -818,7 +1156,16 @@ export class PracticeStore {
   }
 
   fills(no: number, since: number): readonly UserVenueFill[] {
-    const all = () => this.rows('SELECT body FROM fills WHERE account = ? ORDER BY seq', no).map((r) => fillFromDisk(text(r, 'body')));
+    const all = () => {
+      const fills = this.rows('SELECT body FROM fills WHERE account = ? ORDER BY seq', no).map((r) => fillFromDisk(text(r, 'body')));
+      if (fills.length === 0) return fills;
+      const entries = this.rows("SELECT ref, amount FROM entries WHERE account = ? AND kind IN ('covered', 'forfeit')", no);
+      return settledFills(
+        fills,
+        this.liquidations(no, 0),
+        entries.map((r) => ({ ref: text(r, 'ref'), amount: BigInt(text(r, 'amount')) })),
+      );
+    };
     return this.fillLists.since(no, since, { at: (f) => f.filledAt, all });
   }
 
@@ -829,6 +1176,13 @@ export class PracticeStore {
       total = add(total, BigInt(text(r, 'amount')));
     }
     return total;
+  }
+
+  /** What a position on its own margin held right before `beforeMs`. Null: nothing was written down for it by then. */
+  ownMarginBefore(no: number, symbol: string, beforeMs: number): OwnMargin | null {
+    const sql = 'SELECT size, margin FROM own_margins WHERE account = ? AND symbol = ? AND at < ? ORDER BY at DESC LIMIT 1';
+    const r = this.row(sql, no, symbol, beforeMs);
+    return r ? { size: BigInt(text(r, 'size')), margin: BigInt(text(r, 'margin')) } : null;
   }
 
   fundings(no: number, since: number): readonly UserVenueFundingPayment[] {
@@ -880,6 +1234,14 @@ export class PracticeStore {
     return r ? thaw(text(r, 'body')) : null;
   }
 
+  /** One of this person, also when it left an account of theirs that doesn't stand here now: an action is one, whichever account is there by then. */
+  withdrawalBy(owner: string, nonce: string): Withdrawn | null {
+    const sql =
+      'SELECT body FROM withdrawals JOIN accounts ON no = account WHERE nonce = ? AND (owner = ? OR (owner > ? AND owner < ?)) LIMIT 1';
+    const r = this.row(sql, nonce, owner, `${owner}${SET_ASIDE}`, `${owner}${SET_ASIDE}:`);
+    return r ? thaw(text(r, 'body')) : null;
+  }
+
   /** Those of every account that were taken out and not paid yet, the oldest first. */
   pendingWithdrawals(): { readonly no: number; readonly withdrawal: Withdrawn }[] {
     return this.rows('SELECT account, body FROM withdrawals WHERE pending = 1 ORDER BY at, account').map((r) => ({
@@ -898,6 +1260,17 @@ export class PracticeStore {
       this.run('INSERT INTO payments (k, body) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET body = excluded.body', key, freeze(payment));
     },
     values: <T>(): T[] => this.rows('SELECT body FROM payments').map((r) => thaw<T>(text(r, 'body'))),
+  };
+
+  /** The TEST wallet’s outgoing transaction count before covering a receipt, or done once reconciled. */
+  readonly feeCoins = {
+    get: (ref: string): number | 'done' | undefined => {
+      const row = this.row('SELECT v FROM venue WHERE k = ?', `gas:${ref}`);
+      return row ? thaw(text(row, 'v')) : undefined;
+    },
+    set: (ref: string, state: number | 'done'): void => {
+      this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', `gas:${ref}`, freeze(state));
+    },
   };
 
   chainDeposit(ref: string): UserVenueDeposit | null {

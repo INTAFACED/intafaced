@@ -827,11 +827,21 @@ async function resolvePlaywrightTarget(page, target) {
     candidates.push(page.getByRole(target.role).first());
   }
 
-  for (const locator of candidates) {
-    try {
-      if ((await locator.count()) > 0) return { locator, point: null };
-    } catch {}
+  const there = async () => {
+    for (const locator of candidates) {
+      try {
+        if ((await locator.count()) > 0) return { locator, point: null };
+      } catch {}
+    }
+    return null;
+  };
+  let found = await there();
+  if (!found && candidates.length) {
+    // The recorded seconds pass at once here, and the part of the page that they pressed can still be loading.
+    await Promise.any(candidates.map((locator) => locator.waitFor({ state: 'attached', timeout: 1_500 }))).catch(() => {});
+    found = await there();
   }
+  if (found) return found;
 
   if (typeof target.x === 'number' && Number.isFinite(target.x) && typeof target.y === 'number' && Number.isFinite(target.y)) {
     return { locator: null, point: { x: target.x, y: target.y } };
@@ -867,6 +877,15 @@ function replaySteps(events) {
   return steps.concat(pointers.slice(i));
 }
 
+/** They pressed a page that had come to rest. Here it can still be sliding in, and × was pressed beside it (#21444). */
+async function atRest(page) {
+  const still = page.evaluate(async () => {
+    const moves = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime <= 2_000);
+    await Promise.allSettled(moves.map((a) => a.finished));
+  });
+  await Promise.race([still.catch(() => {}), paceWait(2_000)]);
+}
+
 /** Where the person's finger was, if that still lies on the button, else its middle. */
 async function pointOf({ locator, point }, target, timeout) {
   const box = await locator?.boundingBox({ timeout });
@@ -877,13 +896,52 @@ async function pointOf({ locator, point }, target, timeout) {
   return inside ? { x, y } : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout) {
+/**
+ * What somebody typed into Search is never on the tape, only how long it was. Of a sentence they sent to us (beta-felt.mjs) we have the words, cleaned:
+ * which input brings how much of them. `said`: `{ atMs, words }`, on the tape's clock. They stay beside the tape, for a test made from one is public.
+ */
+export function typedWords(events, said) {
+  const typed = new Map();
+  for (const { atMs, words } of said) {
+    const before = events.filter((e) => e.tMs <= atMs + 2_000),
+      enters = before.filter((e) => e.kind === 'ui.key' && e.key === 'Enter'),
+      own = enters.length && atMs - enters.at(-1).tMs < 5_000 ? enters.pop() : null,
+      from = enters.at(-1)?.tMs ?? -1,
+      run = before.filter(
+        (e) => e.kind === 'ui.input' && e.redacted && e.tMs > from && e.tMs > atMs - 180_000 && (!own || e.tMs <= own.tMs),
+      ),
+      field = run.at(-1)?.target?.cssPath,
+      mine = run.filter((e) => e.target?.cssPath === field);
+    mine.forEach((e, i) => typed.set(e.seq, i === mine.length - 1 ? words : words.slice(0, e.length ?? 0)));
+  }
+  return typed;
+}
+/** The sentences this person sent during this recording. */
+export function saidDuring(tape, rewindDir) {
+  const file = path.join(path.dirname(rewindDir), 'felt.log'),
+    lines = [`${file}.1`, file].flatMap((f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n') : [])).filter(Boolean);
+  if (!lines.length || !tape.actor) return [];
+  const salt = loadOrCreateSalt(rewindDir);
+  return lines.flatMap((line) => {
+    try {
+      const { time, viewer, words } = JSON.parse(line);
+      return Number.isFinite(time) && typeof words === 'string' && actorHash(salt, viewer) === tape.actor ? [{ time, words }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout, typed = new Map()) {
   if (ev.kind === 'ui.resize') {
     await page.setViewportSize({ width: ev.width, height: ev.height });
     return;
   }
 
+  if (ev.kind !== 'ui.input') held.delete('out of reach');
+
   if (ev.kind === 'ui.press') {
+    held.delete('unknown words');
     const resolved = await resolvePlaywrightTarget(page, ev.target);
     if (!resolved) {
       uiDivergences.push({ kind: 'ui_target_missing', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
@@ -894,6 +952,7 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout) {
       // Only the way to the button has a limit. The press has none: cut off halfway on a full machine, it was lost (#19192).
       await resolved.locator.click({ button, timeout, trial: true });
     }
+    await atRest(page);
     const { x, y } = (await pointOf(resolved, ev.target, timeout)) ?? ev.target;
     await page.mouse.click(x, y, { button });
     return;
@@ -921,6 +980,7 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout) {
       uiDivergences.push({ kind: 'ui_target_missing', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
       return;
     }
+    await atRest(page);
     const { x, y } = (await pointOf(resolved, ev.target, timeout)) ?? {};
     if (x === undefined || y === undefined) {
       uiDivergences.push({ kind: 'ui_target_missing', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
@@ -935,6 +995,8 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout) {
 
   if (ev.kind === 'ui.key') {
     if (ev.redacted || !ev.key) return;
+    // Enter would take whatever stands first under an empty line: once it was "Sign in" (#21444).
+    if (['Enter', 'Escape'].includes(ev.key) && held.delete('unknown words') && ev.key === 'Enter') return;
     if (ev.target) {
       const resolved = await resolvePlaywrightTarget(page, ev.target);
       if (resolved?.locator) {
@@ -954,13 +1016,26 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout) {
   }
 
   if (ev.kind === 'ui.input') {
-    if (ev.redacted || typeof ev.value !== 'string') return;
+    const value = typed.get(ev.seq) ?? (ev.redacted ? null : ev.value);
+    if (typeof value !== 'string') {
+      if (!(ev.length > 0)) held.delete('unknown words');
+      else if (!held.has('unknown words')) {
+        held.set('unknown words', true);
+        uiDivergences.push({ kind: 'words_not_kept', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
+      }
+      return;
+    }
+    held.delete('unknown words');
+    // Every letter of a sentence would wait its full time for a field that something else covers.
+    if (held.get('out of reach') === ev.target?.cssPath && ev.target?.cssPath) return;
+    held.set('out of reach', ev.target?.cssPath);
     const resolved = await resolvePlaywrightTarget(page, ev.target);
     if (!resolved?.locator) {
       uiDivergences.push({ kind: 'ui_target_missing', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
       return;
     }
-    await resolved.locator.fill(ev.value, { timeout });
+    await resolved.locator.fill(value, { timeout });
+    held.delete('out of reach');
   }
 }
 
@@ -972,11 +1047,28 @@ function paceWait(ms) {
 }
 
 /**
+ * Chromium refuses a picture when its graphics process stops during the capture, and starts that process again by itself (#19742).
+ * The page's clock is held, so another take shows the same moment. Any other error, or a third refusal, still fails.
+ */
+async function takePicture(page, file) {
+  for (let take = 1; ; take += 1) {
+    try {
+      await page.screenshot({ path: file });
+      return;
+    } catch (err) {
+      if (take === 3 || !String(err?.message).includes('Unable to capture screenshot')) throw err;
+      process.stderr.write(`beta-rewind: the browser refused ${path.basename(file)} (take ${take}), taking it again\n`);
+    }
+  }
+}
+
+/**
  * Replays a `FlightTape` completely offline inside headless Chromium with deterministic virtual clock,
  * exact causal HTTP/WS interleaving, dynamic ID learning, and throwaway trading key rewriting.
  */
 export async function replayTape({
   tape,
+  said = [],
   distDir,
   perturbations = [],
   speed = 'max',
@@ -1119,7 +1211,7 @@ export async function replayTape({
     const wantShots = Boolean(artifactsDir && captureScreenshots);
     if (wantShots) {
       const beforePath = path.join(artifactsDir, 'before.png');
-      await page.screenshot({ path: beforePath });
+      await takePicture(page, beforePath);
       screenshots.before = beforePath;
       screenshots.start = beforePath;
     }
@@ -1133,7 +1225,11 @@ export async function replayTape({
     const isPaced = speed !== 'max' && typeof speed === 'number' && speed > 0;
 
     const steps = replaySteps(prepared.events);
-    const held = new Map();
+    const held = new Map(),
+      typed = typedWords(
+        prepared.events,
+        said.map(({ time, words }) => ({ atMs: time - prepared.startedAtMs, words })),
+      );
     let idx = 0;
     while (idx < steps.length) {
       const ev = steps[idx];
@@ -1154,7 +1250,7 @@ export async function replayTape({
         // The beta's machine is often full, and a press given up after two seconds there lost the moment (#19192).
         const timeout = Math.max(5000, Math.min(10_000, 90_000 - (Date.now() - startedWall)));
         // A press that can't be made is told as a difference. It never costs the picture of the moment (project-state#5648).
-        await drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout).catch((err) => {
+        await drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout, typed).catch((err) => {
           if (page.isClosed()) throw err;
           uiDivergences.push({ kind: 'ui_action_failed', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
         });
@@ -1173,7 +1269,7 @@ export async function replayTape({
         if (wantShots && !screenshots.fault) {
           if (faultCheck || uiDivergences.length > 0 || pageErrors.length > 0) {
             const faultPath = path.join(artifactsDir, 'fault.png');
-            await page.screenshot({ path: faultPath });
+            await takePicture(page, faultPath);
             screenshots.fault = faultPath;
           }
         }
@@ -1189,7 +1285,7 @@ export async function replayTape({
           });
           if (faultCheck || uiDivergences.length > 0 || pageErrors.length > 0) {
             const faultPath = path.join(artifactsDir, 'fault.png');
-            await page.screenshot({ path: faultPath });
+            await takePicture(page, faultPath);
             screenshots.fault = faultPath;
           }
         }
@@ -1211,7 +1307,7 @@ export async function replayTape({
 
         if (wantShots && !screenshots.fault && (batchRes.faultDetected || uiDivergences.length > 0 || pageErrors.length > 0)) {
           const faultPath = path.join(artifactsDir, 'fault.png');
-          await page.screenshot({ path: faultPath });
+          await takePicture(page, faultPath);
           screenshots.fault = faultPath;
         }
       }
@@ -1224,10 +1320,10 @@ export async function replayTape({
     if (wantShots) {
       if (!screenshots.fault && (snap.faults.length || snap.divergences.length || uiDivergences.length || pageErrors.length)) {
         screenshots.fault = path.join(artifactsDir, 'fault.png');
-        await page.screenshot({ path: screenshots.fault });
+        await takePicture(page, screenshots.fault);
       }
       const endPath = path.join(artifactsDir, 'end.png');
-      await page.screenshot({ path: endPath });
+      await takePicture(page, endPath);
       screenshots.end = endPath;
     }
 
@@ -1457,6 +1553,9 @@ export function formatReport(result) {
   }
   const lost = result.divergences.filter((d) => d.kind === 'ui_action_failed' || d.kind === 'ui_target_missing').length;
   if (lost > 0) lines.push(`  A PRESS WAS LOST (${lost}): this picture may not be the moment. Run it again.`);
+  if (result.divergences.some((d) => d.kind === 'words_not_kept')) {
+    lines.push("  WORDS LEFT OUT: they typed something that isn't kept. The replay left that field empty and didn't press Enter there.");
+  }
   if (result.divergences.length > 0) {
     lines.push(`  Divergences: ${result.divergences.length} (first: ${result.divergences[0].kind} at seq ${result.divergences[0].seq})`);
   }
@@ -1610,6 +1709,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
 
   const result = await replayTape({
     tape: resolved.tape,
+    said: args.tape ? [] : saidDuring(resolved.tape, rewindDir),
     distDir: targetDist.distDir,
     perturbations: args.perturbations,
     speed: args.speed,

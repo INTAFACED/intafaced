@@ -190,25 +190,31 @@ pub fn in_tx<T>(
     pool: &Store,
     f: impl FnOnce(&mut Transaction<'_>) -> Result<T, Refusal>,
 ) -> Result<T, Refusal> {
-    let mut conn = pool.pool().map_err(db)?.get().map_err(db)?;
-    let client = conn.client().map_err(db)?;
-    let mut tx = client
-        .build_transaction()
-        .isolation_level(IsolationLevel::ReadCommitted)
-        .start()
-        .map_err(|e| pg(&e))?;
-    let out = f(&mut tx)?;
-    tx.commit().map_err(|e| pg(&e))?;
-    Ok(out)
+    pool.pool()
+        .map_err(db)?
+        .with_session_client(|client| {
+            let mut tx = client
+                .build_transaction()
+                .isolation_level(IsolationLevel::ReadCommitted)
+                .start()
+                .map_err(|e| pg(&e))?;
+            let out = f(&mut tx)?;
+            tx.commit().map_err(|e| pg(&e))?;
+            Ok(out)
+        })
+        .map_err(db)?
 }
 
 pub fn with<T>(
     pool: &Store,
     f: impl FnOnce(&mut postgres::Client) -> Result<T, Refusal>,
 ) -> Result<T, Refusal> {
-    let mut conn = pool.pool().map_err(db)?.get().map_err(db)?;
-    let client = conn.client().map_err(db)?;
-    f(client)
+    // The query's own acknowledgement decides the result, including a
+    // committed write followed by a disconnect during session cleanup.
+    pool.pool()
+        .map_err(db)?
+        .with_session_client(f)
+        .map_err(db)?
 }
 
 pub fn find(c: &mut impl GenericClient, space_id: &str) -> Result<Option<Space>, Refusal> {
@@ -705,16 +711,24 @@ impl Money<'_> {
         user_id: &str,
         asset: Option<&str>,
     ) -> Result<Vec<(String, Amount)>, Refusal> {
+        let mut held = self.main_accounts(user_id, asset)?;
+        held.retain(|(_, amount)| *amount > Amount::ZERO);
+        Ok(held)
+    }
+
+    /// What a person has an account for. At the partner one that is open and still empty is an account too: money can go there.
+    fn main_accounts(
+        &self,
+        user_id: &str,
+        asset: Option<&str>,
+    ) -> Result<Vec<(String, Amount)>, Refusal> {
         let mut out = Vec::new();
         if let Some(p) = self.held(user_id) {
             for b in p.balances(user_id, self.now) {
                 if b.account.space_id.is_some() || asset.is_some_and(|a| a != b.account.asset_id) {
                     continue;
                 }
-                let amount = reported(&b)?;
-                if amount > Amount::ZERO {
-                    out.push((b.account.asset_id.clone(), amount));
-                }
+                out.push((b.account.asset_id.clone(), reported(&b)?));
             }
             return Ok(out);
         }
@@ -735,7 +749,7 @@ impl Money<'_> {
 }
 
 pub fn ensure_held_primaries(pool: &Store, money: &Money<'_>, user_id: &str, asset: Option<&str>) {
-    ensure_held_primaries_result(pool, user_id, money.held_main(user_id, asset));
+    ensure_held_primaries_result(pool, user_id, money.main_accounts(user_id, asset));
 }
 
 pub fn ensure_held_primaries_result(
@@ -755,12 +769,15 @@ pub fn ensure_held_primaries_result(
                     &[&user_id],
                 )
                 .map_err(|e| pg(&e))?;
-            for (asset_id, _) in &held {
+            for (asset_id, amount) in &held {
                 match rows.iter().find(|r| r.get::<_, String>(0) == *asset_id) {
                     None => {
                         ensure_primary(c, user_id, asset_id)?;
                     }
-                    Some(r) if r.get::<_, bool>(1) => restore_currency(c, user_id, asset_id)?,
+                    // Whoever took an empty one off their list sees it again once money lies there.
+                    Some(r) if r.get::<_, bool>(1) && *amount > Amount::ZERO => {
+                        restore_currency(c, user_id, asset_id)?;
+                    }
                     Some(_) => {}
                 }
             }

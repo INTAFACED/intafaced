@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-explicit-any -- open JSON from the service and fakes with only some of its parts */
 import { sleep } from '@intafaced/contracts/sleep';
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +13,7 @@ import { parseAbiItem, type Address, type Hex, type PrivateKeyAccount } from 'vi
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { TOKEN } from '../../src/chain/network.js';
 import type { StopPoint } from '../../src/stop-point.js';
+import { giveTables } from './database.js';
 import { FirmServer } from './firm-server.js';
 import { freePort } from '@intafaced/feature-test-kit';
 import { localKey, startLocalChain, type LocalChain } from './local-chain.js';
@@ -28,56 +29,63 @@ export const usdc = (amount: number | string): bigint => {
   return units / (SCALE / 1_000_000n);
 };
 
-/** How often is looked again for what has to come. */
-const EVERY_MS = 100;
+/** How often is looked again for what has to come, and how often the chain moves on meanwhile. */
+const LOOK_MS = 20;
+const BLOCK_MS = 50;
 
 export interface Reply<T> {
   status: number;
   body: T & { error?: { code: string; message: string } };
 }
 
+/** What a server has from its first moment. Everything else it is told when it starts. */
+const begin = (): ChildProcessWithoutNullStreams => {
+  const child = spawn(process.execPath, ['test/support/ready-server.mjs'], {
+    cwd: ROOT,
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+    stdio: 'pipe',
+  });
+  // It has been killed, or could not begin: whoever wants it to start hears of that by its exit.
+  child.stdin.on('error', () => undefined);
+  return child;
+};
+
 /** One running server process. */
 export class ServerProcess {
+  /** The next ones, which load their code while the last one still works. Each is a process of its own and is started once. */
+  private static readonly next: ChildProcessWithoutNullStreams[] = [];
+  /** No server will be started any more. */
+  static noMore(): void {
+    for (const child of ServerProcess.next.splice(0)) child.kill('SIGKILL');
+  }
+
   output = '';
   private constructor(
     readonly url: string,
-    private readonly child: ChildProcess,
+    private readonly child: ChildProcessWithoutNullStreams,
     private readonly gone: Promise<void>,
   ) {}
 
   static async start(env: Record<string, string>): Promise<ServerProcess> {
     const port = Number(env.HTTP_PORT ?? (await freePort()));
-    const child = spawn(process.execPath, ['dist/index.js'], {
-      cwd: ROOT,
-      env: {
-        PATH: process.env.PATH,
-        SystemRoot: process.env.SystemRoot,
-        APP_ENV: 'test',
-        LOG_LEVEL: 'warn',
-        HTTP_PORT: String(port),
-        ...env,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const server = new ServerProcess(`http://127.0.0.1:${port}`, child, new Promise((resolve) => child.once('exit', () => resolve())));
+    const child = ServerProcess.next.shift() ?? begin();
+    while (ServerProcess.next.length < 2) ServerProcess.next.push(begin());
+    child.stdin.end(`${JSON.stringify({ APP_ENV: 'test', LOG_LEVEL: 'warn', HTTP_PORT: String(port), ...env })}\n`);
+    const server = new ServerProcess(`http://127.0.0.1:${port}`, child, new Promise((resolve) => child.once('close', () => resolve())));
     child.stdout.on('data', (chunk: Buffer) => (server.output += chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => (server.output += chunk.toString('utf8')));
-    for (let left = 1_200; ; left--) {
+    for (const end = Date.now() + 120_000; ;) {
+      // Why it ended can still be on its way to us when it has.
+      if (child.exitCode !== null) await server.gone;
       // Something else on this machine took the port between looking and listening.
       if (child.exitCode !== null && env.HTTP_PORT === undefined && server.output.includes('EADDRINUSE')) return ServerProcess.start(env);
       if (child.exitCode !== null) throw new Error(`the server did not start:\n${server.output}`);
-      // Not for longer: a server that comes to its stop point right now has taken the question and never answers it.
-      if (
-        await fetch(`${server.url}/health`, { signal: AbortSignal.timeout(2_000) }).then(
-          (r) => r.ok,
-          () => false,
-        )
-      )
-        return server;
+      // Its own word, not an answer on the port: there another test's server may answer, which took the port in between. Then this one ends.
+      if (server.output.includes('LISTENING\n')) return server;
       // A stop point can be reached before the server listens: it reads the chain once first.
       if (server.output.includes('STOPPED ')) return server;
-      if (left === 0) throw new Error(`the server did not answer:\n${server.output}`);
-      await sleep(EVERY_MS);
+      if (Date.now() > end) throw new Error(`the server did not listen:\n${server.output}`);
+      await sleep(LOOK_MS);
     }
   }
 
@@ -114,18 +122,14 @@ const newAccount = (): PrivateKeyAccount => privateKeyToAccount(generatePrivateK
 
 /** Empties a database of this test run and gives it the service's tables. */
 export async function migrate(databaseUrl: string): Promise<void> {
-  const admin = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
+  const admin = postgres(databaseUrl, { infer: true, max: 1, onnotice: () => undefined });
   await admin.unsafe('DROP SCHEMA IF EXISTS payout_desk CASCADE');
   await admin.end();
-  const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
-    cwd: ROOT,
-    env: { ...process.env, DATABASE_URL: databaseUrl },
-    encoding: 'utf8',
-  });
-  if (done.status !== 0) throw new Error(`migrations failed:\n${done.stdout}${done.stderr}`);
+  giveTables(databaseUrl);
 }
 
 export class World {
+  private static open = 0;
   readonly sql: postgres.Sql;
   readonly servers = new Set<ServerProcess>();
   /** Every server there was, also those that are gone: what they wrote is kept when a test is red. */
@@ -140,21 +144,22 @@ export class World {
     private readonly dir: string,
     readonly serverSecret: string,
   ) {
-    this.sql = postgres(databaseUrl, { max: 2, onnotice: () => undefined, connection: { search_path: 'payout_desk' } });
+    this.sql = postgres(databaseUrl, { infer: true, max: 2, onnotice: () => undefined, connection: { search_path: 'payout_desk' } });
   }
 
   /**
-   * `databaseUrl` must be an empty database of this test run. The chain is Anvil with the real contracts, or with
+   * `databaseUrl` must be an empty database of this test run, or one that `hasTables`. The chain is Anvil with the real contracts, or with
    * `PAYOUT_DESK_TEST_CHAIN=pretend` the one in memory, which needs no Foundry.
    */
-  static async create(databaseUrl: string, chain: Parameters<typeof startLocalChain>[0] = {}): Promise<World> {
-    await migrate(databaseUrl);
+  static async create(databaseUrl: string, chain: Parameters<typeof startLocalChain>[0] = {}, hasTables = false): Promise<World> {
+    if (!hasTables) await migrate(databaseUrl);
     const firmServer = new FirmServer();
     await firmServer.start();
     const serverSecret = randomBytes(32).toString('hex');
     const dir = mkdtempSync(join(tmpdir(), 'payout-desk-keys-'));
     writeFileSync(join(dir, 'keys.json'), JSON.stringify({ serverSecret, payout_relayer: localKey(0) }));
     const network = process.env.PAYOUT_DESK_TEST_CHAIN === 'pretend' ? await startPretendChain(chain) : await startLocalChain(chain);
+    World.open++;
     return new World(network, databaseUrl, firmServer, dir, serverSecret);
   }
 
@@ -179,7 +184,7 @@ export class World {
       PAYOUT_DESK_NEW_DESKS_PER_DAY: '10000',
       PAYOUT_DESK_SECRET_FILE: keys,
       ...(options.relayer === false ? {} : { PAYOUT_DESK_RELAYER_KEY_FILE: keys }),
-      PAYOUT_DESK_POLL_MS: '100',
+      PAYOUT_DESK_POLL_MS: '50',
       PAYOUT_DESK_RELAY_RETRY_SECONDS: '1',
       PAYOUT_DESK_WEBHOOK_RETRY_SECONDS: '1,1,1',
       PAYOUT_DESK_TEST_WEBHOOK_HOSTS: this.firmServer.host,
@@ -197,6 +202,7 @@ export class World {
   }
 
   async stop(): Promise<void> {
+    if (--World.open === 0) ServerProcess.noMore();
     for (const server of this.servers) await server.kill();
     await this.sql.end();
     await this.firmServer.stop();
@@ -217,6 +223,8 @@ export class World {
         ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
       },
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      // Longer than a test waits for a server to come to its stop point: a question that hangs there ends when the server is killed.
+      signal: AbortSignal.timeout(300_000),
     });
     return { status: response.status, body: (await response.json()) as Reply<T>['body'] };
   }
@@ -235,26 +243,30 @@ export class World {
   async until<T>(
     what: string,
     look: () => Promise<T | null | undefined | false>,
-    options: { mine?: boolean; seconds?: number } = {},
+    options: { mine?: boolean | (() => Promise<boolean>); seconds?: number } = {},
   ): Promise<T> {
     const end = Date.now() + (options.seconds ?? 240) * 1000;
-    for (;;) {
+    for (let block = 0; ;) {
       const found = await look();
       if (found) return found;
       if (Date.now() > end) throw new Error(`waited too long for: ${what}\n${this.server.output.slice(-3000)}`);
-      if (options.mine !== false) await this.chain.client.mine({ blocks: 1 });
-      await sleep(EVERY_MS);
+      if (options.mine !== false && Date.now() >= block && (typeof options.mine !== 'function' || (await options.mine()))) {
+        await this.chain.client.mine({ blocks: 1 });
+        block = Date.now() + BLOCK_MS;
+      }
+      await sleep(LOOK_MS);
     }
   }
 
+  /** Whether the server has read everything up to this block. */
+  private async hasRead(block: bigint): Promise<boolean> {
+    const [cursor] = await this.sql<{ head: string; whole: boolean }[]>`SELECT head_number::text AS head, whole FROM scan_cursor`;
+    return cursor !== undefined && cursor.whole && BigInt(cursor.head) >= block;
+  }
   /** Waits until the server has read everything up to the block that is the newest now. */
   async caughtUp(): Promise<void> {
     const tip = await this.chain.client.getBlockNumber({ cacheTime: 0 });
-    const look = async () => {
-      const [cursor] = await this.sql<{ head: string; whole: boolean }[]>`SELECT head_number::text AS head, whole FROM scan_cursor`;
-      return cursor !== undefined && cursor.whole && BigInt(cursor.head) >= tip;
-    };
-    await this.until(`block ${tip} to be read`, look, { mine: false });
+    await this.until(`block ${tip} to be read`, () => this.hasRead(tip), { mine: false });
   }
 
   /** After a test that failed: nothing of it is left to the next one. */
@@ -264,9 +276,16 @@ export class World {
     await this.chain.client.setAutomine(true);
   }
 
-  /** Waits until a server stands still at its stop point. Requests that hang there are the caller's to let go. */
-  stopped(server: ServerProcess, name: StopPoint, mine = true): Promise<boolean> {
-    return this.until(`the stop at ${name}`, async () => server.isStoppedAt(name), { mine });
+  /**
+   * Waits until a server stands still at its stop point. Requests that hang there are the caller's to let go.
+   *
+   * The chain moves on only when the server has read its newest block. With a block every so many milliseconds, a server on a busy machine
+   * finds a payout under so many blocks that it is paid, or even final, the first time it is read, and never passes the points before that.
+   * To be only seen there may be no block on top at all, so then only the payouts themselves make blocks.
+   */
+  stopped(server: ServerProcess, name: StopPoint, mine = name !== 'scan.seen'): Promise<boolean> {
+    const whenRead = async () => this.hasRead(await this.chain.client.getBlockNumber({ cacheTime: 0 }));
+    return this.until(`the stop at ${name}`, async () => server.isStoppedAt(name), { mine: mine && whenRead });
   }
 
   async sign(wallet: PrivateKeyAccount, data: TypedData): Promise<Hex> {
@@ -324,11 +343,22 @@ export class World {
   create(firm: TestFirm, people: readonly LineInput[], idempotencyKey = randomBytes(8).toString('hex'), title = 'December') {
     return this.ok<Payout>('POST', '/v1/payouts', { key: firm.key, idempotencyKey, body: { title, list: { lines: people } } });
   }
+  /**
+   * While the newest blocks are read, the service says "try again in a moment". A firm does that, and so do we. Any other answer is the test's.
+   */
   request(firm: TestFirm, payout: Payout): Promise<Payout> {
-    return this.ok<Payout>('POST', `/v1/payouts/${payout.id}/request`, {
-      key: firm.key,
-      body: { version: payout.version, acceptWarnings: payout.warnings },
-    });
+    const path = `/v1/payouts/${payout.id}/request`;
+    const body = { version: payout.version, acceptWarnings: payout.warnings };
+    return this.until(
+      'the newest blocks to be read',
+      async () => {
+        const reply = await this.call<Payout>('POST', path, { key: firm.key, body });
+        if (reply.status === 200) return reply.body;
+        if (reply.status === 503 && reply.body.error?.code === 'payout_desk.not_up_to_date') return null;
+        throw new Error(`POST ${path}: ${reply.status} ${JSON.stringify(reply.body)}`);
+      },
+      { mine: false },
+    );
   }
   /** A list that is stored and fixed, ready to be signed. */
   async asked(firm: TestFirm, people: readonly LineInput[]): Promise<Payout> {

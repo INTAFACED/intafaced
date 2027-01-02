@@ -1,0 +1,688 @@
+/* The Get paid room: what arrived and the line that makes a link, then what came in, then the links themselves. */
+.glass main.rm[data-room='get-paid'] {
+  display: grid;
+}
+.gr {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.glass .gr {
+  display: grid;
+  grid-template-columns: minmax(400px, 1.15fr) minmax(320px, 1fr) minmax(300px, 0.9fr);
+  gap: 11px;
+  min-height: 0;
+  place-self: center;
+  width: min(100%, 1900px);
+  height: min(100%, 1060px);
+  &.two {
+    grid-template-columns: minmax(400px, 560px) minmax(300px, 420px);
+    justify-content: center;
+  }
+  &.one,
+  &.fresh {
+    grid-template-columns: minmax(0, 560px);
+    justify-content: center;
+  }
+  &.one {
+    align-content: center;
+  }
+  &.fresh:has(> :nth-child(2)) {
+    grid-template-columns: minmax(400px, 560px) minmax(300px, 420px);
+  }
+}
+.gr-col {
+  display: contents;
+}
+.glass .gr-col {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+  min-height: 0;
+  & > * {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: hidden auto;
+  }
+}
+/* What whoever pays will see. */
+.gr-page {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  margin: 2px 14px 12px;
+  padding: 16px;
+  border-radius: 11px;
+  background: rgba(var(--t3), 0.05);
+  transition: opacity 0.2s;
+  &.idea {
+    opacity: 0.62;
+  }
+}
+.gr-they > .rk-note {
+  padding: 0 18px 16px;
+}
+.gr-hold {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 8px;
+  font-weight: 560;
+  color: var(--w2);
+  box-shadow: inset 0 0 0 var(--hl) rgba(var(--t3), 0.22);
+}
+/* Nothing came yet: the link itself and what else to sell, two panes as tall as what is in them. */
+.glass .gr.calm {
+  grid-template-columns: minmax(400px, 1.15fr) minmax(320px, 1fr);
+  align-items: stretch;
+  align-content: start;
+  width: min(100%, 1240px);
+  & > .gr-col > :is(.gr-main, .last) {
+    flex: 1 1 auto;
+  }
+  & .gr-main {
+    gap: 20px;
+  }
+}
+/* A tall screen holds what is short in its middle, as it does Pay and the card. */
+@media (min-height: 1100px) {
+  .glass .gr.calm {
+    align-content: center;
+  }
+}
+/* Here somebody types, and the panes grow and shrink by it: a distance from the top that is always the same leaves the field where it is. */
+@media (min-height: 720px) and (min-width: 1181px) {
+  .glass .gr.fresh {
+    box-sizing: border-box;
+    padding-top: max(0px, 38vh - 265px);
+  }
+}
+.gr-share {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 11px;
+  background: rgba(var(--t3), 0.05);
+  & > p {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--w2);
+  }
+  & > p > b {
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & > p > span {
+    flex: none;
+  }
+}
+.glass .gr-share .gr-code {
+  width: 132px;
+  height: 132px;
+}
+.ph .gr-share a.m-copy {
+  padding-inline: 0;
+}
+/* On a phone the money that came stands above the fold: the code is one press away, on the link itself. */
+.ph .gr.full .gr-share {
+  display: none;
+}
+/* Somebody who sells sees the whole room: three panes down to its foot, and what is in them begins at the top. */
+.glass .gr.full > .gr-col > :is(.gr-main, .last) {
+  flex: 1 1 auto;
+}
+.glass .gr.full .gr-main {
+  gap: 20px;
+}
+.gr-ways {
+  display: grid;
+  gap: 2px;
+  margin: auto -12px -10px;
+  padding-top: 10px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.1);
+  & .gr-row.gr-way {
+    padding: 9px 12px;
+  }
+}
+.gr-list > .gr-ways {
+  margin: auto 0 0;
+  padding: 8px 8px;
+  & .gr-row.gr-way {
+    padding: 9px 10px;
+  }
+}
+.glass .gr .gr-list.last {
+  display: flex;
+  flex-direction: column;
+  & > * {
+    flex: none;
+  }
+}
+.gr-ahead {
+  display: grid;
+  gap: 10px;
+  & > p {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.gr-month {
+  & > div {
+    display: flex;
+    align-items: flex-end;
+    height: 64px;
+  }
+  & i {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    padding: 0 1.5px;
+    & b {
+      width: 100%;
+      border-radius: 3px 3px 1px 1px;
+      background: rgba(var(--t3), 0.42);
+    }
+    &.none b {
+      height: 2px !important;
+      background: rgba(var(--t3), 0.14);
+    }
+    &.on b {
+      background: var(--w1);
+    }
+  }
+  & p {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+.gr-ideas {
+  display: grid;
+  gap: 4px;
+  margin: 6px 18px 14px;
+  padding-top: 12px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.1);
+}
+.gr-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px 22px;
+  color: var(--w2);
+}
+.gr.one > :not(.gr-main, .gr-chat) {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  padding: 18px 20px;
+}
+.ph .gr .gr-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 16px;
+}
+/* The phone has its own way back above the pane. */
+.ph .gr-top {
+  display: none;
+}
+.gr-in,
+.gr-in > form {
+  display: grid;
+  gap: 11px;
+}
+.gr-in {
+  padding: 2px 18px 18px;
+  color: var(--w2);
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & textarea {
+    width: 100%;
+    padding: 10px 12px;
+    font: inherit;
+    font-size: max(13px, var(--rk-read));
+    line-height: 1.5;
+    color: var(--w1);
+    resize: vertical;
+    background: rgba(var(--g0), 0.34);
+    border: 0;
+    border-radius: var(--r);
+    outline: 0;
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.17);
+    user-select: text;
+    cursor: text;
+    &:focus {
+      box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+    }
+  }
+}
+.ph .gr-in {
+  padding: 2px 16px 16px;
+  & textarea {
+    font-size: 16px;
+  }
+}
+.gr .press {
+  width: 100%;
+}
+/* Two presses share a line in halves. Where the words of one need more than its half, each has a line of its own. */
+.gr-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  & > .press {
+    flex: 1 1 calc(50% - 4px);
+  }
+}
+.gr-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.gr-sum {
+  & h2 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & .rk-sum {
+    margin: 1px 0 3px;
+  }
+}
+.gr-asks {
+  font-size: 17px;
+  line-height: 23px;
+  font-weight: 600;
+  color: var(--w1);
+  text-wrap: balance;
+}
+.gr-sell {
+  display: grid;
+  gap: 12px;
+}
+.gr-lines {
+  display: grid;
+  margin: 0 -10px;
+  & > button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1px 16px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    text-align: left;
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+  }
+  & b {
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+/* The readings of one line: each is a press, so each has its edge. */
+.gr-lines.asks {
+  gap: 6px;
+  margin: 0;
+  & > button {
+    padding: 10px 12px;
+    border: 1px solid rgba(var(--t3), 0.22);
+  }
+}
+/* What was understood, and the press that makes it. */
+.gr-said {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+  & .press {
+    flex: none;
+    width: auto;
+  }
+}
+/* An invoice: who it is for, its lines under their three names, and the day. */
+.gr-bill {
+  display: grid;
+  gap: 14px;
+  & > label {
+    display: grid;
+    gap: 6px;
+  }
+  & > label > span:first-child,
+  & .gr-items > p {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+.gr-items {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  & > p,
+  & > .gr-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 64px 128px 28px;
+    gap: 8px;
+    width: 100%;
+  }
+  & .gr-item > .m-copy {
+    place-self: center;
+    padding: 4px 8px;
+  }
+}
+.gr-meant {
+  grid-column: 1 / -1;
+  font-size: var(--rk-small);
+  color: var(--w2);
+  &:empty {
+    display: none;
+  }
+}
+.glass .gr-qty,
+.ph .gr-items > p > span + span {
+  display: none;
+}
+.ph .gr-items {
+  & > .m-copy {
+    min-height: 44px;
+  }
+  & > .gr-item {
+    grid-template-columns: 96px minmax(0, 1fr) 44px;
+    padding-bottom: 8px;
+    & > .rk-field:first-child {
+      grid-column: 1 / -1;
+    }
+    & > .m-copy {
+      width: 44px;
+      min-height: 44px;
+    }
+  }
+}
+/* The link, in its own size, with the code small beside it. */
+.gr-link {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  & > div {
+    display: grid;
+    gap: 7px;
+    justify-items: start;
+    min-width: 0;
+  }
+  & code {
+    font: inherit;
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+    user-select: text;
+    cursor: text;
+  }
+}
+.gr-few {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gr a.m-copy {
+  display: inline-flex;
+  align-items: center;
+  height: var(--bh, 28px);
+  padding: 0 8px;
+  color: var(--w2);
+  text-decoration: none;
+  &:hover {
+    color: var(--w1);
+  }
+}
+.gr-code {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  border-radius: 8px;
+  background: #dfe5e2;
+  fill: #0b0f0d;
+}
+.gr-try {
+  display: grid;
+  gap: 9px;
+  justify-items: start;
+  padding-top: 14px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.14);
+}
+/* One payment, one link, one member. */
+.gr-list > .rk-note {
+  padding: 0 18px 12px;
+}
+.gr-list > .gr-row {
+  width: calc(100% - 16px);
+  margin: 0 8px;
+}
+.gr-list > .gr-row:last-child {
+  margin-bottom: 10px;
+}
+.gr-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  text-align: left;
+  &:is(button):hover:not(:disabled) {
+    background: rgba(var(--t3), 0.06);
+  }
+  &.gr-way {
+    width: 100%;
+    padding: 12px 18px;
+  }
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & > .much {
+    flex: none;
+    text-align: right;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+    &.wraps {
+      white-space: normal;
+    }
+    &.dim,
+    &.none {
+      color: var(--w3);
+    }
+    &.none {
+      text-decoration: line-through;
+    }
+    &.in {
+      color: rgb(var(--u));
+    }
+  }
+  & small {
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+  & > span:not(.much) small {
+    white-space: normal;
+  }
+  & > svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    color: var(--w4);
+  }
+}
+/* The question about one member stands under them, as wide as the row. */
+.gr-row:has(> .gr-sure) {
+  flex-wrap: wrap;
+  background: rgba(var(--t3), 0.05);
+}
+.gr-row > .gr-sure {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px 8px;
+  padding: 2px 0 6px;
+  & > small {
+    grid-column: 1 / -1;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+}
+.glass .gr-sure > .press {
+  --bh: 32px;
+}
+.ph .gr-list > .rk-note {
+  padding: 0 16px 14px;
+}
+.ph .gr-row {
+  min-height: 56px;
+}
+.ph .gr-list > .gr-row {
+  width: calc(100% - 8px);
+  margin-inline: 4px;
+}
+.gr-from {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  & b,
+  & small {
+    display: block;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+/* What the first payment of a kept place costs, and when. */
+.gr-first {
+  padding: 11px 13px;
+  border-radius: 9px;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.05);
+}
+.gr-facts {
+  display: grid;
+  gap: 8px;
+  font-size: var(--rk-read);
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  & dt {
+    color: var(--w3);
+  }
+  & dd {
+    min-width: 0;
+    text-align: right;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  & code {
+    font: inherit;
+    font-size: var(--rk-small);
+  }
+}
+.gr-orders {
+  display: grid;
+  margin: 0 -10px -8px;
+}
+.gr-facts.gr-keys {
+  gap: 12px;
+  & > div {
+    display: grid;
+    gap: 3px;
+  }
+  & dd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    text-align: start;
+    width: 100%;
+  }
+  & code {
+    min-width: 0;
+  }
+  & .m-copy {
+    flex: none;
+  }
+}
+.gr .gr-chat {
+  display: block;
+  padding: 16px 18px 18px;
+  & header .press {
+    width: auto;
+    margin-left: auto;
+  }
+}
+@media (max-width: 1180px) {
+  .glass main.rm[data-room='get-paid'] {
+    overflow: hidden auto;
+  }
+  .glass .gr,
+  .glass .gr.two {
+    grid-template-columns: minmax(0, 620px);
+    grid-auto-rows: max-content;
+    height: auto;
+    place-self: start center;
+  }
+}
+.ph .rm .gr-chat header .press:not(em) {
+  --bh: 36px;
+  --bf: 14px;
+}

@@ -4,6 +4,8 @@ import { defineProcedure, NO_INPUT, type Refusals, type RefusalStatus } from './
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'notify:read', module: 'notify' } as const;
 const WRITE = { caller: 'scope', scope: 'notify:write', module: 'notify' } as const;
+/** Warnings about money go there: only the person says where to, and when no longer. */
+const OWN_HAND = { ...WRITE, keys: 'never' } as const;
 
 const refuse = (codes: Readonly<Record<string, RefusalStatus>> = {}): Refusals => Object.freeze({ ...codes });
 
@@ -110,7 +112,14 @@ export const NOTIFY_TARGETS = defineProcedure({
   refusals: refuse(),
   input: NO_INPUT,
   output: z.array(
-    z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL, address: z.string(), locale: z.string(), verifiedAt: z.string().nullable() }),
+    z.object({
+      channel: NOTIFY_OUT_OF_APP_CHANNEL,
+      address: z.string(),
+      locale: z.string(),
+      verifiedAt: z.string().nullable(),
+      /** Of push: the endpoint of every device that hears us. `address` is the one that was asked last, which may still wait for its code. */
+      devices: z.array(z.string()).optional(),
+    }),
   ),
   accept: {
     atMostThree: {
@@ -128,7 +137,7 @@ export const NOTIFY_REGISTER_TARGET = defineProcedure({
   name: 'notify.registerTarget',
   kind: 'mutation',
   path: 'notify.registerTarget',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: refuse({ 'notify.verify_ttl_unset': 'PRECONDITION_FAILED', 'notify.verify_code_pepper_unset': 'PRECONDITION_FAILED' }),
   input: z.discriminatedUnion('channel', [
     z.object({ channel: z.literal('email'), address: z.string().email().max(320), locale: z.string().max(16).optional() }),
@@ -194,13 +203,31 @@ export const NOTIFY_REMOVE_TARGET = defineProcedure({
   name: 'notify.removeTarget',
   kind: 'mutation',
   path: 'notify.removeTarget',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: refuse(),
-  input: z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL }),
+  /** `device`: only this push device, by its endpoint. Without it all of them end. */
+  input: z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL, device: z.string().min(8).max(4096).optional() }),
   output: z.object({ removed: z.boolean() }),
   samples: [
     { verdict: 'accept', input: { channel: 'push' } },
     { verdict: 'refuse', input: { channel: 'inapp' } },
+  ],
+});
+
+/** What a browser that hears us says when it opens: from now on it hears for the sign-in it is in, and ends with it. */
+export const NOTIFY_KEEP_DEVICE = defineProcedure({
+  ...base,
+  name: 'notify.keepDevice',
+  kind: 'mutation',
+  path: 'notify.keepDevice',
+  access: OWN_HAND,
+  refusals: refuse(),
+  /** The push device's endpoint. */
+  input: z.object({ device: z.string().min(8).max(4096) }),
+  output: z.object({ kept: z.boolean() }),
+  samples: [
+    { verdict: 'accept', input: { device: 'https://push.example.com/device' } },
+    { verdict: 'refuse', input: { device: '' } },
   ],
 });
 
@@ -228,16 +255,3 @@ export const NOTIFY_DELIVERIES = defineProcedure({
     { verdict: 'refuse', input: { notificationId: 'not-an-id' } },
   ],
 });
-
-export const NOTIFY_PROCEDURES = [
-  NOTIFY_UNREAD_COUNT,
-  NOTIFY_MARK_READ,
-  NOTIFY_MARK_ALL_READ,
-  NOTIFY_PUSH_KEY,
-  NOTIFY_CHANNELS,
-  NOTIFY_TARGETS,
-  NOTIFY_REGISTER_TARGET,
-  NOTIFY_VERIFY_TARGET,
-  NOTIFY_REMOVE_TARGET,
-  NOTIFY_DELIVERIES,
-] as const;

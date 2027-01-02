@@ -5,6 +5,7 @@ import { fromUnits, toUnits } from './stack.mjs';
 import { exchangeReads } from './exchange-reads.mjs';
 import { enrolOnAccount } from './next-authenticator.mjs';
 import { closeAll, expectFront, fillTicket, openToTrade, readyToTrade, STEP_WEIGHT, theTrade } from './next-front.mjs';
+import { BROUGHT } from './hl-daily-needs.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { wayIn } from './next-hl-bridge.mjs';
 import { chooseWay, dollarsAndCents, moneyOut } from './next-hl-money.mjs';
@@ -19,8 +20,6 @@ const { run, venue, exchange, pace, trader, around, quiet } = nextOnHyperliquid(
   hyperliquidForThisFile(test, 'next-hl-deposit-venue'),
 );
 const { toTheirWallet } = moneyOut({ run, exchange, chain: exchangeReads(venue.kind) });
-/** TEST: the least that the bridge takes. Less than that would be lost. */
-const BROUGHT = '5';
 const SYMBOL = 'ETH-PERP';
 
 // Catches: a deposit that the page calls done and nobody sent, one that goes to another address, in another coin or as another amount than
@@ -100,4 +99,5 @@ test('on Hyperliquid’s test network dollars come from the wallet over the brid
   await toTheirWallet(page, owner, BROUGHT);
   expect(deposits(), 'one press sent one deposit').toHaveLength(1);
   expect(await bridge.listed(owner, began), 'and the exchange still lists one').toEqual([{ hash, amount: BROUGHT }]);
+  await bridge.ahead(privateKeyToAccount(privateKey), BROUGHT);
 });

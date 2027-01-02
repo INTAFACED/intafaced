@@ -45,6 +45,53 @@ const settings = (url: string) => ({
 });
 
 describe('http-gateway mail transport', () => {
+  it.each([
+    ['signup-code', 'Your INTAFACED sign-up code', 'verify your email'],
+    ['login-code', 'Your INTAFACED sign-in code', 'sign in'],
+    ['new-device-code', 'Confirm a new device on INTAFACED', 'approve this device'],
+  ] as const)('names the purpose, exact expiry and handling of a %s', (purpose, subject, action) => {
+    const mail = gatewayMailContent(
+      { email: 'p@example.com', code: '012345', purpose, expiresAt: new Date(TEST_NOW_MS + 123), antiPhishingCode: 'sample' },
+      { app: new URL('https://app.example.com'), console: undefined },
+    );
+    expect(mail.subject).toBe(subject);
+    expect(mail.text).toBe(
+      [
+        `Enter this code on INTAFACED to ${action}.`,
+        'Expires: 2026-12-13 00:00:00.123 UTC',
+        'Verification code: 012345',
+        'Your anti-phishing code: sample',
+        'Never share this code.',
+        '',
+        'If you didn’t request this code, ignore this email.',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it.each([
+    ['signup-code', 'Tu código de registro de INTAFACED', 'verificar tu correo'],
+    ['login-code', 'Tu código de acceso a INTAFACED', 'iniciar sesión'],
+  ] as const)('says the same in Spanish to whoever reads the app in Spanish: %s', (purpose, subject, action) => {
+    const mail = gatewayMailContent(
+      { email: 'p@example.com', code: '012345', purpose, lang: 'es', expiresAt: new Date(TEST_NOW_MS + 123), antiPhishingCode: 'sample' },
+      { app: new URL('https://app.example.com'), console: undefined },
+    );
+    expect(mail.subject).toBe(subject);
+    expect(mail.text).toBe(
+      [
+        `Escribe este código en INTAFACED para ${action}.`,
+        'Caduca: 2026-12-13 00:00:00.123 UTC',
+        'Código de verificación: 012345',
+        'Tu código antiphishing: sample',
+        'No compartas nunca este código.',
+        '',
+        'Si no pediste este código, ignora este correo.',
+        '',
+      ].join('\n'),
+    );
+  });
+
   it('throws on a refused handoff, naming the status and never the code or the key', async () => {
     const gw = await fakeGateway(500);
     const mail = openIdentityMail({ appEnv: 'test', transport: GATEWAY_MAIL_TRANSPORT, outboxPath: undefined, gateway: settings(gw.url) });

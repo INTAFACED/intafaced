@@ -46,12 +46,17 @@ async function historyRows(page, who, base, fills, ledger) {
   const issued = fills.filter((f) => f.realisedPnl !== null);
   expect(issued.length).toBeGreaterThan(0);
   expect(issued.every((f) => f.side === 'sell')).toBe(true);
-  await page.getByRole('button', { name: 'Add a box', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Add a box' })
-    .getByRole('button', { name: /^History\b/ })
-    .click();
-  const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Realised', exact: true }) });
+  // The desk follows its person, so the one of the contract before has this box already.
+  const list = page.getByRole('button', { name: 'Fills', exact: true });
+  if (!(await list.count())) {
+    await page.getByRole('button', { name: 'Add a box', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Add a box' })
+      .getByRole('button', { name: /^History\b/ })
+      .click();
+  }
+  await list.click();
+  const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Realized PnL', exact: true }) });
   const rows = table.getByRole('row').filter({ has: page.getByRole('cell') });
   await expect(rows).toHaveCount(fills.length, wait);
   const cash = (n, signed = false) => {
@@ -96,10 +101,15 @@ async function historyRows(page, who, base, fills, ledger) {
   const pnl = fills.reduce((sum, f) => sum + toUnits(f.realisedPnl ?? '0') - toUnits(f.venueFee) - toUnits(f.builderFee), 0n);
   const volume = issued.reduce((sum, f) => sum + toUnits(f.amount), 0n);
   await expect(record).toHaveCount(1, wait);
-  const cells = record.getByRole('cell');
-  await expect.poll(async () => toUnits(await cells.nth(2).innerText()), wait).toBe(volume);
-  await expect(cells.nth(6)).toHaveText(cash(pnl, true), wait);
-  await expect(cells.nth(8)).toHaveText('by hand', wait);
+  // Heading and cell are read in one go: a column can join the table once the exchange has answered.
+  const under = (head) =>
+    record.evaluate((row, name) => {
+      const at = Array.from(row.closest('table').tHead.rows[0].cells, (c) => c.innerText.trim()).indexOf(name);
+      return at < 0 ? 'no column ' + name : row.cells[at].textContent.trim();
+    }, head);
+  await expect.poll(async () => toUnits(await under('Size')), wait).toBe(volume);
+  await expect.poll(() => under('PnL'), wait).toBe(cash(pnl, true));
+  await expect.poll(() => under('Closed by'), wait).toBe('by hand');
   const { ctx, sessions } = await workerApproverSessions();
   const period = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 600_000).toISOString() };
   const fees = fills.map((f) => [toUnits(f.builderFee)]);
@@ -127,6 +137,8 @@ for (const { journey, base, size, stop } of contracts) {
     async ({ page }) => {
       test.setTimeout(240_000);
       page.setDefaultTimeout(30_000);
+      // Room for every column: a list under 740 wide leaves out the entry, and under 640 the liquidation price.
+      await page.setViewportSize({ width: 1720, height: 1080 });
       const market = base + '-PERP';
       if (base === 'XSTK') expect((await testVenue('/test/session', { symbol: market, state: 'open', published: true })).status).toBe(200);
       expect((await testVenue('/test/market-triggers', { symbol: market, sources: ['mark'] })).status).toBe(200);
@@ -170,13 +182,16 @@ for (const { journey, base, size, stop } of contracts) {
         .toMatchObject([{ market, side: 'long', size, entry: held.entryPrice, stop: stop + (base === 'XAU' ? '.0' : '.00') }]);
       const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Edit ' + base + ' exits' }) });
       await expect(row).toContainText('Long 5×', wait);
-      const cells = row.getByRole('cell');
-      for (const [index, exact] of [
-        [3, held.entryPrice],
-        [4, held.markPrice],
-        [6, held.liquidationPrice.value],
+      // By its heading: how many columns there are depends on how wide this person's list of positions is.
+      const headings = page.getByRole('table').filter({ has: row }).getByRole('columnheader');
+      for (const [heading, exact] of [
+        ['Entry', held.entryPrice],
+        ['Mark', held.markPrice],
+        ['Liquidation', held.liquidationPrice.value],
       ]) {
-        const cell = cells.nth(index);
+        const index = (await headings.allInnerTexts()).findIndex((text) => text.trim() === heading);
+        expect(index, `the column ${heading}`).toBeGreaterThan(0);
+        const cell = row.getByRole('cell').nth(index);
         await expect(cell).toBeVisible(wait);
         await expect
           .poll(async () => {

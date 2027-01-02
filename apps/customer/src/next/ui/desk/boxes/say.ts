@@ -4,7 +4,8 @@
  */
 import type { MarketId, Step } from '../../../plug.ts';
 import { type Box, type Desk, type Kinds, knows, ready, suit, withCharts } from './desks.ts';
-import { groupOf, type Id, type Node, plant, settle, tidy, without } from './layout.ts';
+import { type Kind, KINDS } from './kinds.ts';
+import { fits, type Group, groupOf, groups, type Id, type Know, least, type Node, plant, settle, stand, tidy, without } from './layout.ts';
 
 export interface Known {
   base: string;
@@ -16,6 +17,8 @@ export interface Said {
   main: MarketId | null;
   charts: readonly { market: MarketId; step: Step | null }[];
   kinds: readonly string[];
+  /** What was said not to be there. Some panels come along with others, and these don't. */
+  not: readonly string[];
 }
 
 const NUMBERS: Record<string, number> = {
@@ -59,41 +62,46 @@ const STEPS: Record<string, Step> = {
   weekly: '1w',
   week: '1w',
 };
-const KINDS: Record<string, string> = {
+/** What people call a panel besides its own name. Null: two things go by it, and a guess would build the wrong one. */
+const ALSO: Record<string, string | null> = {
   book: 'book',
   orderbook: 'book',
-  depth: 'book',
   ladder: 'book',
-  trades: 'trades',
   tape: 'trades',
   prints: 'trades',
   ticket: 'ticket',
-  order: 'ticket',
-  positions: 'positions',
   position: 'positions',
   orders: 'orders',
-  watchlist: 'watchlist',
   list: 'watchlist',
   markets: 'watchlist',
   account: 'account',
   equity: 'account',
-  trading: 'account',
   balance: 'account',
-  history: 'history',
   fills: 'history',
-  funding: 'funding',
+  'depth chart': 'depth',
+  'market depth': 'depth',
+  'volume profile': 'profile',
+  'big trades': 'blocks',
+  'block trades': 'blocks',
+  'large prints': 'blocks',
+  'big prints': 'blocks',
+  // A desk of ours, a kind of panel, and the ticket beside the coin FLOW.
+  'order flow': null,
 };
-const NAMES: Record<string, string> = {
-  book: 'order book',
-  trades: 'trades',
-  ticket: 'order',
-  positions: 'positions',
-  orders: 'open orders',
-  watchlist: 'watchlist',
-  account: 'trading',
-  history: 'history',
-  funding: 'funding',
-};
+/** Every panel by the name that stands in the menu, so that a new one is understood from its first day. */
+const PANELS: ReadonlyMap<string, string | null> = new Map([
+  ...Object.entries(ALSO),
+  ...Object.entries(KINDS).flatMap(([kind, { name }]) => (kind === 'chart' ? [] : [[name.toLowerCase(), kind] as const])),
+]);
+/** Names of several words become one word before the line is read: "volume by price" first, so that "hourly volume by price" is an hour and that. */
+const joined = (name: string): string => name.replace(/ /g, '_');
+const LONG = [...PANELS.keys()]
+  .filter((name) => name.includes(' '))
+  .sort((a, b) => b.split(' ').length - a.split(' ').length)
+  .map((name) => [new RegExp(`(^|[\\s,;/])${name.replace(/ /g, '\\s+')}(?=$|[\\s,;/])`, 'g'), `$1${joined(name)}`] as const);
+const SPOKEN: ReadonlyMap<string, string | null> = new Map([...PANELS].map(([name, kind]) => [joined(name), kind]));
+/** What the approved desk doesn't hold. */
+const NEWER = new Set(['exposure', 'scanner', 'depth', 'flow', 'blocks', 'profile', 'pulse', 'turnover', 'relative', 'alerts']);
 const FILLER = new Set([
   'with',
   'and',
@@ -125,10 +133,7 @@ const FILLER = new Set([
 const LADDER: readonly Step[] = ['5m', '1h', '4h', '1d', '15m', '1m', '1w'];
 
 export function say(text: string, markets: readonly Known[], top: readonly MarketId[], here: MarketId): Said | null {
-  const words = text
-    .toLowerCase()
-    .replace(/order\s+book/g, 'book')
-    .replace(/open\s+orders/g, 'orders')
+  const words = LONG.reduce((line, [name, one]) => line.replace(name, one), text.toLowerCase())
     .replace(/[,;/]+/g, ' ')
     .trim()
     .split(/\s+/)
@@ -148,13 +153,21 @@ export function say(text: string, markets: readonly Known[], top: readonly Marke
     majors = false,
     charts = false,
     sure = false,
-    not = false;
+    not = false,
+    /** "Without" was said, and not yet what. */ owed = false;
   for (let i = 0; i < words.length; i++) {
     const w = words[i]!,
       step = STEPS[w],
       n = /^\d{1,2}$/.test(w) ? Number(w) : NUMBERS[w];
     if (w === 'without' || w === 'no') {
-      not = true;
+      not = owed = true;
+      continue;
+    }
+    const kind = SPOKEN.get(w);
+    if (kind === null) return null;
+    if (owed && kind === undefined && (/^charts?$/.test(w) || !FILLER.has(w))) return null;
+    if (w === 'with' || w === 'plus' || w === '+') {
+      not = false;
       continue;
     }
     if (w === 'just' || w === 'only' || w === 'nothing') {
@@ -179,9 +192,9 @@ export function say(text: string, markets: readonly Known[], top: readonly Marke
       count = n;
       continue;
     }
-    const kind = KINDS[w];
     if (kind && !(by.has(w) && !sure && !runs.length)) {
       (not ? no : want).add(kind);
+      owed = false;
       if (!not) sure = true;
       continue;
     }
@@ -191,7 +204,7 @@ export function say(text: string, markets: readonly Known[], top: readonly Marke
     }
     if (!FILLER.has(w)) return null;
   }
-  if (!sure || (not && !no.size)) return null;
+  if (!sure || owed) return null;
   // Boxes alone ("book and tape") are a search, unless somebody says what the desk is about.
   if (!runs.length && !early.length && !charts && !majors && !only) return null;
   const out: { market: MarketId; step: Step | null }[] = [];
@@ -224,7 +237,10 @@ export function say(text: string, markets: readonly Known[], top: readonly Marke
   if (count && out.length > count) out.length = count;
   if (out.length > 16) out.length = 16;
   const kinds = [...new Set([...want, ...(only ? [] : ['ticket', 'positions'])])].filter((k) => !no.has(k));
-  if (!out.length && !kinds.length) return null;
+  // "Link scanner" asks to join panels, not for the coin LINK. The names that always gave a desk keep it.
+  if (words[0] === 'link' && words.slice(1).every((w) => w === 'and' || SPOKEN.has(w)) && kinds.some((k) => NEWER.has(k))) return null;
+  // The bar over a market needs something to stand over.
+  if (!out.length && kinds.every((k) => k === 'strip')) return null;
   const name = (id: MarketId): string => markets.find((m) => m.id === id)?.base ?? id,
     all = [...new Set(out.map((c) => c.market))];
   const steps = [...new Set(out.map((c) => c.step).filter(Boolean))];
@@ -237,13 +253,59 @@ export function say(text: string, markets: readonly Known[], top: readonly Marke
         : [all.map(name).join(' '), steps.length === 1 ? steps[0] : ''].filter(Boolean).join(' ');
   return {
     title,
-    note: [out.length === 1 ? '1 chart' : out.length ? `${out.length} charts` : '', ...kinds.map((k) => NAMES[k]!)]
+    note: [
+      out.length === 1 ? '1 chart' : out.length ? `${out.length} charts` : '',
+      ...kinds.map((k) => KINDS[k as Kind].name.toLowerCase()),
+    ]
       .filter(Boolean)
       .join(' · '),
     main: out[0]?.market ?? null,
     charts: out,
     kinds,
+    not: [...no],
   };
+}
+
+/** Tabs of these stand together under the charts. */
+const LISTS: readonly string[] = ['positions', 'orders', 'history', 'funding'];
+/** Panels in `rows` lines, the shorter lines first. */
+function lines(cells: readonly Group[], rows: number, know: Know): Node {
+  const out: Node[] = [];
+  for (let i = 0, r = 0; r < rows; r++) {
+    const line = cells.slice(i, (i += Math.floor((cells.length + r) / rows)));
+    out.push(line.length === 1 ? line[0]! : { dir: 'row', parts: line, sizes: line.map((g) => know(g.on).likes.w) });
+  }
+  return out.length === 1 ? out[0]! : { dir: 'col', parts: out, sizes: out.map(() => 1) };
+}
+/**
+ * What was asked for and the approved desk doesn't have. It shares the place of the lists, or stands under the charts, or fills a desk without them.
+ * Nothing is left out: with too little room for all, the last ones wait behind the others' tabs.
+ */
+function* joining(
+  tree: Node | null,
+  more: readonly Id[],
+  boxes: Readonly<Record<Id, Box>>,
+  w: number,
+  h: number,
+  know: Know,
+): Generator<Node> {
+  const open = tree ? groups(tree).filter((g) => know(g.tabs[0]!).tall === undefined) : [],
+    of = (kinds: readonly string[]): Group | undefined => open.find((g) => g.tabs.some((t) => kinds.includes(boxes[t]!.kind))),
+    list = of(LISTS),
+    chart = of(['chart']),
+    high = (tree && chart && stand(tree, { x: 0, y: 0, w, h }, know).groups.get(chart.g)?.h) || h;
+  for (let n = more.length; n; n--) {
+    const cells = more.slice(0, n).map((id, i): Group => ({ g: id, tabs: [id, ...more.slice(n).filter((_, k) => k % n === i)], on: id }));
+    const all = list ? [list, ...cells] : cells;
+    for (let rows = 1; rows <= all.length; rows++) {
+      const band = lines(all, rows, know);
+      if (!tree) yield band;
+      else if (list) yield plant(tree, list.g, band, know);
+      else if (chart)
+        yield plant(tree, chart.g, { dir: 'col', parts: [chart, band], sizes: [Math.max(1, high - 240 * rows), 236 * rows] }, know);
+      else yield tidy({ dir: 'row', parts: [tree, band], sizes: [least(tree, 'w', know) * 1.5, w] }, know);
+    }
+  }
 }
 /** The desk that was said, for this space. It begins from the approved one, so that everything has the place a hand knows. */
 export function built(s: Said, w: number, h: number, kinds: Kinds): Desk {
@@ -254,34 +316,30 @@ export function built(s: Said, w: number, h: number, kinds: Kinds): Desk {
     const k = base.boxes[id]!.kind;
     return k === 'chart'
       ? s.charts.length > 0
-      : k === 'strip'
-        ? one && s.charts.length > 0 && s.kinds.length > 0
-        : s.kinds.includes(k) ||
-          (s.kinds.includes('positions') && (k === 'orders' || k === 'history' || k === 'funding') && !id.endsWith('2'));
+      : s.not.includes(k)
+        ? false
+        : k === 'strip'
+          ? s.kinds.includes(k) || (one && s.charts.length > 0 && s.kinds.length > 0)
+          : s.kinds.includes(k) ||
+            (s.kinds.includes('positions') && (k === 'orders' || k === 'history' || k === 'funding') && !id.endsWith('2'));
   };
-  let boxes: Record<Id, Box> = Object.fromEntries(Object.entries(base.boxes).filter(([id]) => keep(id)));
+  const boxes: Record<Id, Box> = Object.fromEntries(Object.entries(base.boxes).filter(([id]) => keep(id)));
   const all = knows(base.boxes, kinds),
     left = without(
       base.tree,
       Object.keys(base.boxes).filter((id) => !keep(id)),
       all,
     );
-  let tree: Node = left ?? base.tree;
+  let tree: Node | null = left;
   // A box that was asked for by name stands open: on a small screen it would hide behind a tab.
   for (const k of s.kinds) {
-    const id = Object.keys(boxes).find((x) => boxes[x]!.kind === k),
-      g = id && groupOf(tree, id);
-    if (
-      id &&
-      g &&
-      !['positions', 'orders'].includes(k) &&
-      g.on !== id &&
-      !['chart', 'ticket', 'book'].includes(boxes[g.on]!.kind) &&
-      !s.kinds.includes(boxes[g.on]!.kind)
-    )
-      tree = plant(tree, g.g, { ...g, on: id }, all);
+    if (['positions', 'orders'].includes(k)) continue;
+    const mine = tree ? groups(tree).filter((g) => g.tabs.some((t) => boxes[t]!.kind === k)) : [];
+    if (mine.some((g) => boxes[g.on]!.kind === k)) continue;
+    const g = mine.find(({ on }) => !['chart', 'ticket', 'book', ...s.kinds].includes(boxes[on]!.kind));
+    if (tree && g) tree = plant(tree, g.g, { ...g, on: g.tabs.find((t) => boxes[t]!.kind === k)! }, all);
   }
-  if (s.kinds.includes('book') && s.kinds.includes('trades') && !wide) {
+  if (tree && s.kinds.includes('book') && s.kinds.includes('trades') && !wide) {
     const g = groupOf(tree, 'book1');
     if (g?.tabs.includes('trades1') && w >= 1090)
       tree = plant(
@@ -307,9 +365,44 @@ export function built(s: Said, w: number, h: number, kinds: Kinds): Desk {
       chosen: c.step ? { step: c.step } : undefined,
     };
   };
-  if (!s.charts.length) return { tree: settle(suit(tidy(tree, all), w, h, boxes, kinds), w, h, all), boxes };
-  boxes['chart1'] = of(0);
-  return withCharts({ tree: settle(tree, w, h, all), boxes }, s.charts.length, w, h, kinds, of);
+  if (s.charts.length) boxes['chart1'] = of(0);
+  const more = s.kinds.filter((k) => !Object.values(base.boxes).some((b) => b.kind === k)).map((k) => `${k}1`);
+  for (const id of more) boxes[id] = { kind: id.slice(0, -1), link: 1, market: null, chosen: undefined };
+  // Beside them the positions keep room for rows: at their least only their head would stand there, and an open trade out of sight.
+  const list = kinds.get('positions'),
+    roomy: Kinds = list ? new Map([...kinds, ['positions', { ...list, least: { ...list.least, h: Math.max(150, list.least.h) } }]]) : kinds,
+    know = knows(boxes, roomy);
+  const done = (t: Node, kinds: Kinds): Desk => {
+    const know = knows(boxes, kinds);
+    return s.charts.length
+      ? withCharts({ tree: settle(t, w, h, know), boxes }, s.charts.length, w, h, kinds, of)
+      : { tree: settle(suit(tidy(t, know), w, h, boxes, kinds), w, h, know), boxes };
+  };
+  if (!more.length) return done(tree ?? base.tree, kinds);
+  let last: Node | null = null,
+    best: { desk: Desk; score: number; open: number } | null = null;
+  for (const t of joining(tree && settle(tree, w, h, all), more, boxes, w, h, know)) {
+    last = t;
+    const seen = groups(t).filter((g) => more.includes(g.on));
+    if (best && seen.length < best.open) break;
+    if (!fits(t, w, h, know)) continue;
+    const desk = done(t, roomy);
+    // The charts may have sent them behind a tab again.
+    if (!seen.every((g) => groupOf(desk.tree, g.on)?.on === g.on)) continue;
+    // Of all ways the one whose smallest panel, list or chart has the most of the room it likes.
+    const at = stand(desk.tree, { x: 0, y: 0, w, h }, knows(desk.boxes, roomy)).groups,
+      score = Math.min(
+        ...groups(desk.tree).flatMap((g) => {
+          if (![...more, 'positions1'].includes(g.on) && desk.boxes[g.on]!.kind !== 'chart') return [];
+          const r = at.get(g.g)!,
+            { good, likes } = know(g.on),
+            wide = g.on === 'positions1' ? (good ?? likes).w : likes.w;
+          return Math.min(1, r.w / wide) * Math.min(1, r.h / likes.h);
+        }),
+      );
+    if (!best || score > best.score) best = { desk, score, open: seen.length };
+  }
+  return best?.desk ?? done(last!, kinds);
 }
 
 const listed = (all: readonly string[]): string => all.join(', ').replace(/, ([^,]*)$/, ' and $1');

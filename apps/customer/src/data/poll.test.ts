@@ -162,3 +162,43 @@ describe('createPoller sleep/wake recovery', () => {
     poller.dispose();
   });
 });
+
+describe('a service that comes back', () => {
+  // Catches: prices that were asked for just before their service came back, which hang and then wait their own turn while everything beside them is of now.
+  it('asks again beside a call that hangs once something else answers, and takes whichever answers first', async () => {
+    const clock = createClock();
+    let fire: ((event: LinkEvent) => void) | null = null;
+    const calls: { readonly signal: AbortSignal; readonly say: (answer: Outcome<number>) => void }[] = [];
+    const poller = createPoller({
+      now: clock.now,
+      elapsed: clock.elapsed,
+      visibility: createVisibility(true).source,
+      link: (listener) => {
+        fire = listener;
+        return () => undefined;
+      },
+      setTimer: () => 0,
+      clearTimer: () => undefined,
+    });
+    const source = poller.source<number>('prices', (signal) => new Promise((say) => void calls.push({ signal, say })), {
+      intervalMs: 30_000,
+    });
+    source.subscribe(() => undefined);
+    const tell = () => fire?.('answered');
+    tell();
+    expect(calls).toHaveLength(1);
+    clock.tick(5_000);
+    tell();
+    expect(calls).toHaveLength(2);
+    clock.tick(5_000);
+    tell();
+    expect(calls).toHaveLength(2);
+    calls[1]!.say({ ok: false, reason: 'unreachable' });
+    await Promise.resolve();
+    expect(calls[0]!.signal.aborted).toBe(false);
+    calls[0]!.say({ ok: true, data: 7 });
+    await Promise.resolve();
+    expect(source.getSnapshot()).toMatchObject({ status: 'ready', data: 7 });
+    poller.dispose();
+  });
+});

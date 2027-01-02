@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client';
 import { invalidOrder, toCcxtError } from '../ccxt-errors.js';
-import { privateRead, privateWrite } from '../route-inventory.js';
+import { letsKeys, privateRead, privateWrite } from '../route-inventory.js';
 import { TradeError } from '../spot/types.js';
 import { DeskError } from './desk-error.js';
 import { SpotConditionalError } from '../venue/spot-conditionals.js';
@@ -114,7 +114,7 @@ export function attachAlgoRestRoutes(app: FastifyInstance, deps: AlgoRestDeps): 
     });
   });
 
-  app.post<{ Params: { id: string } }>('/api/v1/algo/:id/cancel', privateWrite, async (req, reply) => {
+  app.post<{ Params: { id: string } }>('/api/v1/algo/:id/cancel', letsKeys('stops', privateWrite), async (req, reply) => {
     const principal = admit(req, reply, 'trade:write');
     if (!principal) return;
     return answerVenue(reply, (v) => v.cancel(principal, req.params.id));
@@ -132,7 +132,7 @@ export function attachAlgoRestRoutes(app: FastifyInstance, deps: AlgoRestDeps): 
     return answerVenue(reply, (v) => v.amend(principal, req.params.id, change));
   });
 
-  app.delete<{ Params: { id: string } }>('/api/v1/algo/orders/:id', privateWrite, async (req, reply) => {
+  app.delete<{ Params: { id: string } }>('/api/v1/algo/orders/:id', letsKeys('stops', privateWrite), async (req, reply) => {
     const principal = admit(req, reply, 'trade:write');
     if (!principal) return;
     return answerVenue(reply, (v) => v.cancel(principal, req.params.id));

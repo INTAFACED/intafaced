@@ -150,18 +150,18 @@ function nightOf(runs: readonly Run[], { from, hours }: Stretch, back: number): 
   };
 }
 
-function wordsOf(nights: readonly OneNight[], noun: Nights['noun'], hasShort: boolean): string[] {
+function wordsOf(nights: readonly OneNight[], noun: Nights['noun']): string[] {
   const of = some(nights.length, noun);
   const having = (what: NightEvent['what']): OneNight[] => nights.filter(({ events }) => events.some((e) => e.what === what));
   const [stopped, forced] = [having('stop').length, having('forced')];
-  const g = hasShort ? 'auto-close' : 'auto-sell';
+  const g = 'stop loss';
   const stop =
-    stopped > 0 ? `In ${of} an ${g} would have fired on ${stopped === 1 ? 'one' : stopped}.` : `In ${of} no ${g} would have fired.`;
+    stopped > 0 ? `In ${of} a ${g} would have fired on ${stopped === 1 ? 'one' : stopped}.` : `In ${of} no ${g} would have fired.`;
   const words = [stop];
   const first = forced[0]?.events.find(({ what }) => what === 'forced');
   if (first === undefined) return words;
-  const alone = `On one of them the exchange would have closed your ${shortName(first.market)} by force, after ${clockOf(Math.floor(first.at / HOUR) * HOUR)}.`;
-  return [...words, forced.length === 1 ? alone : `On ${forced.length} of them the exchange would have closed something by force.`];
+  const alone = `On one of them your ${shortName(first.market)} would have been liquidated after ${clockOf(Math.floor(first.at / HOUR) * HOUR)}.`;
+  return [...words, forced.length === 1 ? alone : `On ${forced.length} of them a position would have been liquidated.`];
 }
 
 function tonightOf({ now, until }: Facts): Stretch {
@@ -238,14 +238,7 @@ export function* eachNight(f: Facts, candles: Candles): Generator<void, Nights> 
     worst: textOf(ends[0]),
     best: textOf(ends.at(-1)),
     middle: textOf(middle),
-    words:
-      nights.length === 0
-        ? []
-        : wordsOf(
-            nights,
-            noun,
-            open.some((p) => p.dir !== 1),
-          ),
+    words: nights.length === 0 ? [] : wordsOf(nights, noun),
     without: wanted.filter((id) => candles.get(id)?.length === 0),
     reading,
     read: { have: wanted.length - reading.length, of: wanted.length },

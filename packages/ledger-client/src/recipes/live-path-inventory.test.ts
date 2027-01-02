@@ -143,11 +143,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (22 = 3 live + 19 socket)', () => {
+  it('pins live vs §13 socket counts on tip (24 = 5 live + 19 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 3, socket: 19 });
-    expect(inventory.recipes).toHaveLength(22);
-    expect(liveRecipeKeys(inventory)).toHaveLength(3);
+    expect(counts).toEqual({ live: 5, socket: 19 });
+    expect(inventory.recipes).toHaveLength(24);
+    expect(liveRecipeKeys(inventory)).toHaveLength(5);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 

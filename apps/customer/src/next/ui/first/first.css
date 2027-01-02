@@ -187,17 +187,6 @@
     width: auto;
     flex: 0 0 auto;
   }
-  & .ft-demo {
-    display: grid;
-    gap: 5px;
-  }
-  & .ft-demo .ft-row {
-    padding-block: 4px;
-    border-block-end: var(--hl) solid var(--hair);
-  }
-  & .ft-demo small {
-    padding-inline-start: 8px;
-  }
   & .ft-input {
     display: flex;
     gap: 8px;
@@ -464,6 +453,19 @@
   flex-direction: column;
   gap: 9px;
   border-block-start: 1px solid var(--hair);
+}
+/* What shows a read account didn't come: the way out stands under the way to ask again. */
+.ft-opening > .ft-link {
+  display: block;
+  margin-inline: auto;
+}
+/* Until its files are here its place is as high as it will be, so nothing under it moves. */
+.ph .ft-first.ft-start .ft-coming {
+  min-height: 389px;
+}
+.ft-coming > :is(.ft-loading, .later) {
+  flex: 1;
+  grid-column: 1/-1;
 }
 .ph .ft-first.ft-start .ft-risk > .ft-row {
   gap: 5px;
@@ -1060,6 +1062,12 @@
   display: grid;
   align-items: center;
   min-block-size: 65px;
+}
+/* The same on the phone, or everything under it moves down when the offer comes. */
+.ph .ft-first.ft-visitor .ft-alt {
+  display: grid;
+  align-items: center;
+  min-block-size: 60.3px;
 }
 .ph .ft-first.ft-start .ft-alt {
   & button {

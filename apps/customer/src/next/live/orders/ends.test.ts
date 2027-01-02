@@ -81,23 +81,26 @@ const REFUSED = ['stops next.stop_past_liquidation'];
 describe('a stop behind the liquidation price', () => {
   it.each([
     // 10 behind 1 at 100: gone where 10 − (100 − p) = 5% of p, at 90 / 0.95 = 94.74 for a long and 110 / 1.05 = 104.76 for a short,
-    // which on steps of 0.1 is said to be 94.8 and 104.7
+    // which on steps of 0.1 is said to be 94.8 and 104.7. Within 0.1% of that is as good as behind it: 94.8948 and 104.5953.
     ['long', '94.8', '94.9'],
-    ['short', '104.7', '104.6'],
+    ['short', '104.6', '104.5'],
   ] as const)('is refused with a new %s', (side, behind, before) => {
     expect(about(judgeOpen(open(side, '100', behind), facts('100')).problems)).toEqual(REFUSED);
     expect(about(judgeOpen(open(side, '100', before), facts('100')).problems)).toEqual([]);
   });
 
   it.each([
-    ['long', '94.7368', '94.7', '94.8'],
-    ['short', '104.7619', '104.8', '104.7'],
+    // 0.1% before it: 94.8315 and 104.6571
+    ['long', '94.7368', '94.8', '94.9'],
+    ['short', '104.7619', '104.7', '104.6'],
   ] as const)('is refused when the stop of a %s is moved there', (side, end, behind, before) => {
     const f = facts('100', held(side, known(end)), [stopOf(side, side === 'long' ? '96' : '104')]);
     const move = (stop: string) => judgeProtect({ do: 'protect', market: 'X-PERP', stop, target: 'keep' }, f);
     expect(about(move(behind).problems)).toEqual(REFUSED);
     expect(move(behind).order).toBeNull();
-    expect(move(before).problems).toEqual([]);
+    // It may stand there, and nobody is told that it is far enough.
+    expect(move(before).order).not.toBeNull();
+    expect(move(before).problems.map(({ code, weight }) => `${weight} ${code}`)).toEqual(['warns next.stop_close_to_liquidation']);
   });
 
   it.each([
@@ -138,7 +141,7 @@ describe('a stop behind the liquidation price', () => {
     const said = (end: unknown, steps: Step[] = [step], one = step) => asExchange({ ...whole, steps } as never as Plan, one, its(end));
     expect(said(known('105'))).toEqual({
       refused: 'next.stop_past_liquidation',
-      words: 'The exchange would close this trade near 105, before your stop is reached.',
+      words: 'This trade would be liquidated near 105, before your stop loss can fill.',
     });
     // before the new stop and behind the old one
     expect(said(known('99'), [cancels, step])).toMatchObject({

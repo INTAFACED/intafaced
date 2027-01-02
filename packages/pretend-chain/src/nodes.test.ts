@@ -101,6 +101,15 @@ describe('one sound node', () => {
     expect(await says(good)).toContain('Blacklistable: account is blacklisted');
   });
 
+  // Catches: money from outside that counts twice after a payment was turned down in its block, because such a block shares its state with the one before.
+  it('gives money once, whatever the blocks before did', async () => {
+    const { world, usdc } = network();
+    await world.blocks(1);
+    usdc.pay(SHOP, anna.address, 5n);
+    await world.blocks(2);
+    usdc.give(anna.address, 7n);
+    expect(usdc.units(anna.address)).toBe(100_000_007n);
+  });
   it('takes a transaction that was really signed, and says no as a node does', async () => {
     const { world, client } = network();
     const send = (nonce: number, fee: bigint) =>
@@ -228,6 +237,15 @@ describe('bad nodes', () => {
     await world.blocks(60);
     await expect(world.replace({ blocks: 50 })).rejects.toThrow('is final');
     await world.replace({ blocks: 50, evenFinal: true });
+  });
+
+  it('replaces up to so many blocks, and not one that became final meanwhile', async () => {
+    const { world } = network();
+    await world.blocks(60);
+    const upTo = world.replaceable;
+    // All asked for at the same moment: by the time it is its turn the others have made more of them final.
+    const [, , left] = await Promise.all([world.blocks(5), world.replace({ blocks: { upTo } }), world.replace({ blocks: { upTo: 0 } })]);
+    expect([world.newest.number, left.top, world.left.length]).toEqual([65, 65, 1]);
   });
 
   it('leaves logs out and says nothing: all, half, the newest ones, or always the same blocks', async () => {

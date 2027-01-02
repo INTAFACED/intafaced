@@ -8,11 +8,18 @@ import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from '.
 // Playwright's own, or the machine's Chrome; with neither it says so and skips.
 let browser = null;
 let why = '';
+/** A page that only reads pictures, for every test. */
+let reader = null;
 beforeAll(async () => {
   ({ browser, why } = await launchTestBrowser());
 }, BROWSER_HOOK_TIMEOUT);
+// A hook of its own, so that a red run says whether the launch or the first page got stuck.
+beforeAll(async () => {
+  reader = await browser?.newPage();
+}, BROWSER_HOOK_TIMEOUT);
 afterAll(() => browser?.close());
 
+const WINDOW = { viewport: { width: 400, height: 600 }, deviceScaleFactor: 1 };
 const BAR = [255, 0, 0];
 const PAGE = `
   <style>#skip{position:absolute;left:-9999px}#skip:focus{left:0;top:0;z-index:2;background:#00f;color:#00f}</style>
@@ -22,38 +29,37 @@ const PAGE = `
     <div style="height:1540px"></div><button id="open">Menu</button><input id="field" aria-label="Field"><select id="pick" aria-label="Pick"><option>a</option><option>b</option></select>
   </main>`;
 
+/** Windows a test is done with. Opening one costs more than most tests here, so the next test loads its own page in it. */
+const free = [];
 async function pageOf(extra = '') {
-  const context = await browser.newContext({ viewport: { width: 400, height: 600 }, deviceScaleFactor: 1 });
-  const page = await context.newPage();
+  const used = free.pop();
+  await used?.goto('about:blank'); // a new document: nothing of the test before it is scrolled, focused or listening
+  const page = used ?? (await browser.newPage(WINDOW));
   await page.setContent(`<!doctype html><html lang="en"><body style="margin:0">${PAGE}${extra}</body></html>`);
-  return { page, close: () => context.close() };
+  return { page, close: () => void free.push(page) };
 }
 
-/** The colour at (x, y) of the step picture (takePicture), read by drawing the picture on a canvas in a page of its own. */
-async function pixel(page, x, y) {
+/** The colours at these places of one step picture (takePicture), read by drawing the picture on a canvas in the reader. */
+async function pixels(page, ...places) {
   const png = (await takePicture(page)).toString('base64');
-  const reader = await page.context().newPage();
-  try {
-    return await reader.evaluate(
-      async ([src, px, py]) => {
-        const img = new Image();
-        img.src = `data:image/png;base64,${src}`;
-        await img.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const g = canvas.getContext('2d');
-        g.drawImage(img, 0, 0);
-        return Array.from(g.getImageData(px, py, 1, 1).data.subarray(0, 3));
-      },
-      [png, x, y],
-    );
-  } finally {
-    await reader.close();
-  }
+  return reader.evaluate(
+    async ([src, at]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${src}`;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const g = canvas.getContext('2d');
+      g.drawImage(img, 0, 0);
+      return at.map(([x, y]) => Array.from(g.getImageData(x, y, 1, 1).data.subarray(0, 3)));
+    },
+    [png, places],
+  );
 }
 
-describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
+// Side by side: each test has a window of its own in the one browser, and most of its time is the page's own frames.
+describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
   // A Linux GPU dropped and smeared labels even with the correct DOM. Check both drawing paths in the PNG.
   it('repeats readable text in the page and in the chart canvas', async (t) => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
@@ -117,22 +123,21 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     const { page, close } = await pageOf();
     await page.evaluate(() => window.scrollTo(0, 1500));
     // The fault, as the picture stood before: the bar drawn at the scroll height, over the content.
-    expect(await pixel(page, 200, 1510)).toEqual(BAR);
+    expect(await pixels(page, [200, 1510])).toEqual([BAR]);
     expect(await fromTop(page)).toBe('scrolled');
-    expect(await pixel(page, 200, 10)).toEqual(BAR);
-    expect(await pixel(page, 200, 1510)).toEqual([255, 255, 255]);
-    await close();
+    expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
+    close();
   });
 
   it('a focused skip link is not drawn over the page', async (t) => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
     const { page, close } = await pageOf();
     await page.focus('#skip');
-    expect(await pixel(page, 5, 5)).toEqual([0, 0, 255]);
+    expect(await pixels(page, [5, 5])).toEqual([[0, 0, 255]]);
     expect(await fromTop(page)).toBe('at top');
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-    expect(await pixel(page, 5, 5)).toEqual(BAR);
-    await close();
+    expect(await pixels(page, [5, 5])).toEqual([BAR]);
+    close();
   });
 
   it('an open menu keeps the page as the step left it: not scrolled, still focused', async (t) => {
@@ -142,7 +147,7 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.focus('#open');
     expect(await fromTop(page)).toBe('kept: something open');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement.id])).toEqual([1500, 'open']);
-    await close();
+    close();
   });
 
   it('under an open modal dialog the page still goes to the top, and the dialog keeps its focus', async (t) => {
@@ -154,8 +159,8 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.focus('#in');
     expect(await fromTop(page)).toBe('scrolled, dialog kept open');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement.id])).toEqual([0, 'in']);
-    expect(await pixel(page, 300, 10)).toEqual(BAR);
-    await close();
+    expect(await pixels(page, [300, 10])).toEqual([BAR]);
+    close();
   });
 
   // Catches: a step picture that resizes the page under an open panel, so the next press finds it gone; only a real
@@ -171,7 +176,7 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.evaluate(() => new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame))));
     expect(await page.locator('#panel').count()).toBe(1);
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([400, 600]);
-    await close();
+    close();
   });
 
   it('an open dialog that is not modal keeps the page as the step left it', async (t) => {
@@ -180,7 +185,7 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.evaluate(() => window.scrollTo(0, 1500));
     expect(await fromTop(page)).toBe('kept: something open');
     expect(await page.evaluate(() => window.scrollY)).toBe(1500);
-    await close();
+    close();
   });
 
   it('a focused field is left unfocused while the page goes to the top, so the capture does not bring it back into view', async (t) => {
@@ -190,7 +195,7 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.focus('#field');
     expect(await fromTop(page)).toBe('scrolled');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement === document.body])).toEqual([0, true]);
-    await close();
+    close();
   });
 
   it('a picked list is left unfocused, so the whole-page picture is not scrolled back to it under the bar', async (t) => {
@@ -200,9 +205,8 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.selectOption('#pick', 'b');
     expect(await fromTop(page)).toBe('scrolled');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement === document.body])).toEqual([0, true]);
-    expect(await pixel(page, 200, 10)).toEqual(BAR);
-    expect(await pixel(page, 200, 1510)).toEqual([255, 255, 255]);
-    await close();
+    expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
+    close();
   });
 
   it('a page left with a text field focused gets its bar at the top of the picture', async (t) => {
@@ -211,9 +215,8 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.evaluate(() => window.scrollTo(0, 1500));
     await page.focus('#field');
     expect(await fromTop(page)).toBe('scrolled');
-    expect(await pixel(page, 200, 10)).toEqual(BAR);
-    expect(await pixel(page, 200, 1510)).toEqual([255, 255, 255]);
-    await close();
+    expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
+    close();
   });
 
   it('a page that scrolls itself back after the scroll to the top is taken to the top again', async (t) => {
@@ -231,9 +234,8 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     });
     expect(await fromTop(page)).toBe('scrolled again: the page scrolled itself back');
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    expect(await pixel(page, 200, 10)).toEqual(BAR);
-    expect(await pixel(page, 200, 1510)).toEqual([255, 255, 255]);
-    await close();
+    expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
+    close();
   });
 
   it('a dropdown still fading in is drawn whole, not see-through with the page showing through its rows', async (t) => {
@@ -244,8 +246,8 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
       '<style>@keyframes pop{from{opacity:0}}</style><div role="group" aria-label="Trade" style="position:absolute;top:100px;left:0;width:200px;height:100px;background:rgb(0,0,0);animation:pop 600ms linear"></div>',
     );
     expect(await fromTop(page)).toBe('at top');
-    expect(await pixel(page, 100, 150)).toEqual([0, 0, 0]);
-    await close();
+    expect(await pixels(page, [100, 150])).toEqual([[0, 0, 0]]);
+    close();
   });
 
   it('a page that animates for ever (a loading shimmer) is still pictured, within the bound', async (t) => {
@@ -257,17 +259,17 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     const started = Date.now();
     expect((await takePicture(page)).length).toBeGreaterThan(0);
     expect(Date.now() - started).toBeLessThan(5000);
-    await close();
+    close();
   });
 
   it('a page held by a browser dialog is left as it stands after the bound, and readying never throws', async (t) => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
-    const { page, close } = await pageOf();
+    const { page } = await pageOf();
     page.on('dialog', () => {}); // a listener that leaves the dialog open, as a test that waits on one does
     await page.evaluate(() => window.scrollTo(0, 1500));
     void page.evaluate(() => alert('held')).catch(() => {});
     expect(await fromTop(page, 300)).toBe('not readied');
-    await close();
+    await page.close(); // never handed on: its dialog still stands
     expect(await fromTop(page)).toBe('not readied');
   });
 
@@ -285,6 +287,6 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     expect(text).toContain('- textbox "Password": (hidden)');
     expect(text).toContain('/reset?token=(hidden)&lang=en');
     expect(text).not.toMatch(/Plain-pass|quo|ted:|abc123/);
-    await close();
+    close();
   });
 });

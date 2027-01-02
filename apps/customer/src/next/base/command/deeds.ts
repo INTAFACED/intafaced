@@ -1,23 +1,27 @@
 /**
- * Everything the contract can do that isn't an order for the market: alerts, lists, messages, money, the account, agents, help.
+ * Everything the contract can do that isn't an order for the market: alerts, lists, messages, money, the account, help.
  * `practice/account/test/contract.ts` names every single one with the words that lead to it, and the test tries them all.
  *
  * What a person must see before it counts (what it takes away, a money move, a proof) comes as one sheet of questions, so every product
  * that draws `Ask` has all of it. A new key, a password and recovery codes are shown and typed in their own room only.
  */
+import { PUBLIC_ACCOUNT } from '../first-words.ts';
 import type { Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
+import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
+import { goesSays } from '../alerts.ts';
 import { firstLook, pageNow } from '../first-look.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
+import { lockWay } from '../sign-in-lock.ts';
 import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
 import { USING } from './lines.ts';
 import { type Shelf, label } from './markets.ts';
-import { type Names, namedOnce } from './match.ts';
+import { type Names, inBoth } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
 import { val } from './rows.ts';
 import { amountOf, cap, cash } from './words.ts';
@@ -26,11 +30,16 @@ export interface Deed {
   row: Row;
   names: Names;
   /** Shown before a letter is typed. */ first?: true;
+  /**
+   * What takes a permission, the account or work away says here what a person has to speak of before it is offered: one of these, every word of it. A word
+   * that it only shares with something else, such as "trade", never puts it under Enter.
+   */
+  about?: readonly string[];
 }
+type More = Partial<Row> & Pick<Deed, 'first' | 'about'> & { /** What else it is called, as its button. */ called?: readonly string[] };
 type Told = Extract<Do, { to: 'told' }>;
 const told = (words: string, good = true): Told => ({ to: 'told', words, good });
 const work = (run: () => Promise<Do>, words?: string): Do => ({ to: 'work', run, ...(words ? { words } : {}) });
-const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l && val(l.read())) ?? [];
 
 // ---------------------------------------------------------------- going somewhere, and asking
 
@@ -130,7 +139,7 @@ function after(s: Seen, a: Answer, at?: string): Do {
     case 'asks':
       return prove(s, a.ask);
     case 'refused':
-      if (a.code === 'push_needs_code' && s.plug.person) {
+      if (a.code === PUSH_NEEDS_CODE && s.plug.person) {
         const p = s.plug.person;
         return {
           to: 'ask',
@@ -164,11 +173,19 @@ export function formFor(o: PersonOrder): { do: PersonOrder['do']; id?: string } 
   const id = 'id' in o ? o.id : o.do === 'looked over' ? o.what : o.do === 'freeze' ? o.why : undefined;
   return { do: o.do, ...(id ? { id } : {}) };
 }
+/**
+ * What stops everything is read on the account's own page also from a screen without its form: only that page names each open trade and what becomes of its
+ * stop loss.
+ */
+function stopsAll({ host: { visit } }: Seen, o: PersonOrder): Do | null {
+  const part = o.do === 'someone got in' ? 'compromised' : o.do !== 'freeze' ? null : o.why === 'a break' ? 'break' : 'freeze';
+  return part && visit ? { to: 'go', run: () => visit({ room: 'account', part }) } : null;
+}
 /** What it takes away is shown first. Without that it is done at once. */
 function person(s: Seen, o: PersonOrder, title: string, grave = false): Do {
   const p = s.plug.person!,
     to = formFor(o),
-    form = to && formOf(s, to.do, to.id);
+    form = (to && formOf(s, to.do, to.id)) ?? stopsAll(s, o);
   if (form) return form;
   return {
     to: 'late',
@@ -234,7 +251,7 @@ function confirmMoney(s: Seen, r: MoneyReviewed): Do {
           const o = await m
             .send(r, { ...(four ? { lastFour: v['four']!.trim() } : {}), accept: yes.flatMap((x) => (x.must === 'accept' ? [x.id] : [])) })
             .catch(() => null);
-          if (!o) return { ...told('No answer yet. It may have gone out, so don’t send it again.', false), over: true };
+          if (!o) return { ...told('No response yet. It may have gone out, so don’t send it again.', false), over: true };
           if (o.result !== 'accepted') return { ...told(o.words, false), ...(o.result === 'unanswered' ? { over: true } : {}) };
           const move = val(m.moves.read())?.find((x) => x.id === o.move);
           return move?.needs ? reply(s, move) : told(move?.now.words ?? 'It is on its way.');
@@ -276,22 +293,16 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     out: Deed[] = [],
     visitor = val(plug.who.read())?.as === 'visitor';
   /** A row of its own, with what Enter does first. */
-  const row = (
-    id: string,
-    title: string,
-    also: string,
-    note: string,
-    acts: readonly Act[],
-    more: Partial<Row> & { first?: true } = {},
-  ): void => {
-    const { first, ...x } = more;
+  const row = (id: string, title: string, also: string, note: string, acts: readonly Act[], more: More = {}): void => {
+    const { first, about, called, ...x } = more;
     out.push({
       row: { id, title, note, word: s.mine.wordFor(id), thing: { is: 'step' }, off: null, means: `${id}|${note}`, acts, ...x },
-      names: namedOnce(title, also),
+      names: inBoth(title, also, called),
       ...(first ? { first } : {}),
+      ...(about ? { about } : {}),
     });
   };
-  const one = (id: string, title: string, also: string, d: Do, note = '', more: Partial<Row> & { first?: true } = {}): void =>
+  const one = (id: string, title: string, also: string, d: Do, note = '', more: More = {}): void =>
     row(`do:${id}`, title, also, note, [{ id: 'do', title: d.to === 'ask' || d.to === 'late' ? 'Go on' : 'Do it', do: d }], more);
   const act = (id: string, title: string, d: Do, more: Partial<Act> = {}): Act => ({ id, title, do: d, ...more });
 
@@ -318,8 +329,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       const { borrow } = copy;
       one(
         'borrow a public account',
-        'Borrow a public account',
-        'look at see someone else’s somebody elses other people trades positions trader whale lend lent look only',
+        PUBLIC_ACCOUNT,
+        'borrow a public account look at see someone else’s somebody elses other people trades positions trader whale lend lent look only',
         work(async () => {
           const end = await borrow(pageNow());
           if ('words' in end) return told(end.words, false);
@@ -332,7 +343,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
             },
           };
         }, 'Reading a public account. This takes a few seconds.'),
-        'Look only, your own account stays as it is',
+        'View only. Your own account doesn’t change',
       );
     }
     if (mayLook)
@@ -376,7 +387,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'undo copy copied account back',
         takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked),
         asked?.asks ?? '',
-        { means: `clear|${now.made.copied}|${asked?.revision ?? ''}|${asked?.asks ?? ''}` },
+        { means: `clear|${now.made.copied}|${asked?.revision ?? ''}|${asked?.asks ?? ''}`, about: ['clear', 'copy', 'copied', 'undo'] },
       );
     if (now && now.at !== 'none' && now.made?.address)
       one(
@@ -387,22 +398,15 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'your copy stays',
       );
   }
-  if (plug.again) {
-    const { again } = plug;
+  if (plug.runs)
     one(
       'again',
-      'Start over',
-      'reset forget begin practice',
-      sure(
-        'Start over',
-        'Everything you did here is forgotten: trades, orders, money.',
-        work(async () => {
-          await again();
-          return told('A fresh start.');
-        }),
-      ),
+      'Get more dollars, or begin again',
+      'add top up refill money start over reset restart broke lost everything fresh account from before bring back',
+      room(s, 'account', 'dollars'),
+      'from us, to trade with. It isn’t real money',
+      { about: ['start over', 'reset', 'begin again', 'more dollars'] },
     );
-  }
   return out;
 
   function waiting(): void {
@@ -437,19 +441,23 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         );
       else
         row(`hold:${w.id}`, `When ${w.words}, ${w.act}`, also, w.mode === 'send' ? 'sends itself' : 'asks you', [
-          act(
-            'change',
-            'Change its price…',
-            ask(`Move what ${base} waits for`, [field('price', 'Price', w.when.price)], (v) => {
-              const n = number(v['price']!, 'price');
-              return 'n' in n
-                ? work(async () => {
-                    const r = await waits.change(w.id, { price: n.n });
-                    return 'refused' in r ? { ...told(r.words, false), field: 'price' } : told('Changed.');
-                  })
-                : n;
-            }),
-          ),
+          ...(w.when.is === 'watch'
+            ? []
+            : [
+                act(
+                  'change',
+                  'Change its price…',
+                  ask(`Move what ${base} waits for`, [field('price', 'Price', w.when.price)], (v) => {
+                    const n = number(v['price']!, 'price');
+                    return 'n' in n
+                      ? work(async () => {
+                          const r = await waits.change(w.id, { price: n.n });
+                          return 'refused' in r ? { ...told(r.words, false), field: 'price' } : told('Changed.');
+                        })
+                      : n;
+                  }),
+                ),
+              ]),
           act('drop', 'Take it away', gone(w.id, 'It doesn’t wait any more.')),
           open,
           ...(w.mode === 'send'
@@ -479,11 +487,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       paused: 'paused',
       stopped: 'stopped',
       ended: 'over',
+      saving: 'being saved',
+      leaving: 'being taken away',
+      unsure: 'nobody knows yet whether it was saved',
     };
     one('alert', 'Set a price alert', 'alarm notify tell me when price', { to: 'line', text: 'alert ' });
     for (const a of val(d.alerts.read())?.list ?? []) {
       const m = names.by.get(a.market),
-        at = m ? price(a.price, m.priceStep(a.price)) : a.price,
+        at = a.on ? goesSays(a.on) : m ? price(a.price, m.priceStep(a.price)) : a.price,
         base = m ? label(m, names.by) : a.market,
         paused = a.state === 'paused' || a.state === 'stopped';
       const change = async (p: string): Promise<Do> => {
@@ -501,19 +512,25 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         );
       row(
         `alert:${a.id}`,
-        `${base} alert at ${at}`,
+        a.on ? `${base} alert: ${at}` : `${base} alert at ${at}`,
         `price my ${m?.name ?? ''} ${a.note ?? ''} alerts pause delete remove change`,
-        [a.way === 'up' ? 'when it rises' : 'when it falls', state[a.state], a.note].filter(Boolean).join(' · '),
+        [a.on ? null : a.way === 'up' ? 'when it rises' : 'when it falls', state[a.state], a.note].filter(Boolean).join(' · '),
         [
-          act(
-            'change',
-            'Change its price…',
-            ask(`Move the ${base} alert`, [field('price', 'Price', a.price)], (v) => {
-              const n = number(v['price']!, 'price');
-              return 'n' in n ? work(() => change(n.n)) : n;
-            }),
-          ),
-          act('pause', paused ? 'Go on ringing' : 'Pause it', pause(!paused)),
+          ...(a.on
+            ? []
+            : [
+                act(
+                  'change',
+                  'Change its price…',
+                  ask(`Move the ${base} alert`, [field('price', 'Price', a.price)], (v) => {
+                    const n = number(v['price']!, 'price');
+                    return 'n' in n ? work(() => change(n.n)) : n;
+                  }),
+                ),
+              ]),
+          ...(paused || a.state === 'watching' || a.state === 'blind'
+            ? [act('pause', paused ? 'Go on ringing' : 'Pause it', pause(!paused))]
+            : []),
           act('open', `Open ${base}`, { to: 'go', run: () => s.host.open(a.market) }),
           act(
             'remove',
@@ -522,7 +539,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
               done(d.alerts.remove(a.id), 'The alert is gone.', {
                 words: `removing the ${base} alert`,
                 do: work(async () => {
-                  const r = await d.alerts.make({ market: a.market, price: a.price, note: a.note, again: a.again, until: a.until });
+                  const r = await d.alerts.make({
+                    market: a.market,
+                    price: a.price,
+                    ...(a.on ? { on: a.on } : {}),
+                    note: a.note,
+                    again: a.again,
+                    until: a.until,
+                  });
                   return 'refused' in r ? told(r.words, false) : told('The alert is back.');
                 }),
               }),
@@ -533,13 +557,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       );
     }
     for (const w of val(d.alerts.ways.read()) ?? [])
-      if (w.id !== 'here' && w.id !== 'push') {
+      if (w.id !== 'here') {
         const on = w.state === 'on',
-          by = 'by mail';
+          by = w.id === 'push' ? 'on your device' : 'by email';
         one(
           `way:${w.id}`,
           `Price alerts ${by}`,
-          'notifications email bell',
+          'notifications email phone push bell',
           work(() => done(d.alerts.turn(w.id, !on), `Alerts ${by} are ${on ? 'off' : 'on'}.`)),
           w.state === 'on' ? 'on' : w.state === 'off' ? 'off' : w.words,
         );
@@ -654,6 +678,18 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           ...(x.needs
             ? [act('go', x.needs.what === 'signature' ? 'Sign it' : x.needs.what === 'code' ? 'Type the code…' : 'Go on', reply(s, x))]
             : []),
+          ...(x.raise && !x.endedAt
+            ? [
+                act(
+                  'raise',
+                  `Raise the fee to at most ${x.raise.most} ${x.raise.asset}`,
+                  work(async () => {
+                    const a = await m.reply(x.id, { raise: x.raise!.most });
+                    return 'refused' in a ? told(a.words, false) : told('The network is offered more for it. It stays one payment.');
+                  }),
+                ),
+              ]
+            : []),
           act('open', 'Show where it is', room(s, 'money', x.id)),
           ...(x.needs?.what === 'signature'
             ? [
@@ -662,7 +698,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Don’t sign it',
                   work(async () => {
                     const a = await m.reply(x.id, { signature: 'no' });
-                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing left.');
+                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing was sent.');
                   }),
                   { danger: true },
                 ),
@@ -675,7 +711,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Call it back',
                   sure(
                     'Call it back',
-                    'Nothing has left yet, so nothing is lost.',
+                    'Nothing sent yet, so nothing is lost.',
                     work(async () => {
                       const a = await m.reply(x.id, 'stop');
                       return 'refused' in a ? told(a.words, false) : told('Called back. The money stayed where it was.');
@@ -690,13 +726,21 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       );
     for (const x of (val(m.statements.read()) ?? []).slice(0, 24))
       row(`statement:${x.id}`, `Statement of ${x.name}`, 'download file tax month report csv', x.running ? 'so far' : '', [
-        act('file', 'Save it as a file', file({ statement: x.id })),
+        act('file', 'Export as a file', file({ statement: x.id })),
         act('open', 'Open it', room(s, 'activity', x.id)),
       ]);
+    for (const x of (val(m.years?.read()) ?? []).slice(0, 8))
+      row(
+        `year:${x.id}`,
+        `${x.id} tax report`,
+        'download taxes report for csv year every trade export tax file of',
+        x.running ? 'so far' : '',
+        [act('file', 'Download tax report', file({ year: x.id }))],
+      );
     one(
       'file',
       'Save my activity as a file',
-      'download export csv tax history download trades activity',
+      'download export csv tax report history trades activity',
       file({ activity: { what: 'all' } }),
     );
     function file(of: Parameters<NonNullable<Plug['money']>['file']>[0]): Do {
@@ -720,7 +764,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       order: PersonOrder,
       note = '',
       grave = false,
-      more: { first?: true } = {},
+      more: Pick<More, 'first' | 'about' | 'called'> = {},
     ): void => {
       if (can(order.do)) one(id, title, also, person(s, order, title, grave), note, more);
     };
@@ -762,9 +806,19 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     // The first minutes
     const { picking } = p;
     if (picking)
-      one('wallet', 'My wallet', 'make create first connect choose another metamask rabby ledger back up seed key safe address', {
-        to: 'go',
-        run: () => picking.set(true),
+      one(
+        'wallet',
+        'My wallet',
+        'make create first connect choose another metamask rabby ledger back up seed key safe address lost phone recover export',
+        {
+          to: 'go',
+          run: () => picking.set(true),
+        },
+      );
+    if (p.wallets && val(p.wallets.read())?.made?.back)
+      o('stop new passkey', 'Stop the new passkey for my wallet', 'cancel recovery stolen hacked security not me', {
+        do: 'get back into the wallet',
+        step: 'stop',
       });
     if (who?.invitedBy?.until) o('invite', 'Say who invited me', 'invite referral friend', { do: 'accept the invite' });
     // Who I am
@@ -814,7 +868,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       '2fa second step security app code',
       'authenticator',
     );
-    by('new recovery codes', 'recovery', 'Make new recovery codes', 'backup codes 2fa security');
+    by('new recovery codes', 'recovery', 'Create new recovery codes', 'backup codes 2fa security');
     o('link', 'Sign in with my wallet too', 'link connect wallet security', { do: 'link wallet' });
     for (const w of safe?.ways ?? [])
       row(`way in:${w.id}`, w.words, `way to sign in ${w.kind} security`, w.kind, [
@@ -857,8 +911,10 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           : { field: 'minutes', words: 'That isn’t a number of minutes.' };
       },
     );
-    if (safe?.lock.on) o('unlock', 'Allow changes to sign-in again', 'unlock security', { do: 'ask to unlock' });
-    else o('lock', 'Lock every change to sign-in', 'security freeze protect', { do: 'lock changes' });
+    const proof = safe ? safe.ways.some((w) => w.for.includes('second step')) : null;
+    if (lockWay(safe?.lock, proof, st ? st.is === 'frozen' : null) === 'unlock')
+      o('unlock', 'Unlock sign-in changes', 'allow security lock passkey authenticator password', { do: 'ask to unlock' });
+    else if (safe?.lock.is === 'open') o('lock', 'Lock every change to sign-in', 'security freeze protect', { do: 'lock changes' });
     if (safe?.reset)
       o('stop reset', 'Stop the reset of my second step', 'security not me', { do: 'stop the reset' }, 'if it wasn’t you', false, {
         first: true,
@@ -899,7 +955,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         `${x.name} wants to come in`,
         'device let in allow door',
         'only if you are holding it',
-        [act('in', 'Let it in', person(s, { do: 'let in', id: x.id }, `Let ${x.name} in`, true))],
+        [act('in', 'Approve sign-in', person(s, { do: 'let in', id: x.id }, `Let ${x.name} in`, true))],
         { first: true },
       );
     // Emergencies and leaving
@@ -907,13 +963,18 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       o('ask unfreeze', 'Ask to open my account again', 'unfreeze', { do: 'ask to unfreeze' }, '', false, { first: true });
       o('unfreeze', 'Open my account again', 'unfreeze', { do: 'unfreeze' });
     } else {
-      o('freeze', 'Freeze my account', 'lock stop emergency', { do: 'freeze', why: 'my own reasons' }, '', true);
-      o('break', 'Take a break from trading', 'pause freeze stop gambling', { do: 'freeze', why: 'a break' }, '', true);
+      o('freeze', 'Freeze my account', 'lock stop emergency all now', { do: 'freeze', why: 'my own reasons' }, '', true, {
+        about: ['freeze', 'lock', 'emergency', 'stop account'],
+        called: ['Freeze everything'],
+      });
+      o('break', 'Take a break from trading', 'pause freeze stop gambling', { do: 'freeze', why: 'a break' }, '', true, {
+        about: ['break', 'pause', 'freeze', 'gambling', 'stop trading'],
+      });
     }
     o(
       'broken',
-      'Somebody got into my account',
-      'hacked stolen emergency help freeze',
+      'Unauthorized account access',
+      'hacked stolen emergency help freeze somebody got into my account',
       { do: 'someone got in' },
       'signs out everything',
       true,
@@ -940,19 +1001,25 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         st.limits[0]!.words,
       );
     if (st?.closing) o('keep', 'Keep my account after all', 'closing stop delete', { do: 'keep account' }, '', false, { first: true });
-    else o('close', 'Close my account', 'delete leave remove', { do: 'close account' }, '', true);
+    else
+      o('close', 'Close my account', 'delete leave remove', { do: 'close account' }, '', true, {
+        about: ['close account', 'delete account', 'leave account', 'remove account'],
+      });
+    if (p.data)
+      one('data', 'Download my data', 'gdpr export copy of everything you keep about me personal data file', room(s, 'account', 'data'));
     // Keys
-    by('make key', 'key', 'Make an API key', 'program bot keys', 'keys');
     for (const k of keys?.list ?? [])
       if (!k.over)
         row(`key:${k.id}`, k.name, 'api key program agent', `starts with ${k.starts}`, [
           act('open', 'Open it', room(s, 'account', 'keys')),
-          ...(can('replace key') ? [act('replace', 'Replace it…', room(s, 'account', 'keys'))] : []),
           act('end', 'End it now', person(s, { do: 'end key', id: k.id }, `End ${k.name}`, true), { danger: true }),
         ]);
-    if (keys?.list.some((k) => !k.over)) o('end keys', 'End all API keys', 'program bot stop emergency', { do: 'end all keys' }, '', true);
+    if (keys?.list.some((k) => !k.over))
+      o('end keys', 'End all API keys', 'program bot bots stop emergency', { do: 'end all keys' }, '', true, {
+        about: ['api', 'key', 'program', 'bot', 'emergency'],
+      });
     if (p.traders)
-      one('acting', 'Who may act for you', 'allowed permission trade for me agent session api key app', room(s, 'account', 'keys'));
+      one('acting', 'Who may act for you', 'allowed permission trade for me agent session api key keys app', room(s, 'account', 'keys'));
     for (const t of (p.traders && val(p.traders.read())) ?? [])
       if (can('stop trading for me'))
         o(
@@ -960,12 +1027,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           t.id === 'app'
             ? 'Take this device’s permission to trade back'
             : t.id === 'stops'
-              ? 'Take the stops’ permission back'
-              : `Take the permission to trade back from ${(p.devices && val(p.devices.read()))?.list.find((d) => d.id === t.device)?.name ?? 'another device'}`,
-          'revoke end agent session stop trading for me lost phone device',
+              ? 'Take back the permission for stop losses and take profits'
+              : `Take the permission to trade back from ${t.program ?? (p.devices && val(p.devices.read()))?.list.find((d) => d.id === t.device)?.name ?? 'another device'}`,
+          'revoke end remove away agent session stop trading from for me lost phone device',
           { do: 'stop trading for me', id: t.id },
           '',
           true,
+          { about: ['permission', 'revoke', 'device', 'phone', 'session', 'agent'] },
         );
     if (p.letters)
       one(
@@ -978,11 +1046,11 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     if (p.telling)
       one(
         'telling',
-        'What we tell you',
-        'notifications notify messages mail push telegram text alerts tell me',
+        'Notifications',
+        'notifications notify messages mail push telegram text alerts tell me what we tell you',
         room(s, 'account', 'telling'),
       );
-    const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
+    const by2 = { app: 'in the app', email: 'by email', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
     for (const w of tell?.ways ?? [])
       if (w.way === 'push' && w.state !== 'off' && p.can('tell me by')) {
         const here = w.state === 'on' && w.here === true;
@@ -991,9 +1059,17 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           here ? 'Turn off alerts on this device' : 'Allow alerts on this device',
           'notifications push alerts tell me device warnings',
           person(s, { do: 'tell me by', way: 'push', to: here ? null : 'this-device' }, 'Alerts on this device'),
-          'Urgent trade warnings only',
+          'Position risk, fills and price alerts',
         );
       }
+    if (tell?.ways?.some((w) => w.way === 'telegram' && w.state === 'not set up') && p.can('tell me by'))
+      one(
+        'reach telegram',
+        'Connect Telegram',
+        'telegram chat bot alerts notifications messages',
+        room(s, 'account', 'telling'),
+        'Fills, price alerts and a trade in danger',
+      );
     for (const a of tell?.about ?? [])
       if (!a.always)
         row(
@@ -1062,8 +1138,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   function others(): void {
     const r = plug.rest;
     if (!r) return;
-    const o = (id: string, title: string, also: string, order: RestOrder, note = '', grave = false): void =>
-      one(id, title, also, rest(s, order, title, undefined, grave), note);
     // Help can be there before the rest is: what can't be done isn't offered.
     const can: Partial<Rest> = r.before && r.do ? r : {};
     const rules = can.rules && val(can.rules.read()),
@@ -1136,113 +1210,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         { to: 'line', text: 'done' },
         rules.done ? `until ${moment(rules.done, s.now())}` : 'done, or done 1h',
       );
-    if (!visitor && can.agents) one('agent', 'Make an agent', 'bot grid automatic regular buy assistant ai', room(s, 'agents', 'new'));
-    const agents = list(can.agents);
-    if (agents.some((a) => a.state === 'runs'))
-      o(
-        'stop agents',
-        'Stop all agents',
-        'bot emergency off',
-        { do: 'stop agent', agent: 'all', positions: 'keep' },
-        'their positions keep their stops',
-        true,
-      );
-    for (const a of agents) {
-      row(`agent:${a.id}`, a.name, 'agent bot automatic', `${a.state}, ${cash(a.result, true)} USDC`, [
-        act('open', 'Open it', room(s, 'agents', a.id)),
-        ...(a.state === 'runs'
-          ? [
-              act('stop', 'Stop it, keep its positions', rest(s, { do: 'stop agent', agent: a.id, positions: 'keep' }, `Stop ${a.name}`)),
-              act(
-                'stop close',
-                'Stop it and close its positions',
-                rest(s, { do: 'stop agent', agent: a.id, positions: 'close' }, `Stop ${a.name} and close`, undefined, true),
-                { danger: true },
-              ),
-            ]
-          : []),
-        ...(a.state === 'stopped'
-          ? [act('start', 'Start it again', rest(s, { do: 'start agent', agent: a.id }, `Start ${a.name}`, undefined, true))]
-          : []),
-        act(
-          'limits',
-          'Change what it may lose in a day…',
-          ask(`What ${a.name} may lose`, [field('n', 'The most it may lose in a day', a.limits.lossADay)], (v) => {
-            const n = number(v['n']!, 'n');
-            return 'n' in n ? rest(s, { do: 'change limits', agent: a.id, limits: { lossADay: n.n } }, 'Change its limit') : n;
-          }),
-        ),
-        ...(a.state === 'ended'
-          ? []
-          : [
-              act('end', 'End it and bring the money back', rest(s, { do: 'end agent', agent: a.id }, `End ${a.name}`, undefined, true), {
-                danger: true,
-              }),
-            ]),
-      ]);
-      for (const w of a.wishes)
-        row(
-          `wish:${a.id}:${w.id}`,
-          `${a.name} asks: ${w.words}`,
-          'agent wish answer allow',
-          w.why,
-          [
-            act('yes', 'Say yes', rest(s, { do: 'answer agent', agent: a.id, wish: w.id, yes: true }, w.words, undefined, true)),
-            act('no', 'Say no', rest(s, { do: 'answer agent', agent: a.id, wish: w.id, yes: false }, w.words)),
-          ],
-          { first: true },
-        );
-    }
-    if (can.talks)
-      one(
-        'person',
-        'Ask a person',
-        'help support contact question problem report bug broken',
-        ask('Ask a person', [field('words', 'Your question')], (v) =>
-          rest(s, { do: 'ask a person', words: v['words']!, about: { kind: 'something else', id: null } }, 'Ask a person'),
-        ),
-      );
-    for (const t of list(can.talks)) {
-      const state = t.state,
-        open = state !== 'closed' && state !== 'solved';
-      row(
-        `talk:${t.id}`,
-        t.title,
-        'conversation support help question answer',
-        state,
-        [
-          act('open', 'Open it', room(s, 'help', t.id)),
-          act(
-            'write',
-            'Write…',
-            ask(t.title, [field('words', 'Your words')], (v) => rest(s, { do: 'write', talk: t.id, words: v['words']! }, 'Write')),
-          ),
-          t.look.until
-            ? act('look', 'Stop them looking at my account', rest(s, { do: 'let them look', talk: t.id, hours: null }, 'Stop them looking'))
-            : act(
-                'look',
-                'Let them look at my account for a day',
-                rest(s, { do: 'let them look', talk: t.id, hours: 24 }, 'Let them look', undefined, true),
-              ),
-          ...(open ? [act('close', 'It’s solved', rest(s, { do: 'close talk', talk: t.id }, 'Close it'))] : []),
-          ...(t.rate === 'open'
-            ? [
-                act('good', 'That helped', rest(s, { do: 'rate', talk: t.id, good: true }, 'Rate it')),
-                act('bad', 'That didn’t help', rest(s, { do: 'rate', talk: t.id, good: false }, 'Rate it')),
-              ]
-            : []),
-        ],
-        state === 'waits for you' ? { first: true } : {},
-      );
-    }
-    if (r.status)
-      one(
-        'status',
-        'Is everything working?',
-        'status down broken outage trouble',
-        room(s, 'help', 'status'),
-        val(r.status.read())?.words ?? 'Not known right now',
-      );
   }
 
   function promise(): void {
@@ -1281,6 +1248,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'Take the promise back',
         'promise off none',
         sure('Take the promise back', 'You are asked again in the morning. Until then it holds.', say(null)),
+        '',
+        { about: ['promise'] },
       );
     if (now.asked?.ready)
       row(
@@ -1344,7 +1313,7 @@ export function topics(s: Seen, text: string): Row[] {
                 title: t.go.words,
                 do: room(
                   s,
-                  t.go.to === 'journal' || t.go.to === 'agents' || t.go.to === 'money' || t.go.to === 'desk'
+                  t.go.to === 'journal' || t.go.to === 'money' || t.go.to === 'desk'
                     ? t.go.to
                     : t.go.to === 'a person'
                       ? 'help'

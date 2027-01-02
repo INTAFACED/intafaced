@@ -4,7 +4,15 @@ import { venueRecord } from './venue.mjs';
 import { START } from './next-venue.mjs';
 import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy, windowsAway } from './next-front.mjs';
 
-export async function coinsOnRecord(page, owner, review, home, displayStep) {
+/** `receipt` waits for what the page says became of the order. Where that can leave by itself it is read before the exchange's own record. */
+export async function coinsOnRecord(
+  page,
+  owner,
+  review,
+  home,
+  decimals,
+  receipt = (title, wait) => expect(page.getByRole('heading', { name: title })).toBeVisible(wait),
+) {
   const read = async (path, extra) => (await venueRecord(owner, path, extra)).value;
   const history = async () => (await read('/order-history')).map(({ order }) => order);
   const balances = async () => {
@@ -28,6 +36,8 @@ export async function coinsOnRecord(page, owner, review, home, displayStep) {
     await hold.click({ delay: 1200 });
     prior++;
     await expect.poll(history, { timeout: 30_000 }).toHaveLength(prior);
+    // Before the page is left, so that a slow answer isn't cut off on its way and held back on the next review.
+    await receipt(buy ? /^Bought\b/ : /^Sold\b/, { timeout: 30_000 });
     const orders = (await history()).filter((o) => o.side === side);
     expect(orders).toHaveLength(1);
     expect(orders[0]).toMatchObject({ symbol: 'BTC-USDC', status: 'filled' });
@@ -46,14 +56,13 @@ export async function coinsOnRecord(page, owner, review, home, displayStep) {
     expect(await balances()).toEqual({ BTC: coins, USDC: dollars });
     expect(await read('/positions')).toEqual([]);
     expect(await read('/open-orders')).toEqual([]);
-    // Wait for the browser's receipt before navigating away so a slow submit response is not aborted mid-flight and held back on the next review.
-    await expect(page.getByRole('heading', { name: buy ? /^Bought\b/ : /^Sold\b/ })).toBeVisible({ timeout: 30_000 });
-
     const locate = await home();
     await expectFront(page, 'next');
-    // Home truncates a small coin to the displayed precision. The two balances above stay exact.
-    const step = toUnits(displayStep);
-    const shown = fromUnits((coins / step) * step);
+    // Home writes an amount below one coin whole up to eight decimals. A longer one is cut to `decimals` and has to say so with "…".
+    // The two balances above stay exact.
+    const exact = fromUnits(coins);
+    const [ones, rest = ''] = exact.split('.');
+    const shown = rest.length > 8 ? `${ones}.${rest.slice(0, decimals)}…` : exact;
     const owned = page.getByRole('region', { name: 'What you own', exact: true });
 
     await expect(locate(owned, shown)).toBeVisible({ timeout: 30_000 });
@@ -112,9 +121,11 @@ export async function chooseMargin(page, coin, mode) {
   const line = page.getByRole('combobox', { name: 'Search or say what to do', exact: true });
   const typed = `${coin} ${mode}`;
   await line.fill(typed, { timeout: 30_000 });
-  // While the page still reads what stands there, Enter only says so. It never puts other words there, and an understood line is gone after it.
+  // While the page still reads what stands there, Enter takes the nearest thing it knows ("eth leverage "). The same words are typed again then.
   await expect(async () => {
-    if ((await line.inputValue()) === typed) await line.press('Enter');
+    const stands = await line.inputValue();
+    if (stands !== typed && stands !== '') await line.fill(typed);
+    if (stands !== '') await line.press('Enter');
     await expect(line).toHaveValue('', { timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
   const hold = page.getByRole('button', { name: 'Hold to change the leverage', exact: true, disabled: false });

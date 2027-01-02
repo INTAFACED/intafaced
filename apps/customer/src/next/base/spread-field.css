@@ -1,0 +1,26 @@
+/* `div`: each page takes the padding off everything in it, and this holds whichever of the two sheets comes first. */
+div.spreadField {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  padding-block: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.spreadField label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.spreadField input[type='checkbox'] {
+  accent-color: #69e4b4;
+}
+@media (pointer: coarse) {
+  .spreadField label {
+    min-height: 44px;
+  }
+}

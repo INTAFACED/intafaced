@@ -19,25 +19,28 @@ const ABOUT_ACCOUNT = {
   volume: 'userFees',
   total: 'portfolio',
   others: 'subAccounts',
+  loans: 'borrowLendUserState',
   fills: 'userFills',
   slices: 'userTwapSliceFills',
   fillsWindow: 'userFillsByTime',
   slicesWindow: 'userTwapSliceFillsByTime',
   funding: 'userFunding',
   moves: 'userNonFundingLedgerUpdates',
+  open: 'frontendOpenOrders',
+  past: 'historicalOrders',
 } as const;
 /** A list that is asked from a moment on. */
 export type Since = 'funding' | 'moves' | 'fillsWindow' | 'slicesWindow';
 const ABOUT_ALL = { coins: 'spotMetaAndAssetCtxs', lists: 'allPerpMetas' } as const;
 
 export type Question =
-  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since | 'state'>; readonly address: string }
-  | { readonly of: 'state'; readonly address: string; readonly dex?: string }
+  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since | 'state' | 'open'>; readonly address: string }
+  | { readonly of: 'state' | 'open'; readonly address: string; readonly dex?: string }
   | { readonly of: Since; readonly address: string; readonly sinceMs: number; readonly untilMs?: number }
   | { readonly of: keyof typeof ABOUT_ALL };
 
 export type Stream =
-  | { readonly of: 'about' | 'places' | 'coins' | 'orders' | 'sliced'; readonly address: string }
+  | { readonly of: 'about' | 'places' | 'coins' | 'orders' | 'sliced' | 'fills' | 'slices' | 'moves'; readonly address: string }
   | { readonly of: 'leverage'; readonly address: string; readonly coin: string };
 
 /** What an account is asked about. The trades of a market are everybody's. */
@@ -54,9 +57,15 @@ const CHANNEL: Readonly<Record<Stream['of'], string>> = {
   orders: 'openOrders',
   sliced: 'twapStates',
   leverage: 'activeAssetData',
+  // Each begins with the newest lines the exchange still tells of, and then every new one comes by itself.
+  fills: 'userFills',
+  slices: 'userTwapSliceFills',
+  moves: 'userNonFundingLedgerUpdates',
 };
 
-const STREAMS: readonly Stream['of'][] = ['about', 'places', 'coins', 'orders', 'sliced', 'leverage'];
+const STREAMS: readonly Stream['of'][] = ['about', 'places', 'coins', 'orders', 'sliced', 'leverage', 'fills', 'slices', 'moves'];
+/** External: one internet address may listen to so many accounts at once. */
+export const LISTENED_MOST = 10;
 
 const refused = (what: string) => new AddressReaderError('refused', what);
 
@@ -103,7 +112,7 @@ export function questionBody(question: Question): string {
         ? { aggregateByTime: true }
         : question.of === 'fillsWindow'
           ? { ...spanOf(question), aggregateByTime: true }
-          : question.of === 'state'
+          : question.of === 'state' || question.of === 'open'
             ? question.dex !== undefined && question.dex !== ''
               ? { dex: dexOf(question.dex) }
               : {}
@@ -126,15 +135,25 @@ export const LINES_MOST = {
   slicesWindow: 2_000,
   funding: 500,
   moves: 500,
+  past: 2_000,
 } as const;
 /** External: such an answer costs one more for every twenty lines, which is known only once it is there. */
 export const LINES_FOR_ONE = 20;
+/** The most the lines of an answer can cost on top of the question. */
+export const linesWeight = ({ of }: Question): number => (new Map<string, number>(Object.entries(LINES_MOST)).get(of) ?? 0) / LINES_FOR_ONE;
 
 export function streamMessage(method: 'subscribe' | 'unsubscribe', stream: Stream): string {
   if (method !== 'subscribe' && method !== 'unsubscribe') throw refused('the reader does not send this');
   if (!Object.hasOwn(CHANNEL, stream.of)) throw refused('the reader does not listen to this');
   const more =
-    stream.of === 'leverage' ? { coin: coinOf(stream.coin) } : stream.of === 'orders' || stream.of === 'sliced' ? { dex: 'ALL_DEXS' } : {};
+    stream.of === 'leverage'
+      ? { coin: coinOf(stream.coin) }
+      : stream.of === 'orders' || stream.of === 'sliced'
+        ? { dex: 'ALL_DEXS' }
+        : // As it is asked for later, so that the same trade has the same number and the same size in both.
+          stream.of === 'fills'
+          ? { aggregateByTime: true }
+          : {};
   return JSON.stringify({ method, subscription: { type: CHANNEL[stream.of], user: addressOf(stream.address), ...more } });
 }
 

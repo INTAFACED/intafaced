@@ -46,6 +46,21 @@ test('every nginx location that sets add_header includes a security-headers snip
   assert.deepEqual([...new Set(included)].sort(), [API, FULL, LOOK, VOICE].sort(), 'only the four shipped snippets are included');
 });
 
+// Keeps: the log of the public door says which part of the site was called, and nothing of the rest.
+test('no server here keeps whole addresses in its log', () => {
+  const servers = conf.split(/^server \{$/m).slice(1);
+  assert.ok(servers.length >= 5, 'the servers are found');
+  for (const server of servers) {
+    const name = /server_name ([^;]+);/.exec(server)[1];
+    assert.match(server, /^    access_log \S+ part_only;$/m, name);
+    assert.match(server, /^    error_log \S+ alert;$/m, name);
+  }
+  assert.equal([...conf.matchAll(/\b(?:access|error)_log\b/g)].length, servers.length * 2, 'and nothing sets another');
+  assert.doesNotMatch(/log_format part_only '([^']+)'/.exec(conf)[1], /\$(?:request|request_uri|uri|args|http_\w+|remote_addr)\b/);
+  const caddy = read('../../tooling/host/Caddyfile').replace(/#.*$/gm, '');
+  assert.match(caddy, /\blog \{\s+format filter \{\s+request delete\s+\}\s+\}/, 'nor does the door before it');
+});
+
 test('the app never answers under the name the signing page had', () => {
   const sign = conf.slice(conf.indexOf('server_name ~^sign\\.;'));
   assert.match(sign, /return 404;/);
@@ -62,6 +77,16 @@ test('/walk-away has its own headers, and no other name leads to the page', () =
   for (const other of ['= /walk-away.html', '^~ /walk-away/'])
     assert.equal(all.find(({ match }) => match === other)?.body.trim(), 'return 404;', other);
   assert.ok(read('Dockerfile').includes(`COPY apps/customer/security-headers-look.conf ${LOOK}`), 'the image holds the snippet');
+});
+
+test('a link to pay by opens one page of its own, with the headers of the app and never the app', () => {
+  const all = locations(conf);
+  const page = all.find(({ match }) => match === '^~ /pay/');
+  assert.match(page?.body ?? '', /try_files \/pay\.html =404;/);
+  assert.match(page.body, /include \/etc\/nginx\/snippets\/security-headers\.conf;/);
+  assert.match(page.body, /Cache-Control "no-store"/, 'its address opens what somebody is asked to pay');
+  assert.doesNotMatch(page.body, /proxy_pass|index\.html/);
+  assert.equal(all.find(({ match }) => match === '= /pay.html')?.body.trim(), 'return 404;');
 });
 
 test('/walk-away may reach the exchange at one address and nothing of ours, and no other policy names the exchange', () => {
@@ -205,7 +230,9 @@ test('nginx accepts the config with the snippets in place', (t) => {
     });
     const source = conf
       .replaceAll('/etc/nginx/snippets/', `${join(temp, 'snippets')}/`)
+      .replace('/etc/nginx/countries/*.conf', fileURLToPath(new URL('../caller-country.conf', import.meta.url)))
       .replace('/usr/share/nginx/html', temp)
+      .replaceAll('/var/log/nginx/', `${temp}/`)
       .replaceAll('svc-edge:4000', '127.0.0.1:1')
       .replaceAll('svc-ws:4014', '127.0.0.1:1')
       .replaceAll('listen 80;', 'listen 127.0.0.1:18080;')

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
 import { dec, str } from './amounts';
-import { aheadAt, atExit, atStop, atTarget, sinceAt, wholeAhead } from '../../base/exits';
+import { aheadAt, atExit, atStop, atTarget, sinceAt, stopOf, wholeAhead } from '../../base/exits';
 import { exitTold } from '../figures';
 import { walked } from '../trades-of';
 import type { Facts } from './facts';
+import { previewInDollars } from './in-dollars';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
 import { evenAt, nearStep, soFar, stillOf, wayOutBps } from './so-far';
 
@@ -166,14 +167,14 @@ describe('what a trade made so far', () => {
   // Catches hourly funding counted on both sides of a reversal, or carried in full after a partial close.
   it('charges the hour to what was held before a simultaneous fill', () => {
     const opening = fill(0, 'buy', '2', '100', '0', '0');
-    const hourly = [{ ...paid(60, '-2'), samples: 1, side: 'long' as const, size: '2' }];
+    const hourly = [{ ...paid(60, '-2'), side: 'long' as const, size: '2' }];
     const flip = fill(60, 'sell', '3', '100', '2', '0');
     expect(soFar(held('short', '1'), [opening, flip], hourly)).toMatchObject({ funding: '0', carried: '0', net: '0' });
     const half = fill(60, 'sell', '1', '100', '2', '0');
     expect(soFar(held('long', '1'), [opening, half], hourly)).toMatchObject({ funding: '2', carried: '1', net: '-2' });
   });
 
-  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC, samples >= 2) dropped for open positions, misattributed when a prior same-day
+  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC) dropped for open positions, misattributed when a prior same-day
   // trade existed, or left out without a word: a cost that looks whole and isn't.
   it('attributes unambiguous opening-day daily funding for an open position and knows no figure for an ambiguous same-day row', () => {
     const isoFill = (
@@ -235,21 +236,17 @@ describe('what a trade made so far', () => {
     ];
     expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 15)])).toBeNull();
     expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 7)])).toBeNull();
-    // the other side's row, a day before it, and a day that came to nothing are none of its business
-    const others = [
-      daily('2026-11-10T00:00:00.000Z', '-5', 8, 'short'),
-      daily('2026-11-09T00:00:00.000Z', '-5', 24),
-      daily('2026-11-10T00:00:00.000Z', '0', 15),
-    ];
+    // a day before it, and a day that came to nothing are none of its business
+    const others = [daily('2026-11-09T00:00:00.000Z', '-5', 24), daily('2026-11-10T00:00:00.000Z', '0', 15)];
     expect(soFar(held('long', '1'), priorSameDay, others)?.funding).toBe('0');
-    // a trade the other way round that ended the same day leaves the row to this one alone
+    // External: a trade the other way round that ended the same day is in the day's one row too, with its hours and by its side where it was larger
     const shortBefore = [
       isoFill('2026-11-10T02:00:00.000Z', 'sell', '1', '100', '0', '0'),
       isoFill('2026-11-10T10:00:00.000Z', 'buy', '1', '101', '-1', '0', '-1'),
       isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0'),
     ];
-    const both = [daily('2026-11-10T00:00:00.000Z', '-0.7', 7), daily('2026-11-10T00:00:00.000Z', '0.8', 8, 'short')];
-    expect(soFar(held('long', '1'), shortBefore, both)?.funding).toBe('0.7');
+    expect(soFar(held('long', '1'), shortBefore, [daily('2026-11-10T00:00:00.000Z', '0.1', 15, 'short')])).toBeNull();
+    expect(soFar(held('long', '1'), shortBefore, [daily('2026-11-10T00:00:00.000Z', '0.1', 15)])).toBeNull();
 
     // 3) Sample count mismatch without visible prior fills -> not known
     expect(
@@ -260,14 +257,23 @@ describe('what a trade made so far', () => {
       ),
     ).toBeNull();
 
-    // 4) Hourly rows (no samples or samples: 1) before openedAt remain excluded
+    // 4) An hourly row (no samples) before openedAt is none of its business
     expect(
       soFar(
         held('long', '1'),
         [isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0')],
-        [daily('2026-11-10T00:00:00.000Z', '-9'), daily('2026-11-10T00:00:00.000Z', '-8', 1), daily('2026-11-10T17:00:00.000Z', '-0.4', 1)],
+        [daily('2026-11-10T00:00:00.000Z', '-9'), daily('2026-11-10T17:00:00.000Z', '-0.4')],
       )?.funding,
     ).toBe('0.4');
+
+    // 5) Opened in the last hour of a day: its one hour stands at 00:00 as a day's sum does, before the trade began ($100.75 left out, 1 January 2027)
+    expect(
+      soFar(
+        held('long', '1'),
+        [isoFill('2026-11-10T22:44:00.000Z', 'buy', '1', '100', '0', '0')],
+        [daily('2026-11-10T00:00:00.000Z', '-0.8', 1), daily('2026-11-11T00:00:00.000Z', '-2.4', 24)],
+      )?.funding,
+    ).toBe('3.2');
   });
 });
 
@@ -333,6 +339,101 @@ describe('what a review says about a trade that was closed in part', () => {
     expect(judgeClose(close('1'), facts()).preview).toMatchObject({ earns: { amount: '19.169', whole: true }, exits: null, ifStop: null });
   });
 
+  // Catches: a false gain in the review (met on the beta): after "Half" the stop kept twice the size, and its rest "covered" a lower buy that
+  // only fills after that stop has fired.
+  it('a stop larger than the position guards nothing that fills after it fired', () => {
+    const { market } = facts();
+    const at = (side: 'long' | 'short', remaining: string, stopAt: string) => {
+      const position = held(side, '1');
+      return facts({
+        market: {
+          ...market,
+          kind: 'perpetual',
+          marginModes: ['cross'],
+          maxLeverageBps: null,
+          makerFeeBps: known('1.5'),
+          mark: known('100'),
+        } as never,
+        best: { symbol: 'X-PERP', bid: '100', ask: '100.1' } as never,
+        positions: [position] as never,
+        orders: [{ ...stop, side: side === 'long' ? 'sell' : 'buy', remaining, trigger: { ...stop.trigger, price: stopAt } }] as never,
+        soFar: side === 'long' ? soFar(position, FILLS, PAID) : null,
+      });
+    };
+    const add = { do: 'open', market: 'X-PERP', kind: 'limit', size: { in: 'base', amount: '1' }, target: 'none' } as const;
+    const lower = { ...add, side: 'long', price: '90', stop: '85' } as const;
+    const [exact, twice] = ['1', '2'].map((size) => judgeOpen(lower, at('long', size, '95')).preview);
+    expect(twice!.ifStop).not.toBeNull();
+    expect([twice!.ifStop, twice!.restIfStop, twice!.stops]).toEqual([exact!.ifStop, exact!.restIfStop, { covers: '2', of: '2' }]);
+    // 1 from 100 to 95 and 1 from 90 to 85: both lose, and never a gain of the one on the other.
+    expect(Number(twice!.restIfStop)).toBeLessThan(-10);
+    expect(judgeOpen({ ...lower, stop: 'none' }, at('long', '2', '95')).preview.stops).toEqual({ covers: '1', of: '2' });
+    expect(judgeOpen({ ...add, side: 'short', price: '110', stop: 'none' }, at('short', '2', '105')).preview.stops).toEqual({
+      covers: '1',
+      of: '2',
+    });
+    // One that is in before the stop is met is closed by it.
+    expect(judgeOpen({ ...lower, price: '97', stop: 'none' }, at('long', '2', '95')).preview.stops).toEqual({ covers: '2', of: '2' });
+  });
+
+  // Catches: a false gain in the review (met on the beta, #22856): of two stops that are each as large as the position, the second has nothing left to
+  // close once the first fired, and "nothing" was read as the size 0 the exchange writes for a stop on the whole position.
+  it.each([
+    // 0.0004 from 48,950 to 47,000: 0.78, with 0.01 in and 0.01034 out. 0.00044 from 45,000 to 44,000: 0.44, with 0.00495 in and 0.010648 out.
+    { side: 'long', stands: '47000', size: '0.00044', price: '45000', stop: '44000', whole: '-1.255938', held: '-0.80034', of: '0.00084' },
+    { side: 'long', stands: '47000', size: '0.00043', price: '46000', stop: '45000', whole: '-1.2459275', held: '-0.80034', of: '0.00083' },
+    // 0.0004 from 48,950 to 51,000: 0.82, with 0.01 in and 0.01122 out. 0.00044 from 53,000 to 54,000: 0.44, with 0.00583 in and 0.013068 out.
+    { side: 'short', stands: '51000', size: '0.00044', price: '53000', stop: '54000', whole: '-1.300118', held: '-0.84122', of: '0.00084' },
+  ] as const)('two stops larger than the $side guard nothing that fills at $price, after both are met', (one) => {
+    const { side, stands, size, price, of } = one;
+    const long = side === 'long';
+    const position = { ...held(side, '0.0004', '48950'), markPrice: '49000' };
+    const at = (...stops: readonly (readonly [remaining: string, price: string])[]) =>
+      facts({
+        market: {
+          ...facts().market,
+          kind: 'perpetual',
+          marginModes: ['cross'],
+          maxLeverageBps: null,
+          makerFeeBps: known('1.5'),
+          mark: known('49000'),
+          tickSize: '1',
+          lotSize: '0.00001',
+        } as never,
+        best: { symbol: 'X-PERP', bid: '49000', ask: '49001' } as never,
+        positions: [position] as never,
+        orders: stops.map(([remaining, trigger], i) => ({
+          ...stop,
+          side: long ? 'sell' : 'buy',
+          remaining,
+          venueClientOrderId: `0x${i + 1}`,
+          trigger: { ...stop.trigger, price: trigger },
+        })) as never,
+        soFar: soFar(position, [fill(0, long ? 'buy' : 'sell', '0.0004', '48950', '0', '0.01')], []),
+      });
+    const add = { do: 'open', market: 'X-PERP', kind: 'limit', side, price, size: { in: 'base', amount: size }, target: 'none' } as const;
+    const told = (f: Facts, own: string) => {
+      const { ifStop, stops } = judgeOpen({ ...add, stop: own }, f).preview;
+      return { ifStop, stops };
+    };
+    const right = { ifStop: one.whole, stops: { covers: of, of } };
+    const two = at(['0.0004', stands], ['0.0004', stands]);
+    expect(told(at(['0.0004', stands]), one.stop)).toEqual(right);
+    expect(told(two, one.stop)).toEqual(right);
+    // Without a stop of its own they close what is held, at its own entry: the order that still waits is no part of that average.
+    const alone = { ifStop: one.held, stops: { covers: '0.0004', of } };
+    expect(told(at(['0.0004', stands]), 'none')).toEqual(alone);
+    expect(told(two, 'none')).toEqual(alone);
+    // Size 0 is the exchange's stop on the whole position: it closes all there is when it is met, and is gone before the order fills.
+    expect(told(at(['0', stands]), one.stop)).toEqual(right);
+    expect(told(at(['0', stands]), 'none')).toEqual(alone);
+    // One that is met after the order filled does guard it, in part or as a whole.
+    expect(told(at(['0.0004', stands], ['0.0004', one.stop]), 'none').stops).toEqual({ covers: '0.0008', of });
+    expect(told(at(['0.0004', stands], ['0', one.stop]), 'none')).toEqual(right);
+    // Two that share the position still cover all of it.
+    expect(told(at(['0.0002', stands], ['0.0002', stands]), one.stop)).toEqual(right);
+  });
+
   // Catches: an order that adds shown with the figures of the order alone, or the whole position with a part that nothing guards.
   it('an order that adds: that order by itself, and the whole position with it', () => {
     const { market } = facts();
@@ -343,6 +444,11 @@ describe('what a review says about a trade that was closed in part', () => {
     // 1 more at 110, out at 105: 5 and the fees 0.0275 in and 0.05775 out. The 1 at 100 leaves at its own 95: 5.05225, after the 9.2295 so far
     const both = judgeOpen({ ...add, stop: '105', target: '120' }, f).preview;
     expect(both).toMatchObject({ effect: 'adds', ownIfStop: '-5.08525', ifStop: '-0.908', restIfStop: '-10.11' });
+    // Whole position in the review and ticket includes both the carried 0.405 and the new 0.0275.
+    expect(atStop(both)).toBe('-10.5425');
+    expect(stopOf(both)).toMatchObject({ makes: '-5.08525', whole: '-10.5425' });
+    expect(atTarget({ ...both, restIfTarget: '10' })).toBe('9.5675');
+    expect(atStop({ ...both, carriedByRest: null })).toBeNull();
     // out at 120: 10 less 0.0275 and 0.066. What was there has no target, so the whole of it has none
     expect(both).toMatchObject({ ownIfTarget: '9.9065', ifTarget: null });
     expect(both).not.toHaveProperty('restIfTarget');
@@ -352,6 +458,10 @@ describe('what a review says about a trade that was closed in part', () => {
     // From the price of now, over the whole of it: 1 from 110 to 105 and 1 from 110 to its own 95, with 0.05775 and 0.05225 to leave.
     const now = exitTold(position, [stop as never], 'stop_loss', { sum: stillOf(f.soFar, position), bps: wayOutBps(f) });
     expect(wholeAhead(both, now)).toBe('-20.11');
+    // the same in a list that counts in another coin, once its review is in dollars: 20.11 × 1.005 and × 0.995, and no figure at no rate
+    expect(['1.005', '0.995', null].map((rate) => wholeAhead(previewInDollars(both, rate), now))).toEqual(['-20.21055', '-20.00945', null]);
+    // What it slips stands beside its fee, so both are dollars.
+    expect(['1.005', null].map((rate) => previewInDollars({ ...both, slippage: '20' }, rate).slippage)).toEqual(['20.1', null]);
     expect([wholeAhead(both, null), wholeAhead({ ...both, effect: 'opens' }, null)]).toEqual([null, atStop(both)]);
     const partly = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, orders: [{ ...stop, remaining: '0.4' }] as never }).preview;
     expect([partly.ifStop, partly.ownIfStop, partly.stops]).toEqual([null, '-5.08525', { covers: '1.4', of: '2' }]);
@@ -386,13 +496,13 @@ describe('what a review says about a trade that was closed in part', () => {
   it('says one figure for a stop from the form to the receipt: what it still costs from the price of now', () => {
     const asked = judgeProtect(protect('95', 'keep'), facts({ orders: [] as never })).preview;
     // from 110 to 95 on 1, and 0.05225 to leave
-    expect([atStop(asked), sinceAt(asked, 'stop')]).toEqual(['-15.05225', '-5.05225']);
+    expect([atStop(asked), sinceAt(asked, 'stop')]).toEqual(['-15.05225', '-5.45725']);
     const stands = { ...stop, trigger: { ...stop.trigger, price: '95' } } as never;
     const told = (size: string, sum: Facts['soFar']) =>
       exitTold({ ...position, size }, [stands], 'stop_loss', { sum: stillOf(sum, position), bps: wayOutBps(facts()) });
     expect(atExit(told('1', facts().soFar))).toBe('-15.05225');
     const half = judgeClose(close('0.5'), facts()).preview;
-    expect([atStop(half), sinceAt(half, 'stop')]).toEqual(['-7.526125', '-2.526125']);
+    expect([atStop(half), sinceAt(half, 'stop')]).toEqual(['-7.526125', '-2.728625']);
     expect(atExit(told('0.5', null))).toBe('-7.526125');
   });
 
@@ -406,7 +516,7 @@ describe('what a review says about a trade that was closed in part', () => {
     // Every screen leads with that one. What it makes from its entry is another figure, and only said where somebody can read how it began.
     expect([atTarget(unread), aheadAt(unread, 'target'), sinceAt(unread, 'target')]).toEqual(['9.934', '9.934', null]);
     const read = judgeProtect(protect('keep', '120'), facts()).preview;
-    expect([atTarget(read), aheadAt(read, 'target'), sinceAt(read, 'target')]).toEqual(['9.934', '9.934', '19.934']);
+    expect([atTarget(read), aheadAt(read, 'target'), sinceAt(read, 'target')]).toEqual(['9.934', '9.934', '19.529']);
     const { market } = facts();
     const free = judgeClose(close('0.5'), facts({ market: { ...market, takerFeeBps: { known: false } } as never })).preview;
     expect([free.fee, free.earns, free.fromEntry, free.restIfStop]).toEqual([null, undefined, undefined, null]);

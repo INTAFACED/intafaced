@@ -5,39 +5,68 @@ name: Launch rehearsal
 
 on:
   workflow_dispatch:
+    inputs:
+      parts:
+        description: 'Which parts, as a JSON list'
+        default: '["prod","stranger","bad-day","alarms","load"]'
+      seed:
+        description: 'For day, the whole launch day in one: a number, so that the same day can be played again. Empty: a new one'
+        default: ''
+      minutes:
+        description: 'For day: within how many minutes the people come, 30 at most'
+        default: '30'
+      machine:
+        description: 'On which machine; ubuntu-24.04-arm has an ARM processor (without the browser of `stranger`)'
+        default: ubuntu-24.04
+      people:
+        description: 'For load: how many open desks, step by step, like 10,25,50,100. Empty: on until it is too slow. For day: how many people, 100 by itself'
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: launch-rehearsal-${{ github.ref }}
+  group: launch-rehearsal-${{ github.ref }}-${{ inputs.machine }}-${{ inputs.seed }}
   cancel-in-progress: true
 
 jobs:
   rehearse:
     name: ${{ matrix.part }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: ${{ matrix.part == 'day' && 200 || 60 }}
     strategy:
       fail-fast: false
       matrix:
-        part: [prod, stranger, bad-day, load]
+        part: ${{ fromJSON(inputs.parts) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: An empty machine gets what it needs
+        if: matrix.part == 'prod'
+        run: |
+          sudo systemctl stop docker docker.socket containerd
+          sudo apt-get purge -yq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+          sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker /usr/libexec/docker /usr/local/lib/docker /usr/lib/docker ~/.docker /usr/local/bin/node
+          ! command -v docker
+          sudo env WHERE="$PWD" sh tooling/host/begin.sh .node-version tools
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+      - name: The addresses of the rehearsal
+        run: echo '127.0.0.1 intafaced.test mail.intafaced.test store.intafaced.test phone.intafaced.test' | sudo tee -a /etc/hosts
       - name: What a visitor brings
         if: matrix.part != 'prod'
         run: |
-          echo '127.0.0.1 intafaced.test mail.intafaced.test' | sudo tee -a /etc/hosts
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts --filter . --filter '@intafaced/customer...'
           sudo apt-get install -y --no-install-recommends libnss3-tools
       - name: Rehearse
         run: node tooling/launch/rehearse.mjs ${{ matrix.part }}
+        env:
+          PEOPLE: ${{ inputs.people }}
+          WHICH_DAY: ${{ inputs.seed }}
+          MINUTES: ${{ inputs.minutes }}
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

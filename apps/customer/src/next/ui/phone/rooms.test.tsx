@@ -59,7 +59,7 @@ const read = (days: readonly Day[], trades: readonly Trade[] = []): void =>
 const sums = (): (string | null)[] => [...box.querySelectorAll('.dayof .ttl')].map((t) => t.querySelector('span')?.textContent ?? null),
   pick = (name: string): void =>
     act(() => [...box.querySelectorAll<HTMLElement>('[role=tab]')].find((b) => b.textContent === name)!.click());
-beforeEach(() => {
+const enter = (): void => {
   vi.useFakeTimers({ toFake: ['Date'], now: noon(0) });
   drawn = cell<Drawn>();
   const all = new Map<string, ReturnType<Money['activity']>>(),
@@ -87,11 +87,26 @@ beforeEach(() => {
       </HouseIs.Provider>,
     ),
   );
-});
-afterEach(() => {
+};
+const leave = (): void => {
   act(() => root.unmount());
   box.remove();
   vi.useRealTimers();
+};
+beforeEach(enter);
+afterEach(leave);
+
+// Catches: a phone reporting all fees included when the wallet history is incomplete.
+test('marks a missing fee on its own day and keeps earlier exact days', () => {
+  read([day(60, '11.10'), { ...day(1, '-541.66'), missingFees: 1 }, day(0, '0')]);
+  expect(sums()).toEqual(['Fee unknown', 'trades and fees +$11.10']);
+  expect(box.querySelector('.lead-in')?.textContent).toContain('Known subtotal');
+  expect(box.querySelector('.lead-in')?.textContent).toContain('1 network fee missing');
+  expect(box.textContent).not.toContain('all fees inside');
+  expect(box.textContent).toContain('Closed before fees −$541.66');
+  read([{ ...day(60, '11.10'), missingFees: 1 }, day(1, '-541.66'), day(0, '0')]);
+  expect(box.querySelector('.lead-in')?.textContent).not.toContain('Known subtotal');
+  expect(sums()).toEqual(['trades and fees −$541.66', 'Fee unknown']);
 });
 
 // Catches: "Yesterday −$535.66" for eight seconds on an account with a long history, and then −$541.66 over the same lines (24 Dec 2026).
@@ -101,7 +116,9 @@ test.each(['All', 'Trades'])('under %s a day has no sum until its own is read, a
   expect(sums()).toEqual([null, null]);
   // Catches: "+$12.35" or "+$12.10" on a day before the month that came to +$11.10, because its lines leave out what a transfer cost.
   read([day(60, '11.095678901234567891'), day(1, '-541.66'), day(0, '0')]);
-  expect(sums()).toEqual(['−$541.66', '+$11.10']);
+  // Under All money moved on those days, too, and the figure says that it isn't that.
+  const named = name === 'All' ? 'trades and fees ' : '';
+  expect(sums()).toEqual([`${named}−$541.66`, `${named}+$11.10`]);
   // and the figure on top is of the last thirty days alone
   expect(box.querySelector('.lead-in')?.textContent).toContain('−$541.66');
 });
@@ -122,7 +139,7 @@ test('the phone checks the whole history before saying no trade has ended yet', 
   act(() => drawn.set(empty, 'old'));
   expect(lead()).toContain('Checking your trades');
   act(() => drawn.set({ ...empty, untold: [{ market: 'ETH-PERP', at: noon(60) }] }));
-  expect(lead()).toContain('No trade ended in 30 days');
+  expect(lead()).toContain('No closed trades in 30 days');
   act(() => drawn.set({ ...empty, untold: [{ market: 'ETH-PERP', at: noon(0) }] }));
   expect(lead()).toContain('no longer lists every trade');
   act(() =>
@@ -138,21 +155,33 @@ test('the phone checks the whole history before saying no trade has ended yet', 
   read([zero], [partial<Trade>({ id: 'flat', closedAt: noon(0), result: '0' })]);
   expect(lead()).toContain('Closed trades broke even');
   read([zero]);
-  expect(lead()).toContain('No trade has ended yet');
+  expect(lead()).toContain('No closed trades yet');
 });
 
 // Catches: "0 won, 0 lost" beside −$210,294.25, for parts that were closed of trades that are still open (seen on the beta).
-test('a sum that came from closed parts says that no trade ended in full', () => {
+test('a sum that came from closed parts says that no trade closed in full', () => {
   const closed = (of: Dec): Day => partial<Day>({ ...day(0, of), closed: of, won: 0, lost: 0 });
   read([closed('-210294.25')]);
-  expect(box.textContent).toContain('No trade has ended in full yetall fees inside');
+  expect(box.textContent).toContain('No trade closed in full yetall fees inside');
   expect(box.textContent).not.toContain('0 won');
   read([closed('0')]);
-  expect(box.textContent).toContain('No trade has ended yet');
+  expect(box.textContent).toContain('No closed trades yet');
   // the month says nothing about a trade that ended before it
   read([closed('0')], [partial<Trade>({ id: 'TEST', closedAt: noon(60), result: '5' })]);
-  expect(box.textContent).toContain('No trade ended in 30 days');
+  expect(box.textContent).toContain('No closed trades in 30 days');
   expect(box.textContent).not.toContain('yet');
+});
+
+// Catches: "No trade closed in full yet" over two trades that a copy closed (#22497).
+test('what a copy closed is said to be the copy’s, and the count beside own trades says whose it is', () => {
+  const copied = { ...day(0, '-28.1'), closed: '-24.39', ideas: '-24.39', fees: '-3.71', lost: 0 },
+    lead = () => box.querySelector('.lead-in')?.textContent;
+  read([copied]);
+  expect(lead()).toContain('−$28.10');
+  expect(lead()).toContain('Closed by your ideas and copies');
+  expect(lead()).not.toContain('No trade');
+  read([{ ...copied, closed: '-19.39', won: 1 }], [partial<Trade>({ id: 'own', closedAt: noon(0), result: '5' })]);
+  expect(lead()).toContain('Your own trades1 won0 lost');
 });
 
 // Catches: <Activity> re-show or sort change shrinking MarketsList back to 14 rows and clamping saved scroll position.
@@ -269,6 +298,8 @@ test('the two Move groups agree with the reviewed direction and changing source 
     open = show(<ShiftForm from="trading" to="spending" at={2} />, {
       money,
       account: cell<Account>(),
+      holdings: cell([]),
+      positions: cell([]),
       who: cell({ as: 'person' as const, name: null, blocked: null }),
     });
   const side = (name: string, selected: string) => {
@@ -293,4 +324,83 @@ test('the two Move groups agree with the reviewed direction and changing source 
   press('Wallet', side('To', 'Trading'));
   side('To', 'Wallet');
   review('spending', 'wallet', '10');
+});
+
+// Catches: a day's sole trade rounded independently of the day on the phone (#20104).
+test('a single result uses the cents on its day, without replacing a different result', () => {
+  pick('Trades');
+  read([{ ...day(60, '12.345678901234567891'), cents: '12.34' }, day(1, '-541.66')]);
+  const cells = [...box.querySelectorAll('.dayof .told')].map((row) => row.textContent);
+  expect(cells[0]).toContain('−$535.66');
+  expect(cells[1]).toContain('+$12.34');
+});
+
+// Catches: a close the exchange forced, told on the phone as an ordinary sale, on its line and on the sheet it opens (#20330).
+test('a close the exchange forced says so on its line and on its sheet, and an ordinary one does not', () => {
+  const sold = { ...line('sold', 'trade', 0, '-57.05'), words: 'ETH-PERP sold', market: 'ETH-PERP' },
+    told = (item: Line) => {
+      const activity = { ...cell(partial<ActivityData>({ lines: [item], gaps: [], more: false })), older: async () => false },
+        money = partial<Money>({ activity: () => activity, trades: cell<readonly Trade[]>([]) });
+      show(<ActivityRoom />, { money });
+      const row = box.querySelector('.told')?.textContent;
+      show(<LineIs id={item.id} />, { money });
+      return [row, box.textContent];
+    };
+  for (const words of told({ ...sold, liquidation: true })) expect(words).toContain('ETH sold · Liquidation');
+  for (const words of told(sold)) {
+    expect(words).toContain('ETH sold');
+    expect(words).not.toContain('Liquidation');
+  }
+});
+
+// Catches: "Yesterday −$535.66" above "−$541.66" with nothing that says why: the trade began on a day before.
+test('a day that ends a trade from before it says what that trade counts, and no other day does', () => {
+  const said = 'What a trade made counts everything it paid since its first day, also before this one.',
+    show = (openedAt: number): string | null => {
+      const sold = { ...line('sold', 'trade', 1, '-535.66'), words: 'ETH-PERP sold', market: 'ETH-PERP', more: '1 at 2000', trade: 'eth' },
+        trade = partial<Trade>({ id: 'eth', market: 'ETH-PERP', size: '1', openedAt, closedAt: noon(1), result: '-541.66' }),
+        now = partial<ActivityData>({ lines: [sold], gaps: [], more: false }),
+        plug = partial<Plug>({
+          markets: cell([]),
+          money: partial<Money>({ activity: () => ({ ...cell(now), older: () => Promise.resolve(false) }) }),
+          seen: partial<Plug['seen'] & object>({ activity: drawn }),
+        });
+      act(() => drawn.set({ days: [day(1, '-535.66')], weeks: [], trades: [trade], untold: [], lines: [sold], more: false, gaps: [] }));
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <ActivityRoom />
+          </HouseIs.Provider>,
+        ),
+      );
+      return box.querySelector('.dayof')!.textContent;
+    };
+  expect(show(noon(3))).toMatch(new RegExp(`−\\$535\\.66.*−\\$541\\.66.*${said}`));
+  expect(show(noon(1) - 3_600_000)).not.toContain(said);
+});
+
+// Catches: "all fees inside" and "Nothing yet" on the phone for the minutes in which funding is taken and its rate isn't published (#21876).
+test('funding that is taken and not told yet says so, on its line, on its day and on top', () => {
+  const waits = partial<Line>({
+    ...line('waits', 'funding', 0, '0'),
+    words: 'Funding for 11:00',
+    market: null,
+    amount: null,
+    effect: null,
+    pending: true,
+  });
+  lines.unshift(waits);
+  leave();
+  enter();
+  try {
+    read([day(1, '-541.66'), { ...day(0, '0'), pending: 1 }]);
+    expect(box.querySelector('.dayof')?.textContent).toMatch(/1 amount pending.*Funding for 11:00.*amount pending/);
+    expect(box.querySelector('.lead-in')?.textContent).toContain('1 amount pending');
+    expect(box.textContent).not.toContain('all fees inside');
+    pick('Funding');
+    expect(box.querySelector('.dayof')?.textContent).toMatch(/1 amount pending.*Funding for 11:00.*amount pending/);
+    expect(box.textContent).not.toContain('$0.00');
+  } finally {
+    lines.shift();
+  }
 });

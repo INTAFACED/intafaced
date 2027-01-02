@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Catches: Desk panel shell wrapper dropping the third `part` argument on `go('money', undefined, 'safe:wallet:...')` so clicking a safe-money / post-win Move button from Desk Positions landed on bare `/money` instead of the transfer review. */
+import '../no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';

@@ -29,7 +29,22 @@ export const ALWAYS_ALLOWED_REST: readonly RestRelease[] = [
   { method: 'POST', pattern: /^\/api\/v1\/futures\/positions\/close-all$/, what: 'close all futures positions' },
 ];
 
-export type KillReason = 'not-killed' | 'read-only' | 'lets-the-user-out' | 'module-killed' | 'no-route' | 'undecidable';
+/**
+ * At the exchange one address carries a new order, a close, a cancel and a withdrawal alike, and only svc-trade knows which it is. So while trading is
+ * switched off these go on with `x-intafaced-exits-only`, and svc-trade refuses whatever opens something (`venue/new-orders-stop.ts`).
+ */
+const JUDGED_BY_TRADE = '/api/v1/venue/';
+/** What trades by itself is ended here. Ending one can close what it holds, and with the same mark nothing in that request opens anything. */
+const ENDS_BY_ITSELF: readonly RestRelease[] = [
+  { method: 'POST', pattern: /^\/api\/v1\/quant\/live-runs\/[^/]+\/(stop|liquidate)$/, what: 'stop a strategy, or close what it holds' },
+  { method: 'POST', pattern: /^\/api\/v1\/algo\/[^/]+\/cancel$/, what: 'end an order in parts' },
+  { method: 'DELETE', pattern: /^\/api\/v1\/algo\/orders\/[^/]+$/, what: 'end an order in parts' },
+];
+const listed = (all: readonly RestRelease[], verb: string, path: string): boolean =>
+  all.some((one) => one.method === verb && one.pattern.test(path));
+export const EXITS_ONLY_HEADER = 'x-intafaced-exits-only';
+
+export type KillReason = 'not-killed' | 'read-only' | 'lets-the-user-out' | 'exits-only' | 'module-killed' | 'no-route' | 'undecidable';
 
 export interface KillDecision {
   readonly module: ModuleId | null;
@@ -358,6 +373,9 @@ export class KillSwitchState {
 
     if (this.isRelease(pathname, verb)) return { module, refused: false, reason: 'lets-the-user-out' };
 
+    if (module === 'trade' && (pathname.startsWith(JUDGED_BY_TRADE) || listed(ENDS_BY_ITSELF, verb, pathname)))
+      return { module, refused: false, reason: 'exits-only' };
+
     if (view === 'unreadable') return { module, refused: true, reason: 'undecidable' };
 
     return { module, refused: true, reason: 'module-killed' };
@@ -369,7 +387,7 @@ export class KillSwitchState {
       return true;
     }
     const path = pathname.split('?')[0] ?? pathname;
-    return ALWAYS_ALLOWED_REST.some((r) => r.method === verb && r.pattern.test(path));
+    return listed(ALWAYS_ALLOWED_REST, verb, path);
   }
 
   decide(pathname: string, method: string): KillDecision {

@@ -1,0 +1,10 @@
+.ph .risk[data-wait] nav {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 8px;
+  padding-left: 28px;
+}
+/* One that still waits warns of nothing. */
+.risk[data-wait='waiting'] {
+  --s: var(--t3);
+}

@@ -20,18 +20,17 @@ import {
   type OrderIntent,
 } from '../../../features/trade/plain';
 import type { VenuePreview } from '../../../features/trade/venue-api';
-import type { Draft, Preview, Problem } from '../../plug';
+import type { Preview, Problem } from '../../plug';
 import { apartWords, downTo, getsCents, paysCents, sellsAll, unsoldStep } from '../moves/coin-figures';
+import { oursOn } from '../our-fee';
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
 import { blank, CLOSED, feeUnread, onlyCancels, onlyCancelsWhy, OWN_RULE, PASSED, type Found, type Judged } from './rules';
+import { ourWayOut } from './so-far';
 import { coinOf, feeFirst, passedWords, shown, type Refusal } from './words';
 
-export type CoinDraft = Extract<Draft, { do: 'open' | 'close' }>;
-export const isCoin = ({ market }: Pick<Facts, 'market'>): boolean => market.kind === 'spot';
-/** The draft as one about a coin. Null: it is about a future, or about something that was sent before. */
-export const ofCoin = (draft: Draft, f: Facts): CoinDraft | null =>
-  isCoin(f) && (draft.do === 'open' || draft.do === 'close') ? draft : null;
+import { sellsAtAgreed, type CoinDraft } from './coin-kind';
+export { isCoin, ofCoin, sellsAtAgreed, type CoinDraft } from './coin-kind';
 
 const ONE = dec('1')!;
 const BPS = dec('10000')!;
@@ -58,11 +57,12 @@ export interface CoinOrder {
   readonly with: (fees: CoinFees | null) => Preview;
 }
 
-const NO_EXITS = 'A coin gets its stop and its target once it is yours. Leave them out, and set them then.';
+const NO_EXITS = 'Stop loss and take profit can be set once you own the coin. Leave them out for now.';
 const ONLY_AT = 'An order for a coin can wait for a price of its own, and for nothing else yet.';
 
 /** What the contract can ask and a coin can't do, in words. */
 function cannot(draft: CoinDraft): { field: Problem['field']; words: string } | null {
+  if (draft.do === 'open' && draft.spread) return { field: 'size', words: 'Spread orders are only available for perpetuals.' };
   if (draft.kind !== 'limit') return { field: 'price', words: 'Set a price for it.' };
   if (draft.do === 'close') {
     if (draft.stopTo !== undefined || draft.targetTo !== undefined) return { field: 'stop', words: NO_EXITS };
@@ -113,7 +113,7 @@ function priceOf(wanted: string | undefined, side: Side, f: Facts, stops: Say): 
     stops(
       'price',
       'next.price_outside_band',
-      `The exchange takes prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`,
+      `The exchange accepts prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`,
     );
   return { price, rests };
 }
@@ -224,9 +224,9 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
     const passed = passedWords(side === 'buy' ? 'long' : 'short', priced.price, (side === 'buy' ? best?.ask : best?.bid)!);
     if (passed) problems.push({ field: 'price', code: PASSED, words: passed, weight: 'warns' });
   }
-  // A purchase has no fee of ours, so nobody has to agree to one.
+  // A purchase has no fee of ours, so nobody has to agree to one. A sale goes at what they agreed to, so only who never did is asked.
   if (side === 'sell' && f.feeAllowed === null) problems.push(feeUnread(f));
-  else if (side === 'sell' && !f.feeAllowed)
+  else if (side === 'sell' && !sellsAtAgreed(f))
     problems.push({
       field: 'account',
       code: 'next.fee_not_allowed',
@@ -256,7 +256,10 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
   /** What it trades at if all of it went now, or once its price is there. */
   const fills = rests ? at : dec((side === 'buy' ? best?.ask : best?.bid) ?? price)!;
   const rate = rests ? market.makerFeeBps : market.takerFeeBps;
-  const [venueBps, ownBps] = [rate.known ? dec(rate.value) : null, side === 'buy' ? ZERO : (dec(status.builder?.feeBps) ?? ZERO)];
+  const [venueBps, ownBps] = [
+    rate.known ? dec(rate.value) : null,
+    side === 'buy' ? ZERO : (dec(sellsAtAgreed(f) ? ourWayOut(f, 'sale') : oursOn(status, 'sale')) ?? ZERO),
+  ];
   const gross = mul(many, fills, side === 'buy' ? 'ceil' : 'floor');
   const fees = venueBps === null ? null : { venue: shareOf(side === 'buy' ? many : gross, venueBps), own: shareOf(gross, ownBps) };
   const figures = (fee: CoinFees | null): Preview => {

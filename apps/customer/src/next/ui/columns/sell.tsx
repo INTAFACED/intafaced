@@ -30,9 +30,9 @@ export function Sold(x: { asset: string; amount: Dec; price: Dec; gets: Dec; fee
         <Fact name="Fee inside it">{exact(x.fee)}</Fact>
         <Fact name="Dollars in your wallet">{cash(x.dollars)}</Fact>
         <Fact name="You keep">{Number(x.left) ? `${many(x.left)} ${x.asset}` : 'nothing of it'}</Fact>
-        <Part name="From here" />
+        <Part name="Actions" />
         <Row id="wallet" to={{ k: 'place', where: 'wallet' }} face={<Sign of="wallet" />} name="Look at your wallet" />
-        {a ? <Row id="coin" to={{ k: 'coin', id: a.id }} face={<Face of={x.asset} />} name={`Look at ${a.name ?? x.asset}`} /> : null}
+        {a ? <Row id="coin" to={{ k: 'coin', id: a.id }} face={<Face of={x.asset} />} name={`Open market · ${a.name ?? x.asset}`} /> : null}
         <Row id="activity" to={{ k: 'activity' }} face={<Sign of="clock" />} name="See it under Activity" />
         <MadeOf mine={x.asset} still />
       </div>

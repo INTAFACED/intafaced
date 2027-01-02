@@ -19,7 +19,7 @@ const FAILED: Readonly<Record<NonNullable<Reading['failure']>, { readonly why: C
     why: 'nothing to copy',
     words: 'What this address holds is in vaults, staking, predictions or coins we don’t have yet.',
   },
-  no_answer: { why: 'no answer', words: 'Hyperliquid didn’t answer. Nothing has changed here. Try again.' },
+  no_answer: { why: 'no answer', words: 'Hyperliquid not responding. Nothing has changed here. Try again.' },
   unreadable: { why: 'unreadable', words: 'Something in this account can’t be read yet. Nothing has changed here.' },
   too_many_waiting: { why: 'too many people', words: 'Very many people are reading an account right now. Try again in a minute.' },
   too_often: { why: 'too often', words: 'You had many accounts read just now. Wait a minute, or make an account here.' },
@@ -48,12 +48,17 @@ export const NO_ANSWER = 'Our own server didn’t answer, so we don’t know whe
 export const NO_WALLET = 'Your account here isn’t ready yet. Try again in a moment.';
 
 export const ASKS = 'You have already traded here. This puts that account aside and opens the copy in its place. “Clear” brings it back.';
+/** They pasted an account before they signed in, and another one may stand here already. */
+export const STANDS_ASKS =
+  'This opens the copy in place of your current account here. “Clear” brings an account you traded on back. An older copy you never traded on goes: paste its address to see it again.';
 export const CLEAR_ASKS = 'You have traded on this copy. Clearing it takes that back too, and your account from before returns as it was.';
-export const REFUSED: Readonly<Record<'money_on_its_way' | 'read_again', string>> = {
+export const REFUSED: Readonly<Record<'money_on_its_way' | 'still_owed' | 'read_again', string>> = {
   money_on_its_way: 'Money is on its way to or from your account here. Try again once that has arrived.',
+  still_owed: 'You still owe dollars you borrowed here. Pay them back first, then this works.',
   read_again: 'This was read too long ago. Read the account again.',
 };
 export const RESTLESS = 'It was trading while we read it, so something of that second may be missing.';
+export const ORDERS_CUT = 'This account may have more waiting orders than Hyperliquid names. Those aren’t here, and one could be a stop.';
 export const BY_KEY = 'That is a key that only trades. This is the account it trades for.';
 
 const counted = (many: number, one: string): string => `${shown(String(many))} ${one}${many === 1 ? '' : 's'}`;

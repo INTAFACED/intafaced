@@ -1140,9 +1140,17 @@
       "sample": "{\"caseId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"caseId\":null}"
     },
+    "supportRecovery.endLock": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\",\"approvalId\":\"placeholder\"}",
+      "sample-nulls": "{\"userId\":null,\"reason\":null,\"approvalId\":null}"
+    },
     "supportRecovery.open": {
       "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\",\"requestId\":\"placeholder\"}",
       "sample-nulls": "{\"userId\":null,\"reason\":null,\"requestId\":null}"
+    },
+    "supportRecovery.readLock": {
+      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\"}",
+      "sample-nulls": "{\"userId\":null,\"reason\":null}"
     },
     "supportRecovery.redeem": {
       "sample": "{\"token\":\"placeholder\"}",

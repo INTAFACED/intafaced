@@ -152,11 +152,17 @@ describe('the beta leaves the passkey out', () => {
     const { sent, noPasskey } = provider();
     const d = { ...real(), noPasskey };
     expect(await caller(d).embeddedWallet.status()).toMatchObject({ provider: { id: 'test', test: true, noPasskey: true }, wallet: null });
-    expect(await caller(d).embeddedWallet.create({})).toMatchObject({ created: true, wallet: { test: true, signerTicket: TICKET } });
-    expect(sent.at(-1)).toEqual({ path: '/server/tickets', body: { walletId: 'w-1', ownerRef: ALICE } });
-    expect(await caller(d).embeddedWallet.status()).toMatchObject({ wallet: { address: ADDRESS, signerTicket: TICKET } });
+    expect(await caller(d).embeddedWallet.create({})).toMatchObject({ created: true, wallet: { test: true } });
+    expect(await caller(d).embeddedWallet.status()).toMatchObject({ wallet: { address: ADDRESS } });
+    expect(sent.map((one) => one.path)).toEqual(['/server/wallets']);
+    const act = { act: 'sign', hash: 'h'.repeat(43) } as const;
+    expect(await caller(d).embeddedWallet.ticket(act)).toEqual({ ticket: TICKET });
+    const { sessionId, ...of } = sent.at(-1)!.body;
+    expect([sent.at(-1)!.path, of]).toEqual(['/server/tickets', { ...act, walletId: 'w-1', ownerRef: ALICE }]);
+    expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
     const asked = sent.length;
     expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
+    expect(await caller(d, signedIn(BOB)).embeddedWallet.ticket(act)).toEqual({ ticket: null });
     expect(sent).toHaveLength(asked);
   });
 
@@ -175,7 +181,7 @@ describe('the beta leaves the passkey out', () => {
     const status = await caller(d).embeddedWallet.status();
     expect(status.provider).toMatchObject({ id: 'turnkey', test: false });
     expect(status.provider).not.toHaveProperty('noPasskey');
-    expect(status.wallet).not.toHaveProperty('signerTicket');
+    expect(await caller(d).embeddedWallet.ticket({ act: 'sign', hash: 'h'.repeat(43) })).toEqual({ ticket: null });
     expect(sent).toEqual([]);
   });
 
@@ -196,23 +202,23 @@ describe('the beta leaves the passkey out', () => {
     d.store.rows.set(first.idempotencyKey, first);
     const before = await caller(d).embeddedWallet.status();
     expect(before).toMatchObject({ provider: { id: 'turnkey' }, wallet: { address: FIRST }, second: 'offered' });
-    expect(before.wallet).not.toHaveProperty('signerTicket');
     // nobody asked for one: the answer is the wallet they have, and nothing is made
     expect(await caller(d).embeddedWallet.create({})).toMatchObject({ created: false, wallet: { address: FIRST } });
     expect(sent).toEqual([]);
 
     const made = await caller(d).embeddedWallet.create({ second: true });
-    expect(made).toMatchObject({ created: true, wallet: { address: ADDRESS, provider: 'test', test: true, signerTicket: TICKET } });
+    expect(made).toMatchObject({ created: true, wallet: { address: ADDRESS, provider: 'test', test: true } });
     expect(await caller(d).embeddedWallet.create({ second: true })).toMatchObject({ created: false, wallet: { address: ADDRESS } });
     const after = await caller(d).embeddedWallet.status();
     expect(after).toMatchObject({
       provider: { id: 'test', noPasskey: true },
-      wallet: { address: ADDRESS, signerTicket: TICKET },
+      wallet: { address: ADDRESS },
       first: { provider: { id: 'turnkey', test: false }, wallet: { address: FIRST, provider: 'turnkey' } },
     });
     expect(after).not.toHaveProperty('second');
     // the first can never be signed for without its passkey
-    expect(after.first!.wallet).not.toHaveProperty('signerTicket');
+    expect(await caller(d).embeddedWallet.ticket({ act: 'sign', hash: 'h'.repeat(43) })).toEqual({ ticket: TICKET });
+    expect(sent.at(-1)!.body).toMatchObject({ walletId: 'w-1' });
     expect(after.first!.provider).not.toHaveProperty('noPasskey');
     expect(d.store.rows.get(first.idempotencyKey)).toEqual(first);
     // somebody else sees neither, and where the beta's shortcut is off there is only the first
@@ -231,7 +237,10 @@ describe('the beta leaves the passkey out', () => {
     expect(calls).toEqual([]);
     expect(d.store.rows.size).toBe(0);
     await caller(d).embeddedWallet.create({ passkey: PASSKEY });
-    expect((await caller(d).embeddedWallet.status()).wallet).not.toHaveProperty('signerTicket');
+    expect(await caller(d).embeddedWallet.ticket({ act: 'sign', hash: 'h'.repeat(43) })).toEqual({ ticket: null });
+    // Which passkey opens it is told on every device of theirs, so that one with several offers only this one. Nobody else hears of it.
+    expect((await caller(d).embeddedWallet.status()).wallet).toMatchObject({ credentialId: PASSKEY.credentialId });
+    expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
   });
 });
 
@@ -327,6 +336,45 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
     ).not.toBe('answered');
   });
 
+  // Catches: one silent coin that takes the whole wallet with it, and a shared question that lets through what a single one refuses.
+  it('answers several reads in one question, each by itself, and refuses there what it refuses alone', async () => {
+    const silent = '0x3333333333333333333333333333333333333333';
+    const reads = [
+      { method: 'eth_getBalance' as const, params: [ADDRESS, '0x10'] },
+      { method: 'eth_call' as const, params: [{ to: silent, data: '0x' }, '0x10'] },
+      { method: 'eth_call' as const, params: [{ to: ADDRESS, data: '0x' }, '0x10'] },
+    ];
+    const good = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x1' } });
+    const nodePost = async (url: string, body: string) => {
+      if (body.includes(silent)) throw new Error('connection refused');
+      return body.includes('eth_call') ? { error: { code: -32000, message: 'execution reverted' } } : good.nodePost(url, body);
+    };
+    const wallet = await made(deps({ kind: 'ready', adapter: fakeProvider().adapter }));
+    const readAll = (d: EmbeddedWalletRouterDeps, asked: unknown, chainId = 421614) =>
+      caller(d).embeddedWallet.readAll({ chainId, reads: asked as typeof reads });
+    expect(await readAll({ ...wallet, nodes, nodePost }, reads)).toEqual({
+      chainId: 421614,
+      answers: [{ result: '0x1', error: null }, null, { result: null, error: { code: -32000, message: 'execution reverted' } }],
+    });
+
+    good.asked.length = 0;
+    const sends = [reads[0], { method: 'eth_sendRawTransaction', params: ['0x00'] }];
+    await expect(readAll({ ...wallet, nodes, nodePost }, sends)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(readAll({ ...wallet, nodes, nodePost }, Array(17).fill(reads[0]))).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(readAll({ ...wallet, nodes, nodePost }, reads, 1)).rejects.toMatchObject({ cause: { code: 'wallet.node_unset' } });
+    const none = deps({ kind: 'ready', adapter: fakeProvider().adapter });
+    await expect(readAll({ ...none, nodes, nodePost }, reads)).rejects.toMatchObject({ cause: { code: 'wallet.node_no_wallet' } });
+    await expect(
+      protocolRouter({ ...wallet, nodes, nodePost })
+        .createCaller(edge({ headers: {}, id: 'req-nobody' }))
+        .embeddedWallet.readAll({
+          chainId: 421614,
+          reads,
+        }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(good.asked).toEqual([]);
+  });
+
   const deferred = <T>() => {
     let resolve: (value: T) => void = () => undefined;
     let reject: (err: unknown) => void = () => undefined;
@@ -354,6 +402,7 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
       },
       insert: backing.insert.bind(backing),
       markBackedUp: backing.markBackedUp.bind(backing),
+      paidFor: backing.paidFor.bind(backing),
     };
     const good = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x5' } });
     const app = protocolRouter({
@@ -600,7 +649,7 @@ describe('embeddedWallet.* mounted', () => {
       id: 'turnkey',
       displayName: 'Turnkey',
       test: false,
-      capabilities: { export: false, recovery: false },
+      capabilities: { export: true, recovery: true },
     });
     expect((await caller(deps({ kind: 'unset' }, store)).embeddedWallet.status()).provider).toMatchObject({ id: 'test', test: true });
     expect((await caller(deps({ kind: 'unset' }, store), signedIn(BOB)).embeddedWallet.status()).provider).toBeNull();
@@ -619,7 +668,7 @@ describe('embeddedWallet.* mounted', () => {
       id: 'turnkey',
       displayName: 'Turnkey',
       test: false,
-      capabilities: { export: false, recovery: false },
+      capabilities: { export: true, recovery: true },
     });
   });
 

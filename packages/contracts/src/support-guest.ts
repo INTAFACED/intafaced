@@ -21,7 +21,6 @@ export const supportGuestCreateInputSchema = z
     clientRequestId: z.string().min(1).max(200),
   })
   .strict();
-export type SupportGuestCreateInput = z.infer<typeof supportGuestCreateInputSchema>;
 
 export const supportGuestCreateResultSchema = z
   .object({
@@ -33,7 +32,6 @@ export const supportGuestCreateResultSchema = z
 export type SupportGuestCreateResult = z.infer<typeof supportGuestCreateResultSchema>;
 
 export const supportGuestVerifyInputSchema = z.object({ token: supportGuestTokenSchema }).strict();
-export type SupportGuestVerifyInput = z.infer<typeof supportGuestVerifyInputSchema>;
 
 export const supportGuestVerifyResultSchema = z
   .object({
@@ -47,7 +45,6 @@ export type SupportGuestVerifyResult = z.infer<typeof supportGuestVerifyResultSc
 export const supportGuestThreadInputSchema = z
   .object({ access: supportGuestTokenSchema, limit: z.number().int().positive().max(500) })
   .strict();
-export type SupportGuestThreadInput = z.infer<typeof supportGuestThreadInputSchema>;
 
 export const supportGuestThreadSchema = z
   .object({
@@ -64,8 +61,6 @@ export const supportGuestReplyInputSchema = z
     clientRequestId: z.string().min(1).max(200),
   })
   .strict();
-export type SupportGuestReplyInput = z.infer<typeof supportGuestReplyInputSchema>;
-export const supportGuestReplyResultSchema = supportCommentSchema;
 
 export const SUPPORT_GUEST_VERIFY_PATH = '/support/guest/verify';
 export const SUPPORT_GUEST_REQUEST_PATH = '/support/guest/request';

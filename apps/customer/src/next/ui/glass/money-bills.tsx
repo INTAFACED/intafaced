@@ -1,17 +1,20 @@
+import { useBillsInPayday } from '../rooms/payday/index.tsx';
 /**
  * Quiet Night-look Safe money & upcoming bills pane on Money (next 45 days).
  * Behind the off-by-default `one-line` switch, "Money that must stay safe" and "Upcoming bills" live in one place
  * with one calculation. When `one-line` is off, renders the unchanged Upcoming bills pane.
  */
 import { useState, type JSX } from 'react';
-import { cmp, isDec, round } from '../../base/dec.ts';
-import { money as fmtMoney } from '../../base/format.ts';
+import { cmp, isDec } from '../../base/dec.ts';
+import { cents as safeCents } from '../../base/safe-short.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
+import { useBillNoted } from '../columns/bill-noted.ts';
 import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { Title } from './parts.tsx';
@@ -35,23 +38,22 @@ function dueLabel(left: number): string {
   return `in ${left}d`;
 }
 
-function shortUsd(amount: Dec): string {
-  const whole = round(amount, 0, 'floor') === round(amount, 0, 'ceil');
-  return `$${fmtMoney(amount, { places: whole ? 0 : 2 })}`;
-}
-
 function BillAmount({ amount }: { amount: string }): JSX.Element {
   return <span className="mb-amt">{useCovered(cash(amount))}</span>;
 }
 
-function SafeFigure({ amount }: { amount: Dec }): JSX.Element {
-  return <strong>{useCovered(shortUsd(amount))}</strong>;
+/** What moves: no cent more than goes. */
+const shortUsd = (amount: Dec): string => safeCents(amount, false, 'floor');
+/** `way`: what is missing or has to stay is rounded up, what is there or moves is rounded down, as Home and the answers say it. */
+function SafeFigure({ amount, way }: { amount: Dec; way: 'ceil' | 'floor' }): JSX.Element {
+  return <strong>{useCovered(safeCents(amount, false, way))}</strong>;
 }
 
 export function BillsPane(): JSX.Element | null {
   const plug = usePlug();
   const open = useOpen();
   const who = useKnown(plug.who);
+  const managed = useBillsInPayday();
   const billsState = useLive(plug.bills ?? NO_BILLS);
   const bills = billsState.is === 'known' || billsState.is === 'old' ? billsState.value : undefined;
   const safeEnabled = oneLineOn() && Boolean(plug.safeMoney);
@@ -71,10 +73,20 @@ export function BillsPane(): JSX.Element | null {
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
 
-  if (!plug.bills || plug.mode === 'watching') return null;
-  const list = bills ?? [];
+  const shown = Boolean(plug.bills) && plug.mode !== 'watching' && !(managed && !safeEnabled);
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
+  const stands = shown && !isUnread && !isLoading;
+  const form = useBillNoted(stands, (bill) => {
+    setAdding(true);
+    setError(null);
+    // What they wrote there already stays, unless Search was told something else.
+    if (bill.name !== undefined) setName(bill.name);
+    if (bill.amount !== undefined) setAmount(bill.amount);
+    if (bill.days !== undefined) setDays(bill.days);
+  });
+  if (!shown) return null;
+  const list = bills ?? [];
   const unreadWords =
     (safeEnabled && safeStatusState.is === 'unknown' ? safeStatusState.why : undefined) ??
     (billsState.is === 'unknown' ? billsState.why : undefined) ??
@@ -182,6 +194,7 @@ export function BillsPane(): JSX.Element | null {
 
   const billsContent = adding ? (
     <form
+      ref={form}
       className="mb-form"
       onSubmit={(e) => {
         e.preventDefault();
@@ -208,13 +221,13 @@ export function BillsPane(): JSX.Element | null {
         </p>
       ) : null}
       <button type="submit" className="mb-save">
-        Save bill
+        {managed ? 'Save reminder' : 'Save bill'}
       </button>
     </form>
   ) : list.length === 0 ? (
     <p className="mb-empty">
       {safeEnabled
-        ? 'Rent or another bill coming up? Add it and it counts as safe money until it’s paid.'
+        ? 'Add a bill and its amount counts as safe money until it’s paid.'
         : 'Add bills due in the next 45 days so orders warn before putting them short.'}
     </p>
   ) : (
@@ -308,7 +321,7 @@ export function BillsPane(): JSX.Element | null {
           ) : null
         }
       >
-        Safe money
+        Safe money <ManualMark page="own-limits" what="safe money" />
       </Title>
       <div className="mb-body">
         {showSafeForm ? (
@@ -320,7 +333,7 @@ export function BillsPane(): JSX.Element | null {
             }}
           >
             <label className="mb-field">
-              <span>Choose how much money to keep separate from trading.</span>
+              <span>Keep out of trading</span>
               <span className="ms-input">
                 <em aria-hidden="true">$</em>
                 <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
@@ -354,7 +367,7 @@ export function BillsPane(): JSX.Element | null {
           <div className="ms-summary">
             <div className="ms-head">
               <span>Must stay safe</span>
-              <SafeFigure amount={safeStatus!.target!} />
+              <SafeFigure amount={safeStatus!.target!} way="ceil" />
             </div>
             {saveError ? (
               <p className="mb-err" role="status">
@@ -363,7 +376,7 @@ export function BillsPane(): JSX.Element | null {
             ) : null}
             {safeStatus?.outsideSafe === null ? (
               <p className="ms-status" role="status">
-                {safeStatus.unknownReason ?? 'We can’t check how much of your safe money is outside trading right now.'}
+                {safeStatus.unknownReason ?? 'The safe money outside trading is unknown right now.'}
               </p>
             ) : safeStatus?.covered ? (
               <p className="ms-status ok" role="status">
@@ -374,15 +387,15 @@ export function BillsPane(): JSX.Element | null {
                 <p className="ms-status warn" role="status">
                   {allShortfallInTrading && safeStatus.shortfall ? (
                     <>
-                      <SafeFigure amount={safeStatus.shortfall} /> of it is still in trading.
+                      <SafeFigure amount={safeStatus.shortfall} way="ceil" /> of it is still in trading.
                     </>
                   ) : (
                     <>
-                      <SafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
+                      <SafeFigure amount={safeStatus.outsideCents ?? safeStatus.outsideSafe!} way="floor" /> {placeWord}
                       {safeStatus.shortfall ? (
                         <>
                           {' '}
-                          — <SafeFigure amount={safeStatus.shortfall} /> short.
+                          — <SafeFigure amount={safeStatus.shortfall} way="ceil" /> short.
                         </>
                       ) : (
                         '.'
@@ -393,7 +406,7 @@ export function BillsPane(): JSX.Element | null {
                 {showTradingNote ? <p className="ms-note">Money in trading can be lost, so it never counts as safe.</p> : null}
                 {safeStatus.inTransitToSafe && cmp(safeStatus.inTransitToSafe, '0') > 0 ? (
                   <p className="ms-note">
-                    <SafeFigure amount={safeStatus.inTransitToSafe} /> is already on its way out.
+                    <SafeFigure amount={safeStatus.inTransitToSafe} way="floor" /> is already on its way out.
                   </p>
                 ) : null}
                 {safeStatus.moveOffer ? (
@@ -433,7 +446,7 @@ export function BillsPane(): JSX.Element | null {
         ) : null}
         <div className="ms-sub">
           <div className="ms-sub-head">
-            <span>Upcoming bills</span>
+            <span>{managed ? 'Bill reminders' : 'Upcoming bills'}</span>
             <button
               type="button"
               className="mb-add"
@@ -442,10 +455,10 @@ export function BillsPane(): JSX.Element | null {
                 setError(null);
               }}
             >
-              {adding ? 'Cancel' : '+ Add bill'}
+              {adding ? 'Cancel' : managed ? '+ Add reminder' : '+ Add bill'}
             </button>
           </div>
-          {billsContent}
+          {managed && !adding ? <p className="words">Review bills and reminders in Pay yourself.</p> : billsContent}
         </div>
       </div>
     </Pane>

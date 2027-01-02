@@ -49,8 +49,11 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     TRADER_RECORD_RECORDS_PER_HOUR: blankable(z.coerce.number().int().min(1).max(10_000).default(10)),
     TRADER_RECORD_MAX_FOLLOWED: blankable(z.coerce.number().int().min(0).max(1_000).default(50)),
     TRADER_RECORD_FOLLOW_SECONDS: blankable(z.coerce.number().int().min(1).max(86_400).default(900)),
-    /** Records nobody has asked for in so many days are deleted, and with the last one of an address all we hold about it. Blank: none are. */
-    TRADER_RECORD_KEEP_DAYS: blankable(z.coerce.number().int().min(1).max(3_650).optional()),
+    /**
+     * Records nobody has asked for in so many days are deleted, and with the last one of an address all we hold about it. People are promised
+     * 90, so that holds wherever nobody sets another number. It can't be switched off.
+     */
+    TRADER_RECORD_KEEP_DAYS: blankable(z.coerce.number().int().min(1).max(3_650).default(90)),
     /** How long to wait before a check that did not match is made again on fresh figures. */
     TRADER_RECORD_RECHECK_MS: blankable(z.coerce.number().int().min(0).max(60_000).default(RECHECK_MS)),
     /**
@@ -113,8 +116,7 @@ export function readSettings() {
       maxFollowed: env.TRADER_RECORD_MAX_FOLLOWED,
       followSeconds: env.TRADER_RECORD_FOLLOW_SECONDS,
       recheckMs: env.TRADER_RECORD_RECHECK_MS,
-      /** Null: nothing goes by itself. */
-      keepDays: env.TRADER_RECORD_KEEP_DAYS ?? null,
+      keepDays: env.TRADER_RECORD_KEEP_DAYS,
     },
   };
 }

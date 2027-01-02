@@ -1,10 +1,15 @@
-import { dec, roundScaled, str, times } from '../../../data/decimal';
+import { dec, str } from '../../../data/decimal';
+import { centsDown } from '../../base/cents.ts';
 import { refusalCopy } from '../../../data/refusals';
-import type { VenueEndReason } from '@intafaced/venue-contracts';
+import { isVenueBusyWords, type VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
+import { when } from '../../base/locale';
 import { moment } from '../../base/reviews';
+import type { Draft } from '../../plug';
 import type { Offered } from '../access';
+import { UNSENT } from '../later';
+import { mostOfOurs, oursOn, type OurWay } from '../our-fee';
 import { nextDay } from '../rest/met';
 import { clock } from './names';
 
@@ -42,15 +47,25 @@ export function shown(value: string): string {
 export function cents(value: string): string {
   const amount = dec(value);
   if (amount === null) return value;
-  const loses = amount < 0n;
-  const bare = loses ? -amount : amount;
-  const down = roundScaled(bare, 2, 'down');
-  const [whole = '0', fraction = ''] = str(loses && down !== bare ? down + 10n ** 16n : down).split('.');
-  return `${loses ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
+  const down = centsDown(amount);
+  const [whole = '0', fraction = ''] = str(down < 0n ? -down : down).split('.');
+  return `${down < 0n ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
 }
 
 /** A copy took the place of the account that was reviewed, or it was cleared: in this tab, in another one or on another device. */
-export const ANOTHER_ACCOUNT: Refusal = { refused: 'next.other_account', words: 'Another account stands here now. Review it again.' };
+export const ANOTHER_ACCOUNT: Refusal = { refused: 'next.other_account', words: 'You switched accounts. Review it again.' };
+/** In each browser's own words: a file of the app didn't come, as where a page stood open for longer than an update's files are kept. */
+const NOT_LOADED = /dynamically imported module|importing a module script failed/i;
+export const notLoaded = (why: unknown): boolean => NOT_LOADED.test(String(why));
+/** Something here broke before anything left. Where only a reload helps, it says that: trying again would end the same way. */
+export const brokeUnsent = (why: unknown, what = 'anything'): Refusal =>
+  notLoaded(why) ? UNSENT : { refused: 'next.failed', words: `That went wrong before ${what} was sent.` };
+/** The same after a step of this press had gone through already. `next.not_loaded` promises that nothing did, and a screen says so. */
+const BROKE_PART_WAY: Refusal = {
+  refused: 'next.broke_part_way',
+  words: 'A part of the app didn’t load, so the rest wasn’t sent. Reload the page and review it again.',
+};
+export const partWay = (one: Refusal): Refusal => (one.refused === UNSENT.refused ? BROKE_PART_WAY : one);
 export const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
 /** Check before asking for the last facts and again when they arrive, before the first write. */
 export function staleReview(
@@ -60,7 +75,7 @@ export function staleReview(
   stop: AbortSignal | undefined,
 ): Refusal | null {
   if (stop?.aborted) return STOPPED;
-  if (Date.now() >= until) return { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
+  if (Date.now() >= until) return { refused: 'next.review_old', words: 'Review expired. Nothing was sent. Review it again.' };
   if (current?.toLowerCase() !== owner.toLowerCase())
     return { refused: 'next.other_wallet', words: 'Another wallet is connected now. Nothing was sent. Review it again.' };
   return null;
@@ -68,22 +83,60 @@ export function staleReview(
 /** Asked for before anything is sent, so these words don't say that nothing was. */
 export const TRADING_FIRST: Refusal = {
   refused: 'trade.venue_session_needed',
-  words: 'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.',
+  words: 'First allow this browser to send your orders, only this once. It can never withdraw.',
   allow: 'trading',
 };
+/** Whether a frozen account still gets out of a trade here: by its wallet's own signature, or by our service's. */
+export const closesFrozen = (up: Pick<VenueUp, 'tradesSignedBy' | 'ownerSignsCloses' | 'serviceSignsCloses'> | null): boolean =>
+  up?.tradesSignedBy === 'session_key' && (up.ownerSignsCloses === true || up.serviceSignsCloses === true);
+/** Said instead of it in a frozen account, where our service gives no permission to trade. It names what was refused, and a way out only where there is one. */
+export function frozenFirst(draft: Pick<Draft, 'do'> & { readonly market?: string }, up: Parameters<typeof closesFrozen>[0]): Refusal {
+  const no = (words: string): Refusal => ({ refused: 'next.frozen', words });
+  if (draft.do === 'close')
+    return draft.market !== undefined && tradesCoins(draft.market)
+      ? no('Your account is frozen, so this coin can’t be sold here.')
+      : no('Your account is frozen, so this trade couldn’t be closed here. It stays open.');
+  if (draft.do === 'close all') return no('Your account is frozen, so nothing could be closed here. Your trades stay open.');
+  if (draft.do === 'cancel') return no('Your account is frozen, so nothing could be cancelled here. Nothing was sent.');
+  return closesFrozen(up)
+    ? no('Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.')
+    : no('Your account is frozen, so nothing new starts.');
+}
+
+/** Said with the step that allows trading here, when every place is taken. `name`: as the list of their devices calls it. Null: it isn't read yet. */
+export const roomWords = (name: string | null, used: number | null): string =>
+  ` Every place for a device is taken. ${name ?? 'The one you used longest ago'}${used === null ? '' : `, last used ${when(used)},`} has to be allowed again after this.`;
+/** Every place is taken by something that runs, so nothing makes room by itself. */
+export const NO_ROOM =
+  ' The exchange has no place left for it, and none of the others is a browser of yours. End one you no longer need first.';
 
 /** Our fee as the exchange takes it, in percent of what an order is worth: "0.05%". Null: we take none, or it can't be read. */
-export function feeShare(up: Pick<VenueUp, 'builder'> | null): string | null {
-  const bps = dec(up?.builder?.feeBps);
-  return bps === null ? null : `${shown(str(times(bps, HUNDREDTH)))}%`;
+export function feeShare(up: Pick<VenueUp, 'builder'> | null, way: OurWay = 'trade'): string | null {
+  const bps = dec(oursOn(up, way));
+  return bps === null ? null : `${shown(str(bps / 100n))}%`;
 }
-const HUNDREDTH = dec('0.01')!;
+/** The same for the button that agrees to all of them: their one yes reaches as far as the highest. */
+export function feeAgreedTo(up: Pick<VenueUp, 'builder'> | null): string | null {
+  const [usual, most] = [feeShare(up), dec(mostOfOurs(up))];
+  const share = usual === null || most === null ? usual : `${shown(str(most / 100n))}%`;
+  return share === null || share === usual ? usual : `up to ${share}`;
+}
 /** What somebody agrees to, before they do: the number stands in it. The exchange holds us to it, so more needs another yes of their wallet. */
-export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
-  const share = feeShare(up);
-  return share === null
-    ? 'What INTAFACED takes of an order can’t be read right now.'
-    : `INTAFACED takes ${share} of each order, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.`;
+export const feeWords = (up: Pick<VenueUp, 'builder'> | null, /** The order they are about to send. */ of?: OurWay): string => {
+  const [own, most] = of ? [feeShare(up, of), dec(mostOfOurs(up))] : [null, null];
+  // Two shares side by side left everybody asking which of them is theirs.
+  if (own !== null && most !== null && most > (dec(oursOn(up, of!)) ?? most))
+    return `INTAFACED takes ${own} of this order and at most ${shown(str(most / 100n))}% of any other, unless you agree to more. The exchange takes its own fee.`;
+  const [share, waits, sale] = [feeShare(up), feeShare(up, 'waits'), feeShare(up, 'sale')];
+  if (share === null) return 'What INTAFACED takes of an order can’t be read right now.';
+  // Somebody new reads this before their first order: the most it can be is what they agree to, and a smaller share of some orders is no news to them.
+  const less = waits !== null && (dec(waits.slice(0, -1)) ?? 0n) < (dec(share.slice(0, -1)) ?? 0n);
+  const other = [
+    ...(waits !== null && waits !== share && !less ? [`${waits} if it is post only`] : []),
+    ...(sale !== null && sale !== share ? [`${sale} when you sell a coin you own`] : []),
+  ];
+  const all = [less ? `up to ${share} of an order` : `${share} of each order`, ...other];
+  return `INTAFACED takes ${all.length < 2 ? all[0] : `${all.slice(0, -1).join(', ')} or ${all.at(-1)}`}. The exchange’s own fee comes on top. We can’t take more unless you agree again.`;
 };
 export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
   refused: 'next.fee_not_allowed',
@@ -94,9 +147,11 @@ export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
  * Both at once, for whoever allowed nothing yet: one press, and the exchange wants each signed by itself. `asks`: a wallet they brought asks them about
  * each. The one made with their account signs both on that press, so somebody who only ever gave an address isn't told of signatures they never see.
  */
-export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean): Refusal => ({
+export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean, of?: OurWay): Refusal => ({
   refused: TRADING_FIRST.refused,
-  words: `Two things to allow, only this once. First, this browser may trade for you, and never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
+  words: of
+    ? `Only this once: this browser may send your orders. It can never withdraw. ${feeWords(up, of)}${asks ? ' Your wallet asks you about each.' : ''} Nothing is sent yet.`
+    : `Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
   allow: 'trading and fee',
 });
 
@@ -164,7 +219,11 @@ export const waitsForPrices = (coin: string): string => `Waiting for fresh ${coi
 
 export const EXCHANGE_AWAY = "The exchange can't be reached right now.";
 
+const LOCKED = 'This opens more than is allowed right now. You can still close, cancel and take money out. Nothing was sent.';
 const OWN_WORDS: Readonly<Record<string, string>> = {
+  // Theirs says what the lock on real money lacks, which is for us (packages/real-money-lock).
+  'trade.venue.real_money_locked': LOCKED,
+  real_money_locked: LOCKED,
   'trade.email_proof_required': 'Confirm your email address first. Nothing was sent.',
   'trade.venue_session_needed': 'Allow trading in this tab first. Nothing was sent.',
   'trade.venue_session_key_gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
@@ -189,7 +248,8 @@ function ownWords(code: string | null | undefined): string | undefined {
 
 /** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
 export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
-  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : (ownWords(answer.code) ?? said(answer.message));
+  const isAway = answer.code === 'trade.venue.venue_down' && !isVenueBusyWords(answer.message);
+  const words = isAway ? EXCHANGE_AWAY : (ownWords(answer.code) ?? said(answer.message));
   return { refused: answer.code ?? `next.${answer.reason}`, words, ...unheard(answer) };
 }
 
@@ -203,7 +263,7 @@ export function notSent(result: ActionResult): Refusal | null {
     case 'refused':
       return { refused: result.code ?? 'next.refused', words: ownWords(result.code) ?? said(result.message) };
     case 'rejected':
-      return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing was sent.' };
+      return { refused: 'next.wallet_rejected', words: 'Rejected in your wallet. Nothing was sent.' };
     case 'waiting':
       return { refused: 'next.wallet_waiting', words: 'Another request is still open in your wallet. Nothing was sent.' };
     case 'wallet_failed':
@@ -222,7 +282,7 @@ const ENDED_BY: Record<VenueEndReason, string> = {
   self_trade: 'it would have met an order of your own',
   margin: 'there wasn’t enough free money for it',
   reduce_only: 'there was nothing left to close',
-  liquidated: 'the exchange closed a trade by force',
+  liquidated: 'a position was liquidated',
   delisted: 'the exchange took this market away',
   open_interest_cap: 'this market was full',
   no_liquidity: 'nobody traded at that price',
@@ -236,3 +296,9 @@ const ENDED_BY: Record<VenueEndReason, string> = {
 };
 /** Why the exchange ended an order. Null: it gave no reason that these words know. */
 export const endedBy = (reason: string): string | null => (Object.hasOwn(ENDED_BY, reason) ? ENDED_BY[reason as VenueEndReason] : null);
+
+/** Something of a wallet is on its way and stays there. What this page called sent keeps its place on it, so it is loaded anew first. */
+export const getsFree = (isOurs: boolean): string =>
+  isOurs
+    ? 'If it still isn’t there after five minutes, load this page again and send anything else from that wallet: that takes its place.'
+    : 'If it never gets there, cancel it in your wallet.';

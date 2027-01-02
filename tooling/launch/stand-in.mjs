@@ -3,19 +3,24 @@
 import http from 'node:http';
 import { serveTestVenue, testVenueChainId } from '../scripts/local-test-venue.mjs';
 
-const EXCHANGE = { host: '127.0.0.1', port: 7560 };
-await serveTestVenue({ ...EXCHANGE, appEnv: process.env.APP_ENV, chainId: testVenueChainId(''), strict: true });
-const tell = async (path, body) => {
-  const res = await fetch(`http://${EXCHANGE.host}:${EXCHANGE.port}${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
-};
-// As the real one: a trading key signs orders, an order leaves with its stop, a stop looks at the mark price, and the same id signed afresh is a second order.
-await tell('/test/switches', { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20, mergesSameId: false });
-for (const symbol of ['BTC-PERP', 'ETH-PERP']) await tell('/test/market-triggers', { symbol, sources: ['mark'] });
+async function simulator() {
+  const EXCHANGE = { host: '127.0.0.1', port: 7560 };
+  await serveTestVenue({ ...EXCHANGE, appEnv: process.env.APP_ENV, chainId: testVenueChainId(''), strict: true });
+  const tell = async (path, body) => {
+    const res = await fetch(`http://${EXCHANGE.host}:${EXCHANGE.port}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+  };
+  // As the real one: a trading key signs orders, an order leaves with its stop, a stop looks at the mark price, and the same id signed afresh is a second order.
+  await tell('/test/switches', { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20, mergesSameId: false });
+  for (const symbol of ['BTC-PERP', 'ETH-PERP']) await tell('/test/market-triggers', { symbol, sources: ['mark'] });
+}
+// The whole day has more outside: tooling/launch/day-outside.mjs.
+if (process.env.LAUNCH_DAY === 'on') await (await import('./day-outside.mjs')).outside();
+else await simulator();
 
 const box = [];
 http

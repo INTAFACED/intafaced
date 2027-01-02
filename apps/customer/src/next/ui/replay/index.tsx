@@ -2,7 +2,7 @@
  * Both futures room — lives inside Home's Night liquid glass (`ui/glass`) on desktop
  * and `ui/phone` on phone. Desk stays pure Desk with one quiet top line while picking a decision.
  */
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { foldDesk, RESULT } from '../../base/fold-desk';
@@ -17,6 +17,7 @@ import {
   standOn,
   type Outcome,
 } from '../../base/recorded';
+import { endReplay, type AskedSource } from '../../base/replay-of';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
 import type { CopyNow } from '../../plug/copy';
@@ -30,6 +31,7 @@ import type {
   ReplayTrade,
 } from '../../plug/replay';
 import { Face } from '../columns/kit';
+import { later } from '../columns/later';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
 import { AskOf } from '../phone/ten/ask';
@@ -43,7 +45,15 @@ import { rememberReplay } from './recent';
 import { createReplayPlug } from './replay-plug';
 import './replay.css';
 
-const Desktop = lazy(() => import('../desk'));
+type DeskProps = ComponentProps<typeof import('../desk').default>;
+const Desktop = later<DeskProps>(() => import('../desk').then((m) => m.default));
+/** The desk at once when its files are here: behind `lazy` the waiting line would stand for a third of a second even then. */
+function DeskHere(props: DeskProps) {
+  const way = Desktop.useWay(true);
+  // The room's guard says it, and its second try asks for the files anew.
+  if (way.failed) throw new Error('The desk of the replay did not load.');
+  return way.is ? createElement(way.is, props) : <div className="rp-state-msg">Opening the desk…</div>;
+}
 
 const ADDRESS_RE = /^0x[a-f0-9]{40}$/i;
 /** The reading outlived our service's memory of it. Another account in its place would be called "this account" on Home. */
@@ -64,6 +74,7 @@ export function ReplayRoom({
   leave,
   onDeskOpen,
   trade = null,
+  source = null,
 }: {
   readonly plug: Plug;
   readonly back: () => void;
@@ -73,8 +84,14 @@ export function ReplayRoom({
   readonly leave?: ProductProps['leave'];
   readonly onDeskOpen?: (open: boolean) => void;
   readonly trade?: ReplayTrade | null;
+  /** The account their copy was made of. Without it a copy is replayed as their own account, by what they did on it. */
+  readonly source?: AskedSource | null;
 }) {
   const replay = plug.replay;
+  // Beside the search, not after it. The phone has a ticket of its own and never needs the desk.
+  useLayoutEffect(() => {
+    if (!phone) Desktop.near();
+  }, [phone]);
   const copyState = useLive(plug.copy?.now ?? NO_COPY);
   const walletsState = useLive(plug.person?.wallets ?? NO_WALLETS);
   const ownOwnerState = useLive(replay?.ownOwner ?? NO_OWN_OWNER);
@@ -114,13 +131,15 @@ export function ReplayRoom({
       if (now.at === 'read')
         return now.found.address ? { kind: 'read', address: now.found.address } : { kind: 'borrowed', book: now.found.book ?? null };
       if (now.at === 'copied') {
+        if (source?.copied === now.made.copied)
+          return 'book' in source.from ? { kind: 'borrowed', book: source.from.book } : { kind: 'read', address: source.from.address };
         return { kind: 'copied', owner: ownAddress, address: now.made.address, copiedAt: now.made.copied };
       }
     }
     if (ownOwner.unknown) return { kind: 'waiting' };
     if (ownAddress) return { kind: 'own', owner: ownAddress };
     return null;
-  }, [copyState, ownOwner.unknown, ownAddress]);
+  }, [copyState, ownOwner.unknown, ownAddress, source]);
   const accountKey = !accountTarget
     ? 'none'
     : accountTarget.kind === 'waiting'
@@ -741,17 +760,15 @@ export function ReplayRoom({
         ) : null}
 
         <div className="rp-desk-host" aria-label="Trade desk before the ten minutes unfold">
-          <Suspense fallback={<div className="rp-state-msg">Opening the desk…</div>}>
-            <Desktop
-              key={scenario.id}
-              plug={replayPlug}
-              version={1}
-              bolder={false}
-              at={deskAt}
-              here={handleDeskHere}
-              leave={handleDeskLeave}
-            />
-          </Suspense>
+          <DeskHere
+            key={scenario.id}
+            plug={replayPlug}
+            version={1}
+            bolder={false}
+            at={deskAt}
+            here={handleDeskHere}
+            leave={handleDeskLeave}
+          />
         </div>
         {disclosureModal}
       </div>
@@ -877,6 +894,8 @@ export function ReplayRoom({
                   className="press"
                   onClick={() => {
                     setClearedTradeKey(propTradeKey);
+                    // Also when this room breaks and opens again.
+                    endReplay();
                   }}
                 >
                   Open your costliest ten minutes
@@ -1025,7 +1044,7 @@ export function ReplayRoom({
                     </div>
                   </div>
                   <div>
-                    <div className="dim rp-sm">Open P&amp;L</div>
+                    <div className="dim rp-sm">Unrealized PnL</div>
                     <div className={`rp-pair-val ${deltaTone(activePosition.unrealisedPnl)}`}>
                       {signedUsd(activePosition.unrealisedPnl)}
                     </div>

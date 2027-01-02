@@ -8,6 +8,12 @@ import { getReady } from './ahead.ts';
 import { startLiquid, type Liquid } from './liquid.ts';
 import { look } from './tone.ts';
 
+const search = vi.hoisted(() => ({ asked: 0 }));
+vi.mock('./found.tsx', () => {
+  search.asked += 1;
+  return { Found: () => null };
+});
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -16,11 +22,14 @@ afterEach(() => {
   document.documentElement.removeAttribute('style');
 });
 
+/** The test's own clock: getting ready is mostly waiting for a hand that rests and for a page that no longer changes. */
+const CLOCK = ['setTimeout', 'clearTimeout', 'performance'] as const;
+
 const alone = (on: boolean): void => void ((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = on);
 
 /** Home as the page builds it behind the desk: all of it there, and hidden. */
 function built(): { ink: HTMLCanvasElement; home: HTMLElement; asked: Record<string, number> } {
-  document.documentElement.style.zoom = '0.8';
+  document.body.style.zoom = '0.8';
   document.body.innerHTML = `
     <main class="summit"></main>
     <canvas class="pool" data-calm="0.8" style="display: none !important"></canvas>
@@ -51,6 +60,7 @@ function built(): { ink: HTMLCanvasElement; home: HTMLElement; asked: Record<str
 // Catches: the first way Home from the desk standing still for a quarter of a second, because the browser fetched Home's letters, measured each of them and drew
 // everything for the first time in the middle of the fold; and a Home that somebody on the desk can see, find or press.
 it('what a browser does only at the first showing of Home is done before somebody goes there, and nobody meets it', async () => {
+  vi.useFakeTimers({ toFake: [...CLOCK] });
   const { ink, home, asked } = built(),
     load = vi.fn(async () => []),
     before = document.body.innerHTML,
@@ -83,9 +93,14 @@ it('what a browser does only at the first showing of Home is done before somebod
     return setTimeout(go, 0);
   });
   const over = new AbortController();
-  await getReady(1, over.signal);
+  const all = getReady(1, over.signal);
+  await vi.advanceTimersByTimeAsync(5_000);
+  await all;
   over.abort();
   expect(load.mock.calls.flat().join()).toContain('Glass');
+  // Its search, too: Home asked for those files in the middle of the press that led there.
+  await vi.dynamicImportSettled();
+  expect(search.asked).toBe(1);
   // One part after the other, each for two pictures, and nothing of what Home itself keeps hidden.
   expect(shown).toEqual(['bar', 'bar', 'hero', 'hero', 'own', 'own']);
   // Nothing of it changed, but that the browser fetches its signs also while it is hidden.
@@ -137,6 +152,7 @@ it('it waits for a hand that rests, and all of it is gone the moment somebody go
 
 // Catches: a Home built ahead with three lines in each of its lists, because a hidden one has no size: the others and their signs then came in the fold.
 it('a list of the hidden Home holds all of its lines before anybody sees it', async () => {
+  vi.useFakeTimers({ toFake: [...CLOCK] });
   vi.stubGlobal('requestIdleCallback', (go: () => void) => setTimeout(go, 0));
   vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0));
   Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [] } });
@@ -164,8 +180,10 @@ it('a list of the hidden Home holds all of its lines before anybody sees it', as
   // Enough of it: what is drawn after that needs a real canvas.
   alone(false);
   const all = getReady(1, over.signal).catch(() => undefined);
-  await vi.waitFor(() => expect(lines()).toBe(20));
+  for (let i = 0; i < 100 && lines() !== 20; i++) await vi.advanceTimersByTimeAsync(5);
+  expect(lines()).toBe(20);
   over.abort();
+  await vi.advanceTimersByTimeAsync(5_000);
   await all;
   alone(true);
   const before = drawn;

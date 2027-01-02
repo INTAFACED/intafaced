@@ -2,8 +2,9 @@
 /** The Mac's receipt after an answer that was lost, and what the engine finds out about it later. TEST figures. */
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type {
+  Order,
   Account,
   Change,
   Danger,
@@ -20,12 +21,14 @@ import type {
   Plug,
   Position,
   Preview,
+  Quote,
   Reviewed,
   Told,
   Trade,
 } from '../../plug.ts';
 import type { Copied, CopyNow, CopyPart, Found } from '../../plug/copy.ts';
-import { FirstHome, ReadLine } from '../first/book.tsx';
+import { ReadLine } from '../first/book.tsx';
+import { FirstHome, Reading } from '../first/reading.tsx';
 import { useExample, useFirst, type First } from '../first/entry.ts';
 import { openVeil } from '../../base/veil.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
@@ -33,10 +36,12 @@ import type { Leaving } from '../../plug/waits.ts';
 import type { Activity, Day, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
-import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
-import { isHeard } from '../columns/left.ts';
+import { HouseIs, usePlug, type House, type Step } from '../columns/kit.tsx';
+import { LateHere } from '../columns/late-here.tsx';
+import { leftFor } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
 import { useLines as phoneLines } from '../phone/home.tsx';
+import { ROOMS } from '../phone/dock-rooms.ts';
 import { PhoneSure } from '../phone/sure.tsx';
 import { useKept } from '../columns/kept.ts';
 import { SEEN } from '../columns/meant.ts';
@@ -44,16 +49,21 @@ import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
 import { Everything } from './stage-lists.tsx';
+import { MarginForm } from './stage-forms.tsx';
+import { LinesAt, type Line as ChartLine } from './stage-lines.ts';
 import { Big, Press } from './stage-parts.tsx';
 import { Ends, LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
+import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import { AGAIN } from '../../base/again.ts';
 import { askedReplay, endReplay } from '../../base/replay-of.ts';
-import { Done } from '../columns/sure.tsx';
+import { Done, Sure as ColumnSure } from '../columns/sure.tsx';
 import type { ReplayPart } from '../../plug/replay.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What shows a read account comes with the first one. These tests are about what stands there then.
+beforeAll(() => Reading.prefetch());
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 function cell<T>(value: T): Live<T> & { set(next: T): void } {
@@ -69,6 +79,7 @@ function cell<T>(value: T): Live<T> & { set(next: T): void } {
   };
 }
 const SENT = 1_000;
+const noticeScope = cell('stage');
 let told: ReturnType<typeof cell<readonly Told[]>>, holds: ReturnType<typeof cell<readonly Hold[]>>, root: Root, box: HTMLElement;
 // A subscription to the full list would count even an unrelated answer as seen after three seconds.
 const filtered = (): Partial<Plug> => ({
@@ -84,6 +95,7 @@ const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
 const draw = (page: JSX.Element, more: Partial<Plug> = {}, house: Partial<House> = {}): void => {
   const plug = partial<Plug>({
+    noticeScope,
     told,
     holds,
     positions: cell([]),
@@ -102,6 +114,67 @@ beforeEach(() => {
   root = createRoot(box);
 });
 afterEach(() => act(() => root.unmount()));
+
+// Catches: Most following a drag or losing its mark when the limit moves (#20696). A fixed quote hides both.
+test('Most stops following when the liquidation line is dragged', () => {
+  const market = 'BTC-PERP',
+    changes = cell(0),
+    quote = cell(partial<Quote>({ mark: '100000' }));
+  let most = '250',
+    drag: ChartLine['drag'];
+  draw(
+    <LinesAt.Provider
+      value={(shown) => {
+        drag = shown?.lines.find((l) => l.drag)?.drag;
+      }}
+    >
+      <MarginForm id="BTC" market={market} way="take" />
+    </LinesAt.Provider>,
+    {
+      previewChanges: changes,
+      positions: cell([partial<Position>({ market, marginMode: 'isolated', side: 'long', entry: '100000', size: '1' })]),
+      quote: () => quote,
+      marginFor: () => ({ change: 'take', amount: '120' }),
+      preview: () =>
+        partial<Preview>({
+          problems: [],
+          liquidation: { before: '65000', after: '75000' },
+          ownMargin: { asset: 'USDC', most, keeps: '100', before: { margin: '400', free: '600' }, after: null },
+        }),
+    },
+  );
+  const field = box.querySelector('input')!,
+    pick = box.querySelector<HTMLButtonElement>('.picks button')!;
+  act(() => pick.click());
+  expect(field.value).toBe('250');
+  most = '248.987';
+  act(() => changes.set(1));
+  expect(field.value).toBe('248.98');
+  expect(pick.getAttribute('aria-pressed')).toBe('true');
+  act(() => drag!('73000'));
+  most = '255';
+  act(() => changes.set(2));
+  expect(field.value).toBe('120');
+  expect(pick.getAttribute('aria-pressed')).toBe('false');
+});
+
+// Catches: the row a cent under the sentence below it, which rounds what has to stay up (#23162).
+test('the minimum margin is rounded up, as in the sentence that refuses more', () => {
+  const quote = cell(partial<Quote>({ mark: '100000' }));
+  draw(<MarginForm id="BTC" market="BTC-PERP" way="take" />, {
+    positions: cell([partial<Position>({ market: 'BTC-PERP', marginMode: 'isolated', side: 'long', entry: '100000', size: '1' })]),
+    quote: () => quote,
+    marginFor: () => null,
+    preview: () =>
+      partial<Preview>({
+        problems: [],
+        liquidation: { before: '65000', after: null },
+        ownMargin: { asset: 'USDC', most: '250', keeps: '99.2912', before: { margin: '400', free: '600' }, after: null },
+      }),
+  });
+  const row = [...box.querySelectorAll('.tell')].find((x) => x.textContent!.startsWith('Minimum margin'))!;
+  expect(row.textContent).toBe('Minimum margin$99.30');
+});
 
 // Catches: the plate somebody is about to hold dropping by 150 to 240 px when the words and figures of the review come in above it (25 Dec 2026).
 test('what is held stands last, alone in the foot, before the words come, with them and while the order goes out', async () => {
@@ -140,13 +213,13 @@ test('what is held stands last, alone in the foot, before the words come, with t
   }
 });
 
-// Catches: a limit sale of coins somebody owns called "Make your HYPE long smaller", on the laptop and on the phone (#18751).
+// Catches: a limit sale of coins somebody owns called "Reduce your HYPE long", on the laptop and on the phone (#18751).
 test.each([
   ['spot', 'shrinks', 'Sell part of your HYPE'],
   ['spot', 'closes', 'Sell all of your HYPE'],
-  ['perp', 'shrinks', 'Make your HYPE long smaller'],
+  ['perp', 'shrinks', 'Reduce your HYPE long'],
   ['perp', 'closes', 'Close your HYPE long'],
-] as const)('a %s order that %s what is there is titled "%s", on its button too', async (kind, effect, title) => {
+] as const)('a %s limit order that %s a position keeps "%s" in the heading and on the button', async (kind, effect, title) => {
   const market = kind === 'spot' ? 'HYPE-USDC' : 'HYPE-PERP',
     draft: Draft = {
       do: 'open',
@@ -176,8 +249,47 @@ test.each([
       review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
     });
     await act(async () => {});
-    expect(box.querySelector('.r-title b, .s-head b')!.textContent).toBe(title);
+    expect(box.querySelector('.r-title b, .s-head b')!.textContent).toBe(`${title} · Limit order`);
+    expect(box.textContent).toContain('Sell at 70.000 or higher.');
     expect(box.textContent).toContain(`Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}`);
+  }
+});
+
+// Catches: "estimated, at –" for the stop and a dash for the worst price of an order that is moved (walked on the beta, 31 Dec 2026).
+test('the review of a moved order shows its prices, also once the old one is gone', async () => {
+  const draft: Draft = { do: 'change order', orderId: 'one', price: '41000' },
+    orders = cell([partial<Order>({ id: 'one', market: 'BTC-PERP', side: 'buy', kind: 'limit', price: '42000' })]),
+    preview = partial<Preview>({
+      effect: 'opens',
+      size: '0.01',
+      price: '41000',
+      worst: '41000',
+      ifStop: '-10',
+      ownAt: { stop: '40000', target: null },
+      before: { equity: '1000', free: '900', marginUsed: '0' },
+      after: { equity: '1000', free: '800', marginUsed: '0' },
+      liquidation: { before: null, after: '35000' },
+      problems: [],
+    });
+  for (const page of [
+    <Review key="mac" draft={draft} />,
+    <PhoneSure key="phone" draft={draft} at={0} />,
+    <ColumnSure key="column" draft={draft} />,
+  ]) {
+    orders.set([partial<Order>({ id: 'one', market: 'BTC-PERP', side: 'buy', kind: 'limit', price: '42000' })]);
+    draw(page, {
+      who: cell({ as: 'person', name: null, blocked: null }),
+      markets: cell([partial<Market>({ id: 'BTC-PERP', base: 'BTC', kind: 'perp', priceStep: () => '1' })]),
+      orders,
+      book: () => cell(null) as never,
+      quote: () => cell(null) as never,
+      preview: () => preview,
+      review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
+    });
+    await act(async () => {});
+    for (const says of ['41,000', '40,000', '35,000']) expect(box.textContent).toContain(says);
+    act(() => orders.set([]));
+    for (const says of ['41,000', '40,000', '35,000']) expect(box.textContent).toContain(says);
   }
 });
 
@@ -222,7 +334,7 @@ test('a review hands focus to Allow trading and needs a fresh Enter to start it 
   }
 });
 
-// Catches: "Connect the wallet you trade with first." over a dead button, for somebody who came without an account and typed the sentence we suggest.
+// Catches: "Connect your trading wallet first." over a dead button, for somebody who came without an account and typed the sentence we suggest.
 test('a review leads somebody who is not signed in to the sign-in', async () => {
   const left: string[] = [];
   vi.useFakeTimers();
@@ -230,7 +342,7 @@ test('a review leads somebody who is not signed in to the sign-in', async () => 
     <Review draft={{ do: 'close all' }} />,
     {
       who: cell({ as: 'visitor', name: null, blocked: 'Sign in to trade.' }),
-      review: async () => ({ refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' }),
+      review: async () => ({ refused: 'next.no_wallet', words: 'Connect your trading wallet first.' }),
       preview: () => partial<Preview>({ problems: [] }),
     },
     { leave: (to) => void left.push(to.room) },
@@ -246,13 +358,40 @@ test('a review leads somebody who is not signed in to the sign-in', async () => 
   expect(left).toEqual(['door']);
 });
 
+// Catches: an Enter on its way to the review that let INTAFACED set stops and ended another browser's permission, before anybody read that it does.
+test('the keyboard never comes by itself to a permission that ends the one of another device', async () => {
+  const start = vi.fn(async () => {});
+  document.body.append(box);
+  vi.useFakeTimers();
+  try {
+    draw(<Review draft={{ do: 'cancel', orders: 'all' }} />, {
+      who: cell({ as: 'person', name: null, blocked: null }),
+      review: async () => ({
+        refused: 'next.stops_not_allowed',
+        words: 'Chrome on Linux has to be allowed again after this.',
+        next: { words: 'Allow stops', ends: true as const, start },
+      }),
+    });
+    await act(async () => void vi.advanceTimersByTime(SEEN));
+    const button = box.querySelector<HTMLButtonElement>('button.press')!;
+    expect(button.textContent).toContain('Allow stops');
+    expect(box.textContent).toContain('Chrome on Linux has to be allowed again');
+    expect(document.activeElement).not.toBe(button);
+    await act(async () => button.click());
+    expect(start).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    box.remove();
+  }
+});
+
 // Catches: "Allow trading · Enter" under an amount, where Enter did nothing. The amount has the keyboard from the start.
 test('Enter in the amount presses the button that carries its sign, once, and a permission only after its words were seen', async () => {
   let started = 0,
     asked = 0;
-  const step = { words: 'Allow trading', start: async () => void started++ },
+  const step: Step = { words: 'Allow trading', start: async () => void started++ },
     go = (): void => void asked++;
-  const form = (next: typeof step | undefined): JSX.Element => (
+  const form = (next: Step | undefined): JSX.Element => (
     <div className="form">
       <Big label="You pay" value="50" set={() => {}} go={go} />
       <Press press={go} step={next}>
@@ -282,7 +421,15 @@ test('Enter in the amount presses the button that carries its sign, once, and a 
     expect([asked, started]).toEqual([1, 0]);
     enter();
     expect([asked, started]).toEqual([1, 1]);
+    // One that ends another device's permission only gets the keyboard: the next Enter is its own.
+    document.body.append(box);
+    draw(form({ ...step, words: 'Allow stops', ends: true }));
+    await act(async () => void vi.advanceTimersByTime(SEEN));
+    enter();
+    expect([asked, started]).toEqual([1, 1]);
+    expect(document.activeElement?.textContent).toContain('Allow stops');
   } finally {
+    box.remove();
     vi.useRealTimers();
   }
 });
@@ -291,26 +438,57 @@ test('a lost answer stands until the engine knows, and then its own sentence sta
   holds.set([{ market: 'ETH-PERP', since: SENT } as Hold]);
   show(
     { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as Draft,
-    { result: 'unanswered', words: 'No answer came back.' } as Outcome,
+    { result: 'unanswered', words: 'No answer came back.', presses: ['mine'] } as Outcome,
   );
-  expect(box.textContent).toContain('We are finding out');
+  expect(box.textContent).toContain('Unconfirmed');
   // what was said before this press is about another order
   act(() => told.set([{ market: 'ETH-PERP', at: SENT - 1, words: 'An older one went through.', reached: true }]));
   expect(box.textContent).not.toContain('An older one');
+  // nor is what another press in that market is told now, at the very same moment
+  const other = { market: 'ETH-PERP', at: SENT + 5, review: 'other', words: 'Another one went through.', reached: true };
   act(() => {
     holds.set([]);
-    told.set([{ market: 'ETH-PERP', at: SENT + 5, words: 'It never arrived. Nothing was sold.', reached: false }]);
+    told.set([other]);
   });
+  expect(box.textContent).toContain('Unconfirmed');
+  expect(box.textContent).not.toContain('Another one');
+  act(() => told.set([{ ...other, review: 'mine', words: 'It never arrived. Nothing was sold.', reached: false }, other]));
   expect(box.textContent).toContain('There is an answer now');
   expect(box.textContent).toContain('It never arrived. Nothing was sold.');
-  expect(box.textContent).not.toContain('We are finding out');
+  expect(box.textContent).not.toMatch(/Unconfirmed|Another one/);
+});
+
+// Catches: a second close of everything, offered because another press in that market never arrived, while this one may be closing it.
+test('close everything offers what is left only after its own answers', () => {
+  const open = cell([partial<Position>({ market: 'ETH-PERP', side: 'long', size: '1' })]);
+  const never = (review: string, words: string) => ({ market: 'ETH-PERP', at: SENT + 5, review, words, reached: false });
+  show(
+    { do: 'close all' } as Draft,
+    {
+      result: 'unanswered',
+      words: 'BTC declined. ETH: No answer came back.',
+      presses: ['mine.ETH-PERP'],
+      atOnce: 'BTC declined.',
+    } as Outcome,
+    {
+      positions: open,
+    },
+  );
+  const again = () => [...box.querySelectorAll('button')].some((one) => one.textContent?.startsWith('Close '));
+  act(() => told.set([never('other.ETH-PERP', 'Another one never arrived.')]));
+  expect(again()).toBe(false);
+  act(() => told.set([never('other.ETH-PERP', 'Another one never arrived.'), never('mine.ETH-PERP', 'It never arrived.')]));
+  expect(again()).toBe(true);
+  expect(box.textContent).toContain('BTC declined.');
+  expect(box.textContent).toContain('It never arrived.');
+  expect(box.textContent).not.toMatch(/No answer came back|Another one/);
 });
 
 // Catches: "It didn’t happen" over an order that may have gone through, when Home's line about it is opened.
 test('the page behind that line on Home never says that an order without an answer failed', () => {
   holds.set([{ market: 'ETH-PERP', since: SENT } as Hold]);
   draw(<LostIs market="ETH-PERP" since={SENT} words="Something sent in ETH has no answer yet." />, filtered());
-  expect(box.textContent).toContain('No answer yetWe are finding outSomething sent in ETH has no answer yet.');
+  expect(box.textContent).toContain('No answer yetUnconfirmedSomething sent in ETH has no answer yet.');
   expect(box.textContent).not.toContain('It didn’t happen');
   act(() => {
     holds.set([]);
@@ -322,6 +500,34 @@ test('the page behind that line on Home never says that an order without an answ
   expect(box.textContent).toContain('There is an answer now');
   expect(box.textContent).toContain('It did arrive.');
   expect(box.textContent).not.toContain('Another one.');
+});
+
+// Catches: "Check Open orders and History" on the phone and on the Mac's Home, where nothing has those names (#20602).
+test('a cancellation that never arrived names the places that the phone and Home have', () => {
+  // Home and the coin's page tell it for a day.
+  const market = 'ETH-PERP',
+    at = Date.now(),
+    lost: Told = { market, at, reached: false, words: `Your cancellation in ETH at 15:15 never reached the exchange. ${LOOK_ON_DESK}` },
+    out: Outcome = { result: 'unanswered', words: 'No answer came back.', presses: ['mine'] },
+    draft: Draft = { do: 'cancel', market, orders: ['one'] };
+  told.set([{ ...lost, review: 'mine' }]);
+  // The coin's page tells it only until it was read, so it comes first.
+  const pages = {
+    'the page of the coin': <LateHere markets={[market]} />,
+    'the receipt on the Mac': <Receipt draft={draft} out={out} words="TEST" since={SENT} />,
+    'the receipt on the phone': <Done draft={draft} out={out} words="TEST" since={SENT} />,
+    'its line on Home': <LostIs market={market} since={at} words="" only />,
+  };
+  for (const [name, page] of Object.entries(pages)) {
+    draw(<div key={name}>{page}</div>, { became: told, who: cell({ as: 'person', name: null, blocked: null }) });
+    expect(box.textContent, name).toContain(`never reached the exchange. ${LOOK_FROM_HOME}`);
+    expect(box.textContent, name).not.toMatch(/Open orders|History/);
+  }
+  const rooms = ROOMS.map(([, name]) => name);
+  for (const room of ['Home', 'Activity']) {
+    expect(LOOK_FROM_HOME).toContain(room);
+    expect(rooms, 'a button at the foot of the phone').toContain(room);
+  }
 });
 
 // Catches: "See" beside "3 SOL at 52" that opened with what became of "4 SOL at 51", and took both off Home as read.
@@ -337,7 +543,7 @@ test('"See" on one of several received orders tells about that one, and leaves t
   const became = cell<readonly Told[]>([did(1, '4'), did(2, '3'), did(3, '2')]);
   // Another order in that market has no answer yet: that is no word about this one.
   holds.set([{ market: 'SOL-PERP', since: at } as Hold]);
-  const lines = () => received(partial<Plug>({ markets: cell([]), became }));
+  const lines = () => received(partial<Plug>({ markets: cell([]), became, noticeScope }));
   const three = lines().find((x) => x.says?.includes('3 SOL'))!;
   expect(three.page.k).toBe('lost');
   draw(<LostIs {...(three.page as Extract<Page, { k: 'lost' }>)} />, { became, told: became });
@@ -379,7 +585,12 @@ test.each([
 
 // Catches: a batch receipt acknowledging a different order. An isolated reply cannot expose this.
 test('several orders of one press: one without an answer is no tick, and says when it has one', () => {
-  const part = (market: string, state: string) => ({ market, state, words: `Close ${market}` });
+  const part = (market: string, state: string) => ({
+    market,
+    state,
+    words: `Close ${market}`,
+    ...(state === 'unanswered' ? { press: `mine.${market}` } : {}),
+  });
   show(
     { do: 'close all' } as Draft,
     { result: 'accepted', filled: '0', orders: [], parts: [part('BTC-PERP', 'done'), part('ETH-PERP', 'unanswered')] } as never,
@@ -388,16 +599,16 @@ test('several orders of one press: one without an answer is no tick, and says wh
   expect(box.textContent).toContain('Not every answer is here yet');
   expect(box.textContent).toContain('no answer yet');
   const other = { market: 'BTC-PERP', at: SENT + 3, words: 'A different order filled.', reached: true },
-    older = { market: 'ETH-PERP', at: SENT - 1, words: 'An earlier order filled.', reached: true };
+    older = { market: 'ETH-PERP', at: SENT + 5, review: 'other.ETH-PERP', words: 'An earlier order filled.', reached: true };
   act(() => told.set([other, older]));
   expect(box.textContent).not.toContain(other.words);
   expect(box.textContent).not.toContain(older.words);
-  expect(isHeard(other)).toBe(false);
+  expect(leftFor({ noticeScope }).isHeard(other)).toBe(false);
   expect(box.textContent).toContain('no answer yet');
-  const answer = { market: 'ETH-PERP', at: SENT + 5, words: 'It arrived and is closed.', reached: true };
+  const answer = { market: 'ETH-PERP', at: SENT + 5, review: 'mine.ETH-PERP', words: 'It arrived and is closed.', reached: true };
   act(() => told.set([answer, other, older]));
-  expect(isHeard(answer)).toBe(true);
-  expect(isHeard(other)).toBe(false);
+  expect(leftFor({ noticeScope }).isHeard(answer)).toBe(true);
+  expect(leftFor({ noticeScope }).isHeard(other)).toBe(false);
   expect(box.textContent).toContain('Every answer is here now');
   expect(box.textContent).toContain('It arrived and is closed.');
   expect(box.textContent).not.toContain('no answer yet');
@@ -409,9 +620,23 @@ test('a close shows what the trade made after fees, and never its size in that p
     draft = { do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' } as Draft,
     out = { result: 'accepted', filled: '0.99', price: '60.367', orders: ['0x1'], protected: false } as Outcome,
     figure = (): string => box.querySelector('.slip > strong')?.textContent ?? '';
-  show(draft, out, { records, markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]) });
+  const trades = cell<readonly Trade[]>([
+    partial<Trade>({
+      market: 'SOL-PERP',
+      closingFillId: 'another',
+      entry: '70.123',
+      result: '-9.81',
+      openedAt: SENT - 60_000,
+      closedAt: SENT,
+    }),
+  ]);
+  show(draft, out, {
+    records,
+    trades,
+    markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]),
+  });
   expect(figure()).toBe('');
-  expect(box.textContent).toContain('What it madebeing read');
+  expect(box.textContent).toContain('Realized PnLChecking…');
   act(() =>
     records.set([
       partial<OrderRecord>({
@@ -428,8 +653,22 @@ test('a close shows what the trade made after fees, and never its size in that p
     ]),
   );
   expect(figure()).toBe('−$0.15');
-  for (const says of ['the whole trade, after fees', 'Worth$59.76', 'Fee$0.0598', 'This close alone−$0.02'])
-    expect(box.textContent).toContain(says);
+  expect(box.textContent).not.toContain('70.123');
+  act(() =>
+    trades.set([
+      partial<Trade>({
+        market: 'SOL-PERP',
+        closingFillId: 'a',
+        entry: '60.327',
+        result: '-0.151776',
+        openedAt: SENT - 900_000,
+        closedAt: SENT,
+      }),
+    ]),
+  );
+  expect(box.textContent).toContain('Entry60.327');
+  expect(box.textContent).toContain('Time held15 min');
+  for (const says of ['Net PnL', 'Value$59.76', 'Closing fee$0.0598', 'Close PnL after fee−$0.02']) expect(box.textContent).toContain(says);
 });
 
 // Catches: the receipt of a trade that lost saying nothing about living it again, on the laptop and on the phone, while Activity offers it (seen on the
@@ -444,6 +683,7 @@ test.each([
     trades = cell<readonly Trade[]>([lost('older', now - 3_600_000)]),
     left: string[] = [],
     plug = partial<Plug>({
+      who: cell({ as: 'person', name: null, blocked: null }),
       told,
       holds,
       trades,
@@ -518,7 +758,7 @@ test('a coin that was bought says how much of it first, then the price, what was
     ]),
   );
   expect(figure()).toBe('1.66 SOL');
-  for (const says of ['Price60.168', 'You paid$99.88', 'Fee0.001162 SOL', 'You got, after the fee1.658838 SOL'])
+  for (const says of ['Fill price60.168', 'You paid$99.88', 'Fee0.001162 SOL', 'You got, after the fee1.658838 SOL'])
     expect(box.textContent).toContain(says);
 });
 
@@ -603,8 +843,8 @@ test('an order that waited tells what filled of it since, and how much of the tr
     { records, positions, markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]) },
   );
   // What another trade has for a stop says nothing about an order that waits.
-  expect(box.textContent).not.toContain('Protected now');
-  for (const says of ['It waits for your price', 'You asked for1.5 SOL at 59.8', 'Fillednothing yet', 'The target at 70not done'])
+  expect(box.textContent).not.toContain('Stop loss covers');
+  for (const says of ['It waits for your price', 'Requested1.5 SOL at 59.8', 'FilledPending', 'The target at 70not done'])
     expect(box.textContent).toContain(says);
   act(() => {
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: exit, target: null, guardsRead: 'known' })]);
@@ -613,9 +853,9 @@ test('an order that waited tells what filled of it since, and how much of the tr
   for (const says of [
     'SOL long is open',
     'Filled0.9 of 1.5 SOL at 59.79',
-    'The other 0.6 SOLstill waits',
+    'Remaining 0.6 SOLOpen',
     'Fee$0.03',
-    'Protected now0.3 of 0.9 SOL, at 55',
+    'Stop loss covers0.3 of 0.9 SOL, at 55',
     'The target at 70not done',
   ])
     expect(box.textContent).toContain(says);
@@ -624,11 +864,11 @@ test('an order that waited tells what filled of it since, and how much of the tr
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'known' })]),
   );
-  expect(box.textContent).toContain('Protected nownothing, it has no auto-sell');
+  expect(box.textContent).toContain('Stop loss coversNone · No stop loss');
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'unknown' })]),
   );
-  expect(box.textContent).toContain('Protected nownot read');
+  expect(box.textContent).toContain('Stop loss coversUnknown');
 });
 
 // Catches: "SOL is closed" and "Filled 2.46 SOL" together on a long that had just opened: the trades on the page were still those from before it.
@@ -646,19 +886,19 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
     };
   expect(seen(opens, {})).toBe('Your order filled');
   expect(box.textContent).toContain('Filled2.46 SOL at 60.468');
-  expect(box.textContent).not.toContain('What it made');
+  expect(box.textContent).not.toContain('Realized PnL');
   expect(seen(opens, {}, [long])).toBe('SOL long is open');
   // The stop that went out with it hasn't been read, and that isn't "none".
-  expect(box.textContent).toContain('Protected nownot read');
+  expect(box.textContent).toContain('Stop loss coversUnknown');
   expect(seen(opens, { left: { side: 'long', size: '2.46' } })).toBe('SOL long is open');
-  expect(seen({ ...opens, side: 'short' } as Draft, { left: { side: 'long', size: '1' } })).toBe('SOL is smaller now');
+  expect(seen({ ...opens, side: 'short' } as Draft, { left: { side: 'long', size: '1' } })).toBe('SOL position reduced');
   expect(seen({ ...opens, side: 'short' } as Draft, { left: null })).toBe('SOL is closed');
   // A close says what is left, also while the page still shows the trade as it was.
   expect(seen(half, {}, [long])).toBe('Your order filled');
   expect(seen(half, {})).toBe('Your order filled');
-  expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL is smaller now');
+  expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL position reduced');
   expect(seen(half, { left: null }, [long])).toBe('SOL is closed');
-  expect(box.textContent).not.toContain('Protected now');
+  expect(box.textContent).not.toContain('Stop loss covers');
 });
 
 // Catches: "BTC long is open" with no word about its stop while the trade isn't in the list yet, as if the stop hadn't gone with it (25 Dec 2026).
@@ -669,13 +909,13 @@ test('the stop that went out with a trade is said as being read until the trade 
     opens = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'market', stop: '55' } as Draft;
   show(opens, out, { records: cell<readonly OrderRecord[]>([]), markets, positions });
   expect(box.textContent).toContain('SOL long is open');
-  expect(box.textContent).toContain('Protected nowbeing read');
+  expect(box.textContent).toContain('Stop loss coversChecking…');
   const stop = partial<Exit>({ trigger: '55', covers: '1' });
   act(() => positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '2', stop, target: null, guardsRead: 'known' })]));
-  expect(box.textContent).toContain('Protected nowall of it, at 55');
-  expect(box.textContent).not.toContain('Protected nowbeing read');
+  expect(box.textContent).toContain('Stop loss coversall 2 SOL, at 55');
+  expect(box.textContent).not.toContain('Stop loss coversChecking…');
   show({ ...opens, stop: 'none' } as Draft, out, { records: cell<readonly OrderRecord[]>([]), markets, positions: cell([]) });
-  expect(box.textContent).not.toContain('Protected now');
+  expect(box.textContent).not.toContain('Stop loss covers');
 });
 
 // Catches: "The exchange is too slow right now" with "Allow stops" as the only button: a permission that is missing elsewhere mends nothing here.
@@ -874,7 +1114,7 @@ test('a price move only projects the balance in the account where it was tried',
   expect(box.querySelector('[role=slider]')).toBeNull();
 });
 
-// Catches: two anonymous "Money lands, late" rows, or an incoming coin described as dollars.
+// Catches: two anonymous "Transfer arrives, late" rows, or an incoming coin described as dollars.
 test('Home lists only known amounts coming to this account, in their own unit', () => {
   const moving = partial<Move>({
     id: 'incoming',
@@ -1207,7 +1447,7 @@ test('Activity tells a coin that was bought or sold as its receipt did', () => {
       arrives: { amount: '503.6472', asset: 'DOGE' },
     },
   );
-  for (const says of ['Price0.049282', 'You paid$24.84', 'Fee0.3528 DOGE', 'You got, after the fee503.6472 DOGE'])
+  for (const says of ['Fill price0.049282', 'You paid$24.84', 'Fee0.3528 DOGE', 'You got, after the fee503.6472 DOGE'])
     expect(bought).toContain(says);
   const sold = said(
     { words: 'DOGE sold', more: '504 at 0.05', effect: '0.34', fee: '0.0176' },
@@ -1310,10 +1550,10 @@ test('the filled size and average price explain the cents of the receipt', () =>
   };
   // 0.01 at 49,995 and 0.01 at 49,994.
   close('0.02', '49994.5');
-  expect(box.textContent).toContain('Worth$999.89');
+  expect(box.textContent).toContain('Value$999.89');
   expect(box.textContent).toContain('Filled0.02 BTC at 49,994.5');
   close('1234.00001', '50000');
-  expect(box.textContent).toContain('Worth$61,700,000.50');
+  expect(box.textContent).toContain('Value$61,700,000.50');
   expect(box.textContent).toContain('Filled1,234.00001 BTC at 50,000');
 });
 
@@ -1345,11 +1585,11 @@ test('what can be lost follows the live risk and position independently', () => 
   expect(box.textContent).not.toContain('$12.20');
 });
 
-// Catches: Home review card showing "Stop" and "If the auto-exit only fills at …" instead of side-aware auto-sell/auto-close (#19242).
+// Catches: Home review card showing "Stop" and "If the stop loss only fills at …" instead of side-aware stop loss (#19242).
 test.each([
-  ['long', 'Auto-sell', 'If the auto-sell only fills at 2,900'],
-  ['short', 'Auto-close', 'If the auto-close only fills at 52,000'],
-] as const)('Home review Ends card names %s exits as %s, never Stop or auto-exit', (side, heading, reachText) => {
+  ['long', 'Stop loss', 'If the stop loss only fills at 2,900'],
+  ['short', 'Stop loss', 'If the stop loss only fills at 52,000'],
+] as const)('Home review Ends card names %s exits as %s, never Stop or stop loss', (side, heading, reachText) => {
   const stopPrice = side === 'long' ? '2940' : '51000';
   const reachPrice = side === 'long' ? '2900' : '52000';
   const v = partial<Preview>({

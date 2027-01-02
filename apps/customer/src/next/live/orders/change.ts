@@ -5,15 +5,17 @@
  * order twice from two devices only knows new orders.
  */
 import { canonical, entryKeyOf, keys, sentTogether, type ExitLeg, type OrderIntent, type VenueOrder } from '../../../features/trade/plain';
-import type { Draft, Preview } from '../../plug';
+import type { Aim, Draft, Preview, Trail } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
-import { freed } from './aside';
+import { asideAt, freed } from './aside';
 import { dollarsIn, freeAfter, positionIn, withMoreFree, type Facts } from './facts';
-import { exitsOf, isExit, kindOf, orderFill } from './guards';
+import { attachedExits, exitsOf, exitsOnceIn, isExit, kindOf, orderFill, waitsToEnter } from './guards';
 import { owes } from './keep';
 import { cancelStep, CHANGED, first, newDraft, no, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
+import { inParts, shareOf } from './targets';
+import { legWith, trailOf, trailTo } from './trail';
 import { coinOf, shown, type Refusal } from './words';
 
 type Change = Extract<Draft, { do: 'change order' }>;
@@ -21,6 +23,11 @@ const GONE: Refusal = { refused: 'next.no_such_order', words: 'That order is no 
 
 export const orderIn = (f: Pick<Facts, 'orders'>, id: string): VenueOrder | null =>
   f.orders.find((o) => o.venueClientOrderId === id || o.venueOrderId === id) ?? null;
+
+const UNREAD_EXITS = no(
+  'next.stop_not_together',
+  "What is to protect this order once it fills can't be read right now, so nothing is changed.",
+);
 
 /** The account as if this order had never been placed: the margin the exchange keeps for it is free. */
 export function withoutIt(f: Facts, order: VenueOrder): Facts {
@@ -47,7 +54,10 @@ export function planChange(draft: Change, f: Facts): Planned {
   const id = order.venueClientOrderId;
   if (!id) return no('next.order_not_ours', "This order wasn't placed here, so it can't be changed here. Cancel it and place a new one.");
   if (order.trigger && isExit(order)) return moveExit(draft, order, f);
-  if (order.trigger) return no('next.not_here', 'This order waits for its price. Cancel it and place it again with the price you want.');
+  if (waitsToEnter(order)) return moveEntry(draft, order, f);
+  /** Its price came, and it rests at its limit since. Our service sets its stop and its target, and the exchange holds none of them yet. */
+  const fired = order.trigger !== null && order.trigger !== undefined;
+  if (fired && f.owed === null) return UNREAD_EXITS;
   if (order.type !== 'limit') return no('next.not_here', 'Only a limit order can be changed.');
   const [filled, total] = [dec(order.filled) ?? ZERO, dec(order.amount) ?? ZERO];
   const price = draft.price ?? order.price;
@@ -61,19 +71,42 @@ export function planChange(draft: Change, f: Facts): Planned {
   const samePrice = compare(dec(price) ?? ZERO, dec(order.price)!) === 0;
   if (samePrice && size === total) return no('next.no_change', 'That is how it already is.');
 
-  const exits = exitsOf(f, id);
+  const exits = fired
+    ? exitsOnceIn(f.owed ?? [], id).map(({ kind, triggerPrice }): VenueOrder => ({
+        ...order,
+        reduceOnly: true,
+        waitsForEntry: true,
+        trigger: { ...order.trigger!, role: kind, price: triggerPrice },
+      }))
+    : attachedExits(f, id);
+  if (exits.some((o) => !o.waitsForEntry))
+    return no(
+      'next.stop_not_together',
+      'An exit is already active for this order. Changing the rest would leave it without that exit. Cancel the rest instead.',
+    );
   if (exits.length > 0 && filled > ZERO)
     return no(
       'next.stop_not_together',
       'Part of this order has filled, and changing it would take the stop off that part. Cancel the rest instead: your position keeps what protects it.',
     );
-  const at = (role: 'stop' | 'target') => exits.find((o) => kindOf(o.trigger!.role) === role)?.trigger?.price;
-  const legs = (['stop', 'target'] as const).flatMap((role): ExitLeg[] => {
-    const trigger = at(role);
-    return trigger ? [[role === 'stop' ? 'stop_loss' : 'take_profit', canonical(trigger)]] : [];
-  });
-  const judged = judge(order, { price, left, stop: at('stop'), target: at('target') }, withoutIt(f, order));
+  const legOf = (role: 'stop' | 'target') => exits.find((o) => kindOf(o.trigger!.role) === role);
+  const guard = legOf('stop');
+  const trail = (guard && trailOf(guard)) ?? undefined;
+  const at = (role: 'stop' | 'target') => legOf(role)?.trigger?.price;
+  /** Each target keeps its share of the order, whatever size that becomes. */
+  const targets = exits
+    .filter((o) => kindOf(o.trigger!.role) === 'target')
+    .map((o) => ({ at: o.trigger!.price, share: shareOf(o.amount, order.amount) }));
+  const judged = judge(order, { price, left, stop: at('stop'), target: at('target'), targets, trail }, withoutIt(f, order));
   if ('refused' in judged) return { ok: false, refusal: judged };
+  // One that follows the price begins behind the new price of its entry.
+  const stopAt = trail ? (judged.preview.ownAt?.stop ?? judged.preview.exits?.stop) : at('stop');
+  if (trail && !stopAt)
+    return no('next.stop_not_together', 'Its stop follows the price, and where it would begin can’t be told now. Nothing is changed.');
+  const legs: ExitLeg[] = [
+    ...(stopAt ? [legWith('stop_loss', stopAt, trail)] : []),
+    ...(judged.exits ?? []).filter(([kind]) => kind === 'take_profit'),
+  ];
 
   const base = keys.replacement(owner, market.symbol, newDraft());
   const intent: OrderIntent = {
@@ -110,19 +143,21 @@ export function planChange(draft: Change, f: Facts): Planned {
       replaces: { id, filled: orderFill(order) },
     },
     // Only where a part fills while the old one is on its way out: the exchange drops the stop and the target of that part with it.
-    ...legs.map(
-      ([role, at]) =>
-        ({
-          do: 'keep',
-          words: '',
-          entry: id,
-          entrySide: order.side,
-          entryAt: order.price,
-          role,
-          at,
-          engine: owes(f, { role, at }),
-        }) as const,
-    ),
+    ...(fired ? [] : legs)
+      .filter(([, , , part]) => part === undefined)
+      .map(
+        ([role, at]) =>
+          ({
+            do: 'keep',
+            words: '',
+            entry: id,
+            entrySide: order.side,
+            entryAt: order.price,
+            role,
+            at,
+            engine: owes(f, { role, at }),
+          }) as const,
+      ),
   ];
   /** What the smaller purchase of a coin leaves over. Where nothing was free it may first have to fill what a trade keeps back. */
   const withDollars = (made: Preview): Preview => {
@@ -143,7 +178,7 @@ export function planChange(draft: Change, f: Facts): Planned {
             : []),
         ...(legs.length > 0
           ? [
-              `Its ${legs.map(([kind, trigger]) => `${kind === 'stop_loss' ? 'stop' : 'target'} at ${shown(trigger)}`).join(' and ')} ${legs.length > 1 ? 'come' : 'comes'} along.`,
+              `Its ${legs.map(([kind, trigger]) => `${kind === 'stop_loss' ? 'stop loss' : 'take profit'} at ${shown(trigger)}`).join(' and ')} ${legs.length > 1 ? 'stay' : 'stays'} with it.`,
             ]
           : []),
         'The old order is cancelled first, then the new one is placed.',
@@ -179,21 +214,91 @@ export function planChange(draft: Change, f: Facts): Planned {
   };
 }
 
+/**
+ * An entry that waits at the exchange for its price, at another one or for another size. It is placed anew by all rules of such an entry, with the stop and the
+ * target our service was to set. `draft.price` is the price it waits for; a limit keeps its distance from it.
+ */
+function moveEntry(draft: Change, order: VenueOrder, f: Facts): Planned {
+  const coin = coinOf(f.market.symbol);
+  const id = order.venueClientOrderId!;
+  if (f.owed === null) return UNREAD_EXITS;
+  const was = order.trigger!.price;
+  const [to, size] = [canonical(draft.price ?? was), canonical(draft.size ?? order.amount)];
+  const moved = sub(dec(to) ?? ZERO, dec(was)!);
+  if (moved === ZERO && compare(dec(size) ?? ZERO, dec(order.amount)!) === 0) return no('next.no_change', 'That is how it already is.');
+  const exits = exitsOnceIn(f.owed, id);
+  const at = (kind: 'stop_loss' | 'take_profit') => exits.find((one) => one.kind === kind)?.triggerPrice ?? 'none';
+  const open = {
+    do: 'open',
+    market: f.market.symbol,
+    side: order.side === 'buy' ? 'long' : 'short',
+    size: { in: 'base', amount: size },
+    when: to,
+    kind: order.type === 'limit' ? 'limit' : 'market',
+    ...(order.type === 'limit' ? { price: str(add(dec(order.price)!, moved)) } : {}),
+    stop: at('stop_loss'),
+    target: at('take_profit'),
+  } as const;
+  const fresh = plan(open, withoutIt(f, order));
+  if (!fresh.ok) return fresh;
+  const { ending: _ending, ...made } = fresh.plan;
+  const says = [
+    ...(moved === ZERO ? [] : [`from ${shown(was)} to ${shown(to)}`]),
+    ...(size === canonical(order.amount) ? [] : [`from ${shown(order.amount)} to ${shown(size)} ${coin}`]),
+  ].join(', and ');
+  const words = `Change your ${coin} order that waits for its price: ${says}. ${made.words} The old order is cancelled first, then the new one is placed.`;
+  return {
+    ok: true,
+    plan: {
+      ...made,
+      words,
+      steps: [
+        { ...cancelStep(f, [id], `The old order at ${shown(was)} is cancelled.`, false), mustCancel: true },
+        ...made.steps.map((step): Step =>
+          step.do === 'order'
+            ? {
+                ...step,
+                without: "The new order wasn't placed.",
+                intent: { ...step.intent, clientOrderKey: keys.replacement(f.owner, f.market.symbol, newDraft()) },
+                replaces: { id, filled: orderFill(order) },
+              }
+            : step,
+        ),
+      ],
+      again: (now) => {
+        const there = orderIn(now, id);
+        if (!there) return GONE;
+        if (!waitsToEnter(there) || dec(there.trigger!.price) !== dec(was) || dec(there.amount) !== dec(order.amount)) return CHANGED;
+        return made.again(withoutIt(now, there));
+      },
+    },
+  };
+}
+
 /** By the rules of a new order of the same kind. It has to keep waiting: one that would trade at once is a market order. */
 export function judge(
   order: VenueOrder,
-  { price, left, stop, target }: { price: string; left: string; stop?: string; target?: string },
+  {
+    price,
+    left,
+    stop,
+    target,
+    targets = [],
+    trail,
+  }: { price: string; left: string; stop?: string; target?: string; targets?: readonly Aim[]; trail?: Trail | undefined },
   f: Facts,
-): Refusal | { preview: Preview; before: (preview: Preview) => Preview; ending?: OpenOrder['ending'] } {
+): Refusal | { preview: Preview; before: (preview: Preview) => Preview; ending?: OpenOrder['ending']; exits?: readonly ExitLeg[] } {
   const market = f.market.symbol;
   const coin = coinOf(market);
   if (isCoin(f)) return judgeOwned(order, { price, left }, f);
+  // It stays one that can only wait, and keeps the lower fee of that.
+  const post = order.timeInForce === 'ALO' ? { lasts: 'maker only' as const } : {};
   const {
     problems,
     order: fine,
     preview,
   } = order.reduceOnly
-    ? judgeClose({ do: 'close', market, share: '1', kind: 'limit', price }, f, left)
+    ? judgeClose({ do: 'close', market, share: '1', kind: 'limit', price, ...post }, f, left)
     : judgeOpen(
         {
           do: 'open',
@@ -204,6 +309,9 @@ export function judge(
           price,
           stop: stop ?? 'none',
           target: target ?? 'none',
+          ...(inParts(targets) ? { targets } : {}),
+          ...(trail ? { trail } : {}),
+          ...post,
         },
         f,
       );
@@ -221,13 +329,13 @@ export function judge(
   // The figures before the change are those with the order as it is.
   const [free, others, keeps] = [dec(now.before.free), dec(now.before.marginUsed), freed([order], { ...f, orders: [...f.orders, order] })];
   const had = free === null || keeps === null ? null : sub(free, keeps);
+  // Below zero the exchange says zero.
+  const was = { ...now.before, free: had === null ? null : str(had > ZERO ? had : ZERO) };
   const before = {
-    ...now.before,
-    // Below zero the exchange says zero.
-    free: had === null ? null : str(had > ZERO ? had : ZERO),
-    marginUsed: others === null || keeps === null ? null : str(add(others, keeps)),
+    ...was,
+    marginUsed: others === null || keeps === null ? null : asideAt(add(others, keeps), was, dec(f.summary?.usedMargin), f),
   };
-  return { preview, before: (made) => ({ ...made, before }), ...('ending' in fine ? { ending: fine.ending } : {}) };
+  return { preview, before: (made) => ({ ...made, before }), ...('ending' in fine ? { ending: fine.ending, exits: fine.exits } : {}) };
 }
 
 const AT_ONCE = (price: string): Refusal => ({
@@ -273,5 +381,21 @@ function moveExit(draft: Change, order: VenueOrder, f: Facts): Planned {
     return no('next.not_here', `A ${kind} covers the whole position. Close a part of the position instead.`);
   if (draft.price === undefined) return no('next.no_change', 'Say where it should go.');
   const to = draft.price;
-  return plan({ do: 'protect', market: f.market.symbol, stop: kind === 'stop' ? to : 'keep', target: kind === 'target' ? to : 'keep' }, f);
+  // Of several only the one that was taken hold of moves: the others keep their price and their part.
+  const mine = f.orders.filter(
+    (o) => o.symbol === order.symbol && o.trigger && isExit(o) && !o.waitsForEntry && kindOf(o.trigger.role) === kind,
+  );
+  const [trail, position] = [trailOf(order), positionIn(f)];
+  // A target for a part goes on closing that part, also as the last one that stands.
+  const part = kind === 'target' && position !== null && compare(dec(order.remaining) ?? ZERO, dec(position.size) ?? ZERO) < 0;
+  const of = mine.length > 1 || part ? { of: draft.orderId } : {};
+  if (trail && kind === 'stop' && position && f.market.mark.known) {
+    // It keeps following: where it is put says how far behind.
+    const next = trailTo(trail, position.side, f.market.mark.value, to);
+    if (next) return plan({ do: 'protect', market: f.market.symbol, stop: to, trail: next, target: 'keep', ...of }, f);
+  }
+  return plan(
+    { do: 'protect', market: f.market.symbol, stop: kind === 'stop' ? to : 'keep', target: kind === 'target' ? to : 'keep', ...of },
+    f,
+  );
 }

@@ -3,14 +3,12 @@
  * it asks. The order goes through the one review like any other, and may be looked at as often as somebody likes: only a clear no, or the
  * order itself, ends it. Right before it leaves, our service gives it to one try, so no second tab and no other device sends it too.
  */
-import { createWait, deletePriceAlert, listAlerts, type NewWait, type PriceAlert } from '../../../features/notifications/screen/notify-api';
-import { settleFailure } from '../../../features/notifications/screen/alerts-model';
+import { createWait, listAlerts, type NewWait, type PriceAlert } from '../../../features/notifications/screen/notify-api';
 import {
   giveBackUnsent,
   heardOfWaits,
   inWaitTurn,
   ownTryOf,
-  passWait,
   takeWaitHere,
   type WaitTry,
   waitTries,
@@ -27,16 +25,46 @@ import {
   type WaitProof,
   type WaitRow,
 } from '../../../features/trade/plain';
-import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { ApiClient } from '../../../shared/api';
 import { isOld } from '../../base/old';
 import type { Draft, Known, Live, Market, MarketId, Outcome, Preview, Refused, Reviewed, Underway } from '../../plug';
-import type { Wait, WaitAsk, WaitLook, Waits } from '../../plug/waits';
+import type { AlertAsk } from '../../plug/markets';
+import type { Wait, WaitAsk, WaitLook, Waits, When } from '../../plug/waits';
 import { clock, MOVE_UNFINISHED } from '../orders/words';
 import { text, type Look, type Mine } from '../say/seen';
+import type { Watch } from '@intafaced/contracts/alert-watch';
 import { live, map, type Answer, type Get, type Store } from '../store';
-import { draftOf, isMore, no, stillThere, toKeep, whenOf, type Held } from './plan';
-import { happensAt, readWait } from './read';
+import { awayOf, draftOf, isMore, KEPT, no, stillThere, whenOf, type Held } from './plan';
+import { happensAt } from './happens';
+import type { toAsk } from './keep';
+import type { readThen, readWait } from './read';
 import { actWords, came, waitsFor } from './words';
+
+type Words = typeof import('../../base/conditions').whenOfWatch;
+/** The words of a condition know every indicator, so they come once an order waits for one, and nobody else loads them. */
+function wordsLater(): Store<Words | null> & { ask(): void } {
+  let words: Words | null = null,
+    asked = false;
+  const hear = new Set<() => void>();
+  return {
+    read: () => words,
+    watch: (one) => {
+      hear.add(one);
+      return () => hear.delete(one);
+    },
+    ask() {
+      if (asked) return;
+      asked = true;
+      import('../../base/conditions').then(
+        (came) => {
+          words = came.whenOfWatch;
+          for (const one of hear) one();
+        },
+        () => (asked = false),
+      );
+    },
+  };
+}
 
 /** One whose time ran out stays to be read for a day. */
 const SHOWN_MS = 86_400_000;
@@ -52,6 +80,10 @@ export interface WaitsDeps {
   /** Asks for that list again, now. */
   readonly again: () => void;
   readonly seen: () => { readonly mine: Mine; readonly look: Look; readonly all: readonly Market[] } | null;
+  /** Reads one line, also while its reader is still on its way (`say/coming.ts`). */
+  readonly read: typeof readWait;
+  readonly readThen: typeof readThen;
+  readonly toAsk: typeof toAsk;
   readonly positions: Live<readonly Held[]>;
   /** What the last read of the exchange found in this market: a review has just asked for it. Undefined: nobody knows. */
   readonly holds: (market: MarketId) => readonly Held[] | undefined;
@@ -65,6 +97,11 @@ export interface WaitsDeps {
     leaves?: (proof: Proof) => void,
     underway?: Underway,
   ) => Promise<Outcome>;
+  /** A message without an order is an alert, and stands among the alerts. */
+  readonly alerts: {
+    make(ask: AlertAsk): Promise<{ id: string } | Refused>;
+    remove(id: string): Promise<{ done: true } | Refused>;
+  };
   /** What `does` is worked out from, so that it is worked out again when that changes. */
   readonly from: readonly Store<unknown>[];
 }
@@ -74,38 +111,25 @@ const short = (owner: string): string => `${owner.slice(0, 6)}…${owner.slice(-
 const GONE = 'Its position is closed, so there is nothing left to do.';
 const OVER = no(
   'over',
-  'This one is over already: it was sent, or it may have been, or it was taken off the list. Nothing was sent now. Look at your orders and your position before you type it again.',
+  'This one has ended: it was sent, may have been sent, or was removed from the list. Nothing was sent now. Check your orders and your position before you enter it again.',
 );
 const MOVED_WHY =
   'You wrote it when we traded on another exchange. Its prices and your position there don’t count here, so it ended and nothing was sent.';
 const MOVED = no('moved', `${MOVED_WHY} Type it again if you still want it.`);
 const UNHEARD = no(
   'over',
-  'This one left, and no answer came, so it may have gone out. We are finding out. Nothing was sent now: if it never arrived, it asks you again.',
+  'This one was sent without a response, so it may have arrived. We are checking. Nothing was sent now. If it never arrived, you are asked again.',
 );
 const UNSURE = no('unread', 'Our service didn’t confirm that this order may go now, so nothing was sent. It still asks. Review it again.');
-const WENT = no('sent', 'This one was sent, or it may have been, so it can’t be taken back here. Look at your orders and your position.');
-const KEPT = no('kept', 'That wasn’t saved, so it may still wait. Try again.');
 const FIND_OUT_MS = 3_000;
 
-type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-function failed(answer: Failed): Refused {
-  const settled = settleFailure(answer);
-  if (settled.kind === 'unknown')
-    return no('unanswered', 'No answer came, so it may be waiting. Look at what waits before you type it again.');
-  switch (settled.refusal) {
-    case 'signedOut':
-      return no('sign_in', 'Sign in first. Nothing waits.');
-    case 'quotaReached':
-      return no('many', 'You have as many alerts and waiting orders as you may have. Take one away first.');
-    case 'notFound':
-      return no('gone', 'It doesn’t wait any more.');
-    default:
-      return no('refused', 'Our service didn’t take it, so nothing waits. Try again in a moment.');
-  }
-}
-
 export function createWaits(deps: WaitsDeps) {
+  const words = wordsLater();
+  /** Orders with a stop so far from the price, as this page worked them out. The list isn't drawn at every price, so such a stop may be an old one. */
+  const reckoned = new Set<string>();
+  const nameOf = (id: string, draft: Draft): string => ('stop' in draft && 'target' in draft ? `${id}|${draft.stop}|${draft.target}` : id);
+  /** Alerts that were asked for in the same line as an order would be. */
+  const told = new Set<string>();
   const { api, userId, owner, kept, again, positions, holds, preview, previewAt, from } = deps;
   /** Every try of this browser to send one, kept for all its tabs and past a reload. */
   const tries = (): readonly WaitTry[] => {
@@ -131,7 +155,7 @@ export function createWaits(deps: WaitsDeps) {
       if (row.status === 'stopped') return 'It was stopped, so it asks nothing.';
       if (row.status !== 'expired') return GONE;
       return wait.unread
-        ? `Its time is over. From ${clock(wait.unread.from)} to ${clock(wait.unread.to)} nobody could read the price.`
+        ? `Its time is over. From ${clock(wait.unread.from)} to ${clock(wait.unread.to)} nobody could ${row.watch ? 'tell whether it was so' : 'read the price'}.`
         : `Its time was over at ${clock(expiresAt ?? now)}, and it hadn’t happened.`;
     }
     if (isOthers(row)) return others(row);
@@ -153,22 +177,37 @@ export function createWaits(deps: WaitsDeps) {
     return state === 'waiting' ? 'waiting' : 'ready';
   }
 
+  function whenOfRow(row: WaitRow): When {
+    const { watch } = row;
+    if (!watch) return whenOf(row.direction, row.targetPrice, row.wait.frame);
+    const said = words.read();
+    if (said) return said(watch);
+    words.ask();
+    return { is: 'watch', watch, says: 'does what you wait for', past: 'did what you waited for', name: 'What you wait for' };
+  }
+
   function shown(row: WaitRow, now: number, held: readonly Held[] | null): Wait | null {
     const state = stateOf(row, now, held);
     if (state === null) return null;
     const { wait } = row;
     const { plan, fired } = wait;
-    const when = whenOf(row.direction, row.targetPrice, wait.frame);
-    const draft = draftOf(plan, wait.held, held?.find((one) => one.market === plan.symbol) ?? null);
+    const when = whenOfRow(row),
+      mark = (id: MarketId) => deps.seen()?.look.mark(id) ?? null,
+      there = happensAt(when, mark(row.marketId));
+    const draft = draftOf(plan, wait.held, held?.find((one) => one.market === plan.symbol) ?? null, {
+      price: mark(plan.symbol),
+      market: market(plan.symbol),
+    });
     const mine = !isOthers(row);
+    if (draft && plan.do === 'order' && (plan.stopAway || plan.targetAway)) reckoned.add(nameOf(row.id, draft));
     return {
       id: row.id,
       line: wait.sentence,
       market: row.marketId,
       when,
-      draft: state === 'ready' && mine ? { ...draft, wait: row.id } : draft,
+      draft: draft && state === 'ready' && mine ? { ...draft, wait: row.id } : draft,
       words: waitsFor(row.marketId, when),
-      act: actWords(draft, market),
+      act: draft ? actWords(draft, market, awayOf(plan)) : wait.sentence,
       mode: 'ask',
       at: Date.parse(row.createdAt),
       until: Date.parse(row.expiresAt ?? row.createdAt),
@@ -179,17 +218,20 @@ export function createWaits(deps: WaitsDeps) {
       why: whyOf(row, state, now, held),
       closes: state === 'waiting' ? decidesAt(row, now) : null,
       does:
-        state === 'over' || !mine
+        state === 'over' || !mine || !draft
           ? null
           : state === 'ready'
             ? preview(draft)
-            : previewAt(draft, row.marketId, text(happensAt(when, deps.seen()?.look.mark(row.marketId) ?? null))),
+            : there === null
+              ? null
+              : previewAt(draft, row.marketId, text(there)),
     };
   }
 
   const list = live<readonly Wait[]>(deps.whose, (get) => {
     for (const one of from) get(one);
     get(tried);
+    get(words);
     const held = valueOf(get(positions));
     const now = Date.now();
     return map(get(kept), (rows) => {
@@ -199,49 +241,54 @@ export function createWaits(deps: WaitsDeps) {
     });
   });
 
-  const around = () => ({ owner: owner(), market, positions: valueOf(positions.read()) });
+  const around = () => ({
+    owner: owner(),
+    market,
+    positions: valueOf(positions.read()),
+    mark: (id: MarketId) => deps.seen()?.look.mark(id) ?? null,
+  });
 
   function look(line: string, here: MarketId | null): WaitLook | null {
     const seen = deps.seen();
     if (!seen) return null;
-    const one = readWait({ ...seen, now: Date.now(), at: previewAt }, line, here);
+    return keepable(deps.read({ ...seen, now: Date.now(), at: previewAt }, line, here));
+  }
+  function lookAt(watch: Watch, act: string, id: MarketId): WaitLook | null {
+    const seen = deps.seen(),
+      one = seen?.look.market(id);
+    return seen && one ? keepable(deps.readThen({ ...seen, now: Date.now(), at: previewAt }, watch, one, act)) : null;
+  }
+  /** What our service would refuse is refused here, before anybody lets it wait. */
+  function keepable(one: WaitLook | null): WaitLook | null {
     if (!one?.ask) return one;
-    const wait = toKeep(one.ask, around());
-    return 'refused' in wait ? { ...one, ask: null, problem: wait.words } : one;
+    const asked = deps.toAsk(one.ask, around(), []);
+    return 'refused' in asked ? { ...one, ask: null, problem: asked.words } : one;
   }
 
   const making = new Map<string, Promise<{ id: string } | Refused>>();
   async function keep(user: string, wait: NewWait): Promise<{ id: string } | Refused> {
     const answer = await createWait(api(), wait, user);
     again();
-    return answer.ok ? { id: answer.data.alert.id } : failed(answer);
+    return answer.ok ? { id: answer.data.alert.id } : (await import('./drop')).failed(answer);
   }
   async function make(asked: WaitAsk, mode: 'ask' | 'send' = 'ask'): Promise<{ id: string } | Refused> {
     const ask = structuredClone(asked);
     if (mode === 'send') return no('mode', 'It always asks you first. Nothing goes out by itself.');
     const user = userId();
     if (!user) return no('sign_in', 'Sign in first. Nothing waits.');
-    const wait = toKeep(ask, around());
-    if ('refused' in wait) return wait;
-    const { when } = ask;
-    const asks: NewWait = { symbol: ask.market, direction: when.way === 'up' ? 'above' : 'below', targetPrice: when.price, wait };
-    const name = ({ symbol, direction, targetPrice, wait: { frame, plan, owner: whose } }: NewWait) =>
-      JSON.stringify([symbol, direction, targetPrice, frame, whose, Object.entries(plan).sort(([a], [b]) => a.localeCompare(b))]);
-    const same = name(asks);
+    const rows = kept.read(),
+      it = deps.toAsk(ask, around(), 'value' in rows ? rows.value : []);
+    if ('refused' in it) return it;
+    if ('alert' in it) {
+      const made = await deps.alerts.make(it.alert);
+      if (!('refused' in made)) told.add(made.id);
+      return made;
+    }
+    const { asks, same } = it;
     // Two presses are one waiting order.
     const now = making.get(same);
     if (now) return now;
-    const rows = kept.read();
-    if (
-      'value' in rows &&
-      rows.value.some(
-        (row) =>
-          isWait(row) &&
-          waitState(row, Date.now()) === 'waiting' &&
-          name({ symbol: row.marketId, direction: row.direction, targetPrice: row.targetPrice, wait: row.wait }) === same,
-      )
-    )
-      return no('same', 'It already waits for this.');
+    if (it.waits) return no('same', 'It already waits for this.');
     const going = keep(user, asks).finally(() => making.delete(same));
     making.set(same, going);
     return going;
@@ -255,27 +302,16 @@ export function createWaits(deps: WaitsDeps) {
     return row && isWait(row) ? row : null;
   }
 
-  /** The one clear no. */
+  /** The one clear no. What it says comes with the press. */
   async function drop(id: string): Promise<{ id: string; words?: string } | Refused> {
     const user = userId();
     if (user === null) return KEPT;
-    const done = await inWaitTurn(id, async () => {
-      const row = await asKept(id);
-      if (row === 'unread') return KEPT;
-      if (!row || row.wait.answer === 'passed') return no('gone', 'It doesn’t wait any more.');
-      if (answered(row) || unheard(id)) return WENT;
-      if (row.wait.fired && !row.wait.moved) return null;
-      const taken = await deletePriceAlert(api(), id);
-      again();
-      if (!taken.ok) return KEPT;
-      return taken.data.deleted ? { id, words: 'It doesn’t wait any more. Nothing was sent.' } : no('gone', 'It doesn’t wait any more.');
-    });
-    if (done) return done;
-    const passed = await passWait(api(), user, id);
-    again();
-    if (!passed.ok) return KEPT;
-    // Another tab or device was first.
-    return passed.data.alert.wait?.answer === 'opened' ? WENT : { id, words: 'Taken off your list. Nothing was sent.' };
+    if (told.has(id)) {
+      const gone = await deps.alerts.remove(id);
+      return 'refused' in gone ? gone : { id, words: 'It doesn’t tell you any more.' };
+    }
+    const { dropWait } = await import('./drop');
+    return dropWait({ api: api(), user, again, asKept, sent: (row) => answered(row) || unheard(id) }, id);
   }
 
   /** Why this waiting order can't be carried out now. Read from the service itself, not from what a screen remembers. */
@@ -305,14 +341,29 @@ export function createWaits(deps: WaitsDeps) {
     if (plan.do !== 'close' || !isMore(plan, held, first.preview.size)) return first;
     const now = holds(plan.symbol)?.find((one) => one.market === plan.symbol) ?? null;
     if (!now) return no('account', 'Your position can’t be read right now. Try again in a moment.');
-    const second = await deps.review({ ...draftOf(plan, held, now), wait: id });
+    const again = draftOf(plan, held, now);
+    if (!again) return no('account', 'The price there can’t be read right now. Try again in a moment.');
+    const second = await deps.review({ ...again, wait: id });
     if ('refused' in second || !isMore(plan, held, second.preview.size)) return second;
     return no('more', 'Your position is changing, and this would close more than you agreed. Nothing was sent. Try again in a moment.');
   }
 
+  /** Its stop and target from the price of now. One that somebody set to another price by hand stays as it is. */
+  function fresh(id: string, draft: Draft): Draft {
+    const rows = kept.read(),
+      row = 'value' in rows ? rows.value.find((one) => one.id === id) : undefined;
+    if (draft.do !== 'open' || !row || !isWait(row) || !reckoned.has(nameOf(id, draft))) return draft;
+    const { plan, held } = row.wait,
+      now = draftOf(plan, held, null, { price: deps.seen()?.look.mark(plan.symbol) ?? null, market: market(plan.symbol) });
+    if (now?.do !== 'open') return draft;
+    reckoned.add(nameOf(id, now));
+    return { ...draft, stop: now.stop, target: now.target };
+  }
+
   /** The one review. Looking is no answer: the order still asks, here and everywhere else. */
-  async function review(draft: Draft): Promise<Reviewed | Refused> {
-    const id = draft.wait;
+  async function review(asked: Draft): Promise<Reviewed | Refused> {
+    const id = asked.wait;
+    const draft = id === undefined ? asked : fresh(id, asked);
     const first = await deps.review(draft);
     if (id === undefined || 'refused' in first) return first;
     const row = await asking(id, draft);
@@ -389,11 +440,12 @@ export function createWaits(deps: WaitsDeps) {
     read: list.read,
     watch: list.watch,
     look,
+    lookAt,
     make: (ask, mode) => make(ask, mode).catch(() => no('failed', 'That went wrong. Look at what waits before you type it again.')),
     change: async (_id, to) =>
       to.mode === 'send'
         ? no('mode', 'It always asks you first. Nothing goes out by itself.')
-        : no('price', 'What it waits for can’t be moved. Take it away and type it again with the new price.'),
+        : no('price', 'This condition can’t be changed. Delete it and enter it again with the new price.'),
     drop: (id) => drop(id).catch(() => KEPT),
   };
   return {

@@ -16,11 +16,15 @@ import type { RankPerksSource } from '../spot/rank-perks.js';
 import { builderFeesAt } from './builder-fee-versions.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { VenueReadCallers } from './venue-read-callers.js';
+import { registerClosingApproval } from './closing-approval-door.js';
 import { registerInternalRealised } from './internal-realised.js';
+import { SqlNewOrdersStop } from './new-orders-stop.js';
+import type { OrderSender } from './who-sends.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
+import { PersonDayCounter } from './person-day.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
-import { createIdentityLiveSignInsRead } from './live-sign-ins.js';
+import { createIdentityLiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { createIdentityKycGatesRead } from './kyc-gates.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { CoolDownGuard } from './cool-down.js';
@@ -31,6 +35,7 @@ import {
   UserVenueDoor,
   UserVenueDoorError,
   parseBuilderAddress,
+  parseReferralCode,
   parseBuilderFee,
   parseInstantOrderMaxQuote,
   parseOrdersPageMax,
@@ -63,8 +68,12 @@ const SIGNER_RECOVERY_THREADS = 2;
 const VENUE_SUBMIT_TIMEOUT_MS = 12_000;
 const DAY_LINES_AT_ONCE = 2;
 export function wireUserVenue(deps: {
+  stopSpreads?: import('./user-venue-door.js').UserVenueDoorDeps['stopSpreads'];
+  cameBack?: import('./user-venue-door.js').UserVenueDoorDeps['cameBack'];
   app: FastifyInstance;
   sql: Sql;
+  /** Null: what it sends carries no name, and an order whose process died is free only when its time is over. */
+  sender: Pick<OrderSender, 'id' | 'name'> | null;
   bus: Pick<EventBus, 'publish'>;
   stepUp: StepUpCheck;
   perks: RankPerksSource;
@@ -91,7 +100,7 @@ export function wireUserVenue(deps: {
       500,
     );
   }
-  const userVenueStore = new SqlPreparedActionStore(sql);
+  const userVenueStore = new SqlPreparedActionStore(sql, deps.sender);
   const testListingSeeds = userVenueUrls.map(
     () =>
       new TestListingSeed({
@@ -107,7 +116,9 @@ export function wireUserVenue(deps: {
   );
   const maintenanceBoard = createMarketMaintenanceReader({ notifyUrl: env.NOTIFY_URL });
   const dailyLossStore = new SqlDailyLossLimitStore(sql);
-  const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date() });
+  /** Where strategies trade beside a person, a daily limit is for everything of theirs together. Undefined: each account counts its own day. */
+  const personDays = env.TRADE_STRATEGY_RUNS === 'on' ? new PersonDayCounter() : undefined;
+  const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date(), days: personDays });
   const coolDownStore = new SqlCoolDownStore(sql);
   const coolDown = new CoolDownGuard({ store: coolDownStore, now: () => new Date() });
   const tradeLimitStore = new SqlTradeLimitStore(sql);
@@ -123,6 +134,7 @@ export function wireUserVenue(deps: {
     s2s: outS2s,
   });
   const liveSignIns = createIdentityLiveSignInsRead({
+    service: 'svc-trade',
     baseUrl: env.IDENTITY_URL,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: outS2s,
@@ -158,6 +170,8 @@ export function wireUserVenue(deps: {
   const userVenueDoors = userVenueUrls.map(
     (url, i) =>
       new UserVenueDoor({
+        stopSpreads: deps.stopSpreads,
+        cameBack: deps.cameBack,
         connect: async () => {
           const venue = await HttpUserVenue.connect({
             baseUrl: url,
@@ -175,6 +189,7 @@ export function wireUserVenue(deps: {
         coolDown,
         tradeLimit,
         tradingRestriction,
+        newOrders: new SqlNewOrdersStop(sql),
         ...(partnerDesk ? { leaderParts: partnerDesk.leaderParts } : {}),
         liveSignIns,
         rememberSeconds: betaShortcuts().rememberSeconds,
@@ -183,13 +198,20 @@ export function wireUserVenue(deps: {
         ...(walletConnection ? { walletConnection } : {}),
         ...(pqAccounts ? { pqAccounts } : {}),
         guards: new ActionGuards({ seed: env.TRADE_AGENT_KEY_SEED, openings: new SqlPositionOpenings(sql) }),
+        strategyRuns: env.TRADE_STRATEGY_RUNS === 'on',
+        cameBackAt: env.TRADE_CAME_BACK_AT ?? null,
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,
+        closeWhileFrozen: env.TRADE_CLOSE_WHILE_FROZEN === 'on',
         store: userVenueStore,
         stepUp,
-        builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS),
+        builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS, {
+          sale: env.TRADE_USER_VENUE_SALE_FEE_BPS,
+          waiting: env.TRADE_USER_VENUE_WAITING_FEE_BPS,
+        }),
         builderAddress: parseBuilderAddress(env.TRADE_USER_VENUE_BUILDER_ADDRESS),
+        referralCode: parseReferralCode(env.TRADE_USER_VENUE_REFERRAL_CODE),
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         spreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -221,6 +243,12 @@ export function wireUserVenue(deps: {
     userVenueDoors.length > 0 ? new UserVenueRouter({ doors: userVenueDoors, store: userVenueStore, now: () => new Date() }) : null;
   registerInternalRealised(app, {
     realised: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: doorS2s,
+  });
+  registerClosingApproval(app, {
+    isClosingApproval: async (userId, asked) =>
+      (await Promise.all(userVenueDoors.map((door) => door.isClosingApproval(userId, asked)))).some((is) => is),
     secret: env.INTERNAL_SERVICE_SECRET,
     s2s: doorS2s,
   });
@@ -284,7 +312,7 @@ export function wireUserVenue(deps: {
         const venue = await door.venue();
         if (venue.venue.proofLevel !== 'simulator') void auditPublicTestAgentKeys(sql, venue);
       } catch (err) {
-        if (err instanceof VenueRefusalError && err.refusal.code === 'test_venue_outside_test') throw err;
+        if (err instanceof VenueRefusalError && ['test_venue_outside_test', 'real_money_locked'].includes(err.refusal.code)) throw err;
         if (err instanceof UserVenueDoorError && err.code === 'trade.public_agent_key_seed') throw err;
         process.stderr.write(
           `${JSON.stringify({ level: 'warn', msg: 'trade.user_venue.unreachable_at_boot', message: err instanceof Error ? err.message : String(err) })}\n`,
@@ -296,6 +324,7 @@ export function wireUserVenue(deps: {
   return {
     userVenueDoors,
     partnerDesk,
+    groups: partnerDesk && userVenue ? partnerDesk.groups(userVenue) : null,
     venueLeft: (userId: string) => readVenueLeft({ doors: userVenueDoors, wallets: walletConnection ?? signedWallets }, userId),
     ownWallets: new OwnWallets({
       doors: userVenueDoors,
@@ -311,6 +340,7 @@ export function wireUserVenue(deps: {
     venueDelistingNotices,
     venueConverts,
     dailyLossStore,
+    personDays,
     coolDownStore,
     tradeLimitStore,
     dayLines,

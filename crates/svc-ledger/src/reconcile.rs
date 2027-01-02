@@ -1,6 +1,8 @@
-use postgres::{Client, GenericClient, IsolationLevel, NoTls};
+use postgres::{Client, GenericClient, IsolationLevel};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, format_difference, parse_amount};
+use service_kit::pg::DbError;
+use service_kit::pg_line::LineError;
 use service_kit::time::Instant;
 
 use crate::chain::{HashEntry, HashTx, HashTxV2, HashVersion, hash_tx, hash_tx_v2, hash_version};
@@ -1036,10 +1038,12 @@ pub fn run_snapshot(store: &Store, options: &SnapshotOptions<'_>) -> Result<Snap
     let started_at_ms = (options.now_ms)();
     let opened = match &options.reserve_failure {
         Some(e) => Err(e.clone()),
-        None => store
-            .pool()
-            .map_err(ProofError::from)
-            .and_then(|pool| Client::connect(pool.url(), NoTls).map_err(ProofError::from)),
+        None => store.pool().map_err(ProofError::from).and_then(|pool| {
+            service_kit::pg_line::connect(pool.url()).map_err(|e| match e {
+                LineError::Database(e) => ProofError::from(e),
+                LineError::Unusable(why) => ProofError::Failed(StoreError::from(DbError(why))),
+            })
+        }),
     };
     let conn = match opened {
         Ok(c) => c,

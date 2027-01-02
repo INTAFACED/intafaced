@@ -1,0 +1,130 @@
+/* Everything somebody can do, in three panes beside each other on a laptop and under each other on the phone. The rooms bring their own sheets. */
+.rm .rm-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden auto;
+}
+.rm .rm-do {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 11px 18px;
+  text-align: left;
+  color: var(--w1);
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b {
+    display: block;
+    font-weight: 560;
+  }
+  & small {
+    display: block;
+    margin-top: 2px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  &.goes small {
+    color: var(--w1);
+  }
+  &:disabled {
+    opacity: 0.55;
+  }
+}
+.glass main.rm-all {
+  display: grid;
+  gap: 11px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: max-content minmax(0, max-content);
+  & > h1 {
+    grid-column: 1 / -1;
+    padding: 10px 18px 0;
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & .rm-do {
+    font-size: 13px;
+    line-height: 18px;
+    &:hover:not(:disabled) {
+      background: rgb(var(--t3) / 0.06);
+    }
+    & small {
+      font-size: 11.5px;
+      line-height: 16px;
+    }
+  }
+}
+/* On a wide screen the three stay beside each other in its middle, so nobody reads across half a meter of glass. */
+@media (min-width: 2000px) {
+  .glass main.rm-all {
+    grid-template-columns: repeat(3, minmax(0, 560px));
+    justify-content: center;
+  }
+}
+@media (min-width: 2000px) and (min-height: 1100px) {
+  .glass main.rm-all {
+    align-content: center;
+  }
+}
+@media (max-width: 900px) {
+  .glass main.rm-all {
+    overflow: hidden auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+  }
+}
+/* A room that isn't open: its name and why, over what they can do instead. */
+.rm > .rm-words {
+  display: grid;
+  gap: 6px;
+  grid-column: 1 / -1;
+  align-self: start;
+  padding: 16px 18px;
+  & > .title,
+  & > .words {
+    height: auto;
+    margin: 0;
+    padding: 0;
+  }
+}
+.glass main.rm-all:has(> .rm-words) {
+  grid-template-rows: max-content max-content minmax(0, max-content);
+}
+.ph main.rm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 calc(var(--foot) + 24px);
+  & .rm-back {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 0 6px;
+    & h1 {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--w1);
+    }
+    & .back-to {
+      --bh: 32px;
+      width: auto;
+      margin: 0;
+    }
+  }
+  & .rm-do {
+    min-height: 44px;
+    padding: 9px 14px;
+    font-size: 15px;
+    line-height: 20px;
+    & small {
+      font-size: 13px;
+      line-height: 17px;
+    }
+  }
+}

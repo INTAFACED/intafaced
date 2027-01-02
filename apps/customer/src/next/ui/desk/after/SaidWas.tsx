@@ -1,33 +1,38 @@
 /** What we said, what it was. The parts come from the plug and add up to the cent; what the plug doesn't know isn't said. */
 import type { SaidAndWas, Trade } from '../../../plug';
-import { add, abs, cmp, isZero, round, sub } from '../../../base/dec';
+import { centsTo, nearest, noBetter } from '../../../base/cents.ts';
+import { add, abs, cmp, isZero, sub } from '../../../base/dec';
 import { AGAIN, useAgainWith } from '../../../base/again';
 import { cash, makes, tone, usePlug, useShell } from '../core';
-import { replay } from '../chart';
+import { replay, type Played } from '../chart';
+import { PayMyself } from './PayMyself';
+import { Note } from './Note';
 import { Picture } from './Picture';
 
 const ENDED: Record<Trade['ended'], string> = {
   'by hand': 'Closed',
   stop: 'Stopped',
-  target: 'Target hit',
+  target: 'Take profit hit',
   liquidation: 'Liquidated',
   unknown: 'Closed',
 };
-/** The plug's parts in whole cents. Rounded one by one they can miss the difference by a cent or two; the largest takes that, so whoever adds them up finds it right. */
+/** The plug's parts in whole cents. They come to the difference of the two amounts as both are written beside them, so whoever adds them up finds it right. */
 export function parts(said: SaidAndWas, t: Trade): { name: string; amount: string }[] {
-  const cent = (x: string) => round(x, 2, 'half-up'),
-    whole = sub(cent(t.result), cent(said.amount));
+  const whole = sub(nearest(t.result), noBetter(said.amount));
   // Leaving at another price costs another fee: it belongs to the exit. On its own it would read as all the fees of the trade.
   const all = [
     {
       name: t.ended === 'target' ? 'target' : t.ended === 'liquidation' ? 'liquidation' : 'exit',
-      amount: cent(isZero(said.price) ? '0' : add(said.price, said.fees)),
+      amount: isZero(said.price) ? '0' : add(said.price, said.fees),
     },
-    { name: 'slippage', amount: cent(isZero(said.price) ? add(said.slippage, said.fees) : said.slippage) },
-    { name: 'funding', amount: cent(said.funding) },
+    { name: 'slippage', amount: isZero(said.price) ? add(said.slippage, said.fees) : said.slippage },
+    { name: 'funding', amount: said.funding },
   ].sort((a, b) => cmp(abs(b.amount), abs(a.amount)));
-  all[0]!.amount = add(all[0]!.amount, sub(whole, add(...all.map((x) => x.amount))));
-  return all.filter((x) => !isZero(x.amount));
+  const cents = centsTo(
+    all.map((x) => x.amount),
+    whole,
+  );
+  return all.map((x, i) => ({ ...x, amount: cents[i]! })).filter((x) => !isZero(x.amount));
 }
 export function Why({ trade: t }: { trade: Trade }) {
   return t.said ? (
@@ -67,7 +72,7 @@ export function SaidWas({ trade: t }: { trade: Trade }) {
 /** Shows the trade on the chart it happened on, from its first fill to its last. */
 export function usePlayed() {
   const { popup, go } = useShell();
-  return (t: Trade) => {
+  return (t: Played) => {
     popup(null);
     go('desk', t.market);
     replay.set(t);
@@ -89,7 +94,9 @@ export function TradeReceipt({ trade }: { trade: Trade }) {
           <SaidWas trade={trade} />
         </button>
         <Picture trade={trade} />
+        <Note of={trade} />
       </div>
+      <PayMyself of={[trade]} as="receipt" />
       {again && (
         <button type="button" className="tradeAgain" onClick={again}>
           {AGAIN}

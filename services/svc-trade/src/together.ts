@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -13,7 +14,7 @@ import { privateRead } from './route-inventory.js';
 export const TOGETHER_PATH = '/api/v1/together';
 export const TOGETHER_MOST = 24;
 const LATE_MS = 1_000;
-const MAX_STAMP_BYTES = 64;
+const MAX_STAMP_LETTERS = 64;
 /** Only what a page reads: every step of the address starts with a letter or a digit, so no part climbs out of these two doors. */
 const PART = /^\/api\/(v1\/venue|trade\/trpc)(\/[A-Za-z0-9][A-Za-z0-9._-]*)+(\?[^#\s]*)?$/;
 /** These never end, or are files. */
@@ -30,95 +31,116 @@ interface EnvelopeSpan {
   readonly valEnd: number;
 }
 
-function skipWs(text: string, pos: number): number {
+/**
+ * The two times are looked for in the answer's bytes, which its tag is made from anyway. A byte is read several times faster than a
+ * letter of a string, and no byte of a longer letter (all of them 128 and up) can be taken for a sign of JSON.
+ */
+type Bytes = Uint8Array;
+const AS_OF = Buffer.from('"asOf"');
+const REPORTED_AT = Buffer.from('"reportedAt"');
+const RESULT = Buffer.from('"result"');
+const DATA = Buffer.from('"data"');
+
+function skipWs(text: Bytes, pos: number): number {
   let i = pos;
   while (i < text.length) {
-    const c = text.charCodeAt(i);
+    const c = text[i];
     if (c !== 32 && c !== 9 && c !== 10 && c !== 13) break;
     i++;
   }
   return i;
 }
 
-function scanStringEnd(text: string, start: number): number {
+function scanStringEnd(text: Bytes, start: number): number {
   for (let i = start + 1; i < text.length; i++) {
-    const c = text.charCodeAt(i);
+    const c = text[i];
     if (c === 34) return i + 1;
     if (c === 92) i++;
   }
   return -1;
 }
 
-function isPlainStampString(text: string, start: number, end: number): boolean {
-  if (end - start > MAX_STAMP_BYTES) return false;
-  for (let i = start + 1; i < end - 1; i++) if (text.charCodeAt(i) === 92) return false;
+function standsAt(text: Bytes, start: number, token: Bytes): boolean {
+  for (let i = 0; i < token.length; i++) if (text[start + i] !== token[i]) return false;
   return true;
 }
 
-function skipValue(text: string, start: number): number {
-  const c = text.charCodeAt(start);
+/** Counted in letters, as a string counts them. */
+function isPlainStampString(text: Bytes, start: number, end: number): boolean {
+  let letters = 0;
+  for (let i = start; i < end; i++) {
+    const c = text[i] ?? 0;
+    if (c === 92) return false;
+    // The first byte of a letter counts it, and one of four bytes is two in a string.
+    if (c < 128 || c >= 192) letters += c >= 240 ? 2 : 1;
+  }
+  return letters <= MAX_STAMP_LETTERS;
+}
+
+function skipValue(text: Bytes, start: number): number {
+  const length = text.length;
+  const c = text[start];
   if (c === 34) return scanStringEnd(text, start);
   if (c === 123 || c === 91) {
     let depth = 1;
-    for (let i = start + 1; i < text.length; i++) {
-      const ch = text.charCodeAt(i);
+    let i = start + 1;
+    while (i < length) {
+      const ch = text[i++] ?? 0;
       if (ch === 34) {
-        const end = scanStringEnd(text, i);
-        if (end < 0) return -1;
-        i = end - 1;
-      } else if (ch === 123 || ch === 91) {
-        depth++;
-      } else if (ch === 125 || ch === 93) {
-        depth--;
-        if (depth === 0) return i + 1;
+        for (;;) {
+          if (i >= length) return -1;
+          const inner = text[i++];
+          if (inner === 34) break;
+          if (inner === 92) i++;
+        }
+      } else if (ch > 90) {
+        // `[` and `{` differ in this one bit, and so do `]` and `}`; no other sign becomes one of them.
+        const bracket = ch | 32;
+        if (bracket === 123) depth++;
+        else if (bracket === 125 && --depth === 0) return i;
       }
     }
     return -1;
   }
   let i = start;
-  while (i < text.length) {
-    const ch = text.charCodeAt(i);
+  while (i < length) {
+    const ch = text[i];
     if (ch === 44 || ch === 125 || ch === 93 || ch === 32 || ch === 9 || ch === 10 || ch === 13) break;
     i++;
   }
   return i > start ? i : -1;
 }
 
-function scanObjectStamps(text: string, objStart: number): { readonly spans: readonly EnvelopeSpan[]; readonly end: number } | null {
+function scanObjectStamps(text: Bytes, objStart: number): { readonly spans: readonly EnvelopeSpan[]; readonly end: number } | null {
   let i = skipWs(text, objStart + 1);
-  if (text.charCodeAt(i) === 125) return { spans: [], end: i + 1 };
+  if (text[i] === 125) return { spans: [], end: i + 1 };
   const spans: EnvelopeSpan[] = [];
   let seenAsOf = false;
   let seenReportedAt = false;
   while (i < text.length) {
-    if (text.charCodeAt(i) !== 34) return null;
+    if (text[i] !== 34) return null;
+    const keyStart = i;
     const keyEnd = scanStringEnd(text, i);
     if (keyEnd < 0) return null;
-    const keyRaw = text.slice(i, keyEnd);
-    if (keyRaw.includes('\\')) return null;
+    for (let k = keyStart; k < keyEnd; k++) if (text[k] === 92) return null;
     i = skipWs(text, keyEnd);
-    if (text.charCodeAt(i) !== 58) return null;
+    if (text[i] !== 58) return null;
     const valStart = skipWs(text, i + 1);
-    if (keyRaw === '"asOf"' || keyRaw === '"reportedAt"') {
-      const isAsOf = keyRaw === '"asOf"';
-      if ((isAsOf && seenAsOf) || (!isAsOf && seenReportedAt)) return null;
+    const isAsOf = keyEnd - keyStart === AS_OF.length && standsAt(text, keyStart, AS_OF);
+    if (isAsOf || (keyEnd - keyStart === REPORTED_AT.length && standsAt(text, keyStart, REPORTED_AT))) {
+      if (isAsOf ? seenAsOf : seenReportedAt) return null;
       if (isAsOf) seenAsOf = true;
       else seenReportedAt = true;
-      if (text.charCodeAt(valStart) === 34) {
-        const valEnd = scanStringEnd(text, valStart);
-        if (valEnd < 0) return null;
-        if (isPlainStampString(text, valStart, valEnd)) spans.push({ key: isAsOf ? 'asOf' : 'reportedAt', valStart, valEnd });
-        i = valEnd;
-      } else {
-        i = skipValue(text, valStart);
-        if (i < 0) return null;
-      }
+      i = skipValue(text, valStart);
+      if (i < 0) return null;
+      if (text[valStart] === 34 && isPlainStampString(text, valStart, i))
+        spans.push({ key: isAsOf ? 'asOf' : 'reportedAt', valStart, valEnd: i });
     } else {
       i = skipValue(text, valStart);
       if (i < 0) return null;
     }
     i = skipWs(text, i);
-    const sep = text.charCodeAt(i);
+    const sep = text[i];
     if (sep === 44) {
       i = skipWs(text, i + 1);
       continue;
@@ -129,30 +151,30 @@ function scanObjectStamps(text: string, objStart: number): { readonly spans: rea
   return null;
 }
 
-function unwrapSingleObjectKey(text: string, objStart: number, keyToken: string): number {
-  if (text.charCodeAt(objStart) !== 123) return -1;
+function unwrapSingleObjectKey(text: Bytes, objStart: number, keyToken: Bytes): number {
+  if (text[objStart] !== 123) return -1;
   let i = skipWs(text, objStart + 1);
-  if (!text.startsWith(keyToken, i)) return -1;
+  if (!standsAt(text, i, keyToken)) return -1;
   i = skipWs(text, i + keyToken.length);
-  if (text.charCodeAt(i) !== 58) return -1;
+  if (text[i] !== 58) return -1;
   return skipWs(text, i + 1);
 }
 
 /** Locates top-level `asOf` / `reportedAt` string literals (or `result.data.*` on tRPC) without parsing the payload. */
-function findEnvelopeStamps(payload: string, isTrpc: boolean): readonly EnvelopeSpan[] {
+function findEnvelopeStamps(payload: Bytes, isTrpc: boolean): readonly EnvelopeSpan[] {
   const root = skipWs(payload, 0);
-  if (payload.charCodeAt(root) !== 123) return [];
+  if (payload[root] !== 123) return [];
   if (isTrpc) {
-    const resultStart = unwrapSingleObjectKey(payload, root, '"result"');
+    const resultStart = unwrapSingleObjectKey(payload, root, RESULT);
     if (resultStart < 0) return [];
-    const dataStart = unwrapSingleObjectKey(payload, resultStart, '"data"');
-    if (dataStart < 0 || payload.charCodeAt(dataStart) !== 123) return [];
+    const dataStart = unwrapSingleObjectKey(payload, resultStart, DATA);
+    if (dataStart < 0 || payload[dataStart] !== 123) return [];
     const scanned = scanObjectStamps(payload, dataStart);
     if (!scanned) return [];
     const afterResult = skipWs(payload, scanned.end);
-    if (payload.charCodeAt(afterResult) !== 125) return [];
+    if (payload[afterResult] !== 125) return [];
     const afterRoot = skipWs(payload, afterResult + 1);
-    if (payload.charCodeAt(afterRoot) !== 125) return [];
+    if (payload[afterRoot] !== 125) return [];
     return skipWs(payload, afterRoot + 1) === payload.length ? scanned.spans : [];
   }
   const scanned = scanObjectStamps(payload, root);
@@ -160,25 +182,29 @@ function findEnvelopeStamps(payload: string, isTrpc: boolean): readonly Envelope
   return skipWs(payload, scanned.end) === payload.length ? scanned.spans : [];
 }
 
+/** The tag of an answer, and its two times word for word. `raw` is the answer as it was sent. */
 function canonicalStamp(
   payload: string,
+  raw: Buffer,
   isTrpc: boolean,
 ): { readonly etag: string; readonly asOfRaw?: string; readonly reportedAtRaw?: string } {
-  const spans = findEnvelopeStamps(payload, isTrpc);
+  // Bytes that are no text read differently as a string, and that string is what is passed on.
+  const bytes = isUtf8(raw) ? raw : Buffer.from(payload);
+  const spans = findEnvelopeStamps(bytes, isTrpc);
   const hash = createHash('sha256');
   let cursor = 0;
   let asOfRaw: string | undefined;
   let reportedAtRaw: string | undefined;
   for (const span of spans) {
-    hash.update(payload.slice(cursor, span.valStart));
+    hash.update(bytes.subarray(cursor, span.valStart));
     // `<S>` is invalid JSON so it can never collide with null, numbers, booleans or missing keys.
     hash.update('<S>');
     cursor = span.valEnd;
-    const raw = payload.slice(span.valStart, span.valEnd);
-    if (span.key === 'asOf') asOfRaw = raw;
-    else reportedAtRaw = raw;
+    const time = bytes.toString('utf8', span.valStart, span.valEnd);
+    if (span.key === 'asOf') asOfRaw = time;
+    else reportedAtRaw = time;
   }
-  hash.update(payload.slice(cursor));
+  hash.update(bytes.subarray(cursor));
   return {
     etag: `W/"${hash.digest('hex').slice(0, 16)}"`,
     ...(asOfRaw === undefined ? {} : { asOfRaw }),
@@ -224,10 +250,10 @@ type Validators = { readonly inm: string | undefined; readonly bars: string | un
 export function attachTogether(app: FastifyInstance, { requirePrincipal, lateMs = LATE_MS }: TogetherDeps): void {
   /** What its own route says, word for word, or null: then the page asks for this part alone. */
   const answer = async (req: FastifyRequest, url: string, { inm, bars }: Validators): Promise<string> => {
-    const { statusCode, headers, payload } = await app.inject({ method: 'GET', url, headers: req.headers });
+    const { statusCode, headers, payload, rawPayload } = await app.inject({ method: 'GET', url, headers: req.headers });
     if (!/^application\/json\b/.test(String(headers['content-type'])) || payload === '') return 'null';
     if (statusCode !== 200) return `{"status":${statusCode},"body":${payload}}`;
-    const { etag, asOfRaw, reportedAtRaw } = canonicalStamp(payload, url.startsWith('/trpc/'));
+    const { etag, asOfRaw, reportedAtRaw } = canonicalStamp(payload, rawPayload, url.startsWith('/trpc/'));
     const etagJson = JSON.stringify(etag);
     if (inm !== undefined && inm === etag) {
       const asOfPart = asOfRaw === undefined ? '' : `,"asOf":${asOfRaw}`;

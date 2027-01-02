@@ -15,6 +15,7 @@ export type RefusalCode =
   | 'channel.delivery_stuck'
   | 'channel.register_rate_limited'
   | 'channel.verify_rate_limited'
+  | 'channel.address_not_ready'
   | 'channel.unprobed'
   | 'channel.recipient_quarantined';
 
@@ -54,6 +55,14 @@ export interface OutboundMessage {
   readonly bodyKey: string;
   readonly title: string;
   readonly body: string;
+  /** The same message without amounts, when it has any. A phone whose owner hides them shows this one. */
+  readonly quiet?: { readonly title: string; readonly body: string };
+  /** Messages with one name are one on a phone: the next replaces the last without a sound. An order that fills in parts rings once. */
+  readonly tag?: string;
+  /** When it happened. A phone that was off shows it once it's back, and then says since when it stands. */
+  readonly at?: Date;
+  /** A moment that the body names as `text`. A device puts its own local time there (`push-sw.js`). */
+  readonly moment?: { readonly text: string; readonly at: number };
   readonly href: string | null;
   readonly locale: string;
   readonly address: string;
@@ -64,18 +73,65 @@ export interface DeliveryReceipt {
   readonly reference: string | null;
 }
 
-/** Push only delivers verification codes and urgent closed-app trade warnings. */
-export const PUSH_ALLOWED_KINDS: ReadonlySet<string> = new Set([
-  'notify.channel.verify',
-  'trade.urgent.forced_close',
-  'trade.urgent.no_stop',
-  'trade.urgent.part_stop',
-  'trade.urgent.late_stop',
-]);
+/**
+ * What a phone is told while the app is closed. `always`: a trade, a shop's money or their own protected money in danger, or a bill that didn't go out, which only the switch of the device itself silences. `choice`: what the person can switch off by itself (`preferences/categories.ts`). Anything else never leaves the app this way.
+ * The beta's gateway keeps the same list (`tooling/beta/beta-push-gateway.mjs`), and its test compares the two.
+ */
+const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
+  'notify.channel.verify': 'always',
+  'trade.urgent.forced_close': 'always',
+  'trade.urgent.no_stop': 'always',
+  'trade.urgent.part_stop': 'always',
+  'trade.urgent.late_stop': 'always',
+  'trade.urgent.unwatched': 'always',
+  'trade.urgent.walk_away': 'always',
+  'trade.urgent.loan': 'always',
+  'trade.urgent.loan_sold': 'always',
+  'trade.urgent.order_stays': 'always',
+  'trade.exit_failed.stop_loss': 'always',
+  'trade.exit_failed.take_profit': 'always',
+  'trade.position.liquidated': 'always',
+  'trade.risk.margin': 'always',
+  'trade.risk.margin_call': 'always',
+  'trade.risk.liquidation': 'always',
+  'bank.bill.missed': 'always',
+  'bank.shop.other_number': 'always',
+  // Only to the shop's owner, because nobody else can give it back while the guest stands there.
+  'bank.shop.refund_asked': 'always',
+  // Only to the card's owner. They have five minutes, and no answer is a no.
+  'money.card_asks': 'always',
+  // Their own limit for a day goes up, and for 24 hours they can still stop it.
+  'money.guard.higher_limit': 'always',
+  // Only to the seller. They have a day to stop another wallet, and nobody else can.
+  'money.guard.paid_into_asked': 'always',
+  'money.guard.paid_into_counts': 'always',
+  'protocol.protected_account.own.payment_asked': 'always',
+  'protocol.protected_account.own.leave_asked': 'always',
+  'protocol.protected_account.own.change_asked': 'always',
+  'protocol.protected_account.own.friend_agreed': 'always',
+  'protocol.protected_account.own.daily_changed': 'always',
+  'protocol.protected_account.own.allowance_given': 'always',
+  'protocol.protected_account.own.all_stopped': 'always',
+  'protocol.protected_account.own.owner_named': 'always',
+  'protocol.protected_account.own.owner_overruled': 'always',
+  'protocol.protected_account.own.claim_stopped': 'always',
+  'protocol.protected_account.own.owner_changed': 'always',
+  'protocol.protected_account.own.heir_waits': 'always',
+  'protocol.protected_account.own.unfollowed': 'always',
+  'protocol.protected_account.own.own_account': 'always',
+  'trade.fill': 'choice',
+  'trade.wait.ready': 'choice',
+  'trade.wait.ended': 'choice',
+  'alert.price.crossed': 'choice',
+  'alert.funding.crossed': 'choice',
+  'alert.watch.crossed': 'choice',
+  'alert.scan.matched': 'choice',
+};
 
-export function isPushAllowedKind(kind: string): boolean {
-  return PUSH_ALLOWED_KINDS.has(kind);
-}
+export const isPushAllowedKind = (kind: string): boolean => Object.hasOwn(PHONE_KINDS, kind);
+/** What whoever has the phone must not be able to silence: no mute holds it back on a way that stands. */
+export const isNeverMuted = (kind: string): boolean => kind === 'money.guard.higher_limit';
+export const isPushAlwaysKind = (kind: string): boolean => isPushAllowedKind(kind) && PHONE_KINDS[kind] === 'always';
 
 export interface NotificationChannel {
   readonly channel: ChannelId;

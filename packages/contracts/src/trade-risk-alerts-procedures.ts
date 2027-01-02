@@ -3,7 +3,9 @@ import { defineProcedure, type Refusals } from './procedure.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
-const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as const;
+/** Only the person changes or switches off a warning that stands. A program's key may switch one on where there is none. */
+const WRITE = { caller: 'scope', scope: 'trade:write', keys: 'never', module: 'trade' } as const;
+const TIGHTEN = { ...WRITE, keys: 'only_tighter' } as const;
 
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
 const typed = z.string().max(64).optional().nullable();
@@ -85,7 +87,7 @@ export const RISK_ALERTS_SET = defineProcedure({
   name: 'trade.riskAlerts.set',
   kind: 'mutation',
   path: 'riskAlerts.set',
-  access: WRITE,
+  access: TIGHTEN,
   refusals: refuse({
     ...COMMON,
     'trade.risk_alerts_field_invalid': 'BAD_REQUEST',

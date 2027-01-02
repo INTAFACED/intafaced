@@ -1,0 +1,36 @@
+# Once a day: how much more a first visit downloads than when the page was last slimmed. Past 15 KB it opens one issue for the cloud that names
+# the biggest new pieces, and no second one while that is open (apps/customer/deployment/first-files.mjs --daily).
+name: First visit daily
+
+on:
+  schedule:
+    - cron: '41 20 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: first-visit-daily
+  cancel-in-progress: false
+
+jobs:
+  weigh:
+    name: What a first visit downloads
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/node-modules
+      - run: node apps/customer/deployment/first-files.mjs --daily
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

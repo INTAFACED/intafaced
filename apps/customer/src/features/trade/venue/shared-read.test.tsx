@@ -2,6 +2,8 @@
 import { act, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { connectWallet } from '../../protocol/venue-wallet/open-connection';
+import { UNCONNECTED } from '../../../shared/account-stands';
 import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
 import type { AsOf, VenueMarket } from '../venue-api';
@@ -12,9 +14,11 @@ import {
   READ_STALE,
   clockOf,
   forgetLastAnswers,
+  keepsReadingUnseen,
   onLookAgain,
   readAhead,
   reconcileCanceledOrders,
+  refreshForAlert,
   reloadAfterOrder,
   reloadAllVenueReads,
   speaksForNow,
@@ -44,6 +48,11 @@ function Panel({ name, load, readKey }: { name: string; load: (signal: AbortSign
   return null;
 }
 
+function Timed({ load }: { load: Load<number> }) {
+  useRead(load, 'takes-its-time', 10_000);
+  return null;
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   host = document.createElement('div');
@@ -61,6 +70,69 @@ const flush = () => act(async () => void (await Promise.resolve()));
 const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
 
 describe('a read that several panels share', () => {
+  it('a price alert refreshes only this user’s idle lists and never interrupts a slow read', async () => {
+    const keys = ['next-watched:ann', 'next-rang:ann', 'next-inbox:ann', 'next-watched:ben', 'next-alert-quota:ann'];
+    const calls = keys.map(() => vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 1 })));
+    const stops = keys.map((key, i) => venueRead(key, calls[i]!, 10000).subscribe(() => undefined));
+    try {
+      refreshForAlert('ann');
+      await flush();
+      expect(calls.map((one) => one.mock.calls.length)).toEqual([1, 1, 1, 1, 1]);
+      refreshForAlert('ann');
+      refreshForAlert('ann');
+      await flush();
+      expect(calls.map((one) => one.mock.calls.length)).toEqual([2, 2, 2, 1, 1]);
+    } finally {
+      for (const stop of stops) stop();
+    }
+  });
+
+  // Catches: "This wallet is not connected to your account" in three places on Home for up to a minute after it was connected (seen with MetaMask).
+  it('says nothing of a wallet that isn’t connected from the moment it is, and asks at once, also where an older question is still open', async () => {
+    const OWNER = '0xAb00000000000000000000000000000000000001';
+    let isConnected = false;
+    const no = { ok: false, reason: 'error', code: UNCONNECTED, message: 'TEST: not connected', status: 412 } as const;
+    const late: ((answer: ApiResult<number>) => void)[] = [];
+    const told = venueRead(
+      'next-history:' + OWNER,
+      async (): Promise<ApiResult<number>> => (isConnected ? { ok: true, data: 7 } : no),
+      60_000,
+    );
+    const open = venueRead(
+      'next-day:' + OWNER,
+      () => (isConnected ? Promise.resolve({ ok: true as const, data: 8 }) : new Promise<ApiResult<number>>((go) => void late.push(go))),
+      60_000,
+    );
+    const others = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+    const stops = [
+      told.subscribe(() => undefined),
+      open.subscribe(() => undefined),
+      venueRead('venue-markets', others, 60_000).subscribe(() => undefined),
+    ];
+    try {
+      await flush();
+      expect(told.getSnapshot().failure).toMatchObject({ code: UNCONNECTED });
+      const answer = { ok: true, data: { challenge: 'TEST', message: 'TEST' } } as never;
+      const connecting = connectWallet(
+        { challenge: async () => answer, open: async () => ((isConnected = true), answer) },
+        OWNER,
+        async () => ({
+          status: 'signed',
+          signature: '0x1',
+        }),
+      );
+      await connecting;
+      expect(told.getSnapshot().failure).toBeNull();
+      await flush();
+      late[0]!(no);
+      await flush();
+      expect([told.getSnapshot().data, open.getSnapshot().data, open.getSnapshot().failure]).toEqual([7, 8, null]);
+      expect(others).toHaveBeenCalledTimes(1);
+    } finally {
+      for (const stop of stops) stop();
+    }
+  });
+
   // Catches: an order leaving the balance, its own prices or a failed chart behind when another market keeps its existing clock.
   it('refreshes the account and both markets of the traded coin and leaves the next chart update due on time', async () => {
     let price = '1.23000001';
@@ -105,6 +177,48 @@ describe('a read that several panels share', () => {
       expect(prices()).toEqual(reads.map(() => price));
     } finally {
       for (const off of stop) off();
+    }
+  });
+
+  // Catches: fast orders that read everything again each time and use up the exchange's minute, so that the next close is declined (intafaced#23141).
+  it('reads what an order can change after each order, and what it can’t only at its own turn or after a failure', async () => {
+    const asked = new Map<string, number>();
+    const keys = [
+      'p:0xann:true',
+      'o:0xann',
+      'b:0xann',
+      'f:0xann:origins',
+      'next-funding:0xann',
+      'next-arrivals:0xann',
+      'next-programs:0xann',
+    ];
+    const down = new Set(['next-arrivals:0xann']);
+    const stops = keys.map((key) =>
+      venueRead(
+        key,
+        async (): Promise<ApiResult<number>> => {
+          asked.set(key, (asked.get(key) ?? 0) + 1);
+          return down.has(key) ? { ok: false, reason: 'unreachable', message: 'down' } : { ok: true, data: 1 };
+        },
+        13_000,
+      ).subscribe(() => undefined),
+    );
+    const since = async (press: () => void | Promise<unknown>) => {
+      asked.clear();
+      await press();
+      await flush();
+      return keys.filter((key) => asked.has(key));
+    };
+    try {
+      await flush();
+      const order = () => reloadAfterOrder('BTC-PERP');
+      expect(await since(order)).toEqual(keys.slice(0, 6));
+      down.clear();
+      expect(await since(order)).toEqual(keys.slice(0, 6));
+      expect(await since(order)).toEqual(keys.slice(0, 5));
+      expect(await since(() => vi.advanceTimersByTimeAsync(13_000))).toEqual(keys);
+    } finally {
+      for (const stop of stops) stop();
     }
   });
 
@@ -324,6 +438,28 @@ describe('an answer too old to show', () => {
     answer = { ok: true, data: { asOf: '2026-12-22T10:56:00.000Z', value: [] } };
     await advance(10_000);
     expect(read()).toMatchObject({ data: { value: [] }, said: null });
+  });
+
+  // Catches: one answer that takes longer than the wait for a second one leaves a timer behind that nothing ends. The page then asks for the same every six
+  // seconds more, for as long as it is open and even after everybody who wanted it has left. One open page sent fifty questions a second this way.
+  it('one slow answer leaves nothing behind that goes on asking', async () => {
+    const good: ApiResult<number> = { ok: true, data: 1 };
+    const waiting: ((answer: ApiResult<number>) => void)[] = [];
+    let slow = true;
+    const load = vi.fn(() => (slow ? new Promise<ApiResult<number>>((answer) => void waiting.push(answer)) : Promise.resolve(good)));
+    act(() => root.render(<Timed load={load} />));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(7_000)));
+    expect(load, 'asked once more beside the slow one').toHaveBeenCalledTimes(2);
+    slow = false;
+    for (const answer of waiting) answer(good);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(load.mock.calls.length, 'every ten seconds again').toBeLessThanOrEqual(6);
+    act(() => root.render(null));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(load, 'nobody wants it any more').not.toHaveBeenCalled();
   });
 
   // Catches: a desk that asks a venue every two seconds for something that venue never offers; the screen reads the same either way.
@@ -937,6 +1073,67 @@ describe('a read with a live channel', () => {
       expect(read.data?.asOf).toBe(iso(65));
     });
 
+    // Catches: while the full listing is on its way after a pause, an ETH update makes the old BTC mark look current.
+    it('keeps the previous marks dated on return until a full answer, preserving newer deltas', async () => {
+      await open();
+      let finish: (value: ApiResult<Listing>) => void = () => undefined;
+      load.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      const show = (value: 'visible' | 'hidden') => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      try {
+        act(() => show('hidden'));
+        vi.setSystemTime(T0 + 20_000);
+        await act(async () => show('visible'));
+        expect(read.unsure).toBe(true);
+        marks(21, { 'ETH-PERP': '3201' });
+        await quietly(200);
+        expect(read.unsure).toBe(true);
+        expect(read.data?.asOf).toBe(iso(0));
+        await act(async () => finish(listed(20, '95100', '3200')));
+        expect(shown()).toEqual(['95100', '3201']);
+        expect(read.unsure).toBeFalsy();
+        expect(load).toHaveBeenCalledTimes(2);
+      } finally {
+        Reflect.deleteProperty(document, 'visibilityState');
+      }
+    });
+
+    it('publishes the refreshed rules with the newer live mark in a single answer', async () => {
+      await open();
+      marks(5, { 'BTC-PERP': '95005' });
+      await quietly(200);
+      const one = venueRead('live:listing', load, LISTING_MS, listingLive);
+      const heard: unknown[] = [];
+      const stop = one.subscribe(() => {
+        const btc = one.getSnapshot().data?.value[0];
+        heard.push([btc?.lotSize, btc?.mark]);
+      });
+      try {
+        answer = listed(4, '95004', '3204', '2');
+        await act(async () => read.reload());
+        expect(heard).toEqual([['2', { known: true, value: '95005' }]]);
+        expect(shown()).toEqual(['95005', '3204']);
+      } finally {
+        stop();
+      }
+    });
+
+    it('keeps the newer listing time when prices stayed the same and a delayed mark arrives', async () => {
+      await open();
+      answer = listed(10, '95000', '3200');
+      await act(async () => read.reload());
+      expect(clockOf(read.data).asOf()).toBe(iso(10));
+      marks(5, { 'BTC-PERP': '95005' });
+      await quietly(200);
+      expect(shown()).toEqual(['95000', '3200']);
+      expect(clockOf(read.data).asOf()).toBe(iso(10));
+      marks(11, { 'BTC-PERP': '95011' });
+      await quietly(200);
+      expect(shown()).toEqual(['95011', '3200']);
+    });
+
     // Catches: a market whose feed is gone keeps its last price, under a time that the other markets renew.
     it('a market the stream drops has no mark, also after the next listing, until the stream has it again', async () => {
       await open();
@@ -1124,6 +1321,116 @@ describe('a read that keeps its last answer', () => {
   });
 });
 
+describe('the exchange’s record after a new fill', () => {
+  // each test its own person: how long ago the record was asked for is remembered for everybody
+  const setUp = async (
+    owner: string,
+    record = vi.fn(async () => ({ ok: true as const, data: { value: 'record', asOf: String(Date.now()) } })),
+    whose = owner,
+    ids = ['1'],
+  ) => {
+    const fills = async () => ({ ok: true as const, data: { value: ids.map((fillId) => ({ fillId })), asOf: String(Date.now()) } });
+    const stops = [
+      venueRead(`f:${owner}:origins`, fills, VENUE_POLL_MS).subscribe(() => undefined),
+      venueRead(`perps-account-history:${whose}:all`, record, 60_000).subscribe(() => undefined),
+    ];
+    await flush();
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    return {
+      record,
+      pass,
+      fill: (id: string) => void (ids = [id, ...ids]),
+      change: (to: (was: string[]) => string[]) => void (ids = to(ids)),
+      stop: () => stops.forEach((one) => one()),
+    };
+  };
+
+  // Catches: Home saying "Checking…" for up to 59 s after a stop, because the record was only read once a minute (#19868).
+  it('is asked for within seconds, also while the trade still reads as open', async () => {
+    const t = await setUp('0xone');
+    await t.pass(15_000);
+    expect(t.record).toHaveBeenCalledTimes(1);
+    t.fill('2');
+    await t.pass(VENUE_POLL_MS + 1_000);
+    expect(t.record).toHaveBeenCalledTimes(2);
+    t.stop();
+  });
+
+  it('is asked for twice at most by ten fills in a row, the last time after the last of them', async () => {
+    const t = await setUp('0xten');
+    await t.pass(15_000);
+    for (let i = 0; i < 10; i++) {
+      t.fill(`row-${i}`);
+      await t.pass(900);
+    }
+    const lastFill = Date.now();
+    await t.pass(15_000);
+    expect(t.record).toHaveBeenCalledTimes(3);
+    expect(Number((await t.record.mock.results.at(-1)!.value).data.asOf)).toBeGreaterThan(lastFill);
+    t.stop();
+  });
+
+  it('is left alone by the same fills read again and by somebody else’s', async () => {
+    const t = await setUp('0xmine');
+    const other = await setUp('0xother', t.record, '0xmine');
+    const asked = t.record.mock.calls.length;
+    other.fill('9');
+    await t.pass(20_000);
+    expect(t.record).toHaveBeenCalledTimes(asked);
+    t.stop();
+    other.stop();
+  });
+
+  // Catches: a fill missed because it doesn't stand on top, or the record asked for though every fill was known.
+  it.each<[string, (ids: string[]) => string[], boolean]>([
+    ['the same ones', (ids) => ids, false],
+    ['one on top', (ids) => ['new', ...ids], true],
+    ['one on top while the oldest leaves', (ids) => ['new', ...ids.slice(0, -1)], true],
+    ['one in the middle', (ids) => ids.toSpliced(5_000, 0, 'new'), true],
+    ['one in the place of another', (ids) => ids.with(5_000, 'new'), true],
+    ['one at the end', (ids) => [...ids, 'new'], true],
+    ['fewer', (ids) => ids.toSpliced(5_000, 3), false],
+    ['none', () => [], false],
+    ['another order', (ids) => ids.toReversed(), false],
+    ['one of them twice', (ids) => [ids[7_000]!, ...ids], false],
+  ])('of 10,000 fills, then %s', async (name, change, asks) => {
+    const owner = `0xlong-${name.replaceAll(' ', '-')}`;
+    const t = await setUp(
+      owner,
+      undefined,
+      owner,
+      Array.from({ length: 10_000 }, (_, at) => `f${at}`),
+    );
+    await t.pass(15_000);
+    expect(t.record).toHaveBeenCalledTimes(1);
+    t.change(change);
+    await t.pass(VENUE_POLL_MS + 1_000);
+    expect(t.record).toHaveBeenCalledTimes(asks ? 2 : 1);
+    t.stop();
+  });
+
+  it('looks at no fill when the list itself is the same one', async () => {
+    let looked = 0;
+    const value = Array.from({ length: 10_000 }, (_, at) => ({
+      get fillId() {
+        looked += 1;
+        return `f${at}`;
+      },
+    }));
+    let part = 'first';
+    const heard = vi.fn();
+    const stop = venueRead('f:0xsame:origins', async () => ({ ok: true as const, data: { value, part } }), VENUE_POLL_MS).subscribe(heard);
+    await flush();
+    heard.mockClear();
+    looked = 0;
+    part = 'second';
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS + 1_000)));
+    expect(heard).toHaveBeenCalled();
+    expect(looked).toBe(0);
+    stop();
+  });
+});
+
 describe('visibility pause and account reads', () => {
   const setHidden = (hidden: boolean) => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' });
@@ -1149,6 +1456,22 @@ describe('visibility pause and account reads', () => {
     await flush();
     expect(load).toHaveBeenCalledTimes(2);
     expect(seen.get('p')?.data).toBe(2);
+  });
+
+  // Catches: an alert that nobody hears because the tab behind another one stopped asking, and one that goes on asking when its sound is off.
+  it('reads on while hidden what an alert rings by, and only until nobody listens', async () => {
+    const load = vi.fn(() => Promise.resolve({ ok: true as const, data: 1 }));
+    await act(async () => root.render(<Panel name="alerts" load={load} readKey="next-watched:somebody" />));
+    const end = keepsReadingUnseen('next-watched:somebody');
+    act(() => setHidden(true));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3 * VENUE_POLL_MS)));
+    expect(load.mock.calls.length).toBeGreaterThan(1);
+    end();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2 * VENUE_POLL_MS)));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5 * VENUE_POLL_MS)));
+    expect(load).not.toHaveBeenCalled();
   });
 
   it('coalesces visibilitychange, woke, and online after 1h asleep into one single fetch without aborting it', async () => {
@@ -1812,5 +2135,98 @@ describe('the venue desks', () => {
       .filter(([file, text]) => !OWN_POLL.has(file) && /\busePolled\s*[<(]/.test(text))
       .map(([file]) => file);
     expect(polling).toEqual([]);
+  });
+});
+
+describe('a service that went away and answers nothing it was asked before', () => {
+  const SAID = { ok: true as const, data: 1 };
+  const AWAY = { ok: false as const, reason: 'unreachable' as const, message: '' };
+  /** Calls that hang until somebody answers them by hand. */
+  const hanging = () => {
+    const calls: { readonly signal: AbortSignal; readonly say: (answer: ApiResult<number>) => void }[] = [];
+    const load = (signal: AbortSignal) => new Promise<ApiResult<number>>((say) => void calls.push({ signal, say }));
+    return { calls, load };
+  };
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  let hour = 0;
+  // `answered` is told at most every five seconds, also from one of these to the next
+  beforeEach(() => void vi.setSystemTime(Date.now() + (hour += 1) * 3_600_000));
+
+  // Catches: a balance that stays old until the call that was lost runs out of time, and the wait after it as well.
+  it('asks again beside the call that hangs, two at the most, and the first answer counts', async () => {
+    const { calls, load } = hanging();
+    const one = venueRead('hangs', load, 10_000);
+    const stop = one.subscribe(() => undefined);
+    try {
+      await pass(5_000);
+      expect(calls).toHaveLength(1);
+      await pass(1_100);
+      expect(calls).toHaveLength(2);
+      await pass(30_000);
+      expect(calls).toHaveLength(2);
+      calls[1]!.say(SAID);
+      await pass(0);
+      expect(one.getSnapshot()).toMatchObject({ data: 1, failure: null });
+      expect(calls.map(({ signal }) => signal.aborted)).toEqual([true, false]);
+    } finally {
+      stop();
+    }
+  });
+
+  it('never ends a call that is only slow, and says that nobody answered while the second still waits', async () => {
+    const { calls, load } = hanging();
+    const one = venueRead('slow', load, 10_000);
+    const stop = one.subscribe(() => undefined);
+    try {
+      await pass(6_100);
+      calls[1]!.say(AWAY);
+      await pass(0);
+      expect(one.getSnapshot()).toMatchObject({ data: null, failure: AWAY });
+      expect(calls[0]!.signal.aborted).toBe(false);
+      calls[0]!.say(SAID);
+      await pass(0);
+      expect(one.getSnapshot()).toMatchObject({ data: 1, failure: null });
+    } finally {
+      stop();
+    }
+  });
+
+  it('asks a dear read only once, until something else answers again', async () => {
+    const dear = hanging();
+    let away = true;
+    const stops = [
+      venueRead('dear', dear.load, 300_000).subscribe(() => undefined),
+      venueRead('other', async () => (away ? AWAY : SAID), 10_000).subscribe(() => undefined),
+    ];
+    try {
+      await pass(9_000);
+      expect(dear.calls).toHaveLength(1);
+      away = false;
+      await pass(3_100);
+      expect(dear.calls).toHaveLength(2);
+    } finally {
+      for (const stop of stops) stop();
+    }
+  });
+
+  it('asks at once what was silent when another service answers again, and leaves a refusal alone', async () => {
+    let away = true;
+    const slow = vi.fn(async (): Promise<ApiResult<number>> => (away ? AWAY : SAID));
+    const refused = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: false, reason: 'forbidden', message: '' }));
+    const stops = [
+      venueRead('minutes', slow, 300_000).subscribe(() => undefined),
+      venueRead('refused', refused, 300_000).subscribe(() => undefined),
+      venueRead('seconds', async () => (away ? AWAY : SAID), 4_000).subscribe(() => undefined),
+    ];
+    try {
+      await pass(9_000);
+      expect(slow).toHaveBeenCalledTimes(1);
+      away = false;
+      await pass(4_100);
+      expect(slow).toHaveBeenCalledTimes(2);
+      expect(refused).toHaveBeenCalledTimes(1);
+    } finally {
+      for (const stop of stops) stop();
+    }
   });
 });

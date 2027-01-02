@@ -297,6 +297,8 @@ export const configSchema = z.object({
   rpcUrl: z.string(),
   explorerUrl: z.string(),
   practice: z.boolean(),
+  /** The USDC that isn't real which a firm is given in practice. Null outside it. */
+  practicePurse: amountOutSchema.nullable(),
   token: addressSchema,
   contract: addressSchema,
   maxPeople: z.number().int(),
@@ -306,12 +308,12 @@ export const configSchema = z.object({
   twoApproversFrom: amountOutSchema.nullable(),
   /** Whether only somebody who is signed in at INTAFACED can open a new desk. Whoever has one signs in with the wallet as ever. */
   accountsOnly: z.boolean(),
+  appUrl: z.string().nullable(),
   /** How old a payout's block must be before we say "paid". Final is later: see `final` on the payout. */
   paidAfterSeconds: z.number().int(),
   /** `off`: the firm submits its payouts itself. `account_shared`: another program has used our account, and we send nothing until a person has looked. */
   relayer: z.enum(['on', 'off', 'out_of_gas', 'limit_reached', 'account_shared']),
 });
-export type DeskConfig = z.infer<typeof configSchema>;
 
 export const keySchema = z.object({
   id: idSchema,

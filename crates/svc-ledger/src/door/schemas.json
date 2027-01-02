@@ -1946,10 +1946,51 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["partnerShareEarn"] },
+    {
+      "t": "object",
+      "shape": [
+        ["partnerId", 152],
+        ["module", 152],
+        ["paymentId", 155],
+        ["assetId", 275],
+        ["amount", 139]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 424],
+        ["input", 425]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["partnerShareReturn"] },
+    {
+      "t": "object",
+      "shape": [
+        ["partnerId", 152],
+        ["module", 152],
+        ["paymentId", 155],
+        ["refundId", 155],
+        ["assetId", 275],
+        ["amount", 139]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 427],
+        ["input", 428]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
-      "options": [406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423]
+      "options": [406, 407, 408, 409, 410, 411, 426, 429, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423]
     }
   ],
   "inputs": {
@@ -1978,7 +2019,7 @@
     "transactionsExist": 122,
     "reconciliationEvaluations": 125,
     "restoreWatermark": 131,
-    "postRecipe": 424,
+    "postRecipe": 430,
     "controlRun": 287,
     "evaluationFeed": 311,
     "postRecipeReply": 278,

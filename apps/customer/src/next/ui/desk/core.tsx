@@ -1,3 +1,5 @@
+import { nearest, usd } from '../../base/cents.ts';
+import { keptOnce, type Stored } from '../../base/kept';
 import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/shared.ts';
 import { useRef, useLayoutEffect, useState, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
@@ -5,7 +7,7 @@ import { useLive, useNow } from '../../base/use-live';
 import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
 import { price as stepped, age, money, percent, short } from '../../base/format';
-import { add, cmp, round, sub } from '../../base/dec';
+import { add, cmp, sub } from '../../base/dec';
 import { noBetter, noLess } from '../../base/dollars';
 export { useNow };
 import type { Account, Draft, Known, Live, Looking, Market, MarketId, Plug, Order, Position, Dec, Who } from '../../plug';
@@ -18,18 +20,32 @@ export type Popup =
   | { trade: string }
   | 'keyGuide'
   | 'lists'
+  | 'real'
   | 'signIn'
   | 'search'
   | 'settings'
   | 'risk'
+  | 'leave'
   | 'keys'
   | 'flow'
   | 'watch'
   | 'account'
+  | 'oneClick'
+  | 'slippage'
   | { edit: Position | Order; stop?: Dec }
   | { margin: Position }
-  | { receipt: import('./after/receipt').Kept };
+  | { morning: import('../columns/morning').MorningOpen }
+  | { receipt: import('./after/receipt').Kept }
+  | { sent: import('../sent/sent').Sent }
+  /** An order that stayed here because a file didn't come. `back`: the page has loaded again since. */
+  | { goOn: Draft; back: boolean }
+  /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
+  | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined; breaks?: boolean | undefined }; from: MarketId };
 export type Intent = {
+  /** A shortcut addressed to an existing ticket stays there if another tab opens later. */
+  ticket?: string;
+  /** Keep the keyboard in the field that chose the ticket. */
+  stay?: boolean;
   action: string;
   market: string;
   example?: { amount: Dec; unit: 'base' | 'quote'; leverage: Dec; stop: Dec; side: 'long' | 'short' };
@@ -40,19 +56,38 @@ export type DeskOptions = { volume: boolean; rail: boolean; levels: boolean };
 export const Engine = createContext<Plug>(null!);
 export const usePlug = () => useContext(Engine);
 export type DeskEventState = {
-  limit: { price: Dec; market: MarketId; review?: boolean; side?: 'long' | 'short' } | null;
+  /** `stay`: its ticket was chosen by a press into a field, which keeps the keyboard. */
+  /** `breaks`: the price of a stop entry, and no limit. */
+  limit: {
+    price: Dec;
+    market: MarketId;
+    seat?: string;
+    review?: boolean;
+    side?: 'long' | 'short' | undefined;
+    breaks?: boolean | undefined;
+    stay?: boolean;
+  } | null;
   accepted: Draft | null;
   /** What the open review asks about. */
   asking?: Draft | null;
   instruction: Intent | null;
+  /** The unsent orders of this desk. Absent where a ticket stands alone. */
+  drafts?: import('./drafts').Drafts;
 };
 export const DeskEvents = createContext<DeskEventState | null>(null);
+/** What was asked, what was compared in it, the market that was chosen and the one before. */
+export interface Compared {
+  words: string;
+  names: string;
+  market: MarketId;
+  before: MarketId;
+}
 export const Shell = createContext<
   Place &
     DeskEventState & {
       connected: boolean;
       /** `good`: it goes away by itself. */
-      tell(words: string, good?: boolean): void;
+      tell(words: string, good?: boolean, hint?: 'ticket' | 'scan'): void;
       go(page: Page, market?: MarketId, part?: string): void;
       /** Signs out. Absent for a visitor, and where the page can't. */
       out?: (() => void) | undefined;
@@ -62,16 +97,24 @@ export const Shell = createContext<
       layout(w: Workspace): void;
       settings: DeskOptions;
       setSettings(opt: DeskOptions): void;
-      at(price: Dec, market: MarketId, side?: 'long' | 'short'): void;
+      at(price: Dec, market: MarketId, side?: 'long' | 'short', breaks?: boolean): void;
       prepare(intent: Intent): void;
+      /** The market on screen was chosen from a comparison, which one press brings back. */
+      compared?: Compared | null;
+      /** Opens one of the two that were compared. */
+      choose?(from: Omit<Compared, 'market' | 'before'>, market: MarketId): void;
+      /** Back to the comparison, and to the market that stood here before it. */
+      recompare?(): void;
     }
 >(null!);
 export const useShell = () => useContext(Shell);
 /** Volatile ticket/review events kept out of Shell so clicking a book price or opening Review doesn't re-render every Desk panel. Falls back to Shell in standalone tests. */
-export const useDeskEvents = (): DeskEventState => {
+export const useDeskEvents = (seat?: string): DeskEventState => {
   const events = useContext(DeskEvents);
   const shell = useContext(Shell);
-  return events ?? shell;
+  const state = events ?? shell;
+  // The price and the focus it brings belong to the same ticket, even after changing tabs.
+  return seat !== undefined && state.limit?.seat !== undefined && state.limit.seat !== seat ? { ...state, limit: null } : state;
 };
 function network(wake: () => void) {
   window.addEventListener('online', wake);
@@ -89,25 +132,59 @@ export const useOnline = () =>
   );
 // A room kept by React Activity runs its layout effects again when it becomes visible.
 // One deadline per visit. No clock per symbol and no change to live reads, tickets or reviews.
-const Opening = createContext(false);
-export function DeskEntrance({ children }: { children: ReactNode }) {
-  const [opening, setOpening] = useState(true);
-  const online = useOnline();
-  useLayoutEffect(() => {
-    setOpening(true);
-    const timer = setTimeout(() => setOpening(false), 2000);
-    return () => clearTimeout(timer);
-  }, []);
-  return <Opening.Provider value={opening && online}>{children}</Opening.Provider>;
+// Each panel asks it only for what changes its own picture, so opening the desk again draws nobody a second time who has an answer already.
+interface Opens {
+  read(): boolean;
+  watch(f: () => void): () => void;
+  begin(): () => void;
 }
-export const useOpening = () => useContext(Opening);
+function openingOf(): Opens {
+  const all = new Set<() => void>();
+  let on = true;
+  const tell = (): void => all.forEach((f) => f());
+  const turn = (to: boolean): void => {
+    if (on === to) return;
+    on = to;
+    tell();
+  };
+  return {
+    read: () => on && navigator.onLine,
+    watch: (f) => {
+      all.add(f);
+      return () => void all.delete(f);
+    },
+    begin: () => {
+      turn(true);
+      const timer = setTimeout(() => turn(false), 2000),
+        off = network(tell);
+      return () => {
+        clearTimeout(timer);
+        off();
+      };
+    },
+  };
+}
+const STANDS: Opens = { read: () => false, watch: () => () => {}, begin: () => () => {} };
+const Opening = createContext(STANDS);
+export function DeskEntrance({ children }: { children: ReactNode }) {
+  const [opens] = useState(openingOf);
+  useLayoutEffect(() => opens.begin(), [opens]);
+  return <Opening.Provider value={opens}>{children}</Opening.Provider>;
+}
+const always = (): boolean => true;
+/** `asks`: whether it makes a difference here. Who says false isn't drawn again when it begins or ends. */
+export const useOpening = (asks: () => boolean = always): boolean => {
+  const opens = useContext(Opening),
+    read = () => asks() && opens.read();
+  return useSyncExternalStore(opens.watch, read, read);
+};
 
 const WAITING = { is: 'loading' } as const;
 /** Keep the place empty instead of showing a stale figure without its age.
  * Once a panel has answered, a loss of freshness is visible immediately. */
 export function useDisplay<T>(read: Known<T>): Known<T> {
-  const opening = useOpening();
   const answered = useRef(false);
+  const waits = useOpening(() => read.is === 'old' && !answered.current);
   useLayoutEffect(
     () => () => {
       answered.current = false;
@@ -117,7 +194,7 @@ export function useDisplay<T>(read: Known<T>): Known<T> {
   useLayoutEffect(() => {
     if (read.is === 'known' || read.is === 'unknown') answered.current = true;
   }, [read.is]);
-  return opening && !answered.current && read.is === 'old' ? WAITING : read;
+  return waits ? WAITING : read;
 }
 
 export function useFeed<T>(source: Live<T>) {
@@ -164,8 +241,8 @@ export const base = (id: string) => id.split(':').pop()!.split('-')[0]!;
 export const called = (id: string) => (id.includes(':') ? base(id) : id);
 export const marketName = (m: Market) => m.name || m.base;
 const NONE: Known<null> = { is: 'known', value: null, at: 0 };
-const NO_LIVE: Live<null> = { read: () => NONE, watch: () => () => {} };
-const ACCOUNT_SCOPED = new Set(['receipt']);
+export const NO_LIVE: Live<null> = { read: () => NONE, watch: () => () => {} };
+const ACCOUNT_SCOPED = new Set(['receipt', 'one-click', 'one-click-phone']);
 
 /**
  * Identity of the trading account currently in view (user, wallet, copy, or watched address).
@@ -194,7 +271,8 @@ export function useAccountScope(active = true): string | null {
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
 }
 
-export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {
+/** Where a setting of the desk is kept: one for the whole page, whoever asks. */
+export function useShelf<T>(key: string, fallback: T): Stored<T> {
   const p = usePlug(),
     initial = useRef(fallback);
   const scoped = ACCOUNT_SCOPED.has(key);
@@ -206,38 +284,44 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] 
       : 'desk:' + scope + ':' + key
     : 'desk:' + p.mode + ':' + (who?.name ?? who?.as ?? 'guest') + ':' + key;
   const keptKey = scoped ? (scope === null ? null : 'desk:' + key + ':' + scope) : 'desk:' + key;
-  const store = useMemo<Live<T> & { set(next: T): void }>(() => {
+  return useMemo<Stored<T>>(() => {
     if (keptKey === null || k === null) {
       const empty: Known<T> = { is: 'known', value: initial.current, at: 0 };
       return { read: () => empty, watch: () => () => {}, set: () => {} };
     }
-    if (p.kept) return p.kept(keptKey, initial.current);
-    let value = initial.current;
-    try {
-      value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;
-    } catch {
-      /* storage can be disabled */
-    }
-    let snapshot: Known<T> = { is: 'known', value, at: Date.now() };
-    const watchers = new Set<() => void>();
-    return {
-      read: () => snapshot,
-      watch: (run: () => void) => {
-        watchers.add(run);
-        return () => {
-          watchers.delete(run);
-        };
-      },
-      set: (next: T) => {
-        snapshot = { is: 'known', value: next, at: Date.now() };
-        try {
-          localStorage.setItem(k, JSON.stringify(next));
-        } catch {}
-        watchers.forEach((run) => run());
-      },
-    };
+    return p.kept ? keptOnce(p, keptKey, () => p.kept!(keptKey, initial.current)) : keptOnce(p, k, () => localSetting(k, initial.current));
   }, [p, k, keptKey]);
-  return [val(useFeed(store)) ?? initial.current, (next) => store.set(next)];
+}
+export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {
+  const first = useRef(fallback).current,
+    store = useShelf(key, first);
+  return [val(useFeed(store)) ?? first, (next) => store.set(next)];
+}
+function localSetting<T>(k: string, initial: T): Stored<T> {
+  let value = initial;
+  try {
+    value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;
+  } catch {
+    /* storage can be disabled */
+  }
+  let snapshot: Known<T> = { is: 'known', value, at: Date.now() };
+  const watchers = new Set<() => void>();
+  return {
+    read: () => snapshot,
+    watch: (run: () => void) => {
+      watchers.add(run);
+      return () => {
+        watchers.delete(run);
+      };
+    },
+    set: (next: T) => {
+      snapshot = { is: 'known', value: next, at: Date.now() };
+      try {
+        localStorage.setItem(k, JSON.stringify(next));
+      } catch {}
+      watchers.forEach((run) => run());
+    },
+  };
 }
 export const useWaking = () => useSyncExternalStore(onAwake, isWaking, isWaking);
 /** `say` is the foot's: where the whole desk is old, it alone says so, and not every figure on it. */
@@ -248,9 +332,9 @@ export function Age({ at, say }: { at: number; say?: boolean }) {
 }
 export function State({ of: s }: { of: Known<unknown> }) {
   const online = useOnline(),
-    opening = useOpening();
+    opening = useOpening(() => s.is === 'loading');
   if (s.is === 'known') return null;
-  if (opening && s.is === 'loading')
+  if (opening)
     return (
       <span className="muted" aria-label="Loading">
         …
@@ -298,10 +382,12 @@ export const cash = (v: Numeric, signed = false) =>
     : Math.abs(+v) < 0.005
       ? '$0.00'
       : typeof v === 'string'
-        ? money(v, { plus: signed }).replace(/^(−|\+)?/, '$1$$')
+        ? usd(v, { plus: signed })
         : (signed ? sign(v) : +v < 0 ? '−' : '') + '$' + number(Math.abs(+v));
 /** What a trade would make, in the cents of the sentence above it. What it did make is `cash`. */
 export const makes = (v: Dec | null | undefined) => cash(v && noBetter(v), true);
+/** What somebody can use or take out, rounded down as on the forms: a cent that isn't there is never offered. */
+export const gets = (v: Dec | null | undefined) => cash(v && noBetter(v));
 /** What something would cost, in the cents of the sentence above it. */
 export const costs = (v: Dec | null | undefined) => cash(v && noLess(v));
 /** An amount as it is said, in cents, with the whole figure under it: a rounded one can be held against the exchange's own. */
@@ -311,15 +397,14 @@ export const Cash = ({ of, says = of }: { of: Numeric; says?: Numeric }) =>
  * What lies in trading: the same word and the same figure as on Home. `parts`: what of it stands behind futures and what buys coins, only where that
  * isn't all one sum. Every other figure of the account counts the part for futures.
  */
-export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' | 'separateDollars' | 'unread'>): {
+export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' | 'separateDollars' | 'together'>): {
   all: Dec | null;
   /** `cents`: as it is written, so that together they come to `all` as it is written. */
   parts: readonly { readonly name: string; readonly of: Dec; readonly cents: Dec }[];
 } {
-  const unknown = a.unread?.includes('equity');
-  const all = a.inTrading === undefined ? (unknown ? null : a.equity) : a.inTrading;
-  if (all === null || unknown) return { all, parts: [] };
-  const futures = add(a.equity, a.separateDollars ?? '0');
+  const all = a.inTrading === undefined ? a.equity : a.inTrading;
+  if (all === null || a.equity === null) return { all, parts: [] };
+  const futures = a.together?.equity ?? add(a.equity, a.separateDollars ?? '0');
   const dollars = a.forCoins?.all ?? '0';
   if (cmp(all, futures) === 0 && cmp(dollars, '0') === 0) return { all, parts: [] };
   const parts = [
@@ -330,9 +415,9 @@ export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' |
   // Rounded each for itself, they can miss the sum above them by a cent. So each is what the sum so far grows by in whole cents.
   let sum: Dec = '0';
   const told = parts.map(([name, of]) => {
-    const before = round(sum, 2, 'half-up');
+    const before = nearest(sum);
     sum = add(sum, of);
-    return { name, of, cents: sub(round(sum, 2, 'half-up'), before) };
+    return { name, of, cents: sub(nearest(sum), before) };
   });
   return { all, parts: told.filter((one, i) => i === 0 || cmp(one.of, '0') !== 0) };
 }

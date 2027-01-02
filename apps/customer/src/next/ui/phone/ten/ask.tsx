@@ -118,7 +118,7 @@ export function Ask({
             <dd>{figure(p.entryPrice)}</dd>
           </div>
           <div>
-            <dt>Open P&amp;L</dt>
+            <dt>Unrealized PnL</dt>
             <dd className={tone(r.profit)}>{cash(r.profit, true)}</dd>
           </div>
           {end === null ? null : (

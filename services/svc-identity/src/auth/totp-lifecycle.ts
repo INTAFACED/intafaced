@@ -7,6 +7,7 @@ import type { PendingTotpEnrolmentStore } from './pending-totp-store.js';
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
 import { encryptTotpSecret, materializeTotpSecret } from './totp-crypto.js';
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
+import { assertFactorsMayChange } from './factor-gate.js';
 import { recordFactorChange } from './factor-changed-notice.js';
 
 const TOTP_LABEL_MAX = 64;
@@ -61,6 +62,14 @@ export class TotpLifecycle {
 
   private now(): Date {
     return this.deps.now?.() ?? new Date();
+  }
+
+  /** The same row, for whoever changes the factor itself: an active account whose owner has locked or frozen nothing. */
+  private async lockToChange(tx: Queryable, userId: string): Promise<UserRow> {
+    const user = await this.lock(tx, userId);
+    if (user.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
+    await assertFactorsMayChange(tx, userId);
+    return user;
   }
 
   private async lock(tx: Queryable, userId: string): Promise<UserRow> {
@@ -132,10 +141,10 @@ export class TotpLifecycle {
 
   async disable(userId: string, code: string): Promise<{ disabled: true; recoveryCodeSpent: boolean }> {
     if (!(await this.isEnabled(userId))) return { disabled: true, recoveryCodeSpent: false };
+    await assertFactorsMayChange(this.deps.sql, userId);
     const mfa = await reserveAttempt(this.deps.sql, userId, 'mfa');
     const outcome = await transaction(this.deps.sql, async (tx) => {
-      const u = await this.lock(tx, userId);
-      if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
+      const u = await this.lockToChange(tx, userId);
       if (!u.totp_secret) return { recoveryCodeSpent: false };
       const proof = await this.proveCurrent(mfa, tx, u, code);
       await tx`UPDATE users SET totp_secret = NULL, totp_label = NULL, totp_enrolled_at = NULL, totp_last_step = NULL,
@@ -157,8 +166,7 @@ export class TotpLifecycle {
     const recoveryCodes = generateRecoveryCodes();
     const recoveryHashes = await Promise.all(recoveryCodes.map((c) => hashRecoveryCode(c)));
     await transaction(this.deps.sql, async (tx) => {
-      const u = await this.lock(tx, userId);
-      if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
+      const u = await this.lockToChange(tx, userId);
       if (!u.totp_secret) throw new TotpLifecycleError('auth.mfa_not_enrolled');
       await tx`UPDATE users SET recovery_code_hashes = ${tx.json(recoveryHashes)}, updated_at = now() WHERE id = ${userId}`;
       await recordFactorChange(tx, {
@@ -179,6 +187,7 @@ export class TotpLifecycle {
     if (!u) throw new TotpLifecycleError('auth.not_found');
     if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
     if (!u.totp_secret) throw new TotpLifecycleError('auth.mfa_not_enrolled');
+    await assertFactorsMayChange(this.deps.sql, userId);
     const secret = generateSecret();
     await this.deps.pending.put(userId, hashToken(secret), []);
     return { secret, uri: totpUri(secret, u.email) };
@@ -192,14 +201,14 @@ export class TotpLifecycle {
     const key = requireKey(this.deps.key);
     const matchedNew = matchTotpStep(input.secret, input.newCode);
     if (matchedNew === null) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
+    await assertFactorsMayChange(this.deps.sql, userId);
     const mfa = await reserveAttempt(this.deps.sql, userId, 'mfa');
     const recoveryCodes = generateRecoveryCodes();
     const recoveryHashes = await Promise.all(recoveryCodes.map((c) => hashRecoveryCode(c)));
     const outcome = await transaction(
       this.deps.sql,
       async (tx) => {
-        const u = await this.lock(tx, userId);
-        if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
+        const u = await this.lockToChange(tx, userId);
         if (!u.totp_secret) throw new TotpLifecycleError('auth.mfa_not_enrolled');
         const proof = await this.proveCurrent(mfa, tx, u, input.currentCode);
         const held = await this.deps.pending.takeIfSecretHash(userId, hashToken(input.secret), tx);

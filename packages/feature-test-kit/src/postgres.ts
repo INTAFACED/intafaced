@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { chown, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
@@ -31,17 +32,29 @@ async function linkLibraries(): Promise<void> {
   }
 }
 
-/** A port nobody uses at this moment. */
+/** Between the local test stacks (up to 28000) and what the system hands out by itself: from 32768 on Linux, from 49152 on a Mac. */
+const PORTS = { from: 28_100, count: 4_600 };
+let nextPort = randomInt(PORTS.count);
+
+/**
+ * A port nobody uses. The system gives none of these to a server that asks for any port, nor to a connection, and this process goes through
+ * all of them before it gives one again. Another process that looks for one here can still take it before its server listens: each begins
+ * somewhere else, and nobody tells the others. `startPostgres` then takes the next one.
+ */
 export async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => (typeof address === 'object' && address ? resolve(address.port) : reject(new Error('no port'))));
-    });
-  });
+  for (let tried = 0; tried < PORTS.count; tried++) {
+    const port = PORTS.from + nextPort;
+    nextPort = (nextPort + 1) % PORTS.count;
+    if (await canListen(port)) return port;
+  }
+  throw new Error('no port is free');
 }
+const canListen = (port: number): Promise<boolean> =>
+  new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on('error', (err: NodeJS.ErrnoException) => (err.code === 'EADDRINUSE' ? resolve(false) : reject(err)));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
 
 export interface StartOptions {
   /**
@@ -57,6 +70,11 @@ export interface LocalPostgres {
   database(name: string): Promise<string>;
   stop(): Promise<void>;
 }
+
+/** What Postgres says last when somebody else has its port: on the network, or as a Postgres in the folder both keep their socket in. */
+const PORT_TAKEN = /could not create any TCP\/IP sockets|lock file ".*\.s\.PGSQL\.\d+\.lock" already exists/;
+/** Two in a row are chance. After this many something else is wrong, and its words say what. */
+const PORTS_TRIED = 5;
 
 const OWNER = 'owner.pid';
 const run = promisify(execFile);
@@ -133,8 +151,20 @@ async function askToStop(dir: string, pid: number): Promise<void> {
     const control = join(binaries(), 'native', 'bin', process.platform === 'win32' ? 'pg_ctl.exe' : 'pg_ctl');
     // `pg_ctl` refuses root too, and only listens to the user whose folder it is.
     const folder = isRoot() ? await stat(dir).catch(() => undefined) : undefined;
-    const args = ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-w', '-t', '30'];
-    await run(control, args, { windowsHide: true, uid: folder?.uid, gid: folder?.gid }).catch(() => undefined);
+    const args = ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-W'];
+    // It only asks. The waiting is done here: `pg_ctl` would look ten times a second, and a stop takes less.
+    const asked = await run(control, args, { windowsHide: true, uid: folder?.uid, gid: folder?.gid }).then(
+      () => true,
+      () => false,
+    );
+    const off = { good: (on: boolean) => !on, everyMs: 5 };
+    if (asked) {
+      // Its file goes last. Then only the process itself has to end, or, in some containers, process 1 has to ask after it, which can take long.
+      await until('the server to stop', async () => alive(pid) && (await serverOf(dir)) === pid, { ...off, seconds: 30 }).catch(
+        () => undefined,
+      );
+      await until('its process to end', () => alive(pid), { ...off, seconds: 0.5 }).catch(() => undefined);
+    }
   }
   end([pid]);
 }
@@ -192,16 +222,22 @@ export async function startPostgres(
   const dir = await mkdtemp(join(tmpdir(), prefix));
   await writeFile(join(dir, OWNER), String(process.pid));
   if (user) await chown(dir, user.uid, user.gid);
-  const port = await freePort();
+  let port = await freePort();
+  /** What the server has written since it was last started, until it runs. The library throws nothing at all when it ends before that. */
+  let said: string | undefined;
   const server = new EmbeddedPostgres({
     databaseDir: join(dir, 'data'),
     user: 'postgres',
     password: 'postgres',
     port,
     persistent: true,
-    initdbFlags: ['--encoding=UTF8', '--locale=C'],
+    // Nobody needs this database after the computer itself has gone down, so nothing waits for the disk: neither here nor in `fsync` below.
+    initdbFlags: ['--encoding=UTF8', '--locale=C', '--no-sync'],
     // Nobody copies this database, so it need not write everything twice.
     postgresFlags: [
+      // The one address `database` gives out. With `localhost` it would also start on `::1` alone, and who has the port here would answer.
+      'listen_addresses=127.0.0.1',
+      'fsync=off',
       'wal_level=minimal',
       'max_wal_senders=0',
       'max_wal_size=64MB',
@@ -209,6 +245,7 @@ export async function startPostgres(
       ...(reports ? REPORTS : []),
     ].flatMap((flag) => ['-c', flag]),
     onLog: (text: string) => {
+      if (said !== undefined) said += text;
       if (!reports) return;
       for (const line of text.split('\n'))
         if (/duration:|still waiting|deadlock/.test(line)) process.stderr.write(`POSTGRES ${line.trim()}\n`);
@@ -241,7 +278,7 @@ export async function startPostgres(
   const stop = (): Promise<void> => (stopped ??= cleanUp());
   /**
    * This reaches into the library, so its version is pinned exactly: `embedded-postgres` 16.16.0-beta.19. Whoever updates it looks at both of
-   * these and at `getUidAndGid` above again, and runs the tests of Ctrl+C.
+   * these, at `getUidAndGid` above and at `options.port` below again, and runs the tests of Ctrl+C.
    * - On Ctrl+C it calls `stop` of every server and ends the program when they are through, after five seconds at the latest. It does not wait
    *   for anything else. So its `stop` has to be ours, or the folder stays.
    * - `process` is the server it has started. It would end it once more, by its number, and wait for an exit that has passed.
@@ -252,7 +289,18 @@ export async function startPostgres(
   };
   try {
     await server.initialise();
-    await server.start();
+    for (let tried = 1; ; tried++) {
+      said = '';
+      const failed = await server.start().then(
+        () => undefined,
+        (err: unknown) => err ?? new Error(`Postgres ended before it was ready, on port ${port}. It wrote:\n${said?.trim() || 'nothing'}`),
+      );
+      if (failed === undefined) break;
+      if (stopped || tried === PORTS_TRIED || !PORT_TAKEN.test(said)) throw failed;
+      port = await freePort();
+      Reflect.set(Reflect.get(server, 'options'), 'port', port);
+    }
+    said = undefined;
   } catch (err) {
     await stop().catch(() => undefined);
     // On Ctrl+C the library ends the program now. An error would do that first, with a page of text about nothing.

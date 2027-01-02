@@ -9,7 +9,7 @@ import type {
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
 import type { AccountState, FarBooks, OpenLiquidation, PlacedOrder, Position } from './account.js';
-import type { Change, CoinEntry, Entry, Unreached, Withdrawn } from './store.js';
+import type { Change, CoinEntry, Entry, LoanEntry, Unreached, Withdrawn } from './store.js';
 
 export const orderKey = (o: PlacedOrder): string => String(o.order.venueClientOrderId ?? o.order.venueOrderId);
 
@@ -42,12 +42,15 @@ function cloneAccountState(s: AccountState): AccountState {
     granted: s.granted,
     putIn: s.putIn,
     coins: new Map(s.coins),
+    ...(s.loan ? { loan: { ...s.loan, pledged: new Map(s.loan.pledged) } } : {}),
     used: s.used,
     seq: s.seq,
     positions,
+    ...(s.spreadClosedThrough ? { spreadClosedThrough: new Map(s.spreadClosedThrough) } : {}),
     orders,
     settings,
     builderApprovals: new Map(s.builderApprovals),
+    referredBy: s.referredBy,
     agents: new Map(s.agents),
     retiredAgents: new Set(s.retiredAgents),
     owed: s.owed.slice(),
@@ -71,8 +74,12 @@ export class AccountChange {
   state: AccountState;
   entries: Entry[] = [];
   coinEntries: CoinEntry[] = [];
+  /** What was added to the debt of this account, or taken off it. */
+  loanEntries: LoanEntry[] = [];
   arrivals: UserVenueArrival[] = [];
   withdrawals: Withdrawn[] = [];
+  ownMoves: Change['ownMoves'][number][] = [];
+  opens: Change['opens'] = null;
   fills: UserVenueFill[] = [];
   fundings: UserVenueFundingPayment[] = [];
   /** What of a late payment no longer reached the account, from which moment on. */
@@ -120,6 +127,15 @@ export class AccountChange {
     this.coinEntries.push({ coin, ref, amount });
   }
 
+  /** The debt's side of a movement. It never goes below nothing. */
+  owe(ref: string, amount: Amount): void {
+    const { loan } = this.state;
+    if (!loan) throw new Error(`practice account ${this.state.no} has no loan`);
+    loan.owed = add(loan.owed, amount);
+    if (loan.owed < ZERO) throw new Error(`practice account ${this.state.no} would pay back more than it owes`);
+    this.loanEntries.push({ ref, amount });
+  }
+
   next(): number {
     this.state.seq += 1;
     return this.state.seq;
@@ -147,8 +163,11 @@ export class AccountChange {
       this.action === null &&
       this.entries.length === 0 &&
       this.coinEntries.length === 0 &&
+      this.loanEntries.length === 0 &&
       this.arrivals.length === 0 &&
       this.withdrawals.length === 0 &&
+      this.ownMoves.length === 0 &&
+      this.opens === null &&
       this.fills.length === 0 &&
       this.fundings.length === 0 &&
       this.marginChanges.length === 0 &&
@@ -173,8 +192,11 @@ export class AccountChange {
       this.state = cloneAccountState(this.before);
       this.entries.length = 0;
       this.coinEntries.length = 0;
+      this.loanEntries.length = 0;
       this.arrivals.length = 0;
       this.withdrawals.length = 0;
+      this.ownMoves.length = 0;
+      this.opens = null;
       this.fills.length = 0;
       this.fundings.length = 0;
       this.unreached.length = 0;
@@ -193,8 +215,20 @@ export class AccountChange {
 
   /** Does all of `work`, or none of it. */
   attempt<T>(work: () => T): T {
-    const { entries, coinEntries, arrivals, withdrawals, fills, fundings, unreached, marginChanges, taken } = this;
-    const lists: unknown[][] = [entries, coinEntries, arrivals, withdrawals, fills, fundings, unreached, marginChanges, taken];
+    const { entries, coinEntries, loanEntries, arrivals, withdrawals, ownMoves, fills, fundings, unreached, marginChanges, taken } = this;
+    const lists: unknown[][] = [
+      entries,
+      coinEntries,
+      loanEntries,
+      arrivals,
+      withdrawals,
+      ownMoves,
+      fills,
+      fundings,
+      unreached,
+      marginChanges,
+      taken,
+    ];
     const lengths = lists.map((list) => list.length);
     const kept = {
       state: cloneAccountState(this.state),
@@ -204,6 +238,7 @@ export class AccountChange {
       ended: new Map(this.ended),
       joined: new Map(this.joined),
       dirty: this.dirty,
+      opens: this.opens,
     };
     try {
       return work();
@@ -215,7 +250,14 @@ export class AccountChange {
   }
 
   get changed(): boolean {
-    return this.dirty || this.action !== null || this.entries.length > 0 || this.touched.size > 0 || this.ended.size > 0;
+    return (
+      this.dirty ||
+      this.action !== null ||
+      this.entries.length > 0 ||
+      this.loanEntries.length > 0 ||
+      this.touched.size > 0 ||
+      this.ended.size > 0
+    );
   }
 
   written(point: Change['point']): Change {
@@ -228,8 +270,11 @@ export class AccountChange {
       state: this.state,
       entries: this.entries,
       coinEntries: this.coinEntries,
+      loanEntries: this.loanEntries,
       arrivals: this.arrivals,
       withdrawals: this.withdrawals,
+      ownMoves: this.ownMoves,
+      opens: this.opens,
       orders,
       fills: this.fills,
       fundings: this.fundings,

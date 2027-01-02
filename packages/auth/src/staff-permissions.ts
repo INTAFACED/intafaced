@@ -37,13 +37,6 @@ export function isStaffPermission(value: unknown): value is StaffPermission {
   return prefix === 'staff' && AREA_SET.has(area) && VERB_SET.has(verb) && ENV_SET.has(env);
 }
 
-export function parseStaffEnv(value: string | undefined | null): StaffEnv {
-  if (typeof value === 'string' && ENV_SET.has(value)) return value as StaffEnv;
-  throw new StaffPermissionError(STAFF_PERMISSION_INVALID, [
-    `env:${value === undefined || value === null ? '(unset)' : value.slice(0, 32)}`,
-  ]);
-}
-
 export const STAFF_PERMISSIONS: readonly StaffPermission[] = STAFF_AREAS.flatMap((area) =>
   STAFF_VERBS.flatMap((verb) => STAFF_ENVS.map((env) => staffPermission(area, verb, env))),
 );
@@ -110,56 +103,6 @@ export function hasStaffPermission(effective: StaffEffectivePermissions, area: S
   return !effective.deny.has(p) && effective.allow.has(p);
 }
 
-export type StaffPermissionExplanation =
-  | { readonly permission: StaffPermission; readonly state: 'allowed'; readonly sourceRoleIds: readonly string[] }
-  | {
-      readonly permission: StaffPermission;
-      readonly state: 'denied_explicit';
-      readonly sourceRoleIds: readonly string[];
-      readonly deniedByRoleIds: readonly string[];
-    };
-
-export function explainStaffPermissions(roles: readonly StaffRole[]): readonly StaffPermissionExplanation[] {
-  const allowedBy = new Map<StaffPermission, string[]>();
-  const deniedBy = new Map<StaffPermission, string[]>();
-  const add = (map: Map<StaffPermission, string[]>, p: StaffPermission, roleId: string): void => {
-    const ids = map.get(p);
-    if (ids === undefined) map.set(p, [roleId]);
-    else if (!ids.includes(roleId)) ids.push(roleId);
-  };
-  for (const role of roles) {
-    assertCataloguePermissions(role);
-    for (const p of role.allow) add(allowedBy, p, role.id);
-    for (const p of role.deny) add(deniedBy, p, role.id);
-  }
-  const out: StaffPermissionExplanation[] = [];
-  for (const permission of STAFF_PERMISSIONS) {
-    const sourceRoleIds = allowedBy.get(permission) ?? [];
-    const deniedByRoleIds = deniedBy.get(permission);
-    if (deniedByRoleIds !== undefined) out.push({ permission, state: 'denied_explicit', sourceRoleIds, deniedByRoleIds });
-    else if (sourceRoleIds.length > 0) out.push({ permission, state: 'allowed', sourceRoleIds });
-  }
-  return out;
-}
-
-export function assertGrantWithinHolder(holderEffective: StaffEffectivePermissions, role: StaffRole): void {
-  assertCataloguePermissions(role);
-  assertHolderHolds(holderEffective, role.allow);
-}
-
-export function assertRedefineWithinHolder(holderEffective: StaffEffectivePermissions, next: StaffRole, previous: StaffRole): void {
-  assertCataloguePermissions(next);
-  assertCataloguePermissions(previous);
-  const widened = new Set<StaffPermission>(next.allow);
-  for (const p of previous.deny) if (!next.deny.includes(p)) widened.add(p);
-  assertHolderHolds(holderEffective, [...widened]);
-}
-
-function assertHolderHolds(holderEffective: StaffEffectivePermissions, wanted: readonly StaffPermission[]): void {
-  const missing = wanted.filter((p) => holderEffective.deny.has(p) || !holderEffective.allow.has(p));
-  if (missing.length > 0) throw new StaffPermissionError(STAFF_ROLE_GRANT_EXCEEDS_HOLDER, missing);
-}
-
 export type StaffAreaVerb = `${StaffArea}:${StaffVerb}`;
 
 export const STAFF_AREA_VERBS: readonly StaffAreaVerb[] = STAFF_AREAS.flatMap((area) =>
@@ -178,23 +121,8 @@ export function staffPermissionsForEnv(effective: StaffEffectivePermissions, env
   );
 }
 
-export function staffPermissionsFromClaim(
-  claims: { readonly staffEnv?: string; readonly staffPermissions?: readonly string[] },
-  configEnv: StaffEnv,
-): StaffEffectivePermissions {
-  const none: StaffEffectivePermissions = { allow: new Set(), deny: new Set() };
-  if (claims.staffEnv !== configEnv || claims.staffPermissions === undefined) return none;
-  if (!claims.staffPermissions.every((entry) => isStaffAreaVerb(entry))) return none;
-  const allow = new Set<StaffPermission>(claims.staffPermissions.map((entry) => `staff:${entry}:${configEnv}` as StaffPermission));
-  return { allow, deny: new Set() };
-}
-
 export const BUILTIN_STAFF_ROLE_NAMES = ['founder', 'compliance', 'support', 'finance', 'developer'] as const;
 export type BuiltinStaffRoleName = (typeof BUILTIN_STAFF_ROLE_NAMES)[number];
-
-export function isBuiltinStaffRoleName(value: string): value is BuiltinStaffRoleName {
-  return (BUILTIN_STAFF_ROLE_NAMES as readonly string[]).includes(value);
-}
 
 export type BuiltinStaffRoleMapping = {
   readonly allow: readonly StaffPermission[];
@@ -218,16 +146,4 @@ export function builtinStaffRoleForAssignment(
   const role: StaffRole = { id: `builtin:${name}`, name, kind: 'builtin', allow: mapping.allow, deny: mapping.deny };
   assertCataloguePermissions(role);
   return role;
-}
-
-export type StaffCandidate = { readonly accountType: 'individual' | 'business' };
-
-export function assertStaffRoleHolderEligible(candidate: StaffCandidate): void {
-  if (candidate.accountType !== 'individual') throw new StaffPermissionError(STAFF_BUSINESS_USER_NOT_STAFF);
-}
-
-export function assertNotSelfChange(actorId: string, subjectStaffId: string): void {
-  const actor = actorId.trim();
-  const subject = subjectStaffId.trim();
-  if (actor === '' || subject === '' || actor === subject) throw new StaffPermissionError(STAFF_SELF_GRANT, [subject]);
 }

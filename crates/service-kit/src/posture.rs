@@ -381,17 +381,26 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
         return Vec::new();
     }
     let mode = env.get("S2S_AUTH_MODE").map(String::as_str);
-    let mut issues = Vec::new();
-    if !matches!(mode, None | Some("off" | "keypair")) {
-        issues.push(format!(
-            "S2S_AUTH_MODE must be exactly \"off\" or \"keypair\" here: \"{}\" is the migration setting \
-             (dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server",
-            if mode == Some("dual") { "dual" } else { "that value" }
-        ));
-    }
     let secret = env
         .get("INTERNAL_SERVICE_SECRET")
         .filter(|s| !js_trim(s).is_empty());
+    // A staging host may still run on the shared secret while its keys are handed out; production never does.
+    let may_be_off = secret.is_none() || env.get("APP_ENV").map(String::as_str) == Some("staging");
+    let mut issues = Vec::new();
+    match mode {
+        Some("keypair") => {}
+        None | Some("off") if may_be_off => {}
+        None | Some("off") => issues.push(
+            "S2S_AUTH_MODE must be exactly \"keypair\" here: without it this service answers to one secret that every other \
+             service knows too, so whoever holds one of them speaks for all. Fix: give every service a key of its own, as tooling/host/settings.mjs does"
+                .to_owned(),
+        ),
+        Some(other) => issues.push(format!(
+            "S2S_AUTH_MODE must be exactly \"keypair\" here: \"{}\" is the migration setting \
+             (dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server",
+            if other == "dual" { "dual" } else { "that value" }
+        )),
+    }
     if secret.is_none()
         || env.get("INTERNAL_SERVICE_BODY_BIND").map(String::as_str) == Some("require")
     {

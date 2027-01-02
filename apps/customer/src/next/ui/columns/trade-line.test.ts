@@ -1,7 +1,15 @@
 import { expect, it } from 'vitest';
 import type { Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
-import { lastOf, madeBy, onlyFee, partOf } from './trade-line.ts';
+import { briefTrade, lastOf, madeBy, onlyFee, partOf } from './trade-line.ts';
+
+// Catches an old and a new trade describing the same exit differently in Activity.
+it('uses the same exit name on historic and current trade rows', () => {
+  for (const word of ['target', 'take profit']) {
+    expect(briefTrade(`ETH closed at its ${word} at 3,020`)).toBe('ETH hit its take profit');
+  }
+  expect(briefTrade('ETH closed by its auto-close')).toBe('ETH hit its stop loss');
+});
 
 const line = (id: string, at: number, words: string, amount: string, effect: string, trade?: string): Line => ({
   id,
@@ -52,4 +60,10 @@ it('says only what each sale did where a trade was closed in several, so that th
   expect(says([sale('3', 9000, '0.5 at 2999'), start], trade)[0]).toBe('-1');
   // Bought more on the way than was ever held: what was bought counts, not the largest size.
   expect(says([sale('3', 9000, '0.2 at 2999'), sale('2', 5000, '0.1 at 2999'), start], { ...trade, traded: '0.3' })[0]).toBe('-0.35');
+});
+
+it('a partial liquidation only reports what that part settled for', () => {
+  const part = line('partial', 5000, 'XRP-PERP liquidated', '-0.02', '-0.03', 'a');
+  expect(partOf(part, over, false)).toBe(true);
+  expect(madeBy(part, over, partOf(part, over, false))).toBe('-0.03');
 });

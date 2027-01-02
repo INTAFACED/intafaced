@@ -32,6 +32,14 @@ export function obj(value: Json | undefined, what: string): { [key: string]: Jso
   return value;
 }
 
+/**
+ * External: whether a list of waiting orders this long can lack some. The exchange doesn't say when it ends one early. The query
+ * `frontendOpenOrders` and the stream `openOrders` name exactly 100 orders of a vault, and not the newest. The stream names at most 2,000 of anybody.
+ * Every other list was whole: eighteen people and sub-accounts with 121 to 2,126 orders, one of them on the test network, 1 January 2027. The plain
+ * query `openOrders` names all of them, and not which are stops.
+ */
+export const ordersMayLack = (entries: number): boolean => entries === 100 || entries >= 2_000;
+
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export function arr(value: Json | undefined, what: string): Json[] {

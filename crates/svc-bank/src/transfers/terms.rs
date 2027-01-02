@@ -70,15 +70,15 @@ pub fn spent_today(
             &format!(
                 "SELECT COALESCE(SUM(amount), 0)::text AS spent FROM (
                    SELECT amount FROM bank.personal_transfers
-                    WHERE from_user_id = $1 AND asset_id = $2 AND created_at >= {start}
+                    WHERE from_user_id = $1 AND asset_id = $2 AND created_at > {start}
                       AND (status = 'posted' OR (status = 'reserved' AND created_at >= {reserved}))
                    UNION ALL
                    SELECT e.amount FROM bank.transfer_executions e
                      JOIN bank.scheduled_transfers s ON s.id = e.schedule_id
                      JOIN bank.spaces t ON t.id = s.to_space_id
                     WHERE s.user_id = $1 AND s.asset_id = $2 AND t.user_id <> s.user_id
-                      AND ((e.status = 'settled' AND e.settled_at >= {start})
-                        OR (e.status = 'pending' AND e.post_attempted_at >= {start}))
+                      AND ((e.status = 'settled' AND e.settled_at > {start})
+                        OR (e.status = 'pending' AND e.post_attempted_at > {start}))
                  ) spent",
                 start = at("$3"),
                 reserved = at("$4")
@@ -120,7 +120,7 @@ pub fn assert_within_terms(
             ),
         ));
     }
-    let start = utc_day_start(now);
+    let start = Instant(now.0.saturating_sub(DAY_MS));
     let spent = spent_today(c, user_id, asset_id, start, start)?;
     let daily = terms.daily_limit;
     if spent + amount > daily {
@@ -150,6 +150,16 @@ pub struct Quote {
 }
 
 impl Quote {
+    // The partner counts card holds and both dollar coins. The published
+    // terms can be tighter. A posted transfer appears in both books.
+    pub(super) fn restrict_to(&mut self, limits: &crate::partner::SendLimits) {
+        let available = limits.daily_send - limits.used_today.min(limits.daily_send);
+        self.daily_limit = self.daily_limit.min(limits.daily_send);
+        self.remaining_today = self.remaining_today.min(available);
+        self.spent_today = self.daily_limit - self.remaining_today;
+        self.within_daily = self.amount <= self.remaining_today;
+    }
+
     pub fn json(&self, network_fee: Option<Json>) -> Json {
         let mut f = vec![
             ("assetId".to_owned(), Json::str(self.asset_id.clone())),
@@ -197,7 +207,13 @@ pub fn quote(
 ) -> Result<Quote, Refusal> {
     let terms = terms_row(c, asset_id)?.ok_or_else(|| terms_unset(asset_id))?;
     let reserved_since = Instant(now.0 - STALE_RESERVATION_MS);
-    let spent = spent_today(c, user_id, asset_id, utc_day_start(now), reserved_since)?;
+    let spent = spent_today(
+        c,
+        user_id,
+        asset_id,
+        Instant(now.0.saturating_sub(DAY_MS)),
+        reserved_since,
+    )?;
     let per = terms.per_transfer_limit;
     let daily = terms.daily_limit;
     Ok(Quote {

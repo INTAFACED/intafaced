@@ -169,6 +169,12 @@ export function buildMarks(repo, { now = Date.now } = {}) {
       flush();
       return value;
     },
+    /** The built files of these packages, and of those under them. */
+    built: (dirs) => {
+      const value = once(`built ${dirs}`, () => mark(hashOf('pnpm-lock.yaml'), ...dirs.flatMap(built)));
+      flush();
+      return value;
+    },
     /**
      * The process that several services share: its own script and the packages they load once between them. A service's own files
      * aren't in it, the host loads those again; nor is a package none of them loads, or a version of the TEST venue alone took
@@ -234,6 +240,8 @@ export async function switchParts(
   parts,
   { dir, spawn, alive, stop, keep, pause, gone = [], steps = [], migrated, healthy, drain, host = null, loadMs = 240_000 },
 ) {
+  // A switch that was cut off leaves its files here. An old `.go` lets a new part in at once, beside the one that still serves.
+  fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const at = (part) => path.join(dir, part.name);
   const loading = [...steps, ...parts].filter((part) => !part.rust && !part.letIn);
@@ -293,6 +301,12 @@ export async function switchParts(
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** Shuts the beta's door for as long as this process lives: beta-front.mjs takes a file nobody touched for a minute as left by a crash. */
+export function shutDoor(file) {
+  fs.writeFileSync(file, `${new Date().toISOString()}\n`, { mode: 0o600 });
+  setInterval(() => fs.existsSync(file) && fs.utimesSync(file, new Date(), new Date()), 10_000).unref();
 }
 
 const stem = (name) => name.replace(/\.sql$/, '');

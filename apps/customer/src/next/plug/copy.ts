@@ -21,10 +21,14 @@ export interface FoundTrade {
   readonly entry: Dec;
   readonly leverage: Dec;
   readonly isolated: boolean;
+  /**
+   * Of an isolated trade what was put into it, WITHOUT its open `result`: what stands behind it is both together. The exchange names them in one
+   * figure there, and our server takes the result out as it reads the account (`writeCopy` in `venue-practice/src/copy.ts`), so this can be below 0.
+   */
   readonly margin: Dec;
   readonly value: Dec;
   readonly result: Dec;
-  /** By the rules here. The exchange's own can differ a little for a book with several trades: call it "about". Null: at no price. */
+  /** The exchange's own, as it was read. Null: at no price. */
   readonly liquidation: Dec | null;
 }
 
@@ -73,6 +77,8 @@ export interface Found {
   readonly others: readonly { readonly name: string; readonly address: string }[];
   /** Null, or that it was trading while it was read, so something of that second may be missing. */
   readonly restless: string | null;
+  /** That Hyperliquid named only a part of its waiting orders, so a stop may be among the others. Null or absent: it named all. */
+  readonly ordersCut?: string | null;
   /** What the account is worth there, and what the copy is worth here, at the same prices. */
   readonly there: Dec;
   readonly here: Dec;
@@ -114,7 +120,8 @@ export type CopyNow =
   /**
    * Read, and shown before anything is saved. `asks`: they have traded here, so it needs their press. Else it is being copied now. `visiting`: read
    * before they had an account here, so nothing of it is saved anywhere. It stays while they go through the door, and then becomes their copy by
-   * itself. For somebody without an account `copy()` only says that they want it: the screen opens the door.
+   * itself. For somebody without an account `copy()` only says that they want it: the screen opens the door. `visiting` with `asks`: they are signed
+   * in, and a copy may stand in their account already. `copy()` is their yes, and `clear()` leaves what they pasted and keeps what they had.
    */
   | {
       readonly at: 'read';

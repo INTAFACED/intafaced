@@ -264,7 +264,6 @@ export type TraderRecord = z.infer<typeof recordSchema>;
 export const deleteKeySchema = z.string().regex(/^[0-9a-f]{64}$/);
 /** The answer to whoever made it. The same request sent again gets the same key again, and nothing else ever tells it. */
 export const madeRecordSchema = recordSchema.extend({ deleteKey: deleteKeySchema });
-export type MadeRecord = z.infer<typeof madeRecordSchema>;
 
 /** What is left of an address once a record of it is deleted. */
 export const deletedSchema = z.object({

@@ -1,3 +1,4 @@
+import { bookedNet } from '@intafaced/venue-practice';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
@@ -24,7 +25,7 @@ class Notices implements ProfitLockNotices {
 
 describe('venue Profit lock (J-wallet-26)', () => {
   let now: Date;
-  let fills: { realisedPnl: Amount | null; filledAt: Date }[];
+  let fills: { realisedPnl: Amount | null; settlementAdjustment?: Amount; filledAt: Date }[];
   let free: Amount;
   let spot: Amount;
   let termsAsked: string[];
@@ -108,6 +109,16 @@ describe('venue Profit lock (J-wallet-26)', () => {
     expect(view.offer).toBeNull();
   });
 
+  it('counts the signed collateral settlement before offering a share of the week', async () => {
+    await set();
+    close('700');
+    fills.push({ realisedPnl: a('-480'), settlementAdjustment: a('-25'), filledAt: now });
+    expect(await locks.get(person, OWNER)).toMatchObject({ week: { profit: '195' }, offer: null });
+    close('10');
+    fills.push({ realisedPnl: a('-20'), settlementAdjustment: a('15'), filledAt: now });
+    expect(await locks.get(person, OWNER)).toMatchObject({ week: { profit: '200' }, offer: { amount: '100' } });
+  });
+
   it('#2 one offer and one message per week, under its business key, even when the bus was down once', async () => {
     await set();
     close('150');
@@ -163,4 +174,63 @@ describe('venue Profit lock (J-wallet-26)', () => {
     expect(await locks.tick()).toEqual({ offered: 1, published: 1 });
     expect(notices.sent).toMatchObject([{ profit: a('900'), amount: a('450') }]);
   });
+});
+
+it('a practice profit lock waits for the same booked net wins as a Friday payday', async () => {
+  const { PRACTICE_VENUE_ID: venueId } = await import('@intafaced/venue-contracts');
+  const store = new InMemoryProfitLockStore();
+  const at = new Date('2026-11-25T12:00:00Z');
+  const weekFrom = startOfUtcWeek(at);
+  const id = 'lock';
+  await store.save({
+    id,
+    userId: person.userId,
+    owner: OWNER,
+    venueId,
+    asset: 'USDC',
+    coldWallet: COLD,
+    target: a('200'),
+    share: a('50'),
+    weekFrom,
+    at,
+  });
+  const fill = {
+    fillId: 'one',
+    symbol: 'BTC',
+    feeAsset: 'USDC',
+    filledAt: weekFrom,
+    realisedPnl: a('210'),
+    venueFee: a('6'),
+    builderFee: a('1'),
+  };
+  const funding = {
+    account: 'same',
+    asOf: at,
+    reportedAt: at,
+    value: [{ paymentId: 'hour', asset: 'USDC', periodAt: weekFrom, amount: a('-4') }],
+  };
+  const venue = {
+    venue: { id: venueId },
+    markets: async () => ({ value: [{ symbol: 'BTC', quoteAsset: 'USDC' }] }),
+    fills: async () => ({ account: 'same', asOf: at, value: [fill] }),
+    fundingPayments: async () => funding,
+    practiceEarnings: async () => ({
+      ...funding,
+      venueId,
+      value: bookedNet([fill], funding.value, { asset: 'USDC', quoteOf: new Map([['BTC', 'USDC']]), from: weekFrom, until: at }),
+    }),
+  };
+  const locks = new VenueProfitLocks({
+    door: { venue: async () => venue } as never,
+    store,
+    actions: { find: async () => null },
+    notices: { publish: async () => {} },
+    ourAddresses: [],
+    now: () => at,
+  });
+  await locks.tick();
+  expect(await store.offer(id, weekFrom)).toBeNull();
+  fill.realisedPnl = a('211');
+  await locks.tick();
+  expect(await store.offer(id, weekFrom)).toMatchObject({ profit: a('200'), amount: a('100') });
 });

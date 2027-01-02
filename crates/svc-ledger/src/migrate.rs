@@ -2,10 +2,16 @@ use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-pub const FILES: [(&str, &str); 1] = [(
-    "20261123173000_operator_reversal_once.sql",
-    include_str!("../migrations/20261123173000_operator_reversal_once.sql"),
-)];
+pub const FILES: [(&str, &str); 2] = [
+    (
+        "20261123173000_operator_reversal_once.sql",
+        include_str!("../migrations/20261123173000_operator_reversal_once.sql"),
+    ),
+    (
+        "20270101180000_rupiah.sql",
+        include_str!("../migrations/20270101180000_rupiah.sql"),
+    ),
+];
 
 pub const DEFAULT_URL: &str = "postgres://svc_ledger:svc_ledger@localhost:5433/intafaced";
 

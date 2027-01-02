@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The merge seal: main's own copy of this file says whether a pull request's newest commit may merge. It passes only when
 //   1. CI ran every job the change needs, and none of its jobs is red;
-//   2. the CI review didn't fail that commit, and passed it where the change needs a PASS;
+//   2. the CI review didn't fail that commit, and passed it where the change needs a PASS (from the launch also for money and sign-in);
 //   3. the browser walks it needs (journey-pick.mjs) are no redder than main's, and every step its title claims passes;
 //   4. main hasn't changed a product file it changes since it was tested, nor, for money, sign-in and permissions, the code around it
 //      (3 and 4 hold nothing until the launch: phase.mjs);
@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { classify, reachesLook, SHARD_COUNT } from './ci-affected.mjs';
-import { switchProblem } from './factory-switch.mjs';
+import { SEAL, SEAL_APP, switchProblem } from './factory-switch.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { claimedSteps, JOURNEY_DIR, journeyOf, journeysRun, pickWalks, WALK, walksIn } from './journey-pick.mjs';
 import { downloadReport, isMainRun, journeysAt, JOURNEYS_PATH, judgeOwn, readReport } from './journey-verdict.mjs';
@@ -29,10 +29,12 @@ import { WORKFLOW_FILE } from './workflow-writes.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
 
-export const SEAL = 'CI merge seal';
-export const APP_ID = 6023382;
+export { SEAL };
+export const APP_ID = SEAL_APP;
+const ACTIONS_APP = 15368; // GitHub Actions itself, whose check suites are the workflow runs
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const pass = (why) => ({ state: 'pass', why });
 const waiting = (why) => ({ state: 'wait', why });
 const fail = (why) => ({ state: 'fail', why });
@@ -44,7 +46,8 @@ const newest = (runs) => [...(runs ?? [])].sort((a, b) => b.id - a.id)[0] ?? nul
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 
 // The jobs are read by name in both shapes: with the tooling tests as jobs of their own or as a step of the Doctrine gates, and
-// with or without the jobs that only summed up the Rust and model ones (project-state decision PR #5549).
+// with or without the jobs that only summed up the Rust and model ones (project-state decision PR #5549), and with types
+// and build in one job or in three.
 export function judgeCi({ run, jobs, files }) {
   if (!run) return waiting('CI has not started on this commit');
   if (run.status !== 'completed') return waiting('CI is still running');
@@ -59,6 +62,7 @@ export function judgeCi({ run, jobs, files }) {
   // As many as the run itself was split into, so it can be split otherwise.
   const width = (kind) => Math.max(0, ...names.map((n) => Number(new RegExp(`^${kind} \\(\\d+/(\\d+)\\)$`).exec(n)?.[1] ?? 0)));
   for (let i = 1; i <= width('Tooling tests'); i++) need.push(`Tooling tests (${i}/${width('Tooling tests')})`);
+  need.push(...names.filter((n) => n.startsWith('Typecheck & build (')));
   if (flags.rust) need.push('Rust (clippy & guards)');
   const ran = (pattern) => names.some((n) => pattern.test(n) && results.get(n) === 'success');
   const missing = need.filter((name) => results.get(name) !== 'success');
@@ -79,24 +83,40 @@ export function judgeCi({ run, jobs, files }) {
 
 const REVIEW_JOB = 'CI review';
 const TEST_PATH = /(^|\/)tests?\/|\.(test|spec|pw)\.[cm]?[jt]sx?$/;
-export function needsReviewPass(files) {
+// From the launch on these wait for its PASS too: whatever moves or signs money, lets somebody in, gives one of us a right, or
+// puts a version on the real servers (project-state decision PR #5549 is the switch).
+const REAL_MONEY = new RegExp(
+  '^(?:' +
+    [
+      '(?:services|crates)/svc-(?:follow|get-paid|identity|money|onchain-desk|partner-desk|payout-desk|personal-pay|protocol|savings)/',
+      'packages/(?:auth|exchange-contract|money-contract|onchain-desk-solidity|personal-pay-vault|real-money-lock|savings-pool|spendable)/',
+      'packages/(?:get-paid|partner-desk|payout-desk|personal-pay|savings)-contract/',
+      'crates/trade-signer/',
+      'tooling/host/',
+    ].join('|') +
+    ')',
+);
+const needsPassAtLaunch = (f) => !f.endsWith('.md') && (REAL_MONEY.test(f) || needsCare(f));
+export function needsReviewPass(files, early = building) {
   if (!files?.length) return 'its files could not be listed whole';
   const gate = gateFilesTouched(files)[0];
   if (gate) return `it changes ${gate.file}`;
   const journey = files.find((f) => WALK.test(f));
   if (journey) return `it changes the journey test ${journey}`;
   const room = files.find((f) => reachesLook([f]) && !TEST_PATH.test(f));
-  return room ? `it changes the customer screens (${room})` : null;
+  if (room) return `it changes the customer screens (${room})`;
+  const guarded = early ? undefined : files.find(needsPassAtLaunch);
+  return guarded ? `it changes what guards money or sign-in (${guarded})` : null;
 }
 
 // `attempts`: the jobs of every attempt of every review run on this commit. One FAIL stands, whatever a re-run says.
-export function judgeReview({ attempts, files }) {
+export function judgeReview({ attempts, files, early = building }) {
   const jobs = attempts.flat().filter((j) => j?.name === REVIEW_JOB && j.conclusion !== 'skipped');
   const verdictOf = (j) => (j.steps ?? []).find((s) => s?.name === 'Verdict')?.conclusion;
   if (jobs.some((j) => verdictOf(j) === 'failure')) return fail('the CI review found a blocking fault: fix it and push');
   if (jobs.some((j) => verdictOf(j) === 'success')) return pass('the CI review passed this commit');
   if (jobs.some((j) => j.status !== 'completed')) return waiting('the CI review is still running');
-  const why = needsReviewPass(files);
+  const why = needsReviewPass(files, early);
   if (why) return waiting(`this change needs the CI review's PASS (${why}), and it has given no verdict yet`);
   return jobs.length
     ? pass('the CI review gave no verdict, and this change does not need its PASS')
@@ -300,14 +320,28 @@ async function mapLimit(items, limit, fn) {
   return out;
 }
 
-export async function judgePull({ repo, pull, io, token, switchCheck = () => switchProblem({ repo, token }) }) {
+const LIST_WAITS_MS = [5_000, 10_000, 20_000, 30_000];
+// GitHub's list of runs can be empty for a moment. The seal's own run is only ever run again because a run it reads has finished, so an
+// empty list can't be right then, and nothing would ask a third time: the change waited for ever (#19605). One that stays empty still waits.
+export async function listed(read, { again = Number(process.env.GITHUB_RUN_ATTEMPT) > 1, waits = LIST_WAITS_MS, sleep = pause } = {}) {
+  let runs = await read();
+  for (const ms of again ? waits : []) {
+    if (runs.length) break;
+    await sleep(ms);
+    runs = await read();
+  }
+  return runs;
+}
+
+export async function judgePull({ repo, pull, io, token, again, switchCheck = () => switchProblem({ repo, token }) }) {
   const sha = pull.head.sha;
   const filesP = io.files(pull.number);
-  const ciDataP = io.runs('ci.yml', sha, 'pull_request').then(async (runs) => {
+  const ciDataP = listed(() => io.runs('ci.yml', sha, 'pull_request'), { again }).then(async (runs) => {
     const run = newest(runs);
     return { run, jobs: run?.status === 'completed' ? await io.jobs(run) : [] };
   });
-  const reviewAttemptsP = io.runs('ci-review.yml', sha, 'pull_request_target').then((runs) => {
+  const reviewRunsP = listed(() => io.runs('ci-review.yml', sha, 'pull_request_target'), { again });
+  const reviewAttemptsP = reviewRunsP.then((runs) => {
     const pairs = runs.flatMap((run) => Array.from({ length: run.run_attempt ?? 1 }, (_, i) => [run, i + 1]));
     return mapLimit(pairs, REVIEW_JOBS_CONCURRENCY, ([run, attempt]) => io.jobs(run, attempt));
   });
@@ -348,7 +382,41 @@ export async function judgePull({ repo, pull, io, token, switchCheck = () => swi
   const out = await Promise.all(parts.map(ask));
   // Read last: a pause that comes while the rest is judged still holds.
   out.push(await ask(factory));
-  return { state: ['fail', 'wait'].find((s) => out.some((v) => v.state === s)) ?? 'pass', parts: out };
+  const read = await Promise.all([ciDataP.then(({ run }) => run), reviewRunsP]).then(
+    (runs) => runs.flat().filter(Boolean),
+    () => [],
+  );
+  const ended = (run) => run.status === 'completed';
+  return {
+    state: ['fail', 'wait'].find((s) => out.some((v) => v.state === s)) ?? 'pass',
+    parts: out,
+    counted: read.filter(ended).map((run) => `${run.id}.${run.run_attempt ?? 1}`),
+    running: read.filter((run) => !ended(run)).map((run) => run.check_suite_id),
+  };
+}
+
+const STAY_MS = 20 * 60_000;
+const LOOK_MS = 2_000;
+const LOOKS_WITH_NOTHING_RUNNING = 3;
+// A verdict that only waits is given again by the same machine, as soon as CI or the review has ended. Before, their end started a machine
+// that asked for another one, and the seal came 23 seconds after the last job (the middle of 40 pull requests, 27 December 2026).
+// Whatever this one leaves waiting, seal-again.yml still asks for. `judge(round)` answers with a state and the check suites still running.
+export async function stay({ judge, suites, now = Date.now, sleep = pause }) {
+  const until = now() + STAY_MS;
+  let idle = 0;
+  for (let round = 1; ; round++) {
+    const { state, running = [] } = await judge(round);
+    if (state !== 'wait') return state;
+    if (!running.length && ++idle > LOOKS_WITH_NOTHING_RUNNING) return state;
+    for (let ended = false; !ended;) {
+      await sleep(LOOK_MS);
+      if (now() > until) return state;
+      if (!running.length) break;
+      const there = await suites().catch(() => null);
+      if (!there) return state;
+      ended = there.some((suite) => suite.status === 'completed' && running.includes(suite.id));
+    }
+  }
 }
 
 // Writing the verdict
@@ -363,6 +431,8 @@ export async function post({ repo, sha, verdict, runUrl, call }) {
       ? { status: 'in_progress' }
       : { status: 'completed', conclusion: verdict.state === 'pass' ? 'success' : 'failure' }),
     details_url: runUrl,
+    // The finished runs it was judged with, so that seal-again.yml doesn't ask for the same once more.
+    external_id: (verdict.counted ?? []).join(' '),
     output: { title: TITLE[verdict.state], summary: linesOf(verdict).join('\n\n') },
   };
   const { check_runs } = await call(
@@ -382,12 +452,6 @@ async function main() {
   // `merge-seal.mjs <number>` only prints the verdict.
   const number = process.argv[2] ?? event.pull_request?.number;
   if (!number) throw new Error('no pull request was given');
-  const pull = await io.get(`/repos/${repo}/pulls/${number}`);
-  if (pull.state !== 'open' || pull.draft || pull.base.ref !== 'main' || pull.head.repo?.full_name !== repo)
-    return console.log(`#${number}: not an open pull request of this repository into main, or a draft; no seal`);
-  const verdict = await judgePull({ repo, pull, io, token });
-  console.log(`#${number} ${pull.head.sha.slice(0, 10)}: ${TITLE[verdict.state]}\n${linesOf(verdict).join('\n')}`);
-  if (!APP_TOKEN) return;
   const call = async (method, path, body) => {
     const res = await githubFetch(path, {
       method,
@@ -397,8 +461,36 @@ async function main() {
     if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`);
     return res.json();
   };
-  await post({ repo, sha: pull.head.sha, verdict, runUrl: RUN_URL, call });
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `state=${verdict.state}\n`);
+  let sha;
+  const judge = async (round) => {
+    const pull = await io.get(`/repos/${repo}/pulls/${number}`);
+    if (pull.state !== 'open' || pull.draft || pull.base.ref !== 'main' || pull.head.repo?.full_name !== repo) {
+      console.log(`#${number}: not an open pull request of this repository into main, or a draft; no seal`);
+      return {};
+    }
+    if (round === 1) sha = pull.head.sha;
+    if (pull.head.sha !== sha) {
+      console.log(`#${number}: a newer commit has a seal of its own`);
+      return {};
+    }
+    const verdict = await judgePull({ repo, pull, io, token, again: round > 1 || undefined });
+    console.log(`#${number} ${sha.slice(0, 10)}: ${TITLE[verdict.state]}\n${linesOf(verdict).join('\n')}`);
+    if (APP_TOKEN) await post({ repo, sha, verdict, runUrl: RUN_URL, call });
+    return verdict;
+  };
+  if (!APP_TOKEN) return void (await judge(1));
+  // Read with the App's own hourly budget: the workflow's is shared by everything that runs in this repository. An unchanged answer costs none.
+  let last = { etag: '', check_suites: [] };
+  const suites = async () => {
+    const path = `/repos/${repo}/commits/${sha}/check-suites?app_id=${ACTIONS_APP}&per_page=100`;
+    const res = await githubFetch(path, { headers: { authorization: `Bearer ${APP_TOKEN}`, 'if-none-match': last.etag } });
+    if (res.status === 304) return last.check_suites;
+    if (!res.ok) throw new Error(httpMessage(path, res));
+    last = { etag: res.headers.get('etag') ?? '', ...(await res.json()) };
+    return last.check_suites;
+  };
+  const state = await stay({ judge, suites });
+  if (state && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `state=${state}\n`);
 }
 
 if (isEntry(import.meta.url))

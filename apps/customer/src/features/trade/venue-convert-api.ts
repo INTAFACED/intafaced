@@ -25,7 +25,7 @@ export function venueConvertApi(api: ApiClient) {
         query: { from, to },
         signal,
       }),
-    quote: (body: { owner: string; from: string; to: string; amount: string; quoteKey: string }) =>
+    quote: (body: { owner: string; from: string; to: string; amount: string; quoteKey: string; slippageBps?: number }) =>
       post('/quote', venueConvertQuoteSchema, body),
     accept: (body: { owner: string; quoteId: string; signer?: DeskSigner }) => post('/accept', venueConvertAcceptSchema, body),
     limit: (body: { owner: string; from: string; to: string; amount: string; price: string; limitKey: string; signer?: DeskSigner }) =>

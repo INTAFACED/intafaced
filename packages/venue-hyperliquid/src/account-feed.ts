@@ -1,10 +1,11 @@
 import type { Json } from './core.js';
+import { ordersMayLack } from './wire-json.js';
 
 export type Fields = { readonly [key: string]: Json };
 export const isObj = (v: unknown): v is { [key: string]: Json } => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export interface AccountSubscription {
-  readonly type: 'clearinghouseState' | 'openOrders' | 'spotState' | 'userFills' | 'orderUpdates' | 'activeAssetData';
+  readonly type: 'clearinghouseState' | 'openOrders' | 'spotState' | 'userFills' | 'orderUpdates' | 'activeAssetData' | 'twapStates';
   readonly user: string;
   readonly dex?: string;
   readonly coin?: string;
@@ -29,6 +30,8 @@ interface Held {
   readonly atMs: number;
   readonly timeMs: number;
   readonly orders: readonly Fields[];
+  /** The push may lack some: it says that something moved, and a read answers. */
+  readonly mayLack?: boolean;
 }
 
 interface HeldFills {
@@ -37,7 +40,8 @@ interface HeldFills {
   coveredFromMs: number | null;
 }
 
-const PUSH_FRESH_MS = 10_000;
+/** What was pushed longer ago than this says nothing about now by itself. */
+export const PUSH_FRESH_MS = 10_000;
 const STATE_READ_GAP_MS = 1_000;
 const LIST_READ_GAP_MS = 10_000;
 const HISTORY_READ_GAP_MS = 45_000;
@@ -50,7 +54,10 @@ const CHANNEL_OF: Readonly<Record<string, AccountSubscription['type']>> = {
   spotClearinghouseState: 'spotState',
   userFillsByTime: 'userFills',
   activeAssetData: 'activeAssetData',
+  twapStates: 'twapStates',
 };
+/** External: names the orders over time of every list of markets and of coins in one push. Without it only the main list comes. */
+const ALL_DEXS = 'ALL_DEXS';
 /** External: how the last status of an order ends in Hyperliquid's list, as filled, reduceOnlyCanceled, scheduledCancel and tickRejected. */
 const ENDED = /(filled|canceled|scheduledCancel|rejected)$/i;
 
@@ -81,7 +88,14 @@ export class AccountFeed {
   private readonly ended = new Map<string, number>();
   private readonly spotFields = new Map<string, readonly string[]>();
 
-  constructor(private readonly moved: (move: AccountMove) => void) {}
+  /**
+   * `isShared`: several people are told of over one connection. External: an order update names its order and not whose it is, so there a new order
+   * says nothing about the lists of the others. Their own next list does, which comes with every change.
+   */
+  constructor(
+    private readonly moved: (move: AccountMove) => void,
+    private readonly isShared = false,
+  ) {}
 
   asked(body: Fields): AskedAccount | null {
     const type = typeof body.type === 'string' ? CHANNEL_OF[body.type] : undefined;
@@ -90,6 +104,10 @@ export class AccountFeed {
     if (type === 'activeAssetData') {
       if (typeof body.coin !== 'string') return null;
       const own: AccountSubscription = { type, user, coin: body.coin };
+      return { own, needs: [own], startTime: null };
+    }
+    if (type === 'twapStates') {
+      const own: AccountSubscription = { type, user, dex: ALL_DEXS };
       return { own, needs: [own], startTime: null };
     }
     const perDex = type === 'clearinghouseState' || type === 'openOrders';
@@ -108,13 +126,22 @@ export class AccountFeed {
     };
   }
 
-  answer({ own, startTime }: AskedAccount, now: number): string | undefined {
-    if (own.type === 'userFills') return startTime === null ? undefined : this.fillsSince(own.user, startTime);
+  answer(asked: AskedAccount, now: number): string | undefined {
+    const last = this.latest(asked, now);
+    return last === undefined || now - last.atMs >= PUSH_FRESH_MS ? undefined : last.text;
+  }
+
+  /** The last thing that was pushed, however long ago. `heardMs`: fills are whole up to what the connection said last. */
+  latest({ own, startTime }: AskedAccount, heardMs: number): { readonly text: string; readonly atMs: number } | undefined {
+    if (own.type === 'userFills') {
+      const text = startTime === null ? undefined : this.fillsSince(own.user, startTime);
+      return text === undefined ? undefined : { text, atMs: heardMs };
+    }
     const key = accountKey(own);
     const held = this.held.get(key);
-    if (held === undefined || now - held.atMs >= PUSH_FRESH_MS || held.timeMs < (this.shownMs.get(key) ?? 0)) return undefined;
+    if (held === undefined || held.mayLack === true || held.timeMs < (this.shownMs.get(key) ?? 0)) return undefined;
     if (own.type === 'spotState' && this.spotFields.get(own.user)?.every((field) => held.fields.includes(field)) !== true) return undefined;
-    return held.text;
+    return { text: held.text, atMs: held.atMs };
   }
 
   seed({ own, startTime }: AskedAccount, text: string, readSinceLive: boolean): void {
@@ -142,16 +169,20 @@ export class AccountFeed {
     } else if (channel === 'openOrders' && Array.isArray(payload.orders)) {
       for (const [oid, endedMs] of this.ended) if (now - endedMs >= ENDED_KEPT_MS) this.ended.delete(oid);
       const orders = payload.orders.filter(isObj).filter((o) => !this.ended.has(String(o.oid)));
-      this.keepOrders({ type: channel, user, dex }, orders, now);
+      this.keepOrders({ type: channel, user, dex }, orders, { now, mayLack: ordersMayLack(payload.orders.length) });
     } else if (channel === 'activeAssetData' && typeof payload.coin === 'string') {
       const key = accountKey({ type: channel, user, coin: payload.coin });
       this.held.set(key, { text: JSON.stringify(payload), figures: '', fields: [], atMs: now, timeMs: 0, orders: [] });
+    } else if (channel === 'twapStates' && dex === ALL_DEXS && Array.isArray(payload.states)) {
+      const key = accountKey({ type: channel, user, dex });
+      this.held.set(key, { text: JSON.stringify(payload.states), figures: '', fields: [], atMs: now, timeMs: 0, orders: [] });
     }
   }
 
-  forget(user: string): void {
+  /** `isSameKind`: only an order goes out, which changes what is in an answer and not what it is made of. */
+  forget(user: string, { isSameKind = false }: { readonly isSameKind?: boolean } = {}): void {
     for (const key of this.held.keys()) if (key.split(':')[1] === user) this.held.delete(key);
-    this.spotFields.delete(user);
+    if (!isSameKind) this.spotFields.delete(user);
   }
 
   release(key: string): void {
@@ -184,12 +215,18 @@ export class AccountFeed {
     if (before !== figures && timeMs >= (this.shownMs.get(key) ?? 0)) this.moved({ user: subscription.user, what: 'state', outdated: [] });
   }
 
-  private keepOrders(subscription: AccountSubscription, orders: readonly Fields[], now: number): void {
+  private keepOrders(
+    subscription: AccountSubscription,
+    orders: readonly Fields[],
+    { now, mayLack }: { now: number; mayLack: boolean },
+  ): void {
     const key = accountKey(subscription);
     const text = JSON.stringify(orders);
     const before = this.held.get(key)?.text;
-    this.held.set(key, { text, figures: text, fields: [], atMs: now, timeMs: 0, orders });
-    if (before !== text) this.moved({ user: subscription.user, what: 'orders', outdated: [] });
+    this.held.set(key, { text, figures: text, fields: [], atMs: now, timeMs: 0, orders, mayLack });
+    if (before === text) return;
+    const readsList = mayLack && this.due(`orders:${key}`, now, LIST_READ_GAP_MS);
+    this.moved({ user: subscription.user, what: 'orders', outdated: readsList ? ['frontendOpenOrders'] : [] });
   }
 
   private hearFills(user: string, rows: readonly Fields[], now: number): void {
@@ -225,13 +262,13 @@ export class AccountFeed {
       const [type, user = '', dex = ''] = key.split(':');
       if (type !== 'openOrders') continue;
       const known = new Set(held.orders.map((o) => String(o.oid)));
-      const unknown = [...placed].some(([oid, on]) => on === dex && !known.has(oid) && !this.ended.has(oid));
+      const unknown = !this.isShared && [...placed].some(([oid, on]) => on === dex && !known.has(oid) && !this.ended.has(oid));
       const orders = held.orders
         .filter((o) => !this.ended.has(String(o.oid)))
         .map((o) => ({ ...o, sz: remaining.get(String(o.oid)) ?? o.sz ?? null }));
       const text = JSON.stringify(orders);
       if (text === held.text && !unknown) continue;
-      const readsList = unknown && this.due(`orders:${key}`, now, LIST_READ_GAP_MS);
+      const readsList = (unknown || held.mayLack === true) && this.due(`orders:${key}`, now, LIST_READ_GAP_MS);
       if (readsList) this.held.delete(key);
       else this.held.set(key, { ...held, text, figures: text, orders });
       const fired = held.orders.some((o) => o.isTrigger === true && filled.has(String(o.oid)));

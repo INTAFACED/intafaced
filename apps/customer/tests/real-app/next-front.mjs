@@ -8,8 +8,12 @@ import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 // leaves both sets of next-front walks as they are: they say what a person can do and which amounts are true. Nothing in
 // here decides what is right, and what the page doesn't know is never read as a number.
 
-/** `next` once the app is drawn, and null before. There is only this one. */
-export const frontShown = (page) => page.evaluate(() => ((document.getElementById('root')?.childElementCount ?? 0) > 0 ? 'next' : null));
+/** `next` once the app is drawn, and null before. There is only this one. The desk's frame, which stands there before it with the same words, has to be gone. */
+export const frontShown = (page) =>
+  page.evaluate(() => {
+    const drawn = (document.getElementById('root')?.childElementCount ?? 0) > 0;
+    return drawn && !document.getElementById('desk-frame') ? 'next' : null;
+  });
 export const expectFront = (page, front) =>
   // A page that starts again is between two documents for a moment.
   expect.poll(() => frontShown(page).catch(() => null), { timeout: 30_000, message: 'the app is drawn' }).toBe(front);
@@ -57,12 +61,16 @@ export async function signInThere(page, { email, password }) {
 /** Presses what the bar on top offers a visitor for signing in. The desk's empty account box offers the same once more. */
 export const goToSignIn = (page) => page.locator('header').getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
 
-/** The press that opens a wallet. The first time on a device it asks which one, unless we made them one. */
-export const walletPress = (within) => within.getByRole('button', { name: /^(Open|Choose) your wallet/ }).first();
+/**
+ * The press that opens a wallet. The first time on a device it asks which one, unless we made them one. In a second tab the wallet they chose
+ * hasn't let the page in yet: after a few seconds the same press names it, because it stands closed (#22073).
+ */
+const OPENS = `Open (?:your wallet|${TEST_WALLET.name})`;
+export const walletPress = (within) => within.getByRole('button', { name: new RegExp(`^(?:${OPENS}|Choose your wallet)`) }).first();
 export const CHOOSE = 'Choose your wallet';
 /** What the new front asks for before an order can go, each by the start of its button. The fee stands there with its number, by itself or in one step with another. */
 export const ASKS = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
-const OF = String.raw` of \d+(?:\.\d+)?%`;
+const OF = String.raw` of (?:up to )?\d+(?:\.\d+)?%`;
 export const asksFor = (name) =>
   new RegExp(
     `^${name}${name === 'Agree to the fee' ? `(?:${OF})?` : name.startsWith('Allow') ? `(?:, agree to the fee${OF})?` : ''}(?: (?:↵|Enter))?$`,
@@ -71,7 +79,7 @@ export const asksFor = (name) =>
 export const givenBy = (name, words) => [name, ...(/agree to the fee/.test(words) ? ['Agree to the fee'] : [])];
 /** Says on the wallet card that they trade with the wallet in their own browser. */
 export async function chooseWallet(page, how = 'click') {
-  const card = page.getByRole('dialog', { name: /^(A wallet of your own|Your wallet)$/ });
+  const card = page.getByRole('dialog', { name: /^(Set up your wallet|Your wallet)$/ });
   await card.getByRole('button', { name: new RegExp(`^${TEST_WALLET.name}\\b`) })[how]({ timeout: 30_000 });
   await expect(card, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
 }
@@ -89,7 +97,7 @@ export async function openWallet(page, how = 'click') {
  */
 export async function openWalletOnMoney(page) {
   const asks = walletPress(page);
-  const total = page.getByRole('region', { name: 'All your money', exact: true }).locator('strong').filter({ hasText: '$' });
+  const total = page.getByRole('region', { name: 'Everything you have', exact: true }).locator('strong').filter({ hasText: '$' });
   await expect(asks.or(total).first(), 'Money asks for the wallet, or shows what it holds').toBeVisible({ timeout: 60_000 });
   if (await asks.isVisible()) await openWallet(page);
 }
@@ -119,8 +127,9 @@ export async function secondDesk(page, privateKey) {
   await installTestWallet(page, { chainId, privateKey });
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
-  const connect = ticket(page).getByRole('button', { name: 'Open your wallet', exact: true });
+  const connect = ticket(page).getByRole('button', { name: new RegExp(`^${OPENS}$`) });
   await connect.click({ timeout: 30_000 });
+  await expect(connect, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
 }
 
 /**
@@ -137,7 +146,7 @@ export async function readyToTrade(page) {
     .locator('.orderAction button.cta[type="button"]')
     .filter({ hasNotText: /^(Waiting for your wallet|Allowing .+…|Agreeing to the fee…)$/ });
   const ready = ticket(page).locator('button[type="submit"]:enabled');
-  // A first order asks for Loss. After a reload the remembered coin unit also starts blank.
+  // A first order asks how much to buy, in Dollars. After a reload the remembered coin unit also starts blank.
   // Choose dollars for this unsent draft, as on the original $1,000 account with $100 suggested.
   // Never replace an amount already entered by a walk, or count an empty ticket as ready.
   const empty = ticket(page)
@@ -185,6 +194,8 @@ function wholeOf(one) {
   if (off === null || (off < 0n ? -off : off) >= toUnits(lastDigit)) throw new Error(`the page says "${words}" for ${whole}`);
   return whole;
 }
+/** What can be used or can leave, as it is written: a part of a cent that nobody can use is left out, never rounded up. */
+export const wholeCents = (units) => (units / toUnits('0.01')) * toUnits('0.01');
 /** Read in one look: what is counted first can be gone before it is read. */
 const amountIn = async (place) =>
   wholeOf((await place.evaluateAll((all) => all.map((one) => ({ whole: one.value, words: one.innerText }))))[0]);
@@ -309,8 +320,21 @@ export async function sizeIn(order, unit) {
   await order.getByRole('listbox', { name: 'Size in', exact: true }).locator(`[role=option][data-unit="${unit}"]`).click();
   await expect(now).toHaveAttribute('aria-expanded', 'false');
 }
-/** Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. */
-export async function fillTicket(page, { market, side, size, price = null, stop, target }) {
+const follow = (place) => place.getByRole('checkbox', { name: 'Trailing', exact: true });
+/** Several targets: each its price and the percent of the trade it closes there. */
+async function fillTargets(place, targets) {
+  for (let more = 1; more < targets.length; more += 1) await place.getByRole('button', { name: '+ Add take profit', exact: true }).click();
+  for (const [i, { at, percent }] of targets.entries()) {
+    const row = place.locator('.targetRow').nth(i);
+    await field(row, `Take profit ${i + 1}`).fill(at);
+    await field(row, 'Closes').fill(percent);
+  }
+}
+/**
+ * Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. `trail`: the stop follows the price at so many percent.
+ * `targets`: several, each for a part of the trade. `minutes`: it is bought or sold in equal pieces over that time.
+ */
+export async function fillTicket(page, { market, side, size, price = null, stop, trail, target, targets, minutes }) {
   await atTheDesk(page);
   await windowsAway(page);
   // The group's own button stands before it, and on a narrower screen its words are hidden.
@@ -327,11 +351,25 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
   await sizeIn(order, 'base');
   await field(order, 'Size').fill(size);
   if (price !== null) await field(order, 'Limit price').fill(price);
-  await field(order, side === 'long' ? 'Auto-sell price' : 'Auto-close price').fill(stop);
-  if (target) {
-    await order.getByRole('button', { name: '+ Target', exact: true }).click();
-    await order.getByRole('textbox', { name: 'Target price', exact: true }).fill(target);
+  if (trail) {
+    await follow(order).check();
+    await field(order, 'Stop loss distance').fill(trail);
+  } else await field(order, 'Stop loss price').fill(stop);
+  const first = target ?? targets?.[0].at;
+  if (first) {
+    await order.getByRole('button', { name: '+ Take profit', exact: true }).click();
+    await order.getByRole('textbox', { name: 'Take profit price', exact: true }).fill(first);
   }
+  if (targets) await fillTargets(order, targets);
+  if (!minutes) return;
+  await order.getByRole('checkbox', { name: 'Spread over time', exact: true }).check();
+  await order.getByRole('spinbutton', { name: 'Minutes', exact: true }).fill(String(minutes));
+  await order.getByRole('checkbox', { name: 'Vary sizes', exact: true }).uncheck();
+}
+/** What the list of open orders says about a large order that is worked off over time. */
+export async function spreadShown(page, market) {
+  await listOf(page, 'Open orders');
+  return page.locator('.spreadLine', { hasText: `${market.split('-')[0]} ·` }).first();
 }
 const marginFace = (page) => page.getByRole('button', { name: 'Margin mode and leverage', exact: true });
 /** The panel under "Cross · 1×" in the head of the ticket, where the margin and the leverage of the next order are chosen. */
@@ -406,9 +444,25 @@ export async function anotherLeverage(page, market, leverage) {
 export async function anotherStop(page, market, stop, target) {
   await windowOfPosition(page, market);
   await windowOf(page)
-    .getByRole('textbox', { name: /^Auto-(?:sell|close) \(stop loss\)$/ })
+    .getByRole('textbox', { name: /^Stop loss$/ })
     .fill(stop);
   if (target !== undefined) await windowOf(page).getByRole('textbox', { name: 'Take profit', exact: true }).fill(target);
+  return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
+}
+/** The stop of an open trade follows the price at so many percent from now on. */
+export async function anotherTrail(page, market, percent) {
+  await windowOfPosition(page, market);
+  await follow(windowOf(page)).check();
+  await field(windowOf(page), 'Stop loss distance').fill(percent);
+  return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
+}
+/** A stop that follows the price gives way to one that stands at this price. */
+export async function standingStop(page, market, stop) {
+  await windowOfPosition(page, market);
+  await follow(windowOf(page)).uncheck();
+  await windowOf(page)
+    .getByRole('textbox', { name: /^Stop loss$/ })
+    .fill(stop);
   return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
 }
 export async function anotherPrice(page, from, to) {
@@ -423,11 +477,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Remove BTC target". */
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Move BTC stop to 45,200", "Let BTC stop follow by 5%", "Remove BTC target". */
 const yes = (page) =>
   reviewOf(page)
     .locator('.confirmFoot')
-    .getByRole('button', { name: /^(Confirm|Set|Remove) / });
+    .getByRole('button', { name: /^(Confirm|Set|Move|Change|Let|Remove) / });
 /**
  * Gives the permission for stops where the ticket asks for it instead of Review. A walk that watches what a review sends calls it first, because the wallet's
  * yes is sent too: that one signature, and no order with it.
@@ -453,8 +507,8 @@ export async function allowStops({ page, button, stops }) {
   page.off('request', watch);
   expect(sent, 'the permission for stops sends itself and no order').toEqual(['submit']);
 }
-/** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. */
-export async function review({ page, button, list, refusal, stops, inWindow }) {
+/** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. `patient`: "Trying again…" is no refusal yet. */
+export async function review({ page, button, list, refusal, stops, inWindow, patient = false }) {
   if (!inWindow) await windowsAway(page);
   if (list) await listOf(page, list);
   if (stops) await allowStops({ page, button, stops });
@@ -470,16 +524,41 @@ export async function review({ page, button, list, refusal, stops, inWindow }) {
   )
     return { sends: false, words: await refusal.innerText() };
   await button.click();
-  const no = reviewOf(page).locator('.statement[role="alert"]');
+  const alert = reviewOf(page).locator('.statement[role="alert"]');
+  // The exchange didn't answer in time once, and the review asks again by itself.
+  const no = patient ? alert.filter({ hasNotText: 'Trying again…' }) : alert;
   await expect(yes(page).or(no), 'a review, or why there is none').toBeVisible({ timeout: 30_000 });
   const sends = await yes(page).isVisible();
   // What will be sent: its one sentence and its figures, without what else the window says about the account.
   const said = sends ? reviewOf(page).locator('.statement, .facts') : reviewOf(page);
   return { sends, words: (await said.allInnerTexts()).join('\n') };
 }
+/** A stop further away than the one that stands risks more: the review sends it only after a yes to that. */
+export async function acceptWider(page) {
+  await expect(yes(page), 'a wider stop waits for its own yes').toBeDisabled();
+  await reviewOf(page).getByRole('checkbox', { name: 'Accept wider stop' }).check();
+}
 /** Sends what was reviewed, with an impatient second press. */
-export const send = ({ page }) => yes(page).dblclick();
-/** What the page says became of it: `accepted`, `refused` or `unanswered`. */
+export const send = async ({ page }) => {
+  asked.set(page, await page.evaluate(() => Date.now()));
+  await yes(page).dblclick();
+};
+/** When the last order of a page was sent: a line that stood before says nothing about it. */
+const asked = new WeakMap();
+/** The desk says what became of an order in a line at its foot. A press on the newest one opens its receipt in full. */
+export async function openReceipt(page) {
+  const lines = page.locator('.sentOne:is([data-sent="accepted"], [data-sent="refused"], [data-sent="unanswered"])');
+  const all = await lines.evaluateAll((every) => every.map((one) => Number(one.dataset.at)));
+  const newest = Math.max(...all);
+  if (!(newest >= (asked.get(page) ?? 0))) return;
+  // What went well leaves by itself. A receipt that opened meanwhile lies over it.
+  await lines
+    .nth(all.indexOf(newest))
+    .locator('.sentWords')
+    .click({ timeout: 2_000 })
+    .catch(() => {});
+}
+/** What the page says became of it: `accepted`, `refused` or `unanswered`. Its receipt is open then. */
 export async function answer({ page }) {
   const said = { Receipt: 'accepted', Declined: 'refused', Unconfirmed: 'unanswered' };
   let got = null;
@@ -487,6 +566,7 @@ export async function answer({ page }) {
   const look = async () => {
     const [seen] = await reviewOf(page).evaluateAll((all) => all.map((one) => ({ name: one.ariaLabel, words: one.innerText })));
     got = seen && said[seen.name] ? { result: said[seen.name], words: seen.words } : null;
+    if (!seen) await openReceipt(page);
     return got?.result ?? null;
   };
   await expect.poll(look, { timeout: 45_000, message: 'the page says what became of it' }).not.toBeNull();

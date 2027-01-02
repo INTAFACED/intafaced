@@ -60,6 +60,21 @@ test('a pass approves and funds the invited, and leaves everyone else as they ar
   assert.deepEqual(planPass({ users, approved: full('u1'), pending, tokens: new Set(), granted: {} }), { approve: [], fund: [] });
 });
 
+// Catches: nobody new had a first dollar for nine days, because the beta had stopped asking who they are and the dollars still waited for that answer.
+test('where dollars lie in the own wallet, somebody new gets theirs without an identity check, and nobody from before does', () => {
+  const users = [
+    { id: 'before', email: `${alice}.before@local-test.invalid`, createdAt: '2027-01-01T15:43:59Z' },
+    { id: 'new', email: `${alice}.new@local-test.invalid`, createdAt: '2027-01-01T15:44:00Z' },
+    { id: 'outsider', email: 'somebody@local-test.invalid', createdAt: '2027-01-02T00:00:00Z' },
+  ];
+  const ask = { users, approved: new Map([['new', new Set(['basic'])]]), pending: [], tokens, granted: {} };
+  const ids = (more) => planPass({ ...ask, ...more }).fund.map((f) => f.userId);
+  assert.deepEqual(ids({ home: true }), ['new']);
+  assert.deepEqual(ids({ home: true, granted: { new: { token: alice } } }), []);
+  assert.deepEqual(ids({ home: true, revoked: new Set([alice]) }), []);
+  assert.deepEqual(ids({}), []);
+});
+
 test('TEST funds are capped: once per account, at most MAX_FUNDED_PER_PERSON accounts per person', () => {
   const users = Array.from({ length: 6 }, (_, i) => ({ id: `u${i}`, email: `${alice}.${i}@local-test.invalid` }));
   const approved = full(...users.map((u) => u.id));

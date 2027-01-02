@@ -149,6 +149,7 @@ const BASE_PORTS = {
   // LOCAL TEST statements of each rail stand-in's own records, read by svc-ledger's per-rail outside controls
   // (local-test-rail-statements.mjs).
   'rail-statements': 14525,
+  'test-card-issuer': 14526,
   'test-venue': 14560,
   'test-venue-b': 14562,
   'test-wallet-provider': 14561,
@@ -159,6 +160,7 @@ const BASE_PORTS = {
   admin: 3100,
   // LOCAL TEST HTTPS front for the founder console (local-test-team-tls.mjs): the Customer build's Team link.
   'team-tls': 3143,
+  'test-transfer-bank': 14527,
 };
 const BASE_HOOK_PORTS = { alert: 14590, developer: 14591 };
 const BASE_CHAIN_PORTS = { gate: 14530, anvil: 14531, control: 14532, secondGate: 14533, secondAnvil: 14534, relay: 14535 };
@@ -242,6 +244,8 @@ export const FOUNDER_VAULT_NAME = 'founders.json';
 export const OUTBOX_NAME = 'email-outbox.log';
 
 export const CHAIN_HOST = '127.0.0.1';
+/** Where the app stands in a walk (`PUBLIC` in tooling/walk/kit.mjs). The name leads nowhere: `.invalid` is never given out. */
+export const WALK_ORIGIN = 'https://app.local-test.invalid';
 export const TEST_CHAIN_ID = 84532;
 export const GATE_URL = `http://${CHAIN_HOST}:${CHAIN_PORTS.gate}`;
 export const chainRecordPath = (state = localStackState()) => path.join(state, 'test-chain.json');

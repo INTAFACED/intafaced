@@ -314,6 +314,7 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     'EDGE_PRINCIPAL_SECRET',
     'IDENTITY_ADMISSION_SECRET',
     'INTERNAL_SERVICE_BODY_BIND',
+    'S2S_AUTH_MODE',
     'TRADE_USER_VENUE_URL',
     'TRADE_USER_VENUE_URLS',
     'TRADE_USER_VENUE_TEST_LISTINGS',
@@ -352,10 +353,12 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     process.env.EDGE_PRINCIPAL_SECRET = '3'.repeat(64);
     process.env.IDENTITY_ADMISSION_SECRET = '4'.repeat(64);
     process.env.INTERNAL_SERVICE_BODY_BIND = 'require';
+    process.env.S2S_AUTH_MODE = 'keypair';
     process.env.TRADE_USER_VENUE_URL = 'http://127.0.0.1:1';
     process.env.TRADE_USER_VENUE_URLS = '';
     process.env.TRADE_USER_VENUE_TEST_LISTINGS = '';
-    process.env.TRADE_AGENT_KEY_SEED = 'a'.repeat(64);
+    // 32 different bytes: a real server refuses a seed that isn't random.
+    process.env.TRADE_AGENT_KEY_SEED = Array.from({ length: 32 }, (_, i) => (i * 7 + 1).toString(16).padStart(2, '0')).join('');
     process.env.PROTOCOL_URL = opts.protocolUrl;
 
     vi.resetModules();
@@ -365,6 +368,7 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     const wiring = wireUserVenue({
       app,
       sql,
+      sender: null,
       bus: { publish: async () => ({}) as never },
       stepUp: { require: async () => undefined } as never,
       perks: { perksOf: async () => ({ tier: 'regular', feeDiscountBps: 0 }) } as never,

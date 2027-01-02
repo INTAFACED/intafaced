@@ -2,7 +2,7 @@
 import { ONE, mul, num, parse } from '../say/seen';
 import { coinOf, shown } from '../orders/words';
 import type { Dec, Draft, Market, MarketId, Size } from '../../plug';
-import type { CandleStep, When } from '../../plug/waits';
+import type { Away, CandleStep, When } from '../../plug/waits';
 
 const LENGTH: Readonly<Record<CandleStep, string>> = {
   '5m': '5 minutes',
@@ -14,6 +14,7 @@ const LENGTH: Readonly<Record<CandleStep, string>> = {
 
 /** "BTC closes the hour below 44,000" */
 export function waitsFor(market: MarketId, when: When): string {
+  if (when.is === 'watch') return `${coinOf(market)} ${when.says}`;
   const [name, at] = [coinOf(market), shown(when.price)];
   return when.is === 'touch'
     ? `${name} ${when.way === 'up' ? 'rises' : 'falls'} to ${at}`
@@ -22,6 +23,7 @@ export function waitsFor(market: MarketId, when: When): string {
 
 /** The same once it has happened, with the price that did it. */
 export function came(market: MarketId, when: When, price: Dec): string {
+  if (when.is === 'watch') return `${coinOf(market)} ${when.past}, with the price at ${shown(price)}`;
   const [name, at] = [coinOf(market), shown(when.price)];
   return when.is === 'touch'
     ? `${name} ${when.way === 'up' ? 'rose' : 'fell'} to ${at}`
@@ -39,8 +41,8 @@ const partOf = (share: Dec): string => {
 const at = (price: Dec | 'entry'): string => (price === 'entry' ? 'entry' : shown(price));
 const joined = (...parts: readonly (string | false | undefined)[]): string => parts.filter(Boolean).join(', ');
 
-/** "close half of BTC", "long ETH, 500 USDC, stop 1,617" */
-export function actWords(draft: Draft | null, market: (id: MarketId) => Market | null): string {
+/** "close half of BTC", "long ETH, 500 USDC, stop 1,617", and with `away` "stop 2% away" */
+export function actWords(draft: Draft | null, market: (id: MarketId) => Market | null, away: Away = {}): string {
   if (!draft) return 'tell me';
   const one = 'market' in draft && draft.market ? market(draft.market) : null;
   const coin = 'market' in draft && draft.market ? coinOf(draft.market) : '';
@@ -51,8 +53,8 @@ export function actWords(draft: Draft | null, market: (id: MarketId) => Market |
         sizeWords(draft.size, one, coin),
         draft.kind === 'limit' && draft.price && `at ${at(draft.price)}`,
         draft.leverage && `${shown(draft.leverage)}×`,
-        draft.stop !== 'none' && `stop ${at(draft.stop)}`,
-        draft.target !== 'none' && `target ${at(draft.target)}`,
+        draft.stop !== 'none' && `stop ${away.stop ? `${shown(away.stop)}% away` : at(draft.stop)}`,
+        draft.target !== 'none' && `target ${away.target ? `${shown(away.target)}% away` : at(draft.target)}`,
       );
     case 'ladder':
       return joined(
@@ -67,12 +69,12 @@ export function actWords(draft: Draft | null, market: (id: MarketId) => Market |
         `close ${partOf(draft.share)}${coin}`,
         draft.kind === 'limit' && draft.price && `at ${at(draft.price)}`,
         draft.stopTo && `stop to ${at(draft.stopTo)}`,
-        draft.targetTo && `target to ${at(draft.targetTo)}`,
+        draft.targetTo && `take profit to ${at(draft.targetTo)}`,
       );
     case 'protect':
       return `${coin} ${joined(
-        draft.stop === 'none' ? 'take the stop away' : draft.stop !== 'keep' && `stop to ${at(draft.stop)}`,
-        draft.target === 'none' ? 'take the target away' : draft.target !== 'keep' && `target to ${at(draft.target)}`,
+        draft.stop === 'none' ? 'remove stop loss' : draft.stop !== 'keep' && `stop to ${at(draft.stop)}`,
+        draft.target === 'none' ? 'remove take profit' : draft.target !== 'keep' && `take profit to ${at(draft.target)}`,
       )}`;
     case 'flip':
       return `turn ${coin} around`;
@@ -80,6 +82,8 @@ export function actWords(draft: Draft | null, market: (id: MarketId) => Market |
       const part = draft.share ? partOf(draft.share) : '';
       return draft.only || draft.except ? `close ${part}several positions` : `close ${part}everything`;
     }
+    case 'leave':
+      return 'get ready to walk away';
     case 'protect all':
       return 'set a stop on several positions';
     case 'cancel':

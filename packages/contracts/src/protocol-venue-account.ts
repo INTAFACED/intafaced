@@ -21,8 +21,22 @@ export const venueDepositRouteSchema = z.object({
   warning: z.string().min(1).nullable().optional(),
   credits: z.enum(['sender', 'account']).optional(),
   arrivalSeconds: z.number().int().positive().nullable().optional(),
+  /** The payment says which of the wallet's accounts it is for. Only practice on its TEST chain reads that. */
+  namesAccount: z.literal(true).optional(),
 });
 export type VenueDepositRoute = z.infer<typeof venueDepositRouteSchema>;
+/** Money that goes in over Circle. Never a plain transfer: what is sent to `address` that way is lost. What arrives is the amount less the fee. */
+export const venueCircleRouteSchema = venueDepositRouteSchema.extend({
+  minimum: decimal,
+  circle: z.object({
+    fee: decimal,
+    domain: z.number().int().min(0),
+    forwarder: address,
+    tokenName: z.string().min(1),
+    tokenVersion: z.string().min(1),
+  }),
+});
+export type VenueCircleRoute = z.infer<typeof venueCircleRouteSchema>;
 
 export const venueStatusSchema = z.union([
   z.object({ enabled: z.literal(false) }),
@@ -39,6 +53,7 @@ export const venueStatusSchema = z.union([
       label: z.literal('TEST').optional(),
       chainId: z.number().int().nullable(),
       deposit: venueDepositRouteSchema.nullable().optional(),
+      circleDeposit: venueCircleRouteSchema.nullable().optional(),
     })
     .passthrough(),
 ]);
@@ -95,7 +110,6 @@ export const venueFastWithdrawalSchema = venueWithdrawalNetworkSchema.extend({
   sendFee: decimal,
   arrivalSeconds,
 });
-export type VenueFastWithdrawal = z.infer<typeof venueFastWithdrawalSchema>;
 export const venueWithdrawalTermsSchema = z.object({
   venueId: z.string(),
   asOf: z.string(),
@@ -114,7 +128,6 @@ export const venueDepositRoutesSchema = z.object({
   asOf: z.string(),
   value: z.array(z.object({ asset: z.string().min(1), network: z.string().min(1).nullable(), how: z.string().min(1).nullable() })),
 });
-export type VenueAssetRoute = z.infer<typeof venueDepositRoutesSchema>['value'][number];
 export const venueWithdrawalReadSchema = z.object({
   venueId: z.string(),
   account: accountRead,
@@ -174,25 +187,8 @@ export const venuePreparedSchema = z.object({
     })
     .passthrough(),
 });
-export type VenuePrepared = z.infer<typeof venuePreparedSchema>;
 
 const refusalSchema = z.object({ code: z.string(), detail: z.string() }).passthrough();
-export const venueArrivalsSchema = z.object({
-  venueId: z.string(),
-  account: accountRead,
-  asOf: z.string(),
-  value: z.array(
-    z.object({
-      arrivalId: z.string(),
-      kind: z.enum(['deposit', 'transfer_in']),
-      asset: z.string(),
-      amount: decimal,
-      arrivedAt: z.string(),
-      accountFee: decimal.optional(),
-    }),
-  ),
-});
-export type VenueArrivals = z.infer<typeof venueArrivalsSchema>;
 
 export const venueDeparturesSchema = z.object({
   venueId: z.string(),
@@ -212,9 +208,23 @@ export const venueDeparturesSchema = z.object({
     }),
   ),
 });
-export type VenueDepartures = z.infer<typeof venueDeparturesSchema>;
 
-/** Between the account and the person's sub-accounts, a vault or their stake: neither an arrival nor a departure. */
+/**
+ * Between the account and the person's sub-accounts, a vault, their stake or what they lend and borrow, and between the account and the exchange:
+ * neither an arrival nor a departure.
+ */
+export const VENUE_OWN_MOVE_WITH = [
+  'sub_account',
+  'vault',
+  'staking',
+  'lending',
+  'loan',
+  'interest',
+  'reward',
+  'airdrop',
+  'opening',
+  'auction',
+] as const;
 export const venueOwnMovesSchema = z.object({
   venueId: z.string(),
   account: accountRead,
@@ -222,13 +232,15 @@ export const venueOwnMovesSchema = z.object({
   value: z.array(
     z.object({
       moveId: z.string(),
-      with: z.enum(['sub_account', 'vault', 'staking']),
+      with: z.enum(VENUE_OWN_MOVE_WITH),
       direction: z.enum(['in', 'out']),
       asset: z.string(),
       amount: decimal,
       place: z.string(),
       movedAt: z.string(),
       accountFee: decimal.optional(),
+      debt: decimal.optional(),
+      interest: decimal.optional(),
     }),
   ),
 });
@@ -243,7 +255,6 @@ export const venueSubmittedSchema = z.object({
   ]),
   readBack: z.union([z.object({ nonce: z.string() }), z.object({ venueClientOrderId: z.string() }), z.null()]),
 });
-export type VenueSubmitted = z.infer<typeof venueSubmittedSchema>;
 
 export const venueAgentsSchema = z.object({
   venueId: z.string(),
@@ -251,4 +262,3 @@ export const venueAgentsSchema = z.object({
   asOf: z.string(),
   value: z.array(z.object({ address: z.string(), name: z.string(), validUntil: z.string().nullable() })),
 });
-export type VenueAgents = z.infer<typeof venueAgentsSchema>;

@@ -9,10 +9,14 @@ import { STACK_PORTS, stackUrl } from './local-test-facts.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEST_WALLET_PROVIDER_LABEL = 'Passkey wallet provider';
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
+const ACTIONS = new Set(['sign', 'signtyped', 'signtx', 'export', 'recovery']);
 /** What a wallet's owner may do without a passkey. Taking the key out and adding a passkey still ask for one. */
-const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'sendtx']);
-const TICKET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'signtx']);
+/** These ask for both: the passkey, and somebody who is signed in. */
+const SIGNED_IN_TOO = new Set(['export', 'recovery']);
+/** The page asks for a ticket right before each act. */
+const TICKET_TTL_MS = 60_000;
+const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const RPC_READS = new Set([
   'eth_chainId',
   'eth_blockNumber',
@@ -20,6 +24,7 @@ const RPC_READS = new Set([
   'eth_getBalance',
   'eth_call',
   'eth_getTransactionReceipt',
+  'eth_getTransactionByHash',
   'eth_getTransactionCount',
   'eth_estimateGas',
   'eth_gasPrice',
@@ -27,10 +32,11 @@ const RPC_READS = new Set([
 ]);
 export const TEST_WALLET_PROVIDER_CLIENT_PATH = '/__test-wallet-provider';
 
+const fromProtocol = createRequire(path.join(REPO, 'services', 'svc-protocol', 'package.json'));
 export async function loadViemAccounts() {
-  const req = createRequire(path.join(REPO, 'services', 'svc-protocol', 'package.json'));
-  return import(pathToFileURL(req.resolve('viem/accounts')).href);
+  return import(pathToFileURL(fromProtocol.resolve('viem/accounts')).href);
 }
+const unsignedOf = (raw) => fromProtocol('viem').parseTransaction(raw);
 
 function refuseTestProviderOutsideTest(appEnv) {
   if (appEnv !== 'dev' && appEnv !== 'test')
@@ -55,6 +61,7 @@ export function createTestWalletProvider({
   saved = null,
   onChange = () => {},
   noPasskey = false,
+  staysHere = async () => null,
 }) {
   const ticketKey = saved?.ticketKey ?? random(32).toString('hex');
   const allowed = new Set(origins);
@@ -62,7 +69,8 @@ export function createTestWalletProvider({
   const wallets = new Map();
   const byOwner = new Map();
   const challenges = new Map();
-  const sent = new Map();
+  /** Tickets that did their one act, until they would have ended anyway. */
+  const used = new Map();
   const OPEN_PER_WALLET = 8;
 
   const publicWallet = (w) => ({ walletId: w.walletId, address: w.address, ownerRef: w.ownerRef, label: 'TEST' });
@@ -108,22 +116,43 @@ export function createTestWalletProvider({
 
   const sealed = (body) => createHmac('sha256', ticketKey).update(body).digest('hex');
 
-  /** svc-protocol asks for it on behalf of the signed-in owner. It stands for a passkey at this TEST provider and nowhere else. */
-  function ticketFor({ walletId, ownerRef } = {}) {
+  /**
+   * svc-protocol asks for it on behalf of the signed-in owner, for one act and exactly what it says, once. Whoever else gets hold of it can do nothing but that
+   * very thing with it. It stands for a passkey at this TEST provider and nowhere else.
+   */
+  function ticketFor({ walletId, ownerRef, sessionId, act, hash } = {}) {
     const w = wallets.get(walletId);
-    if (!noPasskey || !w || w.ownerRef !== ownerRef) return { status: 404, body: { error: 'not_found' } };
-    const body = `${walletId}.${now() + TICKET_TTL_MS}`;
+    if (!w || w.ownerRef !== ownerRef || !(SIGNED_IN_TOO.has(act) || (noPasskey && TICKET_ACTIONS.has(act))))
+      return { status: 404, body: { error: 'not_found' } };
+    if (typeof sessionId !== 'string' || !SESSION.test(sessionId) || !isB64url(hash, 64))
+      return { status: 400, body: { error: 'bad_request' } };
+    const body = [walletId, now(), sessionId, act, hash, random(9).toString('hex')].join('.');
     return { status: 200, body: { ticket: `${body}.${sealed(body)}` } };
   }
 
   function checkTicket({ walletId, action, payload, ticket }) {
-    const [forWallet, until, seal] = String(ticket).split('.');
-    const made = Buffer.from(sealed(`${forWallet}.${until}`));
-    const given = Buffer.from(seal ?? '');
-    if (!noPasskey || !TICKET_ACTIONS.has(action) || !wallets.has(walletId) || forWallet !== walletId) return 'ticket_invalid';
-    if (given.length !== made.length || !timingSafeEqual(given, made) || !(Number(until) > now())) return 'ticket_invalid';
-    return namesMainnet(payload?.typedData) ? 'mainnet_refused' : null;
+    if (!noPasskey && TICKET_ACTIONS.has(action)) return 'ticket_invalid';
+    const all = String(ticket);
+    const [forWallet, at, , act, hash] = all.split('.');
+    const made = Buffer.from(sealed(all.slice(0, all.lastIndexOf('.'))));
+    const given = Buffer.from(all.slice(all.lastIndexOf('.') + 1));
+    if (given.length !== made.length || !timingSafeEqual(given, made)) return 'ticket_invalid';
+    if (forWallet !== walletId || !wallets.has(walletId) || act !== action || hash !== payloadHash(action, payload))
+      return 'ticket_invalid';
+    for (const [one, end] of used) if (end <= now()) used.delete(one);
+    if (Number(at) + TICKET_TTL_MS <= now() || used.has(all)) return 'ticket_invalid';
+    used.set(all, Number(at) + TICKET_TTL_MS);
+    return null;
   }
+  const givenTo = (ticket) => {
+    if (ticket === undefined) return null;
+    const [, at, sessionId] = String(ticket).split('.');
+    return { at: Number(at), sessionId };
+  };
+
+  /** Why this isn't signed, asked right before it would be. Null: it may be. Nobody could say it: it isn't. */
+  const heldNow = (w, ticket, act) => staysHere({ userId: w.ownerRef, ticket: givenTo(ticket), act }).catch(() => 'unanswered');
+  const kept = (why) => ({ status: 409, body: { error: 'kept_back', why } });
 
   /** External: the venue's own words for its real network, in what a wallet signs and in what a trading key signs. */
   const namesMainnet = (typed) =>
@@ -187,12 +216,27 @@ export function createTestWalletProvider({
 
   async function act(action, body) {
     const { walletId, payload } = body ?? {};
+    const isBoth = SIGNED_IN_TOO.has(action);
     const refused =
-      body?.ticket === undefined
+      (isBoth || body?.ticket === undefined
         ? checkAssertion({ walletId, action, payload, challenge: body?.challenge, assertion: body?.assertion })
-        : checkTicket({ walletId, action, payload, ticket: body.ticket });
+        : null) ??
+      (isBoth || body?.ticket !== undefined ? checkTicket({ walletId, action, payload, ticket: body?.ticket }) : null) ??
+      (action === 'signtyped' && namesMainnet(payload?.typedData) ? 'mainnet_refused' : null);
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
+    if (action === 'signtx') return signTransaction(w, payload, body.ticket);
+    const { primaryType, types, domain, message } = payload?.typedData ?? {};
+    const held = await heldNow(
+      w,
+      body.ticket,
+      action === 'sign'
+        ? { is: 'message', bytes: Buffer.byteLength(String(payload?.message ?? '')) }
+        : action === 'signtyped'
+          ? { is: 'typed', from: w.address, primaryType, types, domain, message }
+          : { is: 'key' },
+    );
+    if (held !== null) return kept(held);
     if (action === 'sign') {
       if (typeof payload?.message !== 'string' || payload.message.length > 10_000) return { status: 400, body: { error: 'bad_request' } };
       const signature = await accounts.privateKeyToAccount(w.privateKey).signMessage({ message: payload.message });
@@ -222,7 +266,6 @@ export function createTestWalletProvider({
       }
       return { status: 200, body: { signature, address: w.address } };
     }
-    if (action === 'sendtx') return sendTransaction(w, payload);
     if (action === 'export') {
       if (w.exportedAt !== null) return spent(w);
       w.exportedAt = now();
@@ -236,49 +279,26 @@ export function createTestWalletProvider({
     return { status: 200, body: { added: true, passkeys: w.passkeys.size } };
   }
 
-  async function sendTransaction(w, payload) {
-    const tx = payload?.transaction;
-    const hex = (v) => typeof v === 'string' && /^0x[0-9a-fA-F]*$/.test(v);
-    if (
-      !tx ||
-      typeof tx !== 'object' ||
-      !Number.isSafeInteger(tx.chainId) ||
-      typeof tx.to !== 'string' ||
-      !/^0x[0-9a-fA-F]{40}$/.test(tx.to) ||
-      !hex(tx.data) ||
-      !hex(tx.value) ||
-      !Number.isSafeInteger(tx.nonce) ||
-      tx.nonce < 0
-    )
+  /** It signs and sends nothing. Only for a network that it has a node for, and that this node is really on. */
+  async function signTransaction(w, payload, ticket) {
+    let tx;
+    try {
+      tx = unsignedOf(payload.unsigned);
+    } catch {
       return { status: 400, body: { error: 'bad_request' } };
+    }
+    if (tx.type !== 'eip1559' || tx.r !== undefined || !tx.to) return { status: 400, body: { error: 'bad_request' } };
     const rpc = nodeFor(tx.chainId);
     if (!rpc) return { status: 503, body: { error: 'chain_unavailable' } };
-    const key = `${w.walletId}:${tx.nonce}`;
-    const done = sent.get(key);
-    if (done) return { status: 200, body: { hash: done, address: w.address, again: true } };
-    try {
-      if (Number(BigInt(await rpc('eth_chainId', []))) !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
-      const call = { from: w.address, to: tx.to, data: tx.data, value: tx.value };
-      const gas = BigInt(await rpc('eth_estimateGas', [call]));
-      const gasPrice = BigInt(await rpc('eth_gasPrice', []));
-      const tip = BigInt(await rpc('eth_maxPriorityFeePerGas', []));
-      const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
-        type: 'eip1559',
-        chainId: tx.chainId,
-        to: tx.to,
-        data: tx.data,
-        value: BigInt(tx.value),
-        nonce: tx.nonce,
-        gas,
-        maxFeePerGas: gasPrice + tip,
-        maxPriorityFeePerGas: tip,
-      });
-      const hash = await rpc('eth_sendRawTransaction', [raw]);
-      sent.set(key, hash);
-      return { status: 200, body: { hash, address: w.address, again: false } };
-    } catch (err) {
-      return { status: 422, body: { error: 'chain_refused', detail: String(err instanceof Error ? err.message : err).slice(0, 300) } };
-    }
+    const on = await rpc('eth_chainId', []).then(Number, () => null);
+    if (on === null) return { status: 503, body: { error: 'chain_unavailable' } };
+    if (on !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
+    // The last thing before it is signed.
+    const { chainId, to, value = 0n, data = '0x', nonce = 0 } = tx;
+    const goes = { is: 'transaction', chainId, from: w.address, to, value: `0x${value.toString(16)}`, data, nonce };
+    const held = await heldNow(w, ticket, goes);
+    if (held !== null) return kept(held);
+    return { status: 200, body: { signed: await accounts.privateKeyToAccount(w.privateKey).signTransaction(tx), address: w.address } };
   }
 
   async function read(body) {
@@ -368,6 +388,27 @@ export function walletNodeUrls(raw) {
   return parsed;
 }
 
+/**
+ * Whatever this wallet is asked to sign, svc-protocol is asked about first: nothing leaves it while its person's account is paused, or while nobody can
+ * say whether it is.
+ */
+export function asksFirst({ url, secret, timeoutMs = 6_000, signs = null }) {
+  return async (what) => {
+    signs ??= (await import(pathToFileURL(path.join(REPO, 'packages', 'contracts', 'dist', 'service-auth.js')).href))
+      .serviceAuthHeadersForBody;
+    const body = JSON.stringify(what);
+    const res = await fetch(`${url}/internal/embedded-wallet/stays-here`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...signs('local-test-stack', secret, body) },
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const held = res.status === 200 ? (await res.json())?.held : undefined;
+    return held === null || typeof held === 'string' ? held : 'unanswered';
+  };
+}
+
 export async function serveTestWalletProvider({
   host,
   port,
@@ -378,6 +419,7 @@ export async function serveTestWalletProvider({
   rpcUrl,
   rpcUrls = {},
   noPasskey = false,
+  asks = null,
 }) {
   refuseTestProviderOutsideTest(appEnv);
   let saved = null;
@@ -395,6 +437,8 @@ export async function serveTestWalletProvider({
     nodes: Object.fromEntries(Object.entries(rpcUrls).map(([id, url]) => [id, chainRpc(url)])),
     saved,
     noPasskey,
+    // Whoever starts it without saying whom it asks has a wallet that signs nothing.
+    staysHere: asks ? asksFirst(asks) : async () => 'unanswered',
     onChange: keep,
   });
   // A page that is open keeps its ticket through a restart.
@@ -408,6 +452,18 @@ export async function serveTestWalletProvider({
       const url = new URL(req.url ?? '/', 'http://provider');
       const p = url.pathname;
       if (req.method === 'GET' && p === '/health') return send(200, { ok: true, label: 'TEST', name: TEST_WALLET_PROVIDER_LABEL });
+      // The practice exchange needs only a yes or no. The site's proxy serves /client paths only.
+      if (
+        req.method === 'POST' &&
+        p === '/server/test-wallet' &&
+        !req.headers.origin &&
+        req.headers['content-type'] === 'application/json'
+      ) {
+        const { address } = await readJson(req);
+        if (typeof address !== 'string' || !/^0x[0-9a-f]{40}$/i.test(address)) return send(400, { error: 'bad_request' });
+        const known = [...provider.wallets.values()].some((w) => w.address.toLowerCase() === address.toLowerCase());
+        return send(200, { label: 'TEST', known });
+      }
       if (req.method === 'POST' && p === '/server/wallets') {
         const r = provider.createWallet(await readJson(req));
         return send(r.status, r.body);
@@ -429,7 +485,7 @@ export async function serveTestWalletProvider({
         const r = await provider.read(await readJson(req));
         return send(r.status, r.body);
       }
-      const action = /^\/client\/(sign|signtyped|sendtx|export|recovery)$/.exec(p);
+      const action = /^\/client\/(sign|signtyped|signtx|export|recovery)$/.exec(p);
       if (req.method === 'POST' && action) {
         const r = await provider.act(action[1], await readJson(req));
         return send(r.status, r.body);

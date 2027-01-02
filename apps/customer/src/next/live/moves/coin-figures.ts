@@ -3,11 +3,13 @@
  * rounding goes against the person: what they pay goes up, what reaches them goes down.
  */
 import { div, mul } from '@intafaced/money-math';
+import { centsDown, centsUp } from '../../base/cents.ts';
+import { money } from '../../base/format.ts';
 import { marketFeeRate } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { ConvertPair, ConvertQuote } from '../../../features/trade/venue-convert-api';
 import type { VenueApi, VenueFeeRates, VenueMarket } from '../../../features/trade/plain';
-import type { Draft } from '../../plug';
+import type { Draft, Preview } from '../../plug';
 import { taken, type Depth } from '../orders/cost';
 import type { Found } from '../orders/rules';
 import { shown, type Refusal } from '../orders/words';
@@ -22,6 +24,8 @@ export interface Around {
   readonly ask: string | null;
   /** The worst price an order of now may get. */
   readonly limit: string | null;
+  /** How far that is from the best one. */
+  readonly slip?: Preview['slip'];
   readonly depth: Depth | null;
   /** What the exchange takes, and what we take from a sale, in hundredths of a percent. */
   readonly venueBps: string | null;
@@ -35,6 +39,8 @@ export interface Have {
   readonly kept?: Scaled;
   /** Dollars that lie with the futures and can't buy a coin from there. */
   readonly aside: Scaled;
+  /** Dollars that would buy a coin, but are held behind open trades and orders. */
+  readonly held?: Scaled;
 }
 type Balances = Extract<Awaited<ReturnType<VenueApi['balances']>>, { ok: true }>['data']['value'];
 
@@ -50,13 +56,20 @@ export function sidesOf(
     dec(rows?.find((one) => one.asset === asset)?.[part]) ?? ZERO;
   const free = (rows: Balances | null, asset: string) => of(rows, asset, 'free');
   if (now.mode !== 'standard')
-    return { dollars: free(balances, quote), coin: free(balances, base), kept: of(balances, base, 'locked'), aside: ZERO };
+    return {
+      dollars: free(balances, quote),
+      coin: free(balances, base),
+      kept: of(balances, base, 'locked'),
+      aside: ZERO,
+      held: of(balances, quote, 'locked'),
+    };
   const coins = now.spot ?? balances;
   return {
     dollars: free(coins, quote),
     coin: free(coins, base),
     kept: of(coins, base, 'locked'),
     aside: now.perps ? free(now.perps, quote) : free(balances, `${quote}-PERP`),
+    held: of(coins, quote, 'locked'),
   };
 }
 
@@ -75,7 +88,7 @@ export function unsoldStep(free: Scaled, size: Scaled, base: string, lot: string
     {
       field: 'size',
       code: 'next.dust_stays',
-      words: `${shown(str(left))} ${base} stays: ${base} goes in steps of ${shown(lot)}.`,
+      words: `${shown(str(left))} ${base} can’t be sold: ${base} trades in increments of ${shown(lot)}.`,
       weight: 'warns',
     },
   ];
@@ -87,9 +100,9 @@ export function apartWords({ dollars, aside }: Have, needs: Scaled, quote: strin
   const lies = `${getsCents(aside)} ${quote}`;
   const where =
     dollars > ZERO
-      ? `You have ${getsCents(dollars)} ${quote} to buy with, and ${lies} on the futures side.`
-      : `Your ${lies} lies on the futures side of your trading account.`;
-  return `${where} With one balance the same dollars buy coins and stand behind your trades. Your wallet signs once.`;
+      ? `Available to buy: ${getsCents(dollars)} ${quote}. Another ${lies} is in your futures balance.`
+      : `Your ${lies} is in your futures balance.`;
+  return `${where} One balance uses the same dollars to buy coins and as margin for your trades. Your wallet signs once.`;
 }
 
 type Rate = VenueFeeRates['takerFeeBps'];
@@ -134,12 +147,8 @@ export const upTo = (value: Scaled, step: string): Scaled => {
 };
 
 /** Money in cents: what is paid is never shown smaller than it is, and what arrives never larger. */
-const inCents = (value: Scaled): string => {
-  const [whole = '0', fraction = ''] = shown(str(value)).split('.');
-  return `${whole}.${fraction.padEnd(2, '0')}`;
-};
-export const paysCents = (value: Scaled): string => inCents(upTo(value, '0.01'));
-export const getsCents = (value: Scaled): string => inCents(downTo(value, '0.01'));
+export const paysCents = (value: Scaled): string => money(str(centsUp(value)));
+export const getsCents = (value: Scaled): string => money(str(centsDown(value)));
 
 /** What it would do now. Null: too little is known to say. */
 export function estimate(side: CoinSide, size: Scaled, around: Around): Figures | null {
@@ -174,8 +183,8 @@ function sold({
   return { side: 'sell', size, gives: size, gets: sub(gross, both), worst, gross, average, limit, fees, slippage };
 }
 
-const FEE_UNKNOWN = refusal('next.fee_unknown', 'The fee isn’t known right now, so nothing can go out. Try again in a moment.');
-const PRICE_UNKNOWN = refusal('next.price_unknown', 'What this would really cost isn’t known right now, so nothing can go out.');
+const FEE_UNKNOWN = refusal('next.fee_unknown', 'Fee unavailable right now, so nothing can be sent. Try again in a moment.');
+const PRICE_UNKNOWN = refusal('next.price_unknown', 'The full cost isn’t known right now, so nothing can be sent.');
 
 /**
  * What our service fixed, as the person reads it. It refuses whatever isn't known: a fee, how much of it goes through, or at what price.
@@ -191,7 +200,7 @@ export function fixed(q: ConvertQuote, pair: ConvertPair): Figures | Refusal {
   if (compare(goes, size) < 0)
     return refusal(
       'next.too_thin',
-      `Only about ${shown(str(goes))} of ${shown(str(size))} ${pair.base} would go through near this price. Type less.`,
+      `Only about ${shown(str(goes))} of ${shown(str(size))} ${pair.base} would fill near this price. Enter a smaller amount.`,
     );
   if (q.side === 'buy') {
     const inCoin = q.venueFee.asset === pair.base;
@@ -217,13 +226,13 @@ export function fixed(q: ConvertQuote, pair: ConvertPair): Figures | Refusal {
   const own = dec(q.builderFee.amount.value);
   if (own === null) return FEE_UNKNOWN;
   const made = sold({ size, gross: mul(size, average, 'floor'), average, limit, best, fees: { venue: fee, own } });
-  return made.worst > ZERO ? made : refusal('next.too_small', 'The fees would take all of it. Type more.');
+  return made.worst > ZERO ? made : refusal('next.too_small', 'Fees would exceed the proceeds. Enter a larger amount.');
 }
 
 /** What the person agrees to: the amount, the coin, the direction, the fee, the worst price and the least that arrives. */
 export function wordsOf(f: Figures, { base, quote }: Pick<ConvertPair, 'base' | 'quote'>): string {
   const [size, limit, fees] = [shown(str(f.size)), shown(str(f.limit)), paysCents(add(f.fees.venue, f.fees.own))];
   if (f.side === 'buy')
-    return `Buy ${size} ${base} at the price of now, for about ${paysCents(f.gives)} ${quote} and never more than ${paysCents(f.worst)} ${quote}. ${shown(str(f.gets))} ${base} reaches you, after a fee of about ${fees} ${quote}. What can’t be had for ${limit} ${quote} or less isn’t bought.`;
-  return `Sell ${size} ${base} at the price of now, for about ${getsCents(f.gets)} ${quote} after fees of about ${fees} ${quote}, and at least ${getsCents(f.worst)} ${quote}. What can’t be sold for ${limit} ${quote} or more stays yours.`;
+    return `Buy ${size} ${base} at market for about ${paysCents(f.gives)} ${quote}, at most ${paysCents(f.worst)} ${quote}. You receive ${shown(str(f.gets))} ${base} after a fee of about ${fees} ${quote}. Anything above ${limit} ${quote} stays unfilled.`;
+  return `Sell ${size} ${base} at market for about ${getsCents(f.gets)} ${quote} after fees of about ${fees} ${quote}, at least ${getsCents(f.worst)} ${quote} if all of it fills. Anything below ${limit} ${quote} stays unsold.`;
 }

@@ -1,6 +1,8 @@
 import { WAIT_FRAME_MS } from '@intafaced/contracts/alert-wait';
 import { isRecord } from '@intafaced/contracts/guards';
 import { venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
+import type { WatchReader } from './watches.js';
+import { WATCH_FRAME_MS } from '@intafaced/contracts/alert-watch';
 import { refuseIfMarkAged } from './accepted-mark.js';
 import { isValidPositivePrice } from './decimal.js';
 import { priceFromTicker, priceFromTickerSide } from './trade-http-mark.js';
@@ -10,6 +12,8 @@ import type { CandleReader, Exchange } from './waits.js';
 export type VenueMarkSource = MarkSource & {
   listing(symbol: string): Promise<MarkListing>;
   readonly candles: CandleReader;
+  /** For alerts on more than one price. Left out where nobody can read it. */
+  readonly watch?: WatchReader;
   /** Read again each time, so that a change of exchange is never missed. Null: nobody can say which one it is. */
   exchange(): Promise<Exchange | null>;
 };
@@ -33,6 +37,7 @@ export const darkVenueMarks: VenueMarkSource = {
 };
 
 export const VENUE_TICKERS_CACHE_MS = 900;
+const STATES_KEPT_MS = 2_500;
 
 export type VenueHttpMarkOptions = {
   readonly baseUrl: string;
@@ -182,10 +187,82 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
     };
   };
 
+  const watch: WatchReader = {
+    async page(symbol, frame, { since, before }) {
+      const query = new URLSearchParams({
+        symbol,
+        interval: frame,
+        limit: String(Math.min(720, Math.max(1, Math.ceil((before.getTime() - since.getTime()) / WATCH_FRAME_MS[frame])))),
+        since: since.toISOString(),
+        before: before.toISOString(),
+      });
+      const read = await get(`/api/v1/venue/chart-candles?${query.toString()}`);
+      const parsed = read.kind === 'ok' ? venueChartCandlesReadSchema.safeParse(read.body) : null;
+      if (!parsed?.success) return null;
+      const { venueId, asOf, value } = parsed.data;
+      return {
+        venueId,
+        asOf: new Date(asOf),
+        candles: value
+          .map((c) => ({
+            t: Date.parse(c.openAt),
+            o: Number(c.openPrice),
+            h: Number(c.highPrice),
+            l: Number(c.lowPrice),
+            c: Number(c.closePrice),
+            v: Number(c.baseVolume),
+          }))
+          .sort((a, b) => a.t - b.t),
+      };
+    },
+    async says(symbol) {
+      const [states, tickers] = await Promise.all([readStates(), readTickers()]);
+      const row = tickers.kind === 'ok' ? tickers.body.value[symbol] : null;
+      const market = states?.markets.get(symbol);
+      const told = tickers.kind === 'ok' ? Date.parse(String(tickers.body.asOf)) : Number.NaN;
+      if (!states || !market || !isRecord(row) || Number.isNaN(told)) return null;
+      const number = (text: unknown): number => (typeof text === 'string' && text.trim() !== '' ? Number(text) : Number.NaN);
+      const price = number(venueMarkOf(tickerRowOf(row))),
+        open = number(row.open);
+      return {
+        // As old as the older of the two answers.
+        at: new Date(Math.min(states.at.getTime(), told)),
+        price,
+        funding: number(market.funding1h),
+        interest: number(market.openInterest),
+        move: open > 0 ? price / open - 1 : number(row.changePct),
+      };
+    },
+  };
+  /** What every market says of itself, read once for all alerts of a look. */
+  let states: {
+    readonly until: number;
+    readonly read: Promise<{ at: Date; markets: ReadonlyMap<string, Record<string, unknown>> } | null>;
+  } | null = null;
+  function readStates() {
+    const now = clock();
+    if (!states || now >= states.until || now < states.until - STATES_KEPT_MS)
+      states = {
+        until: now + STATES_KEPT_MS,
+        read: get('/api/v1/venue/market-states').then((read) => {
+          const { value, asOf } = read.kind === 'ok' ? read.body : { value: null, asOf: null };
+          const list = isRecord(value) && Array.isArray(value.markets) ? value.markets.filter(isRecord) : null;
+          const at = new Date(String(asOf));
+          if (!list || Number.isNaN(at.getTime())) return null;
+          return {
+            at,
+            markets: new Map(list.flatMap((m) => (typeof m.symbol === 'string' ? [[m.symbol, m] as const] : []))),
+          };
+        }),
+      };
+    return states.read;
+  }
+
   return {
     kind: 'live',
     listing,
     candles,
+    watch,
     exchange,
     async quote(symbol: string, at?: Date): Promise<MarkQuote> {
       const now = at ?? new Date(clock());

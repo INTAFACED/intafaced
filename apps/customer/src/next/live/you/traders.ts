@@ -16,8 +16,8 @@ export interface Trading {
   end(what: Given['what'], session?: string): Promise<Refused | null>;
 }
 type End = Extract<PersonOrder, { do: 'stop trading for me' }>;
-const NO_WALLET = 'No wallet is connected in this browser, so what it allowed can’t be seen here.';
-const NOT_PROVED = 'Your wallet isn’t connected to your account now, so what it allowed can’t be seen here. The next order connects it.';
+const NO_WALLET = 'No wallet is connected in this browser, so its permissions can’t be read here.';
+const NOT_PROVED = 'Your wallet isn’t connected to your account, so its permissions can’t be read here. Your next order connects it.';
 const OF: Readonly<Record<Given['what'], Trader['id']>> = { trading: 'app', stops: 'stops' };
 const deviceOf = (session: string): string => session.slice(0, session.lastIndexOf('.'));
 
@@ -59,6 +59,15 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
             here: false,
             uses: 0,
           })),
+          ...(now.value.others ?? []).map(({ address, name, until }) => ({
+            id: address,
+            program: name,
+            device: null,
+            signedIn: null,
+            ends: until,
+            here: false,
+            uses: 0,
+          })),
         ],
         at: now.at,
         ...(now.is === 'old' || up.is === 'old' ? { late: true } : {}),
@@ -66,27 +75,32 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
     }),
     before(order) {
       if (!isEnd(order)) return null;
-      const { given = null, elsewhere = null } = access() ?? {},
+      const { given = null, elsewhere = null, others = null } = access() ?? {},
         one = given?.find(({ what }) => OF[what] === order.id),
         other = elsewhere?.some(({ session }) => session === order.id);
+      if (others?.some(({ address }) => address === order.id))
+        return {
+          refused: null,
+          takes: [
+            'That program can no longer trade for you until you authorize it there again.',
+            'Your open trades and orders stay at the exchange.',
+          ],
+        };
       // Not read is no "it is over": then the press asks, and says what it found.
-      if (given && elsewhere && !one && !other) return { refused: 'It has no permission any more.', takes: [] };
+      if (given && elsewhere && !one && !other) return { refused: 'It no longer has permission.', takes: [] };
       if (other || (order.id !== 'app' && order.id !== 'stops'))
         return {
           refused: null,
-          takes: ['That device has to ask your wallet again before its next order.', 'Your open trades, orders and stops stay.'],
+          takes: ['That device needs your wallet’s approval before its next order.', 'Your open trades and orders stay at the exchange.'],
         };
       if (order.id === 'app')
         return {
           refused: null,
-          takes: [
-            'The next order asks your wallet for the permission again.',
-            'Your open trades stay, and so do the orders and stops that lie on the exchange.',
-          ],
+          takes: ['Your next order needs your wallet’s approval again.', 'Your open trades and orders stay at the exchange.'],
         };
       return {
         refused: one?.uses ? inUse(one.uses) : null,
-        takes: ['An order that fills in parts then gets its stop only from you.', 'Stops that lie on the exchange stay.'],
+        takes: ['You must then set the stop loss on partial fills yourself.', 'Orders already at the exchange stay.'],
       };
     },
     order(order) {
@@ -94,10 +108,10 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
       const { id } = order,
         [work, words] =
           id === 'stops'
-            ? [trading.end('stops'), 'The stops’ permission has ended.']
+            ? [trading.end('stops'), 'The permission for stop losses and take profits has ended.']
             : id === 'app'
-              ? [trading.end('trading'), 'This device can’t send orders any more.']
-              : [trading.end('trading', id), 'That device can’t send orders any more.'];
+              ? [trading.end('trading'), 'This device can no longer send orders.']
+              : [trading.end('trading', id), `That ${id.startsWith('0x') ? 'program' : 'device'} can no longer send orders.`];
       return work.then((no): Answer => (no ? { result: 'refused', code: no.refused, words: no.words } : done(words)));
     },
   };

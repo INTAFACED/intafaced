@@ -168,7 +168,7 @@ export class SelfFreezeLift {
       const lifted = LiftedRow.parse(
         (await tx`UPDATE account_self_freezes SET state = 'lifted', lifted_at = now() WHERE id = ${open.id} RETURNING lifted_at`)[0],
       );
-      const ended = open.reason === 'compromise' ? (await endAllAccess(tx, userId)).sessions : 0;
+      const ended = open.reason === 'compromise' ? (await endAllAccess(tx, userId, { opens: true })).sessions : 0;
       return { frozen: false as const, changed: true, liftedAt: lifted.lifted_at, ended };
     });
     if (ended > 0) await syncNavigatorSessionsClosedForUser(this.sql, userId);

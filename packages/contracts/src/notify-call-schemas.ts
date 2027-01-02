@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { noticeCategorySchema } from './status-page.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { waitSchema } from './alert-wait.js';
+import { watchSchema } from './alert-watch.js';
 import { alertMarketSchema } from './notify-room.js';
 
 export const CHANNEL_IDS = ['inapp', 'email', 'push', 'sms'] as const;
@@ -155,9 +156,15 @@ export const operatorDeliveryOutput = deliveryOutput.extend({
   updatedAt: z.string(),
 });
 
-export type SourcedAlertKind = 'price' | 'funding' | 'liquidation_proximity' | 'whale';
+export type SourcedAlertKind = 'price' | 'funding' | 'liquidation_proximity' | 'whale' | 'watch';
 
-export const SOURCED_ALERT_KINDS = ['price', 'funding', 'liquidation_proximity', 'whale'] as const satisfies readonly SourcedAlertKind[];
+export const SOURCED_ALERT_KINDS = [
+  'price',
+  'funding',
+  'liquidation_proximity',
+  'whale',
+  'watch',
+] as const satisfies readonly SourcedAlertKind[];
 
 export type AlertCondition = 'crossing' | 'crossing_up' | 'crossing_down' | 'greater_than' | 'less_than';
 
@@ -210,6 +217,9 @@ export const priceAlertOutput = z.object({
   checkedAt: z.string().nullable().optional(),
   unwatched: alertUnwatchedSpan.nullable().optional(),
   wait: waitSchema.nullable().optional(),
+  watch: watchSchema.nullable().optional(),
+  /** The condition of `watch` in the words the phone shows. */
+  says: z.string().optional(),
 });
 
 export const alertLimitsOutput = z.object({

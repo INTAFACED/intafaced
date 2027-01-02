@@ -1,14 +1,12 @@
 /** The words under the line where money came in. */
-import type { Dec } from '../../plug.ts';
-import { cameSaid } from '../glass/came.ts';
+import { cameSaid, type Crossing } from '../glass/came.ts';
 
 /** So far apart two of them stand at least, and so far from the mark they belong to. */
 export const APART = 6;
 /** Nearer than this to the edge of the page none begins. */
 const EDGE = 20;
-export interface Came {
+export interface Came extends Crossing {
   /** Where its mark stands. */ x: number;
-  amount: Dec;
 }
 export interface Words {
   said: string;
@@ -22,7 +20,7 @@ export interface Words {
 export function cameWords(came: readonly Came[], end: number, wide: (said: string) => number): readonly Words[] {
   const groups = came.toSorted((a, b) => a.x - b.x).map((one) => [one]),
     lay = (of: readonly Came[]): Words => {
-      const said = cameSaid(of.map((one) => one.amount)),
+      const said = cameSaid(of),
         w = wide(said),
         first = of[0]!.x + APART,
         last = of.at(-1)!.x,

@@ -3,6 +3,7 @@
  * which stop counts and what goes together is worked out by the sums today's desk answers with (`features/trade/risk/hurt.ts`).
  * What nobody can tell is said, and has no cost.
  */
+import { closedBy } from '@intafaced/venue-contracts';
 import { add, compare, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
   coverOf,
@@ -12,6 +13,7 @@ import {
   marketOf,
   moveBy,
   percentMove,
+  standingOf,
   stopToOffer,
   weekendOf,
   type Cover,
@@ -23,7 +25,8 @@ import { exitWrongSide } from '../../../features/trade/screen/futures/venue-prot
 import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
-import { owedTo } from '../../base/draft-impact-words';
+import { owedTo } from '../../base/owed-to';
+import { clearOfEnd, onOurServer } from '../../base/cover';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
 import { stopNoun } from '../../base/stop-words';
@@ -50,6 +53,8 @@ export interface Around {
   readonly silent: (market: MarketId) => boolean;
   readonly funding: (market: MarketId) => Quote['funding'];
   readonly now: Time;
+  /** Read from an address alone, where the stops that our server holds never show. Then the title speaks of the exchange's list, which is read. */
+  readonly addressOnly?: true;
 }
 interface Ranked extends Danger {
   readonly rank: number;
@@ -95,13 +100,22 @@ export function shield({ account, equity }: Pick<Around, 'account' | 'equity'>, 
   return wrong ? null : { do: 'protect', market: one.symbol, stop: at, target: 'keep' };
 }
 
-/** What makes a trade safe: the stop it has already, for all of it, where that covers a part and stands at one price. Otherwise a new one is offered. */
+/**
+ * What makes a trade safe: the stop it has already, for all of it, where that covers a part and stands at one price. One that the liquidation comes before moves
+ * only as far as it must, because how much room the trade gets is the person's own plan. Otherwise a new one is offered.
+ */
 function mend(
   around: Pick<Around, 'account' | 'equity' | 'fills'>,
   one: VenuePosition,
   cover: Cover = coverOf(one, around.account, around.fills),
 ): Draft | null {
   const { kind, not, price } = cover;
+  const market = marketOf(around.account, one.symbol);
+  if (not?.worth === 'late' && market && one.markPrice) {
+    const liquidation = one.liquidationPrice.known ? one.liquidationPrice.value : null;
+    const stop = clearOfEnd({ side: one.side, liquidation, mark: one.markPrice }, (near) => priceStepOf(market, near));
+    if (stop !== null) return { do: 'protect', market: one.symbol, stop, target: 'keep' };
+  }
   const stops = exitsOf(one, around.account).filter(({ by }) => by === 'stop');
   return kind === 'part' && not === null && price !== null && stops.every((x) => compare(dec(x.price) ?? ZERO, dec(price) ?? ZERO) === 0)
     ? { do: 'protect', market: one.symbol, stop: price, target: 'keep' }
@@ -114,23 +128,19 @@ function mend(
  */
 function toStops(around: Around, one: VenuePosition, bps = around.leaveBps(one.symbol)): Scaled | null {
   if (bps === null) return null;
-  let left = dec(one.size) ?? ZERO;
-  const parts: Scaled[] = [];
   const mark = dec(one.markPrice) ?? ZERO;
-  const far = ({ price }: { readonly price: string }): Scaled => bare(sub(dec(price) ?? ZERO, mark));
   // One the price has passed already should have fired. Counted, it would look like a gain and make the loss smaller than it is.
   const ahead = ({ price }: { readonly price: string }): boolean =>
     one.side === 'long' ? (dec(price) ?? ZERO) < mark : (dec(price) ?? ZERO) > mark;
   const stops = exitsOf(one, around.account).filter((exit) => exit.by === 'stop' && exit.worth === 'counts' && ahead(exit));
-  for (const exit of stops.sort((a, b) => compare(far(a), far(b)))) {
-    const size = dec(exit.size) ?? ZERO;
-    if (left <= ZERO || size <= ZERO) continue;
-    const part = size < left ? size : left;
-    const now = times(part, sub(mark, dec(one.entryPrice) ?? ZERO));
-    parts.push(sub(leaves(one, str(part), exit.price, bps), one.side === 'long' ? now : -now));
-    left = sub(left, part);
-  }
-  return left > ZERO ? null : sumOf(parts);
+  const met = closedBy({ side: one.side, size: dec(one.size) ?? ZERO }, 'stop', stops.map(standingOf));
+  if (met.bare > ZERO) return null;
+  return sumOf(
+    met.parts.map(({ exit, size }) => {
+      const now = times(size, sub(mark, dec(one.entryPrice) ?? ZERO));
+      return sub(leaves(one, str(size), exit.price, bps), one.side === 'long' ? now : -now);
+    }),
+  );
 }
 
 /** The same in a few words, for a list. */
@@ -142,7 +152,7 @@ const SHORT: Record<NonNullable<Cover['not']>['worth'], (name: string, guard: st
 };
 /** Why a stop that is there doesn't protect. */
 const WHY: Record<NonNullable<Cover['not']>['worth'], (name: string, at: string, guard: string) => string> = {
-  late: (name, at, guard) => `Your ${name} ${guard} at ${at} comes after the liquidation`,
+  late: (name, at, guard) => `Your ${name} ${guard} at ${at} doesn’t clear the liquidation`,
   limit: (name, at, guard) => `Your ${name} ${guard} at ${at} is a limit order, so a fast move can jump over it`,
   server: (name, at, guard) => `Your ${name} ${guard} at ${at} waits on our server and not at the exchange`,
   unsure: (name, at, guard) => `Nobody can tell whether your ${name} ${guard} at ${at} comes before the liquidation`,
@@ -233,7 +243,9 @@ function ranked(around: Around): Ranked[] {
             ? SHORT[cover.not.worth](name, guard)
             : covered > ZERO
               ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no ${guard}`
-              : `${name} has no ${guard}`,
+              : cover.kind === 'unread' && !around.addressOnly
+                ? `${name}: not every ${guard} is read yet`
+                : `${name} has no ${guard}`,
         when: toEnd === null ? goes(move) : `at worst, ${goes(move)}`,
         ...moved(against(one, move > ZERO ? move : ZERO)),
         fix: fired ? null : fix,
@@ -301,7 +313,7 @@ function ranked(around: Around): Ranked[] {
       put(1, cost ?? value / 20n, {
         kind: 'weekend',
         market,
-        words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past an ${guard}`}.`,
+        words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past a ${guard}`}.`,
         cost: cost === null ? null : str(cost),
         when: `if it jumps ${pct(GAP)} ${one.side === 'long' ? 'down' : 'up'}`,
         ...moved(against(one, GAP)),
@@ -334,7 +346,8 @@ function ranked(around: Around): Ranked[] {
 /** What several positions do at once. */
 function together({ account, equity }: Around, half: (market: MarketId) => Draft | null, loss: (cost: Scaled) => string): Ranked[] {
   const { positions } = account;
-  if (positions.length < 2 || equity === null || equity <= ZERO) return [];
+  // Where nobody knows what the account is worth, a liquidation can't be ruled out either, and that is said.
+  if (positions.length < 2 || (equity !== null && equity <= ZERO)) return [];
   const side = (which: 'long' | 'short') => sumOf(positions.filter((one) => one.side === which).map(worth));
   const [up, down] = [side('long'), side('short')];
   const major = up >= down ? 'long' : 'short';
@@ -344,14 +357,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
     .map((falls) => ({ falls, ran: moveBy(account, () => percentMove('20', falls)) }))
     .map(({ falls, ran }) => ({ falls, ran, lost: -dec(ran.change)!, fell: ran.closes.some((one) => one.by === 'liquidation') }))
     .sort((a, b) => (a.lost > b.lost ? -1 : 1));
-  const groupWord = (list: readonly VenuePosition[], plural: boolean): string => {
-    const allLong = list.length > 0 && list.every((p) => p.side === 'long');
-    const allShort = list.length > 0 && list.every((p) => p.side === 'short');
-    if (allLong) return plural ? 'auto-sells' : 'auto-sell';
-    if (allShort) return plural ? 'auto-closes' : 'auto-close';
-    return plural ? 'auto-exits' : 'auto-exit';
-  };
-  if (worst && worst.lost > ZERO && (worst.fell || worst.ran.unknown.length > 0 || worst.lost * 5n > equity)) {
+  if (worst && worst.lost > ZERO && (worst.fell || worst.ran.unknown.length > 0 || (equity !== null && worst.lost * 5n > equity))) {
     const blind = worst.ran.unknown.length > 0;
     return [
       {
@@ -359,7 +365,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
         weight: worst.lost,
         kind: 'crash',
         market: null,
-        words: `Everything 20% ${worst.falls ? 'lower' : 'higher'}: ${blind ? 'what that costs can’t be worked out right now, and a liquidation can’t be ruled out' : `${worst.fell ? 'at worst ' : ''}${loss(worst.lost)}${worst.fell ? '. That liquidates you' : `, ${groupWord(positions, true)} included`}`}.`,
+        words: `Everything 20% ${worst.falls ? 'lower' : 'higher'}: ${blind ? 'what that costs can’t be worked out right now, and a liquidation can’t be ruled out' : `${worst.fell ? 'at worst ' : ''}${loss(worst.lost)}${worst.fell ? '. That liquidates you' : `, stop losses included`}`}.`,
         cost: blind ? null : str(worst.lost),
         ...moved(worst.falls ? -SCALE / 5n : SCALE / 5n),
         fix,
@@ -368,14 +374,14 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
   }
   const [most, least] = up >= down ? [up, down] : [down, up];
   const net = sub(most, least);
-  if (net * 100n < add(up, down) * 60n || net * 2n <= equity) return [];
+  if (equity === null || net * 100n < add(up, down) * 60n || net * 2n <= equity) return [];
   return [
     {
       rank: 1,
       weight: net / 10n,
       kind: 'one way',
       market: null,
-      words: `${some(same.length, 'position')} of ${positions.length} win only if prices ${major === 'long' ? 'rise' : 'fall'}. 10% the other way, before ${groupWord(same, true)}: ${loss(net / 10n)}.`,
+      words: `${some(same.length, 'position')} of ${positions.length} win only if prices ${major === 'long' ? 'rise' : 'fall'}. 10% the other way, before stop losses: ${loss(net / 10n)}.`,
       cost: str(net / 10n),
       ...moved(major === 'long' ? -TENTH : TENTH),
       fix,
@@ -467,35 +473,32 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
   const open = covers.filter(({ cover }) => cover.kind !== 'whole').sort((a, b) => (worth(a.one) > worth(b.one) ? -1 : 1));
   const fired = open.filter((one) => one.fired);
   const part = open.filter(({ cover, fired }) => !fired && cover.kind === 'part');
-  const none = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part');
-  const stopEntries = account.positions.flatMap((one) =>
-    exitsOf(one, account)
-      .filter((e) => e.worth !== 'server' && e.by === 'stop')
-      .map(() => one.side),
-  );
-  const stopWord =
-    stopEntries.length > 0 && stopEntries.every((s) => s === 'long')
-      ? 'auto-sell'
-      : stopEntries.length > 0 && stopEntries.every((s) => s === 'short')
-        ? 'auto-close'
-        : 'auto-exit';
-  const noneWord =
-    none.length > 0 && none.every(({ one }) => one.side === 'long')
-      ? 'auto-sell'
-      : none.length > 0 && none.every(({ one }) => one.side === 'short')
-        ? 'auto-close'
-        : 'auto-sell or auto-close';
-  const there = [stops && some(stops, stopWord), targets && some(targets, 'target'), orders && some(orders, 'order')].filter(
-    (one): one is string => Boolean(one),
-  );
+  // Until the stops that our server holds are read too, nobody can say that there is none.
+  const unread = open.filter(({ cover, fired }) => !fired && cover.kind === 'unread');
+  const rest = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part' && cover.kind !== 'unread');
+  // It stands, so nobody says that there is none.
+  const [ours, none] = [
+    rest.filter(({ cover }) => cover.not?.worth === 'server'),
+    rest.filter(({ cover }) => cover.not?.worth !== 'server'),
+  ];
+  const noneWord = 'stop loss';
+  const there = [
+    stops && `${stops} ${stops === 1 ? 'stop loss' : 'stop losses'}`,
+    targets && some(targets, 'take profit'),
+    orders && some(orders, 'order'),
+  ].filter((one): one is string => Boolean(one));
   const words = [
     there.length > 0
       ? `${joined(there)} ${stops + targets + orders === 1 ? 'stays' : 'stay'} at the exchange.`
-      : 'Nothing of yours waits at the exchange.',
+      : 'No open orders at the exchange.',
     ...fired.flatMap(({ one, fired }) => (fired ? [firedSays(coinOf(one.symbol), one.side, fired).stays] : [])),
     none.length > 0
       ? `${none.length > 2 ? `${none.length} positions` : joined(none.map(({ one }) => coinOf(one.symbol)))} ${none.length === 1 ? 'has' : 'have'} no ${noneWord} you can count on.`
       : '',
+    ours.length > 0
+      ? onOurServer(ours.length > 2 ? `${ours.length}` : joined(ours.map(({ one }) => coinOf(one.symbol))), ours.length > 1)
+      : '',
+    unread.length > 0 ? `Not every stop loss on ${joined(unread.map(({ one }) => coinOf(one.symbol)))} is read yet.` : '',
     ...part.map(
       ({ one, cover }) =>
         `The ${stopNoun(one.side)} on ${coinOf(one.symbol)} covers only ${num(dec(cover.covers) ?? ZERO)} of ${num(dec(one.size) ?? ZERO)}.`,

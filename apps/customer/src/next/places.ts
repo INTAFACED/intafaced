@@ -1,6 +1,7 @@
 /** The address of every room, and the room of every address, also of those that only the app before this one had. */
 import { DESK_PATHS } from '../app/desk-paths';
-import { NEXT_COIN, NEXT_DEAL } from '../app/next-paths';
+import { NEXT_COIN, NEXT_DEAL, NEXT_JOIN, NEXT_MY } from '../app/next-paths';
+import { GROUP_CODE } from './base/invited';
 import type { Room, Visit } from './base/house';
 import type { NowhereId } from './base/nowhere';
 
@@ -20,6 +21,9 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
   help: '/help',
   door: '/login',
   replay: '/replay',
+  follow: '/follow',
+  lab: '/lab',
+  more: '/my',
 };
 /** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
 const NEW = '/register';
@@ -43,10 +47,15 @@ const BACK_IN: Readonly<Record<string, string>> = {
   appeal: 'frozen',
   'recovery-link': 'help',
 };
+/** In the room "Follow a trader" a part is an answer about one, or with this before it a copy. */
+export const COPY_PART = 'copy:';
 const GUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const PARTS: Readonly<Record<string, string>> = {
   'account/security': '/uc/safe',
+  'account/keys': '/uc/safe/api-keys',
   'account/compromised': '/uc/safe/compromised',
+  'account/freeze': '/uc/safe?at=freeze',
+  'account/break': '/uc/safe?at=break',
   'agents/new': '/agents/new',
   'money/move': '/money/move',
   // The words of shared/move-ask.ts, so that an older link means the same here.
@@ -54,6 +63,8 @@ const PARTS: Readonly<Record<string, string>> = {
   'money/send': '/money/move?do=send',
   'money/withdraw': '/money/move?do=withdraw',
 };
+/** What the security page opens at once. */
+const SAFE_AT: ReadonlySet<string> = new Set(['compromised', 'codes', 'freeze', 'break']);
 const WAY_IN = /^\/(login|register|reg|invite|findPwd|cannot-sign-in|appeal|completePasswordReset|recover-account)(\/|$)/;
 const ASKED: Readonly<Record<string, string>> = { deposit: 'add', send: 'send', withdraw: 'withdraw' };
 
@@ -94,8 +105,9 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
   [/^\/(?:account|uc|uc\/trade|view|notifications|notice|announcement)(?:\/|$)/, { room: 'account' }],
   [/^\/developers(?:\/|$)/, { room: 'account', part: 'keys' }],
   [/^\/(?:support|help|helplist|helpdetail)(?:\/|$)/, { room: 'account', part: 'support' }],
-  [/^\/fees(?:\/|$)/, nowhere('fees')],
+  [/^\/fees(?:\/|$)/, { room: 'more', part: 'fees' }],
 ];
+const KEPT: ReadonlySet<string> = new Set(['protect', 'key lost', 'key taken', 'help friend', 'helped', 'hand over']);
 /** What this address asks for. */
 export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'search'>): Visit {
   const path = pathname.replace(/(.)\/+$/, '$1');
@@ -124,11 +136,33 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PATHS.money) return { room: 'money' };
   if (path === PARTS['money/move']) return { room: 'money', part: ASKED[new URLSearchParams(search).get('do') ?? ''] ?? 'move' };
   if (path === PATHS.activity) return { room: 'activity' };
-  if (path === PATHS.account) return { room: 'account' };
+  if (path === PATHS.account) {
+    // What a phone's camera or a friend opens: `ui/you/kept/ends.ts` makes these links, and that page reads the rest of them.
+    const params = new URLSearchParams(search),
+      what = params.get('kept');
+    return what && KEPT.has(what) ? { room: 'account', part: `kept:${what}:${params.get('of') ?? ''}` } : { room: 'account' };
+  }
   if (path === PATHS.replay) return { room: 'replay' };
+  if (path === PATHS.follow) {
+    // `copy`: one of their copies, by its number. The messages about it carry this address (`runPage` in svc-notify).
+    const params = new URLSearchParams(search),
+      look = params.get('look'),
+      copy = params.get('copy');
+    return { room: 'follow', ...(look ? { part: look } : copy && GUID.test(copy) ? { part: COPY_PART + copy } : {}) };
+  }
+  if (path === PATHS.lab) {
+    // `run`: one idea that trades by itself. The messages about it carry this address (`runPage` in svc-notify).
+    const params = new URLSearchParams(search),
+      market = params.get('symbol'),
+      run = params.get('run');
+    return { room: 'lab', ...(market ? { market } : {}), ...(run && GUID.test(run) ? { part: run } : {}) };
+  }
+  if (path.startsWith(NEXT_JOIN)) return { room: 'more', part: `group/${path.slice(NEXT_JOIN.length)}` };
+  if (path === PATHS.more) return { room: 'more' };
+  if (path.startsWith(NEXT_MY)) return { room: 'more', part: path.slice(NEXT_MY.length) };
   if (path === PARTS['account/security']) {
     const at = new URLSearchParams(search).get('at');
-    return { room: 'account', part: at === 'compromised' || at === 'codes' ? at : 'security' };
+    return { room: 'account', part: at !== null && SAFE_AT.has(at) ? at : 'security' };
   }
   if (path === PARTS['account/compromised']) return { room: 'account', part: 'compromised' };
   if (path === PATHS.door) return { room: 'door' };
@@ -162,6 +196,11 @@ export function hrefOf(to: Visit): string {
     else if (to.part) said.set('recorded', to.part);
     return said.size > 0 ? `${DESK}?${said.toString()}` : DESK;
   }
+  if (to.room === 'lab' && (to.market || to.part))
+    return `${PATHS.lab}?${new URLSearchParams({ ...(to.market ? { symbol: to.market } : {}), ...(to.part ? { run: to.part } : {}) }).toString()}`;
+  if (to.room === 'follow' && to.part?.startsWith(COPY_PART)) return `${PATHS.follow}?copy=${to.part.slice(COPY_PART.length)}`;
+  if (to.room === 'follow' && to.part) return `${PATHS.follow}?${new URLSearchParams({ look: to.part }).toString()}`;
+  if (to.room === 'more' && to.part) return to.part.startsWith('group/') ? NEXT_JOIN + to.part.slice(6) : NEXT_MY + to.part;
   if (to.room === 'door')
     return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];
@@ -184,6 +223,9 @@ export const ROOM_AUTH: Readonly<Record<Room, 'public' | 'private'>> = {
   door: 'public',
   deal: 'private',
   replay: 'public',
+  follow: 'public',
+  lab: 'public',
+  more: 'public',
 };
 const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'desk',
@@ -196,6 +238,9 @@ const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'door',
   'deal',
   'replay',
+  'follow',
+  'lab',
+  'more',
 ]);
 /** Where a room really is: one that nothing here draws opens what its address opens. */
 export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));
@@ -204,8 +249,12 @@ export const isPrivateRoom = (room: Room): boolean => ROOM_AUTH[room] === 'priva
 /** The door, with the way back to where somebody is now. `new`: where an account is made. */
 export const signInAt = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>, part?: string): string =>
   `${part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: pathname + search + hash }).toString()}`;
-/** Rooms that hold only what is somebody's own: whoever isn't signed in would stand in empty ones. Resolves aliases first so they obey their canonical room's gate. */
-export const isOwn = (to: Visit): boolean => isPrivateRoom(to.room) || isPrivateRoom(whereIs(to).room);
+/**
+ * Rooms that hold only what is somebody's own: whoever isn't signed in would stand in empty ones. Resolves aliases first so they obey their canonical
+ * room's gate. The lab is open to everybody, and one idea at work in it is somebody's own.
+ */
+export const isOwn = (to: Visit): boolean =>
+  isPrivateRoom(to.room) || isPrivateRoom(whereIs(to).room) || (to.room === 'lab' && to.part !== undefined);
 /** The door in the place of this address, or null when it opens for anybody. */
 export const doorBefore = (at: Pick<Location, 'pathname' | 'search' | 'hash'>, signedIn: boolean): string | null =>
   !signedIn && isOwn(visitAt(at)) ? signInAt(at) : null;
@@ -225,6 +274,15 @@ export function inviteIn({ pathname, search }: Pick<Location, 'pathname' | 'sear
   const said = new URLSearchParams(search),
     token = said.get('invite') ?? (pathname.startsWith(NEW) ? said.get('token') : null);
   return token && GUID.test(token) ? token : null;
+}
+/**
+ * A leader's link in one of the ways it was ever written: `#invite=` as the desk's own page had it, and `?invite=`. Null: this address is none, or it is in
+ * today's way already. Somebody else's invitation to the app is longer and stays with the door.
+ */
+export function joinIn({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>): string | null {
+  if (pathname.startsWith(NEXT_JOIN)) return null;
+  const code = new URLSearchParams(hash.slice(1)).get('invite') ?? new URLSearchParams(search).get('invite');
+  return code && GROUP_CODE.test(code) ? NEXT_JOIN + code : null;
 }
 /** Where the door leads back to: a page of this app that isn't itself a way in, or null. Anything else in the address is somebody else's idea. */
 export function backFrom({ search, origin }: Pick<Location, 'search' | 'origin'>): string | null {

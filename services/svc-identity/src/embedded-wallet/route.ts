@@ -6,8 +6,6 @@ export interface EmbeddedWalletRouteSetting {
   readonly ownerWalk: string | null;
 }
 
-export const NO_WALLET_ROUTE: EmbeddedWalletRouteSetting = Object.freeze({ walkers: null, ownerWalk: null });
-
 const TEST_VALUE = /^TEST:(.+)$/;
 
 function testValue(setting: { name: string; raw: string | undefined; allowed: boolean; shape: RegExp }): string | null {

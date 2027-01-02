@@ -1,8 +1,14 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
-import { DAILY_LOSS_GET, DAILY_LOSS_OFF, DAILY_LOSS_SET } from '@intafaced/contracts/trade-daily-loss-procedures';
+import {
+  DAILY_LOSS_GET,
+  DAILY_LOSS_OFF,
+  DAILY_LOSS_SET,
+  DAILY_LOSS_SET_FOR_TOMORROW,
+} from '@intafaced/contracts/trade-daily-loss-procedures';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { DailyLossError, type VenueDailyLossLimits } from './daily-loss-limit.js';
+import { isVenueAwayError } from './venue-capabilities.js';
 import { venueChecks } from './venue-trade-clear.js';
 
 const STATUS: Record<DailyLossError['code'], TRPCError['code']> = {
@@ -13,7 +19,11 @@ const STATUS: Record<DailyLossError['code'], TRPCError['code']> = {
 
 function asDailyLossError(err: unknown): DailyLossError | undefined {
   if (err instanceof DailyLossError) return err;
-  if (err instanceof VenueRefusalError) return new DailyLossError(err.refusal.detail, 'trade.daily_loss_request_invalid');
+  if (err instanceof VenueRefusalError)
+    return new DailyLossError(
+      err.refusal.detail,
+      isVenueAwayError(err) ? 'trade.daily_loss_unavailable' : 'trade.daily_loss_request_invalid',
+    );
   return undefined;
 }
 
@@ -40,6 +50,11 @@ export function dailyLossRouter(limits: VenueDailyLossLimits | null | undefined)
       guards,
     ),
     set: mountRecord(DAILY_LOSS_SET, ({ ctx, input }) => call((l) => l.set(ctx.principal, input)), guards),
+    setForTomorrow: mountRecord(
+      DAILY_LOSS_SET_FOR_TOMORROW,
+      ({ ctx, input }) => call((l) => l.setForTomorrow(ctx.principal, input)),
+      guards,
+    ),
     off: mountRecord(DAILY_LOSS_OFF, ({ ctx, input }) => call((l) => l.off(ctx.principal, input.owner)), guards),
   });
 }

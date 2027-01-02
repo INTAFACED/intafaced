@@ -21,13 +21,21 @@ import {
   subAccountTransferAssetOf,
 } from '@intafaced/venue-contracts';
 import { isExplicitDevOrTest } from '@intafaced/config';
+import { STRATEGY_AGENT } from '../../venue/account-use.js';
+import { strategySwitch as switchOf, type Decision } from '../../venue/by-itself.js';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
-import { agentAddressFor, agentKeyFor } from '../../venue/agent-key.js';
+import { agentAddressFor, agentKeyFor, runAgentId } from '../../venue/agent-key.js';
+import { mayStillLand } from '../../venue/may-still-land.js';
 import { agentValidUntil } from '../../venue/server-agent-keys.js';
 import { refusedWords } from '../../venue/door-refusal.js';
 import type { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView, StrategyHaltRead } from './halts.js';
+import { holdsPermission, isPermissionEnding, RunPermissions, type PermissionAsked, type PermissionSigned } from './run-permission.js';
+import type { Held, RunHands, SignalRuns } from './signal-runs.js';
+import { ends, turnAway } from './run-ends.js';
+import { isLeftUnread, neverBegan, startsLeft, type StartLeft } from './start-left.js';
+import { signalStartOf, type SignalStart } from './signal-start.js';
 import {
   liveApproveKey,
   liveFundKey,
@@ -37,6 +45,7 @@ import {
   planOnWire,
   type LiveOrderKind,
   type LiveOrderRecord,
+  type LiveRunEndReason,
   type LiveRunEvent,
   type LiveRunPlanBlock,
   type LiveRunRecord,
@@ -48,6 +57,12 @@ import { venueBoundPrice } from '../../venue/venue-price.js';
 
 export type LiveRunCode =
   | 'quant.live_disabled'
+  | 'quant.signal_runs_off'
+  | 'quant.signal_account_in_use'
+  | 'quant.signal_start_elsewhere'
+  | 'quant.signal_order_bound'
+  | 'quant.follow_not_theirs'
+  | 'quant.follow_unread'
   | 'quant.not_eligible'
   | 'quant.heartbeat_interval_unset'
   | 'quant.restart_attempts_unset'
@@ -77,7 +92,18 @@ export type LiveRunCode =
   | 'quant.strategy_halted'
   | 'quant.halt_unavailable'
   | 'quant.live_test_only'
-  | 'quant.live_fund_refused';
+  | 'quant.live_fund_refused'
+  | 'quant.test_without_real_costs'
+  | 'quant.test_without_trades'
+  | 'quant.test_not_named'
+  | 'quant.test_already_runs'
+  | 'quant.copy_still_closing'
+  | 'quant.test_differs'
+  | 'quant.test_unfinished'
+  | 'quant.test_broken'
+  | 'quant.stop_too_wide'
+  | 'quant.test_on_made_up_prices'
+  | 'quant.test_unread';
 
 export class LiveRunError extends Error {
   constructor(
@@ -94,6 +120,12 @@ export class LiveRunError extends Error {
 function fail(code: LiveRunCode, message: string, status: number, detail: Readonly<Record<string, unknown>> = {}): never {
   throw new LiveRunError(code, message, status, detail);
 }
+
+export const COPY_STILL_CLOSING = [
+  'quant.copy_still_closing',
+  'your last copy of this trader still holds something, or waits to hear what became of an order. Nothing was started. Close what it holds, and then follow them again',
+  409,
+] as const satisfies readonly [LiveRunCode, string, number];
 
 export interface LiveRunValues {
   readonly enabled: boolean;
@@ -121,6 +153,8 @@ export interface LiveRunsDeps {
   readonly freeze: AccountFreezeRead | null;
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
   readonly halts?: StrategyHaltRead | null;
+  /** Runs that trade on signals. Null: nothing here can hold one. */
+  readonly signals?: SignalRuns | null;
   readonly now: () => Date;
 }
 
@@ -156,6 +190,28 @@ export interface LiveRunView {
   readonly funding?: LiveRunFunding | null;
   readonly test: boolean;
   readonly halt?: { readonly reason: string; readonly scope: 'one' | 'all'; readonly haltedAt: string } | null;
+}
+
+export interface RunNow {
+  readonly runId: string;
+  readonly name: string;
+  readonly state: LiveRunState;
+  /** It may still open something. */
+  readonly trades: boolean;
+  /** It was stopped, and something that had left before that has no answer yet: an order, or what was signed for its start (`left.arrives`). */
+  readonly isOnItsWay: boolean;
+  /** False: what was asked for could not be written down for it, or what is left of it can't be read. Asked again, it is tried again. */
+  readonly isCertain: boolean;
+  /** What it holds is being closed, and that goes on until nothing is left. */
+  readonly isClosing: boolean;
+  /** Null: could not be read, which doesn't mean that nothing is open. */
+  readonly open: readonly Held[] | null;
+  /** It is over, and only its person can close what it holds: its permission is gone. */
+  readonly needsThem: boolean;
+  /** It is over and something of it is still to be closed, by it or by its person, or nobody can read whether anything is open. */
+  readonly isLeft: boolean;
+  /** It ended before it traded, and this is still there or may still come. Null: nothing, or it did trade. */
+  readonly left: StartLeft | null;
 }
 
 export interface LiveRunFunding {
@@ -257,11 +313,15 @@ function eligibleOrFail(tier: Principal['tier'], region: string): void {
   if (refusal) fail('quant.not_eligible', `${refusal}; nothing was stored`, 403);
 }
 
+/** So many people are looked at beside each other. */
+const PEOPLE_AT_ONCE = 8;
+
 export class LiveRuns {
   private readonly signers = new Map<string, { signer: CappedAgentSigner; marks: Map<string, Amount | null> }>();
   private readonly workers = new Set<string>();
   private readonly locks = new Map<string, Promise<unknown>>();
-  private ticking = false;
+  /** Whose runs are being looked at, or wait for it. */
+  private readonly looking = new Set<string>();
 
   constructor(private readonly deps: LiveRunsDeps) {}
 
@@ -307,7 +367,7 @@ export class LiveRuns {
     return r;
   }
 
-  private async assertNotFrozen(r: Pick<LiveRunRecord, 'userId'>, action: string): Promise<void> {
+  async assertNotFrozen(r: Pick<LiveRunRecord, 'userId'>, action: string): Promise<void> {
     const freeze = this.deps.freeze;
     if (!freeze) fail('quant.freeze_unavailable', `the account freeze can't be read on this deployment, so ${action} is refused`, 503);
     let frozen: boolean;
@@ -366,6 +426,7 @@ export class LiveRuns {
         422,
       );
     }
+    const signal = req.signal === undefined ? null : this.signalStart(req);
     const runId = uuid(req.runId, 'runId');
     const strategyId =
       typeof req.strategyId === 'string' && req.strategyId.trim()
@@ -392,8 +453,9 @@ export class LiveRuns {
       fail('quant.state_policy_unset', 'whether a restart keeps or drops the strategy state is not set', 422, { field: 'statePolicy' });
     }
     const statePolicy = req.statePolicy;
-    const cap = amountOf(req.cap, 'cap', 'quant.live_cap_unset');
-    const liveControl = req.liveControl === true;
+    const cap = signal ? signal.limits.maxOpen : amountOf(req.cap, 'cap', 'quant.live_cap_unset');
+    // An order by hand would pass by the limits of a run that trades on signals.
+    const liveControl = signal === null && req.liveControl === true;
     const owner = address(req.owner, 'owner');
     const subAccount = address(req.subAccount, 'subAccount');
     const fund =
@@ -404,8 +466,9 @@ export class LiveRuns {
     const seed = this.seed();
     const fundKey = liveFundKey(strategyId, runId);
     const storedFund = await this.deps.door.stored(principal, fundKey);
-    const storedAmount = storedFund?.prepared.intent.kind === 'sub_account_transfer' ? storedFund.prepared.intent.amount : null;
-    if (storedFund && storedAmount !== fund) {
+    const storedMove = storedFund?.prepared.intent.kind === 'sub_account_transfer' ? storedFund.prepared.intent : null;
+    const storedAmount = storedMove?.amount ?? null;
+    if (storedFund && (storedAmount !== fund || storedMove?.subAccount.toLowerCase() !== subAccount)) {
       fail('quant.live_run_reused', `run ${runId} was started with another funding move; a new run needs a new id`, 409);
     }
 
@@ -420,13 +483,112 @@ export class LiveRuns {
         existing.restartAttempts !== restartAttempts ||
         existing.statePolicy !== statePolicy ||
         existing.liveControl !== liveControl ||
+        (signal === null) !== existing.plan.length > 0 ||
         storedAmount !== fund
       ) {
         fail('quant.live_run_reused', `run ${runId} was started with other terms; a new run needs a new id`, 409);
       }
+      if (signal) {
+        // Its first try ended before it had the account for itself, and somebody can have opened something there since.
+        if (this.deps.signals && existing.state === 'signing' && (await this.deps.signals.store.terms(existing)) === null)
+          await this.assertNothingOpen(await this.venue(), existing, { ends: existing });
+        await this.beginSignals(existing, signal);
+      }
       return this.advance(principal, existing);
     }
 
+    const version = signal ? { name: signal.name, blocks: [] } : await this.orderBlocks(forwarded, { strategyId, strategyVersion });
+    const agentAddress = agentAddressFor(seed, principal.userId, runAgentId(runId, 0));
+    // Nothing about an account is read or kept before its wallet is known to be this person's.
+    if (signal)
+      await this.deps.door.assertOwnerConnected(principal, owner, {
+        kind: 'approve_agent',
+        agentAddress,
+        agentName: STRATEGY_AGENT,
+        validUntil: null,
+      });
+    const plan: LiveRunPlanBlock[] = version.blocks.map((b) => ({ side: b.side, symbol: b.symbol, qty: parseAmount(b.qty) }));
+
+    const venue = await this.venue();
+    if (!hasSubAccountReads(venue)) fail('quant.live_sub_account_unknown', `${venue.venue.displayName} offers no sub-accounts`, 422);
+    const listed = (await venue.subAccounts({ venueId: venue.venue.id, owner, subAccount: null })).value;
+    if (!listed.some((s) => s.subAccount.toLowerCase() === subAccount)) {
+      fail('quant.live_sub_account_unknown', `the venue lists no sub-account ${subAccount} under ${owner}`, 422);
+    }
+    if (signal) await this.assertNothingOpen(venue, { venueId: venue.venue.id, owner, subAccount });
+    if (fund !== null && !storedFund) {
+      await this.deps.door.prepare(
+        principal,
+        {
+          owner,
+          subAccount: null,
+          signer: { role: 'owner', address: owner },
+          intent: {
+            kind: 'sub_account_transfer',
+            subAccount,
+            direction: 'into_sub_account',
+            asset: subAccountTransferAssetOf(venue.venue, v.asset),
+            amount: fund,
+            moveKey: fundKey,
+          },
+          actionKey: fundKey,
+        },
+        { liveRun: true },
+      );
+    }
+    const now = this.deps.now();
+    // The door looks at the wallet once more here. Only what it lets through takes the account.
+    if (signal)
+      await this.askPermission(
+        principal,
+        { strategyId, runId, owner, subAccount, agentAddress },
+        { agentName: STRATEGY_AGENT, validUntil: agentValidUntil(now, venue.venue.agentValidityMaxMs) },
+      );
+    const stored = await this.deps.store.insertOnce({
+      userId: principal.userId,
+      runId,
+      strategyId,
+      strategyVersion,
+      strategyName: version.name,
+      venueId: venue.venue.id,
+      region,
+      owner,
+      subAccount,
+      agentAddress,
+      asset: v.asset,
+      cap,
+      plan,
+      restartAttempts,
+      statePolicy,
+      liveControl,
+      state: 'signing',
+      endReason: null,
+      permission: 'signing',
+      permissionUntil: null,
+      permissionNo: 0,
+      restarts: 0,
+      nextSeq: 1,
+      strategyState: { ticks: 0 },
+      heartbeatAt: null,
+      createdAt: now,
+      startedAt: null,
+      stoppedAt: null,
+      stopSeq: null,
+    });
+    if (signal) await this.beginSignals(stored, signal);
+    await this.log(
+      stored,
+      'deployed',
+      `Deployed version ${strategyVersion}: restart attempts ${restartAttempts}, strategy state ${statePolicy === 'keep' ? 'kept' : 'dropped'} on a restart, manual control ${liveControl ? 'granted' : 'not granted'}${fund === null ? '' : `, ${formatAmount(fund)} ${v.asset} to move into the sub-account`}.`,
+    );
+    return this.advance(principal, stored);
+  }
+
+  /** A saved strategy that is a list of orders. */
+  private async orderBlocks(
+    forwarded: Record<string, string>,
+    { strategyId, strategyVersion }: { readonly strategyId: string; readonly strategyVersion: number },
+  ) {
     if (!this.deps.strategies) fail('quant.live_plan_unavailable', 'the strategy service is not connected on this deployment', 503);
     let version;
     try {
@@ -452,70 +614,50 @@ export class LiveRuns {
         422,
       );
     }
-    const plan: LiveRunPlanBlock[] = version.blocks.map((b) => ({ side: b.side, symbol: b.symbol, qty: parseAmount(b.qty) }));
+    return version;
+  }
 
-    const venue = await this.venue();
-    if (!hasSubAccountReads(venue)) fail('quant.live_sub_account_unknown', `${venue.venue.displayName} offers no sub-accounts`, 422);
-    const listed = (await venue.subAccounts({ venueId: venue.venue.id, owner, subAccount: null })).value;
-    if (!listed.some((s) => s.subAccount.toLowerCase() === subAccount)) {
-      fail('quant.live_sub_account_unknown', `the venue lists no sub-account ${subAccount} under ${owner}`, 422);
-    }
-    if (fund !== null && !storedFund) {
-      await this.deps.door.prepare(
-        principal,
-        {
-          owner,
-          subAccount: null,
-          signer: { role: 'owner', address: owner },
-          intent: {
-            kind: 'sub_account_transfer',
-            subAccount,
-            direction: 'into_sub_account',
-            asset: subAccountTransferAssetOf(venue.venue, v.asset),
-            amount: fund,
-            moveKey: fundKey,
-          },
-          actionKey: fundKey,
-        },
-        { liveRun: true },
-      );
-    }
-    const now = this.deps.now();
-    const stored = await this.deps.store.insertOnce({
-      userId: principal.userId,
-      runId,
-      strategyId,
-      strategyVersion,
-      strategyName: version.name,
-      venueId: venue.venue.id,
-      region,
-      owner,
-      subAccount,
-      agentAddress: agentAddressFor(seed, principal.userId, `quant-live:${runId}`),
-      asset: v.asset,
-      cap,
-      plan,
-      restartAttempts,
-      statePolicy,
-      liveControl,
-      state: 'signing',
-      endReason: null,
-      permission: 'signing',
-      restarts: 0,
-      nextSeq: 1,
-      strategyState: { ticks: 0 },
-      heartbeatAt: null,
-      createdAt: now,
-      startedAt: null,
-      stoppedAt: null,
-      stopSeq: null,
-    });
-    await this.log(
-      stored,
-      'deployed',
-      `Deployed version ${strategyVersion}: restart attempts ${restartAttempts}, strategy state ${statePolicy === 'keep' ? 'kept' : 'dropped'} on a restart, manual control ${liveControl ? 'granted' : 'not granted'}${fund === null ? '' : `, ${formatAmount(fund)} ${v.asset} to move into the sub-account`}.`,
-    );
-    return this.advance(principal, stored);
+  private signalStart(req: Record<string, unknown>): SignalStart {
+    if (!this.deps.signals?.isOn)
+      fail('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
+    const read = signalStartOf(req.signal);
+    if ('problem' in read) fail('quant.live_request_invalid', read.problem, 400, { field: read.field });
+    const most = this.deps.signals.largestOrder;
+    if (most === null) fail('quant.signal_order_bound', 'the owner has published no largest order for a strategy, so none starts', 422);
+    if (compare(read.limits.maxOrder, most) > 0)
+      fail('quant.signal_order_bound', `the largest order a strategy may send here is ${formatAmount(most)}`, 422, {
+        field: 'signal.limits.maxOrder',
+      });
+    return read;
+  }
+
+  /** `ends`: the start that is over when something is. Then the next one takes another account. */
+  private async assertNothingOpen(
+    venue: UserVenue,
+    { venueId, owner, subAccount }: Pick<LiveRunRecord, 'venueId' | 'owner' | 'subAccount'>,
+    { ends }: { readonly ends?: LiveRunRecord } = {},
+  ): Promise<void> {
+    const account = { venueId, owner, subAccount };
+    // An order that rests there counts as well: it would open something beside what the run holds.
+    const [positions, orders] = await Promise.all([venue.positions(account), venue.openOrders(account)]);
+    if (orders.value.length === 0 && !positions.value.some((p) => compare(p.size, ZERO) > 0)) return;
+    if (ends) await this.deps.store.move(ends.userId, ends.runId, ['signing'], { state: 'abandoned' });
+    fail('quant.signal_account_in_use', 'something is still open on this account; nothing was started', 409);
+  }
+
+  /** Its terms and limits, and the account that is its own. Asked for again it changes nothing. */
+  private async beginSignals(r: LiveRunRecord, { terms, limits, beside }: SignalStart): Promise<void> {
+    if (!this.deps.signals) return;
+    const { userId, runId, createdAt, venueId, subAccount } = r;
+    const begun = await this.deps.signals.store.begin({ ...terms, userId, runId, createdAt }, limits, { venueId, subAccount, beside });
+    if (begun === 'stored') return;
+    if (begun === 'over') fail('quant.run_not_signing', `run ${r.runId} is over; nothing was started`, 409);
+    if (begun === 'different') fail('quant.live_run_reused', `run ${r.runId} was started with other terms; a new run needs a new id`, 409);
+    await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+    if (begun === 'closing') fail(...COPY_STILL_CLOSING);
+    if (typeof begun === 'object')
+      fail('quant.test_already_runs', 'a run of this test stands already; nothing was started', 409, { runId: begun.stands });
+    fail('quant.signal_account_in_use', 'something else still uses this account; nothing was started', 409);
   }
 
   private async advance(principal: Principal, start: LiveRunRecord): Promise<LiveRunView> {
@@ -530,10 +672,13 @@ export class LiveRuns {
       const venue = await this.venue();
       const onVenue = (await venue.agents(this.sub(r))).value.some((x) => x.address.toLowerCase() === r.agentAddress);
       if (onVenue) {
+        // Before it can trade, and before anybody else can have its account.
+        if (await this.deps.signals?.store.terms(r)) await this.deps.signals?.beginsWith(r);
         const now = this.deps.now();
         const moved = await this.deps.store.move(r.userId, r.runId, ['signing'], {
           state: 'running',
           permission: 'active',
+          permissionUntil: await this.permissionEnds(principal, r, venue),
           startedAt: now,
           heartbeatAt: now,
         });
@@ -545,25 +690,78 @@ export class LiveRuns {
       } else {
         const approveKey = liveApproveKey(r.strategyId, r.runId);
         const stored = await this.deps.door.stored(principal, approveKey);
-        const validUntil =
-          stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
-            ? stored.prepared.intent.validUntil
-            : agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
-        const answer = await this.deps.door.prepare(
-          principal,
-          {
-            owner: r.owner,
-            subAccount: r.subAccount,
-            signer: { role: 'owner', address: r.owner },
-            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName: `algo-${r.runId.slice(0, 8)}`, validUntil },
-            actionKey: approveKey,
-          },
-          { liveRun: true },
-        );
+        const isSignals = Boolean(await this.deps.signals?.store.terms(r));
+        const said = stored?.lastOutcome;
+        // The same permission can't be asked for twice, so a run whose permission was refused would wait for ever.
+        if (isSignals && said?.definite && !said.accepted) {
+          const ended = await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+          if (ended.moved)
+            await this.log(
+              ended.run,
+              'permission_refused',
+              `The exchange did not take your permission: ${said.refusal.detail}. This run is over and sent nothing. Start it again.`,
+            );
+          return { ...this.view(ended.run, null, await this.isTest()), funding: funded.funding };
+        }
+        const validUntil = await this.permissionEnds(principal, r, venue);
+        const answer = await this.askPermission(principal, r, {
+          agentName: isSignals ? STRATEGY_AGENT : `algo-${r.runId.slice(0, 8)}`,
+          validUntil,
+        });
         next = { actionKey: answer.actionKey, prepared: answer.prepared, signed: answer.signed };
       }
     }
     return { ...this.view(r, next, await this.isTest()), funding: funded.funding };
+  }
+
+  /** When the permission it began with ends: as it was asked for. */
+  private async permissionEnds(principal: Principal, r: LiveRunRecord, venue: UserVenue): Promise<Date> {
+    const intent = (await this.deps.door.stored(principal, liveApproveKey(r.strategyId, r.runId)))?.prepared.intent;
+    const until = intent?.kind === 'approve_agent' ? intent.validUntil : null;
+    return until ?? agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
+  }
+
+  /** The same run goes on under its next permission, which replaces the one before it at the exchange. Its person signs it, and only near the end. */
+  async renew(principal: Principal, runId: string, signed: PermissionSigned | null): Promise<PermissionAsked | null> {
+    const r = await this.run(principal.userId, runId);
+    await this.assertNotFrozen(r, 'a new permission');
+    return this.locked(r, async () => {
+      const run = await this.run(principal.userId, runId);
+      const { renewals } = this;
+      // One that was stopped trades no more. All a new permission is good for there is to close what its person told it to close, while that is open.
+      const closes = run.state === 'stopped' && (await this.deps.signals?.store.terms(run))?.wantsFlat === true;
+      const hasUse = STOPPABLE.includes(run.state) || (closes && (await (await this.venue()).positions(this.sub(run))).value.length > 0);
+      if (!renewals || !hasUse || run.permission !== 'active')
+        fail('quant.run_not_running', 'this run is over, so there is nothing to go on with', 409);
+      return renewals.ask(principal, run, signed);
+    });
+  }
+
+  private permissions: RunPermissions | null = null;
+  private get renewals(): RunPermissions | null {
+    const { door, store, signals, now } = this.deps;
+    if (!signals) return null;
+    const addressOf = ({ userId, runId }: LiveRunRecord, no: number) => agentAddressFor(this.seed(), userId, runAgentId(runId, no));
+    return (this.permissions ??= new RunPermissions({ door, store, now, agentName: STRATEGY_AGENT, addressOf, refuse: fail }));
+  }
+
+  /** Asked for again under the same run, it is the same permission. */
+  private async askPermission(
+    principal: Principal,
+    r: Pick<LiveRunRecord, 'strategyId' | 'runId' | 'owner' | 'subAccount' | 'agentAddress'>,
+    { agentName, validUntil }: { readonly agentName: string; readonly validUntil: Date },
+  ) {
+    return this.deps.door.prepare(
+      principal,
+      {
+        owner: r.owner,
+        subAccount: r.subAccount,
+        signer: { role: 'owner', address: r.owner },
+        intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName, validUntil },
+        actionKey: liveApproveKey(r.strategyId, r.runId),
+      },
+      { liveRun: true },
+    );
   }
 
   private async funding(
@@ -575,9 +773,10 @@ export class LiveRuns {
     if (!stored || stored.prepared.intent.kind !== 'sub_account_transfer') return { funding: null, next: null, run: null };
     const intent = stored.prepared.intent;
     const base = { actionKey: key, asset: intent.asset, amount: intent.amount };
-    if (r.state !== 'signing' && r.state !== 'abandoned') return { funding: { ...base, state: 'moved' }, next: null, run: null };
+    // One that traded had its money. One that ended before that can have it on its way still, so the exchange is asked.
+    if (r.state !== 'signing' && !neverBegan(r)) return { funding: { ...base, state: 'moved' }, next: null, run: null };
     if (!stored.signature) {
-      if (r.state === 'abandoned') return { funding: { ...base, state: 'refused' }, next: null, run: null };
+      if (r.state !== 'signing') return { funding: { ...base, state: 'refused' }, next: null, run: null };
       return { funding: { ...base, state: 'to_sign' }, next: { actionKey: key, prepared: stored.prepared, signed: false }, run: null };
     }
     const outcome = stored.lastOutcome;
@@ -588,20 +787,14 @@ export class LiveRuns {
       }
       return { funding: { ...base, state: 'refused' }, next: null, run: moved.run };
     }
-    if (r.state === 'abandoned') return { funding: { ...base, state: 'refused' }, next: null, run: null };
-    let listed = false;
-    try {
-      const venue = await this.venue();
-      listed =
-        hasSubAccountReads(venue) &&
-        (await venue.transfer({ venueId: r.venueId, owner: r.owner, subAccount: null }, stored.prepared.nonce)).value !== null;
-    } catch (error) {
-      if (!(error instanceof VenueRefusalError)) throw error;
-      listed = false;
-    }
-    if (!listed) {
-      return { funding: { ...base, state: 'unknown' }, next: { actionKey: key, prepared: stored.prepared, signed: true }, run: null };
-    }
+    const answer = await this.deps.door.answerOfMove(principal, key);
+    if (answer === 'refused') return this.funding(principal, r);
+    if (answer === 'open')
+      return {
+        funding: { ...base, state: 'unknown' },
+        next: r.state === 'signing' ? { actionKey: key, prepared: stored.prepared, signed: true } : null,
+        run: null,
+      };
     const events = await this.deps.store.events(r.userId, r.runId);
     if (!events.some((e) => e.kind === 'funded')) {
       await this.log(
@@ -617,27 +810,34 @@ export class LiveRuns {
     return isTestVenue((await this.venue()).venue);
   }
 
-  async submit(principal: Principal, runIdRaw: unknown, actionKey: unknown, signature: VenueSignature): Promise<LiveRunView> {
+  /** `movesSeen`: of a run whose person was asked for just this much money, how many moves on its account that figure counts. */
+  async submit(
+    principal: Principal,
+    runIdRaw: unknown,
+    actionKey: unknown,
+    signature: VenueSignature,
+    movesSeen?: number,
+  ): Promise<LiveRunView> {
     const r = await this.run(principal.userId, runIdRaw);
     const key = typeof actionKey === 'string' ? actionKey.trim() : '';
-    if (key === liveFundKey(r.strategyId, r.runId)) return this.submitFunding(principal, { r, key, signature });
+    if (key === liveFundKey(r.strategyId, r.runId)) return this.submitFunding(principal, { r, key, signature, movesSeen });
     if (key !== liveApproveKey(r.strategyId, r.runId))
       fail('quant.live_request_invalid', `${JSON.stringify(key)} is not this run's agent permission`, 404);
     if (r.state !== 'signing')
       fail('quant.run_not_signing', `run ${r.runId} is ${r.state}; its agent permission is no longer asked for`, 409);
     await this.assertNotFrozen(r, "signing this run's agent permission");
-    await this.deps.door.submit(principal, key, signature, { liveRun: true });
+    await this.deps.door.submit(principal, key, signature, { liveRun: true, movesSeen });
     return this.advance(principal, (await this.deps.store.find(r.userId, r.runId))!);
   }
 
   private async submitFunding(
     principal: Principal,
-    { r, key, signature }: { r: LiveRunRecord; key: string; signature: VenueSignature },
+    { r, key, signature, movesSeen }: { r: LiveRunRecord; key: string; signature: VenueSignature; movesSeen: number | undefined },
   ): Promise<LiveRunView> {
     if (r.state !== 'signing') fail('quant.run_not_signing', `run ${r.runId} is ${r.state}; its funding move is no longer asked for`, 409);
     await this.assertNotFrozen(r, "signing this run's funding move");
     try {
-      await this.deps.door.submit(principal, key, signature, { liveRun: true });
+      await this.deps.door.submit(principal, key, signature, { liveRun: true, movesSeen });
     } catch (error) {
       if (!(error instanceof VenueRefusalError && error.refusal.code === 'venue_down')) throw error;
     }
@@ -711,32 +911,36 @@ export class LiveRuns {
   private signerFor(r: LiveRunRecord, venue: UserVenue) {
     let s = this.signers.get(r.agentAddress);
     if (!s) {
-      const key = agentKeyFor(this.seed(), r.userId, `quant-live:${r.runId}`);
-      if (key.address.toLowerCase() !== r.agentAddress) throw new Error(`the key of run ${r.runId} does not derive to its address`);
-      const marks = new Map<string, Amount | null>();
-      const look: AgentCapMarks = (asset) => {
-        const m = marks.get(asset);
-        return m === undefined || m === null ? { known: false } : { known: true, value: m };
-      };
-      s = {
-        signer: new CappedAgentSigner({
-          sign: async (prepared: PreparedVenueAction): Promise<VenueSignature> => ({
-            digest: prepared.digest,
-            signature: await key.signTypedData(prepared.typedData as TypedDataDefinition),
-            signedBy: key.address.toLowerCase(),
-          }),
-          venue,
-          marks: look,
-          priceMarks: look,
-          bounds: this.deps.values.bounds,
-          pending: (account) => this.deps.door.pendingAgentActions(r.userId, account),
-          now: this.deps.now,
-        }),
-        marks,
-      };
+      s = this.signerWithin(r, venue, this.deps.values.bounds);
       this.signers.set(r.agentAddress, s);
     }
     return s;
+  }
+
+  private signerWithin(r: LiveRunRecord, venue: UserVenue, bounds: AgentDrainBounds) {
+    const key = agentKeyFor(this.seed(), r.userId, runAgentId(r.runId, r.permissionNo));
+    if (key.address.toLowerCase() !== r.agentAddress) throw new Error(`the key of run ${r.runId} does not derive to its address`);
+    const marks = new Map<string, Amount | null>();
+    const look: AgentCapMarks = (asset) => {
+      const m = marks.get(asset);
+      return m === undefined || m === null ? { known: false } : { known: true, value: m };
+    };
+    return {
+      signer: new CappedAgentSigner({
+        sign: async (prepared: PreparedVenueAction): Promise<VenueSignature> => ({
+          digest: prepared.digest,
+          signature: await key.signTypedData(prepared.typedData as TypedDataDefinition),
+          signedBy: key.address.toLowerCase(),
+        }),
+        venue,
+        marks: look,
+        priceMarks: look,
+        bounds,
+        pending: (account) => this.deps.door.pendingAgentActions(r.userId, account),
+        now: this.deps.now,
+      }),
+      marks,
+    };
   }
 
   private cap(r: LiveRunRecord): AgentCap {
@@ -866,13 +1070,28 @@ export class LiveRuns {
         );
       throw error;
     }
-    return this.send(principal, r, order, signature);
+    const isOn = async () =>
+      states.includes((await this.run(r.userId, r.runId)).state) && (await this.haltOf(r.userId, r.strategyId)) === null;
+    const decision = order.reduceOnly ? undefined : await this.deps.door.byItself.decide(r.userId, switchOf(r), isOn);
+    if (decision !== null) return this.send(principal, r, order, { signature, decision });
+    await this.deps.door.withdrawUnsent(principal, order.actionKey);
+    await this.deps.door.abandon(principal, order.actionKey);
+    await this.deps.store.setOrderState(r.userId, r.runId, order.seq, 'refused');
+    return fail('quant.run_not_running', `run ${r.runId} was stopped before this order left; nothing was sent`, 409);
   }
 
-  private async send(principal: Principal, r: LiveRunRecord, order: LiveOrderRecord, signature: VenueSignature): Promise<LiveOrderRecord> {
+  /** `decision`: of an opening that is signed for the first time. */
+  private async send(
+    principal: Principal,
+    r: LiveRunRecord,
+    order: LiveOrderRecord,
+    { signature, decision }: { readonly signature: VenueSignature; readonly decision?: Decision },
+  ): Promise<LiveOrderRecord> {
     let outcome;
     try {
-      outcome = (await this.deps.door.submit(principal, order.actionKey, signature, { liveRun: true })).outcome;
+      outcome = (
+        await this.deps.door.submit(principal, order.actionKey, signature, { liveRun: true, ...(decision && { sentBy: decision }) })
+      ).outcome;
     } catch (error) {
       if (error instanceof VenueRefusalError && error.refusal.code === 'venue_down') {
         await this.deps.store.setOrderState(r.userId, r.runId, order.seq, 'unknown');
@@ -903,7 +1122,7 @@ export class LiveRuns {
       if (state === 'refused') fail('quant.order_rejected', `the venue refused the order under sequence ${o.seq}`, 422);
       return { ...o, state };
     }
-    return this.send(principal, r, o, signature);
+    return this.send(principal, r, o, { signature });
   }
 
   private named(error: unknown): unknown {
@@ -1008,18 +1227,21 @@ export class LiveRuns {
   async stop(principal: Principal, runIdRaw: unknown, req: Record<string, unknown>): Promise<LiveRunView> {
     const r0 = await this.run(principal.userId, runIdRaw);
     const seq = seqOf(req.seq);
+    if (await this.deps.signals?.store.terms(r0)) {
+      await this.endsStart(r0);
+      // Read once more: a start can have begun to trade in just that moment.
+      const now = await this.run(r0.userId, r0.runId);
+      if (STOPPABLE.includes(now.state)) await this.deps.signals?.stop(now, 'user_stop', req.positions !== 'keep');
+      return this.view(await this.run(r0.userId, r0.runId), null, await this.isTest());
+    }
+    await turnAway(this.deps.door.byItself, r0);
     return this.locked(r0, async () => {
       const r = (await this.deps.store.find(r0.userId, r0.runId))!;
       if (!STOPPABLE.includes(r.state)) return this.view(r, null, await this.isTest());
       try {
         const n = await this.cancelOpen(principal, r, liveStopKey(r.runId, seq));
         this.workers.delete(this.id(r));
-        const moved = await this.deps.store.move(r.userId, r.runId, STOPPABLE, {
-          state: 'stopped',
-          endReason: 'user_stop',
-          stoppedAt: this.deps.now(),
-          stopSeq: seq,
-        });
+        const moved = await this.endsBlocks(r, { state: 'stopped', endReason: 'user_stop', stopSeq: seq });
         if (moved.moved)
           await this.log(moved.run, 'stopped', `Stopped by you: ${n} open order${n === 1 ? '' : 's'} cancelled; the position is kept.`);
         return this.view(moved.run, null, await this.isTest());
@@ -1035,6 +1257,141 @@ export class LiveRuns {
     });
   }
 
+  /** The runs of this person that may trade, or that wait for a signature to, as they are written down right now. Nothing else is asked. */
+  async going(principal: Principal): Promise<readonly string[]> {
+    const runs = await this.deps.store.listForUser(principal.userId);
+    return runs.filter(({ state }) => state === 'signing' || STOPPABLE.includes(state)).map(({ runId }) => runId);
+  }
+
+  /**
+   * One that waits for a signature trades nothing yet, so it just ends. From then on nothing is signed for it (`assertMayTouch`), and what was signed
+   * before can still arrive: `leftOf` tells it until that is settled and gone.
+   */
+  private async endsStart({ userId, runId, state }: LiveRunRecord): Promise<void> {
+    if (state !== 'signing') return;
+    await this.deps.store.move(userId, runId, ['signing'], {
+      state: 'ended',
+      endReason: 'user_stop',
+      permission: 'revoked',
+      stoppedAt: this.deps.now(),
+    });
+  }
+
+  /** What the starts of this person left that ended before they traded. */
+  async leftOf(principal: Principal, runs: readonly LiveRunRecord[]): Promise<ReadonlyMap<string, StartLeft>> {
+    // A start that ended halfway asked for nothing, and nothing can be brought back by its name. So it tells of nothing, and hides nothing either.
+    const begun = await this.deps.signals?.store.begun(principal.userId);
+    const real = runs.filter((r) => r.plan.length > 0 || begun?.has(r.runId));
+    return startsLeft({ door: this.deps.door, principal }, real, (runId, error) => this.unsaid(runId, error));
+  }
+
+  /** Every run of this person as it stands. `closes`: stop them all first, and close what they hold. Null: change nothing. */
+  async all(principal: Principal, stops: { readonly closes: boolean } | null, only?: string): Promise<readonly RunNow[]> {
+    const before = await this.deps.store.listForUser(principal.userId);
+    const justEnded = new Set(before.filter(({ state }) => state === 'signing').map(({ runId }) => runId));
+    // One that traded and is over is looked at for what may still stand on its account, and there the newest speaks for all before it.
+    const mattering = (runs: readonly LiveRunRecord[], left: ReadonlyMap<string, StartLeft> | null) => {
+      const seen = new Set<string>();
+      const matters = runs.filter((r) => {
+        if (neverBegan(r)) return left !== null && (justEnded.has(r.runId) || left.has(r.runId));
+        if (r.state === 'flat') return false;
+        const isFirst = !seen.has(r.subAccount);
+        seen.add(r.subAccount);
+        return (r.state !== 'stopped' && r.state !== 'ended') || isFirst;
+      });
+      return matters.filter((r) => only === undefined || r.runId === only);
+    };
+    const unsaid = new Set<string>();
+    // All of them are stopped before anything is asked about any of them: what one of them left at an exchange that gives no answer keeps no other one
+    // trading. And whatever is signed for a start is either there by then or never goes.
+    if (stops)
+      await Promise.all(
+        mattering(before, null).map((r) =>
+          this.stopsOne(principal, r, stops).catch((error: unknown) => {
+            unsaid.add(r.runId);
+            this.unsaid(r.runId, error);
+          }),
+        ),
+      );
+    const runs = stops ? await this.deps.store.listForUser(principal.userId) : before;
+    const left = await this.leftOf(principal, runs);
+    return Promise.all(
+      mattering(runs, left).map((r) => this.oneOfAll(r, { left: left.get(r.runId) ?? null, isSaid: !unsaid.has(r.runId) })),
+    );
+  }
+
+  /** This writes some lines and waits for nobody. A run that is sending right now looks at them before anything leaves. */
+  private async stopsOne(principal: Principal, r: LiveRunRecord, { closes }: { readonly closes: boolean }): Promise<void> {
+    const { userId, runId } = r;
+    const signals = (await this.isSignals(r)) ? this.deps.signals : null;
+    await this.endsStart(r);
+    // Read once more: a start can have begun to trade in just that moment.
+    const now = await this.run(userId, runId);
+    if (STOPPABLE.includes(now.state)) {
+      if (signals) await signals.stop(now, 'user_stop', closes);
+      else await this.stop(principal, runId, { seq: 1 });
+    }
+    // Whatever is open, or fills later, is closed also when nobody can say now what that is.
+    if (closes && signals && (await this.run(userId, runId)).state === 'stopped') await signals.store.wantFlat(r, true);
+    // Also for one that is over: an earlier press may have ended before this was written.
+    await this.deps.door.byItself.off(userId, switchOf(r));
+  }
+
+  private async oneOfAll(
+    r: LiveRunRecord,
+    { left, isSaid }: { readonly left: StartLeft | null; readonly isSaid: boolean },
+  ): Promise<RunNow> {
+    const { signals } = this.deps;
+    const { userId, runId } = r;
+    // What lies there or stands there for it couldn't be read. Then nobody knows that nothing is left, and nobody says so.
+    const isUnread = left !== null && isLeftUnread(left);
+    let isCertain = isSaid && !isUnread;
+    let now = r;
+    let wantsFlat = false;
+    const isSignals = signals !== null && signals !== undefined && (await signals.store.terms(r)) !== null;
+    try {
+      now = await this.run(userId, runId);
+      wantsFlat = isSignals && now.state === 'stopped' && (await signals.store.terms(now))?.wantsFlat === true;
+    } catch (error) {
+      isCertain = false;
+      this.unsaid(runId, error);
+    }
+    const isOver = !STOPPABLE.includes(now.state) && now.state !== 'signing';
+    // Asked before what is open: whatever has its answer by then is seen there.
+    const isOnItsWay = isOver && (left?.arrives != null || (await this.isOnItsWay(now)));
+    let open: RunNow['open'] = null;
+    try {
+      // It opened nothing. What is open on its account is of whoever has that since, and is told there.
+      open = neverBegan(now) ? [] : signals ? await signals.holds(now) : null;
+    } catch (error) {
+      this.unsaid(runId, error);
+    }
+    const may = holdsPermission(now, this.deps.now());
+    const isClosing = wantsFlat && may && (isOnItsWay || open === null || open.length > 0);
+    const [trades, needsThem] = [!isOver || isOnItsWay, isOver && !may && (open?.length ?? 0) > 0];
+    const isLeft = isClosing || needsThem || isUnread || (isSignals && isOver && open === null);
+    return { runId, name: r.strategyName, state: now.state, trades, isOnItsWay, isCertain, isClosing, open, needsThem, isLeft, left };
+  }
+
+  /** Whether an opening of a run that is over had left before that, and may still fill. What can't be read may. */
+  async isOnItsWay({ userId, runId }: Pick<LiveRunRecord, 'userId' | 'runId'>): Promise<boolean> {
+    try {
+      const signed = await this.deps.door.byItself.left(userId);
+      if (signed.some(({ sender, id }) => sender === 'strategy' && id === runId)) return true;
+      const left = (await this.deps.store.orders(userId, runId)).filter((one) => !one.reduceOnly && one.state === 'unknown');
+      const may = await Promise.all(left.map((one) => mayStillLand(this.deps.door, userId, one.actionKey)));
+      return may.includes(true);
+    } catch (error) {
+      this.unsaid(runId, error);
+      return true;
+    }
+  }
+
+  private unsaid(runId: string, error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.stop_all', runId, message })}\n`);
+  }
+
   async liquidate(
     principal: Principal,
     runIdRaw: unknown,
@@ -1043,6 +1400,15 @@ export class LiveRuns {
     const r0 = await this.run(principal.userId, runIdRaw);
     const seq = seqOf(req.seq);
     await this.assertNotFrozen(r0, 'a liquidation');
+    const { signals } = this.deps;
+    const isSignals = signals && (await signals.store.terms(r0)) !== null;
+    if (isSignals && r0.state !== 'flat' && r0.state !== 'signing' && r0.state !== 'abandoned') {
+      // The ticks close it and go on until it is flat, so a second press sends nothing of its own.
+      if (!(await signals.stop(r0, 'liquidated', true))) await signals.store.wantFlat(r0, true);
+      const run = await this.run(r0.userId, r0.runId);
+      return { run: this.view(run, null, await this.isTest()), orders: await this.deps.store.orders(r0.userId, r0.runId) };
+    }
+    if (STOPPABLE.includes(r0.state)) await turnAway(this.deps.door.byItself, r0);
     return this.locked(r0, async () => {
       let r = (await this.deps.store.find(r0.userId, r0.runId))!;
       if (r.state === 'flat')
@@ -1057,12 +1423,7 @@ export class LiveRuns {
         try {
           const n = await this.cancelOpen(principal, r, liveStopKey(r.runId, seq));
           this.workers.delete(this.id(r));
-          const moved = await this.deps.store.move(r.userId, r.runId, STOPPABLE, {
-            state: 'stopped',
-            endReason: 'user_stop',
-            stoppedAt: this.deps.now(),
-            stopSeq: seq,
-          });
+          const moved = await this.endsBlocks(r, { state: 'stopped', endReason: 'user_stop', stopSeq: seq });
           r = moved.run;
           if (moved.moved) await this.log(r, 'stopped', `Stopped to liquidate: ${n} open order${n === 1 ? '' : 's'} cancelled.`);
         } catch (error) {
@@ -1122,6 +1483,15 @@ export class LiveRuns {
     });
   }
 
+  /** The end of a run of saved orders. One that trades on signals ends in `SignalRuns.stop`. Both go through the same door. */
+  private endsBlocks(
+    r: LiveRunRecord,
+    end: { readonly state: 'stopped' | 'ended'; readonly endReason: LiveRunEndReason; readonly stopSeq?: number },
+  ) {
+    const { door, store, now } = this.deps;
+    return ends(door.byItself, r, () => store.move(r.userId, r.runId, STOPPABLE, { ...end, stoppedAt: now() }));
+  }
+
   private async revokePermission(r: LiveRunRecord): Promise<LiveRunRecord> {
     const moved = await this.deps.store.move(r.userId, r.runId, [r.state], { permission: 'revoked' });
     this.signers.delete(r.agentAddress);
@@ -1144,64 +1514,164 @@ export class LiveRuns {
   }
 
   async tick(): Promise<void> {
-    if (this.ticking) return;
-    this.ticking = true;
-    try {
-      const frozen = new Map<string, boolean | null>();
-      const tiers = new Map<string, Principal['tier'] | null>();
-      for (const r of await this.deps.store.listActive()) {
-        try {
-          await this.locked(r, async () => {
-            const run = await this.deps.store.find(r.userId, r.runId);
-            if (!run || !STOPPABLE.includes(run.state)) return;
-            if (!frozen.has(run.userId))
-              frozen.set(run.userId, this.deps.freeze ? await this.deps.freeze.frozen(run.userId).catch(() => null) : null);
-            const isFrozen = frozen.get(run.userId);
-            if (isFrozen === true) return this.freezeStop(run);
-            if (isFrozen !== false)
-              return this.held(
-                run,
-                'freeze_unread',
-                'The account freeze could not be read, so the run places no order and restarts nothing until it can.',
-              );
-            if (!tiers.has(run.userId))
-              tiers.set(run.userId, this.deps.liveTier ? await this.deps.liveTier(run.userId).catch(() => null) : null);
-            const tier = tiers.get(run.userId) ?? null;
-            if (tier === null)
-              return this.held(
-                run,
-                'tier_unread',
-                'Your verification level could not be read, so the run places no order and restarts nothing until it can.',
-              );
-            const refusal = eligibility(tier, run.region);
-            if (refusal) return this.held(run, 'not_eligible', `${refusal}: the run places no order and restarts nothing while it stands.`);
-            let halt: HaltView | null;
-            try {
-              halt = this.deps.halts ? await this.deps.halts.haltOf(run.userId, run.strategyId) : null;
-            } catch {
-              return this.held(run, 'halt_unread', 'The risk desk’s halts could not be read, so the run places no order until they can.');
-            }
-            if (halt)
-              return this.held(
-                run,
-                'halted',
-                `Halted by INTAFACED's risk desk (${halt.reason}): the run places no new order. Liquidate, a reduce-only exit, still passes.`,
-              );
-            if (this.heldFor.get(this.id(run)) === 'halted')
-              await this.log(run, 'halt_lifted', 'The risk desk restored this strategy: the run trades again.');
-            this.heldFor.delete(this.id(run));
-            if (this.workers.has(this.id(run)) && run.state === 'running') return this.step(run, tier);
-            return this.recover(run, tier);
-          });
-        } catch (error) {
-          process.stderr.write(
-            `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.tick_failed', runId: r.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
+    const frozen = new Map<string, boolean | null>();
+    const tiers = new Map<string, Principal['tier'] | null>();
+    await this.besideEachOther(await this.deps.store.listActive(), 'tick_failed', async (r) => {
+      await this.locked(r, async () => {
+        const run = await this.deps.store.find(r.userId, r.runId);
+        if (!run || !STOPPABLE.includes(run.state)) return;
+        if (!frozen.has(run.userId))
+          frozen.set(run.userId, this.deps.freeze ? await this.deps.freeze.frozen(run.userId).catch(() => null) : null);
+        const isFrozen = frozen.get(run.userId);
+        if (isFrozen === true) return this.freezeStop(run);
+        if (isFrozen !== false)
+          return this.held(
+            run,
+            'freeze_unread',
+            'The account freeze could not be read, so the run places no order and restarts nothing until it can.',
           );
+        if (!tiers.has(run.userId))
+          tiers.set(run.userId, this.deps.liveTier ? await this.deps.liveTier(run.userId).catch(() => null) : null);
+        const tier = tiers.get(run.userId) ?? null;
+        if (tier === null)
+          return this.held(
+            run,
+            'tier_unread',
+            'Your verification level could not be read, so the run places no order and restarts nothing until it can.',
+          );
+        const refusal = eligibility(tier, run.region);
+        if (refusal)
+          return this.heldFromOpening(run, tier, {
+            kind: 'not_eligible',
+            message: `${refusal}: the run places no order and restarts nothing while it stands.`,
+          });
+        let halt: HaltView | null;
+        try {
+          halt = this.deps.halts ? await this.deps.halts.haltOf(run.userId, run.strategyId) : null;
+        } catch {
+          return this.heldFromOpening(run, tier, {
+            kind: 'halt_unread',
+            message: 'The risk desk’s halts could not be read, so the run places no order until they can.',
+          });
         }
+        if (halt)
+          return this.heldFromOpening(run, tier, {
+            kind: 'halted',
+            message: `Halted by INTAFACED's risk desk (${halt.reason}): the run places no new order. Liquidate, a reduce-only exit, still passes.`,
+          });
+        if (this.heldFor.get(this.id(run)) === 'halted')
+          await this.log(run, 'halt_lifted', 'The risk desk restored this strategy: the run trades again.');
+        this.heldFor.delete(this.id(run));
+        if (await this.isSignals(run)) return await this.stepSignals(run, tier, true);
+        if (this.workers.has(this.id(run)) && run.state === 'running') return this.step(run, tier);
+        return this.recover(run, tier);
+      });
+    });
+    await this.finishStopped();
+  }
+
+  /**
+   * The runs of one person one after the other, and people beside each other. Whoever is still being looked at is left out until that is over: an account
+   * that doesn't answer holds up what else its person has, and nobody else.
+   */
+  private async besideEachOther<T extends Pick<LiveRunRecord, 'userId' | 'runId'>>(
+    all: readonly T[],
+    failed: string,
+    look: (one: T) => Promise<void>,
+  ): Promise<void> {
+    const people = new Map<string, T[]>();
+    for (const one of all) if (!this.looking.has(one.userId)) people.set(one.userId, [...(people.get(one.userId) ?? []), one]);
+    for (const userId of people.keys()) this.looking.add(userId);
+    const left = people.entries();
+    const worker = async () => {
+      for (const [userId, runs] of left) {
+        for (const one of runs)
+          await look(one).catch((error: unknown) => {
+            process.stderr.write(
+              `${JSON.stringify({ level: 'warn', msg: `trade.quant_live.${failed}`, runId: one.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
+            );
+          });
+        this.looking.delete(userId);
       }
-    } finally {
-      this.ticking = false;
-    }
+    };
+    await Promise.all(Array.from({ length: PEOPLE_AT_ONCE }, worker));
+  }
+
+  /** A permission that its person signed counts from the moment the exchange has it, also when nobody asks about it again. */
+  private async stepSignals(r: LiveRunRecord, tier: Principal['tier'], mayOpen: boolean): Promise<void> {
+    const { renewals } = this;
+    const person = ownerPrincipal(r.userId, tier);
+    const newest = (isPermissionEnding(r, this.deps.now()) && (await renewals?.taken(person, r))) || r;
+    const run = (await renewals?.still(person, newest)) ?? newest;
+    await this.deps.signals?.step(run, await this.hands(run, tier, mayOpen));
+  }
+
+  private readonly signalRuns = new Map<string, boolean>();
+
+  /** What a run is never changes, so it is read once. */
+  private async isSignals(r: LiveRunRecord): Promise<boolean> {
+    const { signals } = this.deps;
+    if (!signals) return r.plan.length === 0;
+    const id = this.id(r);
+    const known = this.signalRuns.get(id) ?? (await signals.store.terms(r)) !== null;
+    this.signalRuns.set(id, known);
+    return known;
+  }
+
+  /** It may open nothing. A run that trades on signals still closes at its limits, which only makes it hold less. */
+  private async heldFromOpening(
+    r: LiveRunRecord,
+    tier: Principal['tier'],
+    { kind, message }: { kind: string; message: string },
+  ): Promise<void> {
+    await this.held(r, kind, message);
+    if (this.deps.signals && (await this.isSignals(r))) await this.stepSignals(r, tier, false);
+  }
+
+  private async hands(r: LiveRunRecord, tier: Principal['tier'], mayOpen: boolean): Promise<RunHands> {
+    const venue = await this.venue();
+    return {
+      principal: ownerPrincipal(r.userId, tier),
+      mayOpen,
+      sign: async (prepared) => {
+        const { intent } = prepared;
+        const order = intent.kind === 'place_orders' ? intent.orders[0] : intent.kind === 'place_order' ? intent : undefined;
+        if (!order) throw new Error(`a run signs its orders and nothing else, and this is ${intent.kind}`);
+        // What closes a position is as large as the position, also when that grew past the largest order.
+        const most = order.reduceOnly ? mul(order.amount, order.price, 'ceil') : (this.deps.signals?.largestOrder ?? null);
+        const { worstPriceBps } = this.deps.values.bounds;
+        const { signer, marks } = this.signerWithin(r, venue, { worstPriceBps, maxOrderNotional: most, markets: [order.symbol] });
+        const market = (await venue.markets(null)).value.find((m) => m.symbol === order.symbol);
+        if (market) marks.set(market.baseAsset, await this.mid(venue, market.symbol));
+        const open = (await this.deps.signals?.store.limits(r, this.deps.now()))?.limits.maxOpen ?? r.cap;
+        return (await signer.sign(prepared, { ...this.cap(r), cap: open })).signature;
+      },
+    };
+  }
+
+  /** What was stopped goes on until nothing of it is open. A halt or a lost level holds back no close, a freeze does: then its stop stands. */
+  private async finishStopped(): Promise<void> {
+    const { signals } = this.deps;
+    if (!signals) return;
+    await this.besideEachOther(await signals.store.unfinished(), 'finish_failed', (key) => this.finishOne(key));
+    await signals.givePlacesBack().catch((error: unknown) => {
+      process.stderr.write(
+        `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.places_kept', message: error instanceof Error ? error.message : String(error) })}\n`,
+      );
+    });
+  }
+
+  /** The next look at one that was stopped, without waiting for its turn. */
+  async finishOne({ userId, runId }: Pick<LiveRunRecord, 'userId' | 'runId'>): Promise<void> {
+    const { freeze, liveTier } = this.deps;
+    await this.locked({ userId, runId }, async () => {
+      let run = await this.deps.store.find(userId, runId);
+      if (!run || run.state !== 'stopped' || !freeze || !liveTier) return;
+      // A freeze takes its permission, also where the word of it never came here. Without one it sends nothing new: it only hears what became of its
+      // orders and lets its account go, so its person can close there.
+      if (holdsPermission(run, this.deps.now()) && (await freeze.frozen(run.userId))) run = await this.revokePermission(run);
+      await this.stepSignals(run, await liveTier(run.userId), false);
+    });
   }
 
   private readonly heldFor = new Map<string, string>();
@@ -1216,6 +1686,13 @@ export class LiveRuns {
 
   private async freezeStop(r: LiveRunRecord): Promise<void> {
     this.workers.delete(this.id(r));
+    // It has nothing at the exchange but its stop, which stays. So nothing is waited for: a freeze that is lifted again starts nobody's strategy.
+    if (this.deps.signals && (await this.isSignals(r))) {
+      this.heldFor.delete(this.id(r));
+      await this.deps.signals.stop(r, 'account_frozen', false);
+      return void (await this.revokePermission(await this.run(r.userId, r.runId)));
+    }
+    await turnAway(this.deps.door.byItself, r);
     let n: number;
     try {
       n = await this.cancelOpen(ownerPrincipal(r.userId, 'none'), r, `algo:stop:${r.runId}:freeze`);
@@ -1229,11 +1706,7 @@ export class LiveRuns {
       return;
     }
     this.heldFor.delete(this.id(r));
-    const moved = await this.deps.store.move(r.userId, r.runId, STOPPABLE, {
-      state: 'stopped',
-      endReason: 'account_frozen',
-      stoppedAt: this.deps.now(),
-    });
+    const moved = await this.endsBlocks(r, { state: 'stopped', endReason: 'account_frozen' });
     if (moved.moved)
       await this.log(
         moved.run,
@@ -1243,45 +1716,85 @@ export class LiveRuns {
     await this.revokePermission(moved.run);
   }
 
-  async applySelfFreeze(userId: string): Promise<{ readonly runs: number }> {
-    const runs = await this.deps.store.listForUser(userId);
-    for (const r of runs) {
-      await this.locked(r, async () => {
-        const run = await this.deps.store.find(r.userId, r.runId);
-        if (!run) return;
-        if (STOPPABLE.includes(run.state)) return this.freezeStop(run);
-        if (run.state === 'signing') {
-          const moved = await this.deps.store.move(run.userId, run.runId, ['signing'], {
-            state: 'ended',
-            endReason: 'account_frozen',
-            permission: 'revoked',
-            stoppedAt: this.deps.now(),
-          });
-          this.workers.delete(this.id(run));
-          if (moved.moved)
-            await this.log(
-              moved.run,
-              'permission_revoked',
-              'The account freeze ended this run before it started: its agent permission is not asked for any more. Start a new run after you unfreeze.',
-            );
-          return;
-        }
-        if (run.permission === 'active') await this.revokePermission(run);
-      });
-    }
+  /**
+   * Every run of this person ends, whatever else fails and whoever holds a lock: the look that holds it can be about to send. A run of saved orders
+   * has orders at the exchange that are taken back first, so it waits for its turn, and what it was about to send is turned away until then.
+   */
+  async applySelfFreeze(userId: string, since: Date | null = null): Promise<{ readonly runs: number }> {
+    const all = await this.deps.store.listForUser(userId);
+    // The word can come late. What its person started after they lifted it is none of its business. While it isn't lifted, or nobody can say, all of them are.
+    const isOver = since !== null && all.some((r) => r.createdAt > since) && (await this.isLifted(userId));
+    const runs = isOver ? all.filter((r) => r.createdAt <= since) : all;
+    const each = await Promise.allSettled(runs.map((r) => this.freezeRun(r)));
+    const [failed] = each.filter((one) => one.status === 'rejected');
+    if (failed) throw failed.reason;
+    // The word of a freeze comes again until all of it is done, also when the freeze is lifted by then.
+    const waiting = runs.filter((_r, at) => each[at]?.status === 'fulfilled' && each[at].value === 'waits').map(({ runId }) => runId);
+    if (waiting.length > 0) throw new Error(`the freeze waits for the venue to cancel the orders of ${waiting.join(', ')}`);
     return { runs: runs.length };
+  }
+
+  private async isLifted(userId: string): Promise<boolean> {
+    return this.deps.freeze ? !(await this.deps.freeze.frozen(userId).catch(() => true)) : false;
+  }
+
+  private async freezeRun({ userId, runId }: LiveRunRecord): Promise<'done' | 'waits'> {
+    if ((await this.run(userId, runId)).state === 'signing') {
+      const moved = await this.deps.store.move(userId, runId, ['signing'], {
+        state: 'ended',
+        endReason: 'account_frozen',
+        permission: 'revoked',
+        stoppedAt: this.deps.now(),
+      });
+      this.workers.delete(this.id(moved.run));
+      if (moved.moved) {
+        await this.log(
+          moved.run,
+          'permission_revoked',
+          'The account freeze ended this run before it started: its agent permission is not asked for any more. Start a new run after you unfreeze.',
+        );
+        return 'done';
+      }
+    }
+    // Read once more: a start can have begun to trade in just that moment.
+    const run = await this.run(userId, runId);
+    if (!STOPPABLE.includes(run.state)) {
+      if (run.permission === 'active') await this.revokePermission(run);
+      // It was closing, and from here on only its person can. Said at once, or the account would stay the run's for as long as the freeze lasts.
+      if (run.state === 'stopped' && (await this.isSignals(run)) && (await this.deps.signals?.store.terms(run))?.wantsFlat)
+        await this.finishOne(run);
+      return 'done';
+    }
+    if (await this.isSignals(run)) {
+      await this.freezeStop(run);
+      return 'done';
+    }
+    await turnAway(this.deps.door.byItself, run);
+    return this.locked(run, async () => {
+      const now = await this.run(userId, runId);
+      if (STOPPABLE.includes(now.state)) await this.freezeStop(now);
+      return STOPPABLE.includes((await this.run(userId, runId)).state) ? 'waits' : 'done';
+    });
   }
 
   private async step(r: LiveRunRecord, tier: Principal['tier']): Promise<void> {
     const ticks = r.strategyState.ticks + 1;
     if (!(await this.deps.store.beat(r.userId, r.runId, this.deps.now(), { ticks }))) return;
     const orders = await this.deps.store.orders(r.userId, r.runId);
-    const next = r.plan.findIndex((_, i) => !orders.some((o) => o.block === i));
-    if (next < 0) return;
-    const b = r.plan[next]!;
+    const principal = ownerPrincipal(r.userId, tier);
+    // It was taken back before it was signed: the run was being stopped, and goes on after all. So nothing was done for that block yet.
+    const isOpen = async (block: number) => {
+      const tried = orders.filter((o) => o.block === block);
+      if (tried.some(({ state }) => state !== 'refused')) return false;
+      const answers = await Promise.all(tried.map(({ actionKey }) => this.deps.door.stored(principal, actionKey)));
+      return answers.every((a) => a?.lastOutcome?.definite && !a.lastOutcome.accepted && a.lastOutcome.refusal.code === 'never_sent');
+    };
+    let next = 0;
+    while (next < r.plan.length && !(await isOpen(next))) next += 1;
+    const b = r.plan[next];
+    if (!b) return;
     const venue = await this.venue();
     const price = await this.worstPrice(venue, b.symbol, b.side);
-    const principal = ownerPrincipal(r.userId, tier);
     try {
       const o = await this.place(
         principal,
@@ -1350,10 +1863,9 @@ export class LiveRuns {
       `Reconciler read ${read} order${read === 1 ? '' : 's'} from the venue by their client order ids; ${ordersNow.length} on record.`,
     );
     if (run.restarts >= run.restartAttempts) {
-      const moved = await this.deps.store.move(run.userId, run.runId, ['unknown'], {
+      const moved = await this.endsBlocks(run, {
         state: 'ended',
         endReason: 'attempts_exhausted',
-        stoppedAt: now,
       });
       if (moved.moved)
         await this.log(

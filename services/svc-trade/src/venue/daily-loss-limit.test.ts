@@ -14,12 +14,13 @@ import {
 } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { partial } from '@intafaced/service-kit/testing';
+import { startOfUtcDay } from './daily-loss.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
-import { DailyLossGuard, LOOSENING_WAIT_MS, VenueDailyLossLimits, changed, inForce } from './daily-loss-limit.js';
+import { DailyLossGuard, LOOSENING_WAIT_MS, VenueDailyLossLimits, changed, changedTomorrow, inForce } from './daily-loss-limit.js';
 import { InMemoryDailyLossLimitStore, type DailyLossRecord } from './daily-loss-limit-store.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -101,6 +102,27 @@ describe('the daily loss limit rules', () => {
   });
   const adv = (limit: string) => ({ mode: 'advisory' as const, limit: a(limit) });
   const blk = (limit: string) => ({ mode: 'blocking' as const, limit: a(limit) });
+
+  // Catches: a limit for tomorrow that holds today, and one that is a way around the 24 hours a looser limit waits.
+  it('from tomorrow, a first or a smaller limit begins with the next day; a looser one still waits 24 hours', () => {
+    const midnight = new Date('2026-11-28T00:00:00Z');
+    const first = changedTomorrow(rec(null), blk('100'), T0);
+    expect(first).toMatchObject({ active: null, pending: { terms: blk('100'), effectiveAt: midnight } });
+    expect(inForce(first, new Date(midnight.getTime() - 1)).active).toBeNull();
+    expect(inForce(first, midnight)).toMatchObject({ active: blk('100'), pending: null });
+    // Nothing holds yet, so it goes at once.
+    expect(changed(first, null, T0)).toMatchObject({ active: null, pending: null });
+
+    expect(changedTomorrow(rec(blk('100')), blk('50'), T0)).toMatchObject({
+      active: blk('100'),
+      pending: { terms: blk('50'), effectiveAt: midnight },
+    });
+    for (const looser of [blk('300'), adv('100')])
+      expect(changedTomorrow(rec(blk('100')), looser, T0)).toMatchObject({
+        active: blk('100'),
+        pending: { terms: looser, effectiveAt: new Date(T0.getTime() + LOOSENING_WAIT_MS) },
+      });
+  });
 
   it('a tightening applies at once; a loosening waits exactly 24 hours, then applies', () => {
     const on = changed(rec(null), blk('100'), T0);
@@ -211,6 +233,31 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
         kindOf: async () => 'perpetual',
       }),
     ).toEqual([]);
+  });
+  // Catches: "from tomorrow" that turns down an order today, because today lost more than that already.
+  it('a limit from tomorrow lets today’s orders through, and holds from the next day', async () => {
+    const own = new InMemoryDailyLossLimitStore();
+    const mine = new VenueDailyLossLimits({ door: d, store: own, now });
+    const set = await mine.setForTomorrow(principal, { owner, limit: '0.01', mode: 'blocking' });
+    expect(set).toMatchObject({
+      active: null,
+      pending: { terms: { mode: 'blocking', limit: '0.01' }, effectiveAt: '2026-11-28T00:00:00.000Z' },
+      today: { reached: false, resetsAt: '2026-11-28T00:00:00.000Z' },
+    });
+    expect(compare(a(todayOf(set).loss!), a('0.01'))).toBeGreaterThan(0);
+    const guard = new DailyLossGuard({ store: own, now });
+    const v = await d.venue();
+    const admitted = (venue: typeof v) =>
+      guard.admit({ principal, venue, account: account(), intent: order(), kindOf: async () => 'perpetual' });
+    expect(await admitted(v)).toEqual([]);
+    expect(await own.blocking(v.venue.id, now())).toEqual([]);
+
+    const today = now().getTime();
+    at(Date.parse('2026-11-28T00:00:01Z'));
+    expect(await own.blocking(v.venue.id, now())).toHaveLength(1);
+    const unread = { ...v, fills: async () => Promise.reject(new Error('TEST venue down')) } as typeof v;
+    expect(await refusalOf(admitted(unread))).toMatchObject({ code: 'trade.daily_loss_unreadable' });
+    at(today);
   });
   it('a fill today whose fee is in a third asset leaves the loss uncounted: blocking refuses an opening order, advisory warns, the view shows no figure', async () => {
     const own = new InMemoryDailyLossLimitStore();
@@ -353,6 +400,65 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     expect(replayedBuy).toMatchObject({ reused: true, signed: true });
   });
 
+  // Catches: a covered loss blocking an entry too early, a forfeiture letting it through, or either case locking exits.
+  it.each([
+    ['-600', '104.5', '501', false],
+    ['-424.1', '-71.4', '500', true],
+  ] as const)('uses the booked loss for a blocking limit after a %s price result', async (gross, adjustment, limit, blocked) => {
+    const own = new InMemoryDailyLossLimitStore();
+    const v = await d.venue();
+    const told = <T>(value: T) => ({ venueId: v.venue.id, value, asOf: now() });
+    const common = { symbol: 'BTC-PERP', amount: a('0.1'), feeAsset: 'USDC', builderFee: a('0') };
+    const fills = [
+      partial<UserVenueFill>({
+        ...common,
+        side: 'buy',
+        price: a('100000'),
+        positionBefore: a('0'),
+        realisedPnl: null,
+        venueFee: a('4.5'),
+        filledAt: new Date(now().getTime() - 1),
+      }),
+      partial<UserVenueFill>({
+        ...common,
+        side: 'sell',
+        price: a(gross === '-600' ? '94000' : '95759'),
+        positionBefore: a('0.1'),
+        realisedPnl: a(gross),
+        settlementAdjustment: a(adjustment),
+        origin: 'liquidation',
+        venueFee: a('0'),
+        filledAt: now(),
+      }),
+    ];
+    const settled = Object.assign(Object.create(v) as typeof v, {
+      positions: async () => told([]),
+      fills: async () => told(fills),
+      fundingPayments: async () => told([]),
+    });
+    const guard = new DailyLossGuard({ store: own, now });
+    const mine = new VenueDailyLossLimits({
+      door: partial<UserVenueDoor>({ account: async () => account(), venue: async () => settled }),
+      store: own,
+      now,
+    });
+    const ask = (intent: PlaceUserOrderIntent) =>
+      refusalOf(guard.admit({ principal, venue: settled, account: account(), intent, kindOf: async () => 'perpetual' }));
+    await own.update({ userId: USER, venueId: v.venue.id, owner }, () => ({
+      userId: USER,
+      venueId: v.venue.id,
+      owner,
+      asset: 'USDC',
+      active: { mode: 'blocking', limit: a(limit) },
+      pending: null,
+      createdAt: now(),
+      updatedAt: now(),
+    }));
+    expect((await ask(order()))?.code ?? null).toBe(blocked ? 'trade.daily_loss_limit_reached' : null);
+    expect(todayOf(await mine.get(principal, owner))).toMatchObject({ loss: '500', reached: blocked });
+    expect(await ask(order({ side: 'sell', reduceOnly: true }))).toBeNull();
+  });
+
   it('an open loss that reaches the limit closes the day for new trades, also when it gets smaller again; exits stay open and the next day starts anew', async () => {
     const start = DAY1 + 5 * 86_400_000;
     at(start);
@@ -427,7 +533,8 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     const next = partial<typeof v>({
       ...held,
       fills: async () => told([]),
-      candles: async () => told([partial<VenueCandle>({ closePrice: a('3000') })]),
+      candles: async () =>
+        told([partial<VenueCandle>({ openAt: new Date(startOfUtcDay(now()).getTime() - 3_600_000), closePrice: a('3000') })]),
     });
     expect(
       await refusalOf(

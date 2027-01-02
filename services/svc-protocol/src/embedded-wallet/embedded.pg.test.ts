@@ -7,7 +7,7 @@ import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafac
 import { createDb } from '@intafaced/db/drizzle';
 import { embeddedWalletKey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { PostgresEmbeddedWalletStore, postgresSecondWallets } from './embedded.pg.js';
-import { EMBEDDED_WALLET_MISMATCH, EmbeddedWalletRefusedError, type EmbeddedWalletRow } from './embedded.js';
+import { EMBEDDED_WALLET_MISMATCH, EmbeddedWalletRefusedError, keptAlone, type EmbeddedWalletRow } from './embedded.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,6 +58,60 @@ describe('embedded wallet store (Postgres)', () => {
       const [count] = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM protocol.embedded_wallets WHERE user_id = ${person}`;
       expect(count?.n).toBe(1);
     }
+  });
+
+  it('keeps which passkey opens a wallet, for its owner alone, and knows of none for one made before that', async () => {
+    const store = new PostgresEmbeddedWalletStore(sql);
+    const [theirs, before] = [
+      { ...row(PERSON, 'sub-org/its-passkey', '0x00000000000000000000000000000000000000e1'), credentialId: 'Y3JlZA' },
+      row(OTHER, 'sub-org/before', '0x00000000000000000000000000000000000000e2'),
+    ];
+    await store.insert(theirs);
+    await store.insert(before);
+    expect(await store.find(PERSON)).toEqual(theirs);
+    // A second press with another passkey changes nothing: the wallet still opens with the first.
+    expect((await store.insert({ ...theirs, credentialId: 'b3RoZXI' })).row).toEqual(theirs);
+    expect(await store.find(OTHER)).toEqual(before);
+    await cleanup();
+  });
+
+  // Catches: a lost passkey that still counts as a way in, and an account closed over a wallet that then opens only through us.
+  it('keeps every way into a wallet, one at a time, and says which of them works without us', async () => {
+    const store = new PostgresEmbeddedWalletStore(sql);
+    const first = { credentialId: 'Y3JlZA', synced: false };
+    const wallet = row(PERSON, 'sub-org/its-ways', '0x00000000000000000000000000000000000000e3');
+    await store.insert({ ...wallet, credentialId: first.credentialId, passkeys: [first] });
+    const at = (ms: number) => new Date(T0.getTime() + ms);
+    const more = Array.from({ length: 6 }, (_, n) => ({ credentialId: `bW9yZQ${n}`, synced: true }));
+    await Promise.all(more.map((one) => store.markBackedUp(PERSON, at(1), { with: 'passkey', ...one })));
+    const many = await store.find(PERSON);
+    expect(many?.passkeys?.map((one) => one.credentialId).sort()).toEqual([first, ...more].map((one) => one.credentialId).sort());
+
+    expect(many && [many.backedUpAt, keptAlone(many)], 'a second passkey opens it only through this app').toEqual([at(1), null]);
+
+    const mail = await store.markBackedUp(PERSON, at(2), { with: 'mail', on: true });
+    expect(mail && keptAlone(mail)).toBeNull();
+    const fresh = { credentialId: 'bmV3', synced: null };
+    const back = await store.markBackedUp(PERSON, at(3), { with: 'new passkey', ...fresh });
+    expect(back).toMatchObject({ credentialId: fresh.credentialId, passkeys: [fresh], mailBackAt: at(2) });
+    const bare = await store.markBackedUp(PERSON, at(4), { with: 'mail', on: false });
+    expect(bare?.backedUpAt ?? null, 'nothing is left beside that one passkey').toBeNull();
+    const key = await store.markBackedUp(PERSON, at(4), { with: 'key' });
+    expect(key && keptAlone(key)).toEqual(at(4));
+    expect((await store.markBackedUp(PERSON, at(5), { with: 'mail', on: false }))?.backedUpAt).toEqual(at(4));
+    expect(await store.markBackedUp(OTHER, at(5), { with: 'key' })).toBeNull();
+    await cleanup();
+  });
+
+  // Catches: somebody who took their key out before we asked what it was, and can’t close their account any more.
+  it('counts what they had before we asked as it did then, until a new passkey took all of it away', async () => {
+    const store = new PostgresEmbeddedWalletStore(sql);
+    await store.insert({ ...row(PERSON, 'sub-org/unsaid', '0x00000000000000000000000000000000000000e4'), credentialId: 'Y3JlZA' });
+    const before = await store.markBackedUp(PERSON, T0);
+    expect(before && [before.backedUpAt, keptAlone(before)]).toEqual([T0, T0]);
+    const back = await store.markBackedUp(PERSON, T0, { with: 'new passkey', credentialId: 'bmV3', synced: true });
+    expect(back && [back.backedUpAt ?? null, keptAlone(back)]).toEqual([null, null]);
+    await cleanup();
   });
 
   it('keeps one second wallet for two presses at once, and never touches the first', async () => {

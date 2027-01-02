@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 /** Safari moves the page while typing and can draw Back itself. Exercise both through the browser events the phone listens for. */
-import { act } from 'react';
+import { act, useContext } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NOT_YET } from '../../base/known.ts';
+import { manual } from '../../base/manual.ts';
 import type { Plug } from '../../plug.ts';
+import { HouseIs } from '../columns/kit.tsx';
 import Phone from './index.tsx';
 import { useOpens, type Open } from './opens.ts';
+// The page fetches its sheets only when it is asked: here at the start, beside everything else, and not in the middle of a test.
+import './sheet.tsx';
 
 // opens.ts listens on this object from the first visit, before any field is focused.
 const viewport = vi.hoisted(() => {
@@ -33,8 +37,14 @@ vi.mock('./dock.tsx', () => ({
 vi.mock('./coin.tsx', () => ({
   CoinSlim: () => null,
   PhoneCoin({ id, at }: { id: string; at: number }) {
-    const open = useOpens();
-    return <button onClick={() => open({ k: 'swap', id, way: 'buy', at: '55' }, at)}>Buy</button>;
+    const open = useOpens(),
+      { leave } = useContext(HouseIs);
+    return (
+      <>
+        <button onClick={() => open({ k: 'swap', id, way: 'buy', at: '55' }, at)}>Buy</button>
+        <button onClick={() => leave?.({ room: 'activity' })}>See it in Activity</button>
+      </>
+    );
   },
 }));
 
@@ -82,11 +92,11 @@ it('returns to the same coin, then to a usable Home, with no second closing anim
   expect(page('coin')).toBe(below);
   expect(below.style.getPropertyValue('scale')).toBe('');
   expect(below.style.getPropertyValue('translate')).toBe('');
-  expect(scene.hasAttribute('inert')).toBe(true);
+  expect(scene.hasAttribute('data-shut')).toBe(true);
   expect(scene.style.getPropertyValue('scale')).not.toBe('');
   swipe(home);
   expect(box.querySelector('[role="dialog"]')).toBeNull();
-  expect(scene.hasAttribute('inert')).toBe(false);
+  expect(scene.hasAttribute('data-shut')).toBe(false);
   expect(scene.style.getPropertyValue('scale')).toBe('');
 });
 
@@ -96,7 +106,7 @@ it('keeps the edited price above the keyboard as Safari pans the full page, then
   const frame = () => act(() => void vi.advanceTimersByTime(32)),
     sheet = page('swap'),
     body = sheet.querySelector<HTMLElement>('.sh-body')!,
-    field = sheet.querySelector<HTMLInputElement>('[aria-label="At or below, a price"]')!;
+    field = sheet.querySelector<HTMLInputElement>('[aria-label="Limit price, a price"]')!;
   window.dispatchEvent(new Event('resize'));
   frame();
   // Mobile Safari on iOS 26 reported a 358px window over a 695px page. Its own upper edge moved before offsetTop caught up.
@@ -127,4 +137,17 @@ it('keeps the edited price above the keyboard as Safari pans the full page, then
   expect(sheet.style.bottom).toBe('');
   expect(sheet.style.maxHeight).toBe('');
   act(() => void vi.advanceTimersByTime(750));
+});
+
+// Catches: a press on a frozen account that leads to another room of the phone, where only the address changed and the sheet stayed over everything (1 Jan 2027).
+it('goes to another of its rooms from a sheet, and no sheet stays over it', async () => {
+  await act(async () => button('See it in Activity').click());
+  // One step for the room, and none any more for the two sheets that lay over Home.
+  expect(history.state).toMatchObject({ phone: 1, room: 'activity', over: null });
+});
+
+// Catches: every place at the exchange taken, and the one button offered, "See who may act for you", that changes the address bar and nothing else.
+it('is led to who may act for them by a button of the order, over whatever lies open', async () => {
+  await act(async () => manual.way()!({ room: 'account', part: 'keys' }));
+  expect(history.state).toMatchObject({ over: { k: 'account', act: { do: 'keys' } } });
 });

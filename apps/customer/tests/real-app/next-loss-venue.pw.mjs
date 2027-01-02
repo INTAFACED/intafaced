@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { doorCalls } from './venue-door.mjs';
 import { api, toUnits } from './stack.mjs';
-import { MINUTE, clearOfDayTurn, dayTurnWait } from './clock.mjs';
+import { MINUTE, clearOfDayTurn } from './clock.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import {
@@ -30,7 +30,7 @@ async function mark(price) {
 async function trade(act, figures) {
   const { sends, words } = await review(act);
   expect(sends, words).toBe(true);
-  for (const figure of figures) expect(numbersIn(words), words).toContain(figure);
+  for (const figure of figures) expect(numbersIn(words).map(toUnits), words).toContain(toUnits(figure));
   await send(act);
   const result = await answer(act);
   expect(result.result, result.words).toBe('accepted');
@@ -76,8 +76,7 @@ async function limit(page, amount, words) {
 test('J-derivatives-35 #6 tightening a day limit holds the next order now, even after asking to lift it', async ({ page }) => {
   page.setDefaultTimeout(30_000);
   const sameDay = 8 * MINUTE;
-  test.setTimeout(sameDay + dayTurnWait(Date.now(), sameDay));
-  await clearOfDayTurn(page, sameDay);
+  await clearOfDayTurn(test, page, { need: sameDay, timeout: sameDay });
   const { privateKey, owner } = await wallet(market);
   const who = run.read().listed;
   const me = await api(who);
@@ -137,8 +136,7 @@ test('J-derivatives-35 #6 tightening a day limit holds the next order now, even 
 test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and close the remainder', async ({ page }) => {
   page.setDefaultTimeout(30_000);
   const sameDay = 9 * MINUTE;
-  test.setTimeout(sameDay + dayTurnWait(Date.now(), sameDay));
-  await clearOfDayTurn(page, sameDay);
+  await clearOfDayTurn(test, page, { need: sameDay, timeout: sameDay });
   const { owner, privateKey } = await wallet(market);
   const who = run.read().listed;
 
@@ -192,7 +190,7 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
       expect(sent.length).toBeGreaterThan(0);
       expect(new Set(sent).size).toBe(sent.length);
     };
-    await action({ page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel ETH target', exact: true }) }, '3600');
+    await action({ page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel ETH take profit', exact: true }) }, '3600');
     await expect.poll(orders, wait).toHaveLength(1);
     const removed = (await record(owner, '/order-history')).map((h) => h.order).find((o) => o.venueOrderId === sale.venueOrderId);
     expect(removed.status).toBe('canceled');

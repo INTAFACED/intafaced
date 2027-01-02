@@ -11,6 +11,7 @@ use crate::posting::rules::{
     self, AccountRef, Direction, PostRequest, Wide, assert_balanced, assert_idempotency_key,
     assert_valid_post, post_fingerprint, replay_meta_differs,
 };
+use crate::reversal::taken_back_by;
 
 pub const POST_SIGNATURE_MAX_AGE_SECONDS: i64 = 5 * 60;
 
@@ -203,7 +204,22 @@ pub fn account_id(c: &mut impl GenericClient, a: &AccountRef) -> Result<Option<S
     }
 }
 
+/// A booking that was taken back does not stand, so sending it again is refused and never answered with it.
+fn refuse_when_reversed(c: &mut impl GenericClient, tx: &Posted) -> Result<(), PostError> {
+    match taken_back_by(c, &tx.id)? {
+        Some(by) => Err(ledger(
+            errors::POSTING_REVERSED,
+            format!(
+                "{} was booked as {} and taken back by reversal {by}; it is not in the books, and nothing was booked now",
+                tx.idempotency_key, tx.id
+            ),
+        )),
+        None => Ok(()),
+    }
+}
+
 fn replay_of(
+    c: &mut impl GenericClient,
     claimed: (Posted, Option<String>),
     r: &PostRequest,
     conflict: Conflict,
@@ -229,6 +245,7 @@ fn replay_of(
             reason: r.reason.clone(),
         });
     }
+    refuse_when_reversed(c, &tx)?;
     Ok(tx)
 }
 
@@ -528,14 +545,20 @@ pub fn post(
     mismatches: &mut Vec<Mismatch>,
 ) -> Result<Posted, PostError> {
     assert_idempotency_key(&r.idempotency_key)?;
-    let existing =
-        crate::db::with_client(pool, |c| match claimed_by_key(c, &r.idempotency_key) {
+    let replayed = crate::db::with_client(pool, |c| {
+        let answer = claimed_by_key(c, &r.idempotency_key).and_then(|claimed| {
+            claimed
+                .map(|claimed| replay_of(c, claimed, r, o.conflict, mismatches))
+                .transpose()
+        });
+        match answer {
             Ok(v) => Ok(Ok(v)),
             Err(PostError::Store(s)) => Err(s),
             Err(refused) => Ok(Err(refused)),
-        })??;
-    if let Some(claimed) = existing {
-        return replay_of(claimed, r, o.conflict, mismatches);
+        }
+    })??;
+    if let Some(tx) = replayed {
+        return Ok(tx);
     }
     assert_valid_post(r)?;
 
@@ -601,7 +624,7 @@ fn locked(
     };
     let previous_hash: Option<String> = tip.try_get(0).map_err(StoreError::from)?;
     if let Some(claimed) = claimed_by_key(tx, &r.idempotency_key)? {
-        return replay_of(claimed, r, o.conflict, mismatches);
+        return replay_of(tx, claimed, r, o.conflict, mismatches);
     }
     refuse_on_clock_skew(tx, o)?;
     let freeze = tx

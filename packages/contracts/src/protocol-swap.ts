@@ -11,7 +11,6 @@ export const protocolSwapTokenSchema = z
     decimals: z.number().int().min(0).max(36),
   })
   .strict();
-export type ProtocolSwapToken = z.infer<typeof protocolSwapTokenSchema>;
 
 export const protocolSwapPoolSchema = z
   .object({
@@ -24,7 +23,6 @@ export const protocolSwapPoolSchema = z
     blockTimestampLast: z.number().int().nonnegative(),
   })
   .strict();
-export type ProtocolSwapPool = z.infer<typeof protocolSwapPoolSchema>;
 
 export const protocolSwapPairsOutputSchema = z
   .object({

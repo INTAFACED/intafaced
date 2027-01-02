@@ -8,15 +8,14 @@ import { cmp, div, round, sub, toStep } from '../../base/dec.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Live, Market, MarketId, Plug, Position, Preview } from '../../plug.ts';
+import type { Dec, Draft, Market, MarketId, Plug, Position, Preview } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { SharedTrade, TakeHow } from '../../plug/shared.ts';
 import { coverage } from '../desk/protection.ts';
-import { good, stepOf, useAsset, useKnown, useMarket, usePlug, useStep, type Step } from './kit.tsx';
+import { NONE } from './arrives.ts';
+import { good, stepOf, useAsset, useKnown, useMarket, usePlug, useStep, type Step, useSomeRead } from './kit.tsx';
 import { idOf, known, type Page } from './trail.ts';
 
-const NOBODY = { is: 'known', value: null, at: 0 } as const,
-  NONE: Live<null> = { read: () => NOBODY, watch: () => () => {} };
 /** The link this page was opened with, until it is over. */
 export const useCame = (): string | null => known(useLive<string | null>(usePlug().shared?.came ?? NONE));
 /** The market it is about, for whatever stands beside its page. */
@@ -29,23 +28,6 @@ export function useTakenIn(): MarketId | null {
   const plug = usePlug(),
     link = useCame();
   return known(useLive<SharedTrade | null>(link ? plug.shared!.trade(link) : NONE))?.market ?? null;
-}
-/**
- * Opens it as soon as it is there, and forgets it once its page is closed or its order went out. Not when the whole product goes, because whoever
- * has to sign in first comes back to it.
- */
-export function useArrives(plug: Plug, stands: boolean, open: () => void): void {
-  const link = known(useLive<string | null>(plug.shared?.came ?? NONE)),
-    was = useRef(false),
-    show = useRef(open);
-  show.current = open;
-  useEffect(() => {
-    if (link) show.current();
-  }, [link]);
-  useEffect(() => {
-    if (was.current && !stands) plug.shared?.forget();
-    was.current = stands;
-  }, [stands, plug]);
 }
 
 export interface Taken {
@@ -86,7 +68,7 @@ export function useTaken(): Taken {
     a = useAsset(market ? idOf(plug, market) : ''),
     account = useKnown(plug.account),
     mark = known(useLive(plug.quote(market ?? '')))?.mark ?? null,
-    held = !!(useKnown(plug.positions) ?? []).some((x) => x.market === market),
+    held = !!useSomeRead(plug.positions).some((x) => x.market === market),
     // Planning their own needs a wallet; that trading is allowed in this browser is asked by that form's review.
     missing = useStep('wallet');
   const [share, pick] = useState<string | null>(FIRST_RISK),
@@ -110,8 +92,8 @@ export function useTaken(): Taken {
         ? no
         : !risk
           ? account
-            ? 'Say what you can lose.'
-            : 'Your account is still being read.'
+            ? 'Enter your risk amount.'
+            : 'Loading account…'
           : needs && !mine
             ? `Set your ${stopNoun(t.side)}.`
             : null;
@@ -156,7 +138,7 @@ export function useTaken(): Taken {
       if (!here.current) return null;
       wait(false);
       if (out && !('refused' in out)) return out;
-      say(out?.words ?? 'It couldn’t be read again, so there is nothing to review. Try again.');
+      say(out?.words ?? 'Couldn’t refresh this trade. Try again.');
       return null;
     },
   };
@@ -190,10 +172,15 @@ export interface Given {
   m: Market | null;
   stop: Dec | null;
   target: Dec | null;
+  /** What stands where there is no stop or target to show. */ none: 'Not shared' | 'Unknown';
   /** Null: `why` says it. */ url: string | null;
   why: string | null;
   /** What whoever sends it should know before. */ note: string | null;
 }
+export const SHARE_DETAILS =
+  'The link excludes your name, position size and PnL. Recipients set their own risk and review their own order.';
+export const LINK_DETAILS = 'The link doesn’t verify the trader’s identity or whether the position is still open.';
+
 /** An open trade as a link that names nobody. Only an exit for all of the trade goes in: one for a part would say more than is true. */
 export function useGiven(market: MarketId): Given {
   const plug = usePlug(),
@@ -202,12 +189,12 @@ export function useGiven(market: MarketId): Given {
     m = useMarket(market),
     a = useAsset(idOf(plug, market));
   if (!p) {
-    const why = known(read) ? 'This trade is over.' : read.is === 'unknown' ? read.why : 'Your trade is still being read.';
-    return { p, a, m, stop: null, target: null, url: null, why, note: null };
+    const why = known(read) ? 'Position closed.' : read.is === 'unknown' ? read.why : 'Loading position…';
+    return { p, a, m, stop: null, target: null, none: 'Unknown', url: null, why, note: null };
   }
   const { side, entry } = p,
     long = side === 'long',
-    blind = p.guardsRead === 'unknown' || p.guardsRead === 'old',
+    blind = p.guardsRead !== 'known',
     [first, last] = [coverage(p), coverage(p, 'target')],
     stop = first.full && first.trigger ? first.trigger : null,
     goal = last.full && last.trigger ? last.trigger : null,
@@ -220,20 +207,17 @@ export function useGiven(market: MarketId): Given {
     m,
     stop,
     target,
+    none: blind ? 'Unknown' : 'Not shared',
     url,
-    why: url
-      ? null
-      : blind
-        ? `Your ${guard} and your target can’t be read right now, so the link could be wrong. It comes as soon as they are.`
-        : 'This trade can’t go into a link.',
+    why: url ? null : blind ? `Couldn’t verify your ${guard} and take profit. Sharing is paused.` : 'Link unavailable for this position.',
     note: !url
       ? null
       : stop && cmp(stop, entry) * (long ? 1 : -1) >= 0
-        ? `Your ${guard} is at your entry or past it, so nobody can take it at your price any more. They can plan their own from it.`
+        ? `Your ${guard} is at or beyond entry. Recipients need a new entry or ${guard}.`
         : !stop && p.stop
-          ? `Your ${guard} isn’t for all of the trade, so the link goes without one, and whoever opens it sets their own.`
+          ? `Your ${guard} covers only part of the position. The link omits it. Recipients set their own.`
           : !stop
-            ? `Your trade has no ${guard}, so whoever opens it sets their own.`
+            ? `No ${guard} on this position. Recipients set their own.`
             : null,
   };
 }

@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-export const PROTOCOL_SESSIONS_CONTRACT_VERSION = 1 as const;
-
 export const SESSION_KEY_STATUSES = ['active', 'not_yet_valid', 'expired', 'revoked'] as const;
 export type SessionKeyStatus = (typeof SESSION_KEY_STATUSES)[number];
 

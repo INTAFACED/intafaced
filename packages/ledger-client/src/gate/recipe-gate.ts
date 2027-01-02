@@ -291,6 +291,21 @@ function extraShapePosts(): Array<{ name: RecipeName; post: PostRequest }> {
       }),
     },
     {
+      name: 'partnerShareEarn',
+      post: recipes.partnerShareEarn({ partnerId: 'test-partner', module: 'bank', paymentId: 'pay-test', assetId: 'USDC', amount: AMT }),
+    },
+    {
+      name: 'partnerShareReturn',
+      post: recipes.partnerShareReturn({
+        partnerId: 'test-partner',
+        module: 'bank',
+        paymentId: 'pay-test',
+        refundId: 'refund-test',
+        assetId: 'USDC',
+        amount: AMT,
+      }),
+    },
+    {
       name: 'merchantFeeEarn',
       post: recipes.merchantFeeEarn({
         module: 'pay',

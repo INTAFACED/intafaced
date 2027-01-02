@@ -1,19 +1,23 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  NOTIFY_KEEP_DEVICE,
   NOTIFY_PUSH_KEY,
   NOTIFY_REGISTER_TARGET,
   NOTIFY_REMOVE_TARGET,
+  NOTIFY_TARGETS,
   NOTIFY_VERIFY_TARGET,
 } from '@intafaced/contracts/notify-procedures';
-import { NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
+import { NOTIFY_SET_CATEGORY_PREF, NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
 import type { ApiClient } from '../../../shared/api';
 import { buildChannels } from '../../../features/notifications/screen/channels';
 import { channelState } from '../../../features/notifications/screen/prefs';
 import { clearPushOwner, readPushOwner, writePushOwner, type PushHost } from '../../../features/notifications/screen/push-device';
 import { createAlerts } from '../alerts';
 import { cell } from '../cell';
-import { disablePushDevice, disconnectPushForSignOut, enablePushDevice, reconcilePushOwner, tellingOf, type Told } from './telling';
+import { disconnectPushForSignOut, reconcilePushOwner, type Told } from './telling';
+import { tellingOf } from './telling-words';
+import { disableOtherDevices, disablePushDevice, enablePushDevice } from './telling-sends';
 
 const VAPID_KEY = Buffer.alloc(65, 9).toString('base64url');
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-abc';
@@ -180,6 +184,70 @@ describe('device push setup and cross-user isolation', () => {
     }
   });
 
+  it('asks a new address again while its push service does not know it yet, and stops once this browser gave it up', async () => {
+    vi.useFakeTimers();
+    try {
+      const listeners = new Set<(event: { data?: unknown }) => void>();
+      const host: PushHost = {
+        Notification: { permission: 'granted', requestPermission: vi.fn(async () => 'granted') },
+        PushManager: {},
+        navigator: {
+          serviceWorker: {
+            register: vi.fn(async () => ({
+              active: {},
+              pushManager: {
+                getSubscription: vi.fn(async () => null),
+                subscribe: vi.fn(async () => ({ toJSON: () => JSON.parse(SUB_ADDRESS) })),
+              },
+            })),
+            addEventListener: (_type, fn) => listeners.add(fn),
+            removeEventListener: (_type, fn) => listeners.delete(fn),
+          },
+        },
+      };
+      const asked: unknown[] = [];
+      let readyAt = Date.now() + 15_000;
+      const api = fakeApi({
+        [NOTIFY_PUSH_KEY.name]: () => ({ ok: true, data: { publicKey: VAPID_KEY, unsetCode: null } }),
+        [NOTIFY_REGISTER_TARGET.name]: (input) => {
+          asked.push(input);
+          const expiresAt = new Date(Date.now() + 60_000).toISOString();
+          if (Date.now() < readyAt)
+            return { ok: true, data: { status: 'refused', channel: 'push', code: 'channel.address_not_ready', expiresAt } };
+          queueMicrotask(() => {
+            for (const fn of listeners) fn({ data: { type: 'intafaced:push-verify', body: 'Your code is 314159.' } });
+          });
+          return { ok: true, data: { status: 'sent', channel: 'push', code: null, expiresAt } };
+        },
+        [NOTIFY_REMOVE_TARGET.name]: () => ({ ok: true, data: { removed: true } }),
+        [NOTIFY_VERIFY_TARGET.name]: () => ({ ok: true, data: { verified: true, code: null } }),
+        [NOTIFY_SET_MUTE.name]: () => ({ ok: true, data: [{ channel: 'push', muted: false }] }),
+      });
+
+      const young = enablePushDevice(api, 'user-young', host);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await young).toEqual({ kind: 'answer', answer: { result: 'done', words: 'Alerts are on for this device.' } });
+      expect(new Set(asked.map((input) => JSON.stringify(input))).size).toBe(1);
+
+      // An address that stays gone ends with the plain sentence, not with an endless wait.
+      readyAt = Infinity;
+      const gone = enablePushDevice(api, 'user-gone', host);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await gone).toMatchObject({ answer: { result: 'refused', words: 'Could not reach this device yet. Try again.' } });
+
+      // Switched off or signed out during the wait: the address is not registered once more.
+      asked.length = 0;
+      const left = enablePushDevice(api, 'user-left', host);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await disconnectPushForSignOut(api, host);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await left).toMatchObject({ answer: { result: 'refused' } });
+      expect(asked).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('removes server target and browser subscription on sign-out and on switching to another user', async () => {
     const unsub = vi.fn(async () => true);
     let hasSub = true;
@@ -210,18 +278,31 @@ describe('device push setup and cross-user isolation', () => {
         },
       },
     };
-    const removed: string[] = [];
+    const removed: unknown[] = [];
     const api = fakeApi({
+      [NOTIFY_TARGETS.name]: () => ({
+        ok: true,
+        data: [
+          {
+            channel: 'push',
+            address: SUB_ADDRESS,
+            locale: 'en',
+            verifiedAt: null,
+            devices: ['https://web.push.apple.com/phone-1', ENDPOINT],
+          },
+        ],
+      }),
       [NOTIFY_REMOVE_TARGET.name]: (input) => {
-        removed.push((input as { channel: string }).channel);
+        removed.push(input);
         return { ok: true, data: { removed: true } };
       },
     });
 
     // User A signs out -> server target removed + browser subscription unsubscribed + owner cleared.
     writePushOwner('user-a');
-    await disconnectPushForSignOut(api, 'user-a', host);
-    expect(removed).toEqual(['push']);
+    await disconnectPushForSignOut(api, host);
+    // Only this browser: their phone goes on hearing.
+    expect(removed).toEqual([{ channel: 'push', device: ENDPOINT }]);
     expect(unsub).toHaveBeenCalledTimes(1);
     expect(readPushOwner()).toBeNull();
 
@@ -245,14 +326,78 @@ describe('device push setup and cross-user isolation', () => {
     expect(unsub).toHaveBeenCalledTimes(3);
     expect(readPushOwner()).toBe('user-b');
 
+    // Catches: the laptop going silent because the phone was asked later, and a stranger's leftover kept because somebody has two devices.
+    const PHONE = 'https://web.push.apple.com/phone-1';
+    const phone = { state: 'on', to: JSON.stringify({ endpoint: PHONE }) } as const;
+    await reconcilePushOwner('user-b', { ...phone, devices: [PHONE, ENDPOINT] }, host);
+    expect(unsub).toHaveBeenCalledTimes(3);
+    expect(readPushOwner()).toBe('user-b');
+    // It says once which sign-in it is in, and again only if nobody heard it.
+    const told: unknown[] = [];
+    let reached = false;
+    const hearing = fakeApi({
+      [NOTIFY_KEEP_DEVICE.name]: (input) => {
+        told.push(input);
+        return reached ? { ok: true, data: { kept: true } } : { ok: false, code: 'unavailable', message: '' };
+      },
+    });
+    const open = () => reconcilePushOwner('user-b', { ...phone, devices: [PHONE, ENDPOINT] }, host, hearing);
+    await open();
+    reached = true;
+    await open();
+    await open();
+    expect(told).toEqual([{ device: ENDPOINT }, { device: ENDPOINT }]);
+    removed.length = 0;
+    await disableOtherDevices(api, host);
+    expect(removed).toEqual([{ channel: 'push', device: PHONE }]);
+
     // Explicit disable cleans both server and device.
     const off = await disablePushDevice(api, host);
     expect(off).toEqual({ result: 'done', words: 'Alerts are off for this device.' });
     expect(unsub).toHaveBeenCalledTimes(4);
+    expect(removed[1]).toEqual({ channel: 'push', device: ENDPOINT });
     expect(readPushOwner()).toBeNull();
+
+    hasSub = true;
+    await reconcilePushOwner('user-b', { ...phone, devices: [PHONE] }, host);
+    expect(unsub).toHaveBeenCalledTimes(5);
+
+    // Catches: a device of theirs the service doesn't name yet, thrown out of its own browser, and a stranger's leftover kept because nobody answered.
+    await reconcilePushOwner(null, null, host);
+    const asks = (answer: unknown) => {
+      hasSub = true;
+      unsub.mockClear();
+      return reconcilePushOwner('user-b', { ...phone, devices: [PHONE] }, host, fakeApi({ [NOTIFY_KEEP_DEVICE.name]: () => answer }));
+    };
+    expect(await asks({ ok: false, code: 'unavailable', message: '' })).toBe(false);
+    expect(unsub).not.toHaveBeenCalled();
+    expect(await asks({ ok: true, data: { kept: true } })).toBe(true);
+    expect(unsub).not.toHaveBeenCalled();
+    expect(readPushOwner()).toBe('user-b');
+    await reconcilePushOwner(null, null, host);
+    expect(await asks({ ok: true, data: { kept: false } })).toBe(false);
+    expect(unsub).toHaveBeenCalledTimes(1);
   });
 
-  it('unlocks device push setup only when svc-notify reports push configured and available, and hides non-urgent category toggles for push', async () => {
+  it('says for each device whether it hears, and how many others do', () => {
+    const at = (endpoint: string) => JSON.stringify({ endpoint });
+    const way = (row: object, own: string | null) => {
+      const channels = buildChannels([{ channel: 'push', configured: true, available: true }], [], [row as never]);
+      const telegram = { state: 'off', handle: null, test: false } as never;
+      const push = tellingOf({ channels, rows: [], telegram }, own).ways.find((one) => one.way === 'push')!;
+      return [push.state, push.here, push.others];
+    };
+    const row = { channel: 'push', address: at('b'), locale: 'en', verifiedAt: null };
+    // B was asked and hasn't said yes, and A hears. Nobody is told that nothing reaches them, and B is still asked.
+    expect(way({ ...row, devices: ['a'] }, 'a')).toEqual(['on', true, 0]);
+    expect(way({ ...row, devices: ['a'] }, 'b')).toEqual(['on', false, 1]);
+    expect(way({ ...row, verifiedAt: 'now', devices: ['b', 'a'] }, 'a')).toEqual(['on', true, 1]);
+    expect(way({ ...row, devices: [] }, 'b')).toEqual(['asked', true, 0]);
+    // A service that names no devices yet: the address is the only one.
+    expect(way({ ...row, verifiedAt: 'now' }, 'b')).toEqual(['on', true, 0]);
+  });
+
+  it('unlocks device push setup only when svc-notify reports push configured and available, and offers it for fills and alerts alone', async () => {
     const rows: Told['rows'] = (['security', 'orders', 'price_alerts', 'promotions'] as const).flatMap((category) =>
       (['in_app', 'email', 'push', 'sms'] as const).map((channel) => ({
         category,
@@ -291,7 +436,7 @@ describe('device push setup and cross-user isolation', () => {
     expect(channelState('push', probed.push.facts)).toBe('noTarget');
     expect(tellingOf({ channels: probed, rows, telegram }, null).ways.find((w) => w.way === 'push')?.state).toBe('not set up');
 
-    // Once verified on this browser -> channelState is 'on', push.here is true, and per-category toggles never list 'push'.
+    // Once verified on this browser -> channelState is 'on', push.here is true, and only fills and alerts list 'push'.
     const verified = buildChannels(
       [
         { channel: 'email', configured: false, available: false },
@@ -305,14 +450,21 @@ describe('device push setup and cross-user isolation', () => {
     const told = tellingOf({ channels: verified, rows, telegram }, ENDPOINT);
     expect(told.ways.find((w) => w.way === 'push')).toMatchObject({ state: 'on', here: true });
     for (const item of told.about) {
-      expect(item.can).not.toContain('push');
+      expect(item.can.includes('push')).toBe(item.id === 'orders' || item.id === 'price_alerts');
     }
 
-    // Price alerts never claim push delivery and refuse turning push on, even when device push is verified and available.
+    // An alert says it reaches the device, and its switch is the one of price alerts there.
+    const chosen: unknown[] = [];
     const storeOf = <T>(value: T) => ({ read: () => value, watch: () => () => {} });
     const loading = storeOf({ missing: 'loading' as const });
     const alerts = createAlerts({
-      api: () => fakeApi({}),
+      api: () =>
+        fakeApi({
+          [NOTIFY_SET_CATEGORY_PREF.name]: (input) => {
+            chosen.push(input);
+            return { ok: true, data: { rows: rows.map((row) => ({ ...row, enabled: false })), locked: false } };
+          },
+        }),
       userId: storeOf<string | null>('user-a'),
       kept: loading,
       rang: loading,
@@ -331,8 +483,9 @@ describe('device push setup and cross-user isolation', () => {
       permission: () => 'granted',
     });
     const alertWays = alerts.ways.read();
-    expect('value' in alertWays ? alertWays.value.map((w) => w.id) : []).toEqual(['here', 'email']);
-    expect(await alerts.turn('push', true)).toMatchObject({ refused: 'next.alert_way' });
+    expect('value' in alertWays ? alertWays.value.map((w) => w.id) : []).toEqual(['here', 'email', 'push']);
+    expect(await alerts.turn('push', false)).toEqual({ done: true });
+    expect(chosen).toMatchObject([{ category: 'price_alerts', channel: 'push', enabled: false }]);
   });
 
   it('gives the iPhone Home Screen step only on non-standalone iOS, stays clean on Android Chrome and iOS Home Screen, and adds the Brave restart note only on Brave', () => {

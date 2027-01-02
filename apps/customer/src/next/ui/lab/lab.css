@@ -1,0 +1,1573 @@
+/* Test an idea. The answer is the largest thing on the page, whatever it says. What stands beside it is read, not admired: rows of one height, hairlines, no boxes in boxes. */
+.glass main.lab {
+  display: grid;
+  gap: 11px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.9fr) 384px;
+  grid-template-rows: minmax(0, 1fr) 262px;
+  grid-template-areas: 'hero hero hero side' 'again every other side';
+}
+.glass main.lab.asking {
+  grid-template-columns: minmax(0, 1fr) 384px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: 'hero ideas' 'start ideas' 'past ideas';
+}
+.glass main.lab.asking:not(:has(.lab-start)) {
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: 'hero ideas' 'past ideas';
+}
+/*
+ * What is said over the picture may be long: a question about another idea's final check, or two warnings. Then the picture keeps a height it can be
+ * read at and the page rolls. What stands at the side fills the height there is and never makes it.
+ */
+@media (min-width: 1201px) {
+  .glass main.lab.answered:not(.failed, .starting, .trading) {
+    overflow: hidden auto;
+    scrollbar-width: none;
+    grid-template-rows: minmax(max-content, 1fr) var(--under, 262px);
+    & .lab-side {
+      contain: size;
+    }
+  }
+}
+.glass main.lab.answered .lab-hero > .lab-chart {
+  min-height: 250px;
+}
+/* Without an answer there is nothing to put beside it: no empty boxes with the names of what is missing. */
+@media (min-width: 1201px) {
+  .glass main.lab.answered.failed {
+    grid-template-columns: minmax(0, 1fr) 384px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'hero ideas' 'again ideas';
+    & :is(.lab-side, .lab-every, .lab-other, .lab-chart) {
+      display: none;
+    }
+    & .lab-ideas {
+      display: flex;
+    }
+    & .lab-hero > .lab-answer {
+      padding-bottom: 18px;
+    }
+  }
+}
+.glass .lab {
+  & .lab-hero {
+    grid-area: hero;
+  }
+  & .lab-start {
+    grid-area: start;
+  }
+  & .lab-past {
+    grid-area: past;
+  }
+  & .lab-ideas {
+    grid-area: ideas;
+  }
+  & .lab-again {
+    grid-area: again;
+  }
+  & .lab-every {
+    grid-area: every;
+    container-type: inline-size;
+  }
+  & .lab-other {
+    grid-area: other;
+  }
+  & .lab-side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    min-height: 0;
+  }
+  & .lab-side > :first-child {
+    flex: none;
+  }
+  & .lab-luck {
+    flex: 1 1 auto;
+  }
+  & .lab-hurt {
+    flex: 0 1 auto;
+  }
+  &.answered .lab-ideas {
+    display: none;
+  }
+  & .title h2 {
+    font-size: 13px;
+  }
+  & .title > span {
+    color: var(--w3);
+  }
+}
+.glass .lab-ask-body {
+  padding: 4px 18px 18px;
+  display: grid;
+  gap: 14px;
+}
+.glass .lab-go {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--w3);
+}
+.glass .lab-top {
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 14px;
+  & p {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--w3);
+  }
+  & p b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & > span {
+    display: flex;
+    gap: 6px;
+  }
+}
+.glass .lab-hero > .lab-answer {
+  padding: 4px 18px 10px;
+}
+.glass .lab-none {
+  padding: 2px 18px;
+}
+.glass .lab-hero > .lab-no {
+  padding: 0 18px 10px;
+}
+.glass .lab-again > .lab-numbers {
+  padding: 0 14px 8px 18px;
+}
+@media (min-width: 2600px) {
+  .glass main.lab.answered {
+    grid-template-columns: 520px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 560px;
+    --under: 400px;
+    grid-template-rows: minmax(0, 1fr) 400px;
+    grid-template-areas: 'ideas hero hero hero side' 'ideas again every other side';
+    & .lab-ideas {
+      display: flex;
+    }
+  }
+  .glass main.lab.asking {
+    grid-template-columns: minmax(0, 1fr) 900px;
+  }
+  .glass .lab-answer h2 {
+    font-size: 34px;
+    line-height: 42px;
+  }
+}
+@media (max-width: 1500px) {
+  .glass main.lab.answered {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.9fr) 332px;
+  }
+}
+@media (min-width: 1201px) and (max-width: 1360px) {
+  .glass .lab-again {
+    & > .lab-numbers {
+      padding-inline: 14px 10px;
+    }
+    & .lab-amount {
+      padding: 0 8px;
+      gap: 5px;
+    }
+  }
+}
+@media (max-width: 1200px) {
+  .glass main.lab.answered {
+    overflow: hidden auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 620px 262px max-content max-content;
+    grid-template-areas: 'hero hero' 'again every' 'side side' 'other other';
+    & .lab-side > * {
+      flex: none;
+    }
+  }
+  .glass main.lab.answered:not(.failed, .starting, .trading) {
+    grid-template-rows: max-content 262px max-content max-content;
+    & .lab-hero {
+      min-height: 620px;
+    }
+  }
+  .glass main.lab.asking,
+  .glass main.lab.asking:not(:has(.lab-start)) {
+    overflow: hidden auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+    grid-template-areas: none;
+    & > .pane {
+      grid-area: auto;
+    }
+    & > .lab-past {
+      height: 340px;
+    }
+  }
+}
+@media (max-width: 900px) {
+  .glass .lab .lab-back {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 18px;
+  }
+}
+
+/* ---- what the desktop and the phone share */
+:is(.glass, .ph) :is(.lab-go, .lab-back, .lab-asks, .lab-numbers, .lab-top, .lab-seal, .lab-answer, .title) .press {
+  width: auto;
+  flex: none;
+  height: 28px;
+  margin: 0;
+}
+:is(.glass, .ph) .lab-say {
+  display: block;
+  border-radius: var(--r);
+  background: rgba(var(--g0), 0.4);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
+  &:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+  & textarea {
+    display: block;
+    width: 100%;
+    min-height: 74px;
+    max-height: 38vh;
+    padding: 14px 16px;
+    border: 0;
+    outline: 0;
+    resize: none;
+    field-sizing: content;
+    background: none;
+    color: var(--w1);
+    font:
+      520 21px/30px Glass,
+      system-ui,
+      sans-serif;
+    letter-spacing: -0.006em;
+    user-select: text;
+    scrollbar-width: none;
+  }
+  & textarea::placeholder {
+    color: var(--w4);
+  }
+  &.code textarea {
+    font:
+      460 12.5px/19px ui-monospace,
+      Menlo,
+      monospace;
+    letter-spacing: 0;
+  }
+}
+:is(.glass, .ph) .lab-example {
+  min-height: 34px;
+  gap: 0;
+  & b {
+    width: 148px;
+    flex: none;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--w3);
+  }
+}
+:is(.glass, .ph) .lab-missing {
+  display: grid;
+  gap: 8px;
+  color: var(--w2);
+}
+:is(.glass, .ph) .lab-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+:is(.glass, .ph) .lab .picks,
+:is(.glass, .ph) .lab-fields .picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+:is(.glass, .ph) .lab-amount {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  white-space: nowrap;
+  gap: 7px;
+  border-radius: var(--r);
+  background: rgba(var(--g0), 0.34);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.17);
+  &:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+  &.wrong {
+    box-shadow: 0 0 0 1.2px var(--warn);
+  }
+  font-size: 11.5px;
+  color: var(--w3);
+  & input {
+    color: var(--w1);
+    font-weight: 590;
+    font-size: 13px;
+    text-align: right;
+  }
+  & select {
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--w1);
+    font: inherit;
+    font-weight: 590;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  & option {
+    color: CanvasText;
+    background: Canvas;
+  }
+  & i {
+    font-style: normal;
+    margin-left: -5px;
+    color: var(--w2);
+  }
+  & i:empty {
+    display: none;
+  }
+  & i.far {
+    margin-left: 0;
+    color: var(--w3);
+  }
+  & u {
+    margin-right: -6px;
+    color: var(--w2);
+    text-decoration: none;
+  }
+}
+:is(.glass, .ph) .lab-asks,
+:is(.glass, .ph) .lab-back {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--hair);
+  padding-top: 14px;
+  & h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+}
+:is(.glass, .ph) .lab-ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  & label {
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & q {
+    color: var(--w1);
+    font-weight: 560;
+  }
+  & .small-field {
+    display: flex;
+    align-items: center;
+    height: 34px;
+    padding: 0 3px 0 11px;
+    & input {
+      flex: 1;
+      min-width: 0;
+      color: var(--w1);
+      font-size: 13px;
+      text-align: start;
+    }
+    & input::placeholder {
+      color: var(--w4);
+    }
+  }
+}
+/* The idea that stands in the way of this one, to go to. */
+:is(.glass, .ph) .lab-keeper {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  color: var(--w2);
+  text-wrap: pretty;
+  & p {
+    max-width: 88ch;
+  }
+  & .lab-idea {
+    width: 100%;
+    padding-block: 9px;
+    background: rgba(var(--t3), 0.045);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+}
+/*
+ * Ideas in place of theirs. None is what they said, so what is different has the size and the light of the idea itself and stands beside it. How much of
+ * it is theirs is told three ways: by its name, its sign and its edge, which is whole, broken or not there.
+ */
+:is(.glass, .ph) .lab-near {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  & button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 5px 28px;
+    width: 100%;
+    padding: 9px 12px 11px;
+    border-inline-start: 2px solid transparent;
+    background: rgba(var(--t3), 0.045);
+    text-align: start;
+    text-wrap: pretty;
+    line-height: 19px;
+    font-size: 13px;
+    color: var(--w1);
+    &.almost {
+      border-inline-start: 2px solid var(--w1);
+    }
+    &.like_it {
+      border-inline-start: 2px dashed var(--w3);
+    }
+    &.to_start {
+      background: none;
+      box-shadow: inset 0 0 0 1px var(--hair);
+    }
+    &:hover,
+    &:focus-visible {
+      background: rgba(var(--t3), 0.1);
+    }
+  }
+  & strong {
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--w2);
+  }
+  & i {
+    display: inline-block;
+    width: 17px;
+    font-style: normal;
+  }
+  & b {
+    font-weight: 600;
+  }
+  & em {
+    font-style: normal;
+    font-size: 12px;
+    color: var(--w3);
+  }
+}
+/* Beside the name of the offer on a wide page, and under the idea on the phone. */
+.glass .lab-near em {
+  grid-area: 1 / 2;
+}
+.ph .lab-near button {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ph .lab-near em {
+  margin-top: 5px;
+}
+.ph .lab-wrote {
+  padding-inline: 6px 0;
+  scroll-margin-top: 14px;
+}
+:is(.glass, .ph) .lab-wrote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  color: var(--w3);
+  & > span {
+    min-width: 0;
+    max-height: 96px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  & q {
+    color: var(--w1);
+  }
+  & .press {
+    width: auto;
+    flex: none;
+    height: 28px;
+    margin: 0;
+  }
+}
+:is(.glass, .ph) .lab-back {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  column-gap: 48px;
+  & section {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+  }
+  & > .warn,
+  & > footer {
+    grid-column: 1 / -1;
+  }
+  & .lab-facts {
+    padding: 0;
+  }
+  & ol {
+    list-style: none;
+    display: grid;
+    gap: 5px;
+    counter-reset: say;
+  }
+  & ol li {
+    display: flex;
+    gap: 10px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--w2);
+    counter-increment: say;
+    display: block;
+    padding-left: 24px;
+    text-indent: -24px;
+  }
+  & ol li::before {
+    content: counter(say);
+    display: inline-block;
+    width: 24px;
+    text-indent: 0;
+    font-size: 11px;
+    color: var(--w4);
+  }
+  & li b,
+  & p b {
+    font-weight: 590;
+    color: var(--w1);
+  }
+  & p {
+    color: var(--w3);
+    max-width: 104ch;
+    text-wrap: pretty;
+  }
+  & p.warn {
+    color: var(--warn);
+  }
+  & .lab-notes {
+    list-style: none;
+    display: grid;
+    gap: 3px;
+    color: var(--w3);
+    & q {
+      color: var(--w2);
+    }
+  }
+  & footer {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+  }
+}
+:is(.glass, .ph) .lab-answer {
+  display: grid;
+  gap: 5px;
+  color: var(--w2);
+  font-size: 13.5px;
+  line-height: 20px;
+  user-select: text;
+  & h2 {
+    font-size: 27px;
+    line-height: 34px;
+    font-weight: 560;
+    letter-spacing: -0.014em;
+    color: var(--w1);
+    margin-bottom: 1px;
+    text-wrap: balance;
+  }
+  & h2 b {
+    font-weight: 640;
+  }
+  & .lab-heed {
+    color: var(--w1);
+    font-weight: 560;
+  }
+  & .lab-asked {
+    display: grid;
+    gap: 3px;
+    & > div {
+      display: grid;
+      grid-template-columns: 104px minmax(0, 1fr);
+    }
+    & dt {
+      color: var(--w3);
+    }
+    & b {
+      color: var(--w1);
+      font-weight: 580;
+    }
+  }
+  & small {
+    font-size: 11.5px;
+    color: var(--w3);
+  }
+  & .picks {
+    margin-top: 5px;
+  }
+  & .picks .press {
+    padding: 0 12px;
+  }
+}
+:is(.glass, .ph) .lab-runs {
+  display: block;
+  position: relative;
+  height: 2px;
+  margin-top: 8px;
+  overflow: hidden;
+  background: rgba(var(--t3), 0.1);
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 24%;
+    background: rgba(var(--t1), 0.7);
+    animation: lab-runs 1.1s cubic-bezier(0.4, 0, 0.4, 1) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      width: 100%;
+      animation: none;
+      opacity: 0.4;
+    }
+  }
+}
+:is(.glass, .ph) :is(.lab-asks, .lab-keeper) .picks button {
+  padding-inline: 12px;
+}
+/* What they never said: bright enough that nobody says yes without seeing it. */
+:is(.glass, .ph) .lab-back .lab-assumed {
+  grid-column: 1 / -1;
+  gap: 8px;
+  padding: 11px 13px 12px;
+  border-radius: var(--r);
+  background: rgba(var(--t3), 0.05);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.3);
+  & > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    color: var(--w2);
+  }
+  & > div > span:first-child {
+    width: 168px;
+  }
+  & .picks button {
+    padding-inline: 10px;
+  }
+}
+:is(.glass, .ph) .lab-forget {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--hair);
+  & p {
+    flex: 1 0 100%;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & b {
+    color: var(--w1);
+    font-weight: 590;
+  }
+  & .press {
+    width: auto;
+    height: 28px;
+    margin: 0;
+  }
+}
+:is(.glass, .ph) .lab-gone {
+  color: var(--w1);
+  max-width: 88ch;
+  text-wrap: pretty;
+}
+/* The first past of a coin takes minutes, so the wait has a place of its own and a clock that goes on. */
+:is(.glass, .ph) .lab-longer {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 10px 14px;
+  margin-top: 4px;
+  & .lab-runs {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  & p {
+    max-width: 88ch;
+    color: var(--w2);
+  }
+  & > .n {
+    font-size: 15px;
+    line-height: 20px;
+    color: var(--w1);
+  }
+}
+@keyframes lab-runs {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(420%);
+  }
+}
+:is(.glass, .ph) .lab-chart {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 14px 10px 18px;
+  display: flex;
+  flex-direction: column;
+}
+:is(.glass, .ph) .lab-key {
+  flex: none;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 11.5px;
+  color: var(--w3);
+  white-space: nowrap;
+  overflow: hidden;
+  & b {
+    color: var(--w1);
+    font-weight: 580;
+  }
+  & .k-days {
+    margin-left: auto;
+  }
+  & :is(.k-idea, .k-hold, .k-while, .k-beside)::before {
+    content: '';
+    display: inline-block;
+    width: 14px;
+    height: 0;
+    margin-right: 7px;
+    vertical-align: 3px;
+    border-top: 2px solid var(--w1);
+  }
+  & .k-hold.k-hold::before {
+    border-top: 1px solid var(--w3);
+  }
+  & .k-while.k-while::before {
+    border-image: linear-gradient(90deg, var(--up) 50%, var(--down) 50%) 1;
+  }
+  & .k-beside.k-beside::before {
+    border-top-style: dashed;
+    border-top-width: 1px;
+  }
+}
+:is(.glass, .ph) .lab-paper {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+  & canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+}
+/* The days nobody has looked at lie in the picture itself, closed, where they come in time. */
+:is(.glass, .ph) .lab-kept {
+  position: absolute;
+  top: 26px;
+  bottom: 0;
+  right: 0;
+  border-left: 1px solid rgba(var(--t3), 0.3);
+  background: repeating-linear-gradient(118deg, rgba(var(--t3), 0.055) 0 1px, transparent 1px 8px);
+}
+:is(.glass, .ph) .lab-seal {
+  /* It ends above the dates under the picture (20 high), so that what is longer rolls and never lies over them. */
+  height: calc(100% - 22px);
+  overflow: hidden auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 12px 12px 4px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--w3);
+  & > b {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+  }
+  & strong {
+    font-size: 19px;
+    line-height: 24px;
+    font-weight: 600;
+  }
+  & em {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & .press {
+    margin-top: 3px;
+    max-width: 100%;
+  }
+  & .press + .press {
+    margin-top: 0;
+  }
+}
+:is(.glass, .ph) .lab-costs {
+  list-style: none;
+  padding: 0 18px 12px;
+  & li {
+    display: grid;
+    grid-template-columns: 152px minmax(0, 1fr) 72px;
+    align-items: center;
+    gap: 12px;
+    height: 25px;
+    font-size: 12px;
+  }
+  & .name {
+    color: var(--w2);
+  }
+  & .sum {
+    height: 30px;
+  }
+  & .sum .name,
+  & .sum .n {
+    font-weight: 590;
+  }
+  & .sum .name {
+    color: var(--w1);
+  }
+  & .sum:last-child {
+    border-top: 1px solid var(--hair);
+    margin-top: 3px;
+  }
+  & i {
+    position: relative;
+    height: 9px;
+  }
+  & u {
+    position: absolute;
+    top: -8px;
+    bottom: -8px;
+    width: 1px;
+    background: rgba(var(--t3), 0.16);
+  }
+  & s {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: currentColor;
+    opacity: 0.85;
+  }
+  & s:not(.up, .down) {
+    color: var(--w4);
+  }
+}
+:is(.glass, .ph) .lab-hundred {
+  display: grid;
+  grid-template: 1fr 1fr / none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px 2px;
+  height: 21px;
+  margin: 2px 10px 8px;
+  & i {
+    background: rgba(var(--t3), 0.17);
+  }
+  & i.on {
+    background: var(--w1);
+  }
+}
+.ph .lab-hundred {
+  height: 25px;
+  margin-inline: 16px;
+}
+:is(.glass, .ph) .lab-checks button {
+  color: var(--w2);
+  line-height: 18px;
+  &:hover {
+    color: var(--w1);
+  }
+}
+.ph .lab-checks button {
+  min-height: 32px;
+  flex: 1;
+}
+.ph .lab-checks li:has(button) {
+  align-items: center;
+}
+:is(.glass, .ph) .lab-checks {
+  list-style: none;
+  padding: 2px 10px 0;
+  & li {
+    display: flex;
+    gap: 10px;
+    padding: 6px 0;
+    border-top: 1px solid var(--hair);
+  }
+  & i {
+    flex: none;
+    width: 15px;
+    font-style: normal;
+    font-weight: 640;
+    text-align: center;
+    color: var(--w3);
+  }
+  & .good i {
+    color: var(--up);
+  }
+  & .bad i {
+    color: var(--down);
+  }
+  & .watch i {
+    color: var(--w1);
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small b {
+    white-space: nowrap;
+  }
+  & small {
+    display: block;
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  & small b {
+    color: var(--w2);
+    font-weight: 560;
+  }
+}
+:is(.glass, .ph) .lab-facts {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto;
+  column-gap: 12px;
+  padding: 0 10px 6px;
+  & > * {
+    line-height: 25px;
+  }
+  & dt {
+    color: var(--w2);
+  }
+  & dd {
+    text-align: right;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & dd.down {
+    color: var(--down);
+  }
+}
+.glass .lab .words b {
+  color: var(--w1);
+  font-weight: 560;
+}
+:is(.glass, .ph) .lab-numbers {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  & .lab-fields {
+    flex: 1;
+  }
+}
+:is(.glass, .ph) .lab-tries {
+  list-style: none;
+  & li {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  & .item {
+    flex: 1;
+    min-width: 0;
+  }
+  & .name {
+    flex: 0 0 84px;
+  }
+  & .n {
+    flex: 0 0 62px;
+  }
+  & .lab-told {
+    color: var(--w3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .on .item {
+    background: var(--plate);
+    box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
+    border-radius: var(--r);
+  }
+  & .n b {
+    font-weight: 580;
+  }
+}
+:is(.glass, .ph) .lab-beside {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  color: var(--w3);
+  border-radius: var(--r);
+  &:hover,
+  &[aria-pressed='true'] {
+    color: var(--w1);
+  }
+  &[aria-pressed='true'] {
+    background: var(--plate);
+  }
+}
+:is(.glass, .ph) :is(.lab-trades, .lab-versus) {
+  width: 100%;
+  border-collapse: collapse;
+  & th {
+    font-weight: 460;
+    text-align: left;
+    color: var(--w3);
+  }
+  & td,
+  & th {
+    padding: 0 10px;
+    height: 26px;
+    white-space: nowrap;
+  }
+  & :is(td, thead th):last-child {
+    text-align: right;
+  }
+  & td {
+    color: var(--w2);
+  }
+  & td.up {
+    color: var(--up);
+  }
+  & td.down {
+    color: var(--down);
+  }
+  /* What the exchange did with the trade above it: a sentence, over the whole width. */
+  & tr.forced td {
+    height: auto;
+    padding-bottom: 6px;
+    white-space: normal;
+    text-align: left;
+    color: var(--w3);
+  }
+}
+@container (max-width: 350px) {
+  .glass .lab-trades :is(td, th) {
+    padding: 0 7px;
+  }
+  .glass .lab-trades tr > :nth-child(2) {
+    display: none;
+  }
+}
+:is(.glass, .ph) .lab-trades thead th {
+  position: sticky;
+  top: 0;
+  font-size: 11px;
+}
+:is(.glass, .ph) .lab-versus {
+  margin: 0 8px 10px;
+  width: calc(100% - 16px);
+  & :is(td, thead th) {
+    text-align: right;
+  }
+  & thead th {
+    color: var(--w1);
+    font-weight: 580;
+  }
+  & tbody tr {
+    border-top: 1px solid var(--hair);
+  }
+}
+/* What is said under the table begins where its rows do. */
+.glass .lab .lab-versus ~ .words {
+  margin-inline: 8px;
+}
+:is(.glass, .ph) .lab-else {
+  list-style: none;
+  & .name {
+    flex: 0 0 44px;
+  }
+  & .n {
+    flex: 0 0 56px;
+  }
+  & .n.dim {
+    flex: 0 0 80px;
+    color: var(--w3);
+  }
+  & .n b {
+    font-weight: 580;
+  }
+  & .item {
+    gap: 9px;
+  }
+  & .lab-told {
+    color: var(--w3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+:is(.glass, .ph) .lab-next {
+  padding: 6px 10px 0;
+}
+:is(.glass, .ph) .lab-idea {
+  min-height: 46px;
+  & .name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    line-height: 17px;
+  }
+  & .name > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .name small {
+    margin: 0;
+    line-height: 15px;
+    white-space: normal;
+  }
+  & .n {
+    display: grid;
+    line-height: 17px;
+  }
+  & .n b {
+    font-weight: 580;
+  }
+  & .n small {
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+  }
+}
+
+/* ---- the phone: one column, 44 under the thumb, and nothing beside anything that has to be read first */
+.ph main.lab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 calc(var(--foot) + 24px);
+  & .lab-way {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 0 6px;
+    color: var(--w1);
+    font-size: 13.5px;
+    font-weight: 600;
+    & h2 {
+      margin: 0;
+      font: inherit;
+    }
+    & .back-to,
+    & .press {
+      --bh: 32px;
+      width: auto;
+      margin: 0;
+    }
+  }
+  & .press:not(.lab-way *, .ttl *) {
+    --bh: 40px;
+    --bf: 13px;
+    height: 40px;
+  }
+  & .lab-alone {
+    padding-top: 14px;
+  }
+  &.asking .lab-hero {
+    padding: 10px 10px 14px;
+    display: grid;
+    gap: 12px;
+  }
+  &.answered .lab-hero {
+    padding: 14px 0 6px;
+  }
+  &.asking:has(.lab-back, .lab-asks) .lab-say textarea {
+    min-height: 0;
+  }
+  & .lab-say textarea {
+    min-height: 104px;
+    max-height: 40vh;
+    padding: 12px 13px;
+    /* Below 16 the phone zooms in when somebody types. */
+    font-size: 18px;
+    line-height: 25px;
+  }
+  & .lab-say.code textarea {
+    font-size: 16px;
+    line-height: 21px;
+  }
+  & .lab-go {
+    display: grid;
+    gap: 10px;
+    color: var(--w3);
+    font-size: 12px;
+    line-height: 16px;
+    padding: 0 4px;
+    & .press {
+      width: 100%;
+      height: 44px;
+      margin: 0 -4px;
+      width: calc(100% + 8px);
+    }
+  }
+  & .item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 16px;
+    white-space: nowrap;
+  }
+  & button.item:active {
+    background: rgba(var(--t3), 0.13);
+  }
+  & .item .name {
+    color: var(--w1);
+    font-weight: 540;
+  }
+  & .lab-example {
+    display: block;
+    padding: 9px 16px;
+    white-space: normal;
+    border-top: 1px solid var(--hair);
+    & b {
+      display: block;
+      width: auto;
+      line-height: 18px;
+    }
+    & span {
+      display: block;
+      line-height: 17px;
+      font-size: 12.5px;
+      text-wrap: pretty;
+    }
+  }
+  & .ttl + .lab-example {
+    border-top: 0;
+  }
+  & .lab-words {
+    color: var(--w2);
+    border-top: 1px solid var(--hair);
+    margin-top: 6px;
+  }
+  & .lab-ask,
+  & .lab-back {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  & .lab-back,
+  & .lab-asks {
+    padding: 14px 6px 0;
+  }
+  & .lab-ask {
+    gap: 8px;
+    & .small-field {
+      height: 44px;
+      border-radius: var(--r);
+      background: rgba(var(--g0), 0.4);
+      box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
+      & input {
+        height: 100%;
+        font-size: 16px;
+      }
+      & .press {
+        height: 36px;
+      }
+    }
+  }
+  & .lab-back footer {
+    display: flex;
+    margin: 0 -6px;
+    position: sticky;
+    bottom: 0;
+    padding: 6px 0 calc(var(--foot) + 4px);
+    background: linear-gradient(transparent, rgb(var(--g0)) 9px);
+    & .press {
+      background: rgb(var(--g1));
+      height: 44px;
+      flex: 0 0 72px;
+      justify-content: center;
+    }
+    & .press:first-child {
+      flex: 1;
+    }
+  }
+  & :is(.lab-answer, .lab-asks) .picks .press {
+    height: 44px;
+    flex: 1;
+    justify-content: center;
+  }
+  & .lab-back .lab-longer {
+    order: -2;
+  }
+  & .lab-longer {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    & p {
+      grid-column: 1 / -1;
+    }
+    & .press {
+      height: 44px;
+      padding-inline: 22px;
+    }
+  }
+  /* Below the fold a yes would come before it was seen. */
+  & .lab-back .lab-assumed {
+    order: -1;
+    padding: 12px 12px 14px;
+    & > div > span:first-child {
+      width: 100%;
+    }
+    & .picks {
+      flex-wrap: nowrap;
+      width: 100%;
+    }
+    & .picks button {
+      flex: 1 1 auto;
+      height: 38px;
+      padding-inline: 4px;
+      justify-content: center;
+      white-space: nowrap;
+    }
+  }
+  & .lab-forget {
+    padding: 12px 16px;
+    & .press {
+      height: 44px;
+      flex: 1;
+      justify-content: center;
+    }
+  }
+  & .lab-gone {
+    padding: 0 6px;
+    line-height: 19px;
+  }
+  & .lab-said b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & .lab-said {
+    display: block;
+    padding: 0 16px 8px;
+    color: var(--w3);
+    line-height: 17px;
+    font-size: 12.5px;
+    text-wrap: pretty;
+  }
+  & .lab-answer {
+    padding: 0 16px 8px;
+    font-size: 13.5px;
+    & h2 {
+      font-size: 26px;
+      line-height: 31px;
+      margin-bottom: 4px;
+    }
+    /* The question runs into its answer, so a narrow column doesn't make five lines of three words. */
+    & .lab-asked {
+      gap: 7px;
+      & > div {
+        display: block;
+      }
+      & :is(dt, dd) {
+        display: inline;
+      }
+      & dt {
+        margin-inline-end: 6px;
+        color: var(--w1);
+        font-weight: 580;
+      }
+    }
+  }
+  & .lab-no:not(.ph .lab-asks *) {
+    padding: 4px 16px 8px;
+  }
+  & .lab-chart {
+    height: 286px;
+    flex: none;
+    margin: 0 12px 4px 16px;
+  }
+  & .pane:not(.lab-hero) .lab-chart {
+    height: 176px;
+  }
+  & .lab-key {
+    gap: 0 12px;
+    font-size: 11px;
+    line-height: 18px;
+    height: auto;
+    min-height: 40px;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    & .k-days {
+      flex: 1 0 100%;
+      margin: 0;
+    }
+  }
+  & .pane:not(.lab-hero) .lab-key {
+    min-height: 20px;
+  }
+  & .lab-numbers {
+    display: grid;
+    gap: 10px;
+    padding: 0 10px 10px;
+    & .press {
+      width: 100%;
+      height: 44px;
+    }
+  }
+  & .lab-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    & .picks,
+    & > :has(.far),
+    & > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+  & .lab-amount {
+    height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
+    color: var(--w2);
+    & label {
+      flex: 1;
+      white-space: nowrap;
+      line-height: 44px;
+    }
+    & :is(input, select) {
+      font-size: 16px;
+      height: 44px;
+    }
+  }
+  & .lab-costs {
+    padding: 0 16px 8px;
+    & li {
+      gap: 10px;
+      height: 28px;
+      font-size: 12.5px;
+    }
+    & .n {
+      text-align: right;
+    }
+  }
+  & .lab-checks,
+  & .lab-facts {
+    padding-inline: 16px;
+  }
+  & .lab-back .lab-facts {
+    padding: 0;
+  }
+  & .lab-facts > * {
+    line-height: 28px;
+  }
+  & .lab-seal {
+    padding: 14px 16px 12px;
+    font-size: 13px;
+    line-height: 18px;
+    & > b {
+      font-size: 13.5px;
+    }
+    & .press {
+      width: 100%;
+      margin-top: 4px;
+    }
+  }
+  & .lab-tries li {
+    padding-inline-end: 10px;
+  }
+  & .lab-beside {
+    height: 36px;
+    font-size: 12px;
+  }
+  & .item .lab-told {
+    flex: 1;
+    min-width: 0;
+  }
+  & .lab-keeper .lab-idea {
+    padding-block: 9px;
+  }
+  & .lab-idea {
+    min-height: 52px;
+    & .name {
+      flex: 1;
+      min-width: 0;
+    }
+    /* Their own words are what they look for: two lines of them, and then the dots. */
+    & .name > span {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+    }
+    & .name small {
+      margin-top: 2px;
+      font-size: 11px;
+      color: var(--w3);
+      font-weight: 460;
+    }
+    & .n {
+      text-align: right;
+    }
+  }
+  & .lab-next {
+    padding: 6px 16px 10px;
+    & button {
+      --bh: 36px;
+    }
+  }
+  & :is(.lab-trades, .lab-versus) {
+    & td,
+    & th {
+      height: 32px;
+      padding: 0 6px;
+    }
+    & :is(td, th):first-child {
+      padding-inline-start: 16px;
+    }
+    & :is(td, th):last-child {
+      padding-inline-end: 16px;
+    }
+  }
+  & .ttl {
+    scroll-margin-top: 20px;
+  }
+  & .lab-versus {
+    margin: 0;
+    width: 100%;
+  }
+  & .lab-end {
+    padding: 4px 16px;
+  }
+}
+/* No dock lies over this room, so nothing at its foot has to fade away under one. */
+.ph .scene:has(main.lab)::after {
+  height: var(--foot);
+}

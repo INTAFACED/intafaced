@@ -259,6 +259,23 @@ pub fn serve<D: Door>(
     });
 }
 
+/// An address as our own log may show it: which call it was. Whose, and the code of something, are in the parts with a digit, a capital or a
+/// sign in them, and in what stands behind the question mark.
+fn logged_path(url: &str) -> String {
+    let path = url.split_once('?').map_or(url, |(path, _)| path);
+    path.split('/')
+        .map(|part| {
+            let word = part.len() <= 64
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphabetic() || matches!(c, '.' | '-' | '_'));
+            let version = matches!(part, "v1" | "v2" | "v3");
+            if word || version { part } else { "…" }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 fn answer<D: Door>(mut req: tiny_http::Request, app: &App<D>, log: &Logger, telemetry: &Telemetry) {
     let started = Clock::now();
     let request_id = app.wire.next_request_id();
@@ -289,7 +306,7 @@ fn answer<D: Door>(mut req: tiny_http::Request, app: &App<D>, log: &Logger, tele
                 "req",
                 Json::obj([
                     ("method", Json::str(method.clone())),
-                    ("url", Json::str(url.clone())),
+                    ("url", Json::str(logged_path(&url))),
                     ("remoteAddress", Json::str(remote)),
                 ]),
             ),
@@ -304,7 +321,12 @@ fn answer<D: Door>(mut req: tiny_http::Request, app: &App<D>, log: &Logger, tele
         .enabled()
         .then(|| Started::begin(traceparent.as_deref()));
     let mut bytes = Vec::new();
-    let _ = req.as_reader().read_to_end(&mut bytes);
+    // tiny_http hands us a bounded, complete body. Never route a prefix if a reader fails.
+    if req.as_reader().read_to_end(&mut bytes).is_err() {
+        app.observe(&method, 400, started.elapsed());
+        let _ = req.respond(tiny_http::Response::empty(400));
+        return;
+    }
     let body = String::from_utf8_lossy(&bytes);
     let peer = req
         .remote_addr()
@@ -342,8 +364,7 @@ fn answer<D: Door>(mut req: tiny_http::Request, app: &App<D>, log: &Logger, tele
         );
     }
     if let Some(span) = span {
-        let path = url.split_once('?').map_or(url.as_str(), |(p, _)| p);
-        telemetry.record(span.end(&method, path, status));
+        telemetry.record(span.end(&method, &logged_path(&url), status));
     }
     let ms = started.elapsed().as_secs_f64();
     #[expect(
@@ -446,6 +467,55 @@ mod tests {
         assert!(
             !text.contains("accept failed"),
             "unexpected error logs on shutdown: {text}"
+        );
+    }
+
+    // Keeps: a log line is about the call, never about the person.
+    #[test]
+    fn the_log_says_which_call_it_was_and_not_what_was_asked_for() {
+        for (asked, logged) in [
+            (
+                "/trpc/cards.list?input=%7B%22userId%22%3A1%7D",
+                "/trpc/cards.list",
+            ),
+            ("/v1/links/hY7kQ2mNpR4sTv8w", "/v1/links/…"),
+            (
+                "/v1/people/someone@example.com/x?token=abc",
+                "/v1/people/…/x",
+            ),
+            ("/health", "/health"),
+        ] {
+            assert_eq!(logged_path(asked), logged);
+        }
+
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let addr = server.server_addr().to_ip().unwrap();
+        let app = App {
+            wire: Plain(RequestIds::new()),
+            service_name: "svc-test".to_owned(),
+            ready_body: "{}".to_owned(),
+        };
+        let logged = Arc::new(Mutex::new(Vec::new()));
+        let log = Logger::new("info", Box::new(Sink(Arc::clone(&logged))));
+        let fetch: Arc<dyn Fetch> = Arc::new(UreqFetch::new());
+        let telemetry = Telemetry::start(false, "svc-test", "", "test", fetch, log.clone());
+        let stop = Arc::new(AtomicBool::new(false));
+        std::thread::scope(|s| {
+            let handle = s.spawn(|| serve(&server, &app, &log, &telemetry, &stop));
+            let mut conn = TcpStream::connect(addr).unwrap();
+            conn.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            conn.write_all(b"GET /v1/links/hY7kQ2mNpR4sTv8w?token=planted HTTP/1.1\r\nhost: svc-test\r\nconnection: close\r\n\r\n")
+                .unwrap();
+            let mut reply = String::new();
+            conn.read_to_string(&mut reply).unwrap();
+            stop.store(true, Ordering::SeqCst);
+            handle.join().unwrap();
+        });
+        let text = String::from_utf8_lossy(&logged.lock().unwrap()).into_owned();
+        assert!(text.contains("/v1/links/…"), "{text}");
+        assert!(
+            !text.contains("hY7kQ2mNpR4sTv8w") && !text.contains("planted"),
+            "{text}"
         );
     }
 

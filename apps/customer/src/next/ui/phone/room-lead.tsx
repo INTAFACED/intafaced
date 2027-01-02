@@ -1,5 +1,6 @@
 /** Shared room header on the phone: one figure lying on the liquid. */
 import type { JSX, ReactNode } from 'react';
+import { Feedback } from '../../base/feedback.tsx';
 
 export const Lead = ({
   label,
@@ -14,6 +15,7 @@ export const Lead = ({
 }): JSX.Element => (
   <header className="lead-in">
     <h1>{label}</h1>
+    <Feedback />
     {aside}
     <strong>{figure}</strong>
     <p>{children}</p>

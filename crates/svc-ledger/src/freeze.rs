@@ -10,6 +10,7 @@ use crate::status::{FREEZE_COLUMNS, FREEZE_MISSING, FreezeState, freeze_row};
 
 pub const FREEZE_ATTRIBUTED: &str = "ledger.freeze_attributed";
 pub const MISSING_OPERATOR: &str = "missing_operator";
+pub const FREEZE_CHANGED: &str = "ledger.freeze_changed";
 pub const OUTBOX_PAYLOAD: &str = "ledger.outbox_payload";
 pub const SUBJECT: &str = "intafaced.ledger.freeze.updated";
 pub const VERSION: i64 = 1;
@@ -25,6 +26,8 @@ pub enum Command<'a> {
     Thaw {
         actor: &'a str,
         confirm_operator_id: Option<&'a str>,
+        /// Which freeze the two people agreed to lift (`changed_at_precise`). A newer one stays.
+        of: &'a str,
     },
 }
 
@@ -112,9 +115,16 @@ pub fn write_in(
         Command::Thaw {
             actor,
             confirm_operator_id,
+            of,
         } => {
             if !current.frozen {
                 return Ok((current, false));
+            }
+            if current.changed_at_precise != of {
+                return Err(StoreError::new(
+                    "Posting was frozen again after this thaw was approved, so it stays frozen. Look at the new reason and approve again",
+                    Some(FREEZE_CHANGED),
+                ));
             }
             if let Some(refused) = unfreeze_refusal(&current, Some(actor), confirm_operator_id) {
                 return Err(StoreError::new(refused, Some(MISSING_OPERATOR)));

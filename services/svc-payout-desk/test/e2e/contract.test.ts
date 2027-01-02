@@ -24,7 +24,7 @@ let chain: LocalChain;
 let reader: Chain;
 beforeAll(async () => {
   chain = await startLocalChain();
-  reader = new Chain(chain.url, 200, chain.contract.toLowerCase() as Address);
+  reader = new Chain(chain.url, 200, { contract: chain.contract.toLowerCase() as Address });
 });
 afterAll(() => chain?.stop());
 
@@ -92,6 +92,42 @@ describe('paying a list', () => {
       );
     }
   });
+});
+
+// Catches: somebody whose wallet only delegates to code (EIP-7702) is told that they can't be paid; the network of the ordinary tests has no code.
+it('a wallet that delegates is a person, and a contract is a contract, whatever its code begins with', async () => {
+  const [plain, delegating, contract, alike] = [hex(20), hex(20), hex(20), hex(20)] as Address[];
+  await chain.client.setCode({ address: delegating!, bytecode: `0xef0100${chain.contract.slice(2)}` as Hex });
+  // As long as a delegation, and none.
+  await chain.client.setCode({ address: contract!, bytecode: `0x${'00'.repeat(23)}` });
+  await chain.client.setCode({ address: alike!, bytecode: '0x00' });
+  await chain.block(delegating!);
+  const { contracts, blocked } = await reader.checkAddresses([plain!, delegating!, contract!, alike!]);
+  expect([...contracts]).toEqual([contract, alike]);
+  expect([...blocked]).toEqual([delegating]);
+});
+
+// Catches: whoever submits gives just so little gas that the payout goes through and somebody in it is left out.
+// Two things see to it. A call gets at most 63 of 64 parts of the gas, so after a transfer that ran out of it too little is left to finish the
+// payout, and all of it is taken back: with Circle's token of today this holds without the contract's own `ROOM` (tried on 1 January 2027).
+// `ROOM` is for a token whose transfer would cost many times more, which Circle can put in its place.
+it('however little gas it gets, everybody is paid or nobody is', async () => {
+  const firm = await newWallet(usdc(100_000));
+  // A payout of its own each time, for people who have never held any.
+  const fresh = async () => {
+    const [lines, t] = [people(6), await terms(firm.address)];
+    return { lines, data: payCall(t, { lines, firmSignature: await signMoney(firm, t, lines), secondSignature: '0x' }) };
+  };
+  const enough = await chain.client.estimateGas({ account: submitter, to: chain.contract, data: (await fresh()).data });
+  const seen = new Set<string>();
+  for (let gas = enough + 20_000n; gas > 60_000n; gas -= 2_500n) {
+    const { lines, data } = await fresh();
+    const { status } = await send(data, gas);
+    const got = await Promise.all(lines.map((l) => holds(l.address)));
+    expect(got, `with ${gas}`).toEqual(lines.map((l) => (status === 'success' ? l.units : 0n)));
+    seen.add(status);
+  }
+  expect([...seen]).toEqual(['success', 'reverted']);
 });
 
 describe('what a stranger with the signature can do', () => {
@@ -189,7 +225,7 @@ it('how many transactions an account had sent, proven, and in the same answer at
   const proxy = new RpcProxy(chain.url);
   await proxy.start();
   try {
-    const liar = new Chain(proxy.url, 200, chain.contract.toLowerCase() as Address);
+    const liar = new Chain(proxy.url, 200, { contract: chain.contract.toLowerCase() as Address });
     proxy.rule = (call) => (call.method === 'eth_getTransactionCount' ? 'nothing there' : undefined);
     await expect(liar.sentAt(submitter.address, after.hash!)).rejects.toThrow();
   } finally {

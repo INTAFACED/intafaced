@@ -58,7 +58,9 @@ describe('a fast withdrawal goes only as the person confirmed it', () => {
   let url: string;
   let store: InMemoryPreparedActionStore;
   let door: UserVenueDoor;
-  let answers: 'reach' | 'lost';
+  let answers: 'reach' | 'lost' | 'refused';
+  /** What the exchange's own book shows. `late`: nothing yet of what went minutes ago. */
+  let book: 'now' | 'late';
   let sends: number;
 
   beforeAll(async () => {
@@ -71,6 +73,7 @@ describe('a fast withdrawal goes only as the person confirmed it', () => {
     sim.switches.fastWithdrawals = [FAST];
     store = new InMemoryPreparedActionStore();
     answers = 'reach';
+    book = 'now';
     sends = 0;
     const gate = new MemoryWalletConnectionGate();
     gate.connect(USER, OWNER);
@@ -79,9 +82,17 @@ describe('a fast withdrawal goes only as the person confirmed it', () => {
         const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
         return new Proxy(venue, {
           get(target, prop, receiver) {
+            if (prop === 'withdrawal' && book === 'late') return async () => ({ asOf: new Date(), value: null });
             if (prop !== 'submit') return Reflect.get(target, prop, receiver);
             return async (...sent: Parameters<typeof target.submit>) => {
               sends += 1;
+              if (answers === 'refused')
+                return {
+                  definite: true,
+                  accepted: false,
+                  asOf: new Date(),
+                  refusal: { venueId: sim.venue.id, code: 'insufficient_balance', detail: 'too little is left' },
+                } as const;
               const answer = await target.submit(...sent);
               return answers === 'reach' ? answer : ({ definite: false, reason: 'timeout' } as const);
             };
@@ -147,5 +158,23 @@ describe('a fast withdrawal goes only as the person confirmed it', () => {
     sim.switches.fastWithdrawals = [FAST];
     await door.submit(principal, actionKey, signature);
     expect(taken() - before).toBe(1);
+  });
+
+  // Catches: "nothing left" for money that is gone, said by an exchange whose book shows a withdrawal only minutes later.
+  it('believes no refusal of a second copy while the book may still be behind, and the refusal of an only copy at once', async () => {
+    book = 'late';
+    const { actionKey, prepared } = await prepare(intent(30));
+    const signature = await sign(prepared);
+    answers = 'lost';
+    await door.submit(principal, actionKey, signature);
+    answers = 'refused';
+    expect((await door.submit(principal, actionKey, signature)).outcome).toMatchObject({ definite: false });
+    expect(await door.settleUnanswered(principal, actionKey)).toEqual({ state: 'waiting', detail: null });
+    book = 'now';
+    expect(await door.settleUnanswered(principal, actionKey)).toEqual({ state: 'accepted', detail: null });
+
+    const only = await prepare(intent(31));
+    expect((await door.submit(principal, only.actionKey, await sign(only.prepared))).outcome).toMatchObject({ accepted: false });
+    expect(await door.settleUnanswered(principal, only.actionKey)).toEqual({ state: 'refused', detail: 'too little is left' });
   });
 });

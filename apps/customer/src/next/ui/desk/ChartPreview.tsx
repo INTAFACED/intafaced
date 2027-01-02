@@ -1,4 +1,4 @@
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { Slot } from './chart/loop';
 import type { Market } from '../../plug';
 import { boxOf, roomOf } from '../../base/size';
@@ -10,53 +10,69 @@ import { useDesk } from './boxes/Boxes';
  * scroll, and drawings. A highlighted search result never writes a setting. */
 const preview = new Slot<{ host: string; market: Market } | null>(null);
 export function ChartPreview({ market }: { market?: Market }) {
-  const { desk } = useDesk();
+  const { desk, area, full } = useDesk();
+  const [host, setHost] = useState<string>();
 
   useLayoutEffect(() => {
-    const panel = document.querySelector<HTMLElement>('.window.ink');
+    const panel = document.querySelector<HTMLDialogElement>('dialog.window.ink');
     if (!panel) return;
-    function place() {
-      const charts = [...document.querySelectorAll<HTMLElement>('.boxes .box:not([hidden]) .boxHost>.chart')]
-        .filter((el) => el.clientHeight && desk.boxes[el.closest<HTMLElement>('[data-box]')!.dataset.box!]?.link === 1)
-        .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
-      const chart = charts[0]?.parentElement,
-        r = chart && boxOf(chart);
-      if (!chart || !r) {
-        preview.set(null);
-        return;
+    const place = () => {
+      let chart: HTMLElement | undefined,
+        best = -1;
+      for (const el of document.querySelectorAll<HTMLElement>('.boxes .box:not([hidden]) .boxHost>.chart')) {
+        const id = el.closest<HTMLElement>('[data-box]')?.dataset.box;
+        if (!id || desk.boxes[id]?.link !== 1) continue;
+        const height = el.clientHeight;
+        if (!height) continue;
+        const size = height * el.clientWidth;
+        if (size > best) {
+          chart = el;
+          best = size;
+        }
       }
-      const right = roomOf().w - r.right - 16,
-        left = r.left - 16;
+      const r = chart?.parentElement && boxOf(chart.parentElement);
+      const room = roomOf();
+      const right = r ? room.w - r.right - 16 : 0,
+        left = r ? r.left - 16 : 0;
       const width = Math.min(710, Math.max(right, left));
       const beside = width >= 410;
-      panel!.classList.toggle('besideChart', beside);
-      if (beside) {
-        panel!.style.width = width + 'px';
-        panel!.style.left = (right >= left ? r.right + 8 : r.left - width - 8) + 'px';
+      // Read the fixed list with the charts. Only a wrapped answer needs the new width before its height is known.
+      const listHeight = beside && !panel.querySelector('.inkAnswer, .commandAsk') ? panel.offsetHeight : null;
+      panel.classList.toggle('besideChart', beside);
+      if (r && beside) {
+        panel.style.width = width + 'px';
+        panel.style.left = (right >= left ? r.right + 8 : r.left - width - 8) + 'px';
         // Counted from the window at its highest: an answer is lower than a list, and the line one types in must not move between them.
-        const tall = Math.max(panel!.offsetHeight, Math.min(500, roomOf().h * 0.84));
-        panel!.style.top = Math.max(8, Math.min(r.top, roomOf().h - tall - 12)) + 'px';
+        const tall = Math.max(listHeight ?? panel.offsetHeight, Math.min(500, room.h * 0.84));
+        panel.style.top = Math.max(8, Math.min(r.top, room.h - tall - 12)) + 'px';
       } else {
-        panel!.style.width = panel!.style.left = panel!.style.top = '';
+        panel.style.width = panel.style.left = panel.style.top = '';
       }
-      const host = chart.closest<HTMLElement>('[data-box]')!.dataset.box;
-      if (!host || !market) {
-        clearTimeout(delay);
-        preview.set(null);
-      } else {
-        clearTimeout(delay);
-        delay = window.setTimeout(() => preview.set({ host, market }), 120);
-      }
-    }
-    let delay: number | undefined;
-    place();
+      setHost(chart?.closest<HTMLElement>('[data-box]')?.dataset.box);
+    };
+    // Opening the window lays out the desk. Read the charts after it, still before the first paint.
+    const opening = new MutationObserver(() => {
+      if (!panel.open) return;
+      opening.disconnect();
+      place();
+    });
+    if (panel.open) place();
+    else opening.observe(panel, { attributes: true, attributeFilter: ['open'] });
     window.addEventListener('resize', place);
     return () => {
-      clearTimeout(delay);
+      opening.disconnect();
       window.removeEventListener('resize', place);
+    };
+  }, [desk, area, full]);
+
+  useLayoutEffect(() => {
+    if (!host || !market) return;
+    const delay = window.setTimeout(() => preview.set({ host, market }), 120);
+    return () => {
+      clearTimeout(delay);
       preview.set(null);
     };
-  }, [desk, market]);
+  }, [host, market]);
   return null;
 }
 export function usePreviewMarket() {
@@ -73,7 +89,9 @@ export function PreviewCanvas({ id, current, chosen }: { id: string; current: st
         value={{
           mark: (
             <>
-              <b>{market.base}</b>
+              <b>
+                {market.base} {market.kind === 'perp' ? 'Perp' : 'Spot'}
+              </b>
               <small>Quick look</small>
             </>
           ),

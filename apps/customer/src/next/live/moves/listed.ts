@@ -6,24 +6,37 @@ import type { Live } from '../../plug';
 import type { Money, Move, Way } from '../../plug/money';
 import * as account from '../account';
 import { answer } from '../money/then';
-import { has, live, map, perKey, type Answer, type Store } from '../store';
+import { has, live, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { isSame, type Row } from './sending/rows';
 import { UNVERIFIED } from './sending/send';
-import { dangersThere, notHere, wayId, wayToSomebody } from './sending/ways';
+import { dangersThere, many, notHere, wayId, wayToSomebody } from './sending/ways';
 
-/** The browser records the reversal. Only the network knows the fee, and only for this leg of the move. */
+/** What the network took for each transaction of the wallet, by its hash, as the list says it that is made from the receipts. */
+const receipts = perObject((listed: readonly Move[]): ReadonlyMap<string, readonly Move[]> => {
+  const by = new Map<string, Move[]>();
+  for (const one of listed) {
+    if (!one.also || !one.proof || one.from.where !== 'wallet') continue;
+    const tx = one.proof.value.toLowerCase();
+    by.set(tx, [...(by.get(tx) ?? []), one]);
+  }
+  return by;
+});
+/**
+ * This browser knows what it sent, and only the network what that cost: it takes less than was kept back for it. Until its receipt is listed, the fee
+ * stays a ceiling (`atMost`) or isn't named. It is the fee of this leg of the move alone.
+ */
 function ownMove({ move, tx }: Row, listed: () => readonly Move[]): Move {
-  if (!tx || move.state !== 'came back' || move.now.where !== 'wallet' || move.also) return move;
-  const paid = listed().filter(
-    (m) =>
-      m.state === 'came back' &&
-      m.from.where === 'wallet' &&
-      m.asset === move.asset &&
-      m.proof?.value.toLowerCase() === tx.toLowerCase() &&
-      m.also,
-  );
-  const also = paid.length === 1 ? paid[0]?.also : null;
-  return also ? { ...move, also } : move;
+  const isBack = move.state === 'came back';
+  if (!tx || move.also || move.weSend || move.state === 'stopped' || (isBack && move.now.where !== 'wallet')) return move;
+  const paid = receipts(listed())
+    .get(tx.toLowerCase())
+    ?.filter((one) => one.asset === move.asset && (one.state === 'came back') === isBack);
+  const [{ also, left } = {}] = paid?.length === 1 ? paid : [];
+  if (!also) return move;
+  if (isBack || !move.atMost) return { ...move, also };
+  if (left === undefined || move.arrives === null) return move;
+  const { atMost: _ceiling, ...rest } = move;
+  return { ...rest, amount: move.arrives, fee: '0', also, left, words: `${move.words} · ${many(also.amount, also.asset)} fee` };
 }
 
 /** Open ones first, then the newest. */
@@ -63,16 +76,41 @@ export function onlyTaken(ways: readonly Way[], coins: readonly string[]): Way[]
 
 interface Moving {
   rows: Live<readonly Row[]>;
+  otherDeposit?: (get: Get, id: string) => { tx: string | null } | null;
   verified: Store<Answer<boolean>>;
   /** What can be sent out of the wallet. */
   coins: Store<readonly string[]>;
+  /** The transactions of what was paid by name or link and that the network can still undo, as the service of those payments says it. */
+  undoable?: Store<readonly string[]>;
 }
-export function withMoves(money: Money, { rows, verified, coins }: Moving): Money {
+/** The list of the network has a payment as soon as it is in a block. One that can still be undone says so, as it does where it was sent. */
+const inBlock = (all: readonly string[], m: Move): Move =>
+  m.state === 'arrived' && m.proof && all.includes(m.proof.value.toLowerCase()) ? { ...m, inBlock: true } : m;
+export function withMoves(from: Money, { rows, otherDeposit, verified, coins, undoable }: Moving): Money {
+  const money: Money = !undoable
+    ? from
+    : {
+        ...from,
+        moves: live(account.whose, (get) => {
+          const all = get(undoable);
+          return map(answer(get(from.moves)), (said) => (all.length === 0 ? said : said.map((m) => inBlock(all, m))));
+        }),
+        move: perKey((id) =>
+          live<Move | null>(account.whose, (get) => map(answer(get(from.move(id))), (m) => m && inBlock(get(undoable), m))),
+        ),
+      };
   const ways = live(account.whose, (get) => {
     const [level, known] = [get(verified), get(coins)];
     return map(answer(get(money.ways)), (all) => alsoToSomebody(onlyTaken(all, known), has(level) ? level.value : null));
   });
   const moves = live(account.whose, (get) => movesOf(answer(get(money.moves)), answer(get(rows))));
+  const { crossed: listed } = money;
+  const crossed =
+    listed &&
+    live(account.whose, (get): Answer<readonly Move[]> => {
+      const own = answer(get(rows));
+      return has(own) ? map(answer(get(listed)), (said) => together(said, own.value)) : own;
+    });
   const one = perKey((id) =>
     live<Move | null>(account.whose, (get) => {
       const own = answer(get(rows));
@@ -84,8 +122,20 @@ export function withMoves(money: Money, { rows, verified, coins }: Moving): Mone
             return has(listed) ? listed.value : [];
           }),
         );
-      return has(own) ? answer(get(money.move(id))) : own;
+      if (!has(own)) return own;
+      const other = otherDeposit?.(get, id);
+      if (!other) return answer(get(money.move(id)));
+      // A switch can happen even before the wallet answers. Never infer arrival from the handoff, the amount or a similar payment.
+      const tx = other.tx?.toLowerCase();
+      if (tx) {
+        const listed = answer(get(money.moves));
+        if (has(listed)) {
+          const receipts = listed.value.filter((m) => m.elsewhere && m.state === 'arrived' && m.proof?.value.toLowerCase() === tx);
+          if (receipts.length === 1) return map(listed, () => receipts[0]!);
+        }
+      }
+      return { missing: 'unread', over: true, why: 'You switched trading accounts. Check Activity before sending again.' };
     }),
   );
-  return { ...money, ways, moves, move: one };
+  return { ...money, ways, moves, ...(crossed ? { crossed } : {}), move: one };
 }

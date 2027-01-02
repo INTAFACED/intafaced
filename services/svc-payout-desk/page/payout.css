@@ -714,6 +714,10 @@
 .recheck .err {
   margin: 0;
 }
+.recheck .then {
+  color: var(--w2);
+  white-space: nowrap;
+}
 
 .l-share {
   flex: 1 1 60px;
@@ -1179,9 +1183,6 @@ p + .who-has {
 .making .aside > .rules {
   flex: 1 0 auto;
 }
-.col3 {
-  flex-wrap: wrap;
-}
 .samples .acts .press {
   flex: 1 1 auto;
   --bp: 10px;
@@ -1592,11 +1593,12 @@ section.changed {
   min-width: 0;
 }
 .approve .changed .title,
+.approve .now .title,
 .approve .newer .title {
   height: auto;
   padding: 11px 18px 6px;
 }
-.approve :is(.changed, .newer) h2 {
+.approve :is(.changed, .now, .newer) h2 {
   white-space: normal;
   line-height: 17px;
 }
@@ -2063,6 +2065,10 @@ details.ck {
   .people {
     height: 148px;
     margin: 14px 12px 4px;
+  }
+  /* With hundreds of people the spaces between them are wider than the screen, and nothing was left of the columns. */
+  .people[data-many='lots'] {
+    gap: 0;
   }
   .well s {
     left: -2px;

@@ -26,6 +26,7 @@ it('sends nothing of their own while they look at another account, also what was
   const words = 'You are looking at a borrowed account. Leave it first, then your own orders can be sent.';
   // "Close everything" beside a borrowed account with open trades never answers with their own empty one.
   expect(orders.preview(draft).problems).toEqual([{ field: 'account', words, weight: 'stops' }]);
+  expect(orders.preview(draft, 'comparison').problems).toEqual([{ field: 'account', words, weight: 'stops' }]);
   expect(await orders.review(draft)).toEqual({ refused: 'watching.look_only', words });
   const left = vi.fn();
   expect(await orders.send(reviewed, { left } as never)).toEqual({ result: 'refused', code: 'watching.look_only', words });

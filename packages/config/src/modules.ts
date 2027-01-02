@@ -40,6 +40,14 @@ export const MODULE_IDS = [
   'bridge',
   'protocol',
   'dex',
+  'lab',
+  'follow',
+  'personal-pay',
+  'get-paid',
+  'savings',
+  'money',
+  'payouts',
+  'onchain-desk',
 ] as const;
 
 export type ModuleId = (typeof MODULE_IDS)[number];
@@ -77,16 +85,17 @@ export const MODULES: Readonly<Record<ModuleId, ModuleDef>> = {
   indexer: { id: 'indexer', service: 'svc-indexer', planes: ['protocol'], phase: '3P', custodial: false },
   bridge: { id: 'bridge', service: 'svc-bridge', planes: ['fiat', 'protocol'], phase: '4P', custodial: true },
   protocol: { id: 'protocol', service: 'svc-protocol', planes: ['protocol'], phase: '3P', custodial: false },
+
+  lab: { id: 'lab', service: 'svc-strategy-lab', planes: ['protocol'], phase: '5', custodial: false },
+  follow: { id: 'follow', service: 'svc-follow', planes: ['protocol'], phase: '5', custodial: false },
+  'personal-pay': { id: 'personal-pay', service: 'svc-personal-pay', planes: ['protocol'], phase: '5', custodial: false },
+  'get-paid': { id: 'get-paid', service: 'svc-get-paid', planes: ['protocol'], phase: '5', custodial: false },
+  savings: { id: 'savings', service: 'svc-savings', planes: ['protocol'], phase: '5', custodial: false },
+  money: { id: 'money', service: 'svc-money', planes: ['protocol'], phase: '5', custodial: false },
+  payouts: { id: 'payouts', service: 'svc-payout-desk', planes: ['protocol'], phase: '5', custodial: false },
+  'onchain-desk': { id: 'onchain-desk', service: 'svc-onchain-desk', planes: ['protocol'], phase: '5', custodial: false },
 };
 
 export function isModuleId(value: string): value is ModuleId {
   return (MODULE_IDS as readonly string[]).includes(value);
-}
-
-export function moduleDef(id: ModuleId): ModuleDef {
-  return MODULES[id];
-}
-
-export function protocolPlaneOnlyModules(): ModuleDef[] {
-  return Object.values(MODULES).filter((m) => m.planes.length === 1 && m.planes[0] === 'protocol');
 }

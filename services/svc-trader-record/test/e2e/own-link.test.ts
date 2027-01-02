@@ -297,10 +297,10 @@ it('a database from before: what was being made is finished, what was ready stay
   copyFileSync(join(drizzle, first!), join(old, first!));
   const base = inject('postgres');
   const name = `trader_record_before_${Date.now()}`;
-  const admin = postgres(base, { max: 1 });
+  const admin = postgres(base, { infer: true, max: 1 });
   await admin.unsafe(`CREATE DATABASE ${name}`);
   const url = base.replace(/\/[^/]+$/, `/${name}`);
-  const sql = postgres(url, { max: 1, connection: { search_path: 'trader_record' }, onnotice: () => undefined });
+  const sql = postgres(url, { infer: true, max: 1, connection: { search_path: 'trader_record' }, onnotice: () => undefined });
   const options = { schema: 'trader_record', log: () => undefined };
   let there: World | undefined;
   try {

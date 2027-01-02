@@ -22,6 +22,11 @@ export function isApiKeyPrincipal(principal: Principal): boolean {
   return typeof principal.kid === 'string' && principal.kid.length > 0;
 }
 
+/** For what only the person does themselves, whichever door it comes through: what they limited, and what our service does with a permission of theirs. */
+export function refuseKeys(principal: Principal): void {
+  if (isApiKeyPrincipal(principal)) throw new AuthError('An API key cannot do this. Change this in the app.', 'scope.interactive_only');
+}
+
 export function requireMfa(principal: Principal): void {
   if (!principal.mfa) throw new AuthError('This action requires two-factor authentication', 'mfa.required');
 }
@@ -41,12 +46,6 @@ export function tradeTier(principal: Pick<Principal, 'tier' | 'trd'>): Principal
 export function requireTradeTier(principal: Principal, tier: Principal['tier']): void {
   if (TIER_ORDER[tradeTier(principal)] < TIER_ORDER[tier]) {
     throw new AuthError(`Verification tier "${tier}" is required`, 'tier.insufficient');
-  }
-}
-
-export function requireOwnership(principal: Principal, ownerUserId: string): void {
-  if (principal.userId !== ownerUserId) {
-    throw new AuthError('This resource belongs to another account', 'ownership.denied');
   }
 }
 

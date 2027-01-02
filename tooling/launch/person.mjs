@@ -37,7 +37,7 @@ export const onRecord = async (owner, path, more = {}) => {
 
 export async function post(to, seen = 0) {
   for (let tries = 0; tries < 120; tries += 1) {
-    const mails = await (await fetch(`https://mail.intafaced.test/?to=${encodeURIComponent(to)}`)).json();
+    const mails = await (await fetch(`https://mail.intafaced.test:8443/?to=${encodeURIComponent(to)}`)).json();
     const code = mails.length > seen ? /\b(\d{6})\b/.exec(mails.at(-1).text)?.[1] : null;
     if (code) return { code, count: mails.length };
     await pause(500);
@@ -46,8 +46,12 @@ export async function post(to, seen = 0) {
 }
 
 // "Being sent now" is no answer either: the app asks again then, and so does this person.
+// Stopped orders are an answer: nothing was sent, and asking again changes nothing.
 const uncertain = ({ status, body }) =>
-  status === 0 || status >= 500 || body?.outcome?.definite === false || body?.intafacedCode === 'idempotency.in_progress';
+  (body?.intafacedCode !== 'trade.new_orders_stopped' && status >= 500) ||
+  status === 0 ||
+  body?.outcome?.definite === false ||
+  body?.intafacedCode === 'idempotency.in_progress';
 
 export class Person {
   constructor(name) {
@@ -132,8 +136,10 @@ export class Person {
       signature: { digest: prepared.prepared.digest, signature, signedBy: by.address.toLowerCase() },
     };
     const until = Date.now() + patience;
+    let held = null;
     for (;;) {
       const answer = await this.call('POST', '/api/v1/venue/submit', body);
+      if (answer.body?.intafacedCode === 'idempotency.in_progress') this.held = Date.now() - (held ??= Date.now());
       if (answer.body?.outcome && !uncertain(answer)) return answer.body;
       if (!uncertain(answer))
         throw new Error(`${prepared.actionKey} was answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 400)}`);

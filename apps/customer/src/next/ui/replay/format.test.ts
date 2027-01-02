@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { eightHoursAhead } from './ahead.testkit';
-import { clock, coinOf, dateTime, dateWindow, inOwnTime, plainEventWords, plainNames } from './format';
+import { clock, coinOf, dateTime, dateWindow, inOwnTime, keptApart, plainEventWords, plainNames } from './format';
 
 afterEach(() => void vi.restoreAllMocks());
 
@@ -24,4 +24,15 @@ test('a market is called what it is called everywhere else, without the place it
   expect(plainEventWords('Future B · Bought 3 xyz:ANT at $12.5')).toBe('Bought 3 ANT at $12.5');
   expect(plainNames('Close 100% of xyz:XYZ100 at market')).toBe('Close 100% of XYZ100 at market');
   expect(plainNames('Too short: hold it until 18:15 UTC.')).toBe('Too short: hold it until 18:15 UTC.');
+});
+
+// Catches: "Do nothing" and "Long 4 BTC" on one spot, because both lines ended low and each name was stopped at the edge for itself (27 Dec 2026).
+test('two names stay apart where both lines end at one value, also at an edge', () => {
+  // both at the lower edge, both at the upper one, and both past it
+  expect(keptApart(52, 92, 40, 14, 72)).toEqual([32, 72]);
+  expect(keptApart(14, 14, 40, 14, 72)).toEqual([14, 54]);
+  expect(keptApart(200, 240, 40, 14, 72)).toEqual([32, 72]);
+  // with room, each stands at its own line
+  expect(keptApart(60, 200, 40, 36, 272)).toEqual([60, 200]);
+  expect(keptApart(150, 150, 40, 36, 272)).toEqual([130, 170]);
 });

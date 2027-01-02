@@ -10,9 +10,9 @@ import { HOUR } from './sums';
 const LONG = 60_000;
 
 test.each(KINDS)('random accounts, %s: nobody is closed by force after a yes', { timeout: LONG }, (kind) => {
-  const { go, edge: least, bare, advised, forced, wrong } = storm(kind, 90, 11);
+  const { go, edge: least, advised, forced, wrong } = storm(kind, 90, 11);
   expect({ forced, wrong }).toEqual({ forced: [], wrong: [] });
-  expect(Math.min(go, least, bare, advised), 'enough of each to mean something').toBeGreaterThan(5);
+  expect(Math.min(go, least, advised), 'enough of each to mean something').toBeGreaterThan(5);
 });
 
 const market = (more: Partial<Held>): Held => ({
@@ -127,6 +127,27 @@ test('no price for a stop while the kind of margin is unknown', () => {
   expect(judge(facts).answer.why[0]).toMatchObject({ price: null });
 });
 
+// Catches: "You can go" on sums about money that nobody could read, to somebody who did set every stop.
+test.each([
+  ['portfolio margin', 'portfolio', /portfolio margin\. I can’t judge that/],
+  ['a kind of margin we don’t know', 'unknown', /don’t know this kind of margin/],
+  ['a kind of margin that couldn’t be read', null, /couldn’t read how this account counts its margin/],
+] as const)('%s is no yes, also where every trade has a stop for all of it', (_, marginMode, words) => {
+  const x = new Exchange('person');
+  x.held = [btc(), coin('ETH', 20, 2_500)];
+  x.stops = [stop(48_000, 0, { id: 'BTC', whole: true, worst: 43_200 }), stop(2_400, 0, { id: 'ETH', whole: true, worst: 2_160 })];
+  x.cash = { '': 60_000 };
+  const { account, ...rest } = x.reading();
+  const ask = (terms: Partial<typeof account.terms>) =>
+    judge(factsOf({ ...rest, account: { ...account, terms: { ...account.terms, ...terms } }, until: NOW + 8 * HOUR, known: new Set() }))
+      .answer;
+  // The same account is a yes as soon as its margin can be read, so nothing else holds it back.
+  expect(ask({})).toMatchObject({ is: 'go', why: [], doubts: [], covered: 2 });
+  const { is, why, doubts, rows } = ask({ marginMode });
+  expect({ is, why, stops: rows.map(({ missing, covers }) => [missing, covers]) }).toEqual({ is: 'cant tell', why: [], stops: [[null, '1'], [null, '1']] }); // prettier-ignore
+  expect(doubts.map((one) => one.words)).toEqual([expect.stringMatching(words)]);
+});
+
 test('the funding of an hour that has just ended is still taken off, because the money was read before', () => {
   const x = new Exchange('person');
   x.held = [btc({ funding: 0.005 })];
@@ -168,67 +189,51 @@ const deep = (mark: number): Held['book'] => [[mark, 1e12]];
 const coin = (id: string, size: number, mark: number, more: Partial<Held> = {}): Held =>
   market({ id, size, mark, entry: mark, leverage: 5, book: deep(mark), ...more });
 
-// Catches: 16 stops asked of an account that keeps most of its money when every coin it holds goes to zero, and the opposite, a yes for
-// a short, whose price has no end. The random accounts nearly all have stops, so none of them showed it.
-test('longs that can fall to zero without a forced close need no stop, and a short always does', () => {
+// Catches: "You can go" to somebody whose trades can fall to zero without a stop, only because the exchange would never have to close them by force.
+// The command line said "No" about the same account.
+test('a long without a stop is no yes, also where it can fall to zero without a forced close, and is named with what a bad day costs', () => {
   const x = new Exchange('vault');
   x.held = [coin('BTC', 1, 50_000), coin('ETH', 20, 2_500), coin('DOGE', 400_000, 0.25)];
-  x.cash = { '': 210_000 };
-  const { is, why, line, rows, covered } = x.ask();
-  expect({ is, why, covered }).toEqual({ is: 'go', why: [], covered: 0 });
-  expect(line).toMatch(/^None of your 3 positions can be closed by force.* you can still lose all/);
-  expect(rows.map(({ forced, missing }) => [forced, missing])).toEqual(Array(3).fill([null, null]));
-  expect(attack(x, 60)).toBeNull();
-  // A little less than what they are worth, and all of them together can bring it down.
-  x.cash = { '': 199_000 };
-  expect(x.ask().why).toHaveLength(3);
-  expect(attack(x, 60)).not.toBeNull();
-
-  x.cash = { '': 5_000_000 };
-  x.held[1]!.size = -20;
-  const [short, ...more] = x.ask().why;
-  expect([short, more]).toMatchObject([{ what: 'no stop', market: 'ETH', price: '2625' }, []]);
+  for (const money of [210_000, 199_000, 5_000_000]) {
+    x.cash = { '': money };
+    const { is, why, line, rows, covered } = x.ask();
+    expect({ is, covered }).toEqual({ is: 'not yet', covered: 0 });
+    expect(why.map(({ what, market }) => [what, market])).toEqual([['no stop', 'DOGE'], ['no stop', 'BTC'], ['no stop', 'ETH']]); // prettier-ignore
+    expect(why.every(({ price }) => price != null)).toBe(true);
+    // 10% of 200,000, because this reading has no days of the past year
+    expect(line).toBe('DOGE, BTC and ETH have no stop loss; a 10% move against each would cost $20,000 together.');
+    expect(rows.map(({ missing }) => missing)).toEqual(Array(3).fill('no stop'));
+  }
+  const worstDay = { BTC: { down: '0.2', up: null }, ETH: { down: '0.3', up: null }, DOGE: { down: '0.4', up: null } };
+  // 0.2 × 50,000 + 0.3 × 50,000 + 0.4 × 100,000
+  expect(judge(x.facts(), { worstDay }).answer.line).toBe(
+    'DOGE, ETH and BTC have no stop loss; each one’s worst day this year would cost $65,000 together.',
+  );
   const y = followed(x, x.ask());
-  expect(y.ask()).toMatchObject({
-    is: 'go',
-    covered: 1,
-    line: expect.stringMatching(/^1 of 3 positions has an auto-close in time\. The other 2/),
-  });
+  expect(y.ask()).toMatchObject({ is: 'go', why: [], covered: 3 });
   expect(attack(y, 60)).toBeNull();
-  // The stops of the longs come back as soon as their fall and the short's stop are too much together.
-  x.cash = { '': 152_000 };
-  expect(x.ask().why).toHaveLength(3);
+  // With one of them gone the yes goes with it.
+  y.stops = y.stops.slice(1);
+  expect(y.ask()).toMatchObject({ is: 'not yet', why: [{ what: 'no stop' }], covered: 2 });
 });
 
-// Catches: "I can't tell" over a market that takes too little for a stop nobody needs, and a yes while the margin itself can't be read.
-test('what only says something about a stop is no doubt where none is needed, and what says something about the money is', () => {
+// Catches: a loss that is more than there is, for trades that share one account.
+test('what a bad day costs is never more than the money behind the trades', () => {
+  const x = new Exchange('vault');
+  x.held = [coin('BTC', 1, 50_000, { leverage: 20 }), coin('ETH', 20, 2_500, { leverage: 20 })];
+  x.cash = { '': 8_000 };
+  expect(x.ask().line).toBe('BTC and ETH have no stop loss; a 10% move against each would cost up to $8,000 together.');
+});
+
+// Catches: a market that takes too little for a stop, or takes none now, left unsaid beside a trade that needs one.
+test('what is known about the stop a trade needs is said beside it', () => {
   const x = new Exchange('person');
   x.held = [coin('BTC', 1, 50_000, { book: [[49_999, 0.1]] })];
   x.cash = { '': 60_000 };
   x.full = ['BTC'];
-  expect(x.ask()).toMatchObject({ is: 'go', doubts: [] });
-  const { account, ...rest } = x.reading();
-  const facts = factsOf({
-    ...rest,
-    account: { ...account, terms: { ...account.terms, marginMode: 'portfolio' } },
-    until: NOW + 8 * HOUR,
-    known: new Set(),
-  });
-  expect(judge(facts).answer).toMatchObject({ is: 'not yet', why: [{ what: 'no stop' }] });
-  // A waiting order can still open something.
-  x.closes = [{ id: 'BTC', kind: 'limit', at: 60_000, size: 2, worst: 60_000, opens: true }];
-  expect(x.ask()).toMatchObject({ is: 'not yet', why: [{ what: 'opens' }] });
-});
-
-// Catches: a yes for longs that rests on dollars withdrawn a moment ago.
-test('dollars that all positions share count for a fall to zero only while they are fresh', () => {
-  const x = new Exchange('one for all');
-  x.held = [coin('BTC', 1, 50_000), coin('ETH', 20, 2_500)];
-  x.cash = { USDC: 130_000 };
-  expect(x.ask().is).toBe('go');
-  // Each alone can fall to zero with half of that. So the exchange would show no forced close either after the rest was withdrawn.
-  x.dollarsAt = NOW - 3 * 60_000;
-  expect(x.ask().why).toHaveLength(2);
+  const { is, why, doubts } = x.ask();
+  expect({ is, why }).toMatchObject({ is: 'not yet', why: [{ what: 'no stop', price: null }] });
+  expect(doubts.map(({ id }) => id)).toEqual(expect.arrayContaining(['full:BTC', 'thin:BTC']));
 });
 
 // Catches: "split it into 3 orders" without a price, for a position the book can't take and for its neighbours on the same money.
@@ -271,8 +276,8 @@ test('no advice to set a stop comes without its price, whatever keeps the page f
   x.cash = { '': 6_000 };
   const said = (ask = x.ask()): (string | null)[] => ask.why.map(({ todo }) => todo);
   expect(said()).toEqual([
-    'Close your BTC long, or stay with it. The market takes too little of it, so I can’t say at which price an auto-sell on your BTC long fills.',
-    'I can’t say at which price an auto-sell on your ETH long holds while you hold BTC. Close that first, or stay with it.',
+    'Close your BTC long, or stay with it. The market takes too little of it, so I can’t say at which price a stop loss on your BTC long fills.',
+    'I can’t say at which price a stop loss on your ETH long holds while you hold BTC. Close that first, or stay with it.',
   ]);
   const { book, ...reading } = x.reading();
   const facts = factsOf({ ...reading, book: (id) => (id === 'ETH' ? null : book(id)), until: NOW + 8 * HOUR, known: new Set() });
@@ -286,7 +291,7 @@ test('one stop that is more than the exchange sells at once names how many it ta
   x.held = [btc({ size: 700, book: deep(50_000) })];
   x.stops = [stop(47_500, 0, { id: 'BTC', whole: true, worst: 42_750 })];
   x.cash = { '': 10_000_000 };
-  expect(x.ask()).toMatchObject({ is: 'cant tell', doubts: [{ todo: 'Split it into 2 auto-sells of 350 BTC.' }] });
+  expect(x.ask()).toMatchObject({ is: 'cant tell', doubts: [{ todo: 'Split it into 2 stop losses of 350 BTC.' }] });
 });
 
 // Catches: "I can't tell" above "Nothing is open", for an account that programs may trade or whose markets were never read.

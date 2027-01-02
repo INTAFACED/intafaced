@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { inTime, soon } from '../shared/test-clock.testkit';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -22,6 +23,8 @@ const session = () => json({ result: { data: signedIn() } });
 const refused = () => json({ error: { message: 'no', data: { code: 'UNAUTHORIZED', httpStatus: 401 } } }, 401);
 const reload = vi.fn();
 const at = (pathname: string, search = '') => vi.stubGlobal('location', { pathname, search, reload });
+/** What is waited for is there within a few milliseconds: look again sooner than every 50. */
+const QUICK = { interval: 5 };
 let calls: string[] = [];
 function server(refresh: () => Response | Promise<Response>) {
   calls = [];
@@ -35,6 +38,13 @@ function server(refresh: () => Response | Promise<Response>) {
   );
 }
 const openTheApp = async () => (await import('./next-door')).openTheApp();
+/** Where the app asks again after a pause: its files come first, as they do, and from there the test's clock runs. */
+const openTheAppOnTheClock = async () => {
+  vi.useFakeTimers();
+  const done = openTheApp();
+  await vi.dynamicImportSettled();
+  return { done };
+};
 const sessionOf = async () => (await import('../features/session/page-session')).pageSession;
 
 beforeEach(() => {
@@ -43,6 +53,7 @@ beforeEach(() => {
   at('/trade/futures');
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
   sessionStorage.clear();
@@ -79,7 +90,7 @@ it('fetches the files while the server is still asked, and opens nothing before 
   let answer: (one: Response) => void = () => undefined;
   server(() => new Promise<Response>((done) => (answer = done)));
   const done = openTheApp();
-  await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce(), QUICK);
   expect(opened).not.toHaveBeenCalled();
   answer(session());
   await done;
@@ -110,7 +121,7 @@ it.each<[string, { film?: boolean; hidden?: boolean; kept?: string }, () => Resp
   at('/trade/futures', film ? '?from=film&place=charts&exit=target&layout=2' : '');
   Object.assign(document, { prerendering: hidden });
   const done = openTheApp();
-  await vi.waitFor(() => expect(calls).toEqual(['auth.refresh']));
+  await vi.waitFor(() => expect(calls).toEqual(['auth.refresh']), QUICK);
   await vi.dynamicImportSettled();
   expect(opened.mock.calls).toEqual(ahead ? [[true]] : []);
   answer(says());
@@ -128,10 +139,10 @@ it('leaves a desk that stands where it is while nobody answers', async () => {
   server(() => (down ? json({ error: 'TEST: down' }, 502) : refused()));
   at('/trade/futures', '?from=film&place=charts');
   Object.assign(document, { prerendering: true });
-  const done = openTheApp();
-  await vi.waitFor(() => expect(calls.length).toBeGreaterThan(1), 5_000);
+  const { done } = await openTheAppOnTheClock();
+  await soon(() => expect(calls.length).toBeGreaterThan(1), 5_000);
   down = false;
-  await done;
+  await inTime(done);
   Reflect.deleteProperty(document, 'prerendering');
   expect(opened).toHaveBeenCalledOnce();
   expect(waits).not.toHaveBeenCalled();
@@ -144,12 +155,12 @@ it.each([
 ])('waits while nobody answers, and then opens for %s', async (_who, answer, who) => {
   let down = true;
   server(() => (down ? json({ error: 'TEST: down' }, 502) : answer()));
-  const done = openTheApp();
-  await vi.waitFor(() => expect(waits).toHaveBeenCalledOnce(), 5_000);
+  const { done } = await openTheAppOnTheClock();
+  await soon(() => expect(waits).toHaveBeenCalledOnce(), 5_000);
   expect(opened).not.toHaveBeenCalled();
   down = false;
   waits.mock.calls[0]![0]();
-  await done;
+  await inTime(done);
   expect(waited).toHaveBeenCalledOnce();
   expect(opened).toHaveBeenCalledOnce();
   expect(reload).not.toHaveBeenCalled();
@@ -204,4 +215,42 @@ it('opens the person’s own account in a tab that stood in a sub-account', asyn
   expect(calls).toEqual(['auth.refresh']);
   const now = (await sessionOf()).getState().session;
   expect([now?.userId, now?.subAccountId]).toEqual([USER, undefined]);
+});
+
+// Catches: a denied storage getter crashing startup, or leaving a working desk behind a warning.
+it.each(['localStorage', 'sessionStorage'] as const)('waits for %s before opening the desk, even from the film', async (name) => {
+  at('/trade/futures', '?from=film');
+  server(refused);
+  const descriptor = Object.getOwnPropertyDescriptor(window, name);
+  const ends = vi.fn();
+  window.__ifcKeys = { asked: true, line: null, ends };
+  Object.defineProperty(window, name, {
+    configurable: true,
+    get() {
+      throw new DOMException('TEST: site data blocked', 'SecurityError');
+    },
+  });
+  try {
+    await import('../main');
+    await vi.dynamicImportSettled();
+    expect(opened).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+    expect(ends).toHaveBeenCalledOnce();
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('Allow this site to save data');
+    expect(document.querySelectorAll('button, input, form')).toHaveLength(1);
+    expect(document.activeElement?.textContent).toBe('Try again');
+  } finally {
+    if (descriptor) Object.defineProperty(window, name, descriptor);
+    else Reflect.deleteProperty(window, name);
+    delete window.__ifcKeys;
+  }
+  document.querySelector('button')!.click();
+  expect(reload).toHaveBeenCalledOnce();
+  document.body.replaceChildren();
+  vi.resetModules();
+  await import('../main');
+  await vi.dynamicImportSettled();
+  expect(opened).toHaveBeenCalledOnce();
+  expect(calls).toEqual(['auth.refresh']);
 });

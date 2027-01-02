@@ -8,7 +8,7 @@
 )]
 
 use crate::card_ops_kit::{
-    CUSTOMER, CardAsk, HOLDER, Kit, Opts, authorize, call, capture, count, issue, kit, now,
+    CUSTOMER, CardAsk, HOLDER, Kit, Opts, amt, authorize, call, capture, count, issue, kit, now,
     partner_set, resume, reverse, row, text,
 };
 
@@ -510,7 +510,7 @@ fn partner_main(k: &Kit) -> Option<String> {
         .as_ref()
         .unwrap()
         .lock()
-        .card_available(HOLDER, "USDC")
+        .card_available(HOLDER, "USDC", now())
         .map(service_kit::money::format_amount)
 }
 
@@ -605,7 +605,7 @@ fn drawn_a_card_payment_lowers_the_partner_balance_the_person_reads_once_per_key
     assert!(partner.moves(HOLDER, &q).is_empty());
     assert_eq!(
         partner.limits(HOLDER, "USDC", now()).unwrap().used_today,
-        service_kit::money::Amount::ZERO
+        amt("20")
     );
     drop(partner);
 }

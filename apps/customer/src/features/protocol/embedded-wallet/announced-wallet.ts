@@ -1,9 +1,12 @@
 import type { ProtocolEmbeddedWalletProvider, ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { embeddedProvider, EMBEDDED_WALLET_ICON, EMBEDDED_WALLET_RDNS, type Announced } from './embedded-provider';
-import { embeddedWalletClient, type NodeRead } from './provider-client';
+import { onWalletLeaving } from './leaving';
+import { embeddedWalletClient, type OwnerProviderWallet, type WalletWays } from './provider-client';
 import { letSignByItself } from '../wallet/signs-by-itself';
+import { markSignsOnly } from '../wallet/signs-only';
 
 const providers = new Map<string, Announced>();
+onWalletLeaving(() => providers.clear());
 const connectedKey = (walletId: string) => `if.embedded-wallet.connected.${walletId}`;
 function wasConnected(walletId: string): boolean {
   try {
@@ -36,18 +39,22 @@ function rememberChain(walletId: string, chainId: number): void {
 
 export function announcedWallet(
   provider: ProtocolEmbeddedWalletProvider,
-  wallet: ProtocolEmbeddedWalletRecord,
+  wallet: ProtocolEmbeddedWalletRecord & Pick<OwnerProviderWallet, 'passkeys'>,
   name: string,
   makeClient = embeddedWalletClient,
   rdns = EMBEDDED_WALLET_RDNS,
   /** Who answers what lies on the chain, for a wallet that has no network of its own: one that opens with a passkey. */
-  read?: NodeRead,
+  ...ways: WalletWays
 ): Announced | null {
-  const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${rdns}:${wallet.signerTicket ? 'ticket' : ''}`;
+  const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${rdns}`;
   const kept = providers.get(key);
   if (kept) return kept;
-  const { address, providerWalletId, signerTicket } = wallet;
-  const client = makeClient(provider, { address, providerWalletId, signerTicket }, read);
+  const { address, providerWalletId, credentialId, passkeys } = wallet;
+  const client = makeClient(
+    provider,
+    { address, providerWalletId, ...(credentialId ? { credentialId } : {}), ...(passkeys ? { passkeys } : {}) },
+    ...ways,
+  );
   if (!client) return null;
   const walletId = wallet.providerWalletId;
   const made: Announced = {
@@ -62,7 +69,8 @@ export function announcedWallet(
       onChain: (chainId) => rememberChain(walletId, chainId),
     }),
   };
-  if (provider.noPasskey && signerTicket) letSignByItself(made.provider);
+  if (provider.noPasskey) letSignByItself(made.provider);
+  if (client.signsOnly) markSignsOnly(made.provider);
   providers.set(key, made);
   return made;
 }

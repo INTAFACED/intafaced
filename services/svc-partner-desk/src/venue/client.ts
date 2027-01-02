@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { abs, compare, parseAmount, sub, type Amount } from '@intafaced/money-math';
 import { WeightBudget, type VenueLane } from '@intafaced/venue-hyperliquid';
+import { ordersMayLack } from '@intafaced/venue-hyperliquid/wire-json';
 import { Refusal } from '../errors.js';
 import { Allowance, Failures } from './allowance.js';
 import { Share, countHere, type Booked, type Count } from './share.js';
@@ -208,6 +209,11 @@ export class VenueClient {
    */
   roomy(weight: number): boolean {
     return this.budget.used() + weight <= this.budget.budget.limit * ROOMY;
+  }
+
+  /** What new orders can have in a minute, when nobody asks for anything else. */
+  get mostForOrders(): number {
+    return this.budget.budget.limit - this.budget.budget.backgroundFloor;
   }
 
   /** Whether the service's own work has this much room now. A pass that stops halfway has cost its requests for nothing. */
@@ -520,13 +526,14 @@ export class VenueClient {
 
   /**
    * The open orders and the positions in one answer, with the venue's own time. It is large, so it is only asked when it has to
-   * be certain that an order is not there. Its shape was read from the testnet on 23 December 2026.
+   * be certain that an order is not there. Its shape was read from the testnet on 23 December 2026. External: its orders end at 2,000, and for
+   * some accounts at 100 of 2,973 (testnet, 1 January 2027), so `waiting` completes them.
    */
   async wholeView(account: string): Promise<Positions & { open: ReadonlyMap<string, VenueOrder | null> }> {
     const view = object(await this.info({ type: 'webData2', user: account }), 'webData2');
     await this.options.held?.(account, positionsOf(object(view.clearinghouseState, 'clearinghouseState')));
     const open = new Map<string, VenueOrder | null>();
-    for (const row of list(view.openOrders, 'openOrders')) {
+    for (const row of await this.waiting(account, list(view.openOrders, 'openOrders'))) {
       const { cloid, timestamp } = object(row, 'open order');
       if (typeof cloid !== 'string') continue;
       // That it is there says enough by itself, also when the rest of the row cannot be read.
@@ -618,9 +625,23 @@ export class VenueClient {
     return orderOf(object(answer.order, 'orderStatus.order'));
   }
 
+  /**
+   * All the orders that wait, or a refusal: a list that may have ended early is no proof that an order is not there. The plain list names every
+   * one, with our id wherever the detailed lists have it (read from the testnet on 1 January 2027). One that is on both comes twice, the newer
+   * row last. The plain list says no time of its own. Two looks are further apart than an answer can be old, so the second one is not
+   * concluded from one that is from before the order.
+   */
+  private async waiting(account: string, told: readonly Json[]): Promise<Json[]> {
+    if (!ordersMayLack(told.length)) return [...told];
+    const all = list(await this.info({ type: 'openOrders', user: account }), 'every open order');
+    if (all.length < told.length) throw unreadable('every open order', `a list of at least ${told.length}`);
+    return [...told, ...all];
+  }
+
   /** Every order waiting in the book for this account. */
   async openOrders(account: string): Promise<VenueOrder[]> {
-    return list(await this.info({ type: 'frontendOpenOrders', user: account }), 'open orders').map((row) =>
+    const told = list(await this.info({ type: 'frontendOpenOrders', user: account }), 'open orders');
+    return (await this.waiting(account, told)).map((row) =>
       orderOf({ order: row, status: 'open', statusTimestamp: object(row, 'open order').timestamp ?? 0 }),
     );
   }

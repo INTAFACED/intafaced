@@ -72,7 +72,7 @@ export function Laddered({ out, sealed, close }: { out: Accepted; sealed: Review
     <div className="receipt" role={whole ? 'status' : 'alert'}>
       {whole && <Icon name="check" size={22} />}
       <h2>{placedWords(sealed, out)}</h2>
-      {!whole && <p>Only what is placed is at the exchange. Nothing else goes out by itself.</p>}
+      {!whole && <p>Only placed orders are at the exchange. Nothing else is sent automatically.</p>}
       <div className="facts">
         {quiet ? (
           <Rungs list={v.rungs!} base={base(d.market)} />
@@ -93,7 +93,7 @@ export function Laddered({ out, sealed, close }: { out: Accepted; sealed: Review
                 ? noStopStatus(d.side)
                 : bare
                   ? 'Not with every order · Check open orders'
-                  : `An ${stopNoun(d.side)} or a target is missing · Check open orders`}
+                  : `A ${stopNoun(d.side)} or a take profit is missing · Check open orders`}
             </span>
           )}
         </Pair>

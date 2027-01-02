@@ -2071,7 +2071,11 @@
       "t": "object",
       "shape": [
         ["weekday", 247],
-        ["cap", 27]
+        ["cap", 27],
+        ["earnings", 470],
+        ["owner", 504],
+        ["skip", 513],
+        ["now", 571]
       ],
       "catchall": "strict"
     },
@@ -3870,6 +3874,11 @@
         ["assetId", 4],
         ["perAuthorizationLimit", 27],
         ["cardType", 466],
+        ["purpose", 473],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477],
+        ["designId", 479],
+        ["replacesCardId", 480],
         ["stepUpApprovalId", 36]
       ]
     },
@@ -3912,6 +3921,842 @@
         ["payIn", 394]
       ],
       "catchall": "strict"
+    },
+    {
+      "t": "optional",
+      "in": 471
+    },
+    {
+      "t": "enum",
+      "values": ["fixed", "share", "paused"]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 48
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 472
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 96
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 474
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 4
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 476
+    },
+    {
+      "t": "enum",
+      "values": ["dragon", "tiger", "wolf"]
+    },
+    {
+      "t": "optional",
+      "in": 478
+    },
+    {
+      "t": "optional",
+      "in": 3
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 12
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["id", 3]]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["shop", 63],
+        ["category", 476],
+        ["minor", 481]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["shop", 63],
+        ["category", 476],
+        ["minor", 481],
+        ["cardId", 3],
+        ["medium", 511]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["action", 486],
+        ["id", 487],
+        ["name", 488],
+        ["amount", 27],
+        ["dueAt", 489],
+        ["pause", 514],
+        ["account", 515]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "enum",
+      "values": ["reserve", "cancel", "resume", "release", "preview"]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 36
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["perAuthorizationLimit", 27],
+        ["purpose", 473],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["cardId", 3],
+        ["perAuthorizationLimit", 27],
+        ["purpose", 472],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477],
+        ["previous", 490]
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["read", "order", "send", "receive", "activate", "metalRead", "metalOrder", "metalActivate"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["cardId", 3],
+        ["action", 492],
+        ["proof", 509]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 2
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 0
+        },
+        {
+          "k": "max_length",
+          "n": 16
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 3
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 1
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 13
+        }
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["once", "weekly", "monthly"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["payee", 3],
+        ["minor", 481],
+        ["shopCode", 527]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["name", 245],
+        ["country", 494],
+        ["account", 489],
+        ["bank", 495]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["payee", 3],
+        ["minor", 481],
+        ["currency", 496],
+        ["debit", 481],
+        ["fee", 497],
+        ["firstMs", 498],
+        ["times", 506],
+        ["cadence", 499],
+        ["source", 503],
+        ["reference", 505],
+        ["previousPayment", 480],
+        ["previousInvoice", 505],
+        ["invoiceDueDay", 505],
+        ["billLabel", 507],
+        ["timeZone", 505],
+        ["nextMs", 505],
+        ["shopCode", 527],
+        ["warned", 549],
+        ["back", 553],
+        ["from", 561],
+        ["payer", 576]
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["new", "bill"]
+    },
+    {
+      "t": "optional",
+      "in": 244
+    },
+    {
+      "t": "optional",
+      "in": 506
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 48
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 508
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 510
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 12
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 512
+    },
+    {
+      "t": "enum",
+      "values": ["metal", "pass", "passReturn"]
+    },
+    {
+      "t": "optional",
+      "in": 243
+    },
+    {
+      "t": "optional",
+      "in": 489
+    },
+    {
+      "t": "optional",
+      "in": 487
+    },
+    {
+      "t": "array",
+      "el": 7,
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["at", 516]],
+      "catchall": "strict"
+    },
+    {
+      "t": "enum",
+      "values": ["pay", "read", "back"]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["code", 519],
+        ["minor", 481],
+        ["action", 518]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["monthlyPlan", 3],
+        ["skip", 3]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [["id", 3]],
+      "catchall": "strict"
+    },
+    {
+      "t": "union",
+      "options": [521, 522]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{4}-\\d\\d-\\d\\d$/"
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["day", 524]],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[\\x20-\\x7e]{20,512}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 526
+    },
+    {
+      "t": "object",
+      "shape": [["code", 526]]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[1-9]\\d{0,11}$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529],
+        ["what", 530],
+        ["split", 541],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[!-~](?:[ -~]{0,23}[!-~])?$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[!-~](?:[ -~]{0,13}[!-~])?$/"
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["name", 532],
+        ["city", 533]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{6,8}$/"
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["name", 535],
+        ["pin", 536],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["staff", 3],
+        ["pin", 536]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529]
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 540
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["sale", 3],
+        ["minor", 529],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[1-9]\\d{0,8}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 543
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{1,15}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 545
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["day", 544],
+        ["fromMs", 546],
+        ["toMs", 546],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[0-9A-Z]{4}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 548
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^(?:[01]\\d|2[0-3]):[0-5]\\d$/"
+        }
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["420", "480", "540"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["on", 9],
+        ["from", 550],
+        ["to", 550],
+        ["zone", 551],
+        ["most", 529]
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 481
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^(?:0|[1-9]\\d{0,11})$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 554
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["counted", 555],
+        ["last", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["counted", 554],
+        ["staff", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529],
+        ["what", 530],
+        ["given", 529],
+        ["split", 541],
+        ["staff", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["counted", 554],
+        ["last", 3],
+        ["sure", 8],
+        ["staff", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["wallet"]
+    },
+    {
+      "t": "optional",
+      "in": 560
+    },
+    {
+      "t": "literal",
+      "values": ["usd"]
+    },
+    {
+      "t": "optional",
+      "in": 562
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["till", 563]]
+    },
+    {
+      "t": "optional",
+      "in": 570
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "trim"
+        },
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 64
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["till", 562],
+        ["name", 567]
+      ]
+    },
+    {
+      "t": "union",
+      "options": [568, 534]
+    },
+    {
+      "t": "nullable",
+      "in": 565
+    },
+    {
+      "t": "optional",
+      "in": 572
+    },
+    {
+      "t": "literal",
+      "values": ["week"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 574],
+        ["settled", 9],
+        ["reason", 575]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{1,18}$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "trim"
+        },
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 500
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 64
     }
   ],
   "inputs": {
@@ -3965,6 +4810,7 @@
     "ownMoves.message": 235,
     "ownMoves.recordDeposit": 238,
     "ownMoves.toWallet": 240,
+    "payYourself.bill": 485,
     "payYourself.record": 242,
     "payYourself.setRule": 246,
     "ramps.destinations.approval.confirmLink": 248,
@@ -4001,6 +4847,7 @@
     "spaces.setBillsPot": 355,
     "spaces.setGoal": 358,
     "spaces.setLock": 361,
+    "spendingDay": 525,
     "testPartner.fund": 364,
     "testPartner.set": 469,
     "testPartner.spend": 396,
@@ -4013,6 +4860,37 @@
     "transfers.sent": 410,
     "transfers.toUser": 428,
     "ramps.partnerSend.quote": 454,
-    "ramps.partnerSend.start": 455
+    "ramps.partnerSend.start": 455,
+    "cards.bill": 482,
+    "cards.openBill": 483,
+    "cards.payBill": 484,
+    "cards.changeLimits": 491,
+    "cards.sample": 493,
+    "bankPay.cancel": 523,
+    "bankPay.quote": 500,
+    "bankPay.save": 501,
+    "bankPay.schedule": 502,
+    "bankPay.shop": 528,
+    "bankPay.shopElsewhere": 482,
+    "bankPay.till": 531,
+    "bankPay.tillRefund": 542,
+    "bankPay.tillOffer": 552,
+    "bankPay.tillShop": 569,
+    "bankPay.tillHire": 537,
+    "bankPay.tillVoid": 564,
+    "bankPay.tillAsk": 542,
+    "bankPay.tillAskNo": 564,
+    "bankPay.tillClose": 556,
+    "bankPay.tillBook": 547,
+    "bankPay.tillFire": 538,
+    "bankPay.tillEnter": 539,
+    "partnerPast": 517,
+    "cards.sale": 520,
+    "bankPay.tillDrawer": 557,
+    "bankPay.tillCash": 558,
+    "bankPay.tillCount": 559,
+    "bankPay.tillSales": 566,
+    "bankPay.tillDays": 566,
+    "ops.settleShopAlarm": 573
   }
 }

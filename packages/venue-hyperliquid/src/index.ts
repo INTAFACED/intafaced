@@ -1,5 +1,8 @@
 export * from './msgpack.js';
 export * from './signing.js';
+export * from './network.js';
+export * from './circle-deposit.js';
+export * from './circle-fee.js';
 export * from './wire.js';
 export * from './venue.js';
 export * from './recorded.js';
@@ -10,3 +13,4 @@ export * from './wallet-reads.js';
 export * from './budget.js';
 export * from './refuses.js';
 export { homeTermsAt } from './home-hours.js';
+export { deployedMarketTerms } from './fee-rates.js';

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Market, Position } from '../plug.ts';
 import type { Facts } from '../plug/lines.ts';
 import { answerQuestion } from './command/questions.ts';
-import { cmp } from './dec.ts';
+import { cmp, div, sub } from './dec.ts';
 import {
+  dailyBars,
+  farthestDays,
   maxRealLossForPosition,
   offeredStop,
   standsAlone,
@@ -13,6 +15,7 @@ import {
   worstDayFromVenueCandles,
   worstDayStopPrice,
   type DailyPriceBar,
+  type FarthestDays,
 } from './worst-day.ts';
 import { leave } from '../live/lines/leave.ts';
 
@@ -32,6 +35,54 @@ const makeBars = (count: number, worstDropIdx: number, worstRiseIdx: number): Da
     }
     return { t, open: '100000', high: '102000', low: '98000', close: '100000' };
   });
+
+/** The plain way to find them, which divides every day: what it was before the days were gone through only once. */
+function everyDayDivided(bars: readonly DailyPriceBar[]): FarthestDays {
+  let [down, up]: [FarthestDays['down'], FarthestDays['up']] = [null, null];
+  for (const [i, bar] of bars.entries()) {
+    const prev = bars[i - 1];
+    const close = prev && bar.t - prev.t <= 2 * DAY_MS ? prev.close : bar.open;
+    const top = cmp(close, bar.open) > 0 ? close : bar.open;
+    const bottom = cmp(close, bar.open) < 0 ? close : bar.open;
+    const [fell, rose] = [div(sub(top, bar.low), top, 'ceil'), div(sub(bar.high, bottom), bottom, 'ceil')];
+    if (cmp(fell, down?.move ?? '0') > 0) down = { move: fell, at: bar.t };
+    if (cmp(rose, up?.move ?? '0') > 0) up = { move: rose, at: bar.t };
+  }
+  return { down, up };
+}
+
+// Catches: an answer kept after its worst day is over a year old or before a new day counts, and a share off by the last digit.
+it('says at every hour of a year what going through all its days again would say', () => {
+  let seed = 7;
+  const random = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
+  const start = NOW - 365 * DAY_MS;
+  const bars: DailyPriceBar[] = [];
+  for (let day = 0; day < 760; day += 1) {
+    // some days are missing, and now and then two that stand side by side are equally bad
+    if (random(20) === 0) continue;
+    const open = 9_000 + random(2_000);
+    const [fell, rose] = day % 97 < 2 ? [3_000, 3_000] : [random(1_500), random(1_500)];
+    const close = open - fell + random(fell + rose + 1);
+    const text = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
+    bars.push({ t: start + (day - 380) * DAY_MS, open: text(open), high: text(open + rose), low: text(open - fell), close: text(close) });
+  }
+  const said = new Map<string, FarthestDays>();
+  const plainly = (now: number) => {
+    const year = bars.filter((bar) => bar.t >= now - 365 * DAY_MS && bar.t <= now);
+    const which = `${year[0]?.t} ${year.at(-1)?.t}`;
+    if (!said.has(which)) said.set(which, everyDayDivided(year));
+    return said.get(which);
+  };
+  const wrong: number[] = [];
+  const check = (now: number) => {
+    if (JSON.stringify(farthestDays(bars, now)) !== JSON.stringify(plainly(now))) wrong.push(now);
+  };
+  for (let hour = 0; hour <= 365 * 24; hour += 1) check(start + hour * 3_600_000);
+  // to the millisecond where a day comes in or leaves, and a clock that was set back
+  for (const at of [NOW, start]) for (const by of [-1, 0, 1, -1]) check(at + by);
+  expect(wrong).toEqual([]);
+  expect(new Set([...said.values()].map((one) => JSON.stringify(one))).size).toBeGreaterThan(5);
+});
 
 describe('worst-day unprotected risk math', () => {
   it('computes the exact worst 24-hour drop and rise over the past year from daily bars, PastPrices, and VenueCandles', () => {
@@ -69,6 +120,13 @@ describe('worst-day unprotected risk math', () => {
     expect(fromCandles).toEqual(fromBars);
   });
 
+  // Catches: the same answer read anew for each who asks, so that its year is gone through again each time.
+  it('gives the same days for the same answer', () => {
+    const raw = { from: new Date(NOW - DAY_MS).toISOString(), at: '0', open: '10', high: '11', low: '9', close: '10' };
+    expect(dailyBars(raw)).toBe(dailyBars(raw));
+    expect(dailyBars({ ...raw, low: '8' })[0]?.low).toBe('8');
+  });
+
   it('ignores bars older than 365 days and refuses to guess with fewer than 7 days of history', () => {
     const oldCrash: DailyPriceBar = { t: NOW - 400 * DAY_MS, open: '100000', high: '100000', low: '40000', close: '50000' };
     const recent = makeBars(10, 3, 6);
@@ -104,7 +162,7 @@ describe('worst-day unprotected risk math', () => {
       worstDay: { down: '0.1402', up: '0.185' },
     });
     expect(withHistory.source).toBe('worst-day');
-    expect(withHistory.words).toBe('Your BTC trade has no auto-sell; this year’s worst drop would cost $2,050. Want one?');
+    expect(withHistory.words).toBe('Your BTC trade has no stop loss; this year’s worst drop would cost $2,050. Want one?');
     expect(withHistory.words).not.toContain('bad night');
 
     const withoutHistory = unprotectedLine({
@@ -117,7 +175,7 @@ describe('worst-day unprotected risk math', () => {
       worstDay: null,
     });
     expect(withoutHistory.source).toBe('fallback-10pct');
-    expect(withoutHistory.words).toBe('Your BTC trade has no auto-sell; a 10% drop would cost $1,462. Want one?');
+    expect(withoutHistory.words).toBe('Your BTC trade has no stop loss; a 10% drop would cost $1,462. Want one?');
     expect(withoutHistory.words).not.toContain('bad night');
   });
 
@@ -142,7 +200,7 @@ describe('worst-day unprotected risk math', () => {
       maxLoss: isoCap,
       worstDay: { down: '0.1402', up: '0.185' },
     });
-    expect(isoRes.words).toBe('Your BTC trade has no auto-sell; this year’s worst drop would cost $600. Want one?');
+    expect(isoRes.words).toBe('Your BTC trade has no stop loss; this year’s worst drop would cost up to $600. Want one?');
     expect(cmp(isoRes.cost!, isoCap!)).toBeLessThanOrEqual(0);
 
     // Cross short with non-whole equity $1,200.50 and huge 45% worst up-day -> NEVER rounds up to $1,201 and NEVER says "auto-sell"!
@@ -155,11 +213,11 @@ describe('worst-day unprotected risk math', () => {
       maxLoss: '1200.50',
       worstDay: { down: '0.20', up: '0.45' },
     });
-    expect(shortRes.words).toBe('Your SOL trade has no auto-close; this year’s worst rise would cost $1,200.50. Want one?');
+    expect(shortRes.words).toBe('Your SOL trade has no stop loss; this year’s worst rise would cost up to $1,200.50. Want one?');
     expect(shortRes.words).not.toContain('auto-sell');
     expect(cmp(shortRes.cost!, '1200.50')).toBeLessThanOrEqual(0);
 
-    // Short without history explicitly says "auto-close" and "a 10% rise".
+    // Short without history explicitly says "stop loss" and "a 10% rise".
     const shortFallback = unprotectedLine({
       coin: 'SOL',
       side: 'short',
@@ -169,37 +227,29 @@ describe('worst-day unprotected risk math', () => {
       maxLoss: '5000',
       worstDay: null,
     });
-    expect(shortFallback.words).toBe('Your SOL trade has no auto-close; a 10% rise would cost $1,000. Want one?');
+    expect(shortFallback.words).toBe('Your SOL trade has no stop loss; a 10% rise would cost $1,000. Want one?');
     expect(shortFallback.words).not.toContain('auto-sell');
   });
 
-  it('never caps a second-list (HIP-3) cross position with main-list equity', () => {
-    const secondListPos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
-      market: 'xyz:NVDA-PERP',
-      side: 'long',
-      mark: '180',
-      marginMode: 'cross',
-      margin: '1800',
-      profit: '0',
-    };
-    // Main list only has $100 equity, while this xyz: position is backed by xyz's own margin account ($5,000).
-    // Default equityCoversMarket is false for colon-prefixed markets, so main-list $100 never understates the $1,800 10% fall.
-    const withoutListEquity = maxRealLossForPosition(secondListPos, '100', '100');
-    expect(withoutListEquity).toBe('18000');
-    const result = unprotectedLine({
-      coin: 'NVDA',
-      side: 'long',
-      bareSize: '100',
-      mark: '180',
-      kind: 'no-stop',
-      maxLoss: withoutListEquity,
-      worstDay: null,
-    });
-    expect(result.words).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost $1,800. Want one?');
+  // Catches: $1,800 for a trade that may have only $100 behind it, because nobody had said what lies behind it.
+  it('names no loss while nobody knows what stands behind a trade, and the size of the trade never stands in for it', () => {
+    const pos = { side: 'long', mark: '180', marginMode: 'cross', margin: '1800', profit: '0' } as const;
+    const said = (maxLoss: string | null) =>
+      unprotectedLine({ coin: 'NVDA', side: 'long', bareSize: '100', mark: '180', kind: 'no-stop', maxLoss, worstDay: null });
+    expect(maxRealLossForPosition(pos, '100', null)).toBeNull();
+    expect(maxRealLossForPosition({ ...pos, side: 'short' }, '100', null)).toBeNull();
+    expect(maxRealLossForPosition({ ...pos, marginMode: 'isolated', margin: '' }, '100', '5000')).toBeNull();
+    expect(said(null)).toMatchObject({ cost: null, words: expect.stringContaining('can’t be read right now') });
 
-    // When the caller explicitly provides xyz's own backing equity ($1,200), it caps honestly at $1,200.
-    const withOwnListEquity = maxRealLossForPosition(secondListPos, '100', '1200', null, true);
-    expect(withOwnListEquity).toBe('1200');
+    expect(maxRealLossForPosition(pos, '100', '5000')).toBe('5000');
+    expect(said('5000').words).toBe('Your NVDA trade has no stop loss; a 10% drop would cost $1,800. Want one?');
+    expect(maxRealLossForPosition(pos, '100', '1200')).toBe('1200');
+    expect(said('1200').words).toBe('Your NVDA trade has no stop loss; a 10% drop would cost up to $1,200. Want one?');
+    // The exchange's own liquidation price counts what is behind the trade, so what can go there is an answer without it.
+    expect(maxRealLossForPosition(pos, '100', null, '950')).toBe('950');
+    // No price falls below 0.
+    expect(maxRealLossForPosition(pos, '100', '50000')).toBe('18000');
+    expect(maxRealLossForPosition({ ...pos, side: 'short' }, '100', '50000')).toBe('50000');
   });
 
   it('produces the exact same sentence across Home/Desk (leave) and Search line (answerQuestion)', () => {
@@ -261,10 +311,10 @@ describe('worst-day unprotected risk math', () => {
     const askWithLine = answerQuestion({ intent: 'safety', de: false, when: 'week', direct: true }, { now: NOW, line: homeDesk });
     expect(`${askWithLine.why}.`).toBe(homeDesk!.words);
     const askWithLineDe = answerQuestion({ intent: 'safety', de: true, when: 'week', direct: true }, { now: NOW, line: homeDesk });
-    expect(askWithLineDe.why).toBe('Dein BTC-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?');
+    expect(askWithLineDe.why).toBe('Dein BTC-Kauf hat keinen Stop-Loss bei Kursfall. Möchtest du einen?');
 
     // When a bare trade's worst day would NOT liquidate it (26% room vs 14% worst day), Home/Desk stay quiet
-    // (`no_stop_prod_wd_liq`), while "Am I safe?" STILL says it has no auto-sell and what its worst day would cost!
+    // (`no_stop_prod_wd_liq`), while "Am I safe?" STILL says it has no stop loss and what its worst day would cost!
     const quietPos: Position = { ...pos, liquidation: '66600', room: '0.26' };
     const quietFacts: Facts = { ...facts, positions: { is: 'known', at: NOW, value: [quietPos] } };
     const quietLine = leave(quietFacts);
@@ -284,7 +334,7 @@ describe('worst-day unprotected risk math', () => {
       },
     );
     expect(askQuietBare.is).toBe('no');
-    expect(askQuietBare.why).toBe('Your BTC trade has no auto-sell; this year’s worst drop would cost $2,520. Want one?');
+    expect(askQuietBare.why).toBe('Your BTC trade has no stop loss; this year’s worst drop would cost $2,520. Want one?');
   });
 
   it('proposes min(0.5 × worst day, 0.85 × room) for long and short, and returns null when worst day cannot be read', () => {

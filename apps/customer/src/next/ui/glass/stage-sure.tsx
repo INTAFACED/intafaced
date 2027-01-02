@@ -1,22 +1,43 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
+import { Affords } from '../columns/afford.tsx';
 import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
-import { missingSays } from '../../base/aside.ts';
+import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
+import { isNotLoaded, useGoingOn } from '../../base/go-on.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
-import { shownOpenSums } from '../../base/dollars.ts';
-import { takeReview } from '../../base/warm-review.ts';
-import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
+import { useResized } from '../../base/use-resized.ts';
+import { openReview } from '../../base/warm-review.ts';
+import {
+  AHEAD_FOOT,
+  STOP_SAYS,
+  reviewLine,
+  aheadAt,
+  atStop,
+  endsAt,
+  exitsOf,
+  notSet,
+  onLine,
+  sinceAt,
+  reviewStop,
+  stopOf,
+  targetOf,
+} from '../../base/exits.ts';
+import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
-import type { Dec, Draft, Preview, Refused, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { AGAIN, useAgainAfter } from '../columns/again.ts';
+import { EndNote } from '../columns/note.tsx';
 import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
+import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { useStands } from '../columns/stands.ts';
 import { takesAway, useWaiting } from '../columns/waiting.ts';
+import { Goes, Tells, useWalkedAway, useWalkNow } from '../columns/walk.tsx';
 import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
@@ -34,18 +55,23 @@ import {
   useDoor,
   useHeld,
   useKnown,
+  useDraftMarket,
   useMarket,
   usePlug,
   useStep,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { dealAfter, trades } from '../columns/landed.ts';
 import {
   GOING,
+  NOT_READY,
   arrives,
   closesWhat,
   doneTitle,
   draftTitle,
   notYet,
+  useShifts,
+  entryReview,
   priceIs,
   sendReviewed,
   soldPage,
@@ -58,7 +84,7 @@ import {
   useWatchBook,
   type Going,
 } from '../columns/sure.tsx';
-import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, known, otherNeeds, type Page } from '../columns/trail.ts';
 import { others, useShown } from './stage-lines.ts';
 import { Hold } from './hold.tsx';
 import { Group, Line, Press, Say, Tell, useAfter, useGoing } from './stage-parts.tsx';
@@ -70,6 +96,7 @@ const clock = (at = Date.now()): string => timeWords(at);
 function Lead({
   face,
   title,
+  condition,
   figure,
   no,
   words,
@@ -78,9 +105,10 @@ function Lead({
 }: {
   face: JSX.Element;
   title: string;
+  condition?: string | undefined;
   figure?: ReactNode;
   no: string | null;
-  words: string;
+  words: ReactNode;
   changed?: readonly string[] | undefined;
   children?: ReactNode;
 }): JSX.Element {
@@ -91,6 +119,7 @@ function Lead({
         <b>{title}</b>
       </p>
       {figure ? <strong>{figure}</strong> : null}
+      {condition ? <Say>{condition}</Say> : null}
       {no ? <Say warn>{plain(no)}</Say> : <Say>{words}</Say>}
       {changed?.map((x) => (
         <Say key={x} warn>
@@ -112,8 +141,11 @@ const Sentences = ({ of }: { of: readonly (readonly [says: string, amount?: stri
     ))}
   </>
 );
+/** Targets that leave a part of the trade open have no sum: one says what it makes, of several each says so below. */
+const partsMake = (all: NonNullable<Preview['targets']>): string => (all.length === 1 ? makes(all[0]!.makes) : `${all.length} parts`);
 /** What it would do at its two ends, in the same two places as in the form. */
 export function Ends({
+  draft,
   v,
   m,
   spot,
@@ -121,6 +153,7 @@ export function Ends({
   old,
   sets,
 }: {
+  /** The order it is about. Absent: what is left of a trade, which is open already. */ draft?: Draft | undefined;
   v: Preview;
   m: ReturnType<typeof useMarket>;
   spot?: boolean;
@@ -130,12 +163,12 @@ export function Ends({
     Pick<Extract<Draft, { do: 'protect' }>, 'stop' | 'target'> | undefined;
 }): JSX.Element | null {
   if (!exitsOf(v) || spot) return null;
-  const stop = stopOf(v),
+  const stop = reviewStop(draft, v),
     target = targetOf(v),
     s = stop.at,
     t = target.at,
     far = s ? aheadAt(v, 'stop') : null,
-    near = t ? aheadAt(v, 'target') : null,
+    near = !!t && (aheadAt(v, 'target') !== null || !!v.targets?.some((one) => one.ahead)),
     past = { stop: s ? sinceAt(v, 'stop') : null, target: t ? sinceAt(v, 'target') : null };
   return (
     <div className="ends read">
@@ -148,7 +181,7 @@ export function Ends({
               of={[
                 [`${far ? 'from now' : 'estimated'}, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`],
                 ...(past.stop ? [[STOP_SAYS.since, makes(past.stop)] as const] : []),
-                ...(stop.near ? [[STOP_SAYS.opened(priced(m, v.price)), makes(stop.near)] as const] : []),
+                ...(stop.other ? [[stop.other.label(priced(m, stop.other.price)), makes(stop.other.makes)] as const] : []),
                 ...(stop.reach ? [[STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), side), makes(stop.reach.makes)] as const] : []),
                 ...(stop.whole ? [['The whole trade', makes(stop.whole)] as const] : []),
               ]}
@@ -160,13 +193,18 @@ export function Ends({
       </div>
       {target.held ? null : (
         <div className={`end${t ? '' : ' none'}`}>
-          <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Target'}</span>
-          <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
+          <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Take profit'}</span>
+          <strong className={t ? tone(target.makes) : ''}>
+            {t ? (v.targets && target.makes === null ? partsMake(v.targets) : makes(target.makes)) : 'None'}
+          </strong>
           <small>
             {t ? (
               <Sentences
                 of={[
-                  [`${near ? 'from now, ' : ''}at ${priced(m, t)}`],
+                  ...(v.targets?.map((one, i): readonly [says: string, amount?: string] => {
+                    const says = `${near && i === 0 ? 'from now, ' : ''}${many(one.size, 8)} at ${priced(m, one.at)}`;
+                    return one.makes === null ? [says] : [says, makes(one.makes)];
+                  }) ?? [[`${near ? 'from now, ' : ''}at ${priced(m, t)}`] as const]),
                   ...(target.limit ? [[STOP_SAYS.limit(priced(m, target.limit.price)), makes(target.limit.makes)] as const] : []),
                   ...(past.target ? [[STOP_SAYS.since, makes(past.target)] as const] : []),
                 ]}
@@ -211,6 +249,7 @@ function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: st
     /** A trade that isn't open yet has nothing at the exchange that its lines could be taken for. */ yet = (what: 'stop' | 'target') =>
       both ? null : { moves: others(all).some((l) => l.kind === what) },
     stop = s && (both || (draft.do === 'protect' && draft.stop !== 'keep')) ? s : null,
+    fromHere = aheadAt(v, 'target') !== null || !!v.targets?.some((one) => one.ahead),
     target = t && (both || (draft.do === 'protect' && draft.target !== 'keep')) ? t : null;
   useShown({
     market,
@@ -227,17 +266,13 @@ function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: st
             },
           ]
         : []),
-      ...(target
-        ? [
-            {
-              id: 'new:target',
-              price: target,
-              word: onLine('target', yet('target'), ends[1].makes && makes(ends[1].makes), !!aheadAt(v, 'target')),
-              kind: 'target' as const,
-              bright: true,
-            },
-          ]
-        : []),
+      ...(target ? (v.targets ?? [{ at: target, makes: ends[1].makes }]) : []).map((one, i) => ({
+        id: i ? `new:target:${i + 1}` : 'new:target',
+        price: one.at,
+        word: onLine('target', yet('target'), one.makes && makes(one.makes), fromHere),
+        kind: 'target' as const,
+        bright: true,
+      })),
     ],
     bands: [...(stop ? [{ to: stop, good: false }] : []), ...(target ? [{ to: target, good: true }] : [])],
   });
@@ -260,6 +295,8 @@ export const Review = (p: OrderAsk): JSX.Element => (
   </Anew>
 );
 function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -271,8 +308,10 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     first = useStep('wallet');
   useGoing(state === 'checking' || state === 'sending');
   const market = 'market' in draft && draft.market ? draft.market : null,
-    m = useMarket(market),
-    b = market ? baseOf(plug, market) : '',
+    about = useDraftMarket(draft),
+    m = useMarket(about),
+    b = about ? baseOf(plug, about) : '',
+    shifts = useShifts(plug, draft),
     {
       r,
       old,
@@ -281,10 +320,11 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, notYet(draft, shifts(null)) ?? undefined);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect',
     danger = useDanger(plug, draft, m, state !== 'read');
+  const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -304,11 +344,15 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     );
   };
   const v = useFigures(draft, { r, no, step, retired }),
+    easy = useFirstReview(plug, draft, m, v),
+    /** What they have to allow once: no fault of this order. */ allow = easy && step ? no : null,
     sums = shownOpenSums(v),
+    was = shownShort(v?.before ?? NO_SHORT),
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v, m?.kind === 'spot'),
-    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
+    entry = entryReview(draft, m, b, cuts),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
     sized = draft.do !== 'protect' && draft.do !== 'cancel',
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),
@@ -330,33 +374,11 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     ) : null;
   const coin = market ? coinOf(plug, market) : null,
     /** Whoever isn't signed in reads one sentence here and no figures: the sheet needs no room for them. */ asksIn = !!useDoor() && !v;
-  return (
-    <div className={`form review${draft.do === 'cancel' || asksIn ? ' brief' : ''}`} key="review">
-      {!back && v && coin?.k === 'coin' ? <Laid draft={draft} v={v} id={coin.id} market={market!} side={stopSide} /> : null}
-      <Lead
-        face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
-        title={title}
-        figure={figure}
-        no={no}
-        words={r && !old ? plain(r.words) : waits}
-        changed={r?.changed}
-      >
-        {takesAway(v) ? <Say warn>{takesAway(v)}</Say> : null}
-        {r?.preview.problems.map((p) => (
-          <Say key={p.words} warn>
-            {plain(p.words)}
-          </Say>
-        ))}
-        {danger ? (
-          <DangerWords
-            of={danger}
-            names={{ line: 'say-so impact', mark: 'impact-mark', cut: 'impact-cut' }}
-            take={state === 'read' ? cutTo : undefined}
-          />
-        ) : null}
-      </Lead>
+  const figures = (
+    <>
       {v && draft.do !== 'cancel' ? (
         <Ends
+          draft={draft}
           v={v}
           m={m}
           spot={m?.kind === 'spot'}
@@ -376,7 +398,9 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
             <Tell name={priceIs(draft, v)}>{priced(m, v.price)}</Tell>
           ) : null}
-          {v.worst && draft.do !== 'protect' ? <Tell name="Never worse than">{priced(m, v.worst)}</Tell> : null}
+          {v.worst && draft.do !== 'protect' ? (
+            <Tell name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Tell>
+          ) : null}
           {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
           {guards && v.size && v.exits?.stop ? (
             <Tell name="It sells">
@@ -408,19 +432,25 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
               <div className="tell head">
                 <span>Your trading account</span>
                 <small>now</small>
-                <b>after</b>
+                <b>{'when' in draft && draft.when ? 'once it fills' : 'after'}</b>
               </div>
               {(
                 [
-                  ['All of it', v.before.equity, sums.equityAfter],
-                  ['Free to use', v.before.free, sums.freeAfter],
-                  ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
+                  [worthName(v, 'Equity'), was.equity, sums.equityAfter],
+                  ['Available', was.free, sums.freeAfter],
+                  ['Reserved', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
                 m?.kind === 'spot' && z === null ? null : (
                   <Tell key={w} name={w} was={cash(a)}>
-                    <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{afterwards(a, z)}</i>
+                    <i
+                      className={
+                        a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : a !== null && z === null ? 'later' : ''
+                      }
+                    >
+                      {afterwards(a, z)}
+                    </i>
                   </Tell>
                 ),
               )}
@@ -429,17 +459,121 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
           )}
         </div>
       ) : null}
+    </>
+  );
+  return (
+    <div className={`form review${asksIn ? ' brief' : draft.do === 'cancel' ? ' cancels' : ''}`} key="review">
+      {!back && v && coin?.k === 'coin' ? <Laid draft={draft} v={v} id={coin.id} market={market!} side={stopSide} /> : null}
+      <Lead
+        face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
+        title={easy?.title ?? entry?.title ?? title}
+        condition={entry?.lead}
+        figure={figure}
+        no={allow ? null : no}
+        words={easy ? easy.line : r && !old ? plain(reviewLine(r)) : waits}
+        changed={r?.changed}
+      >
+        {size ? <Say>{size}</Say> : null}
+        {takesAway(v) ? <Say warn>{takesAway(v)}</Say> : null}
+        {r?.preview.problems.map((p) => (
+          <Say key={p.words} warn>
+            {plain(p.words)}
+          </Say>
+        ))}
+        <Goes as="m-check" asked={asked} draft={draft} v={v ?? undefined} still={state !== 'read'} to={cutTo} />
+        {danger ? (
+          <DangerWords
+            of={danger}
+            names={{ line: 'say-so impact', mark: 'impact-mark', cut: 'impact-cut' }}
+            take={state === 'read' ? cutTo : undefined}
+          />
+        ) : null}
+        <Affords
+          plug={plug}
+          draft={draft}
+          v={v}
+          still={state !== 'read'}
+          beside={danger}
+          only={easy ? 'warning' : undefined}
+          className="say-so"
+        />
+      </Lead>
+      {easy && v ? (
+        <>
+          <Say>A fast market can make it more.</Say>
+          <div className="tells">{v.fee ? <Tell name="Est. fee, ours and the exchange’s">{costs(v.fee)}</Tell> : null}</div>
+          <AllFigures>
+            <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="say-so" />
+            {figures}
+          </AllFigures>
+        </>
+      ) : (
+        figures
+      )}
       <Foot back={back} went={state !== 'read'}>
+        {allow ? <p className="first-allow">{plain(allow)}</p> : null}
         {no && step ? (
-          <Press autoFocus press={() => {}} step={step}>
+          <Press autoFocus={!step.ends} press={() => {}} step={step}>
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} red={red} go={go}>
-            {state === 'read' ? `Hold to ${low(title)}` : GOING[state]}
+          <Hold
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            red={red}
+            go={go}
+          >
+            {state === 'read' ? `Hold to ${low(easy?.title ?? title)}` : GOING[state]}
           </Hold>
         )}
       </Foot>
+    </div>
+  );
+}
+
+/** "Walk away": the review of what one press can do, as soon as the check knows it, or the verdict where nothing is left to do. */
+export function LeaveIs(): JSX.Element {
+  const now = useWalkNow(),
+    after = useAfter();
+  if (now.draft) return <Review draft={now.draft} />;
+  const next = now.next,
+    calm = now.is === 'go' || now.is === 'reading';
+  return (
+    <div className="form review brief">
+      <Lead
+        face={<Sign of={now.is === 'go' ? 'check' : now.is === 'reading' ? 'clock' : 'warn'} />}
+        title={now.title}
+        no={calm ? null : now.line}
+        words={plain(now.line)}
+      >
+        {now.stays ? <Say>{plain(now.stays)}</Say> : null}
+        <Tells go={now.is === 'go'} as="say-so" />
+      </Lead>
+      {next ? <Press press={() => after({ k: 'sure', draft: next.draft }, null)}>{next.name}</Press> : null}
+    </div>
+  );
+}
+/** What is true once it is done, read from the exchange after the answers came. */
+function WalkedAway({ out }: { out: Extract<Outcome, { result: 'accepted' }> }): JSX.Element {
+  const now = useWalkedAway(out),
+    after = useAfter(),
+    next = now.next;
+  return (
+    <div className="form receipt">
+      <Slip title={now.title} part={!now.good} at={clock(Date.now())}>
+        <div role="status">
+          <Say warn={!now.good && now.is !== 'reading'}>{now.line}</Say>
+        </div>
+        {now.parts.map(({ words, done }) => (
+          <Say key={words} warn={!done}>
+            {words}
+          </Say>
+        ))}
+        {now.stays ? <Say>{plain(now.stays)}</Say> : null}
+        <Tells go={now.good} as="say-so" />
+      </Slip>
+      {next ? <Press press={() => after({ k: 'sure', draft: next.draft }, null)}>{next.name}</Press> : null}
     </div>
   );
 }
@@ -451,6 +585,8 @@ export const ReviewSale = (p: { ask: SaleAsk; back?: () => void }): JSX.Element 
   </Anew>
 );
 function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     sale = plug.money!.sale!,
     after = useAfter(),
@@ -486,7 +622,7 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
       },
       () => {
         turn('sent');
-        fail('No answer yet. It may be sold, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may be sold, so it isn’t sent again. Check Activity.');
       },
     );
   };
@@ -505,7 +641,7 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
           <Tell name="Leaves your wallet">
             {many(s.amount, 8)} {ask.asset}
           </Tell>
-          <Tell name="Price you get">{priced(m, s.price)}</Tell>
+          <Tell name="Est. fill">{priced(m, s.price)}</Tell>
           <Tell name="Worth">{cash(s.value)}</Tell>
           <Tell name="Fee">{costs(s.fee)}</Tell>
           <div className="tell head">
@@ -524,11 +660,16 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
       ) : null}
       <Foot back={back} went={state !== 'read'}>
         {no && step ? (
-          <Press autoFocus press={() => {}} step={step}>
+          <Press autoFocus={!step.ends} press={() => {}} step={step}>
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} go={go}>
+          <Hold
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            go={go}
+          >
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'
@@ -592,11 +733,11 @@ export function Slip({
   );
 }
 /** What else waits for the person, so that one repair leads to the next. */
-function Others({ but }: { but: string | null }): JSX.Element | null {
+function Others({ but, ended }: { but: string | null; ended: string | null }): JSX.Element | null {
   const plug = usePlug();
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  const all = needs(plug).filter((n) => n.market !== but || !but);
+  const all = otherNeeds(plug, but, ended);
   return all.length ? (
     <Group name="Also needs you" className="warm">
       {all.map((n) => (
@@ -606,7 +747,7 @@ function Others({ but }: { but: string | null }): JSX.Element | null {
           face={n.market ? <Face of={baseOf(plug, n.market)} share={n.market.includes(':')} /> : <Sign of="between" />}
           name={n.words}
           more={n.when}
-          b={n.cost ? cash(n.cost) : ''}
+          b={n.cost ? costs(n.cost) : ''}
         />
       ))}
     </Group>
@@ -625,6 +766,29 @@ function AfterStep({ draft }: { draft: Draft }): JSX.Element {
     </Press>
   );
 }
+const NotOut = ({ children }: { children: ReactNode }): JSX.Element => (
+  <div className="slip bad">
+    <i className="mark">
+      <Sign of="warn" />
+    </i>
+    <h2>It didn’t go out</h2>
+    <small>Nothing changed</small>
+    <hr />
+    {children}
+  </div>
+);
+/** A file of the app didn't come, so the order stayed here. */
+function LoadsAgain({ draft }: { draft: Draft }): JSX.Element {
+  const { words, label, press } = useGoingOn(usePlug(), draft);
+  return (
+    <>
+      <NotOut>
+        <Say warn>{words}</Say>
+      </NotOut>
+      <Press press={press}>{label}</Press>
+    </>
+  );
+}
 /** After "close everything": the way to what is still open, by a new review of only that. */
 function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Element | null {
   const after = useAfter(),
@@ -635,15 +799,31 @@ function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Elem
 const Later = ({ told }: { told: ReturnType<typeof useLost>['told'] }): JSX.Element => (
   <>
     {told.map((x) => (
-      <Say key={`${x.market}:${x.at}`} warn={!x.reached}>
+      <Say key={`${x.market}:${x.at}:${x.review ?? ''}`} warn={!x.reached}>
         {plain(x.words)}
       </Say>
     ))}
   </>
 );
 /** The answer was lost: this page stays until the engine knows, and then says it. It never says by itself that something went through. */
-export function Lost({ market, words, since, only }: { market: string | null; words: string; since: number; only?: boolean }): JSX.Element {
-  const { all, told, name, sub } = useLost(market, since, only);
+export function Lost({
+  market,
+  words: pending,
+  since,
+  only,
+  review,
+  presses,
+  atOnce,
+}: {
+  market: string | null;
+  words: string;
+  since: number;
+  only?: boolean;
+  review?: string;
+  presses?: readonly string[];
+  atOnce?: string | undefined;
+}): JSX.Element {
+  const { all, told, name, sub, words } = useLost(market, since, only, review ? [review] : presses, pending, atOnce);
   return (
     <div className={`slip${all ? '' : ' bad'}`} role="status">
       <i className={`mark${all ? ' plain' : ''}`}>
@@ -652,38 +832,42 @@ export function Lost({ market, words, since, only }: { market: string | null; wo
       <h2>{name}</h2>
       <small>{sub}</small>
       <hr />
-      {all || !words ? null : <Say warn>{plain(words)}</Say>}
+      {words ? <Say warn>{plain(words)}</Say> : null}
       <Later told={told} />
     </div>
   );
 }
 /** The same page from Home, and after a reload. */
-export function LostIs(p: { market: string; words: string; since: number; only?: boolean }): JSX.Element {
+export function LostIs(p: { market: string; words: string; since: number; only?: boolean; review?: string }): JSX.Element {
   const plug = usePlug(),
     b = baseOf(plug, p.market);
   return (
     <div className="form receipt">
       <Lost {...p} />
       {plug.deal && trades(p.market) ? (
-        <Line to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="chart" />} name="This trade, from its first order on" />
+        <Line to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="chart" />} name="View trade history" />
       ) : null}
-      <Line to={coinOf(plug, p.market)} face={<Face of={b} />} name={`Look at ${b}`} />
+      <Line to={coinOf(plug, p.market)} face={<Face of={b} />} name={`Open market · ${b}`} />
     </div>
   );
 }
-export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, { k: 'done' }>, 'k'>): JSX.Element {
+type ReceiptAsk = Omit<Extract<Page, { k: 'done' }>, 'k'>;
+export const Receipt = (p: ReceiptAsk): JSX.Element =>
+  p.draft.do === 'leave' && p.out.result === 'accepted' ? <WalkedAway out={p.out} /> : <ReceiptOf {...p} />;
+function ReceiptOf({ draft, out, words, since, heard }: ReceiptAsk): JSX.Element {
   const plug = usePlug(),
     /** When it was sent, also where this page is opened again. */ [at] = useState(() => clock(since)),
     market = 'market' in draft && draft.market ? draft.market : null,
-    m = useMarket(market),
-    b = market ? baseOf(plug, market) : '',
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    about = useDraftMarket(draft),
+    m = useMarket(about),
+    b = about ? baseOf(plug, about) : '',
+    p = useSomeRead(plug.positions).find((x) => x.market === market),
     held = useHeld(market ?? ''),
     coin = market ? coinOf(plug, market) : null,
     made = useMade(draft, out),
     r = made.record,
-    { told, left, clear, title: ofAll } = useParts(draft, out, since),
-    rest = useLeftOpen(draft, out, since),
+    { told, left, clear, title: ofAll } = useParts(draft, out),
+    rest = useLeftOpen(draft, out),
     deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
     [sent] = useState(() => since ?? Date.now()),
@@ -695,22 +879,18 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
     return (
       <div className="form receipt">
         {out.result === 'unanswered' ? (
-          <Lost market={market} words={out.words} since={since ?? Infinity} />
+          <Lost market={market} words={out.words} since={since ?? Infinity} presses={out.presses ?? []} atOnce={out.atOnce} />
+        ) : isNotLoaded(out.code) ? (
+          <LoadsAgain draft={draft} />
         ) : (
-          <div className="slip bad">
-            <i className="mark">
-              <Sign of="warn" />
-            </i>
-            <h2>It didn’t go out</h2>
-            <small>Nothing changed</small>
-            <hr />
+          <NotOut>
             <Say warn>{plain(out.words)}</Say>
-          </div>
+          </NotOut>
         )}
-        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
-        {out.result === 'refused' ? <AfterStep draft={draft} /> : null}
+        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="View trade history" /> : null}
+        {out.result === 'refused' && !isNotLoaded(out.code) ? <AfterStep draft={draft} /> : null}
         <CloseRest rest={rest} />
-        {coin ? <Line to={coin} face={<Face of={b} />} name={`Look at ${m?.name ?? b}`} /> : null}
+        {coin ? <Line to={coin} face={<Face of={b} />} name={`Open market · ${m?.name ?? b}`} /> : null}
       </div>
     );
   /** One that waited may have filled since, so the exchange's record goes before the answer. */
@@ -726,7 +906,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
-  const moved = marginDone(draft, m, p),
+  const moved = marginDone(draft, m, p, out),
     title = now.title ?? ofAll ?? moved?.title ?? doneTitle(draft, b, trade, filled, became, clear, r, 'Bought'),
     /** The price that stands now. What was taken away may still be there for a moment, until the exchange is read again. */ set =
       draft.do !== 'protect'
@@ -812,16 +992,17 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
           <Press press={() => after({ k: 'sure', draft: waiting.cancel }, null)}>{waiting.name}</Press>
         </>
       ) : null}
+      <EndNote market={market} closedAt={r?.did === 'closed' ? r.at : null} />
       <div className="from-here">
         {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
-        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
-        {coin ? <Line to={coin} face={<Face of={b} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} /> : null}
+        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="View trade history" /> : null}
+        {coin ? <Line to={coin} face={<Face of={b} share={m?.group === 'stock'} />} name={`Open market · ${m?.name ?? b}`} /> : null}
         {coin && buys ? (
-          <Line to={{ k: 'alert', id: (coin as { id: string }).id, market: market! }} face={<Sign of="bell" />} name="Tell me at a price" />
+          <Line to={{ k: 'alert', id: (coin as { id: string }).id, market: market! }} face={<Sign of="bell" />} name="Set price alert" />
         ) : null}
-        <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="What comes next" />
+        <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="Upcoming" />
       </div>
-      <Others but={draft.do === 'protect' ? market : null} />
+      <Others but={draft.do === 'protect' ? market : null} ended={became === 'closed' ? market : null} />
     </div>
   );
 }
@@ -879,7 +1060,7 @@ export function SoldSlip(x: {
       </Slip>
       <div className="from-here">
         <Line to={{ k: 'place', where: 'wallet' }} face={<Sign of="wallet" />} name="Look at your wallet" />
-        {a ? <Line to={{ k: 'coin', id: a.id }} face={<Face of={x.asset} />} name={`Look at ${a.name ?? x.asset}`} /> : null}
+        {a ? <Line to={{ k: 'coin', id: a.id }} face={<Face of={x.asset} />} name={`Open market · ${a.name ?? x.asset}`} /> : null}
         <Line to={{ k: 'activity' }} face={<Sign of="clock" />} name="See it under Activity" />
       </div>
     </div>

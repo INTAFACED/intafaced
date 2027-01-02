@@ -1,9 +1,9 @@
-import { add, compare, div, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type {
   ReplayCandle,
   ReplayEvent,
   ReplayMarketCandles,
-  ReplayScenarioPublic,
+  ReplayPlatformFees,
   ReplaySourceKind,
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
@@ -32,6 +32,8 @@ export interface ReplayInitialOrder {
   readonly triggerPrice: Amount | null;
   readonly size: Amount;
   readonly reduceOnly: boolean;
+  /** Our own part that this order was placed with. */
+  readonly platformFeeBps?: Amount;
   /** Seeded parent entry order ID when this exit is still waiting for that resting entry to fill at T0. */
   readonly parentId?: string;
 }
@@ -78,7 +80,10 @@ export interface ReplayScenarioInternal {
   readonly initialCash: Amount;
   readonly initialPositions: readonly ReplayInitialPosition[];
   readonly initialOrders: readonly ReplayInitialOrder[];
+  readonly ordersWhole?: boolean;
   readonly volume14d: Amount;
+  /** Our own part of each fee. Absent: the account trades on the real exchange itself, and pays only that. */
+  readonly platformFees?: ReplayPlatformFees;
   /** Selection result stays private until the run ends. */
   readonly selectionNote?: string;
   readonly traderChangeBeforeFunding?: Amount;
@@ -192,18 +197,3 @@ export function protectivePrice(side: 'buy' | 'sell', reference: Amount, tick: A
   const raw = mul(reference, factor, side === 'buy' ? 'ceil' : 'floor');
   return snapVenuePrice(raw, tick, side === 'buy' ? 'ceil' : 'floor');
 }
-
-/** Computes signed unrealized PnL from signed size, signed cost, and mark price. */
-export function unrealisedOf(size: Amount, cost: Amount, mark: Amount): Amount {
-  return sub(mul(size, mark), cost);
-}
-
-/** Safe exact entry price for display, snapped to market tick. */
-export function exactEntry(size: Amount, cost: Amount, tick: Amount): Amount {
-  if (size === ZERO) return ZERO;
-  const absSize = size < ZERO ? -size : size;
-  const absCost = cost < ZERO ? -cost : cost;
-  return downToStep(div(absCost, absSize), tick);
-}
-
-export type PublicScenarioBuilder = (scenario: ReplayScenarioInternal) => ReplayScenarioPublic;

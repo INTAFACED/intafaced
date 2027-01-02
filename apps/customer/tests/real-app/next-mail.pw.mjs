@@ -46,18 +46,18 @@ test('J-identity-03 #1 the reset page gives the same answer for both addresses w
     await page.goto('/findPwd');
     await expectFront(page, 'next');
     await page.getByLabel('Email', { exact: true }).fill(email);
-    await page.getByRole('button', { name: 'Mail me a link', exact: true }).click();
-    const code = page.getByLabel('Code from the mail', { exact: true });
+    await page.getByRole('button', { name: 'Send reset link', exact: true }).click();
+    const code = page.getByLabel('Reset code', { exact: true });
     if (!on) {
       const alert = page.getByRole('alert');
-      await expect(alert).toContainText(/switched off/, wait);
+      await expect(alert).toContainText(/aren.t available here/, wait);
       await expect(code).toHaveCount(0);
       return alert.innerText();
     }
     await expect(code).toBeVisible(wait);
-    const message = page.getByText(/has an account, a link is on its way/);
+    const message = page.getByText(/has an account, we’ll email a reset link/);
     await expect(message).toBeVisible(wait);
-    return (await message.innerText()).replace(email, 'address').replace(/good until [^.]+/, 'good until the expiry');
+    return (await message.innerText()).replace(email, 'address').replace(/It expires [^.]+/, 'It expires the expiry');
   };
   const other = await ask(unknown, true);
   expect(await ask(who.email, true)).toBe(other);

@@ -25,12 +25,24 @@ export const NEXT_PATHS: readonly string[] = [
   '/uc/safe',
   '/uc/safe/compromised',
   '/replay',
+  '/follow',
+  '/lab',
+  '/my',
   ...DESK_PATHS,
 ];
 /** A coin's page: `/coin/BTC`. */
 export const NEXT_COIN = '/coin/';
+/** The later rooms, each at its own name: `/my/card`, and a part of it: `/my/card/limits`. */
+export const NEXT_MY = '/my/';
+/** A leader's link into their trading group: `/join/<its code>`. */
+export const NEXT_JOIN = '/join/';
 /** One trade's page: `/deal/BTC-PERP/<its first order>`, and without that order the trade that is open there. */
 export const NEXT_DEAL = /^\/deal\/[^/]+(?:\/[^/]+)?$/;
+
+/** The manual: `/manual/leverage`. It opens without an account, and no page of the app is fetched ahead for it. */
+export const MANUAL = /^\/manual(?:\/|$)/;
+/** Two pages for anybody, which need nothing of the app: whether everything works, and what protects people here. A mail's own links lie behind `/status/`. */
+export const OPEN_PAGES = /^\/(?:status|security)\/?$/;
 
 /** The four pages the app is made of. One of them stands at a time, and each is a file of its own. */
 export type NextPage = 'desk' | 'home' | 'phone' | 'door';

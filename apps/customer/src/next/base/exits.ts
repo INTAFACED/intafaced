@@ -3,19 +3,66 @@
  * now to there: that is what somebody can still lose or win, and it stays the same figure when a part closes. What the trade made before is another
  * figure, and `sinceAt` says it under its own name. A trade that isn't open yet begins now, so there both are one.
  */
-import type { Dec, Draft, Exit, Preview } from '../plug.ts';
-import { round, sub } from './dec.ts';
+import type { Dec, Draft, Exit, Preview, Reviewed } from '../plug.ts';
+import { sub } from './dec.ts';
+import { atRate } from './aside.ts';
+import { centsOf, noBetter } from './cents.ts';
+import { OVER_TIME } from './spread.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
+/** Keep the full terms in text-only reviews. Replace only the exact paragraph already shown in the price rows. */
+export function reviewLine({ words, preview }: Pick<Reviewed, 'words' | 'preview'>): string {
+  // A reversal inherits the opening order's preview, but its review has different rows.
+  if (preview.effect === 'turns') return words;
+  const summary = preview.riskSummary;
+  const line = summary?.full ? words.replace(summary.full, () => summary.brief) : words;
+  // What may still trade stands below as a warning, and isn't said twice.
+  const below = preview.problems.filter((one) => 'code' in one && one.code === OVER_TIME);
+  return below.reduce((text, one) => text.replace(` ${one.words}`, ''), line);
+}
+
+export function orderSummary({ words, preview }: Pick<Reviewed, 'words' | 'preview'>) {
+  const summary = preview.orderSummary;
+  return summary && words === summary.terms ? summary : null;
+}
+export function marketReview({ words, preview }: Pick<Reviewed, 'words' | 'preview'>) {
+  const market = preview.riskSummary?.market;
+  return market && words === market.terms ? market : null;
+}
+export const STOP_WARNING = 'Estimates include fees. A stop can fill at a worse price or fail to fill.';
+
+/**
+ * What each part makes, in the cents it is written in, so that together they are the figure for all of them as `noBetter` writes it: every screen shows the
+ * parts and the sum from here. Where one of them isn't known there is no sum either, and each keeps its own.
+ */
+export function partsInCents<T extends { readonly makes: Dec | null }>(parts: readonly T[]): readonly T[] {
+  const made = parts.flatMap(({ makes }) => (makes === null ? [] : [makes]));
+  if (!parts.length || made.length !== parts.length) return parts;
+  const cents = centsOf(made, noBetter);
+  return parts.map((one, i) => ({ ...one, makes: cents[i]! }));
+}
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
-export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? v?.restIfStop ?? v?.ifStop ?? null;
-export const atTarget = (v: Preview | null | undefined): Dec | null => v?.aheadIfTarget ?? v?.restIfTarget ?? v?.ifTarget ?? null;
+/** The same exit counted from the entry, as the review of a new trade counts it: it stands still while the price moves. Null: not known, or a part stays open. */
+export const atExitFromEntry = (e: Exit | null | undefined): Dec | null => e?.rest ?? e?.result ?? null;
+export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? entryAt(v, 'stop');
+export const atTarget = (v: Preview | null | undefined): Dec | null => v?.aheadIfTarget ?? entryAt(v, 'target');
 /** The same where it counts from the price of now. Null: the trade isn't open yet, or nobody knows. A screen always says "from now" beside it. */
 export const aheadAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
   (what === 'stop' ? v?.aheadIfStop : v?.aheadIfTarget) ?? null;
+/** The open part's entry costs belong in this display, never in a projection measured from now. */
+function entryAt(v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null {
+  if (!v) return null;
+  const rest = what === 'stop' ? v.restIfStop : v.restIfTarget;
+  if (rest === undefined) return (what === 'stop' ? v.ifStop : v.ifTarget) ?? null;
+  return rest === null || v.carriedByRest == null ? null : sub(rest, v.carriedByRest);
+}
 /** The same trade there, counted from where it began, for the line under `aheadAt`: once a part was closed, what is left of it. Null: there is nothing new to say, or nobody can read how it began. */
 export const sinceAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
-  aheadAt(v, what) === null ? null : ((what === 'stop' ? (v?.restIfStop ?? v?.ifStop) : (v?.restIfTarget ?? v?.ifTarget)) ?? null);
+  aheadAt(v, what) === null ? null : entryAt(v, what);
+
+/** An amount of the open trade in the same dollars as a review's: a review of a list that counts in another coin was brought to dollars, at the rate it names. Null: not known. */
+export const besideReview = ({ rate }: Pick<Preview, 'rate'>, amount: Dec | null | undefined): Dec | null =>
+  amount == null ? null : rate === undefined ? amount : atRate(amount, rate);
 
 /**
  * What the whole position makes at its stop from the price of now, once this is through: for the lists that say "from now" over every trade. An order that
@@ -25,12 +72,18 @@ export function wholeAhead(v: Preview | null | undefined, held: Exit | null | un
   const ahead = aheadAt(v, 'stop');
   if (ahead !== null || v?.effect !== 'adds') return ahead ?? atStop(v);
   const [then, was] = v.restIfStop != null && held?.rest !== undefined ? [v.restIfStop, held.rest] : [v.ifStop, held?.result];
-  return then != null && was != null && held?.ahead !== undefined ? sub(then, sub(was, held.ahead)) : null;
+  const [began, now] = [besideReview(v, was), besideReview(v, held?.ahead)];
+  return then != null && began !== null && now !== null ? sub(then, sub(began, now)) : null;
 }
 
 /** The stop and the target a review speaks of: what stands once it is through, or what an order brings that still waits for its price. Null: neither. */
 export const exitsOf = (v: Preview | null | undefined): { stop: Dec | null; target: Dec | null } | null =>
   v?.exits ?? (v?.effect === 'opens' ? v.ownAt : null) ?? null;
+
+/** A trade that begins with this, also the new one of a reversal: its figures count from the price it gets in at. */
+const opensNew = (v: Preview | null | undefined): boolean => v?.effect === 'opens' || v?.effect === 'turns';
+/** The worst price they count with. A reversal's own `worst` may be that of the order that closes. */
+const worstIn = (v: Preview | null | undefined): Dec | null => v?.worstEntry ?? v?.worst ?? null;
 
 /**
  * What an order loses at its stop. One that adds to a trade speaks for itself first, because "risk $50" is about what is new: what the whole trade
@@ -48,23 +101,27 @@ export function stopOf(v: Preview | null | undefined): {
 } {
   const own = v?.effect === 'adds' ? (v.ownIfStop ?? null) : null,
     makes = own ?? atStop(v),
-    at = (v?.effect === 'opens' || own !== null) && makes !== null ? (v?.filled?.ifStop ?? null) : null;
+    at = (opensNew(v) || own !== null) && makes !== null ? (v?.filled?.ifStop ?? null) : null;
   return {
     at: (own === null ? exitsOf(v)?.stop : v?.ownAt?.stop) ?? null,
     makes,
-    near: at !== null && round(makes!, 2, 'half-up') !== round(at, 2, 'half-up') ? at : null,
+    near: at !== null && noBetter(makes!) !== noBetter(at) ? at : null,
     reach: v?.stopReach ?? null,
     whole: own === null ? null : atStop(v),
   };
 }
 /**
- * Loss sizes from the current book. Lead with that estimate in Review and keep
- * the adverse entry beside its own price. Other units still lead with the limit.
+ * The one loss a screen leads with: everything lost if it gets in at the price that is shown and the stop fills at its own price, both fees included. Once it
+ * is open its row, its levels and the receipt say the same. What a worse entry or a worse stop would cost stands beside it, by the price it counts.
+ * Only where somebody typed what they want to risk it is that amount first, counted from the worst entry, because the size was made from it.
  */
-export function reviewStop(draft: Draft, v: Preview | null | undefined) {
+export function reviewStop(draft: Draft | null | undefined, v: Preview | null | undefined, itemized = false) {
   const { near, ...stop } = stopOf(v);
-  if (draft.do === 'open' && draft.kind === 'market' && draft.size.in === 'risk' && draft.size.atReach === false && near && v?.worst)
-    return { ...stop, makes: near, other: { price: v.worst, makes: stop.makes, label: STOP_SAYS.limit } };
+  const market = (draft?.do === 'open' && draft.kind === 'market') || draft?.do === 'flip';
+  const byRisk = draft?.do === 'open' && market && draft.size.in === 'risk';
+  const entry = worstIn(v);
+  if (near && entry && ((itemized && v?.riskSummary?.market) || (market && !byRisk)))
+    return { ...stop, makes: near, other: { price: entry, makes: stop.makes, label: (price: string) => `Loss at worst entry ${price}` } };
   return { ...stop, other: near ? { price: v?.price, makes: near, label: STOP_SAYS.opened } : null };
 }
 
@@ -83,31 +140,37 @@ export function targetOf(v: Preview | null | undefined): {
   const adds = v?.effect === 'adds',
     own = adds ? (v.ownIfTarget ?? null) : null,
     worst = own ?? atTarget(v),
-    near = (v?.effect === 'opens' || own !== null) && worst !== null ? (v?.filled?.ifTarget ?? null) : null,
+    entry = worstIn(v),
+    near = (opensNew(v) || own !== null) && worst !== null ? (v?.filled?.ifTarget ?? null) : null,
     at = (own !== null || (adds && worst === null) ? v?.ownAt?.target : exitsOf(v)?.target) ?? null;
   return {
     at,
     makes: near ?? worst,
     held: at === null && !!v?.exits?.target,
-    limit:
-      near !== null && v?.worst && round(near, 2, 'half-up') !== round(worst!, 2, 'half-up') ? { price: v.worst, makes: worst! } : null,
+    limit: near !== null && entry && noBetter(near) !== noBetter(worst!) ? { price: entry, makes: worst! } : null,
   };
 }
+/** The loss at the stop for a list that has room for one figure: of the whole trade, also where the order adds to one. `filled` is of the new order alone. */
+export const lossAtStop = (v: Preview | null | undefined): Dec | null =>
+  (v?.ifStop != null && v.effect === 'opens' ? v.filled?.ifStop : null) ?? v?.ifStop ?? null;
+/** The loss at the stop for a form, which speaks of the whole trade: for a new one the same figure as its review leads with. */
+export const losesAt = (draft: Draft | null | undefined, v: Preview | null | undefined): Dec | null =>
+  v?.effect === 'opens' ? reviewStop(draft, v).makes : atStop(v);
 /** The figure at the target for a form, which speaks of the whole trade: also where the order adds to one. */
 export const winsAt = (v: Preview | null | undefined): Dec | null => (v?.effect === 'opens' ? targetOf(v).makes : atTarget(v));
 
 /** What stands beside each of these figures, the same on every screen. The prices come written the way that screen writes them. */
 export const STOP_SAYS = {
-  at: (stop: string, side?: ExitSide | null): string => `${side ? stopCap(side) : 'Auto-exit'} at ${stop}, estimated`,
+  at: (stop: string, side?: ExitSide | null): string => `${side ? stopCap(side) : 'Stop loss'} at ${stop}, estimated`,
   ahead: (what: 'stop' | 'target', price: string, side?: ExitSide | null): string =>
-    `${what === 'stop' ? (side ? stopCap(side) : 'Auto-exit') : 'Target'} at ${price}, estimated from now`,
+    `${what === 'stop' ? (side ? stopCap(side) : 'Stop loss') : 'Take profit'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
-  opened: (price: string): string => `If you get in at ${price}`,
+  opened: (price: string): string => `Loss at the stop loss if filled at ${price}`,
   reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string, side?: ExitSide | null): string =>
     forced
       ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`
-      : `If the ${side ? stopNoun(side) : 'auto-exit'} only fills at ${price}`,
+      : `If the ${side ? stopNoun(side) : 'stop loss'} only fills at ${price}`,
   /** The same in one small line under the stop's own figure. `makes` null: nobody can count it, so only what happens is said. */
   beside: (reach: NonNullable<Preview['stopReach']>, makes: string | null, price: string, side?: ExitSide | null): string => {
     if (makes === null) return STOP_SAYS.reach(reach, price, side);
@@ -116,11 +179,11 @@ export const STOP_SAYS = {
   },
 } as const;
 type End = 'stop' | 'target';
-const NAME = { stop: 'Stop', target: 'Target' } as const;
+const NAME = { stop: 'Stop', target: 'Take profit' } as const;
 /** The name of one that isn't at the exchange yet, so that nobody takes it for one that protects already. `moves`: another one stands there until then. */
 export const notSet = (what: End, moves = false, side?: ExitSide | null): string => {
   if (what === 'stop' && side) return `${moves ? `New ${stopNoun(side)}` : stopCap(side)}, not set yet`;
-  return `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+  return `${moves ? `New ${what === 'target' ? 'take profit' : 'stop'}` : NAME[what]}, not set yet`;
 };
 /** Over the field for its price. `mark`: the exchange fires it by the mark price, not by the last trade. For a coin our own service watches the price. */
 export const endLabel = (what: End, long: boolean, mark: boolean): string => {
@@ -135,7 +198,7 @@ export const onLine = (what: End, yet: { moves: boolean } | null, makes: string 
 export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {
   if (!v) return null;
   const { before, after } = v.liquidation;
-  if (v.noLiquidationAfter) return 'No price reaches it';
+  if (v.noLiquidationAfter) return 'None at this size';
   if (after === null) return null;
   return before === null || before === after ? say(after) : `${say(before)} → ${say(after)}`;
 };

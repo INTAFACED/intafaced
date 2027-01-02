@@ -1,0 +1,27 @@
+# The public door of a real host: HTTPS for one address. Caddy gets the certificate itself, and a new one in time, as soon as the
+# address points here; SITE_CERTIFICATE ("tls <certificate> <key>") is only for a place without the internet.
+{
+	admin off
+	# Caddy writes the whole call, address and all, into the line about one that failed. What went wrong is enough.
+	log {
+		format filter {
+			request delete
+		}
+	}
+}
+{$SITE} {
+	{$SITE_CERTIFICATE}
+	encode zstd gzip
+	# The alarm answers for itself, because the app may be what is down.
+	handle /alarm/* {
+		reverse_proxy watch:8088
+	}
+	# The address of the caller is the one that Caddy saw: whatever a caller claims in this header is thrown away.
+	handle {
+		reverse_proxy 172.30.0.10:80 {
+			header_up X-Forwarded-For {remote_host}
+			flush_interval -1
+		}
+	}
+	header Strict-Transport-Security "max-age=86400"
+}

@@ -9,10 +9,13 @@ import {
   http,
   pad,
   parseAbi,
+  parseSignature,
   parseUnits,
   stringToHex,
   toHex,
+  withRetry,
 } from 'viem';
+import { generatePrivateKey } from 'viem/accounts';
 import { createBundlerClient, toSimple7702SmartAccount } from 'viem/account-abstraction';
 import { arbitrumSepolia } from 'viem/chains';
 import { HL_TESTNET_WALLET_NODE } from '../../../../tooling/scripts/local-test-venue.mjs';
@@ -46,7 +49,7 @@ const NOBODY = '0x0000000000000000000000000000000000000000';
 /** TEST: a deposit costs about 0.000001. Below this it is time for more. */
 export const ENOUGH = parseUnits('0.0002', 18);
 const SWAPPED = parseUnits('2', 6);
-/** The most the paymaster may take for the fee. It takes a few cents. */
+/** The most the paymaster may take for the fee, and Circle for the way back. They take a few cents. */
 const FEE_AT_MOST = parseUnits('1', 6);
 
 const abi = parseAbi([
@@ -58,6 +61,7 @@ const abi = parseAbi([
   'function quoteExactInputSingle((address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96)) returns (uint256 amountOut, uint160, uint32, uint256)',
   'function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96)) payable returns (uint256)',
   'function unwrapWETH9(uint256 amountMinimum, address recipient) payable',
+  'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)',
   'function multicall(bytes[] data) payable returns (bytes[])',
   'function depositForBurnWithHook(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller, uint256 maxFee, uint32 minFinalityThreshold, bytes hookData)',
 ]);
@@ -181,7 +185,7 @@ async function plainAgain({ client, owner, node }) {
 }
 
 /** External: Hyperliquid's test network takes this route only for an address that exists on its real one too, or the money is gone. This one does: it is the account that refills the wallet (.github/workflows/hl-testnet-send.yml). */
-const REFILLS = '0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6';
+export const REFILLS = '0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6';
 /** External: Circle's CCTP on its test networks, and its forwarder to Hyperliquid (developers.circle.com/cctp/references/hypercore-contract-addresses). */
 const MESSENGER = '0x8fe6b999dc680ccfdd5bf7eb0974218be2542daa';
 const FORWARDER = pad('0x02e39ecb8368b41bf68ff99ff351ac9864e5e2a2', { size: 32 });
@@ -206,6 +210,8 @@ export async function testDollarsBack(owner, { say = console.log, node = HL_TEST
   if (!answer.ok) throw new Error(`Circle's test fees: HTTP ${answer.status}`);
   const fee = (await answer.json()).find((one) => one.finalityThreshold === FAST);
   if (!fee || fee.minimumFee !== 0) throw new Error('Circle asks for another fee than this step knows');
+  if (BigInt(fee.forwardFee.med) > FEE_AT_MOST)
+    throw new Error(`Circle asks ${formatUnits(BigInt(fee.forwardFee.med), 6)} for the way back`);
   const mined = async (hash) => {
     const { status } = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
     if (status !== 'success') throw new Error(`test USDC back: ${hash} failed`);
@@ -227,4 +233,172 @@ export async function testDollarsBack(owner, { say = console.log, node = HL_TEST
   await mined(hash);
   say(`test USDC back to ${REFILLS}, which refills this wallet: ${formatUnits(spare, 6)} in ${hash}`);
   return spare;
+}
+
+/** External: what Hyperliquid's test network wrote down for an account, and the account there that credits what came over Circle. */
+const LEDGER = 'https://api.hyperliquid-testnet.xyz/info';
+const CREDITS = '0x2000000000000000000000000000000000000000';
+
+/** What came over Circle in the last day, each entry by the exchange's own hash and number. */
+async function creditsOf(user) {
+  const answer = await fetch(LEDGER, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'userNonFundingLedgerUpdates', user, startTime: Date.now() - 86_400_000 }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!answer.ok) throw new Error(`what the exchange credited isn't known: HTTP ${answer.status}`);
+  return (await answer.json())
+    .filter(({ delta }) => delta.type === 'spotTransfer' && delta.user === CREDITS && delta.token === 'USDC')
+    .map(({ hash, delta }) => ({ id: `${hash}:${delta.nonce}`, amount: delta.amount }));
+}
+
+/** Throws before anything is signed: another network, a transaction of this address still under way, no plain wallet, or too little test ETH for a fee. */
+async function nothingUnsure({ address }, node) {
+  const client = createPublicClient({ chain: CHAIN, transport: http(node), cacheTime: 0 });
+  if ((await client.getChainId()) !== CHAIN.id) throw new Error('the node answers for another network, so nothing is signed');
+  const [done, all, ether, code] = await Promise.all([
+    client.getTransactionCount({ address, blockTag: 'latest' }),
+    client.getTransactionCount({ address, blockTag: 'pending' }),
+    client.getBalance({ address }),
+    client.getCode({ address }),
+  ]);
+  if (all !== done) throw new Error(`a transaction of ${address} is still under way, so nothing is signed`);
+  if (code) throw new Error(`${address} isn't a plain wallet now, so nothing is signed`);
+  if (ether < ENOUGH) throw new Error(`${address} holds ${formatEther(ether)} test ETH, too little for the fee, so nothing is signed`);
+  return { client, ether };
+}
+
+/**
+ * The same way back alone, by hand (hl-venue-daily.yml, only_return): no walk, no trade, and no swap for test ETH either. It signs nothing while a
+ * transaction of this address is still under way, or without test ETH for the fee. Everything goes once. Without an answer it ends with an error
+ * and sends nothing again, and it is done only when the exchange lists one new credit. The answer: how much went.
+ */
+export async function testDollarsBackAlone(
+  owner,
+  { say = console.log, node = HL_TESTNET_WALLET_NODE.url, looks = 60, every = 10_000 } = {},
+) {
+  await nothingUnsure(owner, node);
+  // What the exchange lists already is no answer to this payment. Unread, nothing is signed.
+  const known = new Set((await creditsOf(REFILLS)).map(({ id }) => id));
+  const sent = await testDollarsBack(owner, { say, node });
+  if (sent === 0n) {
+    say(`nothing went back: less than ${formatUnits(WORTH_SENDING, 6)} test USDC lie there beside what stays`);
+    return 0n;
+  }
+  const credited = async () => {
+    const fresh = (await creditsOf(REFILLS)).filter(
+      ({ id, amount }) => !known.has(id) && parseUnits(amount, 6) <= sent && parseUnits(amount, 6) >= sent - FEE_AT_MOST,
+    );
+    if (fresh.length !== 1)
+      throw new Error(fresh.length === 0 ? 'the exchange lists no new credit yet' : 'the exchange lists more than one');
+    return fresh[0];
+  };
+  // Only this reading is tried again. The money went once.
+  const { id, amount } = await withRetry(credited, { retryCount: looks, delay: every }).catch((error) => {
+    throw new Error(
+      `${formatUnits(sent, 6)} test USDC went, and their credit isn't seen: ${error.message}. Look before anything is sent again`,
+    );
+  });
+  say(`the exchange credited ${amount} of ${formatUnits(sent, 6)} test USDC to ${REFILLS}, its entry ${id}`);
+  return sent;
+}
+
+/**
+ * By hand: what the walks paid to "somebody else" comes to `owner`, which pays the fee. `from` signs for exactly this much, to this one address and for
+ * ten minutes, so an answer that gets lost can't be paid twice: the coin takes each signature once. The answer: how much came.
+ */
+export async function fetched(from, owner, { say = console.log, node = HL_TESTNET_WALLET_NODE.url } = {}) {
+  const { client } = await nothingUnsure(owner, node);
+  const read = (functionName, args = []) => client.readContract({ address: USDC, abi, functionName, args });
+  const value = await read('balanceOf', [from.address]);
+  if (value < parseUnits('1', 6)) return 0n;
+  const [name, version] = await Promise.all([read('name'), read('version')]);
+  const message = {
+    from: from.address,
+    to: owner.address,
+    value,
+    validAfter: 0n,
+    validBefore: BigInt(Math.floor(Date.now() / 1000) + 600),
+    nonce: generatePrivateKey(),
+  };
+  const signature = await from.signTypedData({
+    domain: { name, version, chainId: CHAIN.id, verifyingContract: USDC },
+    types: {
+      TransferWithAuthorization: [
+        { name: 'from', type: 'address' },
+        { name: 'to', type: 'address' },
+        { name: 'value', type: 'uint256' },
+        { name: 'validAfter', type: 'uint256' },
+        { name: 'validBefore', type: 'uint256' },
+        { name: 'nonce', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'TransferWithAuthorization',
+    message,
+  });
+  const { r, s, v } = parseSignature(signature);
+  const hash = await createWalletClient({ account: owner, chain: CHAIN, transport: http(node) }).writeContract({
+    address: USDC,
+    abi,
+    functionName: 'transferWithAuthorization',
+    args: [message.from, message.to, value, message.validAfter, message.validBefore, message.nonce, Number(v), r, s],
+  });
+  const { status } = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+  if (status !== 'success') throw new Error(`test USDC from somebody else: ${hash} failed`);
+  say(`test USDC from ${from.address}: ${formatUnits(value, 6)} in ${hash}`);
+  return value;
+}
+
+/** TEST: this much test ETH stays for the fees of some hundred deposits and ways back. */
+const ETHER_STAYS = parseUnits('0.0003', 18);
+/** TEST: less than this isn't worth a transaction. */
+const WORTH_SWAPPING = parseUnits('0.0005', 18);
+
+/**
+ * By hand (hl-venue-daily.yml, only_gather): test ETH that no fee will need becomes test USDC, on the same Uniswap of the test network that `swapped`
+ * uses the other way round. Once, with the guards of `testDollarsBackAlone`. The answer: how much USDC came, by what the wallet holds afterwards.
+ */
+export async function spareEtherSold(owner, { say = console.log, node = HL_TESTNET_WALLET_NODE.url } = {}) {
+  const { client, ether } = await nothingUnsure(owner, node);
+  const amountIn = ether - ETHER_STAYS;
+  if (amountIn < WORTH_SWAPPING) {
+    say(`test ETH: ${formatEther(ether)}, nothing to spare`);
+    return 0n;
+  }
+  const holds = () => client.readContract({ address: USDC, abi, functionName: 'balanceOf', args: [owner.address] });
+  const before = await holds();
+  const { result } = await client.simulateContract({
+    address: QUOTER,
+    abi,
+    functionName: 'quoteExactInputSingle',
+    args: [{ tokenIn: WETH, tokenOut: USDC, amountIn, fee: POOL_FEE, sqrtPriceLimitX96: 0n }],
+  });
+  const least = (result[0] * 95n) / 100n;
+  const wallet = createWalletClient({ account: owner, chain: CHAIN, transport: http(node) });
+  const hash = await wallet.writeContract({
+    address: ROUTER,
+    abi,
+    functionName: 'exactInputSingle',
+    // The router turns the ETH that comes along into WETH itself.
+    value: amountIn,
+    args: [
+      {
+        tokenIn: WETH,
+        tokenOut: USDC,
+        fee: POOL_FEE,
+        recipient: owner.address,
+        amountIn,
+        amountOutMinimum: least,
+        sqrtPriceLimitX96: 0n,
+      },
+    ],
+  });
+  const { status, blockNumber } = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+  if (status !== 'success') throw new Error(`test ETH: the swap ${hash} failed`);
+  const came = (await client.readContract({ address: USDC, abi, functionName: 'balanceOf', args: [owner.address], blockNumber })) - before;
+  if (came < least)
+    throw new Error(`test ETH: ${hash} brought ${formatUnits(came, 6)} test USDC, less than the ${formatUnits(least, 6)} it had to`);
+  say(`test ETH: ${formatEther(amountIn)} brought ${formatUnits(came, 6)} test USDC in ${hash}`);
+  return came;
 }

@@ -1,14 +1,17 @@
-// tooling-tests: first. Writes a test, runs it in a process and a Chromium of its own, and does so four times (~20 s on CI).
+// tooling-tests: first. Writes a test, runs it in a process and a Chromium of its own, and does so four times (10 to 21 s on CI, up to 9 of them a cold Chromium).
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
+import { promisify } from 'node:util';
 import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
-import { makeBaseTape, makeTempDir, removeTempDirs, writeDistApp } from './beta-rewind-fixtures.mjs';
+import { makeBaseTape, makeTempDir, removeTempDirs, withPressTimeUp, writeDistApp } from './beta-rewind-fixtures.mjs';
 import { formatReport, launchReplayBrowser, main as rewindMain, replayTape, runCompare } from './beta-rewind.mjs';
 
+// Runs that take no picture stand beside each other: most of their time is a process and a Chromium that start.
+const node = (args, options) => promisify(execFile)(process.execPath, args, options);
 let sharedBrowser = null;
 
 before(async () => {
@@ -59,26 +62,29 @@ test('emitRegressionTest produces zero-leak private test that FAILS on buggy bui
     { kind: 'fault', seq: 2, tMs: 25, faultKind: 'error', name: 'Error', message: 'OrderFormCrash: null quantity precision' },
   ]);
 
+  const missingButton = writeDistApp('<!doctype html><html data-money-mode="test"><body></body></html>');
+  const [cmp, incomplete] = await Promise.all([
+    runCompare({
+      tape,
+      recordedDistDir: buggyDist,
+      todayDistDir: repairedDist,
+      captureScreenshots: false,
+    }),
+    runCompare({
+      tape,
+      recordedDistDir: buggyDist,
+      todayDistDir: missingButton,
+      browser: sharedBrowser,
+      captureScreenshots: false,
+    }),
+  ]);
+
   // Verify runCompare detects the fix cleanly!
-  const cmp = await runCompare({
-    tape,
-    recordedDistDir: buggyDist,
-    todayDistDir: repairedDist,
-    captureScreenshots: false,
-  });
   assert.equal(cmp.recorded.verdict.reproduced, true);
   assert.equal(cmp.today.verdict.reproduced, false);
   assert.equal(cmp.today.faults.length, 0);
   assert.equal(cmp.fixed, true);
 
-  const missingButton = writeDistApp('<!doctype html><html data-money-mode="test"><body></body></html>');
-  const incomplete = await runCompare({
-    tape,
-    recordedDistDir: buggyDist,
-    todayDistDir: missingButton,
-    browser: sharedBrowser,
-    captureScreenshots: false,
-  });
   assert.equal(incomplete.today.divergences[0].kind, 'ui_target_missing');
   assert.equal(incomplete.fixed, false);
 
@@ -86,7 +92,9 @@ test('emitRegressionTest produces zero-leak private test that FAILS on buggy bui
   const coveredButton = writeDistApp(
     '<!doctype html><html data-money-mode="test"><body><button data-testid="submit-btn">Place Order</button><div style="position:fixed;inset:0"></div></body></html>',
   );
-  const covered = await replayTape({ tape, distDir: coveredButton, browser: sharedBrowser, outDir: makeTempDir('rewind-covered-') });
+  const covered = await withPressTimeUp(() =>
+    replayTape({ tape, distDir: coveredButton, browser: sharedBrowser, outDir: makeTempDir('rewind-covered-') }),
+  );
   assert.deepEqual(
     covered.divergences.map((d) => d.kind),
     ['ui_action_failed'],
@@ -123,23 +131,19 @@ test('emitRegressionTest produces zero-leak private test that FAILS on buggy bui
     /rewind secret leak detected/,
   );
 
-  // 3) Actually EXECUTE the emitted test file against buggyDist -> MUST FAIL on the target assertion!
+  // 3) and 4) Actually EXECUTE the EXACT SAME emitted test file against both builds.
   const childEnvBase = { ...process.env };
   delete childEnvBase.NODE_TEST_CONTEXT;
-
-  let buggyExitStatus = 0;
-  let buggyOutput = '';
-  try {
-    execFileSync(process.execPath, ['--test', privEmit.outPath], {
-      env: { ...childEnvBase, REWIND_RECORDED_DIST: buggyDist, REWIND_TARGET_DIST: buggyDist },
-      encoding: 'utf8',
-      stdio: 'pipe',
+  const runEmitted = (target) =>
+    node(['--test', privEmit.outPath], {
+      env: { ...childEnvBase, REWIND_RECORDED_DIST: buggyDist, REWIND_TARGET_DIST: target },
       timeout: 90_000,
     });
-  } catch (err) {
-    buggyExitStatus = err.status;
-    buggyOutput = `${err.stdout ?? ''}\n${err.stderr ?? ''}`;
-  }
+  const [buggy, repaired] = await Promise.allSettled([runEmitted(buggyDist), runEmitted(repairedDist)]);
+
+  // 3) Against buggyDist -> MUST FAIL on the target assertion!
+  const buggyExitStatus = buggy.status === 'rejected' ? buggy.reason.code : 0;
+  const buggyOutput = buggy.status === 'rejected' ? `${buggy.reason.stdout ?? ''}\n${buggy.reason.stderr ?? ''}` : '';
   assert.equal(
     buggyExitStatus,
     1,
@@ -147,12 +151,9 @@ test('emitRegressionTest produces zero-leak private test that FAILS on buggy bui
   );
   assert.match(buggyOutput, /OrderFormCrash/, `emitted failure must cite the exact recorded fault:\n${buggyOutput}`);
 
-  // 4) Actually EXECUTE the EXACT SAME emitted test file against repairedDist -> MUST PASS!
-  const passOut = execFileSync(process.execPath, ['--test', privEmit.outPath], {
-    env: { ...childEnvBase, REWIND_RECORDED_DIST: buggyDist, REWIND_TARGET_DIST: repairedDist },
-    encoding: 'utf8',
-    timeout: 90_000,
-  });
+  // 4) Against repairedDist -> MUST PASS!
+  if (repaired.status === 'rejected') throw repaired.reason;
+  const passOut = repaired.value.stdout;
   assert.match(passOut, /pass 2/i, `emitted regression test must pass both subtests on repaired build:\n${passOut}`);
 });
 
@@ -189,11 +190,18 @@ test('a repair test runs the changed order exactly once and rejects a missing pr
   );
   const env = { ...process.env, REWIND_TARGET_DIST: today, REWIND_RECORDED_DIST: build };
   delete env.NODE_TEST_CONTEXT;
-  const opts = { env, timeout: 60_000, encoding: 'utf8', stdio: 'pipe' };
-  const report = JSON.parse(execFileSync(process.execPath, [cli, ...input, '--swap', '1,2', '--emit-test', emitted, '--json'], opts));
+  const opts = { env, timeout: 60_000 };
+  const { stdout } = await node([cli, ...input, '--swap', '1,2', '--emit-test', emitted, '--json'], opts);
+  const report = JSON.parse(stdout);
   assert.equal(report.verdict.reproduced, true);
-  const run = () => execFileSync(process.execPath, ['--test', emitted], opts);
-  assert.match(run(), /pass 2/i);
-  fs.writeFileSync(path.join(today, 'index.html'), '<html data-money-mode="test"><body></body></html>');
-  assert.throws(run, (error) => error.status === 1 && /incomplete target replay/.test(error.stdout));
+  const missingPress = writeDistApp('<html data-money-mode="test"><body></body></html>');
+  const [run, missing] = await Promise.allSettled([
+    node(['--test', emitted], opts),
+    node(['--test', emitted], { ...opts, env: { ...env, REWIND_TARGET_DIST: missingPress } }),
+  ]);
+  if (run.status === 'rejected') throw run.reason;
+  assert.match(run.value.stdout, /pass 2/i);
+  assert.equal(missing.status, 'rejected');
+  assert.equal(missing.reason.code, 1);
+  assert.match(missing.reason.stdout, /incomplete target replay/);
 });

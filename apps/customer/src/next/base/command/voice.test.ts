@@ -23,6 +23,9 @@ import {
   type VoiceStorageLike,
 } from './voice.ts';
 
+/** What changed by itself is read all at once right after it, before the browser draws: nobody sees or presses anything in between. */
+const drawn = (): Promise<void> => Promise.resolve();
+
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 
@@ -327,7 +330,7 @@ describe('LocalVoice (100% on-device)', () => {
 
     // Switching to the second language (de-DE) while active asks before downloading instead of auto-installing.
     v.setLang('de-DE');
-    await vi.waitFor(() => expect(v.read().status).toBe('confirm-download'));
+    await vi.waitFor(() => expect(v.read().status).toBe('confirm-download'), { interval: 1 });
     expect(installCalls).toHaveLength(2); // still only the two EN calls
     expect(v.read().lang).toBe('de-DE');
     expect(v.read().status).toBe('confirm-download');
@@ -716,7 +719,7 @@ describe('⌘K spoken-trade wiring', () => {
     expect(box.read().rows.every((r) => !(r.thing.is === 'more' && r.thing.ask))).toBe(true);
   });
 
-  it('adds disambiguation choices on refresh() when markets finish loading after say()', () => {
+  it('adds disambiguation choices on refresh() when markets finish loading after say()', async () => {
     let curMarkets: readonly Market[] = [];
     const listeners = new Set<() => void>();
     const marketsLive: Live<readonly Market[]> = {
@@ -732,6 +735,7 @@ describe('⌘K spoken-trade wiring', () => {
 
     curMarkets = MARKETS;
     for (const fn of listeners) fn();
+    await drawn();
     expect(box.read().groups[0]?.title).toMatch(/\$50 or \$15/i);
     expect(box.read().at).toBe(-1);
     expect(box.read().rows).toHaveLength(2);

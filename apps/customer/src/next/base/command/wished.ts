@@ -3,6 +3,7 @@
  * the word "buy". A question about the same amount ("how much is 500 dollars of eth?") stays a question, and so does what it is in dollars.
  */
 import { everyday } from './everyday.ts';
+import { ordinary } from './ordinary.ts';
 
 const LEAD =
     /^(?:(?:please|pls|hey|ok(?:ay)?|so|um+|uh+|well|yeah|bitte)[\s,]+)*(?:give me|gimme|get me|(?:i )?(?:just )?(?:want|need|wanna have)|i['’]?d like(?: to have)?|i would like(?: to have)?|i['’]?ll (?:take|have|get)|i will (?:take|have|get)|let me (?:have|get)|gib mir|ich (?:will|möchte|moechte|nehme|brauche|hätte gern(?:e)?))\s+(?!to\s)/i,
@@ -42,6 +43,8 @@ function staysBought(behind: string, isCoin: (w: string) => boolean): boolean {
 
 /** The sentence with "buy" in front, or as it was. `isCoin`: whether something is traded under that name. */
 export function wished(text: string, isCoin: (w: string) => boolean): string {
+  const whole = ordinary(text, isCoin);
+  if (whole) return whole.line ?? text;
   const lead = LEAD.exec(text);
   if (!lead || /\?\s*$/.test(text)) return text;
   const rest = text.slice(lead[0].length);

@@ -8,6 +8,7 @@ import {
   venueWithdrawalReadSchema,
   venueWithdrawalsSchema,
   venueWithdrawalTermsSchema,
+  type VenueCircleRoute,
   type VenueDepositRoute,
   type VenueListedWithdrawal,
 } from '@intafaced/contracts/protocol-venue-account';
@@ -145,6 +146,12 @@ export function depositCoin(route: Pick<VenueDepositRoute, 'asset'>): string {
   const base = code.endsWith('-PERP') ? code.slice(0, -'-PERP'.length) : null;
   return base && SENT_AS_ITSELF.has(base) ? base : route.asset;
 }
+
+/** The way money goes in from a wallet. With `circle` it is no plain transfer: `address` is Circle's contract, and dollars sent straight to it are lost. */
+export type DoorIn = (VenueDepositRoute & { readonly circle?: undefined }) | VenueCircleRoute;
+export const doorIn = (
+  up: { readonly deposit?: VenueDepositRoute | null | undefined; readonly circleDeposit?: VenueCircleRoute | null | undefined } | null,
+): DoorIn | null => up?.circleDeposit ?? up?.deposit ?? null;
 
 export function canonicalAmount(amount: string): string | null {
   const match = /^([0-9]+)(?:\.([0-9]+))?$/.exec(amount.trim());

@@ -66,4 +66,4 @@ export function settleUnknownCreate(before: ReadonlySet<string>, intent: AlertIn
 }
 
 export const canEdit = (alert: Pick<PriceAlert, 'status' | 'kind' | 'wait'>): boolean =>
-  alert.kind === 'price' && !alert.wait && (alert.status === 'active' || alert.status === 'stopped');
+  (alert.kind === 'price' || alert.kind === 'watch') && !alert.wait && (alert.status === 'active' || alert.status === 'stopped');

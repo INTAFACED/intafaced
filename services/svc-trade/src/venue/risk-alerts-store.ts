@@ -68,7 +68,8 @@ export interface RiskAlertClaim {
 export interface RiskAlertStore {
   setting(position: RiskAlertPosition): Promise<RiskAlertSetting | null>;
   enabled(): Promise<readonly RiskAlertSetting[]>;
-  save(input: RiskAlertSave): Promise<RiskAlertSetting>;
+  /** `allow` sees what stands before anything is written, and throws to leave it. */
+  save(input: RiskAlertSave, allow: (had: RiskAlertSetting | null) => void): Promise<RiskAlertSetting>;
   turnOff(id: string, at: Date): Promise<void>;
   setArmed(id: string, change: { readonly kind: RiskAlertKind; readonly armed: boolean }, at: Date): Promise<void>;
   claim(input: RiskAlertClaim): Promise<RiskAlert | null>;
@@ -100,8 +101,9 @@ export class InMemoryRiskAlertStore implements RiskAlertStore {
   async enabled() {
     return [...this.settings.values()].filter((s) => s.enabled);
   }
-  async save(input: RiskAlertSave) {
+  async save(input: RiskAlertSave, allow: (had: RiskAlertSetting | null) => void) {
     const had = await this.setting(input);
+    allow(had);
     const armed = armedAfterSave(had, input);
     const next: RiskAlertSetting = had
       ? { ...had, enabled: true, marginLevel: input.marginLevel, ratioLevel: input.ratioLevel, armed, updatedAt: input.at }
@@ -269,7 +271,7 @@ export class SqlRiskAlertStore implements RiskAlertStore {
     return rows.map(settingOf);
   }
 
-  async save(input: RiskAlertSave) {
+  async save(input: RiskAlertSave, allow: (had: RiskAlertSetting | null) => void) {
     return this.sql.begin(async (tx) => {
       const locked = SettingRow.array().parse(
         await tx`
@@ -278,6 +280,7 @@ export class SqlRiskAlertStore implements RiskAlertStore {
         FOR UPDATE`,
       );
       const had = locked[0] ? settingOf(locked[0]) : null;
+      allow(had);
       const armed = armedAfterSave(had, input);
       const rows = SettingRow.array().parse(
         await tx`

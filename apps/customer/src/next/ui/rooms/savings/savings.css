@@ -1,0 +1,178 @@
+/* The Savings room. What there is and its switch lie in one pane, and beside it stands what moved. */
+.glass main.rm[data-room='savings'] {
+  display: grid;
+}
+.glass .sv {
+  display: grid;
+  grid-template-columns: minmax(420px, 1.2fr) minmax(320px, 1fr);
+  gap: 11px;
+  place-self: start center;
+  width: min(100%, 1120px);
+  max-height: 100%;
+  min-height: 0;
+  &.one {
+    grid-template-columns: minmax(0, 560px);
+    justify-content: center;
+  }
+}
+.rm .sv-side {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 0;
+}
+.rm .sv-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+  overflow: hidden auto;
+}
+.ph .rm .sv-main {
+  padding: 16px 14px;
+  overflow: visible;
+}
+.rm .sv-tells {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 480px;
+  & h2 {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & p {
+    font-size: var(--rk-read);
+    line-height: 1.5;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+}
+.rm .sv-there {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  & > h2 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & dl {
+    margin: 6px 0;
+  }
+  & dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    font-size: var(--rk-read);
+    border-top: 1px solid rgba(var(--t3), 0.1);
+  }
+  & dt {
+    color: var(--w2);
+  }
+  & dd {
+    margin: 0;
+    color: var(--w1);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.rm .sv-state {
+  padding: 10px 12px;
+  border-radius: var(--r);
+  font-size: var(--rk-read);
+  line-height: 1.45;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.08);
+  text-wrap: pretty;
+}
+.rm .sv-level {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  & label > span:first-child {
+    display: block;
+    margin-bottom: 6px;
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+}
+.rm .sv-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.ph .rm .sv-do > * {
+  width: 100%;
+}
+.rm .sv-none {
+  padding: 4px 18px 16px;
+}
+.rm .sv-moves {
+  margin: 0;
+  padding: 0 18px 10px;
+  list-style: none;
+  overflow: hidden auto;
+  & li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    font-size: var(--rk-read);
+    color: var(--w1);
+  }
+  & li + li {
+    border-top: 1px solid rgba(var(--t3), 0.1);
+  }
+  & small {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & b,
+  & a {
+    font-weight: 560;
+    color: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  & .no {
+    color: var(--w3);
+  }
+}
+.rm .sv-try {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 8px;
+  & button {
+    padding: 9px 18px;
+    text-align: left;
+    color: var(--w1);
+    &:hover:not(:disabled) {
+      background: rgba(var(--t3), 0.06);
+    }
+  }
+  & b {
+    display: block;
+    font-size: var(--rk-read);
+    font-weight: 560;
+  }
+  & small {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+}
+.ph .rm .sv-moves,
+.ph .rm .sv-none {
+  padding-inline: 14px;
+}
+.ph .rm .sv-try button {
+  min-height: 44px;
+  padding-inline: 14px;
+}

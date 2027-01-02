@@ -1,0 +1,159 @@
+# On top of docker-compose.apps.yml, on a real host: what a developer's machine may be without. `tooling/host/host.mjs` starts
+# it, with the settings it has made under .env and .env.d. Nobody runs compose here by hand.
+name: intafaced
+
+services:
+  postgres:
+    image: intafaced-postgres:16
+    build: { context: tooling/host, dockerfile: postgres.Dockerfile }
+    env_file: ['./.env.d/postgres.env']
+    environment: { POSTGRES_PASSWORD: '${PG_BACKUP_PASSWORD:?}' }
+    command: !override
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - hba_file=/etc/intafaced/pg_hba.conf
+      - -c
+      - ident_file=/etc/intafaced/pg_ident.conf
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/run/line/server.pem
+      - -c
+      - ssl_key_file=/run/line/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      # Every change reaches the other place within a minute, and a change that could not stays here until it can.
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest archive-push %p
+      - -c
+      - archive_timeout=60
+    ports: !reset []
+    volumes: !override
+      - pgdata:/var/lib/postgresql/data
+      - pgsocket:/var/run/postgresql
+      - ./.env.d/db:/settings/db:ro
+      - ./.env.d/store.pem:/settings/store.pem:ro
+      - ./tooling/infra/postgres-init/01-service-schemas.sql:/docker-entrypoint-initdb.d/01-service-schemas.sql:ro
+      - ./.env.d/roles.sql:/docker-entrypoint-initdb.d/02-own-passwords.sql:ro
+    # A stop has to hand over the last changes first.
+    stop_grace_period: 90s
+
+  backup:
+    image: intafaced-postgres:16
+    container_name: intafaced-backup
+    restart: unless-stopped
+    entrypoint: ['backup.sh']
+    command: ['watch']
+    env_file: ['./.env.d/postgres.env']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - pgsocket:/var/run/postgresql
+      - backupmetrics:/metrics
+      - ./.env.d/store.pem:/settings/store.pem:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  redis:
+    ports: !reset []
+  nats:
+    ports: !reset []
+
+  svc-ledger:
+    # A key that comes back with another body is a fault, and a real ledger refuses it.
+    environment: { LEDGER_IDEMPOTENCY_CONFLICT_MODE: refuse }
+
+  # Hands what svc-notify writes to Apple, Google and Mozilla, whose browsers ring the phones. No company of ours is in between.
+  # It stands on the copy, and on production only if the owner's file says PUSH=on.
+  push:
+    profiles: ['push']
+    image: intafaced/app:dev
+    container_name: intafaced-push
+    restart: unless-stopped
+    command:
+      [
+        'node',
+        'tooling/beta/beta-push-gateway.mjs',
+        '--inside',
+        '--secrets',
+        '/settings/sender.json',
+        '--dedup',
+        '/app/.data/sent.jsonl',
+      ]
+    volumes: ['./.env.d/sender.json:/settings/sender.json:ro', 'pushstate:/app/.data']
+
+  # Wakes the founders (tooling/alarm/watch.mjs), and looks at the other machine, if there is one.
+  watch:
+    image: intafaced/app:dev
+    container_name: intafaced-watch
+    restart: unless-stopped
+    command: ['node', 'tooling/alarm/watch.mjs']
+    # vendor-shell answers on `front` alone.
+    networks: [default, front]
+    environment:
+      APP_ENV: ${APP_ENV:?}
+      SITE: ${SITE:?}
+      DATABASE_URL: postgres://watcher:${WATCH_DB_PASSWORD:?}@postgres:5432/intafaced${DATABASE_LINE:-}
+      TRADE_URL: http://svc-trade:4004
+      LEDGER_URL: http://svc-ledger:4001
+      WATCH_KEY: ${WATCH_KEY:?}
+      WATCH_RINGS: ${WATCH_RINGS:-on}
+      WATCH_PUSHES: ${WATCH_PUSHES:-off}
+      WATCH_NIGHT: ${WATCH_NIGHT:-22-7}
+      WATCH_FOUNDERS: ${IDENTITY_FOUNDER_NITRO_USER_ID:-},${IDENTITY_FOUNDER_PHANTOM_USER_ID:-}
+      WATCH_SECOND_PERSON: ${WATCH_SECOND_PERSON:-}
+      # A tap on an alarm about shops opens it there. Blank: the phone says what to do, and opens no page of it.
+      WATCH_CONSOLE: ${ADMIN_ORIGIN:-}
+      WATCH_OTHER_SITE: ${WATCH_OTHER_SITE:-}
+      WATCH_OTHER_KEY: ${WATCH_OTHER_KEY:-}
+      WATCH_STATE: /app/.data
+      WATCH_BACKUP_FILE: /metrics/intafaced_backup.prom
+      WATCH_TARGETS_FILE: /settings/probe-targets.json
+      WATCH_SENDER_FILE: /settings/sender.json
+    volumes:
+      - ./.env.d/sender.json:/settings/sender.json:ro
+      - ./.env.d/probe-targets.json:/settings/probe-targets.json:ro
+      - backupmetrics:/metrics:ro
+      - watchstate:/app/.data
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8088/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      retries: 30
+
+  # The site itself only answers the front, which is the one thing here that listens to the world.
+  vendor-shell:
+    ports: !override ['127.0.0.1:8090:80']
+    volumes: ['./.env.d/countries:/etc/nginx/countries:ro']
+  front:
+    image: intafaced-front:2
+    build: { context: tooling/host, dockerfile: front.Dockerfile }
+    container_name: intafaced-front
+    restart: unless-stopped
+    environment: { SITE: '${SITE:?}', SITE_CERTIFICATE: '${SITE_CERTIFICATE:-}' }
+    volumes:
+      - ./tooling/host/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./.env.d/front:/settings:ro
+      - frontdata:/data
+    ports: ['80:80', '443:443', '443:443/udp']
+    networks:
+      default:
+      front: { ipv4_address: 172.30.0.11 }
+    depends_on:
+      vendor-shell: { condition: service_started }
+
+volumes:
+  pgsocket:
+  pushstate:
+  watchstate:
+  frontdata:

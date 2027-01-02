@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Several limit orders across a price band, from the ticket to the receipt, on the real rules and an exchange that can turn one down. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { act, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -242,23 +243,35 @@ describe('the ticket', () => {
   test('is the one of a single order until it is asked for, and again after anything that leaves it', async () => {
     await desk();
     expect(all('+ Ladder')).toHaveLength(0);
-    expect(labels()).toEqual(['Size', 'Auto-sell price']);
+    expect(labels()).toEqual(['Size', 'Stop loss price']);
     expect(document.querySelector('form')!.dataset.marketEstimate).toBe('stop');
     await press('limit');
     expect(document.querySelector('form')!.dataset.marketEstimate).toBeUndefined();
     expect(document.querySelector('form')!.dataset.limitEstimate).toBe('stop');
     const rest = labels();
-    expect(rest).toEqual(['Limit price', 'Size', 'Auto-sell price']);
+    expect(rest).toEqual(['Limit price', 'Size', 'Stop loss price']);
     expect(document.querySelector('.rungCount')).toBeNull();
     const leaves: [string, () => unknown][] = [
       ['− Ladder', () => press('− Ladder')],
-      ['market', async () => (await press('market'), expect(labels()).toEqual(['Size', 'Auto-sell price']), press('limit'))],
-      ['a book price', () => act(async () => shown({ limit: { market: BTC, price: '49000' } }))],
+      ['market', async () => (await press('market'), expect(labels()).toEqual(['Size', 'Stop loss price']), press('limit'))],
+      [
+        'a book price after leaving the ladder',
+        async () => {
+          await type('To', '48000');
+          const before = last();
+          await act(async () => shown({ limit: { market: BTC, price: '49100', side: 'short' } }));
+          expect(last()).toEqual(before);
+          expect(document.activeElement).not.toBe(input('Size'));
+          await press('− Ladder');
+          await act(async () => shown({ limit: { market: BTC, price: '49000' } }));
+          expect(last()).toMatchObject({ do: 'open', kind: 'limit', price: '49000' });
+        },
+      ],
       ['a limit asked for in ⌘K', () => act(async () => shown({ instruction: { market: BTC, action: 'Buy limit' } }))],
     ];
     for (const [name, leave] of leaves) {
       await press('+ Ladder');
-      expect(labels(), name).toEqual(['From', 'To', 'Size', 'Auto-sell price']);
+      expect(labels(), name).toEqual(['From', 'To', 'Size', 'Stop loss price']);
       expect(document.querySelector('form')!.dataset.marketEstimate).toBeUndefined();
       expect(document.querySelector('form')!.dataset.limitEstimate).toBeUndefined();
       await type('From', '49100');
@@ -272,6 +285,43 @@ describe('the ticket', () => {
       expect(last(), name).toMatchObject({ do: 'ladder', from: '49500', to: '48500', count: 3 });
       await press('− Ladder');
     }
+  });
+
+  // Catches: an Enter after "+" that adds an order nobody asked for instead of reviewing the ones that stand there.
+  test('leaves the cursor in Size when an order is added, and its key never turns the ladder off', async () => {
+    await desk();
+    const ask = () => act(async () => shown({ instruction: { market: BTC, action: 'Ladder' } }));
+    await ask();
+    expect(last()).toMatchObject({ do: 'ladder', count: 3 });
+    expect(document.activeElement).toBe(input('Size'));
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    document.querySelector('[aria-label="One order more"]')!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    await type('From', '49100');
+    await ask();
+    expect(last()).toMatchObject({ do: 'ladder', from: '49100', count: 3 });
+  });
+
+  // Catches: a digit or an Enter in the leverage panel that goes to the order behind it, or a letter that changes more than the margin.
+  test('takes the margin and the leverage from the keyboard, and Shift+Enter asks for exactly those', async () => {
+    await desk();
+    const panel = document.querySelector('.ticket .marginPop')!;
+    await act(async () => void panel.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' })));
+    const key = (name: string, more: KeyboardEventInit = {}) =>
+      act(async () => {
+        const on = panel.contains(document.activeElement) ? document.activeElement! : panel.querySelector('button')!;
+        on.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more }));
+      });
+    await key('i');
+    expect(document.activeElement).toBe(input('Leverage'));
+    await act(async () => panel.querySelector('button')!.focus());
+    await key('5');
+    expect(document.activeElement).toBe(input('Leverage'));
+    expect(input('Leverage')!.value).toBe('5');
+    await key('Enter', { shiftKey: true });
+    expect(text('[role=dialog], dialog')).toContain('5×');
+    expect(text('[role=dialog], dialog')).toContain('solated');
+    expect(answer).toBeNull();
   });
 
   // Catches: Review moving as a ladder gets its first quote, or space left behind on a single limit order.
@@ -350,10 +400,10 @@ describe('the ticket', () => {
     await press('Stop', document.querySelector('.toggles input')!);
     await type('Size', '3000');
     // 48,500 less one percent.
-    expect(text('.ticket .offer')).toContain('Auto-sell 48,015, your usual 1.0%');
+    expect(text('.ticket .offer')).toContain('Stop loss 48,015, your usual 1.0%');
     await send();
     await pass(1_000);
-    expect(text('dialog .offer')).toContain('Auto-sell 48,015, your usual 1.0%');
+    expect(text('dialog .offer')).toContain('Stop loss 48,015, your usual 1.0%');
   });
 
   // Catches: a ladder still behind a close, which would open more instead, and the stop of the position taken for one between its orders.
@@ -514,12 +564,12 @@ describe('the chart', () => {
     await desk([], [], true);
     await press('limit');
     await type('Limit price', '49500');
-    await type('Auto-sell price', '48000');
+    await type('Stop loss price', '48000');
     await pass(1_000);
     const stop = await hand('draft-stop');
     await stop.take();
     await stop.to('49800');
-    expect(input('Auto-sell price')!.value).toBe('49800');
+    expect(input('Stop loss price')!.value).toBe('49800');
     expect(lines()).toMatchObject({ 'draft-stop': '48000', draft: '49500' });
     await stop.to('48200');
     expect(last()).toMatchObject({ do: 'open', stop: '48200' });
@@ -551,8 +601,8 @@ describe('the review and its receipt', () => {
   }
   const summary = [
     'Buy 0.061 BTC with 3 orders between 48,500 and 49,500.',
-    'Each has its own auto-sell at 47,530.',
-    'They are sent one after another; if one is refused or has no answer, the rest are not sent.',
+    'Each has its own stop loss at 47,530.',
+    'Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.',
   ].join(' ');
   const confirm = async () => {
     await press('Confirm');
@@ -562,8 +612,8 @@ describe('the review and its receipt', () => {
   const stopSaid = () =>
     [...document.querySelectorAll('.receipt .pair')]
       .map((one) => one.textContent!)
-      .find((one) => /^Auto-(?:sell|close)/.test(one))!
-      .replace(/^Auto-(?:sell|close)/, '');
+      .find((one) => one.startsWith('Stop loss'))!
+      .replace(/^Stop loss/, '');
   const receipt = () => ({
     title: text('.receipt h2'),
     role: document.querySelector('.receipt')!.getAttribute('role'),
@@ -573,13 +623,13 @@ describe('the review and its receipt', () => {
   // Catches: a yes to three orders of which only the sum is shown, or a margin and a loss of one of them said as those of all.
   test('says each price and size, the average, the margin and the loss of all of them before the one press', async () => {
     await reviewed();
-    expect(text('dialog .statement')).toBe('Set your leverage in BTC to 1x, cross margin. ' + summary);
+    expect(text('dialog .statement')).toBe('Set BTC leverage to 1×, cross margin. ' + summary);
     expect(rungs('dialog')).toEqual(THREE);
     expect(facts()).toEqual(
-      expect.arrayContaining(['Average if all fill49,008', 'Order value$2,989.50', 'Set aside$20,000.00 → $22,989.50']),
+      expect.arrayContaining(['Average if all fill49,008', 'Order value$2,989.50', 'Reserved$20,000.00 → $22,989.50']),
     );
     // 2,989.50 less 0.061 at 47,530 is 90.17. Coming in costs 2.5 in ten thousand (0.75), going out at the stop 5.5 (1.59).
-    expect(facts().find((one) => one!.startsWith('Auto-sell 47,530'))).toMatch(/−\$92\.5[12]$/);
+    expect(facts().find((one) => one!.startsWith('Stop loss 47,530'))).toMatch(/−\$92\.5[12]$/);
     expect(facts().some((one) => one!.startsWith('Liquidation'))).toBe(true);
     expect(all('Confirm')).toHaveLength(1);
     expect(all('Confirm')[0]!.textContent).toContain('Confirm buy BTC with 3 orders');
@@ -590,7 +640,12 @@ describe('the review and its receipt', () => {
   test('ignores held Enter and sends each order once even on a double click and another Enter', async () => {
     // The exchange is already at 5×, so every submission is a rung.
     await reviewed('5');
-    expect(text('dialog .statement')).toBe(summary);
+    expect(text('dialog .statement')).toBe('Buy 0.061 BTC · 3 limit orders');
+    expect(rungs('dialog')).toEqual(THREE);
+    expect(facts()).toContain('Leverage5× Cross');
+    expect(facts().find((one) => one!.startsWith('Stop loss 47,530'))).toMatch(/−\$92\.5[12]$/);
+    expect(text('dialog')).toContain('Each order has its own stop loss.');
+    expect(text('dialog')).toContain('Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.');
     const button = all('Confirm')[0]!;
     const sendOrder = vi.spyOn(tab, 'send');
     const submit = vi.spyOn(x.asked.venue as VenueApi, 'submit');
@@ -661,10 +716,10 @@ describe('the review and its receipt', () => {
     await pass(1_000);
     const read = rungs('dialog');
     expect(new Set(read.map((one) => one!.slice(7))).size).toBeGreaterThan(1);
-    expect(facts()).toContain('Auto-sellNo auto-sell');
+    expect(facts()).toContain('Stop lossNo stop loss');
     await press('Stop', document.querySelector<HTMLButtonElement>('dialog .offer')!);
     await pass(1_000);
-    expect(facts().find((one) => one!.startsWith('Auto-sell 46,075'))).toMatch(/−\$/);
+    expect(facts().find((one) => one!.startsWith('Stop loss 46,075'))).toMatch(/−\$/);
     expect(rungs('dialog')).toEqual(read);
   });
 
@@ -693,7 +748,7 @@ describe('the review and its receipt', () => {
       expect(read.map((one) => one!.match(/(0\.\d+) BTC$/)![1])).toEqual(sizes);
       await press('Stop', document.querySelector<HTMLButtonElement>('dialog .offer')!);
       await pass(1_000);
-      expect(facts().some((one) => /^Auto-(?:sell|close) \d/.test(one!))).toBe(true);
+      expect(facts().some((one) => /^Stop loss \d/.test(one!))).toBe(true);
       expect(rungs('dialog')).toEqual(read);
       // And these are what goes out.
       await confirm();
@@ -706,7 +761,7 @@ describe('the review and its receipt', () => {
     await reviewed();
     await confirm();
     // The leverage that was set first is told, and is no fourth order.
-    expect(receipt()).toEqual({ title: '3 orders placed', role: 'status', each: ['Set your leverage in BTC to 1x, cross margin.'] });
+    expect(receipt()).toEqual({ title: '3 orders placed', role: 'status', each: ['Set BTC leverage to 1×, cross margin.'] });
     expect(rungs('.receipt')).toEqual(THREE);
     // The engine calls nothing protected while all of them wait, and each has its stop with it all the same.
     expect(answer).toMatchObject({ result: 'accepted', protected: false });
@@ -732,11 +787,11 @@ describe('the review and its receipt', () => {
     ],
     [
       'the first stands without its target',
-      { 'Target price': '52000' },
+      { 'Take profit price': '52000' },
       [null, 'stops', null],
       '1 of 3 orders placed',
       [
-        '! Order 1 of 3 (buy 0.021 BTC at 49,500) was placed. The exchange turned down the target at 52,000.',
+        '! Order 1 of 3 (buy 0.021 BTC at 49,500) was placed. The exchange turned down the take profit at 52,000.',
         "! Order 2 of 3 (buy 0.02 BTC at 49,000) wasn't sent.",
         "! Order 3 of 3 (buy 0.02 BTC at 48,500) wasn't sent.",
       ],
@@ -744,9 +799,9 @@ describe('the review and its receipt', () => {
   ])('says what became of each when %s', async (_, fields, plan, title, each) => {
     await laddered();
     await margin('7', 'Isolated');
-    if ('Target price' in fields) {
+    if ('Take profit price' in fields) {
       await press('Stop', document.querySelector('.toggles input')!);
-      await press('+ Target');
+      await press('+ Take profit');
     }
     for (const [name, value] of Object.entries({ Size: '3000', ...fields })) await type(name, value);
     faulty(...plan);
@@ -757,7 +812,7 @@ describe('the review and its receipt', () => {
     expect(said.title).toBe(title);
     expect(said.role).toBe('alert');
     expect(said.each.slice(0, 3)).toEqual(each);
-    expect(said.each[3]).toBe('Set your leverage in BTC to 7x, isolated margin.');
+    expect(said.each[3]).toBe('Set BTC leverage to 7×, isolated margin.');
     expect(x.resting(BTC).filter((one) => !one.trigger)).toHaveLength(1);
   });
 
@@ -771,7 +826,7 @@ describe('the review and its receipt', () => {
     await confirm();
     expect(x.resting(BTC).map((one) => !!one.trigger)).toEqual([false]);
     expect(receipt()).toMatchObject({ title: '1 of 3 orders placed', role: 'alert' });
-    expect(receipt().each[0]).toMatch(/^! Order 1 of 3 .* was placed\. The exchange turned down the stop at 47,530\./);
+    expect(receipt().each[0]).toMatch(/^! Order 1 of 3 .* was placed\. The exchange turned down the stop loss at 47,530\./);
     expect(stopSaid()).toBe('Not with every order · Check open orders');
     expect(text('.receipt')).not.toContain('With each order');
   });
@@ -790,6 +845,6 @@ describe('the review and its receipt', () => {
       ];
     const out = { result: 'accepted', filled: '0', price: null, orders: ['entry', 'target'], protected: false, parts } as const;
     await act(async () => root.render(<Laddered out={out} sealed={partial<Reviewed>({ draft, preview: {} as never })} close={() => {}} />));
-    expect(stopSaid()).toBe('An auto-sell or a target is missing · Check open orders');
+    expect(stopSaid()).toBe('A stop loss or a take profit is missing · Check open orders');
   });
 });

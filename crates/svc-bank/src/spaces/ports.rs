@@ -99,6 +99,10 @@ pub trait Ledger: Send + Sync {
     fn history_page(&self, _request: &HistoryRequest<'_>) -> Result<HistoryPage, String> {
         Err(UNWIRED.to_owned())
     }
+    /// Books something of our own. Its key comes from the input, so asking again books nothing twice.
+    fn post_recipe(&self, _recipe: &str, _input: Json) -> Result<LedgerTx, String> {
+        Err(UNWIRED.to_owned())
+    }
 }
 
 pub const UNWIRED: &str = "svc-bank in Rust: no ledger is wired";
@@ -374,6 +378,17 @@ impl Ledger for LedgerHttp {
             }
             _ => Err("svc-ledger answer: found is not a boolean".to_owned()),
         }
+    }
+
+    fn post_recipe(&self, recipe: &str, input: Json) -> Result<LedgerTx, String> {
+        let body = Json::obj([("recipe", Json::str(recipe)), ("input", input)]);
+        let answer = self.call("/trpc/postRecipe", &body)?;
+        ledger_tx(
+            &text(&answer, "txId")?,
+            &text(&answer, "idempotencyKey")?,
+            &text(&answer, "postedAt")?,
+            answer.get("entries").unwrap_or(&Json::Null),
+        )
     }
 
     fn history_page(&self, request: &HistoryRequest<'_>) -> Result<HistoryPage, String> {

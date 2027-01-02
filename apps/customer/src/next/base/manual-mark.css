@@ -1,0 +1,61 @@
+/* The "?" beside a word: as quiet as the word, and with room for a finger around it. It is drawn here, so that the word it stands beside stays that word. */
+#root button.manualMark {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 0 0 5px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font:
+    600 9.5px/1 Inter,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  vertical-align: middle;
+  opacity: 0.55;
+  cursor: help;
+  &::before {
+    content: '?';
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+  &:is(:hover, :focus-visible, [aria-expanded='true']) {
+    opacity: 1;
+  }
+}
+/* Under an answer on Home and the phone: the way to the whole page. */
+#root button.manual-more {
+  align-self: flex-start;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+html[data-phone] #root button.manual-more {
+  min-height: 44px;
+}
+html[data-phone] #root button.manualMark {
+  width: 19px;
+  height: 19px;
+  margin-inline-start: 8px;
+  font-size: 12px;
+  &::after {
+    inset: -13px;
+  }
+}

@@ -1,4 +1,5 @@
 import { createHmac, randomInt } from 'node:crypto';
+import { GOES_ON } from './store.js';
 import type { GoneAccount, InsertNotificationInput, ListQuery, ListResult, Notification, NotifyStore, SystemNoticeInput } from './store.js';
 import { type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
 import type { DispatchReport, NotificationDispatcher } from './dispatch.js';
@@ -23,6 +24,8 @@ import {
 
 export type CreateNotificationInput = InsertNotificationInput & {
   readonly outOfApp?: boolean;
+  /** Outside the app only while nothing was told of this order yet. */
+  readonly firstOnly?: boolean;
   readonly askedChannels?: readonly OutOfAppChannel[];
   readonly onlyAsked?: boolean;
 };
@@ -185,19 +188,19 @@ export class NotifyService {
       }
       span.setAttribute('intafaced.notify.fanout_enabled', true);
 
-      const { outOfApp = true, askedChannels, onlyAsked, ...rowInput } = input;
+      const { outOfApp: wanted = true, firstOnly, askedChannels, onlyAsked, ...rowInput } = input;
       const categories = this.deps?.categories;
       const inboxHidden = categories ? !(await categories.allows(input.userId, input.kind, 'in_app')) : false;
       span.setAttribute('intafaced.notify.inbox_hidden', inboxHidden);
       const result = await this.store.insert(inboxHidden ? { ...rowInput, inboxHidden } : rowInput);
       span.setAttribute('intafaced.notify.inserted', result.inserted);
-      span.setAttribute('intafaced.notify.out_of_app', outOfApp);
-
       if (!this.deps) return { inserted: result.inserted, notification: result.notification, dispatch: null };
 
       const row = result.notification ?? (await this.store.findBySource(input.userId, input.sourceSubject, input.sourceIdempotencyKey));
       if (!row) return { inserted: result.inserted, notification: result.notification, dispatch: null };
 
+      const outOfApp = wanted && !(firstOnly && row.params[GOES_ON] === true);
+      span.setAttribute('intafaced.notify.out_of_app', outOfApp);
       const dispatch = await this.deps.dispatcher.dispatch(row, {
         outOfApp,
         ...(askedChannels ? { asked: askedChannels } : {}),
@@ -265,10 +268,21 @@ export class NotifyService {
   }
 
   listTargets(userId: string): Promise<ChannelTarget[]> {
-    return withNotifySpan('notify.listTargets', { op: 'listTargets' }, async () => (this.deps ? this.deps.targets.list(userId) : []));
+    return withNotifySpan('notify.listTargets', { op: 'listTargets' }, async () => {
+      if (!this.deps) return [];
+      await this.deps.dispatcher.endSilentDevices(userId);
+      return this.deps.targets.list(userId);
+    });
   }
 
-  async registerTarget(input: { userId: string; channel: OutOfAppChannel; address: string; locale: string }): Promise<RegisterOutcome> {
+  /** `signIn`: of a push device, the sign-in it will hear for. */
+  async registerTarget(input: {
+    userId: string;
+    channel: OutOfAppChannel;
+    address: string;
+    locale: string;
+    signIn?: string | null;
+  }): Promise<RegisterOutcome> {
     return withNotifySpan('notify.registerTarget', { op: 'registerTarget' }, async (span) => {
       span.setAttribute('intafaced.notify.channel', input.channel);
       if (!this.deps) throw new Error('svc-notify was constructed without channel dependencies');
@@ -297,9 +311,10 @@ export class NotifyService {
         locale,
         verifyTokenHash: hashCode(code, pepper),
         verifyExpiresAt: expiresAt,
+        signIn: input.channel === 'push' ? (input.signIn ?? null) : null,
       });
 
-      const copy = renderVerification(locale, code, ttlMinutes);
+      const copy = renderVerification(locale, { code, minutes: ttlMinutes, push: input.channel === 'push' });
       const adapter = this.deps.channels.get(input.channel);
 
       try {
@@ -325,6 +340,12 @@ export class NotifyService {
         if (err instanceof ChannelRefusal) return { status: 'refused', channel: input.channel, code: err.code, expiresAt };
         if (input.channel === 'push' && err instanceof ChannelDeliveryError && (err.status === 404 || err.status === 410)) {
           await this.deps.targets.removeIfAddress(input.userId, 'push', input.address).catch(() => undefined);
+          // A push service can answer this for the first seconds of a good new address. Nothing reached anybody, so it costs the
+          // person no try, as long as the budget for such early answers lasts.
+          if (await this.targetRateLimiter.tryTake(input.userId, 'push', 'early')) {
+            await this.targetRateLimiter.giveBack(input.userId, 'push', 'register');
+          }
+          return { status: 'refused', channel: 'push', code: 'channel.address_not_ready', expiresAt };
         }
         return { status: 'failed', channel: input.channel, detail: err instanceof Error ? err.message : String(err), expiresAt };
       }
@@ -348,9 +369,15 @@ export class NotifyService {
     });
   }
 
-  removeTarget(userId: string, channel: OutOfAppChannel): Promise<boolean> {
+  removeTarget(userId: string, channel: OutOfAppChannel, device?: string): Promise<boolean> {
     return withNotifySpan('notify.removeTarget', { op: 'removeTarget' }, async () =>
-      this.deps ? this.deps.targets.remove(userId, channel) : false,
+      this.deps ? this.deps.targets.remove(userId, channel, device) : false,
+    );
+  }
+
+  keepDevice(userId: string, device: string, signIn: string): Promise<boolean> {
+    return withNotifySpan('notify.keepDevice', { op: 'keepDevice' }, async () =>
+      this.deps ? this.deps.targets.keepDevice(userId, device, signIn) : false,
     );
   }
 

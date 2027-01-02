@@ -4,7 +4,7 @@ import type { EdgeRequest } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { checkQuantLiveDeploy, QUANT_LIVE_DEPLOY_PATH } from './live-deploy.js';
 import type { EdgeTrust } from '../edge-trust.js';
-import { privateWrite } from '../route-inventory.js';
+import { letsKeys, privateWrite } from '../route-inventory.js';
 
 export interface QuantLiveDeployRestDeps {
   edgeSecret?: string | undefined;
@@ -28,7 +28,7 @@ function sendError(reply: FastifyReply, status: number, code: string, message: s
 export function registerQuantLiveDeployRest(app: FastifyInstance, deps: QuantLiveDeployRestDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 
-  app.post(QUANT_LIVE_DEPLOY_PATH, privateWrite, async (req, reply) => {
+  app.post(QUANT_LIVE_DEPLOY_PATH, letsKeys('trades', privateWrite), async (req, reply) => {
     const edgeReq: EdgeRequest = { headers: req.headers as Record<string, string | string[] | undefined>, id: req.id };
     const principal = edgeContext(edgeReq).principal;
     if (!principal) return sendError(reply, 401, 'trade.unauthenticated', 'signed principal required');

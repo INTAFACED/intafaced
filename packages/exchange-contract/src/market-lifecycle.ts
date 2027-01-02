@@ -193,7 +193,6 @@ export const marketTransitionOutcomeSchema = z.discriminatedUnion('outcome', [
     unresolvedTargets: z.array(spineIdSchema).min(1),
   }),
 ]);
-export type MarketTransitionOutcome = z.infer<typeof marketTransitionOutcomeSchema>;
 
 export const marketTransitionRecordSchema = z
   .object({

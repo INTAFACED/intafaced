@@ -21,7 +21,7 @@ function partial(one: unknown): unknown {
 }
 type Said = (input: Record<string, unknown>, nth: number) => unknown;
 /** A door in front of a service that answers as told. What isn't told is refused, so a call nobody expected shows. */
-function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_in' }), mail: FromMail | null = null) {
+function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_in' }), mail: FromMail | null = null, frozen = false) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   let who: Session | null = null;
   const hear = new Set<() => void>();
@@ -45,6 +45,8 @@ function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_
     arrive: (one) => {
       who = one;
     },
+    endedByFreeze: () => frozen,
+    leads: async (code) => (code === 'F3VgSKeCTZf1anc5' ? '@nightdesk invites you to Night desk. You join after this.' : null),
     look,
     wallet,
     fromMail: () => {
@@ -67,6 +69,7 @@ function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_
     who: () => who,
     comesIn: () => (who = session() as Session),
     goesOut: () => ((who = null), hear.forEach((tell) => tell())),
+    freezes: () => ((frozen = true), (who = null), hear.forEach((tell) => tell())),
   };
 }
 
@@ -84,6 +87,57 @@ afterEach(() => {
 });
 
 describe('the door', () => {
+  // Catches: a device that a freeze signed out, and that lets whoever holds it back in by itself, or doesn't say why it asks.
+  it('says that a freeze signed this device out, and lets nobody in by themselves', async () => {
+    const one = door({}, () => yes(session()), null, true);
+    await one.enter({ do: 'open', back: '/pay' });
+    expect(one.at()).toEqual({ at: 'name', invite: null, back: '/pay', ended: 'freeze' });
+    expect(one.sent).toEqual([]);
+    expect(one.who()).toBeNull();
+    const two = door({});
+    two.comesIn();
+    await two.enter({ do: 'open' });
+    expect(two.at()).toMatchObject({ at: 'in' });
+    two.freezes();
+    expect(two.at()).toMatchObject({ at: 'name', ended: 'freeze' });
+  });
+  // Catches: somebody who froze their account and is sent to a passkey they don't have, with Support not named.
+  it.each([
+    [
+      'neither',
+      () => yes({ passkeys: { count: 0 }, authenticator: { on: false } }),
+      'us',
+      /^You have no passkey.* only Support can unfreeze/,
+    ],
+    ['a passkey', () => yes({ passkeys: { count: 1 }, authenticator: { on: false } }), 'you', /^You can unfreeze it with your passkey/],
+    [
+      'an authenticator',
+      () => yes({ passkeys: { count: 0 }, authenticator: { on: true } }),
+      'you',
+      /^You can unfreeze it with your passkey/,
+    ],
+    ['nobody knows', () => no('no.answer'), 'you', /^Unfreezing needs a passkey or an authenticator\. Without one, only Support/],
+  ] as const)('names the way out of a freeze that they have: %s', async (_, factorStatus, by, words) => {
+    const one = door({ 'auth.selfFreezeStatus': () => yes({ frozen: true, reason: 'temporary', since: null }), factorStatus });
+    one.comesIn();
+    await one.enter({ do: 'open' });
+    expect(one.at()).toMatchObject({ at: 'in', limits: [{ out: { by, words: expect.stringMatching(words) as string } }] });
+  });
+  // Catches: somebody who makes their account for a leader's group and reads nothing of it there, or reads it at a door they came to for something else.
+  it('says which leader invited them, for as long as they go back to that link', async () => {
+    const one = door({});
+    await one.enter({ do: 'open', back: '/join/F3VgSKeCTZf1anc5', fresh: true });
+    await vi.waitFor(() =>
+      expect(one.at()).toMatchObject({
+        at: 'name',
+        invite: { state: 'good', words: '@nightdesk invites you to Night desk. You join after this.' },
+      }),
+    );
+    const other = door({});
+    await other.enter({ do: 'open', back: '/join/leads-nowhere' });
+    await Promise.resolve();
+    expect(other.at()).toMatchObject({ at: 'name', invite: null });
+  });
   it('signs in with a mailed code and leads back to where they were', async () => {
     const one = door({ loginCodeRequest: CODE_SENT, loginWithCode: () => yes(session()) });
     await one.enter({ do: 'open', back: '/money' });
@@ -131,7 +185,7 @@ describe('the door', () => {
     await one.enter({ do: 'open' });
     await one.enter({ do: 'use a password', name: 'me@example.com', password: 'correct horse battery' });
     await vi.advanceTimersByTimeAsync(5 * 60_000);
-    expect(one.at()).toMatchObject({ at: 'name', said: expect.stringContaining('too long') });
+    expect(one.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Timed out') });
     const asked = one.sent.length;
     expect(await one.enter({ do: 'second step', with: 'authenticator', code: '654321' })).toMatchObject({ result: 'refused' });
     expect(one.sent).toHaveLength(asked);
@@ -167,6 +221,22 @@ describe('the door', () => {
     expect(one.at().at).toBe('in');
   });
 
+  // Catches: a Spanish mail for somebody whose page is in English, or the other way round.
+  it('asks for the mail in the language the page speaks, whatever the browser prefers', async () => {
+    vi.stubGlobal('navigator', { languages: ['es-AR', 'en'] });
+    for (const [lang, asks] of [
+      ['en', {}],
+      ['es', { lang: 'es' }],
+    ] as const) {
+      vi.stubGlobal('document', { documentElement: { lang } });
+      const one = door({ loginCodeRequest: CODE_SENT });
+      await one.enter({ do: 'open' });
+      await one.enter({ do: 'send a code', to: 'me@example.com' });
+      expect(one.sent.find(({ path }) => path === 'loginCodeRequest')?.input).toEqual({ identifier: 'me@example.com', ...asks });
+    }
+    vi.unstubAllGlobals();
+  });
+
   // Catches: two codes in the mail after a double press, of which the first no longer works.
   it('sends one code for two presses', async () => {
     const one = door({ loginCodeRequest: CODE_SENT });
@@ -190,7 +260,7 @@ describe('the door', () => {
     expect(third.at().at).toBe('name');
   });
 
-  // Catches: "If sell everything has an account, 6 digits are on their way to it", said on the page for a new account.
+  // Catches: "If sell everything has an account, we sent a code to it", said on the page for a new account.
   it('sends no code to what can’t be an address, and takes a name only from whoever has an account', async () => {
     const one = door({ loginCodeRequest: CODE_SENT });
     await one.enter({ do: 'open', fresh: true });
@@ -321,7 +391,7 @@ describe('the door', () => {
     it('looks who this is when that answer was lost, and asks about them when it was a no', async () => {
       const lost = await proved(signedUp, () => LOST);
       expect(lost.look).toHaveBeenCalled();
-      expect(lost.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Sign in with your address') });
+      expect(lost.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Try signing in with your email') });
       const refused = await proved(signedUp, () => no('identity.age_rule_unset'));
       expect(refused.at()).toMatchObject({ at: 'about you', email: 'new@example.com' });
     });
@@ -357,7 +427,7 @@ describe('the door', () => {
       expect(one.at()).toMatchObject({ at: 'in', new: true });
       const two = await fresh(() => LOST);
       await two.enter(ME_NEW);
-      expect(two.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Sign in with your address') });
+      expect(two.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Try signing in with your email') });
       expect(two.finished()).toHaveLength(1);
     });
   });
@@ -428,7 +498,10 @@ describe('the door', () => {
       const one = door({ completePasswordReset: () => no('auth.reset_proof_invalid') }, undefined, mail);
       await one.enter({ do: 'open', help: true });
       await one.enter({ do: 'use the link', password: NEW });
-      expect(one.at()).toMatchObject({ at: 'link', dead: expect.stringContaining('doesn’t work any more') });
+      expect(one.at()).toMatchObject({
+        at: 'link',
+        dead: expect.stringContaining('has expired, was already used or was replaced by a newer link'),
+      });
       const cut = door({}, undefined, { for: 'get back in', token: '' });
       await cut.enter({ do: 'open', help: true });
       expect(cut.at()).toMatchObject({ at: 'link', dead: expect.any(String) });

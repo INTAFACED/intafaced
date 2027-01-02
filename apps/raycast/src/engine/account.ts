@@ -161,6 +161,7 @@ export function aroundOf({ account, look }: Reading, facts: Facts): Around {
     leaveBps: taker,
     closed: () => null,
     silent: () => false,
+    addressOnly: true,
     funding: (symbol) => {
       const price = live(symbol);
       return price === null ? null : { rate: text(price.funding), everyHours: 1, next: look.now };

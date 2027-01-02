@@ -25,7 +25,7 @@ import {
   venueWireText,
 } from '@intafaced/venue-contracts';
 import { toCcxtError } from '../ccxt-errors.js';
-import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
+import { asksOnly, letsKeys, orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
@@ -582,15 +582,19 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     },
   );
 
-  app.get<{ Querystring: Query & { base?: string; since?: string } }>('/api/v1/venue/funding-history', publicRead, async (req, reply) => {
-    return answer(reply, async (d) => {
-      const base = req.query.base ?? '';
-      if (!/^[A-Za-z0-9]{1,20}$/.test(base)) throw new VenueWireError('base is the asset, as BTC');
-      const since = new Date(req.query.since ?? '');
-      if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
-      return d.fundingHistory(base, since);
-    });
-  });
+  app.get<{ Querystring: Query & { base?: string; symbol?: string; since?: string } }>(
+    '/api/v1/venue/funding-history',
+    publicRead,
+    async (req, reply) => {
+      return answer(reply, async (d) => {
+        const { base = '', symbol } = req.query;
+        if (symbol === undefined && !/^[A-Za-z0-9]{1,20}$/.test(base)) throw new VenueWireError('base is the asset, as BTC');
+        const since = new Date(req.query.since ?? '');
+        if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
+        return d.fundingHistory(symbol === undefined ? { base } : { symbol: symbolOf(symbol) }, since);
+      });
+    },
+  );
 
   app.get<{ Querystring: Query & { symbol?: string; kind?: string; since?: string } }>(
     '/api/v1/venue/price-history',
@@ -823,6 +827,16 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return q.includeFigures === 'true' ? { ...read, figures: venueBalanceFigures(venue.venue, read, new Date()) } : read;
     },
     '/api/v1/venue/orders/open': async (d, _q, { account: a, principal: p }) => d.openOrders(p, a),
+    '/api/v1/venue/orders/over-time': async (d, _q, { account: a }) => {
+      const venue = await d.venue();
+      if (!venue.ordersOverTime)
+        throw new VenueRefusalError({
+          venueId: venue.venue.id,
+          code: 'not_offered',
+          detail: `${venue.venue.displayName} carries out no order over time`,
+        });
+      return venue.ordersOverTime(a);
+    },
     '/api/v1/venue/positions': async (d, q, { account: a }) => {
       const venue = await d.venue();
       const read = await venue.positions(a);
@@ -882,6 +896,11 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           detail: 'this venue publishes no list of moves to sub-accounts and vaults',
         });
       return venue.ownMoves(a, true);
+    },
+    '/api/v1/venue/loan': async (d, _q, { account: a }) => {
+      const venue = await d.venue();
+      if (!venue.loan) throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'nothing is lent here' });
+      return venue.loan(a);
     },
     '/api/v1/venue/withdrawal-terms': async (d, q, { account: a }) => {
       if (!q.asset || !/^[A-Z0-9]{2,12}(?:-[A-Z0-9]{2,12})?$/.test(q.asset)) throw new VenueWireError('asset is required');
@@ -981,6 +1000,16 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           detail: `${venue.venue.displayName} reports no vault positions`,
         });
       return venue.vaultHoldings(a);
+    },
+    '/api/v1/venue/lending': async (d, _q, { account: a }) => {
+      const venue = await d.venue();
+      if (!venue.lentAndOwed)
+        throw new VenueRefusalError({
+          venueId: venue.venue.id,
+          code: 'not_offered',
+          detail: `${venue.venue.displayName} lends and borrows nothing`,
+        });
+      return venue.lentAndOwed(a);
     },
     '/api/v1/venue/staking-account': async (d, _q, { account: a }) => {
       const venue = await d.venue();
@@ -1083,10 +1112,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return (await d.venue()).builderFeeApproval(a, builder);
     },
+    '/api/v1/venue/referral': async (d, _q, { account: a }) => d.referral(a),
   };
   for (const path of [
     '/api/v1/venue/balances',
     '/api/v1/venue/orders/open',
+    '/api/v1/venue/orders/over-time',
     '/api/v1/venue/positions',
     '/api/v1/venue/agents',
     '/api/v1/venue/sub-accounts',
@@ -1097,6 +1128,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/arrivals',
     '/api/v1/venue/departures',
     '/api/v1/venue/own-moves',
+    '/api/v1/venue/loan',
+    '/api/v1/venue/lending',
     '/api/v1/venue/withdrawal-terms',
     '/api/v1/venue/deposit-routes',
     '/api/v1/venue/leverage',
@@ -1116,6 +1149,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/funding-payments',
     '/api/v1/venue/scheduled-cancel',
     '/api/v1/venue/builder-fee-approval',
+    '/api/v1/venue/referral',
     '/api/v1/venue/fee-tier',
   ]) {
     const read = accountReads[path]!;
@@ -1163,7 +1197,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     }
   }
 
-  app.post('/api/v1/venue/preview', privateWrite, async (req, reply) => {
+  app.post('/api/v1/venue/preview', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     if (!checkNoRpi(req, reply)) return;
@@ -1208,11 +1242,11 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         : { kind: 'direct', symbol: market.symbol, side };
     });
   });
-  app.post('/api/v1/venue/convert/quote', privateWrite, async (req, reply) => {
+  app.post('/api/v1/venue/convert/quote', letsKeys('trades', asksOnly(privateWrite)), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
-      const b = body<{ owner?: string; from?: string; to?: string; amount?: bigint; quoteKey?: string }>(req);
+      const b = body<{ owner?: string; from?: string; to?: string; amount?: bigint; quoteKey?: string; slippageBps?: number }>(req);
       const quote = await converts()
         .forPerson(forwardedOf(req))
         .quote(d, principal, {
@@ -1221,11 +1255,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           to: b.to ?? '',
           amount: b.amount ?? 0n,
           quoteKey: b.quoteKey ?? '',
+          ...(b.slippageBps === undefined ? {} : { slippageBps: b.slippageBps }),
         });
       return presentConvertQuote(quote);
     });
   });
-  app.post('/api/v1/venue/convert/accept', orderWrite, async (req, reply) => {
+  app.post('/api/v1/venue/convert/accept', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
@@ -1235,7 +1270,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         .accept(d, principal, { owner: b.owner ?? '', quoteId: b.quoteId ?? '', signer: b.signer });
     });
   });
-  app.post('/api/v1/venue/convert/limit', orderWrite, async (req, reply) => {
+  app.post('/api/v1/venue/convert/limit', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
@@ -1259,7 +1294,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       });
     });
   });
-  app.post('/api/v1/venue/convert/submit', orderWrite, async (req, reply) => {
+  app.post('/api/v1/venue/convert/submit', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
@@ -1278,7 +1313,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     });
   });
 
-  app.post('/api/v1/venue/prepare', { ...orderWrite, config: { ...orderWrite.config, takesBack } }, async (req, reply) => {
+  app.post('/api/v1/venue/prepare', letsKeys('trades', { config: { ...orderWrite.config, takesBack } }), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     if (!checkNoRpi(req, reply)) return;
@@ -1355,7 +1390,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(
       reply,
       session((s) => {
-        const b = body<{ owner?: string; agentAddress?: string }>(req);
+        const b = body<{ owner?: string; agentAddress?: string; toClose?: unknown }>(req);
+        if (b.toClose === true) return s.startClosing(principal, b.owner ?? '');
         return s.start(principal, b.owner ?? '', b.agentAddress ?? '');
       }),
     );
@@ -1372,13 +1408,15 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         session((s) => {
           const b = body<{ owner?: string; sessionId?: unknown }>(req);
           if (b.sessionId !== undefined && typeof b.sessionId !== 'string') throw new VenueWireError('sessionId is a text');
+          // The permission of a program that is not ours has no session. It is named by its address.
+          if (b.sessionId?.startsWith('0x')) return s.endOther(principal, b.owner ?? '', b.sessionId);
           return s.end(principal, b.owner ?? '', b.sessionId);
         }),
       );
     },
   );
 
-  app.post('/api/v1/venue/submit', orderWrite, async (req, reply) => {
+  app.post('/api/v1/venue/submit', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     const b = bodyOr<{ actionKey?: string; signature?: VenueSignature; requestDeadline?: string | null }>(req, reply);
@@ -1391,7 +1429,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         if (header !== undefined) {
           const fromHeader = orderKeyOfIdempotencyKey(header);
           if (key !== '' && key !== fromHeader) throw new VenueWireError('with an Idempotency-Key, leave actionKey out');
-          key = fromHeader;
+          key = await (await r.doorOfAction(principal, fromHeader)).keyOfSignedTry(principal, fromHeader, b.signature?.digest);
         }
         const cover = deps.coverParts?.(req, principal) ?? null;
         const { door: onVenue, answer: sent } = await r.submitWithDoor(principal, {

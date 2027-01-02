@@ -10,6 +10,8 @@ import {
 import { guestNotificationsRouter } from './guests/router.js';
 import { guestVerificationRouter } from './guests/verification-router.js';
 import { statusPageRouter, type StatusPageDeps } from './status-page/router.js';
+import { scansRouter } from './scans/router.js';
+import type { ScanWatch } from './scans/service.js';
 import { telegramRouter } from './telegram/router.js';
 import type { TelegramDesk } from './telegram/desk.js';
 import { reconAlertFeedRouter } from './reconciliation-alert-feed/router.js';
@@ -17,7 +19,7 @@ import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconcili
 import type { GuestNotificationService } from './guests/service.js';
 import type { GuestVerificationService } from './guests/verification.js';
 import { marketMaintenanceReadSchema } from '@intafaced/contracts/market-maintenance';
-import { router, publicProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { onlyThePersonLoosens, router, publicProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import {
   NotifyAnnouncementUnsetError,
   NotifyListLimitUnsetError,
@@ -38,6 +40,7 @@ import {
   type AlertService,
 } from './alerts/service.js';
 import { NOTIFY_ALERT_TRIGGER_LOG_RETENTION_UNSET } from './alerts/trigger-log.js';
+import { conditionWords } from '@intafaced/conditions';
 import { AlertValidationError } from './alerts/store.js';
 import { AlertWebhookError, NO_WEBHOOK_POLICY } from './alerts/webhook.js';
 import { WatchRuleError, type WatchRule, type WatchRuleService } from './alerts/watch-rules.js';
@@ -63,6 +66,7 @@ import {
   NOTIFY_DELIVERIES,
   NOTIFY_MARK_ALL_READ,
   NOTIFY_MARK_READ,
+  NOTIFY_KEEP_DEVICE,
   NOTIFY_PUSH_KEY,
   NOTIFY_REGISTER_TARGET,
   NOTIFY_REMOVE_TARGET,
@@ -109,6 +113,7 @@ import {
   NOTIFY_UPDATE_ALERT,
   NOTIFY_ANSWER_WAIT,
   NOTIFY_CREATE_WAIT,
+  NOTIFY_CREATE_WATCH,
   NOTIFY_SET_ALERT_ACTIVE,
   NOTIFY_DELETE_ALERT,
   NOTIFY_ALERT_WEBHOOK_POLICY,
@@ -265,6 +270,7 @@ function priceAlertToWire(row: PriceAlert) {
     checkedAt: row.checkedAt ? row.checkedAt.toISOString() : null,
     unwatched: row.unwatched ? { from: row.unwatched.from.toISOString(), to: row.unwatched.to.toISOString() } : null,
     ...(row.wait ? { wait: row.wait } : {}),
+    ...(row.watch ? { watch: row.watch, says: conditionWords(row.watch) } : {}),
   };
 }
 
@@ -315,9 +321,11 @@ export function createNotifyRouter(
     attached: () => false,
   },
   telegram?: TelegramDesk,
+  scans?: ScanWatch,
 ) {
   return router({
     telegram: telegramRouter(telegram),
+    scans: scansRouter(scans),
     reconciliationAlertFeed: reconAlertFeedRouter(reconAlertFeed.store, reconAlertFeed.attached),
     guestNotifications: guestNotificationsRouter(guests),
     guestVerification: guestVerificationRouter(verifications),
@@ -425,7 +433,15 @@ export function createNotifyRouter(
           return targets.flatMap((t) =>
             t.channel === 'inapp'
               ? []
-              : [{ channel: t.channel, address: t.address, locale: t.locale, verifiedAt: t.verifiedAt?.toISOString() ?? null }],
+              : [
+                  {
+                    channel: t.channel,
+                    address: t.address,
+                    locale: t.locale,
+                    verifiedAt: t.verifiedAt?.toISOString() ?? null,
+                    ...(t.devices ? { devices: [...t.devices] } : {}),
+                  },
+                ],
           );
         },
         notifyRefusal,
@@ -434,11 +450,14 @@ export function createNotifyRouter(
       registerTarget: mountRecord(
         NOTIFY_REGISTER_TARGET,
         async ({ ctx, input }) => {
+          if (input.channel === 'push' && !ctx.principal.fam)
+            throw new TRPCError({ code: 'FORBIDDEN', message: 'Sign in on this device to turn its alerts on' });
           const outcome = await notify.registerTarget({
             userId: ctx.principal.userId,
             channel: input.channel,
             address: input.address,
             locale: input.locale ?? 'en',
+            signIn: ctx.principal.fam ?? null,
           });
           return {
             status: outcome.status,
@@ -463,7 +482,15 @@ export function createNotifyRouter(
 
       removeTarget: mountRecord(
         NOTIFY_REMOVE_TARGET,
-        async ({ ctx, input }) => ({ removed: await notify.removeTarget(ctx.principal.userId, input.channel) }),
+        async ({ ctx, input }) => ({ removed: await notify.removeTarget(ctx.principal.userId, input.channel, input.device) }),
+        notifyRefusal,
+      ),
+
+      keepDevice: mountRecord(
+        NOTIFY_KEEP_DEVICE,
+        async ({ ctx, input }) => ({
+          kept: ctx.principal.fam ? await notify.keepDevice(ctx.principal.userId, input.device, ctx.principal.fam) : false,
+        }),
         notifyRefusal,
       ),
 
@@ -537,6 +564,7 @@ export function createNotifyRouter(
       setMute: mountRecord(
         NOTIFY_SET_MUTE,
         async ({ ctx, input }) => {
+          onlyThePersonLoosens(ctx.principal, input.muted);
           await notify.setChannelMute(ctx.principal.userId, input.channel, input.muted);
           return notify.listMutePrefs(ctx.principal.userId);
         },
@@ -555,6 +583,7 @@ export function createNotifyRouter(
       setCategoryPref: mountRecord(
         NOTIFY_SET_CATEGORY_PREF,
         async ({ ctx, input }) => {
+          onlyThePersonLoosens(ctx.principal, !input.enabled);
           if (!notify.categories) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.preferences_unavailable' });
           try {
             const out = await notify.categories.set(ctx.principal.userId, input);
@@ -1037,6 +1066,7 @@ export function createNotifyRouter(
               ...(input.extras !== undefined ? { extras: input.extras } : {}),
               ...(input.frequency !== undefined ? { frequency: input.frequency } : {}),
               ...(input.source !== undefined ? { source: input.source } : {}),
+              ...(input.watch !== undefined ? { watch: input.watch } : {}),
             });
             if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'alert.not_found' });
             return { alert: priceAlertToWire(row) };
@@ -1052,16 +1082,33 @@ export function createNotifyRouter(
         async ({ ctx, input }) => {
           if (!alerts) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'alert.price_unavailable' });
           try {
-            const row = await alerts.create({
+            const row = await alerts.createWait({
               userId: ctx.principal.userId,
-              kind: 'price',
               marketId: input.symbol,
-              marketKind: 'venue',
-              direction: input.direction,
-              condition: input.direction === 'above' ? 'greater_than' : 'less_than',
-              targetPrice: input.targetPrice,
-              ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt) } : {}),
               wait: input.wait,
+              ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt) } : {}),
+              ...(input.watch ? { watch: input.watch } : { direction: input.direction ?? 'above', targetPrice: input.targetPrice ?? '' }),
+            });
+            return { alert: priceAlertToWire(row) };
+          } catch (err) {
+            throw alertManagerError(err);
+          }
+        },
+        notifyRefusal,
+      ),
+
+      createWatch: mountRecord(
+        NOTIFY_CREATE_WATCH,
+        async ({ ctx, input }) => {
+          if (!alerts) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'alert.price_unavailable' });
+          try {
+            const row = await alerts.createWatch({
+              userId: ctx.principal.userId,
+              marketId: input.symbol,
+              watch: input.watch,
+              ...(input.frequency ? { frequency: input.frequency } : {}),
+              ...(input.message !== undefined ? { message: input.message } : {}),
+              ...(input.expiresAt ? { expiresAt: new Date(input.expiresAt) } : {}),
             });
             return { alert: priceAlertToWire(row) };
           } catch (err) {
@@ -1092,6 +1139,7 @@ export function createNotifyRouter(
       setAlertActive: mountRecord(
         NOTIFY_SET_ALERT_ACTIVE,
         async ({ ctx, input }) => {
+          onlyThePersonLoosens(ctx.principal, !input.active);
           if (!alerts) throw new TRPCError({ code: 'NOT_FOUND', message: 'alert.not_found' });
           try {
             const before = await alerts.get(ctx.principal.userId, input.id);

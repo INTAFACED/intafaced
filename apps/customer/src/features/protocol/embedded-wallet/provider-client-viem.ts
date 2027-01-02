@@ -3,12 +3,27 @@ import {
   hashMessage,
   hashTypedData,
   isAddress,
+  keccak256,
   parseSignature,
+  parseTransaction,
   recoverMessageAddress as viemRecoverMessageAddress,
+  recoverTransactionAddress,
   recoverTypedDataAddress as viemRecoverTypedDataAddress,
+  serializeTransaction,
+  stringToHex,
 } from 'viem';
 
-export { getAddress, hashMessage, hashTypedData, isAddress };
+export {
+  getAddress,
+  hashMessage,
+  hashTypedData,
+  isAddress,
+  keccak256,
+  parseTransaction,
+  recoverTransactionAddress,
+  serializeTransaction,
+  stringToHex,
+};
 
 /**
  * `viem`'s `recoverPublicKey` dynamically imports `@noble/curves/secp256k1` only when called.

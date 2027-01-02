@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { protectedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
-import { supportRecoveryCaseSchema } from '@intafaced/contracts/identity';
+import { supportLockSchema, supportRecoveryCaseSchema } from '@intafaced/contracts/identity';
 import {
   SupportRecoveryError,
   cancelSupportRecoveryCase,
@@ -10,6 +10,7 @@ import {
   sendSupportRecoveryLink,
   type SupportRecoveryDeps,
 } from './auth/support-recovery.js';
+import { endLockForSupport, readLockForSupport } from './auth/support-unlock.js';
 import { toTrpcError } from './router.js';
 import { userCopy } from './user-copy.js';
 import { IDENTITY_SUPPORT_RECOVERY_REDEEM } from '@intafaced/contracts/identity-support-recovery-procedures';
@@ -40,6 +41,9 @@ const inlineSchema2 = z
   })
   .strict();
 const inlineSchema3 = z.object({ caseId: z.string().guid(), approvalId: z.string().trim().min(1).max(128) }).strict();
+
+const askSchema = z.object({ userId: z.string().guid(), reason: z.string().trim().min(1).max(500) }).strict();
+const endLockSchema = askSchema.extend({ approvalId: z.string().trim().min(1).max(128) }).strict();
 
 export function createSupportRecoveryRouter(deps: () => SupportRecoveryDeps) {
   const caseId = inlineSchema1;
@@ -81,6 +85,26 @@ export function createSupportRecoveryRouter(deps: () => SupportRecoveryDeps) {
         .mutation(async ({ ctx, input }) => {
           try {
             return await cancelSupportRecoveryCase(deps(), ctx, input.caseId);
+          } catch (err) {
+            return mapError(err);
+          }
+        }),
+      readLock: protectedProcedure
+        .input(askSchema)
+        .output(supportLockSchema)
+        .query(async ({ ctx, input }) => {
+          try {
+            return await readLockForSupport(deps(), ctx, input);
+          } catch (err) {
+            return mapError(err);
+          }
+        }),
+      endLock: protectedProcedure
+        .input(endLockSchema)
+        .output(supportLockSchema)
+        .mutation(async ({ ctx, input }) => {
+          try {
+            return await endLockForSupport(deps(), ctx, input);
           } catch (err) {
             return mapError(err);
           }

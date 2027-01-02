@@ -1,3 +1,6 @@
+import { onLineBack } from '../shared/silent-line';
+import { pageAway } from './page-away';
+
 export type LinkEvent = 'woke' | 'offline' | 'online' | 'answered';
 
 const TICK_MS = 2_500;
@@ -20,7 +23,8 @@ function start(): () => void {
   let seenAt = Infinity;
   const look = () => {
     const now = Date.now();
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    // A page that Chrome opens ahead of somebody is awake: it reads all the time, and has missed nothing when they come.
+    if (pageAway()) {
       if (!Number.isFinite(seenAt)) seenAt = now;
       return;
     }
@@ -40,8 +44,10 @@ function start(): () => void {
   page?.addEventListener('visibilitychange', look);
   net?.addEventListener('offline', offline);
   net?.addEventListener('online', online);
+  const deaf = onLineBack(answeredAgain);
   return () => {
     clearInterval(timer);
+    deaf();
     page?.removeEventListener('visibilitychange', look);
     net?.removeEventListener('offline', offline);
     net?.removeEventListener('online', online);
@@ -60,10 +66,18 @@ export function watchLink(listener: (event: LinkEvent) => void): () => void {
 }
 
 let answeredAt = -Infinity;
+let another: ReturnType<typeof setTimeout> | undefined;
+/** Told at once, and then at most every five seconds. Our services come back one after the other: the last of them is told too. */
 export function answeredAgain(): void {
   readArrived();
   const now = Date.now();
-  if (Math.abs(now - answeredAt) < ANSWERED_AGAIN_MS) return;
+  const since = Math.abs(now - answeredAt);
+  if (since < ANSWERED_AGAIN_MS) {
+    clearTimeout(another);
+    another = setTimeout(answeredAgain, ANSWERED_AGAIN_MS - since);
+    return;
+  }
   answeredAt = now;
+  clearTimeout(another);
   tell('answered');
 }

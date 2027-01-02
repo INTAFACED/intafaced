@@ -11,8 +11,10 @@ use service_kit::json::Json;
 use service_kit::s2s::Mode;
 use support::TestDb;
 use support::door::{DIRECT, Kit, Setup, fx, migrated};
+use svc_ledger::db::with_client;
 use svc_ledger::errors::{CALLER_FORBIDDEN, FROZEN, IDEMPOTENCY_CONFLICT, INSUFFICIENT_FUNDS};
 use svc_ledger::freeze;
+use svc_ledger::status::read_freeze;
 
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OPERATOR: &str = "11111111-1111-4111-8111-111111111111";
@@ -124,11 +126,15 @@ fn pg_frozen_refused_412_a_definite_refusal_nothing_booked_after_the_thaw_the_sa
     assert_eq!(status, 412);
     assert_eq!(k.rows(&key()), 0);
 
+    let of = with_client(k.store.pool().unwrap(), read_freeze)
+        .unwrap()
+        .changed_at_precise;
     freeze::write(
         &k.store,
         freeze::Command::Thaw {
             actor: OPERATOR,
             confirm_operator_id: Some(CHECKER),
+            of: &of,
         },
     )
     .unwrap();
@@ -733,6 +739,93 @@ fn pay_outside_custody_fees_book_once_each_and_a_blank_rate_and_a_wrong_caller_a
         (403, Some(CALLER_FORBIDDEN)),
         "{}",
         body.compact()
+    );
+}
+
+/// Our part of what a shop was paid: earned once in the currency it lies in, and given back never further than it was earned.
+#[test]
+fn our_part_of_a_payment_is_booked_once_and_never_goes_back_further_than_it_came() {
+    let Some(db) = migrated() else { return };
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-bank", "svc-trade"],
+        },
+    );
+    let part = |asset: &str, amount: &str, refund: Option<&str>| {
+        let mut input = vec![
+            ("partnerId", Json::str("shop-partner")),
+            ("module", Json::str("bank")),
+            ("paymentId", Json::str("sale-1")),
+            ("assetId", Json::str(asset)),
+            ("amount", Json::str(amount)),
+        ];
+        input.extend(refund.map(|id| ("refundId", Json::str(id))));
+        let name = refund.map_or("partnerShareEarn", |_| "partnerShareReturn");
+        let fields = input.into_iter().map(|(k, v)| (k.to_owned(), v));
+        call(name, Json::Object(fields.collect()))
+    };
+    let post = |body: &Json| k.keyed("svc-bank", "/trpc/postRecipe", body);
+    let at = |asset: &str| {
+        ["house", "treasury"].map(|owner| {
+            k.bal(&Json::obj([
+                ("ownerType", Json::str(owner)),
+                (
+                    "ownerId",
+                    Json::str(match owner {
+                        "house" => "fees:bank",
+                        _ => "partner-fee-receivable:shop-partner",
+                    }),
+                ),
+                ("assetId", Json::str(asset)),
+                ("kind", Json::str("available")),
+            ]))
+        })
+    };
+    let refused = |answer: (u16, Json), want: (u16, &str)| {
+        assert_eq!(
+            (answer.0, code(&answer.1).as_deref()),
+            (want.0, Some(want.1)),
+            "{}",
+            answer.1.compact()
+        );
+    };
+    refused(
+        post(&part("USDC", "0.11", Some("back-1"))),
+        (400, "ledger.insufficient_funds"),
+    );
+    let first = booked(post(&part("USDC", "0.32", None)));
+    let again = booked(post(&part("USDC", "0.32", None)));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    refused(
+        post(&part("USDC", "0.33", None)),
+        (409, "ledger.idempotency_conflict"),
+    );
+    for _ in 0..2 {
+        booked(post(&part("USDC", "0.11", Some("back-1"))));
+    }
+    assert_eq!(at("USDC"), ["0.21", "-0.21"]);
+    refused(
+        post(&part("USDC", "0.22", Some("back-2"))),
+        (400, "ledger.insufficient_funds"),
+    );
+    // Another currency is another part, and lies there as it came.
+    booked(post(&call(
+        "partnerShareEarn",
+        Json::obj([
+            ("partnerId", Json::str("shop-partner")),
+            ("module", Json::str("bank")),
+            ("paymentId", Json::str("first-bill-1")),
+            ("assetId", Json::str("IDR")),
+            ("amount", Json::str("15000")),
+        ]),
+    )));
+    assert_eq!(at("IDR"), ["15000", "-15000"]);
+    assert_eq!(at("USDC"), ["0.21", "-0.21"]);
+    refused(
+        k.keyed("svc-trade", "/trpc/postRecipe", &part("USDC", "0.32", None)),
+        (403, CALLER_FORBIDDEN),
     );
 }
 

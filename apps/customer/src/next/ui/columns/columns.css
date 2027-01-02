@@ -5,7 +5,7 @@
 @font-face {
   font-family: Columns;
   src: url('../../base/fonts/geist.woff2') format('woff2');
-  font-weight: 100 900;
+  font-weight: 400 900;
   ascent-override: 101%;
   descent-override: 14%;
   line-gap-override: 0%;
@@ -341,6 +341,16 @@
   & .n {
     font-size: 12px;
     color: var(--faint) !important;
+  }
+}
+.columns .part.whole {
+  height: auto;
+  min-height: 25px;
+  padding-block: 3px;
+  align-items: baseline;
+  & .name {
+    white-space: normal;
+    text-wrap: pretty;
   }
 }
 .columns .body > .part:first-child,

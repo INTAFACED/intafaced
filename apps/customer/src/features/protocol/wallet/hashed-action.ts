@@ -7,6 +7,7 @@ import type { TypedDataDocument } from './eip1193';
  */
 export type HashedAction = { readonly nonce: string } & (
   | { readonly kind: 'open_sub_account'; readonly name: string }
+  | { readonly kind: 'name_referrer'; readonly code: string }
   | { readonly kind: 'move_sub_account'; readonly direction: 'in' | 'out'; readonly subAccount: string; readonly usdc: string }
 );
 
@@ -42,10 +43,11 @@ export const isHashed = (typedData: TypedDataDocument): boolean =>
 /** True only when `typedData` is, field for field, the exchange's own signature for exactly this action. */
 export async function signsExactly(typedData: TypedDataDocument, action: HashedAction): Promise<boolean> {
   if (!/^[0-9]{1,16}$/.test(action.nonce)) return false;
-  const { actionHash, createSubAccountAction, l1TypedData, subAccountTransferAction } =
+  const { actionHash, createSubAccountAction, l1TypedData, setReferrerAction, subAccountTransferAction } =
     await import('@intafaced/venue-hyperliquid/signing');
   let hash: `0x${string}`;
   if (action.kind === 'open_sub_account') hash = actionHash(createSubAccountAction(action.name), null, BigInt(action.nonce));
+  else if (action.kind === 'name_referrer') hash = actionHash(setReferrerAction(action.code), null, BigInt(action.nonce));
   else {
     const usd = millionths(action.usdc);
     if (usd === null || !/^0x[0-9a-f]{40}$/.test(action.subAccount)) return false;

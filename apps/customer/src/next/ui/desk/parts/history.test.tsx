@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
+import '../no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { askAgain } from '../../../base/recorded';
-import type { Event, Fill, Known, Live, Market, Plug, Quote, Range, Who } from '../../../plug';
+import type { Event, Fill, Known, Live, Market, Past, Plug, Quote, Range, Trade, Who } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Money, Results } from '../../../plug/money';
 import { Engine, Shell } from '../core';
 import { Head } from '../look';
+import { HoldingCost } from '../after/Holding';
 import { Activity, FeesSummary, FundingSummary } from './History';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,11 +22,16 @@ const known = <T,>(value: T): Live<T> => {
 const IN = known<Who>({ as: 'person', name: 'TEST', blocked: null });
 
 let root: Root;
+/** Everything here is from 2026, and a date from another year is written with its year. */
 beforeEach(() => {
+  vi.setSystemTime(Date.UTC(2026, 11, 31, 12));
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
-afterEach(() => act(async () => root.unmount()));
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+});
 
 // Catches: Desk Activity showing gross e.amount instead of net e.effect on closing perp fills, where fees turn a small gross gain into a net loss; types, lint, and existing tests miss it because both amount and effect are Dec | null.
 test('Desk Activity shows net effect when present and falls back to amount otherwise', async () => {
@@ -420,11 +427,11 @@ test('History of a lent account has closed trades with their day, and of a paste
     ['BTC', 'long', '+$11.75', '20 Dec'],
     ['ETH', 'short', '−$0.004', '19 Dec'],
   ]);
-  expect(tabs()).toEqual(['Closed trades']);
+  expect(tabs()).toEqual(['Closed trades', 'Results']);
   expect(document.querySelector('.historyNav small')?.textContent).toBe('After fees, before funding · since 3 Dec');
 
   await shown(`0x${'c0'.repeat(20)}`);
-  expect(tabs()).toEqual(['Closed trades', 'Fills']);
+  expect(tabs()).toEqual(['Closed trades', 'Results', 'Fills']);
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.historyNav button')].at(-1)!.click());
   // what a coin brought when it was sold isn't told: it is not an entry
   expect([...document.querySelectorAll('tbody td')].map((cell) => cell.textContent).slice(0, 6)).toEqual([
@@ -434,6 +441,46 @@ test('History of a lent account has closed trades with their day, and of a paste
     '60.000',
     '$0.05',
     'Unknown',
+  ]);
+});
+
+// Catches: a coin sale in a person's own History read 'Entry', the word of the purchases (27 Dec 2026).
+test('your own coin sale is never called an entry, and a fill that opened a trade still is', async () => {
+  const fill = (id: string, market: string, side: Fill['side'], profit: Fill['profit']): Fill => ({
+    id,
+    market,
+    side,
+    size: '1.44',
+    price: '68.85',
+    fee: '0.05',
+    profit,
+    at: 0,
+  });
+  const plug = partial<Plug>({
+    who: IN,
+    fills: known([
+      fill('sold', 'HYPE-USDC', 'sell', null),
+      fill('sold-told', 'HYPE-USDC', 'sell', '3.20'),
+      fill('bought', 'HYPE-USDC', 'buy', null),
+      fill('short', 'BTC-PERP', 'sell', null),
+      fill('closed', 'BTC-PERP', 'buy', '-2.50'),
+    ]),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect([...document.querySelectorAll('tbody tr')].map((row) => row.querySelectorAll('td')[5]?.textContent)).toEqual([
+    'Unknown',
+    '+$3.20',
+    'Entry',
+    'Entry',
+    '−$2.50',
   ]);
 });
 
@@ -489,8 +536,241 @@ test('a visitor’s History tells the day of the markets and not their funding a
       </Engine.Provider>,
     ),
   );
+  expect(document.body.textContent).not.toMatch(/Fills|Closed trades|Activity/);
   expect([...document.querySelectorAll('tbody tr')].map((row) => [...row.children].map((one) => one.textContent))).toEqual([
     ['BTC', '48,641', '50,273', '$2.18B', '$2.47B'],
     ['ETH', '1,546.0', '1,604.0', '$2.18B', '$2.47B'],
   ]);
+});
+
+test('distinguishes a market order without a limit from a missing price, and keeps the trigger', async () => {
+  const entry = (id: string, kind: Past['order']['kind'], extra: Partial<Past['order']> = {}): Past => ({
+    order: {
+      id,
+      kind,
+      market: 'BTC-PERP',
+      side: 'sell',
+      size: '1',
+      filled: '1',
+      price: null,
+      trigger: null,
+      at: 1,
+      closesOnly: true,
+      ...extra,
+    },
+    at: 2,
+    ended: 'filled',
+    words: 'Filled',
+  });
+  const plug = partial<Plug>({
+    who: IN,
+    past: known([
+      entry('market', 'market'),
+      entry('forced', 'market', { liquidation: 'venue' }),
+      entry('missing', 'limit'),
+      entry('stop', 'stop', { trigger: '120' }),
+    ]),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity orders />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect(
+    [...document.querySelectorAll<HTMLTableRowElement>('tbody tr')].map((row) => [row.cells[2]?.textContent, row.cells[3]?.textContent]),
+  ).toEqual([
+    ['Market', 'Market'],
+    ['Liquidation', 'Market'],
+    ['Limit', 'Unknown'],
+    ['Stop loss', '120.00'],
+  ]);
+});
+
+test('shows plain cancellation reasons in History Orders without repeating the status label, and exposes order refs', async () => {
+  const row = (id: string, ended: Past['ended'], words: string, venueId?: string): Past => ({
+    order: {
+      id,
+      ...(venueId ? { venueId } : {}),
+      kind: 'stop',
+      market: 'SOL-PERP',
+      side: 'sell',
+      size: '2',
+      filled: '0',
+      price: null,
+      trigger: '135',
+      at: 1,
+      closesOnly: true,
+    },
+    at: 2,
+    ended,
+    words,
+  });
+  const plug = partial<Plug>({
+    who: IN,
+    past: known([
+      { ...row('0x1111', 'cancelled', 'entry_ended', 'v-1-2'), why: 'its entry ended before it filled' },
+      row('0x2222', 'cancelled', 'its trade was closed', 'v-1-4'),
+      row('0x3333', 'cancelled', ''),
+      row('0x4444', 'filled', 'Filled'),
+    ]),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity orders />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const rows = [...document.querySelectorAll<HTMLTableRowElement>('tbody tr')];
+  expect(rows.map((r) => r.cells[6]?.textContent)).toEqual([
+    'cancelled · its entry ended before it filled',
+    'cancelled · its trade was closed',
+    'cancelled',
+    'filled',
+  ]);
+  expect(rows.map((r) => r.dataset.orderRef)).toEqual(['v-1-2', 'v-1-4', '0x3333', '0x4444']);
+});
+
+// Catches: the list beside the results held only the trades of the last week, so a win rate of a month could not be looked up trade by trade.
+test('a figure in Results opens exactly the trades it is made of, also those older than the seven-day list', async () => {
+  localStorage.clear();
+  const now = Date.now(),
+    DAY = 86_400_000,
+    ended = (id: string, side: Trade['side'], result: string, daysAgo: number): Trade =>
+      partial<Trade>({
+        id,
+        market: 'BTC-PERP',
+        side,
+        size: '0.1',
+        entry: '60000',
+        exit: '60100',
+        result,
+        ended: 'by hand',
+        openedAt: now - daysAgo * DAY - 7_200_000,
+        closedAt: now - daysAgo * DAY,
+      }),
+    week = [ended('a', 'long', '10', 1)],
+    every = [...week, ended('b', 'short', '-4', 12), ended('c', 'long', '2.5', 20), ended('d', 'long', '99', 80)],
+    plug = partial<Plug>({
+      who: IN,
+      fills: known([]),
+      events: known([]),
+      trades: known(week),
+      money: partial<Money>({ trades: known(every) }),
+    });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const press = (find: (b: HTMLButtonElement) => boolean) =>
+    act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(find)!.click());
+  await press((b) => b.textContent === 'Closed trades');
+  const results = () => [...document.querySelectorAll('tbody tr')].map((row) => row.querySelectorAll('td')[5]?.textContent);
+  expect(results()).toEqual(['+$10.00', '−$4.00', '+$2.50']);
+  expect(document.querySelector('.resultsPick small')?.textContent).toBe('3 trades +$8.50');
+
+  await press((b) => b.textContent === 'Results');
+  const by = document.querySelector<HTMLSelectElement>('[aria-label="Compare by"]')!;
+  await act(async () => {
+    by.value = 'Side';
+    by.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await press((b) => b.getAttribute('aria-label') === 'Long: show 2 trades');
+  expect(results()).toEqual(['+$10.00', '+$2.50']);
+  expect(document.querySelector('.resultsPick small')?.textContent).toBe('2 trades +$12.50');
+});
+
+// Catches: a line that takes a cent from its neighbour to come to the sum above, and then differs from the very trades it opens.
+test('a line in Results is exactly what its own trades came to', async () => {
+  localStorage.clear();
+  const now = Date.now(),
+    ended = (id: string, market: string, result: string): Trade =>
+      partial<Trade>({ id, market, side: 'long', result, ended: 'by hand', openedAt: now - 60_000, closedAt: now - 1_000 }),
+    trades = known([
+      ended('a', 'BTC-PERP', '14.763'),
+      ended('b', 'BTC-PERP', '9.371'),
+      ended('c', 'ETH-PERP', '9.543'),
+      ended('d', 'SOL-PERP', '-9.118'),
+    ]),
+    plug = partial<Plug>({ who: IN, fills: known([]), events: known([]), trades, money: partial<Money>({ trades }) });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Results')!.click());
+  expect(document.querySelector('.resultsSums')?.textContent).toContain('+$24.56');
+  expect([...document.querySelectorAll('tbody tr')].map((row) => row.lastElementChild?.textContent).sort()).toEqual([
+    '+$24.13',
+    '+$9.54',
+    '−$9.12',
+  ]);
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="BTC: show 2 trades"]')!.click());
+  expect(document.querySelector('.resultsPick small')?.textContent).toBe('2 trades +$24.13');
+});
+
+// Catches: "No funding payments yet" on the desk, and no word at a position, while the exchange has taken an hour and not told its amount (#21903).
+test('an hour of funding that waits for its amount stands on the desk, and its amount takes its place', async () => {
+  const at = Date.UTC(2026, 11, 31, 11);
+  const waits = { id: `funding-pending:${at}`, at, what: 'funding', words: 'Funding for 11:00', market: null, amount: null, pending: true };
+  const paid: Event = { id: 'p1', at, what: 'funding', words: 'BTC-PERP funding', market: 'BTC-PERP', amount: '-1.25', state: 'done' };
+  const reading: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+  const show = async (events: readonly Event[], activity: Live<unknown>) => {
+    const plug = partial<Plug>({
+      who: IN,
+      events: known(events),
+      markets: known<readonly Market[]>([]),
+      watchlist: known([]) as never,
+      quotes: known({}),
+      money: partial<Money>({ activity: (() => activity) as never }),
+    });
+    await act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ go: () => {} } as never}>
+            <Activity funding />
+            <aside>
+              <HoldingCost r={{ market: 'BTC-PERP' } as never} />
+            </aside>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+    return [
+      [...document.querySelectorAll('.historyTable tbody tr')].map((row) => row.textContent),
+      document.querySelector('aside')!.textContent,
+      document.body.textContent!.includes('No funding payments yet'),
+    ];
+  };
+  const told = (lines: readonly object[], sums: object) => known({ lines, sums, gaps: [], more: false });
+  const row = expect.stringMatching(/^Funding for 11:00amount pending/);
+  const before: Event = { ...paid, id: 'p0', at: at - 3_600_000, amount: '-2' };
+  expect(await show([], told([waits], { pending: 1, funding: '0' }))).toEqual([[row], 'Funding, past 7 days amount pending', false]);
+  expect(await show([before], told([waits], { pending: 1, funding: '-2' }))).toEqual([
+    [row, expect.stringContaining('−$2.00')],
+    'Funding, past 7 days−$2.00 amount pending',
+    false,
+  ]);
+  expect(await show([paid], told([paid], { funding: '-1.25' }))).toEqual([
+    [expect.stringContaining('−$1.25')],
+    'Funding, past 7 days−$1.25',
+    false,
+  ]);
+  expect((await show([], reading))[2]).toBe(false);
+  expect((await show([], told([], { funding: '0' })))[2]).toBe(true);
 });

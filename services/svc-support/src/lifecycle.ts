@@ -16,7 +16,3 @@ export function checkTransition(from: SupportTicketStatus, to: SupportTicketStat
   if (!allowed.includes(to)) return { status: 'refuse', reason: 'illegal' };
   return { status: 'ok' };
 }
-
-export function isTerminal(status: SupportTicketStatus): boolean {
-  return (TICKET_TRANSITIONS[status] ?? []).length === 0;
-}

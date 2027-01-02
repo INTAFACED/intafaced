@@ -12,6 +12,8 @@ import { useStill } from './kept.ts';
 type Opening = Extract<Draft, { do: 'open' }>;
 export interface OrderDanger {
   readonly line: ImpactSentence;
+  /** It names the bill that falls short, so nothing beside it says that again. */
+  readonly bill: boolean;
   /** The same order at the largest size that endangers nothing, where there is one. */
   readonly cut: Opening | null;
 }
@@ -56,7 +58,7 @@ export function useDanger(plug: Plug, draft: Draft, m: Market | null | undefined
       : over(line.safeBase)
         ? ({ in: 'base', amount: line.safeBase } as const)
         : null;
-    return { line, cut: line.cutLabel !== null && size ? { ...opens, size } : null };
+    return { line, bill: line.warn && !!v.impact?.billsInDanger.length, cut: line.cutLabel !== null && size ? { ...opens, size } : null };
   };
   return useStill(still ? null : read(), still);
 }

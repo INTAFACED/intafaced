@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Bill, Dec, Holding, Trade, Who } from '../../../plug.ts';
 import type { Gap, Move, Place, Way } from '../../../plug/money.ts';
+import { safeShortWords } from '../../../base/safe-short.ts';
 import { cell } from '../../cell.ts';
+import { derive } from '../../store.ts';
 import type { Scope } from '../../kept.ts';
 import type { Have } from '../../money/have.ts';
 import { buildImpactAccount } from '../../risk/impact-adapter.ts';
@@ -260,6 +262,23 @@ describe('SAFE MONEY — Pillar 2: honest safe accounting across account modes',
     expect(line?.button).toBe('Move $1,001');
     expect(line?.press).toEqual({ do: 'move', asset: 'USDC', amount: '1001', from: 'trading', to: 'wallet' });
 
+    // Catches: a rent that somebody entered, told as an amount they had chosen to keep safe.
+    const rent = [{ id: 'rent', name: 'Rent', amount: '2500', dueAt: NOW + 4 * 86_400_000, dueDays: 4 }];
+    const said = (over: Partial<SafeAccountFacts>) => safeStartLine({ ...facts, bills: rent, ...over })?.words;
+    const allInTrading = { places: [place('trading', '5000'), place('wallet', '0')], holdings: [holding('trading', 'USDC', '5000')] };
+    expect(said({ explicitTarget: null, ...allInTrading })).toBe('The $2,500 for your bills is still in trading. Move it out?');
+    expect(said({ explicitTarget: null })).toBe('$1,000 for your bills is still in trading. Move it out?');
+    // They chose less than the bills come to, so the figure is the bills' one.
+    expect(said({ explicitTarget: '2000' })).toBe('$1,000 for your bills is still in trading. Move it out?');
+    expect(said({ explicitTarget: '2500' })).toBe('$1,000 of your safe money is still in trading. Move it out?');
+    expect(safeShortWords(assessSafeStatus({ ...facts, explicitTarget: null, bills: rent }), false)).toBe(
+      'Money outside trading is $1,000 short for your bills',
+    );
+    const toTrading = { do: 'move', asset: 'USDC', amount: '500', from: 'wallet', to: 'trading' } as const;
+    expect(checkSafeMove({ ...facts, explicitTarget: null, bills: rent }, toTrading).line?.words).toBe(
+      'Your bills need this $500. Move it to trading anyway?',
+    );
+
     // All $8,000 still in trading with a small unliquidatable SOL cross long + normal positive Hyperliquid funding + stop:
     const solLong: SafePositionFact = {
       symbol: 'SOL-PERP',
@@ -374,7 +393,7 @@ describe('SAFE MONEY — Pillar 2: honest safe accounting across account modes',
     const line = safeStartLine(baseFacts({ explicitTarget: '2500', gaps: [gap] }));
     expect(line?.unread).toBe(true);
     expect(line?.button).toBeNull();
-    expect(line?.words).toBe('We can’t check how much of your safe money is outside trading right now.');
+    expect(line?.words).toBe('The safe money outside trading is unknown right now.');
   });
 
   it('stays completely quiet once settled cash outside trading covers the safe-money figure', () => {
@@ -773,6 +792,8 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       at: NOW,
     });
     const moves = cell<readonly Move[]>({ is: 'known', value: [], at: NOW });
+    const leftLists = cell<null>({ is: 'known', value: null, at: NOW });
+    const explained = cell<boolean | 'loading'>({ is: 'known', value: true, at: NOW });
     const trades = cell<readonly Trade[]>({
       is: 'known',
       value: [
@@ -813,6 +834,11 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       tradingStays: () => false,
       ways,
       moves,
+      leftRead: derive((get) => get(leftLists).is === 'known'),
+      explained: derive((get) => {
+        const now = get(explained);
+        return now.is === 'known' && now.value;
+      }),
       trades,
       platformFeeBps: () => '0',
       moneyPreview: (d) => ({ amount: d.amount === 'all' ? '2500' : d.amount }),
@@ -836,8 +862,53 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       },
       at: NOW,
     });
+    // Catches: a wallet of $3,676.51 on Home and another cent in "has left the exchange", because safe money rounds it once more (#22952).
+    const before = have.read() as { value: Have };
+    const own = {
+      places: [place('trading', '1000.004'), place('wallet', '3676.504')],
+      holdings: [holding('trading', 'USDC', '1000.004'), holding('wallet', 'USDC', '3676.504')],
+    };
+    have.set({ is: 'known', value: { ...before.value, ...own }, at: NOW });
+    expect(part.status.read()).toMatchObject({ value: { outsideSafe: '3676.504', outsideCents: '3676.51' } });
+    have.set({ is: 'known', value: before.value, at: NOW });
     const firstLine = part.line.read();
     expect(firstLine.is === 'known' && firstLine.value?.moment).toBe('win');
+
+    // Catches: profit from before the last withdrawal told as new while nobody has read yet what left trading.
+    const [won] = 'value' in trades.read() ? (trades.read() as { value: readonly Trade[] }).value : [];
+    const earlier: Trade = { ...won!, id: 'win-0', result: '600', closedAt: NOW - 20 * 60_000 };
+    const words = () => {
+      const now = part.line.read();
+      return now.is === 'known' ? (now.value?.words ?? null) : null;
+    };
+    moves.set({ is: 'loading' });
+    trades.set({ is: 'known', value: [won!, earlier], at: NOW });
+    expect(words()).toBeNull();
+    const left: Partial<Move> = { from: { where: 'trading' }, to: { where: 'wallet' }, state: 'arrived', startedAt: NOW - 10 * 60_000 };
+    moves.set({ is: 'known', value: [left as Move], at: NOW });
+    expect(words()).toBe('Move $300 of your $900 profit from trading to your wallet?');
+    // Catches: profit that was taken out offered again because the exchange's list of withdrawals failed, which leaves `moves` read but empty (#19651).
+    moves.set({ is: 'known', value: [], at: NOW });
+    leftLists.set({ is: 'unknown', why: 'No answer.' });
+    expect(words()).toBeNull();
+    leftLists.set({ is: 'known', value: null, at: NOW });
+    // Catches: "Move $501 of your $1,504 profit" where only $902 of it was made after money left that the exchange's list of withdrawals doesn't show.
+    trades.set({
+      is: 'known',
+      value: [
+        { ...won!, result: '902' },
+        { ...earlier, result: '602' },
+      ],
+      at: NOW,
+    });
+    expect(words()).toBe('Move $501.33 of your $1,504 profit from trading to your wallet?');
+    explained.set({ is: 'known', value: false, at: NOW });
+    expect([words(), part.line.read().is]).toEqual([null, 'known']);
+    // Catches: what stands under it on Home jumping when the offer comes a moment later, because nobody said that one may follow (#19678).
+    explained.set({ is: 'known', value: 'loading', at: NOW });
+    expect(part.line.read()).toEqual({ is: 'loading' });
+    explained.set({ is: 'known', value: true, at: NOW });
+    trades.set({ is: 'known', value: [won!], at: NOW });
 
     // Set safe money to $2,500 -> fully covered by $2,500 in wallet -> win offer appears!
     expect(part.setTarget('2500')).toBe(true);

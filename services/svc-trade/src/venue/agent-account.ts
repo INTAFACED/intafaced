@@ -689,6 +689,20 @@ export class AgentAccounts {
     );
   }
 
+  /**
+   * A move the person never signed, because they turned it down in their wallet or left, makes way for what they ask now.
+   * The door takes it back in one step with the question whether it was signed, so a late signature finds nothing to sign.
+   * A move already known under `asked` is the same request again and takes nothing back.
+   */
+  private async dropUnsigned(principal: Principal, a: AgentAccountRecord, asked: string | null = null): Promise<void> {
+    const moves = await this.deps.store.moves(a.userId, a.accountId);
+    if (moves.some((m) => m.moveId === asked)) return;
+    for (const m of moves.filter((x) => x.state === 'pending')) {
+      const back = await this.deps.door.withdrawUnsent(principal, moveKey(m.moveId));
+      if (back === 'withdrawn' || back === 'refused') await this.deps.store.settleMove(a.userId, m.moveId, 'refused');
+    }
+  }
+
   private async refusalOf(principal: Principal, key: string): Promise<VenueRefusal | null> {
     const o = (await this.deps.door.stored(principal, key))?.lastOutcome;
     return o?.definite && !o.accepted ? o.refusal : null;
@@ -789,7 +803,8 @@ export class AgentAccounts {
     const a = await this.account(principal, accountId);
     if (a.status !== 'opening')
       throw new AgentAccountError('agents.account_not_opening', `agent account ${a.accountId} is ${a.status}`, 409);
-    if ((await this.deps.door.stored(principal, moveKey(a.accountId)))?.signature) {
+    // Taken back in one step with the question whether it was signed. Then a signature from another device finds nothing left to sign.
+    if (['signed', 'busy'].includes(await this.deps.door.withdrawUnsent(principal, moveKey(a.accountId)))) {
       throw new AgentAccountError(
         'agents.account_action_signed',
         'the first move is signed, so the account is read back from the venue, not abandoned',
@@ -831,6 +846,7 @@ export class AgentAccounts {
       state: 'pending',
       createdAt: this.deps.now(),
     };
+    if (a.status === 'open') await this.dropUnsigned(principal, a, moveId);
     const { move } = await this.deps.store.reserveMove(record, (locked, moves) => {
       if (locked.status !== 'open')
         throw new AgentAccountError('agents.account_not_open', `agent account ${locked.accountId} is ${locked.status}`, 409);
@@ -966,6 +982,7 @@ export class AgentAccounts {
     const a = await this.account(principal, accountId);
     if (a.status !== 'open') throw new AgentAccountError('agents.account_not_open', `agent account ${a.accountId} is ${a.status}`, 409);
     await this.advance(principal, accountId);
+    await this.dropUnsigned(principal, a);
     const venue = await this.venue();
     const sub = this.subOf(a);
     await this.deps.store.lockedUpdate(a.userId, a.accountId, async (locked, moves) => {

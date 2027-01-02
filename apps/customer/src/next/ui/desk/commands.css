@@ -1,45 +1,5 @@
+/* What only the opened search shows (`Commands.tsx`). Its window is in `search.css`: that one stands before this file is here. */
 .summit {
-  & .window.ink {
-    padding: 0;
-    max-width: calc(94 * var(--vw, 1vw));
-    max-height: calc(90 * var(--vh, 1vh));
-    width: 710px;
-    height: min(500px, calc(84 * var(--vh, 1vh)));
-    background: var(--glass);
-    backdrop-filter: var(--blur);
-    box-shadow: var(--shadow);
-    border: 1px solid var(--edge);
-  }
-  & .ink::before,
-  & .ink::after,
-  & .inkmenu::before,
-  & .inkmenu::after {
-    display: none;
-  }
-  & .cmdPanel {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    outline: none;
-    padding-inline: 9px;
-  }
-  & .inksearch {
-    display: flex;
-    align-items: center;
-    padding: 0 9px;
-    flex: none;
-    height: 58px;
-    border-bottom: 1px solid var(--line);
-    margin-bottom: 5px;
-    gap: 11px;
-  }
-  & .inksearch input {
-    font-size: var(--last);
-    outline: none;
-  }
-  & .inksearch input:focus-visible {
-    outline: 0;
-  }
   & .voiceBar {
     display: inline-flex;
     align-items: center;
@@ -158,6 +118,59 @@
     color: var(--fg);
     background: var(--hover);
   }
+  & .inkBoth {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .inkline {
+    font-size: var(--body);
+    color: var(--soft);
+    height: 31px;
+    line-height: 31px;
+    padding: 0 8px;
+  }
+  & .inkbody p {
+    padding: 4px 9px;
+  }
+  & .command small,
+  & .pricecard small {
+    font-size: var(--body);
+  }
+  & .pricecard {
+    background: var(--lift);
+    width: 100%;
+    padding: 12px;
+    text-align: left;
+    border-radius: var(--float);
+    justify-content: space-between;
+    height: 122px;
+    margin-bottom: 7px;
+  }
+  & .pricecard > div {
+    display: grid;
+    gap: 7px;
+  }
+  & .pricecard strong {
+    font-size: var(--last);
+  }
+  & .pricecard .spark {
+    width: 63%;
+    height: 85%;
+    margin-right: 12px;
+  }
+  & .inkmenu {
+    position: absolute;
+    right: 9px;
+    bottom: 52px;
+    width: 236px;
+    display: grid;
+    padding: 6px;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--float);
+    box-shadow: var(--shadow);
+  }
   & .inkline {
     font-size: var(--body);
     color: var(--dim);
@@ -225,6 +238,10 @@
     color: var(--dim);
     font-size: var(--body);
     overflow-wrap: anywhere;
+  }
+  /* A short name keeps its words whole beside a long note: "BTC", never "BT C". */
+  & .k-row[data-is='place'] .k-title {
+    overflow-wrap: break-word;
   }
   & .k-end {
     margin-left: auto;
@@ -358,10 +375,6 @@
   & .window.ink:has(.inkAnswer) {
     height: fit-content;
   }
-  /* The line one types in stays where it is, however high that makes the window. */
-  & .window.ink:not(.besideChart, :has(.commandAsk)) {
-    margin-top: calc(50 * var(--vh, 1vh) - min(250px, calc(42 * var(--vh, 1vh))));
-  }
   & .window.ink:has(.commandAsk) {
     height: fit-content;
   }
@@ -399,126 +412,25 @@
     font-size: var(--body);
     border-top: 1px solid var(--line);
   }
-  & .effect > .warn {
+  & .effect > .warn,
+  & .effect > .afford {
     width: 100%;
   }
-}
-.summit .notice.good {
-  color: var(--text);
-}
-.summit .notice {
-  position: fixed;
-  bottom: 33px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 10px 16px;
-  background: var(--glass);
-  box-shadow: var(--shadow);
-  border: 1px solid var(--edge);
-  z-index: 9;
-  color: var(--warn);
-}
-.summit {
-  & .ink .cmdPanel:focus-visible {
-    outline: none;
-  }
-  & .ink .inksearch:focus-within {
-    border-color: var(--control);
+  & .effect > .afford {
+    margin: 0;
+    text-wrap: pretty;
   }
   & .ink .inkmenu {
     box-shadow: var(--shadow);
   }
-  & .window.review:not(.onOrder) {
-    padding: 16px 18px;
-    width: min(385px, calc(94 * var(--vw, 1vw)));
-  }
-  & .review .facts {
-    border-block: 1px solid var(--line);
-    padding: 7px 0;
-  }
-  & .review details {
-    color: var(--soft);
-    font-size: var(--body);
-  }
-  & .review summary {
-    cursor: pointer;
-  }
-  & .review .receipt h2 {
-    line-height: 1.3;
-  }
-  & .review .receipt > svg {
-    float: left;
-    margin-right: 10px;
-  }
-  & .review .receipt > p {
-    margin: 10px 0;
-  }
-  & .review .confirmFoot {
-    text-align: left;
-  }
-  & .review .statement {
-    font-size: var(--heading);
-    font-weight: 520;
-    line-height: 1.55;
-  }
-  & .review .facts .pair {
-    flex-wrap: wrap;
-    gap: 0 8px;
-    font-size: var(--body);
-    min-height: 23px;
-  }
-  /* A long name takes a second line and leaves the amount its own place. Where not even its longest word fits beside the amount, the amount goes below it. */
-  & .review .facts .pair > span:first-child {
-    flex: 1 1 0;
-    min-width: min-content;
-    white-space: normal;
-    text-wrap: balance;
-  }
-  & .review .facts .pair > span + span {
-    flex: none;
-    margin-inline-start: auto;
-    text-align: right;
-  }
-  & .review .address {
-    overflow-wrap: anywhere;
+  & .besideChart .k-row {
+    min-height: var(--tr);
   }
   @media (prefers-reduced-transparency: reduce) {
-    & .window,
-    & .ink .inkmenu,
-    & .window.ink {
+    & .ink .inkmenu {
       background: var(--panel);
       backdrop-filter: none;
     }
-  }
-}
-.summit {
-  & .boxHost:has(> .chartPreview) > .chart {
-    visibility: hidden;
-    grid-area: 1/1;
-  }
-  & .chartPreview {
-    grid-area: 1/1;
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    min-height: 0;
-  }
-  & .window.ink.besideChart {
-    margin: 0;
-    inset: auto;
-    border-radius: var(--float);
-  }
-  & .window.ink.besideChart::backdrop {
-    background: transparent;
-  }
-  & .besideChart .inksearch {
-    height: var(--head);
-    gap: 8px;
-  }
-  & .besideChart .inksearch input {
-    font-size: var(--heading);
-  }
-  & .besideChart .k-row {
-    min-height: var(--tr);
   }
 }
 @keyframes voicePulse {

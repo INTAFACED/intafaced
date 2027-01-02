@@ -1,10 +1,56 @@
 /** A made-up account of the night, as our own services would show it. For every test that compares a reading from outside with the app's own. */
 import { str } from '../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
-import { NOW, type Exchange } from '../../night/storm.testkit';
+import { RUN_BY_OTHERS, factsOf } from '../../night/facts';
+import { judge } from '../../night/judge';
+import { Exchange, NOW } from '../../night/storm.testkit';
+import { HOUR } from '../../night/sums';
 import type { MarketRules, Own } from './walk';
 
 export const symbolOf = (coin: string) => (/^[@#]|\//.test(coin) ? coin : `${coin}-PERP`);
+/** What was worked out for a thing once, kept for as long as the thing itself is there. */
+function once<K extends object, V>(work: (of: K) => V): (of: K) => V {
+  const known = new WeakMap<K, V>();
+  return (of) => {
+    if (!known.has(of)) known.set(of, work(of));
+    return known.get(of)!;
+  };
+}
+
+/**
+ * An account is judged again and again while only its money changes, and its copies share their books. So each book is made exact once, and each
+ * price once for every look.
+ */
+const books = new WeakMap<object, NonNullable<ReturnType<ReturnType<Exchange['reading']>['book']>>>();
+const readingOf = Exchange.prototype.reading;
+Exchange.prototype.reading = function reading(this: Exchange, now = NOW) {
+  const all = readingOf.call(this, now);
+  const prices = new Map<string, ReturnType<typeof all.look.live>>();
+  const live = (id: string) => {
+    if (!prices.has(id)) prices.set(id, all.look.live(id));
+    return prices.get(id)!;
+  };
+  return {
+    ...all,
+    look: { ...all.look, live, mark: (id) => live(id)?.mark ?? null },
+    book: (id) => {
+      const lines = this.held.find((one) => one.id === id)!.book;
+      const known = books.get(lines);
+      if (known?.coin === id && known.atMs === now) return known;
+      const made = all.book(id)!;
+      books.set(lines, made);
+      return made;
+    },
+  };
+};
+/** `x.ask()` says yes. Without the books first: what is missing without them is missing with them (`goes` in `walk.test.ts`). */
+export function asksYes(x: Exchange): boolean {
+  const sight = { ...x.reading(), until: NOW + x.hours * HOUR, known: new Set([RUN_BY_OTHERS]) };
+  return judge(factsOf({ ...sight, book: () => null })).answer.is !== 'not yet' && judge(factsOf(sight)).answer.is === 'go';
+}
+type Lines = NonNullable<ReturnType<ReturnType<Exchange['reading']>['book']>>['bids'];
+const plain = once((rows: Lines) => rows.map(({ price, size }) => ({ price: str(price), size: str(size) })));
+
 export function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
   const { account, look, book } = x.reading();
   const { terms } = account;
@@ -14,6 +60,7 @@ export function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
     now: NOW,
     at: account.atMs,
     pricedAt: NOW,
+    covers: new Map(),
     positions: all.map((one) => ({
       symbol: symbolOf(one.coin),
       side: one.side,
@@ -90,7 +137,6 @@ export function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
     },
     book: (market) => {
       const { bids, asks, atMs } = book(market.replace(/-PERP$/, ''))!;
-      const plain = (rows: typeof bids) => rows.map(({ price, size }) => ({ price: str(price), size: str(size) }));
       return { bids: plain(bids), asks: plain(asks), at: atMs };
     },
     how: { mode: x.shares ? 'unified' : 'standard' },
@@ -101,6 +147,7 @@ export function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
     subAccountsInUse: 0,
     loans: '0',
     onePot: false,
+    partTargets: false,
     full: x.full.map(symbolOf),
     sliced: [],
     silent: () => false,

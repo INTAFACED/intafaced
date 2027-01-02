@@ -10,6 +10,7 @@ pub const UNBALANCED: &str = "ledger.unbalanced";
 pub const INVALID_ENTRY: &str = "ledger.invalid_entry";
 pub const OWNER_IDENTITY_SPACE: &str = "ledger.owner_identity_space";
 pub const IDEMPOTENCY_CONFLICT: &str = "ledger.idempotency_conflict";
+pub const POSTING_REVERSED: &str = "ledger.posting_reversed";
 pub const CUSTODY_LAYER_OFF: &str = "ledger.custody_layer_off";
 pub const FROZEN: &str = "ledger.frozen";
 pub const SKEW_BOUND_UNSET: &str = "ledger.skew_bound_unset";
@@ -128,7 +129,7 @@ pub fn http_error(err: &Failure) -> (u16, Json) {
                 OWNER_IDENTITY_SPACE => own(400),
                 UNAUTHENTICATED | CALLER_UNBOUND => own(401),
                 CALLER_FORBIDDEN => own(403),
-                IDEMPOTENCY_CONFLICT => own(409),
+                IDEMPOTENCY_CONFLICT | POSTING_REVERSED => own(409),
                 _ if WRITE_BLOCKS.contains(&c) => (503, body(c, Some(c))),
                 CUSTODY_LAYER_OFF | FROZEN => copy(412),
                 _ if CALLER_FIXES.contains(&c) => own(400),
