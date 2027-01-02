@@ -1,9 +1,9 @@
 const p = await open('phone'); const pg = p.page; const out = [];
 const txt = async () => (await pg.evaluate(() => document.body.innerText)).replace(/\n+/g, ' / ');
 const cut = async () => { const s = await txt(); const i = s.search(/How much to (buy|short)/); return i < 0 ? s.slice(-600) : s.slice(i - 80, i + 420); };
-await pg.getByRole('button', { name: 'Short', exact: true }).locator('visible=true').first().click(); await pg.waitForTimeout(1800);
+
 await p.snap('p-short-empty'); out.push('EMPTY: ' + await cut());
-await pg.getByRole('button', { name: '$100', exact: true }).locator('visible=true').first().click(); await pg.waitForTimeout(1500);
+await pg.getByRole('button', { name: '$100, worth' }).locator('visible=true').first().click(); await pg.waitForTimeout(1500);
 await p.snap('p-short-100'); out.push('100: ' + await cut());
 const inputs = await pg.locator('input:visible').evaluateAll((a) => a.map((i) => (i.getAttribute('aria-label') || i.placeholder || '') + '=' + i.value));
 out.push('inputs ' + JSON.stringify(inputs));
