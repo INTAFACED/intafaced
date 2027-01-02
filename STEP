@@ -1,5 +1,10 @@
-const pg = p.page;
-const d = pg.getByRole('dialog',{name:'Protected money'}).getByRole('button',{name:'Deposit',exact:true}).last(); await d.scrollIntoViewIfNeeded(); await d.click(); await kit.wait(4000);
-await p.snap('b14-deposit');
-print((await pg.locator('body').innerText()).match(/Deposit\n[\s\S]{0,700}/g)?.at(-1));
-print(JSON.stringify(await kit.pressable(pg)).slice(0,700));
+const seen = []; const on = async (r) => { const u = r.url(); if (!/invalid\/(api|.*v1)/.test(u) && !/\/api\//.test(u)) return; try { const b = await r.text(); seen.push({ u: u.replace('https://app.local-test.invalid',''), b }); } catch {} };
+t.page.on('response', on);
+await t.page.goto('https://app.local-test.invalid/uc/account'); await kit.wait(9000);
+await t.snap('b15-account-laptop');
+const x = await t.page.locator('body').innerText();
+print(x.match(/No balance yet[\s\S]{0,200}|Protected[\s\S]{0,200}/)?.[0]);
+print(JSON.stringify(await kit.pressable(t.page)).match(/button \\"[^\\]*(Copy|0x|Deposit|address)[^\\]*/gi));
+print(seen.filter(s=>/protected|account/i.test(s.u)).map(s=>s.u+' => '+s.b.replace(/"(owner|everyday|key|friends)[^,]*/g,'').slice(0,250)).slice(0,6).join('\n'));
+globalThis.urls = [...new Set(seen.map(s=>s.u.split('?')[0]))]; print(urls.join(' '));
+t.page.off('response', on);
