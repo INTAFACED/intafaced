@@ -247,7 +247,7 @@ export const pressable = (page) =>
   });
 /** Everything the page asked for has come and nothing has been asked for 300 ms, its letters are there, and what comes up on it stands. A loop that never ends doesn't count. */
 const asking = new WeakMap();
-function hearsAsking(page) {
+export function hearsAsking(page) {
   const open = new Set();
   const now = { open, since: performance.now() };
   asking.set(page, now);
@@ -263,6 +263,20 @@ export async function settlePage(page, most = 10_000) {
   for (const end = performance.now() + most; performance.now() < end; await wait(100))
     if (!now.open.size && performance.now() - now.since > 300 && !(await within(most, page.evaluate(comes), 'late').catch(() => true)))
       return;
+}
+/**
+ * The same for a page that stood still. While it did nothing was asked, which is no quiet: what got too old meanwhile is read again only now, and
+ * until it has come a button such as Review is off and swallows the press (#23410). A new timer comes after all that are overdue.
+ */
+export async function caughtUp(page, most) {
+  await within(
+    most,
+    page.evaluate(() => new Promise((done) => setTimeout(done))),
+    'late',
+  ).catch(noop);
+  const now = asking.get(page);
+  if (now) now.since = performance.now();
+  await settlePage(page, most);
 }
 
 let venue = null;
@@ -467,7 +481,7 @@ async function watch(page) {
   one.goesOn = async () => {
     one.asleep = false;
     signal([one.pid], 'SIGCONT');
-    await settlePage(page, 3000);
+    await caughtUp(page, 3000);
   };
   hearsAsking(page);
   pages.set(page, one);
