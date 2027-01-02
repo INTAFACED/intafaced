@@ -1,15 +1,6 @@
-const lt = await home('laptop');
-const { address } = await lt.wallet();
-const made = (await lt.madeWallet()).address;
-const p = lt.page;
-const origin = new URL(p.url()).origin;
-const out = [];
-for (const [name, a] of [['wallet', address], ['made', made]]) {
-  await p.goto(origin + '/walk-away'); await p.waitForTimeout(3000);
-  await p.locator('input:visible').first().fill(a);
-  await p.keyboard.press('Enter'); await p.waitForTimeout(6000);
-  await lt.snap('walk-away-' + name);
-  out.push([name, a === made, (await p.locator('body').innerText()).split('\n').filter(Boolean).map(s=>s.replace(/0x[0-9a-fA-F]{6,}/g,'0x…')).slice(0,45)]);
-  if (a === made) break;
-}
-return out;
+const p = page;
+await p.getByText('Open this fund').first().click({timeout:8000}).catch(()=>{});
+await p.waitForTimeout(5000);
+await t.snap('walk-fund');
+const body = (await p.locator('body').innerText()).replace(/0x[0-9a-fA-F]{6,}/g,'0x…');
+return { url: p.url().replace(/^https?:\/\/[^/]+/,'').replace(/0x[0-9a-fA-F]+/,'0x…'), l: body.split('\n').filter(Boolean).slice(0,200).join(' | ').slice(0,3800) };
