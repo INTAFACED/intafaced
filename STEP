@@ -1,4 +1,14 @@
 await t.ask('SKHX');
-await t.draws(2).catch(()=>{});
-await t.snap('laptop-ask-skhx');
-print(await kit.pressable(page));
+await page.getByRole('button',{name:'Open'}).first().click();
+await page.waitForTimeout(3000);
+print(page.url());
+await t.snap('laptop-skhx');
+print((await page.locator('body').innerText()).match(/Home exchange[\s\S]{0,120}/g));
+const p = await open('phone');
+await p.ask('SKHX');
+await p.page.getByRole('button',{name:'Open'}).first().click().catch(async()=>{ await p.page.getByRole('option',{name:/SKHX/}).first().click(); });
+await p.page.waitForTimeout(3000);
+print(p.page.url());
+await p.snap('skhx');
+print((await p.page.locator('body').innerText()).match(/Home (exchange|market)[\s\S]{0,120}/g));
+print(await kit.pressable(p.page));
