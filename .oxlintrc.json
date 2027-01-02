@@ -44,6 +44,7 @@
     "garden/no-raw-control": "error",
     "garden/no-raw-type-class": "error",
     "garden/prefer-redacted-config": "error",
+    "garden/log-names-hosts-only": "error",
     "typescript/no-explicit-any": "error",
     "react-hooks/exhaustive-deps": "error",
     "react/refs": "off",
