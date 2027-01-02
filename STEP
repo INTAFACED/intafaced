@@ -1,4 +1,4 @@
 const out = {};
 const txt = async (n=1200) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').slice(0,n);
-await page.goto(globalThis.link); await page.waitForTimeout(7000); await t.draws(30); await t.snap('l-buyer'); out.a = (await txt()).replace(/0x[0-9a-fA-F]{4,}…?[0-9a-fA-F]*/g,'0x…'); out.press = (await kit.pressable(page)).toString().slice(0,1500);
+await page.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await page.waitForTimeout(8000); await t.draws(30); await t.snap('l-buyer2'); out.a = (await txt()).replace(/0x[0-9a-fA-F]{4,}…?[0-9a-fA-F]*/g,'0x…'); out.press = (await kit.pressable(page)).toString().slice(0,1500); out.url = page.url().replace(/0x[0-9a-fA-F]+/g,'0x').slice(0,80);
 return JSON.stringify(out);
