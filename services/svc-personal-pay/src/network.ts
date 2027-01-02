@@ -4,7 +4,6 @@ import {
   LINK_VAULT_ABI,
   linkId,
   PAY_ONCE_ABI,
-  PRACTICE_HOUSE,
   payOnceAddress,
   payOnceDeployment,
   payTogetherAddress,
