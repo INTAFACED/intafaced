@@ -1,7 +1,8 @@
 globalThis.say = print;
 await p.goto(kit.PUBLIC+'/money'); await kit.wait(5000);
 await p.getByRole('button',{name:/Buy/}).filter({hasText:'BTC'}).first().click(); await kit.wait(3000);
+const d = p.getByRole('dialog').last();
 await p.getByRole('button',{name:'$5,000',exact:true}).last().click(); await kit.wait(2500);
-await p.getByRole('button',{name:/^(Review|Buy)/}).last().click().catch(e=>say(kit.why(e))); await kit.wait(3500); await mm.t.snap('buy2');
-await hold(p, /Hold/).catch(e=>say(kit.why(e))); await kit.wait(6000); await yesAll('buy',200); await kit.wait(3000);
-await p.goto(kit.PUBLIC+'/my/borrow'); await kit.wait(6000); await mm.t.snap('borrow'); await text(p,900);
+await p.getByRole('button',{name:/^(Review|Buy BTC|Buy \$|Hold)/}).last().click().catch(e=>say(kit.why(e))); await kit.wait(3500); await btns(); await mm.t.snap('buy2');
+await hold(p, /^Hold/).catch(e=>say(kit.why(e))); await kit.wait(6000); await yesAll('buy',200); await kit.wait(3000); await mm.t.snap('buy3');
+await p.goto(kit.PUBLIC+'/my/borrow'); await kit.wait(6000); await mm.t.snap('borrow'); await text(p,700);
