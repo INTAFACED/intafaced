@@ -1,7 +1,4 @@
-print('LONG', await t.long('BTC', 9000, { stop: 58800, target: 62000 }).catch(e=>'ERR '+e.message.slice(0,300)));
-await t.snap('w1-open');
-await kit.price('BTC', 62100); await page.waitForTimeout(5000);
-print('BOOK', await t.book()); await t.snap('w2-target-hit');
-await page.goto(kit.PUBLIC + '/home'); await page.waitForTimeout(4000); await t.snap('w3-home-after-win');
-print('HOME', (await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,1300));
-print('ASK', (await t.ask('pay me')).slice(0,600)); await t.snap('w4-pay-me-after-win');
+print('LONG', (await t.long('BTC', 20000, { stop: 61000, leverage: 10 }).catch(e=>'ERR '+e.message.slice(0,300))).slice(0,300));
+for (const q of ['take $300 profit off btc at 63000','sell enough btc at 63000 to pay rent 900','what did my wins pay for']) { print('ASK', q, '=>', (await t.ask(q).catch(e=>'ERR')).slice(0,350)); await page.keyboard.press('Escape'); }
+await page.goto(kit.PUBLIC + '/money'); await page.waitForTimeout(4000);
+print('MONEY', (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,700)); await t.snap('w5-money-10x');
