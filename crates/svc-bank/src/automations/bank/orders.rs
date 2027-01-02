@@ -36,13 +36,14 @@ pub(crate) const TURN: &str = "(SELECT prior.due_ms FROM bank.bank_orders prior
     WHERE prior.plan=o.plan AND prior.occurrence=o.occurrence-1)";
 fn select() -> String {
     let immediate = goes_now();
+    let (from, unsure) = (dated::START, dated::UNSURE);
     format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,COALESCE(floor(extract(epoch from b.set_up_at)*1000)::int8,o.due_ms),b.sent_at IS NOT NULL,COALESCE({immediate},false),(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text,
         (SELECT to_char(i.invoice_due_day,'YYYY-MM-DD') FROM bank.received_invoices i WHERE i.plan=o.plan),
         p.monthly_zone,extract(day from p.monthly_start)::int8,p.monthly_stopped,
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,o.heard_ms
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,o.heard_ms,COALESCE({from},o.due_ms),COALESCE({unsure},false)
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id
      LEFT JOIN LATERAL (SELECT sum(f.cents)::int8 AS cents,min(f.gave_ms) AS since FROM bank.shop_refunds f
        WHERE f.paid=o.id AND NOT f.new_guest AND f.cents>0 AND f.gave_ms IS NOT NULL AND f.back_ms IS NULL) w ON true")
@@ -125,6 +126,7 @@ struct Order {
     straight: bool,
     /// Until when the partner says that they are back.
     back_by: Option<i64>,
+    stops: dated::StopDay,
 }
 /// What a shop gives them for their first bill there.
 #[derive(PartialEq, Eq)]
@@ -214,6 +216,10 @@ impl Order {
             straight: r.get(44),
             back_by: r.get(45),
             on_way: r.get::<_, Option<i64>>(46).zip(r.get::<_, Option<i64>>(47)),
+            stops: dated::StopDay {
+                from: r.get(49),
+                unsure: r.get(50),
+            },
         }
     }
     fn too_late(&self, now: i64) -> bool {
@@ -365,7 +371,7 @@ impl Order {
             user: &self.user,
             stage: &self.stage,
             amount: self.amount(),
-            setup: self.set_up.0,
+            setup: self.stops.start(d.now().0),
             due: self.due,
             reviewed: self.reviewed,
             sent: self.sent,
@@ -511,7 +517,12 @@ impl Order {
         } else if self.too_late(d.now().0) {
             Decision::Expired
         } else {
-            checks.status(self.set_up.0, self.due, self.reviewed, d.now().0)
+            checks.status(
+                self.stops.start(d.now().0),
+                self.due,
+                self.reviewed,
+                d.now().0,
+            )
         };
         if exists(&cancel)? || self.stage == "cancelling" || decision == Decision::Expired {
             if self.ran_out(decision) && !exists(&cancel)? {
@@ -696,7 +707,13 @@ impl Order {
         let history = history.ok_or_else(unavailable)?;
         // The dates come from another clock, which can be a little ahead of ours.
         let now = d.now().0.max(history.observed);
-        let decision = dated::decide(Some(history), self.set_up.0, self.due, self.reviewed, now);
+        let decision = dated::decide(
+            Some(history),
+            self.stops.start(now),
+            self.due,
+            self.reviewed,
+            now,
+        );
         let has_ended = history.periods.iter().all(|(_, end)| end.is_some());
         if decision == Decision::Unknown || decision == Decision::Wait && has_ended {
             return Err(unavailable());

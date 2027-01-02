@@ -20,8 +20,17 @@ const ADDRESSES = [
   'tg://resolve',
   '192.168.10.20/undo',
   'пример.рф',
+  'help﹒example﹒com',
+  '１９２.１６８.１０.２０',
+  '0800-123-4567',
+  '0800 123 4567',
+  '+62 812 3456 7890',
+  'tel:+6281234567890',
+  '(021) 555-0123',
+  '555-012-3456',
+  '6281234567890',
 ];
-const PRESSABLE = /[\p{L}\p{N}_-][.。．․｡][\p{L}_-]|:\/\/|@[\p{L}\p{N}_]|\d\.\d+\.\d+\.\d/u;
+const PRESSABLE = /[\p{L}\p{N}_-][.。．․｡][\p{L}_-]|:\/\/|@[\p{L}\p{N}_]|\d\.\d+\.\d+\.\d|tel:|\d{3}[\s-]\d{3}|\+\d|\d{8}/u;
 
 describe('a message outside the app', () => {
   it.each(ADDRESSES)('says %s without anything to press, by mail, on a phone and in a chat', (address) => {
@@ -56,6 +65,16 @@ describe('a message outside the app', () => {
         expect(body).toContain('2027-01-03 14:05 (UTC)');
         expect(title + body).not.toMatch(/landlord|example/i);
       }
+  });
+
+  it('leaves the figures of a note as they are', () => {
+    for (const message of [
+      'BTC over 61,500.25 at 14:05',
+      'Stop 0.0438261, target 1 250 000',
+      'Room 12, rent 2027-01',
+      '3.5% up, 10 000 left',
+    ])
+      expect(outside(notice('alert.price.crossed', 'notify.alert.price.crossed.message', { message })).params).toEqual({ message });
   });
 
   it('keeps what is no address, and the link of our own mail', () => {
