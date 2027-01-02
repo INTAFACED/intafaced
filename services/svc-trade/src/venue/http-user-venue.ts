@@ -25,6 +25,7 @@ import {
   type VenueMarksUpdate,
   type VenueRefusal,
   type VenueTradesListener,
+  type VenueIntentKind,
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
@@ -351,6 +352,26 @@ const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set([
   '/bring-run-back',
 ]);
 
+/**
+ * Who may act for an account, and the most of our fee it agreed to. No order changes either, and every order asked for them some twenty times over,
+ * which used up what the exchange answers in a minute (intafaced#23141). An answer serves a person's requests for these few seconds, until a permission
+ * given or taken from here, or a question with `now`. Our own jobs, which no screen asks again a moment later, always ask the exchange.
+ */
+const PERMISSION_READS: ReadonlySet<string> = new Set(['/agents', '/builder-fee-approval']);
+const PERMISSION_KEPT_MS = 10_000;
+const MAX_PERMISSIONS = 4_096;
+/** What a submit can be without touching a permission. Anything else drops the kept ones. */
+const ORDER_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
+  'place_order',
+  'place_orders',
+  'amend_order',
+  'replace_order',
+  'move_trigger',
+  'cancel_order',
+  'cancel_orders',
+  'update_leverage',
+]);
+
 const MAX_ACCOUNT_EPOCHS = 16_384;
 const MAX_ETAG_READS = 2_048;
 /** As much text as the answers kept by their question may have together. They weigh what the long lists do. */
@@ -591,6 +612,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   private readonly inFlightReads = new Map<string, Promise<unknown>>();
   private readonly inFlightFills = new Map<string, Promise<UserVenueFillsPage>>();
   private mutationSeq = 0;
+  private readonly permissions = new Map<string, { readonly answer: unknown; readonly askedAt: number }>();
+  /** Goes up whenever the kept permissions are dropped, so that an answer asked for before that is not kept after it. */
+  private permissionsSeq = 0;
   private readonly accountEpochs = new Map<string, number>();
   private readonly pathUrls = new Map<string, URL>();
 
@@ -1111,7 +1135,44 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     // A confirmation needs a reading started after this request, even if another confirmation is in flight.
     if (asksFresh(body) || !SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
     const key = this.singleflightKey({ accountKey, lane, path, bodyJson });
-    return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey }));
+    const send = () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
+    if (accountKey === null || !PERMISSION_READS.has(path) || lane === null || lane === 'watch')
+      return this.singleflight(this.inFlightReads, key, send);
+    return this.permission({ of: `${accountKey}\u0000${path}`, bodyJson, isNow: body.now === true }, (asked) =>
+      asked.isNow ? send() : this.singleflight(this.inFlightReads, key, send),
+    );
+  }
+
+  /** A question with `now` is always asked, and what was kept before it is dropped. */
+  private async permission(
+    asked: { readonly of: string; readonly bodyJson: string; readonly isNow: boolean },
+    ask: (asked: { readonly isNow: boolean }) => Promise<unknown>,
+  ): Promise<unknown> {
+    const key = `${asked.of}\u0000${asked.bodyJson}`;
+    if (asked.isNow) this.dropPermissions(asked.of);
+    const kept = this.permissions.get(key);
+    const askedAt = Date.now();
+    if (kept && askedAt >= kept.askedAt && askedAt - kept.askedAt < PERMISSION_KEPT_MS) return kept.answer;
+    const seq = this.permissionsSeq;
+    const answer = await ask(asked);
+    if (asked.isNow) this.dropPermissions(asked.of);
+    else if (seq === this.permissionsSeq) {
+      this.permissions.delete(key);
+      this.permissions.set(key, { answer, askedAt });
+      if (this.permissions.size > MAX_PERMISSIONS) this.permissions.delete(this.permissions.keys().next().value ?? key);
+    }
+    return answer;
+  }
+
+  /** An owner's permission counts for their sub-accounts too, and it is rare, so all of them go. */
+  private forgetPermissions(): void {
+    this.permissionsSeq += 1;
+    this.permissions.clear();
+  }
+
+  private dropPermissions(of: string): void {
+    this.permissionsSeq += 1;
+    for (const key of this.permissions.keys()) if (key.startsWith(`${of}\u0000`)) this.permissions.delete(key);
   }
 
   private readFillsPage(body: {
@@ -1213,7 +1274,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
     const accountKey = accountKeyOf(prepared.account);
+    const changesPermissions = !ORDER_INTENTS.has(prepared.intent.kind);
     this.bumpAccountEpoch(accountKey);
+    if (changesPermissions) this.forgetPermissions();
     try {
       const answer = await this.post<VenueSubmitOutcome>({
         path: '/submit',
@@ -1238,6 +1301,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       }
     } finally {
       this.bumpAccountEpoch(accountKey);
+      if (changesPermissions) this.forgetPermissions();
     }
   }
 }

@@ -64,3 +64,33 @@ it('a close still goes out after charts and lists have used up the minute, and a
   await kit.send(door, ethPerp('close:minute:out', close));
   expect(await kit.positions()).toEqual([]);
 });
+
+// Catches: who may act asked some twenty times per order, which used up the exchange's minute (#23141), and a permission still shown after it was taken back.
+it('asks once who may act for several orders, and again once that changed, for a press that needs it now and for our own jobs', async () => {
+  let asks = 0;
+  const venue = await kit.connect((path) => void (asks += path === '/agents' ? 1 : 0));
+  const agents = async (now?: boolean) => (await venue.agents(kit.account, now)).value.length;
+  const asksFor = async (act: () => Promise<unknown>) => {
+    const before = asks;
+    await act();
+    return asks - before;
+  };
+  const send = async (intent: VenueIntent, as: 'agent' | 'owner') => {
+    const signer = { role: as, address: as === 'agent' ? kit.agent.address.toLowerCase() : kit.owner } as const;
+    const prepared = await venue.prepare(kit.account, signer, intent);
+    const sent = await venue.submit(prepared, await kit.sign(prepared, as === 'agent' ? kit.agent : kit.wallet));
+    expect(sent).toMatchObject({ definite: true, accepted: true });
+  };
+  await inOrderLane(async () => {
+    expect(await asksFor(() => agents())).toBe(1);
+    await send(ethPerp('order:who:in'), 'agent');
+    expect(await asksFor(() => agents())).toBe(0);
+    expect(await asksFor(() => agents(true))).toBe(1);
+    expect(await agents()).toBe(1);
+    await send({ kind: 'revoke_agent', agentAddress: kit.agent.address.toLowerCase() }, 'owner');
+    expect(await agents()).toBe(0);
+  });
+  expect(await asksFor(() => agents())).toBe(1);
+  kit.setClock(kit.clock + 10_000);
+  expect(await asksFor(() => inOrderLane(() => agents()))).toBe(1);
+});
