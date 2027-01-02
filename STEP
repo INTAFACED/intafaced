@@ -25,32 +25,24 @@ const deskDoes = (pg) => [
 const A = D + '/assets/', H = D + '/held/';
 const free = () => { if (fs.existsSync(H)) for (const f of fs.readdirSync(H)) fs.renameSync(H + f, A + f); };
 free(); fs.mkdirSync(H, { recursive: true });
-const c = globalThis.cdp ??= await page.context().newCDPSession(page); await c.send('Network.clearBrowserCache');
+
+const who = await home('phone');
+const pg = who.page, c = await pg.context().newCDPSession(pg); await c.send('Network.clearBrowserCache');
+await pg.goto('https://app.local-test.invalid/coin/BTC'); await pg.waitForTimeout(3000);
 for (const f of fs.readdirSync(A).filter((f) => /^accounts-.*\.js$/.test(f))) fs.renameSync(A + f, H + f);
-// A newer version, as far as the page can tell: the first page names another first file.
-const late = lateOn(page);
+const late = lateOn(pg);
+const screen = async () => (await pg.locator('body').innerText()).replace(/\s+/g, ' ');
+const around = (s) => { const i = s.search(/didn’t go out|up to date|newer version/); return i < 0 ? 'NOT THERE: ' + s.slice(-300) : s.slice(Math.max(0, i - 80), i + 260); };
 try {
-  await page.reload(); await page.waitForTimeout(9000);
-  await page.evaluate(() => { const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; }; });
-  const act = front.closeHalf(page, 'BTC-PERP');
-  const r = await front.review(act); print('review: ' + JSON.stringify(r).slice(0, 200));
-  await front.send(act); await page.waitForTimeout(5000);
-  print('says: ' + (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
-  print('asked for: ' + [...new Set(late)].join(' ')); print('book: ' + await t.book());
-  await t.snap('missing-says');
-  free();
-  const url = page.url();
-  await page.getByRole('button', { name: /go on/ }).click();
-  await page.waitForTimeout(9000);
-  print('same address: ' + (page.url() === url) + ' ' + page.url());
-  print('back: ' + (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ')); print('book: ' + await t.book());
-  await t.snap('missing-back');
-  await page.getByRole('button', { name: 'Review again' }).click(); await page.waitForTimeout(3000);
-  print('review again: ' + (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 300)); print('book: ' + await t.book());
-  await t.snap('missing-review');
-  await page.getByRole('button', { name: /^(Confirm|Close|Sell|Buy)/ }).last().click(); await page.waitForTimeout(4000);
-  print('sent: ' + (await page.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 300)); print('book: ' + await t.book());
-  await t.snap('missing-sent');
-  await page.reload(); await page.waitForTimeout(6000);
-  print('after another reload, dialogs: ' + await page.getByRole('dialog').count());
-} finally { free();  }
+  await c.send('Network.clearBrowserCache'); await pg.reload(); await pg.waitForTimeout(9000);
+  await pg.evaluate(() => { const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; }; });
+  print('press: ' + String(await who.close('BTC', { half: true }).catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 300));
+  print('says: ' + around(await screen())); print('asked for: ' + [...new Set(late)].join(' ')); print('book: ' + await t.book());
+  await who.snap('phone-missing-says'); free();
+  await pg.getByRole('button', { name: /Load it and go on/ }).last().click(); await pg.waitForTimeout(9000);
+  print('back at ' + pg.url() + ': ' + around(await screen())); print('book: ' + await t.book()); await who.snap('phone-missing-back');
+  await pg.getByRole('button', { name: /Review it again/ }).last().click(); await pg.waitForTimeout(3000);
+  print('review: ' + (await screen()).slice(-350)); print('book: ' + await t.book()); await who.snap('phone-missing-review');
+  await pg.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1500 }); await pg.waitForTimeout(4000);
+  print('sent, book: ' + await t.book()); await who.snap('phone-missing-sent');
+} finally { free(); }
