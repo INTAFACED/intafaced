@@ -579,6 +579,19 @@ it('every answer of our services tells the names that are in it', async () => {
   expect(own('Late Opening')).toBe('Late Opening');
   names.forgetTyped();
 });
+// Catches: "Pagado a · Taxi", paid to nobody, for a payment with a note (#23670).
+it('a state with a note behind it names nobody, whether the note is known as typed or not', async () => {
+  const names = await import('../../../shared/typed-names.ts'),
+    own = saidBy(ALL);
+  const is = { 'Paid · Taxi': 'Pagado · Taxi', 'Received · Taxi': 'Recibido · Taxi', 'Paid Taxi': 'Pagado a Taxi' };
+  const all = (): object => Object.fromEntries(Object.keys(is).map((text) => [text, own(text)]));
+  expect(all()).toEqual(is);
+  names.onTyped(own.keep);
+  names.noteTyped('/api/people-pay/v1/overview', { items: [{ note: 'Taxi' }, { note: 'Late taxi home' }] });
+  expect(all()).toEqual(is);
+  expect(own('Paid · Late taxi home')).toBe('Pagado · Late taxi home');
+  names.forgetTyped();
+});
 // Catches: one half of a what-if answer staying English beside the other, or a buy on the way said as a sale.
 it('what a move of prices reaches has its Spanish, with take profit and stop loss as they stand', () => {
   for (const [en, es] of [
