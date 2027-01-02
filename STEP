@@ -1,0 +1,29 @@
+// Also: a desk without a chart in sight, the scanner over the whole desk, a stop that is moved by the keyboard, the longest list of the day.
+const w = (n) => new Promise((r) => setTimeout(r, n));
+await t.long('BTC', 9000, { stop: 42000, leverage: 5 });
+await t.short('ETH', 3000, { stop: false, leverage: 5 });
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto('/trade/futures?symbol=BTC-PERP');
+await page.locator('[data-charts]').waitFor();
+await w(3500);
+await page.locator('[data-charts]').click(); await page.locator('.deskCharts .countGrid button').filter({ hasText: /^8$/ }).click(); await w(1200);
+await page.locator('[data-add]').click(); await page.locator('.addGrid button').filter({ hasText: /Tus mercados/ }).first().click(); await w(1200);
+await page.locator('[data-add]').click(); await page.locator('.addGrid button').filter({ hasText: /Escáner/ }).first().click(); await w(1200);
+const row = page.locator('.openPositions tr[data-market="BTC-PERP"]');
+await t.snap('rest');
+await row.focus(); await page.keyboard.press('s'); await w(600); await t.snap('stop-moves');
+print('the moved stop', await page.locator('.stopResult').allInnerTexts());
+await page.keyboard.press('Escape');
+await page.locator('.scanner .head b, .scanner .head').first().dblclick({ position: { x: 300, y: 12 } }); await w(900);
+// A panel put away and brought back leaves the line there while the scanner fills the desk.
+await page.locator('.deskSaid button').last().click({ timeout: 1500 }).catch(() => {});
+await page.evaluate(() => 0);
+print('full', await page.locator('.desk.full').count());
+await page.locator('[data-box^="scanner"] [data-menu]').click(); await w(700); await t.snap('scanner-menu'); await page.keyboard.press('Escape');
+await page.locator('[data-add]').click(); await w(600); await page.keyboard.press('Escape');
+const link = page.locator('[data-box^="scanner"] [data-menu]');
+await link.click(); await page.locator('.boxMenu:popover-open .linkRow button').nth(3).click(); await page.keyboard.press('Escape');
+await page.locator('[data-box^="scanner"] tbody tr').nth(2).locator('button').first().click(); await w(700);
+print(await page.evaluate(() => { const d = document.querySelector('.desk.boxes'), s = document.querySelector('.scanner > .scroll'), n = document.querySelector('.deskSaid > div'); s.scrollTop = 1e6; return new Promise((r) => setTimeout(() => { s.scrollTop = 1e6; requestAnimationFrame(() => { const l = [...s.querySelectorAll('tbody tr')].at(-1).getBoundingClientRect(), b = n?.getBoundingClientRect(); r(JSON.stringify({ class: d.className, said: n?.textContent, lastRowBottom: l.bottom, notice: b && [b.top, b.bottom] })); }); }, 600)); }));
+await t.snap('scanner-full');
