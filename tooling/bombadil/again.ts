@@ -18,7 +18,8 @@ const page = extract((state) => ({
   // rules.ts writes both down at each look.
   behind: Object.entries(JSON.parse(state.window.sessionStorage.getItem('bombadil') ?? '{}'))
     .filter(([, one]) => (one as { at: number | null }).at !== null)
-    .map(([name]) => name),
+    // The size on a page and the list on Home belong to one rule.
+    .map(([name]) => (name === 'sizes' ? 'positions' : name)),
   waits: Object.keys(state.window.__waits?.() ?? {}).length,
   ready: !!state.window.__truth,
   canGoBack: state.window.navigation?.canGoBack ?? true,
