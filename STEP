@@ -1,38 +1,10 @@
-globalThis.cashier = await kit.another('laptop', 'cashier'); globalThis.guest = await kit.another('phone', 'guest');
-globalThis.text = (p) => kit.squash(p.locator('body')); const c = cashier.page, g = guest.page;
-for (const p of [page, c, g]) p.setDefaultTimeout(12000);
-await page.goto(`${kit.PUBLIC}/my/shop`); await t.settle();
-const not = page.getByRole('button', { name: 'Not now' }); if (await kit.vis(not)) await not.click();
-await page.getByRole('textbox', { name: 'Shop name' }).fill('Kopi Satu'); await page.getByRole('textbox', { name: 'Town' }).fill('Ubud');
-await page.getByRole('button', { name: 'Open the shop' }).click(); await kit.wait(3000);
-await page.goto(`${kit.PUBLIC}/my/shop/cashiers`); await t.settle(); await kit.wait(1500);
-const box = page.locator('.till form input'); await box.nth(0).fill('Made'); await box.nth(1).fill('482913');
-await page.locator('.till form button').last().click(); await kit.wait(2500);
-await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
-if (!(await kit.vis(page.getByRole('button', { name: 'Copy link' })))) await page.locator('.till-staff button').first().click();
-await page.getByRole('button', { name: 'Copy link' }).first().click(); await kit.wait(500);
-const work = await page.evaluate(() => window.copied);
-await c.goto(work.replace(/^https?:\/\/[^/]+/, kit.PUBLIC)); await cashier.settle(); await kit.wait(1500);
-await c.getByRole('textbox', { name: 'PIN' }).fill('482913'); await c.getByRole('button', { name: /Open the till/ }).click(); await kit.wait(3000);
-await c.getByRole('textbox', { name: 'Amount in rupiah' }).fill('45.000'); await c.getByRole('button', { name: /^Show code/ }).click();
-await c.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
-await c.getByRole('button', { name: 'Copy code' }).click(); await kit.wait(300);
-await g.goto(`${kit.PUBLIC}/my/pay/shop`); await guest.settle();
-await g.locator('.py-paste input').fill(await c.evaluate(() => window.copied)); await kit.wait(2500);
-await g.locator('button.hold').last().click({ delay: 2500 });
-await c.getByRole('button', { name: 'Ask the owner for a refund' }).click({ timeout: 45000 });
-await c.locator('.till-giveback input').first().fill('40.500'); await c.getByRole('button', { name: /^Ask for/ }).click();
+const c = cashier.page, ph = phone.page;
+await c.getByRole('button', { name: 'Ask the owner for a refund' }).click();
+await c.locator('.till-giveback input').first().fill('4.500'); await c.getByRole('button', { name: /^Ask for/ }).click();
 await c.getByText(/The owner was asked to give/).waitFor();
-const sale = c.url().split('/').pop();
-const ways = async (p) => JSON.stringify((await p.getByRole('button').allInnerTexts()).filter((x) => /^(give|hold|don)/i.test(x)));
-await page.goto(`${kit.PUBLIC}/my/shop/${sale}`); await t.settle(); await page.getByText(/asks to give/).waitFor();
-print('LAPTOP', await ways(page)); await t.snap('r1-owner');
-globalThis.phone = await home('phone'); const ph = phone.page; ph.setDefaultTimeout(12000);
-await ph.goto(`${kit.PUBLIC}/my/shop/${sale}`); await phone.settle(); await ph.getByText(/asks to give/).waitFor();
-print('PHONE', await ways(ph));
-await ph.locator('.till-giveback input').fill('30.000'); print('PHONE CHANGED', await ways(ph)); await phone.snap('r2-owner-phone-changed');
-// The phone gives the changed sum. The laptop still shows the request and holds at once as well.
-await Promise.all([ph.locator('.till-giveback button.hold').click({ delay: 2300 }), page.locator('.till-giveback button.hold').click({ delay: 2600 })]);
-for (let i = 0; i < 40; i++) { await kit.wait(1500); const s = await text(c); if (/given back ·/.test(s)) break; }
-for (const [n, p] of [['CASHIER', c], ['LAPTOP', page], ['PHONE', ph], ['GUEST', g]]) print(n, (await text(p)).slice(0, 650));
-await t.snap('r3-owner-after'); await phone.snap('r4-phone-after'); await cashier.snap('r5-cashier-after');
+await ph.getByText(/asks to give Rp 4,500 back/).waitFor({ timeout: 20000 });
+await ph.locator('.till-giveback input').fill('3.000');
+await ph.locator('.till-giveback button.hold').click({ delay: 2300 });
+for (let i = 0; i < 40; i++) { await kit.wait(1000); if (/Rp 3,000 given back ·/.test(await text(c))) break; }
+await kit.wait(11000);
+for (const [n, p] of [['CASHIER', c], ['LAPTOP', page], ['GUEST', guest.page]]) print(n, (await text(p)).match(/(Receipt …\w+ Rp.{0,160}|Paid 2 Jan.{0,150})/)?.[0]);
