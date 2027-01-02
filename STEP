@@ -1,6 +1,6 @@
 const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
 const out = {};
-const box = page.getByRole('textbox').filter({ hasText: /Pretend Plumbing/ }).first();
-const area = page.locator('textarea').first(); await area.fill(''); await area.click(); await page.evaluate(x => navigator.clipboard.writeText(x), 'Pay to: Test Cottage Sort code: 00-00-00 Account number: 00000001 Total: £100.00 Reference: ROOF-7'); await page.keyboard.press('Control+V'); await page.waitForTimeout(8000); await t.draws(30); await t.snap('l-invoice-cottage'); out.a = (await txt()).slice(0,900);
-out.vals = await page.evaluate(() => [...document.querySelectorAll('input,textarea')].filter(i=>i.offsetParent).map(i => (i.labels?.[0]?.innerText||i.getAttribute('aria-label')||'').replace(/\n.*/s,'')+'='+i.value));
+await page.getByRole('button', { name: 'Back to Pay' }).click(); await page.waitForTimeout(3000);
+const to = page.getByRole('textbox', { name: 'Pay to' }); await to.fill(''); await to.click(); await page.evaluate(x => navigator.clipboard.writeText(x), 'Pay to: Test Cottage Sort code: 00-00-00 Account number: 00000001 Total: £100.00 Reference: ROOF-7'); await page.keyboard.press('Control+V'); await page.waitForTimeout(8000); await t.draws(30); await t.snap('l-invoice-line'); out.a = (await txt()).slice(0,900);
+out.vals = await page.evaluate(() => [...document.querySelectorAll('input,textarea')].filter(i=>i.offsetParent).map(i => (i.labels?.[0]?.innerText||i.getAttribute('aria-label')||'').replace(/\n.*/s,'')+'='+i.value).slice(6));
 return JSON.stringify(out);
