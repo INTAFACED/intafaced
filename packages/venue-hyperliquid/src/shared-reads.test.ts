@@ -357,6 +357,48 @@ describe('after the exchange refused a read for its rate', () => {
   });
 });
 
+describe('what pages ask for while more people come than the minute has room for', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** Two people come every second, whose open orders go before the balance of somebody who is already there. */
+  async function crowd(seconds: number) {
+    const start = Date.parse('2026-12-27T00:00:00.000Z');
+    vi.setSystemTime(start);
+    const fetch: FetchLike = async () => ({ ok: true, status: 200, text: async () => '[]' });
+    const venue = new Probe({
+      appEnv: 'test',
+      fetch,
+      clock: () => new Date(),
+      shareReads: true,
+      budget: { ...BOX_WEIGHT_BUDGET, waitMs: 0 },
+      lane: () => 'person',
+      warn: () => {},
+    });
+    const seen: Record<string, number[]> = { balance: [], orders: [] };
+    const ask = async (name: string, body: Record<string, Json>) => {
+      await venue.read(body).then(
+        () => seen[name]?.push((Date.now() - start) / 1_000),
+        () => {},
+      );
+    };
+    for (let s = 0; s < seconds; s += 1) {
+      for (const n of [1, 2]) await ask('orders', { type: 'frontendOpenOrders', user: `0xnew${s}-${n}` });
+      if (s % 3 === 0) await ask('balance', { type: 'clearinghouseState', user: '0xa' });
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    return seen;
+  }
+
+  // Catches: a page whose balance never comes, because something that goes before it asks again every second.
+  it('is never overtaken for long: the balance of somebody who is there comes between what the newcomers need', async () => {
+    const { balance = [], orders = [] } = await crowd(240);
+    const gaps = balance.map((at, n) => at - (balance[n - 1] ?? 0));
+    expect(orders.length).toBeGreaterThan(130);
+    expect(Math.max(...gaps, 240 - (balance.at(-1) ?? 0))).toBeLessThan(15);
+  });
+});
+
 describe('a read whose caller left while it waited for room', () => {
   afterEach(() => {
     vi.useRealTimers();

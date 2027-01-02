@@ -15,7 +15,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { AccountFeed, PUSH_FRESH_MS, type AccountMove } from './account-feed.js';
 import { AccountSeats } from './account-seats.js';
-import { carriesAnOrder, WeightBudget, type Turn, type VenueLane, type VenueWeightBudget } from './budget.js';
+import { carriesAnOrder, WeightBudget, type Place, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { GrownLists } from './grown-lists.js';
@@ -79,8 +79,8 @@ const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents']);
 const MARKET_LISTS = new Set(['meta', 'spotMeta']);
 /** An account's money and what it has waiting: until they were there once, nothing of it can be shown. */
 const SHOWN_FIRST = new Set(['clearinghouseState', 'spotClearinghouseState', 'frontendOpenOrders']);
-/** So long something lets others go before it, once somebody asks for it. */
-const OVERTAKEN_MS = { soon: 4_000, later: 45_000 } as const;
+/** So long a figure that is there, only old, lets go before it what was never there. */
+const NEWCOMERS_MS = 4_000;
 const LACKED_MS = 60_000;
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
@@ -933,21 +933,14 @@ export abstract class HyperliquidCore {
     return current;
   }
 
-  /** Something is asked for and not there yet: from when on. Somebody asks again every few seconds, so what nobody asked for lately is forgotten. */
-  private lacks(key: string): void {
+  /** Where this read stands: by when it was first asked for since it was last there. Somebody asks again every few seconds, so a place is kept. */
+  private placeOf(key: string, type: string): Place {
     const now = this.clock().getTime();
     for (const [one, { askedMs }] of this.lackingSince) if (now - askedMs >= LACKED_MS) this.lackingSince.delete(one);
-    this.lackingSince.set(key, { sinceMs: this.lackingSince.get(key)?.sinceMs ?? now, askedMs: now });
-  }
-
-  /** What was never there goes first, and so does whatever somebody has lacked too long: nothing is overtaken for ever. */
-  private turnOf(key: string, type: string): Turn | undefined {
-    const isLater = RARE_READS.has(type) || isLongList(type);
-    const lacked = this.clock().getTime() - (this.lackingSince.get(key)?.sinceMs ?? Number.POSITIVE_INFINITY);
-    if (lacked >= (isLater ? OVERTAKEN_MS.later : OVERTAKEN_MS.soon)) return 'first';
-    if (MODE_READS.has(type) || MARKET_LISTS.has(type)) return 'first';
-    if (SHOWN_FIRST.has(type) && !this.kept.has(key)) return 'first';
-    return isLater ? 'later' : undefined;
+    const sinceMs = this.lackingSince.get(key)?.sinceMs ?? now;
+    this.lackingSince.set(key, { sinceMs, askedMs: now });
+    const isNew = MODE_READS.has(type) || MARKET_LISTS.has(type) || (SHOWN_FIRST.has(type) && !this.kept.has(key));
+    return { key, sinceMs: isNew ? sinceMs : sinceMs + NEWCOMERS_MS, isLater: !isNew && (RARE_READS.has(type) || isLongList(type)) };
   }
 
   private async readOnce(
@@ -970,8 +963,7 @@ export abstract class HyperliquidCore {
       // A list is asked from another moment each time, and is still the same list.
       const { startTime: _from, endTime: _until, ...what } = body;
       const key = JSON.stringify(what);
-      const ask = { weight: askedWeight(body), wanted, turnNow: () => this.turnOf(key, type) };
-      this.lacks(key);
+      const ask = { weight: askedWeight(body), wanted, place: this.placeOf(key, type) };
       if (most === null) counted = await this.weightBudget.admit(lane, who, ask);
       else ({ admitted: counted, done: listDone } = await this.weightBudget.admitList(lane, who, { ...ask, most }));
       if (!counted.ok) {

@@ -81,12 +81,18 @@ interface Spent {
 }
 
 /**
- * In which order pages get what they ask for. `first`: what nothing of an account can be shown without. `later`: what somebody did, and what hardly
- * ever changes. Everything else, their balances above all, goes between the two.
+ * Where a read of a page stands in the queue. Whoever asked longest goes first, and `isLater`, what somebody did and what hardly ever changes, after
+ * everybody else. `key` is what it asks for, so that one that was refused and is asked for again keeps its place.
  */
-export type Turn = 'first' | 'later';
-/** One that goes first and finds no room has the next that gets free, for so long after it last asked. What weighs 2 would always fit before it. */
-const OWED = { weight: 20, forMs: 5_000 } as const;
+export interface Place {
+  readonly key: string;
+  readonly sinceMs: number;
+  readonly isLater: boolean;
+}
+/** So long after it last asked a place is kept. */
+const PLACE_KEPT_MS = 5_000;
+/** At most so much room stays free for those in front. Without it what weighs 2 would always fit before what weighs 20, and with all of it much would lie idle. */
+const LEFT_FOR_FRONT = 60;
 
 export interface BudgetRefusal {
   readonly reason: 'background_share_spent' | 'box_limit' | 'account_share_spent' | 'nobody_waits';
@@ -98,7 +104,7 @@ const ownJob = (lane: VenueLane): lane is 'background' | 'watch' => lane === 'ba
 export class WeightBudget {
   private readonly spent: Spent[] = [];
   private readonly waiting = new Map<string, number>();
-  private owedUntilMs = 0;
+  private readonly queue = new Map<string, Place & { readonly weight: number; readonly askedMs: number }>();
   private readonly busiest = new Map<Learned, { readonly weight: number; readonly atMs: number }>();
   /** Lists that are being read: what each may still add once its length is known. */
   private readonly lists = new Set<{ readonly lane: VenueLane; readonly mayAdd: number }>();
@@ -139,12 +145,12 @@ export class WeightBudget {
   async admit(
     lane: VenueLane,
     user: string | null,
-    /** Both are asked each time just before room is taken: a read nobody waits for any more takes none, and one that waited long goes first. */
+    /** `wanted` is asked each time just before room is taken: a read nobody waits for any more takes none. */
     {
       weight,
       wanted = () => true,
-      turnNow,
-    }: { readonly weight: number; readonly wanted?: () => boolean; readonly turnNow?: () => Turn | undefined },
+      place,
+    }: { readonly weight: number; readonly wanted?: () => boolean; readonly place?: Place | undefined },
   ): Promise<{ ok: true; entry: Spent } | { ok: false; refusal: BudgetRefusal }> {
     const who = user === null ? null : user.toLowerCase();
     const startMs = this.clock().getTime();
@@ -154,13 +160,18 @@ export class WeightBudget {
       let lastRefusal: BudgetRefusal | null = null;
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (!wanted()) return { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } };
-        const turn = turnNow?.();
-        const refusal = this.check(lane, who, weight, turn);
-        if (turn === 'first' && lane === 'person') this.owedUntilMs = refusal === null ? 0 : this.clock().getTime() + OWED.forMs;
+        const refusal = this.check(lane, who, weight, place);
+        if (lane === 'person' && place !== undefined) this.queued(place, weight, refusal);
         if (refusal === null) {
-          const entry: Spent = { atMs: this.clock().getTime(), weight, user: who, lane, ...(turn === 'later' ? { isLater: true } : {}) };
+          const entry: Spent = {
+            atMs: this.clock().getTime(),
+            weight,
+            user: who,
+            lane,
+            ...(place?.isLater === true ? { isLater: true } : {}),
+          };
           this.spent.push(entry);
-          if (turn !== 'later') this.learn(lane);
+          if (place?.isLater !== true) this.learn(lane);
           return { ok: true, entry };
         }
         lastRefusal = refusal;
@@ -194,12 +205,12 @@ export class WeightBudget {
       weight,
       most,
       wanted = () => true,
-      turnNow = () => 'later',
-    }: { readonly weight: number; readonly most: number; readonly wanted?: () => boolean; readonly turnNow?: () => Turn | undefined },
+      place = { key: '', sinceMs: this.clock().getTime(), isLater: true },
+    }: { readonly weight: number; readonly most: number; readonly wanted?: () => boolean; readonly place?: Place },
   ): Promise<{ readonly admitted: Awaited<ReturnType<WeightBudget['admit']>>; readonly done: () => void }> {
     const startMs = this.clock().getTime();
     const nothing = () => {};
-    while (!carriesAnOrder(lane) && this.listsFill(lane, most, turnNow())) {
+    while (!carriesAnOrder(lane) && this.listsFill(lane, most, place)) {
       if (!wanted()) return { admitted: { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } }, done: nothing };
       if (this.clock().getTime() - startMs >= this.budget.waitMs) {
         const reason = ownJob(lane) ? 'background_share_spent' : 'box_limit';
@@ -211,7 +222,7 @@ export class WeightBudget {
     const list = { lane, mayAdd: Math.max(0, most - weight) };
     this.lists.add(list);
     const done = () => void this.lists.delete(list);
-    const admitted = await this.admit(lane, user, { weight, wanted, turnNow });
+    const admitted = await this.admit(lane, user, { weight, wanted, place });
     if (!admitted.ok) done();
     return { admitted, done };
   }
@@ -220,12 +231,12 @@ export class WeightBudget {
    * With the others that are being read, this one could cost more than the minute has left. Our own jobs also wait for one another, and the
    * last of theirs may go over their share by its length: most are short, and the minute itself still has room for it.
    */
-  private listsFill(lane: VenueLane, most: number, turn: Turn | undefined): boolean {
+  private listsFill(lane: VenueLane, most: number, place: Place): boolean {
     const mayAdd = (of: readonly VenueLane[]) => [...this.lists].reduce((sum, one) => sum + (of.includes(one.lane) ? one.mayAdd : 0), 0);
     const own = lane === 'background' ? mayAdd(['background']) : 0;
     if (own > 0 && this.used({ lane }) + own + most > this.budget.background) return true;
     const all = mayAdd(['exit', 'order', 'person', 'watch', 'background']);
-    return this.used() + all + most > this.roomFor(lane) - this.keptBefore(lane, turn);
+    return this.used() + all + most > this.roomFor(lane) - this.keptBefore(lane, place);
   }
 
   share(user: string, lane: 'exit' | 'order' | 'person' = 'person'): number {
@@ -288,14 +299,26 @@ export class WeightBudget {
     if (weight > entry.weight) entry.weight = weight;
   }
 
-  /** What a page may not take, because what goes before it still needs it. */
-  private keptBefore(lane: VenueLane, turn: Turn | undefined): number {
-    if (lane !== 'person' || turn === 'first') return 0;
-    const owed = this.clock().getTime() < this.owedUntilMs ? OWED.weight : 0;
-    return turn === 'later' ? owed + this.stillFor('page') : owed;
+  private queued(place: Place, weight: number, refusal: BudgetRefusal | null): void {
+    // One that has used up its own share can't take what gets free.
+    if (refusal?.reason === 'box_limit') this.queue.set(place.key, { ...place, weight, askedMs: this.clock().getTime() });
+    else this.queue.delete(place.key);
   }
 
-  private check(lane: VenueLane, user: string | null, weight: number, turn?: Turn): BudgetRefusal | null {
+  /** What a page may not take, because what goes before it still needs it. */
+  private keptBefore(lane: VenueLane, place: Place | undefined): number {
+    if (lane !== 'person') return 0;
+    const nowMs = this.clock().getTime();
+    const { key, sinceMs, isLater } = place ?? { key: null, sinceMs: nowMs, isLater: false };
+    let front = 0;
+    for (const [one, { askedMs, ...other }] of this.queue) {
+      if (nowMs - askedMs >= PLACE_KEPT_MS) this.queue.delete(one);
+      else if (one !== key && (other.isLater === isLater ? other.sinceMs < sinceMs : isLater)) front += other.weight;
+    }
+    return Math.min(front, LEFT_FOR_FRONT) + (isLater ? this.stillFor('page') : 0);
+  }
+
+  private check(lane: VenueLane, user: string | null, weight: number, place?: Place): BudgetRefusal | null {
     this.prune();
     const nowMs = this.clock().getTime();
     const total = this.used();
@@ -326,7 +349,7 @@ export class WeightBudget {
       if (total + weight > spare) return { reason: 'background_share_spent', retryInMs: room(spare, this.spent) };
       return null;
     }
-    const cap = this.roomFor(lane) - this.keptBefore(lane, turn);
+    const cap = this.roomFor(lane) - this.keptBefore(lane, place);
     if (total + weight > cap) return { reason: 'box_limit', retryInMs: room(cap, this.spent) };
     if (user !== null) {
       const own = this.spent.filter((s) => s.user === user && s.lane === lane);
