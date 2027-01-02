@@ -5,21 +5,13 @@ globalThis.measure = () => page.evaluate(() => {
     names: [...document.querySelectorAll('.money .trading .list .name')].map((e) => [e.textContent, e.scrollWidth, e.clientWidth, ...(r(e) ?? [])]),
     lists: [...document.querySelectorAll('.money .trading .list')].map((e) => [e.className, e.scrollHeight, e.clientHeight, e.clientWidth]) });
 });
-for (const coin of ['Bitcoin', 'Solana']) {
-  await page.goto('/money'); await t.settle();
-  const close = page.getByRole('button', { name: 'Close', exact: true });
-  if (await close.first().isVisible().catch(() => false)) await close.first().click();
-  await page.getByRole('region', { name: 'Coins you can own' }).getByRole('button', { name: coin }).first().click();
-  await page.getByRole('button', { name: '$1,000', exact: true }).last().click();
-  const hold = page.getByRole('button', { name: /^Hold to buy/i }).last();
-  const rev = page.getByRole('button', { name: /^Review/ }).last();
-  await rev.or(hold).first().waitFor();
-  if (await rev.isVisible().catch(() => false)) await rev.click();
-  await hold.waitFor();
-  await hold.click({ delay: 1300 });
-  await page.getByRole('heading', { name: /^Bought\b/ }).waitFor().catch((e) => print(e.message.slice(0, 200)));
-}
-print(await t.long('ETH', 500, { limit: 2500, stop: false }).catch((e) => e.message.slice(0, 300)));
-await page.goto('/money'); await t.settle();
-await t.snap('money2');
+await page.goto('/trade/futures?symbol=ETH-PERP'); await t.settle();
+await page.getByRole('button', { name: /^Cancel/ }).filter({ visible: true }).first().click();
+await wait(1500);
+const yes = page.getByRole('button', { name: /^(Confirm|Cancel order|Cancel all)/ }).filter({ visible: true }).last();
+if (await yes.isVisible().catch(() => false)) await yes.click();
+await wait(2500);
+print(JSON.stringify((await kit.venueBook?.(t.user ?? t.wallet().address.toLowerCase()))?.orders));
+await page.goto('/money'); await t.settle(); await wait(1500);
+await t.snap('money3');
 print(await measure());
