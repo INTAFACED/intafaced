@@ -1,2 +1,2 @@
 globalThis.say = print;
-await toCode(); out.length=0; await p.getByRole('tab',{name:'Markets',exact:true}).first().click(); await kit.wait(2000); say(p.url()); await yesAll('LATE',20); await kit.wait(8000); say('left the room, late yes'); await bal(); say(sent());
+await toCode(); out.length=0; await yesAll('yes',20); await kit.wait(12000); say('stayed, yes'); await bal(); say(sent());
