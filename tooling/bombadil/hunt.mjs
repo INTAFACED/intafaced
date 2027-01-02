@@ -12,10 +12,11 @@ const statesOf = (run) =>
     .filter(Boolean)
     .map((line) => JSON.parse(line))
     .filter((one) => one.metadata);
-/** One fault keeps one name over all nights: without the amounts, prices and file names that change each time. */
+/** One fault keeps one name over all nights: without what was typed, the amounts, prices and file names that change each time. */
 export const nameOf = (rule, says) =>
   `${RULES[rule]?.is ?? rule}${says ? `: ${says}` : ''}`
     .replace(/\(https?:[^)]*\)|https?:\S+/g, '')
+    .replace(/"[^"]*"/g, '"…"')
     .replace(/\d[\d.,]*/g, '#')
     .replace(/\s+/g, ' ')
     .slice(0, 140)
@@ -69,16 +70,23 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
         : await play({ kit, minutes: time, ...how, trace: run.out, shrink: rule }).catch((e) => ({ failed: kit.why(e) }));
     const small = short.failed || !short.broken[rule] ? null : statesOf(short);
     const end = small ? short.broken[rule].at : at;
-    const picture = `${rule}.jpeg`;
-    try {
-      const shots = path.join(into, '.shots');
-      execFileSync(run.bin, ['trace', small ? short.out : run.out, '--state', String(end), '--screenshots', shots, '--json'], {
-        stdio: 'ignore',
-        maxBuffer: 1 << 28,
-      });
-      copyFileSync(path.join(shots, `${end}.jpeg`), path.join(into, picture));
-      rmSync(shots, { recursive: true });
-    } catch {}
+    // The last look before it too: after a crash the page stands empty.
+    const pictures = [];
+    for (const [state, name] of [
+      [end - 1, `${rule}-before.jpeg`],
+      [end, `${rule}.jpeg`],
+    ]) {
+      try {
+        const shots = path.join(into, '.shots');
+        execFileSync(run.bin, ['trace', small ? short.out : run.out, '--state', String(state), '--screenshots', shots, '--json'], {
+          stdio: 'ignore',
+          maxBuffer: 1 << 28,
+        });
+        copyFileSync(path.join(shots, `${state}.jpeg`), path.join(into, name));
+        rmSync(shots, { recursive: true });
+        pictures.push(name);
+      } catch {}
+    }
     const steps = story(small ?? states, end);
     const look = (small ?? states)
       .find((s) => s.index === end)
@@ -103,7 +111,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       again: !!small,
       steps: small ? steps : steps.slice(-25),
       why: short.failed ?? null,
-      picture,
+      pictures,
       seen,
     });
   }
@@ -130,7 +138,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
         f.again ? 'The shortest way there:' : 'It could not be played again, so these are only the last steps:',
         ...f.steps,
         ...(f.error ? ['', f.error.slice(0, 1200)] : []),
-        `Picture: ${f.picture}`,
+        `Pictures: ${f.pictures.join(', ')}`,
       ].join('\n'),
     ),
   ].join('\n');
