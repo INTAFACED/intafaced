@@ -269,7 +269,7 @@ export async function world({
   const AFTER = {
     again: async (one) => {
       const o = one.intent?.kind === 'place_orders' ? one.intent.orders[0] : one.intent;
-      if (o?.kind !== 'place_order' || o.reduceOnly || o.trigger) return;
+      if (o?.kind !== 'place_order' || o.trigger) return;
       const name = `${one.name}-again`;
       now.sent.push({ ...one, at: Date.now(), name, said: undefined });
       await direct({ ...o, clientOrderKey: name });

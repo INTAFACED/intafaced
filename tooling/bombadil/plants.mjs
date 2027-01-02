@@ -17,7 +17,8 @@ const page = (rule, script) => ({ rule, page: script });
 export const PLANTS = {
   'a size that is twice as large': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, size: up(o.size, 2) } : o)),
   'long shown as short': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
-  'a trade that is not listed': answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)),
+  // Where the last trade is gone the list is gone too, and then the number beside it says so.
+  'a trade that is not listed': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), or: 'talliesAreReal' },
   'a waiting order that is not listed': answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
   'a stop at another price': answer('stopsAreReal', (o) =>
     isStop(o)

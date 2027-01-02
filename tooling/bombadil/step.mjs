@@ -21,7 +21,7 @@ export async function step({ kit, print, job, pub }) {
       for (const row of rows) {
         if (row.caught || Date.now() > ends - 110_000) continue;
         const run = await play({ kit, minutes: 1.3, mood: 'fair', plant: row.plant, ...(PLANTS[row.plant].phone && PHONE) });
-        row.caught = !!run.broken[row.rule];
+        row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;
         row.tested += run.tested[row.rule] ?? 0;
         row.also = Object.keys(run.broken).filter((one) => one !== row.rule);
