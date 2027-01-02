@@ -673,6 +673,10 @@ export default {
   'No {b} is left here': 'Aquí no queda {b}',
   'It was sold or moved, so its stop loss has nothing left to sell.':
     'Se vendió o se movió, así que a su stop loss no le queda nada por vender.',
+  'Your stop loss sold': 'Tu stop loss vendió',
+  'Its price was reached.': 'Se alcanzó su precio.',
+  'The {b} left here is too little to sell.': 'El {b} que queda aquí es demasiado poco para venderlo.',
+  'The {b} still here has no stop loss.': 'El {b} que sigue aquí no tiene stop loss.',
   'The trade has ended, and its protection with it.': 'La operación terminó, y su protección con ella.',
   'Your {join} aren’t there': 'Tus {join} no están',
   'Your {join} isn’t there': 'Tu {join} no está',
