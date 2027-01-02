@@ -1,4 +1,23 @@
-await f.page.getByRole('textbox',{name:'Last 6 characters'}).fill('B649CF'); await kit.wait(6000);
-await f.snap('s46-friend-invoice-short');
-print('FRIEND', (await f.page.locator('body').innerText()).slice(150,1300));
-print(JSON.stringify(await kit.pressable(f.page)).slice(200,900));
+globalThis.mk = async () => {
+  await s.go('/home'); await kit.wait(1500);
+  await s.page.getByRole('combobox',{name:'Search or say what to do'}).click(); await s.page.keyboard.type('get paid'); await kit.wait(1500);
+  await s.page.getByRole('option',{name:/^Get paid/}).click(); await kit.wait(2500);
+  await s.page.getByRole('button',{name:/Send an invoice/}).click(); await kit.wait(2000);
+  await s.page.getByRole('textbox',{name:'Who it’s for'}).fill('trader_b3d282452c16');
+  await s.page.getByRole('textbox',{name:'What line 1 is for'}).fill('Delivery');
+  await s.page.getByRole('textbox',{name:'Quantity of line 1'}).fill('1');
+  await s.page.getByRole('textbox',{name:'Price of line 1'}).fill('12');
+  await kit.wait(800);
+  await s.page.getByRole('button',{name:'Create invoice'}).click(); await kit.wait(5000);
+  await s.page.evaluate(()=>{ const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = async (x)=>{ window.__copied = x; try { await w(x) } catch {} }; });
+  await s.page.getByRole('button',{name:'Copy link'}).first().click(); await kit.wait(800);
+  print((await s.page.locator('body').innerText()).match(/0\d{3} for [^\n]*/)?.[0]);
+  return s.page.evaluate(()=>window.__copied);
+};
+globalThis.inv2 = await mk();
+await f.page.goto(inv2); await kit.wait(6000);
+await f.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click().catch(e=>print('x',e.message.slice(0,80))); await kit.wait(6000);
+await hold(f.page, f.page.getByRole('button',{name:/Hold to pay \$12/})); await kit.wait(12000);
+await f.snap('s47-friend-paid-invoice');
+print('FRIEND', (await f.page.locator('body').innerText()).slice(150,700));
+globalThis.inv3 = await mk();
