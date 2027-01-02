@@ -5,15 +5,15 @@ const of = (state, key) =>
 const some = (list) => (list?.length ?? 0) > 0;
 
 /**
- * Each rule in words. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
+ * Each rule in words. `desk`: the phone doesn't show it. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
  * money. What anybody sees on the screen is not.
  */
 export const RULES = {
   positionsAreReal: { is: 'The open trades on the desk are not those at the exchange', private: true },
-  talliesAreReal: { is: 'The number beside Positions is not how many trades are open', private: true },
+  talliesAreReal: { is: 'The number beside Positions is not how many trades are open', private: true, desk: true },
   ordersAreReal: { is: 'The waiting orders on the desk are not those at the exchange', private: true },
   stopsAreReal: { is: 'A stop on the desk is not the one at the exchange', private: true },
-  availableIsReal: { is: 'Available is not what the exchange lets them use', private: true },
+  availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, desk: true },
   worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true },
   sentOnlyAfterYes: { is: 'An order left without a press of its own', private: true },
   reviewedIsSent: { is: 'An order left that is not the one in the review', private: true },

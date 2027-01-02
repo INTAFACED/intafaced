@@ -120,7 +120,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     states: games.reduce((n, one) => n + one.states, 0),
     games: games.length,
     tested,
-    untested: Object.keys(tested).filter((rule) => !tested[rule]),
+    untested: Object.keys(tested).filter((rule) => !tested[rule] && !(RULES[rule].desk && how.size?.[0] < 700)),
     orders: sum(games.map((one) => one.orders)),
     weather: sum(games.map((one) => one.weather)),
   };

@@ -13,6 +13,8 @@ import { judge } from './judge.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 export const PRICES = { BTC: 60000, ETH: 3000, SOL: 150 };
+/** How fine an amount of each may be, in decimals. */
+const FINE = { BTC: 5, ETH: 4, SOL: 2 };
 const body = async (stream) => Buffer.concat(await Array.fromAsync(stream));
 /** The line ends here, and the browser never learns why. */
 const gone = (res) => void (res.stream ?? res).destroy();
@@ -234,7 +236,8 @@ export async function world({
       if (all.length)
         await direct({ kind: 'cancel_orders', orders: all.map((o) => ({ symbol, venueClientOrderId: o.venueClientOrderId })) });
     } else if (trade) {
-      const amount = does === 'closes' ? trade.size : String(Number((Number(trade.size) / 2).toPrecision(3)));
+      const half = (Number(trade.size) / 2).toFixed(FINE[symbol.split('-')[0]]);
+      const amount = does === 'closes' || !(Number(half) > 0) ? trade.size : half;
       const buys = (trade.side === 'long') === (does === 'adds');
       await direct(
         market(symbol, buys ? 'buy' : 'sell', amount, trade.markPrice, does !== 'adds', `elsewhere:${Date.now()}:${now.weather.length}`),
