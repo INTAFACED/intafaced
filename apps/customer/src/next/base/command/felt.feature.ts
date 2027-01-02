@@ -34,5 +34,6 @@ export default {
     'apps/customer/src/next/base/command/felt.test.ts',
     'tooling/beta/beta-felt.test.mjs',
     'tooling/beta/beta-tell.test.mjs',
+    'tooling/beta/beta-rooms.test.mjs',
   ],
 } satisfies Feature;
