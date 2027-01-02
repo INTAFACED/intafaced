@@ -1,0 +1,7 @@
+await t.long('BTC', 500);
+await t.close('BTC');
+await t.go('/money');
+await page.getByRole('button',{name:'Tax reports'}).click({timeout:8000});
+await page.waitForTimeout(3000);
+await t.snap('01-tax');
+return { press: (await kit.pressable(page)).split(', ').slice(-14) };
