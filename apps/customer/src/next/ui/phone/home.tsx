@@ -606,7 +606,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <p className="words">Loading positions…</p>
           ) : null}
           {!reading && !scenario && trades.length ? <ToEntry review={(draft) => open({ k: 'sure', draft })} /> : null}
-          {!reading && !scenario && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
+          {!reading && !scenario && (trades.length || fresh) ? (
+            <AllEnds close={(draft) => open({ k: 'sure', draft })} leave={() => open({ k: 'leave' })} />
+          ) : null}
           <Holds name="open-trades-phone" waits={!!expected || unsure} />
         </Pane>
       ) : null}

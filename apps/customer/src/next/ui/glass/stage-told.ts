@@ -29,6 +29,7 @@ import { allAtStops, atStops, type AtStops } from '../../base/at-stops.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { asksSpend, canSpend } from '../../base/can-spend.ts';
+import { asksToLeave, leaveTitle } from '../../base/leave-words.ts';
 import { pageAsked, pageHow } from '../../base/manual.ts';
 import { isOld, oldSince } from '../../base/old.ts';
 import { ageNow } from '../../base/prices.ts';
@@ -998,7 +999,7 @@ export const asksToWalk = (t: string): boolean =>
     t,
   );
 function walkAway(plug: Plug, t: string): Asked | null {
-  if (!asksToWalk(t)) return null;
+  if (!asksToWalk(t) && !asksToLeave(t)) return null;
   const source = plug.walkAway ?? plug.leaving,
     no = notRead('trades', source),
     l = known(source?.read()),
@@ -1014,15 +1015,18 @@ function walkAway(plug: Plug, t: string): Asked | null {
   const fix = w.fix?.do === 'protect' && w.fix.stop !== 'keep' && w.fix.stop !== 'none' && w.fix.stop !== 'entry' ? w.fix : null,
     to = fix && leadsTo(plug, fix.market, fix),
     fixPos = fix ? positionsWithExits(plug.positions.read())?.find((p) => p.market === fix.market) : undefined;
+  const ready = plug.mode === 'watching' ? undefined : w.ready;
   return read(
     w.words,
     [w.line, ...(w.ahead ? [w.ahead] : []), ...(beside && !beside.includes(w.line) ? [beside] : [])],
-    fix
-      ? [
-          to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set a ${stopNoun(fixPos?.side)} for ${baseOf(plug, fix.market)}`,
-          to!.page,
-        ]
-      : next,
+    ready
+      ? [leaveTitle(ready), { k: 'leave' }]
+      : fix
+        ? [
+            to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set a ${stopNoun(fixPos?.side)} for ${baseOf(plug, fix.market)}`,
+            to!.page,
+          ]
+        : next,
     'For the next 24 hours, from your own account as it is now.',
   );
 }

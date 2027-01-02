@@ -86,6 +86,7 @@ export function afterPicture(f: () => void, most = 100): () => void {
 }
 
 const FORM = new Set<Any['k']>([
+  'leave',
   'swap',
   'trade',
   'taken',
@@ -111,7 +112,7 @@ const PAY = new Set<Any['k']>(['pay', 'surepay', 'paid', 'collect']);
 const refused = (p: Any | undefined): boolean => p?.k === 'done' && p.out.result === 'refused';
 /** An answer that didn't complete: refused or still unanswered. Neither may survive beneath a later receipt for the same market. */
 const unsettled = (p: Any | undefined): boolean => p?.k === 'done' && (p.out.result === 'refused' || p.out.result === 'unanswered');
-const REVIEW = new Set<Any['k']>(['sure', 'suremoney', 'suresell', 'surepay', 'surewallet']),
+const REVIEW = new Set<Any['k']>(['leave', 'sure', 'suremoney', 'suresell', 'surepay', 'surewallet']),
   ANSWER = new Set<Any['k']>(['done', 'move', 'sold', 'paid', 'fromwallet']);
 const coinKey = (raw: string): string =>
   raw
@@ -132,6 +133,7 @@ export function about(p: Any): string {
   if (p.k === 'order') return `order:#${p.id}`;
   if (p.k === 'taken') return 'order:taken';
   if (p.k === 'markets') return 'markets';
+  if (p.k === 'leave') return 'order:all';
   if ('draft' in p) {
     if ('market' in p.draft && p.draft.market) return `order:${coinKey(p.draft.market)}`;
     if (p.draft.do === 'change order') return `order:#${p.draft.orderId}`;

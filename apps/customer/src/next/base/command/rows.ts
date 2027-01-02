@@ -11,7 +11,7 @@ import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
-import { stopEntry } from '../distance.ts';
+import { orderType } from '../distance.ts';
 import { waitingSize } from '../waiting-size.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
@@ -416,14 +416,9 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   const m = by.get(o.market) ?? null,
     left = waitingSize(o),
     at = o.trigger ?? o.price;
-  const what =
-    o.role === 'stop' || (o.kind === 'stop' && o.role !== 'entry')
-      ? 'stop'
-      : o.role === 'target' || o.kind === 'target'
-        ? 'target'
-        : stopEntry(o)
-          ? `${o.side} stop entry`
-          : o.side;
+  // The name the open orders give it. Only an entry says its side as well.
+  const type = orderType(o).toLowerCase(),
+    what = type === 'stop entry' ? `${o.side} ${type}` : type === 'limit' || type === 'market' ? `${o.side} order` : type;
   const ref = orderRefLabel(o);
   const sub = [
     `${m ? bare(size(left, m.sizeStep)) : left}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
@@ -436,7 +431,7 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   return row(
     s,
     `order:${o.id}`,
-    `${m ? label(m, by) : o.market} ${what}${stopEntry(o) ? '' : ' order'}`,
+    `${m ? label(m, by) : o.market} ${what}`,
     sub,
     { is: 'order', order: o, market: m },
     `order:${o.id}|${o.side}|${o.size}|${o.price}|${o.trigger}`,
@@ -1504,7 +1499,10 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   }
   for (const o of list(s.plug.orders)) {
     const byRef = orderRefFit(typed, o);
-    const byWords = extra(o.market, `order orders ${o.kind} ${o.side} ${o.role ?? ''} ${o.waitsFor ? 'waiting' : ''} my your open`);
+    const byWords = extra(
+      o.market,
+      `order orders ${orderType(o).toLowerCase()} ${o.kind} ${o.side} ${o.role ?? ''} ${o.waitsFor ? 'waiting' : ''} my your open`,
+    );
     const f = byRef !== null && (byWords === null || byRef < byWords) ? byRef : byWords;
     if (f !== null) hit('yours', orderRow(s, o, names.by), f, byRef !== null ? 1 : -1);
   }

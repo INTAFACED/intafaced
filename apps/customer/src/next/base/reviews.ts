@@ -33,9 +33,11 @@ const list = (all: readonly string[], most: number): string => {
  * The draft as a title or a button may name it. Of "a stop on every trade" only the stops that the review let through count: a trade whose stop is
  * nearer already, or whose new one would fire at once, stays as it is, and no button promises it. For words only, never to be sent.
  */
-export function whatGoes(draft: Draft, seen: Pick<Preview, 'guards'> | null | undefined): Draft {
+export function whatGoes(draft: Draft, seen: Pick<Preview, 'guards' | 'cancels'> | null | undefined): Draft {
   const set = seen?.guards ?? [],
     [one] = set;
+  if (draft.do === 'leave' && seen?.cancels)
+    return { do: 'leave', orders: seen.cancels.map(({ id }) => id), stops: set.map(({ market, stop }) => ({ market, stop })) };
   if (draft.do !== 'protect all' || !one) return draft;
   return set.length === 1
     ? { do: 'protect', market: one.market, stop: one.stop, target: 'keep' }

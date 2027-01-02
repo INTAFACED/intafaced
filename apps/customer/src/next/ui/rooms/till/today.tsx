@@ -3,6 +3,7 @@ import { useMemo, type JSX } from 'react';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, isZero, sub } from '../../../base/dec.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
+import { refundIs, THERE_IN_LIST } from '../../../get-paid/words.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Undone } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
@@ -21,6 +22,8 @@ export interface Day {
   readonly took: string;
   /** What of it went back, or is on its way back. */
   readonly returned: string;
+  /** Some of that isn't there for good yet. */
+  readonly going: boolean;
   readonly kept: string;
   /** Paid a moment ago, and in none of the figures yet. */
   readonly unsure: number;
@@ -45,6 +48,7 @@ export function dayOf({ came, more, since, undone = [] }: Pick<Morning, 'came' |
     undone: undone.filter((one) => one.kind === 'sale' && dayIn(one.at) === today),
     took,
     returned,
+    going: sure.some((one) => refundIs(one) === 'going'),
     kept: sub(took, returned),
     unsure: sales.length - sure.length,
     partly: more > 0 || dayIn(since) === today,
@@ -52,8 +56,10 @@ export function dayOf({ came, more, since, undone = [] }: Pick<Morning, 'came' |
 }
 const stateOf = (one: Came, { say, money }: Speech = ENGLISH): string =>
   !one.final
-    ? say('received')
-    : !isZero(one.backComing)
+    ? one.waiting?.length
+      ? say('refund waits for the payment')
+      : say(THERE_IN_LIST)
+    : refundIs(one) === 'going'
       ? say('going back')
       : isZero(one.back)
         ? one.stray
@@ -90,7 +96,7 @@ export function useBeside(plug: Plug, engine: TillPart, at: string): Day | null 
   return own && at !== '' ? earlier : today;
 }
 export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.Element {
-  const { sales, strays, undone, took, returned, kept, unsure, partly, old, earlier } = day,
+  const { sales, strays, undone, took, returned, going, kept, unsure, partly, old, earlier } = day,
     speech = useSpeech(),
     { say, money } = speech,
     many = sales.length - unsure,
@@ -112,7 +118,7 @@ export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.E
               : say('{n} sales', { n: many })}
           {isZero(returned)
             ? ''
-            : ` · ${say('{taken} taken, {returned} given back', { taken: money(cash(took)), returned: money(cash(returned)) })}`}
+            : ` · ${say(going ? '{taken} taken, {returned} given back or on its way' : '{taken} taken, {returned} given back', { taken: money(cash(took)), returned: money(cash(returned)) })}`}
           {unsure ? ` · ${say('{n} more received', { n: unsure })}` : ''}
         </p>
         {earlier ? <p>{say('It’s in your wallet, and in no day of the shop’s book.')}</p> : null}
@@ -128,7 +134,9 @@ export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.E
                 <b>{one.for}</b>
                 <small>{stateOf(one, speech)}</small>
               </span>
-              <strong className={one.stray || isZero(one.left) ? 'dim' : one.final ? undefined : 'open'}>{money(cash(one.amount))}</strong>
+              <strong className={one.stray || (one.final && isZero(one.left)) ? 'dim' : one.final ? undefined : 'open'}>
+                {money(cash(one.amount))}
+              </strong>
             </button>
           </li>
         ))}

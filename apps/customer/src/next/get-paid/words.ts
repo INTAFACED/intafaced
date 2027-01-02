@@ -10,6 +10,8 @@ export function sum(amount: string): string {
   const cents = rest.replace(/0+$/, '');
   return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${cents === '' ? '' : `.${cents.padEnd(2, '0')}`}`;
 }
+/** The same with its cents always written, as a till does: "$50.00". */
+export const sumInCents = (amount: string): string => (sum(amount).includes('.') ? sum(amount) : `${sum(amount)}.00`);
 /** So many payments of this much, to the last unit. */
 export const times = (amount: string, count: number): string => formatAmount(mul(parseAmount(amount), parseAmount(String(count))));
 /** All of these together. */
@@ -60,6 +62,44 @@ export const isChecking = ({ state, payments }: Pick<Purchase, 'state' | 'paymen
 export const MAY_BE_UNDONE = 'For a few more minutes the network could still undo it.';
 /** Nobody is paying, and nobody can: the refused payment could still be used until then. Both tills say it. */
 export const REFUSED = 'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.';
+/** What a list calls money that is there and not final yet. The sale itself says "Received" (`thereSays`), so no list has another word for it. */
+export const THERE_IN_LIST = 'received';
+/** What went back of a payment: it is there only once nothing can undo it, and until then it is on its way. The sale and every list ask here. */
+export const refundIs = ({ back, backComing, backAt }: Pick<Payment, 'back' | 'backComing' | 'backAt'>): 'none' | 'going' | 'there' =>
+  parseAmount(backComing) > 0n || (parseAmount(back) > 0n && backAt === null) ? 'going' : parseAmount(back) > 0n ? 'there' : 'none';
+/** To whoever gives back, while it waits for the payment to be final. `byItself`: nobody has to press again. */
+export const waitsSays = (
+  { amount, finalAt, byItself }: { readonly amount: string; readonly finalAt?: string | undefined; readonly byItself: boolean },
+  { say, money }: Speech = ENGLISH,
+): string => {
+  const of = { amount: money(sumInCents(amount)) };
+  if (finalAt === undefined)
+    return byItself
+      ? say('Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the app open.', of)
+      : say('Your refund of {amount} is approved. You can send it in a few minutes, once the payment is confirmed.', of);
+  const at = { ...of, time: clockTime(finalAt) };
+  return byItself
+    ? say('Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the app open.', at)
+    : say('Your refund of {amount} is approved. You can send it around {time}, once the payment is confirmed.', at);
+};
+/** To whoever paid: what its seller has agreed to give back and hasn't sent. Never said to be back, or to have left. Null: nothing. */
+export const agreedSays = (
+  { backAgreed, final, finalAt }: Pick<Payment, 'backAgreed' | 'final' | 'finalAt'>,
+  { say, money }: Speech = ENGLISH,
+): string | null => {
+  if (backAgreed === undefined) return null;
+  const of = { amount: money(sumInCents(backAgreed)) };
+  if (final) return say('You get {amount} back. The seller still has to send it.', of);
+  return finalAt === undefined
+    ? say(
+        'You get {amount} back. It leaves in a few minutes, once your payment is confirmed. Until then the seller can still cancel it.',
+        of,
+      )
+    : say('You get {amount} back. It leaves around {time}, once your payment is confirmed. Until then the seller can still cancel it.', {
+        ...of,
+        time: clockTime(finalAt),
+      });
+};
 /** They were told that it is paid, and it isn't any more. `again`: it is being sent once more, and whoever pays again would pay twice. */
 export const undoneSays = (again: boolean) =>
   again
@@ -134,6 +174,7 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
     sent = outBefore(p, speech),
     group = seat === null ? null : (seat.title ?? 'the group'),
     until = p.paidUntil === null ? '' : when(p.paidUntil, every),
+    agreed = p.payments[0] && p.kind !== 'member' ? agreedSays(p.payments[0], speech) : null,
     undone =
       p.kind !== 'member' && ['going', 'over'].includes(p.state) ? p.payments.find((one) => one.undone && one.state !== 'held') : undefined;
   if (undone) return say(undoneSays(isAgain(undone)));
@@ -171,7 +212,7 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
       return p.kind === 'member'
         ? `Membership active. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? `. ${MAY_BE_UNDONE}` : '.'}`
         : say('{name} received it.', { name: p.leader.handle === null ? say('The seller') : who(p.leader.handle) }) +
-            (p.payments[0]?.final === false ? ` ${say(MAY_BE_UNDONE)}` : '');
+            (agreed ? ` ${agreed}` : p.payments[0]?.final === false ? ` ${say(MAY_BE_UNDONE)}` : '');
     case 'short': {
       const out = p.outAt === null || (seat !== null && seat.state !== 'in') ? '' : ` You have access until ${when(p.outAt, every)}.`;
       if (p.asks === 'cheaper') return `The price dropped to ${sum(p.amount)}. Nothing is charged until you authorize it.${out}`;

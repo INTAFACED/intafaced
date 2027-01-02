@@ -64,5 +64,6 @@ export default {
     'apps/mobile/tap/talk/src/test/kotlin/app/intafaced/tap/TalkTest.kt',
     'services/svc-get-paid/test/till.test.ts',
     'services/svc-get-paid/test/undone.test.ts',
+    'services/svc-get-paid/test/refund-at-once.test.ts',
   ],
 } satisfies Feature;

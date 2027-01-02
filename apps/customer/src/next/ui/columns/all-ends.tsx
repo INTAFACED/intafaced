@@ -68,7 +68,13 @@ export const allEnds = (all: readonly Position[], dangers?: Dangers, account: Ac
 ];
 
 const NONE: Live<null> = still({ is: 'unknown', why: '' });
-export function AllEnds({ close }: { close(draft: Draft): void }): JSX.Element | null {
+export function AllEnds({
+  close,
+  leave,
+}: {
+  close(draft: Draft): void;
+  /** "Walk away", where the check behind it is there. */ leave?(): void;
+}): JSX.Element | null {
   const plug = usePlug(),
     now = () => {
       const all = known(plug.positions.read()) ?? [];
@@ -83,8 +89,20 @@ export function AllEnds({ close }: { close(draft: Draft): void }): JSX.Element |
   usePart(plug.dangers ?? (NONE as never), drawn);
   usePart(plug.account, drawn);
   const { all, ends } = now();
+  const away =
+    leave && plug.walkAway && plug.mode !== 'watching' && all.length ? (
+      <button type="button" className="press quiet" onClick={leave}>
+        Walk away
+      </button>
+    ) : null;
   // One trade says all of this in its own row.
-  if (all.length < 2) return null;
+  if (all.length < 2)
+    return away ? (
+      <div className="together">
+        <span className="sum" />
+        {away}
+      </div>
+    ) : null;
   return (
     <div className="together">
       {ends.map(({ sum, words }) => (
@@ -100,6 +118,7 @@ export function AllEnds({ close }: { close(draft: Draft): void }): JSX.Element |
           <small>{words}</small>
         </span>
       ))}
+      {away}
       {plug.mode === 'watching' ? null : (
         <button type="button" className="press quiet" onClick={() => close({ do: 'close all' })}>
           Close all

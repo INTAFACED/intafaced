@@ -116,6 +116,11 @@ it('says an answer that is put together from parts', () => {
     ['Move BTC bids up 1%', 'Subir las órdenes de compra de BTC 1%'],
     ['Move BTC asks down 1%', 'Bajar las órdenes de venta de BTC 1%'],
     ['Day limit 300 USDC from tomorrow 00:59', 'Límite del día 300 USDC desde mañana a las 00:59'],
+    ['Move the take profit of BTC', 'Mover el take profit de BTC'],
+    ['Move the stop loss of BTC', 'Mover el stop loss de BTC'],
+    ['Set the take profit of BTC', 'Poner el take profit de BTC'],
+    ['Check the stop loss of the BTC you own', 'Revisar el stop loss del BTC que tienes'],
+    ['So there is nothing a take profit could end.', 'Así que no hay nada que un take profit pueda terminar.'],
     ['This account: the stop loss on BTC covers only a part of it.', 'Esta cuenta: el stop loss de BTC cubre solo una parte.'],
   ])
     expect(said(english!), english).toBe(spanish);

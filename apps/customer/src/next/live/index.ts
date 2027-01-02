@@ -57,6 +57,7 @@ import { CLEAR_MOVE, intoTrading, unreadMove } from './lines/safe/move';
 import { safeMoneyKey, safeMoneyReading } from './lines/safe/reading';
 import { createSafeMoneyRemote } from './lines/safe/remote';
 import * as market from './market';
+import { longAgo } from './past';
 import * as money from './money';
 import { spared } from './money/spared';
 import { asksWhich } from './money/copied';
@@ -1427,6 +1428,7 @@ const rooms = later(async () => {
     sign,
     sends: walletSends,
     pay: payFrom,
+    quiet: paysItself,
     next: nextFrom,
     async reach(address, chainId) {
       if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
@@ -1490,6 +1492,7 @@ const plug: Plug = {
   },
   prints: market.prints,
   candles: market.candles,
+  longAgo,
   lately: market.lately,
   interestSince: market.interestSince,
   hourlyRsi: market.hourlyRsi,

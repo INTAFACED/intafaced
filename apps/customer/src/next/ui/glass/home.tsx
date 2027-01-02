@@ -448,7 +448,9 @@ function GlassBody({
             </div>
             <Below rows={trades.map((p) => p.market)} />
             {!reading && !scenario ? <ToEntry review={(draft) => open('', { k: 'sure', draft })} /> : null}
-            {!reading && !scenario ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
+            {!reading && !scenario ? (
+              <AllEnds close={(draft) => open('', { k: 'sure', draft })} leave={() => open('', { k: 'leave' })} />
+            ) : null}
             <Holds name="trades" waits={false} />
           </Pane>
         ) : null}

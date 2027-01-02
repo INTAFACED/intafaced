@@ -4297,7 +4297,7 @@ it('the desk: a command typed in the search does what it says', async () => {
     ['Desk settings', () => /settings/i.test(over())],
     ['Trading account', () => /account/i.test(over())],
     ['What can hurt me?', () => /hurt/i.test(over())],
-    ['Can I walk away?', () => /hurt/i.test(over())],
+    ['Can I walk away?', () => /walk away/i.test(over())],
     ['Order book and trades', () => /order book/i.test(over())],
     ['Open Chart focus', () => here('button[aria-pressed=true]').some((b) => wordsOf(b).includes('Chart focus'))],
     ['Open Trading', () => here('button[aria-pressed=true]').some((b) => /^Trading\b/.test(wordsOf(b)))],
@@ -4653,7 +4653,7 @@ it('the desk: what the chart offers at a price happens at that price, and its li
   if (!(taken[1]! > taken[0]! && taken[2]! < taken[0]!)) wrong.push(`the arrows of the chart take ${taken.join(', ')}`);
   // A closed trade that is played again stops where one goes, and Escape ends it.
   const again = (): HTMLElement | null => box.querySelector<HTMLElement>('.replay');
-  await press(box.querySelector<HTMLElement>('.chart.panel button[aria-label="Play back a trade"]')!);
+  await press(box.querySelector<HTMLElement>('.chart.panel button[aria-label="Replay"]')!);
   await press(document.querySelector<HTMLElement>('[data-open-popover] button')!);
   await settle();
   const moment = again()!.querySelector<HTMLInputElement>('input[type=range]')!;
@@ -5891,7 +5891,7 @@ const PRESSES: [press: LinePress, home: object | null, desk: object | null][] = 
     { popup: { edit: { market: 'ETH-PERP' }, stop: '3200' } },
   ],
   [{ open: 'stop', market: 'SOL-PERP' }, { k: 'exit', market: 'SOL-PERP', what: 'stop' }, { market: 'SOL-PERP' }],
-  [{ open: 'walk' }, { k: 'next' }, { popup: 'risk' }],
+  [{ open: 'walk' }, { k: 'leave' }, { popup: 'leave' }],
   [{ open: 'dismiss' }, null, null],
 ];
 /** Whether everything that is asked for is there. */

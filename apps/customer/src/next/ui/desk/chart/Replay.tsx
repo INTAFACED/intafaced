@@ -6,7 +6,6 @@ import { day, pct, time as clock, tone, Tool, units, usePlug, useShell, val } fr
 import { Glyph, signed, useSlot, type Played } from './Chart';
 import type { Stage } from './stage';
 import { fitting, lasts } from './steps';
-import './replay.css';
 
 /** A market nobody looked at for a while hands its past over in a few seconds, and says no until then. */
 const AGAIN_MS = 2_000;

@@ -36,6 +36,7 @@ import { isOut } from '../columns/can-pay.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { takesAway } from '../columns/waiting.ts';
+import { Goes, useWalkNow } from '../columns/walk.tsx';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import {
   GOING,
@@ -333,6 +334,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             {plain(p.words)}
           </p>
         ))}
+      <Goes as="check" asked={asked} draft={draft} v={v ?? undefined} still={state !== 'read'} to={cutTo} />
       {danger ? (
         <DangerWords
           of={danger}
@@ -387,6 +389,33 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           </Hold>
         )}
       </div>
+    </div>
+  );
+}
+/** "Walk away": the review of what one press can do, as soon as the check knows it, or the verdict where nothing is left to do. */
+export function PhoneLeave({ at }: { at: number }): JSX.Element {
+  const now = useWalkNow(),
+    open = useOpens();
+  if (now.draft) return <PhoneSure draft={now.draft} at={at} />;
+  const next = now.next;
+  return (
+    <div className="sure">
+      <div className="s-head">
+        <Sign of={now.is === 'go' ? 'check' : now.is === 'reading' ? 'clock' : 'warn'} />
+        <span>
+          <b>{now.title}</b>
+          <small>For the next 24 hours</small>
+        </span>
+      </div>
+      <p className={`lead${now.is === 'go' || now.is === 'reading' ? '' : ' warn'}`} role="status">
+        {plain(now.line)}
+      </p>
+      {now.stays ? <p className="note">{plain(now.stays)}</p> : null}
+      {next ? (
+        <button type="button" className="go" onClick={() => open({ k: 'sure', draft: next.draft }, at)}>
+          {next.name}
+        </button>
+      ) : null}
     </div>
   );
 }

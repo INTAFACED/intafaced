@@ -8,6 +8,7 @@ import { HouseIs, useKnown, useOpen } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { CHOOSE_SHOP, isGiven } from '../../pay/my-name.tsx';
 import { useOne } from '../family.tsx';
+import { Leaves } from '../leaves.tsx';
 import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Buyer, Seller, TakenBack, type BuyerProps } from './sale.tsx';
@@ -41,6 +42,7 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
   return (
     <div className="till" key={JSON.stringify([user, at])}>
       <SpeechSwitch />
+      {user ? <Leaves key={user} sales={sales} /> : null}
       {user && path?.[1] !== 'pay' ? <TakenBack sales={sales} but={code} /> : null}
       {!user ? (
         <>
