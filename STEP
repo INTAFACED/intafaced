@@ -1,4 +1,12 @@
-await page.keyboard.press('Enter');
-await page.waitForTimeout(3000);
+const out = [];
+for (let i = 0; i < 6; i++) {
+  await page.waitForTimeout(1700 + i * 230);
+  await page.getByText('Set stop loss for BTC').click().catch(e => out.push('gone'));
+  await page.waitForTimeout(900);
+  const body = await page.locator('body').innerText();
+  const open = /BTC and ETH have no stop loss/.test(body);
+  out.push({ i, open, just: /This just changed/.test(body), review: body.split('\n').filter(x => /^Review/.test(x)) });
+  if (!open) break;
+}
 await t.snap('setstop');
-return (await page.locator('body').innerText()).split('\n').filter(x=>/stop loss|review|this just|BTC/i.test(x)).slice(0,30);
+return out;
