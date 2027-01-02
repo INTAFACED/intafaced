@@ -1,5 +1,1 @@
-const p = g.page; const b = (n) => p.getByRole('button', { name: n }).filter({ visible: true }).last();
-await b(/^Open market/).click(); await kit.wait(1200); await b(/^Close now|^Close all|^Close BTC|^Close position/).click({ timeout: 2500 }).catch(async () => { print('CLOSE?', await kit.pressable(p)); await p.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).nth(1).click({ timeout: 2500 }); });
-await kit.wait(2000); print(at(), 'close review'); await g.snap('14-close-review');
-await b(/^Hold to/).click({ delay: 1200 }); await kit.wait(4500); print(at(), 'closed'); await g.snap('15-closed'); print((await kit.squash(p.locator('body'))).slice(-900));
-await p.keyboard.press('Escape'); await kit.wait(600); await p.keyboard.press('Escape'); await kit.wait(1000); print(at(), 'home flat'); await g.snap('16-home-flat'); print((await kit.squash(p.locator('body'))).slice(0, 700));
+const p = g.page; await g.go('/pay').catch((e) => print('go ' + e.message.slice(0, 100))); await kit.wait(2500); print(at(), 'pay', p.url()); await g.snap('20-pay'); print((await kit.squash(p.locator('body'))).slice(0, 1500)); print('PRESS', (await kit.pressable(p)).slice(0, 1600));
