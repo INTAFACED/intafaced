@@ -1,6 +1,4 @@
-t = await home('phone');
-await t.page.evaluate(() => localStorage.setItem('if.speech','es'));
-await t.page.reload(); await t.page.waitForTimeout(4000);
-print((await t.page.locator('body').innerText()).slice(0,1200));
-print(await t.page.evaluate(()=>[...document.querySelectorAll('button,a')].map(b=>(b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40)).filter(Boolean).join(' | ')));
-await t.snap('home');
+const btn = globalThis.btn = () => t.page.evaluate(()=>[...document.querySelectorAll('button,a,input')].filter(b=>b.getClientRects().length).map(b=>b.tagName[0]+':'+(b.getAttribute('aria-label')||b.textContent||b.placeholder||'').trim().slice(0,40)+(b.value?'='+b.value:'')).join(' | '));
+await t.page.getByRole('button',{name:'Saltar',exact:true}).first().click().catch(()=>{});
+await t.page.getByRole('button',{name:/^Bitcoin/}).first().click({timeout:5000}); await t.page.waitForTimeout(2500);
+print((await btn()).slice(0,2500)); await t.snap('btc');
