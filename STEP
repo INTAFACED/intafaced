@@ -1,64 +1,17 @@
-const say = (x) => String(x).replace(/ifc_[\w.-]+/g, 'ifc_…');
-const ask = (key, path, method = 'GET') =>
-  fetch(new URL(path, p0.url()), { method, headers: { authorization: `Bearer ${key}`, ...(method === 'POST' && { 'content-type': 'application/json', 'idempotency-key': 'key-walk-1' }) }, ...(method === 'POST' && { body: JSON.stringify({ symbol: 'BTC', side: 'buy', type: 'market', amount: '0.001' }) }) })
-    .then(async (r) => [method, path, r.status, say((await r.text()).slice(0, 180))]);
-const p0 = t.page;
-const press = (name) => p0.getByRole('button', { name, exact: true }).first().click();
-const out = {};
-await t.long('BTC', 1000);
-await p0.goto('/uc/safe/api-keys');
-await p0.getByText('No program has a key.').waitFor();
-await t.snap('1-none');
-await press('Make a key for a program');
-await p0.getByLabel('Which program', { exact: true }).fill('My spreadsheet');
-await t.snap('2-name');
-await press('Make the key');
-await p0.waitForTimeout(1500);
-// The account of a walk may have no passkey yet: then the form leads to one.
-if (await p0.getByRole('button', { name: 'Add a passkey', exact: true }).count()) {
-  out.without = say(await p0.locator('.y-form').last().innerText());
-  await t.snap('3-no-passkey');
-  await press('Add a passkey');
-  await p0.getByLabel('Call it', { exact: true }).fill('Laptop');
-  await press('Make my passkey');
-  await p0.getByText('Your passkey is ready.', { exact: true }).waitFor();
-  await p0.goto('/uc/safe/api-keys');
-  await press('Make a key for a program');
-  await p0.getByLabel('Which program', { exact: true }).fill('My spreadsheet');
-  await press('Make the key');
+const t = await kit.another();
+const errors = []; t.page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 120)));
+await t.page.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await kit.wait(2500);
+for (const typed of ['55245s', '45500']) {
+  errors.length = 0;
+  const seen = await t.page.evaluate(async (typed) => {
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const form = document.querySelector('form[aria-label^="Order for"]');
+    const field = (label) => form.querySelector(`.field[data-label="${label}"] input`);
+    const write = (label, value) => { const e = field(label); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, value); e.dispatchEvent(new Event('input', { bubbles: true })); };
+    write('Size', ''); write('Stop loss price', typed); await wait(400);
+    write('Size', '100%'); await wait(1000);
+    const go = [...form.querySelectorAll('button')].find((e) => /^Review/.test(e.textContent.trim()));
+    return { visible: form.checkVisibility(), size: field('Size')?.value, stop: field('Stop loss price')?.value, review: go && go.textContent.trim() + (go.disabled ? ' (off)' : ''), says: [...form.querySelectorAll('.warn, [role=alert], .problem, .issue, small')].map((e) => e.textContent.trim()).filter(Boolean).slice(0, 6).join(' / '), text: form.innerText.replace(/\n+/g, ' | ').slice(-500) };
+  }, typed);
+  print(`SEEN ${typed} errors=${JSON.stringify(errors)} ${JSON.stringify(seen)}`);
 }
-await press('Confirm with my passkey');
-const code = p0.locator('code.y-key');
-await code.waitFor();
-const key = await code.innerText();
-out.shown = say(await p0.locator('.y-form').last().innerText());
-await code.evaluate((n) => (n.textContent = 'ifc_' + 'x'.repeat(n.textContent.length - 4)));
-await t.snap('4-key');
-out.reads = [];
-for (const path of ['positions', 'balances', 'orders/open', 'fills']) out.reads.push(await ask(key, `/api/v1/venue/${path}`));
-out.writes = [await ask(key, '/api/v1/venue/orders', 'POST')];
-out.stranger = await ask('ifc_nothing', '/api/v1/venue/positions');
-await press('I kept it');
-await press('See your keys');
-await p0.getByText('My spreadsheet').first().waitFor();
-await t.snap('5-list');
-out.list = say(await p0.locator('.y-form').last().innerText());
-await press('Make a key for a program');
-await p0.getByLabel('Which program', { exact: true }).fill('My spreadsheet');
-await press('Make the key');
-await press('Confirm with my passkey');
-await p0.getByRole('alert').waitFor();
-out.sameName = await p0.getByRole('alert').innerText();
-print(JSON.stringify(out, null, 1));
-await p0.goto('/uc/safe/api-keys');
-await p0.getByText('My spreadsheet').first().waitFor();
-await p0.locator('.y-rows', { hasText: 'My spreadsheet' }).getByRole('button', { name: /End it/ }).click();
-const hold = p0.getByRole('button', { name: 'Hold to end it' });
-const b = await hold.boundingBox();
-await p0.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-await p0.mouse.down();
-await p0.waitForTimeout(2500);
-await p0.mouse.up();
-await p0.getByText('That key no longer works.').waitFor();
-print('ended', JSON.stringify(await ask(key, '/api/v1/venue/positions')));
-await t.snap('6-ended');
