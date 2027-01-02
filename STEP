@@ -1,8 +1,6 @@
-const f = globalThis.friend, fp = f.page;
-await fp.getByRole('button', { name: /Your account/ }).first().click(); await fp.waitForTimeout(6000);
-const name = (await fp.locator('body').innerText()).match(/trader_[a-z0-9]+/)?.[0];
-await fp.getByRole('button', { name: /Others can find me by it/ }).click().catch(async()=>{ await fp.getByText('Others can find me by it').click(); }); await fp.waitForTimeout(3000); await f.snap('findable');
-globalThis.fname = name;
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.ask('send 25 to @' + name); await page.waitForTimeout(3000); await t.snap('ask-send-l');
-return name + '\n' + (await page.locator('[role=listbox],[role=dialog]').allInnerTexts()).join(' / ').slice(0,600);
+await page.getByRole('option', { name: /^Pay @/ }).first().click(); await page.waitForTimeout(6000);
+await t.snap('send-form-l');
+const btn = page.getByRole('button', { name: /^Review/ }); if (await btn.count()) { await btn.first().click(); await page.waitForTimeout(4000); }
+await t.snap('send-review-l');
+const s = await page.locator('body').innerText();
+return s.slice(Math.max(0, s.search(/Send \$25|Pay @/) - 50)).slice(0,900) + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-6).join(' | ');
