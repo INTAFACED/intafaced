@@ -1,4 +1,10 @@
 const q = mm.t.page;
-await q.getByRole('tab', { name: 'Money' }).first().click().catch(async()=>{ await q.getByRole('button', { name: 'Money', exact: true }).first().click(); }); await q.waitForTimeout(7000);
-await mm.t.snap('m12-money-mm');
-return [(await q.locator('button:visible').allInnerTexts()).slice(0,16), (await q.locator('body').innerText()).slice(0,900)];
+await q.getByRole('button', { name: 'Allow trading', exact: true }).first().click(); await q.waitForTimeout(5000);
+const out=[];
+for (let i=0;i<5;i++) { const a = await mm.asks().catch(()=>null); if (!a) { await q.waitForTimeout(2000); const b = await mm.asks().catch(()=>null); if(!b) break; } out.push((await mm.asks().catch(()=>'')||'').slice(0,120)); await mm.yes(); await q.waitForTimeout(5000); }
+await q.waitForTimeout(5000);
+await mm.t.snap('m13-allowed');
+const btn = q.getByRole('button', { name: /^Allow trading/ });
+if (await btn.count()) { await btn.first().click(); await q.waitForTimeout(5000); for (let i=0;i<4;i++){ const a = await mm.asks().catch(()=>null); if(!a) break; out.push(a.slice(0,120)); await mm.yes(); await q.waitForTimeout(5000);} }
+out.push((await q.locator('button:visible').allInnerTexts()).slice(0,14), (await q.locator('body').innerText()).slice(0,500));
+return out;
