@@ -1,0 +1,497 @@
+/** The payout desk on both sizes: opening it, the second person, a new list, and one payout until it is paid. */
+import { useCallback, useState, useSyncExternalStore, type FormEvent, type JSX, type ReactNode } from 'react';
+import { dayDate } from '../../../../shared/time.ts';
+import { useFreeze } from '../../../base/frozen.ts';
+import { useLive } from '../../../base/use-live.ts';
+import type { DeskRoom, Invitation, Payouts, PayoutsPart, RoomDesk, RoomPayout } from '../../../plug/rooms/payouts.ts';
+import { cash, Sign, usePlug } from '../../columns/kit.tsx';
+import { FROZEN } from '../../pay/words.ts';
+import { brief, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
+import { Copy } from '../get-paid/kit.tsx';
+import { Top } from '../pay/shop-top.tsx';
+import type { HoldOf } from '../pay/shop-pay.tsx';
+import { listOf, withHeading } from './list.ts';
+import { isMoving, nowSays, peopleSays, short, stateSays, TELLS, twoSays } from './words.ts';
+import '../pay/pay.css';
+import './payouts.css';
+
+export const useSignedIn = ({ owner }: PayoutsPart): string | null => useSyncExternalStore(owner.watch, owner.read, owner.read);
+export function useRoom(engine: PayoutsPart) {
+  const now = useLive(engine.now);
+  return { room: 'value' in now ? now.value : null, unread: now.is === 'unknown' ? now.why : null, old: now.is === 'old' };
+}
+type One = ReturnType<typeof useOne>;
+/** Throws the words of a no, so that they stand where somebody pressed. */
+async function sure<T>(work: Promise<Payouts<T>>): Promise<T> {
+  const one = await work;
+  if ('refused' in one) throw new Error(one.words);
+  return one.is;
+}
+const NAME = /^\s*@?[a-z0-9_]{3,32}\s*$/i;
+const Bad = ({ one }: { one: One }): JSX.Element | null =>
+  one.bad ? (
+    <p className="rk-warn po-bad" role="alert">
+      {one.bad}
+    </p>
+  ) : null;
+const Row = ({ name, children }: { name: string; children: ReactNode }): JSX.Element => (
+  <div>
+    <dt>{name}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+const Line = ({ label, ...input }: { label: string } & JSX.IntrinsicElements['input']): JSX.Element => (
+  <label className="po-line">
+    <span>{label}</span>
+    <span className="rk-field">
+      <input autoComplete="off" spellCheck={false} {...input} />
+    </span>
+  </label>
+);
+
+/** The firm's name, who approves, done. */
+export function OpenDesk({ engine, limits }: { engine: PayoutsPart; limits: DeskRoom['limits'] }): JSX.Element {
+  const [name, call] = useState(''),
+    [approver, ask] = useState(''),
+    one = useOne(),
+    wrong = approver.trim() !== '' && !NAME.test(approver),
+    off = !!one.busy || !name.trim() || wrong,
+    two = twoSays(limits);
+  const go = (e: FormEvent): void => {
+    e.preventDefault();
+    if (!off) void one.run('open', async () => sure(engine.open(name.trim(), approver.trim() || null)));
+  };
+  return (
+    <form className="po-form" onSubmit={go}>
+      <h2>Open your payout desk</h2>
+      <p className="rk-note">{TELLS}</p>
+      <Line label="Firm" maxLength={80} placeholder="Name your people know" value={name} onChange={(e) => call(e.target.value)} />
+      <Line
+        label="Who approves with you"
+        maxLength={40}
+        placeholder="@name"
+        autoCapitalize="none"
+        value={approver}
+        onChange={(e) => ask(e.target.value)}
+      />
+      <p className={wrong ? 'rk-warn' : 'rk-note'}>
+        {wrong ? 'A name has 3 to 32 letters, digits or _.' : [two, 'You get a link for them.'].filter(Boolean).join(' ')}
+      </p>
+      <Bad one={one} />
+      <button type="submit" className="press" disabled={off}>
+        {one.busy ? 'Opening…' : 'Open payout desk'}
+      </button>
+    </form>
+  );
+}
+const linkTo = (part: string): string => `${location.origin}/my/payouts/${part}`;
+function Approver({ engine, desk, limits }: { engine: PayoutsPart; desk: RoomDesk; limits: DeskRoom['limits'] }): JSX.Element | null {
+  const { approver } = desk,
+    [asks, ask] = useState(false),
+    [typed, type] = useState(''),
+    one = useOne(),
+    off = !!one.busy || !NAME.test(typed);
+  if (approver?.joined) return null;
+  if (approver && !asks)
+    return (
+      <div className="po-link">
+        <p className="rk-note">{`Send @${approver.handle} this link. It opens for nobody else. Until they have opened it, nothing can be approved.`}</p>
+        <code>{linkTo(`join/${approver.code}`)}</code>
+        <div className="po-acts">
+          <Copy of={linkTo(`join/${approver.code}`)} words="Copy link" />
+          <button type="button" className="m-copy" onClick={() => ask(true)}>
+            Somebody else
+          </button>
+        </div>
+      </div>
+    );
+  return (
+    <form
+      className="po-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!off) void one.run('name', async () => sure(engine.approver(typed.trim()))).then((done) => done && (ask(false), type('')));
+      }}
+    >
+      <Line
+        label="Who approves with you"
+        maxLength={40}
+        placeholder="@name"
+        autoCapitalize="none"
+        value={typed}
+        onChange={(e) => type(e.target.value)}
+      />
+      {twoSays(limits) ? <p className="rk-note">{twoSays(limits)}</p> : null}
+      <Bad one={one} />
+      <div className="po-acts">
+        <button type="submit" className="press quiet" disabled={off}>
+          {one.busy ? 'Saving…' : 'Name them'}
+        </button>
+        {asks ? (
+          <button type="button" className="m-copy" onClick={() => ask(false)}>
+            Cancel
+          </button>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+export function Desk({ engine, room, to }: { engine: PayoutsPart; room: DeskRoom; to(at: string): void }): JSX.Element {
+  const { desk, limits } = room;
+  if (!desk) return <OpenDesk engine={engine} limits={limits} />;
+  return (
+    <div className="po-form">
+      <h2>{desk.name}</h2>
+      <dl className="po-sums">
+        <Row name="Paid from">Your wallet, {short(desk.wallet)}</Row>
+        <Row name="Approves with you">
+          {desk.approver ? `@${desk.approver.handle}${desk.approver.joined ? '' : ', not yet'}` : 'Nobody'}
+        </Row>
+        <Row name="Most in one payout">
+          {brief(limits.perPayout)}, {peopleSays(limits.people)}
+        </Row>
+        <Row name="Fee">None</Row>
+      </dl>
+      <Approver engine={engine} desk={desk} limits={limits} />
+      <button type="button" className="press" onClick={() => to('new')}>
+        New payout
+      </button>
+    </div>
+  );
+}
+export const ApprovesFor = ({ room }: { room: DeskRoom }): JSX.Element | null =>
+  room.approvesFor.length ? (
+    <p className="rk-note po-pad">{`You approve for ${room.approvesFor.map(({ firm, by }) => `${firm} (@${by})`).join(', ')}.`}</p>
+  ) : null;
+/** What waits for them stands first. */
+export function List({ room, to, on }: { room: DeskRoom; to(at: string): void; on?: string | undefined }): JSX.Element {
+  const all = [...room.payouts].sort((a, b) => Number(b.waitsForMe) - Number(a.waitsForMe));
+  return all.length ? (
+    <div className="po-list">
+      {all.map((one) => (
+        <button key={one.id} type="button" className="py-hit" aria-current={one.id === on || undefined} onClick={() => to(one.id)}>
+          <Letter of={one.title} dim={!one.waitsForMe && !isMoving(one)} />
+          <span>
+            <b>{one.title}</b>
+            <small>
+              {[stateSays(one), one.role === 'approver' ? one.firm : peopleSays(one.people), dayDate(Date.parse(one.createdAt))].join(
+                ' · ',
+              )}
+            </small>
+          </span>
+          <b className="po-sum">{one.total === null ? '–' : cash(one.total)}</b>
+          <Sign of="go" />
+        </button>
+      ))}
+    </div>
+  ) : (
+    <p className="rk-note po-pad">No payouts yet.</p>
+  );
+}
+
+/** What somebody pastes or takes from a file. What is wrong with it is said by the service, line by line. */
+function Typed({ value, set, off }: { value: string; set(to: string): void; off: boolean }): JSX.Element {
+  return (
+    <>
+      <label className="po-line">
+        <span>One person a line: address, amount, name</span>
+        <textarea
+          rows={7}
+          spellCheck={false}
+          autoCapitalize="none"
+          autoComplete="off"
+          disabled={off}
+          placeholder={'0x…, 1250, Ada\n0x…, 980.50, Sam'}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+        />
+      </label>
+      <label className="m-copy po-file">
+        Take it from a file
+        <input
+          type="file"
+          accept=".csv,.txt,text/csv,text/plain"
+          disabled={off}
+          onChange={(e) => {
+            const [file] = e.target.files ?? [];
+            e.target.value = '';
+            if (file) void file.text().then(set);
+          }}
+        />
+      </label>
+    </>
+  );
+}
+export function New({ engine, to }: { engine: PayoutsPart; to(at: string): void }): JSX.Element {
+  const [title, call] = useState(''),
+    [list, write] = useState(''),
+    // One number for this list. Pressed again, also after a lost answer, it is the same payout.
+    [id, renew] = useState(() => crypto.randomUUID()),
+    one = useOne(),
+    off = !!one.busy || !title.trim() || !list.trim(),
+    changed = (set: (to: string) => void) => (next: string) => {
+      one.hush();
+      renew(crypto.randomUUID());
+      set(next);
+    };
+  const go = (e: FormEvent): void => {
+    e.preventDefault();
+    if (off) return;
+    const csv = withHeading(list);
+    if (csv !== list) write(csv);
+    void one.run('make', async () => to((await sure(engine.make(id, title.trim(), csv))).id));
+  };
+  return (
+    <form className="py-bill po-form" onSubmit={go}>
+      <Top title="New payout" press={() => to('')} words="Cancel" />
+      <Line label="For" maxLength={80} placeholder="January" value={title} onChange={(e) => changed(call)(e.target.value)} />
+      <Typed value={list} set={changed(write)} off={!!one.busy} />
+      <p className="rk-note">The people you pay see your firm and what it is for.</p>
+      <Bad one={one} />
+      <button type="submit" className="press" disabled={off}>
+        {one.busy ? 'Checking…' : 'Check the list'}
+      </button>
+    </form>
+  );
+}
+function People({ of }: { of: RoomPayout }): JSX.Element {
+  const whole = of.problems.filter((one) => one.line === null);
+  return (
+    <>
+      {whole.map((one) => (
+        <p key={one.says} className={one.level === 'error' ? 'rk-warn' : 'rk-note'}>
+          {one.says}
+        </p>
+      ))}
+      <ol className="po-people" aria-label="People on this list">
+        {of.lines.map((one) => (
+          <li key={one.line}>
+            <span>
+              <b>{one.name ?? short(one.address)}</b>
+              <small title={one.address}>
+                {one.name ? short(one.address) : one.newAddress && of.role === 'owner' ? 'New address' : ''}
+              </small>
+            </span>
+            <b>{/^\d+(\.\d+)?$/.test(one.amount) ? cash(one.amount) : one.amount || '–'}</b>
+            {one.state === 'refused' || one.state === 'returned' ? (
+              <p className="rk-warn">Couldn’t be paid. The amount came back.</p>
+            ) : null}
+            {of.problems
+              .filter((p) => p.line === one.line)
+              .map((p) => (
+                <p key={p.says} className={p.level === 'error' ? 'rk-warn' : 'rk-note'}>
+                  {p.says}
+                </p>
+              ))}
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+interface OneProps {
+  readonly engine: PayoutsPart;
+  readonly id: string;
+  readonly room: DeskRoom;
+  readonly to: (at: string) => void;
+  readonly hold: HoldOf;
+}
+export function Payout(props: OneProps): JSX.Element {
+  const { engine, id, room, to } = props,
+    [every, set] = useState(2_000),
+    asked = useAsked(
+      useCallback(async () => {
+        const now = await engine.look(id);
+        set(now && isMoving(now) ? 2_000 : 10_000);
+        return now;
+      }, [engine, id]),
+      every,
+    );
+  if (!asked.is)
+    return (
+      <>
+        <Top title="Payout" press={() => to('')} words="Done" />
+        <p className="rk-note" role="status">
+          {asked.is === null
+            ? 'This payout isn’t here.'
+            : asked.lost === null
+              ? 'Loading the payout'
+              : 'This payout can’t be read right now. Don’t pay these people again.'}
+        </p>
+      </>
+    );
+  return (
+    <Stands key={`${id}:${asked.is.version}`} {...props} of={asked.is} lost={asked.lost !== null} again={asked.again} desk={room.desk} />
+  );
+}
+function Stands({
+  engine,
+  of,
+  to,
+  hold,
+  lost,
+  again,
+  desk,
+}: OneProps & { of: RoomPayout; lost: boolean; again(): Promise<void>; desk: RoomDesk | null }): JSX.Element {
+  const one = useOne(),
+    [edits, edit] = useState<string | null>(null),
+    [read, accept] = useState(false),
+    [why, say] = useState(''),
+    frozen = useFreeze(usePlug()),
+    isOwner = of.role === 'owner',
+    isDraft = of.state === 'draft',
+    approver = isOwner ? (desk?.approver ?? null) : null,
+    waitsToJoin = isDraft && approver !== null && !approver.joined,
+    /** Somebody on it was paid for the same thing before, so it has to be said what this is for. */
+    asksWhy = isDraft && of.problems.some((p) => p.paidBefore),
+    mine = isOwner && isDraft ? of.errors === 0 && !waitsToJoin : of.waitsForMe,
+    off =
+      !!one.busy || frozen !== false || lost || of.total === null || (isDraft && ((of.warnings > 0 && !read) || (asksWhy && !why.trim()))),
+    says = nowSays(of, approver?.handle ?? null),
+    does = (name: string, work: () => Promise<Payouts<RoomPayout>>): void =>
+      void one.run(name, async () => {
+        try {
+          await sure(work());
+        } finally {
+          await again();
+        }
+      });
+  if (edits !== null)
+    return (
+      <form
+        className="py-bill po-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const csv = withHeading(edits);
+          if (csv !== edits) edit(csv);
+          does('list', () => engine.change(of, csv));
+        }}
+      >
+        <Top title={of.title} press={() => edit(null)} words="Cancel" />
+        <Typed value={edits} set={edit} off={!!one.busy} />
+        <Bad one={one} />
+        <button type="submit" className="press" disabled={!!one.busy || !edits.trim()}>
+          {one.busy ? 'Checking…' : 'Check the list'}
+        </button>
+      </form>
+    );
+  return (
+    <div className={`py-bill po-one${of.state === 'paid' ? ' paid' : ''}`}>
+      <Top title={of.title} press={() => to('')} words="Done" />
+      <Sum>{of.total === null ? '–' : cash(of.total)}</Sum>
+      <p className="py-state" role="status">
+        {stateSays(of)}
+      </p>
+      {says ? <p className="rk-note">{says}</p> : null}
+      {lost ? <p className="rk-warn">No answer right now. This is the last we heard.</p> : null}
+      <dl className="po-sums">
+        <Row name={isOwner ? 'From' : 'Paid by'}>{isOwner ? `Your wallet · ${of.firm}` : of.firm}</Row>
+        <Row name="People">{of.people}</Row>
+        <Row name="Total">{of.total === null ? 'Not known yet' : cash(of.total)}</Row>
+      </dl>
+      <People of={of} />
+      {asksWhy ? (
+        <Line
+          label="What is this payment for?"
+          maxLength={120}
+          placeholder="Second half of January"
+          value={why}
+          onChange={(e) => say(e.target.value)}
+        />
+      ) : null}
+      {of.paysAgainFor ? <p className="rk-note">{`Somebody on this list was paid before. This is for: ${of.paysAgainFor}`}</p> : null}
+      {isDraft && of.warnings > 0 && of.errors === 0 ? (
+        <label className="po-check">
+          <input type="checkbox" checked={read} onChange={(e) => accept(e.target.checked)} />
+          <span>{of.warnings === 1 ? 'I read the note on this list.' : `I read the ${of.warnings} notes on this list.`}</span>
+        </label>
+      ) : null}
+      {waitsToJoin ? <p className="rk-warn">{`@${approver.handle} has to open your link before this can be approved.`}</p> : null}
+      {mine && frozen ? <p className="rk-warn">{FROZEN}</p> : null}
+      <Bad one={one} />
+      {mine
+        ? hold({
+            off,
+            go: () => does('approve', () => engine.approve(of, asksWhy ? why.trim() : undefined)),
+            words: one.busy === 'approve' ? 'Approving…' : `Hold to approve ${of.total === null ? '' : cash(of.total)}`,
+          })
+        : null}
+      {isOwner && of.state === 'awaiting_approval' && !of.waitsForMe ? (
+        <div className="po-acts">
+          <Copy of={linkTo(of.id)} words="Copy link for them" />
+        </div>
+      ) : null}
+      {isOwner ? (
+        <div className="po-acts">
+          {isDraft ? (
+            <button type="button" className="m-copy" disabled={!!one.busy} onClick={() => edit(listOf(of.lines))}>
+              Change the list
+            </button>
+          ) : null}
+          {of.state === 'awaiting_approval' || of.state === 'approved' ? (
+            <button type="button" className="m-copy" disabled={!!one.busy} onClick={() => does('back', () => engine.takeBack(of.id))}>
+              {one.busy === 'back' ? 'Taking back…' : 'Take back'}
+            </button>
+          ) : null}
+          {of.state === 'withdrawn' || of.state === 'expired' ? (
+            <button type="button" className="press quiet" disabled={!!one.busy} onClick={() => does('on', () => engine.goOn(of.id))}>
+              Use this list again
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <ReceiptNo of={of.transaction ?? of.id} />
+    </div>
+  );
+}
+
+/** What the second person's link opens. Under any other name it leads nowhere, and that is all it says. */
+export function Join({ engine, code, to }: { engine: PayoutsPart; code: string; to(at: string): void }): JSX.Element {
+  const one = useOne(),
+    [joined, set] = useState<Invitation | null>(null),
+    asked = useAsked(
+      useCallback(() => engine.invitation(code), [engine, code]),
+      null,
+    ),
+    said = asked.is,
+    is = joined ?? (said && 'is' in said ? said.is : null);
+  if (!is)
+    return (
+      <div className="po-form">
+        <h2>Approve payouts</h2>
+        <p className="rk-note" role="status">
+          {said && 'words' in said ? said.words : asked.lost === null ? 'Opening your link' : 'Your link can’t be read right now.'}
+        </p>
+        {said || asked.lost !== null ? (
+          <button type="button" className="press quiet" onClick={() => void asked.again()}>
+            Check again
+          </button>
+        ) : null}
+      </div>
+    );
+  return (
+    <div className="po-form">
+      <h2>{is.firm}</h2>
+      <p className="rk-note">
+        {is.joined
+          ? `You approve this firm’s payouts together with @${is.by}.`
+          : `@${is.by} asks you to approve this firm’s payouts. You see each list and its total, and approve it with your own wallet. Nothing is paid out of your wallet.`}
+      </p>
+      <Bad one={one} />
+      {is.joined ? (
+        <button type="button" className="press" onClick={() => to('')}>
+          See payouts
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="press"
+          disabled={!!one.busy}
+          onClick={() => void one.run('join', async () => set(await sure(engine.join(code))))}
+        >
+          {one.busy ? 'Saving…' : 'Approve for this firm'}
+        </button>
+      )}
+    </div>
+  );
+}
