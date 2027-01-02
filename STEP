@@ -1,6 +1,2 @@
-console.log(Object.keys(kit).join(' '));
-console.log(Object.keys(t).join(' '));
-await t.both('/money');
-await t.go('/money');
-console.log((await page.locator('body').innerText()).slice(0,2500));
-console.log(await page.evaluate(()=>[...document.querySelectorAll('input')].map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder))));
+print?.('p');
+return 'returned: ' + page.url();
