@@ -1,9 +1,2 @@
-t = await open('laptop');
-const h = await t.holdBack('balances');
-await page.reload();
-await page.getByRole('tab',{name:'Money'}).click();
-const seen = [];
-for (let i=0;i<10;i++) { await page.waitForTimeout(2500); const s = (await page.locator('body').innerText()); const all = s.match(/\$1,001\.\d\d/g); const eth = s.match(/Ethereum\n0\.001\n\$[\d.]+/); seen.push([all && all.join(' '), eth && eth[0].split('\n').pop()]); }
-await t.snap('40-money-held-again');
-await h.letGo();
-return seen;
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"mood":"all","phone":true,"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAw+WtW/VMAwruAyVnjVNx\nWShRGHWJ3g09ietXUcldG10SW7O/FzceO4aK3hXAB2vvHMF+ENdT+Gje1mK2rNGY\ngzyU61hoFCUsrbp3Sw/kY+3jk3f3M7YpmC+4KqjKOj7pjsPtlDheBj3FOt0leewI\nO45YL17xTeg/lE89c6vpr3KW2zYbfOLjmJ0yYf7BBsXOuUpxrsXkCQFfjWbG8rXA\n2Ehd4zLBfTDiRcgc6n+yL+uQfkCkABEr9XWqXJyr27n9JuuJYtrIeZeH3pXlGMYP\nzVhqqRBwRBjGPXcxxC+ls3klBoC7v37nOiBAW1TaQxT/+ON0PyjbK6I21P2N3a7j\nulkT3dAxe/L1niBLMjhnAUa0DxdNcA33mV0Q4D4Kyy1vGcyA0EjrlLKTRmkvSMG3\nc7tagxnyuHoFNmEdO9ujTnw7NmbQsiw4T4t/TdQT0W5mnv392R/wuNItxM5eVeyD\n1hOf6BVYwX1ZI1tVMfVXbq8E9TlOYHd7sfDo6XTv0SXK2FrPigLdDyH9TfvACubG\n4AOrKd94zJcIyBdSMUNlo/CtiCiXED82dxUdWNw0DzyMvRKQJ29XW6nPgZX6wb46\nMFtBqWOUT0ZIDFp6qsNA36m8/qebuMDYF+0WGQzH6EfJ6OQpUu6X2OEhBm9CPzEl\nii5r4v0ajWZPqPE8d/LXvP8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
