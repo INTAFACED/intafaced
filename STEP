@@ -1,8 +1,5 @@
-await page.getByRole('button',{name:'Close'}).last().click();
 const p = await home('phone');
-await p.go('/money');
-await p.page.waitForTimeout(3000);
-await p.ask('pay myself');
-await p.page.waitForTimeout(2000);
-await p.snap('search-pay-myself-phone');
-return [(await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200), await kit.pressable(p.page)];
+await p.page.getByRole('button',{name:'Review'}).click();
+await p.page.waitForTimeout(4000);
+await p.snap('paymyself-review-phone');
+return [(await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), await kit.pressable(p.page)];
