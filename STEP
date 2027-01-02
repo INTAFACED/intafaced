@@ -1,8 +1,4 @@
 const out = {};
 const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-await p.getByRole('button', { name: 'Done', exact: true }).click().catch(()=>{}); await p.waitForTimeout(1500); await p.getByRole('button', { name: '← Back' }).click().catch(()=>{}); await p.waitForTimeout(1500); await n.go('/money'); await p.waitForTimeout(2000);
-await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(3000); await n.draws(15);
-const to = p.getByRole('textbox', { name: 'To' }); await to.click(); await p.evaluate(x => navigator.clipboard.writeText(x), '0x1111111111111111111111111111111111111111'); await p.keyboard.press('Control+V'); await p.waitForTimeout(6000); await n.draws(15); await n.snap('addr'); let a = await txt(); out.a = a.slice(-800);
-await p.getByRole('textbox', { name: /Amount/ }).last().fill('18.75'); await p.waitForTimeout(3000); await n.snap('addr-amount'); a = await txt(); out.b = a.slice(-700);
-await p.getByRole('button', { name: /^Review/ }).last().click(); await p.waitForTimeout(6000); await n.draws(15); await n.snap('addr-review'); a = await txt(); out.c = a.slice(-900);
+await n.snap('addr'); await p.getByRole('button', { name: /^Send to 0x1111/ }).click(); await p.waitForTimeout(5000); await n.draws(15); await n.snap('addr-form'); let a = await txt(); out.b = a.slice(-900); out.press=(await kit.pressable(p)).toString().match(/textbox "[^"]*"/g);
 return JSON.stringify(out);
