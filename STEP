@@ -1,14 +1,9 @@
-const { rpc, after, friend, day, ph, rows } = G;
-const from = Date.now();
-const ready = async () => Object.fromEntries(await Promise.all([['money', 4062], ['people-pay', 4038], ['get-paid', 4064], ['firm-payouts', 4068]].map(async ([n, p]) => [n, await fetch(`http://127.0.0.1:${p}/ready`).then(async (r) => r.status === 200 ? 200 : r.status + ' ' + (await r.text()).slice(0, 160), (e) => e.message)])));
-let now; for (let n = 0; n < 60; n++) { now = await ready(); if (['money', 'people-pay', 'get-paid'].every((k) => now[k] === 200)) break; await kit.wait(1000); }
-print('rooms after', Math.round((Date.now() - from) / 1000), 's', JSON.stringify(now));
-await rpc('anvil_mine', ['0x10', '0x0']); await kit.wait(6000);
-print(JSON.stringify(await rows()));
-print('friend has', String(await after.inWallet(friend.user)));
-await day.visit(ph, '/money'); print(await ph.snap('after-crash-phone'));
-await day.visit(friend, '/money'); print(await friend.snap('after-crash-friend'));
-print('FRIEND SEES', (await friend.page.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 500));
-print('came', String(await G.pay('7')));
-print('friend has', String(await after.inWallet(friend.user)), JSON.stringify(await rows()));
-print(JSON.stringify(await ready()));
+const cp = process.getBuiltinModule('node:child_process');
+const ask = () => fetch('http://127.0.0.1:4064/ready').then(async (r) => r.status + ' ' + (await r.text()).slice(0, 120), (e) => e.message);
+print('before', await ask());
+const pid = cp.execSync("ss -ltnpH 'sport = :4064' | grep -oE 'pid=[0-9]+' | head -1").toString().trim().split('=')[1];
+process.kill(Number(pid), 'SIGTERM');
+const from = Date.now(); let now = ''; await kit.wait(1500);
+for (let n = 0; n < 60 && !now.startsWith('200'); n++) { now = await ask(); await kit.wait(1000); }
+print('after', Math.round((Date.now() - from) / 1000), 's', now);
+print('friend has', String(await G.after.inWallet(G.friend.user)), JSON.stringify(await G.rows()));
