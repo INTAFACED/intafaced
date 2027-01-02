@@ -1,28 +1,12 @@
-globalThis.week = { name: 'w4', price: 69000, friday: '2027-01-29T00:05:00Z', pay: '250' };
-// one payday week: win, move the clock to Friday, move the share, pay somebody, read the receipt
-const W = globalThis.week;
-const a = await t.long('BTC', 5000, { stop: W.price - 4000, target: W.price + 20000 });
-await kit.price('BTC', W.price + 3000); await page.waitForTimeout(4000);
-const closed = await t.close('BTC');
-await kit.clock(W.friday); await page.waitForTimeout(8000); await page.reload(); await page.waitForTimeout(8000);
-await t.go('/money'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^Pay yourself/ }).first().click(); await page.waitForTimeout(3000);
-const move = page.getByRole('dialog').getByRole('button', { name: /^Move/ }).first();
-const label = await move.innerText(); await move.click(); await page.waitForTimeout(40000);
-await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox', { name: 'To' }).fill('@trader_418da45b1fc6');
-await page.getByRole('textbox', { name: 'They get $' }).fill(W.pay);
-await page.waitForTimeout(2500);
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000);
-const b = page.getByRole('button', { name: /^Hold/ }).last(); const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(40000);
-await page.reload(); await page.waitForTimeout(8000);
-await t.go('/money'); await page.waitForTimeout(8000);
-const s = page.locator('details.pd-win summary');
-const out = [String(closed).match(/Closed [+−-]\$[\d.,]+/)?.[0], label];
-if (!(await s.count())) { await t.snap('receipt-' + W.name); out.push('RECEIPT NOT THERE'); }
-else { await s.first().click(); await page.waitForTimeout(2000); await t.snap('receipt-' + W.name); out.push((await page.locator('details.pd-win').first().innerText()).replace(/\n+/g, ' | ')); }
+ph = await home('phone'); const pg = ph.page; await pg.waitForTimeout(1000);
+await pg.reload(); await pg.waitForTimeout(8000);
+await pg.getByRole('button', { name: 'Money', exact: true }).last().click(); await pg.waitForTimeout(8000);
+const s = pg.locator('details.pd-win summary');
+if (!(await s.count())) { await ph.snap('receipt-missing'); return 'NOT THERE'; }
+await s.first().click(); await pg.waitForTimeout(2000);
+await ph.snap('receipt');
+const out = [(await pg.locator('details.pd-win').first().innerText()).replace(/\n+/g, ' | ')];
+await pg.getByRole('button', { name: 'Share as a picture' }).click(); await pg.waitForTimeout(3000);
+await ph.snap('receipt-share');
+out.push((await pg.locator('details.pd-win').first().innerText()).replace(/\n+/g, ' | '));
 return out.join('\n');
