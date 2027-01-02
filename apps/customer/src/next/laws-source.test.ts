@@ -390,7 +390,6 @@ live/account.ts
   .margin → margin
   .mark → markPrice
   .openedAt → from
-  .positions → size
   .price → price ×2
   .profit → unrealisedPnl | realisedPnl
   .size → size | amount ×2
@@ -425,6 +424,7 @@ live/account.ts
   =role → trigger
   =size → size
   =soFars → value
+  =standing → size
   =status → up
   =summary → by
   =told → value
