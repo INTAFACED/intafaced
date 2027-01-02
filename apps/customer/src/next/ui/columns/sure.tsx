@@ -349,7 +349,7 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
     case 'move orders':
       return moveTitle(d, spot ? `${b} coin` : b);
     case 'flip':
-      return `Turn ${b} around`;
+      return `Reverse ${b}`;
     case 'close all':
       return closesWhat(d, name);
     case 'leave':

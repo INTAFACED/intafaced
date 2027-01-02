@@ -217,7 +217,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ['Take profit', { k: 'exit', id: a.id, market, what: 'target' }],
         ...ends,
         ...(mode === 'isolated' ? [['Margin', { k: 'margin', id: a.id, market }] as [string, Any]] : []),
-        ['Turn around', sure({ do: 'flip', market })],
+        ['Reverse', sure({ do: 'flip', market })],
         ...(plug.shared ? [['Share', { k: 'share', market }] as [string, Page]] : []),
         ['Alert', { k: 'alert', id: a.id, market: a.main }],
       ]
