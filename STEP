@@ -1,11 +1,2 @@
-const p = await open('phone');
-const pg = p.page;
-await p.go('/money');
-await p.snap('34-phone-stop-money');
-const s = await pg.locator('body').innerText();
-const out = ['MONEY: ' + s.slice(s.indexOf('Transfers'), s.indexOf('Transfers') + 300)];
-await pg.getByRole('button', { name: /Test Stop came back|for Test Stop/ }).first().click();
-await pg.waitForTimeout(2000);
-await p.snap('35-phone-stop-page');
-out.push('PAGE: ' + (await pg.locator('body').innerText()).slice(0, 600));
-return out.join('\n---\n');
+const o = await kit.another('laptop', 'older', { older: true });
+return Object.keys(o).join(',') + '\n' + (await (o.page).locator('body').innerText()).slice(0, 900);
