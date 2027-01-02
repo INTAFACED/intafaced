@@ -1,25 +1,2 @@
-await page.keyboard.press('Escape');
-await page.waitForTimeout(500);
-const out = {};
-// fresh load, so that every part of the account is asked again
-await page.reload();
-await page.waitForTimeout(4000);
-await page.getByRole('button', { name: 'Your account' }).first().click();
-const ys = [];
-const t0 = Date.now();
-for (let i = 0; i < 16; i++) {
-  const y = await page.evaluate(() => {
-    const els = [...document.querySelectorAll('button')].filter(b => /^Your wallet/.test(b.innerText.trim()) && b.offsetParent);
-    return els.map(e => { let s = e; while (s && s.scrollHeight <= s.clientHeight + 5) s = s.parentElement; return Math.round(e.getBoundingClientRect().top + (s ? s.scrollTop : 0)); });
-  });
-  ys.push([Date.now() - t0, y.join('/')]);
-  await page.waitForTimeout(150);
-}
-out.ys = ys;
-await t.snap('p-account');
-const row = page.getByRole('button', { name: /^Your wallet/ }).last();
-await row.click();
-await page.waitForTimeout(2500);
-await t.snap('p-wallet');
-out.after = (await page.locator('body').innerText()).split('\n').slice(-40);
-return out;
+t = await open('phone');
+return {keys: Object.keys(t), hasPage: !!t.page, w: t.page ? t.page.viewportSize() : page.viewportSize()};
