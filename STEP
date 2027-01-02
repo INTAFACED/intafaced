@@ -1,1 +1,6 @@
-return (await page.locator('button:visible').allInnerTexts()).join(' | ').slice(-900) + '\n' + (await page.locator('body').innerText()).split('Your result').pop().slice(0,1200);
+await page.locator('button:visible',{hasText:/^0x5fc0/}).first().click({timeout:8000}); await page.waitForTimeout(5000);
+const b = (await page.locator('button:visible').allInnerTexts()).filter(x=>/copy|copying/i.test(x));
+const txt = await page.locator('body').innerText();
+const i = txt.search(/Start copying|Copy this|Copying/); 
+await t.snap('18-trader');
+return b.join(' | ') + '\n' + (i>=0? txt.slice(Math.max(0,i-600), i+600) : 'no copy words');
