@@ -1,4 +1,6 @@
-const h=await home('phone'); const p=h.page??h;
-await h.go?.('/trade').catch(()=>{}); await p.waitForTimeout(1500);
-await h.snap('phone-a');
-print(p.url(), await p.evaluate(()=>[...document.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.textContent).trim().slice(0,30)).join(' | ')));
+const p=t.page;
+await p.getByRole('button',{name:'New alert'}).first().click(); await p.waitForTimeout(700);
+print(await p.evaluate(()=>{const f=document.activeElement?.closest('form')??document.querySelector('form.cond,.cond');return f?.innerText.slice(0,500)}));
+const s=p.locator('.cond select').first(); print(await p.locator('select').count());
+print(await p.evaluate(()=>[...document.querySelectorAll('select')].map(s=>[s.getAttribute('aria-label'),[...s.options].map(o=>o.text+'='+o.value).slice(-4)])));
+await t.snap('new-alert');
