@@ -1,11 +1,5 @@
 const p = mm.t.page;
-await p.getByPlaceholder('0', { exact: true }).last().fill('25');
-const to = p.getByPlaceholder(/@handle/).last(); await to.fill('trader_7504b18b2d45'); await kit.wait(2500);
-print((await p.getByRole('button').allInnerTexts()).slice(-8));
-await mm.t.snap('friend-form');
-const r = p.getByRole('button', { name: /^Review/ }).last(); await r.click(); await kit.wait(3000);
-print('asks 1', (await mm.yes())?.slice(0, 900));
-await kit.wait(4000);
-print('more', (await mm.asks())?.slice(0, 500));
+for (let i = 0; i < 4; i++) { const a = await mm.yes(); print(i, a?.slice(0, 600)); await kit.wait(3500); if (!a) break; }
 await mm.t.snap('friend-review');
-print((await kit.squash(p.locator('body'))).slice(-700));
+print((await kit.squash(p.getByRole('dialog').last())).slice(-900));
+print((await kit.squash(p.locator('body'))).slice(-500));
