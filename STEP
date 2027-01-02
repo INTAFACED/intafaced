@@ -1,4 +1,18 @@
 t = await open('laptop'); const p = t.page;
+const hold = async (name) => { const b = p.getByRole('button',{name}); const box = await b.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); await p.waitForTimeout(3000); };
+await kit.depth('SOL', 50000); await kit.price('SOL', 150);
+await p.getByText('Home',{exact:true}).first().click(); await p.waitForTimeout(800);
+await t.ask('buy $600 SOL coin'); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Review Enter'}).click(); await p.waitForTimeout(2000);
+await hold('Hold to buy SOL');
 await p.getByRole('button',{name:'Close',exact:true}).first().click(); await p.waitForTimeout(800);
-await p.getByText('Home',{exact:true}).first().click().catch(()=>{}); await p.waitForTimeout(1000); await t.snap('homeafter');
-return (await p.locator('body').innerText()).slice(0,2000);
+await t.ask('stop loss on my SOL coin at 147'); await p.waitForTimeout(1200);
+await p.getByRole('option',{name:/SOL-USDC 147/}).click(); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'Review Enter'}).click(); await p.waitForTimeout(2000);
+const allow = p.getByRole('button',{name:'Allow stops Enter'}); if (await allow.count()) { await allow.click(); await p.waitForTimeout(5000); }
+const rev = (await p.locator('body').innerText()).split('SOL, coin').pop().slice(-700);
+await hold('Hold to set stop loss');
+await t.snap('s2set');
+await kit.depth('SOL', 10); await kit.price('SOL', 146.9); await p.waitForTimeout(2000); await t.snap('s2part');
+const a = (await p.locator('body').innerText()).split('SOL, coin').pop().slice(0,900);
+return rev + '\n=== after trigger ===\n' + a;
