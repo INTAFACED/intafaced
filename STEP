@@ -1,5 +1,4 @@
-link = await page.locator('a[href*="/pay/"], input[value*="/pay/"]').first().evaluate(e => e.href || e.value);
-buyer = await kit.another('laptop', 'buyer');
-await buyer.page.goto(link); await buyer.page.waitForTimeout(8000);
-await buyer.snap('buyer-page');
-return (await buyer.page.evaluate(() => document.body.innerText)).slice(0, 700) + '\n' + JSON.stringify(await kit.pressable(buyer.page)).slice(-500);
+const p = buyer.page;
+await p.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await p.waitForTimeout(6000);
+await buyer.snap('buyer-account');
+return (await p.evaluate(() => document.body.innerText)).slice(0, 500) + '\n' + JSON.stringify(await kit.pressable(p)).slice(-500);
