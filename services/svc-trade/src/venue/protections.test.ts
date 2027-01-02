@@ -2002,7 +2002,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       const asked = vi.spyOn(door, 'assertOwnerConnected').mockRejectedValue(no);
       await expect(restWithExits()).rejects.toBe(no);
       expect(asked.mock.calls[0]?.slice(0, 2)).toEqual([person, owner]);
-      expect((await p.list(person, owner)).filter((v) => v.restsOn === 'entry')).toEqual([]);
+      expect(exitStore.rows.size).toBe(0);
     });
 
     it('sets both on the 0.5 that fills with no page open, then on the 0.3 that fills after, and never twice', async () => {
