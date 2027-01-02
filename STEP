@@ -1,3 +1,4 @@
-await page.mouse.click(700,300);
-const btns = await page.evaluate(()=>[...document.querySelectorAll('button, [role=button]')].filter(b=>{const r=b.getBoundingClientRect(); return r.top>690&&r.top<730&&r.width>0}).map(b=>(b.getAttribute('aria-label')||b.textContent)+' @'+Math.round(b.getBoundingClientRect().x)));
-return btns;
+await page.getByRole('button', { name: /^48,000/ }).first().click(); await page.waitForTimeout(1500);
+const inputs = await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label')||e.closest('label')?.innerText, e.value, document.activeElement===e]));
+await t.snap('d-10-edit');
+return { inputs, press: (await kit.pressable(page)).slice(-500) };
