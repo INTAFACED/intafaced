@@ -1,10 +1,9 @@
-await page.waitForTimeout(25000);
-await t.go('/activity');
-await page.waitForTimeout(4000);
 await page.keyboard.press('Escape');
-const q = page.getByText(/Why did my cash change today/i);
-const has = await q.count();
-if (has) await q.first().click(); else await t.ask('why did my cash change today');
-await page.waitForTimeout(3000);
+await page.waitForTimeout(500);
+await page.getByRole('tab', { name: 'Activity' }).first().click();
+await page.waitForTimeout(4000);
+const q = page.getByText('Why did my cash change today?').first();
+await q.click();
+await page.waitForTimeout(4000);
 await t.snap('cash');
-return {has, text: (await page.locator('body').innerText()).slice(0,2200)};
+return (await page.locator('details.cash-day').innerText());
