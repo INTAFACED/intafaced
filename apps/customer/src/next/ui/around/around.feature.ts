@@ -3,11 +3,11 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Welcome tour',
   called: ['way around', 'show me around', 'tour', 'intro', 'introduction', 'onboarding', 'first steps', 'welcome films', 'guide'],
-  for: 'Shows somebody new in a few short pictures what the app does, and ends at their own desk or Markets.',
+  for: 'Shows whoever asks in a few short pictures what the app does, and ends at their own desk or Markets.',
   never: [
     'It can neither order nor sign.',
     'Continue, Back, Skip and Escape work at any moment, also when a film never comes.',
-    'It comes by itself once: not at the next visit, and not to somebody who is signed in.',
+    'It never comes by itself: somebody asks for it by its name, or by a link.',
     'What is an example says so.',
   ],
   note: 'Desktop plays films, the phone draws pictures with live prices. “Show me around” reopens it.',
@@ -15,13 +15,13 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/around/index.tsx', phone: 'apps/customer/src/next/ui/phone-around/guide.ts' },
   code: [
     'apps/customer/src/next/ui/around/index.tsx',
-    'apps/customer/src/app/comes-new.ts#comesNew',
+    'apps/customer/src/app/asks-around.ts#asksAround',
     'apps/customer/src/next/base/around.ts',
     'apps/customer/src/next/base/command/rows.ts#placesOf',
     'apps/customer/src/next/ui/phone-around/guide.ts',
     'apps/customer/src/next/base/phone-around.ts',
   ],
-  decides: ['comesNew'],
+  decides: ['asksAround'],
   proof: [
     'apps/customer/src/next/base/around.test.ts',
     'apps/customer/src/next/ui/around/index.test.tsx',

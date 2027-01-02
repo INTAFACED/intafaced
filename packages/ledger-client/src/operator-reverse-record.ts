@@ -35,7 +35,6 @@ export const LEDGER_OPERATOR_REVERSE = defineProcedure({
     'ledger.tx_not_found': 'NOT_FOUND',
     'ledger.invalid_entry': 'BAD_REQUEST',
     [OPERATOR_REVERSE_ALREADY_REVERSED]: 'CONFLICT',
-    'ledger.reversal_final': 'CONFLICT',
     'ledger.insufficient_funds': 'BAD_REQUEST',
     'ledger.owner_identity_space': 'BAD_REQUEST',
     'ledger.unauthenticated': 'UNAUTHORIZED',

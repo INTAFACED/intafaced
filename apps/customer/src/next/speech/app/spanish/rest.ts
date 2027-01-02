@@ -503,6 +503,7 @@ export default {
   'Your trades aren’t counted yet': 'Tus operaciones aún no se cuentan',
   'If all prices move': 'Si todos los precios se mueven',
   'If every price moves, you make': 'Si todos los precios se mueven, ganas',
+  'If every price moves, the open wallet makes': 'Si todos los precios se mueven, la billetera abierta gana',
   'No price can touch your dollars': 'Ningún precio puede tocar tus dólares',
   'If prices stay': 'Si los precios no cambian',
   'Waiting for the newest figures. It comes back by itself.': 'Esperando las cifras más recientes. Vuelve solo.',

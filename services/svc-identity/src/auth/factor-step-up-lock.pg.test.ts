@@ -8,6 +8,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context, SamePersonActionType } from '@intafaced/contracts';
 import { doorForScope } from '@intafaced/contracts/customer-step-up';
+import { deviceKeyProofMessage } from '@intafaced/contracts/device-signature';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';
@@ -27,6 +28,14 @@ import { setPasskeyPurposes, setPasskeySecondStep } from './passkey-manage.js';
 import { createPasskeyManageRouter } from '../passkey-manage-router.js';
 import { createTotpLifecycleRouter } from '../totp-lifecycle-router.js';
 import { EmailChange } from '../account/email-change.js';
+import { ReceiveContactService } from '../account/receive-contacts.js';
+import { SocialSignin } from '../social/social-signin.js';
+import { DeviceKeys } from './device-keys.js';
+import { hybridPair } from './hybrid-pair.testkit.js';
+import { hybridFingerprintOf } from './hybrid-signature.js';
+import { completeDueMfaReset, confirmMfaReset, startMfaReset } from './mfa-reset.js';
+import { RecoveryKeys } from './recovery-keys.js';
+import { linkEmailCode, unlinkSigninMethod } from './signin-methods.js';
 import { encodeCbor } from './cbor.js';
 import { b64urlEncode, buildAuthenticatorData, buildClientDataJSON, coseKeyFromJwk, type RegistrationResponseJSON } from './webauthn.js';
 
@@ -468,6 +477,108 @@ if (!available) {
     await db.sql`DELETE FROM account_self_freezes WHERE user_id = ${userId}`;
     await email.confirm({ ...mine, code: mailed[0]! });
     await expect(setPasskeySecondStep(db.sql, userId, true)).resolves.toBe(true);
+  });
+
+  // Catches: a way in that still changes on a locked or self-frozen account, so whoever holds a stolen session or mailbox swaps the owner's ways in for their own while the owner believes it is shut.
+  it('changes no way in, no device key, no recovery key and no contact while a security lock or a freeze of the owner holds', async () => {
+    const { userId, credentialId } = await accountWithPasskey();
+    const c = await sessionCtx(userId, true);
+    const sid = c.principal!.sid!;
+    const device = randomUUID();
+    await db.sql`INSERT INTO trusted_devices (id, user_id, device_key_hash, label, first_seen_at, last_seen_at, trusted_by)
+      VALUES (${device}, ${userId}, ${'0'.repeat(64)}, 'laptop', now(), now(), 'sign-up')`;
+    await db.sql`UPDATE sessions SET trusted_device_id = ${device} WHERE id = ${sid}`;
+    await db.sql`UPDATE users SET email_verified_at = now() WHERE id = ${userId}`;
+    const started = await auth.startTotpEnrolment(userId, VERIFIED_FACTOR);
+    await auth.confirmTotpEnrolment(userId, VERIFIED_FACTOR, started.secret, totp(started.secret));
+    const wallet = `0x${'ab'.repeat(20)}`;
+    await db.sql`INSERT INTO wallet_identities (address, user_id) VALUES (${wallet}, ${userId})`;
+    await db.sql`INSERT INTO social_identities (provider, subject, user_id) VALUES ('google', ${userId}, ${userId})`;
+
+    const proved = { require: async () => undefined };
+    const owner = { ...c.principal!, mfa: true } as never;
+    const recovery = new RecoveryKeys(db.sql, proved as never);
+    const added = await recovery.add(owner, {
+      kind: 'key',
+      label: 'safe',
+      publicKey: generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'jwk' }) as never,
+      clientRequestId: randomUUID(),
+    });
+    const reset = {
+      sql: db.sql,
+      mail: { send: async () => undefined },
+      waitSeconds: 0,
+      codeTtlSeconds: 600,
+      maxAttempts: 5,
+      subjectKey: 'a-subject-key-that-is-long-enough-for-tests',
+      now: () => new Date(),
+      log: { warn() {} },
+    };
+    const begun = await startMfaReset(reset, userId);
+    const [queued] = await db.sql<Array<{ code: string }>>`
+      SELECT code FROM mail_outbox WHERE dedupe_key = ${`mfa-reset-code:${begun.resetId}`}`;
+    const contacts = new ReceiveContactService({
+      sql: db.sql,
+      settings: { max: 5, codeTtlSeconds: 600, codeMaxAttempts: 5 },
+      mail: { send: async () => undefined },
+      log: { warn() {} },
+    } as never);
+    const me = { userId, sessionId: sid } as never;
+    const { publicKey, sign } = hybridPair();
+    const keyRequest = randomUUID();
+    const { fingerprint } = (await hybridFingerprintOf(publicKey))!;
+    const proof = sign(deviceKeyProofMessage({ fingerprint, clientRequestId: keyRequest }));
+    const social = new SocialSignin(db.sql, {} as never);
+
+    const doors: Record<string, () => Promise<unknown>> = {
+      'a passkey removed': () => auth.removeWebauthnCredential(userId, VERIFIED_FACTOR, credentialId),
+      'a wallet removed': () => unlinkSigninMethod(db.sql, userId, `wallet_siwe:${wallet}` as never),
+      'the e-mail code added': () => linkEmailCode(db.sql, userId),
+      'a provider account added': () => social.link(userId, 'apple', { subject: 'else' } as never),
+      'a provider account removed': () => social.unlink(userId, 'google'),
+      'a signing key added': () => new DeviceKeys(db.sql, proved as never).add(owner, { publicKey, proof, clientRequestId: keyRequest }),
+      'a recovery key revoked': () => recovery.revoke(owner, { keyId: added.keys[0]!.id, clientRequestId: randomUUID() }),
+      'another heir': () => recovery.setPlan(owner, { heirHandle: 'somebody', threshold: 1, clientRequestId: randomUUID() }),
+      'the second step reset, begun': () => startMfaReset(reset, userId),
+      'the second step reset, confirmed': () => confirmMfaReset(reset, { resetId: begun.resetId, code: queued!.code }),
+      'a contact added': () => contacts.add(me, { channel: 'email', target: 'elsewhere@example.com' }),
+    };
+    const all = async () =>
+      (
+        await db.sql`
+          SELECT password_hash, totp_secret, webauthn_creds, email_code_signin,
+                 (SELECT count(*)::int FROM wallet_identities WHERE user_id = u.id) AS wallets,
+                 (SELECT array_agg(provider) FROM social_identities WHERE user_id = u.id) AS providers,
+                 (SELECT count(*)::int FROM device_signing_keys WHERE user_id = u.id) AS device_keys,
+                 (SELECT count(*)::int FROM recovery_keys WHERE user_id = u.id AND revoked_at IS NULL) AS recovery_keys,
+                 (SELECT count(*)::int FROM receive_contacts WHERE user_id = u.id) AS contacts,
+                 (SELECT array_agg(state) FROM mfa_resets WHERE user_id = u.id) AS resets
+            FROM users u WHERE id = ${userId}`
+      )[0];
+    const before = await all();
+
+    await securityLock.lock(userId, { kind: 'self', userId });
+    for (const [door, knock] of Object.entries(doors))
+      await expect(knock(), door).rejects.toMatchObject({ code: 'identity.security_locked' });
+    expect(await all()).toEqual(before);
+
+    await db.sql`DELETE FROM account_security_locks WHERE user_id = ${userId}`;
+    for (const reason of ['compromise', 'temporary']) {
+      await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, ${reason})`;
+      for (const [door, knock] of Object.entries(doors))
+        await expect(knock(), `${door} (${reason})`).rejects.toMatchObject({ code: 'identity.account_frozen_self' });
+      expect(await all()).toEqual(before);
+      await db.sql`DELETE FROM account_self_freezes WHERE user_id = ${userId}`;
+    }
+
+    // A reset whose time ran out before the freeze waits on, and goes through once the owner is back.
+    await confirmMfaReset(reset, { resetId: begun.resetId, code: queued!.code });
+    await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, 'compromise')`;
+    await expect(completeDueMfaReset(reset, userId)).resolves.toBe(false);
+    expect((await stateOf(userId)).totp).toBe(true);
+    await db.sql`DELETE FROM account_self_freezes WHERE user_id = ${userId}`;
+    await expect(doors['a signing key added']!()).resolves.toMatchObject({ trustedDevice: true });
+    await expect(completeDueMfaReset(reset, userId)).resolves.toBe(true);
   });
 
   // Catches: a new add-factor door that checks only the security lock, letting a factorless self-frozen session enrol a factor and lift its own freeze; the freeze lives in its own table, so no type or other test ties it to these doors.

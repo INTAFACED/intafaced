@@ -13,6 +13,7 @@ import {
   type ShopMessageType,
   type ShopOrder,
 } from '@intafaced/get-paid-contract';
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 import type { Address } from 'viem';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
@@ -23,7 +24,7 @@ import { madeBefore, notFound, positive } from './offers.js';
 import { isPaidNow, isStillPaid, paidWallet } from './paid-into.js';
 import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
-import { cameUnits, isSold, wholes, type OfferRow, type Whole } from './rows.js';
+import { cameUnits, isSold, wholes, type OfferRow, type Whole, notOnlyOpened } from './rows.js';
 import { takenBy, type Taken } from './taken.js';
 import { cameTo, iso, transactionOf } from './views.js';
 
@@ -93,6 +94,7 @@ export async function createShop(
   who: Who,
   { id, ...asked }: { id: string; name: string; site: string; hook?: string | undefined },
 ): Promise<{ shop: Shop; key: string | null }> {
+  if (readsAsOurs(asked.name)) throw new Refusal('get_paid.name_ours', 'Use your shop’s own name. This one reads as ours.');
   // All of its money goes there for as long as the key stands.
   const { into: wallet } = await paidWallet(app, who, true);
   const site = siteFrom(asked.site);
@@ -165,7 +167,8 @@ export async function createOrder(app: App, shop: ShopRow, { order: ref, ...aske
     const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
       SELECT count(*)::int AS n FROM shop_orders s JOIN offers o ON o.id = s.offer_id
       WHERE s.shop_id = ${shop.id} AND NOT s.quiet AND o.state = 'open' AND o.due_at > now()`;
-    if (n >= MOST_OPEN) throw new Refusal('get_paid.too_many', 'A lot of orders wait to be paid already. End some of them first.');
+    if (n >= MOST_OPEN && !(await makesRoom(tx, shop)))
+      throw new Refusal('get_paid.too_many', 'A lot of orders wait to be paid already. End some of them first.');
     const given = idFrom(shop.id, `order:${ref}`);
     const offer = ownId(shop.owner, given);
     await tx`
@@ -177,6 +180,26 @@ export async function createOrder(app: App, shop: ShopRow, { order: ref, ...aske
     return offer;
   });
   return orderNow(app, id);
+}
+/**
+ * Anybody can fill a basket and leave. So where so many wait, the oldest that nobody is paying is over, and a shop that is asked for it again makes a new
+ * one. What is younger than this, somebody may still be reading.
+ */
+const ROOM_AFTER = '15 minutes';
+async function makesRoom(tx: Db, shop: ShopRow): Promise<boolean> {
+  const old = await tx<OfferRow[]>`
+    SELECT o.* FROM shop_orders s JOIN offers o ON o.id = s.offer_id
+    WHERE s.shop_id = ${shop.id} AND NOT s.quiet AND o.state = 'open' AND o.due_at > now() AND o.created_at < now() - ${ROOM_AFTER}::interval
+      AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.offer_id = o.id AND (p.signature IS NOT NULL OR p.how = 'card' OR p.agreed OR p.seen IS NOT NULL))
+    ORDER BY o.created_at, o.id LIMIT 5`;
+  for (const offer of old) {
+    // The turn that a wallet takes when it signs: whoever is first has it.
+    await oneAtATime(tx, `offer:${offer.id}`);
+    if ((await takenBy(tx, offer)) !== null) continue;
+    await tx`UPDATE offers SET state = 'ended' WHERE id = ${offer.id}`;
+    return true;
+  }
+  return false;
 }
 async function theirOrder({ sql }: App, shop: ShopRow, ref: string): Promise<string> {
   const [row] = await sql<OrderRow[]>`SELECT * FROM shop_orders WHERE shop_id = ${shop.id} AND ref = ${ref}`;
@@ -266,10 +289,11 @@ export async function orderNow(app: App, id: string): Promise<ShopOrder> {
     const [row] = await tx<OrderRow[]>`SELECT * FROM shop_orders WHERE offer_id = ${id} FOR UPDATE`;
     const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE id = ${id}`;
     if (!row || !offer) throw notFound();
-    const all = await wholes(tx, tx`m.offer_id = ${id}`, 5_000);
+    const all = await wholes(tx, tx`m.offer_id = ${id} AND ${notOnlyOpened(tx)}`, 5_000);
     const now = standingOf(app, { ref: row.ref, offer, all, taken: await takenBy(tx, offer) });
     const said = JSON.stringify(now);
-    const waits = all.some((w) => [...w.payments, ...w.backs].some((p) => p.outcome === null));
+    // Also what somebody only opened: they have the words, and it can still come.
+    const [waits] = await tx`SELECT 1 FROM payments WHERE offer_id = ${id} AND kind IN ('pay', 'back') AND outcome IS NULL LIMIT 1`;
     const quiet = (now.state === 'paid' || now.state === 'over') && !waits;
     if (said === row.said) {
       await tx`UPDATE shop_orders SET quiet = ${quiet}, looked_at = now() WHERE offer_id = ${id}`;

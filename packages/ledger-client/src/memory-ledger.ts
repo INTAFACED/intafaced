@@ -55,6 +55,14 @@ export class MemoryLedger implements LedgerClient {
     }
   }
 
+  /** The reversal that keeps this booking out of the books now. A reversal made by mistake is reversed itself, and then the booking stands. */
+  private takenBackBy(booked: string): LedgerTx | null {
+    const reversalOf = (id: string) => this.journal().find((tx) => tx.reason === OPERATOR_REVERSAL_REASON && tx.meta['reverses'] === id);
+    let out: LedgerTx | null = null;
+    for (let next = reversalOf(booked); next; next = reversalOf(next.id)) out = out === null ? next : null;
+    return out;
+  }
+
   private async postOnce(request: PostRequest): Promise<LedgerTx> {
     assertIdempotencyKey(request.idempotencyKey);
 
@@ -73,7 +81,7 @@ export class MemoryLedger implements LedgerClient {
           this.options.onIdempotencyMismatch?.({ idempotencyKey: request.idempotencyKey, module: request.module, reason: request.reason });
         } catch {}
       }
-      const reversal = this.journal().find((tx) => tx.reason === OPERATOR_REVERSAL_REASON && tx.meta['reverses'] === existing.id);
+      const reversal = this.takenBackBy(existing.id);
       if (reversal)
         throw new LedgerError(
           `${request.idempotencyKey} was booked as ${existing.id} and taken back by reversal ${reversal.id}; it is not in the books, and nothing was booked now`,

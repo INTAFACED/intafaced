@@ -19,7 +19,8 @@ use std::time::{Duration, Instant as Clock};
 const WATCHES: Duration = Duration::from_secs(9);
 /// What they don't sign in this time never goes.
 const SIGNS_S: u32 = 90;
-const MOST_TRIES: u32 = 20;
+/// So many numbers are looked at in one go. The next round goes on where this one ended.
+const AT_ONCE: u32 = 20;
 /// A bank can send money back after it had arrived. For so long it is asked about that, once an hour.
 const BOUNCES_MS: i64 = 30 * super::DAY;
 const HOUR_MS: i64 = 3_600_000;
@@ -33,7 +34,7 @@ pub(super) enum Next {
     Rests,
 }
 
-pub(super) fn dollars(cents: i64) -> String {
+pub(in super::super) fn dollars(cents: i64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
 pub(super) fn inner<'a>(said: &'a Json, name: &str) -> Result<&'a Json, Refusal> {
@@ -330,8 +331,8 @@ impl Order {
             return self.straight_is_over(now, watched);
         }
         if self.stage == "arrived" && self.code.is_none() {
-            // Nobody waits for a bank that may still send it back.
-            return watched || now > self.arrived.unwrap_or(now).saturating_add(BOUNCES_MS);
+            // Nobody waits for a bank that may still send it back. When nobody looks, `bounced` ends it.
+            return watched;
         }
         !self.open() && (self.stage != "arrived" || !self.elsewhere || self.back > 0)
     }
@@ -357,7 +358,14 @@ impl Order {
     fn bounced(&mut self, bank: &Bank, d: &Deps<'_>) -> Result<Next, Refusal> {
         let (answer, _) = self.look_up(d, bank)?;
         if field(&answer, "state")? != "returned" || !self.is_this(&answer, "returned")? {
-            self.save_at(d, "arrived", d.now().0.saturating_add(HOUR_MS))?;
+            // Only an answer after its 30 days ends it. While the bank is silent, it may have sent it back.
+            let now = d.now().0;
+            let bounces = self.arrived.unwrap_or(now).saturating_add(BOUNCES_MS);
+            if now > bounces {
+                self.save_at(d, "arrived", i64::MAX)?;
+                return Ok(Next::Rests);
+            }
+            self.save_at(d, "arrived", now.saturating_add(HOUR_MS))?;
             return Ok(Next::Later);
         }
         let number = another(&self.id, 1);
@@ -568,7 +576,8 @@ impl Order {
 
 impl Bank {
     /// Back to the wallet it was paid from, out of the partner's and our part together. Ok: they are there. Otherwise it is asked again later, under the same
-    /// number. `elsewhere`: the shop gave no rupiah back for it.
+    /// number, for as long as it takes: whoever gave the rupiah back was told that the dollars come. After an hour somebody here hears of it.
+    /// `elsewhere`: the shop gave no rupiah back for it.
     pub(in super::super) fn dollars_back(
         &self,
         d: &Deps<'_>,
@@ -577,40 +586,79 @@ impl Bank {
         cents: i64,
         elsewhere: bool,
     ) -> Result<(), Refusal> {
-        let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
-        for n in 0..MOST_TRIES {
-            let refund = another(number, n);
-            let ask = Json::obj([
-                ("id", Json::str(paid)),
-                ("refund", Json::str(&refund)),
-                ("amount", Json::str(dollars(cents))),
-            ]);
-            for _ in 0..8 {
-                let Said::Yes(said) = spends.ask("/refund", ask.compact()) else {
-                    return Err(unavailable());
-                };
-                match field(inner(&said, "refund")?, "state")? {
-                    "arrived" => return Ok(()),
-                    "missed" => break,
-                    "to_sign" => {
-                        let to_sign = inner(inner(&said, "toSign")?, "typedData")?;
-                        let word = self.ask(Json::obj([
-                            ("op", Json::str("dollars")),
-                            ("ref", Json::str(number)),
-                            ("of", Json::str(paid)),
-                            ("elsewhere", Json::Bool(elsewhere)),
-                            ("toSign", to_sign.clone()),
-                        ]))?;
-                        let signed = Json::obj([
-                            ("refund", Json::str(&refund)),
-                            ("signature", Json::str(field(&word, "signature")?)),
-                        ]);
-                        let Said::Yes(_) = spends.ask("/refund-signed", signed.compact()) else {
-                            return Err(unavailable());
-                        };
+        let (from, since) = with(d.store(), |c| {
+            c.query_one(
+                "INSERT INTO bank.dollars_back(number,paid,since_ms) VALUES($1::text::uuid,$2::text::uuid,$3)
+                 ON CONFLICT(number) DO UPDATE SET number=EXCLUDED.number RETURNING missed,since_ms",
+                &[&number, &paid, &d.now().0],
+            )
+            .map(|r| (u32::try_from(r.get::<_, i32>(0)).unwrap_or(0), r.get::<_, i64>(1)))
+            .map_err(|e| pg(&e))
+        })?;
+        for n in from..from.saturating_add(AT_ONCE) {
+            match self.back_under(d, (paid, number), &another(number, n), cents, elsewhere) {
+                Ok(true) => return rail::dollars_there(d, paid, number),
+                // That one never arrives any more, whatever happens. Nothing else may take us past it.
+                Ok(false) => with(d.store(), |c| {
+                    c.execute(
+                        "UPDATE bank.dollars_back SET missed=GREATEST(missed,$2) WHERE number=$1::text::uuid",
+                        &[&number, &i32::try_from(n.saturating_add(1)).unwrap_or(i32::MAX)],
+                    )
+                    .map(|_| ())
+                    .map_err(|e| pg(&e))
+                })?,
+                Err(waits) => {
+                    if d.now().0 > since.saturating_add(HOUR_MS) {
+                        rail::dollars_late(d, paid, number, cents)?;
                     }
-                    _ => std::thread::sleep(Duration::from_millis(500)),
+                    return Err(waits);
                 }
+            }
+        }
+        Err(unavailable())
+    }
+    /// Under one number. True: they are there. False: it can never arrive under it, and only then another number may be tried. While nobody knows, it is an
+    /// error, however long that takes: under another number they could arrive twice.
+    fn back_under(
+        &self,
+        d: &Deps<'_>,
+        (paid, number): (&str, &str),
+        refund: &str,
+        cents: i64,
+        elsewhere: bool,
+    ) -> Result<bool, Refusal> {
+        let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
+        let ask = Json::obj([
+            ("id", Json::str(paid)),
+            ("refund", Json::str(refund)),
+            ("amount", Json::str(dollars(cents))),
+            ("reason", Json::str(number)),
+        ]);
+        for _ in 0..8 {
+            let Said::Yes(said) = spends.ask("/refund", ask.compact()) else {
+                return Err(unavailable());
+            };
+            match field(inner(&said, "refund")?, "state")? {
+                "arrived" => return Ok(true),
+                "missed" => return Ok(false),
+                "to_sign" => {
+                    let to_sign = inner(inner(&said, "toSign")?, "typedData")?;
+                    let word = self.ask(Json::obj([
+                        ("op", Json::str("dollars")),
+                        ("ref", Json::str(number)),
+                        ("of", Json::str(paid)),
+                        ("elsewhere", Json::Bool(elsewhere)),
+                        ("toSign", to_sign.clone()),
+                    ]))?;
+                    let signed = Json::obj([
+                        ("refund", Json::str(refund)),
+                        ("signature", Json::str(field(&word, "signature")?)),
+                    ]);
+                    let Said::Yes(_) = spends.ask("/refund-signed", signed.compact()) else {
+                        return Err(unavailable());
+                    };
+                }
+                _ => std::thread::sleep(Duration::from_millis(500)),
             }
         }
         Err(unavailable())

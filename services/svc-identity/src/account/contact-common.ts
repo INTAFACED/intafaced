@@ -5,7 +5,8 @@ import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { ActionApprovalError } from '../auth/action-approval-service.js';
 import type { PasswordResetMail } from '../auth/password-reset.js';
-import { compromiseFreezeHolds } from '../auth/freeze-link.js';
+import { AuthError } from '../auth/auth-service.js';
+import { assertFactorsMayChange } from '../auth/factor-gate.js';
 import { generateToken, hashToken } from '../auth/passwords.js';
 import { userCopy } from '../user-copy.js';
 
@@ -249,7 +250,12 @@ export async function assertLiveSession(tx: Queryable, userId: string, sessionId
 }
 
 export async function assertContactsMayChange(tx: Queryable, userId: string): Promise<void> {
-  if (await compromiseFreezeHolds(tx, userId)) throw new ContactError('identity.account_frozen_self');
+  try {
+    await assertFactorsMayChange(tx, userId);
+  } catch (err) {
+    if (err instanceof AuthError && err.code === 'identity.account_frozen_self') throw new ContactError('identity.account_frozen_self');
+    throw err;
+  }
 }
 
 export async function revokeOtherSessions(tx: Queryable, userId: string, sessionId: string): Promise<string[]> {

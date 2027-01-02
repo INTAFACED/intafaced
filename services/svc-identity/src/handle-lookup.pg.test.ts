@@ -12,6 +12,7 @@ import { RankService } from './rank/rank-service.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
 import { HandleSettingsService } from './profile/handle-settings.js';
+import { ProfileService } from './profile/profile-service.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -128,6 +129,19 @@ if (!available) {
       await change('Third_Name', 'Second_Name');
       await expect(change('Fourth_Name', 'Third_Name')).rejects.toMatchObject({ code: 'identity.handle_change_cap_reached' });
       expect(await handles.get(me)).toMatchObject({ handle: 'Third_Name', changesUsed: TEST_CAP, changesLeft: 0 });
+    });
+
+    it('nobody gets a name that reads as ours, at the start, later, or as the name they show', async () => {
+      await expect(person('Support_Team')).rejects.toMatchObject({ code: 'auth.handle_taken' });
+      const me = await person('Just_Me');
+      await expect(handles.change(me, { handle: '1ntafaced', fromHandle: 'Just_Me' })).rejects.toMatchObject({
+        code: 'identity.handle_taken',
+      });
+      const shown = new ProfileService(db.sql);
+      const show = async (displayName: string) =>
+        shown.update({ userId: me.userId, sessionId: me.sessionId, displayName, ifVersion: (await shown.get(me.userId)).version });
+      await expect(show('INTAFACED Support')).rejects.toMatchObject({ code: 'identity.handle_impersonation' });
+      expect(await show('Mary Support')).toMatchObject({ displayName: 'Mary Support' });
     });
 
     /*

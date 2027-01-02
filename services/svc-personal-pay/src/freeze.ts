@@ -37,18 +37,14 @@ export async function pausedNow(app: Pick<App, 'freeze' | 'log'>, id: string): P
 }
 /** What fell due in a freeze, or before one ended, never goes by itself afterwards: whoever got in may have signed it. */
 export const isOverdue = ({ now, changedAt }: Pause, due: Date): boolean => now || (changedAt !== null && changedAt >= due);
-/** Whether somebody outside may still be asked to carry out what they said yes to then: not once it was paused since, and not while nobody can say. */
-export async function mayStillGo(app: Pick<App, 'freeze' | 'stop' | 'log'>, owner: string, yes: Date): Promise<boolean> {
-  const pause = await pauseNow(app, owner);
-  return pause !== null && !isOverdue(pause, yes) && !(await app.stop.stopped());
-}
 /**
  * Has somebody outside carry out what a person said yes to. Whoever was told once may have done it, whatever became of their answer, so from then on they
  * are asked what became of it, and neither a freeze nor the hour changes that. Only where they never had it does the person's account decide again.
+ * Where it can't go any more they end it, so that whoever pays needn't wait until their word stops counting.
  * Null: nothing is known yet, and nobody was told now.
  */
 export async function tellOnce<Answer>(
-  app: Parameters<typeof mayStillGo>[0],
+  app: Pick<App, 'freeze' | 'stop' | 'log'>,
   one: {
     readonly row: { readonly owner: string; readonly signed_at: Date | null; readonly created_at: Date };
     /** After this nobody is told any more. In milliseconds. */
@@ -59,11 +55,17 @@ export async function tellOnce<Answer>(
     /** Writes down that they are told now, before they are. */
     readonly tells: () => Promise<void>;
     readonly tell: () => Promise<Answer>;
+    /** From here on they never do it, and say so for good. Where they did it already they say that. */
+    readonly end: () => Promise<Answer>;
   },
 ): Promise<Answer | null> {
   const became = one.wasTold ? await one.found() : null;
   if (became !== null) return became;
-  if (Date.now() >= one.before || !(await mayStillGo(app, one.row.owner, one.row.signed_at ?? one.row.created_at))) return null;
+  if (Date.now() >= one.before) return one.end();
+  // Paused since they said yes: it never goes. While nobody can say, nothing goes and nothing is given up.
+  const pause = await pauseNow(app, one.row.owner);
+  if (pause !== null && isOverdue(pause, one.row.signed_at ?? one.row.created_at)) return one.end();
+  if (pause === null || (await app.stop.stopped())) return null;
   if (!one.wasTold) await one.tells();
   return one.tell();
 }

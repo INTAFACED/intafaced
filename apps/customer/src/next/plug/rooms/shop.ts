@@ -86,13 +86,14 @@ export interface DrawerDay {
  since:Hands[];
  last:string;
 }
-/** Rupiah of one sale that go back. `checking`: nobody has said yet, and they count as gone until then. */
+/** Rupiah of one sale that go back, and count as gone until they are refused. `checking`: the guest hasn't got it yet. `onWayMs`: since then it is sure to come. */
 export interface GoneBack {
  id:string;
  sale:string;
  minor:string;
  state:'checking'|'done'|'refused';
  atMs:string|null;
+ onWayMs?:string|undefined;
 }
 /** What a cashier wants to have given back. Only the owner gives it, with this `id` as the refund's own. `no`: they won't. `agreed`: they signed a refund in dollars that leaves once the sale is final. */
 export interface RefundAsk {

@@ -57,6 +57,7 @@ export const SHARED = {
   'This was paid by phone just now. If you have taken cash for it, hand it back.':
     'QRIS baru saja dibayar. Kalau uang tunai sudah diterima, kembalikan ke pelanggan.',
   '{amount} received': '{amount} diterima',
+  '{amount} reversed': '{amount} dibatalkan',
   'The whole bill is paid: {amount}': 'Tagihan sudah lunas: {amount}',
   'The whole bill was paid: {amount}. {back} of it went back.': 'Sudah dibayar: {amount}. Di-refund {back}.',
   'Nobody can pay this code any more.': 'QRIS ini sudah tidak bisa dibayar.',
@@ -75,6 +76,7 @@ export const SHARED = {
   '{amount} given back in cash': 'refund tunai {amount}',
   cash: 'tunai',
   received: 'diterima',
+  reversed: 'dibatalkan',
   'not paid yet': 'belum dibayar',
   'Newest today, by you': 'Terbaru hari ini, oleh Anda',
   'Today, by you': 'Hari ini, oleh Anda',
@@ -84,7 +86,11 @@ export const SHARED = {
   Cash: 'Tunai',
   'One code takes up to {amount}. Split the bill, or take cash.': 'Satu QRIS maksimal {amount}. Pisah bayar atau terima tunai.',
   // Giving back.
-  '{amount} on its way back. No response yet, so don’t give it back another way.':
+  '{amount} is on its way to the guest. Usually there within a minute.':
+    'Refund {amount} sedang dikirim ke pelanggan. Biasanya sampai dalam satu menit.',
+  '{amount} is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.':
+    'Refund {amount} sedang dikirim ke pelanggan, lebih lama dari biasanya. Uangnya akan sampai sendiri, jadi jangan kembalikan tunai atau dengan cara lain.',
+  'Giving back {amount}. No response yet, so don’t give it back another way.':
     'Refund {amount} sedang diproses. Belum ada konfirmasi, jadi jangan kembalikan tunai atau dengan cara lain.',
   'Give money back': 'Refund',
   'Give back': 'Jumlah refund',

@@ -101,6 +101,8 @@ export const SHOPS_CREATE = defineProcedure({
     'get_paid.over': 'CONFLICT',
     /** Messages go only to shops that whoever runs this service has named. Orders can be read all the same. */
     'get_paid.hook_refused': 'BAD_REQUEST',
+    /** Whoever pays reads this name, so nobody's shop is called INTAFACED or Support. */
+    'get_paid.name_ours': 'BAD_REQUEST',
   },
   input: z.object({ id: idSchema, name: titleSchema, site: siteSchema, hook: pageOfShopSchema.optional() }).strict(),
   output: z.object({ shop: shopSchema, key: shopKeySchema.nullable() }),

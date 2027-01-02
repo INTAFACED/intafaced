@@ -16,13 +16,13 @@ import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
-import { Letter, ReceiptNo, Sum, afterSays, brief, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
+import { Letter, ReceiptNo, Sum, afterSays, brief, canUse, fromMinor, isLateBack, useAsked, useOne } from '../family.tsx';
 import { LoanFor } from '../borrow/to-pay.tsx';
 import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
 import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
+import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, RaiseLimit, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
 import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
 import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
@@ -375,7 +375,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         ...(first ? { back: first.cents } : {}),
       };
       try {
-        if (isOwn && partner)
+        if (isOwn && (partner || straight))
           await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner, savings: both?.savings, straight });
         else await bank.schedule(plan);
       } catch (error) {
@@ -540,6 +540,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {ownNo}
         </p>
       ) : null}
+      {isOwn && !frozen && !busy && asked.lost === null && costs && !own.tooMuch(costs) ? <RaiseLimit costs={costs} /> : null}
       {over && !isOwn ? (
         <p className="rk-warn">
           {preview.leavesMs
@@ -615,6 +616,11 @@ function checkAgain(order: BankOrder | null): number | null {
 /** The shop has its rupiah. From their wallet that is so before the network has written the last step down, and nobody has to stand there for that. */
 const hasIt = (order: BankOrder): boolean =>
   order.stage === 'arrived' || (order.stage === 'on_way' && !!order.fromWallet && !order.elsewhere);
+/** Dollars that the shop gave back and that aren't there yet, in the words that the shop reads too. */
+const onWayBack = (cents: string, sinceMs: string, into: string): string =>
+  isLateBack(sinceMs)
+    ? `${cash(fromMinor(cents))} is on its way to ${into} and takes longer than usual. It arrives by itself.`
+    : `${cash(fromMinor(cents))} is on its way to ${into}. Usually there within a minute.`;
 /**
  * The same where the dollars went straight to the partner and it hasn't paid the shop, or took that back. Only its word ends it and nobody here holds the
  * dollars, so none of this promises them. Null: the words of every other payment fit.
@@ -666,6 +672,14 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
     other = order.straight ? straightSays(order) : null;
   if (other) return other;
   if (hasIt(order)) {
+    if (order.elsewhere && back === null)
+      return { state: 'Money back', means: `This reached the shop after you paid another way. ${costs} is on its way to ${into}.` };
+    const going = order.backOnWay ? onWayBack(order.backOnWay.cents, order.backOnWay.sinceMs, into) : null;
+    if (going !== null)
+      return {
+        state: 'Paid',
+        means: `${costs} left ${from}. ${back === null ? '' : `The shop gave back ${back}, and it is in ${into}. `}${going}`,
+      };
     if (back === null)
       return {
         state: 'Paid',

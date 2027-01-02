@@ -494,6 +494,8 @@ export function createSessionController(
     return run;
   }
   function adopt(value: Session, notice: SessionNotice | null = null) {
+    // Another person signed in over the last one, without a sign-out between them.
+    if (state.session && state.session.userId !== value.userId) forgetDeviceSessionKeys();
     if (!value.subAccountId) latestMain = value;
     else if (wanted) memory.write(wanted);
     epoch += 1;
