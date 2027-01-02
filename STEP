@@ -1,6 +1,8 @@
 const out={};
 const o=globalThis.old;
-await o.page.getByRole('button',{name:/^Review/}).first().click(); await o.draws(8); await o.snap('l-older-tospending-review');
-let s=await o.page.locator('body').innerText(); const i=s.search(/stopped/); out.r=s.slice(Math.max(0,i-400),i+200);
-out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>/hold|confirm|send|move|back|sign/i.test(x)).slice(-6);
+await o.go('/account'); await o.draws(4);
+await o.page.getByRole('button',{name:/^Your wallet/}).first().click().catch(e=>out.e=e.message.slice(0,100)); await o.draws(8); await o.snap('l-older-walletpage');
+let s=await o.page.locator('body').innerText(); out.url=new URL(o.page.url()).pathname; const i=s.search(/key/i); out.k=(s.match(/[^\n]*(key|stopped)[^\n]*/gi)||[]).slice(0,14);
+await o.page.setViewportSize({width:390,height:844}); await o.page.reload(); await o.draws(10); await o.snap('l-older-narrow');
+out.narrow=(await o.page.locator('body').innerText()).slice(0,500);
 return out;
