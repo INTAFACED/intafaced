@@ -65,6 +65,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'bank.shop.other_number',
   'bank.shop.refund_asked',
   'money.card_asks',
+  'money.guard.higher_limit',
   // Where a seller's sales go, only to that seller (project-state decision PR #6092).
   'money.guard.paid_into_asked',
   'money.guard.paid_into_counts',

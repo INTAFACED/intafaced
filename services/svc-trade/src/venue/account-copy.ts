@@ -258,13 +258,21 @@ export class CopiesSeen {
  * A public account of the real exchange as play money. The practice exchange does all of it and keeps the address: this service only hands
  * the wish on and never writes the address down. Whose account it is, the guard on every `owner` has already asked.
  */
-export function accountCopyRouter(door: AccountCopyDoor | null | undefined, seen: CopiesSeen = new CopiesSeen(null)) {
+export function accountCopyRouter(
+  door: AccountCopyDoor | null | undefined,
+  seen: CopiesSeen = new CopiesSeen(null),
+  cameBack?: (who: UserVenueAccount & { readonly userId: string }) => Promise<void>,
+) {
   const guards = { refusalOf, checks: venueChecks };
   type Ask = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenueAccountCopy>> | undefined;
-  const told = async ({ userId, owner }: { userId: string; owner: string }, ask: Ask, mayLeave = false) => {
+  /** `gone`: the copy that stands there may go with this press. `replaced`: other trades may stand there after it. */
+  type Does = { readonly gone?: true; readonly replaced?: true };
+  const told = async ({ userId, owner }: { userId: string; owner: string }, ask: Ask, { gone, replaced }: Does = {}) => {
     const venue = await connected(door);
     const account = await (door ?? unavailable(venue)).account(owner);
-    if (mayLeave && !seen.has(account)) await seen.look(userId, account, venue);
+    if (gone && !seen.has(account)) await seen.look(userId, account, venue);
+    // Other trades take the place of those they walked away from, by their own press. That is no stop that is gone.
+    if (replaced) await cameBack?.({ ...account, userId });
     const now = (await ask(venue, account)) ?? unavailable(venue);
     await seen.saw(userId, account, now.value);
     return viewOf(now);
@@ -288,21 +296,30 @@ export function accountCopyRouter(door: AccountCopyDoor | null | undefined, seen
     read: mountRecord(
       ACCOUNT_COPY_READ,
       ({ input, ctx }) =>
-        told({ userId: ctx.principal.userId, owner: input.owner }, (venue, account) =>
-          venue.readForCopy?.(account, 'book' in input ? { book: input.book } : { address: input.address }),
+        told(
+          { userId: ctx.principal.userId, owner: input.owner },
+          (venue, account) => venue.readForCopy?.(account, 'book' in input ? { book: input.book } : { address: input.address }),
+          // Where nobody has traded, what was read takes the place by itself, without another press.
+          { replaced: true },
         ),
       guards,
     ),
     take: mountRecord(
       ACCOUNT_COPY_TAKE,
       ({ input: { owner, reading, over }, ctx }) =>
-        told({ userId: ctx.principal.userId, owner }, (venue, account) => venue.copyAccount?.(account, { reading, over }), true),
+        told({ userId: ctx.principal.userId, owner }, (venue, account) => venue.copyAccount?.(account, { reading, over }), {
+          gone: true,
+          replaced: true,
+        }),
       guards,
     ),
     clear: mountRecord(
       ACCOUNT_COPY_CLEAR,
       ({ input: { owner, stands, evenTraded }, ctx }) =>
-        told({ userId: ctx.principal.userId, owner }, (venue, account) => venue.undoCopy?.(account, { stands, evenTraded }), true),
+        told({ userId: ctx.principal.userId, owner }, (venue, account) => venue.undoCopy?.(account, { stands, evenTraded }), {
+          gone: true,
+          replaced: true,
+        }),
       guards,
     ),
     forget: mountRecord(

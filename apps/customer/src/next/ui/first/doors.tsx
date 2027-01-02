@@ -1,4 +1,4 @@
-/** Home for whoever never ordered: one door for somebody new and one for somebody who trades already. Each leads on, and neither closes the other. */
+/** Home for a stranger, and for whoever never ordered: one door for somebody new and one for somebody who trades already. Each leads on, and neither closes the other. */
 import { useContext, useMemo, useState, type JSX } from 'react';
 import { cmp, isZero } from '../../base/dec.ts';
 import { LEAST } from '../../base/first-order.ts';
@@ -9,6 +9,8 @@ import { Face, HouseIs, pct, priced, useKnown, useMarket, usePlug } from '../col
 import { Simulated } from '../columns/simulated.tsx';
 import type { Page } from '../columns/trail.ts';
 import type { First } from './entry.ts';
+import { What } from './what.tsx';
+import { ONE_ACCOUNT } from './words.ts';
 import './doors.css';
 
 /** Where a first trade begins: the easy first order, with its stop. */
@@ -39,16 +41,23 @@ export function TwoDoors({ first, go, phone = false }: { first: First; go: (to: 
     broke = isZero(useKnown(plug.account)?.everything ?? '1'),
     falls = pct(STOP_DISTANCE, 0, false),
     mark = 'value' in quote && cmp(quote.value.mark, '0') > 0 ? quote.value.mark : null,
-    toDesk = desk ? () => desk() : leave ? () => leave({ room: 'desk' }) : null,
+    /** Whoever has an account finds the desk as they left it. A stranger's begins at the market named here. */
+    market = first.visitor ? FIRST_TRADE.market : undefined,
+    toDesk = desk ? () => desk(market) : leave ? () => leave({ room: 'desk', ...(market ? { market } : {}) }) : null,
     start = phone ? () => go({ k: 'markets' }) : toDesk;
   return (
-    <div className="ft-doors">
+    <div className={first.visitor ? 'ft-doors ft-stranger' : 'ft-doors'}>
+      {/* On the laptop it stands in the bar. */}
+      {phone && first.visitor ? <What /> : null}
       <div className="ft-doors-head">
-        <h2>One account to trade, hold and spend</h2>
+        <h2>{ONE_ACCOUNT}</h2>
         <Simulated plug={plug} as="small" />
-        <button type="button" className="ft-later" onClick={first.skip}>
-          Skip
-        </button>
+        {/* A stranger has nothing that could stand here instead. */}
+        {first.visitor ? null : (
+          <button type="button" className="ft-later" onClick={first.skip}>
+            Skip
+          </button>
+        )}
       </div>
       <section aria-labelledby="door-new">
         <h3 id="door-new">I’m new</h3>

@@ -244,7 +244,7 @@ function registerSupportDoor<D>(
   },
 ): void {
   const callers: readonly string[] = record.access.callers;
-  app.post(record.path, async (req, reply) => {
+  app.post(record.path, { config: { venueLane: 'person' } }, async (req, reply) => {
     let caller: string | null = null;
     try {
       caller =

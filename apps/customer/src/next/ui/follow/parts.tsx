@@ -7,6 +7,7 @@ import type { FollowCopies } from '../../plug/follow-copy.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { known } from '../columns/trail.ts';
 import { useSize } from '../columns/kit.tsx';
+import { useNumber } from '../columns/number.ts';
 import type {
   FollowAnswer,
   FollowCannot,
@@ -80,7 +81,8 @@ const STOPS = ['0.1', '0.25'] as const;
 export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: boolean }): JSX.Element {
   const id = useId(),
     [open, unfold] = useState(false),
-    { terms: t } = f;
+    { terms: t } = f,
+    money = useNumber(t.money, f.type);
   return (
     <form
       className="fo-ask"
@@ -124,10 +126,11 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
             id={`${id}m`}
             inputMode="decimal"
             autoComplete="off"
-            value={t.money}
+            value={money.value}
             aria-invalid={moneyWrong(t.money)}
-            style={{ width: `${Math.max(2, t.money.length) + 0.6}ch` }}
-            onChange={(e) => f.type(e.target.value.replace(/[^\d.]/g, ''))}
+            style={{ width: `${Math.max(2, money.value.length) + 0.6}ch` }}
+            onChange={money.onChange}
+            onBlur={money.left}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || f.text.trim()) return;
               e.preventDefault();

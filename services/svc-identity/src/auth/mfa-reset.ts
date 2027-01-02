@@ -3,7 +3,7 @@ import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import type { PasswordResetMail } from './password-reset.js';
 import { maskEmail } from '../ops/account-directory.js';
-import { assertNotSecurityLocked, securityLockHolds } from './security-lock.js';
+import { assertFactorsMayChange, factorsMayChange } from './factor-gate.js';
 import { recordFactorChange } from './factor-changed-notice.js';
 
 const MAX_CODE_TTL_SECONDS = 86_400;
@@ -181,7 +181,7 @@ export async function startMfaReset(deps: MfaResetDeps, userId: string): Promise
     transaction(deps.sql, async (tx) => {
       const user = await lockUser(tx, userId);
       if (!user?.totp_secret) throw new MfaResetError('identity.mfa_reset_not_enrolled');
-      await assertNotSecurityLocked(tx, userId);
+      await assertFactorsMayChange(tx, userId);
       if (!user.email || !user.email_verified_at) throw new MfaResetError('identity.mfa_reset_no_proved_address');
       const [open] = await tx<ResetRow[]>`
         SELECT id, state, code_hash, code_expires_at, attempts, completes_at, false AS expired
@@ -253,6 +253,7 @@ export async function confirmMfaReset(deps: MfaResetDeps, input: { resetId: stri
       await tx`UPDATE mfa_resets SET state = 'expired', code_hash = NULL, updated_at = now() WHERE id = ${row.id}`;
       return { refuse: 'auth.code_expired' as const };
     }
+    await assertFactorsMayChange(tx, row.user_id);
     const [waiting] = await tx<Array<{ id: string; completes_at: Date }>>`
       UPDATE mfa_resets SET state = 'waiting', code_hash = NULL, wait_seconds = ${budget.wait},
         waiting_since = clock_timestamp(), completes_at = clock_timestamp() + make_interval(secs => ${budget.wait}),
@@ -342,7 +343,7 @@ export async function completeDueMfaReset(deps: MfaResetDeps, userId: string): P
   const done = await transaction(deps.sql, async (tx) => {
     const user = await lockUser(tx, userId);
     if (!user || user.status !== 'active') return false;
-    if (await securityLockHolds(tx, userId)) return false;
+    if (!(await factorsMayChange(tx, userId))) return false;
     const [row] = await tx<Array<{ id: string; same_factor: boolean }>>`
       SELECT r.id, r.factor_enrolled_at IS NOT DISTINCT FROM u.totp_enrolled_at AS same_factor
       FROM mfa_resets r JOIN users u ON u.id = r.user_id

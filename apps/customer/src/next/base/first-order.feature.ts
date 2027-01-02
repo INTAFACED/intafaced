@@ -9,7 +9,7 @@ export default {
     'The short form hides nothing that stands in the order.',
     'It goes the way of every other order, through the same review with all its figures.',
   ],
-  note: 'A late answer about their history doesn’t change the form once they typed.',
+  note: 'A late answer about their history doesn’t change the form once they typed. A stranger reads the loss before fees.',
   reads: ['account', 'price', 'balance'],
   changes: ['ticket'],
   on: {
@@ -20,6 +20,7 @@ export default {
     'apps/customer/src/next/base/first-order.ts',
     'apps/customer/src/next/base/never-ordered.ts',
     'apps/customer/src/next/ui/columns/first-review.tsx',
+    'apps/customer/src/next/live/orders/stranger.ts',
     'apps/customer/src/next/ui/glass/stage-forms.tsx#TradeForm',
     'apps/customer/src/next/ui/phone/forms.tsx#TradeForm',
     'apps/customer/src/next/ui/desk/parts/Ticket.tsx',
@@ -28,6 +29,7 @@ export default {
     'apps/customer/src/next/ui/glass/first-order.test.tsx',
     'apps/customer/src/next/ui/phone/first-order.test.tsx',
     'apps/customer/src/next/ui/columns/first-review.test.tsx',
+    'apps/customer/src/next/live/orders/stranger.test.ts',
     'apps/customer/src/next/ui/desk/parts/loss-unit.test.tsx',
   ],
 } satisfies Feature;

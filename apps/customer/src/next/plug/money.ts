@@ -6,8 +6,8 @@
  *
  * | A person asks | The one answer |
  * |---|---|
- * | What do I have? | `account.everything`, the sum of `holdings`. Money between two of my own places is in it, marked `onItsWay` |
- * | What is left out of that? | `money.gaps`, by name. Show it beside the total: "without your wallet on Base" |
+ * | What do I have? | `account.everything`: the sum of `holdings`, and what lies in my other wallets (`money.elsewhere`). Money between two of my own places is in it, marked `onItsWay` |
+ * | What is left out of that? | `money.missing`, by name. Show it beside the total: "without your wallet on Base" |
  * | Where does it lie? | `money.places`, one for each `Holding.where` |
  * | What can a new trade use? | `account.free` |
  * | What may leave? | `Place.mayLeave`, and all together `money.mayLeave` |
@@ -120,9 +120,19 @@ export interface Gap {
   unconnected?: true;
 }
 
+/** A lot of one coin in such a wallet. */
+export interface ElsewhereCoin {
+  readonly asset: string;
+  readonly name?: string;
+  readonly where: 'wallet' | 'trading';
+  readonly amount: Dec;
+  readonly value: Dec;
+  readonly cents: Dec;
+}
+
 /**
- * A wallet of theirs that isn't the open one, with the trading account it has of its own. The total, the lists and the months follow the open wallet, so
- * nothing of this is in them. Null: that one couldn't be read, which is no zero.
+ * A wallet of theirs that isn't the open one, with the trading account it has of its own, in the cents that come to `account.everything` together with the
+ * places of the open one. Nothing of it can be traded or paid with while another one is open. Null: that one couldn't be read, which is no zero.
  */
 export interface Elsewhere {
   readonly address: string;
@@ -130,6 +140,12 @@ export interface Elsewhere {
   readonly ours: boolean;
   readonly wallet: Dec | null;
   readonly trading: Dec | null;
+  /** On its way to it or from it, and in no wallet yet. Left out: nothing is. */
+  readonly onItsWay?: Dec;
+  /** What these two are made of: what each lot is worth exactly, and in the cents that come to them. Left out: one of them couldn't be read. */
+  readonly coins?: readonly ElsewhereCoin[];
+  /** Its trading account is a copy of somebody's, which is a total of its own: nothing of this wallet is in the total. */
+  readonly copy?: true;
 }
 
 /**
@@ -692,7 +708,10 @@ export interface Money {
   pieces?: Live<readonly Piece[]>;
   /** The sum of `Place.mayLeave`, without what lies beside a copied account (`Place.aside`). */
   mayLeave: Live<Dec>;
+  /** What is missing of the open wallet, its trading account and what belongs to no wallet: whoever trades or pays goes by this. */
   gaps: Live<readonly Gap[]>;
+  /** What is missing of `account.everything`: the same, and what couldn't be read of their other wallets. Left out: `gaps` is all of it. */
+  missing?: Live<readonly Gap[]>;
   /** Their other wallets, where something lies in one or it couldn't be read. Left out: nobody asks. */
   elsewhere?: Live<readonly Elsewhere[]>;
   ways: Live<readonly Way[]>;

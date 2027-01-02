@@ -7,7 +7,7 @@ import { dec, sub, ZERO } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { Account } from '../../plug/protected';
 import { owner, userId } from '../services';
-import { derive, has, type Answer, type Get, type Store } from '../store';
+import { derive, has, perLens, type Answer, type Get, type Store } from '../store';
 import type { Coin } from './have';
 import type { Left } from './moved';
 import type { Arrival, Way } from './once';
@@ -55,7 +55,7 @@ export function createMovedOut(tell: () => void): (whose: string, lies: Readonly
   };
 }
 /** An account that was made on their phone is asked for once a minute here. Until then what went into it would be in no sum, and nothing would say so. */
-const movedOut = createMovedOut(() => queueMicrotask(() => joined?.again?.()));
+const movedOut = perLens(() => createMovedOut(() => queueMicrotask(() => joined?.again?.())));
 const inWallet = (get: Get): ReadonlyMap<number, string> =>
   new Map(
     wallet(get).flatMap(({ chainId, coins }) =>
@@ -67,7 +67,7 @@ const inWallet = (get: Get): ReadonlyMap<number, string> =>
 const accounts = derive((get): Answer<readonly Account[] | null> => {
   const user = get(userId);
   if (!joined || user === null) return NOTHING;
-  if (joined.again) movedOut(user, inWallet(get));
+  if (joined.again) movedOut()(user, inWallet(get));
   const now = get(joined.accounts);
   if (!has(now)) return now.missing === 'unread' && memory.last(user)?.length === 0 ? { ...now, why: HAD_NONE } : now;
   const all = now.value ?? [];

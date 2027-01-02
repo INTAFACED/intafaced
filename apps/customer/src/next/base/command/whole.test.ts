@@ -91,6 +91,21 @@ it('answers in German too', () => {
     'Du hast 9.998,92 USD. Das sind 6.996,92 USD als Dollar im Handel, 2.999,00 USD als Dollar in deiner Wallet und 3,00 USD in ETH.',
   );
 });
+// Catches: "Deine anderen Wallets sind nicht mitgezählt" under a total that counts them, and an amount without its dollar sign (review of #23057).
+it('says what of the total lies in a wallet that isn’t open, in both languages', () => {
+  const plug = plugOf(both);
+  const others = [
+    { address: '0x1234567890abcdef', ours: true, wallet: '1001.55', trading: '10000' },
+    { address: '0x9234567890abcdef', ours: false, wallet: null, trading: null },
+  ];
+  const beside = { ...plug, money: { ...plug.money!, elsewhere: live(others) } };
+  expect(ask(beside, 'how much do I have')).toContain(
+    '$1,001.55 of it is in your INTAFACED wallet and $10,000.00 in its trading account. Your wallet 0x9234…cdef couldn’t be read and isn’t counted here',
+  );
+  expect(ask(beside, 'wie viel habe ich')).toContain(
+    'Davon sind 1.001,55 USD in deiner INTAFACED-Wallet und 10.000,00 USD im Handelskonto deiner INTAFACED-Wallet. Deine Wallet 0x9234…cdef konnte nicht gelesen werden und ist hier nicht mitgezählt',
+  );
+});
 // Catches: "$8,623.81 in dollars in trading" beside $8,644.31 on Home, and no word of the $20.50 that is owed (#22932).
 it('names what is borrowed as a part of its own, so that the parts come to the total', () => {
   const owing = (lies: string, owed: string) =>

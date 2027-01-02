@@ -23,7 +23,7 @@ import {
   type SigninMethods,
   type WalletConfig,
 } from './auth/signin-methods.js';
-import { SecurityLockError } from './auth/security-lock.js';
+import { factorGateTrpcError } from './auth/factor-gate.js';
 import { toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
 import { SocialError, type SocialSignin } from './social/social-signin.js';
 import { userCopy } from './user-copy.js';
@@ -56,9 +56,8 @@ export function signinMethodTrpc(err: unknown): TRPCError | null {
 function signinMethodTrpcError(err: unknown): never {
   const mapped = signinMethodTrpc(err);
   if (mapped) throw mapped;
-  if (err instanceof SecurityLockError) {
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: userCopy(err.code), cause: { code: err.code } });
-  }
+  const held = factorGateTrpcError(err);
+  if (held) throw held;
   if (err instanceof SocialError) {
     const code =
       err.code === 'identity.provider_taken'

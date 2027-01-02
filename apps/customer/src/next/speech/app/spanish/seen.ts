@@ -43,7 +43,7 @@ export default {
   'Set {n} stop losses, cancel 1 order': 'Poner {n} stop losses, cancelar 1 orden',
   'Set {n} stop losses, cancel {n2} orders': 'Poner {n} stop losses, cancelar {n2} órdenes',
   'Close everything, cancel all orders': 'Cerrar todo, cancelar todas las órdenes',
-  'Close all, cancel orders': 'Cerrar todo, cancelar órdenes',
+  'Close and cancel all': 'Cerrar y cancelar todo',
   'There is nothing left to do in {coin}.': 'No queda nada por hacer en {coin}.',
   '{coin} gets no new stop loss: {words}': '{coin} no recibe un stop loss nuevo: {words}',
   'Nothing is cancelled in {coin}: {words}': 'No se cancela nada en {coin}: {words}',

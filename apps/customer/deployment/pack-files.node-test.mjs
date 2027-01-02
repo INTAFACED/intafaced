@@ -91,6 +91,7 @@ async function serve(t) {
     .replaceAll('/etc/nginx/snippets/', `${path.join(temp, 'snippets')}/`)
     .replace('/etc/nginx/countries/*.conf', fileURLToPath(new URL('../caller-country.conf', import.meta.url)))
     .replace('/usr/share/nginx/html', root)
+    .replaceAll('/var/log/nginx/', `${temp}/`)
     .replaceAll('svc-edge:4000', '127.0.0.1:1')
     .replaceAll('svc-ws:4014', '127.0.0.1:1')
     .replaceAll('listen 80;', `listen 127.0.0.1:${port};`)
@@ -140,7 +141,7 @@ server { listen 127.0.0.1:${old}; root ${root}; gzip on; gzip_comp_level 6; gzip
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
-  return { root, ask };
+  return { root, ask, log: () => ['access.log', 'error.log'].map((name) => fs.readFileSync(path.join(temp, name), 'utf8')).join('') };
 }
 
 const TYPES = {
@@ -164,6 +165,19 @@ const WAYS = [
 ];
 const SAID = { br: 'br', gz: 'gzip' };
 const unpack = { br: zlib.brotliDecompressSync, gz: zlib.gunzipSync };
+
+// Keeps: this holds too when the service behind it is away.
+test('the log of nginx says which part of the site was called, and nothing of the rest', async (t) => {
+  if (spawnSync(NGINX, ['-v']).error) return t.skip('nginx is not installed');
+  const { ask, log } = await serve(t);
+  assert.equal((await ask('/api/a/b?token=planted')).status, 502);
+  await ask('/pay/planted');
+  await ask('/planted7');
+  for (let tries = 0; !/ GET - /.test(log()) && tries < 100; tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(log(), / GET \/api 502 .* 502 /);
+  assert.match(log(), / GET \/pay /);
+  assert.doesNotMatch(log(), /planted|127\.0\.0\.1/);
+});
 
 test('nginx sends each file as it lies packed, with the headers it always had', async (t) => {
   if (spawnSync(NGINX, ['-v']).error) return t.skip('nginx is not installed');

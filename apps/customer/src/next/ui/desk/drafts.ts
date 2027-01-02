@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
-import { begunOrder } from '../../base/begun-order';
 import { NOT_YET } from '../../base/known';
 import type { Unsent, UnsentPart } from '../../plug/unsent';
 import type { CopyNow } from '../../plug/copy';
@@ -141,7 +140,6 @@ export function makeDrafts(kept?: Pick<UnsentPart, 'keep'>) {
     keep: (market: MarketId, seat: Seat, draft: Omit<KeptDraft, 'at'> | null) => {
       if (draft) put(market, seat, { ...draft, at: Date.now() });
       else remove(market, seat);
-      begunOrder.set(placeOf(market, seat), !!draft);
       store(market, seat, draft && draft.typed);
     },
     /**

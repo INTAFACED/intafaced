@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Rolldown } from 'vite';
 import { appChunks, bootScript } from './boot';
 
-/** Something this browser keeps from an earlier visit. Without it whoever opens `/` is new here, and is shown around over the desk. */
+/** Something this browser keeps from an earlier visit. */
 const BEEN_HERE = 'intafaced.next.candles';
 beforeEach(() => localStorage.setItem(BEEN_HERE, '{}'));
 
@@ -25,13 +25,13 @@ afterEach(() => {
   document.head.querySelectorAll('link, script').forEach((one) => one.remove());
 });
 
-// Catches: somebody who has been here, or comes for one certain market, met by the welcome for new people; somebody new who gets another page's
-// files, the computer's welcome on a phone, or an empty desk before it; and a reload in the middle of it that throws them out.
+// Catches: anybody met by the tour who didn't ask for it, somebody new above all; whoever asked and gets another page's files, the computer's tour on a
+// phone, or an empty desk before it; and a reload in the middle of it that throws them out.
 it.each([
-  ['somebody new', '/', '', 1440, {}, true, 'desk'],
-  ['somebody new', '/home', '', 1440, {}, true, 'desk'],
-  ['somebody new', '/trade/futures', '?utm_source=x', 1440, {}, true, 'desk'],
-  ['somebody new on a phone', '/', '', 393, {}, true, 'phone'],
+  ['somebody new', '/', '', 1440, {}, false, 'home'],
+  ['somebody new', '/home', '', 1440, {}, false, 'home'],
+  ['somebody new', '/trade/futures', '?utm_source=x', 1440, {}, false, 'desk'],
+  ['somebody new on a phone', '/', '', 393, {}, false, 'phone'],
   ['somebody new on a phone, from the film', '/', '?from=film', 393, {}, false, 'phone'],
   ['somebody new on a phone with a link to a market', '/trade', '?symbol=ETH-PERP', 393, {}, false, 'phone'],
   ['somebody who has seen it on a phone', '/', '', 393, { kept: 'intafaced.next.around' }, false, 'phone'],
@@ -73,7 +73,7 @@ it.each([
     expect(comes).toEqual(welcomed ? [own === 'phone' ? '/welcome-phone.js' : '/welcome.js'] : []);
     // The film's link has its own first picture.
     expect(draw).toHaveBeenCalledTimes(welcomed || search.includes('from=film') ? 0 : 1);
-    // The first thing somebody new reads is the welcome, not that something is opening.
+    // The first thing they read is the welcome, not that something is opening.
     expect(document.documentElement.classList.contains('comes-new')).toBe(welcomed);
     const asked = [...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'));
     expect(asked).toEqual(expect.arrayContaining(both(own).slice(0, 2)));

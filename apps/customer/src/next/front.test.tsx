@@ -144,19 +144,13 @@ it.each(['Go on', 'Close'])('signing in from the desk keeps that desk behind the
   expect(stands()?.dataset).toMatchObject({ desk: '1', market: 'ETH-PERP', under: 'false' });
 });
 
-// Catches: a new account that lands on the full desk and finds no place to begin (2 of 5 newcomers), and an order begun as a visitor that is left behind.
-it.each([
-  [false, '/home'],
-  [true, '/trade/futures'],
-])('a new account from the desk, with an order begun there: %s, goes on at %s', async (begun, there) => {
-  const { begunOrder } = await import('./base/begun-order');
-  await open('/trade/futures?symbol=BTC-PERP');
-  begunOrder.set('desk/1/BTC-PERP', begun);
+// Catches: an account made from the desk that lands on another room than the one they left.
+it('a new account from the desk goes on at that desk', async () => {
+  await open(DESK);
   await press('Sign in');
   await press('Create an account');
   await press('Go on');
-  begunOrder.set('desk/1/BTC-PERP', false);
-  expect(location.pathname).toBe(there);
+  expect(location.pathname + location.search).toBe(DESK);
 });
 
 // Catches: a reload at the form that puts Home behind it, and Home's own form that suddenly stands over the desk.

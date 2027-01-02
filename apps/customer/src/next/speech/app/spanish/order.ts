@@ -17,7 +17,9 @@ const N = String.raw`(?:\d+(?:[.,]\d+)*|\.\d+)`,
   /** "Compra", "comprar", "compre", "comprá", "cómprame", "comprarme", "comprate", "compro". */
   verb = (stem: string, ends: string): string => `${stem}(?:${ends})(?:me|le|te|se|lo|la|los|las|nos)?`,
   PUT = `(?:${verb('p[ou]n', '|er|ga|go|e')}|${verb('coloc', 'a|ar|o')}|${verb('coloqu', 'e')}|${verb('ajust', 'a|ar|e|o')}|${verb('mov', 'er|e')}|${verb('muev', 'e|a|o')}|${verb('sub', 'e|ir|i')}|${verb('baj', 'a|ar|o')}|${verb('cambi', 'a|ar|e|o')}|${verb('configur', 'a|ar|e|o')})`,
-  TAKE_OFF = `(?:${verb('cancel', 'a|ar|e|o')}|${verb('anul', 'a|ar|e|o')}|${verb('elimin', 'a|ar|e|o')}|${verb('borr', 'a|ar|e|o')}|${verb('quit', 'a|ar|e|o')}|${verb('sac', 'a|ar|o')})`,
+  TAKE_OFF = `(?:${verb('cancel', 'a|ar|e|o')}|${verb('anul', 'a|ar|e|o')}|${verb('elimin', 'a|ar|e|o')}|${verb('borr', 'a|ar|e|o')})`,
+  /** "Saca todo mi btc" wants to sell or to withdraw, and cancels nothing. So these two count only beside a stop, a target or an order. */
+  TAKE_AWAY = `(?:${verb('quit', 'a|ar|e|o')}|${verb('sac', 'a|ar|o')})`,
   OPEN = `(?:${verb('abr', 'e|ir|i|o|a')}|${verb('entr', 'a|ar|o|e')}|ir|voy|vamos|vete|ponte|ponete|ponme|poneme)`,
   STOP = String.raw`(?:stop[ -]?loss|stop|sl)`,
   TARGET = String.raw`(?:take[ -]?profit|tp|objetivo|toma(?:r)?(?: de)? (?:ganancias?|beneficios?)|recogida de beneficios)`,
@@ -48,7 +50,8 @@ const PARTS: readonly (readonly [part: string, says: Says])[] = [
   [`${ITS}${TRADE}${OF}`, 'position'],
   [`(?:${verb('c[ie]+rr', 'a|ar|e|o')}|${verb('liquid', 'a|ar|e|o')}|sal|salir|salgo|salte|salirme|salime)(?: de)?`, 'close'],
   [`${verb('redu[cz]', 'e|ir|i|o|co|ca')}|${verb('recort', 'a|ar|e|o')}`, 'reduce'],
-  [`${TAKE_OFF} ${ITS}(?=${STOP}|${TARGET})`, 'remove'],
+  [`(?:${TAKE_OFF}|${TAKE_AWAY})(?: (?:mi|mis|la|las|el|los))?(?= (?:${STOP}|${TARGET}))`, 'cancel'],
+  [`${TAKE_AWAY}(?= (?:(?:todas |mis |las |la |mi )*)orden)`, 'cancel'],
   [TAKE_OFF, 'cancel'],
   [`(?:la |una )?mitad${OF}`, 'half of'],
   [`(?:un )?tercio${OF}`, 'a third of'],
@@ -63,13 +66,13 @@ const PARTS: readonly (readonly [part: string, says: Says])[] = [
   [`sin (?:un |ningun )?${TARGET}`, 'no target'],
   [`(?:${PUT} )?(?:con )?${ITS}${STOP} ${ENTRY}`, 'stop to entry'],
   [
-    `(?:${PUT} )?(?:con )?${ITS}${STOP}${TO} (${N}) ?(?:%|por ciento)(?: (?:por |mas |hacia )?(?:abajo|debajo|arriba|encima)(?: de(?:l precio| la entrada))?)?`,
-    (n) => `stop ${n}%`,
+    `(?:${PUT} )?(?:con )?${ITS}${STOP}${TO} (${N}) ?(?:%|por ciento)(?: (?:por |mas |hacia )?(abajo|debajo|arriba|encima)(?: de(?:l precio| la entrada))?)?`,
+    (n, way) => `stop ${n}%${way && ` <${way}>`}`,
   ],
   [`(?:${PUT} )?(?:con )?${ITS}${STOP}${TO} \\$? ?(${N}(?: ?k)?)(?: ?${DOLLARS})?`, (n) => `stop ${n}`],
   [
-    `(?:${PUT} )?(?:con )?${ITS}${TARGET}${TO} (${N}) ?(?:%|por ciento)(?: (?:por |mas |hacia )?(?:abajo|debajo|arriba|encima)(?: de(?:l precio| la entrada))?)?`,
-    (n) => `target ${n}%`,
+    `(?:${PUT} )?(?:con )?${ITS}${TARGET}${TO} (${N}) ?(?:%|por ciento)(?: (?:por |mas |hacia )?(abajo|debajo|arriba|encima)(?: de(?:l precio| la entrada))?)?`,
+    (n, way) => `target ${n}%${way && ` <${way}>`}`,
   ],
   [`(?:${PUT} )?(?:con )?${ITS}${TARGET}${TO} \\$? ?(${N}(?: ?k)?)(?: ?${DOLLARS})?`, (n) => `target ${n}`],
   [`(?:${PUT} )?(?:con )?${ITS}${STOP}${OF}`, 'stop'],
@@ -160,12 +163,17 @@ const PLACES: readonly (readonly [RegExp, string])[] = [
     [/^(?:(?:mi|la) )?(?:cuenta de gastos|gastos|tarjeta)$/, 'spending'],
   ],
   placeOf = (name: string): string | null => PLACES.find(([re]) => re.test(name))?.[1] ?? null,
-  MUCH = String.raw`(\$? ?${N}(?: ?k)?(?: ?${DOLLARS})?|todo)(?: (?:de |en )?([a-z][a-z0-9]{1,9}))?`,
+  /** USDT is a coin of its own here: what is sent in it must not leave in another one. */
+  PAID = String.raw`(?:\$|dolares?|usdc?|dls|dlls|verdes)`,
+  MUCH = String.raw`(\$? ?${N}(?: ?k)?(?: ?${PAID}(?![a-z]))?|todo)(?: (?:de |en )?([a-z][a-z0-9]{1,9}))?`,
   ALMOST = /^(?:de|a|para|y|con|el|la|mi|en)$/,
   amountIn = (much: string, coin: string | undefined): string | null =>
     coin && ALMOST.test(coin)
       ? null
-      : `${much === 'todo' ? 'all' : /\$|usd|dol|dls|dlls|verdes/.test(much) ? `$${/[\d.,]+(?: ?k)?/.exec(much)![0].replace(' ', '')}` : much.replace(' ', '')}${coin ? ` ${coin}` : ''}`,
+      : // "1,500 eth" is a coin and a half to one of them and fifteen hundred to the other. Written with a point it is asked.
+        coin && coin !== 'usdc' && /^[1-9]\d{0,2},\d{3}$/.test(much)
+        ? `${much.replace(',', '.')} ${coin}`
+        : `${much === 'todo' ? 'all' : /\$|usd|dol|dls|dlls|verdes/.test(much) ? `$${/[\d.,]+(?: ?k)?/.exec(much)![0].replace(' ', '')}` : much.replace(' ', '')}${coin ? ` ${coin}` : ''}`,
   SEND = `(?:${verb('envi', 'a|ar|e|o')}|${verb('mand', 'a|ar|e|o')}|${verb('transfi?er', 'e|ir|i|o|a')}|${verb('pas', 'a|ar|e|o')})`,
   PAY = `(?:${verb('pag', 'a|ar|o')}|${verb('pagu', 'e')})`,
   WITHDRAW = `(?:${verb('reti?r', 'a|ar|e|o')}|${verb('sac', 'a|ar|o')})`,
@@ -277,9 +285,8 @@ export function orderInEnglish(text: string): string | null {
     out.push(best ? best.says : was);
     at = Math.max(end, at + 1);
   }
-  const said = out
-    .filter((one) => one !== '_')
-    .join(' ')
+  const words = out.filter((one) => one !== '_').join(' ');
+  const said = words
     .replace(/_([,;])/g, '$1')
     // "50% of" and "half of" with nothing behind them, and a small word that leads to nothing.
     .replace(/(?: of)+(?= (?:of|and|at|stop|target|limit|risk|with|long|short|market|no|\$?\d)\b|[,;]|$)/g, '')
@@ -288,7 +295,13 @@ export function orderInEnglish(text: string): string | null {
     // "Cancela las órdenes de btc" and "cierra la posición de btc" name the market behind.
     .replace(/\bposition (?!$)/, 'position ')
     .replace(/\s+([,;])/g, '$1')
-    .trim();
+    .trim()
+    .replace(/(stop|target)( [\d.,]+%) <(\w+)>/g, (_, what: string, much: string, way: string) => {
+      // "2% abajo" says nothing new of a long's stop. Anywhere else it may turn the order round, so the word stays and the reader asks.
+      const side = /\b(?:long|buy)\b/.test(words) ? 1 : /\b(?:short|sell)\b/.test(words) ? -1 : 0,
+        goes = /abajo|debajo/.test(way) ? -1 : 1;
+      return what + much + (side !== 0 && goes === (what === 'stop' ? -side : side) ? '' : ` ${way}`);
+    });
   return isSpanish && ORDER.test(said) ? said : null;
 }
 

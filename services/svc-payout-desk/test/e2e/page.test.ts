@@ -1,6 +1,7 @@
 import type { Receipt } from '@intafaced/payout-desk-contract';
 import { afterAll, beforeAll, expect, it as inVitest } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
+import { throughout } from '@intafaced/feature-test-kit';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { Page } from '../support/page.js';
 import { finalizeGently, newWorld, startAlone } from '../support/side-by-side.js';
@@ -470,7 +471,10 @@ it('whoever has a desk in this browser is welcomed back by its name after the br
   const elsewhere = await open(w.server.url, { wallets });
   await elsewhere.fill('.door input', 'Another name');
   await elsewhere.press('Sign in with wallet');
-  await elsewhere.sees('This wallet has a desk already: Quiet Works.', 'body');
+  await elsewhere.sees('This wallet has a desk already: Quiet Works.', '.toast');
+  // It stays long enough to be read.
+  const stood = await throughout(500, () => elsewhere.text('.toast').includes('This wallet has a desk already: Quiet Works.'));
+  expect(stood).not.toContain(false);
 });
 
 // Catches: a button that says it ended a key or a webhook and didn't, or that ended another one than the one in its row.

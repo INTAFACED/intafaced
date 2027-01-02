@@ -268,8 +268,12 @@ export function TransactionView({
       <p className="adm-subtle">
         Read at {formatWhen(readAt)} by this browser’s clock. Account ids are the ledger’s own; no customer name is shown.
       </p>
-      {reversal && transaction.reverses && <p className="adm-subtle">This is a reversal, and a reversal is final.</p>}
-      {reversal && !transaction.reverses && (
+      {reversal && transaction.reverses && (
+        <p className="adm-subtle">
+          This is a reversal. If it was a mistake, reverse it: the transaction it took back then stands again, once.
+        </p>
+      )}
+      {reversal && (
         <LedgerReversal
           key={transaction.txId}
           txId={transaction.txId}

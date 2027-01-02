@@ -833,7 +833,7 @@ describe('a notice about money', () => {
     expect(['money.card_asks', 'money.got', 'money.guard.higher_limit'].map((kind) => [told(kind).about, told(kind).place])).toEqual([
       ['money', 'card'],
       ['money', undefined],
-      ['security', undefined],
+      ['security', 'limits'],
     ]);
   });
   // Catches: a seller who hears that their sales go elsewhere and has to look for where to stop it, or reads a time that isn't theirs.
