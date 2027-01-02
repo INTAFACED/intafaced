@@ -1,19 +1,15 @@
-const url='file://'+process.cwd()+'/tooling/walk/';
-const friend = await kit.another('phone','friend');
-await friend.page.goto(kit.PUBLIC+'/money'); await kit.settlePage(friend.page);
-await friend.page.getByRole('button',{name:'Let others find me',exact:true}).tap(); await kit.wait(2500);
-const name=/You are @(\w+)/.exec(await friend.page.evaluate(()=>document.body.innerText))?.[1];
-const ph=await home('phone'); ph.page.setDefaultTimeout(8000); const p=ph.page;
-const start=async()=>{ await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p);
+const q=page; await q.goto(kit.PUBLIC+'/money'); await kit.settlePage(q);
+const row=q.getByRole('button',{name:/Sent to @trader_\w+[\s\S]*2\.35/}); await row.first().waitFor(); print('rows', await row.count(), await row.first().getAttribute('aria-label'));
+await row.first().click(); await kit.wait(1500); print('dialogs', await q.getByRole('dialog').count()); const d=q.getByRole('dialog').last(); print((await d.innerText().catch(kit.why)).replace(/\s+/g,' ').slice(0,500)); print(await t.snap('lt-receipt'));
+const name=/Sent to @(\w+)/.exec(await q.evaluate(()=>document.body.innerText))?.[1];
+const cp=process.getBuiltinModule('node:child_process');
+await new Promise(ok=>cp.execFile(process.execPath,['tooling/scripts/local-test-stack.mjs','restart','identity'],{timeout:50000},ok));
+const ph=await open('phone'), p=ph.page;
+await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p);
 await p.getByRole('button',{name:'Pay',exact:true}).first().tap(); await p.getByRole('textbox',{name:'Pay to'}).fill(name);
 await p.getByRole('status').getByRole('button',{name:new RegExp(name)}).first().tap();
-const d=p.getByRole('dialog').last(); await d.locator('input').first().waitFor(); await d.locator('input').first().fill('2.35');
-await d.getByRole('button',{name:/^(Review|Pay )/}).last().tap(); };
-await start(); const hold=p.getByRole('button',{name:/^Hold to /}).last(); await hold.waitFor(); await kit.wait(1500); await hold.click({delay:1200}); await kit.wait(6000);
-await start();
-for (let i=0;i<8;i++){ print(i, await kit.vis(p.getByRole('button',{name:'Pay again anyway',exact:true})), await kit.vis(hold)); await kit.wait(400); }
-await p.getByRole('button',{name:'Pay again anyway',exact:true}).tap(); await kit.wait(1500); print(await kit.vis(hold), (await p.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,500));
-if (await kit.vis(hold)) { await hold.click({delay:1200}); await kit.wait(5000); print((await p.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,200)); }
-const q=page; await q.goto(kit.PUBLIC+'/money'); await kit.settlePage(q); await kit.wait(2500);
-print((await q.getByRole('button').evaluateAll((all)=>all.map(x=>x.innerText.replace(/\s+/g,' ')).filter(x=>/2\.35|trader/.test(x)))).join(' | '));
-const t2=(await q.evaluate(()=>document.body.innerText)).replace(/\s+/g,' '); print(t2.slice(0,1800)); print(await t.snap('lt-money'));
+const s=p.getByRole('dialog').last(); await s.locator('input').first().waitFor(); await s.locator('input').first().fill('2.35');
+await s.getByRole('button',{name:/^(Review|Pay )/}).last().tap();
+const any=p.getByRole('button',{name:'Pay again anyway',exact:true}), hold=p.getByRole('button',{name:/^Hold to /}).last();
+await any.or(hold).first().waitFor(); const saw=await kit.vis(any); print('saw', saw, await kit.vis(hold)); if(saw) await any.tap();
+for(let i=0;i<4;i++){ await kit.wait(700); print(await kit.vis(hold), await hold.isEnabled({timeout:300}).catch(()=>null), (await s.innerText()).replace(/\s+/g,' ').slice(0,400)); }
