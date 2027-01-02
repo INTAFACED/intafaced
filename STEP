@@ -1,9 +1,5 @@
 t = await open('laptop'); const p = t.page;
-const out = [];
-out.push(await (async()=>{ await p.getByRole('tab',{name:'Home'}).click(); await p.waitForTimeout(1500); const b = await p.locator('body').innerText(); return 'PRICE ' + (b.match(/Solana\n[^\n]*\n[^\n]*\n[^\n]*/g)||[]).join(' | ') + '\nUP ' + b.split('Upcoming')[1]?.slice(0,150); })());
-await t.snap('s2wait');
-await kit.depth('SOL', 11); await p.waitForTimeout(40000);
+await kit.depth('SOL', 50000); await kit.price('SOL', 146.0); await p.waitForTimeout(40000);
+await t.snap('s2low');
 const b = await p.locator('body').innerText();
-await t.snap('s2wait2');
-out.push(b.split('In the last 24 hours')[1]?.slice(0,300) + '\nUP ' + b.split('Upcoming')[1]?.slice(0,150) + '\nOWN ' + b.split('What you own')[1]?.slice(0,120));
-return out.join('\n---\n');
+return b.split('In the last 24 hours')[1]?.slice(0,300) + '\nUP ' + b.split('Upcoming')[1]?.slice(0,150) + '\nOWN ' + b.split('What you own')[1]?.slice(0,120);
