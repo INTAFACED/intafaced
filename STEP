@@ -1,0 +1,5 @@
+await t.go('/money'); await kit.wait(2500);
+const amt = page.getByRole('textbox',{name:/Amount/}).first();
+await amt.fill('900'); await kit.wait(2500);
+print((await page.locator('body').innerText()).match(/Add money[\s\S]{0,400}/)?.[0]);
+print(JSON.stringify(await kit.pressable(page)).match(/button \\"[^\\]*(Move|Transfer|Send|Add|Hold|Sign)[^\\]*/g));
