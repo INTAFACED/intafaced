@@ -1,21 +1,2 @@
-await page.evaluate(() => {
-  globalThis.told = []; const t0 = performance.now();
-  setInterval(() => { const el = document.querySelector('.sent'); const s = el ? (el.dataset.bad ? 'BAD ' : 'ok  ') + el.innerText.replace(/\s+/g, ' ') : '-'; if (told.at(-1)?.[1] !== s) told.push([Math.round(performance.now() - t0), s]); }, 50);
-});
-const tell = async () => print((await page.evaluate(() => told.splice(0).map((x) => x.join('  ')).join('\n'))) || 'nothing new');
-const cancel = async (name) => {
-  await page.getByRole('button', { name: /^Cancel BTC/ }).filter({ visible: true }).first().click();
-  const yes = page.getByRole('button', { name: /^Confirm cancel/ }).filter({ visible: true }).last();
-  await yes.waitFor(); await yes.click();
-  await page.waitForTimeout(1200); await t.snap(name);
-};
-print(await t.long('BTC', 400, { limit: 47000, stop: false }).catch((e) => 'order: ' + String(e).slice(0, 300)));
-await cancel('cancelled-at-once'); await page.waitForTimeout(15000); await tell();
-print('--- the same after seven seconds');
-print(await t.long('BTC', 400, { limit: 46000, stop: false }).catch((e) => 'order: ' + String(e).slice(0, 300)));
-await page.waitForTimeout(3500);
-// a hand on the line keeps it there, as in the alarm
-await page.locator('.sent').first().hover().catch(() => {});
-await page.waitForTimeout(4000);
-await cancel('cancelled-later'); await page.waitForTimeout(20000); await t.snap('at-the-end'); await tell();
-print(await t.book());
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars on their way that stand in both places"],"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA0Kmtm828vF/LLR7/SdA4\ndzaqz0Lf7UDtr1ChK2VzvJWnZmBPCOPKu/CE1GyZICHJuZyWFx/WtJGmJJ7ldlkV\nVLeqlkIgD3YLzUn+atlb8LVYDfqIJH36Ze4gDSUkqTpLX7dkLmgs+mXhJdKug3Db\n02kq0K/99xFMJNqMEl9Y6ZnJgqZI0k/YYCkguAiT2w4o5gZVySCDLa/ZQKk5lsiY\nKreD9v0dC/dAoD7Yco7zEXYbDsqywNb/KTtzW+ACiUrt1vooB9PaBYO8jTmoUdPj\nCEiU5spWPz62PYZcRE9pAXtz5hodD1pdGV8BnNNvBYXIlI6tHuxHx33WMu3ifjFH\nqWWqNYo1fO51spNurvBz77Cjpqk/vZRfE2Cn9sYUiV3uGT79yS19NM0n/GFmCcSk\nXVfs2WF6NOxhb5xnLi+KhD1JQV4Jf3fqOUJdCdrmtaNlruqgIbBKgY4eoZAuxo66\niNlfkEDSPO29/aQDBRz+f/0Z8vJVia1O9aFppIchhGlfOVarwGsHCfABLeQcx3oH\n9ptWctxmVwNf7pK6ZW4CF4lf0r4sS1qCyeFNItvcTARY6trv4jY23zeuON5ex5JC\n67KkqMNcbTv/rSP5246GsIGFjTDdFBZ9V42WTKlsMKOPodiJrBiVKYesMTPHV264\ni8cLDFe6FXghkU7e0T3AbvMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
