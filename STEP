@@ -1,4 +1,7 @@
 const s = globalThis.seller, p = s.page;
-await p.getByRole('button',{name:/\$23\.45 one-time/}).first().click(); await p.waitForTimeout(3000); await s.snap('link-made');
+await p.getByRole('button',{name:'Create link'}).click(); await p.waitForTimeout(6000); await s.snap('link-ready');
+const btn = (await p.locator('main').last().locator('button:visible').allInnerTexts()).filter(x=>/copy|share|link|sign/i.test(x));
 await p.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; });
-return p.url()+'\n'+(await p.locator('main').last().innerText()).slice(0,900)+'\n'+(await p.locator('main').last().locator('button:visible').allInnerTexts()).join(' | ');
+await p.getByRole('button',{name:/^Copy/}).first().click().catch(()=>{}); await p.waitForTimeout(500);
+globalThis.paylink = await p.evaluate(()=>window.__copied);
+return (await p.locator('main').last().innerText()).slice(0,900)+'\n'+btn.join(' | ')+'\nlink ok '+/\/pay\/[^#]+#to=/.test(String(globalThis.paylink));
