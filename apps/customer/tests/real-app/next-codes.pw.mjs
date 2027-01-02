@@ -168,6 +168,9 @@ test('J-identity-04 #5 my own lock on sign-in changes opens only after its wait,
       await page.setViewportSize({ width, height });
       await account();
       await button(page, /^Password/).click(wait);
+      // On the phone a press on a sheet that is still rising does nothing, on purpose (#19917).
+      const sheet = page.locator('.sh[data-id]').filter({ has: page.getByRole('heading', { name: 'Change password', exact: true }) });
+      if (width < 600) await expect(sheet).toHaveAttribute('data-still', '', wait);
       await page.getByLabel(/^Current password/).fill(who.password);
       await page.getByLabel(/^New password/).fill('TEST-' + randomBytes(12).toString('hex') + '-9a');
       const reply = page.waitForResponse((r) => r.url().includes('auth.changePassword'));

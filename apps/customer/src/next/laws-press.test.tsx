@@ -2793,7 +2793,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Edit margin$/, (d) => !!(d['popup'] as { margin?: unknown }).margin],
   [/^Share this trade$/, (d) => !!(d['popup'] as { share?: unknown }).share],
   [/^Close position$/, (d) => d.draft?.do === 'close' && d.draft.share === '1'],
-  [/^(Reverse|Turn around)\b/, (d) => d.draft?.do === 'flip'],
+  [/^Reverse\b/, (d) => d.draft?.do === 'flip'],
   [/^Review\b/, any(is('sure'), is('suremoney'))],
   [/^([A-Z] )?(Buy|Sell) [\d.,]+ [A-Z]+\b/, is('order')],
   [/^([A-Z] )?[A-Z]+ funding\b/, is('line')],

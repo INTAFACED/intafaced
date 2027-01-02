@@ -274,14 +274,19 @@ export const availableIsReal = within(15, 'free');
 /** What the account is worth, on the desk and on the phone's Home. */
 export const worthIsReal = within(15, 'worth');
 
+/**
+ * How old the wallet's figure may honestly be: it is read every 10 seconds, and for at most 10 more the old one is held while nobody can tell where a
+ * transfer lies (live/money/once.ts). Then it takes one answer. What stood longer was the fault repaired in #23487: 25 and 35 seconds.
+ */
+const WALLET_OLD = 22;
 /** The dollars in their own wallet are those on the chain. The app reads them every ten seconds. */
-export const walletIsReal = within(16, 'wallet');
+export const walletIsReal = within(WALLET_OLD, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
-export const everythingIsReal = within(16, 'everything');
+export const everythingIsReal = within(WALLET_OLD, 'everything');
 /** What is on its way between two places of theirs is counted once: never in both, never in neither. It is there after ten seconds, so the limit is short. */
 export const onItsWayOnce = within(8, 'way');
 /** "You can spend" is never more than is there. */
-export const spendIsThere = within(16, 'spend');
+export const spendIsThere = within(WALLET_OLD, 'spend');
 /** What can't be read is never shown as nothing. */
 export const unknownIsNoZero = always(() => look.current.falseZero === null);
 

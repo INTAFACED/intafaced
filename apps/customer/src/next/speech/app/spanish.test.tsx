@@ -7,6 +7,9 @@ import { cover, openVeil } from '../../base/veil.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { elsewhereSays } from '../../base/elsewhere.ts';
 import { NAMES } from '../../live/markets/words.ts';
+import type { FollowDrawnRow } from '../../plug/follow.ts';
+import { allDrawnWords } from '../../ui/follow/words.ts';
+import { TELLS as PAYOUTS } from '../../ui/rooms/payouts/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
 
@@ -778,6 +781,10 @@ it.each([
   ['Checking what you have of it…', 'Comprobando lo que tienes…'],
   ['Reading your trades…', 'Leyendo tus operaciones…'],
   ['Still reading your orders…', 'Leyendo todavía tus órdenes…'],
+  [
+    'Your own wallet, protected money and wallet for orders, $24,181.95, aren’t counted here',
+    'Sin contar aquí: billetera, dinero protegido y billetera para órdenes, $24,181.95',
+  ],
   ['ETH reversed', 'Posición de ETH dada la vuelta'],
   ['Realized PnL +$12.00', 'PnL realizado +$12.00'],
   [
@@ -788,3 +795,34 @@ it.each([
   // What isn't on the list stays English, whole.
   ['Checking the blue bicycle…', null],
 ])('%s is said as %s', (english, spanish) => expect(said.whole(english)).toBe(spanish));
+
+// Catches: one sentence of several without its Spanish, which keeps all of them in English (#23506).
+it('says whole what became of the traders that were drawn, how many of them it was', () => {
+  const row = (least: string, most: string, worse: string | null, n: number): FollowDrawnRow => ({
+      ...{ id: `${n}`, address: `0x${n}`, readAt: 0, later: null, made: '-0.4', cannot: null, few: false, verdict: 'unclear' },
+      ...{ money: '1000', between: { least: '700', most: '1400' } },
+      atTheirs: { least, most, bears: worse === null ? null : { worse, more: false } },
+    }),
+    lost = (n: number) => row('793', '897', null, n),
+    gone = (n: number) => row('1094', '1101', '0.000586', n),
+    bears = (n: number) => row('1324', '1330', '0.0044', n);
+  for (const kinds of [
+    [lost, lost, lost, lost, lost, lost, lost, lost, lost, gone],
+    [lost, lost, lost, lost, lost, lost, lost, gone, gone, gone],
+    [lost, lost, lost, lost, lost, lost, lost, bears, bears, bears],
+    [gone, gone, gone, gone, gone, bears, bears, bears, bears, bears],
+  ])
+    for (const words of allDrawnWords({ from: 885, of: 50, rows: kinds.map((one, n) => one(n)) }))
+      expect(said.whole(words), words).not.toBeNull();
+});
+// Catches: the payout desk on Pay, and the pages somebody opens when they need help, in English on a Spanish page (#23506).
+it.each([
+  ['Pay a whole list', 'Paga a toda una lista'],
+  [PAYOUTS, 'Paga a toda una lista de personas a la vez, desde tu propia billetera. Una segunda persona aprueba contigo.'],
+  ['Waiting for @ana to approve.', 'Esperando a que apruebe @ana.'],
+  ['4 people couldn’t be paid. $5.00 came back.', 'No se pudo pagar a 4 personas. Volvieron $5.00.'],
+  ['Hold to approve $12.00 to 1 person', 'Mantén pulsado para aprobar $12.00 para 1 persona'],
+  ['Write to a person', 'Escribe a una persona'],
+  ['Is it us, or you?', '¿Somos nosotros o eres tú?'],
+  ['Close the account', 'Cerrar la cuenta'],
+])('%s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));

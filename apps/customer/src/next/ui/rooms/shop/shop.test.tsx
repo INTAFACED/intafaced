@@ -374,10 +374,10 @@ it('lets a cashier ask the owner, and the owner gives back exactly that under th
   let asks: RefundAsk[] = [];
   const askBack = vi
       .fn<ShopPart['askBack']>()
-      .mockRejectedValueOnce(new Error('Not asked yet. Press again: the owner is asked once.'))
+      .mockRejectedValueOnce(new Error('Not asked yet. Press again: it is asked only once.'))
       .mockImplementation(async (one) => void (asks = [{ ...ask, ...one }])),
     made = await draw(id, { ...till([]), askBack, day: async () => dayOf('Made', asks) });
-  await made.press('Ask the owner for a refund');
+  await made.press('Ask for a refund');
   await made.write('45.001');
   expect(made.host.textContent).toContain('Only Rp 45,000 of this sale can still go back.');
   await made.write('40.500');
@@ -387,8 +387,8 @@ it('lets a cashier ask the owner, and the owner gives back exactly that under th
   const [first, second] = askBack.mock.calls.map(([one]) => one);
   expect(first).toEqual(second);
   expect(first).toMatchObject({ sale: id, minor: '40500' });
-  expect(made.host.textContent).toContain('The owner was asked to give Rp 40,500 back. Nothing has gone back yet.');
-  expect(made.host.textContent).not.toContain('Ask the owner for a refund');
+  expect(made.host.textContent).toContain('Refund of Rp 40,500 asked for. Nothing has gone back yet.');
+  expect(made.host.textContent).not.toContain('Ask for a refund');
   await made.close();
 
   asks = [ask];
@@ -408,8 +408,8 @@ it('lets a cashier ask the owner, and the owner gives back exactly that under th
   expect(sayNo).toHaveBeenCalledWith(ask.id);
   await no.close();
   const told = await draw(id, { ...till([]), day: async () => dayOf('Made', [{ ...ask, no: true }]) });
-  expect(told.host.textContent).toContain('The owner said no to giving Rp 40,500 back.');
-  expect(told.host.textContent).toContain('Ask the owner for a refund');
+  expect(told.host.textContent).toContain('Refund of Rp 40,500 declined.');
+  expect(told.host.textContent).toContain('Ask for a refund');
   await told.close();
 });
 // Catches: an owner who gives the whole sale back beside a request for less, and a changed sum that goes out under a number of its own and so twice.
@@ -443,6 +443,115 @@ it('has one way to give back while a request is open, for the sum the owner mean
   expect(giveBack.mock.calls[0]![0]).toMatchObject({ sale: id, minor: '40500' });
   expect(giveBack.mock.calls[0]![0].id).not.toBe(ask.id);
   await again.close();
+});
+// Catches: a manager who can give money back or change the shop, one who can't close the day, and a cashier who reads what only a manager may.
+it('gives a manager every sale, the cashiers and the book, and nothing that is the owner’s alone', async () => {
+  const made = { id: '3a3f2222-30b9-4155-8813-ba61ff346495', name: 'Made' },
+    ask: RefundAsk = { id: '5c3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '40500', by: 'Made', atMs: now, no: false },
+    sold = { ...paid, by: 'Made' },
+    dayOf =
+      (more: object = {}) =>
+      async () => ({
+        checked: true,
+        shop,
+        me: 'Ayu',
+        manages: true,
+        link: '4a3f2222-30b9-4155-8813-ba61ff346495',
+        staff: [made],
+        sales: [sold, { ...paid, id: '6b3f2222-30b9-4155-8813-ba61ff346495' }],
+        ...more,
+      }),
+    buttons = (host: HTMLElement) => [...host.querySelectorAll('button')].map((one) => one.textContent);
+  const front = await draw('', { ...till([]), day: dayOf() });
+  expect(front.host.querySelector('.till header')!.textContent).toBe('Kopi SatuAyu · End my shift · Cashiers · Book');
+  expect(front.host.querySelector('.till-today')!.textContent).toMatch(/^TodayRp 90,000.*received · Made.*received · Owner/);
+  await front.close();
+  const plain = await draw('book', { ...till([]), day: dayOf({ manages: undefined }) });
+  expect(buttons(plain.host)).not.toContain('Book');
+  expect(buttons(plain.host)).not.toContain('Close the day');
+  await plain.close();
+  for (const at of ['name', 'guests']) {
+    const page = await draw(at, { ...till([]), day: dayOf() });
+    expect(buttons(page.host), at).toContain('Show code');
+    await page.close();
+  }
+
+  const sayNo = vi.fn<ShopPart['sayNo']>(async () => {}),
+    others = await draw(id, { ...till([]), sayNo, day: dayOf({ asks: [ask] }) });
+  expect(others.host.textContent).toContain('Made asks to give Rp 40,500 back.');
+  expect(others.host.textContent).toContain('Only the owner can give it back.');
+  expect(others.host.querySelector('.hold')).toBeNull();
+  await others.press('Don’t give it back');
+  expect(sayNo).toHaveBeenCalledWith(ask.id);
+  await others.close();
+  const own = await draw(id, { ...till([]), day: dayOf({ asks: [{ ...ask, by: 'Ayu', mine: true }] }) });
+  expect(own.host.textContent).toContain('Refund of Rp 40,500 asked for. Nothing has gone back yet.');
+  expect(buttons(own.host)).not.toContain('Don’t give it back');
+  await own.close();
+
+  const dismiss = vi.fn<ShopPart['dismiss']>(async () => {}),
+    staff = await draw('cashiers', { ...till([]), dismiss, day: dayOf() });
+  expect(staff.host.querySelector('form')).toBeNull();
+  await staff.press('Made');
+  expect(buttons(staff.host)).toEqual(expect.arrayContaining(['Remove Made', 'All cashiers']));
+  expect(staff.host.textContent).not.toMatch(/work-|Make Made/);
+  await staff.press('Remove Made');
+  expect(dismiss).toHaveBeenCalledWith(made.id);
+  await staff.close();
+
+  const guests = vi.fn<ShopPart['guests']>(),
+    drawer = {
+      openedMs: now,
+      openedBy: null,
+      float: '9000',
+      sales: '0',
+      gross: '0',
+      back: '0',
+      off: '0',
+      has: '9000',
+      counts: [],
+      since: [],
+      last: id,
+    },
+    none = { no: null, closedMs: null, sales: '1', gross: '45000', fee: '0', back: '0', net: '45000', cash: drawer },
+    book = await draw('book', { ...till([]), guests, day: dayOf(), book: async () => ({ open: none, gaps: [], days: [], held: null }) });
+  expect(buttons(book.host)).toContain('Close the day');
+  expect(book.host.textContent).toMatch(/Opened \S+ by Owner/);
+  expect(guests).not.toHaveBeenCalled();
+  await book.close();
+});
+it('lets the owner say who manages, and shows in the book who gave back what and who had asked', async () => {
+  const staff = [{ id: '3a3f2222-30b9-4155-8813-ba61ff346495', name: 'Ayu', manages: false }],
+    role = vi.fn<ShopPart['role']>(async (_, to) => void (staff[0]!.manages = to === 'manager')),
+    page = await draw('cashiers', {
+      ...till([]),
+      role,
+      day: async () => ({ checked: true, shop, me: null, staff: [...staff], sales: [] }),
+    });
+  await page.press('AyuLink');
+  await page.press('Make Ayu a manager');
+  expect(role).toHaveBeenCalledWith(staff[0]!.id, 'manager');
+  expect(page.host.textContent).toContain('Make Ayu a cashier');
+  await page.press('All cashiers');
+  expect(page.host.querySelector('.till-staff')!.textContent).toBe('AyuManager · Link');
+  await page.close();
+  const none = { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0' },
+    gave = { id, atMs: now, minor: '40500', cash: true, what: 'Two coffees', by: 'Ayu', asked: 'Made' },
+    book = await draw('book', {
+      ...till([]),
+      guests: async () => ({ offer: null, guests: [] }),
+      book: async () => ({
+        open: none,
+        gaps: [],
+        days: [{ ...none, no: '1', closedMs: now, by: 'Ayu' }],
+        gave: [gave, { ...gave, id: staff[0]!.id, cash: false, by: null, asked: null, what: '', minor: '5000' }],
+      }),
+    }),
+    lines = [...book.host.querySelectorAll('[aria-label="Given back, last 7 days"] li')].map((one) => one.textContent);
+  expect(lines[0]).toMatch(/^Two coffees.* · cashRp 40,500Ayu · asked by Made$/);
+  expect(lines[1]).toMatch(/^Sale.*Rp 5,000Owner$/);
+  expect(book.host.textContent).toContain('closed by Ayu');
+  await book.close();
 });
 // Catches: a day that closes over a rupiah nobody can explain, and one press that makes two days.
 it('closes the day only when every rupiah is explained, and once after a lost answer', async () => {
@@ -511,14 +620,14 @@ it('makes a file of whole rupiah that adds up', () => {
     text = bookFile(
       [
         { ...line, minor: '300000', what: '=1+1' },
-        { ...line, back: true, receipt: 'r2', of: 'r1', minor: '100000', what: '', by: null },
+        { ...line, back: true, receipt: 'r2', of: 'r1', minor: '100000', what: '', by: 'Ayu', asked: 'Made' },
       ],
       'Asia/Makassar',
     ).split('\r\n');
   expect(text[0]).toContain('Time (Asia/Makassar)');
-  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,0,300000,0,2027-01-01,18:40:01,,1");
-  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,,0,0,100000,0,-100000,0,2027-01-01,18:40:01,r1,1');
-  expect(text[3]).toBe(',,,Total,,,300000,0,100000,0,200000,0,,,,');
+  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,0,300000,0,2027-01-01,18:40:01,,1,");
+  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,Ayu,0,0,100000,0,-100000,0,2027-01-01,18:40:01,r1,1,Made');
+  expect(text[3]).toBe(',,,Total,,,300000,0,100000,0,200000,0,,,,,');
   expect(text.join('\n')).not.toMatch(/\$|USD|dollar/i);
   const january = monthOf('last', new Date(2027, 1, 1));
   expect([january.name, january.to - january.from]).toEqual(['2027-01', 31 * 86_400_000]);

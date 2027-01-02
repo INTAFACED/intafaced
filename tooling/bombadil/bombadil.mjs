@@ -8,6 +8,7 @@
  *        [--minutes 4] [--mood fair|storm|"two devices"|all|money|"two people"] [--phone] [--room /trade/futures] [--start day|clean]
  *        [--machines 6]   the same hunt on so many at once: how to meet something again that the night found near money
  *   node tooling/bombadil/bombadil.mjs plants ["a wait, a wallet"] [--branch <b>] puts faults in on purpose, all or those that begin so: each has to be caught by its rule, or it is blind
+ *   node tooling/bombadil/bombadil.mjs night [<run>]   on the Linux box: what a night found near money, with its steps, amounts and pictures. Without a number the last one
  *
  * Ends with 2 when something is broken. "NOT TESTED" means that nothing the rule judges came up: then it says nothing, and never "fine".
  * When to use it: after a change to how orders, trades, stops or money are sent or shown. What you built should be a rule here when it has one of these:
@@ -15,7 +16,7 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { globSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PLANTS } from './plants.mjs';
@@ -33,6 +34,56 @@ if (args.includes('--help')) {
 }
 const plants = args.includes('plants');
 const dir = mkdtempSync(path.join(os.tmpdir(), 'bombadil-'));
+/** Opens every box that came back and prints what is in it. Gives how many faults those were. */
+function opened(key) {
+  let broken = 0;
+  const boxes = globSync('**/*.sealed', { cwd: dir }).sort();
+  // Several machines may have played the same: then the folder they came in tells them apart.
+  const same = new Set(boxes.map((box) => path.basename(box))).size < boxes.length;
+  for (const box of boxes) {
+    const into = path.join(dir, `${same ? `${path.dirname(box).replaceAll('/', '-')}-` : ''}${path.basename(box, '.sealed')}`);
+    execFileSync('bash', [path.join(import.meta.dirname, '../ci/sealed.sh'), 'open', path.join(dir, box), into], {
+      env: { ...process.env, SEAL_KEY: key },
+    });
+    broken += JSON.parse(readFileSync(path.join(into, 'faults.json'), 'utf8')).faults.length;
+    console.log(`\n# ${path.basename(into)}\n${readFileSync(path.join(into, 'report.md'), 'utf8')}\n(${into})`);
+  }
+  return { boxes, broken };
+}
+if (args[0] === 'night') {
+  const key = path.join(os.homedir(), '.config/intafaced/bombadil-night.pem');
+  if (!existsSync(key)) throw new Error('only the Linux box holds the key that opens a night');
+  const gh = (...all) => execFileSync('gh', [...all, '-R', 'INTAFACED/intafaced'], { encoding: 'utf8' });
+  const last = [
+    'run',
+    'list',
+    '--workflow',
+    'bombadil-nightly.yml',
+    '--status',
+    'completed',
+    '--limit',
+    '1',
+    '--json',
+    'databaseId',
+    '--jq',
+    '.[0].databaseId',
+  ];
+  const run = args[1] ?? gh(...last).trim();
+  gh('run', 'download', run, '--pattern', 'bombadil-*', '--dir', dir);
+  const { boxes } = opened(key);
+  const met = globSync('**/found-*.json', { cwd: dir }).map((file) => JSON.parse(readFileSync(path.join(dir, file), 'utf8')));
+  const near = met.filter((one) => one.faults.some((fault) => fault.private)).length;
+  console.log(
+    boxes.length
+      ? '\nThis stays off the public repository until it is repaired.'
+      : near
+        ? `Run ${run} found something near money in ${near} of ${met.length} hunts and kept nothing of it: it is older than this command.`
+        : met.length
+          ? `Run ${run} found nothing near money in ${met.length} hunts.`
+          : `Run ${run} left no answer, so it says nothing.`,
+  );
+  process.exit(0);
+}
 // A walk's steps and answers are public. What a hunt finds is sealed to a key that lives in this folder alone.
 const { publicKey, privateKey } = generateKeyPairSync('rsa', {
   modulusLength: 4096,
@@ -82,18 +133,7 @@ let said = '';
 ran.stdout.on('data', (d) => (said += d));
 await new Promise((end) => ran.on('close', end));
 
-const boxes = globSync('**/*.sealed', { cwd: dir }).sort();
-const several = machines > 1;
-let broken = 0;
-for (const box of boxes) {
-  const into = path.join(dir, `${several ? `${path.dirname(box)}-` : ''}${path.basename(box, '.sealed')}`);
-  execFileSync('bash', [path.join(import.meta.dirname, '../ci/sealed.sh'), 'open', path.join(dir, box), into], {
-    env: { ...process.env, SEAL_KEY: path.join(dir, 'key.pem') },
-  });
-  const { faults } = JSON.parse(readFileSync(path.join(into, 'faults.json'), 'utf8'));
-  broken += faults.length;
-  console.log(`\n# ${path.basename(into)}\n${readFileSync(path.join(into, 'report.md'), 'utf8')}\n(${into})`);
-}
+const { boxes, broken } = opened(path.join(dir, 'key.pem'));
 if (boxes.length < jobs.length) {
   console.log(said.slice(-4000));
   console.log(`\nOnly ${boxes.length} of ${jobs.length} hunts came back, so this says nothing about the others.`);
