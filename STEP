@@ -1,7 +1,4 @@
 const p = await open('phone'); const pg = p.page;
-const imgs = () => pg.evaluate(() => [...document.querySelectorAll('img[src*="/coins/"]')].filter(i => i.offsetParent).map(i => i.getAttribute('src').replace('/coins/','').replace(/\.(svg|webp|png)$/,'') + (i.complete && !i.naturalWidth ? ' BROKEN' : '')).join(' '));
-const base = new URL(pg.url()).origin; const nav = (n) => pg.goto(base + '/' + (n === 'Home' ? 'home' : n.toLowerCase()));
-await nav('Money'); await pg.waitForTimeout(3500); await p.snap('money-phone'); print('MONEY ' + (await pg.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | ')); print(await imgs());
-await nav('Activity'); await pg.waitForTimeout(3500); await p.snap('activity-phone'); print('ACTIVITY ' + (await pg.locator('body').innerText()).slice(0,700).replace(/\n+/g,' | ')); print(await imgs());
-await nav('Home'); await pg.waitForTimeout(2000); await pg.getByRole('button', { name: 'Buy', exact: true }).first().click(); await pg.waitForTimeout(3000); await p.snap('buy-phone'); print('BUY ' + await imgs());
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(800); print((await kit.pressable(pg)).slice(0,500));
+await pg.getByRole('button', { name: 'Activity', exact: true }).last().click(); await pg.waitForTimeout(3500); await p.snap('activity-phone'); print('ACTIVITY ' + (await pg.locator('body').innerText()).slice(0,600).replace(/\n+/g,' | '));
+try { print(JSON.stringify(await p.close('SMSN'))); } catch (e) { print('close failed: ' + e.message.slice(0,500)); }
+await pg.waitForTimeout(3000); await p.snap('after-close-phone'); print(JSON.stringify(await kit.venueBook(user)).slice(0,300));
