@@ -1,6 +1,5 @@
-page.setDefaultTimeout(8000);
-const title = page.getByRole('textbox', { name: 'Title' }); if (await title.count()) { await title.fill('Morning plan'); await page.getByLabel('Your time').fill('2027-01-04T08:00'); await page.getByRole('textbox', { name: 'Link' }).fill('https://example.com/live'); await page.getByRole('button', { name: 'Add', exact: true }).last().click(); await page.waitForTimeout(1500); print('sessions', (await kit.squash(page.locator('body'))).slice(300, 800)); }
-const seen = []; const hear = async (r) => { if (/fills/.test(r.url())) { const j = await r.json().catch(() => null); if (j) seen.push(j); } }; page.on('response', hear);
-const g = globalThis.groupAt = page.url(); await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(() => {}); await page.waitForTimeout(5000); page.off('response', hear);
-const found = new Map(); const dig = (o) => { if (!o || typeof o !== 'object') return; if (o.fillId && o.venueFee !== undefined) found.set(o.fillId, [o.symbol, o.side, o.amount, o.price, o.realisedPnl, o.venueFee, o.builderFee]); Object.values(o).forEach(dig); }; seen.forEach(dig);
-print(JSON.stringify([...found.values()]));
+const path = new URL(globalThis.groupAt).pathname;
+const m = globalThis.m = await kit.another('laptop', 'member'); const q = m.page; q.setDefaultTimeout(8000); await q.setViewportSize({ width: 1710, height: 1107 });
+await q.goto('https://app.local-test.invalid' + path); await kit.settlePage(q); print('before joining', (await kit.squash(q.locator('body'))).slice(0, 1500)); print(await m.snap('invite'));
+const join = q.getByRole('button', { name: /^(Join|Agree)/ }).filter({ visible: true }).first(); print('button', await kit.squash(join)); await join.click(); await q.waitForTimeout(5000);
+print('after joining', (await kit.squash(q.locator('body'))).slice(0, 2200)); print(await m.snap('member'));
