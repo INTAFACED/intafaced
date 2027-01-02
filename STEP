@@ -1,11 +1,6 @@
 const out={};
-await globalThis.people(); await t.draws(4);
-await page.getByRole('button',{name:/^Let them go again/}).click(); await t.draws(8);
-out.url=new URL(page.url()).pathname; await t.snap('l-let-go-leads');
-let a=await page.locator('body').innerText(); out.still=a.includes('you stopped new payments'); out.can=a.slice(a.indexOf('Can still go'),a.indexOf('Can still go')+200);
-out.btns=(await page.getByRole('button').allInnerTexts()).filter(x=>/again|stop|let|turn/i.test(x));
-// phone: the same while stopped
-globalThis.p = await home('phone');
-await p.go('/money'); await p.draws(6); await p.snap('p-money-stopped');
-out.pm=(await p.page.locator('body').innerText()).slice(0,900);
+const p=globalThis.p;
+await p.page.getByRole('tab',{name:'Pay'}).or(p.page.getByRole('button',{name:'Pay',exact:true})).first().click(); await p.draws(8); await p.snap('p-pay-stopped');
+out.s=(await p.page.locator('body').innerText()).slice(-700);
+out.btns=(await p.page.getByRole('button').allInnerTexts()).filter(x=>/again|go|review|send/i.test(x));
 return out;
