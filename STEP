@@ -1,4 +1,6 @@
 const f = globalThis.friend, fp = f.page;
-await fp.getByRole('button', { name: /^Take a payment/ }).click(); await fp.waitForTimeout(5000); await f.snap('take');
+await fp.getByRole('button', { name: 'Not now' }).click(); await fp.waitForTimeout(4000); await f.snap('take2');
+for (const d of ['1','2','.','5']) await fp.keyboard.press(d === '.' ? 'Period' : d);
+await fp.waitForTimeout(6000); await f.snap('take3');
 const inputs = await fp.locator('input:visible').evaluateAll(a=>a.map(i=>(i.getAttribute('aria-label')||i.placeholder||i.name)+'='+i.value).join(' | '));
-return (await fp.locator('body').innerText()).slice(-700) + '\nINPUTS ' + inputs + '\nBTN ' + (await fp.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-12).join(' | ');
+return (await fp.locator('body').innerText()).slice(-500) + '\nINPUTS ' + inputs + '\nBTN ' + (await fp.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-12).join(' | ');
