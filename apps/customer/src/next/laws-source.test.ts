@@ -2750,6 +2750,7 @@ live/money/together-sums.ts
   =gaps → value
   =is → began
   =isApart → value.apart ×2 | value ×2
+  =isPart → stands.part | value.stands | value ×2
   =lists → value.moved | value
   =loose → value
   =missing → sub#0:ZERO
@@ -2767,6 +2768,7 @@ live/money/together.ts
   .at → value
   .everything → everything | value.everything | value
   .here → value.everything | value
+  .value → value
   =began → began ×2
   =drawnTogether → open
   =elsewhere → others
@@ -7072,8 +7074,10 @@ ui/columns/state-move.tsx
   =n → add#0:n | add#1:effect
   useSellUnread() → money.sale
 ui/columns/state.tsx
+  =now → part
   =usePastComes → made
   =whole → everything
+  useHad() hadTotal#1 → value
 ui/columns/stretch.tsx
   =ahead → min·420 | min#1:max·210
   =lanes → max·0
@@ -12033,6 +12037,7 @@ ui/glass/stage-told.ts
   funding() usd#0 → v
   holds # → size
   howIs() priced#1 → top.price
+  iHave() hadTotal#1 → value.part | value
   iHave() many#0 → amount ×3
   iHave() price#0 → plug
   iHave() price#1 → a
@@ -16566,7 +16571,7 @@ live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
-live/money/together-sums.ts → 43 | 12
+live/money/together-sums.ts → 45 | 12
 live/money/together.ts → 21 | 7
 live/money/told.ts → 4 | 0
 live/money/unlisted.ts → 13 | 1

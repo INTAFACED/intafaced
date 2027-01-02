@@ -148,7 +148,8 @@ const total: Live<Total | null> = live(whose, (get): Answer<Total | null> => {
   return {
     value: {
       everything: everything === null ? null : str(everything),
-      ...(silent.length > 0 ? { since: Math.min(...silent), ...(isPart ? { part: true as const } : {}) } : {}),
+      ...(silent.length > 0 ? { since: Math.min(...silent) } : {}),
+      ...(isPart ? { part: true as const } : {}),
       gaps,
       others: othersOf(get, everything, { all, copies: apart }, has(ways) ? ways.value.with : new Map()),
       flying: fly,

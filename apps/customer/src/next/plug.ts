@@ -187,7 +187,7 @@ export interface Account {
    * while a place hasn't answered or doesn't any more: `seen.account` then has the last one from before, with its time.
    */
   everything?: Dec;
-  /** Only in `seen.account`, where `everything` is from before: a place couldn't be read then either, so it is less than they had. */
+  /** Only in `seen.account`: a place is missing in `everything`, so it is less than they have, or had then where it is from before. */
   part?: true;
   /**
    * The same without their other wallets: the sum of `holdings`, without those that are `aside`. What somebody trades with is measured against this one

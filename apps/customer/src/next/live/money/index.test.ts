@@ -313,7 +313,7 @@ describe('whose money it is', () => {
         const now = all.drawnAccount.read();
         return 'value' in now && [now.is, now.value.everything, now.value.part];
       };
-      expect(shown()).toEqual(['known', '19999', undefined]);
+      expect(shown()).toEqual(['known', '19999', true]);
       reading('b:0xann').set(no);
       expect(shown()).toEqual(['old', '19999', true]);
       reading('b:0xann').set(ok([{ asset: 'USDC', free: '9850', locked: '0', total: '9850' }]));
@@ -1347,8 +1347,14 @@ describe('whose money it is', () => {
       const now = money.drawnAccount.read();
       return 'value' in now && [now.is, now.value.everything, now.value.part];
     };
-    expect(part()).toEqual(['known', '1000', undefined]);
+    expect(part()).toEqual(['known', '1000', true]);
     const [balances, inWallet] = [reading('b:0xann'), reading('next-wallet:')];
+    // the account's own answer alone grows old, and nothing stands in for a place: as on the beta
+    const summary = reading('perps-account-summary:0xann');
+    const answered = summary.read();
+    summary.set(no);
+    expect(part()).toEqual(['old', '1000', true]);
+    summary.set(answered);
     balances.set(no);
     expect(part()).toEqual(['old', '1000', true]);
 
