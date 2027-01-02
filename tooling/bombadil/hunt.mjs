@@ -91,7 +91,12 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     const look = (small ?? states)
       .find((s) => s.index === end)
       ?.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && 'truth' in one.value)?.value;
+    // What was pressed and what left, up to that moment: the judge can be wrong too, and here it shows.
+    const upTo = (all) => all.filter((one) => one.at <= (look.truth?.at ?? Infinity)).slice(-6);
+    const { log } = small ? short : run;
     const seen = look && {
+      yes: upTo(log.yes),
+      sent: upTo(log.sent),
       path: look.path,
       positions: look.positions,
       orders: look.orders,

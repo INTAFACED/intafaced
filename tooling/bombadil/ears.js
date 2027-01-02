@@ -43,7 +43,9 @@
   const pressed = (e) => {
     if (!e.isTrusted) return;
     const words = wordsOf(e);
-    if (/^Hold to\b/.test(words)) holding = setTimeout(() => say('hold', words), THUMB);
+    // Let go too early, the button says so before its own words: "Not sent. Hold to close ETH".
+    const hold = /(?:^|\. )(Hold to\b.*)/.exec(words)?.[1];
+    if (hold) holding = setTimeout(() => say('hold', hold), THUMB);
     else if (/^Confirm\b/.test(words)) say('press', words);
     else if (/^(Close|Half|Hold|Reverse)\b/.test(words)) holding = setTimeout(() => say('hold', words), HELD);
     else if (/^(Bid|Ask) · /.test(words)) say('book', words);

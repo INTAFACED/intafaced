@@ -168,6 +168,8 @@ const thumbDraft = ownStep('write an order on the phone', async (document, windo
   };
   write(worth, dollars);
   await new Promise((ok) => window.setTimeout(ok, 60));
+  // Against their own trade it only makes that smaller, and then there is nothing to put a stop on.
+  if (/gets smaller/.test(words)) return;
   const stop = sheet.querySelector('input[aria-label="Stop loss, a price"]');
   if (!(price > 0) || !stop) throw new Error('no price, or no box for a stop');
   write(stop, String(Number((price * (1 + (/falls/.test(words) ? away : -away) / 100)).toPrecision(5))));
