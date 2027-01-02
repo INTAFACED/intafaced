@@ -1,8 +1,0 @@
-const p = globalThis.fp, pg = p.page;
-await pg.getByRole('button', { name: /^Savings/ }).first().click(); await pg.waitForTimeout(7000); await p.snap('savings');
-const on = pg.getByRole('button', { name: 'Turn on savings' }); if (await on.count()) await on.first().click(); await pg.waitForTimeout(15000); await p.snap('savings-on');
-const s = await pg.locator('body').innerText(); const sv = s.slice(s.indexOf('Savings balance'), s.indexOf('Savings balance') + 200);
-const x = pg.getByRole('button', { name: /^Close/ }); if (await x.count()) await x.last().click().catch(()=>{});
-await p.go('/money'); await pg.waitForTimeout(3000);
-await pg.getByRole('button', { name: /^Get paid/ }).first().click(); await pg.waitForTimeout(6000); await p.snap('getpaid');
-return sv + '\n' + (await pg.locator('body').innerText()).slice(0,300);
