@@ -1,15 +1,8 @@
-await page.getByText('What can hurt me?').click();
-await page.waitForTimeout(3000);
-await t.snap('desk-exposure');
-const a = (await page.locator('body').innerText());
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('exposure'); await page.waitForTimeout(2500);
+const list = await page.locator('[role=dialog]').last().innerText().catch(()=>'');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('desk-exp2');
+const a = await page.locator('body').innerText();
 const i = a.indexOf('If every stop');
-await page.keyboard.press('Escape');
-await page.waitForTimeout(800);
-const out = { exp: a.slice(Math.max(0,i-900), i+300) };
-for (const [k,q] of [['lose','how much can I lose'], ['d30','how much did I make in the last 30 days']]) {
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-  await page.keyboard.type(q); await page.waitForTimeout(3500);
-  await t.snap('desk-' + k);
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-}
-return out;
+return { list: list.slice(0,600), found: i, exp: i>=0 ? a.slice(i-700, i+300) : '' };
