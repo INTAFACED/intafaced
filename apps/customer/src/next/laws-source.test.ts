@@ -14636,7 +14636,7 @@ ui/sent/line.ts
   over # min → spread
   stop loss stands at #, not at → trigger
   stopFacts() makes#0 → there
-  tradeLine() units#0 → size
+  stopMissing() units#0 → size
   useLine() noStop#1 → stop
 ui/sent/sent.ts
   .watch → add#0:run
