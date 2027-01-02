@@ -1,6 +1,3 @@
-t = await open('phone'); const p = t.page; const d = p.getByRole('dialog', {name:'Protected money'});
-await d.getByRole('button', {name:'Review', exact:true}).click(); await p.waitForTimeout(3000);
-print((await d.innerText()).split('Withdraw')[1]?.slice(0,600)); print((await kit.pressable(p)).slice(0,700));
-const ch = d.getByRole('checkbox'); if (await ch.count()) await ch.first().check();
-const h = d.getByRole('button', {name:/^Hold/}).first(); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(8000);
-print((await d.innerText()).slice(0,900)); await t.snap('pm-req');
+const p = page; await p.goto(new URL('/money', p.url()).href); await p.waitForTimeout(3000);
+await p.getByRole('button', {name:'Your account'}).click(); await p.waitForTimeout(4000); print((await kit.pressable(p)).slice(0,1500));
+const f = p.getByRole('button', {name:/Freeze everything|Freeze/}); print(await f.allInnerTexts());
