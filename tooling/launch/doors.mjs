@@ -79,34 +79,28 @@ function build() {
   );
   const keysOnly = '-o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o UsePAM=yes';
   sh('systemctl stop ssh ssh.socket');
-  must(`$(command -v sshd) ${keysOnly} -o ListenAddress=${LINK} -o PidFile=/run/sshd-link.pid`);
+  must(`$(command -v sshd) -E /root/sshd-link.log -o LogLevel=DEBUG1 ${keysOnly} -o ListenAddress=${LINK} -o PidFile=/run/sshd-link.pid`);
   must(`ip netns exec trade $(command -v sshd) ${keysOnly} -o PidFile=/run/sshd-trade.pid`);
-  // The trade's computer builds the same version. Here it is taken out of the image that the link's computer has built already.
-  must(
-    'id=$(docker create intafaced/app:dev) && docker cp $id:/app /root/trade-app > /dev/null && docker rm $id > /dev/null && install -d /srv/lock',
-  );
   for (const who of ['nino', 'phantom']) {
     writeFileSync(`/root/chrome-${who}`, `#!/bin/bash\nexec ip netns exec ${who} google-chrome "$@"\n`, { mode: 0o755 });
   }
 }
 
-export async function doors(c, ten) {
-  build();
-  const values = Object.fromEntries(
-    readFileSync('/root/values', 'utf8')
-      .trim()
-      .split('\n')
-      .map((l) => l.split('=')),
-  );
-  const sign = (name) => readFileSync(`${c.BOXES}/${name}.sh`, 'utf8').trim();
-  const browserOf = async (who) =>
-    c.chromium.launch({
-      executablePath: `/root/chrome-${who}`,
-      args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
-      env: { ...process.env, HOME: c.home },
-    });
-  const laptops = { nino: await browserOf('nino'), phantom: await browserOf('phantom') };
+const DAY = `ssh -L 4611:127.0.0.1:4611 ubuntu@${LINK}`;
+const enters = async (c, w, line, good = /ubuntu@[\s\S]*\$ $/) => {
+  w.type(line);
+  const asked = await w.see(new RegExp(`yes/no|${good.source}|Permission denied`), 40);
+  if (/yes\/no/.test(asked)) {
+    c.say(`${w.who} is asked first: ${asked.replace(/\s+/g, ' ').slice(0, 260)}`);
+    w.type('yes');
+    await w.see(new RegExp(`${good.source}|Permission denied`), 40);
+  }
+  return w.now;
+};
 
+/** Days before: both keys. It needs nothing of the platform, so it runs first and says early what is wrong. */
+async function keysFirst(c) {
+  build();
   // ---- days before: both keys
   const first = async (who) => {
     const w = new Window(who);
@@ -127,31 +121,44 @@ export async function doors(c, ten) {
   const phantom = await first('phantom');
   c.ok(nino.line !== phantom.line, 'each makes a key with Enter three times, and reads its public line');
   writeFileSync('/home/ubuntu/.ssh/authorized_keys', `${nino.line}\n`); // what Amazon does with the renter's line
-  const DAY = `ssh -L 4611:127.0.0.1:4611 ubuntu@${LINK}`;
-  const enters = async (w, line, good = /ubuntu@[\s\S]*\$ $/) => {
-    w.type(line);
-    const asked = await w.see(new RegExp(`yes/no|${good.source}|Permission denied`), 40);
-    if (/yes\/no/.test(asked)) {
-      c.say(`${w.who} is asked first: ${asked.replace(/\s+/g, ' ').slice(0, 260)}`);
-      w.type('yes');
-      await w.see(new RegExp(`${good.source}|Permission denied`), 40);
-    }
-    return w.now;
-  };
-  c.ok(/Permission denied/.test(await enters(phantom.w, DAY)), 'without their key on it Phantom reads “Permission denied”');
-  c.ok(!/Permission denied/.test(await enters(nino.w, DAY)), 'Nino, who rented it, signs in and sees a line that ends in $');
+  c.ok(/Permission denied/.test(await enters(c, phantom.w, DAY)), 'without their key on it Phantom reads “Permission denied”');
+  c.ok(!/Permission denied/.test(await enters(c, nino.w, DAY)), 'Nino, who rented it, signs in and sees a line that ends in $');
   nino.w.type(`echo '${phantom.line}' >> ~/.ssh/authorized_keys`);
   await nino.w.see(PROMPT);
-  c.ok(!/Permission denied/.test(await enters(phantom.w, DAY)), 'Nino adds Phantom’s line, and Phantom signs in from their own computer');
+  c.ok(
+    !/Permission denied/.test(await enters(c, phantom.w, DAY)),
+    'Nino adds Phantom’s line, and Phantom signs in from their own computer',
+  );
   await nino.w.close();
   await phantom.w.close();
+}
+
+export async function doors(c, ten) {
+  // The trade's computer builds the same version. Here it is taken out of the image that the link's computer has built already.
+  must(
+    'id=$(docker create intafaced/app:dev) && docker cp $id:/app /root/trade-app > /dev/null && docker rm $id > /dev/null && install -d /srv/lock',
+  );
+  const values = Object.fromEntries(
+    readFileSync('/root/values', 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => l.split('=')),
+  );
+  const sign = (name) => readFileSync(`${c.BOXES}/${name}.sh`, 'utf8').trim();
+  const browserOf = async (who) =>
+    c.chromium.launch({
+      executablePath: `/root/chrome-${who}`,
+      args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
+      env: { ...process.env, HOME: c.home },
+    });
+  const laptops = { nino: await browserOf('nino'), phantom: await browserOf('phantom') };
 
   // ---- the day: the trade's windows first, both with their two doors, and its text signed there
   const trade = {};
   for (const who of ['nino', 'phantom']) {
     const w = (trade[who] = new Window(who));
     await w.see(PROMPT);
-    await enters(w, `ssh -L 4610:127.0.0.1:4610 -L 4611:127.0.0.1:4611 ubuntu@${TRADE}`);
+    await enters(c, w, `ssh -L 4610:127.0.0.1:4610 -L 4611:127.0.0.1:4611 ubuntu@${TRADE}`);
     w.type('sudo -i');
     await w.see(ROOTS);
   }
@@ -209,7 +216,7 @@ export async function doors(c, ten) {
   const comes = async (who) => {
     const w = (link[who] = new Window(who));
     await w.see(PROMPT);
-    const said = await enters(w, DAY);
+    const said = await enters(c, w, DAY);
     w.type('sudo -i');
     await w.see(ROOTS);
     return said;
@@ -250,4 +257,19 @@ export async function doors(c, ten) {
   for (const one of Object.values(laptops)) await one.close();
   await link.nino.close();
   await link.phantom.close();
+}
+
+if (process.argv[2] === 'keys') {
+  const say = (words) => console.log(`■ ${words}`);
+  const ok = (is, words) => {
+    if (!is) throw new Error(`NOT SO: ${words}`);
+    say(`0 s  ok  ${words}`);
+  };
+  await keysFirst({ say, ok }).catch((err) => {
+    console.log(
+      `✖ ${err.stack}\n${sh('tail -60 /root/sshd-link.log; ls -lan /home /home/ubuntu /home/ubuntu/.ssh; getent passwd ubuntu').text}`,
+    );
+    process.exit(1);
+  });
+  process.exit();
 }

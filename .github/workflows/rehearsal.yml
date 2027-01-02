@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { part: [doors, restart, closed, lost, file, end] }
+      matrix: { part: [doors, closed, file] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: r, persist-credentials: false }

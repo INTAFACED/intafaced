@@ -84,11 +84,13 @@ async function someone(name, wallet) {
   return inBrowser(await browser.newContext({ baseURL: SITE, viewport: { width: 1280, height: 900 } }), name, wallet);
 }
 /** A new tab in a browser that is there already: what the page kept in it is still there. The wallet is the same one. */
-async function inBrowser(ctx, name, wallet) {
+async function inBrowser(ctx, name, wallet, isOpen = false) {
   const page = await ctx.newPage();
   const w = wallet
     ? await installTestWallet(page, { chainId: 8453, privateKey: keys[wallet], rpcUrl: walletDoor.url, name: 'MetaMask' })
     : null;
+  // A real wallet knows this page again in a new tab, unless it is locked.
+  if (isOpen) await page.evaluate(() => window.__testWalletAuthorised(true));
   const bad = [];
   page.on('response', async (res) => {
     if (res.status() >= 400 && res.url().includes('/api/'))
@@ -304,8 +306,8 @@ try {
       },
       ...{ walletDoor, NODE, USDC, BOXES: process.env.BOXES, home },
       /** The same browser in a new tab. */
-      again: async (who) => {
-        const next = await inBrowser(who.ctx, who.name, who.as);
+      again: async (who, isOpen = true) => {
+        const next = await inBrowser(who.ctx, who.name, who.as, isOpen);
         if (who === seller) {
           page = next.page;
           Object.assign(seller, next);

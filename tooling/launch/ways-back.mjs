@@ -258,8 +258,16 @@ export const PARTS = {
     await t.sellerSees(ten, await t.paid(payer));
     const r = await t.refundWindow();
     await t.close(c.seller);
+    const idOf = (await c.words(payer.page)).match(/Payment ID\s+(\S+)/)?.[1];
+    // First with the wallet locked, as it is after a while: what does the page say then?
+    await c.again(c.seller, false);
+    await t.sellerSees(ten, idOf);
+    await c.until(c.seller, /Open your wallet first/, { seconds: 40, press: [/^Hold to send/], what: 'what it says with a locked wallet' });
+    await t.tell('refund opened again with a locked wallet', c.seller);
+    await t.money(-20, 20, 'with a locked wallet nothing is sent');
+    await t.close(c.seller);
     await c.again(c.seller);
-    await t.sellerSees(ten, (await c.words(payer.page)).match(/Payment ID\s+(\S+)/)?.[1]);
+    await t.sellerSees(ten, idOf);
     await c.until(c.seller, /Hold to send/, { seconds: 40, what: 'the refund that waits', press: [/^MetaMask/, /^Open MetaMask/] });
     await t.tell('refund closed after the yes, opened again', c.seller);
     await t.money(-20, 20, 'the refund isn’t sent');
@@ -454,12 +462,21 @@ export const PARTS = {
 
     t.putBack();
     await t.sellerSees(fourth, fourthId);
+    await c.until(c.seller, /this wallet has less/, {
+      press: REFUND,
+      seconds: 60,
+      what: 'the other refund to be refused while the first one is signed',
+    });
+    await t.tell('another refund while the signed one still counts', c.seller);
+    await c.give(c.at.paid, (await c.has(c.at.paid)) + TEN);
+    await t.begin();
+    await c.seller.page.reload();
     const r = await t.refundWindow();
     t.takeAway();
     await pause(1500);
     r.yes();
     await t.refunded(more);
-    await t.money(20, -20, 'its window was open when the file went, and the yes still gives back');
+    await t.money(10, -10, 'its window was open when the file went, and the yes still gives back');
     await t.tell('refund sent after the file went', c.seller);
   },
 
