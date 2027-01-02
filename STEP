@@ -1,0 +1,3 @@
+const s = async (name, fn) => { const a = Date.now(); const r = await fn(); console.log(name, ((Date.now()-a)/1000).toFixed(1)+'s', String(JSON.stringify(r)).slice(0,700)); return r; };
+await s('buy', () => t.long('BTC', 1000));
+await t.snap('l-1-bought');
