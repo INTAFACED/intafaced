@@ -486,7 +486,8 @@ export async function subscribeNotificationEvents(
 
   pendingAttachments.push(
     attach(bus, 'moneyNotice', moneyNotice.subject, 'notify-money-notice', async ({ noticeKey, userId, kind, amount, holdsFrom }) => {
-      const guards = kind === 'higher_limit' || kind === 'payments_on';
+      const sells = kind === 'paid_into_asked' || kind === 'paid_into_counts' || kind === 'links_paused';
+      const guards = sells || kind === 'higher_limit' || kind === 'payments_on';
       const named = guards ? `money.guard.${kind}` : `money.${kind}`;
       nakIfRetryable(
         await notify.create({
@@ -498,7 +499,8 @@ export async function subscribeNotificationEvents(
             ...(amount === null ? {} : { amount: inDollars(amount) }),
             ...(holdsFrom === null ? {} : { holdsFrom: holdsFrom.slice(0, 16).replace('T', ' ') }),
           },
-          href: guards ? '/my/limits' : kind === 'card_asks' ? '/my/card' : '/money/activity',
+          // The page where one press stops it.
+          href: sells ? '/my/get-paid/into' : guards ? '/my/limits' : kind === 'card_asks' ? '/my/card' : '/money/activity',
           severity: guards || kind === 'card_asks' ? 'action' : 'info',
           sourceSubject: moneyNotice.subject,
           sourceIdempotencyKey: noticeKey,

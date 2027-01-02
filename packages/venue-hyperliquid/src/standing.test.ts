@@ -8,6 +8,9 @@ class Probe extends HyperliquidTestnetUserVenue {
   read(body: Record<string, Json>) {
     return this.info(body);
   }
+  of(body: Record<string, Json>) {
+    return this.trueAt(body)?.getTime() ?? 0;
+  }
   sends(action: string) {
     this.forgetReads([ME], action);
   }
@@ -125,14 +128,43 @@ describe('an account that nothing happens to', () => {
   });
 
   // Catches: a figure that is known to be right and looks old, and one that looks new and is not.
-  it('says of when it is: the last moment for which that is known', async () => {
+  it('says of when it is: money of the last moment for which that is known, orders of when they were read', async () => {
     const s = setup();
     await s.settle();
     expect(await s.venue.read(STATE)).toMatchObject({ time: s.now() });
-    const orders = async () => (await s.venue.openOrders({ venueId: s.venue.venue.id, owner: ME, subAccount: null })).asOf.getTime();
-    s.account.orders = [];
+    const orders = async () => {
+      await s.venue.read(ORDERS);
+      return s.venue.of(ORDERS);
+    };
+    const readAt = await orders();
+    expect(readAt).toBeLessThan(s.now());
+    await s.pass(12_000);
+    expect(await orders()).toBe(readAt);
+  });
+
+  // Catches: a stop that was taken back on the exchange's own page, which no trade tells of, and that still counts as protection.
+  it.each(['background', 'watch', 'order', 'exit'] as const)('has its orders read for whoever is no page (%s)', async (lane) => {
+    const s = setup();
     await s.settle();
-    expect(await orders()).toBe(s.now());
+    await s.pass(15_000);
+    s.account.orders = [];
+    s.caller.lane = lane;
+    await s.look(STATE);
+    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+    expect(await s.venue.read(ORDERS)).toEqual([]);
+  });
+
+  it('shows a page an order list again for five minutes at most, however full the minute is', async () => {
+    const s = setup();
+    await s.settle();
+    const readAt = [s.now()];
+    for (const from = s.now(); s.now() - from < 900_000; await s.pass(4_000)) {
+      for (let i = 0; i < 2; i += 1) await s.venue.read({ type: 'meta', i: s.now() + i }).catch(() => null);
+      if ((await s.look(STATE, ORDERS)).includes('frontendOpenOrders')) readAt.push(s.now());
+    }
+    const gaps = readAt.slice(1).map((at, n) => at - (readAt[n] ?? 0));
+    expect(Math.max(...gaps)).toBeGreaterThan(100_000);
+    expect(Math.max(...gaps, s.now() - (readAt.at(-1) ?? 0))).toBeLessThanOrEqual(304_000);
   });
 
   // Catches: a stop that went off, and a page that still shows it waiting, or a position that is gone.

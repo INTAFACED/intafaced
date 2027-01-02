@@ -830,6 +830,9 @@ export default {
   'Paying twice:': 'Pagar dos veces:',
   'one form pays once, however often you press. If an answer is late, the app finds out before anything is sent again.':
     'un formulario paga una vez, por mucho que pulses. Si una respuesta tarda, la app lo averigua antes de enviar nada de nuevo.',
+  'Another wallet for your payment links counts after 24 hours.': 'Otra billetera para tus enlaces de pago cuenta a las 24 horas.',
+  'You are told at once and can stop it until then. Lost the old wallet? Press **Pause all my links**.':
+    'Te avisamos al momento y puedes detenerlo hasta entonces. ¿Perdiste la anterior? Pulsa **Pausar todos mis enlaces**.',
   'You can pay less than you have.': 'Puedes pagar menos de lo que tienes.',
   'A limit you set for a day holds here too.': 'Un límite que pusiste para un día vale también aquí.',
   'While your account is frozen, nothing goes out.': 'Mientras tu cuenta está congelada, no sale nada.',

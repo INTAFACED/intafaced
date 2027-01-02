@@ -33,7 +33,7 @@ export default {
             'Press **Create wallet card**. Within a minute the card is there.',
           ],
         },
-        'The same two fields and **Save limits** change them later. The day starts again at midnight UTC.',
+        'The same two fields and **Save limits** change them later. A day is any 24 hours, so what you pay counts until the same time tomorrow.',
       ],
     },
     {

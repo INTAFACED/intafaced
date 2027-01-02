@@ -26,8 +26,8 @@ async function signed(who: Human, view: WalletCardView, frozen: boolean) {
 
 it('the same owner-signed card comes back once, stops in an account freeze and cannot be reopened through it', async () => {
   const net = w.app.network;
-  expect(net.contracts().some(({ at }) => at === net.card)).toBe(false);
-  expect(net.contracts(true).some(({ at }) => at === net.card)).toBe(true);
+  // Only practice money puts this one there, so it is never among those that the service puts on any network.
+  for (const all of [net.contracts(), net.contracts(true)]) expect(all.some(({ at }) => at === net.card)).toBe(false);
   const me = await w.person('June');
   const other = await w.person('May');
   const read = () => w.ok(me, WALLET_CARD_READ, {});
