@@ -1,15 +1,11 @@
-await page.setViewportSize({width:1710,height:980});
-await t.long('BTC', 3000, {stop:false});
-await t.long('ETH', 1000, {limit:2800, stop:false});
-await t.long('SOL', 800, {limit:130, stop:false});
+// 1. the answer of a cancel gets lost: reached the exchange, never comes back
+const cdp = await t.ctx.newCDPSession(page); let lost=0, sends=[];
+cdp.on('Fetch.requestPaused', async ({requestId, request}) => { const d=(request.postData||''); const c=/cancel/.test(d.slice(0,80)); sends.push(d.slice(14,70)); const drop = c && !lost; if (drop) lost++;
+  await cdp.send(drop?'Fetch.failRequest':'Fetch.continueRequest',{requestId, ...(drop&&{errorReason:'ConnectionReset'})}).catch(()=>{}); });
+await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*/api/v1/venue/submit*',requestStage:'Response'}]});
+await page.getByRole('button',{name:/Set 1 stop loss/}).click();
+for (const s of [1500,2500,4000,8000]) { await page.waitForTimeout(s); print('--- after', s, (await page.locator('.receipt').innerText().catch(()=>'no receipt')).replace(/\n+/g,' | ')); if(s===1500) await t.snap('lost-early'); }
+await t.snap('lost-late');
+print('lost', lost, sends.map(x=>x.replace(/0x[0-9a-f]+/g,'w')).join('\n'));
+await cdp.detach();
 print(await t.book());
-// Search: close all and cancel all
-print('ASK1', (await t.ask('close all and cancel all')).slice(0,500));
-await t.snap('search-flat');
-await page.keyboard.press('Escape');await page.keyboard.press('Escape');
-print('ASK2', (await t.ask('walk away')).slice(0,500));
-await t.snap('search-walk');
-await page.keyboard.press('Enter');
-await page.waitForTimeout(6000);
-await t.snap('after-search-walk');
-print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).match(/Before you walk away[\s\S]{0,500}/)?.[0]);
