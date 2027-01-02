@@ -1,0 +1,14 @@
+const sq = (l) => l.innerText().then((x) => x.replace(/\s+/g, ' '));
+print('SEARCH', await t.ask('first trade'));
+await t.snap('search');
+await page.getByText('Your first trade', { exact: true }).last().click();
+await page.waitForTimeout(800);
+await t.snap('article');
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await form.waitFor(); await t.settle();
+await t.snap('desk-empty'); print('DESK', await sq(form));
+const size = form.getByRole('textbox', { name: 'Size' });
+await size.fill('1.000'); await page.waitForTimeout(500); await t.snap('desk-1000'); print('DESK 1.000', await sq(form));
+await size.fill('100'); await page.waitForTimeout(1500); await t.snap('desk-100'); print('DESK 100', await sq(form));
+await form.getByRole('combobox', { name: 'Size in' }).press('Enter'); await page.waitForTimeout(300); await t.snap('desk-units'); print('UNITS', await sq(page.locator('[data-unit-menu]')));
