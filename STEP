@@ -1,2 +1,3 @@
-await page.keyboard.press('Enter'); await t.draws(30); await page.waitForTimeout(2500); await t.snap('a-laptop-use-my-trades');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Import from Hyperliquid' }).click(); await page.waitForTimeout(4000); await t.snap('a-laptop-import');
 return (await page.locator('body').innerText()).slice(0,1500);
