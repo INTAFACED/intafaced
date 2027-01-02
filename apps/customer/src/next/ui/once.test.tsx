@@ -75,6 +75,7 @@ const plug = partial<Plug>({
   markets: live([]),
   positions: live([]),
   orders: live([]),
+  fills: live([]),
   holds: live([]),
   told: live([]),
   holdings: live([]),

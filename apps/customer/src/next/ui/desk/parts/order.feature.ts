@@ -22,7 +22,6 @@ export default {
     'A price, a letter or a panel sends nothing: only the review does, or one-click trading.',
     'Each ticket and market keeps its own unsent draft, in that browser alone.',
     'A stop signed with an entry goes with it or the order doesn’t go.',
-    'Somebody’s very first order asks how much to buy, with its stop set and its loss said in one sentence. What came along with it is never hidden.',
   ],
   note: 'In Loss mode an ordinary price press on the same listing sets the stop, not the limit.',
   reads: ['position', 'price', 'balance', 'permission', 'rule', 'selection', 'setup'],
@@ -38,8 +37,6 @@ export default {
     'apps/customer/src/next/live/orders/rules.ts#judgeOpen',
     'apps/customer/src/next/live/orders/unsent.ts',
     'apps/customer/src/next/ui/phone/forms.tsx#TradeForm',
-    'apps/customer/src/next/ui/glass/stage-forms.tsx#TradeForm',
-    'apps/customer/src/next/base/first-order.ts',
   ],
   proof: [
     'apps/customer/src/next/ui/desk/parts/ticket.test.tsx',
@@ -47,8 +44,6 @@ export default {
     'apps/customer/src/next/ui/desk/kept-drafts.test.tsx',
     'apps/customer/src/next/live/orders/unsent.test.ts',
     'apps/customer/src/next/ui/phone/unsent.test.tsx',
-    'apps/customer/src/next/ui/phone/first-order.test.tsx',
-    'apps/customer/src/next/ui/glass/first-order.test.tsx',
     'apps/customer/tests/real-app/next-loop-venue.pw.mjs',
   ],
 } satisfies Feature;

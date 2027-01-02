@@ -98,6 +98,13 @@ test.each([false, true])('on the laptop a first order asks one thing and keeps i
     });
     act(() => named('Details')!.click());
     expect(box.querySelectorAll('.ends, .lever-box, .f-when')).toHaveLength(3);
+    act(() => named('Details')!.click());
+    expect(box.querySelector('.f-when')).toBeNull();
+    // An order that waits for a price isn't what the one sentence says, so its form can't be folded away again.
+    act(() => named('Details')!.click());
+    act(() => named('Limit')!.click());
+    expect(box.querySelector('.f-when')).not.toBeNull();
+    expect(named('Details')).toBeUndefined();
   } finally {
     act(() => root.unmount());
     box.remove();

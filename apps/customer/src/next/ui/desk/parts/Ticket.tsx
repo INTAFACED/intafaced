@@ -407,7 +407,10 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     begins = !selected && t.firstOrder,
     /** One question and one sentence. The rest waits under Details. */ easy = byLoss || begins;
   // What was brought back is never out of sight: the short form shows no stop, no target and no Post only.
-  const [details, expand] = useState(t.keptMore);
+  const [opened, expand] = useState(t.keptMore),
+    /** The one sentence says an order with a stop. Whatever else stands in a first order keeps the whole form open. */
+    more = begins && (t.targetEnabled || t.targets.fields.length > 0 || t.lev !== '1'),
+    details = opened || more;
   const loss = reviewStop(t.draft, v).makes;
   function changeStop() {
     expand(true);
@@ -897,7 +900,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           )}
         </Field>
         {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
-        {easy && (
+        {easy && !more && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
           </button>

@@ -695,7 +695,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     /** The first order asks what it buys. Its stop and what that loses stand in one sentence, and the rest behind Details. */
     asksWorth = begins && by === 'worth' && !coins && !less && !same,
     /** What came along from a sentence or an unsent order is never hidden. */
-    more = !!(
+    came = !!(
       page.at ||
       page.when ||
       page.stop ||
@@ -703,8 +703,6 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       (page.lever && page.lever !== 1) ||
       (was && (was.kind !== 'now' || was.stop || was.target || was.targets.length || was.spread || (was.lever && was.lever !== '1')))
     ),
-    details = opened ?? (asksWorth && more),
-    simple = (byLoss || asksWorth) && !details,
     picked = readMargin(saved.is === 'known' ? saved.value?.[market] : undefined),
     terms =
       m &&
@@ -760,6 +758,10 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       one: aim,
       ...(was && { first: was.targets }),
     }),
+    /** The one sentence says an order at the market with a stop. Whatever else stands in the order keeps the whole form open. */
+    more = asksWorth && (kind !== 'now' || !!target || targets.fields.length > 0 || !!spread || (!!pulled && pulled !== '1')),
+    details = more || (opened ?? (asksWorth && came)),
+    simple = (byLoss || asksWorth) && !details,
     /** Where the price starts: a little better than now, or a little past it where it has to break through. */
     first = (k: When): string => (k === 'stop entry' ? away(mark, m, 0.01, !up) : away(mark, m, 0.02, up)),
     propose = (k: When): void => {
@@ -1097,7 +1099,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             }}
           />
         )}
-        {(byLoss || asksWorth) && (
+        {(byLoss || asksWorth) && !more && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
           </button>

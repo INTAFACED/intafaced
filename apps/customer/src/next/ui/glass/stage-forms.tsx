@@ -281,8 +281,6 @@ export function TradeForm({
     /** The very first order: one question, and one sentence with its stop. What came along with it, or stands on the ticket, is never hidden. */
     begins = useBegins(useNeverOrdered(plug, m?.kind === 'perp'), !!text) && !less && !same,
     [opened, expand] = useState<boolean | null>(null),
-    details = opened ?? !!(waits || end || goal || lever !== 1),
-    simple = begins && !details,
     firstSaid = useRef<HTMLParagraphElement>(null),
     changeStop = (): void => {
       expand(true);
@@ -290,6 +288,10 @@ export function TradeForm({
     },
     free = useFreeIn(account, m, same, String(lever), side);
   const targets = useTargets({ offered: manyTargets && !against && !breaks, side, from, step: (x) => m?.priceStep(x) ?? '1', one: aim });
+  /** The one sentence says an order at the market with a stop. Whatever else stands in the order keeps the whole form open. */
+  const more = when !== 'now' || lever !== 1 || !!target || targets.fields.length > 0,
+    details = more || (opened ?? !!end),
+    simple = begins && !details;
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
     weighs = { value: amount && same ? add(same.value, amount) : amount, equity: account?.equity },
@@ -553,9 +555,11 @@ export function TradeForm({
           <p ref={firstSaid} className="say-so first-line" role="status">
             {firstLine}
           </p>
-          <button type="button" className="first-more" aria-expanded={details} onClick={() => expand(!details)}>
-            Details
-          </button>
+          {more ? null : (
+            <button type="button" className="first-more" aria-expanded={details} onClick={() => expand(!details)}>
+              Details
+            </button>
+          )}
         </>
       ) : null}
       {simple ? null : (
