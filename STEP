@@ -1,15 +1,19 @@
-const h=await home('phone'); const q=h.page??h;
-const big=q.getByRole('button',{name:'Make the chart large'});
-if(!await big.isVisible().catch(()=>false)){ await q.getByRole('button',{name:/^Bitcoin/}).first().click(); await q.waitForTimeout(2500);}
-await big.click(); await q.waitForTimeout(2500);
-await q.getByRole('button',{name:'Draw',exact:true}).click(); await q.waitForTimeout(800);
-const c=await q.locator('canvas').last().boundingBox(); print(c);
-const tap=async(...z)=>{for(const [x,y] of z){await q.touchscreen.tap(c.x+x*c.width,c.y+y*c.height); await q.waitForTimeout(350);}};
-const take=async n=>{const b=q.locator('.st-pen .shapes').getByRole('button',{name:n,exact:true}); await b.scrollIntoViewIfNeeded(); await b.tap(); await q.waitForTimeout(300);};
-await h.snap('ph-row');
-const drop=async()=>{ const d=q.locator('.st-pen').getByRole('button',{name:'Done'}); await d.first().tap().catch(()=>{}); await q.waitForTimeout(300); };
-await take('Path'); await tap([.15,.7],[.3,.5],[.42,.66],[.42,.66]); await h.snap('ph-path'); await drop();
-await take('Regression trend'); await tap([.5,.4],[.8,.6]); await drop();
-await take('Callout'); await tap([.35,.25],[.25,.12]); await q.waitForTimeout(500); await h.snap('ph-words'); await q.keyboard.type('Lower high'); await q.keyboard.press('Enter'); await q.waitForTimeout(500); await drop();
-await take('Elliott correction'); await tap([.3,.3],[.45,.6],[.6,.4],[.75,.75]); await drop();
-await h.snap('ph-all');
+const t = await kit.another();
+const errors = []; t.page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 120)));
+await t.page.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await kit.wait(2500);
+for (const typed of ['55245s', '46100s', '45500']) for (const name of ['Max', '25%']) {
+  errors.length = 0;
+  const seen = await t.page.evaluate(async ([typed, name]) => {
+    const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const form = document.querySelector('form[aria-label^="Order for"]');
+    const field = (label) => form.querySelector(`.field[data-label="${label}"] input`);
+    const write = (label, value) => { const e = field(label); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, value); e.dispatchEvent(new Event('input', { bubbles: true })); };
+    write('Size', ''); write('Stop loss price', typed); await wait(300);
+    const all = [...form.querySelectorAll('button')]; const button = all.find((e) => e.textContent.trim().startsWith(name));
+    if (!button) return { names: all.map((e) => e.textContent.trim()).join(' | ') };
+    button.click(); await wait(800);
+    return { visible: form.checkVisibility(), off: button.disabled, size: field('Size').value, stop: field('Stop loss price')?.value, says: form.innerText.split('\n').filter((l) => /price|stop|review/i.test(l)).slice(0, 9).join(' / ') };
+  }, [typed, name]);
+  print(`SEEN ${typed} ${name} errors=${JSON.stringify(errors)} ${JSON.stringify(seen)}`);
+}
+await t.page.screenshot({ path: '/tmp/letter.png' }).catch(() => {});
