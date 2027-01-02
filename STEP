@@ -1,7 +1,3 @@
-globalThis.ph ??= await home('phone'); t = globalThis.ph;
-await t.page.evaluate(() => localStorage.setItem('if.speech','es')); await t.page.reload(); await t.page.waitForTimeout(3500);
-globalThis.see = () => t.page.evaluate(()=>[...document.querySelectorAll('button,a,input')].filter(b=>b.getClientRects().length).map(b=>b.tagName[0]+':'+(b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40)+(b.value?'='+b.value:'')).join(' | '));
-await t.page.getByRole('button',{name:'Saltar',exact:true}).first().click({timeout:3000}).catch(()=>{});
-await t.page.getByRole('button',{name:'Mercados',exact:true}).last().click({timeout:5000}); await t.page.waitForTimeout(1500);
-await t.page.locator('button:visible',{hasText:/^Bitcoin/}).first().click({timeout:5000}); await t.page.waitForTimeout(2500);
-print((await see()).slice(0,1500)); await t.snap('btc');
+t = globalThis.ph;
+print((await t.page.evaluate(()=>document.body.innerText)).slice(-900)); print(t.page.url());
+const all=(await see()).split(' | '); print(all.slice(-25).join(' | '));
