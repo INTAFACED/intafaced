@@ -1,7 +1,8 @@
 const ph=await kit.sameAt('phone', u, u.who, {shotName:(x)=>`old2-phone-${x}.webp`});
-const q=ph.page; await q.goto(new URL('/activity',q.url()).href); await q.waitForTimeout(3000);
-await q.getByRole('tab',{name:'Activity'}).click().catch(()=>{}); await q.waitForTimeout(8000);
+const q=ph.page; await q.waitForTimeout(3000);
+await ph.go('/activity').catch(async()=>{ await q.getByText('Activity').last().click(); }); await q.waitForTimeout(8000);
+await ph.snap('activity');
 const a=await q.locator('body').innerText();
 await q.getByRole('button',{name:/Rent/}).first().click().catch(()=>{}); await q.waitForTimeout(4000); await ph.snap('called-off-open');
 const b=await q.locator('body').innerText(); await ph.page.close().catch(()=>{});
-return a.slice(-400)+'\n=== OPEN\n'+b.slice(b.indexOf('Canceled')-300, b.indexOf('Canceled')+400);
+return q.url()+'\n'+a.slice(-600)+'\n=== OPEN\n'+b.slice(-600);
