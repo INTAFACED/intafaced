@@ -1,5 +1,0 @@
-const p = payer.page; await p.bringToFront?.(); await p.waitForTimeout(2000); print((await kit.squash(p.locator('body'))).slice(0,400));
-print((await kit.squash(pp.page.locator('body'))).slice(0,400));
-globalThis.ph = await home('phone');
-await ph.go('/money'); await ph.page.waitForTimeout(3000); await ph.snap('seller-money'); print((await kit.squash(ph.page.locator('body'))).slice(0,600));
-await ph.page.getByRole('button',{name:/Get paid/}).first().click().catch(e=>print('no Get paid button '+e.message.slice(0,100))); await ph.page.waitForTimeout(3000); await ph.snap('seller-getpaid'); print((await kit.squash(ph.page.locator('body'))).slice(0,900));
