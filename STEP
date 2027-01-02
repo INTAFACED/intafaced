@@ -1,22 +1,2 @@
-t = await home('phone'); const p = t.page;
-await p.goto(kit.PUBLIC + '/home'); await p.waitForTimeout(3000);
-await t.ask('btc 1h').catch((e) => print('ask', String(e).slice(0, 150)));
-await p.keyboard.press('Enter'); await p.waitForTimeout(4000);
-await p.getByRole('button', { name: 'Make the chart large' }).first().click(); await p.waitForTimeout(1500);
-const c = await p.locator('.finger.study').last().boundingBox();
-const at = (x, y) => [c.x + c.width * x, c.y + c.height * y];
-const tap = async (...a) => { await p.touchscreen.tap(...at(...a)); await p.waitForTimeout(350); };
-const pen = p.locator('.st-pen');
-const tool = async (name) => { const b = pen.getByRole('button', { name, exact: true }); await b.scrollIntoViewIfNeeded(); await b.tap(); await p.waitForTimeout(150); };
-const open = async () => { if (!(await p.locator('.st-pen .shapes').count())) await p.getByRole('button', { name: 'Draw', exact: true }).first().tap(); await p.waitForTimeout(300); };
-const done = async () => { const b = pen.getByRole('button', { name: 'Done' }); if (await b.count()) await b.tap(); await p.waitForTimeout(200); };
-const cdp = await p.context().newCDPSession(p);
-await open(); await tool('Brush'); await t.snap('b0');
-const pts = Array.from({ length: 30 }, (_, i) => at(.2 + i * .018, .3 + Math.sin(i / 4) * .08));
-await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pts[0][0], y: pts[0][1] }] });
-for (const [x, y] of pts.slice(1)) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] }); await p.waitForTimeout(16); }
-await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
-await t.snap('b1-brush'); await done();
-await open(); await tool('Pitchfork'); await tap(.2, .6); await tap(.4, .4); await tap(.5, .65); await t.snap('b2-fork'); await done();
-await open(); await pen.getByRole('button', { name: /^Drawn here/ }).tap(); await p.waitForTimeout(400); await t.snap('b3-list');
-print(await p.evaluate(() => JSON.stringify(JSON.parse(Object.entries(localStorage).find(([k]) => k.includes('drawings:BTC'))[1]).filter((d) => !d.told).map((d) => [d.as ?? d.shape, d.at.length, d.run?.length]))));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["an account that reads as empty"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA9SCUVseysuAe5iN95jZA\noqaiVxrJ1Pemhe8ImrGe5/MZA7mimnl84H7F0YREJhRgshvP7yddQ8IJhUZQiEXB\nmelUWvjK1sUJcR2HKmJw7Jys5b+Sbx64/l35f3KAXO+mtYkvEX0WXrIQzflaOMtg\nN5sLxc52lTonDKgdxHZ7vgCoZkJA5q4R2GMNvBK2C9ovOmmYFQjbMjhxR7XHe5hb\ntrGJtEg/P8DHoJ79fXHB92TYyFZ1AJpv2gyWl5sUmbnvLp2eiGxIrS87c3GptJ7L\noNg8XOHN9U9Nit+ltFfZJyZ3WPueSw0FZTA2clHWfagN0/ko32xwuBWuw4ae5KdL\nSdOT7vAO/TClMJU9kyernr11lPi9DO515nMhHc4BR0GOQgKv1It5sikyU1EWt6QD\nHUW5TpAnzkoD3zJsC6DYlSDuN0gumV409bRXinwaDu1+DqHKNnq+894Pq3Th9IXa\nQPZ3o6Qi+DBv7eG0lobuDfKxRj17IfDHd08rdEGu+a97uNbA/9x6NsU5XFDcmHOz\n/9Tmgx0XdQ+xL/Y2/ik9F4Nhitt4XRUumb3GFh7/3t9QK4EjErn2fo/bkHwkCsH0\neqt5CuM29K39xFqte5BUjR0Mam/69c3EvIntvVyzbD8wX1bNq9RlTywJdXWb+V9A\njXlfT5zQTip1v0rnr9p6zAECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
