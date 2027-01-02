@@ -244,8 +244,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     }
     // An example of what can be typed stays as it is typed: an order is read in English.
     if (name === 'line') return text;
-    // A refund, written as the till writes it: the two name the same one.
-    if (name === 'dollars') return LETTERS.test(text) && !/^Rp /.test(text) ? null : inDollars(text);
+    // Only what a refund on Home comes to, written as the till writes it: the two name the same one. Every other amount keeps the app's own way.
+    if (name === 'refund') return LETTERS.test(text) && !/^Rp /.test(text) ? null : inDollars(text);
     if (!LETTERS.test(text)) return text;
     // "This account: the stop loss on BTC …" goes on with a sentence that begins large where it stands alone.
     if (name === 'words' && /^\p{Ll}/u.test(text)) {

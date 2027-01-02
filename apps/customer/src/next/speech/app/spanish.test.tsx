@@ -168,8 +168,14 @@ it('writes a refund on Home with the word and the amount of the till', () => {
   expect(said('Refund of $1,507.25 not sent yet')).toBe('Reembolso de US$\u00a01.507,25 sin enviar');
   expect(said('Made asks to give $40.50 back')).toBe('Made pide devolver US$\u00a040,50');
   expect(said('Made asks to give Rp 40,500 back')).toBe('Made pide devolver Rp 40,500');
+  // No other amount of the app is touched: two ways in one sentence could be read a thousand times too large.
+  expect(said('$14.95 left your wallet, $0.29 of it for us. $5.00 came back.')).toMatch(/^\$14\.95 .*\$0\.29 .*\$5\.00/);
+  expect(rows.filter(({ en }) => en.includes('{refund}')).map(({ en }) => en)).toEqual([
+    '{name} asks to give {refund} back',
+    'Refund of {refund} not sent yet',
+  ]);
   const ofTill = Object.values(SENTENCES).flatMap((group) => Object.values(group)),
-    ofApp = ['Refund of {dollars} not sent yet', '{name} asks for a refund', 'A cashier asks for a refund', '{amount} going back'];
+    ofApp = ['Refund of {refund} not sent yet', '{name} asks for a refund', 'A cashier asks for a refund', '{amount} going back'];
   for (const words of [...ofTill, ...ofApp.map((one) => ALL[one] ?? 'devolución')]) expect(words).not.toMatch(/devoluci/i);
 });
 // Catches: a screen nobody has translated yet, half in Spanish, with a word of the sentence taken for the name of a coin.
