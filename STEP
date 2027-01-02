@@ -1,11 +1,4 @@
-await o.page.getByRole('button',{name:'Close this page'}).click();
-await o.go('/money'); await o.page.waitForTimeout(4000);
-const names = await kit.pressable(o.page);
-await o.page.getByText(/What your wins can pay for|Pay yourself/).first().click();
-await o.page.waitForTimeout(6000);
-await o.snap('older-payday-narrow');
-const d = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900);
-await o.page.getByRole('button',{name:'Stop monthly bill'}).click({timeout:8000});
-await o.page.waitForTimeout(3000);
-await o.snap('older-billstop-narrow');
-return [d, await kit.pressable(o.page)];
+await o.page.getByRole('button',{name:'Stop it'}).click();
+await o.page.waitForTimeout(15000);
+await o.snap('older-billstopped-narrow');
+return (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1300);
