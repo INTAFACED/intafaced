@@ -1,1 +1,5 @@
-return await watch(at(585, 2406), '12');
+const sel = me.page.locator('select[name="nationality"]');
+await sel.selectOption({ label: 'Philippines' }, { timeout: 5000 });
+await me.page.waitForTimeout(700);
+await me.snap('13');
+return JSON.stringify(await sel.evaluate((x) => [x.value, x.options.length, [...x.options].findIndex((q) => q.text === 'Philippines')]));
