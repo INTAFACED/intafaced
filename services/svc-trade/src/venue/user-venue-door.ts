@@ -4348,6 +4348,7 @@ export class UserVenueDoor {
   }
 
   private async answered(row: StoredVenueAction): Promise<boolean> {
+    if (await this.neverLeft(row)) return true;
     if (row.prepared.intent.kind === 'place_order') {
       const { state } = await this.orderState(row.userId, row);
       return state === 'accepted' || state === 'refused';
@@ -4629,6 +4630,33 @@ export class UserVenueDoor {
     }
   }
 
+  /**
+   * Trading stopped between signing and sending. Whoever sends writes that down first (`maySend`), so without that note nothing ever left. It is said
+   * under the claim that a send needs: who still has one may be about to send, and who comes back late has none any more and sends nothing.
+   * Only of what a person pressed: our engines send the same signed bytes again by themselves. Null: nobody can say that.
+   */
+  private async neverLeft(row: StoredVenueAction): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
+    const { userId, businessKey } = row;
+    const { store, cameBackAt } = this.deps;
+    if (!row.neverLeft || row.lastOutcome?.definite) return null;
+    // A database brought back from its backup may have forgotten the note.
+    if (cameBackAt && row.createdAt <= cameBackAt) return null;
+    if (!(await this.signedByThePerson({ userId }, row.prepared))) return null;
+    const at = this.deps.now();
+    const until = new Date(at.getTime() + SEND_CLAIM_MS);
+    if (!(await store.claimSend(userId, businessKey, { at, until }))) return null;
+    let claimCleared = false;
+    try {
+      const now = await store.find(userId, businessKey);
+      if (!now?.neverLeft || now.lastOutcome?.definite) return null;
+      const said = await this.refuseUnsent(now, 'trading stopped before it was sent: nothing reached the venue', until);
+      claimCleared = said.claimCleared;
+      return said.recorded && said.outcome.definite && !said.outcome.accepted ? said.outcome : null;
+    } finally {
+      if (!claimCleared) await store.releaseSend(userId, businessKey, until);
+    }
+  }
+
   private async refuseUnsent(row: StoredVenueAction, detail: string, releaseClaimUntil?: Date): Promise<RecordedOutcome> {
     const asOf = this.deps.now();
     const refusal: VenueRefusal = { venueId: row.prepared.venueId, code: 'never_sent', detail };
@@ -4659,7 +4687,7 @@ export class UserVenueDoor {
     const at = this.deps.now();
     if (row.signature === null) return neverWent(row, at.getTime());
     if (row.lastOutcome?.definite === true) return !row.lastOutcome.accepted;
-    return this.cannotLand(row.prepared, at);
+    return (await this.neverLeft(row)) !== null || this.cannotLand(row.prepared, at);
   }
 
   /** Every try of one action, the first one first. */
@@ -4760,7 +4788,7 @@ export class UserVenueDoor {
   }
 
   /** Signed by the person's own wallet or trading session. Our engines sign with keys of their own. */
-  private async signedByThePerson(principal: Principal, { signer }: Pick<PreparedVenueAction, 'signer'>): Promise<boolean> {
+  private async signedByThePerson(principal: Pick<Principal, 'userId'>, { signer }: Pick<PreparedVenueAction, 'signer'>): Promise<boolean> {
     if (signer.role === 'owner') return true;
     const address = signer.address.toLowerCase();
     const cacheKey = `${principal.userId}\0${address}`;
@@ -4793,12 +4821,15 @@ export class UserVenueDoor {
     const unsent = await this.withdrawUnsent(principal, key);
     if (unsent === 'withdrawn' || unsent === 'refused') return { state: 'never_sent', detail: null };
     if (unsent !== 'signed') return { state: 'waiting', detail: null };
+    const signed = await this.lastSignedTry((await this.deps.store.find(principal.userId, key)) ?? row);
+    const known = signed.lastOutcome;
+    if (known?.definite ? !known.accepted && known.refusal.code === 'never_sent' : await this.neverLeft(signed))
+      return { state: 'never_sent', detail: null };
     if (row.prepared.intent.kind === 'place_order' && !ofFormerVenue) {
       const { state, refusal } = await this.orderByKey(principal, key);
       if (state === 'refused') return refusal?.code === 'nonce_rejected' ? LAPSED : { state, detail: refusal?.detail ?? null };
       return { state: state === 'accepted' ? state : 'waiting', detail: null };
     }
-    const signed = (await this.deps.store.find(principal.userId, key)) ?? row;
     if (signed.prepared.intent.kind === 'withdraw' && !ofFormerVenue) {
       const late = await this.cannotLand(signed.prepared, this.deps.now());
       const book = await this.withdrawalBook(signed.prepared);
@@ -6147,6 +6178,8 @@ export class UserVenueDoor {
     row: StoredVenueAction,
     at: Date,
   ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
+    const unsent = await this.neverLeft(row);
+    if (unsent) return unsent;
     const { expiresAtMs, signedExpiryMs } = row.prepared;
     if (expiresAtMs === undefined || !(await this.cannotLand(row.prepared, at))) return null;
     const claimUntil = new Date(at.getTime() + SEND_CLAIM_MS);

@@ -653,7 +653,10 @@ export class VenueConverts {
     if (read.state === 'accepted') return { state: 'accepted', detail: null, coinKept: null };
     if (read.state !== 'refused') return { state: 'waiting', detail: null, coinKept: null };
     const never = await neverArrived();
-    return read.refusal?.code === 'nonce_rejected' ? never : { ...never, state: 'refused', detail: read.refusal?.detail ?? null };
+    const { code } = read.refusal ?? {};
+    return code === 'nonce_rejected' || code === 'never_sent'
+      ? never
+      : { ...never, state: 'refused', detail: read.refusal?.detail ?? null };
   }
 
   async history(door: UserVenueDoor, principal: Principal, owner: string): Promise<{ conversions: Conversion[]; asOf: Date | null }> {
