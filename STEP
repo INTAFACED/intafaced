@@ -1,4 +1,8 @@
 const out={};
-await page.getByText('Paused · weekly test').first().click(); await t.draws(8); await t.snap('p-frozen-weekly');
-let s=await page.locator('body').innerText(); out.w=(s.match(/[^\n]*(Paused|frozen)[^\n]*/g)||[]);
+await page.setViewportSize({width:1440,height:900});
+out.clock=String(await kit.clock('2027-01-09T02:00:00Z'));
+await new Promise(r=>setTimeout(r,25000));
+await page.goto(new URL('/uc/account', page.url()).href).catch(e=>out.e=e.message.slice(0,200)); await t.draws(15); await new Promise(r=>setTimeout(r,3000)); await t.draws(8);
+let s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.s=s.slice(0,1100);
+await t.snap('l-after-week-frozen');
 return out;
