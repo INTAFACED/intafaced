@@ -1,7 +1,7 @@
 /** Under the form that buys a coin to own, for whoever never ordered: that coin has no stop loss, and this press buys with one. */
 import type { JSX } from 'react';
 import { useNeverOrdered } from '../../base/never-ordered.ts';
-import type { Asset } from '../../plug.ts';
+import type { Asset } from '../../plug/markets.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import './with-stop.css';

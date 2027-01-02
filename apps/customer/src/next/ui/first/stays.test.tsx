@@ -3,8 +3,9 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, onTestFinished } from 'vitest';
-import type { Account, Asset, Known, Market, Plug, Preview, Quote } from '../../plug.ts';
+import type { Account, Known, Market, Plug, Preview, Quote } from '../../plug.ts';
 import type { CopyNow, CopyPart } from '../../plug/copy.ts';
+import type { Asset } from '../../plug/markets.ts';
 import { still } from '../../base/known.ts';
 import { cell } from '../../live/cell.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -132,6 +133,7 @@ it('whoever never ordered reads that a bought coin has no stop loss, and one pre
   const rows = <T,>(value: T) => cell<T>(known(value)),
     account = rows(partial<Account>({ everything: '10000', hasPlacedOrder: false })),
     plug = partial<Plug>({
+      mode: 'practice',
       who: rows({ as: 'person', name: 'A', blocked: null } as never),
       holdings: rows([]),
       orders: rows([]),

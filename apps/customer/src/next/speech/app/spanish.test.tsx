@@ -317,7 +317,7 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
       `Your limit for 24 hours holds back $879.45. $120.55 of it can go from 4 Jan, 00:27.${why}`,
     ].map((words) => said(`$1,879.45 is there in all. ${words}`)),
   ).toEqual([
-    `${all}Tu límite es de $1,000.00 en 24 horas, así que $879.45 tienen que esperar.`,
+    `${all}Pueden salir como máximo $1,000.00 en 24 horas, así que $879.45 tienen que esperar.`,
     `${all}Tu límite de 24 horas retiene $879.45 hasta las 14:05.`,
     `${all}Tu límite de 24 horas retiene $879.45 hasta mañana a las 14:05.`,
     `${all}Tu límite de 24 horas retiene $879.45. De ahí pueden salir $120.55 desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.`,
