@@ -1,6 +1,5 @@
-const a = await t.close('BTC');
-await page.waitForTimeout(3000);
-// wallet dollars go to trading first, so that few older dollars are left when Friday's arrive
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('money-before-move');
-return JSON.stringify(a).slice(0, 500) + '\n' + (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 700) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0, 1200);
+const amount = page.getByRole('textbox', { name: /Amount/i }).first();
+await amount.fill('990'); await page.waitForTimeout(1500);
+await t.snap('move-990');
+const btns = await kit.pressable(page);
+return JSON.stringify(btns).slice(-1500) ;
