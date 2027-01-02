@@ -621,6 +621,8 @@ const { values: v } = parseArgs({
     /** The number of one of them, to play it alone. */
     only: { type: 'string' },
     days: { type: 'string', default: '60' },
+    /** As many days as fit in this time, for each of them, and not `days`. Many need some luck: one was seen on day 10, and the next time not in 60. */
+    minutes: { type: 'string' },
     'at-once': { type: 'string', default: '4' },
     /** `2/8`: every eighth one, from the second on. */
     part: { type: 'string', default: '1/1' },
@@ -677,7 +679,11 @@ for (const [i, plant] of plants.entries()) {
       v.of,
       '--from',
       v.from,
-      ...(plant.scene === undefined ? ['--days', v.days] : ['--scenes', plant.scene]),
+      ...(plant.scene !== undefined
+        ? ['--scenes', plant.scene]
+        : v.minutes === undefined
+          ? ['--days', v.days]
+          : ['--days', '9000', '--minutes', v.minutes]),
       '--at-once',
       v['at-once'],
       '--service',
