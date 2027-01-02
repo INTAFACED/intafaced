@@ -2,6 +2,8 @@ globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
 me.page.setDefaultTimeout(8000);
-await tap(b('Close half')); await say('13-half', 2000);
+await tap(b(/Open market/)); await say('15-market', 700);
+await tap(b('Close', true).and(me.page.locator('button:not([aria-label="Close this page"])')).first()).catch(e=>print(String(e).slice(0,200)));
+await say('16-closing', 1800);
 const h = b(/^Hold to/); print('HOLD', await h.innerText());
-await h.click({delay:1300}); await kit.wait(2500); await say('14-half-done', 2500);
+await h.click({delay:1300}); await kit.wait(2500); await say('17-closed', 2500);
