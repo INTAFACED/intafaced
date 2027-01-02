@@ -1,5 +1,2 @@
-await page.getByRole('button', { name: 'It paid for this' }).click(); print('PAID', await until(page, /\+\$120/, 30), (await words(page)).slice(300, 1000)); await t.snap('hand-2-paid');
-print('2nd', await byHand(b, to, 20)); print('LITTLE', await until(page, /\$20\.00/, 40)); print('BTN', (await page.getByRole('button').allInnerTexts()).join(' | '));
-await page.getByRole('button', { name: 'Refund it' }).click(); await until(page, /From/, 20); await kit.wait(1500); print('STRAY', page.url().split('/').pop().slice(0, 12), (await words(page)).slice(60, 900)); await t.snap('hand-3-stray');
-await until(page, /only to the wallet that paid/, 60); await page.getByRole('button', { name: /^Refund$/ }).click(); await kit.wait(500); print('BACK', (await words(page)).slice(300, 1100)); await t.snap('hand-4-refund');
+print('FINAL', await until(page, /only to the wallet that paid/, 90), (await words(page)).slice(60, 700)); await page.getByRole('button', { name: /^Refund$/ }).click(); await kit.wait(500); print('BACK', (await words(page)).slice(300, 1100)); await t.snap('hand-4-refund');
 await holdIt(page, /Hold to refund/); print('GONE', await until(page, /Fully refunded/, 50), (await words(page)).slice(60, 500));
