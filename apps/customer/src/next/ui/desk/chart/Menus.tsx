@@ -211,11 +211,8 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
     hands = useHands(),
     shell = useShell(),
     ref = useRef<HTMLDivElement>(null),
-    /** The candle under the pointer when this opened. */
-    [candle] = useState(() => {
-      const { candle: c, chosen } = stage.reading.read();
-      return chosen && c && c.c === c.c ? c : null;
-    }),
+    /** Asked by its place: the pointer has left the chart for this menu by now. */
+    [candle] = useState(() => stage.under(x)),
     alerts = plug.daily?.alerts,
     [within, choose] = useHorizon();
   const look = alerts?.look({ market: m.id, price: p }),

@@ -3177,10 +3177,16 @@ export class Stage implements Drawn {
     this.picked.set(id);
     this.lay('back');
   }
+  /** The candle under this place of the window. Nothing where there is none, or where it may not be seen yet. */
+  under(x: number): Spot | null {
+    const here = x - boxOf(this.host).left,
+      at = this.candleAt(here);
+    return Math.abs(this.xAt(at.t) - here) <= Math.max(this.bar, 6) ? at : null;
+  }
   /** A VWAP from this candle on. */
-  since(c: Pick<Candle, 't' | 'h' | 'l' | 'c'>): void {
+  since(at: Spot): void {
     const id = newId();
-    this.keep((all) => [...all, { id, shape: 'vwap', at: [{ t: c.t, p: Number(this.exact((c.h + c.l + c.c) / 3)) }] }], id);
+    this.keep((all) => [...all, { id, shape: 'vwap', at: [at] }], id);
   }
   /** A level at an exact price. */
   level(price: Dec): void {
