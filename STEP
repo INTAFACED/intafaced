@@ -1,7 +1,7 @@
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Confirm change leverage/}).click().catch(async()=>{});
+await page.waitForTimeout(3000);
 const o=[];
-try { o.push(JSON.stringify(await t.long('BTC', 150000, { stop: 45000, leverage: 20 }))); } catch(e) { o.push(e.message.slice(0,300)); }
+try { o.push(JSON.stringify(await t.long('BTC', 100000, { stop: 45000 }))); } catch(e) { o.push(e.message.slice(0,400)); }
 await page.getByRole('button',{name:'Done'}).first().click({timeout:3000}).catch(()=>{});
 await page.getByRole('button',{name:'Reverse',exact:true}).first().click({timeout:8000}).catch(e=>o.push('no reverse'));
 await page.waitForTimeout(3000);
