@@ -1,4 +1,2 @@
-await page.keyboard.press('Escape');
-await page.getByText('Everything you can do').first().click(); await page.waitForTimeout(2000); await t.snap('everything');
-const b=(await page.locator('button,a').allInnerTexts()).filter(s=>/card|till|shop|paid|pay|invoice|saving/i.test(s)).map(s=>s.replace(/\n/g,' '));
-return page.url()+'\n'+b.join(' | ');
+await page.getByRole('button',{name:/^Card/}).first().click(); await page.waitForTimeout(3000); await t.snap('card-3');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1500);
