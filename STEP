@@ -1,6 +1,13 @@
 const pg = page;
-await pg.getByRole('button', { name: /^Show code for/ }).click(); await pg.waitForTimeout(6000);
-await t.snap('till-code');
-const b = await pg.locator('body').innerText();
-const links = await pg.locator('a[href*="/pay/"]').evaluateAll(e => e.map(x => x.getAttribute('href')));
-return { body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+700).replace(/\n+/g,' | '), links, press: (await kit.pressable(pg)).slice(200,900) };
+await pg.evaluate(() => { window.__c = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s) => { window.__c = s; } }, configurable: true }); });
+await pg.getByRole('button', { name: 'Copy link' }).click(); await pg.waitForTimeout(800);
+const link = await pg.evaluate(() => window.__c);
+const o = await kit.another('laptop', 'cara');
+await o.go('/money'); await o.page.waitForTimeout(1500);
+await o.go('/my/pay'); await o.page.waitForTimeout(3000);
+await o.page.getByRole('textbox', { name: 'Pay to' }).fill(link);
+await o.page.getByRole('textbox', { name: 'Pay to' }).press('Enter').catch(()=>{});
+await o.page.waitForTimeout(8000);
+const txt = await o.page.locator('body').innerText();
+await o.snap('card-pay');
+return { link: String(link).replace(/#.*/, ''), txt: txt.slice(0,900).replace(/\n+/g,' | '), btns: (await kit.pressable(o.page)).slice(200,1100), url: o.page.url().replace(/^https?:\/\/[^/]+/,'').slice(0,60) };
