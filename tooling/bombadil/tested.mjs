@@ -121,7 +121,8 @@ const dollars = (n) =>
   `${Number(n.toFixed(2)) < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** All that is theirs, as rules.ts adds it up in the page, where nothing can be imported. */
 const wholeOf = ({ total, coins, positions, wallet, prices }) =>
-  sumOf(total, coins, ...positions.map((p) => p.pnl), wallet?.dollars, wallet?.way, sumOf(wallet?.eth) * sumOf(prices?.ETH));
+  sumOf(total, coins, ...positions.map((p) => p.pnl), wallet?.dollars, wallet?.way, sumOf(wallet?.eth) * sumOf(prices?.ETH)) +
+  (wallet?.apart?.eth ? wallet.apart.dollars + wallet.apart.eth * sumOf(prices?.ETH) : (wallet?.apart?.dollars ?? 0));
 const everything = ({ money, truth }) => {
   const whole = wholeOf(truth);
   return { shows: money.everything, who: 'the exchange and the chain', least: whole - sumOf(truth.wallet?.paying), most: whole };
