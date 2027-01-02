@@ -1,9 +1,8 @@
 const { g } = globalThis;
-const press = async (name) => { const b = g.page.getByRole('button', { name }).filter({ visible: true }).first(); if (!(await kit.vis(b))) return print('not there:', String(name), red(JSON.stringify(await kit.pressable(g.page))).slice(0, 700)); await b.click(); await g.settle(); await kit.wait(1500); };
-const l = g.page.getByRole('link', { name: /left alone tonight/i }).first(); print('tonight leads to', red(String(await l.getAttribute('href').catch(() => 'no link'))));
-await g.page.bringToFront();
-const t1 = Date.now();
-await press(/^Make an account/); print('account', g.page.url().replace(/0x\w+/g, ''), (await txt()).slice(0, 1500)); await mask(); await g.snap('06-account');
-await press(/^(Make (an|my|your) account|Create account|Continue|Open account)/i);
-await kit.wait(5000); print('then', Date.now() - t1, 'ms', (await txt()).slice(0, 2500)); await mask(); await g.snap('07-in');
-print('press:', red(JSON.stringify(await kit.pressable(g.page))).slice(0, 1200), 'wallet', !!g.madeWallet());
+const hype = async () => (await g.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/Value of your copy \S+|HYPE (?:10× long|−\S+) \S+/g)?.join(' | ');
+print(await hype()); await kit.wait(15000); print('15 s later', await hype());
+const u = g.madeWallet().address.toLowerCase(); globalThis.me = u;
+print('exchange', JSON.stringify(await kit.venueBook(u)).slice(0, 900), 'money', String(await kit.venueMoney(u)));
+await g.page.getByRole('button', { name: 'Open the desk', exact: true }).first().click(); await g.settle(); await kit.wait(3000);
+print(g.page.url()); print('DESK', (await txt()).slice(0, 4000)); await mask(); await g.snap('08-desk');
+print('press', red(JSON.stringify(await kit.pressable(g.page))).slice(0, 3000));
