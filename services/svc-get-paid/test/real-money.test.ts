@@ -587,7 +587,7 @@ it('a day goes by the network’s own time, and ends 24 hours after a payment co
 
 // Catches: one block that the node never answers about, for which nobody can pay or get anything back until it does.
 it('a node that stays silent about one block holds up nobody, and nothing of it is called paid', async () => {
-  const [seller, buyer, next] = [await w.person('oneblock'), await w.stranger(20), await w.stranger(10)];
+  const [seller, buyer, next] = [await w.seller('oneblock'), await w.stranger(20), await w.stranger(10)];
   await aNewDay();
   onBase(await signedBy(releaseFor(seller), one, other));
   const pays = async (who: Stranger, amount: string) => {
