@@ -278,6 +278,101 @@ describe('a session and its replay, merged', () => {
     const stopped = { ...replay, stages: stagesUpTo(1), recording: { findings: ['recording out of date at step 7: gone'], stoppedAt: 7 } };
     assert.match(rowOf(merged(session, [stopped]).words), /\| not known: the recording was out of date at step 7 \|/);
   });
+
+  // A newcomer's merged verdict could differ from their replay's (#20045). The replays below carry a time of their own.
+  const later = (more) => ({ ...replay, recordedAt: '2026-12-30T00:00:00.000Z', ...more });
+  const invariants = (more) => ({ ...run().invariants, ...more });
+  const outdated = later({ stages: stagesUpTo(1), recording: { findings: ['recording out of date at step 7: gone'], stoppedAt: 7 } });
+  const byItsPlace = later({ recording: { findings: ['recording out of date at step 2: pressed by its place'], stoppedAt: null } });
+  const verdictsOf = ({ boards }) => boards.map((board) => board.runs[0].outcome);
+  const withoutClock = (board) => ({ ...board, generatedAt: null });
+
+  for (const [name, one, verdict] of [
+    ['a clean replay', later(), 'clean'],
+    ['a recording that stopped at step 7', outdated, 'recording out of date'],
+    ['a recording that pressed by its place', byItsPlace, 'recording out of date'],
+    ['a replay the app failed', later({ stages: stagesUpTo(2) }), 'app failed'],
+  ]) {
+    for (const [beside, prior] of [
+      ['a clean session', session],
+      ['no session', null],
+    ]) {
+      it(`${name} beside ${beside} keeps its verdict, however often it is merged`, () => {
+        assert.equal(gradeStrangerRun(one).outcome, verdict);
+        const { boards } = merged(prior, [one], { times: 3 });
+        assert.deepEqual(verdictsOf({ boards }), [verdict, verdict, verdict]);
+        for (const board of boards) {
+          assert.deepEqual(withoutClock(board), withoutClock(boards[0]));
+          assert.equal(board.streaks.realWindowsClean, verdict === 'clean' ? 1 : 0);
+        }
+      });
+    }
+  }
+
+  it('a session that failed stays failed, whatever the replay says', () => {
+    for (const failed of [
+      { ...session, stages: stagesUpTo(2) },
+      { ...session, stuckEvents: [{ step: 9, stage: 'closeTrade', reason: 'Close does nothing' }] },
+      { ...session, windows: { clippedControls: ['Review'] } },
+    ]) {
+      for (const one of [later(), outdated, byItsPlace]) {
+        assert.deepEqual(verdictsOf(merged(failed, [one], { times: 2 })), ['app failed', 'app failed']);
+      }
+    }
+  });
+
+  const broken = [
+    ['exactAmounts', { amountChecks: [{ label: 'windows_withdrawal', shown: '11.99', expected: '12' }] }],
+    ['exactAmounts', { amountChecks: [] }],
+    ['noOrderTwice', { entryOrderCount: 2 }],
+    ['noOrderTwice', { entryOrderCount: undefined }],
+    ['noCrossUserData', { foreignMatches: ['somebody-else'] }],
+    ['noKeyLeaks', { leaks: [{ kind: 'planted' }] }],
+    ['noRealMoney', { moneyMode: 'live' }],
+    ['noRealMoney', { moneyMode: undefined }],
+    ['noRealMoney', { venueId: 'mainnet' }],
+    ['noRealMoney', { venueId: undefined }],
+    ['noRealMoney', { contactedHosts: ['api.exchange.example'] }],
+  ];
+  it('an invariant that failed or was not measured stays failed, and only that one', () => {
+    for (const [name, more] of broken) {
+      const bad = { invariants: invariants(more) };
+      for (const [prior, replays] of [
+        [{ ...session, ...bad }, [later(), outdated]],
+        [session, [later(bad), later()]],
+        [null, [later(bad), later()]],
+      ]) {
+        const { boards } = merged(prior, replays, { times: 2 });
+        for (const board of boards) {
+          const [{ outcome, invariants: seenThen }] = board.runs;
+          const failed = Object.keys(seenThen).filter((key) => key !== 'ok' && !seenThen[key].ok);
+          assert.deepEqual([outcome, failed], ['app failed', [name]], JSON.stringify(more));
+          assert.equal(board.goalMet, false);
+        }
+        assert.deepEqual(boards[1].runs, boards[0].runs, 'a second merge changes nothing');
+      }
+    }
+  });
+
+  it('keeps a failed invariant of an earlier replay when the session is read from its file again', () => {
+    const line = gradeStrangerRun({ ...session, windows, invariants: invariants({ entryOrderCount: 2 }) });
+    assert.deepEqual(verdictsOf(merged(session, [later()], { times: 2, ledgerLines: [line] })), ['app failed', 'app failed']);
+  });
+
+  it('a newer recording that gets through takes the place of the outdated one', () => {
+    for (const prior of [session, null]) {
+      assert.deepEqual(verdictsOf(merged(prior, [outdated, later()])), ['recording out of date', 'clean']);
+      assert.deepEqual(verdictsOf(merged(prior, [later(), outdated])), ['clean', 'recording out of date']);
+    }
+  });
+
+  it('a line from before this: what the merge itself lost comes back, what may have failed stays', () => {
+    const lost = gradeStrangerRun(gradeStrangerRun(replay));
+    assert.equal(lost.outcome, 'app failed', 'the replay was clean, its orders and money mode were lost');
+    assert.deepEqual(verdictsOf(merged(null, [replay], { ledgerLines: [lost] })), ['clean']);
+    const unclear = gradeStrangerRun({ ...session, windows, walks: [...watched, ...replayed], stages: stagesUpTo(1) });
+    assert.deepEqual(verdictsOf(merged(null, [outdated], { times: 2, ledgerLines: [unclear] })), ['app failed', 'app failed']);
+  });
 });
 
 describe('an old scoreboard', () => {
