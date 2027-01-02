@@ -1,15 +1,11 @@
-const p = await open('phone');
-for (const [tt, pg, n] of [[t, page, 'laptop'], [p, p.page, 'phone']]) {
-  await pg.keyboard.press('Escape');
-  const h = await tt.holdBack('venue/account-history', { fail: 503 });
-  let failed = 0; pg.on('response', r => { if (/account-history/.test(r.url()) && r.status()===503) failed++; });
-  await pg.reload(); await pg.waitForTimeout(6000);
-  await tt.ask('How much did I make in the last 7 days');
-  await pg.waitForTimeout(15000);
-  print(n, 'failed requests', failed, (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke))[^\n]*/g));
-  await tt.snap('ask7-held');
-  await h.letGo(); await pg.keyboard.press('Escape'); await pg.reload(); await pg.waitForTimeout(6000);
-  await tt.ask('How much did I make in the last 7 days'); await pg.waitForTimeout(6000);
-  print(n, 'after', (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke))[^\n]*/g));
-  await pg.keyboard.press('Escape');
-}
+const h = await t.holdBack('venue/account-history', { fail: 503 });
+const log = []; const t0 = Date.now();
+page.on('response', r => { if (/account-history/.test(r.url())) log.push(r.status()+' '+new URL(r.url()).search.slice(0,60)+' '+(Date.now()-t0)); });
+page.on('request', r => { if (/account-history/.test(r.url())) log.push('req '+r.method()+' '+(r.postData()||'').slice(0,80).replace(/0x[0-9a-fA-F]+/g,'0x…')); });
+await page.evaluate(()=>{ print = null; });
+print('stores', await page.evaluate(()=>Object.keys(localStorage).map(k=>k.replace(/0x[0-9a-fA-F]+/g,'0x…')).join(' ')));
+await page.reload(); await page.waitForTimeout(25000);
+print(log.join('\n'));
+print((await page.locator('body').innerText()).match(/[^\n]*(can.t be read|couldn.t be read|Reading|not read)[^\n]*/gi));
+await t.snap('activity-held');
+await h.letGo();
