@@ -1,7 +1,11 @@
 const pg = t.page || page;
-await pg.reload(); await t.draws(90);
-await pg.getByRole('tab', { name: 'Funding' }).first().click().catch(async()=>{ await pg.getByRole('button', { name: 'Funding', exact: true }).click(); });
-await t.draws(90);
-await t.snap('l-funding-2');
-const now = await pg.evaluate(() => new Date().toISOString());
-return now + ' ' + (await pg.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,100}[Ff]unding.{0,200}/g)?.join(' ## ');
+await pg.getByRole('tab', { name: /^Positions/ }).first().click().catch(()=>{});
+t = await open('phone'); const ph = t.page || page;
+await ph.reload(); await t.draws(90);
+await t.go('/money'); await ph.getByRole('tab', { name: 'Activity' }).click(); await t.draws(90);
+await t.snap('p-activity-funding');
+const a = (await ph.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700);
+await ph.getByRole('tab', { name: 'Home' }).click(); await t.draws(30);
+await t.snap('p-home');
+const h = (await ph.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700);
+return a + ' ####HOME ' + h + ' #### ' + await ph.$$eval('button', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).join(' | '));
