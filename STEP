@@ -1,3 +1,3 @@
-const u = await again('30'); await payOn(u,'thirtyover', 5000);
-await page.goto(kit.PUBLIC+'/my/card'); await kit.wait(4000); const cardText = async (x,n)=>{ await x.page.goto(kit.PUBLIC+'/my/card'); await kit.wait(4000); await x.page.getByRole('button',{name:/Groceries/}).first().click(); await kit.wait(800); print(n, await x.page.locator('.cd-more').innerText()); await x.snap(n); };
-globalThis.cardText=cardText; await cardText(t,'owner-card'); await cardText(b,'holder-card');
+const h=page.getByRole('button',{name:/^Hold to pay/}).first(); const box=await h.boundingBox(); await page.mouse.move(box.x+box.width/2,box.y+box.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(9000);
+print((await page.locator('.cd-more').innerText()).slice(0,500)); await t.snap('owner-yes');
+print((await c.page.locator('body').innerText()).split('Español')[1]?.slice(0,300)); await c.snap('shop-after-ask');
