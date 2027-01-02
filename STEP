@@ -1,8 +1,6 @@
-const me = t.who ?? user; print(JSON.stringify(Object.keys(t)));
-globalThis.mm = await kit.metamask();
-const who = kit.freshTester();
-await kit.signUp(mm.t, who);
-await kit.getFunded(mm.t).catch((e) => print('funded', kit.why(e)));
-await mm.t.go('/money');
-await mm.t.snap('money');
-print((await kit.squash(mm.t.page.locator('body'))).slice(0, 1500));
+print(typeof globalThis.mm);
+const p = mm.t.page;
+await mm.t.go('/you').catch((e) => print(kit.why(e)));
+await mm.t.snap('you');
+print((await kit.squash(p.locator('body'))).slice(0, 2500));
+print(await p.getByRole('button').allInnerTexts());
