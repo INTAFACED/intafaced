@@ -1,7 +1,5 @@
-await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
-await page.waitForTimeout(500);
-await page.getByRole('tab', { name: 'People' }).click();
+await page.getByRole('button', { name: 'To an address' }).click();
 await page.waitForTimeout(1500);
-await t.snap('people-tab');
-const txt = async () => { const b = await page.locator('body').innerText(); const i = b.lastIndexOf('Add money'); return b.slice(i, i+900); };
-return { panel: await txt(), press: (await kit.pressable(page)).split(', ').slice(-30).join(', ') };
+await t.snap('address-form');
+const b = await page.locator('body').innerText();
+return { press: (await kit.pressable(page)).slice(-1500), body: b.slice(-900) };
