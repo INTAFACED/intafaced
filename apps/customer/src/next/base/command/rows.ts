@@ -6,7 +6,7 @@ import { dayOf } from '../day.ts';
 import { readAt } from '../old.ts';
 import type { AccountPicture } from './account-picture.ts';
 import { unavailableKept } from '../kept-of.ts';
-import { accountQuestion } from './account-question.ts';
+import { accountQuestion, ENDS_ONE } from './account-question.ts';
 import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
@@ -883,7 +883,7 @@ function lineRow(s: Seen, typed: string, names: Shelf): Row | null {
       tokens = said.parts.map((p) => ({ p, k: plain(p.text).replaceAll(' ', '') }));
     if (!tokens.some((t) => calls.has(t.k))) {
       const slip = tokens.find((t) => t.p.means !== null && (t.p.means === m.name || t.p.means === m.base));
-      from = slip ? 'slip' : id === s.here ? 'here' : 'only';
+      from = slip ? 'slip' : id === s.here ? 'here' : list(s.plug.positions).length > 1 ? 'typed' : 'only';
       if (slip) fixed = line.replace(slip.p.text, m.base.toLowerCase());
     }
   }
@@ -1254,7 +1254,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     return [];
   const question = accountQuestion(s, names, raw);
   // Said aloud there is one answer, and nothing beside it to press.
-  const any = questionOf(raw)?.intent === 'sleep' && !s.spoken?.() ? [anyAccount(s)] : [];
+  const any =
+    questionOf(raw)?.intent === 'sleep' && !s.spoken?.() && (soundsLikeQuestion(raw) || !ENDS_ONE.test(raw)) ? [anyAccount(s)] : [];
   if (question) return [{ title: 'Answer', rows: [question, ...any] }];
   // A whole question about taxes finds what "tax file" finds: the desk has no page for it, only the file of each year.
   if (s.plug.money?.years && soundsLikeQuestion(raw) && asksTaxes(raw))

@@ -980,7 +980,17 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   }
   const share = shareVal ?? ONE;
 
-  const wantsOnlyOne = /\b(?:one\s+of|any\s+one\s+of|einen\s+(?:meiner|der)|eine\s+(?:meiner|der))\b/.test(beforeExcept);
+  const wantsOnlyOne =
+    /\b(?:one\s+of|any\s+one\s+of|einen\s+(?:meiner|der)|eine\s+(?:meiner|der))\b/.test(beforeExcept) ||
+    // "The losing one", "the trade that's in the green": one of them is meant, however many there are.
+    /\b(?:the|my|that|this|den|der|die|das|mein\w*)\s+(?:open\s+|offene\w*\s+)?(?:losing|winning|red|green|profitable|negative|positive|underwater|rote\w*|gruene\w*)\s+(?:one|trade|position|perp|long|short)\b/.test(
+      beforeExcept,
+    ) ||
+    /\b(?:the|my|that|den|meinen)\s+(?:loser|winner|verlierer|gewinner)\b/.test(beforeExcept) ||
+    (!/\b(?:all|every|each|everything|alle\w*|jede\w*)\b/.test(low) &&
+      /\b(?:one|trade|position)\s+(?:(?:(?:that|which)(?:\W?s|\s+is)?|is)\s+|(?:der|die)\s+)?(?:in\s+(?:the\s+)?)?(?:im\s+)?(?:red|green|profit|losing|winning|underwater|plus|minus)\b/.test(
+        low,
+      ));
 
   // IRON SAFETY GUARD 1e: If an unrecognized exclusion phrase ("apart from", "other than", "excluding", "aside from", "without", "ohne") appears and was NOT resolved, NEVER close the excluded group!
   if (
