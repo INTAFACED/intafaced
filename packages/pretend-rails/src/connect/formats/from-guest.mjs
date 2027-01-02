@@ -1,8 +1,10 @@
 /** A partner that buys the guest's dollars and pays the shop. This one is made up: it shows what such a connection has to carry.
  *
- * - We hold nothing. `ready` opens one payment there and gives the address that the guest's own wallet pays, the exact sum and until when.
+ * - We hold nothing. `ready` opens one payment there and gives the address that the guest's own wallet pays, the exact sum and until when, with the partner's
+ *   signature under all of it. Who checks that is the service that lets the wallet sign, and the page that signs (`packages/personal-pay-vault/src/straight.ts`).
  * - It knows the guest. Whoever it doesn't know is refused before anything moves. `guest` is the number that it gave the guest, never a name.
- * - `returning`: the shop wasn't paid, and the dollars are on their way back to the wallet they came from. `back`: they are there.
+ * - `returning`: the shop wasn't paid, and the dollars are on their way back to the wallet they came from, until `backBy` (unix seconds). `back`: they are
+ *   there, by the transaction `came`. Whoever tells the guest looks at the chain itself before it says so.
  * - `kept`: the shop wasn't paid, and the rupiah lie there in the guest's name. Nobody else can move them. */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Unknown, line, number, unitsOf } from '../line.mjs';
@@ -33,6 +35,8 @@ export function format({ origin, keys, terms }) {
     units: unitsOf(one.dollars, PLACES),
     theirs: one.to,
     receipt: one.receipt ?? undefined,
+    backBy: one.backBy ? Number(one.backBy) : undefined,
+    came: one.back ?? undefined,
   });
   const at = (ref) => `/orders/${encodeURIComponent(ref)}`;
   return {
@@ -49,11 +53,12 @@ export function format({ origin, keys, terms }) {
       const { name, rupiah } = must({ isYes, why, said });
       return { name, minor: rupiah };
     },
-    async ready({ ref, guest, code, minor }) {
-      const { isYes, why, said } = await call('POST', '/orders', { ref, guest, code, rupiah: number(minor) });
+    async ready({ ref, guest, from, code, minor }) {
+      const { isYes, why, said } = await call('POST', '/orders', { ref, guest, from, code, rupiah: number(minor) });
       if (!isYes && ['guest', 'code'].includes(why)) return { no: why };
       const one = must({ isYes, why, said });
-      return { to: one.to, units: unitsOf(one.dollars, PLACES), until: Number(one.until) };
+      const { to, token, signature } = one;
+      return { to, units: unitsOf(one.dollars, PLACES), until: Number(one.until), chainId: Number(one.network), token, signature };
     },
     /** It may be closed only while no dollars have come. What it says then is what counts. */
     close: async (ref) => read(must(await call('POST', `${at(ref)}/close`, {}))),

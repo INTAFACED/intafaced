@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { verifyTypedData } from 'viem';
+import { addressWords } from '../one-address.mjs';
 import { NoAnswer } from './wire.mjs';
 
 const MINUTE = 60_000;
@@ -68,7 +70,7 @@ export function sitting({ ask: asks, hands }, before = new Set()) {
   let float;
   const has = async () => {
     // Nothing of ours lies there. What is looked at is the wallet of the guest who pays.
-    if (hands.wallet) float = hands.wallet();
+    if (hands.wallet) float = await hands.wallet();
     if (hands.wallet) return BigInt(float.balance);
     const said = await ask({ op: 'rupiah' });
     float = said.float;
@@ -76,11 +78,18 @@ export function sitting({ ask: asks, hands }, before = new Set()) {
   };
   /** Where the guest pays the partner: for each payment where to, and then the number of what the wallet sent. */
   const wallet = new Map();
+  /** Nothing can call dollars back from an address. So it has to be the partner's own, and for this payment, wallet, amount and end alone. */
+  const isGiven = async (q, { to, from, units, untilMs, chainId, token, signature }) => {
+    const words = { chainId, token, payment: q.ref, from: hands.from(), to, units, until: BigInt(untilMs) / 1000n };
+    const isTheirs = await verifyTypedData({ address: hands.signer(), ...addressWords(words), signature }).catch(() => false);
+    must(isTheirs && from === hands.from(), 'the address for the guest’s dollars isn’t signed by the partner for this payment');
+  };
   /** As our side does it: the guest's wallet pays just before the word goes out, once, and only what hasn't been called off. */
   const ask = async (q) => {
     const at = wallet.get(q.ref);
-    if (q.op === 'submit' && at && !at.isOff) at.payment ??= hands.pays(at.pays);
+    if (q.op === 'submit' && at && !at.isOff) at.payment ??= await hands.pays(at.pays);
     const said = await asks(q.op === 'submit' && at?.payment ? { ...q, payment: at.payment } : q);
+    if (q.op === 'hold' && said.pays) await isGiven(q, said.pays);
     if (q.op === 'hold' && said.pays && !at) wallet.set(q.ref, { pays: said.pays });
     if (q.op === 'cancel' && at && said.state === 'cancelled') at.isOff = true;
     return said;
@@ -138,8 +147,20 @@ export function sitting({ ask: asks, hands }, before = new Set()) {
     return { ref, minor: BigInt(minor), code, price, ever: before.numbers === 'ever', day: before.day, bookId: before.bookId };
   };
   const hold = (o, who = 'known') =>
-    ask({ op: 'hold', ref: o.ref, code: o.code, minor: String(o.minor), ...(hands.guest ? { guest: hands.guest(who) } : {}) });
+    ask({
+      op: 'hold',
+      ref: o.ref,
+      code: o.code,
+      minor: String(o.minor),
+      ...(hands.guest ? { guest: hands.guest(who), from: hands.from() } : {}),
+    });
   const submit = (o) => ({ ...o.price, op: 'submit', ref: o.ref, code: o.code, bookId: o.bookId });
+  /** The guest's wallet pays something else than it was asked for, or pays once more. */
+  const paysInstead = async (o, units) => {
+    const at = wallet.get(o.ref);
+    return (at.payment = await hands.pays({ ...at.pays, units: String(units(BigInt(at.pays.units))) }));
+  };
+  const paysAgain = (o) => hands.pays(wallet.get(o.ref).pays);
   const look = (o) => ({ op: 'lookup', ref: o.ref, day: o.day });
   const cancel = (o) => ({ op: 'cancel', ref: o.ref, bookId: o.bookId });
   /** Sent, and its answer never gets here. */
@@ -170,6 +191,8 @@ export function sitting({ ask: asks, hands }, before = new Set()) {
     order,
     hold,
     submit,
+    paysInstead,
+    paysAgain,
     look,
     cancel,
     sendUnheard,
@@ -227,6 +250,19 @@ async function timesOf(s, orders) {
 async function once(s, o, less) {
   const cost = await s.costOf(o);
   must(less === -cost, `${s.says(-less)} have left it for a payment of ${s.says(cost)}: ${less === 0n ? 'nobody was paid' : 'not once'}`);
+}
+
+/** Says that the dollars are on their way back, and until when. */
+async function comesBack(s, o) {
+  const { state, proof, backByMs } = await s.ask(s.look(o));
+  must(state === 'returning' && !proof, `the dollars are on their way back, and it says “${state}”`);
+  must(/^\d{13}$/.test(backByMs ?? ''), 'it doesn’t say until when the dollars are back');
+}
+/** Says that they are back, with the transaction that anybody can look at. */
+async function isBack(s, o) {
+  const { state, came } = await s.ask(s.look(o));
+  must(state === 'returned', `the dollars are back, and it says “${state}”`);
+  must(/^0x[0-9a-f]{64}$/.test(came ?? ''), 'it says that the dollars are back, and not by which transaction');
 }
 
 export const QUESTIONS = [
@@ -533,14 +569,12 @@ export const QUESTIONS = [
         await s.hold(o);
         await s.ask(s.submit(o));
         s.hands.clock(MINUTE);
-        const { state, proof } = await s.ask(s.look(o));
-        must(state === 'returning' && !proof, `the dollars are on their way back, and it says “${state}”`);
+        await comesBack(s, o);
       });
       await once(s, o, gone);
       const came = await s.changes(async () => {
         s.hands.clock(26 * 60 * MINUTE);
-        const { state } = await s.ask(s.look(o));
-        must(state === 'returned', `the dollars are back, and it says “${state}”`);
+        await isBack(s, o);
       });
       must(came === -gone, `${s.says(came)} came back of ${s.says(-gone)}`);
       s.unpaid.set(o.ref, `taken ${gone},returned ${came}`);
@@ -565,6 +599,44 @@ export const QUESTIONS = [
       await once(s, o, gone);
       s.unpaid.set(o.ref, `kept ${gone}`);
       return 'Said as what it is, with the sum: no payment, and nothing that went back.';
+    },
+  },
+  {
+    asks: 'A guest’s dollars that don’t fit: another amount, too late, and twice',
+    needs: ['pays', 'clock'],
+    offers: 'guests',
+    async sit(s) {
+      const pay = async (o, before) => {
+        must((await s.hold(o)).state === 'held', 'it gives no address');
+        await before(o);
+        await s.heard(s.submit(o));
+      };
+      const [less, late] = [await s.order(42_004), await s.order(43_005)];
+      for (const [o, before] of [
+        [less, (o) => s.paysInstead(o, (units) => units - 1n)],
+        // Its address is no longer open then.
+        [late, () => s.hands.clock(3 * MINUTE + 2 * SECOND)],
+      ]) {
+        const gone = await s.changes(() => pay(o, before));
+        await comesBack(s, o);
+        const came = await s.changes(async () => {
+          s.hands.clock(26 * 60 * MINUTE);
+          await isBack(s, o);
+        });
+        must(came === -gone && gone < 0n, `${s.says(came)} came back of ${s.says(-gone)}`);
+        s.unpaid.set(o.ref, `taken ${gone},returned ${came}`);
+      }
+      const twice = await s.order(44_006);
+      const cost = await s.changes(async () => {
+        await pay(twice, () => {});
+        await arrives(s, twice);
+        await s.paysAgain(twice);
+        s.hands.clock(26 * 60 * MINUTE);
+        const { state } = await s.ask(s.look(twice));
+        must(state === 'arrived', `the shop was paid, and after a second transfer it says “${state}”`);
+      }, twice.ref);
+      await once(s, twice, cost);
+      return 'Each goes back to the wallet it came from, and none of them pays a shop.';
     },
   },
   {

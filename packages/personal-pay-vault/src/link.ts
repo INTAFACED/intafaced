@@ -28,7 +28,7 @@ export interface LinkTerms {
   readonly expiresAt: bigint;
 }
 
-const DOMAIN_TYPES = [
+export const DOMAIN_TYPES = [
   { name: 'name', type: 'string' },
   { name: 'version', type: 'string' },
   { name: 'chainId', type: 'uint256' },
