@@ -1,5 +1,4 @@
 const s = globalThis.seller, p = s.page;
-await p.waitForTimeout(3000); await s.snap('link-paid');
-const a=(await p.locator('main').last().innerText()).slice(0,600);
-await page.goto(globalThis.paylink); await page.waitForTimeout(5000); await t.snap('pay-page-public');
-return a+'\n---\n'+(await page.locator('body').innerText()).slice(0,400);
+await p.getByRole('button',{name:'← Get paid'}).click(); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:/^Online shop/}).first().click(); await p.waitForTimeout(3000); await s.snap('shop-online');
+return (await p.locator('main').last().innerText()).slice(0,900)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))));
