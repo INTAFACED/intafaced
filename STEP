@@ -1,5 +1,7 @@
-const t2 = await home('phone'); const p = t2.page; globalThis.L = [];
-p.on('response', async (r) => { const u = new URL(r.url()); if (/spend|money|frozen|freeze|open|wallet|balance/i.test(u.pathname) || r.status() >= 400) { const b = await r.text().catch(() => ''); print(r.status() + ' ' + u.pathname.slice(-70) + ' ' + b.slice(0, 220)); } });
-const T = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 700);
-await t2.go('/money'); await p.waitForTimeout(6000); print('MONEY ' + await T());
-await p.goto(new URL('/my/till', p.url()).href); await p.waitForTimeout(9000); print('TILL ' + await T());
+const a = await open('phone'); const p = a.page; p.setDefaultTimeout(20000);
+const T = async (q) => (await q.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 600);
+p.removeAllListeners('response');
+p.on('response', async (r) => { const u = new URL(r.url()); if (!/\/api\//.test(u.pathname)) return; const b = await r.text().catch(() => ''); if (r.status() >= 400 || /money\/|get-paid/.test(u.pathname)) print(r.status() + ' ' + u.pathname.slice(-60) + ' ' + b.slice(0, 260)); });
+await p.getByRole('button', { name: 'Not now' }).first().click().catch(() => {}); await p.getByLabel(/^Amount/).first().fill('5.00'); await p.getByRole('button', { name: /^Show code for/ }).first().click(); await p.getByRole('button', { name: 'Copy link' }).first().waitFor();
+await p.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); await p.getByRole('button', { name: 'Copy link' }).first().click(); await p.waitForTimeout(200); const url = await p.evaluate(() => window.__c); print('LINK ' + url.length);
+const u = new URL(url); await p.goto(new URL('/my/till/pay/' + u.pathname.split('/').pop() + u.hash, p.url()).href); await p.waitForTimeout(15000); print('PAY ' + await T(p));
