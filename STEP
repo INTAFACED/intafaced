@@ -1,3 +1,12 @@
-await page.getByRole('button',{name:/Take a payment/}).click(); await page.waitForTimeout(5000);
-await t.snap('61-till');
-return { url: page.url(), press: (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,900), text:(await page.locator('body').innerText()).slice(100,900) };
+await page.getByRole('button',{name:'Not now'}).click(); await page.waitForTimeout(2000);
+await t.snap('62-till-notnow');
+await page.reload(); await page.waitForTimeout(8000);
+const a = (await kit.pressable(page)).includes('Not now');
+await t.snap('63-till-reload');
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.goto(new URL('/my/till', page.url()).href); await page.waitForTimeout(8000);
+const b = (await kit.pressable(page)).includes('Not now');
+const p2 = (t = await open('phone')).page;
+await p2.goto(new URL('/my/till', p2.url()).href); await p2.waitForTimeout(8000);
+await t.snap('64-till-phone');
+return { askedAfterReload: a, askedAfterGoto: b, phoneAsks: (await kit.pressable(p2)).includes('Not now'), press: (await kit.pressable(p2)).slice(0,900) };
