@@ -136,6 +136,8 @@ const look = extract((state) => {
           ) ?? [])[1],
         )
       : place('wallet');
+  // The phone's Money room has one line for the wallet, with the coin in it that pays the network.
+  const walletWhole = small && window.location.pathname === '/money' ? place('wallet') : null;
   const everything = figure(small && window.location.pathname === '/home' ? 'strong.total, .total' : '.m-all strong, .hero-sum strong');
   const canSpend = figure('.m-spend strong, .ph-spend strong');
   const equity =
@@ -165,6 +167,7 @@ const look = extract((state) => {
     (truth?.orders ?? []).some((o) => !o.role && !o.reduceOnly && !resting.some((id) => id === o.id || id === o.ref));
   const trades = seen ?? lines;
   const lying = Number(truth?.wallet?.dollars ?? 0);
+  const gas = truth?.wallet ? Number(truth.wallet.eth) * truth.prices.ETH : 0;
   const between = (one, least, most, off) => Number(one) >= least - off && Number(one) <= most + off;
   const whole = !truth?.wallet
     ? 0
@@ -234,7 +237,9 @@ const look = extract((state) => {
     wallet:
       !hidden && walletDollars !== null && truth?.wallet
         ? between(walletDollars, lying - Number(truth.wallet.paying) - Number(truth.wallet.entering), lying, 0.011)
-        : null,
+        : !hidden && walletWhole !== null && truth?.wallet
+          ? between(Number(walletWhole) - gas, lying - Number(truth.wallet.paying) - Number(truth.wallet.entering), lying, 1)
+          : null,
     everything: !moving ? all : null,
     // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them.
     way: moving ? all : null,
@@ -260,6 +265,7 @@ const look = extract((state) => {
   return {
     at: Date.now(),
     path: window.location.pathname,
+    small,
     truth: heard,
     strangers,
     ownThings,
@@ -267,7 +273,7 @@ const look = extract((state) => {
     orders: listed ?? (resting.length ? resting : null),
     tallies,
     equity,
-    walletDollars,
+    walletDollars: walletDollars ?? walletWhole,
     everything,
     canSpend,
     // Nothing to read is no zero, and that holds at once: a wrong $0.00 frightens in one second.
@@ -304,7 +310,8 @@ export const ordersAreReal = within(12, 'orders');
 /** A stop the desk shows stands at the exchange, and a trade shown without one has none. */
 export const stopsAreReal = within(12, 'stops');
 /** "Available", and "You can use" on the phone, is what the exchange lets them use. */
-export const availableIsReal = within(15, 'free');
+// The phone says it only until somebody types an amount, a second or two at a time, so there half of that in sight is enough.
+export const availableIsReal = always(() => look.current.wrongFor.free <= (look.current.small ? 8_000 : 15_000));
 /** What the account is worth, on the desk and on the phone's Home. */
 export const worthIsReal = within(15, 'worth');
 

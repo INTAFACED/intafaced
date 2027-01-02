@@ -574,7 +574,7 @@ const transfers = offers(() =>
 const thumbTransfers = offers(() => {
   const { page } = steps.current;
   const pays = () => FRIENDS.flatMap((to) => ['4.27', '12', '0.371'].map((much) => thumbTransfer('pay', much, to)));
-  return !mood('money')
+  return !mood('money') || reads()
     ? []
     : page === 'shift'
       ? AMOUNTS.flatMap((much) => [thumbTransfer('out', much, ''), thumbTransfer('in', much, '')])
@@ -616,8 +616,10 @@ const safe = clicks.filter(
 );
 /** In a review a person mostly reads on until its button is there. Everything else in it, Dismiss too, comes now and then. */
 const inReview = clicks.filter(() => steps.current.review);
+/** Now and then somebody first reads how much there is, which the page to withdraw says only until they type. */
+const reads = () => steps.current.page === 'shift' && steps.current.second % 20 < 6;
 const patience = offers(() =>
-  steps.current.rises || (steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold'))
+  steps.current.rises || reads() || (steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold'))
     ? [settle()]
     : [],
 );
