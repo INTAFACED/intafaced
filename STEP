@@ -1,0 +1,21 @@
+globalThis.T0 = Date.now();
+const g = globalThis.g = await kit.openTester({ size: 'laptop', invited: kit.freshTester() });
+await g.page.setViewportSize({ width: 1710, height: 980 });
+await g.page.goto(kit.PUBLIC + '/'); await g.settle();
+print('1 door', g.page.url(), (await g.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 900));
+await g.snap('01-door');
+// An address is found here by a rule and never printed.
+const board = (await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json()).leaderboardRows;
+const info = async (b) => (await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json();
+globalThis.info = info;
+const some = board.filter((r) => { const w = Object.fromEntries(r.windowPerformances), a = +r.accountValue; return a > 20000 && a < 400000 && +w.month.vlm > 2e5 && +w.month.vlm < 2e7 && +w.week.vlm > 5e4; }).slice(0, 400);
+globalThis.found = null;
+for (let i = 0; i < some.length && !globalThis.found; i += 20) {
+  const user = some[i].ethAddress;
+  const f = await info({ type: 'userFills', user }); await kit.wait(700);
+  if (!Array.isArray(f) || f.length >= 1900 || f.length < 300) continue;
+  const s = await info({ type: 'clearinghouseState', user }); await kit.wait(700);
+  if (s?.assetPositions?.length) globalThis.found = { user, f, s };
+}
+print('trader found:', !!globalThis.found, 'fills', globalThis.found?.f.length, 'open', globalThis.found?.s.assetPositions.length);
+print('press:', JSON.stringify(await kit.pressable(g.page)).slice(0, 900));
