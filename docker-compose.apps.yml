@@ -117,7 +117,7 @@ x-internal-secret: &internal-secret
 
 # `/health`, never `/ready` — the script explains why at length.
 x-healthcheck: &healthcheck
-  test: ['CMD', 'node', '/app/tooling/infra/healthcheck.mjs']
+  test: ['CMD', 'bash', '/app/tooling/infra/healthcheck.sh']
   interval: 5s
   timeout: 5s
   retries: 30
