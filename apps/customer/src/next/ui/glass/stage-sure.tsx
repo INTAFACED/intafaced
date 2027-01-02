@@ -486,10 +486,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       {easy && v ? (
         <>
           <Say>A fast market can make it more.</Say>
-          <div className="tells">
-            {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
-            {v.worst ? <Tell name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Tell> : null}
-          </div>
+          <div className="tells">{v.fee ? <Tell name="Est. fee, ours and the exchange’s">{costs(v.fee)}</Tell> : null}</div>
           <AllFigures>
             <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="say-so" />
             {figures}

@@ -398,8 +398,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         <>
           <div className="facts">
             {v.value ? fact('Order value', cash(v.value)) : null}
-            {v.fee ? fact('Est. fee', costs(v.fee)) : null}
-            {v.worst ? fact('Worst price', [priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')) : null}
+            {v.fee ? fact('Est. fee, ours and the exchange’s', costs(v.fee)) : null}
           </div>
           <AllFigures>
             <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="f-say" />

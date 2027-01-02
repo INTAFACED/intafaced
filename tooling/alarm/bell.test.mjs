@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { AGAIN_MS, ASK_SECOND_MS, OVER_MS, STILL_MS, answer, tick, unheard } from './bell.mjs';
-import { appDown, cannotLook, isNight, pageOf, refusedByDatabase, shops } from './facts.mjs';
+import { ownMoney, appDown, cannotLook, isNight, pageOf, refusedByDatabase, shops } from './facts.mjs';
 import { holds, lock, open, ticket } from './pulse.mjs';
 
 const wrong = [{ id: 'x', title: 'X', cause: 'c', step: 's', after: 20_000 }];
@@ -168,6 +168,29 @@ test('shops that can’t be paid ring at night; what costs the same in the morni
     [6, 'alarm', 'founders', '2 shop payments were made twice', 0],
     // It ended at night, and that waits for the morning too.
     [13, 'over', 'founders', '2 shop payments were made twice', undefined],
+  ]);
+});
+
+// Catches: our fee wallet short or too full, and only a log that nobody reads knows it.
+test('our own money that does not add up rings once for each thing, by day, and is over when it is', async () => {
+  const says = (...kinds) => ownMoney(() => Promise.resolve(kinds.map((kind) => ({ kind }))));
+  assert.deepEqual(await says(), []);
+  const [one] = await says('wallet_apart');
+  assert.match(one.cause, /^Another sum lies in our wallet than our books say\. /);
+  const [two] = await says('brand_new', 'wallet_apart');
+  // Nobody wrote words for it yet, so it isn't swallowed.
+  assert.match(two.cause, /^Brand_new; another sum/);
+  let book = {};
+  const heard = [];
+  for (let t = 0; t <= 5 * HOUR; t += 5_000) {
+    const step = tick(book, t < 2 * HOUR ? [one] : t < 4 * HOUR ? [two] : [], t, t < HOUR);
+    book = step.book;
+    heard.push(...step.rings.map(({ kind, people }) => [Math.floor(t / HOUR), kind, people]));
+  }
+  assert.deepEqual(heard, [
+    [1, 'alarm', 'founders'],
+    [2, 'alarm', 'founders'],
+    [4, 'over', 'founders'],
   ]);
 });
 

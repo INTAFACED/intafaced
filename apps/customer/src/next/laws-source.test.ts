@@ -1056,6 +1056,7 @@ live/index.ts
   .whole → whole
   =all → have ×2
   =asked → value
+  =fees → data.value
   =hasSafeTarget → value.target ×2 | value ×2
   =lacks → value.wallet | value ×2
   =leaving → leaving
@@ -1077,13 +1078,16 @@ live/index.ts
   =turnedDown → value
   =undoable → value
   =up → up
+  =venues → takerFeeBps
   =waiting → value
   =waitsNow → value
   =what → value
   =who → value
+  =withoutAccount → value
   =withoutTrading → value
   allow() set#0 → value.wallet | value
   dollarsAt() → value
+  newcomersFee() sumDecimals#0 → value | ours
   slipsNow() slipsIn#0 → value
 live/kept.ts
   =next → value
@@ -1550,6 +1554,7 @@ live/market.ts
   =now → value.last | value ×2 | value.mark
   =oldest → value
   =one → value
+  =publicSlippage → value.value | value
   =publicState → value.value | value
   =published → mark.value | mark ×2
   =quotes → value.value | value
@@ -4107,6 +4112,17 @@ live/orders/still-trades.ts
   The spread was set with its own stop at #. Changing or removing it → stop
   is for the # → size
   stopEffect() → spread
+live/orders/stranger.ts
+  .ask → ask | mark
+  .bid → bid | mark
+  .lot → lotSize
+  .price → bid
+  .size → size ×2
+  .stop → stop
+  .value → size.amount | size ×2
+  =end → stop
+  =likely → ask | bid
+  =worst → tickSize
 live/orders/targets.ts
   .at → trigger.price | trigger
   .share → remaining
@@ -6597,13 +6613,16 @@ ui/columns/holds.tsx
 ui/columns/home-dollars.ts
   =dollars → onItsWay
   =free → spend | amount
-  =h → onItsWay
   =loan → borrowed.cents | borrowed | onItsWay
   =preview → cash
+  =spending → onItsWay
+  =value → value
+  =whole → noBetter#0:value
   Borrowed .value → neg#0:value
   Set aside .value → sub#0:total | sub#1:free
   useHomeDollars() spendingRows#0 → value
   useHomeDollars() spendingRows#1 → value
+  useHomeDollars() spendingRows#2 → value
 ui/columns/home-rows.tsx
   .width → max·1 | max#1:b
   =at → toFixed·1 ×2 | most | sum
@@ -11470,7 +11489,7 @@ ui/glass/stage-forms.tsx
   =hasSafeTarget → target ×4
   =head → leverage
   =liq → liquidation.after | liquidation
-  =loss → makes
+  =loss → makes | bare.stop | bare
   =mark → mark ×4
   =mine → amount
   =mineAt → price ×2 | trigger
@@ -11527,6 +11546,7 @@ ui/glass/stage-forms.tsx
   You keep → left
   at # → price
   at=<LossLine → stopAt
+  before=<LossLine → bare.stop | bare
   cost=<LossLine → abs#0:loss
   es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
@@ -11743,9 +11763,10 @@ ui/glass/stage-sure.tsx
   Available → free | freeAfter
   Dollars in your wallet → dollars
   Dollars → dollars.after | dollars
+  Est. fee, ours and the exchange’s → fee
   Est. fill → price
   Fee inside it → fee
-  Fee → fee ×3
+  Fee → fee ×2
   Hold to sell # → many·8 | amount
   It sells → many·8 | size
   Lead() map#0 → plain#0:x
@@ -11762,7 +11783,7 @@ ui/glass/stage-sure.tsx
   Take profit → makes
   The whole trade → whole
   WalkedAway() → plain#0:stays
-  Worst price → worst ×2
+  Worst price → worst
   Worth → value ×2
   You get about You get → arrives
   You keep → left
@@ -13001,6 +13022,7 @@ ui/phone/forms.tsx
   # seconds → takes
   # until now# → size
   # → # No price → at
+  #. It closes the trade by → stopAt
   . Count in # → to
   .availableAfter → freeAfter ×2
   .equity → equity ×2
@@ -13034,7 +13056,7 @@ ui/phone/forms.tsx
   =inDollars → mul·floor | mul#0:amount
   =lever → leverage
   =lines → stop
-  =loss → makes
+  =loss → makes | bare.stop | bare
   =lossIs → sum
   =m → risk
   =mark → mark ×5
@@ -13114,6 +13136,7 @@ ui/phone/forms.tsx
   answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×5 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
   at # → price
   at=<LossLine → stopAt
+  before=<LossLine → bare.stop | bare
   className=<i → earns.amount ×2
   className=<span → earns.amount ×2
   cost=<LossLine → abs#0:loss
@@ -13690,7 +13713,7 @@ ui/phone/study.tsx
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
-  #Review order##. # → plain#0:no | changed | plain#0:words | value | fee | worst | plain#0:line
+  #Review order##. # → plain#0:no | changed | plain#0:words | value | fee | plain#0:line
   .amount → amount
   =ends → x
   =figures → equity | equityAfter
@@ -16392,7 +16415,7 @@ live/lines/sold.ts → 7 | 7
 live/lines/urgent-notice.ts → 2 | 1
 live/lists-kept.ts → 1 | 0
 live/lists.ts → 4 | 5
-live/market.ts → 47 | 11
+live/market.ts → 48 | 11
 live/markets/assets.ts → 2 | 0
 live/markets/away.ts → 7 | 0
 live/markets/day.ts → 2 | 0
@@ -16682,7 +16705,7 @@ ui/columns/ended-idea.tsx → 2 | 6
 ui/columns/figure.ts → 0 | 4
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
-ui/columns/home-dollars.ts → 3 | 0
+ui/columns/home-dollars.ts → 4 | 0
 ui/columns/home-rows.tsx → 0 | 1
 ui/columns/home.tsx → 28 | 5
 ui/columns/ideas-at.ts → 2 | 1

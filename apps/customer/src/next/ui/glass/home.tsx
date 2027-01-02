@@ -303,13 +303,15 @@ function GlassBody({
       data-short-aside={(reading?.snapshot && few) || undefined}
     >
       {visits && !scenario ? (
-        <Pane
-          className={first.copy ? 'hero ft-entry' : 'hero'}
-          label={first.copy ? 'Your Hyperliquid account' : 'The market today'}
-          edge={20}
-        >
-          {first.copy ? <Welcome first={first} beside={<Today />} /> : <Today />}
-        </Pane>
+        first.copy && first.imports ? (
+          <Pane className="hero ft-entry" label="Your Hyperliquid account" edge={20}>
+            <Welcome first={first} beside={<Today />} />
+          </Pane>
+        ) : (
+          <Pane className="hero" label="Where to begin" edge={20}>
+            <TwoDoors first={first} go={(to) => open('', to)} />
+          </Pane>
+        )
       ) : reading ? (
         <Pane className="hero" label="Account value" edge={20}>
           <reading.parts.ReadLine />

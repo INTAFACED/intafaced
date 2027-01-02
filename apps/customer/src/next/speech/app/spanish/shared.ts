@@ -16,7 +16,25 @@ export default {
     'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, fees included.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
+  'Buys {size} {coin}. If {coin2} falls to {a} it sells for a loss of about {replace}, before fees.':
+    'Compra {size} {coin}. Si {coin2} cae a {a} vende con una pérdida de unos {replace}, antes de comisiones.',
+  'Buys {size} {coin}. If {coin2} falls to {a} it buys back for a loss of about {replace}, before fees.':
+    'Compra {size} {coin}. Si {coin2} cae a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
+  'Buys {size} {coin}. If {coin2} rises to {a} it sells for a loss of about {replace}, before fees.':
+    'Compra {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, antes de comisiones.',
+  'Buys {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, before fees.':
+    'Compra {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
+  'Sells {size} {coin}. If {coin2} falls to {a} it sells for a loss of about {replace}, before fees.':
+    'Vende {size} {coin}. Si {coin2} cae a {a} vende con una pérdida de unos {replace}, antes de comisiones.',
+  'Sells {size} {coin}. If {coin2} falls to {a} it buys back for a loss of about {replace}, before fees.':
+    'Vende {size} {coin}. Si {coin2} cae a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
+  'Sells {size} {coin}. If {coin2} rises to {a} it sells for a loss of about {replace}, before fees.':
+    'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, antes de comisiones.',
+  'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, before fees.':
+    'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
   'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
+  'You earn or lose with the price. You don’t own the coin itself.': 'Ganas o pierdes con el precio. No eres dueño de la moneda en sí.',
+  'Est. fee, ours and the exchange’s': 'Comisión est., la nuestra y la del exchange',
   'I’m new': 'Soy nuevo aquí',
   'All figures': 'Todas las cifras',
   'A fast market can make it more.': 'En un mercado rápido puede ser más.',
@@ -25,6 +43,7 @@ export default {
   'Buy Bitcoin': 'Comprar Bitcoin',
   'This buys the coin itself. It has no stop loss.': 'Así compras la moneda en sí. No tiene stop loss.',
   'Buy with a stop loss': 'Comprar con stop loss',
+  'A new account starts with simulated funds.': 'Una cuenta nueva empieza con fondos simulados.',
   'I trade already': 'Ya opero',
   'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.':
     'Gráficos, libro de órdenes y tu propia disposición en la mesa. O copia tus posiciones de Hyperliquid.',

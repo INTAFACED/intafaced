@@ -3,6 +3,12 @@ import { isZero } from './dec.ts';
 import { NOT_YET } from './known.ts';
 import { useLive, usePart } from './use-live.ts';
 
+/** Nobody is signed in, so nobody can know whether they ever ordered. They get the easy first order, as somebody who never did. */
+export function useStranger(p: Plug, check = true): boolean {
+  const visits = usePart(check ? p.who : NOT_YET, (who) => who.as === 'visitor');
+  return visits.is === 'known' && visits.value;
+}
+
 /** Proven to have never placed an order. An account that is unread, old or only lent proves nothing, and then this is false. */
 export function useNeverOrdered(p: Plug, check = true): boolean {
   const person = usePart(check ? p.who : NOT_YET, (who) => who.as === 'person');

@@ -44,7 +44,7 @@ body {
   background: radial-gradient(120% 90% at 20% 0, rgb(var(--g3)), rgb(var(--g1)) 60%);
 }
 .pool.bare ~ * .pane {
-  background: rgba(var(--g3), 0.85);
+  background: rgba(var(--g3), 0.97);
 }
 
 .glass {
