@@ -1,8 +1,8 @@
 const o = globalThis.php, p = o.page;
-const d = async () => (await p.locator('[role=dialog],[role=alertdialog]').allInnerTexts()).map(x=>x.slice(0,300)).join('\n---\n');
-const first = await d(); await o.snap('now');
-const x = p.getByRole('button', { name: /^Close|^×/ }).last(); if (await x.count()) await x.click().catch(()=>{});
-await p.waitForTimeout(2000);
-const go = p.getByRole('button', { name: 'Go on' }); if (await go.count()) await go.click().catch(()=>{});
-await p.waitForTimeout(2000); await o.snap('now2');
-return new URL(p.url()).pathname + '\nFIRST ' + first + '\nTHEN ' + await d();
+const sheet = p.getByRole('dialog').first();
+await sheet.getByText('Your account is frozen').first().scrollIntoViewIfNeeded(); await p.waitForTimeout(1500); await o.snap('frozen-top');
+const text = (await sheet.innerText()).slice(0,900);
+const row = p.getByRole('button', { name: /stop loss on SOL/i }).first();
+const n = await row.count();
+if (n) { await row.click(); await p.waitForTimeout(4000); await o.snap('stop-row'); }
+return text + '\nROW ' + n + '\n' + (await p.locator('[role=dialog]').last().innerText()).slice(0,700) + '\nBTN ' + (await p.locator('[role=dialog]').last().getByRole('button').allInnerTexts()).filter(x=>x&&x.length<50).slice(0,8).join(' | ');
