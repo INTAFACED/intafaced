@@ -1,10 +1,7 @@
-const p = await open('phone');
-print((await p.page.locator('body').innerText()).slice(0,600).replace(/\n/g,' · '));
-await page.getByLabel('Open the desk').click();
+await page.getByRole('button',{name:/Open SKHX/}).click().catch(e=>print(e.message.slice(0,100)));
 await page.waitForTimeout(3000);
-await t.ask('SKHX');
-await page.getByRole('button',{name:'Long',exact:true}).first().click();
-await page.waitForTimeout(3000);
-print(page.url());
-print((await page.locator('body').innerText()).match(/(Home exchange|Home market|Off hours)[\s\S]{0,80}/gi));
+print((await page.locator('body').innerText()).match(/(Home exchange|Home market|Off hours|Hours unknown)[\s\S]{0,80}/gi));
 await t.snap('desk-skhx');
+const p = await open('phone');
+await p.go('/money'); await p.page.waitForTimeout(4000);
+print((await p.page.locator('body').innerText()).slice(0,300).replace(/\n/g,' · '));
