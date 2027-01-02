@@ -171,14 +171,14 @@ export function ActivityRoom(): JSX.Element {
         ) : days && none && figure !== null ? (
           <>
             <span>{none}</span>
-            {pending ? <span>{pendingNotice(pending)}</span> : Number(figure) ? <span>all fees inside</span> : null}
+            {pending ? <span>{pendingNotice(pending)}</span> : Number(figure) ? <span>after fees</span> : null}
           </>
         ) : days ? (
           <>
             {ideas ? <span>Your own trades</span> : null}
             <span>{won} won</span>
             <span>{lost} lost</span>
-            <span>{missing ? 'some trades missing' : pending ? pendingNotice(pending) : 'all fees inside'}</span>
+            <span>{missing ? 'some trades missing' : pending ? pendingNotice(pending) : 'after fees'}</span>
           </>
         ) : (
           ' '

@@ -77,7 +77,7 @@ export function actWords(draft: Draft | null, market: (id: MarketId) => Market |
         draft.target === 'none' ? 'remove take profit' : draft.target !== 'keep' && `take profit to ${at(draft.target)}`,
       )}`;
     case 'flip':
-      return `turn ${coin} around`;
+      return `reverse ${coin}`;
     case 'close all': {
       const part = draft.share ? partOf(draft.share) : '';
       return draft.only || draft.except ? `close ${part}several positions` : `close ${part}everything`;

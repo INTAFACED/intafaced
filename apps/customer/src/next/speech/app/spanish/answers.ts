@@ -121,8 +121,6 @@ export default {
   'Your safe money is {short} short, with {leaving} already on its way':
     'A tu dinero a salvo le faltan {short}, con {leaving} ya en camino',
   'Your safe money is {short} short': 'A tu dinero a salvo le faltan {short}',
-  '{shown} was there in all. Your limit for 24 hours was used up.': 'Había {shown} en total. Tu límite de 24 horas estaba agotado.',
-  '{shown} was there in all. Your limit for 24 hours kept the rest.': 'Había {shown} en total. Tu límite de 24 horas retuvo el resto.',
   'Spread orders': 'Órdenes repartidas',
   'Buy {coin} spread': 'Compra repartida de {coin}',
   'Sell {coin} spread': 'Venta repartida de {coin}',

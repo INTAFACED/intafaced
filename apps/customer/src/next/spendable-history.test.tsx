@@ -374,7 +374,7 @@ it('says the same exact amount on every open surface through a history of limits
     // The two ways the amount is written here agree, down to the cent that can go.
     expect(`$${atoms / 1_000_000n}.${String((atoms / 10_000n) % 100n).padStart(2, '0')}`, what).toBe(figure);
     expect(drawn(), what).toEqual(all(figure));
-    for (const name of Object.keys(SURFACES)) expect(text(name).includes('Your limit'), `${what}: ${name}`).toBe(limited);
+    for (const name of Object.keys(SURFACES)) expect(text(name).includes('24-hour limit'), `${what}: ${name}`).toBe(limited);
     // Agreed before: the rent, what is promised, the payment that repeats, and the one somebody has just read.
     for (const name of ['Money, laptop', 'Money, phone']) {
       expect(text(name), what).toContain('$15.00 is set aside for Rent');

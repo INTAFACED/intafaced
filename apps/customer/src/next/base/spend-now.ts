@@ -34,7 +34,7 @@ export function limitSays(
   shown: (amount: Dec) => string,
   at = Date.now(),
 ): string {
-  const there = `${shown(home)} is there in all.`,
+  const there = `Total ${shown(home)}.`,
     waits = sub(all, now),
     // From the two sums as they stand on the page, so that the three add up there.
     held = shown(sub(noBetter(home), noBetter(now)));
@@ -44,12 +44,12 @@ export function limitSays(
   if (more === null)
     return unused
       ? `${there} At most ${shown(unused)} can leave in 24 hours, so ${held} has to wait.`
-      : `${there} Your limit for 24 hours holds back ${held} for now.`;
+      : `${there} ${held} on hold (24-hour limit).`;
   // All that waits is one amount, also where it is said a second time.
   const rest = theRest([more, ...later], waits, (amount) => (cmp(amount, waits) === 0 ? held : shown(amount)), at);
   return cmp(more.amount, waits) < 0
-    ? `${there} Your limit for 24 hours holds back ${held}. ${shown(more.amount)} of it can go ${fromWhen(more.from, at)}.${rest}`
-    : `${there} Your limit for 24 hours holds back ${held} ${untilWhen(more.from, at)}.${rest}`;
+    ? `${there} ${held} on hold (24-hour limit). ${shown(more.amount)} of it can go ${fromWhen(more.from, at)}.${rest}`
+    : `${there} ${held} on hold ${untilWhen(more.from, at)} (24-hour limit).${rest}`;
 }
 /** What of it goes now. `held`: what keeps the rest here. `says`: that in words, with amounts as the screen writes them. */
 export interface Goes {
@@ -78,7 +78,8 @@ export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then 
       parts: there.parts,
       // The wallet's own limit knows when more fits. Where Spending has one of its own, nobody says when.
       says: (shown) => {
-        if (then) return `${shown(there.all)} was there in all. Your limit for 24 hours ${isZero(sum) ? 'was used up' : 'kept the rest'}.`;
+        if (then)
+          return `Total was ${shown(there.all)}. ${isZero(sum) ? '24-hour limit used up' : 'The rest was on hold (24-hour limit)'}.`;
         const its = day && cmp(noBetter(day.left), sum) === 0 ? day : null;
         return limitSays(
           {
@@ -95,7 +96,7 @@ export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then 
       },
     };
   const why = !stopped ? pay!.off! : isZero(sum) ? STOPPED : 'You stopped payments from your wallet, so only Spending pays.';
-  return { sum, held: 'stopped', parts: there.parts, says: (shown) => `${shown(there.all)} ${then ? 'was' : 'is'} there in all. ${why}` };
+  return { sum, held: 'stopped', parts: there.parts, says: (shown) => `Total ${then ? 'was ' : ''}${shown(there.all)}. ${why}` };
 }
 
 /** An older reading says nothing about what can go at this moment. */

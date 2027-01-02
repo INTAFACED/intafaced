@@ -82,7 +82,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['scale in to btc between 58 and 60', /^Trade: scale into btc .*How many orders/],
     ['set my eth leverage to 5x', /^Trade: ETH at 5×/],
     ['switch to isolated', /^Trade: BTC at 5× · isolated/],
-    ['reverse eth', /^Trade: Turn ETH around/],
+    ['reverse eth', /^Trade: Reverse ETH/],
     ['if btc breaks 110 long eth 1000', /^Waits for the market: When BTC rises to 110, long eth 1000/],
     ['same trade again', /^Do: Nothing to do again yet/],
   ],

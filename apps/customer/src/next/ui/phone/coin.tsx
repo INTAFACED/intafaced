@@ -205,7 +205,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     ends: Act[] = owned
       ? [
           [
-            `${held ? 'Move' : 'Set'} ${market ? `stop loss of your ${a.symbol}` : 'stop loss'}`,
+            `${held ? 'Move' : 'Set'} ${market ? `stop loss · ${a.symbol}` : 'stop loss'}`,
             { k: 'exit', id: a.id, market: owned, what: 'stop' },
             held || read !== 'known' || market ? '' : 'main',
           ],

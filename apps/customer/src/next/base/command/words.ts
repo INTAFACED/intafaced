@@ -93,7 +93,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       };
     }
     case 'flip':
-      return { title: `Turn ${name} around`, note: 'closes it and opens the other side' };
+      return { title: `Reverse ${name}`, note: 'closes it and opens the other side' };
     case 'close all': {
       const names = (ids: readonly MarketId[]): string =>
         ids
@@ -211,7 +211,7 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
           ? 'Closed.'
           : 'Everything is closed.';
     case 'flip':
-      return 'Turned around.';
+      return 'Reversed.';
     case 'move orders':
       return `${o.parts?.length ?? 0} ${o.parts?.length === 1 ? 'order' : 'orders'} moved.`;
     case 'cancel':
