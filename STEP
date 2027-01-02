@@ -1,0 +1,3 @@
+await t.long('ETH', 1000, { stop: 5, target: 10 }).then(r=>console.log(JSON.stringify(r).slice(0,900))).catch(e=>console.log(String(e).slice(0,1500)));
+await t.snap('a1-eth');
+console.log((await page.locator('body').innerText()).slice(0,2500));
