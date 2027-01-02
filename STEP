@@ -1,0 +1,11 @@
+await page.setViewportSize({width:5120,height:1440});
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Close'}).first().click({timeout:1500}).catch(()=>{});
+await page.getByText('Desk',{exact:true}).last().click({timeout:5000}).catch(()=>{});
+await page.waitForSelector('.workArea .chart canvas',{timeout:20000}); await page.waitForTimeout(6000);
+const figures=()=>page.evaluate(()=>[...document.querySelectorAll('.workArea .chart')].map(c=>c.dataset.market+': '+(c.querySelector('.ohlc')?.textContent??'').slice(0,40)));
+const b=await page.locator('.workArea .chart').first().locator('canvas').last().boundingBox();
+print('rest',JSON.stringify(await figures()));
+const mv=page.mouse.move.bind(page.mouse);
+await mv(b.x+b.width*0.9,b.y+b.height*0.6,{steps:4}); await page.waitForTimeout(8000);
+print('8 s on',JSON.stringify(await figures()));
+page.mouse.move=async()=>{}; await t.snap('wide-one-time-3'); page.mouse.move=mv;
