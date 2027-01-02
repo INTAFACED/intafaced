@@ -106,6 +106,8 @@ export interface Total {
   readonly everything: Dec | null;
   /** A place of one of them doesn't answer: it is the last whole sum then, of this time. */
   readonly since?: Time;
+  /** Only with `since`: a place was missing in that sum already, so it is less than they had. */
+  readonly part?: true;
   /** What is missing of it, beside what is missing of the open one (`gaps` in `index.ts`). */
   readonly gaps: readonly Gap[];
   readonly others: readonly Elsewhere[];
@@ -116,12 +118,13 @@ export interface Total {
 const NONE = still<null>({ is: 'known', value: null, at: 0 });
 export const total: Live<Total | null> = overAll(NONE, (all) => all.total);
 
+const partOf = (all: Total): Pick<Account, 'part'> => (all.part && all.everything !== null ? { part: true } : {});
 const withAll = (now: Known<Account>, all: Total, drawn: boolean): Known<Account> => {
   if (!('value' in now)) return now;
   const { everything: here, ...rest } = now.value;
   const isWhole = all.everything !== null && (drawn || all.since === undefined);
   const value = { ...rest, ...(here === undefined ? {} : { here }), ...(isWhole ? { everything: all.everything! } : {}) };
-  return drawn && all.since !== undefined ? { is: 'old', value, at: all.since } : { ...now, value };
+  return drawn && all.since !== undefined ? { is: 'old', value: { ...value, ...partOf(all) }, at: all.since } : { ...now, value };
 };
 const withTotal = (own: Live<Account>, drawn: boolean): Live<Account> =>
   derive((get): Known<Account> => {
@@ -155,7 +158,9 @@ const drawnTogether = derive((get): Known<Account> => {
   const own = here && asAnswer(get(seenBy(here, open.have)));
   if (!has(all) || !all.value || all.value.everything === null || !own || !has(own) || own.value.everything === null) return now;
   const value: Account = { ...NO_TRADING, everything: all.value.everything, here: own.value.everything };
-  return all.value.since === undefined ? { is: 'known', value, at: all.at } : { is: 'old', value, at: all.value.since };
+  return all.value.since === undefined
+    ? { is: 'known', value, at: all.at }
+    : { is: 'old', value: { ...value, ...partOf(all.value) }, at: all.value.since };
 });
 export const drawnAccount: Live<Account> = derive((get) => get(isAlone(get) === true ? open.drawnAccount : drawnTogether));
 const NO_GAPS: readonly Gap[] = [];

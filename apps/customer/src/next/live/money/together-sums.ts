@@ -8,7 +8,7 @@ import * as account from '../account';
 import { derive, has, lensOn, live, LOADING, map, perKey, through, type Answer, type Get, type Store } from '../store';
 import type { Known } from '../../plug';
 import { crossing, type Crossing } from './crossing';
-import type { Have } from './have';
+import { lacksPlace, type Have } from './have';
 import { asAnswer, elsewhereOf, have, type LiesElsewhere } from './index';
 import { listed } from './lists';
 import type { Moved } from './moved';
@@ -141,12 +141,14 @@ const total: Live<Total | null> = live(whose, (get): Answer<Total | null> => {
   if (isApart && !before) return LOADING;
   const silent = read.flatMap(({ is }) => (is.stands ? [is.stands.since] : []));
   const stands = isApart ? before!.sum : silent.length > 0 ? sumBy((is) => (is.stands ? is.stands.everything : is.everything)) : null;
+  // one that fell silent was in the sum with what it had said; whatever else is missing was missing in it
+  const isPart = unread || rows.some(({ is }) => !has(is) || (is.value.stands ? is.value.stands.part : lacksPlace(is.value)));
   if (exact !== null && stands === null) lasts.one = { whose: key, sum: exact, at: since };
   const everything = exact === null ? null : (stands ?? exact);
   return {
     value: {
       everything: everything === null ? null : str(everything),
-      ...(silent.length > 0 ? { since: Math.min(...silent) } : {}),
+      ...(silent.length > 0 ? { since: Math.min(...silent), ...(isPart ? { part: true as const } : {}) } : {}),
       gaps,
       others: othersOf(get, everything, { all, copies: apart }, has(ways) ? ways.value.with : new Map()),
       flying: fly,

@@ -301,6 +301,29 @@ describe('whose money it is', () => {
       expect(money.ownAccount.read()).toMatchObject({ value: { everything: '10050', free: '10000' } });
     });
 
+    // Catches: the total of two wallets told as what they had, where the one that isn't open never said what lies in it (#23435).
+    it('says that an older total is a part where another wallet was missing in it, and not where all of them were in it', async () => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', no);
+      await theirs();
+      const all = await opened();
+      const shown = () => {
+        const now = all.drawnAccount.read();
+        return 'value' in now && [now.is, now.value.everything, now.value.part];
+      };
+      expect(shown()).toEqual(['known', '19999', undefined]);
+      reading('b:0xann').set(no);
+      expect(shown()).toEqual(['old', '19999', true]);
+      reading('b:0xann').set(ok([{ asset: 'USDC', free: '9850', locked: '0', total: '9850' }]));
+      const other = [...w.readings].find(([key, one]) => key.startsWith('next-wallet:') && one.read() === no)![1];
+      other.set(rows('50'));
+      expect(shown()).toEqual(['known', '20049', undefined]);
+      reading('b:0xann').set(no);
+      expect(shown()).toEqual(['old', '20049', undefined]);
+    });
+
     // Catches: $300 behind the orders of one wallet counted with whichever wallet is open, or with none, and its fills gone from Activity.
     it('counts what a wallet holds for its orders, and what they traded, with that wallet and once', async () => {
       account('0xann', 'ann', '9850');
@@ -1309,6 +1332,32 @@ describe('whose money it is', () => {
     w.userId.set('ben');
     w.owner.set({ address: '0xben', unknown: false });
     expect(JSON.stringify([money.drawnAccount.read(), money.holdings.read()])).not.toMatch(/1210|1010|200/);
+  });
+
+  // Catches: "What you had at 05:35: $10,000.00" on a page whose wallet never answered, while they had $11,001.52 at that time (#23435).
+  it('says of a total that lacked a place from the start that it is a part, also once trading is silent as well', async () => {
+    account('0xann', 'ann', '1000');
+    w.answers.set('wallet', no);
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const money = await load('./index');
+    const reading = (start: string) => [...w.readings].find(([key]) => key.startsWith(start))![1];
+    const part = () => {
+      const now = money.drawnAccount.read();
+      return 'value' in now && [now.is, now.value.everything, now.value.part];
+    };
+    expect(part()).toEqual(['known', '1000', undefined]);
+    const [balances, inWallet] = [reading('b:0xann'), reading('next-wallet:')];
+    balances.set(no);
+    expect(part()).toEqual(['old', '1000', true]);
+
+    // both answer: that one is whole, and so is what stands of it later
+    balances.set(ok([{ asset: 'USDC', free: '1000', locked: '0', total: '1000' }]));
+    inWallet.set(ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '200' }], unread: [] }));
+    expect(part()).toEqual(['known', '1200', undefined]);
+    balances.set(no);
+    expect(part()).toEqual(['old', '1200', undefined]);
   });
 
   // Catches: a partner that stays away freezing the total for good.

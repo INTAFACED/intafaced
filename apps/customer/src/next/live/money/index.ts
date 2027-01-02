@@ -868,5 +868,5 @@ export const drawnAccount: Live<Account> = derive((get): Known<Account> => {
   const [now, whole] = [get(ownAccount), get(have)];
   const last = 'value' in whole ? whole.value.stands : undefined;
   if (!('value' in now) || !last || last.everything === null) return now;
-  return { is: 'old', value: { ...now.value, everything: last.everything }, at: last.since };
+  return { is: 'old', value: { ...now.value, everything: last.everything, ...(last.part ? { part: true } : {}) }, at: last.since };
 });
