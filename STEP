@@ -1,0 +1,28 @@
+const life = `${process.cwd()}/tooling/life`;
+const { begin } = await import(`${life}/parts.mjs`);
+const { move, payFriend, pane } = await import(`${life}/steps.mjs`);
+const w = await begin(t, kit);
+const { page } = w.me.t;
+await move(w.me, 'Spending', 'Your wallet', '500');
+await kit.wait(15000);
+const t0 = Date.now();
+const BREAK = false;
+const at = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
+const lost = new Set();
+const line = await page.context().newCDPSession(page);
+line.on('Fetch.requestPaused', ({ requestId, request, responseStatusCode }) => {
+  const path = new URL(request.url).pathname;
+  const breaks = BREAK && request.method === 'POST' && responseStatusCode && !lost.has(path);
+  if (breaks) lost.add(path);
+  if (request.method === 'POST') print(`${at()} POST ${path} ${responseStatusCode}${breaks ? ' LOST' : ''}`);
+  line.send(breaks ? 'Fetch.failRequest' : 'Fetch.continueRequest', breaks ? { requestId, errorReason: 'ConnectionReset' } : { requestId }).catch(() => {});
+});
+await line.send('Fetch.enable', { patterns: ['bank', 'people-pay', 'trade'].map((x) => ({ urlPattern: `*/api/${x}/*`, requestStage: 'Response' })) });
+page.on('request', (r) => { if (r.method() === 'POST' && !/\/api\/(bank|people-pay|trade)\//.test(r.url())) print(`${at()} other ${new URL(r.url()).pathname} ${(r.postData() ?? '').match(/"method":"[^"]+"/)?.[0] ?? ''}`); });
+const words = async (when) => print(`== ${at()} ${when}: ${(await page.locator('aside, [role=complementary], .m-pane, .sheet').allInnerTexts().catch(() => [])).join(' | ').replace(/\s+/g, ' ').slice(0, 900)} ## ${pane ? (await pane(page).innerText().catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 900) : ''}`);
+for (const n of [1, 2]) {
+  print(`--- press ${n}`);
+  await payFriend(w.me, w.handle, 25, 'Dinner').catch((e) => print(`press ${n} threw ${e.message.slice(0, 500)}`));
+  for (const s of [1, 4, 10, 15]) { await kit.wait(s * 1000); await words(`after ${n}`); }
+  await w.me.t.snap(`after-${n}`);
+}
