@@ -1,5 +1,1 @@
-t = await open('phone');
-const r = await t.long('SOL', 300, { stop: 50, send: false });
-await t.snap('review-phone');
-const btns = await page.getByRole('button').allInnerTexts().catch(()=>[]);
-return { r: String(JSON.stringify(r)).slice(0,600), btns };
+return { keys: Object.keys(t), hasPage: !!t.page };
