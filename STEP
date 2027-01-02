@@ -1,2 +1,1 @@
-await t.go('/money'); await t.snap('l-money');
-console.log(await kit.pressable(page));
+const p = await kit.pressable(page); console.log(JSON.stringify(p).slice(0,3000));
