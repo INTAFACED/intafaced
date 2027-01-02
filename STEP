@@ -1,4 +1,6 @@
-const p=u.page; await p.locator('summary',{hasText:'Set aside a bill'}).click(); await p.waitForTimeout(4000); await u.snap('bill-form');
+const p=u.page;
 const d=p.locator('details',{has:p.locator('summary',{hasText:'Set aside a bill'})});
-const inputs=await d.evaluate(e=>[...e.querySelectorAll('input,select,button,textarea')].map(i=>i.tagName+':'+(i.getAttribute('aria-label')||i.placeholder||i.textContent.trim()||i.name||i.type)));
-return (await d.innerText())+'\n'+JSON.stringify(inputs);
+const i=d.locator('input');
+await i.nth(0).fill('Rent'); await i.nth(1).fill('Test Landlord'); await i.nth(2).fill('DE89370400440532013000'); await i.nth(4).fill('USD 20.00'); await i.nth(5).fill('2027-01-12'); await i.nth(6).fill('12:00');
+await d.getByRole('button',{name:'Review bill'}).click(); await p.waitForTimeout(4000); await u.snap('bill-review');
+return (await d.innerText()).slice(0,900)+'\nPRESS '+JSON.stringify(await d.locator('button').allInnerTexts());
