@@ -1,6 +1,7 @@
+t = await open('phone');
 const p = t.page;
-await t.go('/markets');
+await p.getByRole('tab',{name:'Markets'}).click();
 await t.snap('04-phone-markets');
-await p.getByRole('button',{name:/^Bitcoin|BitcoinBTC/}).first().click();
+await p.locator('[data-goes="coin BTC"]').first().click();
 await t.snap('05-phone-btc');
-return { press: await kit.pressable(p) , url: p.url()};
+return { press: await kit.pressable(p) };
