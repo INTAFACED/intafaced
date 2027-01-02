@@ -1,9 +1,8 @@
 const o = globalThis.php, p = o.page;
-const seen = []; const on = async (r) => { if (r.request().method() !== 'GET') { let t = ''; try { t = (await r.text()).slice(0,200) } catch {} seen.push(new URL(r.url()).pathname + ' ' + r.status() + ' ' + t.replace(/(token|key|signature)"?:"[^"]+/gi,'$1:[x]')); } };
-p.on('response', on);
-const errs = []; const oc = (m) => { if (m.type() === 'error') errs.push(m.text().slice(0,160)); }; p.on('console', oc);
+const seen = []; const on = (r) => { if (r.method() !== 'GET') seen.push(new URL(r.url()).pathname); }; p.on('request', on);
 const b = p.getByRole('button', { name: /^Hold to remove stop loss/ }).first();
-await b.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(8000);
-p.off('response', on); p.off('console', oc);
-const at = await b.evaluate(el => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2); return { inert: !!el.closest('[inert]'), disabled: el.disabled, top: top?.tagName + '.' + top?.className, html: el.outerHTML.slice(0,200) }; });
-return JSON.stringify(at) + '\n' + seen.join('\n').slice(0,900) + '\nERR ' + errs.join(' | ').slice(0,500);
+await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(1500); const mid = await b.getAttribute('class').catch(()=> 'gone'); await p.waitForTimeout(2000); await p.keyboard.up('Enter'); await p.waitForTimeout(8000);
+await o.snap('cancel-key');
+p.off('request', on);
+const body = await p.locator('body').innerText();
+return 'mid ' + mid + ' | ' + seen.join(' ') + '\n' + (await p.locator('[role=dialog]').allInnerTexts()).join(' / ').slice(0,400) + '\n--- ' + (body.match(/Upcoming[\s\S]{0,120}/)?.[0] ?? '(no upcoming)');
