@@ -1,10 +1,3 @@
 const w = async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button', { name: 'Confirm', exact: true }).click(); await page.waitForTimeout(8000); await t.snap('p10-set');
-let x = await w(); print('SET', x.slice(x.indexOf('Comes in'), x.indexOf('Comes in')+700));
-await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(()=>{});
-await kit.price('BTC', 60000); await page.waitForTimeout(4000);
-await t.long('BTC', 5000, { stop: false }); await kit.price('BTC', 66000); await page.waitForTimeout(5000); await t.close('BTC'); await page.waitForTimeout(8000);
-print('win', JSON.stringify(await page.getByRole('button', { name: /^Pay with/ }).allInnerTexts()));
-await kit.clock('2027-01-09T09:00:00Z'); await page.waitForTimeout(15000);
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(9000); await t.snap('p11-ready'); x = await w(); print('MONEY', x.slice(x.indexOf('Pay yourself')-100, x.indexOf('Pay yourself')+700));
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/^Move \$|^Pay$|ready/i.test(x)).map(x=>x.replace(/\n/g,' '))));
+await page.getByText('What your wins can pay for').click(); await page.waitForTimeout(9000); await t.snap('p12-ready'); let x = await w(); print(x.slice(x.lastIndexOf('Comes in')-400, x.lastIndexOf('Comes in')+900));
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/Move|Pay|ready|Confirm|Hold/i.test(x)).map(x=>x.replace(/\n/g,' '))));
