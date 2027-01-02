@@ -265,12 +265,14 @@ export function accountCopyRouter(
 ) {
   const guards = { refusalOf, checks: venueChecks };
   type Ask = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenueAccountCopy>> | undefined;
-  const told = async ({ userId, owner }: { userId: string; owner: string }, ask: Ask, { mayLeave = false, replaces = mayLeave } = {}) => {
+  /** `gone`: the copy that stands there may go with this press. `replaced`: other trades may stand there after it. */
+  type Does = { readonly gone?: true; readonly replaced?: true };
+  const told = async ({ userId, owner }: { userId: string; owner: string }, ask: Ask, { gone, replaced }: Does = {}) => {
     const venue = await connected(door);
     const account = await (door ?? unavailable(venue)).account(owner);
-    if (mayLeave && !seen.has(account)) await seen.look(userId, account, venue);
+    if (gone && !seen.has(account)) await seen.look(userId, account, venue);
     // Other trades take the place of those they walked away from, by their own press. That is no stop that is gone.
-    if (replaces) await cameBack?.({ ...account, userId });
+    if (replaced) await cameBack?.({ ...account, userId });
     const now = (await ask(venue, account)) ?? unavailable(venue);
     await seen.saw(userId, account, now.value);
     return viewOf(now);
@@ -298,7 +300,7 @@ export function accountCopyRouter(
           { userId: ctx.principal.userId, owner: input.owner },
           (venue, account) => venue.readForCopy?.(account, 'book' in input ? { book: input.book } : { address: input.address }),
           // Where nobody has traded, what was read takes the place by itself, without another press.
-          { replaces: true },
+          { replaced: true },
         ),
       guards,
     ),
@@ -306,7 +308,8 @@ export function accountCopyRouter(
       ACCOUNT_COPY_TAKE,
       ({ input: { owner, reading, over }, ctx }) =>
         told({ userId: ctx.principal.userId, owner }, (venue, account) => venue.copyAccount?.(account, { reading, over }), {
-          mayLeave: true,
+          gone: true,
+          replaced: true,
         }),
       guards,
     ),
@@ -314,7 +317,8 @@ export function accountCopyRouter(
       ACCOUNT_COPY_CLEAR,
       ({ input: { owner, stands, evenTraded }, ctx }) =>
         told({ userId: ctx.principal.userId, owner }, (venue, account) => venue.undoCopy?.(account, { stands, evenTraded }), {
-          mayLeave: true,
+          gone: true,
+          replaced: true,
         }),
       guards,
     ),
