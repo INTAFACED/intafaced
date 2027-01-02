@@ -1,19 +1,4 @@
-const p = await home('phone');
-await p.go('/money');
-const pg = p.page;
-print(await pg.evaluate(()=>[...document.querySelectorAll('input')].map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder)).join(' | ')));
-await pg.getByText('Safe money').first().scrollIntoViewIfNeeded().catch(e=>print('no safe money'));
-await p.snap('phone-safe');
-await pg.getByRole('button',{name:'Withdraw'}).first().click().catch(e=>print(e.message.slice(0,200)));
-await pg.waitForTimeout(1500);
-print(await pg.evaluate(()=>[...document.querySelectorAll('input')].map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder)).join(' | ')));
-await p.snap('phone-withdraw');
-await p.go('/');
-await p.go('/money');
-await page.bringToFront();
-await t.go('/money');
-for (const coin of ['SKHX','SMSN','HYUNDAI']) {
-  await t.ask(coin);
-  print(coin+' search: '+(await page.locator('[role=listbox], [role=dialog]').first().innerText().catch(()=>'?')).slice(0,400));
-  await page.keyboard.press('Escape');
-}
+await t.ask('SKHX');
+await t.draws(2).catch(()=>{});
+await t.snap('laptop-ask-skhx');
+print(await kit.pressable(page));
