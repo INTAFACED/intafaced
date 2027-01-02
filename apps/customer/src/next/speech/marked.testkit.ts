@@ -3,10 +3,11 @@ import type * as List from './sentences.ts';
 
 const marked = (words: string): string => `‹${words}›`;
 /** The list with its marks, for `vi.mock('…/speech/sentences.ts', async (real) => marks(await real()))`. */
-export const marks = ({ SENTENCES, REFUSED }: typeof List): Record<string, unknown> => ({
+export const marks = ({ SENTENCES, HEARD, REFUSED }: typeof List): Record<string, unknown> => ({
   SENTENCES: Object.fromEntries(
     Object.entries(SENTENCES).map(([at, group]) => [at, Object.fromEntries(Object.entries(group).map(([en, es]) => [en, marked(es)]))]),
   ),
+  HEARD: Object.fromEntries(Object.entries(HEARD).map(([en, es]) => [en, marked(es)])),
   REFUSED: Object.fromEntries(Object.entries(REFUSED).map(([code, [en, es]]) => [code, [en, marked(es)]])),
 });
 /** The same page with each typed name that has an element of its own put back into its sentence, so that a sentence is read whole. */

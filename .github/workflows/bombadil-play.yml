@@ -121,9 +121,10 @@ jobs:
         if: steps.met.outputs.met == 'true'
         run: |
           node tooling/scripts/local-test-stack.mjs stop
-          # The pages beside the app outlive the game that started them and keep their places, so main could not open its own.
+          # The pages beside the app outlive the game that started them and keep their places, so main could not open its own. They run in a copy of
+          # the app in `rooms` (beta-rooms-stand.mjs).
           for one in /proc/[0-9]*; do
-            case "$(readlink "$one/cwd" 2>/dev/null)" in "$GITHUB_WORKSPACE"/services/*) kill -9 "${one#/proc/}" 2>/dev/null || true ;; esac
+            case "$(readlink "$one/cwd" 2>/dev/null)" in "$GITHUB_WORKSPACE"/services/* | "$RUNNER_TEMP"/rooms/*) kill -9 "${one#/proc/}" 2>/dev/null || true ;; esac
           done
           docker ps -q | xargs -r docker rm -f > /dev/null
           if [ -d "$RUNNER_TEMP/rooms" ]; then mv "$RUNNER_TEMP/rooms" "$RUNNER_TEMP/rooms-of-the-change"; fi
@@ -170,3 +171,35 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 1
+
+  # After the night one issue for each fault. After a check that let the change through, the same for what came once and stopped nobody.
+  tell:
+    name: ${{ inputs.before && 'What it saw and let through' || 'One issue for each fault' }}
+    needs: play
+    if: ${{ !cancelled() && (!inputs.before || needs.play.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bombadil-*
+          path: games
+      - run: node tooling/bombadil/tell.mjs games
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANGE: ${{ inputs.before && github.event.pull_request.number || '' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Keep what it reached for the next night
+        if: ${{ !cancelled() && !inputs.before }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reached
+          path: games/reached.json
+          retention-days: 30

@@ -196,7 +196,12 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
     async file(of, shop) {
       const { bookFile, monthOf, named } = await import('./file'),
         // Its columns are read by whoever reads the till.
-        says = !till && lang() === 'id' ? (await import('../../../speech/indonesian.ts')).INDONESIAN.heard : undefined,
+        says =
+          till && lang() === 'es'
+            ? (await import('../../../speech/spanish.ts')).SPANISH.heard
+            : !till && lang() === 'id'
+              ? (await import('../../../speech/indonesian.ts')).INDONESIAN.heard
+              : undefined,
         month = 'month' in of ? monthOf(of.month) : null,
         lines = await asMe(() =>
           api().call(BANK_PAY_TILL_BOOK, {
@@ -238,7 +243,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       const on = await asMe(() => api().call(BANK_PAY_TILL_ENTER, { staff, pin }));
       if (on.ok) return;
       if (on.code === 'bank.till_pin_wrong') throw new Error('This PIN doesn’t fit this link. Ask the owner for both.');
-      if (on.code === 'bank.till_pin_locked') throw new Error((!till && on.message) || 'Too many wrong PINs. Try again later.');
+      if (on.code === 'bank.till_pin_locked') throw new Error(on.message || 'Too many wrong PINs. Try again later.');
       throw new Error('The till didn’t open. Press again.');
     },
     async leave() {

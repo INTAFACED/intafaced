@@ -415,8 +415,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   }
   const said = (text: string): string => {
     const it = whole(text);
-    // The space around it belongs to what stands beside it.
-    return it === null ? text : /^\s*/.exec(text)![0] + it + /\s*$/.exec(text)![0];
+    // The space around it belongs to what stands beside it; an identity match leaves non-breaking spaces untouched.
+    return it === null || it === flat(text) ? text : /^\s*/.exec(text)![0] + it + /\s*$/.exec(text)![0];
   };
   return Object.assign(said, {
     whole,

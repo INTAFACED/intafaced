@@ -329,6 +329,13 @@ function between(get: Get): Answer<readonly Way[]> {
       const row = gone.find((one) => one.hash === tx);
       return row?.block === undefined ? {} : { debit: { id: `wallet-${row.chainId}`, block: row.block } };
     };
+    /** A deposit on the exchange's list. One that this browser sent left this wallet, so its list still says when, and until then that it lies there. */
+    const leftBy = (one: (typeof landing)[number]): Pick<Way, 'debit' | 'departs'> => {
+      const [by, tx] = [debit(one), one.txHash.toLowerCase()];
+      const mine = sent.find((each) => each.kind === 'deposit' && each.tx?.toLowerCase() === tx);
+      if (!mine?.door || mine.to !== null) return by;
+      return { ...leaves(tx), ...by, departs: departsOn(get, mine.door.chainId, mine.coin) };
+    };
     const reads = protectedReads(get);
     /** The same block for its new place, where that is a protected account: what was read there at that block or later has it already. */
     const lands = (to: string, { debit }: Pick<Way, 'debit'>): Pick<Way, 'read' | 'block'> => {
@@ -444,7 +451,7 @@ function between(get: Get): Answer<readonly Way[]> {
         .filter((one) => one.status !== 'not_credited' && by?.credits !== 'account')
         .map((one) => ({
           id: landed(one),
-          ...debit(one),
+          ...leftBy(one),
           from: 'wallet' as const,
           to: 'trading' as const,
           asset: coinName(one.asset),

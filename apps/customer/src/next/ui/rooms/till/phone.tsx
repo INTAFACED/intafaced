@@ -3,6 +3,7 @@ import type { TillPart } from '../../../plug/rooms/till.ts';
 import { Speaks } from '../../../speech/speaks.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 import { usePay } from '../../pay/here.ts';
+import { broughtAs } from '../../pay/phone.tsx';
 import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
@@ -48,7 +49,7 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
       simple={(opens) => (
         <>
           <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
-            <Counter {...props} opens={opens} bring={(page) => open(page, -1)} />
+            <Counter {...props} opens={opens} bring={(page) => open(page ? broughtAs(page, true) : null, -1)} />
           </Pane>
           {day && anyIn(day) && !pays ? (
             <Pane className="till-box">
