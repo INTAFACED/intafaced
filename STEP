@@ -1,5 +1,7 @@
-await page.getByRole('button', {name:'Choose my Friday'}).click();
-await page.waitForTimeout(3000);
+t = await open('laptop');
+const dlg = page.getByRole('dialog').first();
+await dlg.getByText('Choose my Friday').click();
+await page.waitForTimeout(4000);
 await t.snap('payday-laptop-2');
-const b = await page.locator('body').innerText(); const i = b.indexOf('What your wins can pay for'); print(b.slice(i, i+2000));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(x=>x).join(' | ').slice(0,1500)));
+print((await dlg.innerText()).slice(0,2000));
+print((await dlg.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.innerText||e.getAttribute('aria-label')||e.value||e.placeholder||'')))).join(' | '));
