@@ -1,1 +1,1 @@
-globalThis.mW=kit.freshTester(); await kit.signUp(mm.t,mW); M.setDefaultTimeout(9000); print('in '+(await S(M,160)));
+print('X '+X.url().slice(0,80)+' '+(await S(X,420))); const s=await S(X,9000); print((s.match(/Transferencias.{0,300}/)||[])[0]); print('K '+(await S(K,200,60)));
