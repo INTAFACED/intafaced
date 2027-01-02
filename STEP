@@ -1,5 +1,3 @@
-await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(3500); await t.snap('buy-laptop');
-print(page.url().replace(/.*invalid/,'')); print((await page.locator('body').innerText()).slice(0,900));
-const imgs = () => page.evaluate(() => [...document.querySelectorAll('.face, img[src*="/coins/"]')].filter(i => i.offsetParent).map(i => { const m = i.matches('img') ? i : i.querySelector('img'); return m ? (m.getAttribute('src').replace('/coins/','') + (m.complete && !m.naturalWidth ? ' BROKEN' : '')) : 'LETTERS ' + i.textContent; }).join(' '));
-print(await imgs()); print((await kit.pressable(page)).slice(0,1500));
+await page.getByRole('button', { name: /^Close/ }).first().click().catch(()=>{});
+await t.ask('convert'); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('convert-laptop');
+print(page.url().replace(/.*invalid/,'')); print((await page.locator('dialog, [role=dialog]').last().innerText().catch(async()=>await page.locator('body').innerText())).slice(0,600));
