@@ -92,10 +92,10 @@ if (!available) {
   let n = 0;
   const unique = () => `sr${process.pid}${++n}`;
 
-  async function app(service: AuthService = auth): Promise<FastifyInstance> {
+  async function app(service: AuthService = auth, localStack = true): Promise<FastifyInstance> {
     const router = createIdentityRouter(service, rank, { registrationOpen: true, webauthnEnabled: true });
     const server = Fastify({ logger: false });
-    const refreshCookieOf = installRefreshCookieHooks(server);
+    const refreshCookieOf = installRefreshCookieHooks(server, { localStack });
     await server.register(fastifyTRPCPlugin, {
       prefix: '/trpc',
       trpcOptions: {
@@ -169,6 +169,28 @@ if (!available) {
       const apiBody = wireData(api);
       expect(apiBody.refreshToken).toBe(cookieValue(cookieLines(api)));
       expect(typeof apiBody.refreshToken).toBe('string');
+    } finally {
+      await server.close();
+    }
+  });
+
+  // Catches: a 30-day sign-in and a 400-day device key that a browser would also send over a plain line, because a proxy on the same machine asked for
+  // `localhost` and the cookie was made as for a developer.
+  it('keeps every sign-in cookie to an encrypted line outside a developer’s own stack, whatever address the proxy asks for', async () => {
+    const handle = await registerUser();
+    const server = await app(auth, false);
+    try {
+      for (const host of ['localhost:4002', '127.0.0.1:4002', '[::1]:4002']) {
+        const res = await server.inject({
+          method: 'POST',
+          url: '/trpc/auth.login',
+          headers: { host, origin: 'http://localhost:3000' },
+          payload: { identifier: handle, password: PASSWORD },
+        });
+        const lines = [res.headers['set-cookie']].flat().map(String);
+        expect(lines.map((line) => line.split('=')[0])).toEqual([REFRESH_COOKIE_NAME, REFRESH_COOKIE_NAME, DEVICE_COOKIE_NAME]);
+        expect(lines.every((line) => line.includes('; Secure'))).toBe(true);
+      }
     } finally {
       await server.close();
     }

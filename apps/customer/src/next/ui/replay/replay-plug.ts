@@ -570,6 +570,28 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
     return null;
   }
 
+  /** A limit away from the price only waits: nothing is closed, earned or paid until it fills. `way`: the side it buys or sells for. */
+  const rests = (
+    draft: { readonly kind: 'market' | 'limit'; readonly price?: Dec },
+    way: ReplayPosition['side'],
+    m: ReplayMarketInfo,
+  ): boolean => draft.kind === 'limit' && !!draft.price && (way === 'long' ? cmp(draft.price, m.ask) < 0 : cmp(draft.price, m.bid) > 0);
+
+  /** The account once these parts are closed and `setAside` is reserved anew. `net`: what the part brings, its fee taken off. */
+  function once(gone: readonly { readonly pos: ReplayPosition; readonly part: Dec; readonly net: Dec }[], setAside: Dec = '0'): Short {
+    let { startEquity: equity, free, marginUsed } = scenario;
+    for (const { pos, part, net } of gone) {
+      const share = (all: Dec): Dec => (cmp(part, pos.size) === 0 ? all : div(mul(all, part, 'half-up'), pos.size, 'half-up')),
+        [profit, margin] = [share(pos.unrealisedPnl), share(pos.margin)],
+        more = sub(net, profit);
+      equity = add(equity, more);
+      marginUsed = sub(marginUsed, margin);
+      // On its own margin a profit comes free with the trade. Shared, it counted all along.
+      free = add(free, add(add(margin, more), pos.marginMode === 'isolated' ? profit : '0'));
+    }
+    return { equity, free: max('0', sub(free, setAside)), marginUsed: add(marginUsed, setAside) };
+  }
+
   function preview(draft: Draft): Preview {
     const problems: Problem[] = [];
     const baseEmpty: Preview = {
@@ -662,10 +684,12 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
         });
         return baseEmpty;
       }
-      const px = draft.kind === 'limit' && draft.price ? draft.price : pos.side === 'long' ? m.bid : m.ask;
+      // A limit through the market fills at the market, and pays as one.
+      const waits = rests(draft, pos.side === 'long' ? 'short' : 'long', m);
+      const px = waits && draft.price ? draft.price : pos.side === 'long' ? m.bid : m.ask;
       const sz = cmp(draft.share, '1') >= 0 ? pos.size : max(m.lotSize, toStep(mul(pos.size, draft.share, 'floor'), m.lotSize, 'floor'));
       const val = mul(sz, px, 'half-up');
-      const fee = replayFee(val, feesIn(draft.market)[draft.kind === 'limit' ? 'maker' : 'taker']);
+      const fee = replayFee(val, feesIn(draft.market)[waits ? 'maker' : 'taker']);
       const gross = profitAt(pos, px);
       const rawPnl = cmp(sz, pos.size) === 0 ? gross : div(mul(gross, sz, 'half-up'), pos.size, 'half-up');
       const net = sub(rawPnl, fee);
@@ -680,6 +704,7 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
         liquidation: { before: pos.liquidationPrice, after: cmp(draft.share, '1') >= 0 ? null : pos.liquidationPrice },
         // What stays is smaller than what the engine ruled it out for.
         ...(pos.noLiquidation && cmp(draft.share, '1') < 0 ? { noLiquidationAfter: true } : {}),
+        after: waits ? beforeShort : once([{ pos, part: sz, net }]),
       };
     }
 
@@ -693,6 +718,7 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
         return baseEmpty;
       }
       let totalFee = '0';
+      const gone: Parameters<typeof once>[0][number][] = [];
       const closes = scenario.positions.map((pos) => {
         const m = marketById.get(pos.symbol);
         if (!m) problems.push({ field: 'market', words: 'A closing quote is unavailable.', weight: 'stops' });
@@ -700,11 +726,12 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
         const val = mul(pos.size, px, 'half-up');
         const fee = replayFee(val, feesIn(pos.symbol).taker);
         totalFee = add(totalFee, fee);
-        const rawPnl = profitAt(pos, px);
-        return { market: pos.symbol, size: pos.size, brings: sub(rawPnl, fee) };
+        const brings = sub(profitAt(pos, px), fee);
+        gone.push({ pos, part: pos.size, net: brings });
+        return { market: pos.symbol, size: pos.size, brings };
       });
       if (closes.length === 0) problems.push({ field: 'account', words: 'There are no open positions at this minute.', weight: 'stops' });
-      return { ...baseEmpty, effect: 'closes', fee: totalFee, closes };
+      return { ...baseEmpty, effect: 'closes', fee: totalFee, closes, after: once(gone) };
     }
 
     if (draft.do === 'flip') {
@@ -726,6 +753,10 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
         price: px,
         fee,
         liquidation: { before: pos.liquidationPrice, after: null },
+        after: once(
+          [{ pos, part: pos.size, net: sub(profitAt(pos, px), fee) }],
+          div(mul(pos.size, px, 'ceil'), String(pos.leverage), 'ceil'),
+        ),
       };
     }
 
@@ -759,9 +790,10 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
         });
       }
       const lev = draft.leverage ?? (pos ? String(pos.leverage) : String(Math.min(10, m.maxLeverage)));
-      const px = draft.kind === 'limit' && draft.price ? draft.price : draft.side === 'long' ? m.ask : m.bid;
+      const waits = rests(draft, draft.side, m);
+      const px = waits && draft.price ? draft.price : draft.side === 'long' ? m.ask : m.bid;
       const { maker, taker } = feesIn(draft.market);
-      const rate = draft.kind === 'limit' ? maker : taker;
+      const rate = waits ? maker : taker;
       const bps = add(rate.venue, rate.platform);
       const size = resolveSize({ draft, m, refPrice: px, lev, bps });
       if (!size || cmp(size, '0') <= 0) {
@@ -786,6 +818,7 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
       const openingSize = !opposing ? size : cmp(size, pos.size) > 0 ? sub(size, pos.size) : '0';
       const openingValue = mul(openingSize, px, 'ceil');
       const margin = cmp(openingSize, '0') > 0 ? div(openingValue, lev, 'ceil') : '0';
+      const shrinks = opposing ? sub(size, openingSize) : '0';
       const fee = replayFee(value, rate);
       // What opens at one price closes at another, and always as a market order.
       const bothFees = (exit: Dec) => add(fee, replayFee(mul(size, exit, 'half-up'), taker));
@@ -824,6 +857,7 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
               bothFees(draft.target),
             )
           : null;
+      const own = { stop: draft.stop === 'none' ? null : draft.stop, target: draft.target === 'none' ? null : draft.target };
       return {
         ...baseEmpty,
         effect,
@@ -835,18 +869,27 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
         fee,
         ifStop: effect === 'adds' ? null : ifStop,
         ifTarget: effect === 'adds' ? null : ifTarget,
+        ...(effect === 'opens' && waits ? { ownAt: own } : effect === 'opens' || effect === 'turns' ? { exits: own } : {}),
         ...(pos && effect === 'adds'
           ? {
               ownIfStop: ifStop,
               ownIfTarget: ifTarget,
-              ownAt: { stop: draft.stop === 'none' ? null : draft.stop, target: draft.target === 'none' ? null : draft.target },
+              ownAt: own,
               stops: {
                 covers: add(closingTriggerCover(pos, 'stop'), draft.stop === 'none' ? '0' : size),
                 of: add(pos.size, size),
               },
             }
           : {}),
-        after: { equity: scenario.startEquity, free: max('0', sub(scenario.free, margin)), marginUsed: add(scenario.marginUsed, margin) },
+        after: waits
+          ? { ...beforeShort, free: max('0', sub(scenario.free, margin)), marginUsed: add(scenario.marginUsed, margin) }
+          : opposing
+            ? once([{ pos, part: shrinks, net: sub(div(mul(profitAt(pos, px), shrinks, 'half-up'), pos.size, 'half-up'), fee) }], margin)
+            : {
+                equity: sub(scenario.startEquity, fee),
+                free: max('0', sub(scenario.free, add(margin, fee))),
+                marginUsed: add(scenario.marginUsed, margin),
+              },
       };
     }
 

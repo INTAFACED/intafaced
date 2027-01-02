@@ -277,3 +277,31 @@ it('waits for a later block with the very same time, even if two payments cancel
   expect(read('11')).toEqual({ why: expect.stringContaining('latest transfer') });
   expect(read('12')).toMatchObject({ statement: { through: when, closingCash: '0', changes: [{ amount: '-5' }, { amount: '5' }] } });
 });
+
+type Day = Extract<NonNullable<Parameters<typeof cashRecord>[1]>, { held: true }>;
+// Catches: a closing balance a cent under "You can spend", because each place was rounded down for itself (#23182).
+it('rounds the day down once, with the cent that two places hold together', () => {
+  const both = {
+    ...chain,
+    opens: { ...chain.opens, wallet: '70.254999', worth: '0' },
+    closes: { ...chain.closes, wallet: '70.254999', worth: '0' },
+    earned: '0',
+  };
+  const spending = (opening: string, closing: string, changes: Day['changes'] = []) => ({ ...bank, opening, closing, changes });
+  // Nothing moved, so no line stands there, and no rounding either.
+  expect(cashRecord(day, spending('105.509999', '105.509999'), both, [], 'Base')).toMatchObject({
+    statement: {
+      openingCash: '175.76',
+      closingCash: '175.76',
+      changes: [],
+      spendingCash: '105.509999',
+      walletCash: '70.254999',
+      savingsCash: '0',
+    },
+  });
+  // 100.5 and 70.254999 began the day with 170.754999, and 5.009999 came in.
+  const came = { ...bank.changes[1]!, id: 'came', kind: 'came', amount: '5.009999', name: null };
+  expect(cashRecord(day, spending('100.5', '105.509999', [came]), both, [], 'Base')).toMatchObject({
+    statement: { openingCash: '170.75', closingCash: '175.76', changes: [{ amount: '5.01' }] },
+  });
+});

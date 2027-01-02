@@ -11,6 +11,7 @@ import { CameLoose } from '../loose.tsx';
 import { PaysTo } from '../pays-to.tsx';
 import { billSays, LinesOf } from './invoice.tsx';
 import { CameRow, Copy, No, useGo, useHere } from './kit.tsx';
+import { IntoSays } from './paid-into.tsx';
 import { isExample, memberSays } from './says.ts';
 
 export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Morning }): JSX.Element {
@@ -64,6 +65,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
                 {...(bill ? { says: 'Send it to your customer. Anyone with the link can read the invoice and pay it, once.' } : {})}
               />
               <PaysTo of={o} wallet={engine.wallet} />
+              {morning.paidInto ? <IntoSays into={morning.paidInto} /> : null}
             </>
           )}
           {o.state === 'closed' ? <p className="rk-note">Closed to new members. Current members keep their access.</p> : null}

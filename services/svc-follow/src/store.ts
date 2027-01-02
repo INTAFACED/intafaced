@@ -14,7 +14,7 @@ import postgres from 'postgres';
 import { readingSchema, type AccountReading, type BarReading } from './source.js';
 import { DAY_MS, restsOnAGuess, RULE, STOP_MOST } from '@intafaced/follow-sum';
 import { formatAmount, min, parseAmount } from '@intafaced/ledger-client/money';
-import { cannotAnswer, notesWithoutEnds } from './answer.js';
+import { cannotAnswer, notesWithoutEnds, saysInCents } from './answer.js';
 import { BAR_MS, BARS_KEPT, type BarName, type Span, type WantedBars } from './tape.js';
 
 export type Sql = postgres.Sql;
@@ -80,7 +80,8 @@ function told(kept: object): FollowAnswer {
   });
 }
 function opened(kept: object, terms: Terms): FollowAnswer {
-  const answer = told(kept);
+  const old = told(kept);
+  const answer = { ...old, says: saysInCents(old) };
   if (answer.verdict === 'cannot') return { ...answer, unknown: notesWithoutEnds(answer.unknown) };
   const { money, left, between, guessed } = answer;
   if (left === null || between === null || guessed === null) return answer;

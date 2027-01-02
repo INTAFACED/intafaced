@@ -9,16 +9,18 @@ import {
   type Address,
   type Hex,
 } from 'viem';
-import { WALLET_CARD_ABI, WALLET_CARD_BYTECODE } from './artifact.js';
-import { deployment, placeOf } from './deployer.js';
+import { WALLET_CARD_ABI } from './artifact.js';
+import { placeOf } from './deployer.js';
+import { FIRST_WALLET_CARD_BYTECODE } from './first.js';
 
 const salt = keccak256(toHex('intafaced/personal-pay/wallet-card/v1'));
 export const CARD_CONFIRM_TOTAL = 50_000_000n;
 export const CARD_CONFIRM_COUNT = 5;
-const creation = (payments: Address) =>
-  encodeDeployData({ abi: WALLET_CARD_ABI, bytecode: WALLET_CARD_BYTECODE, args: [payments, CARD_CONFIRM_TOTAL, CARD_CONFIRM_COUNT] });
-export const walletCardAddress = (payments: Address): Address => placeOf(salt, creation(payments));
-export const walletCardDeployment = (payments: Address): Hex => deployment(salt, creation(payments));
+/** What makes it, with its rule about small purchases without a second confirmation. */
+export const walletCardCreation = (payments: Address, bytecode: Hex): Hex =>
+  encodeDeployData({ abi: WALLET_CARD_ABI, bytecode, args: [payments, CARD_CONFIRM_TOTAL, CARD_CONFIRM_COUNT] });
+/** Where it has always been. `in-place.ts` keeps the newest one there. */
+export const walletCardAddress = (payments: Address): Address => placeOf(salt, walletCardCreation(payments, FIRST_WALLET_CARD_BYTECODE));
 
 export interface CardPlace {
   chainId: number;

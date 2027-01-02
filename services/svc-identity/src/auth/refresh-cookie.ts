@@ -50,7 +50,12 @@ export interface RefreshCookieBag {
   issueDevice(key: string): void;
 }
 
-function refreshCookieSecure(host: string | undefined): boolean {
+/**
+ * Every cookie that keeps a person signed in goes over an encrypted line only. The one exception is a developer's own machine: a proxy on the same
+ * machine also asks for `localhost`, so the address alone never decides.
+ */
+function refreshCookieSecure(host: string | undefined, localStack: boolean): boolean {
+  if (!localStack) return true;
   const bare = (host ?? '')
     .trim()
     .toLowerCase()
@@ -105,14 +110,17 @@ function headerOne(value: string | string[] | undefined): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function openRefreshCookieBag(headers: {
-  host?: string | string[] | undefined;
-  origin?: string | string[] | undefined;
-  cookie?: string | string[] | undefined;
-}): RefreshCookieBag {
+function openRefreshCookieBag(
+  headers: {
+    host?: string | string[] | undefined;
+    origin?: string | string[] | undefined;
+    cookie?: string | string[] | undefined;
+  },
+  localStack: boolean,
+): RefreshCookieBag {
   const host = headerOne(headers.host);
   const origin = headerOne(headers.origin);
-  const secure = refreshCookieSecure(host);
+  const secure = refreshCookieSecure(host, localStack);
   let refreshLines: string[] = [];
   let deviceLines: string[] = [];
   const bag: RefreshCookieBag = {
@@ -141,7 +149,10 @@ function isRefreshCookieCandidate(url: string): boolean {
   return url.startsWith('/trpc/') && (url.includes('auth.') || url.includes('webauthn.'));
 }
 
-export function installRefreshCookieHooks(app: FastifyInstance): (req: object) => RefreshCookieBag | undefined {
+export function installRefreshCookieHooks(
+  app: FastifyInstance,
+  options: { readonly localStack: boolean },
+): (req: object) => RefreshCookieBag | undefined {
   const bags = new WeakMap<object, RefreshCookieBag>();
   app.addHook('onRequest', (req, _reply, done) => {
     const url = req.url;
@@ -155,7 +166,7 @@ export function installRefreshCookieHooks(app: FastifyInstance): (req: object) =
         req.headers['content-type'] = 'application/json';
       }
     }
-    bags.set(req, openRefreshCookieBag(req.headers));
+    bags.set(req, openRefreshCookieBag(req.headers, options.localStack));
     done();
   });
   app.addHook('preParsing', (req, _reply, payload, done) => {

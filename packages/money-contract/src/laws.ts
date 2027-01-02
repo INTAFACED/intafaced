@@ -639,6 +639,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
         offSince: null,
         day: '50',
         left: '20',
+        start: null,
         most: null,
         used: '30',
         next: null,

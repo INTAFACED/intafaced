@@ -26,6 +26,8 @@ export interface ShopSale {
  /** In dollars: somebody is paying it (`busy`), and then it is in and could still be taken back (`received`). */ onWay?:'busy'|'received'|null|undefined;
  /** In dollars: a payment was refused, and until then nobody can pay this code. */ refusedUntilMs?:string|null|undefined;
  /** In rupiah: somebody has said yes to this code. Only with `arrivedMs` it is paid. */ paying?:boolean|undefined;
+ /** In rupiah, of the last payment for it. `missed`: it never got here, and the code can be paid again. `reversed`: it was paid, and taken back later. */ unpaid?:'missed'|'reversed'|null|undefined;
+ /** Nothing of it can go back to the guest from here, so the shop gives it back in cash. Known before anybody pays. */ cashBack?:boolean|undefined;
  /** What went back. */
  refunded:string;
  refunds:GoneBack[];
@@ -84,13 +86,14 @@ export interface DrawerDay {
  since:Hands[];
  last:string;
 }
-/** Rupiah of one sale that go back. `checking`: nobody has said yet, and they count as gone until then. */
+/** Rupiah of one sale that go back, and count as gone until they are refused. `checking`: the guest hasn't got it yet. `onWayMs`: since then it is sure to come. */
 export interface GoneBack {
  id:string;
  sale:string;
  minor:string;
  state:'checking'|'done'|'refused';
  atMs:string|null;
+ onWayMs?:string|undefined;
 }
 /** What a cashier wants to have given back. Only the owner gives it, with this `id` as the refund's own. `no`: they won't. `agreed`: they signed a refund in dollars that leaves once the sale is final. */
 export interface RefundAsk {

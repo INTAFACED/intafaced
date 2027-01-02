@@ -665,8 +665,8 @@ export default {
   'sell {size} {coin}, no take profit': 'vender {size} {coin}, sin take profit',
   'buy {size} {coin}, take profit {price}': 'comprar {size} {coin}, take profit {price}',
   'sell {size} {coin}, take profit {price}': 'vender {size} {coin}, take profit {price}',
-  'Reverse {size} {coin} · long → short': 'Invertir {size} {coin} · long → short',
-  'Reverse {size} {coin} · short → long': 'Invertir {size} {coin} · short → long',
+  'Reverse {size} {coin} · long → short': 'Dar la vuelta a {size} {coin} · long → short',
+  'Reverse {size} {coin} · short → long': 'Dar la vuelta a {size} {coin} · short → long',
   "The exchange didn't cancel that order, so it still rests: {why}": 'El exchange no canceló esa orden, así que sigue en espera: {why}',
   "The exchange didn't cancel {n} of {m} orders, so they still rest: {why}":
     'El exchange no canceló {n} de {m} órdenes, así que siguen en espera: {why}',

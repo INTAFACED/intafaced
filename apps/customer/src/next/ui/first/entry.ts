@@ -8,6 +8,7 @@ import { usePart } from '../../base/use-live.ts';
 import { onFirstLook } from '../../base/first-look.ts';
 import { leaveReading, showReading, useLeftReading } from '../../base/borrowed.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
+import { hereOf } from '../../base/total.ts';
 import type { Live, Plug } from '../../plug.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { pageAt } from '../columns/trail.ts';
@@ -22,12 +23,12 @@ export function riskDollars(total?: string | null) {
 const example = (amount: string) => `long ETH risk $${amount} stop 2%`;
 export function idea(plug: Plug) {
   const account = plug.account.read();
-  const amount = account.is === 'known' ? riskDollars(account.value.everything) : null;
+  const amount = account.is === 'known' ? riskDollars(hereOf(account.value)) : null;
   return amount && !isZero(amount) ? example(amount) : null;
 }
 export function useExample(plug: Plug) {
   usePart(plug.positions, (p) => p.map((x) => x.market).join());
-  usePart(plug.account, (a) => riskDollars(a.everything));
+  usePart(plug.account, (a) => riskDollars(hereOf(a)));
   const live = plug.positions.read(),
     copy = useKnown(plug.copy?.now),
     hidden = useSyncExternalStore(veil.watch, veil.on),

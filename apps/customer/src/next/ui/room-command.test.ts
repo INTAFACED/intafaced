@@ -793,3 +793,18 @@ it('sends nothing on for a sum that can be two amounts, and asks which', () => {
   c.run(row);
   expect([visit.mock.calls.length, billAsked.read()]).toEqual([0, null]);
 });
+
+// Catches: Enter on "open" or "chain" leaving for TradingView, because half the letters of its name fitted (#23205).
+it.each([true, false])('offers TradingView only to who types its name (phone: %s)', (phone) => {
+  const btc = partial<Market>({ id: 'BTC-PERP', base: 'BTC', name: 'Bitcoin', quote: 'USDC', kind: 'perp', group: 'crypto', open: true }),
+    { c } = boxOf('person', phone, { markets: live([btc]) }),
+    offered = (text: string): number => {
+      c.type(text);
+      return c.read().rows.findIndex((r) => r.title === 'Open in TradingView');
+    };
+  for (const text of ['chain', 'open', 'opens', 'that', 'into', 'change', 'view', 'trading', 'chart'])
+    expect([text, offered(text)]).toEqual([text, -1]);
+  for (const text of ['tradingv', 'tradingview', 'open in tradingview', 'btc in trading view'])
+    expect([text, offered(text)]).toEqual([text, 0]);
+  c.close();
+});

@@ -142,14 +142,32 @@ it('shows the code, then the rupiah that came, and never a dollar or a coin', as
     [open, ['Waiting for payment', 'Rp 45,000', 'not paid yet']],
     // Somebody has said yes, which is no payment yet.
     [{ ...open, paying: true }, ['Waiting for payment', 'Somebody is paying this right now.', 'not paid yet']],
+    // The payment never got here, or was taken back later: whoever stands at the counter hears it before the customer leaves.
+    [
+      { ...open, unpaid: 'missed' },
+      ['Waiting for payment', 'The last payment didn’t arrive. This code can be paid again.', 'not paid yet'],
+    ],
+    [{ ...paid, unpaid: 'reversed' }, ['Rp 45,000 received', 'This payment was reversed after it arrived.']],
     [paid, ['Rp 45,000 received', '1 sale', 'Take another payment']],
   ] as const) {
     const { host, close } = await draw(id, till([sale]));
     for (const each of [...words, 'Simulated money. Not a real payment.', 'Two coffees']) expect(host.textContent).toContain(each);
     // A customer with another app reads at once that it isn't theirs.
-    expect(host.textContent!.includes('Pay with the INTAFACED app')).toBe(sale !== paid);
+    expect(host.textContent!.includes('Pay with the INTAFACED app')).toBe(!sale.arrivedMs);
     expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
-    expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(sale !== paid);
+    expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(!sale.arrivedMs);
+    await close();
+  }
+});
+// Catches: a guest who pays first and hears only then that nothing can come back, and a button that is always refused.
+it('says with the code that refunds are in cash, and offers no other one afterwards', async () => {
+  for (const sale of [
+    { ...open, cashBack: true },
+    { ...paid, cashBack: true },
+  ]) {
+    const { host, close } = await draw(id, till([sale]));
+    expect(host.textContent).toContain('Refunds for this sale: cash only.');
+    expect(host.textContent).not.toContain('Give money back');
     await close();
   }
 });
@@ -324,6 +342,30 @@ it('shows what went back, and offers the rest to the owner alone', async () => {
   expect(cashier.host.textContent).not.toContain('Give money back');
   await cashier.close();
 });
+// Catches: "given back" while the guest has nothing yet, and an owner who gives the same money back in cash because nobody says that it is on its way.
+it('says "given back" only when the guest has it, and until then that it is on its way', async () => {
+  const of = (onWayMs: number) => ({
+      id: '9b3f2222-30b9-4155-8813-ba61ff346495',
+      sale: id,
+      minor: '30000',
+      state: 'checking' as const,
+      atMs: null,
+      onWayMs: String(onWayMs),
+    }),
+    read = async (onWayMs: number): Promise<string> => {
+      const { host, close } = await draw(id, till([{ ...paid, refunds: [of(onWayMs)] }])),
+        text = host.textContent!;
+      await close();
+      return text;
+    },
+    fresh = await read(Date.now() - 5_000);
+  expect(fresh).toContain('Rp 30,000 is on its way to the guest. Usually there within a minute.');
+  expect(fresh).toContain('Rp 30,000 going back');
+  expect(fresh).not.toContain('given back');
+  expect(await read(Date.now() - 600_000)).toContain(
+    'Rp 30,000 is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.',
+  );
+});
 // Catches: a guest who waits at the till because only the owner can give back, a second ask after a lost answer, and a refund that goes out under two numbers.
 it('lets a cashier ask the owner, and the owner gives back exactly that under the number of the ask', async () => {
   const ask = { id: '5c3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '40500', by: 'Made', atMs: now, no: false },
@@ -468,7 +510,7 @@ it('asks for a refund once, also when the sale was read again before the second 
   expect(second).toEqual(first);
   refunds.push({ ...first!, state: 'checking', atMs: null });
   await reread();
-  expect(host.textContent).toContain('Rp 10,000 on its way back');
+  expect(host.textContent).toContain('Giving back Rp 10,000. No response yet');
   expect(host.querySelector('.hold')).toBeNull();
   // The next one of the same size is meant, and is another refund.
   await press('Give money back');

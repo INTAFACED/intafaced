@@ -55,13 +55,14 @@ import {
   payingOf,
   priceOf,
   said,
-  unfunded,
   verdictOn,
   wholes,
   type GroupRow,
   type OfferRow,
   type PaymentRow,
   type Whole,
+  notOnlyOpened,
+  unfunded,
 } from './rows.js';
 
 export const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000).toISOString();
@@ -199,11 +200,12 @@ export const theySend = ({ settings }: App, { kind }: Pick<OfferRow, 'kind'>): b
 export function shutOf(
   app: App,
   offer: OfferRow,
-  { group, paid }: { group: Pick<GroupRow, 'chat_id' | 'trouble'> | null; paid: 'paid' | 'busy' | null },
+  { group, paid, paused }: { group: Pick<GroupRow, 'chat_id' | 'trouble'> | null; paid: 'paid' | 'busy' | null; paused: boolean },
 ): Page['shut'] {
   if (isOnlyOnce(offer) && paid === 'paid') return paid;
   // Also while somebody has signed it and hasn't sent it: nothing goes to the old wallet any more.
   if (offer.state !== 'ended' && offer.moved_at !== null) return 'moved';
+  if (offer.state !== 'ended' && paused) return 'paused';
   if (isOnlyOnce(offer) && paid !== null) return paid;
   if (offer.state !== 'open') return offer.state;
   if (offer.due_at !== null && offer.due_at.getTime() <= Date.now()) return 'overdue';
@@ -454,7 +456,12 @@ const isMember = (app: App, w: Whole): boolean => w.offer.kind === 'member' && !
 export async function offerViews(app: App, offers: readonly OfferRow[], known?: readonly Whole[]): Promise<Offer[]> {
   if (offers.length === 0) return [];
   const all =
-    known ?? (await wholes(app.sql, app.sql`m.offer_id IN ${app.sql(offers.map((o) => o.id))} AND NOT ${unfunded(app.sql)}`, 5_000));
+    known ??
+    (await wholes(
+      app.sql,
+      app.sql`m.offer_id IN ${app.sql(offers.map((o) => o.id))} AND NOT ${unfunded(app.sql)} AND ${notOnlyOpened(app.sql)}`,
+      5_000,
+    ));
   const ids = offers.flatMap((o) => o.group_id ?? []);
   const groups = ids.length === 0 ? [] : await app.sql<GroupRow[]>`SELECT * FROM groups WHERE id IN ${app.sql(ids)}`;
   const views = new Map(await Promise.all(groups.map(async (g) => [g.id, await groupOf(app, g)] as const)));
@@ -678,7 +685,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     // A busy till would crowd out everything else they sell. Its sales stand in `came`.
     sql<OfferRow[]>`SELECT * FROM offers WHERE owner = ${me} AND kind <> 'sale' ORDER BY created_at DESC LIMIT 200`,
     sql<GroupRow[]>`SELECT * FROM groups WHERE owner = ${me} ORDER BY created_at DESC LIMIT 20`,
-    wholes(sql, sql`o.owner = ${me} AND NOT ${unfunded(sql)}`, MOST_READ),
+    wholes(sql, sql`o.owner = ${me} AND NOT ${unfunded(sql)} AND ${notOnlyOpened(sql)}`, MOST_READ),
     // Somebody who only looked at what to sign hasn't bought anything, and however often they looked, it crowds out nothing they pay for.
     wholes(
       sql,

@@ -1,7 +1,8 @@
 /** A loan for a payment that costs more than somebody has. In Borrow they say once whether it may be offered and up to what; at the payment it is a step of its own, read and signed each time. */
 import { useEffect, useState, type FormEvent, type JSX, type ReactNode } from 'react';
 import { noBetter, noLess } from '../../../base/cents.ts';
-import { add, cmp, isDec, max, sign, sub } from '../../../base/dec.ts';
+import { dollarsIn } from '../../../base/command/numbers.ts';
+import { add, cmp, max, sign, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { still } from '../../../base/still.ts';
@@ -20,8 +21,8 @@ export function ToPay({ engine }: { engine: BorrowPart }): JSX.Element | null {
     most = known(read) ?? null,
     [typed, type] = useState(''),
     [bad, tell] = useState<string | null>(null),
-    wish = typed.replace(/^\$/, '').replaceAll(',', '').trim(),
-    next = isDec(wish) && sign(wish) > 0 && (wish.split('.')[1]?.length ?? 0) <= 2 ? wish : null,
+    wish = dollarsIn(typed),
+    next = wish !== null && sign(wish) > 0 ? wish : null,
     set = (to: Dec | null): void => {
       const kept = engine.toPay.set(to);
       type('');

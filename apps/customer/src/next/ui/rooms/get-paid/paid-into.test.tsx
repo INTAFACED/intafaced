@@ -19,6 +19,9 @@ function draw(into: PaidInto, open: string | null) {
     otherWallet = vi.fn(),
     payInto = vi.fn<GetPaidPart['payInto']>(async () => ({ done: into })),
     payIntoOurs = vi.fn<GetPaidPart['payIntoOurs']>(async () => ({ done: into })),
+    agreeInto = vi.fn<GetPaidPart['agreeInto']>(async () => ({ done: into })),
+    stopInto = vi.fn<GetPaidPart['stopInto']>(async () => ({ done: into })),
+    pauseLinks = vi.fn<GetPaidPart['pauseLinks']>(async () => ({ done: into })),
     here = partial<Here>({
       engine: partial<GetPaidPart>({
         wallet: { read: () => open, watch: () => () => undefined },
@@ -26,6 +29,9 @@ function draw(into: PaidInto, open: string | null) {
         otherWallet,
         payInto,
         payIntoOurs,
+        agreeInto,
+        stopInto,
+        pauseLinks,
       }),
       to: vi.fn(),
       Box: ({ children }) => <section>{children}</section>,
@@ -44,6 +50,9 @@ function draw(into: PaidInto, open: string | null) {
     otherWallet,
     payInto,
     payIntoOurs,
+    agreeInto,
+    stopInto,
+    pauseLinks,
     press: (words: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === words)?.click()),
   };
 }
@@ -53,7 +62,9 @@ it('says what becomes of the open links before the wallet is asked, and stays as
   const { host, payInto, press } = draw({ wallet: OURS, own: false, seller: 'maya' }, OWN);
   expect(host.querySelector('code')?.textContent).toBe(OURS);
   await press('Use 0xaaaa…aaaa instead');
-  expect(host.textContent).toContain('Your 2 open links stop working and say so. New links pay the new wallet.');
+  expect(host.textContent).toContain(
+    'for 24 more hours, and you can stop the change until then.After that, your 2 open links stop working and say so. New links pay the new wallet.',
+  );
   await press('Keep this one');
   expect(payInto).not.toHaveBeenCalled();
   await press('Use 0xaaaa…aaaa instead');
@@ -77,4 +88,30 @@ it('the row names the wallet, and asks for one where there is none', () => {
   };
   expect(words({ wallet: OWN, own: true, seller: 'maya' })).toBe('Your own wallet, 0xaaaa…aaaa');
   expect(words({ wallet: null, own: false, seller: 'maya' })).toBe('Choose a wallet');
+});
+
+const next = { id: 'n', wallet: OWN, own: true, askedAt: '2027-01-02T10:05:00.000Z', counts: new Date(2027, 0, 3, 10, 5).toISOString() };
+// Catches: a seller who can’t see where their sales are about to go, needs more than one press to stop it, or says yes with the wrong wallet.
+it('a wallet that waits is named with its time, one press stops it, and only the wallet of now can agree', async () => {
+  const waiting: PaidInto = { wallet: OURS, own: false, seller: 'maya', next };
+  const { host, stopInto, agreeInto, otherWallet, press } = draw(waiting, OWN);
+  expect([...host.querySelectorAll('code')].map((c) => c.textContent)).toEqual([OURS, OWN]);
+  expect(host.textContent).toContain('From 3 Jan, 10:05');
+  expect(host.textContent).not.toContain('instead');
+  await press('Open 0x1111…1111 to use it now');
+  expect([otherWallet.mock.calls.length, agreeInto.mock.calls.length]).toEqual([1, 0]);
+  await press('Stop this change');
+  expect(stopInto).toHaveBeenCalledWith(next);
+  const now = draw(waiting, OURS);
+  await now.press('Use it now');
+  expect(now.agreeInto).toHaveBeenCalledWith(next);
+});
+it('links are paused and resumed with one press, also while another wallet waits', async () => {
+  const on = draw({ wallet: OURS, own: false, seller: 'maya', next }, null);
+  await on.press('Pause all my links');
+  expect(on.pauseLinks).toHaveBeenCalledWith(true);
+  const off = draw({ wallet: OURS, own: false, seller: 'maya', pausedAt: next.askedAt }, null);
+  expect(off.host.textContent).toContain('Your links are paused. They take no payments until you resume them.');
+  await off.press('Resume my links');
+  expect(off.pauseLinks).toHaveBeenCalledWith(false);
 });

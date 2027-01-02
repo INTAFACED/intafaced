@@ -79,7 +79,8 @@ export class Page {
       window.addEventListener.bind(window),
       webcrypto,
       // The page looks again every second or three. Here it need not wait that long, and once it is closed it does nothing more.
-      (what: () => void, ms = 0) => setTimeout(() => page.isOpen && what(), Math.min(ms, 150)),
+      // What takes longer keeps its time: a message that is gone after 150 ms is missed whenever the machine stands still that long.
+      (what: () => void, ms = 0) => setTimeout(() => page.isOpen && what(), ms > 3_000 ? ms : Math.min(ms, 150)),
     ];
     await run(...NAMES.map((name) => Reflect.get(window, name)), ...ours);
     return page;

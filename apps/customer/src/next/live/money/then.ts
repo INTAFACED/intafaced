@@ -9,12 +9,28 @@ import { pastPrices, quotes } from '../market';
 import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
-import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get, type Store } from '../store';
+import {
+  countsPersonal,
+  derive,
+  has,
+  kept,
+  live,
+  LOADING,
+  map,
+  perKey,
+  perLens,
+  perObject,
+  readNow,
+  type Answer,
+  type Get,
+  type Store,
+} from '../store';
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, isSettled, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { cameBefore, countsAs, sinceNobodyKnows, unexplained, unlistedIn, unseenIn, type Unseen } from './coins';
 import { copyReadAt } from './copied';
+import { neverThere, type There } from './never-there';
 import type { Have } from './have';
 import { coinsBehind, have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
@@ -24,7 +40,6 @@ import { atTheirTime } from './months-unseen';
 import type { Leg, Moved } from './moved';
 import {
   cameIn,
-  changeOf,
   byPrice,
   driftOf,
   feesBefore,
@@ -34,6 +49,7 @@ import {
   joinedUntil,
   listedSince,
   madeOf,
+  partsOf,
   pastOf,
   readable,
   saidIn,
@@ -50,6 +66,7 @@ import {
 import { spending, wallet } from './reads';
 import { inSavings } from './savings';
 import { isHere, whichOne } from './settled';
+import { changeIn, type Span } from './spans';
 import { unlisted } from './unlisted';
 
 /** `recorded`: everything but Spending, which the bank keeps and `months-spending.ts` lays over it. For what has to be exact on paper. */
@@ -165,13 +182,14 @@ const marketsOf = (asset: string): MarketId[] => [`${asset}-USDC`, `${asset}-PER
 
 /** The same function for as long as its candles are the same ones: months of rows are made with it, and new quotes come every second. */
 function steadyPrice(): (by: ClosesBy) => Price {
-  let last: { readonly by: ClosesBy; readonly price: Price } | null = null;
+  const lasts = perLens((): { one: { readonly by: ClosesBy; readonly price: Price } | null } => ({ one: null }));
   return (by) => {
+    const last = lasts();
     const isSame = (was: ClosesBy) =>
       was.size === by.size &&
       [...by].every(([asset, all]) => all.length === was.get(asset)?.length && all.every((one, k) => one === was.get(asset)?.[k]));
-    if (!last || !isSame(last.by)) last = { by, price: priceOf(by) };
-    return last.price;
+    if (!last.one || !isSame(last.one.by)) last.one = { by, price: priceOf(by) };
+    return last.one.price;
   };
 }
 const samePrice = steadyPrice();
@@ -235,13 +253,14 @@ const SHARED_DAYS = 90 * 86_400_000;
 type ClosesLookup = (market: MarketId) => readonly Closes[];
 /** The same lookup function for as long as every market's candles are the same ones. */
 function steadyCloses(): (by: ClosesBy) => ClosesLookup {
-  let last: { readonly by: ClosesBy; readonly closes: ClosesLookup } | null = null;
+  const lasts = perLens((): { one: { readonly by: ClosesBy; readonly closes: ClosesLookup } | null } => ({ one: null }));
   return (by) => {
+    const last = lasts();
     const isSame = (was: ClosesBy) =>
       was.size === by.size &&
       [...by].every(([market, all]) => all.length === was.get(market)?.length && all.every((one, k) => one === was.get(market)?.[k]));
-    if (!last || !isSame(last.by)) last = { by, closes: (market) => by.get(market) ?? [] };
-    return last.closes;
+    if (!last.one || !isSame(last.one.by)) last.one = { by, closes: (market) => by.get(market) ?? [] };
+    return last.one.closes;
   };
 }
 const defaultCloses =
@@ -376,6 +395,7 @@ function reaches(get: Get, lists: Listed, now: Time, range: Range = 'ALL'): Past
 }
 /** The partner says what lies in Spending now and not what lay there before. */
 const spent = (get: Get, holdings: readonly Holding[]): boolean =>
+  countsPersonal() &&
   spending(get) !== null &&
   holdings.some((one) => one.where === 'spending' && !one.onItsWay && positive(dec(one.value) ?? ZERO) > dec('1')!);
 
@@ -449,12 +469,12 @@ const inWallet = perObject((moved: readonly Moved[]) => {
   return lines;
 });
 const lit = kept(readable);
-const isBehind = createBehind(ONE);
-let turn = { whose: '', count: 0 };
+const isBehind = perLens(() => createBehind(ONE));
+const turnsOf = perLens(() => ({ whose: '', count: 0 }));
 /** Another person stands here, also one whose past nobody can read: what was remembered of the wallet goes, even when the one before comes back. */
 const turns = derive((get): number => {
-  const whose = whichOne(get);
-  if (turn.whose !== whose) turn = { whose, count: turn.count + 1 };
+  const [turn, whose] = [turnsOf(), whichOne(get)];
+  if (turn.whose !== whose) [turn.whose, turn.count] = [whose, turn.count + 1];
   return turn.count;
 });
 const walletIn = ({ places }: Pick<Have, 'places'>) => places.find((one) => one.where === 'wallet');
@@ -478,7 +498,7 @@ const behind = derive((get): boolean | Time => {
   });
   // a list that answers for the first time brings its whole past along, and that is no move
   const silent = lists.value.gaps.map((one) => one.words);
-  return isBehind(
+  return isBehind()(
     [get(turns), dark, ...silent].join('\n'),
     lies,
     lines,
@@ -557,11 +577,20 @@ function groundNow(key: string, firstOnly: boolean) {
     moved.map((one) => ({ ...one, legs: one.legs.filter((leg) => isDollar(leg.asset)) })),
   );
   return derive((get): Answer<Ground> => {
-    const [lists, seen, now, held] = [get(listed), answer(get(have)), account.summary(get), account.heldPositions(get)];
+    const [lists, seen] = [get(listed), answer(get(have))];
+    const {
+      summary: now,
+      held,
+      history,
+    }: There = neverThere(get) ?? {
+      summary: account.summary(get),
+      held: account.heldPositions(get),
+      history: (one) => account.historyOf(get, one),
+    };
     const of = asked !== 'trading' && has(seen) && seen.value.copied ? 'place' : asked;
-    const all = account.historyOf(get, 'all');
+    const all = history('all');
     // Start with the full record. The finer points only matter if they could reach an earlier move.
-    const written = firstOnly ? [all] : RECORDS[range].map((one) => account.historyOf(get, one));
+    const written = firstOnly ? [all] : RECORDS[range].map(history);
     const parts: readonly Answer<unknown>[] = [lists, seen, now, held, all, ...written];
     for (const one of parts) if (!has(one)) return one;
     if (!has(lists) || !has(seen) || !has(now) || !has(held) || !has(all)) return LOADING;
@@ -639,7 +668,7 @@ function groundNow(key: string, firstOnly: boolean) {
     });
     const inside = records.filter((one) => one.at > time - LONG[range]);
     const late = parts.some((one) => has(one) && one.late);
-    const savings = of === 'recorded' ? inSavings(get) : null;
+    const savings = of === 'recorded' && countsPersonal() ? inSavings(get) : null;
     const grown = savings && has(savings) ? savings.value.grown : undefined;
     const unseen = of === 'recorded' ? unseenIn(lying, (one) => unexplained(one.where, holdings, known), lists.value.passages) : [];
     const unsaid = of === 'recorded' ? unlistedIn(lying, (one) => unexplained(one.where, holdings, known)) : [];
@@ -695,8 +724,11 @@ const SILENT = 'Your wallet couldn’t be read after its last transfer, so the c
 function groundFor(key: string, firstOnly = false) {
   const [now, of] = [groundNow(key, firstOnly), key.split(' ')[1] as Of];
   if (of === 'trading') return now;
-  let last: { readonly whose: string; readonly is: Extract<Answer<Ground>, { value: Ground }> } | null = null;
+  const lasts = perLens((): { one: { readonly whose: string; readonly is: Extract<Answer<Ground>, { value: Ground }> } | null } => ({
+    one: null,
+  }));
   return derive((get): Answer<Ground> => {
+    const last = lasts();
     // the coins and whose turn it is are asked first and always: they remember since when each lies there, and for whom
     const [coins, , is, whose] = [get(coinsBehind), get(turns), get(now), whichOne(get)];
     // the wallet only once there is a past, also while the coins wait: before that nobody was told anything that has to stand
@@ -708,12 +740,12 @@ function groundFor(key: string, firstOnly = false) {
     const isSilent = has(seen) && isOld(seen.value);
     const isLate = coins === 'late' || isSilent || (has(seen) && isBlind(seen.value));
     // what was known before something moved is still true of every moment before it
-    if (waits && last?.whose !== whose) return isSilent ? { missing: 'unread', why: SILENT } : LOADING;
+    if (waits && last.one?.whose !== whose) return isSilent ? { missing: 'unread', why: SILENT } : LOADING;
     if (waits) {
-      const was = last!.is;
+      const was = last.one!.is;
       return { ...was, value: { ...was.value, lies: is.value.in.worth }, ...(isLate ? { late: true } : {}) };
     }
-    last = has(is) ? { whose, is } : null;
+    last.one = has(is) ? { whose, is } : null;
     return is;
   });
 }
@@ -742,13 +774,12 @@ function askCoins(get: Get, range: Range): ReadonlySet<string> {
 /** Every moment of a range, for its line. The price of each coin all along it is a read of the exchange for each. */
 export const pastFor = perKey((key) => {
   const range = key.split(' ')[0] as Range;
-  const [way, still, steady, betweenKept, shared]: [
-    WayKept,
-    Still,
-    ReturnType<typeof steadyPrice>,
-    BetweenKept,
-    ReturnType<typeof steadyCloses>,
-  ] = [{}, { made: new Map() }, steadyPrice(), {}, steadyCloses()];
+  const [steady, shared] = [steadyPrice(), steadyCloses()];
+  const keeps = perLens((): { readonly way: WayKept; readonly still: Still; readonly betweenKept: BetweenKept } => ({
+    way: {},
+    still: { made: new Map() },
+    betweenKept: {},
+  }));
   /** On paper: a month that is over is counted with what it was counted with when it was told. */
   const paper = key === 'ALL recorded';
   const priceThen = kept(
@@ -757,6 +788,7 @@ export const pastFor = perKey((key) => {
         pinned?.price(asset, at) ?? (at === visit?.at ? seenPrice(visit, asset) : null) ?? price(asset, at),
   );
   return live<Past>(whichOne, (get): Answer<Past> => {
+    const { way, still, betweenKept } = keeps();
     const on = get(ground(key));
     if (!has(on)) {
       if (on.missing === 'loading' && key !== `${range} trading`) askCoins(get, range);
@@ -828,8 +860,6 @@ const LOOKED = 5 * 60_000;
  * visit, so nothing has to be read for each coin. Null: a price it needs is in neither, and only the whole line can tell.
  */
 const ends = perKey((of) => {
-  const way: WayKept = {};
-  const betweenKept: BetweenKept = {};
   const steadyPaid = steadyPrice();
   const steadyShared = steadyCloses();
   const sinceUnpriced = kept(({ moved, startAt }: { moved: readonly Moved[]; startAt: Time }) =>
@@ -838,14 +868,21 @@ const ends = perKey((of) => {
   const sinceCoins = kept(({ moved, startAt }: { moved: readonly Moved[]; startAt: Time }): readonly string[] => [
     ...new Set(moved.flatMap((one) => (one.at > startAt ? one.legs.filter((leg) => !isDollar(leg.asset)).map((leg) => leg.asset) : []))),
   ]);
-  let lastPrice: {
+  interface LastPrice {
     readonly startAt: Time;
     readonly inHole: boolean;
     readonly looked: Visit;
     readonly dayAgos: ReadonlyMap<string, Scaled | null>;
     readonly fn: Price;
-  } | null = null;
+  }
+  const keeps = perLens((): { readonly way: WayKept; readonly betweenKept: BetweenKept; price: LastPrice | null } => ({
+    way: {},
+    betweenKept: {},
+    price: null,
+  }));
   const steadyEndsPrice = (startAt: Time, inHole: boolean, looked: Visit, dayAgos: ReadonlyMap<string, Scaled | null>): Price => {
+    const mine = keeps();
+    const lastPrice = mine.price;
     const sameAgos = (was: ReadonlyMap<string, Scaled | null>) =>
       was.size === dayAgos.size && [...dayAgos].every(([asset, value]) => was.has(asset) && Object.is(was.get(asset), value));
     if (
@@ -855,7 +892,7 @@ const ends = perKey((of) => {
       lastPrice.looked !== looked ||
       !sameAgos(lastPrice.dayAgos)
     ) {
-      lastPrice = {
+      const price: LastPrice = {
         startAt,
         inHole,
         looked,
@@ -869,10 +906,13 @@ const ends = perKey((of) => {
               ? seenPrice(looked, asset)
               : null,
       };
+      mine.price = price;
+      return price.fn;
     }
     return lastPrice.fn;
   };
   return derive((get): Answer<Past | null> => {
+    const { way, betweenKept } = keeps();
     const on = get(ground(`1D ${of}`));
     if (!has(on)) return on;
     const { time, lists, records, trades, of: counted, in: all } = on.value;
@@ -997,22 +1037,23 @@ function missedOf(gone: readonly Moved[], before: boolean, first: Moment, last: 
  * somebody lost $59.23 (a walk, 28 Dec 2026). What lies in the hole where the day itself begins is of yesterday, for every account. Some records never reach
  * back to that trade: then it said "Checking…" until the trade was a day old (#19837), so after two minutes it says from when it is counted.
  */
-function changeFrom(get: Get, key: string, [first, last]: readonly [Moment, Moment], note: string | null): Change {
+function spanFrom(get: Get, key: string, [first, last]: readonly [Moment, Moment], note: string | null): Span {
   const on = get(ground(key));
   const trades = has(on) ? tradesUntil(on.value.in.moved, first.t) : [];
   const gone = trades.filter(({ at }) => at > dayFrom(last.t));
-  const change = changeOf(first, last, note);
-  if (gone.length === 0) return change;
-  if (!get(isOver(String(Math.max(...gone.map(({ at }) => at)) + CATCHES_UP)))) return { ...change, misses: true };
-  return { ...change, misses: missedOf(gone, gone.length < trades.length, first, last) };
+  const lies = has(on) ? on.value.lies : undefined;
+  const span: Span = { first, last, note, ...(lies === undefined ? {} : { lies }) };
+  if (gone.length === 0) return span;
+  if (!get(isOver(String(Math.max(...gone.map(({ at }) => at)) + CATCHES_UP)))) return { ...span, misses: true };
+  return { ...span, misses: missedOf(gone, gone.length < trades.length, first, last) };
 }
 const lastDay = perKey((of) =>
-  derive((get): Answer<Change | null> => {
+  derive((get): Answer<Span | null> => {
     if (!isHere(get, beganBy('1D'))) return LOADING;
     const day = get(dayBegan(of));
     if (!has(day) || day.value === null) return day as Answer<null>;
     const { first, past } = day.value;
-    return { ...day, value: changeFrom(get, `1D ${of}`, [first, past.moments.at(-1)!], past.note) };
+    return { ...day, value: spanFrom(get, `1D ${of}`, [first, past.moments.at(-1)!], past.note) };
   }),
 );
 /**
@@ -1023,7 +1064,7 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
   const [rows, day] = [answer(get(own)), get(lastDay('everything'))];
   if (!has(rows)) return rows;
   if (!has(day) && day.missing === 'loading') return { ...rows, value: rows.value.map((one) => ({ ...one, day: null })) };
-  const by = has(day) ? day.value?.by : undefined;
+  const by = has(day) && day.value ? changeIn(day.value).by : undefined;
   if (!by) return rows;
   const at = ({ where, asset }: Pick<Holding, 'where' | 'asset'>) => `${where} ${asset}`;
   const [count, made] = [new Map<string, number>(), new Map(by.map((one) => [at(one), { day: one.made, dayExact: one.exact }]))];
@@ -1065,8 +1106,14 @@ function askDay(get: Get): void {
   // of more than that only some get their own, and which ones only the whole list says
   for (const market of all.length > MOST_OWN ? open.slice(0, MOST_OWN) : all) ownCloses(get, market, STEPS['1D']);
 }
-const changes = perKey((key) =>
-  live<Change>(whichOne, (get): Answer<Change> => {
+/** What a move between two of their own wallets added to the one whose list has it, at the prices of that time. */
+export function worthOf(get: Get, one: Moved): Scaled {
+  const price = paidAt(get, [one]);
+  return price === 'loading' ? ZERO : (partsOf(one, price)?.crossed ?? ZERO);
+}
+/** What happened in a range, by its two ends. Everything that is told of a range comes from here, also the sum over several wallets (`together.ts`). */
+export const spans = perKey((key) =>
+  live<Span>(whichOne, (get): Answer<Span> => {
     const range = key.split(' ')[0] as Range;
     if (!isHere(get, beganBy(range))) return LOADING;
     if (key === '1D everything' || key === '1D place') {
@@ -1083,9 +1130,10 @@ const changes = perKey((key) =>
     // prices that are still on their way aren't missing
     if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why, ...overBy(why) };
     const rows = within(now.value, range);
-    return { ...now, value: changeFrom(get, key, [rows[0]!, rows.at(-1)!], now.value.note) };
+    return { ...now, value: spanFrom(get, key, [rows[0]!, rows.at(-1)!], now.value.note) };
   }),
 );
+const changes = perKey((key) => live<Change>(whichOne, (get) => map(answer(get(spans(key))), changeIn)));
 
 /** The coins that fees were paid in and that don't say themselves what they were worth. */
 const feesUnpriced = perObject((moved: readonly Moved[]) =>
@@ -1173,7 +1221,11 @@ const nearestTo = (rows: readonly Moment[], at: Time): Moment | undefined =>
   rows.reduce<Moment | undefined>((a, b) => (a && Math.abs(b.t - at) > Math.abs(a.t - at) ? a : b), undefined);
 /** From the start of the range until the moment nearest to `until`. Null where nothing is known of that time. */
 export function changeUntil(range: Range, until: Time, of: Of = 'trading'): Change | null {
-  if (!isHere((one) => one.read(), beganBy(range))) return null;
+  const span = spanUntil(range, until, of);
+  return span && changeIn(span);
+}
+export function spanUntil(range: Range, until: Time, of: Of): Span | null {
+  if (!isHere(readNow, beganBy(range))) return null;
   const now = pastFor(`${range} ${of}`).read();
   if ((now.is !== 'known' && now.is !== 'old') || unread(now.value, range) !== null) return null;
   const rows = within(now.value, range);
@@ -1181,7 +1233,7 @@ export function changeUntil(range: Range, until: Time, of: Of = 'trading'): Chan
   // a day begins where the sum of the day does
   const day = range === '1D' && of === 'everything' ? dayBegan('everything').read() : LOADING;
   const first = (has(day) ? day.value?.first : null) ?? rows[0]!;
-  return Math.abs(end.t - until) > HOLE[range] / 2 ? null : changeOf(first, end, now.value.note);
+  return Math.abs(end.t - until) > HOLE[range] / 2 ? null : { first, last: end, note: now.value.note };
 }
 /** Whether something that the sum counts happened after the one moment, and no later than the other. */
 const movedIn = (moved: readonly Moved[], after: Time, until: Time): boolean =>
@@ -1202,18 +1254,21 @@ function beginOf(rows: readonly Moment[], from: Time, moved: readonly Moved[], r
 }
 /** From `from` until now, everything together, or from the nearest moment that is known. */
 export const changeSince = (from: Time): Live<Change> => sinces(String(from));
-const sinces = perKey((key) =>
-  live<Change>(whichOne, (get): Answer<Change> => {
+const sinces = perKey((key) => live<Change>(whichOne, (get) => map(answer(get(spansSince(key))), changeIn)));
+export const spansSince = perKey((key) =>
+  live<Span>(whichOne, (get): Answer<Span> => {
     const from = Number(key);
     const range = (Object.keys(LONG) as Range[]).find((one) => Date.now() - from <= LONG[one])!;
     if (!isHere(get, from - HOLE[range])) return LOADING;
     const on = get(ground(`${range} everything`));
     const moved = has(on) ? on.value.in.moved : [];
+    const lies = has(on) && on.value.lies !== undefined ? { lies: on.value.lies } : {};
     const short = get(ends('everything'));
     if (!has(short) && short.missing === 'loading') return short;
     if (has(short) && short.value) {
       const begin = beginOf(short.value.moments.slice(0, -1), from, moved, LOOKED);
-      if (begin && !begin.lacks) return { ...short, value: changeOf(begin.first, short.value.moments.at(-1)!, short.value.note) };
+      if (begin && !begin.lacks)
+        return { ...short, value: { first: begin.first, last: short.value.moments.at(-1)!, note: short.value.note, ...lies } };
     }
     const now = answer(get(pastFor(`${range} everything`)));
     if (!has(now)) return now;
@@ -1224,7 +1279,7 @@ const sinces = perKey((key) =>
     const last = now.value.moments.at(-1)!;
     // the prices that tell of an earlier moment can still be on their way
     if (lacks && now.value.waiting) return LOADING;
-    const change = changeOf(first, last, now.value.note);
-    return { ...now, value: lacks ? { ...change, misses: { from: first.t < last.t ? first.t : null, trade: null } } : change };
+    const span: Span = { first, last, note: now.value.note, ...lies };
+    return { ...now, value: lacks ? { ...span, misses: { from: first.t < last.t ? first.t : null, trade: null } } : span };
   }),
 );

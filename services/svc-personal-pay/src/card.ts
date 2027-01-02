@@ -60,6 +60,7 @@ async function mine(app: App, who: Who) {
             perPayment: toAmount(card.perPayment),
             perDay: toAmount(card.perDay),
             spent: toAmount(card.spent),
+            ...(card.frees > 0n && { frees: new Date(Number(card.frees) * 1000).toISOString() }),
             sinceConfirmation: toAmount(card.sinceConfirmation),
             withoutPin: card.withoutPin,
           },

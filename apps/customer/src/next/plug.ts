@@ -142,7 +142,8 @@ export type Step = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w';
 
 export interface WalletShut {
   readonly words: string;
-  readonly other: { readonly words: string; start(): Promise<void> };
+  /** `ours`: it opens the wallet we made. Left out: a card with every way on. */
+  readonly other: { readonly words: string; readonly ours?: true; start(): Promise<void> };
 }
 export interface Who {
   /** A visitor sees the whole market and may try everything in practice. Only what is private needs a sign-in. */
@@ -181,11 +182,16 @@ export interface Account {
   /** Of all open trades, in dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
   openProfit: Dec | null;
   /**
-   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
-   * `aside`: while a copied account stands, it is that account alone. Not there
+   * Everything the person owns: this account, plus coins and dollars that lie elsewhere, and every other wallet of theirs (`money.elsewhere`). It is the
+   * same whichever of them is open. While a copied account stands, it is that account alone. Not there
    * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
    */
   everything?: Dec;
+  /**
+   * The same without their other wallets: the sum of `holdings`, without those that are `aside`. What somebody trades with is measured against this one
+   * (`hereOf`). Left out: they have no other wallet, and `everything` is it.
+   */
+  here?: Dec;
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
@@ -551,6 +557,8 @@ export interface Owned {
   stopsRead: 'known' | 'old' | 'unknown';
   /** Its last stop was reached and didn't sell, and no other stands since. */
   failed?: { stop: Dec; words: string };
+  /** The stops that were reached and sold, while none stands. `rest`: what is left could still be sold. */
+  sold?: { orders: readonly string[]; rest: boolean };
 }
 export interface Event {
   id: string;

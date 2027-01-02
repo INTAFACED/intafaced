@@ -14,10 +14,10 @@ import { EXCHANGES, FUTURES, SPOT } from './tradingview-markets.ts';
 
 export const TRADINGVIEW = 'Open in TradingView';
 
-let table: ReadonlyMap<MarketId, string> | undefined;
+let made: ReadonlyMap<MarketId, string> | undefined;
 /** Their name for each of our markets that was seen on their pages. The table says which, and nothing else has one. */
-const names = (): ReadonlyMap<MarketId, string> =>
-  (table ??= new Map([
+const table = (): ReadonlyMap<MarketId, string> =>
+  (made ??= new Map([
     ...FUTURES.split(' ').map((coin): [MarketId, string] => {
       const at = coin.indexOf(':') + 1;
       return [`${coin}-PERP`, `${EXCHANGES[coin.slice(0, at)]}:${coin.slice(at).toUpperCase()}USDC.P`];
@@ -36,55 +36,44 @@ function candleThere(candle: string): string {
 }
 /** Where this market stands there. Null: no sure counterpart, so no link, because a wrong chart is worse than none. */
 export function atTradingView(market: MarketId, candle?: string | null): string | null {
-  const symbol = names().get(market);
+  const symbol = table().get(market);
   return symbol
     ? `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}${candle ? `&interval=${candleThere(candle)}` : ''}`
     : null;
 }
 
-/** Asked at the press, so it is the candle size on the chart then. */
-type Candle = () => string | null | undefined;
-function placeOf(id: string, m: Market | undefined, candle: Candle = () => null): Place | null {
+const SAID = /^(?:(?:open|show|see|view)(?: me)? )?(.{1,40} )?trading ?v(?:i(?:ew?)?)?(?: charts?)?(?: (?:of|for) (.{1,40}))?$/,
+  FILLS = new Set(['in', 'on', 'at', 'the', 'this', 'my', 'chart', 'it']),
+  NONE: readonly Market[] = [];
+/**
+ * In Search: "tradingview" is the market in front, or the one everybody begins with, and "eth in tradingview" that one. It stands there only for
+ * who types their name. As a place among the others half of its letters found it too, and Enter on "open" would have left the app.
+ * `candle` is asked at the press, so it is the candle size on the chart then.
+ */
+export function tradingViewSaid(
+  plug: Plug,
+  here: MarketId | null,
+  text: string,
+  candle: () => string | null | undefined = () => null,
+): Place | null {
+  const said = SAID.exec(plain(text));
+  if (!said) return null;
+  const all = plug.markets.read(),
+    markets = 'value' in all ? all.value : NONE,
+    word = `${said[1] ?? ''} ${said[2] ?? ''}`
+      .split(' ')
+      .filter((w) => w && !FILLS.has(w))
+      .join(''),
+    { calls, said: names } = shelf(markets),
+    hits = word ? (calls.get(word) ?? names.get(word) ?? []) : markets.filter((m) => m.id === (here ?? 'BTC-PERP')),
+    m = hits.find((x) => x.id === here) ?? hits.find((x) => x.kind === 'perp' && !x.id.includes(':')) ?? hits[0];
   return m && atTradingView(m.id)
     ? {
-        id,
+        id: 'tradingview',
         title: TRADINGVIEW,
-        called: ['tradingview', 'trading view', 'in tradingview', 'on tradingview', 'tradingview chart', 'chart in tradingview'],
         now: () => m.name ?? m.base,
         kind: 'room',
         go: () => void window.open(atTradingView(m.id, candle())!, '_blank', 'noopener,noreferrer'),
       }
     : null;
-}
-const NONE: readonly Market[] = [];
-function marketsOf(plug: Plug): readonly Market[] {
-  const all = plug.markets.read();
-  return 'value' in all ? all.value : NONE;
-}
-/** In Search, for the market in front. Where none is, the one everybody begins with. */
-export function placesAtTradingView(plug: Plug, here: MarketId | null, candle?: Candle): readonly Place[] {
-  const id = here ?? 'BTC-PERP';
-  return [
-    placeOf(
-      'tradingview',
-      marketsOf(plug).find((m) => m.id === id),
-      candle,
-    ) ?? [],
-  ].flat();
-}
-const SAID = /^(?:(?:open|show|see|view)(?: me)? )?(.{1,40} )?trading ?view(?: charts?)?(?: (?:of|for) (.{1,40}))?$/,
-  FILLS = new Set(['in', 'on', 'at', 'the', 'this', 'my', 'chart', 'it']);
-/** "eth in tradingview": that market, whichever stands in front. */
-export function tradingViewSaid(plug: Plug, here: MarketId | null, text: string, candle?: Candle): Place | null {
-  const m = SAID.exec(plain(text)),
-    word = m && `${m[1] ?? ''} ${m[2] ?? ''}`.split(' ').filter((w) => w && !FILLS.has(w));
-  if (!word?.length) return null;
-  const all = shelf(marketsOf(plug)),
-    key = word.join(''),
-    hits = all.calls.get(key) ?? all.said.get(key) ?? [];
-  return placeOf(
-    'tradingview-of',
-    hits.find((x) => x.id === here) ?? hits.find((x) => x.kind === 'perp' && !x.id.includes(':')) ?? hits[0],
-    candle,
-  );
 }

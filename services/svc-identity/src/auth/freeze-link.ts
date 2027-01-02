@@ -36,12 +36,6 @@ export async function endAllAccess(
   return endAccess(tx, userId, { kind: 'freeze', ...more });
 }
 
-export async function compromiseFreezeHolds(tx: Queryable, userId: string): Promise<boolean> {
-  const rows = await tx`
-    SELECT 1 FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen' AND reason = 'compromise'`;
-  return rows.length > 0;
-}
-
 export async function recordPasswordRenewedByMail(tx: Queryable, userId: string): Promise<void> {
   await tx`UPDATE account_self_freezes SET password_renewed_at = now() WHERE user_id = ${userId} AND state = 'frozen'`;
 }
