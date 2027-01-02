@@ -1,13 +1,7 @@
-const ph = await open('phone'); const p = ph.page;
-if (!(await p.getByRole('button',{name:'Write a formula'}).count())) {
-  await p.getByRole('button',{name:'Markets',exact:true}).click({timeout:6000});
-  await p.getByRole('button',{name:/^Bitcoin BTC/}).first().click({timeout:6000});
-  await p.getByRole('button',{name:'Indicators'}).click({timeout:6000});
-}
-await p.getByRole('button',{name:/Write a formula/}).click({timeout:6000});
-await p.waitForTimeout(800);
-await p.keyboard.type('ema(close, 20) - ema(close, 50');
-await p.waitForTimeout(800);
-await ph.snap('03-formula-half');
-const x = await p.locator('body').innerText();
-return { press: (await kit.pressable(p)).split(', ').slice(-10), tail: x.slice(-500) };
+t = await open('laptop');
+await page.getByRole('button',{name:'Open the desk'}).first().click({timeout:8000});
+await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Indicators'}).first().click({timeout:8000});
+await page.waitForTimeout(1200);
+await t.snap('04-desk-indicators');
+return { press: (await kit.pressable(page)).split(', ').filter(s=>/formula|indicator|EMA|Write|name|Save/i.test(s)).slice(0,30) };
