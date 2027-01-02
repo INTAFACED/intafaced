@@ -1,6 +1,6 @@
-await t.long('SOL', 300, { stop: 50 });
-await t.settle();
-print('keys', await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).filter(([k])=>!/candles|list\./.test(k)).map(([k,v])=>[k,v.slice(0,90)]))));
-await page.evaluate(()=>{window.__samePage=1});
-await page.getByRole('button',{name:'Trading account',exact:true}).click(); await kit.wait(600);
-print('account box', await page.evaluate(()=>[...document.querySelectorAll('.signOut')].map(e=>e.innerText+e.checkVisibility()).join()), (await t.snap('b-account')));
+const reqs=[]; page.on('request',r=>{const u=new URL(r.url()); if(/auth\./.test(u.pathname)) reqs.push(r.method()+' '+u.pathname.split('/').pop())});
+const so = page.locator('.signOut').first();
+if (await kit.vis(so)) await so.click(); else print('no sign out button');
+for (const ms of [100,300,800,2000]) { await kit.wait(ms); print(ms, page.url(), 'same', await page.evaluate(()=>window.__samePage), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200)); }
+print(reqs.join(' ')); print(await t.snap('c-out'));
+print('signin buttons', await page.evaluate(()=>[...document.querySelectorAll('button,a')].filter(e=>e.checkVisibility()&&/sign|account/i.test(e.ariaLabel||e.innerText)).map(e=>(e.ariaLabel||e.innerText)+'#'+e.className).join(' | ')));
