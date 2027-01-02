@@ -130,7 +130,8 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
     // Somebody in a hurry types only the amount, and the buyer still reads what it is.
     title = what.trim() || say('Sale'),
     { busy, bad, run, hush } = useOne();
-  useEffect(() => typing?.({ title, amount }), [typing, title, amount]);
+  const reads = amount ? title : what.trim();
+  useEffect(() => typing?.({ title: reads, amount }), [typing, reads, amount]);
   return (
     <>
       <header>
