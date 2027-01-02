@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { everybody, nginx } from './countries.mjs';
+import { everybody, lastKept, nginx } from './countries.mjs';
 import { judged, mustHavePassed, newestPassed } from './passed.mjs';
 import { makeSettings, readOwnerFile, writeSettings } from './settings.mjs';
 import { ROOT, WRITTEN, compose, containers, healthy, host, pause, read, run, said, services, start } from './stack.mjs';
@@ -107,7 +107,10 @@ function fitToVersion() {
   writeFileSync(join(ROOT, '.env.d', 'probe-targets.json'), JSON.stringify(targets), { mode: 0o644 });
 }
 
-/** Who comes from where. Without the list of today the one of last time stays. Without any the public door lets nobody in. */
+/**
+ * Who comes from where. Without the list of today the one of last time stays, and a new machine takes the last one we kept.
+ * Without any the public door lets nobody in.
+ */
 async function whereFrom() {
   const dir = join(ROOT, '.env.d', 'countries');
   const file = join(dir, 'caller-country.conf');
@@ -118,6 +121,11 @@ async function whereFrom() {
       say(`the list of countries did not come (${err.message})`);
       return null;
     });
+  if (!all && !existsSync(file)) {
+    const kept = await lastKept().catch((err) => say(`no kept list of countries came (${err.message})`));
+    if (kept) say(`the list of countries is the one of ${kept.day}, the last that fitted its checksum`);
+    all = kept?.all;
+  }
   if (!all && !existsSync(file)) throw new Error('no list of countries came, and without one the public door lets nobody in: run it again');
   // The people of a rehearsal call from the machine itself.
   const here = host().as === 'rehearsal' ? [['172.16.0.0/12', 'DE']] : [];
