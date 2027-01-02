@@ -867,6 +867,10 @@ export const SENTENCES = {
     'The whole bill is paid: {amount}': 'La cuenta está pagada completa: {amount}',
     'The whole bill was paid: {amount}. {back} of it went back.': 'La cuenta se pagó completa: {amount}. De eso se devolvieron {back}.',
     'Nobody can pay this code any more.': 'Ya nadie puede pagar este código.',
+    'Refunds for this sale: cash only.': 'Devoluciones de esta venta: solo en efectivo.',
+    'The last payment didn’t arrive. This code can be paid again.': 'El último pago no llegó. Este código se puede pagar de nuevo.',
+    'This payment was reversed after it arrived. Check your account before you hand anything over.':
+      'Este pago se revirtió después de llegar. Revisá tu cuenta antes de entregar algo.',
     'Can’t check this sale right now. It may have been paid: don’t charge again.':
       'Ahora no podemos revisar esta venta. Puede que ya esté pagada: no la cobres de nuevo.',
     'Back to the bill': 'Volver a la cuenta',
@@ -1497,6 +1501,7 @@ export const REFUSED = {
   'next.unread': ['Get paid can’t be reached right now.', 'No podemos conectarnos con los cobros ahora.'],
   'next.wallet_failed': ['Your wallet didn’t sign. Nothing was sent.', 'Tu billetera no firmó. No se envió nada.'],
   'next.wallet_rejected': ['Rejected in your wallet. Nothing was sent.', 'Lo rechazaste en tu billetera. No se envió nada.'],
+  'next.wallet_shut': ['Your wallet isn’t connected any more. Nothing was sent.', 'Tu billetera ya no está conectada. No se envió nada.'],
   'next.ward': [
     'Your limit, or a stop of your own, keeps this in your wallet. Nothing was sent.',
     'Tu límite, o un freno tuyo, deja esto en tu billetera. No se envió nada.',

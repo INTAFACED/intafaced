@@ -6,6 +6,7 @@
  * `till` of a format gives:
  * - `shop({ owner, name, city })`: `{ number, merchant }`, or null while the partner hasn't signed that shop up.
  * - `bill({ bill, merchant, minor })`: `{ code, theirs }`. `close(row)`. `paid(row)`: `{ at, receipt }` or null.
+ * - `refunds`: false where it never gives a guest anything back. The shop hears that with the code, before anybody pays it.
  * - `refund(one)`: `done` or `refused`. `refunded(one)`: `done` or `missing`. They throw `Unknown`.
  */
 import { Unknown } from './line.mjs';
@@ -60,7 +61,7 @@ export function tillBook({ db, till, clock, atomic, writeLine, today, changed })
     /** Asked again for the same bill, it gives the same code. With another price or for another shop: nothing. */
     async bill({ owner, bill, minor }) {
       if (!isOwner(owner) || !isBill(bill) || !isMinor(minor)) return null;
-      const same = (was) => (was.owner === owner && was.minor === minor ? { code: was.code } : null);
+      const same = (was) => (was.owner === owner && was.minor === minor ? { code: was.code, refunds: till.refunds !== false } : null);
       const [was, at] = [row.get(bill), shop.get(owner)];
       if (was) return same(was);
       if (!at) return null;

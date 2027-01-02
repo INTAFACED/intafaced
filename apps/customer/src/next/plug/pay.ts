@@ -205,6 +205,8 @@ export interface PayNow {
   stopped?: true;
   /** The name of the open wallet, where it is one they brought: `most` is what lies in it, and it signs what is paid by name. Left out: it is ours, or none is open. */
   brought?: string;
+  /** That one isn't connected any more, or it is locked: `cant` says so, and both ways on are the steps of `Who.next`. Left out: it is open, or ours pays. */
+  shut?: true;
   /** Why that one pays nobody, said before they start. Left out: it can. */
   cant?: string;
   /** That one isn't connected to their account yet, so the first payment asks it for that first: one signature more. */
@@ -239,7 +241,14 @@ export interface PayCame {
   /** Nothing is left to do with it here, so it is shown once: `Pay.shown`. */
   over?: true;
 }
+/** A wallet they brought shows a question and waits for their yes. `older`: one that nobody here waits for any more stands before it. */
+export interface PayAsking {
+  readonly name: string;
+  readonly older: boolean;
+}
 export interface Pay {
+  /** Null: no wallet of theirs is asked for anything. */
+  asking?: Live<PayAsking | null>;
   /** Whether its service runs. Until it does a screen looks complete without it: no empty place, no press that leads nowhere. */
   here: Live<boolean>;
   now: Live<PayNow>;
