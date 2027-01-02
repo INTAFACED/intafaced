@@ -117,6 +117,23 @@ it('nobody pays from a wallet that isn’t theirs, and one that is a contract is
   expect(await w.no(dan, call.PAYMENT_WORDS, { at: asked, body: { from: contract } })).toBe('409 personal_pay.wallet_is_contract');
 });
 
+// Catches: an ordinary MetaMask that never pays here again after one yes to its "smart account activation", and any other code that passes as one.
+it('an activated MetaMask pays as before, and a wallet lent to any other code is refused', async () => {
+  const [gil, hal] = [await two('gil', { brought: 20 }), await w.person('hal')];
+  const activated = '0xef010063c0c19a282a1b52b07dd5a65b58948a07dae32b' as const;
+  await w.chain.puts(gil.meta.wallet.address, activated);
+  expect(await look(gil.own, gil.from)).toMatchObject({ free: '20', wallet: { address: gil.from.toLowerCase() } });
+  const pay = await words(gil, 'hal', '10');
+  await w.ok(gil.own, call.PAYMENT_SIGN, pay);
+  await arrives(gil.meta, hal);
+  expect([await w.balance(hal), await w.balance(gil.meta)]).toEqual([usd(10), usd(10)]);
+  await w.chain.puts(gil.meta.wallet.address, `0xef0100${'ab'.repeat(20)}`);
+  expect(await look(gil.own, gil.from)).toMatchObject({ free: null, wallet: { cant: 'contract' } });
+  expect(await w.no(gil.own, call.SENDS_CREATE, { body: { id: randomUUID(), from: gil.from, to: 'hal', amount: '1', note: '' } })).toBe(
+    '409 personal_pay.wallet_is_contract',
+  );
+});
+
 // Catches: paying twice, because what was signed goes by itself once the wallet is connected again, or because an old page sends its signature again.
 it.each(['disconnected', 'connected anew'])('%s between the signature and sending: it never goes, whatever comes later', async (how) => {
   const name = how === 'disconnected' ? 'eve' : 'eva';

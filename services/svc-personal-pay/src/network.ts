@@ -95,6 +95,12 @@ const traceOf = (log: { transactionHash: Hex; blockNumber: bigint; blockHash: He
   block: log.blockNumber,
   blockHash: log.blockHash,
 });
+/**
+ * What lies at an ordinary wallet after MetaMask's own "smart account activation" (EIP-7702): a pointer to MetaMask's one contract for it. USDC asks that
+ * contract about a signature, and it says yes to the wallet's own key and to nothing else: tried on Base Sepolia against the real USDC on 2 January 2027.
+ * A wallet lent to any other code stays a contract to us.
+ */
+const METAMASK_ACTIVATED = '0xef010063c0c19a282a1b52b07dd5a65b58948a07dae32b';
 const SPEND_STATES = ['none', 'held', 'paid', 'returned'] as const;
 const LINK_STATES = ['none', 'open', 'collected', 'returned'] as const;
 
@@ -189,6 +195,11 @@ export class Network {
   spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
   async isThere(address: Address): Promise<boolean> {
     return ((await this.client.getCode({ address })) ?? '0x') !== '0x';
+  }
+  /** What such a wallet signs isn't the word of one key. An ordinary MetaMask after its "smart account activation" still signs with its key, so it is none. */
+  async isContract(address: Address): Promise<boolean> {
+    const code = (await this.client.getCode({ address })) ?? '0x';
+    return code !== '0x' && code.toLowerCase() !== METAMASK_ACTIVATED;
   }
 
   /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It takes a key of ours, never an address. */
