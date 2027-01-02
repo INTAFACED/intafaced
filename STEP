@@ -1,8 +1,2 @@
-const w=ms=>new Promise(r=>setTimeout(r,ms)); const p=t.page;
-const one=async(n)=>{ await p.evaluate(()=>{globalThis.__c=''}); await p.getByRole('button',{name:/Copy the answer/}).first().click({timeout:8000}); await w(800);
- const [c,s]=await p.evaluate(()=>[globalThis.__c,document.body.innerText]);
- const am=[...new Set(c.match(/\$[\d,]+(\.\d\d)?/g)??[])]; const on=new Set((s.match(/\$[\d,]+(\.\d\d)?/g)??[]).map(x=>x.replace(/\.00$/,'')));
- print('== '+n+'\n'+c+'\nNOT ON SCREEN: '+(am.filter(x=>!on.has(x.replace(/\.00$/,''))).join(' ')||'none'));
- print(['Your own limits','Effect of INTAFACED’s fee'].map(k=>k+' '+(s.match(new RegExp(k+'\n([+−]\\$[\\d.,]+)'))?.[1])).join(', ')); };
-await one('stop 10%');
-await p.getByRole('button',{name:'Stop loss 10% away'}).first().click(); await w(9000); await one('no stop');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","room":"/trade/futures","mood":"fair","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAnGX6rdDkDHohp91ZzsaN\nTZdacX5FU81hM/ITgTJNeCGfivq/Vxb1Av+qEuTuKRCxwWGfiS9gwVkaFSizXVut\nOtZZmK6o8/JahZscdKXaG7S/0AZxNv6GWYPKG0FGFTu4eYy2scvL+e2UdsUitmy3\nszaVZLAStWX3DFj7ezgsmNBz+Cf2yfj/ilKmfCTcYEd3T9qs/uoIj/iKJ+BnJHD/\nEZw4uS9cCPLLU0u4hrrQ6QgpUBf9aICExp14j2acqOBF0s8d31hWMQ+QaUeBqw/8\ni8WwrHGjdf4dNEd6QJofUhb3y1q2mqwZSpQLmQGCeT/3Dmuh24pucFltHaEeNUMP\nXckobGSaanPAWb2sr8Y61jSwQnhmbpBbey6DTAUy8WpHDOrRO09a2NqVfW469bUa\noiaxw+YiRIYE0xuxTCtKtwd3eg5Rk3j3aTb1sMY/3n/6JR3BPmeC3uFcAomHbl8e\nnUrD3b2YP78G94TsZwhuJxjwV5dz2KtRMHOh3MHZHxfnvWqIqaGyZPvVKwp/31eO\n+fR2TtLMTjUVjIyvpX1nqlw2JCefQeWV5fdup91SK/gJcJ8QaHpAB7aK6jq+lLbH\nJw5SZUTjG+pmkhwI9gzbcNOdFHEZBxGd1rCOEf2W+0RfZnWgnQ7ShT9w936x+hFh\nRAZz2wi8NGZS3/rpQIcYAKECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
