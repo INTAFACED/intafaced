@@ -1,24 +1,19 @@
 const f = page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
-const c = page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last(); await c.click();
+const test = async (path, body) => { const r = await fetch(`${kit.here?.exchange ?? 'none'}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return [r.status, (await r.text()).slice(0, 300)]; };
+print(Object.keys(kit).join(' '));
 const ready = () => page.waitForFunction(() => { const b = [...document.querySelectorAll('dialog.review .confirmFoot button')].find((x) => /^Confirm/.test(x.textContent)); return b && !b.disabled; }, null, { timeout: 15000, polling: 20 });
-const t0 = Date.now(); const times = [];
-for (let i = 0; i < 10; i++) {
-  const a = Date.now();
+const order = async (usd, before) => {
   await f.getByRole('textbox', { name: 'Size' }).click();
   await page.keyboard.press('Control+a');
-  await page.keyboard.type(String(100 + i), { delay: 50 });
+  await page.keyboard.type(String(usd), { delay: 50 });
   await page.keyboard.press('Enter');
   await ready();
-  const b = Date.now();
+  if (before) print(JSON.stringify(await before()));
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 15000, polling: 20 });
-  times.push([b - a, Date.now() - b]);
-}
-print('ten in', Date.now() - t0, JSON.stringify(times));
-print(await page.locator('.sent').innerText());
-print(await t.book());
-await page.waitForTimeout(600);
-await t.snap('04-after-ten');
-await page.waitForTimeout(8000);
-print('later:', await page.locator('.sent').innerText());
-await t.snap('05-offer');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 15000, polling: 20 }).catch(() => print('a window stays'));
+  await page.waitForTimeout(1500);
+  print('>>', await page.locator('.sent').innerText());
+};
+await order(100, () => test('/test/market-status', { symbol: 'SOL-PERP', status: 'halted' }));
+await t.snap('06-refused');
+print(JSON.stringify(await test('/test/market-status', { symbol: 'SOL-PERP', status: 'open' })));
