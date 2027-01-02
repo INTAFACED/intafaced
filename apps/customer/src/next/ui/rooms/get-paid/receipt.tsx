@@ -6,6 +6,7 @@ import { sum } from '../../../get-paid/words.ts';
 import type { Came } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { Sum } from '../family.tsx';
+import { BackByHand } from '../loose.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { No, useGo, useHere } from './kit.tsx';
 import { MAY_BE_UNDONE } from '../../../get-paid/words.ts';
@@ -168,6 +169,7 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
           <span>$</span>
           <input value={text} inputMode="decimal" aria-label="Refund amount" onChange={(e) => type(e.target.value.trim())} />
         </label>
+        {came.byHand ? <BackByHand /> : null}
         <p className={valid || text === '' ? 'rk-note' : 'rk-warn'}>
           {!valid && text !== '' ? `You can refund up to ${sum(left)}.` : leavesSays(came, valid ? text : left)}
         </p>

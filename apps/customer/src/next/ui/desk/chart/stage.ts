@@ -929,7 +929,7 @@ export class Stage implements Drawn {
         }
         if (this.range) this.ruler = new Ruler(this.setup.scale, this.range, this.top, this.bottom);
       }
-      if ((from < 40 + reachOf(this.setup) || this.anchors.wants(this.drawings, this.here)) && this.state.read().is !== 'loading')
+      if ((from < 40 + reachOf(this.setup) || this.anchors.wants(this.visible, this.here)) && this.state.read().is !== 'loading')
         void this.feed.older();
     }
     // The last candle walks to its new price instead of jumping there.
@@ -3278,6 +3278,7 @@ export class Stage implements Drawn {
     if (!d || !r || isAnchor(d)) return null;
     const again = {
       ...d,
+      hidden: false,
       id: newId(),
       at: moved(d, 'body', { t: 0, p: 0 }, { t: 0, p: (r.hi - r.lo) * 0.05 }, (p) => Number(this.exact(p))).at,
     };

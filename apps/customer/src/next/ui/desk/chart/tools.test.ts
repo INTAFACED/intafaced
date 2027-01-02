@@ -373,6 +373,10 @@ it('pastes a copy beside the first, and nothing where the first isn’t', () => 
   expect(key('v')).toBe(true);
   expect(key('v')).toBe(true);
   expect(new Set(drawn.map((d) => d.at[0]!.p)).size).toBe(3);
+  // The first may be hidden by now: what is pasted is seen.
+  stage.alter(drawn.at(-1)!.id, { hidden: true });
+  key('v');
+  expect(drawn.map((d) => !!d.hidden)).toEqual([false, false, true, false]);
   stage.end();
   open([{ id: 'z', shape: 'level', at: [{ t: 0, p: 49_400 }] }]);
   expect(key('v')).toBe(false);

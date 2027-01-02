@@ -16,7 +16,7 @@ import { wardSays } from './limit-says';
 import { wrongSpend } from './may-sign';
 import { refusalOf } from './words';
 
-export type SpendDeps = Pick<RoomDeps, 'api' | 'userId' | 'address' | 'sign' | 'alone' | 'moved'>;
+export type SpendDeps = Pick<RoomDeps, 'api' | 'userId' | 'address' | 'brought' | 'connect' | 'sign' | 'alone' | 'moved'>;
 export interface SpendRead {
   readonly amount: Dec;
   /** Our part of it. */
@@ -35,6 +35,7 @@ const TRIES_MS = [800, 2_500];
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'You switched accounts. Nothing was sent.');
 const UNSIGNED = 'Connection lost before your wallet signed. Nothing was paid. Try again once you’re back online.';
+const OTHER_WALLET = no('next.other_wallet', 'Another wallet is open now. Nothing was sent. Review it again.');
 const equal = (a: Dec, b: Dec): boolean => {
   const [one, other] = [dec(a), dec(b)];
   return one !== null && other !== null && compare(one, other) === 0;
@@ -57,13 +58,24 @@ export const asksPay =
     return last;
   };
 
-export function createSpends({ api, userId, address, sign, alone, moved }: SpendDeps, ask = asksPay(api)) {
+export function createSpends({ api, userId, address, brought, connect, sign, alone, moved }: SpendDeps, ask = asksPay(api)) {
   /** What this page handed in, whether an answer came or not. */
   const handedIn = new Set<string>();
   const signOnce = async (id: string, read: SpendRead, user: string, from: string): Promise<Spend | Refused> => {
-    // Asked beside the words, so that somebody at a till waits for one answer and not for two.
-    const opens = api().scopedRest('money', '/v1/open', openSchema);
-    const words = await ask(SPEND_WORDS, { id }, read.savings === undefined ? {} : { fromSavings: read.savings });
+    const name = brought?.read() ?? null,
+      // One they brought pays all of it: savings fill the wallet we made, and no other one.
+      body = { ...(read.savings === undefined ? {} : { fromSavings: read.savings }), ...(name === null ? {} : { from }) },
+      // Asked beside the words, so that somebody at a till waits for one answer and not for two.
+      both = () => [api().scopedRest('money', '/v1/open', openSchema), ask(SPEND_WORDS, { id }, body)] as const;
+    let [opens, asked] = both(),
+      words = await asked;
+    // The first time it signs twice: that this wallet is theirs, and then the payment.
+    if (!words.ok && words.code === 'personal_pay.not_your_wallet' && name !== null && connect) {
+      const stands = await connect(from);
+      if (!stands.ok) return no('next.not_connected', `${stands.detail ?? `${name} wasn’t connected.`} Nothing was sent.`);
+      [opens, asked] = both();
+      words = await asked;
+    }
     // Without its words the wallet has signed nothing, so nobody has to wonder whether it went through.
     if (!words.ok) return isLost(words) && !handedIn.has(id) ? no('next.pay_unsigned', UNSIGNED) : refusalOf(words);
     const { spend, toSign, terms, savings } = words.data,
@@ -87,7 +99,8 @@ export function createSpends({ api, userId, address, sign, alone, moved }: Spend
     const given: string[] = [];
     // One yes, and nothing is handed in before all of it is signed.
     for (const typedData of [first.typedData, ...(savings ? [savings.part, ...(savings.shares ? [savings.shares] : [])] : [])]) {
-      if (userId.read() !== user || address.read() !== from) return OTHER;
+      if (userId.read() !== user) return OTHER;
+      if (address.read() !== from) return OTHER_WALLET;
       const answer = await sign(
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
