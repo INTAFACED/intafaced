@@ -1,7 +1,2 @@
-const p = globalThis.op;
-await p.goto(new URL(globalThis.link).pathname); await p.waitForTimeout(6000);
-const b = p.locator('.py-bill'); print('page: ' + (await b.innerText()).replace(/\n+/g, ' · ')); await globalThis.old.snap('stop-page');
-await b.getByRole('button', { name: 'Cancel bill' }).click(); await p.waitForTimeout(6000);
-print('after: ' + (await b.innerText()).replace(/\n+/g, ' · ')); await globalThis.old.snap('stopped');
-await p.goto('/money'); await p.waitForTimeout(5000); print('spending: ' + (await p.locator('body').innerText()).match(/Spending\s+\$[\d,.]+/g)?.join(' | '));
-print('more told: ' + kit.phone().slice(globalThis.n).length);
+const ph = await home('phone'); const q = ph.page ?? ph; globalThis.q = q; globalThis.ph = ph;
+await q.goto('/my/limits'); await q.waitForTimeout(6000); print(q.url() + ' ' + (await q.locator('body').innerText()).slice(0, 300).replace(/\n+/g, ' · ')); await ph.snap('limits-phone');
