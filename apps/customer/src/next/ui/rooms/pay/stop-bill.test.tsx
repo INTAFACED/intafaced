@@ -32,11 +32,12 @@ const soon = Date.now() + 86_400_000,
     ...{ id: 'two', name: 'Rent', amount: '4000', dueAt: new Date(soon + 3_600_000).toISOString(), stage: 'reserved', receipt: null },
     ...more,
   });
-async function open(id: string, orders: BankOrder[], bills: DueBill[], said: PaydayReply = true) {
-  const cancel = vi.fn(async (plan: string) => (orders = orders.map((o) => (o.plan === plan ? { ...o, stage: 'cancelled' } : o)))),
+async function open(id: string, orders: BankOrder[] | null, bills: DueBill[], said: PaydayReply = true) {
+  const cancel = vi.fn(async (plan: string) => (orders = (orders ?? []).map((o) => (o.plan === plan ? { ...o, stage: 'cancelled' } : o)))),
     editPayday = vi.fn(async () => said),
     bank = partial<BankPart>({
       home: async () =>
+        orders &&
         partial<BankHome>({ orders, payees: [{ id: 'flat', name: 'Test Apartment', country: 'US', tail: '0001', currency: 'USD' }] }),
       cancel,
     }),
@@ -85,6 +86,17 @@ it('stops one that the bank keeps on the list of bills, and says so when it wasn
   await locked.press('Cancel bill');
   expect(locked.text()).toContain('This bill hasn’t been cancelled.');
   expect(locked.button('Cancel bill')).toBeDefined();
+});
+// Catches: "didn't confirm" for a bill the bank has stopped, after which somebody presses and pays again.
+it('says of one stopped on a frozen account that it is stopped, and where its money is', async () => {
+  const page = await open('two', [], [due()], 'frozen');
+  await page.press('Cancel bill');
+  expect(page.text()).toContain('It won’t be paid. The money stays set aside until your account is open again.');
+  expect(page.text()).not.toContain('didn’t confirm');
+  expect(page.button('Cancel bill')).toBeUndefined();
+});
+it('says that a bill can’t be read, and never that it is gone, while the bank can’t be read', async () => {
+  expect((await open('one', null, [])).text()).toContain('This bill can’t be read right now.');
 });
 it('offers no stop for one that has left, and says of one that isn’t theirs only that it isn’t there', async () => {
   const left = await open('one', [order({ stage: 'on_way' })], []);
