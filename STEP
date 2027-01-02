@@ -1,1 +1,5 @@
-const p = globalThis.mm.t.page; print(String(await kit.pressable(p)).slice(0, 1500)); await mm.t.snap('a2');
+const partner = await kit.straight(); const p = globalThis.mm.t.page;
+await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1500);
+const line = p.getByRole('button', { name: /MetaMask/ }).first(); await line.waitFor(); await line.click(); await kit.wait(2500);
+for (let i = 0; i < 4; i++) { const said = await mm.yes(); print('MetaMask:', said); if (!said) break; await kit.wait(1500); }
+await kit.wait(2500); await mm.t.snap('connected'); print((await kit.squash(p.locator('[role=dialog]').first())).slice(0, 600));
