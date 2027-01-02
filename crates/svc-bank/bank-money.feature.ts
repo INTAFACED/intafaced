@@ -1,6 +1,17 @@
 export default {
   name: 'Bank money',
-  called: ['spaces', 'pots', 'shared pot', 'bank transfer', 'schedules', 'iban', 'auto invest'],
+  called: [
+    'spaces',
+    'pots',
+    'shared pot',
+    'bank transfer',
+    'schedules',
+    'scheduled bank transfer',
+    'recurring bank transfer',
+    'bank standing order',
+    'iban',
+    'auto invest',
+  ],
   for: 'Everyday money at a partner bank: spaces, shared pots, transfers, schedules and money from a bank.',
   never: [
     'We hold none of it: a balance is the sum of its moves at the partner.',
@@ -12,7 +23,12 @@ export default {
   reads: ['account'],
   changes: ['balance', 'transfer'],
   on: { desktop: 'apps/customer/src/next/ui/rooms/pay/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/pay/phone.tsx' },
-  code: ['crates/svc-bank/src', 'apps/customer/src/next/live/rooms/pay/bank.ts', 'apps/customer/src/next/plug/rooms/bank.ts'],
+  code: [
+    'crates/svc-bank/src',
+    'crates/svc-bank/src/transfers/schedules.rs#run_due',
+    'apps/customer/src/next/live/rooms/pay/bank.ts',
+    'apps/customer/src/next/plug/rooms/bank.ts',
+  ],
   proof: [
     'crates/svc-bank/tests/spaces_db.rs',
     'crates/svc-bank/tests/our_part_db.rs',
