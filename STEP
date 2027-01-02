@@ -1,8 +1,6 @@
 const out={};
-await page.goto(new URL('/my/limits', page.url()).href); await t.draws(12);
-await page.getByRole('button',{name:'Let payments go again'}).click({timeout:8000}).catch(e=>out.e=e.message.slice(0,100)); await t.draws(8);
-await t.go('/account'); await t.draws(6);
-await page.getByRole('button',{name:/^Freeze everything/}).click(); await t.draws(8); await t.snap('l-freeze-ask');
-let s=await page.locator('body').innerText(); const i=s.search(/freeze/i); out.s=s.slice(-700);
-out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/freeze|hold|confirm|yes/i.test(x));
+const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}}); globalThis.cdp=cdp;
+await t.go('/home'); await t.go('/account'); await t.draws(6);
+await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await t.draws(10); await t.snap('l-passkey-add');
+let s=await page.locator('body').innerText(); out.s=s.slice(-600);
 return out;
