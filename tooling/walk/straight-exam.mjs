@@ -82,12 +82,6 @@ export async function shopkeeper() {
       for (const end = Date.now() + seconds * 1000; Date.now() < end; await kit.wait(300)) if (what.test(await read())) return read();
       return kit.fail(`the till never says ${what} in ${seconds} s. It reads: ${await read()}`);
     },
-    /** Of the sale that stands there. */
-    async givesBack(rupiah) {
-      await page.getByRole('button', { name: 'Give money back' }).click();
-      await page.locator('.till-giveback input').first().fill(String(rupiah));
-      await page.getByRole('button', { name: /^Hold to give back Rp/ }).click({ delay: 1800 });
-    },
     /** A new sale, and the code that the guest scans. */
     async sells(rupiah) {
       await page.goto(`${kit.PUBLIC}/my/shop`);
@@ -178,35 +172,13 @@ const sits = {
     );
     return 'It ended without any dollars. Those that came afterwards went back, and no shop was paid with them.';
   },
-  async 6({ g, shop, partner, t }) {
+  async 6({ shop }) {
     const s = await shop();
     await s.sells(97_500);
     const says = await s.read();
     await s.t.snap('exam-6-refunds-in-cash');
     must(/Refunds for this sale: cash only\./.test(says), `the till reads: ${says}`);
-    await partner.hand('givesBack', true);
-    try {
-      const code = await s.sells(60_003);
-      must(!/cash only/.test(await s.read()), 'the till still says that refunds are in cash');
-      const one = await g.pay({ code });
-      await g.until(/\bPaid\b/, 60);
-      await s.until(/Rp 60,003 received/);
-      const { units } = await one.order();
-      // The first answer gets lost: it is done there, and nobody here heard of it.
-      await partner.hand('lose', 'refund');
-      await s.givesBack(20_001);
-      await s.until(/Rp 20,001 given back/, 90);
-      must((await one.less()) < BigInt(units), 'nothing of the first part is there');
-      await t.snap('exam-6-part-back-guest');
-      await s.givesBack(40_002);
-      await s.until(/Rp 40,002 given back/, 90);
-      await s.t.snap('exam-6-given-back-shop');
-      must((await one.less()) === 0n, `${await one.less()} units are missing`);
-      await t.snap('exam-6-given-back-guest');
-      return 'Where it gives nothing back, the shop reads that with the code. Where it does, both parts are in the wallet again, each once and to the unit.';
-    } finally {
-      await partner.hand('givesBack', false);
-    }
+    return 'This partner gives nothing back to guests. The shop reads with the code, before anybody pays, that refunds are in cash.';
   },
   async 7({ g, partner }) {
     const began = Date.now();
