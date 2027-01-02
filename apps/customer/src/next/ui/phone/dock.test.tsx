@@ -348,6 +348,7 @@ it('says where the rest of a payment comes from, and nothing of it where the wal
       moves: cell(known([])),
       gaps: cell(known([])),
       statements: cell(known([])),
+      places: cell(known([])),
       mayLeave: cell(known('100')),
       ways: cell(
         known([
