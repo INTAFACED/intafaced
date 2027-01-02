@@ -1,5 +1,4 @@
 const q = mm.t.page;
-await q.getByRole('button', { name: 'Sign in', exact: true }).first().click(); await q.waitForTimeout(3000);
-await q.getByRole('button', { name: 'Create an account' }).click(); await q.waitForTimeout(3000);
-await mm.t.snap('m5-create');
-return [(await q.locator('input:visible').evaluateAll(e=>e.map(x=>x.type+':'+(x.getAttribute('aria-label')||x.getAttribute('placeholder')||x.name||x.labels?.[0]?.innerText)))), (await q.locator('button:visible').allInnerTexts()).slice(-10)];
+await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(7000);
+await mm.t.snap('m5-money');
+return [(await q.locator('button:visible').allInnerTexts()).slice(0,14), (await q.locator('body').innerText()).slice(0,600)];
