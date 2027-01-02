@@ -1,6 +1,5 @@
-await page.keyboard.press('Escape');
-print(await t.close('SOL').catch(e => 'ERR ' + e.message));
-t = await home('phone');
-print(await t.long('SOL', 500, { stop: 52 }).catch(e => 'ERR ' + e.message));
-await t.snap('p1-after');
-print(await kit.pressable(page).then(x=>String(x).slice(0,1500)));
+const ph = await open('phone');
+await ph.waitForTimeout(500);
+print(ph.url().replace(/^https?:\/\/[^/]+/, ''));
+print(await kit.pressable(ph).then(x=>String(x).slice(0,1200)));
+print(await ph.evaluate(() => [innerWidth, innerHeight]));
