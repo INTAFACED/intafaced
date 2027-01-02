@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: /^Review/ }).first().click();
-await page.waitForTimeout(3000);
-await t.snap('a3-review');
-return (await page.locator('body').innerText()).slice(0,1800) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
+await page.getByRole('button', { name: /^Allow stops/ }).click();
+await page.waitForTimeout(6000);
+await t.snap('a4-allowed');
+const txt = await page.locator('body').innerText();
+const i = txt.indexOf('Median daily move');
+return txt.slice(i, i+1800) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
