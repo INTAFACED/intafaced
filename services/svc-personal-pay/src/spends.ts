@@ -28,6 +28,7 @@ import type {
   Offered,
   SPEND_OFFER,
   SPEND_REFUND,
+  SPEND_RETURNS,
   SPEND_SAID,
   SPEND_SIGN,
   SPEND_TOLD,
@@ -472,6 +473,18 @@ export async function told(app: App, input: z.output<(typeof SPEND_TOLD)['input'
 export async function restOf(sql: Db, { id, units }: Pick<SpendRow, 'id' | 'units'>): Promise<bigint> {
   const all = await refundsOf(sql, id);
   return all.filter((r) => refundState(r) === 'arrived').reduce((rest, r) => rest - BigInt(r.units), BigInt(units));
+}
+/**
+ * Whether what came to this wallet is the partner giving back of a payment out of it: from the address of that payment, or in the transaction that the
+ * partner named. Only what went straight there comes back like this. Anything else comes out of our contract.
+ */
+export async function returns(app: App, input: z.output<(typeof SPEND_RETURNS)['input']>): Promise<{ theirs: boolean }> {
+  const [wallet, from, came] = [lowerHex(input.wallet), lowerHex(input.from), hexOf(input.transaction)];
+  const [one] = await app.sql<{ theirs: boolean }[]>`
+    SELECT EXISTS (SELECT 1 FROM spends WHERE partner = ${from} AND straight_signature IS NOT NULL AND only_wallet = ${wallet})
+      OR EXISTS (SELECT 1 FROM spends WHERE came_tx = ${came} AND only_wallet = ${wallet})
+      OR EXISTS (SELECT 1 FROM spend_refunds r JOIN spends s ON s.id = r.spend WHERE r.came_tx = ${came} AND s.only_wallet = ${wallet}) AS theirs`;
+  return { theirs: one?.theirs === true };
 }
 const broughtOther = () => new Refusal('personal_pay.id_used', 'That transaction brought another payment back.');
 /** One transaction brings a wallet the dollars of one payment back, or of one refund. `refund`: the one that it is said of now. */

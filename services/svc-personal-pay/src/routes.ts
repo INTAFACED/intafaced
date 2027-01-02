@@ -146,6 +146,7 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
   asked(call.SPEND_TOLD, ({ input }) => turn(`spend ${input.id}`, () => spends.told(app, input)));
   asked(call.SPEND_REFUND, ({ input }) => turn(`spend ${input.id}`, () => spends.refund(app, input)));
   asked(call.SPEND_REFUND_SIGNED, ({ input }) => turn(`refund ${input.refund}`, () => spends.refundSigned(app, input)));
+  asked(call.SPEND_RETURNS, ({ input }) => spends.returns(app, input));
   serve(call.SPENDS_LIST, ({ req }) => spends.mySpends(app, who(req.headers)));
   serve(call.SPEND_READ, ({ req, params }) => spends.readSpend(app, who(req.headers), idOf(params)));
   serve(call.SPEND_WORDS, ({ req, params, input }) => spends.spendWords(app, who(req.headers), { id: idOf(params), ...input }));
