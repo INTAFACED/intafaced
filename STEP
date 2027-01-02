@@ -1,5 +1,7 @@
 const seen = new Set();
-page.on('request', r => { const u = new URL(r.url()); if (/history|fills|funding|\/venue\//.test(u.pathname)) seen.add(u.pathname.slice(0,140)); });
-await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(3000);
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(12000);
-print([...seen].join('\n'));
+page.on('request', r => { const u = new URL(r.url()); if (!/\.(js|css|woff2|webp|png|svg)$/.test(u.pathname)) seen.add(u.host+' '+u.pathname.slice(0,120)+ (r.postData()?.match(/"type":"\w+"/)?.[0]||'')); });
+await page.reload(); await page.waitForTimeout(6000);
+await t.ask('How much did I make in the last 7 days');
+await page.waitForTimeout(8000);
+print([...seen].filter(s=>!/trpc/.test(s)).join('\n'));
+await page.keyboard.press('Escape');
