@@ -1,10 +1,7 @@
-const f = globalThis.f;
-await f.page.getByRole('button',{name:'Home',exact:true}).or(f.page.getByRole('tab',{name:'Home',exact:true})).first().click(); await kit.wait(2500);
-await f.page.getByRole('button',{name:'Your account'}).click(); await kit.wait(2000);
-await f.page.getByRole('button',{name:/Others can find me by it/}).click(); await kit.wait(2000);
-globalThis.fname = (await f.page.locator('body').innerText()).match(/trader_[0-9a-f]+/)[0];
-print(fname);
-await t.go('/home'); await kit.wait(1000); await t.go('/money'); await kit.wait(3000);
-await t.snap('a3-arrived');
-const m = await page.locator('body').innerText();
-print(m.match(/You can spend[\s\S]{0,200}/)?.[0], m.match(/Trading\nOnly you[\s\S]{0,60}/)?.[0], m.match(/Your wallet\nOnly you[\s\S]{0,60}/)?.[0]);
+await t.go('/home'); await kit.wait(1000);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2500);
+await page.getByRole('textbox',{name:'To'}).fill(fname);
+await page.getByRole('textbox',{name:'They get'}).fill('150'); await kit.wait(5000);
+await t.snap('a4-short');
+print((await page.locator('body').innerText()).match(/Every month[\s\S]{0,300}/)?.[0]);
+print(JSON.stringify(await kit.pressable(page)).match(/button \\"[^\\]*(Bring|Hold|Pay \$|Send|See)[^\\]*/g));
