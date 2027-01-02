@@ -1,8 +1,1 @@
-globalThis.say = print;
-await opens(); await ask('0.50'); say('ASKS', !!(await mm.asks()));
-await p.getByRole('button', { name: 'Cancel' }).last().click(); await kit.wait(1200);
-await ask('0.90'); say('line with two', await line()); await mm.t.snap('5-two-questions');
-await yesAll('yes', 700); await kit.wait(4000); await text(p, 800); await mm.t.snap('6-newest-only');
-say('sign calls', out.filter(([u]) => /backs\/.*\/sign/.test(u)).length);
-for (let i = 0; i < 6; i++) { await kit.wait(8000); say('shop', await usdc(addr)); }
-await opens(); await text(p, 800);
+print(out.filter(([u]) => /\/sign/.test(u)).map(([u]) => u.replace(/.*\/api/, '')));
