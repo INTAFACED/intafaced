@@ -425,21 +425,31 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
         </div>
       ) : null}
       <strong>What we read</strong>
-      {keys.map((k) => (
-        <label key={k} className="rk-field">
-          <span>{labels[k]}</span>
-          <input
-            autoComplete="off"
-            disabled={busy}
-            value={fields[k]}
-            placeholder={k === 'bank' ? 'From the bank directory' : k === 'due' ? 'YYYY-MM-DD' : 'Couldn’t read this'}
-            onChange={(e) => {
-              action.hush();
-              edit({ ...fields, [k]: e.target.value });
-            }}
-          />
-        </label>
-      ))}
+      {keys.map((k) => {
+        const typed = {
+          autoComplete: 'off',
+          disabled: busy,
+          value: fields[k],
+          placeholder: k === 'bank' ? 'From the bank directory' : k === 'due' ? 'YYYY-MM-DD' : 'Couldn’t read this',
+          // An account takes as many lines as it needs, but a line break is never part of it.
+          onChange: (e: { target: { value: string } }) => {
+            action.hush();
+            edit({ ...fields, [k]: e.target.value.replace(/[\r\n]+/g, '') });
+          },
+        };
+        return (
+          <label key={k} className={k === 'account' ? 'rk-field inv-account' : 'rk-field'}>
+            <span>{labels[k]}</span>
+            {k === 'account' ? (
+              <span className="inv-whole" data-text={typed.value || typed.placeholder}>
+                <textarea rows={1} spellCheck={false} {...typed} />
+              </span>
+            ) : (
+              <input {...typed} />
+            )}
+          </label>
+        );
+      })}
       {reading?.prior && reading.prior.tail !== fields.account.replace(/[ -]/g, '').slice(-4) ? (
         <div className="inv-danger" role="alert">
           <strong>The account changed</strong>
