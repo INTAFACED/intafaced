@@ -1,3 +1,4 @@
+import { endsPlainly, logged, messageOf } from '@intafaced/feature-kit';
 import { cardArt } from './card-art.js';
 import Fastify from 'fastify';
 import { API_VERSION_HEADER } from '@intafaced/contracts/api-versions';
@@ -53,6 +54,7 @@ import { withEdgeSpan } from './tracing.js';
 import { userCopy } from './user-copy.js';
 import { closeWhenAnswered, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
+endsPlainly();
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -67,7 +69,7 @@ assertNoLocalTestFixtures(process.env);
 const trustProxy = parseEdgeTrustProxy(env.EDGE_TRUST_PROXY);
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL, serializers: EDGE_LOG_SERIALIZERS },
+  logger: { level: env.LOG_LEVEL, serializers: { ...EDGE_LOG_SERIALIZERS, err: logged.err } },
   logController: new EdgeLogController({ requestLogging: env.EDGE_REQUEST_LOGGING }),
   bodyLimit: env.EDGE_BODY_LIMIT_BYTES,
   ...REQUEST_ID_OPTIONS,
@@ -189,7 +191,7 @@ if (tradeUrl && edgeS2s) {
   app.addHook('onClose', async () => teller.end());
 }
 const regionRefusals = new RegionRefusals(env.EDGE_REGION_REFUSALS_DIR, (err) =>
-  app.log.error({ err: err instanceof Error ? err.message : 'unknown' }, 'edge: refused countries could not be written down'),
+  app.log.error({ err: err instanceof Error ? messageOf(err) : 'unknown' }, 'edge: refused countries could not be written down'),
 );
 setInterval(() => void regionRefusals.flush(), 60_000).unref();
 registerGeoBlockGuard(app, regionRefusals);

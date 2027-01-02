@@ -266,18 +266,19 @@ function Count({ kind }: { kind: string }) {
     <small>{s.value.length + (kind === 'orders' ? waits.length + spreads + (val(timed)?.length ?? 0) : 0)}</small>
   ) : null;
 }
+export const nameOf = (n: Now, id: Id, market: string, guest: boolean): string => {
+  const b = boxOf(n, id),
+    part = partOf(b?.kind ?? '');
+  if (b?.kind === 'chart' && Object.values(n.desk.boxes).filter((x) => x.kind === 'chart').length > 1) {
+    const step = (b.chosen as { step?: string } | undefined)?.step;
+    return base(marketOf(b, n, market)) + (step ? ' ' + step : '');
+  }
+  return (guest && b ? guestTitle(b.kind, recordedOffered()) : undefined) ?? part?.name ?? 'Box';
+};
 export function useName(id: Id) {
   const { market } = useShell(),
-    guest = useGuest();
-  return useSome((n) => {
-    const b = boxOf(n, id),
-      part = partOf(b?.kind ?? '');
-    if (b?.kind === 'chart' && Object.values(n.desk.boxes).filter((x) => x.kind === 'chart').length > 1) {
-      const step = (b.chosen as { step?: string } | undefined)?.step;
-      return base(marketOf(b, n, market)) + (step ? ' ' + step : '');
-    }
-    return (guest && b ? guestTitle(b.kind, recordedOffered()) : undefined) ?? part?.name ?? 'Box';
-  });
+    guest = !!useGuest();
+  return useSome((n) => nameOf(n, id, market, guest));
 }
 function Tab({ id, g }: { id: Id; g: Group }) {
   const { store } = useBench(),

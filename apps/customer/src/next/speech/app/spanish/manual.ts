@@ -2,37 +2,47 @@
 export default {
   'Start here': 'Empieza aquí',
   'Open the ticket': 'Abrir el ticket',
-  'Place it on the Desk': 'Ponla en la Mesa',
-  'Pick a market in **Watchlist**, for example BTC.': 'Elige un mercado en **Seguimiento**, por ejemplo BTC.',
-  'On the ticket, press **Buy / Long** or **Sell / Short**, and choose **Market**.':
-    'En el ticket, pulsa **Comprar / Long** o **Vender / Short**, y elige **Mercado**.',
-  'Under **Risk**, type the dollars you can lose, for example 20.': 'En **Riesgo**, escribe los dólares que puedes perder, por ejemplo 20.',
-  'Look at **⁠Stop loss**. The price there closes the trade if you are wrong. Change it if you like.':
-    'Mira **Stop loss**. El precio que hay ahí cierra la operación si te equivocas. Cámbialo si quieres.',
-  'Press the **Review** button. It shows the size, the price you can expect, the fee, and the loss at your stop.':
-    'Pulsa el botón **Revisar**. Muestra el tamaño, el precio que puedes esperar, la comisión y la pérdida en tu stop.',
-  'Press [[{name}]] to send it, or [[{name2}]] to go back. Nothing is sent before that.':
-    'Pulsa [[{name}]] para enviarla, o [[{name2}]] para volver. Antes de eso no se envía nada.',
-  'Or type it in Search': 'O escríbela en Buscar',
-  'Press [[{name}]], or the magnifier on the phone, and type `long btc risk 20 stop 2%`. You get the same review. On Home and the phone you hold the button to send it.':
-    'Pulsa [[{name}]], o la lupa en el teléfono, y escribe `long btc risk 20 stop 2%`. Sale la misma revisión. En Inicio y en el teléfono mantienes pulsado el botón para enviarla.',
+  'Place your first order': 'Haz tu primera orden',
+  'On the Desk, press **Buy / Long** or **Sell / Short**. On Home or the phone, open a market and press **Long** or **Short**.':
+    'En la Mesa, pulsa **Comprar / Long** o **Vender / Short**. En Inicio o en el teléfono, abre un mercado y pulsa **Long** o **Short**.',
+  'Under **⁠How much to buy** or **⁠How much to short**, press **⁠$100** or type the dollars.':
+    'En **Cuánto comprar** o **Cuánto abrir en short**, pulsa **$100** o escribe los dólares.',
+  'Read the sentence below: what the order buys or sells, and about what you lose at the stop loss. Press the price in it to move the stop.':
+    'Lee la frase de abajo: qué compra o vende la orden, y cuánto pierdes más o menos en el stop loss. Pulsa el precio que hay en ella para mover el stop.',
+  'On the Desk press [[{name}]] to send it, or [[{name2}]] to go back. On Home and the phone, hold the button. Nothing is sent before that.':
+    'En la Mesa pulsa [[{name}]] para enviarla, o [[{name2}]] para volver. En Inicio y en el teléfono, mantén pulsado el botón. Antes de eso no se envía nada.',
+  'If it asks which amount you mean': 'Si pregunta qué importe quieres decir',
+  '1.000 dollars can be one or a thousand, so the form asks **Which amount do you mean?** Press $1 or $1,000. 1,000 is always a thousand dollars.':
+    '1.000 dólares pueden ser uno o mil, así que el formulario pregunta **¿Qué importe quieres decir?** Pulsa $1 o $1,000. 1,000 son siempre mil dólares.',
+  'Details, and coins instead of dollars': 'Detalles, y monedas en vez de dólares',
+  '**Details** holds the rest, such as a take profit. A first order needs none of it.':
+    '**Detalles** guarda el resto, como un take profit. Una primera orden no necesita nada de eso.',
+  'For a size in coins, press **Dollars** beside the amount on the Desk, or **Details** and then the $ on the phone.':
+    'Para un tamaño en monedas, pulsa **Dólares** junto al importe en la Mesa, o **Detalles** y luego el $ en el teléfono.',
+  'Start from what you can lose': 'Empieza por lo que puedes perder',
+  'Press the unit beside the amount and choose **Loss**. The field is now called **⁠Risk**: type the dollars you can lose, and the app works out the size.':
+    'Pulsa la unidad junto al importe y elige **Pérdida**. El campo se llama ahora **Riesgo**: escribe los dólares que puedes perder, y la app calcula el tamaño.',
+  'Press **Details**, then **Loss**.': 'Pulsa **Detalles** y luego **Pérdida**.',
+  'Type `long btc risk 20 stop 2%`.': 'Escribe `long btc risk 20 stop 2%`.',
+  'Desk and phone keep **Loss** for your next order: look at the unit before you type.':
+    'La Mesa y el teléfono guardan **Pérdida** para tu próxima orden: mira la unidad antes de escribir.',
+  'Press **Review** and check the size and the loss once more.': 'Pulsa **Revisar** y comprueba otra vez el tamaño y la pérdida.',
   'Example: you can lose $20': 'Ejemplo: puedes perder $20',
   'Your stop is away by': 'Tu stop está a',
   'Loss at the stop': 'Pérdida en el stop',
-  'A stop further away means a smaller trade, for the same loss. The app goes a little below these sizes, because it counts in the fees and a worse price on the way in and out.':
-    'Un stop más lejano significa una operación más pequeña, para la misma pérdida. La app se queda un poco por debajo de estos tamaños, porque cuenta las comisiones y un precio peor al entrar y al salir.',
+  'A stop further away means a smaller trade, for the same loss. Fees and a worse fill make it a little smaller.':
+    'Un stop más lejano significa una operación más pequeña, para la misma pérdida. Las comisiones y un precio peor la hacen un poco más pequeña.',
   'Where it stands:': 'Dónde está:',
   'in **Positions** on the Desk, and on Home and the phone under your money.':
     'en **Posiciones** en la Mesa, y en Inicio y el teléfono debajo de tu dinero.',
-  'is what it has made or lost so far, before fees. It counts for good only once you close.':
-    'es lo que ha ganado o perdido hasta ahora, antes de comisiones. Solo cuenta de verdad cuando cierras.',
+  'is what it has made or lost so far, before fees.': 'es lo que ha ganado o perdido hasta ahora, antes de comisiones.',
   'The stop loss': 'El stop loss',
   'stays at the exchange, so you can close the app. [Check it](walk-away) before you leave.':
     'queda en el exchange, así que puedes cerrar la app. [Compruébalo](walk-away) antes de irte.',
   'To get out,': 'Para salir,',
   'press **Close**. [Half or all of it](close) is up to you.': 'pulsa **Cerrar**. [La mitad o todo](close), tú decides.',
   'What can surprise you': 'Lo que puede sorprenderte',
-  'You can lose more than you typed.': 'Puedes perder más de lo que escribiste.',
+  'You can lose more than the form says.': 'Puedes perder más de lo que dice el formulario.',
   'A [stop loss](stop-loss) can fill at a worse price when the market moves fast.':
     'Un [stop loss](stop-loss) puede ejecutarse a un precio peor cuando el mercado se mueve rápido.',
   'You start slightly in the minus.': 'Empiezas un poco en negativo.',

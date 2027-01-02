@@ -23,8 +23,8 @@ import type {
 } from '../../../plug/rooms/get-paid.ts';
 import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
-import { standing } from '../../../get-paid/words.ts';
-import { byDay, EXAMPLE, keepSays, leavesSays, memberSays, stateOf } from './says.ts';
+import { standing, waitsSays } from '../../../get-paid/words.ts';
+import { byDay, EXAMPLE, leavesSays, memberSays, stateOf } from './says.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -429,13 +429,19 @@ it('says that a refund stays in the wallet until the payment is confirmed, and t
     'You keep $30. The refund leaves your wallet once this payment is confirmed. Keep the money there until then.',
   );
   expect(leavesSays({ ...came, final: true }, '20')).toBe('You keep $30. The refund leaves your wallet right away.');
-  const signed = { wallet: '0x42', backComing: '20', final: false };
-  expect(keepSays(signed)).toBe('The refund leaves once this payment is confirmed, in a few minutes. Keep $20 in your wallet until then.');
-  expect(keepSays({ ...signed, final: true })).toBe('The refund is about to leave. Keep $20 in your wallet until then.');
-  expect([keepSays({ ...signed, backComing: '0' }), keepSays({ ...signed, wallet: null })]).toEqual([null, null]);
+  const waits = (of: Pick<Came, 'final' | 'ownBack'>, short?: true) =>
+    waitsSays({ amount: '20', ...(short && { short }) }, { came: of, byItself: false });
+  expect(waits({ final: false })).toBe(
+    'Your refund of $20.00 leaves by itself in a few minutes, once the payment is confirmed. Keep the money there until then.',
+  );
+  expect(waits({ final: true })).toBe('Your refund of $20.00 is approved and leaves by itself in a moment.');
+  expect(waits({ final: true }, true)).toBe(
+    'Your wallet has less than your refund of $20.00. It leaves by itself once the money is there.',
+  );
+  expect(waits({ final: false, ownBack: true })).toContain('You can send it in a few minutes');
 });
-// Catches: “about to leave, keep it there” and a second refund offered, for one that the seller's own wallet has sent already (#22927).
-it('says that a refund their own wallet has sent is on its way, and asks for nothing more', () => {
+// Catches: “about to leave, keep it there” and a second refund offered, for one that is on the network already (#22927).
+it('says that a refund our network has is on its way, and asks for nothing more', () => {
   const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '20', left: '17.5', back: '0', wallet: '0x42' });
   const sold = {
     ...came,
@@ -664,4 +670,42 @@ it('two buttons side by side go under each other where their words need more tha
     does = css.split('\n.gr-does {')[1]!.split('\n}')[0]!.replace(/\s+/g, '');
   expect(does).toContain('display:flex;flex-wrap:wrap;');
   expect(does).not.toContain('min-width:0');
+});
+// Catches: a customer's dollars that came by transfer for a membership, or to a seller who has only tills, and that no page shows.
+it('a transfer stands on the page of its membership, and is led to from the first page where there is no link', () => {
+  const offer = partial<Offer>({
+      id: 'o1',
+      code: CODE,
+      kind: 'member',
+      title: 'Calls',
+      amount: '50',
+      every: 'month',
+      state: 'open',
+      group: null,
+      got: '0',
+      createdAt: begins,
+    }),
+    loose = [
+      {
+        tx: `0x${'a'.repeat(64)}`,
+        log: 0,
+        from: `0x${'b'.repeat(40)}`,
+        amount: '50',
+        at: '2027-01-02T07:00:00.000Z',
+        same: true,
+        transaction: null,
+      },
+    ],
+    member = draw('link-o1', 'sam', { offers: [offer] }, [], page, true, { offer, loose });
+  expect(member.host.textContent).toContain('It paid for this');
+  member.close();
+  const hands = [{ code: CODE, title: 'Two mugs', count: 2 }],
+    home = draw('', 'sam', { hands });
+  const row = [...home.host.querySelectorAll('button')].find((b) => b.textContent?.includes('2 transfers to match or refund.'));
+  act(() => row?.click());
+  expect(home.to).toHaveBeenCalledWith('transfers');
+  home.close();
+  const all = draw('transfers', 'sam', { hands }, [], page, true, { offer: { ...offer, kind: 'sale' }, loose });
+  expect(all.host.textContent).toMatch(/Two mugs.*Refund it/s);
+  all.close();
 });

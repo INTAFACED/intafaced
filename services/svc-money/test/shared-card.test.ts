@@ -30,18 +30,28 @@ const wallet = () => {
   s.give(one, '100000');
   return one;
 };
-/** Somebody with a limit of $200 who shared a card with $100 a day. */
-const owner = async () => {
+/** Somebody with a limit of $200 who shared a card with $100 a day, or hasn't yet. */
+const owner = async ({ shared = true } = {}) => {
   const [me, mine, slot] = [s.someone(), wallet(), number()];
   const asks = s.payer(me);
   await asks.day('200');
-  const coin = { chainId: 84_532, token: USD };
-  const share = { from: 'signature' as const, coin, wallet: mine, nonce: slot, to: s.cards.address, amount: '100' };
-  expect((await s.leaves().ask({ userId: me, send: { ...share, validFrom: null, diesAt: inDays(1 / 24) } })).no).toBeNull();
-  s.cards.make(mine, slot, toUnits('100'));
+  const signs = async (one: Pick<Terms, 'nonce' | 'to' | 'amount'>, more: { yes?: true; diesAt?: string } = {}) => {
+    const { nonce, to, amount } = one;
+    const coin = { chainId: 84_532, token: USD };
+    const send = { from: 'signature' as const, coin, wallet: mine, nonce, to, amount, validFrom: null, diesAt: inDays(1 / 24), ...more };
+    return (await s.leaves().ask({ userId: me, send })).no;
+  };
+  const share = (amount: string, which = slot) => signs({ nonce: which, to: s.cards.address, amount });
+  if (shared) {
+    expect(await share('100')).toBeNull();
+    s.cards.make(mine, slot, toUnits('100'));
+  }
   return {
     me,
     mine,
+    share,
+    /** The owner's yes to one payment with the card. */
+    yes: (one: Terms) => signs(one, { yes: true, diesAt: one.diesAt }),
     take: (...takes: Terms[]) => s.door('people-pay').take({ userId: me, wallet: mine, takes }),
     takeFrom: (other: string, ...takes: Terms[]) => s.door('people-pay').take({ userId: me, wallet: other, takes }),
     /** Whoever holds the card hands it to the network. */
@@ -136,4 +146,115 @@ it('of many that ask at the same moment only so many get a yes that the card can
       expect(await it_.used()).toBe('200');
     }),
   );
+});
+
+// Holds: whatever fits beside the card fits also while the card's own payment is only in the newest blocks, promised or handed in past us.
+it('a payment of the card that can still be taken back leaves the rest of the day as it was', async () => {
+  for (const promised of [true, false]) {
+    const it_ = await owner();
+    const dinner = payment('100', { by: s.cards.address });
+    if (promised) expect((await it_.take(dinner)).ok).toBe(true);
+    it_.card(dinner);
+    await s.network.blocks(1);
+    await s.look();
+    expect(await it_.used()).toBe('100');
+    expect(await it_.take(payment('100.01'))).toEqual(no);
+    expect((await it_.take(payment('50'))).ok).toBe(true);
+    await final();
+    expect((await it_.take(payment('50'))).ok).toBe(true);
+    expect(await it_.take(payment('0.01'))).toEqual(no);
+    expect(await it_.used()).toBe('200');
+  }
+});
+
+/** Agreed to now, for a day in three days. */
+const onALaterDay = (amount: string, more: Partial<Terms> = {}) => payment(amount, { validFrom: inDays(3), diesAt: inDays(3.5), ...more });
+
+// Holds: on each later day the card can take all of its own again, and that much is kept free for it then.
+it('what the card has used today is kept free for it again on every later day', async () => {
+  const [took, goes] = [await owner(), await owner()];
+  took.card(payment('100'));
+  await final();
+  expect((await goes.take(payment('100', { by: s.cards.address }))).ok).toBe(true);
+  for (const it_ of [took, goes]) {
+    expect(await it_.used()).toBe('100');
+    expect(await it_.take(onALaterDay('100.01'))).toEqual(no);
+    await s.again();
+    const both = await Promise.all(['100', '100'].map((amount) => it_.take(onALaterDay(amount))));
+    expect(both.filter(({ ok }) => ok)).toHaveLength(1);
+    // Nothing of today is gone by that.
+    expect((await it_.take(payment('100'))).ok).toBe(true);
+    expect(await it_.used()).toBe('200');
+  }
+});
+
+// Holds: a payment with the card for a later day is a part of the card then, as it is today.
+it('a payment with the card for a later day is one amount on that day', async () => {
+  const it_ = await owner();
+  expect((await it_.take(onALaterDay('100', { by: s.cards.address }))).ok).toBe(true);
+  expect(await it_.take(onALaterDay('100.01'))).toEqual(no);
+  expect((await it_.take(onALaterDay('100'))).ok).toBe(true);
+});
+
+// Holds: a card is good for any day, so it has to fit beside all that is agreed to already.
+it('a card is shared only if it fits beside what is agreed to for every later day', async () => {
+  const it_ = await owner({ shared: false });
+  expect((await it_.take(onALaterDay('150'))).ok).toBe(true);
+  expect(await it_.share('50.01')).toBe('over_day');
+  // A no keeps nothing free.
+  expect(await it_.used()).toBe('0');
+  const both = await Promise.all([it_.share('50', number()), it_.share('50', number())]);
+  expect(both.sort()).toEqual([null, 'over_day'].sort());
+  expect(await it_.used()).toBe('50');
+});
+
+// Holds: a card that takes no more than before is shared again, also by somebody who lowered their own limit since.
+it('the same card for no more can always be signed again', async () => {
+  const it_ = await owner();
+  await s.payer(it_.me).day('50');
+  expect(await it_.share('100')).toBeNull();
+  expect(await it_.share('40')).toBeNull();
+  expect(await it_.share('100.01')).toBe('over_day');
+  expect(await it_.share('10', number())).toBe('over_day');
+});
+
+// Holds: after a yes the payment stands beside the card, and both have to fit.
+it('a yes to a payment that is promised already counts with all that the card can take then', async () => {
+  const [full, room] = [await owner(), await owner()];
+  const [dinner, lunch] = [payment('60', { by: s.cards.address }), payment('60', { by: s.cards.address })];
+  expect((await full.take(dinner)).ok).toBe(true);
+  expect((await full.take(payment('100'))).ok).toBe(true);
+  expect(await full.yes(dinner)).toBe('over_day');
+  expect(await full.used()).toBe('200');
+  // The no changed nothing: the card still pays it by itself.
+  await s.again();
+  expect(await full.used()).toBe('200');
+  full.card(dinner);
+  await final();
+  expect(await full.used()).toBe('200');
+  // It has paid that one for good, so a yes moves nothing any more.
+  expect(await full.yes(dinner)).toBeNull();
+  expect(await full.used()).toBe('200');
+
+  expect((await room.take(lunch)).ok).toBe(true);
+  expect((await room.take(payment('40'))).ok).toBe(true);
+  expect(await room.yes(lunch)).toBeNull();
+  expect(await room.used()).toBe('200');
+  expect(await room.take(payment('0.01'))).toEqual(no);
+});
+
+// Holds: a payment that the card has no room for any more needs room in the day like a new one, before a word of its owner makes it possible again.
+it('a yes or a higher limit for a payment that the card has no room for counts as one for more', async () => {
+  const it_ = await owner();
+  const dinner = payment('60', { by: s.cards.address });
+  expect((await it_.take(dinner)).ok).toBe(true);
+  expect((await it_.take(payment('100'))).ok).toBe(true);
+  // Without us the card pays all of its limit to somebody else, so dinner can't go now.
+  it_.card(payment('100', { by: s.cards.address }));
+  await final();
+  expect(await it_.used()).toBe('260');
+  expect(await it_.yes(dinner)).toBe('over_day');
+  expect(await it_.share('160')).toBe('over_day');
+  // The same limit again is nothing new.
+  expect(await it_.share('100')).toBeNull();
 });

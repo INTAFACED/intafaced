@@ -17,7 +17,9 @@ export interface BookLine {
   minor: string;
   fee: string;
   what: string;
+  /** Who sold it, counted it or gave it back. Null: the owner. */
   by: string | null;
+  asked?: string | null | undefined;
   day: string | null;
 }
 const two = (n: number): string => String(n).padStart(2, '0');
@@ -78,13 +80,14 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone(), ti
       till ? 'In the wallet at' : 'At the partner at',
       'Given back from',
       'Closed day',
+      'Refund asked by',
     ].map(say),
     ...rows.map(({ one, gross, back, guest, net, cash }) => [
       ...at(one.madeMs, zone),
       one.receipt,
       say(kindOf(one)),
       one.what,
-      one.back && !one.cash ? '' : (one.by ?? say('Owner')),
+      one.guest ? '' : (one.by ?? say('Owner')),
       as(gross),
       as(one.fee),
       as(back),
@@ -94,6 +97,7 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone(), ti
       ...(one.cash ? ['', ''] : at(one.bankMs, zone)),
       one.of,
       one.day ?? say('still open'),
+      one.asked ?? '',
     ]),
     [
       '',
@@ -108,6 +112,7 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone(), ti
       sum((r) => r.guest),
       sum((r) => r.net),
       sum((r) => r.cash),
+      '',
       '',
       '',
       '',

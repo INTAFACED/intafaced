@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { createPortal } from 'react-dom';
-import { add, cmp, mul, plain, sub, toPixel } from '../../base/dec.ts';
+import { add, cmp, isDec, mul, plain, sub, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import type { Dec, Level, Market } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -169,7 +169,7 @@ export function ProBook({
         key={l.price}
         type="button"
         data-price={l.price}
-        className={`${ask ? 'ask' : 'bid'}${here ? ' mine' : ''}${stop ? ' stop' : ''}${own !== null && cmp(own, l.price) === 0 ? ' picked' : ''}${at?.price === l.price ? ' under' : ''}`}
+        className={`${ask ? 'ask' : 'bid'}${here ? ' mine' : ''}${stop ? ' stop' : ''}${own !== null && isDec(own) && cmp(own, l.price) === 0 ? ' picked' : ''}${at?.price === l.price ? ' under' : ''}`}
         aria-label={`${ask ? 'Ask' : 'Bid'} ${priced(m, l.price)}, ${many(l.size, 8)} ${m.base}${here ? `. ${ownSays(here, m)}` : ''}${stop ? '. Your stop loss' : ''}`}
         onClick={() => {
           tick(4);

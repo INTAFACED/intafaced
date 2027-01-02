@@ -275,6 +275,10 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   ]) {
     const move = await anotherStop(page, trade.market, stop, target);
     await reviewed(page, move, target ? [stop, target] : []);
+    // The combined exit action and its Enter hint used to spill out of the button (#23431).
+    const action = page.locator('dialog.review .confirmFoot button.primary');
+    await expect(action.locator('kbd')).toBeVisible();
+    expect(await action.evaluate((button) => button.scrollWidth - button.clientWidth)).toBeLessThanOrEqual(0);
     if (!target) await expect(page.getByRole('dialog')).toContainText(/Remove/);
     await send(move);
     await protectedAt(stop, target);

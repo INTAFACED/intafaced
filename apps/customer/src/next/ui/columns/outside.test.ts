@@ -4,7 +4,7 @@ import { cost, d, none, NOW, passed } from '../../live/money/month.testkit.ts';
 import { movedOf } from '../../live/money/moved.ts';
 import type { Line } from '../../plug/money.ts';
 import { cameSaid } from '../glass/came.ts';
-import { cameOrWent } from './outside.ts';
+import { addedSaid, cameOrWent } from './outside.ts';
 
 const line = (id: string, over: Partial<Line> = {}): Line => ({
   id,
@@ -63,4 +63,17 @@ it('leaves the fee out of what went, and takes the amount where a list says no e
   const went = { what: 'withdrawal', amount: '-145', effect: '-145', fee: '1' } as const;
   expect(cameOrWent([line('went', went)])).toEqual([{ id: 'went', at: 1, amount: '-144', out: true }]);
   expect(cameOrWent([line('plain', { ...went, effect: null, fee: null })])[0]!.amount).toBe('-145');
+});
+
+// Catches: a new account's total went from $10,000 to $11,001 beside "$0.00 in 24h", and nothing there said that money had come (#23523).
+it('says under the total what came in the last 24 hours, and where when that is the wallet alone', () => {
+  const now = 100_000_000,
+    wallet = (id: string, over: Partial<Line> = {}) => line(id, { at: now - 1000, where: 'wallet', ...over });
+  const first = [wallet('usdc', { amount: '1000', effect: '1000' }), wallet('eth', { amount: null, coin: '0.001', effect: '1.53' })];
+  expect(addedSaid(first, now)).toBe('+$1,001.53 added to your wallet');
+  expect(addedSaid([...first, line('there', { at: now, effect: '5' })], now)).toBe('+$1,006.53 added');
+  expect(addedSaid([...first, wallet('went', { what: 'withdrawal', amount: '-2', effect: '-2' })], now)).toBe(
+    '+$1,001.53 added, −$2 taken out',
+  );
+  expect(addedSaid([wallet('old', { at: 1 }), wallet('waits', { state: 'on its way' })], now)).toBeNull();
 });

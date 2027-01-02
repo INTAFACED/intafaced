@@ -52,7 +52,7 @@ function speak(lang: 'es' | 'id'): void {
 const partial = <T,>(fields: Partial<T>): T => fields as T,
   id = (n: number): string => `7b3f2222-30b9-4155-8813-${String(n).padStart(12, '0')}`,
   now = String(Date.now());
-type Of = { readonly at: string; readonly me?: string; readonly open?: string };
+type Of = { readonly at: string; readonly me?: string; readonly manages?: true; readonly open?: string };
 /** Every page that names a cashier. */
 const pages = (name: string): readonly Of[] => [
   { at: '' },
@@ -63,8 +63,11 @@ const pages = (name: string): readonly Of[] => [
   { at: 'cashiers' },
   { at: 'cashiers', open: name },
   { at: 'book' },
+  { at: id(3), me: 'Ayu', manages: true },
+  { at: 'cashiers', me: 'Ayu', manages: true, open: name },
+  { at: 'book', me: 'Ayu', manages: true },
 ];
-function engineOf(name: string, me: string | null): ShopPart {
+function engineOf(name: string, me: string | null, manages: boolean): ShopPart {
   const sale: ShopSale = {
       id: id(1),
       minor: '4500',
@@ -76,9 +79,10 @@ function engineOf(name: string, me: string | null): ShopPart {
       by: name,
       split: null,
       closed: false,
-      refunded: '0',
-      refunds: [],
+      refunded: '5',
+      refunds: [{ id: id(6), sale: id(1), minor: '5', state: 'done', atMs: now, by: name, asked: name }],
     },
+    gave = { id: id(6), atMs: now, minor: '5', cash: true, what: '', by: name, asked: name },
     drawer: DrawerDay = {
       openedMs: now,
       openedBy: name,
@@ -111,11 +115,12 @@ function engineOf(name: string, me: string | null): ShopPart {
     owner: { read: () => 'alex', watch: () => () => {} },
     kept: { read: () => none, watch: () => () => {} },
     guests: async () => ({ offer: null, guests: [] }),
-    book: async () => ({ open, gaps: [], days: [] }),
+    book: async () => ({ open, gaps: [], days: [{ ...open, no: '1', closedMs: now, by: name }], gave: [gave] }),
     day: async () => ({
       checked: true,
       shop: { name: 'Kopi Satu', city: 'Ubud', number: 'ID9000000000001' },
       me,
+      manages,
       staff: [{ id: id(5), name }],
       sales: [sale, { ...sale, id: id(2), cash: { given: '5000' } }, { ...sale, id: id(3) }],
       asks: [{ id: id(4), sale: id(3), minor: '1500', by: name, atMs: now, no: false }],
@@ -131,11 +136,11 @@ const InUsd = (props: Parameters<typeof YourShop>[0]): JSX.Element => (
   </Speaks>
 );
 /** Each text of the page and each name that is read out. */
-async function read(Room: typeof YourShop, name: string, { at, me, open }: Of): Promise<readonly string[]> {
+async function read(Room: typeof YourShop, name: string, { at, me, manages, open }: Of): Promise<readonly string[]> {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host);
   await act(async () =>
-    root.render(<Room plug={partial<Plug>({})} at={at} engine={engineOf(name, me ?? null)} to={() => {}} door={() => {}} />),
+    root.render(<Room plug={partial<Plug>({})} at={at} engine={engineOf(name, me ?? null, !!manages)} to={() => {}} door={() => {}} />),
   );
   // What loads with the language.
   await vi.waitFor(async () => {

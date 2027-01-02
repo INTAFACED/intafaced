@@ -1,3 +1,4 @@
+import { endsPlainly } from '@intafaced/feature-kit';
 import { readSettings } from './env.js';
 import { Tests } from './lab/tests.js';
 import { Wants } from './lab/wants.js';
@@ -10,6 +11,7 @@ import { buildApp } from './routes/app.js';
 import { armStopPoint } from './stop-point.js';
 import { openDatabase } from './store/db.js';
 
+endsPlainly();
 const settings = readSettings();
 const { env } = settings;
 armStopPoint(env.LAB_STOP_AT, env.LAB_STOP_FILE);

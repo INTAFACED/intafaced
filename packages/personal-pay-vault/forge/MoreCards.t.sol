@@ -401,6 +401,8 @@ contract MoreCardsTest is WithPayOnce {
         vm.prank(vm.addr(0x77));
         cards.sendBack(id);
         require(usdc.balanceOf(owner) == 1_000 * DOLLAR && usdc.balanceOf(holder) == 7 * DOLLAR);
+        // Of our part nothing is left that we could ever collect.
+        require(payOnce.ours() == 0);
         // The other owner's dollars were never touched.
         require(usdc.balanceOf(address(cards)) == 10 * DOLLAR);
         cards.sendBack(second);

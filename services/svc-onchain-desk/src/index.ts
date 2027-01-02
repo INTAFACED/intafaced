@@ -1,4 +1,4 @@
-import { freezeReader, messageOf, signedInReader, patiently } from '@intafaced/feature-kit';
+import { endsPlainly, freezeReader, logged, messageOf, signedInReader, patiently } from '@intafaced/feature-kit';
 import Fastify from 'fastify';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
@@ -18,6 +18,7 @@ import { Limits } from './routes/limits.js';
 import { armStopPoint } from './stop-point.js';
 import { openDatabase } from './store/db.js';
 
+endsPlainly();
 const { env, ...settings } = readSettings();
 const signedIn = signedInReader(settings.edge, env.SERVICE_NAME);
 armStopPoint(env.ONCHAIN_DESK_STOP_AT, env.APP_ENV);
@@ -26,7 +27,7 @@ const server = Fastify({
   bodyLimit: 128 * 1024,
   // CoW's order numbers are 114 characters long.
   routerOptions: { maxParamLength: 128 },
-  logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+  logger: { level: env.LOG_LEVEL, serializers: logged },
 });
 const chain = new Chain(env.ONCHAIN_DESK_RPC_URL, env.ONCHAIN_DESK_LOG_RANGE);
 /** Tries of the first question. A node may be starting itself, or refuse once. */

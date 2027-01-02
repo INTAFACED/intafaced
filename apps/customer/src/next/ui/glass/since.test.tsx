@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
 import type { Account, Change, Event, Holding, Known, Live, Market, Plug, Position, Who } from '../../plug.ts';
+import type { Gap, Money } from '../../plug/money.ts';
 import type { Rest } from '../../plug/rest.ts';
 import { answersFrom } from '../../live/rest/index.ts';
 import * as whole from '../../live/say/whole.ts';
@@ -153,6 +154,7 @@ test('after a sale no sum from before it stands on the card, its page or in an a
     who = fixed(partial<Who>({ as: 'person', name: null, blocked: null })),
     positions = fixed<readonly Position[]>([partial<Position>({ market: 'BTC-PERP', side: 'long', profit: '4' })]),
     markets = fixed<readonly Market[]>([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', group: 'crypto' })]);
+  const gaps = fixed<readonly Gap[]>([]);
   const rest = answersFrom(
     partial<Parameters<typeof answersFrom>[0]>({ who, account, day: change, positions, markets, reach: 0, now: Date.now }),
     () => whole,
@@ -166,6 +168,7 @@ test('after a sale no sum from before it stands on the card, its page or in an a
     orders: fixed([]),
     trades: fixed([]),
     holdings: fixed<readonly Holding[]>([]),
+    money: partial<Money>({ gaps, people: cell({ is: 'loading' }), activity: (() => cell({ is: 'loading' })) as never }),
     change: () => change,
     rest: partial<Rest>(rest),
   });
@@ -267,5 +270,28 @@ test('after a sale no sum from before it stands on the card, its page or in an a
   for (const one of cards()) expect(one).not.toMatch(/Nothing changed|Checking/);
   act(() => events.set(is([])));
   for (const one of cards()) expect(one).toContain('Nothing changed.');
+  // Catches: $0.00 for the last 24 hours over "This isn’t known", with a MetaMask open that was never connected for trading (beta, 2 Jan 2027).
+  const words = 'This wallet isn’t connected for trading. Its trading account isn’t shown';
+  act(() => {
+    gaps.set(is([partial<Gap>({ id: 'trading', where: 'trading', words, unconnected: true })]));
+    events.set({ is: 'unknown', why: 'This wallet is not connected to your account. Connect it first.' });
+  });
+  for (const one of cards()) expect(one).toContain('–');
+  for (const one of [...cards(), answers()[0], answers()[2]]) {
+    expect(one).not.toMatch(/\$0\.00|nothing|Nothing changed/);
+    expect(one).toContain(`${words}.`);
+  }
+  // what their other wallet made is known, and says what isn't in it
+  act(() => change.set(is(day('-185.11', '9814.89'))));
+  for (const one of [...cards(), answers()[0], answers()[2]]) {
+    expect(one).toContain('185.11');
+    expect(one).toContain(`${words}.`);
+  }
+  // once it is connected, nothing made is nothing made
+  act(() => {
+    gaps.set(is([]));
+    change.set(is(day('0', '10000')));
+  });
+  for (const one of cards()) expect(one).toContain('$0.00');
   act(() => root.unmount());
 });

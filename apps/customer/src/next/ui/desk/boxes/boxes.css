@@ -588,50 +588,202 @@
     background: var(--hover);
     color: var(--accent);
   }
+  /* A low strip under the bar, so that the desk stays in sight while somebody chooses. */
   & .floating.deskAdd {
-    width: 416px;
+    width: max-content;
     max-width: calc(calc(100 * var(--vw, 1vw)) - 8px);
+    padding: 2px 8px 8px;
   }
   & .addGrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+  & .addGrid [role='group'] {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(var(--many), 90px);
+    grid-auto-rows: 64px;
     gap: 2px;
   }
+  & .addGrid .popName {
+    grid-column: 1 / -1;
+    align-self: end;
+    padding: 5px 4px 3px;
+  }
+  & .addGrid [role='group'] {
+    grid-template-rows: 24px;
+  }
   & .addGrid button {
-    height: 44px;
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 0 9px;
-    text-align: left;
-    touch-action: none;
-    color: var(--text);
-    cursor: grab;
-  }
-  & .addGrid span {
+    position: relative;
+    height: auto;
+    min-width: 0;
     display: grid;
-    gap: 1px;
+    grid-template: 38px 15px / minmax(0, 1fr);
+    gap: 2px;
+    align-content: center;
+    justify-items: center;
+    padding: 0;
+    touch-action: none;
+    color: var(--soft);
+    border-radius: var(--r);
   }
-  & .addGrid span b {
-    color: var(--fg);
-    font-weight: 540;
+  & .addGrid button[data-on] {
+    background: var(--hover);
+    box-shadow: var(--focus);
   }
-  & .glimpse {
-    font-style: normal;
-    width: 74px;
-    height: 26px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    font-size: var(--sm);
+  & .addGrid b {
+    max-width: 100%;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--sm);
+    font-weight: 500;
+    color: var(--text);
   }
-  & .glimpse .spark {
-    width: 62px;
+  & .addGrid button > i {
+    position: absolute;
+    inset: 4px 5px auto auto;
+    font-style: normal;
+    font-size: var(--sm);
+    color: var(--accent);
+  }
+  & .picture {
+    width: 64px;
+    height: 34px;
+  }
+  & .addWhere {
+    width: 196px;
+    display: grid;
+    grid-template-rows: 16px 15px minmax(0, 1fr) 15px 16px;
+    gap: 2px;
+    padding: 6px 0 0 14px;
+    border-inline-start: 1px solid var(--line);
+  }
+  & .addWhere > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .addWhere > b {
+    font-size: var(--body);
+    color: var(--fg);
+  }
+  & .addWhere > svg {
+    grid-row: 3;
+    align-self: center;
+    width: 100%;
+    height: 68px;
+  }
+  & .addWhere > span {
+    grid-row: 4;
+    font-size: var(--sm);
+    color: var(--text);
+  }
+  & .addWhere > small:last-child {
+    grid-row: 5;
+  }
+  & .addWhere rect {
+    fill: var(--hover);
+    stroke: var(--edge);
+    vector-effect: non-scaling-stroke;
+  }
+  & .addWhere rect[data-new] {
+    fill: color-mix(in srgb, var(--accent) 45%, transparent);
+    stroke: var(--accent);
+  }
+  @container desk (max-width: 1380px) {
+    & .addGrid [role='group'] {
+      grid-template-columns: repeat(var(--many), 80px);
+    }
+  }
+  /* No room beside the pictures: one line under them, and the desk itself shows the place. */
+  @container desk (max-width: 1260px) {
+    & .addWhere {
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 6px 4px 0;
+      border: 0;
+    }
+    & .addWhere > svg {
+      display: none;
+    }
+  }
+  /* What the desk would be, drawn over it. */
+  & .addPlaces {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    pointer-events: none;
+  }
+  & [data-adds] .box kbd {
+    visibility: hidden;
+  }
+  & [data-drag] .addPlaces {
+    display: none;
+  }
+  & .gives {
+    position: absolute;
+    padding: 8px 10px;
+    font-size: var(--sm);
+    color: var(--dim);
+    background: color-mix(in srgb, var(--panel) 84%, transparent);
+    border-radius: var(--corner);
+    box-shadow: var(--hair);
+    overflow: hidden;
+    white-space: nowrap;
+    animation: gives 0.16s ease-out;
+    transition:
+      left 0.12s ease-out,
+      top 0.12s ease-out,
+      width 0.12s ease-out,
+      height 0.12s ease-out;
+  }
+  & .addPlaces .landing {
+    pointer-events: auto;
+    cursor: pointer;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+    backdrop-filter: none;
+  }
+  & .landing > div {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    color: var(--soft);
+  }
+  & .landing .picture {
+    width: 128px;
+    height: 68px;
+    margin-bottom: 5px;
+  }
+  & .landing b {
+    color: var(--fg);
+    font-size: var(--body);
+  }
+  & .addPlaces > i {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 22px;
     height: 22px;
+    margin: -11px 0 0 -11px;
+    font-style: normal;
+    font-size: var(--sm);
+    color: var(--text);
+    background: var(--glass);
+    border-radius: var(--r);
+    box-shadow:
+      var(--hair),
+      0 0 0 3px var(--panel);
+    pointer-events: auto;
+    cursor: pointer;
   }
-  & .glimpse b {
-    font-weight: 540;
+  & .addPlaces > i[data-on] {
+    color: var(--accent);
+    box-shadow: var(--focus);
   }
   /* A chart that shares its place: the tabs say its name, and its tools keep to what fits beside them. */
   & .tools.tabbed {
@@ -683,4 +835,12 @@
 }
 .summit .boxes > .box:not([data-box='chart1']) .chart:is(:hover, :focus-within) .tools > .boxMore {
   opacity: 1;
+}
+@keyframes gives {
+  from {
+    left: var(--x);
+    top: var(--y);
+    width: var(--w);
+    height: var(--h);
+  }
 }

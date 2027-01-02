@@ -32,7 +32,7 @@ import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 import { wholeComes, wholeOf } from './whole.ts';
-import { asksWord } from '../manual.ts';
+import { asksWord, manualSays } from '../manual.ts';
 import { asksSafe, asksUp } from '../open-pages.ts';
 import { current, questionsOn } from './suggestion.ts';
 
@@ -572,8 +572,10 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     const own = read(s, names, primary);
     return besideTheirs(s.plug) ? { ...own, title: `${primary.de ? 'Dein eigenes Konto' : 'Your own account'}: ${own.title}` } : own;
   }
+  // "How much to buy" is what the first order's form asks, and the page that explains it stands in the list.
   if (
     soundsLikeQuestion(text) &&
+    !manualSays(text) &&
     /\b(buy|sell|long|short|close|reduce|flip|flatten|halve|reverse|dump|swap|convert|pay|exit|bid|move|withdraw|transfer|send|cancel|set|add|kauf\w*|verkauf\w*|schlie\w*|sende\w*|stornier\w*)\b/i.test(
       text,
     ) &&

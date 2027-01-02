@@ -1,9 +1,11 @@
 import { JetStreamEventBus } from '@intafaced/events';
+import { endsPlainly } from '@intafaced/feature-kit';
 import { readSettings } from './env.js';
 import { Raises } from './raises.js';
 import { build } from './server.js';
 import { Teller } from './tell.js';
 
+endsPlainly();
 const settings = readSettings();
 const { env } = settings;
 const { app, server, watch, close } = await build(settings);

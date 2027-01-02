@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { doneRecorded, outcomeHere, recordedSession, runRecorded, standOn, type Outcome } from '../../../base/recorded.ts';
+import { Feedback } from '../../../base/feedback.tsx';
 import { holds, whenOf } from '../../../base/recorded-words.ts';
 import { still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -103,6 +104,7 @@ export function TenRoom({ plug, id, part, turn, back }: TenProps): JSX.Element {
             Estimates
           </button>
         ) : null}
+        <Feedback />
       </div>
       {!hour || lost ? (
         <Pane className="tn-wait">

@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { getAddress } from 'viem';
@@ -201,8 +202,7 @@ export function coldWalletOf(raw: string, owner: string, ours: readonly string[]
   return lower;
 }
 
-const log = (msg: string, fields: Record<string, unknown>) =>
-  process.stderr.write(`${JSON.stringify({ level: 'warn', msg, ...fields })}\n`);
+const log = (msg: string, fields: Record<string, unknown>) => process.stderr.write(logLine({ level: 'warn', msg, ...fields }));
 
 function unreadReason(err: unknown): NonNullable<ProfitLockView['week']['unread']> {
   if (isRateLimitError(err)) return 'rate_limited';

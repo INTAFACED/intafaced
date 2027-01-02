@@ -45,7 +45,7 @@ import type { Away } from '../../plug/markets.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
 import { asksSpend, spendLive } from '../../base/can-spend.ts';
-import { asksWord, manual } from '../../base/manual.ts';
+import { asksWord, manual, manualSays } from '../../base/manual.ts';
 import { asksSafe as namesSecurity } from '../../base/open-pages.ts';
 import '../../base/manual-mark.css';
 import { unreadHere } from '../columns/can-pay.ts';
@@ -507,7 +507,7 @@ export function asked(plug: Plug, typed: string, known_: boolean, row?: Row): As
       ? toldOf(plug, `how is ${namedIn(plug, t)[0]!.symbol} doing`)
       : null);
   if (is) return is;
-  if (!known_ && questionsOn(plug) && soundsLikeQuestion(t) && !ASKS.test(t) && !formsOf(plug, t).length)
+  if (!known_ && questionsOn(plug) && soundsLikeQuestion(t) && !ASKS.test(t) && !manualSays(t) && !formsOf(plug, t).length)
     return comes(plug) ?? { ...NOTHING, title: 'I don’t understand that question', lines: [], go: null, foot: '' };
   if (does || known_ || t.length < 6 || !ASKS.test(t) || formsOf(plug, t).length) return null;
   // The engine answers from this person's account. Asked about everybody, or about one coin its answer doesn't name, it would answer another question.
@@ -525,7 +525,7 @@ export function asked(plug: Plug, typed: string, known_: boolean, row?: Row): As
   const late = !says && /\s/.test(t) ? comes(plug) : null;
   if (late) return late;
   // The page that answers it for any address stands in the list. "I can’t answer that yet" would cover it.
-  if (!says && questionOf(text)?.intent === 'sleep') return null;
+  if (!says && (questionOf(text)?.intent === 'sleep' || manualSays(t))) return null;
   return says
     ? { ...x, foot: x.ended?.counts ?? x.before ?? OWN }
     : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
