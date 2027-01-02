@@ -1,0 +1,4 @@
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await page.waitForTimeout(2000);
+await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /Pay by card/ }).first().click(); await page.waitForTimeout(5000);
+await t.snap('c01-card'); print(page.url(), (await page.locator('body').innerText()).slice(0,1400).replace(/\n+/g,' | '));
