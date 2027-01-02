@@ -1,5 +1,6 @@
 globalThis.say = print;
-await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await p.evaluate(()=>{window.__asks=false});
+globalThis.clear = async () => { await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); const b=p.getByRole('button',{name:'Call it back',exact:true}); if(await b.count()) { await b.last().click(); await kit.wait(3000); await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000);} say('row left', await b.count()); };
+globalThis.prov = async () => JSON.stringify(await Promise.race([p.evaluate(async()=>{ const P=[]; window.addEventListener('eip6963:announceProvider',e=>P.push(e.detail)); window.dispatchEvent(new Event('eip6963:requestProvider')); const m=P.find(x=>x.info.rdns==='io.metamask').provider; return {c: await m.request({method:'eth_chainId'}), a: await m.request({method:'eth_accounts'})}; }), kit.wait(6000).then(()=>'no answer from the provider')]));
+await clear(); say(await prov()); await p.evaluate(()=>{window.__asks=false});
 await p.mouse.click(1384,172); await kit.wait(1500); await p.getByRole('button',{name:'$500',exact:true}).first().click(); await kit.wait(2500); await p.getByRole('button',{name:/^(Review|Move|Withdraw)/}).last().click(); await kit.wait(3500); await hold(p, /Hold to/); await kit.wait(8000);
-say('ASK', ((await mm.asks())||'none').slice(0,200)); await mm.t.snap('ctl'); await btns();
-say(JSON.stringify(await Promise.race([p.evaluate(async()=>{ const P=[]; window.addEventListener('eip6963:announceProvider',e=>P.push(e.detail)); window.dispatchEvent(new Event('eip6963:requestProvider')); const m=P.find(x=>x.info.rdns==='io.metamask').provider; return {c: await m.request({method:'eth_chainId'}), a: await m.request({method:'eth_accounts'})}; }), kit.wait(6000).then(()=>'no answer from the provider')])));
+say('ASK', ((await mm.asks())||'none').slice(0,200)); await mm.t.snap('ctl'); await btns(); say(mm.t.ctx.pages().map(x=>x.url().slice(-60)).join('\n'));
