@@ -299,7 +299,7 @@ it('rounds the day down once, with the cent that two places hold together', () =
     },
   });
   // 100.5 and 70.254999 began the day with 170.754999, and 5.009999 came in.
-  const came = { ...bank.changes[1]!, id: 'came', kind: 'came', amount: '5.009999', name: null };
+  const came = { ...bank.changes[1]!, id: 'came', kind: 'came', amount: '5.009999', name: 'A friend' };
   expect(cashRecord(day, spending('100.5', '105.509999', [came]), both, [], 'Base')).toMatchObject({
     statement: { openingCash: '170.75', closingCash: '175.76', changes: [{ amount: '5.01' }] },
   });
