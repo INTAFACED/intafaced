@@ -1,0 +1,26 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=SOL-PERP`);
+await page.getByRole('form', { name: 'Order for SOL-PERP', exact: true }).waitFor({ timeout: 30000 });
+await kit.settlePage(page);
+print(await t.long('SOL', 500, { stop: 147 }));
+await page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last().click().catch(() => {});
+const f = page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
+const ready = () => page.waitForFunction(() => { const b = [...document.querySelectorAll('dialog.review .confirmFoot button')].find((x) => /^Confirm/.test(x.textContent)); return b && !b.disabled; }, null, { timeout: 15000, polling: 20 });
+const order = async (usd, before) => {
+  await f.getByRole('textbox', { name: 'Size' }).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type(String(usd), { delay: 50 });
+  await page.keyboard.press('Enter');
+  await ready();
+  if (before) await before();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 15000, polling: 20 }).catch(async () => print('a window stays', await page.locator('dialog[open]').innerText()));
+  await page.waitForTimeout(1000);
+  print('>>', await page.locator('.sent').innerText());
+};
+page.on('response', async (r) => { if (/venue\/submit$/.test(r.url())) print('SUBMIT', r.status(), (await r.text()).slice(0, 2500)); });
+// stop already passed when it arrives
+await order(300, () => kit.price('SOL', 146));
+await page.waitForTimeout(6000);
+print('>>', await page.locator('.sent').innerText(), await t.book());
+await t.snap('08-stop-missing');
