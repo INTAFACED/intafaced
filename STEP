@@ -1,6 +1,9 @@
 const l = await open('laptop');
-await l.page.getByRole('button', {name:'Run backtest'}).click(); await l.page.waitForTimeout(30000);
-await l.snap('lab-4');
-const x = await l.page.locator('body').innerText(); print((x.match(/[^\n]*over 1 trade[^\n]*/g)||['none']).join(' || ')); print((x.match(/[^\n]*over \d+ trade[^\n]*/g)||['none']).join(' || '));
-print(x.replace(/\n+/g,' · ').slice(150,900));
-print((await l.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(8).join(' | ').slice(0,700));
+const x = await l.page.locator('body').innerText(); print((x.match(/[^\n]*incomplete[^\n]*/g)||[]).join(' || '));
+await l.page.getByRole('button', {name:'No, change the words'}).click(); await l.page.waitForTimeout(2000);
+await l.page.locator('textarea:visible').first().fill('Buy BTC on the 1 hour chart when the close is above 1, $1,000 per trade, 50% stop, from 1 June 2026');
+await l.page.getByRole('button', {name:'Review strategy'}).click(); await l.page.waitForTimeout(6000);
+await l.page.getByRole('button', {name:'Run backtest'}).click(); await l.page.waitForTimeout(45000);
+await l.snap('lab-5');
+const y = await l.page.locator('body').innerText(); print((y.match(/[^\n]*(over \d+ trades?|incomplete|After costs|Too few)[^\n]*/g)||['none']).join(' || '));
+print(y.replace(/\n+/g,' · ').slice(150,700));
