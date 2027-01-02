@@ -1,4 +1,6 @@
 await page.setViewportSize({ width: 1710, height: 980 });
-await page.getByRole('button', { name: /Verify your wallet/ }).click(); await page.waitForTimeout(6000);
-const panel = () => page.locator('body').innerText().then(x => x.slice(x.lastIndexOf('Goes to your own wallet')).slice(0,900).replace(/\n+/g,' | '));
-print(await panel()); print((await kit.pressable(page)).slice(0,900)); await t.snap('orderwallet-verified');
+await page.getByRole('button', { name: /^Put \$10,000/ }).click(); await page.waitForTimeout(12000);
+await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{}); await page.waitForTimeout(1000);
+await page.getByRole('tab', { name: 'Money' }).click(); await page.waitForTimeout(8000); await t.snap('money-orderwallet');
+const over = () => page.evaluate(() => { const names = ['Wallet for orders','Month by month','Pay somebody','Spending','Get paid','Savings','Your wallet','Trading','Recent transfers','Coins you can own','From outside']; const at = []; for (const n of names) { const e = [...document.querySelectorAll('body *')].find(e => e.offsetParent && e.childElementCount === 0 && e.textContent.trim() === n && e.getBoundingClientRect().left > 80); if (!e) continue; const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); at.push(n + ' y=' + Math.round(r.y) + (r.bottom <= innerHeight && top && !e.contains(top) && !top.contains(e) ? ' COVERED by ' + (top.textContent || top.className).slice(0, 40) : '')); } return at.join('; '); });
+print(await over()); print('wallet for orders shown: ' + /Wallet for orders/.test(await page.locator('body').innerText()));
