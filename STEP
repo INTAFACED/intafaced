@@ -1,3 +1,5 @@
-await t.go('/trade'); await page.waitForTimeout(4000);
-print(await t.snap('n0-desk'));
-print((await kit.squash(page.locator('body'))).slice(0,1500));
+print(await t.long('SOL', 1000, { stop: 145 }));
+await page.getByRole('button', {name: /^Walk away/}).first().click(); await page.waitForTimeout(3000);
+print(await t.snap('n1-leave'));
+print((await kit.squash(page.locator('body'))).match(/Walk away.{0,600}/g));
+print(await kit.pressable(page));
