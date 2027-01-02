@@ -445,6 +445,7 @@ const worthOf = perKey((range): Live<readonly Point[]> =>
 );
 export const worth = (range: Range): Live<readonly Point[]> => worthOf(range);
 
+// The open trades and what protects them.
 // ---------------------------------------------------------------- positions and orders
 
 const protectionsOf = async (from: VenueApi, one: string, signal: AbortSignal, restsOn?: 'engine') => {
