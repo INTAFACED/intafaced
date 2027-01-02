@@ -203,7 +203,7 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
             traced,
             asOf: new Date().toISOString(),
             asOfHeight: head?.height ?? null,
-            ...(head && behind ? { behindSince: Math.floor(head.blockTime.getTime() / 1000) } : {}),
+            ...(ours && behind ? { behindSince: head && Math.floor(head.blockTime.getTime() / 1000) } : {}),
           };
         } catch (err) {
           throw toTrpcError(err);
