@@ -1165,7 +1165,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   }
 
   /** An owner's permission counts for their sub-accounts too, and it is rare, so all of them go. */
-  private forgetPermissions(): void {
+  private forgetPermissions(sent: VenueIntentKind): void {
+    if (ORDER_INTENTS.has(sent)) return;
     this.permissionsSeq += 1;
     this.permissions.clear();
   }
@@ -1274,9 +1275,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
     const accountKey = accountKeyOf(prepared.account);
-    const changesPermissions = !ORDER_INTENTS.has(prepared.intent.kind);
     this.bumpAccountEpoch(accountKey);
-    if (changesPermissions) this.forgetPermissions();
+    this.forgetPermissions(prepared.intent.kind);
     try {
       const answer = await this.post<VenueSubmitOutcome>({
         path: '/submit',
@@ -1301,7 +1301,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       }
     } finally {
       this.bumpAccountEpoch(accountKey);
-      if (changesPermissions) this.forgetPermissions();
+      this.forgetPermissions(prepared.intent.kind);
     }
   }
 }
