@@ -1,1 +1,1 @@
-const ent=async(nm,link,pin)=>{const k=await kit.another('phone',nm); const p=k.page??k.t?.page; p.setDefaultTimeout(9000); await p.goto(link); await p.waitForTimeout(3000); const i=p.getByLabel('PIN').last(); if(await i.count()){await i.fill(pin); await p.getByRole('button',{name:/^Open the till/}).click(); await p.waitForTimeout(3000);} print(nm,cl(await S(p,420)),'|',(await BT(p)).slice(0,420)); return p;}; globalThis.ent=ent; globalThis.AP=await ent('ana',LA,'482613');
+globalThis.BP=await ent('budi',LB,'739154');
