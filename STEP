@@ -1,0 +1,11 @@
+await t.go('/my/savings');
+await page.getByRole('textbox', { name: /Keep in wallet/ }).fill('700');
+await page.getByRole('button', { name: 'Turn on savings', exact: true }).click();
+await kit.wait(15000);
+print((await page.evaluate(() => document.body.innerText)).slice(0, 900));
+await page.goto(`${kit.PUBLIC}/my/shop`);
+await page.getByLabel('Shop name').fill('Kopi Ubud');
+await page.getByLabel('Town').fill('Ubud');
+await page.getByRole('button', { name: 'Open the shop' }).click();
+await kit.wait(5000);
+print(await page.evaluate(() => document.querySelector('.till-box')?.innerText));
