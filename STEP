@@ -1,11 +1,5 @@
-await page.getByRole('button', { name: 'Go back' }).click();
-await page.getByRole('button', { name: 'Close search' }).click({ timeout: 1000 }).catch(() => {});
-await page.keyboard.press('Control+k');
-const input = page.getByRole('combobox', { name: 'Search, trade or do anything' });
-await input.fill('long 0.1 btc stop 45000 over 180 minutes');
-await page.waitForTimeout(1500);
-await input.press('Enter');
-await page.waitForTimeout(4000);
-await t.snap('spread-review3');
+await page.getByRole('button', { name: 'Allow stops' }).click();
+await page.waitForTimeout(8000);
+await t.snap('spread-review4');
 const d = page.getByRole('dialog').last();
-return { dialog: (await d.innerText()).slice(-2000), p: String(await kit.pressable(page)).slice(0, 900) };
+return { dialog: (await d.innerText().catch(()=>'none')).slice(-2000), p: String(await kit.pressable(page)).slice(0, 900) };
