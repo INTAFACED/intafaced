@@ -1,37 +1,8 @@
-const two = await Promise.all([0]).then(async () => {
-  const out = {};
-  for (const size of ['laptop', 'phone']) {
-    const n = await kit.openTester({ size });
-    const p = n.page, who = kit.freshTester();
-    await p.goto('/register');
-    await p.getByLabel('Email', { exact: true }).fill(who.email);
-    await p.getByRole('button', { name: 'Send code', exact: true }).click();
-    await p.getByLabel('6-digit code', { exact: true }).fill(await n.mailedCode(who.email, 'signup-code'));
-    await p.getByRole('heading', { name: 'About you' }).waitFor();
-    const nat = p.getByLabel('Nationality', { exact: true }), home = p.getByLabel('Country of residence', { exact: true });
-    const top = () => nat.evaluate((s) => [s.value, [...s.options].map((o) => o.value).filter(Boolean).slice(0, 3)]);
-    const before = [await home.inputValue(), await top()];
-    await home.selectOption('ID');
-    const after = await top();
-    await p.getByLabel('Full legal name', { exact: true }).fill('TEST Walk Person');
-    await p.getByLabel('Birth date · DDMMYYYY', { exact: true }).fill('01051990');
-    await p.getByRole('radio', { name: 'No', exact: true }).check();
-    await p.getByLabel('Choose a password', { exact: true }).fill(who.password);
-    await p.getByRole('button', { name: 'Create account', exact: true }).click();
-    const refused = await p.getByRole('alert').innerText();
-    await n.snap('about');
-    await p.getByLabel('Province', { exact: true }).selectOption({ index: 1 });
-    await nat.selectOption('ID');
-    await p.getByRole('button', { name: 'Create account', exact: true }).click();
-    await p.waitForURL((u) => !/^\/(login|register)/.test(u.pathname));
-    await p.goto('/security');
-    const h = p.getByRole('heading', { name: 'If you find a security hole' });
-    await h.scrollIntoViewIfNeeded();
-    const said = await h.locator('xpath=..').innerText();
-    await n.snap('security');
-    out[size] = { before, after, refused, said };
-    await n.ctx.close();
-  }
-  return out;
-});
-print(JSON.stringify(two, null, 1));
+const t = await home('laptop'), p = t.page; await p.setViewportSize({ width: 1710, height: 980 });
+await p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); await kit.wait(2500);
+const mark = +(await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/Mark ([\d,.]+) Index/)[1].replace(/,/g, '');
+const up = Math.round(mark * 1.025), s = `long eth $3000 if it breaks above ${up} stop ${Math.round(up * 0.98)}`;
+print('mark', mark, '>', s); print('search:', (await t.ask(s)).slice(0, 700)); await t.snap('after-search');
+await p.keyboard.press('ArrowDown'); await kit.wait(500); print('second choice:', (await kit.squash(p.locator('.waitDoes'))).slice(0, 500)); await p.keyboard.press('ArrowUp'); await kit.wait(300);
+await p.keyboard.press('Enter'); await kit.wait(2000); const al = p.getByRole('button', { name: /^Allow stops/ }).filter({ visible: true }).last(); if (await kit.vis(al)) { await al.click(); await kit.wait(3500); } print('review:', (await kit.squash(p.locator('dialog.review'))).slice(0, 900)); await t.snap('after-review');
+const yes = p.locator('dialog.review').getByRole('button', { name: /^Confirm/ }).last(); await yes.click(); await kit.wait(3000); const b = await kit.venueBook(t.madeWallet().address.toLowerCase()); print('exchange', JSON.stringify(b.orders.map((o) => [o.symbol, o.side, o.remaining, o.price, o.trigger?.price])), 'positions', b.positions.length);
