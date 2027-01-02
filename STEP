@@ -1,0 +1,5 @@
+const go=async(size,key)=>{ const fr=kit.freshTester(); const t=await kit.openTester({size,invited:fr,shotName:(x)=>`${size}-${x}.webp`}); t.who=fr; const p=t.page;
+await p.goto('/'); await p.waitForTimeout(2500); await p.getByRole('button',{name:'Buy Bitcoin'}).first().click(); await p.waitForTimeout(1000);
+await p.locator('button:visible',{hasText:'$100'}).filter({hasNotText:'$1,000'}).first().click().catch(async()=>p.getByText('$100',{exact:true}).last().click()); await p.waitForTimeout(600);
+await p.getByRole('button',{name:/Create an account/}).last().click(); const f=kit.getFunded(t).catch((e)=>String(e)); await p.waitForTimeout(5000); await t.snap('opened'); print(size,(await kit.squash(p.locator('body'))).match(/How much to buy.*/)?.[0]?.slice(0,420)); await f; return t;};
+await go('phone'); await go('laptop');
