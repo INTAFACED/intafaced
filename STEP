@@ -1,4 +1,4 @@
 const o = globalThis.__b;
-await o.page.locator('button', { hasText: '2 Jan' }).filter({ hasNotText: '@' }).first().click(); await kit.wait(3000);
+await o.page.getByText('trader_18...').or(o.page.getByText(/^trader_18/)).filter({ visible: true }).first().click().catch(e=>print('tile', e.message.slice(0,80))); await kit.wait(3000);
 print(JSON.stringify(await kit.pressable(o.page)).slice(-500));
 await o.snap('p-person');
