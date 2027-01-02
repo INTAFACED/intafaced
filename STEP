@@ -1,10 +1,2 @@
-const out = [];
-for (const m of [L, P]) {
-  await m.page.getByRole('button', { name: 'Buy Bitcoin', exact: true }).first().click({ timeout: 8000 });
-  await m.page.waitForTimeout(1800);
-  await m.page.getByText('$500', { exact: true }).first().click({ timeout: 5000 }).catch((e) => out.push(String(e).slice(0, 120)));
-  await m.page.waitForTimeout(1200);
-  await m.snap('02');
-  out.push(m.page.url());
-}
-return out.join('\n');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","mood":"all","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAwR0q3BUYZktCHgmYCynQ\nEBwMus0j5kCr8GD3IoXEjpwhGGyYpYZ3xc1zGSEaQy2T89rl8jZPqU59YTSzeP7O\nJg49LJfqsYObPOTGwO7J1CTLDv+QcmBo8HloyX9UoMe6SOXdBrBGF3mX7etmWCcG\nFekjCOQAm6MxcAepLbOSveP0vndGQd6bXDYEB4VQ/gRhPEQqaKc5JYp1UbGib1Bn\nb4Zv/CzjUv73zpqfAz/HxH/SeAF2bD6EvnoFoVZZlGoIaLuQQcz4wIdhwqNVb5uW\nw/b0yGjZLCvKtPlu0OtqgSfVL/J0xfEIzJVMS1pB5DvUOsz38gCIMjJ9CJ4Lzbl3\nq8AxK/R81FffoXczkHHL8Yr/Z8cMq42K3ajn/k8UEAHFyZD/5XU+pxYsiYWRxy0Z\nQEEsLZYDA04cixZUbHBWEzComtXljH1ed12HTa3xiw2ZcvfdGVnVl/lWh6p+KXAc\nkvH8VxawjXgyxOV1rrvdlSm1IzWM6rDTvVcZ8SJPb7UZJtvwPi613sDR2hLXVwPS\nkWUbxBXCnwG/6IdacAhqlmgQEMT2GfNkRLXlnyjYRP6V3mo9ED3vvjNjg4FP+Sgo\nOE8n2VfgmIlk890C6LMfbDl0GX/xD55a+nNdvvmWh7xmTFxOXgUYqME3LF3RLMA4\n6Yykw0RbGXOwCue6Nik2CZECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
