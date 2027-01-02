@@ -101,7 +101,10 @@ fn a_double_payment_that_somebody_settled_is_quiet_and_every_other_one_still_rin
     let second = twice(&k, &bank, "60000", "324");
     assert_eq!(kinds(&k), ["paid_twice", "paid_twice"]);
     let ids: Vec<String> = rings(&k).into_iter().map(|one| one.0).collect();
+    // The first look at the partner's statement writes today down. What is compared stands after it.
+    tick(&k);
     let before = books(&k);
+    assert!(before.contains("running"), "{before}");
 
     // Whoever may only read, or gives no reason, ends nothing.
     assert_eq!(says(&k, &["admin:read"], &ids[0], true, WHY).0, 403);
