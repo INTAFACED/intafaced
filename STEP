@@ -1,6 +1,13 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await t.ask('download my data'); await page.waitForTimeout(1500);
-const q = (await page.getByRole('dialog').last().innerText()).slice(0,300);
-await page.keyboard.press('Enter'); await page.waitForTimeout(6000); await t.snap('a12-mydata');
-const d = (await page.getByRole('dialog').last().innerText().catch(()=>'(nodialog)')).slice(0,900);
-return [q, d, (await page.locator('button:visible').allInnerTexts()).filter(x=>/download|save|account|trades/i.test(x)).join(' | ')];
+await t.snap('a13-mydata');
+const out = {};
+for (const [key, re] of [['account', /^Your account\s*sign-in methods/], ['trades', /^Trades and money/]]) {
+  const got = page.waitForEvent('download', { timeout: 30000 }).catch(()=>null);
+  await page.getByRole('button', { name: re }).first().click();
+  const d = await got; if (!d) { out[key] = 'no file: ' + (await page.locator('body').innerText()).slice(-700); continue; }
+  const s = await d.createReadStream(); let text=''; for await (const c of s) text += c;
+  if (key === 'account') { const j = JSON.parse(text); out[key] = { name: d.suggestedFilename(), keys: Object.keys(j), sizes: Object.fromEntries(Object.entries(j).map(([k,v])=>[k, Array.isArray(v)?v.length:typeof v])), secretish: (text.match(/"[^"]*(password|secret|token|privateKey|sessionId|webhook|code)[^"]*"\s*:/gi)||[]) }; }
+  else out[key] = { name: d.suggestedFilename(), lines: text.split('\n').length, head: text.replace(/0x[0-9a-fA-F]{10,}/g,'0x…').slice(0,1500) };
+  await page.waitForTimeout(1500);
+}
+await t.snap('a14-mydata-saved');
+return out;
