@@ -1,6 +1,6 @@
-const p = await open('phone'); await p.page.keyboard.press('Escape');
-await page.bringToFront(); await page.reload(); await page.waitForTimeout(8000);
-await t.ask('I need help from a person');
-await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).slice(0,400).replace(/\n/g,' · '));
-print(await kit.pressable(page).then(s=>s.slice(0,600)));
+await t.ask('Write to Support');
+await page.getByRole('button',{name:/^Open/}).first().click();
+await page.waitForTimeout(3000);
+print(page.url()); print((await page.locator('body').innerText()).slice(0,600).replace(/\n/g,' · '));
+await t.snap('support');
+print((await kit.pressable(page)).slice(0,900));
