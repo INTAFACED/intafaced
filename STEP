@@ -1,5 +1,9 @@
+await m.bringToFront();
 const b = m.getByRole('button',{name:'Hold to protect'});
-await b.scrollIntoViewIfNeeded(); await b.hover({force:true}); await m.mouse.down(); await m.waitForTimeout(3200); await m.mouse.up();
-await m.waitForTimeout(40000);
+await b.evaluate(e => e.scrollIntoView({block:'center'}));
+await m.waitForTimeout(1500);
+const r = await b.boundingBox();
+await m.mouse.move(r.x + r.width/2, r.y + r.height/2); await m.mouse.down(); await m.waitForTimeout(3500); await m.mouse.up();
+await m.waitForTimeout(45000);
 await m.screenshot({ path: '/tmp/w5988v/gh/m-protected.png' }).catch(()=>{});
-return [(await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900).replaceAll(HEIR,'[heir]'), (await kit.pressable(m)).slice(-400)];
+return (await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900).replaceAll(HEIR,'[heir]');
