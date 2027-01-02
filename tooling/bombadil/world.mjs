@@ -341,9 +341,21 @@ export async function world({
     now.sent
       .filter((one) => one.by && one.who !== null && one.by !== persons[one.who].id)
       .map((one) => ({ rule: 'actsAsWhoIsIn', what: `an order left for somebody who had signed out (${one.name.split(':').at(-1)})` }));
+  /** What the app waits for, for a fault that is a wait: the questions without an answer for over two seconds, and those whose newest answer was a no. */
+  const [open, refused] = [new Map(), new Map()];
+  const asks = () => [
+    ...[...open.values()]
+      .filter((one) => Date.now() - one.at > 2000)
+      .map((one) => `${one.path}, no answer for ${Math.round((Date.now() - one.at) / 1000)} s`),
+    ...[...refused].map(
+      ([path, no]) =>
+        `${path}, ${no.status} ${no.code ?? ''} ${Math.round((Date.now() - no.at) / 1000)} s ago${no.again ? `, again in ${no.again} s` : ''}`,
+    ),
+  ];
   /** Nobody is signed in: then there is nothing of theirs to compare. */
   const nobody = () => ({
     at: Date.now(),
+    asks: asks(),
     began: now.began,
     mood,
     calmFor: calm() ? Date.now() - Math.max(now.until, now.began) : 0,
@@ -375,6 +387,7 @@ export async function world({
     const dollars = balances.find((b) => b.asset === 'USDC');
     const seen = {
       at: Date.now(),
+      asks: asks(),
       began: now.began,
       mood,
       calmFor: calm() ? Date.now() - Math.max(now.until, now.began) : 0,
@@ -615,6 +628,8 @@ export async function world({
           return gone(res);
         }
       }
+      if (api) open.set(req, { path: at.pathname, at: Date.now() });
+      res.on('close', () => open.delete(req));
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
       const from = await ask(req.method, req.url, { ...headers, 'accept-encoding': 'identity' }, sending);
       keep(from.headers['set-cookie']);
@@ -637,6 +652,19 @@ export async function world({
           entry.went += ', answer lost';
           return gone(res);
         }
+        return void res.writeHead(from.statusCode, back).end(whole);
+      }
+      if (/event-stream/.test(from.headers['content-type'] ?? '')) open.delete(req);
+      if (api && from.statusCode < 400) refused.delete(at.pathname);
+      else if (api) {
+        const whole = await body(from);
+        const { code, error, retryAfterSeconds } = parsed(whole.toString()) ?? {};
+        refused.set(at.pathname, {
+          at: Date.now(),
+          status: from.statusCode,
+          code: code ?? error?.code,
+          again: retryAfterSeconds ?? error?.retryAfterSeconds,
+        });
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       const html = /text\/html/.test(from.headers['content-type'] ?? '');
