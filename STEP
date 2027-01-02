@@ -1,5 +1,5 @@
 const pg = p.page;
-await pg.goto('https://app.local-test.invalid/uc/account'); await kit.wait(6000);
-await p.snap('b3-phone-protect');
-print((await pg.locator('body').innerText()).slice(0,300));
-print(JSON.stringify(await kit.pressable(pg)).slice(0,800));
+await pg.getByRole('button',{name:/^Protect your money/}).click(); await kit.wait(4000);
+await p.snap('b4-phone-protect');
+print(JSON.stringify(await kit.pressable(pg)).slice(0,500));
+const c = pg.getByRole('button',{name:/Create|Connect main key|Set up|Make/}); print(await c.count(), await c.allInnerTexts());
