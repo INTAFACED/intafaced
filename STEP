@@ -1,29 +1,21 @@
 t = await open('phone');
 const page = t.page;
-const st = await globalThis.fx.twapFixture(page);
-st.mixed = true; st.extra = 2; globalThis.pst = st;
+await page.unroute('**/api/v1/venue/**');
 const origin = new URL(page.url()).origin;
-const out = {};
-await page.goto(origin + '/home'); await page.waitForTimeout(8000);
-const card = page.locator('.coming:visible').first();
-await card.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
-out.home = await card.innerText();
-await t.snap('mixed-home');
-for (const q of ['my orders', 'what do i have open']) {
-  await t.ask(q); await page.waitForTimeout(3000);
-  out[q] = (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).slice(0, 900);
-  await t.snap('mixed-search-' + q.split(' ')[0]);
-  await page.getByRole('button', { name: 'Close search' }).click({ timeout: 2000 }).catch(() => {});
-}
-for (const [name, opts] of [['mix-half', { half: true, send: false }], ['mix-close', { send: false }]]) {
-  await page.goto(origin + '/home'); await page.waitForTimeout(4000);
-  try { out[name] = String(await t.close('BTC', opts)).slice(0, 1100); await t.snap(name); } catch (e) { out[name] = String(e).slice(0, 400); }
+const tries = [];
+for (let i = 0; i < 3; i++) {
+  await page.goto(origin + '/home'); await page.waitForTimeout(3000);
+  const a = String(await t.close('BTC')).slice(0, 200);
+  await page.waitForTimeout(3000);
+  await t.snap('close-receipt-' + i);
+  const d = (await page.getByRole('dialog').last().innerText().catch(() => 'no sheet')).slice(0, 400);
+  tries.push([a, d]);
   await page.getByRole('button', { name: 'Close this page' }).click({ timeout: 2000 }).catch(() => {});
+  if (!/didn.t go out/.test(d)) break;
 }
-await page.goto(origin + '/home'); await page.waitForTimeout(4000);
-await t.ask('move my btc stop to 46000'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-await t.snap('mix-move-stop');
-out.move = (await page.getByRole('dialog').last().innerText()).slice(0, 1100);
-await page.getByRole('button', { name: 'Close this page' }).click({ timeout: 2000 }).catch(() => {});
-out.writes = st.writes;
-return out;
+await page.waitForTimeout(40000);
+await page.goto(origin + '/home'); await page.waitForTimeout(7000);
+const homeAfter = await page.locator('.coming:visible').first().innerText().catch(() => 'no card');
+await t.ask('my orders'); await page.waitForTimeout(3000);
+const searchAfter = (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).slice(0, 700);
+return { tries, homeAfter, searchAfter };
