@@ -1,13 +1,6 @@
 const s = Date.now();
-await me.page.keyboard.type('Germany');
-await me.page.keyboard.press('Enter');
-await me.page.waitForTimeout(300);
-const ss = me.page.locator('select:visible');
-const n = await ss.count();
-for (let i=0;i<n;i++) { const v = await ss.nth(i).inputValue(); if (!v) await ss.nth(i).selectOption({label:'Germany'}).catch(()=>{}); }
-await me.page.getByRole('button', { name: 'No', exact: true }).click({timeout:4000}).catch(()=>me.page.mouse.click(816,509));
-await me.page.mouse.click(680,557);
-await me.page.keyboard.type(me.who.password);
-await me.page.waitForTimeout(700);
-await me.snap('14');
+await me.page.getByRole('button', { name: 'Create account' }).click({ timeout: 8000 });
+globalThis.paid = kit.getFunded(me).catch((e) => String(e));
+await me.page.waitForTimeout(1500);
+await me.snap('15');
 return Date.now() - s;
