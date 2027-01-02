@@ -315,6 +315,7 @@ it('no field reads an amount by itself', () => {
       'ui/rooms/get-paid/invoice.tsx': 'asks in the words of the counter, speech/meant.tsx',
       'ui/rooms/pay/abroad.tsx': 'the money of another country, by how it is written there',
       'ui/rooms/pay/bring.tsx': 'hands it to the shared one',
+      'ui/rooms/pay/shop-joins.tsx': 'asks in the words of the counter, speech/meant.tsx',
       'ui/rooms/shop/money.tsx': 'asks in the words of the counter, speech/meant.tsx',
       'ui/rooms/till/counter.tsx': 'asks in the words of the counter, speech/meant.tsx',
       'ui/rooms/till/sale.tsx': 'asks in the words of the counter, speech/meant.tsx',

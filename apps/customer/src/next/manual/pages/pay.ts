@@ -43,6 +43,19 @@ export default {
       ],
     },
     {
+      title: 'A shop that isn’t here yet',
+      has: [
+        {
+          steps: [
+            'In Pay choose **A shop that isn’t here yet** and type the price.',
+            'The owner scans your code with their phone and opens an account. The price stands in their till.',
+            'They press **Show code**. Press **Scan the shop’s code**, check the name and the price, and pay.',
+          ],
+        },
+        'The shop can change the price. You pay what you read in the review.',
+      ],
+    },
+    {
       title: 'Ask somebody for money',
       has: [
         {
