@@ -1,8 +1,12 @@
+await page.context().setOffline(false);
+await page.reload(); await page.waitForTimeout(9000);
+if (!(await page.getByText('You can spend').count())) { await t.go('/money'); await page.waitForTimeout(6000); }
+const head = async () => { const m = await page.locator('body').innerText(); const i = m.search(/You (can|could) spend/); return m.slice(i, i+220).replace(/\n+/g,' | '); };
+const out = { online: await head() };
 await page.context().setOffline(true);
-await page.waitForTimeout(100000);
-await t.snap('off-money');
-const m = await page.locator('body').innerText();
-const out = { money: m.slice(0,500) };
-await t.ask('how much can I spend'); await page.waitForTimeout(3000); await t.snap('off-ask');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+let last = 0;
+for (const s of [10, 30, 55, 70, 100, 130]) { await page.waitForTimeout((s-last)*1000); last = s; out['off'+s] = await head(); await t.snap('off2-'+s); }
+await page.context().setOffline(false);
+await page.waitForTimeout(12000);
+out.back = await head();
 return out;
