@@ -579,7 +579,7 @@ export function positionOf(
   return {
     market: one.symbol,
     side: one.side,
-    size: one.size,
+    size: `${one.size}1`,
     entry: one.entryPrice,
     mark: one.markPrice,
     value: value ?? '0',
