@@ -1,3 +1,3 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const p = t.page; await t.snap('k3-now');
-const by = p.getByText('Compare', { exact: false }).first(); print('compare', await by.count()); const s = await kit.squash(p.locator('body')); const i = s.search(/Win rate/); print(s.slice(Math.max(0, i - 200), i + 700));
-print('selects', JSON.stringify(await p.locator('select, [role=combobox], [role=radiogroup], [role=tablist]').evaluateAll((x) => x.map((e) => (e.getAttribute('aria-label') ?? '') + ':' + e.textContent.slice(0, 120)))));
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const p = t.page;
+await p.getByLabel('Compare by').selectOption({ label: 'By checklist' }); await sleep(600); const s = await kit.squash(p.locator('body')); const i = s.indexOf('Result Not all') > 0 ? s.indexOf('Result Not all') : s.indexOf('All ticked'); print('desk', s.slice(Math.max(0, i - 90), i + 260)); await t.snap('k4-desk');
+await p.goto(`${kit.PUBLIC}/activity`); await sleep(3500); const l = p.getByRole('tab', { name: 'Checklist' }).or(p.getByRole('radio', { name: 'Checklist' })).or(p.getByRole('button', { name: 'Checklist', exact: true })).first(); print('activity has it', await l.count()); if (await l.count()) { await l.click(); await sleep(700); print('laptop', (await kit.squash(p.locator('.a-from'))).slice(0, 300)); await t.snap('k4-activity'); }
