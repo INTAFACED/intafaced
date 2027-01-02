@@ -171,7 +171,7 @@ const mark = (of: string): JSX.Element => (
 export const shortAddress = (to: string): string => `${to.slice(0, 6)}…${to.slice(-4)}`;
 
 /** A sale opens in the till's own room where that is open here, else on its public page. */
-function useSale(): (code: string) => void {
+export function useSale(): (code: string) => void {
   const rooms = useKnown(usePlug().more?.rooms),
     { leave } = useContext(HouseIs);
   return (code) =>
@@ -422,8 +422,10 @@ export function Ways({
     abroad: { codes },
   },
   invoice,
+  joins,
 }: {
   begins: Begins;
+  /** The shop they stand in takes nothing of ours. */ joins: () => void;
   engine: Pick<PayPart, 'bank' | 'abroad'>;
   invoice: (id: string) => void;
 }): JSX.Element {
@@ -493,6 +495,11 @@ export function Ways({
         <Go press={() => begins.shop(null)} face={mark('wallet')} title="Scan a shop’s code">
           {abroad ? 'Indonesia, Singapore, Thailand, Malaysia, Brazil and India. ' : 'QRIS in Indonesia. '}You pay in dollars, the shop gets{' '}
           {abroad ? 'its own money' : 'rupiah'}.
+        </Go>
+      ) : null}
+      {hasTill ? (
+        <Go press={joins} face={mark('link')} title="A shop that isn’t here yet">
+          It opens an account while you wait, and you pay it.
         </Go>
       ) : null}
       {hasTill && leave ? (

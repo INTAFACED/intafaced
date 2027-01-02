@@ -1,5 +1,15 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  // A shop that joins while its customer waits.
+  'A shop that isn’t here yet': 'Una tienda que aún no está aquí',
+  'It opens an account while you wait, and you pay it.': 'Abre una cuenta mientras esperas, y le pagas.',
+  'Its owner scans this and opens an account. Then the shop shows you a code, and you pay.':
+    'Su dueño escanea esto y abre una cuenta. Después la tienda te muestra un código, y pagas.',
+  'Price in dollars': 'Precio en dólares',
+  'Type one price, such as 24.50. The shop can type it too.': 'Escribe un solo precio, como 24,50. La tienda también puede escribirlo.',
+  'A code that opens the shop’s own till': 'Un código que abre la caja de la tienda',
+  'Scan the shop’s code': 'Escanear el código de la tienda',
+  'That isn’t a code from a shop here.': 'Ese código no es de una tienda de aquí.',
   // Lines to try, read as the same payment (`pays.ts`).
   'maya 40 dinner': 'maya 40 cena',
   'split 120 with ana and leo': 'divide 120 con ana y leo',

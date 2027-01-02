@@ -810,6 +810,14 @@ export default {
   'The money comes from what [you can spend](money), never from Trading. If that isn’t enough, transfer some first.':
     'El dinero viene de lo que [puedes gastar](money), nunca de Trading. Si no alcanza, transfiere algo primero.',
   'Somebody who isn’t here yet': 'Alguien que aún no está aquí',
+  'In Pay choose **A shop that isn’t here yet** and type the price.':
+    'En Pagar elige **Una tienda que aún no está aquí** y escribe el precio.',
+  'The owner scans your code with their own phone and opens an account. The price already stands in their till.':
+    'El dueño escanea tu código con su propio teléfono y abre una cuenta. El precio ya está en su caja.',
+  'They press **Show code**. Press **Scan the shop’s code**, check the name and the price, and pay.':
+    'Pulsa **Mostrar el código**. Pulsa **Escanear el código de la tienda**, comprueba el nombre y el precio, y paga.',
+  'The shop can change the price before it shows its code. You pay what you read in the review, never what stood in yours.':
+    'La tienda puede cambiar el precio antes de mostrar su código. Pagas lo que lees en la revisión, nunca lo que ponía en el tuyo.',
   'Choose **Send by link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it, and after a week it comes back.':
     'Elige **Enviar por enlace** y envíale el enlace. Quien lo abra puede cobrar el dinero, así que envíalo solo a esa persona. Puedes recuperarlo hasta que alguien lo haya cobrado, y después de una semana vuelve.',
   'A shop in Indonesia': 'Una tienda en Indonesia',
