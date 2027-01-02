@@ -1,5 +1,6 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(15000); await page.waitForTimeout(1500);
-await page.goto('/trade/positions'); await page.waitForTimeout(5000);
-print((await page.getByRole('button').allInnerTexts()).filter((x) => /walk|close/i.test(x)).join(' | '));
-await page.getByRole('button', { name: /Walk away/ }).first().click(); await page.waitForTimeout(8000);
-print(await page.locator('.sure').last().innerText().catch(() => 'no sheet')); print(await t.snap('ph-go'));
+page.setDefaultTimeout(15000); const n = kit.phone().length;
+await page.goto('/trade/futures'); await page.waitForTimeout(4000);
+print(JSON.stringify(await t.close('ETH', { half: true })).slice(0, 300));
+await kit.depth('ETH', 50); await kit.price('ETH', 2890);
+for (let i = 0; i < 36; i++) await page.waitForTimeout(5000);
+print(JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title])));
