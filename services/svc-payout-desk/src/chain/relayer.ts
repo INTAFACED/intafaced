@@ -10,7 +10,7 @@ import type { Trouble } from './chain.js';
 import { DAY, readCursor } from './cursor.js';
 import { CHAIN } from './network.js';
 import { accountSent } from './proof.js';
-import { sure, lowerHex } from '@intafaced/feature-kit';
+import { sure, lowerHex, messageOf } from '@intafaced/feature-kit';
 
 /**
  * Submits approved payouts and pays the gas. It decides nothing: `decide` says what is wanted, and that is asked again in the same
@@ -203,7 +203,7 @@ export class Relayer {
     try {
       await work();
     } catch (err) {
-      this.app.log.warn({ what, err: String(err).slice(0, 300) }, 'a part of the relay round failed; it is tried again');
+      this.app.log.warn({ what, err: messageOf(err).slice(0, 300) }, 'a part of the relay round failed; it is tried again');
     }
   }
 
@@ -251,7 +251,7 @@ export class Relayer {
     try {
       checked = await within(CHECK_MS, this.check(job));
     } catch (err) {
-      this.app.log.warn({ job: job.id, err: String(err).slice(0, 300) }, 'a relay job could not be checked; it waits its turn');
+      this.app.log.warn({ job: job.id, err: messageOf(err).slice(0, 300) }, 'a relay job could not be checked; it waits its turn');
       checked = 'network_did_not_answer';
     }
     if (checked === 'signature_no_longer_valid' && (await askAgain(this.app, job.payout_id, job.version))) return;
@@ -394,7 +394,7 @@ export class Relayer {
     try {
       await this.app.chain.client.sendRawTransaction({ serializedTransaction: raw });
     } catch (err) {
-      const text = err instanceof Error ? err.message : String(err);
+      const text = messageOf(err);
       if (!/already known|already imported|nonce too low|underpriced/i.test(text)) {
         this.app.log.warn({ hash, err: text.slice(0, 300) }, 'the node did not take a transaction; it is sent again');
         return;

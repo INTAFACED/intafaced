@@ -1,4 +1,4 @@
-import { fieldOf, messageOf } from '@intafaced/feature-kit';
+import { fieldOf, hostOnly, messageOf } from '@intafaced/feature-kit';
 
 /** A named "no". The route's written record says which HTTP status it is. */
 export class Refusal extends Error {
@@ -32,7 +32,7 @@ export const chainUnavailable = (cause?: unknown) =>
 export function reasonOf(err: unknown): string {
   const inner = (err instanceof Refusal || err instanceof Unsure) && err.cause !== undefined ? err.cause : err;
   const short = fieldOf(inner, 'shortMessage');
-  return (typeof short === 'string' ? short : messageOf(inner)).replace(/https?:\/\/\S+/g, '[address]').slice(0, 300);
+  return (typeof short === 'string' ? hostOnly(short) : messageOf(inner)).slice(0, 300);
 }
 export const bookUnavailable = () =>
   new Refusal('onchain_desk.order_book_unavailable', "CoW's order book did not answer. Try again in a moment.");

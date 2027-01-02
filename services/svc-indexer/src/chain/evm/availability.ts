@@ -1,3 +1,5 @@
+import { hostOnly } from '@intafaced/feature-kit';
+
 export type ChainRefusalCode =
   | 'indexer.chain_not_configured'
   | 'indexer.venue_unset'
@@ -73,10 +75,6 @@ export function rpcUrlForShow(raw: string): string {
   }
 }
 
-function shownMessageOf(value: unknown): string {
-  return messageOf(value).replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, (url) => rpcUrlForShow(url));
-}
-
 export function isBlockNotFound(err: unknown): boolean {
   for (const link of causeChain(err)) {
     if (BLOCK_ABSENT_ERROR_NAMES.has(nameOf(link))) return true;
@@ -104,7 +102,7 @@ export function classifyChainError(err: unknown, what: string, rawRpcUrl: string
 
   return new ChainUnavailableError(
     'indexer.chain_unreachable',
-    `${what}: the EVM RPC at ${rpcUrl} did not return a usable answer (${shownMessageOf(err) || 'unknown error'}). ` +
+    `${what}: the EVM RPC at ${rpcUrl} did not return a usable answer (${hostOnly(messageOf(err)) || 'unknown error'}). ` +
       `Refusing rather than advancing the projection past a block nobody read.`,
     err,
   );

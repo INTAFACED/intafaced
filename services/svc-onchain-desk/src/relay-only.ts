@@ -1,3 +1,4 @@
+import { endsPlainly } from '@intafaced/feature-kit';
 import { isAddress, type Address, type Hex } from 'viem';
 import { Chain, lower, type Header } from './chain/chain.js';
 import { CHAIN, FINAL_SECONDS } from './chain/network.js';
@@ -37,6 +38,7 @@ function addressIn(name: string, text: string): Address {
   return lower(text);
 }
 
+endsPlainly();
 const earlier = optional('RELAY_OLD_REPEAT_ORDERS', '')
   .split(',')
   .map((text) => text.trim())

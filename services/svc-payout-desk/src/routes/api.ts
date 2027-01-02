@@ -1,4 +1,4 @@
-import { callerOf, personKey, writtenCalls, sure, hexOf, lowerHex } from '@intafaced/feature-kit';
+import { callerOf, messageOf, personKey, writtenCalls, sure, hexOf, lowerHex } from '@intafaced/feature-kit';
 import { formatAmount } from '@intafaced/money-math';
 import * as calls from '@intafaced/payout-desk-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -169,7 +169,7 @@ export function registerApi(server: FastifyInstance, app: App): void {
       return { payout: found && (await viewOf(holder, found)), retries: found ? await retriesView(app, found.id) : [] };
     } catch (err) {
       if (err instanceof Refusal) throw err;
-      app.log.warn({ err: String(err).slice(0, 300) }, 'could not look for a payout');
+      app.log.warn({ err: messageOf(err).slice(0, 300) }, 'could not look for a payout');
       throw notKnown();
     }
   });

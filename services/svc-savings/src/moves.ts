@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Held } from '@intafaced/feature-kit';
+import { messageOf, type Held } from '@intafaced/feature-kit';
 import { MoneyUnanswered, toAmount, toInstant, type Terms } from '@intafaced/money-contract';
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import type { App } from './app.js';
@@ -91,7 +91,7 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
     if (!isOff && said.code !== 'money.not_enough') app.log.warn({ code: said.code, move: move.id }, 'a promise was refused');
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
-    app.log.warn({ err: err.message }, 'a promise could not be asked for');
+    app.log.warn({ err: messageOf(err) }, 'a promise could not be asked for');
     // It may have been taken all the same, and nobody will ask for it again.
     if ((await sql`SELECT 1 FROM moves WHERE id = ${move.id} AND over IS NOT NULL`).length > 0) await letGo(app, move);
   }

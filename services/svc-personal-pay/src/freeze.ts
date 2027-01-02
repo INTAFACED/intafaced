@@ -1,4 +1,4 @@
-import { Refusal, type Pause } from '@intafaced/feature-kit';
+import { messageOf, Refusal, type Pause } from '@intafaced/feature-kit';
 import type { App } from './app.js';
 import type { HeldFor, PaymentRow } from './rows.js';
 
@@ -26,7 +26,7 @@ export async function pauseNow({ freeze, log }: Pick<App, 'freeze' | 'log'>, id:
   try {
     return await freeze.paused(id);
   } catch (err) {
-    log.warn({ err: err instanceof Error ? err.message : String(err) }, 'nobody could say whether an account is frozen');
+    log.warn({ err: messageOf(err) }, 'nobody could say whether an account is frozen');
     return null;
   }
 }

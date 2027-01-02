@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { inspect } from 'node:util';
 import { defineProcedure } from '@intafaced/contracts/procedure';
 import Fastify from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   callerOf,
+  endsPlainly,
   exchangeAddress,
   exchangeShare,
   frontDoor,
@@ -13,7 +13,6 @@ import {
   logged,
   personKey,
   Refusal,
-  started,
   writtenCalls,
   type Serve,
 } from './index.js';
@@ -222,15 +221,42 @@ describe('what a log keeps of an error', () => {
     expect(log).toContain('the block could not be read: HTTP request failed.');
     expect(await lines(request)).toContain('"code":-32000');
     expect(await lines(request)).not.toContain(key);
-    // What Node prints when a service can't start.
-    const printed = inspect(await started(Promise.reject(request)).catch((one: unknown) => one));
-    expect(printed).not.toContain(key);
-    expect(printed).toContain('https://node.example.test');
+  });
+  it('no more than that when an error that nobody caught ends the service, and it still ends with 1', () => {
+    const before = process.listeners('uncaughtException');
+    endsPlainly();
+    const mine = process.listeners('uncaughtException').find((one) => !before.includes(one));
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const ended = vi.spyOn(process, 'exit').mockReturnValue(undefined as never);
+    try {
+      const url = `https://node.example.test/v2/${key}`;
+      mine?.(
+        new Error(`the chain could not be read: ${url}`, { cause: Object.assign(new Error(`asked ${url}`), { url }) }),
+        'uncaughtException',
+      );
+      expect(String(said.mock.calls[0]?.[0])).toContain('https://node.example.test: asked https://node.example.test');
+      expect(String(said.mock.calls[0]?.[0])).not.toContain(key);
+      expect(ended).toHaveBeenCalledWith(1);
+    } finally {
+      vi.restoreAllMocks();
+      if (mine) process.off('uncaughtException', mine);
+    }
   });
   it.each([
     [`postgres://pay:${key}@db:5432/pay?x=${key}`, 'postgres://db:5432'],
-    [`(wss://node.example.test?key=${key})`, '(wss://node.example.test)'],
+    [`postgres://pay:a'b)c]${key}@db:5432/pay`, 'postgres://db:5432'],
+    [`https://node.example.test/v2/a'b)c]${key}, again`, 'https://node.example.test again'],
+    [`postgres://pay:${key}/b@db/pay`, 'postgres://pay'],
+    [`(wss://node.example.test?key=${key})`, '(wss://node.example.test'],
+    [`_https://[::1]:8545/${key}`, '_https://[::1]:8545'],
     ['it was late', 'it was late'],
     ['at file:///app/src/watch.js:10:2', 'at file:///app/src/watch.js:10:2'],
   ])('%s', (text, kept) => expect(hostOnly(text)).toBe(kept));
+  // Catches: a whole service that stands still over one long text. A contract or a server can put any words into an error.
+  it('a very long text costs milliseconds', () => {
+    const long = `${'a.'.repeat(100_000)}${'a'.repeat(100_000)}${'a://'.repeat(25_000)}`;
+    const began = performance.now();
+    hostOnly(long);
+    expect(performance.now() - began).toBeLessThan(1_000);
+  });
 });

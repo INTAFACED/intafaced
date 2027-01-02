@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
+import { messageOf } from '@intafaced/feature-kit';
 import { signWebhook, WEBHOOK_SIGNATURE_HEADER, type DeliveryErrorCode } from '@intafaced/payout-desk-contract';
 import type { App } from '../app.js';
 import { stopPoint } from '../stop-point.js';
@@ -73,7 +74,7 @@ export class Webhooks {
     for (const claim of await this.claim(free)) {
       const done = this.deliver(claim)
         .catch((err: unknown) =>
-          this.app.log.warn({ delivery: claim.id, err: String(err).slice(0, 300) }, 'a delivery could not be recorded'),
+          this.app.log.warn({ delivery: claim.id, err: messageOf(err).slice(0, 300) }, 'a delivery could not be recorded'),
         )
         .finally(() => this.busy.delete(done));
       this.busy.set(done, claim.firm_id);
