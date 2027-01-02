@@ -1,0 +1,6 @@
+await t.long('BTC', 5000, { stop: false }); 
+const px = await page.evaluate(() => 0); 
+await kit.price('BTC', 49000); await page.waitForTimeout(4000);
+await t.close('BTC'); await page.waitForTimeout(6000); await t.snap('p01-win');
+const w = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const i = w.search(/made/); print(w.slice(Math.max(0,i-300), i+500));
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/Pay|Not now|made/.test(x))));
