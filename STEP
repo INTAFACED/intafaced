@@ -1,9 +1,10 @@
-const d = page.getByRole('dialog').last();
-await d.getByRole('button', {name:/^Review/}).click(); await page.waitForTimeout(4000);
-await t.snap('sell-3');
-print((await d.innerText()).slice(-1100));
 const p = await home('phone');
-await p.go('/money'); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button', {name:/^Bitcoin/}).first().click(); await p.page.waitForTimeout(5000);
-await p.snap('sell-phone-0');
-print((await p.page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,30)))).join(' | ').slice(-500));
+await p.page.getByRole('button', {name:'Sell', exact:true}).last().click(); await p.page.waitForTimeout(5000);
+await p.snap('sell-phone-1');
+const all = p.page.getByRole('button', {name:/^All( of it)?$/}).last();
+await all.click(); await p.page.waitForTimeout(3000);
+await p.snap('sell-phone-2');
+const rv = p.page.getByRole('button', {name:/^Review/}).last();
+print('review disabled', await rv.isDisabled()); await rv.click(); await p.page.waitForTimeout(4000);
+await p.snap('sell-phone-3');
+print((await p.page.getByRole('dialog').last().innerText()).slice(-1100));
