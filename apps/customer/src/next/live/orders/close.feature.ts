@@ -22,7 +22,7 @@ export default {
     'Its files are here beforehand.',
     'In “close everything” each market is answered alone: one that refuses keeps its trade and stop.',
   ],
-  note: 'A waiting entry can open the trade again; "close everything" can cancel those too. In a freeze the wallet signs one market close, also of what a copy or an idea held, or our service with TRADE_CLOSE_WHILE_FROZEN on.',
+  note: 'A waiting entry can open the trade again; "close everything" can cancel those too. In a freeze the wallet signs one market close, or our service with TRADE_CLOSE_WHILE_FROZEN on.',
   reads: ['position', 'price', 'permission'],
   changes: ['position', 'order', 'result'],
   keys: ['Close market', 'Close half', 'Close all'],
