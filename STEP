@@ -1,3 +1,8 @@
-await page.getByRole('button', { name: 'Refund', exact: true }).click(); await page.waitForTimeout(3000);
-await t.snap('refund-form');
-return (await page.evaluate(() => document.body.innerText)).split('Refund all')[1]?.slice(0, 500) + '\n' + JSON.stringify(await page.locator('input:visible').evaluateAll(e => e.map(x => [x.value, x.closest('label')?.innerText, x.getAttribute('aria-label')]))) + '\n' + JSON.stringify(await kit.pressable(page)).slice(-300);
+await page.getByRole('button', { name: 'Cancel' }).click().catch(()=>{});
+await page.getByRole('button', { name: '← Get paid' }).click(); await page.waitForTimeout(2000);
+await t.snap('after-back');
+const ctx = await page.context().browser().newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
+g = await ctx.newPage(); await g.goto(link); await g.waitForTimeout(8000);
+await g.getByRole('button', { name: 'Use a new wallet with $500' }).click(); await g.waitForTimeout(12000);
+await g.screenshot({ path: '/tmp/guest.png' }).catch(()=>{});
+return (await g.evaluate(() => document.body.innerText)).split('How it works')[0].slice(-500) + '\n' + JSON.stringify(await kit.pressable(g)).slice(-400) + '\n== seller\n' + (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 300) + JSON.stringify(await kit.pressable(page)).slice(-300);
