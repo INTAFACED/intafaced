@@ -1,9 +1,4 @@
 const o = globalThis.older, q = o.page;
-await q.setViewportSize({width:390,height:844}); await q.waitForTimeout(3000);
-await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(12000);
-await q.getByRole('button',{name:'Pay',exact:true}).first().click(); await q.waitForTimeout(6000);
-await o.snap('131-older-pay');
-const inv = (await kit.pressable(q)).match(/button "Pay an invoice[^"]*"/)?.[0];
-await q.getByRole('button',{name:/Pay an invoice/}).click(); await q.waitForTimeout(4000);
-await o.snap('132-older-invoice');
-return { inv, press: (await kit.pressable(q)).slice(-700), text: (await q.locator('body').innerText()).slice(-700) };
+await q.getByRole('textbox',{name:'Original invoice'}).fill('Pay to: Example Supplies\nAccount: 12345678\nBank: TEST\nAmount due: USD 12.00\nDue date: 2027-01-20\nReference: INV-7'); await q.waitForTimeout(3000);
+await o.snap('133-older-invoice-typed');
+return { press: (await kit.pressable(q)).slice(-900), text: (await q.locator('body').innerText()).slice(-800) };
