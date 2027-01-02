@@ -331,7 +331,8 @@ const filling = offers(() =>
  * Where two people share the browser each has an amount that only they type (play.mjs), so that it is known whose half-written order stands there. Somebody
  * who isn't signed in has one too: whoever signs in next may have typed it.
  */
-const amounts = () => (mood('two people') ? [steps.current.who === null ? '1223.19' : ['1391.37', '1577.73'][steps.current.who]] : ['250', '1000', '4000']);
+const amounts = () =>
+  mood('two people') ? [steps.current.who === null ? '1223.19' : ['1391.37', '1577.73'][steps.current.who]] : ['250', '1000', '4000'];
 const drafts = offers(() =>
   writes()
     ? ['long', 'short'].flatMap((side) =>

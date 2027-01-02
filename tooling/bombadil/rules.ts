@@ -134,7 +134,12 @@ const look = extract((state) => {
   const two = window.sessionStorage.getItem('two people') !== null;
   const told = !heard?.strangers
     ? ''
-    : [body, document.title, ...shown('input:not([name=username]), textarea').map((e) => e.value), ...shown('[aria-label]').map((e) => e.ariaLabel)]
+    : [
+        body,
+        document.title,
+        ...shown('input:not([name=username]), textarea').map((e) => e.value),
+        ...shown('[aria-label]').map((e) => e.ariaLabel),
+      ]
         .join(' ')
         .replace(/,/g, '');
   const shows = (marks, since) => {
