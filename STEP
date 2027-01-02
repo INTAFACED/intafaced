@@ -1,13 +1,6 @@
-t = await home('phone'); 
-await t.go('/money'); await t.page?.waitForTimeout?.(100);
-const p = t.page ?? page;
-await p.waitForTimeout(4000);
-await t.snap('30-phone-money');
-const fail = r => ['fetch','xhr'].includes(r.request().resourceType()) ? r.fulfill({status:503, body:'{}', contentType:'application/json'}) : r.fallback();
-const spend = async () => (await p.locator('body').innerText()).split('\n').map(s=>s.trim()).join('|').slice(0,260);
-await p.context().route('**/*', fail);
-const seen=[];
-for (const s of [5,10,20,20,20]) { await p.waitForTimeout(s*1000); seen.push(await spend()); }
-await t.snap('31-phone-503');
-await p.context().unroute('**/*', fail);
-return { hasPage: !!t.page, keys: Object.keys(t), url: p.url(), seen };
+const p = t.page;
+await t.snap('31-phone-503-end').catch(()=>{});
+await p.waitForTimeout(8000);
+await p.goto(new URL('/my/passes', p.url()).href); await p.waitForTimeout(6000);
+await t.snap('32-phone-passes');
+return (await kit.pressable(p)).slice(0,900);
