@@ -1,8 +1,7 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
-await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Close',exact:true}).first().click({timeout:2000}).catch(()=>{});
 const rooms = page.getByRole('tablist',{name:'Rooms'});
-await rooms.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Follow a trader/}).click();
-await page.waitForTimeout(3000);
-await t.snap('follow');
-return clean((await page.locator('body').innerText()).slice(-2500))+'\n---\n'+(await kit.pressable(page)).toString().match(/(button|tab|radio|textbox) "[^"]*"/g).slice(-20).join(', ');
+await rooms.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(1000);
+await t.ask('your ai'); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('your-ai');
+const o=[clean((await page.locator('body').innerText()).slice(0,2800)), (await kit.pressable(page)).toString().match(/(button|tab) "[^"]*"/g).slice(0,30).join(', ')];
+return o.join('\n---\n');
