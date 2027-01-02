@@ -1,0 +1,4 @@
+print(await page.evaluate(async () => { const r = await fetch('/api/rooms'); return [r.status, (await r.text()).slice(0, 1500)]; }));
+await t.go('/money');
+await t.snap('money');
+print((await page.locator('body').innerText()).slice(0, 2500));
