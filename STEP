@@ -1,9 +1,2 @@
-// B is in: writes half an order, then leaves. What stays?
-await page.goto(kit.PUBLIC + '/trade/futures'); await t.settle();
-const val = () => page.evaluate(()=>[...document.querySelectorAll('form[aria-label^="Order for"] input')].filter(e=>e.checkVisibility()).map(e=>(e.ariaLabel||e.closest('.field')?.dataset.label||e.type)+'='+e.value).join(' '));
-const size = page.locator('form[aria-label^="Order for"] .field[data-label="Size"] input').first();
-await size.fill('1391.37'); await kit.wait(600); print('written', await val());
-await page.getByRole('button',{name:'Trading account',exact:true}).click(); await page.locator('.signOut').first().click(); await kit.wait(1500);
-print('after out', await val()); 
-print('ids', await page.evaluate(()=>JSON.stringify(Object.keys(localStorage).filter(k=>/unsent/.test(k)))));
-await page.reload(); await t.settle(); print('reloaded', await val());
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":2,"start":"day","mood":"two people","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEApbaufeW9RTTZOnSIu4WJ\n9icijEy+7Mk6L/hrIYtzDmRs2cxk2G8q9Q0P2UI9I7CCqtVsw8W/qHPSonUsdIk9\ns8SACnz2h4UCQfjlrJi6brx/BYbR6ud0jFU8TJL5LGVeGC8ZTEuBjjIwELSKoxZ/\n0wUVeXTTu/za1OtKaz8/6X4aaPcGDKbFAE6xW2dukcPmp7LSSQPHfQ+VzfA2A8xY\nodG+Rar7yyu54to6jxNwbeHPkfHehQBhHw4qWpQNVgjq5umgxGGo7o9IPvRK/TvV\nZUYrfZpeqBKcFyxGCBojpNwzHYm37MrILqFL2AplK0XhJCvolmzf7T3Rmv63dduU\n5HZBVG277z0D8ma+KyBOXofleJ52tuKNSowWVpe7V5KDNzm/3XPKxmV971O6RoTj\n+3asO+dSFGNEDqgoyJgP4jo1+2u9ESuvHkrST9vsdjsvBvYYKXzIXVhJWO+ifmuN\n4I++kSKImbD1vJuApBdhfXG9YZxCAWVxsQttwHIv+OOhaMN0jioB7Rf+ym/lXLE0\nkY06CFbLPYTDOFF9cUN9D/2y7VJrG67SiAwLbTkl/BEklNPslLFa7DdcQIy0gbO7\nk+1rDzqghIxWdYw2qR8LOMsVce/1MULvM4napR4B8dMyHJCgd62iX7dO85txuQA9\nlMu5Be7aVOGHt3dtw5HkEO8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
