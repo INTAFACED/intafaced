@@ -11,7 +11,8 @@ import type { BankOrder, BankPlan, TillShop } from '../../../plug/rooms/bank.ts'
 import type { Dec } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
-import { HouseIs, Sign, cash, usePlug, useKnown } from '../../columns/kit.tsx';
+import { HouseIs, Sign, usePlug, useKnown } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { HALTED } from '../../../base/stopped.ts';

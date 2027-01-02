@@ -8,7 +8,8 @@ import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Undone } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { ENGLISH, useSpeech, type Speech } from '../../../speech/speech.ts';
-import { cash, useKnown } from '../../columns/kit.tsx';
+import { useKnown } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { Sum } from '../family.tsx';
 
 export interface Day {

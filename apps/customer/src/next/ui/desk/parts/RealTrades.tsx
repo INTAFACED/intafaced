@@ -31,7 +31,7 @@ import {
   useStored,
   val,
 } from '../core';
-import { usePlayed } from '../after';
+import { usePlayed } from '../after/SaidWas';
 import { Table } from './History';
 import { PickBar, Results, usePick } from './Results';
 import './real-trades.css';

@@ -29,7 +29,8 @@ import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
 import { besideTheirs } from './looked-at.ts';
 import { label, type Shelf } from './markets.ts';
-import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
+import { BEGUN, NEAR, fits, typedOf } from './match.ts';
+import { plain } from './plain.ts';
 import { myNotes } from './my-notes.ts';
 import { myResults } from './my-results.ts';
 import { trailLine, watchLine } from './newer-lines.ts';
@@ -43,7 +44,8 @@ import { numbersIn, priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
-import { amountOf, cap, cash } from './words.ts';
+import { amountOf, cash } from './words.ts';
+import { cap } from './cap.ts';
 
 /** The row of an order that the exchange holds until the price breaks through. */
 export const STOP_ENTRY = 'stop-entry';

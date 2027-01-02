@@ -20,6 +20,7 @@ pub mod env;
 pub mod http;
 pub mod json;
 pub mod jsregex;
+mod mainnet_hosts;
 pub mod metrics;
 pub mod migrate;
 pub mod money;

@@ -153,7 +153,7 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
       const face =
         is === 'desk'
           ? new FontFace('Inter', `url(${letters})`, { weight: '400 900' })
-          : new FontFace('Glass', `url(${letters})`, { weight: '200 900', stretch: '100% 104%' });
+          : new FontFace('Glass', `url(${letters})`, { weight: '400 900', stretch: '100% 104%' });
       document.fonts.add(face);
       all.push(face.loaded.then(() => (word.remove(), host.classList.add('named'))));
       if (begun && room < 0) shade.append(word);

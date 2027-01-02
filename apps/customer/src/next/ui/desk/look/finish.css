@@ -1,12 +1,13 @@
 /* One layout, three finishes. 1 is the photo with its lamps out. Whatever stands here is all that differs. */
 @font-face{font-family:"Instrument Sans";src:url('./fonts/instrument-sans.woff2') format('woff2');font-weight:400 700;font-stretch:91% 100%;font-display:block}
-@font-face{font-family:Geist;src:url('../../../base/fonts/geist.woff2') format('woff2');font-weight:400 900;ascent-override:101%;descent-override:14%;line-gap-override:0%;font-display:block}
+@font-face{font-family:Geist;src:url('../../../base/fonts/geist-first.woff2') format('woff2');font-weight:400 900;ascent-override:101%;descent-override:14%;line-gap-override:0%;font-display:block}
+@font-face{font-family:Geist;src:url('../../../base/fonts/geist-rest.woff2') format('woff2');font-weight:400 900;ascent-override:101%;descent-override:14%;line-gap-override:0%;font-display:block;unicode-range:U+A2,U+A4,U+A6,U+A8,U+AA-AC,U+AE-AF,U+B2-B6,U+B8-BC,U+BE,U+C0,U+C2-C8,U+CA-CC,U+CE-D0,U+D2,U+D4-D6,U+D8-D9,U+DB-E0,U+E2-E8,U+EA-EC,U+EE-F0,U+F2,U+F4-F6,U+F8-F9,U+FB,U+FD-FF,U+102,U+131,U+152-153,U+2BC,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308-309,U+323,U+201A,U+201E,U+2039-203A,U+2044}
 /* A monitor of single sharpness draws thin letters rough: there they get the full stroke. */
 @media (max-resolution:1.1dppx){.summit{-webkit-font-smoothing:auto}}
 
 /* 2: one sheet. Hairlines instead of boxes, square corners, narrow letters, the tightest rows. */
 .summit[data-finish="2"]{
-  --font:"Instrument Sans",system-ui,sans-serif,Keys;font-stretch:91%;word-spacing:.07em;letter-spacing:.004em;font-weight:460;
+  --font:"Instrument Sans",system-ui,sans-serif,Keys;--large:var(--font);font-stretch:91%;word-spacing:.07em;letter-spacing:.004em;font-weight:460;
   --fg:#fff;--text:#e4e6e7;--soft:#a7abae;--dim:#82878a;--line:#ffffff14;--edge:#ffffff24;
   --accent:#e4e6e7;--up:#4fe06b;--down:#ff7a5c;--warn:#f0c674;--risk:#ff7a7d;
   --sheet:#0b0c0c;--seam:#25282a;--scene:var(--sheet);--wash:var(--sheet);--canvas:#0b0c0c;--panel:#0b0c0c;
@@ -36,7 +37,7 @@
 }
 /* 3: deep. True black, quiet boxes without outlines, brighter figures, smaller words. */
 .summit[data-finish="3"]{
-  --font:Geist,system-ui,sans-serif,Keys;letter-spacing:-.004em;font-weight:440;
+  --font:Geist,system-ui,sans-serif,Keys;--large:var(--font);letter-spacing:-.004em;font-weight:440;
   --fg:#fff;--text:#eceeef;--soft:#b0b5b8;--dim:#848a8e;--line:#ffffff0e;--edge:#ffffff1c;
   --accent:#cfe9da;--up:#58e873;--down:#ff8468;--warn:#ffd27a;--risk:#ff8285;
   --scene:#000;--wash:#0e0f10;--canvas:#000;--panel:#0e0f10;--lift:#1b1e1f;--hover:#24282a;--quiet:#ffffff08;--inset:#181a1b;

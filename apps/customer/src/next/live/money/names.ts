@@ -17,7 +17,7 @@ import {
 import { z } from 'zod';
 import { CONFLICT, rebaseAndWrite, type RecordIo } from '../../../features/watchlists/rebase';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
-import { plain } from '../../base/command/match';
+import { plain } from '../../base/command/plain';
 import type { Refused } from '../../plug';
 import { has, type Answer, type Get, type Store } from '../store';
 

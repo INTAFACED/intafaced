@@ -7,7 +7,7 @@ import type { MarketId } from '../../plug';
 import type { ChartChoice } from './chart';
 import { drawAsked, type ForAll } from './chart/draw-asked';
 import { type Shape, toolOf } from './chart/drawings';
-import { fit, nameOf, STUDIES, type Study, type Used } from './chart/studies';
+import { fit, nameOf, STUDIES, type Study, type Used } from './chart/own-studies';
 import { charts } from './boxes/desks';
 import { KINDS, type Kind } from './boxes/kinds';
 import { groups, ids, type Id } from './boxes/layout';
