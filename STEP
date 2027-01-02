@@ -1,0 +1,30 @@
+const look = async (size) => {
+  const t = await open(size), p = t.page;
+  await t.go('/pay');
+  const line = p.getByRole('textbox').or(p.getByRole('combobox')).filter({ visible: true }).first();
+  await line.fill('DE89370400440532013000');
+  const go = p.getByRole('button', { name: /Pay this bank account/ }).filter({ visible: true }).first();
+  await go.waitFor({ timeout: 10000 });
+  await (size === 'phone' ? go.tap() : go.click());
+  const box = p.getByRole('textbox', { name: 'Account or IBAN' });
+  await box.waitFor({ timeout: 15000 });
+  const fits = async (what) => {
+    await box.scrollIntoViewIfNeeded();
+    print(size, what, JSON.stringify(await box.evaluate((b) => ({ value: b.value, clientW: b.clientWidth, scrollW: b.scrollWidth, clientH: b.clientHeight, scrollH: b.scrollHeight, label: b.closest('label').getBoundingClientRect().height, font: getComputedStyle(b).fontSize }))));
+    print(await t.snap(size + '-' + what));
+  };
+  await fits('german');
+  await box.fill('DE89 3704 0044 0532 0130 00'); await fits('spaced');
+  await box.fill('MT84MALT011000012345MTLCAST001S'); await fits('longest');
+  await box.fill(''); await fits('empty');
+  const was = p.viewportSize();
+  await p.setViewportSize({ width: 320, height: was.height });
+  await box.fill('MT84MALT011000012345MTLCAST001S'); await fits('at-320-longest');
+  await box.fill('DE89370400440532013000'); await fits('at-320-german');
+  await p.setViewportSize(was);
+  const paper = p.getByRole('textbox', { name: 'Original invoice' });
+  await paper.fill('BCD\n002\n1\nSCT\n\nTest Apartment\nDE89370400440532013000\nEUR160.00\n\n\nWATER-9');
+  await fits('code');
+};
+await look('phone');
+await look('laptop');
