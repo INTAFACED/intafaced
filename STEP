@@ -1,8 +1,7 @@
-const mm = await kit.metamask();
-const u = kit.freshTester();
-await kit.signUp(mm.t, u);
-await mm.t.snap('home');
-await mm.t.page.goto('/my/payouts'); await kit.wait(6000);
-print(mm.t.page.url(), (await mm.t.page.locator('body').innerText()).slice(0,1500));
-await mm.t.snap('payouts');
-globalThis.mm = mm; globalThis.u = u;
+const p = mm.t.page;
+await p.getByLabel('Firm').fill('North Studio');
+await p.getByRole('button', { name: 'Open payout desk' }).click(); await kit.wait(6000);
+print((await p.locator('.po').innerText()));
+await mm.t.snap('desk-ours');
+print('wallet', await p.goto('/wallet').then(()=>kit.wait(5000)).then(()=>p.locator('main, body').first().innerText()).then(s=>s.slice(0,900)));
+await mm.t.snap('wallet');
