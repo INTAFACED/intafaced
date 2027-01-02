@@ -1,7 +1,9 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { NOTIFY_WAY_GONE } from '@intafaced/contracts/notify-ways-procedures';
+import { rawBodyOf } from '@intafaced/contracts/raw-body';
+import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import { verifyServiceRequest, type ServiceRequestAuthOptions } from '@intafaced/contracts/service-auth-http';
 import type { TargetStore } from './channel-store.js';
 import { devicesThatHear, type LiveSignIns } from './device-hearing.js';
@@ -27,10 +29,22 @@ export async function wayGone({ sql, targets, liveSignIns }: WaysGoneDeps, userI
   return found?.gone ?? false;
 }
 
-export function registerWaysGone(app: FastifyInstance, deps: WaysGoneDeps & { readonly auth: ServiceRequestAuthOptions }): void {
+export interface WaysGoneDoor {
+  readonly auth: ServiceRequestAuthOptions;
+  /** A word for this one door, for whoever gets no other. */
+  readonly readSecret: string | undefined;
+}
+function callerOf(req: FastifyRequest, { auth, readSecret }: WaysGoneDoor): string | null {
+  const { service } = verifyServiceRequest(req, auth);
+  if (service || !readSecret || auth.mode === 'keypair' || Object.keys(req.headers).some((name) => name.startsWith('x-intafaced-s2s-')))
+    return service;
+  return verifyServiceHeaders(req.headers, readSecret, { rawBody: rawBodyOf(req), mode: 'require' }).service;
+}
+
+export function registerWaysGone(app: FastifyInstance, deps: WaysGoneDeps & WaysGoneDoor): void {
   const callers: readonly string[] = NOTIFY_WAY_GONE.access.callers;
   app.post(NOTIFY_WAY_GONE.path, async (req, reply) => {
-    const { service } = verifyServiceRequest(req, deps.auth);
+    const service = callerOf(req, deps);
     if (service === null) return reply.code(401).send({ error: 'service credentials required', code: 'notify.unauthenticated' });
     if (!callers.includes(service)) return reply.code(403).send({ error: 'not read by this service', code: 'notify.forbidden' });
     const asked = NOTIFY_WAY_GONE.input.safeParse(req.body);

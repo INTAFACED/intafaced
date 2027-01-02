@@ -202,7 +202,11 @@ it('waits its second day also where one went right after it was asked for, and n
   s.ways.went(soon.me, at - DAY + 2_000);
   s.ways.went(later.me, at - DAY + 2 * 3_600_000);
   expect([await soon.pays('1500'), await later.pays('1500')]).toEqual([false, true]);
-  expect(Math.abs(Date.parse(sure((await soon.ward()).next).from) - Date.now() - DAY)).toBeLessThan(20_000);
+  const { from } = sure((await soon.ward()).next);
+  expect(Math.abs(Date.parse(from) - Date.now() - DAY)).toBeLessThan(20_000);
+  const told = await s.running.app.sql<{ holds_from: Date }[]>`
+    SELECT holds_from FROM notices WHERE user_id = ${soon.me} AND kind = 'higher_limit' ORDER BY at`;
+  expect([told.length, told.at(-1)?.holds_from.toISOString()]).toEqual([2, from]);
   s.ways.answers(false);
   expect(await unknown.pays('1500')).toBe(false);
   expect(await unknown.ward()).toMatchObject({ day: '1000', next: { day: '5000' } });

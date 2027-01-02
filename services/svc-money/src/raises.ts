@@ -3,6 +3,7 @@ import { askedAt, DAY_MS, ripe } from '@intafaced/money-contract/rules';
 import type { App } from './app.js';
 import type { Db } from './db.js';
 import { onePerson, saidOf, type PayerRow } from './said.js';
+import { notice } from './tell.js';
 
 const AT_ONCE = 20;
 const MINUTE = 60_000;
@@ -47,7 +48,12 @@ export async function settleRaise(app: App, userId: string, { dueOnly = false } 
     });
     if (unheard === null) return;
     if (unheard)
-      return void (await onlyIt(app, userId, row, (tx) => tx`UPDATE payers SET next_from = ${second} WHERE user_id = ${userId}`));
+      return void (await onlyIt(app, userId, row, async (tx) => {
+        await tx`UPDATE payers SET next_from = ${second} WHERE user_id = ${userId}`;
+        // What they were told named a day too early.
+        const units = said.next?.day ?? app.most.day;
+        await notice(tx, { key: `limit:${userId}:${second.toISOString()}`, user_id: userId, kind: 'higher_limit', units, from: second });
+      }));
   }
   await onlyIt(
     app,

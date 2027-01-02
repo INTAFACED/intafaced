@@ -1,3 +1,4 @@
+-- intafaced:destructive no row of before goes: the one new table forgets what is older than four days
 -- svc-notify · when a way that somebody had confirmed went
 --
 -- Something that waits so that the owner of an account hears of it first has to know whether a device, an address or a chat went just before. The tables

@@ -116,7 +116,7 @@ it('offers a higher limit up to the most, with the time it counts from, and none
   expect(await says('open', [], open, day)).toContain('$5,000, the most');
   await act(async () => press('$5,000, the most')!.click());
   expect(document.body.textContent).toMatch(
-    /If you ask now, it counts from tomorrow at \d\d:\d\d\. We tell you at once.*removed in the last 24 hours, it counts a day later\./,
+    /If you ask now, it counts from tomorrow at \d\d:\d\d\. We tell you at once.*removed shortly before or after, it counts a day later\./,
   );
   await act(async () => press('Raise to $5,000 a day')!.click());
   expect(day).toHaveBeenCalledExactlyOnceWith('5000');
@@ -138,6 +138,13 @@ it('says from when the higher one counts, and stops it with one press', async ()
   expect(press('Raise to $5,000 a day')).toBeUndefined();
   await act(async () => press('Keep $1,000')!.click());
   expect(day).toHaveBeenCalledExactlyOnceWith('1000');
+});
+// Catches: "from tomorrow" on one that waits two days, so that a payment planned for tomorrow is refused.
+it('names the day where the higher one waits longer than until tomorrow', async () => {
+  const next = { day: '5000', from: Date.now() + 2 * DAY };
+  const text = await says('open', [], { start: '1000', most: '5000', next });
+  expect(text).toMatch(/\$5,000, the most, from \d{1,2} [A-Z][a-z]{2}/);
+  expect(text).not.toContain('from tomorrow');
 });
 // Catches: somebody with a raised limit who can't go back at once, or reads that going back takes a day.
 it('goes back to what everybody has at once', async () => {
