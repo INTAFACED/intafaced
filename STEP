@@ -1,3 +1,2 @@
-await M.goto('https://app.local-test.invalid/money'); await M.waitForTimeout(3000); const ad=await M.evaluate(async()=>(await window.ethereum.request({method:'eth_accounts'}))[0]); globalThis.MA=ad; print('addr',!!ad); print((await S(M,700)).slice(40));
-await F.goto('https://app.local-test.invalid/my/pay'); await UN(F,/You can (spend|send)/,15); const l=F.getByRole('button',{name:/^Let others find me/}); if(await l.count()) await l.last().click(); await F.waitForTimeout(1500);
-print(await BT(F));
+globalThis.send=async(p,who,amt,note)=>{await p.goto('https://app.local-test.invalid/my/pay'); await UN(p,/You can (spend|send)/,15); const f=p.getByRole('combobox',{name:'Pay to'}).or(p.getByRole('textbox',{name:'Pay to'})).first(); await f.fill(`${who} ${amt} ${note}`); await p.waitForTimeout(3000); await f.press('Enter'); await p.waitForTimeout(3000); return S(p,700,40);};
+print(await send(F,MA,'300','')); print(await BT(F)); print(await F.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.offsetParent).map(e=>(e.ariaLabel||e.placeholder)+'='+(/^0x/.test(e.value)?'ADDR':e.value)).join(' | ')));
