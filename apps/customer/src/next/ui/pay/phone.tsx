@@ -26,7 +26,7 @@ import { afterLift, useOpens } from '../phone/opens.ts';
 import { Pane } from '../phone/pool.tsx';
 import { tick } from '../phone/touch.ts';
 import { MyName } from './my-name.tsx';
-import { cutNow, LINK_DAYS, MOST_TIMES, usePayForm, type Hunted, type PayAsked, type PayForm as Form } from './form.ts';
+import { cutNow, offAtFoot, LINK_DAYS, MOST_TIMES, usePayForm, type Hunted, type PayAsked, type PayForm as Form } from './form.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
 import { answerOf, capital, at as nameOf, fullDay, hasPaid, needsMe, owedOf, saysOf, stateOf, short, sum, withOf } from './words.ts';
@@ -190,7 +190,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
         </label>
         {f.paidBefore ? <p className="f-say warn">{f.paidBefore}</p> : null}
         {f.way === 'pay' && !f.link && !f.supplier && f.oftens ? <Often f={f} /> : null}
-        {f.bad && !cut && !f.stopped && f.bad.field !== 'amount' && !f.who[0]?.noWallet ? (
+        {f.bad && !cut && !f.stopped && !offAtFoot(f) && f.bad.field !== 'amount' && !f.who[0]?.noWallet ? (
           <p className={`f-say${stops ? ' warn' : ''}`}>{f.bad.words}</p>
         ) : null}
         {refused ? (
@@ -210,7 +210,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
             : inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? raise ?? bring) : undefined, speech)
         }
         press={press}
-        answer={cut ? null : f.bad ? f.bad.words : f.same && f.way === 'split' ? `${sum(f.same)} each` : null}
+        answer={cut || offAtFoot(f) ? null : f.bad ? f.bad.words : f.same && f.way === 'split' ? `${sum(f.same)} each` : null}
         note={cut ? null : noteOf(f, lack, speech)}
       >
         {asking ? 'Asking' : f.does}

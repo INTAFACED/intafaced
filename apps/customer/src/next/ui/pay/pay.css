@@ -623,6 +623,9 @@
 }
 .money .pay-foot {
   text-align: center;
+  & .warn {
+    color: var(--warn);
+  }
 }
 .money .pay-paid {
   & .pay-state.good {
