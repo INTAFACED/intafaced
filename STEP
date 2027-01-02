@@ -1,8 +1,5 @@
-await page.getByRole('button', { name: /Pay an invoice/ }).click();
-await page.waitForTimeout(2000);
-await t.snap('09-invoice-empty');
-const box = page.locator('textarea:visible').first();
-await box.fill('Payee: Test Cottage\nSort code: 00-00-00\nAccount number: 00000001\nAmount: GBP 2.00\nReference: PND-1');
-await page.waitForTimeout(1500);
-await t.snap('10-invoice-read');
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(-2200) + '\n' + JSON.stringify((await page.getByRole('button').allInnerTexts()).slice(-12));
+await page.getByRole('button', { name: 'Check account with bank' }).click();
+await page.waitForTimeout(3000);
+await t.snap('11-invoice-review');
+const body = await page.locator('main, body').first().innerText();
+return body.slice(0, 1500) + '\n' + JSON.stringify((await page.getByRole('button').allInnerTexts()).slice(1,14));
