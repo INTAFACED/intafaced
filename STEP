@@ -1,9 +1,1 @@
-const friend = await kit.another('laptop', 'friend', {});
-globalThis.friend = friend;
-await friend.go('/money').catch(() => {});
-await friend.page.goto('https://app.local-test.invalid/my/pay'); await friend.page.waitForTimeout(4000);
-const ftext = await friend.page.evaluate(() => document.body.innerText);
-console.log('FRIEND', ftext.replace(/\s+/g, ' ').slice(0, 900));
-await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(4000);
-console.log('ME', (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 900));
-console.log('CLOCK', new Date().toISOString());
+console.log('CLOCK', new Date().toISOString(), typeof globalThis.friend, page.url()); console.log((await page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,500))
