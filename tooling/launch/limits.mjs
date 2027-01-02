@@ -19,6 +19,7 @@ const COMES_EVERY_MS = Number(process.env.COMES_EVERY_SECONDS || '12') * 1_000;
 const SETTLE_MS = 60_000;
 const LOOK_MS = 180_000;
 const REFUSES_MS = 300_000;
+/** Money. A list of waiting orders carries the time it was read, which the page shows, and is told beside it. */
 const OLDEST_MS = 10_000;
 const DOOR = 'http://127.0.0.1:7562';
 /** One thread carries so many people without being slow itself. */
@@ -207,8 +208,9 @@ export async function limits({ note, fail, ca, report }) {
     for (const what of ['close', 'cancel', 'stop'])
       if (row.ways[what].no > 0) fail(`${row.ways[what].no} ${what}s were refused with ${people} people`);
     if (row.ways.order.most > 1_000) fail(`19 of 20 orders took up to ${row.ways.order.most} ms with ${people} people`);
-    if (Math.max(...Object.values(row.oldest)) > OLDEST_MS)
-      fail(`with ${people} people a figure stood there for ${seconds(Math.max(...Object.values(row.oldest)))}`);
+    for (const figure of ['balance', 'account', 'trades'])
+      if (row.oldest[figure] > OLDEST_MS)
+        fail(`with ${people} people the oldest ${figure} shown was of ${seconds(row.oldest[figure])} ago`);
 
     await look(`${people} people, and trading and its line to the exchange die`, LOOK_MS, async () => {
       await pause(30_000);
