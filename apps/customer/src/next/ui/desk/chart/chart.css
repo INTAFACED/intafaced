@@ -16,6 +16,10 @@
   & .legend [aria-label^="Remove "]:focus-visible{opacity:1}
   & .legend [popover]{pointer-events:auto;font-size:var(--body)}
   & .legend .off{color:var(--dim);text-decoration:line-through}
+  /* On a small chart the names lie on the desk's own ground, so that no candle or line runs through them. */
+  @container plot (max-width:720px){
+    & .legend>div:not([popover])>button:not([aria-label^="Remove "]),& .legend.lane>button:not([aria-label^="Remove "]){background:var(--scene) fixed;box-shadow:inset 0 0 0 18px var(--wash);border-radius:0}
+  }
   & .tools .intervals{display:flex;align-items:center;gap:1px;padding:0 6px;position:relative}
   & .tools .intervals:before,& .tools .intervals:after{position:absolute;content:"";height:13px;background:var(--line);width:1px;left:0}
   & .tools .intervals:after{right:0;left:auto}

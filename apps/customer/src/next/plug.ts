@@ -981,6 +981,11 @@ export interface Preview {
    * In cents already, so that together they are the figure for all of them as it is written.
    * `ahead`: counted from the price of now, as for a trade that is open. */
   targets?: readonly { at: Dec; size: Dec; makes: Dec | null; ahead?: true }[];
+  /**
+   * Only for `protect`: which of the two it moves, where the exchange keeps the order and changes its price. One that isn't named here is set anew, also
+   * where an old one goes for it. Every heading and every "not yet" asks this, so that none says "set" over a sentence that says "move".
+   */
+  shifts?: readonly ('stop' | 'target')[];
   /** The stop follows the price: `exits.stop` is where it begins. */
   trail?: Trail;
   /**
