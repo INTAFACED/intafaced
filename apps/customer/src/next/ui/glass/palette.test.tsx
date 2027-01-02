@@ -598,3 +598,32 @@ test.each([true, false])(
     opened.mockRestore();
   },
 );
+
+// Catches: "pay me" on the laptop that lists rooms while a win waits to be paid out, or opens the review of another amount than it says (#23593).
+test('“pay me” offers the newest win that still pays, and Enter opens its review', async () => {
+  const now = Date.now(),
+    own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    win = partial<import('../../plug.ts').Trade>({ id: 'win', market: 'ETH-PERP', side: 'long', result: '1085.189', closedAt: now - 2000 });
+  Object.assign(own, {
+    mode: 'practice',
+    payPlan: cell(known({ weekly: true, rule: null, moves: [], bills: [] })),
+    spend: {
+      trading: cell(known({ most: '9000', fee: '1', to: 'spending' })),
+      now: cell(known({ parts: [{ pocket: 'spending', amount: '0' }] })),
+    },
+    money: {
+      trades: cell(known([win])),
+      people: cell(known([])),
+      moves: cell(known([])),
+      statements: cell(known([])),
+      ways: cell(known([{ from: 'trading', to: 'spending', asset: 'USDC', least: '2' }])),
+    },
+  });
+  await comes();
+  type('pay me');
+  await passes(1000);
+  expect(lines()[0]).toBe('Pay myself $1,084.18');
+  key('Enter');
+  const draft = { do: 'move', asset: 'USDC', amount: '1085.18', from: 'trading', to: 'spending' };
+  expect(open.mock.calls).toEqual([[{ k: 'suremoney', draft }]]);
+});

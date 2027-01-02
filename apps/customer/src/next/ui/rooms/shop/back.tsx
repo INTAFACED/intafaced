@@ -12,6 +12,24 @@ import { named, Who, WHO } from './who.tsx';
 export const leftOf = ({ minor, refunds }: Pick<ShopSale, 'minor' | 'refunds'>): string =>
   sub(minor, add('0', ...refunds.filter((one) => one.state !== 'refused').map((one) => one.minor)));
 
+/** What is over, for whoever wants more back than can go, or more than this manager may give. Null: it fits. */
+export function Over({ minor, sale }: { minor: string | null; sale: ShopSale }): JSX.Element | null {
+  const { say, show } = useShopMoney(),
+    left = leftOf(sale),
+    { upTo } = sale;
+  if (!minor) return null;
+  if (BigInt(minor) > BigInt(left))
+    return <p role="alert">{say('Only {amount} of this sale can still go back.', { amount: show(left) })}</p>;
+  return upTo && BigInt(minor) > BigInt(upTo) ? (
+    <p role="alert">{say('You can give back up to {amount} of this sale now. Ask the owner for more.', { amount: show(upTo) })}</p>
+  ) : null;
+}
+/** The most that whoever reads it can give back themselves. */
+export const mostOf = (sale: ShopSale): string => {
+  const left = leftOf(sale);
+  return sale.upTo && BigInt(sale.upTo) < BigInt(left) ? sale.upTo : left;
+};
+
 /** Who gave it back, and who had asked for it. */
 export function GaveIt({ by, asked }: { by: string | null; asked: string | null }): JSX.Element {
   const { say } = useShopMoney();
@@ -90,7 +108,7 @@ export function GiveBack({
 }): JSX.Element | null {
   const m = useShopMoney(),
     { say, heard, show } = m,
-    left = leftOf(sale),
+    left = mostOf(sale),
     first = wants && BigInt(wants) <= BigInt(left) ? wants : left,
     [open, shows] = useState(false),
     [typed, type] = useState(() => m.typed(first)),
@@ -131,7 +149,7 @@ export function GiveBack({
         <MoneyIn label="Give back" value={typed} busy={!!busy} set={write} />
       </label>
       <Typed value={typed} set={write} busy={!!busy} />
-      {over ? <p role="alert">{say('Only {amount} of this sale can still go back.', { amount: show(left) })}</p> : null}
+      <Over minor={minor} sale={sale} />
       {bad ? <p role="alert">{heard(bad, 'This wasn’t given back. Nothing has moved.')}</p> : null}
       <div className="till-return">
         <Hold

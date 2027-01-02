@@ -3099,6 +3099,7 @@ live/moves/sending/index.ts
   =holds → amount | coins.value
   =look → value
   =match → value
+  =nobodysNow → value
   =othersGlance → value
   =outNow → value
   =outOf → value
@@ -3163,7 +3164,6 @@ live/moves/sending/send.ts
   . # charges → exchange
   .amount → amount ×8
   .ceiling → most
-  .decimals → decimals
   .fee → fee
   .gas → amount
   .has → gas.amount
@@ -3178,7 +3178,6 @@ live/moves/sending/send.ts
   .words → takes ×3
   : # before, → was | coin
   =coming → by
-  =elsewhere → decimals
   =facts → data.value ×2
   =fits → to
   =gas → amount ×3
@@ -5401,11 +5400,13 @@ live/rooms/card/more.ts
   .body → changed
   .confirm → left
   .left → left
+  .nonce → stays
   .sawChange → changed
   .to → to
   .upTo → limit
   =alone → done
   =own → limit
+  =signature → stays
 live/rooms/card/notices.ts
   # for bills isn’t set asid → waiting
 live/rooms/card/sale.ts
@@ -5572,9 +5573,11 @@ live/rooms/shop/file.ts
 live/rooms/shop/index.ts
   .count → data.fits
   .fromMs → from
+  .one → one
   .paid → data.closed
   .toMs → to
   =month → month
+  =most → sale | upTo
   =now → value
 live/rooms/your-ai/index.ts
   =d → value
@@ -6181,6 +6184,7 @@ ui/alerts/Condition.tsx
   aria-invalid=The number → value
   onChange=<input → target.value | target
   onChange=<select → target.value | target
+  onChange=Formula → target.value | target
   onChange=The order → target.value | target
   side=<Study → than
   value=What it is held against → than
@@ -7392,7 +7396,6 @@ ui/desk/FirstTrade.tsx
   .left → max·0 | max#1:min·100
   .v → mark
   .width → abs#0:loss
-  =FitRow → mark
   =amount → noBetter#0:div·floor | div#0:mul·floor | mul#0:money
   =byMove → abs#0:by ×2
   =distance → div·half-up | sub#0:price | sub#1:mark | div#1:mark
@@ -7412,6 +7415,7 @@ ui/desk/FirstTrade.tsx
   =stop → price | sub#1:distance | add#1:distance | mark
   =waits → size
   Distance → fits
+  Fit() price#0 → mark
   Follows the side of the visible # opening ticket. Without on → amount
   Max# → leverage
   Median daily move, before fees → usualDay.amount | pct·1 | usualDay.share
@@ -8237,6 +8241,10 @@ ui/desk/chart/feed.ts
   () → stop | whole ×4 | raw
   =old → raw
   =whole → value
+ui/desk/chart/fit.ts
+  .explains → min·1
+  =strays → max·0
+  fitOf() opens#0 → min#0:a | min#1:b | max#0:a | max#1:b
 ui/desk/chart/loop.ts
   =draw → add#0:one
   wake() → add#0:one
@@ -8388,7 +8396,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → traded | fonts.ready | others ×6 | anchor ×8 | picked ×9 | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | moved ×2 | feed.waits | quote.last | max·1 | round#0:dpr | max·0 ×3 | was | add#0:what | left ×3 | fall | min#0:X | min#1:x | min#1:y | free ×2
+  () → traded | fonts.ready | others ×6 | anchor ×8 | picked ×9 | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | moved ×2 | feed.waits | quote.last | max·1 | round#0:dpr | max·0 ×3 | was | add#0:what | here | left ×3 | fall | min#0:X | min#1:x | min#1:y | free ×2
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v | p
   .exact → v | p
   .h → max#0:h ×2 | max#1:p ×2
@@ -8521,11 +8529,17 @@ ui/desk/chart/study-draw.ts
   drawTraces() fillRect#3 → max·1
 ui/desk/chart/tools/dates.ts
   Date range .draw → max·16
+ui/desk/chart/tools/ellipse.ts
+  =round → max·1 ×2
+  Ellipse .body → round#0:c
+  Ellipse .draw → round#0:at
 ui/desk/chart/tools/geometry.ts
   =far → abs#0:dx | abs#0:dy
   =k → max·0 | max#1:min·1 | min#1:k
   =within → min#0:one | min#1:two | max#0:one | max#1:two
   =x → max#0:right | min#0:left
+ui/desk/chart/tools/info.ts
+  Info line .draw → p ×2
 ui/desk/chart/tools/measure.ts
   =from → p
   =its → up | down
@@ -8547,9 +8561,15 @@ ui/desk/chart/tools/profile.ts
   =top → low | size
   Volume profile .body → low ×2 | size
   Volume profile .draw → round#0:x ×2 | min#0:x1 | min#1:right | max#0:x0 | max#1:left
+ui/desk/chart/tools/regression.ts
+  =line → from ×2 | to ×2
+  =text → toFixed·2
+  Regression trend .counts → min#0:t | min#1:t | max#0:t | max#1:t
 ui/desk/chart/tools/say.ts
   =m → abs#0:ms
   =share → div·half-up | sub#0:b | sub#1:a | div#1:a
+ui/desk/chart/tools/waves.ts
+  =text → toFixed·3
 ui/desk/chart/traded-layer.ts
   () → profiles.size | is.stands | add#0:id | min·300
   .open → to
@@ -9838,8 +9858,10 @@ ui/desk/slippage.tsx
   · Market closes → most
 ui/desk/waits/cards.tsx
   # with a line at ### now# → mark | price
+  # · # SL PnL# est. from nowAt # # · est. · from nowAt ## → loss
   =foot → min#0:o | min#1:c
   =line → price
+  =loss → makes
   =now → mark
   =out → effect ×2
   =source → leaving
@@ -9863,6 +9885,7 @@ ui/desk/waits/cards.tsx
   WalkFix() tightenButton#1 → fixLoss
   WalkFix() → ready
   className=<b → earns.amount | ownIfStop | ownIfTarget
+  draft=<Does → ask
   height=<rect → max·1
   with a line at # → price
   …As soon as it happens At the trigger → says | price | undefined | effect
@@ -15570,6 +15593,7 @@ ui/rooms/shop/ask.tsx
   Asked() named#1 → by
 ui/rooms/shop/back.tsx
   =leftOf → sub#0:minor
+  =mostOf → upTo
   by=<GaveIt → by
 ui/rooms/shop/book.tsx
   .amount → ours
@@ -15647,6 +15671,10 @@ ui/rooms/shop/split.tsx
   =parts → closed
   disabled=<button → most
 ui/rooms/shop/staff.tsx
+  .used → used
+  =isSame → one
+  GiveLimits() typed#0 → one
+  key=<GiveLimits → one
   onChange=<input → target.value ×2 | target ×2
 ui/rooms/things.ts
   =goes → more.goes
@@ -16152,13 +16180,15 @@ ui/you/form.tsx
   =read → value
   =value → value
   =why → ready
+  Add a passkey first → takes
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Change password Try again One moment… One moment… → takes
 ui/you/in-turn.ts
   =parts → reach | here
   useInTurn() → max#0:now | max#1:most
+ui/you/invite.tsx
+  =shares → share
 ui/you/kept/allow.tsx
   # a day, → aDay
   , # a day → aDay
@@ -16761,7 +16791,7 @@ live/rooms/get-paid/waits.ts → 2 | 0
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
-live/rooms/index.ts → 10 | 5
+live/rooms/index.ts → 11 | 5
 live/rooms/limits/index.ts → 7 | 8
 live/rooms/limits/limits.feature.ts → 0 | 1
 live/rooms/passes/closed.ts → 2 | 0
@@ -16776,6 +16806,7 @@ live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/rooms/shop/asks.ts → 2 | 0
 live/rooms/shop/index.ts → 1 | 12
+live/rooms/shop/own-till.ts → 2 | 0
 live/rooms/your-ai/index.ts → 2 | 3
 live/rooms/your-ai/tools.ts → 0 | 2
 live/rooms/your-ai/your-ai.feature.ts → 0 | 1
@@ -16826,8 +16857,9 @@ live/you/letters.ts → 0 | 6
 live/you/lock.ts → 2 | 4
 live/you/my-data.ts → 0 | 1
 live/you/notices.feature.ts → 0 | 1
-live/you/orders.ts → 12 | 14
-live/you/parts.ts → 0 | 16
+live/you/orders.ts → 13 | 19
+live/you/parts.ts → 0 | 18
+live/you/programs-and-keys.feature.ts → 0 | 1
 live/you/reads.ts → 0 | 1
 live/you/sign-in-lock.feature.ts → 1 | 1
 live/you/somebody-got-in.feature.ts → 0 | 1
@@ -16840,7 +16872,7 @@ live/you/traders.ts → 9 | 6
 live/you/wallets.feature.ts → 0 | 1
 live/you/wallets.ts → 7 | 23
 ui/account-scope.ts → 5 | 0
-ui/alerts/Condition.tsx → 10 | 2
+ui/alerts/Condition.tsx → 12 | 2
 ui/alerts/TellHere.tsx → 11 | 6
 ui/alerts/draft.ts → 27 | 0
 ui/alerts/offer.ts → 2 | 1
@@ -17275,6 +17307,7 @@ ui/rooms/shop/money.tsx → 1 | 0
 ui/rooms/shop/receipt.tsx → 0 | 1
 ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 2 | 7
+ui/rooms/shop/staff.tsx → 0 | 1
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
@@ -17309,7 +17342,7 @@ ui/wallet/index.tsx → 2 | 1
 ui/wallet/need.ts → 3 | 0
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 3
-ui/you/form.tsx → 3 | 4
+ui/you/form.tsx → 3 | 5
 ui/you/in-turn.ts → 1 | 1
 ui/you/kept/allow.tsx → 0 | 2
 ui/you/kept/friend.tsx → 0 | 2
@@ -17336,7 +17369,7 @@ ui/you/parts.tsx → 15 | 12
 ui/you/room.tsx → 1 | 0
 ui/you/sheet.tsx → 1 | 0
 ui/you/telling.tsx → 0 | 3
-ui/you/words.ts → 6 | 1
+ui/you/words.ts → 6 | 2
 `;
 /** Right as they stand, though they break a law by their looks. Whoever adds one says why. */
 const RIGHT: readonly string[] = [

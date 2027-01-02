@@ -3,13 +3,17 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Programs and keys',
   called: ['api key', 'api', 'developers', 'agent key', 'programs'],
-  for: 'Shows the keys a program uses for this person, and ends one or all of them.',
-  never: ['A key does only what was ticked and never more than its owner.', 'Ending one stops it everywhere, also calls under way.'],
-  note: 'No screen makes or replaces a key. “Your AI” makes its own when it is connected. The services can still do both.',
+  for: 'Makes a key with which a program reads this person’s trades, shows their keys, and ends one or all.',
+  never: [
+    'A key does only what was ticked and never more than its owner.',
+    'Ending one stops it everywhere, also calls under way.',
+    'A key is shown once and the app keeps it nowhere.',
+  ],
+  note: 'The screen makes only keys that read, for 90 days, with the passkey. “Your AI” makes its own. The services can also make keys that trade.',
   reads: ['account', 'permission'],
   changes: ['permission'],
   rooms: ['agents', 'developers'],
-  does: ['person:end key', 'person:end all keys'],
+  does: ['person:make key', 'person:end key', 'person:end all keys'],
   on: { desktop: 'apps/customer/src/next/ui/you/parts.tsx#Keys', phone: 'apps/customer/src/next/ui/you/parts.tsx#Keys' },
   code: [
     'apps/customer/src/next/plug/person.ts',

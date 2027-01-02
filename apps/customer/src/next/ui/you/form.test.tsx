@@ -7,6 +7,7 @@ import type { Answer, PersonHere, Security } from '../../plug/person.ts';
 import type { Plug } from '../../plug.ts';
 import { hrefOf } from '../../places.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import type { Act } from '../columns/trail.ts';
 import { AccountForm } from './form.tsx';
 import { AccountRoom } from './room.tsx';
 import { AccountSheet } from './sheet.tsx';
@@ -135,6 +136,63 @@ it.each([
   const lead = [...document.querySelectorAll('button')].find((one) => one.textContent === words)!;
   await act(async () => lead.click());
   expect(go).toHaveBeenCalledExactlyOnceWith({ do: to });
+});
+
+// Catches: somebody without a passkey whose freeze waits for one, and one who adds it and isn't led back to the freeze they came from.
+it.each([
+  [
+    { do: 'freeze', id: 'a break' },
+    { do: 'freeze', id: 'a break' },
+  ],
+  [{ do: 'freeze' }, { do: 'freeze', id: 'my own reasons' }],
+  [{ do: 'someone got in' }, { do: 'someone got in' }],
+] as const)('offers a passkey before the freeze, holds nothing up and comes back: %o', async (from, back) => {
+  const go = vi.fn<(act: Act) => void>(),
+    words = 'Only Support can unfreeze it.',
+    person = partial<PersonHere>({
+      security: still({
+        is: 'known',
+        value: partial<Security>({ ways: [], open: [], idle: { seconds: null, range: { from: 60, to: 3600 } } }),
+        at: 0,
+      }),
+      can: () => true,
+      before: (order) => ({
+        refused: null,
+        takes: ['TEST rest'],
+        ...(order.do === 'add passkey' ? {} : { warns: { words, first: 'add passkey' } }),
+      }),
+      over: () => undefined,
+      do: async (order): Promise<Answer> =>
+        order.do === 'add passkey'
+          ? { result: 'done', words: 'Your passkey is ready.' }
+          : { result: 'asks', ask: { id: 'proof', words: '', good: ['password'], until: 0 } },
+    }),
+    show = (one: Act) =>
+      act(async () =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({ person }) })}>
+            <AccountForm key={JSON.stringify(one)} act={one} back={() => undefined} go={go} />
+          </HouseIs.Provider>,
+        ),
+      ),
+    press = (name: string) => act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === name)!.click());
+  await show(from);
+  expect(document.querySelector('form')!.firstElementChild!.textContent).toContain(words);
+  // The freeze itself stands there at once.
+  expect(document.querySelector('input[type="password"]')).not.toBeNull();
+  expect(document.body.textContent).toContain('Hold to freeze');
+  await press('Add a passkey first');
+  const adding = go.mock.lastCall![0];
+  expect(adding.do).toBe('add passkey');
+  // Whoever changes their mind is back with one press, and so is whoever has made it.
+  await show(adding);
+  await press('Back to the freeze');
+  expect(go).toHaveBeenLastCalledWith(back);
+  await press('Make my passkey');
+  expect(document.body.textContent).toContain('Your passkey is ready.');
+  go.mockClear();
+  await press('Back to the freeze');
+  expect(go).toHaveBeenCalledExactlyOnceWith(back);
 });
 
 // Catches: a change to the account left open for five minutes, which then says "start again" at every press and can't be started again.

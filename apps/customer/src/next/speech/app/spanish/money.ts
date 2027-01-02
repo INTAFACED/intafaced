@@ -1778,6 +1778,9 @@ export default {
   'Your phone asks you…': 'Tu teléfono te pregunta…',
   'Your shift has ended': 'Tu turno terminó',
   'Your shop': 'Tu tienda',
+  'Your shop’s till': 'La caja de tu tienda',
+  'Your rupiah till': 'Tu caja en rupias',
+  'Take a payment at your shop.': 'Acepta un pago en tu tienda.',
   'Your transfer from Trading waits for you.': 'Tu transferencia desde Trading te espera.',
   'Your wallet asks a second time, because it pays the network fee.':
     'Tu billetera pregunta una segunda vez, porque paga la comisión de red.',
@@ -2005,8 +2008,19 @@ export default {
   'The signature request isn’t what you reviewed. Nothing was signed.': 'La solicitud de firma no es lo que revisaste. No se firmó nada.',
   // The shop: who manages it, and what is asked to go back.
   Manager: 'Encargado',
-  'A manager also reads every sale, closes the day and removes cashiers.':
-    'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
+  'A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.':
+    'Un encargado además ve todas las ventas, cierra el día, quita cajeros y devuelve lo que tú permites.',
+  'You can give back up to {amount} of this sale now. Ask the owner for more.':
+    'De esta venta puedes devolver hasta {amount} por ahora. Pide el resto al dueño.',
+  'Only the owner can give this back.': 'Solo el dueño puede devolver esto.',
+  'This was declined already. Nothing has moved.': 'Esto ya se rechazó. No se movió nada.',
+  'Refunds by managers': 'Reembolsos de encargados',
+  'They give nothing back until you set both amounts.': 'No devuelven nada hasta que fijes los dos importes.',
+  '{used} of {most} given back in the last 24 hours.': '{used} de {most} devueltos en las últimas 24 horas.',
+  'At most for one sale': 'Máximo por venta',
+  'At most in 24 hours': 'Máximo en 24 horas',
+  'One sale can’t be more than the amount for 24 hours.': 'Una venta no puede superar el importe de 24 horas.',
+  'No refunds by managers': 'Sin reembolsos de encargados',
   'Make {name} a manager': 'Hacer encargado a {name}',
   'Make {name} a cashier': 'Hacer cajero a {name}',
   'Removed, they are out at once. Only the owner can add them again.':

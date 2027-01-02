@@ -262,6 +262,49 @@ describe('money on its way is counted once', () => {
     expect(said(false)).toEqual([[], ['1'], ['1'], ['1']]);
   });
 
+  // Catches: $18.12 missing from the total while it was on its way, because somebody else's $250 reached the wallet meanwhile (Bombadil, 2 Jan 2027).
+  it('takes no other payment for the one it waits for', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const T = 1_800_000_000_000;
+    const play = () => {
+      const once = createOnce();
+      return (t: number, [wallet, block]: [string, number], whole: number | null | undefined, came?: number) => {
+        vi.setSystemTime(T + t * 1000);
+        const places: Lying[] = [
+          { id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: t < 1 ? '10000' : '9900' }], at: T + t * 1000 },
+          { id: 'wallet-1', where: 'wallet', block, coins: [{ asset: 'USDC', amount: wallet }], at: T + t * 1000 },
+        ];
+        const arrival = { whole: { 'wallet-1': whole }, ...(came === undefined ? {} : { came: { id: 'wallet-1', block: came } }) };
+        const now = once('ann', places, { value: t < 1 ? [] : [{ ...out, arrival }], at: Date.now() });
+        return now.apart ? 'waits' : 'value' in now ? now.value.length : null;
+      };
+    };
+    const other = play();
+    expect([other(0, ['0', 10], 10), other(2, ['0', 10], 10)]).toEqual([0, 1]);
+    // $250 came, and nobody can tell yet whether the $99 are among them. The wallet's own list does, and then the $99 are still on their way.
+    expect(other(4, ['250', 12], 10)).toBe('waits');
+    expect([other(6, ['250', 12], 12), other(30, ['250', 13], 13)]).toEqual([1, 1]);
+    expect(other(40, ['349', 15], 13)).toBe(0);
+    // Both came between two reads of the wallet: its list says with which block, and nothing counts twice.
+    const both = play();
+    expect([both(0, ['0', 10], 10), both(2, ['0', 10], 10), both(4, ['349', 12], 10)]).toEqual([0, 1, 'waits']);
+    expect(both(6, ['349', 12], 12, 12)).toBe(0);
+    // Its list has it with a later block than the one with the $250.
+    const later = play();
+    expect([later(0, ['0', 10], 10), later(2, ['0', 10], 10), later(4, ['250', 12], 14, 14)]).toEqual([0, 1, 1]);
+    expect(later(6, ['349', 14], 14, 14)).toBe(0);
+    // Nobody can read that list, or it stays behind: then the rise has to do, as before.
+    const unread = play();
+    expect([unread(0, ['0', 10], null), unread(2, ['0', 10], null), unread(4, ['250', 12], null)]).toEqual([0, 1, 0]);
+    const behind = play();
+    expect([behind(0, ['0', 10], 10), behind(2, ['0', 10], 10), behind(4, ['250', 12], 10), behind(25, ['250', 12], 10)]).toEqual([
+      0,
+      1,
+      'waits',
+      0,
+    ]);
+  });
+
   it('counts what was on its way before the page was opened, and forgets it with the person', () => {
     const lies: Lying[] = [{ id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: '9900' }] }];
     const once = createOnce();

@@ -1,6 +1,8 @@
-import { watchSchema, type Watch } from '@intafaced/contracts/alert-watch';
+import { watchSchema, type Watch, type WatchSide } from '@intafaced/contracts/alert-watch';
 import { describe, expect, it } from 'vitest';
 import { atClose, atTouch, candlesFor, ofFact, readings, valuesOf, wrongWith, wrongWithWatch } from './judge.js';
+import { ownId } from './own-id.js';
+import { ownStudy } from './own-line.js';
 import { columns, STUDIES, studyOf, type Candle } from './studies.js';
 import { conditionWords, frameWords, sideName } from './words.js';
 
@@ -44,6 +46,32 @@ describe('a condition', () => {
     expect(
       STUDIES.filter((s) => wrongWith({ is: 'study', id: s.id, set: s.inputs.map((i) => i.first), line: 0 })).map((s) => s.id),
     ).toEqual(['obv']);
+  });
+
+  // Catches: an alert on somebody's own formula that says another number than their chart, rings while nobody can tell, or costs everybody else their turn.
+  it('follows a formula somebody wrote, as their chart draws it', () => {
+    const all = wander(3000),
+      own = (text: string): WatchSide => ({ is: 'own', text }),
+      gap = own('ema(close, 20) - ema(close, 50)'),
+      drawn = ownStudy(ownId('gap', 'ema(close, 20) - ema(close, 50)'))!.run(columns(all), [])[0]!.at(-1)!,
+      watch: Watch = { ...rsiBelow('0'), what: gap };
+    expect(Math.abs(valuesOf(gap, columns(all.slice(-candlesFor(watch, HOUR)))).at(-1)! - drawn)).toBeLessThan(1e-8);
+    const both = own('rsi(close, 14) < 45 and close > lowest(low, 50)'),
+      says = [...valuesOf(both, columns(all))];
+    expect(says.slice(0, 50).every(Number.isNaN)).toBe(true);
+    expect(new Set(says.slice(50))).toEqual(new Set([0, 1]));
+    for (const [text, why] of [
+      ['ema(close)', /takes two values/],
+      ['fetch(close, 1)', /isn’t known here/],
+      ['wma(close, 500) + wma(high, 500) + wma(low, 500) + stdev(close, 500) + wma(open, 500)', /too many candles/],
+    ] as const)
+      expect(wrongWith(own(text)), text).toMatch(why);
+    expect(wrongWithWatch({ ...rsiBelow('0'), what: own('ema(ema(close, 500), 500)') })).not.toBeNull();
+    const holds: Watch = { ...rsiBelow('1'), what: both, way: 'above' };
+    expect(conditionWords(holds)).toBe('rsi(close, 14) < 45 and close > lowest(low, 50) is true');
+    expect(conditionWords({ ...holds, what: { is: 'own', name: 'Dip', text: 'close < open' } })).toBe('Dip is true');
+    expect(conditionWords({ ...watch, what: { is: 'own', name: 'Gap', text: 'close - open' } })).toBe('Gap below 0');
+    expect(watchSchema.safeParse({ ...watch, what: { is: 'own', name: 'two\nlines', text: 'close' } }).success).toBe(false);
   });
 
   // Catches: a period of a month that is read from its middle on the last day of a long month, or one that is longer than what is read.

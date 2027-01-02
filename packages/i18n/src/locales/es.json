@@ -17,6 +17,10 @@
     "notify.money.guard.paid_into_counts.title": "Tus ventas van ahora a otra billetera",
     "notify.money.guard.paid_into_counts.body": "Los enlaces de antes dejaron de funcionar y lo dicen. Si no fuiste tú, pausa tus enlaces y congela tu cuenta.",
     "notify.money.guard.links_paused.title": "Tus enlaces de pago están en pausa",
-    "notify.money.guard.links_paused.body": "Nadie puede pagarte con ellos hasta que los reanudes. Si no fuiste tú, congela tu cuenta."
+    "notify.money.guard.links_paused.body": "Nadie puede pagarte con ellos hasta que los reanudes. Si no fuiste tú, congela tu cuenta.",
+    "notify.bank.bill_new_payee.title": "Nueva factura de {amount} {assetId}",
+    "notify.bank.bill_new_payee.body": "“{name}” está preparada, y nunca le has pagado. El dinero sale el {leavesAt} (UTC) como pronto. Si no fuiste tú, cancela la factura y congela tu cuenta.",
+    "notify.bank.bill_new_payee.phone.title": "Nueva factura de {amount} {assetId}",
+    "notify.bank.bill_new_payee.phone.body": "Nunca le has pagado. Sale el {leavesAt} (UTC) como pronto. Si no fuiste tú, cancélala y congela tu cuenta."
   }
 }

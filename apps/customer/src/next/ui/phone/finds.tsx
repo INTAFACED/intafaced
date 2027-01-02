@@ -175,7 +175,9 @@ export function Finds({
     words = useKept([typed.open, typed.text, typed.rows, time], () =>
       (exact >= 0 && !asksNext(said)) || !typed.open ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
     ),
-    win = useWinAsked(plug, query),
+    asksWin = useWinAsked(plug, query),
+    // Whoever has a shop says "pay me" to a customer: then their till answers.
+    win = leadsThere(typed.rows[0]) ? null : asksWin,
     home = room === 'home' && !under && !covered,
     asks = useAskedMove(times.line.shows ?? plug, query),
     /** What one price does is shown on Home itself. Anywhere else it is told in words. */ shows = home && !!asks?.only,

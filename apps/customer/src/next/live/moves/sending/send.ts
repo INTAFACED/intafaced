@@ -67,6 +67,7 @@ import {
   short,
   undone,
   type Known,
+  type Nobodys,
   type Purse,
   type ToSomebody,
 } from './person';
@@ -189,6 +190,8 @@ export interface SendingDeps {
   readonly known: () => Promise<Known>;
   /** Whether a contract stands at an address. Null: nobody here can say. */
   readonly contract: (chainId: number, address: string) => Promise<boolean | null>;
+  /** The addresses nobody has a key for. Null: that list couldn't be loaded, and our service still refuses what it hands in. */
+  readonly nobodys?: () => Promise<Nobodys | null>;
   /** Whether this person is verified as far as sending out of trading asks. Null: that couldn't be read. */
   readonly verified: () => Promise<boolean | null>;
   /** Whether they froze their account, asked anew. Null: nobody can say, and the wallet we made asks once more before it signs. */
@@ -219,6 +222,8 @@ export interface SendingDeps {
     readonly others: () => readonly { readonly asset: string; readonly amount: Dec }[];
     readonly verified: () => boolean | null;
     readonly frozen: () => boolean | null;
+    /** The same list, once it is here. */
+    readonly nobodys?: () => Nobodys | null;
     /** Whether our service would hand in this coin of that wallet. Left out: it hands in nothing. */
     readonly byUs?: (owner: string, coin: Coin) => boolean;
     /** What the network takes now for its own coin out of that wallet. Undefined: still being read. Null: it doesn't say. */
@@ -507,7 +512,7 @@ export function createSending(deps: SendingDeps) {
 
   /** What is wrong with the address stands beside what is wrong with the amount: neither hides the other. */
   function previewTo(draft: ToSomebody): MoneyPreview {
-    const to = readTo(draft.to, acting().owner);
+    const to = readTo(draft.to, acting().owner, glance.nobodys?.());
     const view = draft.from === 'trading' ? outTo(draft) : payTo(draft, 'address' in to ? to.address : acting().owner);
     return 'words' in to ? { ...view, problems: [{ field: 'to', words: to.words, weight: 'stops' }, ...view.problems] } : view;
   }
@@ -636,7 +641,7 @@ export function createSending(deps: SendingDeps) {
     if (draft.from !== 'trading' && (await deps.frozen()) === true) return frozenIn(draft);
     const rows = walletRows(owner);
     if (isRefusal(rows)) return rows;
-    const to = draft.do === 'send' ? readTo(draft.to, owner) : null;
+    const to = draft.do === 'send' ? readTo(draft.to, owner, await deps.nobodys?.()) : null;
     if (to && 'words' in to) return no('next.stopped', to.words);
     const till = draft.from === 'spending' || draft.to === 'spending' ? await deps.till(rows) : null;
     if (till && isRefusal(till)) return till;

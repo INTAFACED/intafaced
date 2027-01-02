@@ -68,6 +68,7 @@ import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
 import { billRow } from './bill-said.ts';
 import { dateRows, isDate } from './date-said.ts';
 import { closeBy } from './close-by.ts';
+import { OWN_TILLS, PAYS_ME, placesNamed } from './room-names.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
@@ -1547,7 +1548,13 @@ function searchAll(s: Seen, words: string): readonly Group[] {
       if (f !== null && !(line?.thing as Line | undefined)?.word)
         hits.push({ part: 'word', row: wordRow(s, w), tier: w.word.startsWith(typed) ? -2 : f, weight: 0 });
     }
+  const payMe = PAYS_ME.test(wholly(words)) ? placesNamed(wholly(words)) : null;
   for (const p of s.places()) {
+    if (payMe) {
+      const at = payMe.indexOf(`place:${p.id}`);
+      if (at >= 0) hit('go', placeRow(s, p), at ? WORDS : EXACT, -at);
+      continue;
+    }
     // Its own words as somebody typed them, before ours take their place: "spread" is asked of the fees, and not of the order book alone.
     const own = p.kind === 'manual' && manualNamed(p.id, words);
     if (
@@ -1711,6 +1718,8 @@ const wholly = (text: string): string => {
 };
 /** The place these words are the whole name of, where it may stand above everything else. */
 const wholePlace = (s: Seen, said: string): Place | undefined => {
+  const till = PAYS_ME.test(said) && s.places().find((p) => OWN_TILLS.includes(p.id));
+  if (till) return till;
   return said
     ? s
         .places()

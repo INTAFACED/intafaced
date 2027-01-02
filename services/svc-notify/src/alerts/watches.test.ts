@@ -138,6 +138,27 @@ describe('an alert on more than one price', () => {
     expect((await store.get(USER, made.id))?.status).toBe('fired');
   });
 
+  // Catches: a condition somebody wrote that is refused, rings again while it still holds, or says “at 1” to them.
+  it('rings once when a condition somebody wrote comes true', async () => {
+    const { make, price, look, messages } = rig();
+    await make({
+      what: { is: 'own', name: 'Flush', text: 'rsi(close, 14) < 30 and close < lowest(low, 20)[1]' },
+      way: 'above',
+      than: { is: 'level', value: '1' },
+      frame: '1h',
+      on: 'close',
+    });
+    price(2800);
+    expect(await look(59)).toBe(0);
+    expect(await look(61)).toBe(1);
+    price(2700, TOP + HOUR);
+    expect(await look(121)).toBe(0);
+    expect(await messages()).toEqual([
+      expect.objectContaining({ title: 'ETH: Flush is true', body: 'It became true on the 1h close. The price was 2,800.' }),
+    ]);
+    await expect(make({ ...RSI, what: { is: 'own', text: 'rsi(close)' } })).rejects.toThrow(/takes two values/);
+  });
+
   // Catches: a ring while nobody could read the market, a close that is skipped after an outage, or a late one that sounds like now.
   it('rings about the close it missed, and says that it is late', async () => {
     const { make, price, look, messages, world } = rig();

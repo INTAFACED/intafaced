@@ -8,6 +8,7 @@ import { impactLine } from '../../base/draft-impact-words.ts';
 import { elsewhereSays } from '../../base/elsewhere.ts';
 import { NAMES } from '../../live/markets/words.ts';
 import type { FollowDrawnRow } from '../../plug/follow.ts';
+import type { DraftImpact } from '../../plug.ts';
 import { allDrawnWords } from '../../ui/follow/words.ts';
 import { TELLS as PAYOUTS } from '../../ui/rooms/payouts/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
@@ -178,7 +179,7 @@ it('writes a refund on Home with the word and the amount of the till', () => {
     'Refund of {refund} not sent yet',
   ]);
   const ofTill = Object.values(SENTENCES).flatMap((group) => Object.values(group)),
-    ofApp = ['Refund of {refund} not sent yet', '{name} asks for a refund', 'A cashier asks for a refund', '{amount} going back'];
+    ofApp = ['Refund of {refund} not sent yet', '{name} asks for a refund', 'A refund waits for an answer', '{amount} going back'];
   for (const words of [...ofTill, ...ofApp.map((one) => ALL[one] ?? 'devolución')]) expect(words).not.toMatch(/devoluci/i);
 });
 // Catches: a screen nobody has translated yet, half in Spanish, with a word of the sentence taken for the name of a coin.
@@ -831,3 +832,89 @@ it.each([
   ['Is it us, or you?', '¿Somos nosotros o eres tú?'],
   ['Close the account', 'Cerrar la cuenta'],
 ])('%s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));
+
+// Catches: the warning beside an order half in English, and "Leaves $20.00 too little" said as "$20.00 goes out".
+it('says whole what an order does to the other trades and the bills, with the button behind it', () => {
+  const trade = (reason: string, more: object = {}) => ({
+      ...{ market: 'BTC-PERP', side: 'long', reasons: [reason], liqAfter: null, roomAfter: null },
+      ...more,
+    }),
+    bill = (more: object = {}) => ({
+      ...{
+        id: 'casa',
+        name: 'Casa',
+        amount: '100',
+        cumulativeNeeded: '100',
+        shortfallAfter: '20',
+        availableAfter: '80',
+        after: 'breached',
+      },
+      ...more,
+    }),
+    hits = [
+      trade('liquidated_now'),
+      trade('stop_invalidated', { liqAfter: '46000' }),
+      trade('stop_invalidated'),
+      trade('near_liquidation', { liqAfter: '46000', roomAfter: '0.032' }),
+      trade('near_liquidation', { roomAfter: '0.032' }),
+      trade('liquidated_in_crash'),
+      trade('near_liquidation'),
+    ],
+    lacks = [bill(), bill({ shortfallAfter: '0', availableAfter: null }), bill({ cumulativeNeeded: '150' })];
+  const told = (trades: readonly object[], bills: readonly object[], more: object = {}): string => {
+    const impact: object = {
+      ...{ status: 'danger', unknownReasons: [], tradesInDanger: trades, billsInDanger: bills, bills },
+      ...{ smallestCut: { is: 'cut', maxSafeSize: '0.01' }, ...more },
+    };
+    const line = impactLine(impact as DraftImpact, { base: 'BTC', price: '48000' })!;
+    // As `DangerWords` draws it: what is red is an element, and the button that makes the order smaller stands behind.
+    const words = [...line.parts.map(({ text, red }) => (red ? { text } : text)), ...(line.cutLabel ? [{ text: line.cutLabel }] : [])],
+      spoken = childrenSaid(words, said);
+    return spoken.map((it) => (typeof it === 'object' && it ? said((it as { text: string }).text) : String(it ?? ''))).join('');
+  };
+  expect(told([], [bill()])).toBe('Deja $20.00 de menos para Casa.Reducir a $480.00');
+  expect(told([trade('near_liquidation')], [])).toBe('Pone en peligro tu BTC long.Reducir a $480.00');
+  expect(told([hits[3]!, hits[0]!], [])).toBe(
+    'Mueve la liquidación de tu long de BTC a 46,000, a 3.2% de distancia, y pone en peligro 1 operación más.Reducir a $480.00',
+  );
+  const english = /\b(?:your|too|little|leaves|puts|moves|and|what|else|now|this|more|left|in|away|Sale)\b/;
+  for (const trades of [[], ...hits.flatMap((one) => [[one], [one, one], [one, one, one]])])
+    for (const bills of [[], ...lacks.flatMap((one) => [[one], [one, bill()], [one, bill(), bill()]])])
+      for (const more of [{}, { reserve: '5' }, { outsideCash: '10' }, { smallestCut: { is: 'skip_order' } }])
+        if (trades.length || bills.length) {
+          expect(told(trades, bills, more)).not.toMatch(english);
+        }
+});
+
+// Catches: what somebody meets between opening and paying a friend, in English on a Spanish page.
+it.each([
+  // "left S" and "pending" are no words of this sentence.
+  ['$100.00 left Spending', '$100.00 salió de Spending'],
+  ['$100.00 left Spending. No fee.', '$100.00 salió de Spending. Sin comisión.'],
+  ['Receipt …f2fa50', 'Recibo …f2fa50'],
+  ['Close BTC: no answer from the exchange yet', 'Cerrar BTC: el exchange aún no responde'],
+  [
+    "Bought 0.02 BTC. The stop loss at 47,000 and the take profit at 50,000 aren't confirmed yet: we are asking the exchange. Don't send it again.",
+    'Compraste 0.02 BTC. El stop loss en 47,000 y el take profit en 50,000 aún no están confirmados: estamos preguntando al exchange. No envíes la orden otra vez.',
+  ],
+  [
+    "An order filled before it was cancelled: your BTC long of 0.02 is open. Whether it has a stop loss can't be read right now.",
+    'Una orden se ejecutó antes de cancelarse: tienes abierto un long de BTC de 0.02. Ahora no se puede leer si tiene stop loss.',
+  ],
+  [
+    'Cancel 2 waiting orders: buy 0.02 BTC at 48,000 and sell 1 ETH at 3,000.',
+    'Cancelar 2 órdenes en espera: comprar 0.02 BTC a 48,000 y vender 1 ETH a 3,000.',
+  ],
+  ['Set a stop loss on 3 open trades, for all of it.', 'Poner un stop loss en 3 operaciones abiertas, para cada una entera.'],
+  ['Done. Check whether you can go.', 'Listo. Comprueba si puedes irte.'],
+  [
+    'You have nothing of Bitcoin yet. Buy some to own it, or trade its price in both directions.',
+    'Todavía no tienes Bitcoin. Compra un poco para tenerlo, u opera su precio en ambas direcciones.',
+  ],
+  ['Payment to @ana wasn’t made', 'El pago a @ana no se hizo'],
+  ['$100.00 is on its way to your wallet and takes longer than usual.', '$100.00 van en camino a tu billetera y tardan más de lo normal.'],
+  [
+    'Money in Trading can’t pay a shop or a friend directly.',
+    'El dinero en Trading no puede pagar directamente a una tienda ni a un amigo.',
+  ],
+])('on the way from opening to paying a friend, %s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));

@@ -19,6 +19,7 @@ import { useShopsPaid } from './shops-paid.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice, hand } from './invoice.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
+import { StopBill } from './stop-bill.tsx';
 import { PASSES } from './passes-in.ts';
 import './pay.css';
 
@@ -42,7 +43,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     [leaves, take] = useState<Dec | null>(null),
     [kind, id] = at.split('/'),
     bill = kind === 'bill' && id ? id : null,
-    /** Something else has the place of the line. */ taken = !!bill || kind === 'invoice' || kind === 'shop',
+    /** Something else has the place of the line. */ taken = !!bill || kind === 'invoice' || kind === 'shop' || kind === 'stop',
     end = useCallback(() => {
       set(null);
       take(null);
@@ -77,6 +78,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   // Somebody's own code was opened: the form that pays them stands there, and nothing goes by that.
   useEffect(() => {
     if (kind === 'to' && id) set((was) => ({ n: (was?.n ?? 0) + 1, asked: { names: [id] }, over: null }));
+    if (kind === 'ask') set((was) => ({ n: (was?.n ?? 0) + 1, asked: { way: 'ask' }, over: null }));
   }, [kind, id]);
   const bringToShop = (page: Page | null): void => {
     const next = bringing(page);
@@ -132,6 +134,8 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
               </div>
               {flow?.bill ? <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} /> : null}
             </>
+          ) : kind === 'stop' && id ? (
+            <StopBill key={id} engine={engine} id={id} back={() => to('')} />
           ) : bill ? (
             <Bill
               engine={engine}

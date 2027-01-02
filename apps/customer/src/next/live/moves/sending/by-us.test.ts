@@ -254,6 +254,24 @@ it('says what our service says when it takes nothing, and that nothing left when
   expect(s.only().signatures).toBe(0);
 });
 
+// Catches: one of our own contracts refused only after the last four, the tick and the hold, and the payment then standing as one that waits for a signature.
+it('refuses one of our own contracts as soon as it is read, and nothing waits for a signature when only our service knew it', async () => {
+  const WORDS = 'This isn’t the address of a wallet. Nothing was sent.';
+  const { w, s, tab } = here();
+  w.state.nobodys = [FRIEND];
+  for (const from of ['wallet', 'trading'] as const) {
+    expect(tab.preview(toFriend(from)).problems[0]).toEqual({ field: 'to', words: WORDS, weight: 'stops' });
+    expect(await tab.review(toFriend(from))).toMatchObject({ refused: 'next.stopped', words: WORDS });
+  }
+  expect([w.kept(), s.rows.size]).toEqual([[], 0]);
+
+  w.state.nobodys = null;
+  s.state.no = says(400, 'personal_pay.address_wrong', WORDS);
+  expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'refused', words: WORDS });
+  expect(w.row().move).toMatchObject({ state: 'stopped', needs: null, problem: WORDS });
+  expect([w.kept()[0]!.is, s.state.prompts]).toEqual(['over', 0]);
+});
+
 it('leaves the network’s own coin to the wallet itself', async () => {
   const [w, s] = [world({ wallet: '80' }), service()];
   const tab = w.byUsTab(s.by);
