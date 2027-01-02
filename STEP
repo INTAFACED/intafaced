@@ -1,0 +1,5 @@
+globalThis.mm = await kit.metamask();
+const p = mm.t.page ?? mm.t;
+console.log(Object.keys(mm), Object.keys(mm.t));
+await mm.t.snap('mm-01-start');
+console.log(await kit.pressable(mm.t.page ?? page));
