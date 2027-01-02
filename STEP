@@ -1,3 +1,9 @@
-const cp=globalThis.c.page;
-await globalThis.c.snap('L-split');
-return await cp.evaluate(()=>window.__s||null);
+const cp=globalThis.c.page, cm=cp.locator('main.rm'), out=[];
+const txt=async(n=300)=>(await cm.innerText()).replace(/\n+/g,' | ').slice(0,n);
+const btns=async()=>(await cm.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,30)).slice(0,10);
+await cm.getByRole('button',{name:/1\/2/}).click(); await cp.waitForTimeout(1500);
+out.push(await txt(), await btns());
+await cm.getByRole('button',{name:/Bayar tunai/}).first().click({timeout:5000}).catch(()=>out.push('no cash button'));
+await cp.waitForTimeout(2000);
+out.push(await txt(), await btns());
+return out;
