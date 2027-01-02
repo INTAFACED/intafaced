@@ -1,3 +1,3 @@
-const a = await open('phone'); const p = a.page; p.removeAllListeners('response'); const lines = new Set();
-p.on('response', async (r) => { const u = new URL(r.url()); if (!/v1\/together/.test(u.pathname)) return; const q = r.request().postData() ?? u.search; const b = await r.text().catch(() => 'gone'); for (const m of [q.slice(0, 500) + ' => ' + b.slice(0, 900)]) if (/money|ward|savings|open/.test(m)) lines.add(m); });
-await p.reload(); await p.waitForTimeout(8000); for (const l of [...lines].slice(0, 7)) print(l);
+const a = await open('phone'); const p = a.page; p.removeAllListeners('response'); let got = 0;
+p.on('response', async (r) => { const u = new URL(r.url()); if (/people-pay\/v1\/overview|savings\/v1\/overview/.test(u.pathname) && got++ < 2) print(u.pathname + ' ' + (await r.text().catch(() => 'gone')).slice(0, 1200)); });
+await p.reload(); await p.waitForTimeout(7000);
