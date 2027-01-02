@@ -1,8 +1,8 @@
-const p = await home('phone'); await p.page.keyboard.press('Escape');
-await p.page.getByRole('button',{name:'Akun Anda', exact:true}).first().click(); await p.page.waitForTimeout(3000);
-for (let i=0;i<3;i++){ const b = p.page.getByRole('button',{name:/^(Language|Bahasa|Idioma)/}).first(); await b.scrollIntoViewIfNeeded(); const w = await b.innerText(); if (/^Idioma/.test(w)) break; await b.click(); await p.page.waitForTimeout(2500); }
-await p.page.getByText('Escríbenos').first().scrollIntoViewIfNeeded(); await p.snap('02-es-phone-account');
-print('PHONE', await rows(p.page));
-await t.snap('03-es-laptop-account');
-await page.getByRole('button',{name:/^(Dinero)$/}).or(page.getByRole('tab',{name:'Dinero'})).first().click(); await page.waitForTimeout(4000); await t.snap('04-es-money');
-print('MONEY', await rows(page));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('combobox').first().click(); await page.keyboard.type('Escríbenos', {delay:30}); await page.waitForTimeout(3000); await t.snap('05-es-search');
+print('LAPTOP', (await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Abr|Escr/.test(x)).slice(0,6));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+const p = await home('phone'); await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(800);
+await p.page.getByRole('combobox').first().click(); await p.page.keyboard.type('Escríbenos', {delay:30}); await p.page.waitForTimeout(3000); await p.snap('06-es-phone-search');
+print('PHONE', (await p.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Abr|Escr/.test(x)).slice(0,6));
+await p.page.keyboard.press('Escape'); await p.page.keyboard.press('Escape');
