@@ -90,9 +90,9 @@ it.each(BOTH)('a visitor with a link is asked to sign in, and hears of no firm, 
 // Catches: a second person who approves without seeing who is paid and what it comes to.
 it.each(BOTH)('the second person sees the list, how many it is and the total before they can approve, on the %s', async (_, Room) => {
   const one = await shown(Room, ID, { look: async () => payout() }, room({ payouts: [payout()] }));
-  for (const words of ['North Studio', 'Ada', 'People1', 'Total$1,250.00']) expect(one.text()).toContain(words);
-  expect(one.button('Hold to approve $1,250.00')?.getAttribute('aria-disabled')).toBeNull();
-  for (const words of ['Take back', 'Change the list']) expect(one.button(words)).toBeUndefined();
+  for (const words of ['North Studio', 'Ada', 'People1', '$1,250.00']) expect(one.text()).toContain(words);
+  expect(one.button('Hold to approve $1,250.00 to 1 person')?.getAttribute('aria-disabled')).toBeNull();
+  for (const words of ['Cancel payout', 'Change the list']) expect(one.button(words)).toBeUndefined();
 });
 
 // Catches: an owner who can press approve while nobody could sign second, and a page that offers it again after they have.
@@ -102,7 +102,7 @@ it.each(BOTH)('the owner approves only once the second person is there, on the %
   expect(waiting.button('Hold to approve')).toBeUndefined();
   expect(waiting.text()).toContain('@sam has to open your link');
   const ready = await shown(Room, ID, { look: async () => draft }, room({ desk: desk(true) }));
-  expect(ready.button('Hold to approve $1,250.00')).toBeDefined();
+  expect(ready.button('Hold to approve $1,250.00 to 1 person')).toBeDefined();
   const done = await shown(Room, ID, { look: async () => payout({ role: 'owner', waitsForMe: false }) }, room({ desk: desk(true) }));
   expect(done.button('Hold to approve')).toBeUndefined();
   expect(done.text()).toContain('Waiting for @sam to approve.');

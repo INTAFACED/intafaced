@@ -102,7 +102,7 @@ function Approver({ engine, desk, limits }: { engine: PayoutsPart; desk: RoomDes
         <div className="po-acts">
           <Copy of={linkTo(`join/${approver.code}`)} words="Copy link" />
           <button type="button" className="m-copy" onClick={() => ask(true)}>
-            Somebody else
+            Choose somebody else
           </button>
         </div>
       </div>
@@ -389,7 +389,6 @@ function Stands({
       <dl className="po-sums">
         <Row name={isOwner ? 'From' : 'Paid by'}>{isOwner ? `Your wallet · ${of.firm}` : of.firm}</Row>
         <Row name="People">{of.people}</Row>
-        <Row name="Total">{of.total === null ? 'Not known yet' : cash(of.total)}</Row>
       </dl>
       <People of={of} />
       {asksWhy ? (
@@ -415,16 +414,17 @@ function Stands({
         ? hold({
             off,
             go: () => does('approve', () => engine.approve(of, asksWhy ? why.trim() : undefined)),
-            words: one.busy === 'approve' ? 'Approving…' : `Hold to approve ${of.total === null ? '' : cash(of.total)}`,
+            words:
+              one.busy === 'approve'
+                ? 'Approving…'
+                : of.total === null
+                  ? 'Hold to approve'
+                  : `Hold to approve ${cash(of.total)} to ${peopleSays(of.people)}`,
           })
         : null}
-      {isOwner && of.state === 'awaiting_approval' && !of.waitsForMe ? (
-        <div className="po-acts">
-          <Copy of={linkTo(of.id)} words="Copy link for them" />
-        </div>
-      ) : null}
       {isOwner ? (
         <div className="po-acts">
+          {of.state === 'awaiting_approval' && !of.waitsForMe ? <Copy of={linkTo(of.id)} words="Copy link for them" /> : null}
           {isDraft ? (
             <button type="button" className="m-copy" disabled={!!one.busy} onClick={() => edit(listOf(of.lines))}>
               Change the list
@@ -432,7 +432,7 @@ function Stands({
           ) : null}
           {of.state === 'awaiting_approval' || of.state === 'approved' ? (
             <button type="button" className="m-copy" disabled={!!one.busy} onClick={() => does('back', () => engine.takeBack(of.id))}>
-              {one.busy === 'back' ? 'Taking back…' : 'Take back'}
+              {one.busy === 'back' ? 'Cancelling…' : 'Cancel payout'}
             </button>
           ) : null}
           {of.state === 'withdrawn' || of.state === 'expired' ? (

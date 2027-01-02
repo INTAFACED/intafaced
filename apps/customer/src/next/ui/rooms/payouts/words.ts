@@ -14,7 +14,7 @@ const STATE: Readonly<Record<RoomSummary['state'], string>> = {
   seen: 'Sending',
   paid: 'Paid',
   expired: 'Approval expired',
-  withdrawn: 'Taken back',
+  withdrawn: 'Cancelled',
   closed: 'Not paid',
 };
 export const stateSays = (one: RoomSummary): string =>
