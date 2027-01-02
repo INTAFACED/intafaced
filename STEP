@@ -1,8 +1,19 @@
-for (let i=0;i<3;i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
-print('first', await t.long('BTC', 300, { stop: false }));
-await page.waitForTimeout(1500);
-for (let i=0;i<3;i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
-await page.locator('.ticket [data-label=Size] input').first().fill('500');
-await page.waitForTimeout(900);
-print(await page.evaluate(() => document.querySelector('.ticket').innerText.replace(/\s+/g,' ').slice(0,900)));
-await t.snap('armed');
+const dlg = () => page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(d => d.innerText.replace(/\s+/g,' ').slice(0, 110)).join(' | '));
+const st = () => page.evaluate(() => { const s=document.querySelector('.ticket'), a=document.activeElement; return [s.querySelector('.side [aria-pressed=true]')?.innerText, [...s.querySelectorAll('[data-label]')].map(l=>l.dataset.label+'='+(l.querySelector('input')?.value)).join(','), 'KEY: '+s.querySelector('.orderAction .cta')?.innerText.replace(/\s+/g,' '), 'FOCUS: '+a.tagName+' '+(a.getAttribute('aria-label')||a.closest('[data-label]')?.dataset.label||a.innerText||'').slice(0,30)].join(' ; '); });
+const canvas = page.locator('.summit .chart canvas[role=application]').first();
+const size = page.locator('.ticket [data-label=Size] input').first();
+const book = await t.book();
+const arm = async (kind='market') => { for (let i=0;i<3 && await dlg();i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(120);} await page.locator('.ticket .side button').first().click(); await page.locator('.ticket .method').getByText(new RegExp('^'+kind+'$','i')).first().click(); await size.fill('500'); await page.waitForTimeout(450); };
+const run = async (name, how, kind) => { await arm(kind); const armed=(await st()).match(/KEY: [^;]*/)[0]; const n = posts.length; await how(); await page.waitForTimeout(700); const sent=posts.slice(n).filter(p=>!/preview|review|read/.test(p)); print(name,'| was',armed,'|',await st(),'| dialog',await dlg()||'-','| posts',posts.slice(n).join(',')||'-'); };
+const k = (s) => page.keyboard.type(s, { delay: 25 }), e = () => page.keyboard.press('Enter');
+const box = await canvas.boundingBox(), at = [box.x+box.width*0.4, box.y+box.height*0.6];
+for (const kind of ['market','limit']) {
+  await run(kind+': focus chart, 15 Enter Enter', async () => { await canvas.focus(); await k('15'); await e(); await e(); }, kind);
+  await run(kind+': focus chart, sol Enter', async () => { await canvas.focus(); await k('sol'); await e(); }, kind);
+  await run(kind+': focus chart, b Enter Space', async () => { await canvas.focus(); await k('b'); await e(); await page.keyboard.press('Space'); }, kind);
+  await run(kind+': press chart, 15 Enter', async () => { await page.mouse.click(...at); await page.waitForTimeout(350); await k('15'); await e(); }, kind);
+  await run(kind+': press interval, 5 Enter', async () => { await page.locator('.chart .intervals button', { hasText: '5m' }).first().click(); await k('5'); await e(); }, kind);
+}
+await run('rest on a price, Tab, Enter on the chart key', async () => { await page.mouse.move(...at); await canvas.focus(); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(500); await page.keyboard.press('Tab'); await e(); });
+print('book before', book); print('book after typing', await t.book());
+await arm('market'); const n=posts.length; await page.locator('.ticket .orderAction .cta').click(); await page.waitForTimeout(2500); print('CONTROL one press on the key: posts', posts.slice(n).join(','), '|', await t.book());
