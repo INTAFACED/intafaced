@@ -74,9 +74,9 @@ const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundin
 export const HOUR_MS = 3_600_000;
 export const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
 const MODE_READS = new Set(['userAbstraction']);
-const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData', 'userAbstraction']);
+const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData', 'userAbstraction', 'subAccounts']);
 /** Changed by an action we send ourselves, which drops them, or on the exchange's own page, where an order then says so. */
-const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents']);
+const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'subAccounts']);
 const MARKET_LISTS = new Set(['meta', 'spotMeta']);
 /** Money weighs 2 and a list 20, so it goes before whatever hasn't waited so much longer: ten people see theirs for what one list costs. */
 const MONEY_AHEAD_MS = 20_000;
@@ -867,13 +867,13 @@ export abstract class HyperliquidCore {
   }
 
   /**
-   * So long an answer is good by itself. Fees and permissions, which an account changes once in months, last longer while the minute is full. And so
+   * So long an answer is good by itself. Fees, permissions, sub-accounts and the curve of months last longer while the minute is full. And so
    * does the money on a page, which is read in two parts: where the second has to wait, the first would be too old again by the time it comes.
    */
   private keptFor(type: string): number {
     const keptMs = this.keepMs[type] ?? freshFor(type);
     if (MONEY_READS.has(type) && this.laneOf() === 'person' && this.fullness() >= 0.6) return Math.max(keptMs, MONEY_KEPT_MS);
-    return SETTLED_READS.has(type) && this.fullness() >= 0.5 ? keptMs * 6 : keptMs;
+    return (SETTLED_READS.has(type) || type === 'portfolio') && this.fullness() >= 0.5 ? keptMs * 6 : keptMs;
   }
 
   /** How much of what one address may ask in a minute is spent, from 0 to 1. */

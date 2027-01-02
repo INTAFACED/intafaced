@@ -528,6 +528,17 @@ describe('prepare builds exactly what the wallet signs', () => {
     );
   });
 
+  // Catches: somebody who has just allowed this device to trade being refused for half an hour, because the list was read a moment too early.
+  it('an agent that is missing from a kept list is looked for once more before it is refused', async () => {
+    const fake = fakeVenue();
+    const agents = fake.info.extraAgents;
+    fake.info.extraAgents = () => [];
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), shareReads: true });
+    expect((await venue.agents(account)).value).toEqual([]);
+    if (agents) fake.info.extraAgents = agents;
+    await expect(venue.prepare(account, agentSigner, order())).resolves.toBeDefined();
+  });
+
   it('an agent: refused when the venue does not list it, refused owner-only actions', async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
@@ -3536,6 +3547,18 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venue.builderFeeApproval(account, BUILDER)).value).toBe(a('1'));
     expect((await venue.agents(account)).value).toEqual([{ address: AGENT, name: 'TEST bot', validUntil: new Date(NOW + 86_400_000) }]);
     expect((await venue.leverage(account, 'ETH-PERP')).value).toEqual({ symbol: 'ETH-PERP', leverageBps: 100_000, marginMode: 'cross' });
+  });
+
+  // Catches: the leverage of a position somebody just opened costing ten times what their whole account does.
+  it('the leverage of a market somebody is in comes from their position, and of any other from the market', async () => {
+    const fake = fakeVenue();
+    const held = [{ type: 'oneWay', position: { coin: 'ETH', szi: '1', leverage: { type: 'isolated', value: 7 } } }];
+    fake.info.clearinghouseState = () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: held, time: NOW });
+    const venue = venueWith(fake);
+    const now = async (symbol: string) => (await venue.leverage(account, symbol, { fresh: true })).value;
+    expect(await now('ETH-PERP')).toEqual({ symbol: 'ETH-PERP', leverageBps: 70_000, marginMode: 'isolated' });
+    expect(fake.infoTypes).not.toContain('activeAssetData');
+    expect(await now('BTC-PERP')).toMatchObject({ leverageBps: 100_000, marginMode: 'cross' });
   });
 
   it('markets: lot and tick from szDecimals, fees "not known" without an account', async () => {

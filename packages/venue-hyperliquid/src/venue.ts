@@ -19,6 +19,7 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueAgent,
   type UserVenueOrder,
   type VenueAssetAmount,
   type VenueIntent,
@@ -773,10 +774,10 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     assertSignerMaySign(account, signer, intent);
     if (signer.role === 'agent') {
       const now = this.clock().getTime();
-      const agents = (await this.agents(account)).value;
-      const live = agents.find(
-        (a) => a.address === signer.address.toLowerCase() && (a.validUntil === null || a.validUntil.getTime() > now),
-      );
+      const among = (agents: readonly UserVenueAgent[]) =>
+        agents.some((a) => a.address === signer.address.toLowerCase() && (a.validUntil === null || a.validUntil.getTime() > now));
+      // One that was approved a moment ago can be missing from the list that was read right after it, and that list is kept for long.
+      const live = among((await this.agents(account)).value) || among((await this.agents(account, true)).value);
       if (!live)
         throw refusal(
           this.venue.id,
