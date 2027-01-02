@@ -1,6 +1,8 @@
 const o = globalThis.__b; 
-await o.page.getByText('trader_18adb19f4502', { exact: false }).last().click();
-await o.page.getByRole('textbox', { name: 'You ask for' }).fill('4.17');
-await o.page.getByRole('textbox', { name: 'For' }).last().fill('TEST tickets'); await kit.wait(1500);
-await o.snap('ask-filled');
-print(JSON.stringify(await kit.pressable(o.page)).slice(-300));
+await o.page.getByRole('button', { name: 'Ask @trader_18adb19f4502 for $4.17' }).click(); await kit.wait(5000);
+await o.snap('asked');
+print((await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,400));
+await page.goto(page.url().replace(/\/(home|uc|money|pay).*/, '/money')); await t.settle(); await kit.wait(6000);
+await t.snap('asked-me');
+print((await kit.squash(page.locator('body'))).match(/[^.]{0,120}4\.17[^.]{0,120}/g)?.slice(0,4).join(' | '));
+print(JSON.stringify((await kit.pressable(page)).match(/button "[^"]*4\.17[^"]*"|button "Pay[^"]*"/g)));
