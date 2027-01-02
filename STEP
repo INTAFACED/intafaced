@@ -1,7 +1,2 @@
-await t.go('/money');
-await t.ask('what can i spend');
-await t.snap('l-ask');
-const p = await home('phone');
-await p.go('/my/limits');
-await p.snap('p-limits');
-console.log(await p.page.locator('main, body').first().innerText().then(s=>s.slice(0,1500)));
+console.log('url', page.url());
+console.log((await page.locator('body').innerText()).slice(0,1500));
