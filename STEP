@@ -1,7 +1,2 @@
 globalThis.say = print;
-await p.goto(kit.PUBLIC + '/my/till/sale/' + code); await kit.wait(5000); await till('again');
-await hold(p, /Hold to (refund|send)/); await kit.wait(5000); say('ASK', ((await mm.asks()) || 'none').slice(0, 100)); 
-// leave through the page's own way, and read the till's first page while MetaMask still asks
-await p.getByRole('button', { name: 'Take another payment' }).click(); await kit.wait(2000); await till('left'); await mm.t.snap('till-left');
-await yesAll('LATE2', 60); await kit.wait(6000); say('shop after late 2', await usdc(addr)); await till('after late');
-await p.goto(kit.PUBLIC + '/my/till/sale/' + code); await kit.wait(5000); await till('third');
+await hold(p, /Hold to (refund|send)/); await kit.wait(4000); await yesAll('YES', 60); await kit.wait(12000); await till('refunded'); say('shop', await usdc(addr));
