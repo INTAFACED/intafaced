@@ -36,10 +36,10 @@ export async function step({ kit, print, job, pub }) {
           minutes,
           mood: 'fair',
           plant: row.plant,
-          ...(PLANTS[row.plant].start && { start: PLANTS[row.plant].start }),
           ...(PLANTS[row.plant].phone && PHONE),
           ...(PLANTS[row.plant].money && MONEY),
           ...(PLANTS[row.plant].two && TWO),
+          ...PLANTS[row.plant].begins,
         });
         row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;

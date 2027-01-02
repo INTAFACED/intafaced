@@ -75,7 +75,8 @@ export const PLANTS = {
       `setInterval(() => { for (const e of document.querySelectorAll('.trades .ln-row.others .ln b')) { const n = /^(\\d+) more trades?$/.exec(e.textContent)?.[1]; if (!n || e.__told === e.textContent) continue; const t = document.createTreeWalker(e, 4); if (t.nextNode()) t.currentNode.data = e.__told = n - 1 + ' more trades'; } }, 50)`,
     ),
     phone: true,
-    start: 'ten trades',
+    // There the robot stays on Home and leaves the trades alone, for longer than the 12 seconds the rule waits.
+    begins: { start: 'ten trades', mood: 'money' },
   },
   'a waiting order that is not listed, on the phone': {
     ...answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
