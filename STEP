@@ -1,7 +1,1 @@
-const see = async (n) => { const b = await txt(q); const cut = (from, len) => { const i = b.indexOf(from); return i < 0 ? '(none: ' + from + ')' : b.slice(i, i + len); }; print(n + '\n ' + (await sum()).slice(0, 60) + '\n ' + cut('Recent transfers', 130) + '\n ' + cut('You have now', 260)); };
-await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(3000); await q.getByRole('button', { name: /^Allow trading/i }).first().click().catch(() => print('no allow')); for (let i = 0; i < 3; i++) { await q.waitForTimeout(1500); if (await mm.asks()) await mm.yes(); } await q.bringToFront();
-await q.waitForTimeout(7000); await see('ALL READ');
-globalThis.silent = true; await q.route(/venueWallet\.status/, (r) => (globalThis.silent ? r.abort() : r.continue()).catch(() => 0));
-await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(12000); await see('LIST SILENT'); await mm.t.snap('month-silent');
-await q.goto(kit.PUBLIC + '/activity'); await q.waitForTimeout(5000); print('ACTIVITY ' + (await txt(q)).slice(0, 700)); await mm.t.snap('activity-silent');
-globalThis.silent = false; await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(8000); await see('ANSWERS AGAIN');
+globalThis.silent = true; await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(14000); const b = await txt(q); print((await sum()).slice(0, 50)); for (const w of ['Recent transfers', 'Month by month']) { const i = b.indexOf(w); print(b.slice(i, i + 420)); } await mm.t.snap('month-silent-2');
