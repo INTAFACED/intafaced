@@ -1,18 +1,7 @@
-const needs = async () => { const s = await page.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const x = page.getByRole('button', { name: 'Close', exact: true }); if (await x.count()) await x.first().click({timeout:4000}).catch(()=>{});
-await page.waitForTimeout(3000);
-print('after closing the stop form:', await needs());
-await t.go('/money'); await page.waitForTimeout(2000); await t.go('/'); await page.waitForTimeout(5000);
-print('after Money and back:', await needs());
-print('upcoming:', (await page.locator('body').innerText()).match(/Upcoming[\s\S]{0,120}/)?.[0].replace(/\n/g,' | '));
-// same steps as when the put-off sentence came back
-await page.getByRole('combobox').first().click(); await page.waitForTimeout(2500);
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(6000);
-print('after search open and close:', await needs());
-await t.ask('am I safe'); await page.waitForTimeout(2500); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(6000);
-print('after am I safe:', await needs());
-await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(8000);
-print('after Later on under-10:', await needs());
-await t.go('/money'); await page.waitForTimeout(2000); await t.go('/'); await page.waitForTimeout(5000);
-print('after Money and back:', await needs());
+await kit.price('CRV', 0.9); await page.waitForTimeout(8000);
+print(await t.close('CRV'));
+t = await home('phone');
+print(await t.long('CRV', 55000, { leverage: 10, stop: false }));
+await t.go('/'); await page.waitForTimeout(2000);
+const p = t.page ?? page;
+print('phone page is', !!t.page, Object.keys(t).join(','));
