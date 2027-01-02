@@ -1,20 +1,7 @@
-const out = [];
-const b = page.getByRole('button', { name: 'Hold to pay' });
-await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox();
-await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.waitForTimeout(1600); await page.mouse.up();
-const t0 = Date.now();
+const pick = (s) => s.split('\n').map((l,i,a)=>/Cottage|On its way|arrived|came back|Unconfirmed|Recent transfers|Set aside/.test(l) ? a.slice(Math.max(0,i-2), i+3).join(' | ') : null).filter(Boolean).slice(0,12).join('\n');
+const out = ['PAY NOW:\n' + pick(await page.locator('body').innerText())];
+await page.getByRole('tab', { name: 'Money' }).click();
 await page.waitForTimeout(2500);
-await t.snap('12-paid-answer');
-out.push('AFTER HOLD: ' + (await page.locator('body').innerText()).split('Back to Pay')[1]?.slice(0, 500));
-await page.getByRole('button', { name: 'Money', exact: true }).first().click();
-await page.waitForTimeout(2500);
-await t.snap('13-money-onway');
-let body = await page.locator('body').innerText();
-const pick = (s) => s.split('\n').map((l,i,a)=>/Cottage|On its way|arrived|came back|Unconfirmed|Recent transfers/.test(l) ? a.slice(Math.max(0,i-1), i+3).join(' | ') : null).filter(Boolean).slice(0,10).join('\n');
-out.push('MONEY +' + Math.round((Date.now()-t0)/1000) + 's:\n' + pick(body));
-const line = page.getByText(/Test Cottage/).first();
-if (await line.count()) { await line.click(); await page.waitForTimeout(2000); await t.snap('14-move-onway'); out.push('PAGE +' + Math.round((Date.now()-t0)/1000) + 's:\n' + pick(await page.locator('body').innerText()) + '\n' + (await page.getByRole('dialog').allInnerTexts()).join(' / ').slice(0,700)); }
-await page.waitForTimeout(45000);
-await t.snap('15-move-later');
-out.push('LATER +' + Math.round((Date.now()-t0)/1000) + 's:\n' + pick(await page.locator('body').innerText()) + '\n' + (await page.getByRole('dialog').allInnerTexts()).join(' / ').slice(0,700));
+await t.snap('16-money-after');
+out.push('MONEY:\n' + pick(await page.locator('body').innerText()));
 return out.join('\n----\n');
