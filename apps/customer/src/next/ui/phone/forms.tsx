@@ -42,6 +42,8 @@ import { readMargin, ticketTerms } from '../../base/ticket-begins.ts';
 import { when as at_ } from '../../base/locale.ts';
 import { useBackAgain, type BackAgain, type PhoneTyped } from './unsent.ts';
 import {
+  createContext,
+  useContext,
   useEffect,
   useEffectEvent,
   useId,
@@ -201,6 +203,8 @@ const By = ({ on, turn, offer, coins }: { on: Basis; turn(to: Basis): void; offe
     ))}
   </span>
 );
+/** Hears that somebody began to write an amount: from then on nothing around the form may put another one in its place. */
+export const AmountBegun = createContext<() => void>(() => undefined);
 /** The one amount. A press on a share writes nothing in the field: the figure it means stands there in grey until somebody types. */
 export function Amount({
   label,
@@ -235,8 +239,10 @@ export function Amount({
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null),
     id = useId(),
+    begun = useContext(AmountBegun),
     n = useTyped(text, set, unit === '$' ? 'dollars' : { most: have }),
     enter = (e: Pick<ChangeEvent<HTMLInputElement>, 'target'>): void => {
+      begun();
       pick(null);
       n.onChange(e);
     };
@@ -297,6 +303,7 @@ export function Amount({
             onClick={() => {
               if (unread) return;
               tick(4);
+              begun();
               pick(v, w);
               if (fills === undefined) set('');
               ref.current?.blur();
