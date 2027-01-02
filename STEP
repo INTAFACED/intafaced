@@ -1,6 +1,8 @@
 t = await open('phone');
 const page = t.page;
 const out = {};
+await page.getByRole('button', { name: 'Close this page' }).click({ timeout: 2000 }).catch(() => {});
+await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(5000);
 for (const [q, name] of [['move my btc stop to 46000', 'review-move-stop'], ['remove my btc stop loss', 'review-remove-stop']]) {
   try { await t.ask(q); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap(name);
     out[name] = (await page.getByRole('dialog').last().innerText()).slice(0, 900);
