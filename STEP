@@ -1,5 +1,3 @@
-const bal=async(x)=>{await x.page.goto(kit.PUBLIC+'/money'); await kit.wait(5000); return (await x.page.locator('body').innerText()).match(/Wallet[\s\S]{0,60}/)?.[0]?.replace(/\n/g,' ')}; globalThis.bal=bal;
-print('owner', await bal(t), '| holder', await bal(b));
-const p=c.page; const h=p.getByRole('button',{name:/^Hold to refund/}).first(); const box=await h.boundingBox(); await p.mouse.move(box.x+box.width/2,box.y+box.height/2); await p.mouse.down(); await kit.wait(2500); await p.mouse.up(); await kit.wait(12000);
-print((await p.locator('body').innerText()).split('Español')[1]?.slice(0,300)); await c.snap('refund');
-print('owner', await bal(t), '| holder', await bal(b));
+for (const [n,x] of [['owner',t],['holder',b]]) { await x.page.goto(kit.PUBLIC+'/money'); await kit.wait(5000); print(n,(await x.page.locator('body').innerText()).split('Desk')[1]?.slice(0,260).replace(/\n/g,' ')); }
+await kit.clock(new Date(Date.now()+24*3600*1000+5*60000).toISOString()); await kit.wait(30000);
+await cardText(t,'owner-nextday');
