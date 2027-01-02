@@ -1,9 +1,5 @@
-t = await open('phone'); const p = t.page; const d = p.getByRole('dialog', {name:'Protected money'});
-const hold = async (name) => { const h = d.getByRole('button', {name}).first(); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
-const lim = d.getByRole('button', {name:/^Daily limit/}).first(); if ((await lim.getAttribute('aria-expanded'))!=='true') await lim.click(); await p.waitForTimeout(1200);
-await d.getByRole('textbox', {name:'New daily limit'}).fill('2000'); await p.waitForTimeout(1200); await d.getByRole('button', {name:'Review', exact:true}).last().click(); await p.waitForTimeout(3000);
-print((await d.innerText()).split('Daily limit\n')[1]?.slice(0,500)); await t.snap('frozen-lim2');
-const dep = d.getByRole('button', {name:'Deposit'}).first(); await dep.click(); await p.waitForTimeout(1500);
-await d.getByRole('textbox', {name:'Amount to deposit'}).fill('50'); await d.getByRole('button', {name:'Review', exact:true}).first().click(); await p.waitForTimeout(3000);
-const cb = d.getByRole('checkbox'); if (await cb.count()) { await cb.first().check(); await hold('Hold to deposit'); await p.waitForTimeout(30000); }
-print((await d.innerText()).slice(200,900)); await t.snap('frozen-dep');
+let L; try { L = await home('laptop'); } catch (e) { print('sign-in gate'); }
+const p = page; const g = p.getByRole('button', {name:'Go on'}); await p.waitForTimeout(3000); if (await g.count()) await g.click(); await p.waitForTimeout(4000);
+await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(5000);
+await p.getByRole('button', {name:/Order from your own wallet/}).first().click().catch(e=>print('no card')); await p.waitForTimeout(5000);
+print((await kit.pressable(p)).slice(0,1200)); await t.snap('frozen-own');
