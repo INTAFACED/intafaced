@@ -20,12 +20,12 @@
     seen('.sh.on').findLast((e) => e.querySelector('.hold-box')) ??
     seen('[role=dialog], dialog[open]').at(-1) ??
     null;
-  const say = (how, words) => {
-    const review = open();
+  const say = (how, words, instead = null) => {
+    const review = instead === null ? open() : null;
     const said = {
       how,
       words: clean(words).slice(0, 80),
-      review: clean(review?.innerText).slice(0, 900),
+      review: instead ?? clean(review?.innerText).slice(0, 900),
       label: review?.ariaLabel ?? null,
       path: location.pathname,
     };
@@ -46,9 +46,32 @@
     if (/^Hold to\b/.test(words)) holding = setTimeout(() => say('hold', words), THUMB);
     else if (/^Confirm\b/.test(words)) say('press', words);
     else if (/^(Close|Half|Hold|Reverse)\b/.test(words)) holding = setTimeout(() => say('hold', words), HELD);
-    else if (/^(Bid|Ask) · /.test(words)) say('book', words);
   };
   addEventListener('pointerdown', pressed, true);
+  // With one-click trading on, one press sends without a review, and only where the desk says so at that moment: on a row of the book under its line, on the
+  // ticket's own key and on the key beside a price in the chart. The second press of a double one sends nothing. The line of the book can still name the
+  // amount at another row, so a row is a yes to the side and the coin alone.
+  const ORDER = /^(Buy|Sell|Close)(?: now)? [\d.,]+ (\S+)/;
+  addEventListener(
+    'click',
+    (e) => {
+      if (!e.isTrusted || e.detail > 1) return;
+      const row = e.detail === 1 && e.target?.closest?.('.depth [data-price]');
+      const line = row && seen('.oneClick.book.goes').find((one) => one.parentElement.contains(row));
+      const key = e.target?.closest?.('.oneClickHere button, form[aria-label^="Order for"] button[type=submit]');
+      const sends = line
+        ? line.querySelector('span')
+        : key &&
+            !key.disabled &&
+            (e.detail === 1 || document.activeElement === key) &&
+            (key.closest('.oneClickHere') || / now$/.test(clean(key.innerText)))
+          ? key
+          : null;
+      const [order, way, coin] = ORDER.exec(clean(sends?.innerText)) ?? [];
+      if (order) say('once', `${line ? 'One row' : 'One press'}: ${order}`, line ? `${way} ${coin}` : order);
+    },
+    true,
+  );
   for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => clearTimeout(holding), true);
   addEventListener(
     'keydown',
