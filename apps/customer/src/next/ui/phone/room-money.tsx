@@ -874,6 +874,7 @@ export function MoneyRoom(): JSX.Element {
             to={{ k: 'move', id: m.id }}
             face={<FaceOf m={m} />}
             name={outcomeOf(m).line}
+            sub={outcomeOf(m).from}
             b={<span className="dim">{whenEnded(m)}</span>}
           />
         ))}

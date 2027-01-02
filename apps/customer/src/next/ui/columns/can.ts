@@ -24,6 +24,15 @@ export const outToAddress = (plug: Plug, from: Where): boolean =>
 /** The coin in the wallet that its network takes its fees in. It can lie there without anybody having bought it, so a page says what it is for. */
 export const isFeeCoin = (plug: Plug, asset: string): boolean =>
   waysOf(plug).some((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === asset && w.fee === null && !w.weSend);
+/** What that coin is for, and who put it there where that is known. `other`: what a screen says of one that came another way. */
+export function feeCoinWords(plug: Plug, asset: string, other: string): string {
+  const from = known(plug.money?.feeCoinFrom?.read());
+  return from === 'us'
+    ? `${asset} for network fees, from INTAFACED`
+    : from === 'unknown'
+      ? `${asset} for network fees, origin unknown right now`
+      : other;
+}
 
 /**
  * Whether a press under the total leads somewhere for this person. An empty wallet sends nothing, and out of trading money goes to somebody

@@ -130,6 +130,8 @@ const LONGEST_SHARED = 400;
 /** So long after somebody asked for the longest one it is still read for the others. */
 const LONGEST_WANTED_MS = 10 * 60_000;
 const LONGEST_KEPT = 2_000;
+/** The long ones: what somebody did so far, and candles. What an account holds now, and the markets it is in, are none of them. */
+const isLongList = (type: string): boolean => mostWeight(type) !== null || type === 'portfolio' || type === 'candleSnapshot';
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
@@ -322,7 +324,8 @@ export abstract class HyperliquidCore {
   private marketsCache: { index: MarketIndex; loadedAtMs: number } | null = null;
   /** What each perp DEX settles in, by its name. */
   private readonly dexCoins = new Map<string, string>();
-  private readsHeldUntilMs = 0;
+  /** Until when the venue's refusal holds reads: `lists` the long ones, for everybody, and `all` each of them. */
+  private readonly heldUntilMs = { lists: 0, all: 0 };
   private marketsInFlight: Promise<MarketIndex> | null = null;
   private marketsFailed: { error: VenueRefusalError; untilMs: number } | null = null;
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
@@ -811,8 +814,11 @@ export abstract class HyperliquidCore {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      // A refusal that somebody's history brought on holds up no order, close or cancel: those ask all the same.
-      const heldMs = held || carriesAnOrder(lane) ? 0 : this.readsHeldUntilMs - this.clock().getTime();
+      // A refusal that somebody's history brought on holds up no order, close or cancel, and nobody's balances, positions or open orders: those ask
+      // all the same. Only when one of them is refused too, everything but the orders waits.
+      const which = isLongList(type) ? 'lists' : 'all';
+      const heldUntilMs = which === 'lists' ? Math.max(this.heldUntilMs.lists, this.heldUntilMs.all) : this.heldUntilMs.all;
+      const heldMs = held || carriesAnOrder(lane) ? 0 : heldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
         throw new VenueReadsHeldError(
           this.venue.id,
@@ -840,7 +846,7 @@ export abstract class HyperliquidCore {
       if (res.status === 429) {
         const said = Number(res.headers?.get('retry-after') ?? NaN);
         const holdMs = Number.isFinite(said) && said > 0 ? Math.min(Math.max(said * 1000, READ_HOLD_MS), READ_HOLD_MAX_MS) : READ_HOLD_MS;
-        this.readsHeldUntilMs = Math.max(this.readsHeldUntilMs, this.clock().getTime() + holdMs);
+        this.heldUntilMs[which] = Math.max(this.heldUntilMs[which], this.clock().getTime() + holdMs);
         if (retry429) {
           clearTimeout(timer);
           await new Promise((r) => setTimeout(r, holdMs));
@@ -849,7 +855,7 @@ export abstract class HyperliquidCore {
         throw new VenueReadsHeldError(
           this.venue.id,
           `info ${String(body.type)} answered HTTP 429`,
-          this.readsHeldUntilMs - this.clock().getTime(),
+          this.heldUntilMs[which] - this.clock().getTime(),
         );
       }
       if (!res.ok) throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} answered HTTP ${res.status}`);
