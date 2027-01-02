@@ -127,6 +127,7 @@ const FIGURES_MS = 2_000;
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
 const TellHost = lazy(() => import('./ui/alerts/TellHere'));
+const Leaving = lazy(() => import('./ui/rooms/leaves-anywhere'));
 const Manual = lazy(() => import('./manual/Sheet'));
 
 /** Nothing keeps two fingers from enlarging it. Every field is written in 16 pixels or more, so an iPhone doesn't enlarge the page by itself. */
@@ -250,6 +251,7 @@ function Tells({ plug, desk }: { plug: Plug; desk: boolean }) {
   return soon ? (
     <Suspense fallback={null}>
       <TellHost plug={plug} desk={desk} go={openAt} />
+      <Leaving plug={plug} />
     </Suspense>
   ) : null;
 }

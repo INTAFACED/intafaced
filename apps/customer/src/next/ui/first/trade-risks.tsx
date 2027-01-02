@@ -11,6 +11,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import { fromMinor } from '../../base/bank-amount.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { rupiah } from '../../base/rupiah.ts';
+import { sumInCents } from '../../get-paid/words.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
 import { baseOf, coinOf, isAsked, known, type Need } from '../columns/trail.ts';
@@ -55,6 +56,7 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
   }
   const asks = useSomeRead((!reading && plug.cardAsks) || NOT_YET);
   const backs = useSomeRead((!reading && plug.shopAsks) || NOT_YET);
+  const waits = useSomeRead((!reading && plug.backsWait) || NOT_YET);
   const { leave } = useContext(HouseIs);
   // First, because somebody stands at a till and the question ends by itself.
   need.unshift(
@@ -81,6 +83,23 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
       press: () => leave?.({ room: 'more', part: 'card' }),
     })),
   );
+  for (const one of waits) {
+    const time = clockTime(one.until);
+    need.push({
+      id: `need:back:${one.back}`,
+      market: null,
+      words: hidden ? 'A refund isn’t sent yet' : `Refund of ${sumInCents(one.amount)} not sent yet`,
+      cost: null,
+      says: one.byItself
+        ? `Sends while the app is open, until ${time}`
+        : one.final
+          ? `Send it from your wallet until ${time}`
+          : `Send it once the sale is confirmed, until ${time}`,
+      act: 'Open',
+      page: { k: 'account' },
+      press: () => leave?.({ room: 'more', part: `get-paid/paid-${one.code}.${one.payment}` }),
+    });
+  }
   const wallet = useWalletNeed(plug, !!reading);
   if (wallet) need.push(wallet);
   const protectedTrades = usePart(plug.positions, (rows) =>
