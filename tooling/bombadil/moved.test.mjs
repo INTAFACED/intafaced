@@ -1,7 +1,7 @@
 // The judge of transfers is right about what it accuses and about what it lets pass. `node --test tooling/bombadil/moved.test.mjs`
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hearsMoves, judgeMoves, micro, underway, unseen } from './moved.mjs';
+import { hearsMoves, judgeMoves, late, micro, underway, unseen } from './moved.mjs';
 
 const [OWNER, DOOR, FRIEND, DOLLAR] = ['a', 'd', 'f', '0'].map((c) => `0x${c.repeat(40)}`);
 const yes = (words, review, at = 1000) => ({ how: 'hold', words, review, at });
@@ -26,6 +26,15 @@ test('the same one sent again after a lost answer is no second one, unless the d
   assert.deepEqual(told({ yes: [pays], sent: [sent], left: [sent, one('in', DOOR, '9')] }), ['leavesOnce']);
 });
 test('one from the run before may arrive in this one', () => assert.deepEqual(told({ before: [sent], left: [sent] }), []));
+test('what an earlier run sent excuses nothing once it has left, nor does what never went', () => {
+  const again = { ...sent, name: 'b' };
+  assert.deepEqual(late([sent], [sent]), []);
+  assert.deepEqual(late([sent, again], [sent]), [again]);
+  assert.deepEqual(told({ before: late([sent], [sent]), yes: [pays], sent: [again], left: [again, again] }), ['leavesOnce']);
+  const lost = { ...sent, went: 'never arrived' };
+  assert.deepEqual(told({ before: [lost], left: [sent] }), ['leavesOnce']);
+  assert.deepEqual(told({ yes: [pays], sent: [lost, { ...sent, went: 'accepted, answer lost' }], left: [sent] }), []);
+});
 test('another amount or another place than the review said is told', () => {
   assert.deepEqual(told({ yes: [pays], sent: [one('pay', FRIEND, '4.28')] }), ['reviewedIsMoved']);
   assert.deepEqual(told({ yes: [pays], sent: [one('pay', DOOR, '4.27')] }), ['reviewedIsMoved']);

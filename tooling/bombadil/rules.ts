@@ -159,7 +159,7 @@ const look = extract((state) => {
       ? truth && !hidden && (lines || inSheet !== null)
         ? onPhone !== false && inSheet !== false
         : null
-      : seen && truth && same(seen.map(trade), truth.positions.map(trade)),
+      : seen && truth && [truth, ...(window.__open ?? [])].some((then) => same(seen.map(trade), then.positions.map(trade))),
     tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
     orders: small
       ? truth && resting.length

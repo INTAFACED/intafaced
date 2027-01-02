@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { judge } from './judge.mjs';
-import { hearsMoves, judgeMoves, micro, underway, unseen } from './moved.mjs';
+import { hearsMoves, judgeMoves, late, micro, underway, unseen } from './moved.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 export const PRICES = { BTC: 60000, ETH: 3000, SOL: 150 };
@@ -305,7 +305,7 @@ export async function world({
     }
   }
   /** Nothing is on its way any more, the wallet can pay the network again, and some $1,000 lie in it and the rest in trading, whatever earlier runs moved. */
-  async function lands() {
+  async function lands(were = []) {
     await node('evm_setIntervalMining', [BLOCKS]);
     await mined('dollars of the last run', async () => {
       const { out, in: into } = underway(await since());
@@ -329,6 +329,7 @@ export async function world({
       const same = before && ['left', 'out'].every((way) => before[way].length === now[way].length) && before.arrived === now.arrived;
       return (same && !out && into === -book.put) || `still out ${out}, still in ${into + book.put}`;
     });
+    moved.splice(0, moved.length, ...late(were, [...now.left.slice(book.base.left), ...now.out.slice(book.base.out)]));
     book.base = { left: now.left.length, out: now.out.length, arrived: now.arrived, credited: now.credited };
     book.put = 0n;
   }
@@ -562,12 +563,12 @@ export async function world({
   };
 
   const begin = async (room) => {
-    moved.push(...now.sent.filter((one) => one.way));
+    const were = [...moved, ...now.sent.filter((one) => one.way)];
     now = fresh();
     refused.clear();
     for (const coin of Object.keys(PRICES)) await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: '50000' });
     // Whoever left takes their sign-in with them, so the first one signs in anew.
-    await Promise.all([...persons.map(clean), money && lands(), people && signs('login', people[0].sign)]);
+    await Promise.all([...persons.map(clean), money && lands(were), people && signs('login', people[0].sign)]);
     for (const [coin, price] of Object.entries(PRICES)) await mark(coin, price);
     if (start === 'day') for (const one of persons) await day(one);
     now = { ...fresh(), runs: now.runs, ready: true };
@@ -614,6 +615,7 @@ export async function world({
       const at = new URL(req.url, kit.PUBLIC);
       if (at.pathname.startsWith('/__world/')) return await answers(req, res, at);
       const mine = now;
+      const protects = req.method === 'POST' && at.pathname.startsWith('/api/v1/venue/protections');
       // Whoever pressed it did so before it came here, however long it then lies in bad weather.
       const who = now.in;
       const api = at.pathname.startsWith('/api/');
@@ -672,6 +674,13 @@ export async function world({
           entry.went += ', answer lost';
           return gone(res);
         }
+        return void res.writeHead(from.statusCode, back).end(whole);
+      }
+      if (protects && from.statusCode < 400) {
+        // A stop that is set or moved by itself is prepared here, and goes out under the names in this answer.
+        const whole = await body(from);
+        for (const [, name] of whole.toString().matchAll(/"actionKey":"([^"]+)"/g))
+          intents.set(name, { intent: { kind: 'protect', ...said }, reviewedAt: null });
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       if (/event-stream/.test(from.headers['content-type'] ?? '')) open.delete(req);

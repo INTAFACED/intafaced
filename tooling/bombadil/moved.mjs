@@ -68,6 +68,16 @@ export function unseen(sent, left, way) {
     .reduce((n, one) => n + one.amount, 0n);
 }
 
+/** What was sent and hasn't been seen leaving. All else an earlier run sent is settled, and may not excuse the same amount in a later one. */
+export function late(sent, left) {
+  const there = left.map(kindOf);
+  return once(sent).filter((one) => {
+    const i = there.indexOf(kindOf(one));
+    if (i >= 0) there.splice(i, 1);
+    return i < 0;
+  });
+}
+
 /** `before`: what earlier runs sent, which can still arrive in this one. `left`: what the chain and the exchange say has gone. */
 export function judgeMoves({ yes, sent, left, before = [], owner, door }) {
   const wrong = [];
@@ -92,7 +102,9 @@ export function judgeMoves({ yes, sent, left, before = [], owner, door }) {
       say('reviewedIsMoved', `the review said "${review.slice(0, 160)}", and ${sentence(one)} left`);
   }
   const may = new Map();
-  for (const one of once([...before, ...sent])) may.set(kindOf(one), (may.get(kindOf(one)) ?? 0) + 1);
+  // What never went excuses nothing that left.
+  const gone = new Set([...before, ...sent].filter((one) => !/^(refused|never arrived)/.test(one.went ?? '')).map((one) => one.name));
+  for (const one of once([...before, ...sent]).filter((one) => gone.has(one.name))) may.set(kindOf(one), (may.get(kindOf(one)) ?? 0) + 1);
   for (const one of left) {
     const n = may.get(kindOf(one)) ?? 0;
     if (!n) say('leavesOnce', `${sentence(one)} left once more than this person sent it`);
