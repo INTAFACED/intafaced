@@ -1,12 +1,5 @@
-print(await t.close('BTC'));
 const form = t.page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await form.getByRole('textbox', { name: 'Size' }).fill('2000');
-await form.getByRole('checkbox', { name: /^Stop loss$/ }).setChecked(true);
-await form.getByRole('textbox', { name: /^Stop loss price$/ }).fill('44000');
-await form.getByRole('checkbox', { name: 'Spread over time' }).setChecked(true);
-await t.page.getByRole('spinbutton', { name: 'Minutes' }).fill('5');
-await t.page.waitForTimeout(2000);
-await form.getByRole('button', { name: /^Review/ }).click();
-await t.page.waitForTimeout(3000);
-await t.snap('l-spread-review');
-print((await t.page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\n+/g,' | ').slice(0,900));
+await t.page.waitForTimeout(8000);
+print((await form.innerText()).replace(/\n+/g,' | ').slice(0,900));
+print('review disabled', await form.getByRole('button', { name: /^Review/ }).isDisabled());
+await t.snap('l-spread-ticket2');
