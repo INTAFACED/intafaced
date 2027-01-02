@@ -1,4 +1,0 @@
-const body = async (p = page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-const at = async (from, n, p = page) => { const s=await body(p); const i=s.indexOf(from); return i<0 ? 'no '+from+': '+s.slice(0,500) : s.slice(i, i+n); };
-const shop = async (tip) => { await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(3500); await page.getByRole('button', { name: /Kedai Satu.*Malaysia/ }).last().click({ timeout: 6000 }); const f = page.getByRole('textbox', { name: 'Tip in MYR' }); await f.waitFor({ timeout: 8000 }); await f.fill(tip); await page.waitForTimeout(4500); };
-await shop('575.10'); print('OVER THE LIMIT', await at('You pay', 420)); await t.snap('limit-abroad');
