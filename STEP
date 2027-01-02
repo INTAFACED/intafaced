@@ -1,6 +1,6 @@
-// Back to Home, a new Bitcoin window, $100, and the button's place.
-await me.page.goto('/');
+await me.page.evaluate(() => { log.length = 0; });
+await me.page.mouse.click(43, 852);
 await me.page.waitForTimeout(3000);
-await me.page.evaluate(() => { globalThis.log = []; for (const k of ['pointerdown','pointerup','click']) addEventListener(k, (e) => log.push([Math.round(performance.now()), k, (e.target?.innerText||e.target?.tagName||'').slice(0,30), e.target?.closest?.('button')?.getAttribute('aria-disabled')]), true); });
-await me.snap('08');
-return me.page.url() + ' ' + (await me.page.getByRole('button').allInnerTexts()).join(' / ').slice(0, 700);
+const a = [me.page.url(), await me.page.evaluate(() => log)];
+await me.snap('09');
+return JSON.stringify([a, (await me.page.getByRole('button').allInnerTexts()).filter((x) => /review|\$100/i.test(x)), await me.page.getByRole('textbox').evaluateAll((x) => x.map((y) => y.getAttribute('aria-label') || y.placeholder))]);
