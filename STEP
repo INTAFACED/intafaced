@@ -1,10 +1,5 @@
-t = await open('laptop');
-await t.long('BTC', 3000, { stop: false });
-await kit.price('BTC', 60413.7);
+await page.getByRole('button', {name:'Choose my Friday'}).click();
 await page.waitForTimeout(3000);
-print(await t.close('BTC'));
-await t.go('/money');
-await page.getByRole('button', {name:/Pay yourself|What your wins can pay for/}).first().click();
-await page.waitForTimeout(4000);
-await t.snap('payday-laptop-1');
-print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('payday-laptop-2');
+const b = await page.locator('body').innerText(); const i = b.indexOf('What your wins can pay for'); print(b.slice(i, i+2000));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(x=>x).join(' | ').slice(0,1500)));
