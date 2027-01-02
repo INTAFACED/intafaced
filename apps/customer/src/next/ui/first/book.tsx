@@ -11,7 +11,8 @@ import {
   type ReactNode,
   type PointerEvent,
 } from 'react';
-import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
+import { percentAsked } from '../../base/asked-move.ts';
+import { against, byLoss, distanceAsked, joining } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { metNoun, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { alsoNow } from '../../base/also.ts';

@@ -7,7 +7,7 @@ import { isAnchor, MOST_BANDS } from './anchors';
 import { drawingKey, Glyph, useSlot } from './Chart';
 import { kindOf, toolOf, type Drawing } from './drawings';
 import { forAll, GLYPHS, lined, restyled, stands } from './drawn-words';
-import { shapeInk } from './shapes';
+import { shapeInk } from './shape-ink';
 import type { Stage } from './stage';
 import { INKS } from './studies';
 

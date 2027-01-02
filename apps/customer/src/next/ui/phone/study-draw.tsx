@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import { isAnchor, MOST_BANDS } from '../desk/chart/anchors.ts';
 import { forAll, GLYPHS, lined, restyled, stands } from '../desk/chart/drawn-words.ts';
 import { kindOf, SHAPES, toolOf, type Drawing, type Shape } from '../desk/chart/drawings.ts';
-import { shapeInk } from '../desk/chart/shapes.ts';
+import { shapeInk } from '../desk/chart/shape-ink.ts';
 import { INKS } from '../desk/chart/studies.ts';
 import { plotInk } from '../desk/look/chart.ts';
 import type { Pen } from './study-way.ts';

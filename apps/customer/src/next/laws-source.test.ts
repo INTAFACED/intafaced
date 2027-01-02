@@ -3184,7 +3184,7 @@ live/orders/engine.ts
   .quantity → size
   .rows → spread
   .sent → sent
-  .size → size ×5
+  .size → size ×5 | lot
   .sum → sum
   .takerFeeBps → market.takerFeeBps ×2
   .terms → leverage ×2
@@ -9347,7 +9347,7 @@ ui/first/book.tsx
   =dust → everything ×2
   =ideas → change | mark
   =line → traderChangeBeforeFunding
-  =list → left | elsewhere ×2
+  =list → left | others | elsewhere ×2
   =made → made ×2
   =mark → mark | abs#0:n
   =move → toFixed·10 | move
@@ -9364,6 +9364,7 @@ ui/first/book.tsx
   =there → value
   =total → everything
   =urgent → room ×2
+  About in vaults and staking stays on Hyperliquid. → others
   About → elsewhere
   Closing half would leave you → many·32 | sub#0:size | sub#1:size
   Finding() cash#0 → abs#0:parts.coins | abs#0:result
@@ -9371,6 +9372,7 @@ ui/first/book.tsx
   Finding() → leverage ×2
   Liquidation is about → pct·1 | room
   Only # of → covered
+  Other accounts (# → others
   P&amp;L at that price → profit
   ReadLine() cash#0 → then
   When it was read: → there
@@ -9522,6 +9524,7 @@ ui/first/trade-risks.tsx
   · Worst change# → answer.worst
   …% against each trade → size
 ui/first/welcome.tsx
+  =others → others
   =paste → current.value ×2
   =said → ahead
   =v → current.value | target.value | target
@@ -9820,7 +9823,7 @@ ui/from-wallet/words.ts
   #, included → fee
   , # of → times.done
   . Each can take up to # from your wallet. → gives
-  .amount → round·floor | round#0:amount | round#1:min·18 | give | noBetter#0:amount | round·4·floor | round#0:fuel | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
+  .amount → round·floor | round#0:amount | round#1:min·18 | give | noBetter#0:amount | round·4·floor | round#0:fuel | ask.give | ask | least | before | most ×2 | others.cut | others | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
   .asset → least
   .each → most
   =all → have
@@ -9832,7 +9835,7 @@ ui/from-wallet/words.ts
   =plan → ask ×2
   =raises → raise ×2 | raise.to | gives
   =share → plain#0:mul·half-up | mul#0:x
-  =to → others.cut
+  =to → others.cut | others
   =walletSays → amount
   =went → gives
   =zeros → amount ×2
@@ -9936,6 +9939,7 @@ ui/glass/activity-clock.ts
 ui/glass/activity-days.tsx
   ### more .made → made
   ### more .press → max·1 | max#1:shown.length
+  ### more .says → others
   .--zero → toFixed·1
   .left → left
   : # so far. Show them → made
@@ -9956,6 +9960,7 @@ ui/glass/activity-days.tsx
   =mon → from
   =most → max·1 | abs#0:booked
   =on → span.from ×2 | span.to ×2
+  =rest → others
   =right → round#0:to
   =s → round#0:min·1 | abs#0:v | result
   =said → result
@@ -12883,6 +12888,7 @@ ui/phone/real.tsx
   =rows → result ×2
   Fees → neg#0:fees
   Funding → funding
+  Reading… Show → others
   Win rate, # of ## → pct·1 | winRate
   of=<Sum → made | result ×2 | averageWin | averageLoss | total
   onChange=Public address → target.value | target
@@ -16174,7 +16180,7 @@ ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 2
 ui/phone/study-thumb.ts → 0 | 5
 ui/phone/study.tsx → 4 | 3
-ui/phone/sure.tsx → 5 | 33
+ui/phone/sure.tsx → 5 | 37
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0
 ui/phone/ten/offer.tsx → 1 | 2

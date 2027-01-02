@@ -39,7 +39,7 @@ import { typedWait } from '../waits/typed.ts';
 import { type Mark, asks, exitAt, marksOf, tagName } from './marks.ts';
 import { FITS, LONGEST, type None, type Session, sessionsIn } from './city-sessions.ts';
 import { FineCandles, firstFrom, type Profile, drawProfile, pricesOf, profileOf } from './profile.ts';
-import { type Word, drawShape, drawWord, makeRoom } from './shapes.ts';
+import { type Word, drawWord, makeRoom } from './shape-ink.ts';
 import { aged } from '../protection.ts';
 import { isWaking, onAwake } from '../waking.ts';
 import {
@@ -189,6 +189,9 @@ export function reachOf({ studies, iv }: Pick<Setup, 'studies' | 'iv'>): number 
 }
 /** Between two candles the close of the one before is still the last trade, for as long as the next one may take to arrive. */
 const JUST = 15_000;
+/** What draws a shape, kept for every chart once one of them has it. */
+let pens: typeof import('./shapes.ts').drawShape | undefined;
+const PENS_AGAIN_MS = 5000;
 export class Stage implements Drawn {
   readonly reading = new Slot<Reading>({ place: 0, candle: null, chosen: false });
   readonly card = new Slot<Card | null>(null);
@@ -1839,8 +1842,28 @@ export class Stage implements Drawn {
   /** The words of the drawings: they stand over the lines of the prices, which are on the live sheet. */
   private said: Word[] = [];
   private cities: readonly Word[] = [];
+  /** Asks for what draws a shape with the first drawing, and again while it doesn't come. Who drew nothing never loads it. */
+  private bringsPens(): void {
+    if (this.bringing) return;
+    this.bringing = true;
+    import('./shapes.ts').then(
+      (is) => {
+        pens = is.drawShape;
+        this.lay('back');
+        this.lay('over');
+      },
+      () =>
+        setTimeout(() => {
+          this.bringing = false;
+          this.lay('back');
+          this.lay('over');
+        }, PENS_AGAIN_MS),
+    );
+  }
+  private bringing = false;
   private shape(c: CanvasRenderingContext2D, d: Drawing, busy = false, clear?: Word[]): void {
-    drawShape(c, d, this.paper(), {
+    if (!pens) return this.bringsPens();
+    pens(c, d, this.paper(), {
       ...(clear ? { clear } : {}),
       head: this.top - 8,
       words: (p) => this.words(p),

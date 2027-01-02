@@ -48,7 +48,7 @@ import { plotInk } from '../look/chart';
 import './chart.css';
 import './replay.css';
 import { isAnchor, valuesAt } from './anchors';
-import { shapeInk } from './shapes';
+import { shapeInk } from './shape-ink';
 import { NONE, type Drawing, type Shape } from './drawings';
 import { Draw, toolKey, useDrawAsked } from './Draw';
 import { useDrawn } from './use-drawn.ts';
