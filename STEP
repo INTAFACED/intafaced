@@ -1,6 +1,6 @@
-const ask = globalThis.aside.ask;
-const st = await ask('status'); globalThis.aroom = '/my/ai/' + st.job?.id;
-const r = await ask('test', { market: 'BTC', interval: '1m', days: 2, rule: 'sma_above_hold', fast: 5, slow: 20, money: '500', order: '50', stopPercent: '2' });
-const lt = await open('laptop'); const p = lt.page;
-await p.goto(new URL(globalThis.aroom, p.url()).href); await p.waitForTimeout(7000); await lt.snap('y-test');
-return JSON.stringify({ ok: r.ok, reason: r.reason }) + '\n' + (await p.locator('body').innerText()).slice(0, 700) + '\n' + JSON.stringify(await kit.pressable(p)).slice(0, 500);
+const p = (await open('laptop')).page;
+await p.getByRole('button', { name: 'Test the first day' }).click(); await p.waitForTimeout(8000); await (await open('laptop')).snap('y-tested');
+const until = new Date(Date.now() + 40 * 60000); until.setUTCSeconds(59, 0);
+const r = await globalThis.aside.ask('prepare_run', { maxOpen: '100', maxLeverage: '1', dailyLoss: '20', totalLoss: '25', ordersPerMinute: 2, until: until.toISOString() });
+await p.reload(); await p.waitForTimeout(8000); await (await open('laptop')).snap('y-run');
+return JSON.stringify({ ok: r.ok, reason: r.reason, until: until.toISOString() }) + '\n' + (await p.locator('body').innerText()).match(/End time[\s\S]{0,120}|Rules used[\s\S]{0,600}/)?.[0] + '\n' + JSON.stringify(await kit.pressable(p)).slice(0, 500);
