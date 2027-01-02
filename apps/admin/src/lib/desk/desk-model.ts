@@ -55,8 +55,7 @@ export function stepGate(input: StepGateInput): Gate {
   if (packetExpired(packet, input.now)) return { ok: false, why: 'This approval has expired. Start a new request.' };
   if (step === 'approve' && role === 'requester')
     return { ok: false, why: 'You made this request. A different founder has to approve it.' };
-  if (step === 'execute' && packet.request.kind === 'identity.kyc_document.open' && role !== 'requester')
-    return { ok: false, why: 'Only the founder who asked to open this document can open it.' };
+  if (step === 'execute' && role !== 'requester') return { ok: false, why: 'Only the founder who made the request can run it.' };
   if (input.confirm !== confirmPhrase(packet.request))
     return { ok: false, why: `Type ${confirmPhrase(packet.request)} exactly to confirm.` };
   return { ok: true };

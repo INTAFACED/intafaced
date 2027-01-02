@@ -116,6 +116,7 @@ if (!available) {
         signIns: [laptopSignIn],
         usedAt: { [laptopSignIn]: both.usedAt[laptopSignIn] },
         takenBackAt: null,
+        frozen: false,
       });
       expect((await read(laptop.userId, 'svc-pay')).statusCode).toBe(403);
       expect((await read('00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);

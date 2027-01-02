@@ -13,5 +13,7 @@ GRANT SELECT (kind, looks, since) ON trade.own_money_troubles TO watcher;
 GRANT SELECT (user_id, address, sign_in) ON notify.push_devices TO watcher;
 -- A phone hears for the sign-in it is in, and ends with it (services/svc-notify/src/device-hearing.ts).
 GRANT SELECT (user_id, family_id, revoked, expires_at) ON identity.sessions TO watcher;
+-- Not whose it is, and nothing of what was checked.
+GRANT SELECT (unreadable_since) ON identity.trading_checks TO watcher;
 -- Not "says" and "ref": they name a payment.
 GRANT SELECT (id, kind, at_ms, ended_ms) ON bank.shop_alarms TO watcher;
