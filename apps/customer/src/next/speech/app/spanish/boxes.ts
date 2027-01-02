@@ -59,7 +59,7 @@ export default {
     'Cerrar termina una operación al precio de ahora, y lo que ganó o perdió queda para siempre. Puedes cerrarla entera, la mitad, o todas a la vez.',
   'Confirm cancel all orders': 'Confirmar cancelar todas las órdenes',
   'Confirm cancel order': 'Confirmar cancelar orden',
-  'Confirm close all positions': 'Confirmar cerrar todas las posiciones',
+  'Confirm close all positions': 'Confirmar cerrar todas',
   'Confirm close half': 'Confirmar cerrar la mitad',
   'Confirm close position': 'Confirmar cerrar posición',
   'Confirm reverse position': 'Confirmar invertir posición',

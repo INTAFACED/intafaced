@@ -58,7 +58,7 @@ export default {
   'We can’t check right now whether Protected money is available.': 'Ahora no podemos comprobar si el dinero protegido está disponible.',
   '{key} or Ctrl': '{key} o Ctrl',
   'Backtest an idea': 'Probar una idea con datos pasados',
-  'Check historical performance after costs.': 'Comprueba el rendimiento histórico después de costes.',
+  'Check historical performance after costs.': 'Comprueba el rendimiento histórico después de costos.',
   'See everything that trades without you, and stop it in one press.': 'Mira todo lo que opera sin ti, y detenlo con una sola pulsación.',
   Risk: 'Riesgo',
   'Your loss at the stop loss, fees included.': 'Tu pérdida en el stop loss, comisiones incluidas.',
@@ -656,7 +656,7 @@ export default {
   Ideas: 'Ideas',
   'You can’t undo it.': 'No puedes deshacerlo.',
   'The {asset} in your wallet can’t be read right now.': 'Ahora no se puede leer el {asset} de tu billetera.',
-  'You pay $0. The sender pays the network fee': 'Pagas $0. Quien envía paga la comisión de la red',
+  'You pay $0. The sender pays the network fee': 'Pagas $0. La red la paga quien envía',
   'The network takes a fee': 'La red cobra una comisión',
   'The network’s fee is paid in {gas}': 'La comisión de la red se paga en {gas}',
   '{str} {dollar} to {exchange}. What {label} takes isn’t known before':
