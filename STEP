@@ -1,0 +1,17 @@
+t = await home('phone'); page = t.page; page.setDefaultTimeout(20000); print(JSON.stringify(await t.long('BTC', 1000)).slice(0, 200));
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/coin/BTC'); await page.locator('.c-bar').first().waitFor(); await page.waitForTimeout(3000);
+const say = async (w) => print(w, await page.evaluate(() => document.querySelector('.ps-room')?.innerText.replace(/\n+/g, ' | ').replace(/1m \| .*30× \|/, '…').slice(0, 260) ?? 'no room'));
+await page.locator('.c-bar').last().locator('button').last().click(); await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'Replay', exact: true }).last().click(); await page.waitForTimeout(1500);
+const b = await page.locator('.finger.study').last().boundingBox();
+await page.touchscreen.tap(b.x + b.width * 0.4, b.y + b.height * 0.4);
+await page.locator('.ps-room .finger').waitFor(); await page.waitForTimeout(1500); await say('room'); print(await t.snap('ph-20-real-open'));
+await page.locator('.ps-room .c-bar').getByRole('button', { name: 'Short' }).click(); await page.waitForTimeout(1500);
+const mark = Number((await page.locator('.ps-now b').first().innerText()).replace(/,/g, '')), target = String(Math.round(mark * 0.985));
+await page.getByLabel('Take profit, a price').fill(target); await page.waitForTimeout(600);
+await page.locator('.sh').last().getByRole('button', { name: 'Review' }).click(); await page.waitForTimeout(1500); print((await page.locator('.sh').last().innerText()).replace(/\n+/g, ' | ').slice(0, 650));
+const h = await page.locator('.sh').last().locator('.hold-box button').last().boundingBox(); await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up(); await page.waitForTimeout(2000);
+await page.locator('.ps-room .spans').getByText('1h').click(); await page.waitForTimeout(1500); await page.getByRole('button', { name: 'Play' }).click();
+for (let i = 0; i < 9; i++) { await page.waitForTimeout(900); const x = await page.evaluate(() => document.querySelector('.ps-said')?.innerText); if (/Take profit|Stop/.test(x)) { print(x); break; } } await say('end'); print('target', target);
+await page.locator('.ps-said button').click(); await page.waitForTimeout(2500); print(page.url()); print(await t.snap('ph-21-real')); print((await page.locator('.sh').last().innerText()).replace(/\n+/g, ' | ').match(/Yours?.{0,200}|Long.{0,160}/)?.[0]);
