@@ -528,40 +528,55 @@ impl Bank {
         cents: i64,
         elsewhere: bool,
     ) -> Result<(), Refusal> {
-        let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
         for n in 0..MOST_TRIES {
-            let refund = another(number, n);
-            let ask = Json::obj([
-                ("id", Json::str(paid)),
-                ("refund", Json::str(&refund)),
-                ("amount", Json::str(dollars(cents))),
-            ]);
-            for _ in 0..8 {
-                let Said::Yes(said) = spends.ask("/refund", ask.compact()) else {
-                    return Err(unavailable());
-                };
-                match field(inner(&said, "refund")?, "state")? {
-                    "arrived" => return Ok(()),
-                    "missed" => break,
-                    "to_sign" => {
-                        let to_sign = inner(inner(&said, "toSign")?, "typedData")?;
-                        let word = self.ask(Json::obj([
-                            ("op", Json::str("dollars")),
-                            ("ref", Json::str(number)),
-                            ("of", Json::str(paid)),
-                            ("elsewhere", Json::Bool(elsewhere)),
-                            ("toSign", to_sign.clone()),
-                        ]))?;
-                        let signed = Json::obj([
-                            ("refund", Json::str(&refund)),
-                            ("signature", Json::str(field(&word, "signature")?)),
-                        ]);
-                        let Said::Yes(_) = spends.ask("/refund-signed", signed.compact()) else {
-                            return Err(unavailable());
-                        };
-                    }
-                    _ => std::thread::sleep(Duration::from_millis(500)),
+            if self.back_under(d, (paid, number), &another(number, n), cents, elsewhere)? {
+                return Ok(());
+            }
+        }
+        Err(unavailable())
+    }
+    /// Under one number. True: they are there. False: it can never arrive under it, and only then another number may be tried. While nobody knows, it is an
+    /// error, however long that takes: under another number they could arrive twice.
+    fn back_under(
+        &self,
+        d: &Deps<'_>,
+        (paid, number): (&str, &str),
+        refund: &str,
+        cents: i64,
+        elsewhere: bool,
+    ) -> Result<bool, Refusal> {
+        let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
+        let ask = Json::obj([
+            ("id", Json::str(paid)),
+            ("refund", Json::str(refund)),
+            ("amount", Json::str(dollars(cents))),
+            ("reason", Json::str(number)),
+        ]);
+        for _ in 0..8 {
+            let Said::Yes(said) = spends.ask("/refund", ask.compact()) else {
+                return Err(unavailable());
+            };
+            match field(inner(&said, "refund")?, "state")? {
+                "arrived" => return Ok(true),
+                "missed" => return Ok(false),
+                "to_sign" => {
+                    let to_sign = inner(inner(&said, "toSign")?, "typedData")?;
+                    let word = self.ask(Json::obj([
+                        ("op", Json::str("dollars")),
+                        ("ref", Json::str(number)),
+                        ("of", Json::str(paid)),
+                        ("elsewhere", Json::Bool(elsewhere)),
+                        ("toSign", to_sign.clone()),
+                    ]))?;
+                    let signed = Json::obj([
+                        ("refund", Json::str(refund)),
+                        ("signature", Json::str(field(&word, "signature")?)),
+                    ]);
+                    let Said::Yes(_) = spends.ask("/refund-signed", signed.compact()) else {
+                        return Err(unavailable());
+                    };
                 }
+                _ => std::thread::sleep(Duration::from_millis(500)),
             }
         }
         Err(unavailable())

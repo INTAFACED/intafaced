@@ -80,7 +80,11 @@ export const SHARED = {
   Cash: 'Tunai',
   'One code takes up to {amount}. Split the bill, or take cash.': 'Satu QRIS maksimal {amount}. Pisah bayar atau terima tunai.',
   // Giving back.
-  '{amount} on its way back. No response yet, so don’t give it back another way.':
+  '{amount} is on its way to the guest. Usually there within a minute.':
+    'Refund {amount} sedang dikirim ke pelanggan. Biasanya sampai dalam satu menit.',
+  '{amount} is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.':
+    'Refund {amount} sedang dikirim ke pelanggan, lebih lama dari biasanya. Uangnya akan sampai sendiri, jadi jangan kembalikan tunai atau dengan cara lain.',
+  'Giving back {amount}. No response yet, so don’t give it back another way.':
     'Refund {amount} sedang diproses. Belum ada konfirmasi, jadi jangan kembalikan tunai atau dengan cara lain.',
   'Give money back': 'Refund',
   'Give back': 'Jumlah refund',

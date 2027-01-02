@@ -888,8 +888,11 @@ export const SENTENCES = {
     Cash: 'Efectivo',
     'Phone and card': 'Teléfono y tarjeta',
     '{what}, in dollars': '{what}, en dólares',
-    '{amount} on its way back. No response yet, so don’t give it back another way.':
-      '{amount} en camino de vuelta. Todavía no hay respuesta, así que no lo devuelvas de otra forma.',
+    '{amount} is on its way to the guest. Usually there within a minute.': '{amount} en camino a tu cliente. Suele llegar en un minuto.',
+    '{amount} is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.':
+      '{amount} en camino a tu cliente, pero tarda más de lo normal. Llega solo, así que no lo devuelvas de otra forma.',
+    'Giving back {amount}. No response yet, so don’t give it back another way.':
+      'Devolviendo {amount}. Todavía no hay respuesta, así que no lo devuelvas de otra forma.',
     'Give money back': 'Devolver dinero',
     'Give back': 'Devolver',
     'Only {amount} of this sale can still go back.': 'De esta venta solo se pueden devolver {amount} más.',

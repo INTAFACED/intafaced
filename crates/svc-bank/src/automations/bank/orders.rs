@@ -40,15 +40,17 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms
-     FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id")
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,w.cents,w.since
+     FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id
+     LEFT JOIN LATERAL (SELECT sum(f.cents)::int8 AS cents,min(f.gave_ms) AS since FROM bank.shop_refunds f
+       WHERE f.paid=o.id AND NOT f.new_guest AND f.cents>0 AND f.gave_ms IS NOT NULL AND f.back_ms IS NULL) w ON true")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 pub(super) const RETRY_MS: i64 = 15_000;
 /// A customer stands at the till. What hasn't left Spending by then never does: they have paid another way or gone.
 const SHOP_MS: i64 = 120_000;
 /// The same customer waits for the answer, so it is asked for sooner.
-const SHOP_RETRY_MS: i64 = 5_000;
+pub(super) const SHOP_RETRY_MS: i64 = 5_000;
 /// From then on they may pay another way, at our risk. Only for a payment from before each partner said its own.
 pub(super) const DOUBT_MS: i64 = 20_000;
 /// Having been told so, they can still say that they did, also when the answer comes meanwhile.
@@ -105,6 +107,8 @@ struct Order {
     elsewhere: bool,
     late: Option<i64>,
     back: i64,
+    /// Cents that the shop gave back and that aren't with them yet, and since when the partner has its rupiah.
+    on_way: Option<(i64, i64)>,
     /// Cents of `debit` that stay with us. The partner is sent the rest.
     ours: i64,
     /// Its time ran out. Whether it may still have left, only the stage says.
@@ -201,6 +205,7 @@ impl Order {
             wallet: r.get(41),
             offer: r.get(42),
             doubt: r.get::<_, Option<i64>>(43).unwrap_or(DOUBT_MS),
+            on_way: r.get::<_, Option<i64>>(44).zip(r.get::<_, Option<i64>>(45)),
         }
     }
     fn too_late(&self, now: i64) -> bool {
@@ -298,6 +303,13 @@ impl Order {
             }
             if self.back > 0 {
                 fields.push(("backCents".to_owned(), Json::str(self.back.to_string())));
+            }
+            if let Some((cents, since)) = self.on_way {
+                let going = Json::obj([
+                    ("cents", Json::str(cents.to_string())),
+                    ("sinceMs", Json::str(since.to_string())),
+                ]);
+                fields.push(("backOnWay".to_owned(), going));
             }
             if let Some(guest) = &self.guest {
                 fields.push(("newGuest".to_owned(), guest.view()));

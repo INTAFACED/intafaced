@@ -74,6 +74,7 @@ export default {
     'crates/svc-bank/tests/till_cash_db.rs',
     'crates/svc-bank/tests/till_asks_db.rs',
     'crates/svc-bank/tests/shop_refunds_db.rs',
+    'crates/svc-bank/tests/shop_wallet_db.rs',
     'packages/pretend-rails/src/tills.test.mjs',
   ],
 } satisfies Feature;

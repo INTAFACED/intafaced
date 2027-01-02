@@ -14224,6 +14224,7 @@ ui/rooms/pay/shop-pay.tsx
   .savings → savings
   .warned → usual
   =code → target.value | target
+  =going → backOnWay.cents
   =hasIt → elsewhere
   =isPaid → elsewhere
   =onlyOwn → spend

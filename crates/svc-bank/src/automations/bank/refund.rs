@@ -12,29 +12,38 @@ use service_kit::money::Amount;
 
 /// So long the person gets exactly the dollars they paid, whatever the rate does.
 pub(super) const DAYS: i64 = 7;
-pub(super) const REFUNDS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,ref::text,paid::text,cents FROM bank.shop_refunds";
+pub(super) const REFUNDS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,ref::text,paid::text,cents,back_ms FROM bank.shop_refunds";
+/// The guest still stands there, so for two minutes it is asked sooner.
+const SOON: &str = "CASE WHEN made_ms>$1::int8-120000 THEN 5000 ELSE 15000 END";
 const OPEN: &str = "refused_ms IS NULL AND back_ms IS NULL";
 
 fn no(message: impl Into<String>) -> Refusal {
     refuse("bank.shop_refund_refused", message)
 }
+/// `done` only once whoever paid has their dollars. Before that `onWayMs` says since when the partner has its rupiah, so they are sure to come.
 pub(super) fn view(r: &postgres::Row) -> Json {
-    let gave = r.get::<_, Option<i64>>(5);
-    let state = match (r.get::<_, bool>(4), gave) {
+    let back = r.get::<_, Option<i64>>("back_ms");
+    let state = match (r.get::<_, bool>(4), back) {
         (true, _) => "refused",
         (_, Some(_)) => "done",
         _ => "checking",
     };
-    Json::obj([
+    let mut view = Json::obj([
         ("id", Json::str(r.get::<_, String>(1))),
         ("sale", Json::str(r.get::<_, String>(2))),
         ("minor", Json::str(r.get::<_, i64>(3).to_string())),
         ("state", Json::str(state)),
         (
             "atMs",
-            gave.map_or(Json::Null, |ms| Json::str(ms.to_string())),
+            back.map_or(Json::Null, |ms| Json::str(ms.to_string())),
         ),
-    ])
+    ]);
+    if let (None, Some(gave), Json::Object(fields)) =
+        (back, r.get::<_, Option<i64>>("gave_ms"), &mut view)
+    {
+        fields.push(("onWayMs".to_owned(), Json::str(gave.to_string())));
+    }
+    view
 }
 /// The dollars of this part. What came back before counts, so the parts add up to what was paid, to the cent.
 fn share(debit: i64, whole: i64, before: i64, part: i64, returned: i64) -> Result<i64, Refusal> {
@@ -123,7 +132,7 @@ impl Bank {
                 "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms,ours)
                  VALUES($1,$2::text::uuid,$3::text::uuid,$4::text::uuid,$5::text::uuid,$6,$7::int8,$8,$9,
                    CASE WHEN $10::int8=0 THEN 0 ELSE GREATEST(0,LEAST($7::int8,bank.ours_back($11,$10::int8,$12::int8+$7::int8)-$13::int8)) END)",
-                &[&user, &id, &sale, &number, &paid, &minor, &cents, &now, &(now + orders::RETRY_MS), &debit, &ours, &returned, &ours_gone],
+                &[&user, &id, &sale, &number, &paid, &minor, &cents, &now, &(now + orders::SHOP_RETRY_MS), &debit, &ours, &returned, &ours_gone],
             )
             .map(|_| ())
             .map_err(|e| pg(&e))
@@ -240,10 +249,9 @@ impl Bank {
         let rows = with(d.store(), |c| {
             c.query(
                 &format!(
-                    "UPDATE bank.shop_refunds SET retry_ms=$1::int8+{} WHERE ref IN
+                    "UPDATE bank.shop_refunds SET retry_ms=$1::int8+{SOON} WHERE ref IN
                      (SELECT ref FROM bank.shop_refunds WHERE {OPEN} AND retry_ms<=$1 ORDER BY retry_ms,ref LIMIT 16)
-                     RETURNING user_id,id::text",
-                    orders::RETRY_MS
+                     RETURNING user_id,id::text"
                 ),
                 &[&now],
             )

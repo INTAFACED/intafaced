@@ -150,6 +150,8 @@ export function useAsked<T>(ask: () => Promise<T>, everyMs: number | null): Aske
   }, [again, everyMs]);
   return { is: got?.to === ask ? got.is : undefined, lost: lost?.to === ask ? lost.at : null, again };
 }
+/** Dollars that a shop gave back are usually there within a minute. From here on both sides say that it takes longer. */
+export const isLateBack = (sinceMs: string): boolean => Date.now() - Number(sinceMs) > 120_000;
 /** One press at a time, and what it says when it didn't go. */
 export function useOne(): {
   busy: string | null;
