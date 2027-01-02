@@ -307,8 +307,10 @@ it('a wallet that nobody has shown to be theirs takes nothing of the day, and it
 
   expect(await names(rich, await w.proof(rich, code))).toBe('ok');
   expect(await taken()).toBe(1);
-  // The same browser with the same wallet isn't asked again. A day that is full says so.
-  expect(await names(rich)).toBe('403 get_paid.real_money_shut');
+  // The same browser with the same wallet isn't asked again, and the same link is the same payment. A day that is full says so for any other.
+  expect(await names(rich)).toBe('ok');
+  expect(await taken()).toBe(1);
+  expect(await w.no(rich, call.OPEN_BUYS_CREATE, opens(rich, (await sale(seller, '20')).code))).toBe('403 get_paid.real_money_shut');
 });
 
 // Catches: one payment that the node never answers about, which holds up every other payment and every refund.

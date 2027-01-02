@@ -407,11 +407,17 @@ export async function words(app: App, buyer: Buyer, id: string): Promise<{ purch
   // Somebody who has stopped, or been put out, gets nothing more to sign for this one.
   return { purchase: await purchaseOf(app, now), toSign: rows.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })) };
 }
-/** By the block up to which we know what was paid, so nothing that has left this wallet counts as open as well. */
-const hasNow = (app: App, wallet: Address): Promise<bigint> =>
-  app.network.balanceAt(wallet, seenNow(app).hash).catch(() => {
+/**
+ * What it has in the block up to which we know what was paid, so nothing that has just left it counts as open as well. Or in the newest one, where that is
+ * more: money that came a moment ago.
+ */
+async function hasNow({ network, head }: App, wallet: Address): Promise<bigint> {
+  if (head === null) throw unseen();
+  const [known, newest] = await Promise.all([network.balanceAt(wallet, head.hash), network.balance(wallet)]).catch(() => {
     throw unseen();
   });
+  return newest > known ? newest : known;
+}
 /** What is signed from now on would go to a wallet that the seller has left, or they take nothing for now. */
 export async function notShut(db: Db, { offer }: Whole): Promise<void> {
   if (offer.moved_at !== null) throw over(SHUT.moved);
