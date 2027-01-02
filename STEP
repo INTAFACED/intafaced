@@ -1,5 +1,0 @@
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(6000);
-const s=(await page.locator('body').innerText()).replace(/\s+/g,' '); const i=s.indexOf('Recent transfers'); print(s.slice(i, i+700));
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(3500);
-await page.getByRole('button', { name: /Kedai Satu/ }).first().click(); await page.waitForTimeout(3000);
-const t2=(await page.locator('body').innerText()).replace(/\s+/g,' '); const j=t2.indexOf('Kedai Satu'); print('SMALL', t2.slice(j, j+300));
