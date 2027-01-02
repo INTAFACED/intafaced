@@ -46,7 +46,7 @@ async function open() {
       }),
       paid: later<Of<NonNullable<Plug['pay']>['items']>>([]),
       devices: later<Of<Person['devices']>>({ waiting: [], list: [{ id: 'd', name: 'Phone', here: true, signedIn: true, used: 1 }] }),
-      reach: later<Of<Person['reach']>>([{ id: 'r', of: 'mail', words: 'Your mail', gets: [], stops: 'Your passkey' }]),
+      reach: later<Of<Person['reach']>>([{ id: 'r', of: 'mail', words: 'Your email', gets: [], stops: 'Your passkey' }]),
       me: later<Of<Person['me']>>({ id: 'u', handle: 'maya', findable: true, email: null }),
       security: later<Of<Person['security']>>({
         ways: [],

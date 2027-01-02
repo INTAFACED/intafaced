@@ -9,11 +9,13 @@ import {
   cents,
   day,
   exchange,
+  passAtBank,
   person,
   PORTS,
   restartBank,
   said,
   startRails,
+  strangersPayIn,
   tell,
   terminal,
   tool,
@@ -23,7 +25,7 @@ import {
 import { freezeCard, move, payFriend, payStall, paydayNow, takeCard, toMoney } from './steps.mjs';
 
 const otherBanks = () => {
-  if (!transfersRun()) throw new Gap('beside the beta’s settings the bank takes no transfers yet');
+  if (!transfersRun()) throw new Gap('this stack’s bank has its transfers closed');
 };
 const dollars = (n) => BigInt(Math.round(n * 1e6));
 const minor = (n) => String(Math.round(n * 100));
@@ -250,7 +252,7 @@ export const LIFE = [
         seconds: 60,
         every: 1000,
       });
-      if (!ids.later) await tell('bank', { advance: 4 * 864e5 });
+      if (!ids.later) await passAtBank(4 * 864e5);
       ids.later = true;
       await until('it is back', async () => (await at()) === 'returned', { seconds: 90, every: 1000 });
     },
@@ -262,6 +264,7 @@ export const LIFE = [
     seconds: 60,
     async run(w) {
       otherBanks();
+      if (!strangersPayIn()) throw new Gap('the stack’s own bank takes no deposit from outside the process that runs it');
       const { account, reference } = await w.me.write('bankPay.receive', {});
       w.ids.client ??= `client-${randomUUID()}`;
       const { ok } = await tell('bank', { incoming: { kind: 'deposit', ref: w.ids.client, account, cents: '7500', reference } });

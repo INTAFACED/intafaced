@@ -1753,7 +1753,9 @@ export default {
   'Change one decision.': 'Cambia una decisión.',
   'This account was borrowed too long ago to find its ten minutes.':
     'Esta cuenta se prestó hace demasiado para encontrar sus diez minutos.',
-  '{cash} was there in all.': 'Había {cash} en total.',
+  'Total was {cash}.': 'El total era {cash}.',
+  '24-hour limit used up.': 'Límite de 24 horas agotado.',
+  'The rest was on hold (24-hour limit).': 'El resto estaba retenido (límite de 24 horas).',
   '{n} repeated buy from your own wallet': '{n} compra repetida desde tu propia billetera',
   'We can’t check right now whether this is open.': 'Ahora no podemos comprobar si esto está abierto.',
   'There is nothing of yours here.': 'Aquí no hay nada tuyo.',

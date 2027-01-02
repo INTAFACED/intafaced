@@ -421,7 +421,7 @@ export default {
   'That is already your handle': 'Ese ya es tu usuario',
   'That is already your handle.': 'Ese ya es tu usuario.',
   'The exchange could not be read just now.': 'Ahora no se pudo leer el exchange.',
-  'The exchange holds the order, also with this page closed.': 'El exchange guarda la orden, también con esta página cerrada.',
+  'Held at the exchange.': 'Guardada en el exchange.',
   'The exchange moves it, also when INTAFACED is closed or down.': 'El exchange lo mueve, también cuando INTAFACED está cerrado o caído.',
   'The existing one still trails the price.': 'El que ya hay sigue el precio todavía.',
   'The fixed stop loss sent with the order is cancelled.': 'El stop loss fijo enviado con la orden se cancela.',

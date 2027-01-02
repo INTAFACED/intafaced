@@ -62,11 +62,16 @@ function makeFrames(start = 1000) {
 }
 
 function makeGl() {
-  let draws = 0;
+  let draws = 0,
+    presents = 0;
   const gl = new Proxy({} as Record<string, unknown>, {
     get: (_, key) => {
       if (key === 'getExtension') return () => null;
       if (key === 'isContextLost') return () => false;
+      if (key === 'bindFramebuffer')
+        return (_target: unknown, fb: unknown) => {
+          if (fb === null) presents++;
+        };
       if (key === 'drawArrays' || key === 'drawArraysInstanced')
         return () => {
           draws++;
@@ -80,8 +85,12 @@ function makeGl() {
     get draws(): number {
       return draws;
     },
+    get presents(): number {
+      return presents;
+    },
     resetDraws(): void {
       draws = 0;
+      presents = 0;
     },
   };
 }
@@ -575,11 +584,12 @@ it('Liquid sleeps between two pictures, the floating glass goes along with it, a
     go(1000);
     gl.resetDraws();
     const woken = go(1000);
-    // Six calls are one picture of the flowing liquid.
-    const pictures = gl.draws / 6;
+    // Each picture binds the default framebuffer once (GROUND + optional PANE), while FLOW+SOFT keyframes run at ~6 Hz instead of every frame.
+    const pictures = gl.presents;
     expect(pictures).toBeGreaterThanOrEqual(14);
     expect(pictures).toBeLessThanOrEqual(16);
     expect(woken).toBe(pictures);
+    expect(gl.draws).toBeLessThan(pictures * 6);
 
     // Asleep, it is touched: the next frame draws.
     while (frames.pending) {

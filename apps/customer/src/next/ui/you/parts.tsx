@@ -108,9 +108,9 @@ const holds = (r: Reach, got: number): string =>
       ? `${r.stops} blocks the rest`
       : `${r.stops} blocks it`
     : r.of === 'mail'
-      ? 'The emailed code is enough'
+      ? 'Email code only'
       : r.of === 'password'
-        ? 'It is enough by itself'
+        ? 'Password only'
         : 'Nothing else is asked';
 /** One line for each thing somebody could lay hands on: it runs as far as that thing opens the account, and stands still at what holds. */
 export function Stranger(): JSX.Element | null {

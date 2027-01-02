@@ -690,7 +690,6 @@ export default {
   'Filled at {price}. Net PnL {cash} after fees and funding. Final close {last} after closing fees. Position closed.':
     'Ejecutada a {price}. PnL neto {cash} después de comisiones y funding. Último cierre {last} después de las comisiones de cierre. Posición cerrada.',
   'Can change sign-in': 'Puede cambiar el acceso',
-  'Your mail': 'Tu correo',
   'Your password': 'Tu contraseña',
   'This device, unlocked': 'Dispositivo desbloqueado',
   'see everything': 'verlo todo',

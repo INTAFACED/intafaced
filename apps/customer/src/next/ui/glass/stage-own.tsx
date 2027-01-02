@@ -669,7 +669,7 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
       {sold || dark ? (
         <div className="g-lead">
           {sold ? <strong className={tone(sold)}>{cash(sold, true)}</strong> : <strong className="dim">Not known</strong>}
-          <span>{sold ? `on the ${a.symbol} you sold, fees inside` : `for the ${a.symbol} you sold: some of it wasn’t bought here`}</span>
+          <span>{sold ? `on the ${a.symbol} you sold, after fees` : `for the ${a.symbol} you sold: some of it wasn’t bought here`}</span>
         </div>
       ) : null}
       {did.trades ? (

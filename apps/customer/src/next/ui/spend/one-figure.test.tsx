@@ -197,17 +197,17 @@ it('says what an old reading had in all and what kept the rest of it, in Search 
   vi.setSystemTime(NOON);
   const says = (world: World): string => canSpend(plugOf(world), cash)!.words.replace(/\d\d:\d\d/, '~');
   expect(says({ spend: old({ ...HAS, today: '100' }) })).toBe(
-    'You could spend at ~: $100.00. $981.51 was there in all. Your limit for 24 hours kept the rest.',
+    'You could spend at ~: $100.00. Total was $981.51. The rest was on hold (24-hour limit).',
   );
-  expect(says({ spend: old({ ...HAS, today: '0' }) })).toMatch(/: \$0\.00\. .* was used up\.$/);
+  expect(says({ spend: old({ ...HAS, today: '0' }) })).toMatch(/: \$0\.00\. .* 24-hour limit used up\.$/);
   expect(says({ spend: old({ ...HAS, today: '417.51', stopped: true }) })).toBe(
-    'You could spend at ~: $417.51. $981.51 was there in all. You stopped payments from your wallet, so only Spending pays.',
+    'You could spend at ~: $417.51. Total was $981.51. You stopped payments from your wallet, so only Spending pays.',
   );
   expect(says({ spend: old(HAS) })).toBe('You could spend at ~: $981.51.');
   // Catches: "You could spend at 14:02 $0.00" once the connection was gone, where $100 could go at 14:02.
   const gone = { pay: { off: 'Payments between people aren’t available right now.' } };
   expect(says({ spend: old({ ...DARK, earlier: { at: NOON - 600_000, of: { ...HAS, today: '100' } } }), ...gone })).toBe(
-    'You could spend at ~: $100.00. $981.51 was there in all. Your limit for 24 hours kept the rest.',
+    'You could spend at ~: $100.00. Total was $981.51. The rest was on hold (24-hour limit).',
   );
   // Catches: "You can spend $0.00" for the seconds in which payments were silent for a minute and the balances not yet.
   const first = { ...old({ ...DARK, earlier: { at: NOON - 70_000, of: HAS } }), at: NOON - 30_000 };
@@ -223,7 +223,7 @@ it('says when the rest can go, also where less than a cent more is left of the d
   const today = { left: '981.509999', more: { from: NOON + 3_600_000, amount: '700' } };
   expect(canSpend(plugOf({ spend: known({ ...HAS, today: '981.5' }), pay: { today } }), cash)).toMatchObject({
     title: 'You can spend $981.50 now',
-    words: expect.stringContaining('Your limit for 24 hours holds back $0.01 until 13:00.') as string,
+    words: expect.stringContaining('$0.01 on hold until 13:00 (24-hour limit).') as string,
   });
   vi.useRealTimers();
 });

@@ -488,7 +488,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       stop &&
       !spread &&
       !draft.trail &&
-      !made.cover &&
+      // The same stop for all of it: its figures stand in the rows too. One that trails, or stays while the old one trails, is said in full.
+      (!made.cover || (made.cover.taken && !made.cover.trail && !made.cover.still)) &&
       (made.effect === 'opens'
         ? exitsShown(made)?.stop === stop
         : made.effect === 'adds' && made.ownAt?.stop === stop && made.ownIfStop != null) &&
@@ -496,7 +497,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       order.atStop?.afterFees &&
       made.stopReach?.makes != null &&
       !made.stopReach.forced;
-    const brief = 'Estimates include fees. A stop loss can fill at a worse price or fail to fill.';
+    const { cover } = made;
+    const brief = `${cover ? `The added ${shown(cover.adds)} ${coin} gets the same ${guard}. ` : ''}Estimates include fees. A stop loss can fill at a worse price or fail to fill.`;
     const words = [
       ...before,
       entry,
@@ -596,7 +598,7 @@ const whenWords = (
 ): string => {
   const buys = side === 'buy';
   const how = type === 'market' ? `at market, at no ${buys ? 'more' : 'less'} than ${shown(price)}` : `at ${shown(price)} or better`;
-  return `${buys ? 'Buy' : 'Sell'} ${shown(size)} ${coin} ${how}, once the mark price ${buys ? 'rises' : 'falls'} to ${shown(when)}. The exchange holds the order, also with this page closed.`;
+  return `${buys ? 'Buy' : 'Sell'} ${shown(size)} ${coin} ${how}, once the mark price ${buys ? 'rises' : 'falls'} to ${shown(when)}. Held at the exchange.`;
 };
 const setsOnFill = (exits: readonly ExitLeg[], side: Side): string => {
   const names = exits.map(([role]) => nameOf(role, side));
