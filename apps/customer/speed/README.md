@@ -27,6 +27,9 @@ node apps/customer/speed/ruler.mjs --only 'phone home' --runs 3           # one 
   machine without a graphics chip paints the glass with its processor, so its times look longer than a person's: `--unlit` leaves that painting out.
 - **`pictures.mjs`** `<before> <after>` compares the pictures that `--pictures` wrote and says where a point differs. The liquid behind Home and the phone
   moves by itself, so it stays out of them; with `--liquid` it is in, for the eye.
+- **`charts.mjs`** is about the charts alone: how busy the browser is with 16 of them, three indicators on each and ten prices a second, and with one of
+  them pulled along. It compares two bundles in turns on the thread's own clock, and the pictures they draw. On a quiet machine two runs of the same
+  bundle differ by half a percent.
 - **`replay.mjs`** serves the build and the recorded answers, `livePrices` the recorded prices, one message at a time.
 
 ## Timing actions

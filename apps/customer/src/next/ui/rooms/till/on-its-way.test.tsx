@@ -105,16 +105,15 @@ async function till(back: string, paid: Paid) {
   };
 }
 
-// Catches: “isn’t sent yet” and a button to send it again, seconds after the seller's wallet has sent it (#22927).
-it('a refund that the wallet has sent is on its way, also while our service hasn’t seen it, and can be sent again only after a while', async () => {
+// Catches: a button to send it again, seconds after the seller's wallet has sent it (#22927), and “on the way” for what another network took (2 Jan 2027).
+it('a refund that the wallet has sent is being sent until our service has seen it, and can be sent again only after a while', async () => {
   const { host, hold, button, says, close } = await till('sent-1', { is: 'sent', hash: '0xabc' });
   expect(host.textContent).toContain('isn’t sent yet');
   await hold();
   for (const again of [false, true]) {
     if (again) await says();
-    expect(host.textContent).toContain('Refund on the way');
-    expect(host.textContent).toContain('$2.50 going back');
-    expect(host.textContent).not.toContain('sent yet');
+    expect(host.textContent).toContain('Sending your refund of $2.50…');
+    expect(host.textContent).not.toMatch(/on the way|going back|sent yet/);
     expect(button()).toBeUndefined();
   }
   const later = Date.now() + 61_000;

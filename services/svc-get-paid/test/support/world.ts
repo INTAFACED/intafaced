@@ -183,6 +183,10 @@ export class World {
     return this.money;
   }
 
+  /** Whose key sends from the next start on. Null: nobody here can send. */
+  sender(key: `0x${string}` | null): void {
+    writeFileSync(this.env.GET_PAID_KEY_FILE ?? '', JSON.stringify(key === null ? {} : { relayer: key }));
+  }
   async startTown(): Promise<void> {
     const at = this.env.GET_PAID_TOWN_URL ?? '';
     this.town = spawn(process.execPath, ['--import', 'tsx', 'test/practice-town/server.ts'], {

@@ -23,8 +23,8 @@ import type {
 } from '../../../plug/rooms/get-paid.ts';
 import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
-import { standing } from '../../../get-paid/words.ts';
-import { byDay, EXAMPLE, keepSays, leavesSays, memberSays, stateOf } from './says.ts';
+import { standing, waitsSays } from '../../../get-paid/words.ts';
+import { byDay, EXAMPLE, leavesSays, memberSays, stateOf } from './says.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -429,13 +429,19 @@ it('says that a refund stays in the wallet until the payment is confirmed, and t
     'You keep $30. The refund leaves your wallet once this payment is confirmed. Keep the money there until then.',
   );
   expect(leavesSays({ ...came, final: true }, '20')).toBe('You keep $30. The refund leaves your wallet right away.');
-  const signed = { wallet: '0x42', backComing: '20', final: false };
-  expect(keepSays(signed)).toBe('The refund leaves once this payment is confirmed, in a few minutes. Keep $20 in your wallet until then.');
-  expect(keepSays({ ...signed, final: true })).toBe('The refund is about to leave. Keep $20 in your wallet until then.');
-  expect([keepSays({ ...signed, backComing: '0' }), keepSays({ ...signed, wallet: null })]).toEqual([null, null]);
+  const waits = (of: Pick<Came, 'final' | 'ownBack'>, short?: true) =>
+    waitsSays({ amount: '20', ...(short && { short }) }, { came: of, byItself: false });
+  expect(waits({ final: false })).toBe(
+    'Your refund of $20.00 leaves by itself in a few minutes, once the payment is confirmed. Keep the money there until then.',
+  );
+  expect(waits({ final: true })).toBe('Your refund of $20.00 is approved and leaves by itself in a moment.');
+  expect(waits({ final: true }, true)).toBe(
+    'Your wallet has less than your refund of $20.00. It leaves by itself once the money is there.',
+  );
+  expect(waits({ final: false, ownBack: true })).toContain('You can send it in a few minutes');
 });
-// Catches: “about to leave, keep it there” and a second refund offered, for one that the seller's own wallet has sent already (#22927).
-it('says that a refund their own wallet has sent is on its way, and asks for nothing more', () => {
+// Catches: “about to leave, keep it there” and a second refund offered, for one that is on the network already (#22927).
+it('says that a refund our network has is on its way, and asks for nothing more', () => {
   const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '20', left: '17.5', back: '0', wallet: '0x42' });
   const sold = {
     ...came,

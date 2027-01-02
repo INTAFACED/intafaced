@@ -6,7 +6,7 @@ import { figure, type Line, type Reads, type Used } from './studies.ts';
 
 export interface Worked {
   used: Used;
-  lines: Line[];
+  lines: readonly Line[];
 }
 type Known = NonNullable<ReturnType<Reads['studyOf']>>;
 /** How the chart lies. */
@@ -15,6 +15,8 @@ export interface Lying {
   readonly from: number;
   readonly to: number;
   readonly right: number;
+  /** Only what the newest candle moves: the chart draws that on the sheet of the last price, and everything before it stands still below. */
+  readonly tip: boolean;
   readonly list: readonly Candle[];
   /** How wide a place is, and a candle in it. */
   readonly bar: number;
@@ -40,8 +42,10 @@ export function drawTraces(c: CanvasRenderingContext2D, s: Known, w: Worked, at:
     const line = w.lines[k] as Line,
       color = at.ink(w.used, k),
       by = t.ahead?.(w.used.p) ?? 0;
-    const a = Math.max(0, at.from - by),
-      b = Math.min(line.length - 1, Math.ceil(at.right) - by);
+    // The last piece of a line begins at the candle before.
+    const alone = t.as === 'bars' || t.as === 'dots',
+      a = Math.max(0, at.from - by, at.tip ? line.length - (alone ? 1 : 2) : 0),
+      b = Math.min(line.length - (at.tip ? 1 : 2), Math.ceil(at.right) - by);
     if (t.to !== undefined) {
       const other = w.lines[t.to] as Line,
         area = new Path2D();
@@ -106,7 +110,8 @@ export function drawTraces(c: CanvasRenderingContext2D, s: Known, w: Worked, at:
     c.lineWidth = 1;
   });
 }
-export function drawLane(c: CanvasRenderingContext2D, s: Known, w: Worked, at: Lying, on: LaneAt): void {
+/** From where to where a lane reaches. Null: nothing stands in it. */
+export function spanOf(s: Known, w: Worked, at: Pick<Lying, 'from' | 'to'>): readonly [number, number] | null {
   let lo = Number.POSITIVE_INFINITY,
     hi = Number.NEGATIVE_INFINITY;
   for (const line of w.lines)
@@ -121,10 +126,19 @@ export function drawLane(c: CanvasRenderingContext2D, s: Known, w: Worked, at: L
     lo = Math.min(lo, 0);
     hi = Math.max(hi, 0);
   }
-  if (!(hi >= lo)) return;
-  if (hi === lo) hi = lo + 1;
+  return !(hi >= lo) ? null : [lo, hi === lo ? lo + 1 : hi];
+}
+export function drawLane(
+  c: CanvasRenderingContext2D,
+  s: Known,
+  w: Worked,
+  at: Lying,
+  on: LaneAt,
+  [lo, hi]: readonly [number, number],
+): void {
   const r = new Ruler('linear', { lo, hi }, on.top + (on.brief ? 11 : 24), on.bottom - 8),
     y = (v: number) => r.y(v);
+  if (at.tip) return on.clip(c, on.top + 5, on.bottom, () => drawTraces(c, s, w, at, y));
   c.font = ink.axis;
   c.textAlign = 'right';
   for (const m of s.marks ?? []) {

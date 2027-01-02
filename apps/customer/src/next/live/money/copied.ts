@@ -61,11 +61,13 @@ const copyOf = perKey((address) =>
 function ofAnother(get: Get, address: string): Answer<Which | null> {
   const connected = connectedAs(get, address);
   if (!has(connected)) return connected.missing === 'loading' ? LOADING : { missing: 'unread', why: `${COPY_UNREAD}.` };
-  if (!connected.value) return { value: null, at: connected.at };
+  if (connected.value === 'off') return { missing: 'unread', why: `${COPY_UNREAD}.`, unconnected: true };
+  const stands = get(account.standing(address));
+  // the exchange can have answered for it before the list of them was read again
+  if (connected.value === 'never' && stands === null) return { value: null, at: connected.at };
   const said = copyOf(address)(get);
   if (!has(said)) return said.missing === 'loading' ? LOADING : { missing: 'unread', why: `${COPY_UNREAD}.` };
   const { stands: account_, copy, paidElsewhere } = said.value;
-  const stands = get(account.standing(address));
   if (stands !== null && stands !== account_) return LOADING;
   const readAt = copy ? { readAt: Date.parse(copy.at) } : {};
   return { value: { account: account_, copy: copy !== null, paidElsewhere: paidElsewhere ?? null, ...readAt }, at: said.at };

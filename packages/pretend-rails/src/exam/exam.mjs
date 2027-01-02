@@ -15,6 +15,7 @@
  *   `forge(ref)`: a stranger says that this one is paid. `back(ref)`: what it paid comes back. One that is missing leaves its questions unasked.
  * - `offers`: `{ tills: false }` for one that only pays. Questions about shops of its own aren't its job then.
  * - `agreed`: the sentences of `../terms.mjs` that the partner has read and said yes to, in writing and before the first shop.
+ * - `answers`: what it wrote, in its own words, to each part of `ASKED` in `../terms.mjs`. The exam shows them, and a person reads them.
  * - `close()`.
  */
 import { mkdtempSync, rmSync } from 'node:fs';

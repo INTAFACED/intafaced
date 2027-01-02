@@ -23,6 +23,7 @@ import { ColIs, HouseIs, type House } from './ui/columns/kit.tsx';
 import { Called } from './ui/columns/called.tsx';
 import { GoIs, ReadSum } from './ui/glass/read-told.tsx';
 import { TenRoom, type TenPart } from './ui/phone/ten/way.ts';
+import { agreedAs, AT_ONCE_MOST } from './base/at-once.ts';
 import { FIRST, askAgain, doneRecorded, takeOver } from './base/recorded.ts';
 import { PageOf } from './ui/columns/pages.tsx';
 import { Yours, Moves } from './ui/columns/coin.tsx';
@@ -2793,7 +2794,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Edit margin$/, (d) => !!(d['popup'] as { margin?: unknown }).margin],
   [/^Share this trade$/, (d) => !!(d['popup'] as { share?: unknown }).share],
   [/^Close position$/, (d) => d.draft?.do === 'close' && d.draft.share === '1'],
-  [/^(Reverse|Turn around)\b/, (d) => d.draft?.do === 'flip'],
+  [/^Reverse\b/, (d) => d.draft?.do === 'flip'],
   [/^Review\b/, any(is('sure'), is('suremoney'))],
   [/^([A-Z] )?(Buy|Sell) [\d.,]+ [A-Z]+\b/, is('order')],
   [/^([A-Z] )?[A-Z]+ funding\b/, is('line')],
@@ -5011,6 +5012,45 @@ it('the desk: Enter opens the ticket’s review, also where nobody stands in a f
   await settle();
   expect(wordsOf(modal() ?? document.createElement('b'))).toMatch(/ETH/);
 });
+// Catches: an Enter that adds a panel and reaches the order behind it as well, with a size in the ticket and one press enough to send it.
+it.each([null, agreedAs({ market: true, most: AT_ONCE_MOST })])(
+  'the desk: while “+” is open, Enter adds the panel and never reaches the order (one-click: %s)',
+  async (agreed) => {
+    boxesFull = true;
+    await show(desktop(but(() => keeps({ 'desk:one-click': agreed }))(plugOf())));
+    // happy-dom knows no small windows, and the desk asks for them by this name.
+    const find = document.querySelector.bind(document);
+    vi.spyOn(document, 'querySelector').mockImplementation((by: string) => find(by.replaceAll(':popover-open', '[data-open-popover]')));
+    const size = here('form.orderForm input[inputmode=decimal]').find((x) =>
+        /size|amount/i.test(wordsOf(x.closest('.field, div')!) + x.getAttribute('aria-label')),
+      ) as HTMLInputElement,
+      hinted = (): boolean => !document.querySelector('.desk.boxes')!.hasAttribute('data-adds'),
+      depths = (): number => here('[data-box^="depth"]').length;
+    await typeIn(size, '50');
+    await settle();
+    act(() => size.blur());
+    const was = calls.length,
+      had = depths();
+    expect(hinted()).toBe(true);
+    await press(button('Add a box'));
+    await settle();
+    expect(hinted()).toBe(false);
+    const heard = vi.fn(),
+      depth = button('Depth', document.querySelector('[data-open-popover]')!);
+    window.addEventListener('keydown', heard);
+    act(() => depth.focus());
+    await key(depth, 'Enter');
+    expect(heard).not.toHaveBeenCalled();
+    // Nor where nothing has the keyboard.
+    await key(document.body, 'Enter');
+    window.removeEventListener('keydown', heard);
+    await settle();
+    expect([modal(), calls.length - was, depths() - had]).toEqual([undefined, 0, 0]);
+    await press(depth);
+    await settle();
+    expect([modal(), calls.length - was, depths() - had, hinted(), size.value]).toEqual([undefined, 0, 1, true, '50']);
+  },
+);
 // Catches: arrows on the tabs of a box that lead the wrong way or nowhere, or that open a tab and leave the keyboard behind in the box they hid.
 it('the desk: the arrows go from tab to tab', async () => {
   boxesFull = true;

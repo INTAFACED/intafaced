@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import type { z } from 'zod';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
@@ -101,7 +102,7 @@ const unavailable = (): never => {
   throw new PracticeRunsError('there is no play-money account here', 'trade.practice_runs_unavailable');
 };
 const warn = (msg: string, err: unknown) =>
-  process.stderr.write(`${JSON.stringify({ level: 'warn', msg: `trade.practice_runs.${msg}`, message: String(err) })}\n`);
+  process.stderr.write(logLine({ level: 'warn', msg: `trade.practice_runs.${msg}`, message: String(err) }));
 
 const withHolds = (view: View, working: boolean): View => (view.holds === null && working ? { ...view, holds: 'still_working' } : view);
 

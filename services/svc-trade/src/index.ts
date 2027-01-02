@@ -1,3 +1,4 @@
+import { endsPlainly, logged, logLine } from '@intafaced/feature-kit';
 import { bigDatesReader } from './market-facts/big-dates.js';
 import { coinFactsReader } from './market-facts/coin-facts.js';
 import { dayRatesReader } from './market-facts/day-rates.js';
@@ -147,6 +148,7 @@ import { registerTestAgeDoor } from './test-age-door.js';
 import { logTrpcServerFault } from './trpc-error-log.js';
 import { installTradeErrorHandler } from './error-handler.js';
 
+endsPlainly();
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -205,7 +207,7 @@ const bus = await JetStreamEventBus.connect({
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest, err: logged.err } },
   logController: new LogController({ disableRequestLogging: true }),
   maxParamLength: 5_000,
 });
@@ -322,7 +324,11 @@ const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL
 const protectionEngineMs = env.TRADE_PROTECTION_ENGINE_INTERVAL_MS;
 if (userVenue && protectionEngineMs === 0)
   process.stderr.write(
-    `${JSON.stringify({ level: 'error', msg: 'trade.protection_engine.off', message: 'TRADE_PROTECTION_ENGINE_INTERVAL_MS is 0: no stop follows a fill, and nobody hears of one' })}\n`,
+    logLine({
+      level: 'error',
+      msg: 'trade.protection_engine.off',
+      message: 'TRADE_PROTECTION_ENGINE_INTERVAL_MS is 0: no stop follows a fill, and nobody hears of one',
+    }),
   );
 const venueEntryExits = userVenue
   ? new VenueEntryExits({
@@ -429,7 +435,7 @@ const marginUseLevelsSet = (() => {
     return marginUseLevels(env.TRADE_MARGIN_USE_WARN_LEVELS);
   } catch (err) {
     if (!(err instanceof MarginUseLevelsUnsetError)) throw err;
-    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: err.code, message: err.message })}\n`);
+    process.stderr.write(logLine({ level: 'warn', msg: err.code, message: err.message }));
     return null;
   }
 })();
@@ -520,7 +526,7 @@ if (venueProtections && protectionEngineMs > 0) {
       venueProfitLocks?.tick(),
     ])
       .catch((err: unknown) =>
-        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.tick_failed', message: String(err) })}\n`),
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.protection_engine.tick_failed', message: String(err) })),
       )
       .finally(() => {
         busy = false;
@@ -551,7 +557,7 @@ if (ownRuleWatch && protectionEngineMs > 0) {
     ownRuleWatch
       .tick()
       .catch((err: unknown) =>
-        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.own_rule_watch.tick_failed', message: String(err) })}\n`),
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.own_rule_watch.tick_failed', message: String(err) })),
       )
       .finally(() => {
         busy = false;
@@ -567,7 +573,7 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
     venueBalanceWatch
       .tick()
       .catch((err: unknown) =>
-        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.tick_failed', message: String(err) })}\n`),
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.venue_balance_watch.tick_failed', message: String(err) })),
       )
       .finally(() => {
         busy = false;
@@ -577,7 +583,11 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
 const walletWatchSource = walletWatchFromEnv(env);
 if (walletWatchSource === null)
   process.stderr.write(
-    `${JSON.stringify({ level: 'warn', msg: 'trade.wallet_watch_unset', message: 'TRADE_WALLET_WATCH_* blank: money reaching a person own wallet sends no notice' })}\n`,
+    logLine({
+      level: 'warn',
+      msg: 'trade.wallet_watch_unset',
+      message: 'TRADE_WALLET_WATCH_* blank: money reaching a person own wallet sends no notice',
+    }),
   );
 const walletArrivalWatch =
   userVenue && walletWatchSource
@@ -601,7 +611,7 @@ if (walletArrivalWatch && balanceWatchMs > 0) {
     walletArrivalWatch
       .tick()
       .catch((err: unknown) =>
-        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.wallet_arrival_watch.tick_failed', message: String(err) })}\n`),
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.wallet_arrival_watch.tick_failed', message: String(err) })),
       )
       .finally(() => {
         busy = false;
@@ -618,14 +628,12 @@ if (userVenue && marginUseWatchMs > 0) {
       marginUseWatch
         .tick()
         .catch((err: unknown) =>
-          process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.tick_failed', message: String(err) })}\n`),
+          process.stderr.write(logLine({ level: 'warn', msg: 'trade.margin_use_watch.tick_failed', message: String(err) })),
         ),
       urgentNoticeWatch
         .tick()
         .catch((err: unknown) =>
-          process.stderr.write(
-            `${JSON.stringify({ level: 'warn', msg: 'trade.urgent_notice_watch.tick_failed', message: String(err) })}\n`,
-          ),
+          process.stderr.write(logLine({ level: 'warn', msg: 'trade.urgent_notice_watch.tick_failed', message: String(err) })),
         ),
     ]).finally(() => {
       busy = false;
@@ -976,7 +984,7 @@ registerFeeTierRest(app, {
 });
 setInterval(() => {
   endExpiredPasses(sql, new Date()).catch((err: unknown) =>
-    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.tier_passes.end_failed', message: String(err) })}\n`),
+    process.stderr.write(logLine({ level: 'warn', msg: 'trade.tier_passes.end_failed', message: String(err) })),
   );
 }, 5_000).unref();
 registerVipRest(app, {
