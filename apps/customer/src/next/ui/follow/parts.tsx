@@ -8,6 +8,7 @@ import { useOnLayout } from '../columns/kept.ts';
 import { known } from '../columns/trail.ts';
 import { useSize } from '../columns/kit.tsx';
 import { useNumber } from '../columns/number.ts';
+import { WhichNumber } from '../columns/which-number.tsx';
 import type {
   FollowAnswer,
   FollowCannot,
@@ -82,7 +83,7 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
   const id = useId(),
     [open, unfold] = useState(false),
     { terms: t } = f,
-    money = useNumber(t.money, f.type);
+    money = useNumber(t.money, f.type, { counts: 'dollars' });
   return (
     <form
       className="fo-ask"
@@ -139,6 +140,7 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
             onFocus={(e) => e.target.select()}
           />
         </span>
+        <WhichNumber value={t.money} pick={f.type} unit="$" />
         <Picks label="Lookback period" of={DAYS} on={t.days} says={(n) => `${n} days`} pick={(days) => f.set({ days })} />
         <Picks
           label="Execution delay"

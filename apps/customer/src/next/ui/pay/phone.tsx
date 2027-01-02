@@ -12,7 +12,9 @@ import { InShop } from '../../speech/in-shop.tsx';
 import { Meant } from '../../speech/meant.tsx';
 import { useSpeech, type Speech } from '../../speech/speech.ts';
 import { SpeechSwitch } from '../../speech/switch.tsx';
-import { plainly } from '../columns/number.ts';
+import { unsureIn } from '../../base/command/numbers.ts';
+import { useNumber } from '../columns/number.ts';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { Anew } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -441,6 +443,7 @@ function SharesOf({ f }: { f: Form }): JSX.Element {
           name={nameOf(p)}
           value={share(p)}
           own={f.own.get(keyOf(p)) ?? null}
+          most={f.amount}
           set={(t) => f.share(p, t)}
           drop={() => f.drop(p)}
         />
@@ -459,16 +462,20 @@ function ShareLine({
   name,
   value,
   own,
+  most,
   set,
   drop,
 }: {
   name: string;
   value: Dec | null;
   own: string | null;
+  /** What is shared: no share is more. */ most: Dec | null;
   set(t: string | null): void;
   drop(): void;
 }): JSX.Element {
-  const [types, begin] = useState(false);
+  const [types, begin] = useState(false),
+    typed = useNumber(own ?? '', (t) => set(t || null), { counts: { most } }),
+    unsure = unsureIn(own ?? '') !== null;
   return (
     <div className="fct">
       <button type="button" className="pay-drop" aria-label={`Leave ${name} out`} onClick={drop}>
@@ -482,17 +489,18 @@ function ShareLine({
         autoComplete="off"
         enterKeyHint="done"
         placeholder="–"
-        value={types ? (own ?? '') : value ? sum(value) : ''}
+        value={types || unsure ? typed.value : value ? sum(value) : ''}
         onFocus={() => begin(true)}
-        onChange={(e) => {
-          const t = plainly(e.target.value.replace(/[^\d.,]/g, ''));
-          set(t === '' ? null : t);
+        onChange={typed.onChange}
+        onBlur={() => {
+          typed.left();
+          begin(false);
         }}
-        onBlur={() => begin(false)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
         }}
       />
+      <WhichNumber value={own ?? ''} pick={set} unit="$" />
     </div>
   );
 }

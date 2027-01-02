@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clockTime, dayIn } from '../../../shared/time.ts';
 import { noBetter } from '../../base/cents.ts';
+import { unsureIn } from '../../base/command/numbers.ts';
 import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { STOPPED } from '../../base/stopped.ts';
@@ -289,6 +290,8 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
   const shares: Shares | null = useMemo(() => {
     if (way === 'pay' || !amount || !who.length) return null;
     if (way === 'ask') return { mine: null, each: new Map([[keyOf(who[0]!), amount]]), left: '0' };
+    // One share that can mean two amounts holds up all of them.
+    if (who.some((p) => unsureIn(own.get(keyOf(p)) ?? '') !== null)) return null;
     const fixed = new Map([...own].flatMap(([k, t]) => (isDec(t) && cmp(t, '0') >= 0 && inWholeCents(t) ? [[k, t] as const] : [])));
     return sharesOf(amount, who.map(keyOf), me, fixed);
   }, [way, amount, who, me, own]);
@@ -347,6 +350,7 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
                   ? stops('to', noneAs(to.handle))
                   : (problems.find((p) => p.weight === 'stops') ?? problems[0]);
   const paidBefore = supplier && to && said.note && items ? paidFor(items, to, said.note) : null;
+  const unclear = (p: Payee): boolean => unsureIn(own.get(keyOf(p)) ?? '') !== null;
   /** What is still to be filled in, as the button says it. Null: all of it is. */
   const missing =
     hunted.length > 0
@@ -363,7 +367,9 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
             ? say('Say which invoice')
             : asksFor && saw === undefined
               ? say('Looking…')
-              : null;
+              : way !== 'pay' && who.some(unclear)
+                ? 'Which amount do you mean?'
+                : null;
   const same = shares && sameFor(shares),
     // None while the amount can't be asked for: then the button names nobody's figure.
     asks = shares && to && shares.each.get(keyOf(to));

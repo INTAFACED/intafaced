@@ -678,7 +678,7 @@ export function TradeForm({
           ) : null}
         </div>
       )}
-      {less || targets.fields.length === 0 ? null : <TargetList targets={targets} parts={v?.targets} />}
+      {less || targets.fields.length === 0 ? null : <TargetList targets={targets} near={mark} parts={v?.targets} />}
       {less || simple ? null : <MoreTargets targets={targets} at={targetAt} />}
       {blocked ? <Say warn>{blocked}</Say> : null}
       {unread ? (
@@ -1406,7 +1406,7 @@ function One({
         />
       ) : null}
       {several ? (
-        <TargetList targets={targets} parts={v?.targets} on={{ standing }} />
+        <TargetList targets={targets} near={mark} parts={v?.targets} on={{ standing }} />
       ) : (
         <Big
           key={trail ? 'follows' : 'price'}

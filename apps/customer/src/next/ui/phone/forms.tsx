@@ -1203,7 +1203,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
                 )}
               </div>
               {!spread && targets.fields.length > 0 ? (
-                <TargetList targets={targets} parts={v?.targets} here={() => turn('target')} />
+                <TargetList targets={targets} near={mark} parts={v?.targets} here={() => turn('target')} />
               ) : null}
               {!spread && <MoreTargets targets={targets} at={targetAt} />}
               <div className="f-chart">
@@ -1906,7 +1906,7 @@ export function ExitForm({
           </div>
         ) : null}
         {several ? (
-          <TargetList targets={targets} parts={v?.targets} on={{ standing }} />
+          <TargetList targets={targets} near={mark} parts={v?.targets} on={{ standing }} />
         ) : (
           <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
             <span>{trail ? trailLabel(p.side) : stays ? `First of ${split.length} stop losses` : endLabel(what, up, !p.coin)}</span>

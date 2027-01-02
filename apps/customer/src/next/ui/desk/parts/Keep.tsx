@@ -2,7 +2,7 @@ import { hundredths } from '../../../base/cents.ts';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Draft, Position } from '../../../plug';
-import { plainly } from '../../../base/command/numbers';
+import { fieldReads } from '../../../base/command/numbers';
 import { add, cmp, div, isDec, mul, sub, toStep } from '../../../base/dec';
 import { base, number, units, useFeed, usePlug } from '../core';
 import { later } from '../../columns/later.tsx';
@@ -22,7 +22,7 @@ export const same = (r: Position, now?: Position) =>
   now && r.size === now.size && r.openedAt === now.openedAt && r.entry === now.entry && r.side === now.side;
 function amount(raw: string, r: Position, step: string) {
   const pct = raw.endsWith('%'),
-    n = plainly(pct ? raw.slice(0, -1) : raw);
+    n = pct ? fieldReads(raw.slice(0, -1)) : fieldReads(raw, { most: r.size });
   if (!isDec(n) || cmp(n, '0') < 0) return null;
   if (pct && cmp(n, '100') <= 0) {
     // Round the reduction down, so we never sell more than requested.

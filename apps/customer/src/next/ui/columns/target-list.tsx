@@ -1,19 +1,31 @@
 /** Several targets on the phone and on Home: each its price, the percent of the trade it closes there, and what that part makes. */
-import { useState, type JSX } from 'react';
+import type { JSX } from 'react';
 import type { Dec, Preview } from '../../plug.ts';
-import { plainly } from '../../base/command/numbers.ts';
+import type { Counts } from '../../base/command/numbers.ts';
 import { cmp, isDec } from '../../base/dec.ts';
 import { holds, leftWords, type TargetField } from '../../base/targets.ts';
 import type { Targets } from '../../base/use-targets.ts';
 import { makes } from './cents.ts';
 import { tone } from './kit.tsx';
+import { useNumber } from './number.ts';
 
-const asRead = (typed: string): string => plainly(typed.replace(/[^\d.,]/g, ''));
-function Typed({ value, set, name, here }: { value: string; set: (to: string) => void; name: string; here?: () => void }): JSX.Element {
-  const [raw, hear] = useState<string | null>(null);
+function Typed({
+  value,
+  set,
+  name,
+  here,
+  counts,
+}: {
+  value: string;
+  set: (to: string) => void;
+  name: string;
+  here?: () => void;
+  counts?: Counts;
+}): JSX.Element {
+  const typed = useNumber(value, set, { counts });
   return (
     <input
-      value={raw !== null && asRead(raw) === value ? raw : value}
+      value={typed.value}
       inputMode="decimal"
       autoComplete="off"
       spellCheck={false}
@@ -23,11 +35,8 @@ function Typed({ value, set, name, here }: { value: string; set: (to: string) =>
         e.currentTarget.select();
         here?.();
       }}
-      onChange={(e) => {
-        hear(e.target.value);
-        set(asRead(e.target.value));
-      }}
-      onBlur={() => hear(null)}
+      onChange={typed.onChange}
+      onBlur={typed.left}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
       }}
@@ -40,9 +49,12 @@ export function TargetList({
   parts,
   here,
   on,
+  near,
 }: {
   targets: Targets;
   parts: Preview['targets'];
+  /** The price of now, which tells 58.068 from 58,068. */
+  near: Dec | null | undefined;
   here?: () => void;
   /** On an open trade: those the exchange holds. Every other row says that it isn't set yet. */
   on?: { readonly standing: readonly TargetField[] | undefined };
@@ -69,6 +81,7 @@ export function TargetList({
               <Typed
                 name={`Take profit ${i + 1}, a price${yet ? ', not set yet' : ''}`}
                 value={at}
+                counts={{ near }}
                 set={(to) => targets.set(i, { at: to })}
                 {...(here ? { here } : {})}
               />
