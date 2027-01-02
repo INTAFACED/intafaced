@@ -1,7 +1,5 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n));
-const ph = await home('phone'), q = ph.page; globalThis.ph = ph;
-await q.goto(`${kit.PUBLIC}/my/pay`); await ph.settle(); await sleep(1500); await q.getByText('A shop that isn’t here yet').first().click(); await sleep(1200); print(q.url());
-await q.locator('.joins input').fill('24,5'); await sleep(300); print('hint', await kit.squash(q.locator('.joins'))); await q.locator('.joins input').fill('24.50'); await sleep(400); await ph.snap('j1-customer');
-await t.go('/my/pay'); await sleep(1500); await t.page.getByText('A shop that isn’t here yet').first().click(); await sleep(1000); await t.page.locator('.joins input').fill('24.50'); await t.snap('j1-customer');
-const s = await kit.openTester({ size: 'phone' }), o = s.page; globalThis.s = s; await o.goto(`${kit.PUBLIC}/my/till/guest/2450`); await sleep(5000); print('shop at', o.url(), '|', await kit.squash(o.locator('.till'))); await s.snap('j2-shop-out');
-await o.getByRole('button', { name: 'Open an account' }).click(); await sleep(2500); print('door', o.url()); await s.snap('j3-door');
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const s = globalThis.s, o = s.page, who = kit.freshTester(), fill = (n, v) => kit.field(o, n).fill(v); globalThis.who = who;
+await fill('Email', who.email); await kit.btn(o, 'Send code').click(); await fill('6-digit code', await s.mailedCode(who.email, 'signup-code'));
+const t0 = Date.now(); await fill('Full legal name', 'TEST Shop Owner'); await fill('Birth date · DDMMYYYY', '01051990'); for (const l of ['Nationality', 'Country of residence']) await kit.field(o, l).selectOption('DE'); await o.getByRole('radio', { name: 'No', exact: true }).check();
+const pw = o.locator('input[type=password]').first(); if (await pw.count()) await pw.fill(who.password); await kit.btn(o, 'Create account').click();
+await o.waitForURL((u) => !/^\/(login|register)/.test(u.pathname)); await s.settle(); await sleep(2500); print('landed', o.url(), '|', (await kit.squash(o.locator('body'))).slice(0, 500)); await s.snap('j4-landed');
