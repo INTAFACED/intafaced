@@ -126,6 +126,7 @@ const NOT_NEEDED: Readonly<Record<string, readonly string[]>> = {
     'next/speech/speaks.tsx',
     'next/ui/glass/stage-told.ts',
     'next/ui/desk/after/Away.tsx',
+    'next/ui/desk/past/Past.tsx',
   ],
   'how the page is set up': [
     'next/ui/desk/Settings.tsx',

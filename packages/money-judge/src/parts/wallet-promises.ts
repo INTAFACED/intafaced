@@ -12,12 +12,14 @@ import { betweenServices, pretendKey, type Human } from '../people.js';
 import type { Station } from '../power.js';
 
 /** The parts of the app that take promises here. The judge plays them, and plays them as they have to be. */
-const ROOMS = { 'people-pay': 'svc-personal-pay', 'get-paid': 'svc-get-paid', save: 'svc-savings' } as const satisfies Record<
-  call.Room,
-  ServiceName
->;
+const ROOMS = {
+  'people-pay': 'svc-personal-pay',
+  'get-paid': 'svc-get-paid',
+  save: 'svc-savings',
+  payouts: 'svc-payout-desk',
+} as const satisfies Record<call.Room, ServiceName>;
 const PART = 'wallet-promises';
-/** Savings give money back by rules of their own, so they are a part for themselves. */
+/** Savings give money back by rules of their own, so they are a part for themselves. A payout is promised like any other payment, by the same words. */
 const PLAYED = ['people-pay', 'get-paid'] as const satisfies readonly call.Room[];
 type Service = ServiceName;
 const ANYBODY: Address = '0x00000000000000000000000000000000000a11ce';

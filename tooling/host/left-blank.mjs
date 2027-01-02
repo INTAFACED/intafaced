@@ -34,6 +34,8 @@ export const LEFT_BLANK = {
   "The address of a room that starts only when the owner names it (ROOMS). These two can't show our other services who they are yet.": `
     ONCHAIN_DESK_URL SAVINGS_URL TRADE_ONCHAIN_DESK_URL`,
 
+  'The payout desk inside the app pays on a practice network beside it, and there is none here.': `PAYOUTS_URL`,
+
   "Trying an idea on past prices, and following a trader: both need a reader of the market's past beside them, and only the practice exchange is one.": `
     FOLLOW_URL IDENTITY_LAB_URL LAB_URL TRADE_FOLLOW_URL TRADE_LAB_URL`,
 
