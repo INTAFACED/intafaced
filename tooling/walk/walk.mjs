@@ -16,6 +16,7 @@
  *   await t.ask('what needs me')           types it into the search and leaves the answer open; also t.safe(8000) in Money
  *   await kit.price('SOL', 144)            only with --own-prices: moves a price, so that a stop goes off, an alert rings, a gain grows
  *   const mm = await kit.metamask()        the real MetaMask beside a page of its own: mm.t, mm.asks(), mm.yes(), mm.no(), mm.lock() (metamask.mjs)
+ *   const p = await kit.straight()         a partner that pays shops with dollars straight from a guest's wallet, and what goes wrong there (straight.mjs)
  *   kit.phone()                            what the phone got: kind, title, body, and `quiet` for whoever hides amounts
  *   page.goto(`${kit.TELEGRAM}/practice_bot`)   their chat with our bot, in a pretend Telegram: Start, write, Block. They link it under Notifications
  *
@@ -136,15 +137,29 @@ async function ready() {
 const remote = (branch) => `refs/remotes/origin/${branch}`;
 const isCommit = (name) => /^[0-9a-f]{40}$/.test(name);
 const has = (ref) => git(['rev-parse', '-q', '--verify', ref]).catch(() => null);
-/** Each branch's newest commit, or a commit by its id. Two starts at once share the file that says how deep this copy goes, so one waits. */
-async function fetchRefs(branches) {
+/**
+ * Each branch's newest commit, or a commit by its id. Fetches at once share the file that says how deep this copy goes: one gets through and
+ * the others come again. So the files of one run fetch once together, and a run beside others tries for as long as they may take, not a few times.
+ */
+const fetching = new Map();
+export function fetchRefs(branches) {
   const refs = [...new Set(branches)].map((branch) => (isCommit(branch) ? branch : `+refs/heads/${branch}:${remote(branch)}`));
-  for (let go = 1; ; go++) {
+  const key = refs.join(' ');
+  if (!fetching.has(key))
+    fetching.set(
+      key,
+      fetchInTurn(refs).finally(() => fetching.delete(key)),
+    );
+  return fetching.get(key);
+}
+async function fetchInTurn(refs) {
+  const until = Date.now() + 3 * 60_000;
+  for (;;) {
     try {
       return await git(['fetch', '-q', '--depth=1', '--filter=blob:none', '--no-tags', 'origin', ...refs]);
     } catch (e) {
-      if (go === 8 || !/shallow|lock/.test(e.message)) throw e;
-      await wait(300 * go);
+      if (Date.now() > until || !/shallow|lock/.test(e.message)) throw e;
+      await wait(200 + Math.random() * 1300);
     }
   }
 }
