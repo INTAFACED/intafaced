@@ -1,9 +1,8 @@
 const p = mm.t.page;
-const d = p.getByRole('dialog').last();
-await d.getByRole('button', { name: /MetaMask/ }).click();
-await kit.wait(2500);
-print('asks', (await mm.yes())?.slice(0, 500));
-await kit.wait(2500);
-print('asks2', (await mm.asks())?.slice(0, 500));
 await mm.t.snap('after-connect');
-print((await kit.squash(d)).slice(0, 700));
+print(await p.evaluate(() => ethereum.request({ method: 'eth_accounts' })));
+print(await p.evaluate(() => ethereum.request({ method: 'eth_chainId' })));
+print((await kit.squash(p.locator('body'))).slice(0, 900));
+await mm.t.go('/money');
+await mm.t.snap('money-mm');
+print((await kit.squash(p.locator('body'))).slice(0, 900));
