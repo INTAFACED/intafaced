@@ -1,9 +1,4 @@
-const { execSync } = await import('node:child_process');
-const run = (dir, files) => { let out; try { out = execSync(`pnpm exec vitest run ${files.join(' ')} 2>&1`, { cwd: process.cwd() + '/' + dir, encoding: 'utf8', maxBuffer: 1 << 26, timeout: 400000 }); } catch (e) { out = 'FAILED RUN\n' + e.stdout; } print('== ' + dir + '\n' + out.split('\n').filter((l) => /✓|✗|×|❯ .*test|Test Files|Tests |FAIL|✘/.test(l)).slice(-25).join('\n')); };
-print(execSync('git log -1 --format=%h', { encoding: 'utf8' }));
-run('packages/venue-hyperliquid', ['src/free-margin.test.ts', 'src/venue.test.ts']);
-run('apps/customer', ['src/next/live/figures.test.ts', 'src/next/live/orders/so-far.test.ts', 'src/next/live/orders/aside.test.ts', 'src/next/live/money/past.test.ts']);
-run('packages/address-reader', ['src/reader.test.ts']);
-run('packages/venue-contracts', ['src/funding-attribution.test.ts', 'src/user-venue-wire.test.ts']);
-run('packages/venue-practice', ['src/before.test.ts', 'src/real-trades.test.ts', 'src/copy.test.ts', 'src/deposit-switch.test.ts']);
-run('services/svc-trade', ['src/venue/trade-journal.test.ts']);
+await t.long('BTC', 1000).catch(e=>print(String(e).slice(0,300)));
+print(await t.long('ETH', 500, { limit: 1000, stop: false }).catch(e=>String(e).slice(0,300)));
+await t.go('/money'); await t.settle(); await t.snap('l-money');
+print((await page.innerText('body')).replace(/\n+/g,' | ').slice(0,2500));
