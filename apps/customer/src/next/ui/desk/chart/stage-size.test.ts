@@ -170,7 +170,7 @@ it('draws on while the candles of an old trade are still coming', () => {
       stage.change({ iv: '1h', style: 'candles', scale: 'linear', volume: true, mine: true, studies: [], vs: [], profile });
       stage.show(-4_000 * 3_600_000, -3_990 * 3_600_000);
       stage.frame(200);
-      expect(stage.profiled.read()).toBe(null);
+      expect(stage.traded.newest.read()).toBe(null);
     }
   } finally {
     stage.end();

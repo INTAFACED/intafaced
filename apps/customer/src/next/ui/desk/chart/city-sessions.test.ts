@@ -162,9 +162,9 @@ it('gives the exact price of the line under the pointer, and in a replay counts 
   const now = QUARTERS.at(-1)!.t + 5 * MIN,
     one = open('15m', () => QUARTERS, now),
     last = QUARTERS.length - 1,
-    { of, its } = one.sessionAt(last)!,
+    { of, its } = one.traded.sessionAt(last)!,
     at = second(QUARTERS, of.from, of.to);
-  expect([pricesOf(its), one.noSession.read()]).toEqual([at, null]);
+  expect([pricesOf(its), one.traded.noSession.read()]).toEqual([at, null]);
   const middle = one.xAt(of.from) + 20;
   expect(one.lineNear(middle, one.yAt(at.poc) + 1)).toBe(String(at.poc));
   expect(one.lineNear(middle, one.yAt(at.poc) + 200)).toBeNull();
@@ -176,7 +176,7 @@ it('gives the exact price of the line under the pointer, and in a replay counts 
     { from: london.from - 6 * HOUR, to: london.to },
   );
   frames(40);
-  const shown = one.sessionAt(last)!;
+  const shown = one.traded.sessionAt(last)!;
   expect([shown.of.id, shown.open]).toEqual([london.id, true]);
   expect(pricesOf(shown.its)).toEqual(second(QUARTERS, london.from, until + 1));
 });
@@ -187,15 +187,15 @@ it('reads candles that fit into the hours, and draws no session whose beginning 
   const hours = Array.from({ length: 72 }, (_, i) => ({ t: T0 + i * HOUR, o: 49_000, h: 49_500, l: 49_000, c: 49_100, v: 5_000 })),
     since = T0 + 2 * DAY + 10 * HOUR,
     one = open('1h', (step) => (step === '1h' ? hours : step !== '5m' ? [] : QUARTERS.filter((c) => c.t >= since)));
-  expect([one.sessionAt(71), one.noSession.read()]).toEqual([null, 'coming']);
+  expect([one.traded.sessionAt(71), one.traded.noSession.read()]).toEqual([null, 'coming']);
   await vi.advanceTimersByTimeAsync(400);
   one.repaint();
   frames(40);
   // Tokyo and London had opened by then. Only New York is whole.
-  const { of, its } = one.sessionAt(71)!;
+  const { of, its } = one.traded.sessionAt(71)!;
   expect([of.of.id, its.step, its.since]).toEqual(['newyork', '5m', null]);
   expect(pricesOf(its)).toEqual(second(QUARTERS, of.from, of.to));
-  expect(one.sessionAt(0)!.of.of.id).toBe('newyork');
+  expect(one.traded.sessionAt(0)!.of.of.id).toBe('newyork');
 });
 
 // Catches: "Loading candles…" that stands there for good: on a chart of one minute, whose own candles nobody else asks for, and for hours from longer ago
