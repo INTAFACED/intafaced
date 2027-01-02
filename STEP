@@ -1,6 +1,13 @@
-const got=[]; const on = async r => { if (/get-paid\/v1\/(sales|morning|counter)|v1\/together/.test(r.url())) got.push([new URL(r.url()).pathname, String(await r.text().catch(()=>''))]); };
-page.on('response', on);
-await page.getByRole('button',{name:'← Get paid'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/\+\$120/}).first().click(); await page.waitForTimeout(12000);
-page.off('response', on);
-for (const [p,b] of got.slice(-6)) print(p, b.length, b.slice(0,500).replace(/0x[0-9a-fA-F]{20,}/g,'0x…'));
+// Every read of Get paid waits until 20 seconds after the press: the wallet has sent, and the screen has not heard from the service.
+let until = 0, held = 0; const posts = [];
+const note = (r) => { if (r.request().method() === 'POST' && /get-paid/.test(r.url())) posts.push(Date.now() + ' ' + r.status() + ' ' + new URL(r.url()).pathname.replace(/[0-9a-f-]{30,}/g,'…')); };
+page.on('response', note);
+await page.getByRole('button',{name:'Refund', exact:true}).click(); await page.waitForTimeout(1000);
+await page.getByRole('textbox',{name:'Refund amount'}).fill('2.50'); await page.waitForTimeout(1500);
+await page.route('**/*', async (route) => { const r = route.request(); if (r.method()==='GET' && /\/api\/get-paid\/v1\/|\/api\/v1\/together/.test(r.url()) && Date.now() < until) { held++; await new Promise(ok => setTimeout(ok, Math.max(0, until - Date.now()))); } return route.fallback(); });
+until = Date.now() + 23000;
+await hold(page, /^Hold to refund/);
+const t0 = Date.now(), seen = [];
+for (let i=0;i<24;i++){ const s = await page.locator('body').innerText(); seen.push(Math.round((Date.now()-t0)/1000)+'s: '+s.split('\n').filter(l=>/refund|sent|send|way|going back|keep it|leav|kept/i.test(l)).join(' / ')); if(i===4) await t.snap('37-refund-unseen'); await page.waitForTimeout(1000); }
+print(seen.join('\n')); print('held', held, posts.map(p=>p.slice(14)));
+await t.snap('38-refund-seen'); page.off('response', note); await page.unroute('**/*');
