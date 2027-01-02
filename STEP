@@ -1,5 +1,4 @@
-await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(1000);
-print(JSON.stringify(await t.long('BTC', 200, { stop: false })));
-await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(3000);
-const skip = page.getByRole('button', { name: /Order from your own wallet/ }).first(); await skip.click(); await page.waitForTimeout(3500);
-await t.snap('orderwallet'); print(page.url().replace(/.*invalid/,'')); print((await page.locator('dialog, [role=dialog]').last().innerText().catch(async () => (await page.locator('body').innerText()))).slice(0,900)); print((await kit.pressable(page)).slice(0,900));
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.getByRole('button', { name: /Verify your wallet/ }).click(); await page.waitForTimeout(6000);
+const panel = () => page.locator('body').innerText().then(x => x.slice(x.lastIndexOf('Goes to your own wallet')).slice(0,900).replace(/\n+/g,' | '));
+print(await panel()); print((await kit.pressable(page)).slice(0,900)); await t.snap('orderwallet-verified');
