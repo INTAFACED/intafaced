@@ -1,2 +1,6 @@
-const p=globalThis.g.page;
-return await p.locator('button, a[href], [role=button], [role=tab]').evaluateAll(es=>es.filter(e=>e.offsetParent!==null).map(e=>(e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||'')).replace(/\n/g,' ').slice(0,60)));
+const g=globalThis.g, p=g.page;
+await p.bringToFront();
+await p.locator('button:visible').filter({hasText:/^Pay$/}).first().click({timeout:10000}).catch(async e=>{ await p.goto(new URL('/pay',p.url()).href) });
+await p.waitForTimeout(4000);
+await g.snap('guest-pay');
+return [p.url().replace(/^https?:\/\/[^/]+/,''), (await p.locator('body').innerText()).slice(0,900), await p.locator('button:visible, input:visible, textarea:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type).slice(0,50)))];
