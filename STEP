@@ -2,6 +2,9 @@ globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
 me.page.setDefaultTimeout(8000);
-await tap(b(/View trade history/)); await say('18-history', 2600);
-await me.page.keyboard.press('Escape'); await kit.wait(600);
-await me.go('/money'); await say('19-money', 3500);
+await tap(b('Withdraw', true));
+await kit.wait(500);
+const pane = me.page.getByRole('region', { name: 'Move, send, add', exact: true });
+await me.snap('20-withdraw'); print('PANE', await kit.squash(pane));
+const box = pane.getByRole('textbox', { name: /^Amount/ }); await box.fill('50'); await kit.wait(2500); await me.settle();
+await me.snap('21-50'); print('PANE50', await kit.squash(pane));
