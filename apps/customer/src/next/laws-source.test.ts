@@ -11077,6 +11077,8 @@ ui/glass/stage-ask.ts
   dollarsIn() → amount ×3
   for # of it → size
   opens() Number#0 → value
+  opens() many#0 → amount
+  opens() of#3 → many·5
   to # → address
 ui/glass/stage-deal.tsx
   # whole → value
