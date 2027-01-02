@@ -419,6 +419,15 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
   );
 });
 it('offers the higher limit, and says from when it counts', () => {
+  expect(said('If a device or an address of yours was removed shortly before or after, it counts a day later.')).toBe(
+    'Si poco antes o después se quitó un dispositivo o una dirección tuya, vale un día más tarde.',
+  );
+  expect(['05:08', 'tomorrow at 05:08', '4 Jan at 05:08'].map((when) => said(`$5,000 a day from ${when}.`))).toEqual([
+    '$5,000 al día desde las 05:08.',
+    '$5,000 al día desde mañana a las 05:08.',
+    '$5,000 al día desde el 4 ene a las 05:08.',
+  ]);
+  expect(said('$5,000, the most, from 4 Jan')).toBe('$5,000, lo máximo, desde el 4 ene');
   expect(said('Your limit lets $1,000.00 go now. You can raise it to $5,000. That counts 24 hours after you ask.')).toBe(
     'Tu límite deja salir $1,000.00 ahora. Puedes subirlo a $5,000. Vale 24 horas después de que lo pidas.',
   );
