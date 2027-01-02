@@ -1,3 +1,6 @@
-await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(15000); await t.snap('savings-on-l');
+const n = page.getByRole('button', { name: 'Close' }); if (await n.count()) await n.last().click().catch(()=>{});
+await page.getByRole('button', { name: /^One month later/ }).click(); await page.waitForTimeout(12000); await t.snap('savings-month-l');
 const s = await page.locator('body').innerText();
-return s.slice(s.indexOf('Earn interest'), s.indexOf('Earn interest')+900) + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-10).join(' | ');
+const f = await kit.another('laptop', 'friend'); globalThis.friend = f; await f.go('/money'); await f.page.waitForTimeout(4000);
+const ft = await f.page.locator('body').innerText();
+return s.slice(s.indexOf('Savings balance'), s.indexOf('Savings balance')+300) + '\nFRIEND ' + (ft.match(/@trader_[a-z0-9]+/)?.[0] ?? '?');
