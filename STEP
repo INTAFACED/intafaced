@@ -1,9 +1,10 @@
 t = await open('phone'); const p = t.page;
 const scrub = s => s.replace(/0x[0-9a-fA-F]{4,}[…0-9a-fA-F]*/g,'0x…');
-await p.getByRole('textbox',{name:'To'}).fill('0x' + '0'.repeat(36) + 'dEaD'); await p.getByRole('button',{name:'Go on'}).click(); await p.waitForTimeout(8000);
-const inputs = await p.locator('input:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||'')+'='+e.value.slice(0,6)));
-const amount = p.locator('input:visible').last();
-await amount.fill('300'); await p.waitForTimeout(6000);
-await t.snap('05-amount');
+await p.locator('input:visible').evaluateAll(els=>0);
+const amount = p.getByRole('textbox',{name:'Amount'});
+await amount.fill('300'); await p.waitForTimeout(5000);
+await t.snap('06-amount300');
 const b = await p.locator('body').innerText();
-return { inputs, tail: scrub(b).slice(-700), btns: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-6) };
+const btns = (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-6);
+const sheet = b.slice(b.lastIndexOf('Send money'));
+return { sheet: scrub(sheet).slice(0,700), btns };
