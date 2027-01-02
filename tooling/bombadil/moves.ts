@@ -410,8 +410,11 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
     const input = find(s);
     if (!input) return false;
     input.focus();
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
-    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    // "New" brings the address along that was written before. The page hears nothing when the same is written over it, so it is emptied first.
+    for (const words of input.value === value ? ['', value] : [value]) {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, words);
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    }
     await frame();
     return true;
   };

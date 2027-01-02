@@ -121,9 +121,10 @@ jobs:
         if: steps.met.outputs.met == 'true'
         run: |
           node tooling/scripts/local-test-stack.mjs stop
-          # The pages beside the app outlive the game that started them and keep their places, so main could not open its own.
+          # The pages beside the app outlive the game that started them and keep their places, so main could not open its own. They run in a copy of
+          # the app in `rooms` (beta-rooms-stand.mjs).
           for one in /proc/[0-9]*; do
-            case "$(readlink "$one/cwd" 2>/dev/null)" in "$GITHUB_WORKSPACE"/services/*) kill -9 "${one#/proc/}" 2>/dev/null || true ;; esac
+            case "$(readlink "$one/cwd" 2>/dev/null)" in "$GITHUB_WORKSPACE"/services/* | "$RUNNER_TEMP"/rooms/*) kill -9 "${one#/proc/}" 2>/dev/null || true ;; esac
           done
           docker ps -q | xargs -r docker rm -f > /dev/null
           if [ -d "$RUNNER_TEMP/rooms" ]; then mv "$RUNNER_TEMP/rooms" "$RUNNER_TEMP/rooms-of-the-change"; fi
