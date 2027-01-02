@@ -1,6 +1,7 @@
+await me.page.getByPlaceholder('Email').or(me.page.getByLabel('Email')).first().fill(me.who.email);
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Create an account' }).first().click({ timeout: 8000 });
+await me.page.getByRole('button', { name: 'Send code' }).first().click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
 const d = Date.now() - s;
-await me.snap('05');
+await me.snap('06');
 return d;
