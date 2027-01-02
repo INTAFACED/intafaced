@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import { spendDoor, type SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { notPaidTypedData } from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { z } from 'zod';
 import type { Money } from './support/money.js';
 import { signWith, until, usd, World, type Human } from './support/world.js';
 
@@ -121,10 +123,19 @@ it('nobody pays from a wallet that isn’t theirs, and one that is a contract is
 it('an activated MetaMask pays as before, and a wallet lent to any other code is refused', async () => {
   const [gil, hal] = [await two('gil', { brought: 20 }), await w.person('hal')];
   const activated = '0xef010063c0c19a282a1b52b07dd5a65b58948a07dae32b' as const;
+  // The very contract that an activated wallet points to, because the dollars ask it whether the wallet signed.
+  const metamask = z
+    .object({ address: z.string(), bytecode: z.string() })
+    .parse(JSON.parse(readFileSync(new URL('./support/metamask-activated.json', import.meta.url), 'utf8')));
+  await w.chain.puts(hexOf(metamask.address), hexOf(metamask.bytecode));
   await w.chain.puts(gil.meta.wallet.address, activated);
   expect(await look(gil.own, gil.from)).toMatchObject({ free: '20', wallet: { address: gil.from.toLowerCase() } });
-  const pay = await words(gil, 'hal', '10');
-  await w.ok(gil.own, call.PAYMENT_SIGN, pay);
+  const id = randomUUID();
+  const { toSign } = await w.ok(gil.own, call.SENDS_CREATE, { body: { id, from: gil.from, to: 'hal', amount: '10', note: '' } });
+  // Only its own key counts, and not the one of the wallet that the app made for the same person.
+  const wrong = { at: { id }, body: await w.sign(gil.own, toSign) };
+  expect(await w.no(gil.own, call.PAYMENT_SIGN, wrong)).toContain('personal_pay.signature_wrong');
+  await w.ok(gil.own, call.PAYMENT_SIGN, { at: { id }, body: await w.sign(gil.meta, toSign) });
   await arrives(gil.meta, hal);
   expect([await w.balance(hal), await w.balance(gil.meta)]).toEqual([usd(10), usd(10)]);
   await w.chain.puts(gil.meta.wallet.address, `0xef0100${'ab'.repeat(20)}`);
