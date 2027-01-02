@@ -1,4 +1,6 @@
 const p=o.page;
-await p.getByRole('button',{name:'Not now'}).click(); await p.waitForTimeout(2000);
-await o.snap('l14-seller-till2');
-return {text:(await p.locator('body').innerText()).slice(0,1500), buttons: await p.getByRole('button').allInnerTexts()};
+await p.getByLabel('Amount').fill('9.40');
+await p.getByRole('button',{name:'Show code'}).click(); await p.waitForTimeout(5000);
+await o.snap('l15-seller-code');
+const links = await p.locator('a[href], input[readonly]').evaluateAll(e=>e.map(x=>x.href||x.value));
+return {text:(await p.locator('body').innerText()).slice(0,900), links, buttons: await p.getByRole('button').allInnerTexts()};
