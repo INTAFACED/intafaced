@@ -1,8 +1,6 @@
-await o.page.setViewportSize({ width: 1440, height: 900 });
-await o.go('/money'); await o.page.waitForTimeout(5000);
-await o.snap('older-money-laptop');
-const money = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900);
-await o.page.getByText('What your wins can pay for').click();
-await o.page.waitForTimeout(5000);
-await o.snap('older-payday-laptop');
-return [money, (await o.page.locator('[role=dialog]').last().innerText().catch(()=>'' )).replace(/\n+/g,' | ').slice(0,900), await kit.pressable(o.page)];
+await o.page.getByText('Set aside a bill').click();
+await o.page.waitForTimeout(3000);
+const dlg = o.page.locator('[role=dialog]').last();
+const inputs = await o.page.locator('input,select').evaluateAll(a => a.filter(e=>e.offsetParent).map(e => `${e.tagName} ${e.type} ${e.labels?.[0]?.innerText?.replace(/\n/g,' ')} | ${e.getAttribute('aria-label')||''}`));
+await o.snap('older-billform-laptop');
+return [inputs, await kit.pressable(o.page)];
