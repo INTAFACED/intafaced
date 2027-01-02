@@ -1,12 +1,8 @@
-const box = page.getByLabel(/Keep in wallet/).first();
-await box.fill('49');
-await page.waitForTimeout(1500);
-const before = (await page.locator('body').innerText()).slice(-600);
-await page.getByRole('button', { name: 'Turn on savings' }).click();
-await page.waitForTimeout(3000);
-const b = page.getByRole('button', { name: /^Hold|^Confirm|^Turn on/ }).last();
-const label = await b.innerText().catch(()=>null);
-if (label) { const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
-await page.waitForTimeout(12000);
-await t.snap('savings-on');
-return { before, label, after: (await page.locator('body').innerText()).slice(-700) };
+await page.goto(`${kit.PUBLIC}/my/pay/shop`);
+await page.locator('.py-tries .py-hit').first().waitFor({timeout:20000});
+const tries = (await page.locator('.py-tries .py-hit').allInnerTexts()).map(x=>x.replace(/\n/g,' '));
+await page.getByRole('button', { name: /^Warung Dua/ }).first().click();
+await page.getByLabel('Amount in rupiah').fill('1050000').catch(e=>null);
+await page.waitForTimeout(5000);
+await t.snap('shop-read');
+return { tries, till: (await page.locator('.py-till').innerText()) };
