@@ -6,8 +6,8 @@ Reference. Much of the code is older than these examples: it is what we are chan
 
 Who may call whom: [the decision](../adr/2026-10-22-service-access-calls.md).
 
-1. Write it with `defineProcedure` (`packages/contracts/src/procedure.ts`) in the service's records file, with at least one `accept` and one `refuse` sample. Copy `packages/contracts/src/tax-procedures.ts`.
-2. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-identity/src/api-version-default.ts`, or `crates/svc-tax/src/wire.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
+1. Write it with `defineProcedure` (`packages/contracts/src/procedure.ts`) in the service's records file, with at least one `accept` and one `refuse` sample. Copy `packages/contracts/src/identity-recovery-procedures.ts`.
+2. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-identity/src/api-version-default.ts`, or `crates/svc-bank/src/door/calls.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
 3. Run `pnpm --filter @intafaced/contracts procedures:write`. It refuses a record that no server mounts. Never edit what it writes.
 4. Call it from the app with `api.call(RECORD, input)`. Copy `apps/customer/src/next/live/usual.ts`. A check on the reply that every caller needs goes in the record's `accept`, one that only this caller needs in `api.call`'s.
 
@@ -28,7 +28,7 @@ Held by `tooling/ci/boundary-scan.mjs` (another service's tables or code), `pnpm
 
 ## A service
 
-It makes its stores and clients once, when it starts, in `services/<service>/src/index.ts`. Copy `services/svc-ops/src/index.ts`, or `crates/svc-tax/src/service.rs` for Rust. No module installs itself by being imported. Its settings for the local stack are in `tooling/scripts/local-stack-services/<name>.mjs`. Where an owner's setting is blank, a value marked TEST goes in `tooling/profiles/test-owner-values/<service>.json`.
+It makes its stores and clients once, when it starts, in `services/<service>/src/index.ts`. Copy `services/svc-ops/src/index.ts`, or `crates/svc-ledger/src/boot.rs` for Rust. No module installs itself by being imported. Its settings for the local stack are in `tooling/scripts/local-stack-services/<name>.mjs`. Where an owner's setting is blank, a value marked TEST goes in `tooling/profiles/test-owner-values/<service>.json`.
 
 ## A list
 

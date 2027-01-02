@@ -12,7 +12,7 @@
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-trade · svc-bank · the services behind the Customer's
  *   More door and Notifications (svc-support,
- *   -notify, -tax) · svc-ops (the outreach intake and CRM) ·
+ *   -notify) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
  *   svc-edge · a small Customer static server + reverse proxy on http://127.0.0.1:3210 · the same
@@ -164,7 +164,6 @@ import notify from './local-stack-services/notify.mjs';
 import ops from './local-stack-services/ops.mjs';
 import protocol from './local-stack-services/protocol.mjs';
 import support from './local-stack-services/support.mjs';
-import tax from './local-stack-services/tax.mjs';
 import ws from './local-stack-services/ws.mjs';
 import trade from './local-stack-services/trade.mjs';
 import { testMoneyLimits } from './test-money-limits.mjs';
@@ -426,7 +425,6 @@ export const S2S_SERVICES = [
   'svc-ops',
   'svc-protocol',
   'svc-support',
-  'svc-tax',
   'svc-trade',
   'svc-ws',
 ];
@@ -2021,13 +2019,12 @@ const EDGE_UPSTREAMS = {
   LEDGER_URL: 'ledger',
   NOTIFY_URL: 'notify',
   SUPPORT_URL: 'support',
-  TAX_URL: 'tax',
   OPS_URL: 'ops',
   PROTOCOL_URL: 'protocol',
   INDEXER_URL: 'indexer',
 };
 
-const SERVICES = [ledger, identity, trade, bank, support, ops, notify, tax, protocol, indexer, ws, edge];
+const SERVICES = [ledger, identity, trade, bank, support, ops, notify, protocol, indexer, ws, edge];
 
 function startDependencies(defs, def) {
   return def.name === 'edge' ? defs.filter((d) => d.name !== 'edge') : [];
@@ -4286,7 +4283,7 @@ async function cmdStart(flags) {
 
   // Services that never depend on the TEST chain or TEST venue can start the moment Postgres + NATS are ready,
   // overlapping completely with Anvil seeding/loading and venue adapter boot.
-  const NON_CHAIN_SERVICES = new Set(['ledger', 'identity', 'notify', 'support', 'tax', 'ops', 'ws']);
+  const NON_CHAIN_SERVICES = new Set(['ledger', 'identity', 'notify', 'support', 'ops', 'ws']);
   const bootstrapIdentity =
     on('identity') &&
     has('identity') &&
