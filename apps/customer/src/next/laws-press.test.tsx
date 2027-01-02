@@ -4297,7 +4297,7 @@ it('the desk: a command typed in the search does what it says', async () => {
     ['Desk settings', () => /settings/i.test(over())],
     ['Trading account', () => /account/i.test(over())],
     ['What can hurt me?', () => /hurt/i.test(over())],
-    ['Can I walk away?', () => /hurt/i.test(over())],
+    ['Can I walk away?', () => /walk away/i.test(over())],
     ['Order book and trades', () => /order book/i.test(over())],
     ['Open Chart focus', () => here('button[aria-pressed=true]').some((b) => wordsOf(b).includes('Chart focus'))],
     ['Open Trading', () => here('button[aria-pressed=true]').some((b) => /^Trading\b/.test(wordsOf(b)))],
@@ -5886,7 +5886,7 @@ const PRESSES: [press: LinePress, home: object | null, desk: object | null][] = 
     { popup: { edit: { market: 'ETH-PERP' }, stop: '3200' } },
   ],
   [{ open: 'stop', market: 'SOL-PERP' }, { k: 'exit', market: 'SOL-PERP', what: 'stop' }, { market: 'SOL-PERP' }],
-  [{ open: 'walk' }, { k: 'next' }, { popup: 'risk' }],
+  [{ open: 'walk' }, { k: 'leave' }, { popup: 'leave' }],
   [{ open: 'dismiss' }, null, null],
 ];
 /** Whether everything that is asked for is there. */

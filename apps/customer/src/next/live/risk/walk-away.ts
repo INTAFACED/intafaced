@@ -5,6 +5,7 @@ import type { Walk } from '../../plug/waits';
 import type { Get } from '../store';
 import type { Around } from './dangers';
 import { lightReading, reading } from './own';
+import { readyOf } from './ready';
 import { goesWithout, testedStopsOf, walkOf } from './walk';
 
 /** `was`: what the last check of the same account offered. */
@@ -15,7 +16,10 @@ export function check(
   was?: Draft | null,
 ): Walk | undefined {
   const own = reading(get, about);
-  return own ? walkOf(own, worstDay, was) : undefined;
+  if (!own) return undefined;
+  const walk = walkOf(own, worstDay, was);
+  const ready = walk.is === 'go' ? null : readyOf(own, worstDay);
+  return ready ? { ...walk, ready } : walk;
 }
 
 /** Null: it doesn't say "You can go" now. Else whether it still would once that much has left trading. */

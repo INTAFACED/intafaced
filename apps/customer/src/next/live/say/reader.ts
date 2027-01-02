@@ -36,7 +36,7 @@ import {
 } from './seen';
 import { ladderLine } from './ladder-line';
 import { onEvery } from './on-every';
-import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
+import { closesAndCancels, resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { ordinary } from '../../base/command/ordinary';
 import { wished } from '../../base/command/wished';
@@ -470,6 +470,8 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
       problems: [{ field: 'market', words: `You have no ${none[1]!.toLowerCase()} to close.`, weight: 'stops' }],
       next: [],
     };
+  const flat = how0.pasted ? null : closesAndCancels(s, line);
+  if (flat) return flat;
   const all = meantIn(every, line);
   const trimmed = line.trim();
   if (!trimmed) return sayCore(s, look, all, line, here0, how0);

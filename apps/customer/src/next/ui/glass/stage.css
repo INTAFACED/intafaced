@@ -1626,6 +1626,34 @@
     line-height: 19px;
   }
 }
+/* A line of the review that can be taken out, or put in. */
+.glass .stage .goes {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--w1);
+  & input {
+    appearance: auto;
+    accent-color: rgb(var(--t4));
+    margin-top: 3px;
+    width: 13px;
+    height: 13px;
+    flex: none;
+  }
+  &[data-off] span {
+    color: var(--w3);
+    text-decoration: line-through;
+  }
+}
+.glass .stage .goes-after {
+  font-size: 12.5px;
+  line-height: 19px;
+  &.warn {
+    color: var(--warn);
+  }
+}
 .glass .stage.sheet .side:not(:has(.back-to)) .r-title {
   padding-right: 40px;
 }
