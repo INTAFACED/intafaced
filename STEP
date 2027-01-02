@@ -1,0 +1,8 @@
+const pg=t.page; for(let i=0;i<3;i++){await pg.keyboard.press('Escape');await pg.waitForTimeout(200)}
+if(!(await pg.locator('.workArea .chart canvas').first().isVisible().catch(()=>false))) await pg.getByText('Desk',{exact:true}).first().click({timeout:8000});
+await pg.setViewportSize({width:1710,height:1107}); await pg.waitForTimeout(2000);
+await pg.locator('.workArea').getByRole('button',{name:/Indicators/}).first().click({timeout:4000}); await pg.waitForTimeout(400);
+await pg.keyboard.type('ema(close, 20) - ema(close, 50)',{delay:8}); await pg.waitForTimeout(400);
+await pg.getByLabel('Name of the indicator').fill('EMA gap'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(600); await pg.keyboard.press('Escape'); await pg.waitForTimeout(1200);
+print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('.workArea button')].filter(b=>/EMA gap/.test((b.getAttribute('aria-label')||'')+b.textContent)).map(b=>[b.getAttribute('aria-label'),b.textContent.slice(0,40)]))));
+print(await t.snap('form-1'));
