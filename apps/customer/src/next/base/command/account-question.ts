@@ -68,9 +68,11 @@ const ordinaryWords = new Set(
 
 /** A named coin must never receive a figure for the whole account. */
 function scoped(names: Shelf, text: string): boolean {
-  return plain(text)
-    .split(' ')
-    .some((w) => w.length >= 2 && !ordinaryWords.has(w) && (names.calls.has(w) || names.said.has(w)));
+  const said = plain(text),
+    words = said.split(' ');
+  // "Safe Superintelligence" is a company, and not "am I safe".
+  if (words.length > 1 && names.calls.get(words.join(''))?.some((m) => m.name !== null && plain(m.name) === said)) return true;
+  return words.some((w) => w.length >= 2 && !ordinaryWords.has(w) && (names.calls.has(w) || names.said.has(w)));
 }
 
 // The optional Money feed owns both exact figures. A higher personal savings goal is not an unpaid bill.
