@@ -1,10 +1,1 @@
-console.log(page.url(), JSON.stringify(page.viewportSize()));
-const q = async (s) => {
-  await t.ask(s); await page.waitForTimeout(1500);
-  await t.snap('laptop-search-' + s.replace(/\W+/g, '-'));
-  const txt = await page.evaluate(() => (document.querySelector('[role=dialog]') || document.body).innerText);
-  console.log('== ' + s + ' ==\n' + txt.slice(0, 500));
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-};
-await q('first trade');
-await q('how much to buy');
+console.log('hello', page.url()); return page.viewportSize();
