@@ -19,7 +19,10 @@
   font-weight: 400 900;
   font-stretch: 100% 104%;
   font-display: swap;
-  unicode-range: U+A2, U+A4, U+A6, U+A8, U+AA-AC, U+AE-AF, U+B2-B4, U+B6, U+B8-BC, U+BE, U+C0, U+C2-C8, U+CA-CC, U+CE-D0, U+D2, U+D4-D6, U+D8-D9, U+DB-E0, U+E2-E8, U+EA-EC, U+EE-F0, U+F2, U+F4-F6, U+F8-F9, U+FB, U+FD-FF, U+102, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+201A, U+201E, U+2039-203A, U+2044;
+  unicode-range:
+    U+A2, U+A4, U+A6, U+A8, U+AA-AC, U+AE-AF, U+B2-B4, U+B6, U+B8-BC, U+BE, U+C0, U+C2-C8, U+CA-CC, U+CE-D0, U+D2, U+D4-D6, U+D8-D9,
+    U+DB-E0, U+E2-E8, U+EA-EC, U+EE-F0, U+F2, U+F4-F6, U+F8-F9, U+FB, U+FD-FF, U+102, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301,
+    U+303-304, U+308-309, U+323, U+201A, U+201E, U+2039-203A, U+2044;
 }
 @property --on {
   syntax: '<number>';
@@ -448,6 +451,11 @@ body {
     & > span:not(.t-gain) + span {
       margin-left: -7px;
     }
+  }
+  /* where a narrow phone has no room beside the gain it takes a row of its own, and is never cut off */
+  & .t-more.came {
+    height: auto;
+    min-height: 17px;
   }
   /* a sentence keeps all its words */
   & .t-more.says {

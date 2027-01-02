@@ -6969,6 +6969,7 @@ ui/columns/outcome.ts
   feeAhead() → most
 ui/columns/outside.ts
   =crossing → add#0:effect | add#1:fee
+  =isWallet → out
   useOutside() map#0 → amount
 ui/columns/pays-out.ts
   =now → goes | room
@@ -16866,6 +16867,7 @@ ui/columns/no-stop.ts → 0 | 2
 ui/columns/note.tsx → 0 | 1
 ui/columns/one-line.ts → 6 | 2
 ui/columns/outcome.ts → 1 | 10
+ui/columns/outside.ts → 1 | 0
 ui/columns/paper.tsx → 0 | 1
 ui/columns/pieces.tsx → 14 | 8
 ui/columns/reach.ts → 1 | 0
@@ -17127,7 +17129,7 @@ ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 2 | 6
 ui/phone/room-markets.tsx → 0 | 2
 ui/phone/room-money.tsx → 20 | 26
-ui/phone/scrub.tsx → 33 | 8
+ui/phone/scrub.tsx → 34 | 8
 ui/phone/sent.tsx → 1 | 0
 ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 2
