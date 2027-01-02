@@ -250,6 +250,8 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
         return { error: 'Replay can close one position or all positions in full. Choose one of those.' };
       }
       return { kind: 'close_all' };
+    case 'leave':
+      return { error: 'Replay has nobody to leave it to. Set a stop or cancel an order by itself.' };
     case 'protect all':
       return { error: 'Replay can set one stop at a time.' };
     case 'leverage': {

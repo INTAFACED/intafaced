@@ -192,7 +192,7 @@ export function runDeskLinePress(
         return;
       }
       case 'walk':
-        shell.popup('risk');
+        shell.popup('leave');
         return;
       case 'borrow':
         shell.go('more', undefined, 'borrow');

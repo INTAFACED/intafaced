@@ -435,6 +435,19 @@ export const BACK_SIGN = defineProcedure({
   output: backSchema,
   samples: signaturesSamples,
 });
+/** Takes back a refund that waits for its payment to be final. What was signed is thrown away. Once the payment is final it is too late. */
+export const BACK_CANCEL = defineProcedure({
+  ...base,
+  name: 'get_paid.backs.cancel',
+  method: 'POST',
+  path: '/v1/backs/:id/cancel',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
+  input: nothing,
+  output: backSchema,
+  samples: nothingSamples,
+});
 /** Right before the seller's wallet sends a refund that it signed: one more look, and what it hands to the token. Null: it is there already. */
 export const BACK_SEND = defineProcedure({
   ...base,

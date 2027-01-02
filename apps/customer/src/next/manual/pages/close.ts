@@ -47,6 +47,7 @@ export default {
       title: 'Close everything',
       has: [
         `Type \`close everything\`, or press ${key(defaults['Close all']!)} on the Desk. One review lists every trade.`,
+        'Orders that wait in other markets stay. Tick that they go too in the review, or type `close all and cancel all`. If one fills in that moment, the receipt names the trade that is open.',
         'Each market closes by itself. If one refuses, that trade stays open and keeps its [stop loss](stop-loss), and the app names it.',
       ],
     },

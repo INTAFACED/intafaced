@@ -186,6 +186,8 @@ describe('must not act on a misreading', () => {
   );
   // Partial multi-position close-all is supported through the single-review share option.
   reads('close half of everything', { do: 'close all', share: '0.5' });
+  for (const line of ['close all and cancel all', 'cancel all orders and close everything', 'flatten all, cancel all orders'])
+    reads(line, { do: 'close all', orders: 'cancel' });
   refuses('close everything except banana', /banana/i);
   refuses('close everything except btc and banana', /banana/i);
   refuses('cancel everything except btc', /cancel|except/i);

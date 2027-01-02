@@ -736,6 +736,27 @@ describe('a press without an answer hears only its own', () => {
     expect(said()).not.toContain('Unconfirmed');
   });
 
+  // Catches: a line that is gone for good once its tick is taken away, because the next review doesn't know it any more (#23128).
+  test('a line taken out before walking away stays, and can be put back', async () => {
+    const all = ['a', 'b'].map((id) => ({ id, market: 'ETH-PERP', side: 'buy', size: '1', price: '2800' }) as const);
+    const review = async (one: Draft) => {
+      const read = await plug.review(one);
+      const left = one.do === 'leave' ? one.orders : [];
+      return 'refused' in read ? read : { ...read, preview: { ...read.preview, cancels: all.filter(({ id }) => left.includes(id)) } };
+    };
+    await show({ do: 'leave', orders: ['a', 'b'], stops: [] }, { ...plug, review });
+    await pass(1_000);
+    const ticks = () => [...document.querySelectorAll<HTMLInputElement>('dialog .goes input')];
+    for (const want of [
+      [false, true],
+      [true, true],
+    ]) {
+      await act(async () => ticks()[0]!.click());
+      await pass(1_000);
+      expect(ticks().map((one) => one.checked)).toEqual(want);
+    }
+  });
+
   // Catches: "no answer yet" for good about a stop that is there, or that never came, after one press for several trades.
   describe('a stop on every trade', () => {
     const says = (state: string) => ({ market: 'BTC-PERP', state, words: `BTC: TEST ${state}` });
