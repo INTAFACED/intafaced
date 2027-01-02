@@ -11,7 +11,7 @@ export function asked(action) {
     return { [kind]: { fingerprint: renamed(it.fingerprint), point: it.point } };
   // Only a pattern can say one text exactly.
   if (kind === 'TypeText') return { TypeText: { text: { Regexp: it.text.replace(/[\\.+*?()|[\]{}^$#&\-~]/g, '\\$&') } } };
-  if (kind === 'PressKey') return { PressKey: { code: it.code, ...(it.modifiers ?? {}) } };
+  if (kind === 'PressKey') return { PressKey: { code: it.code, ...it.modifiers } };
   return { [kind]: renamed(it) };
 }
 const WAITS = /^(wait a moment|it is over)$/;
