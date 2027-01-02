@@ -24,7 +24,7 @@ import {
 } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
-import { labPlaces } from '../../base/lab-of.ts';
+import { labPlaces } from '../../base/lab-places.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
 import { tradingViewSaid } from '../../base/tradingview.ts';
 import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
@@ -70,7 +70,8 @@ import type { WatchSession } from './parts/watch-session';
 import { researchPlaces, watchAction } from './parts/research-commands';
 import { scanCharts } from './parts/scan-matches';
 import { scanPlaces, showScan, useScans, type Scan } from './parts/scans';
-import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
+import { type ChartChoice, chartPart, Spark, useBars } from './chart';
+import { STUDIES } from './chart/own-studies';
 import { RowView } from './CommandRow';
 import { isOn, ownIn, pressed, setsOf } from './chart/chart-sets';
 import { useBeside, useDeskWords } from './boxes/words';

@@ -1,7 +1,8 @@
 /** An invoice for one customer: who it is for, its lines and the day it is due. Beside it, the page that its link opens. */
 import { useRef, useState, type JSX } from 'react';
 import { dayIn, MOST_LINES, readBill, type ReadBill, type TypedLine } from '../../../get-paid/bill.ts';
-import { dayOf, sum, thereSays } from '../../../get-paid/words.ts';
+import { dayOf, sum } from '../../../get-paid/words.ts';
+import { thereSays } from '../../../get-paid/there.ts';
 import type { Came, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech } from '../../../speech/speech.ts';

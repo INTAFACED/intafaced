@@ -88,7 +88,7 @@
   & .atPointer p.quiet{color:var(--dim)}
   & .atPointer.wide{width:236px}
   & .atPointer.tight{width:158px;padding:6px 9px}
-  & .picked{position:absolute;top:3px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;padding:2px 4px;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow)}
+  & .picked{position:absolute;top:24px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;padding:2px 4px;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow)}
   /* The one that has the keyboard: a selected chart for an interval or a market, else the order for its keys. */
   & .chart:focus-within::after,& .workArea[data-order-keys] .ticket::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--active-box);pointer-events:none;z-index:6}
   & .plot>canvas:focus-visible{outline:none}

@@ -1,7 +1,7 @@
 import type { Smaller } from '../../base/smaller-next.ts';
 import type { Dec } from '../../plug.ts';
 import { cmp } from '../../base/dec.ts';
-import { cash, whole } from './kit.tsx';
+import { cash, whole } from './figure.ts';
 
 const short = (amount: Dec): string => cash(amount).replace(/\.00$/, '');
 

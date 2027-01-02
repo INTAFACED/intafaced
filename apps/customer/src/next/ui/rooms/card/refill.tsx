@@ -4,7 +4,8 @@ import type { JSX } from 'react';
 import { add, cmp, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
-import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import type { Page } from '../../columns/trail.ts';
 import { brief } from '../family.tsx';
 

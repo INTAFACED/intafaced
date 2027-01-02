@@ -2,7 +2,7 @@ import { hundredths } from '../../../base/cents.ts';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Draft, Position } from '../../../plug';
-import { plainly } from '../../../base/command/numbers';
+import { plainly } from '../../../base/command/number-read';
 import { add, cmp, div, isDec, mul, sub, toStep } from '../../../base/dec';
 import { base, number, units, useFeed, usePlug } from '../core';
 import { later } from '../../columns/later.tsx';

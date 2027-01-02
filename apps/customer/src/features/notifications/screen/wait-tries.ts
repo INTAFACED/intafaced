@@ -1,5 +1,6 @@
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import { answerWait, takeWait, tellNotSent, type PriceAlert } from './notify-api';
+import { takeWait, tellNotSent, type PriceAlert } from './notify-api';
+import { answerWait } from './alert-calls';
 import { waitTries, type WaitTry } from './wait-list';
 
 type Answered = NonNullable<PriceAlert['wait']>;

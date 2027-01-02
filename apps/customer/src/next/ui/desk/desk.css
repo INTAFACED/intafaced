@@ -1433,6 +1433,7 @@
   & .title {
     display: flex;
     align-items: center;
+    font-family: var(--large);
     font-size: var(--last);
     letter-spacing: -0.02em;
   }
@@ -1446,6 +1447,7 @@
     height: 36px;
   }
   & .window .statement {
+    font-family: var(--large);
     font-size: var(--last);
     color: var(--fg);
     line-height: 1.45;
@@ -1543,6 +1545,7 @@
     max-height: calc(94 * var(--vh, 1vh));
   }
   & .receipt h2 {
+    font-family: var(--large);
     font-size: var(--equity);
     margin: 8px 0;
     font-weight: 570;
@@ -1561,6 +1564,7 @@
     margin: 0;
   }
   & .inksearch input {
+    font-family: var(--large);
     height: 100%;
     flex: 1;
     font-size: var(--last);
@@ -1684,6 +1688,7 @@
     text-align: right;
   }
   & .resultScale b {
+    font-family: var(--large);
     font-size: var(--last);
     font-weight: 550;
   }
@@ -2486,6 +2491,7 @@
     gap: 5px;
   }
   & .offlineWallet strong {
+    font-family: var(--large);
     font-size: var(--equity);
     font-weight: 550;
   }

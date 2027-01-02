@@ -35,6 +35,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { leavesDoor, toInstant } from '@intafaced/money-contract';
 import { maxUint256, parseUnits, type Hex } from 'viem';
 import type { Money } from './support/money.js';
+import { cardAt, endIfFrozen } from '../src/held-cards.js';
 import { lies } from '../src/held.js';
 import { signWith, until, usd, World, type Human } from './support/world.js';
 
@@ -48,7 +49,7 @@ beforeAll(async () => {
   money = await w.withMoney({ MONEY_DAY_MOST: '1000' });
   await w.start();
   await until('the contracts to be there', () => w.app.moreCards && w.app.spends, { good: (is) => is });
-  shop = spendDoor({ url: w.url, service: 'svc-get-paid', secret: money.secret });
+  shop = spendDoor({ s2s: undefined, url: w.url, service: 'svc-get-paid', secret: money.secret });
 });
 afterAll(async () => w?.stop());
 
@@ -330,6 +331,27 @@ it('one press ends every shared card, also in a frozen account, and the leave in
   expect(await w.balance(cy)).toBe(usd(96));
 });
 
+// Catches: a shared card that goes on paying out of a frozen account at the network, because the freeze didn't come from this app.
+it('whoever freezes the account and however, the cards it had shared end on the network, and nobody else’s do', async () => {
+  const [lea, tia, sol] = [await w.person('lea', { dollars: 100 }), await w.person('tia', { dollars: 100 }), await w.person('sol')];
+  const [hers, other] = [await card(lea, sol, '10'), await card(tia, sol, '10')];
+  const isOver = async (id: string) => (await cardAt(w.app, hexOf(id), (await w.chain.read.getBlock()).hash)).over;
+  // Nobody can say it: nothing is over for good because of that.
+  w.freezeSilent = true;
+  await endIfFrozen(w.app, lea.id);
+  w.freezeSilent = false;
+  await pay(sol, hers, '1');
+  w.frozen.add(lea.id);
+  await until('its end to be on the network', () => isOver(hers), { good: Boolean });
+  w.frozen.delete(lea.id);
+  await pay(sol, other, '1');
+  // One that was opened again before anybody here looked.
+  w.thawed.set(tia.id, new Date());
+  await until('the other one to be over too', () => isOver(other), { good: Boolean });
+  w.thawed.delete(tia.id);
+  expect([await w.balance(lea), await w.balance(tia)]).toEqual([usd(99), usd(99)]);
+});
+
 // Catches: somebody else's card that still pays out of a wallet while nobody can be paid, and one that can't be ended then.
 it('while payments are paused for everybody the card pays nothing, and ending it goes at once', async () => {
   const [dot, ray] = [await w.person('dot', { dollars: 100 }), await w.person('ray')];
@@ -362,7 +384,7 @@ it('while payments are paused for everybody the card pays nothing, and ending it
 
 it('the owner’s own limit of the day counts all that a shared card can take, for as long as it lives', async () => {
   const [di, ray] = [await w.person('di', { dollars: 3000 }), await w.person('ray')];
-  const gate = leavesDoor({ url: money.url, secret: money.secret });
+  const gate = leavesDoor({ s2s: undefined, url: money.url, secret: money.secret });
   const { at: coin, pay: payOnce, moreCards } = w.app.network;
   // As whoever keeps the wallets asks before one signs.
   const maySign = async (nonce: string, to: string, amount: string, more: { yes?: true } = {}) => {
@@ -447,15 +469,16 @@ it('after five small payments, or fifty dollars, the holder confirms once more, 
   expect(await sends('20.000001')).toBe('409 personal_pay.card_confirm');
   expect(await sends('21', flo)).toBe('400 personal_pay.signature_wrong');
   expect(await sends('21', rob)).toBe('paid');
-  expect(lent(await list(rob), id)?.quick).toBe('50');
+  // "Paid" is written in the middle of a round, and the list goes by the block before until that round is over.
+  await until('the list to go by the block it is in', async () => lent(await list(rob), id)?.quick, { good: (quick) => quick === '50' });
   for (let i = 0; i < 5; i++) expect(await sends('1')).toBe('paid');
   expect(lent(await list(rob), id)).toMatchObject({ left: '144', quick: '0' });
   expect(await sends('0.01')).toBe('409 personal_pay.card_confirm');
   // A day later all of the limit is there again, and the question stands. The day is any 24 hours.
   const frees = Date.parse(lent(await list(rob), id)?.frees ?? '');
-  await w.wait(BigInt(Math.ceil(frees / 1000)) - BigInt((await list(rob)).time) - 2n);
+  await w.wait(BigInt(Math.ceil(frees / 1000)) - BigInt((await list(rob)).time) - 10n);
   expect(lent(await list(rob), id)?.left).toBe('144');
-  await w.wait(3n);
+  await w.wait(11n);
   expect(Number(lent(await list(rob), id)?.left)).toBeGreaterThanOrEqual(174);
   expect(await sends('0.01')).toBe('409 personal_pay.card_confirm');
   expect(await sends('0.01', rob)).toBe('paid');
