@@ -1,13 +1,17 @@
-await page.getByRole("button", { name: /^Pay yourself/ }).first().click(); await page.waitForTimeout(3000);
-const dlg = page.getByRole('dialog');
-await t.snap('week2-dialog');
-const move = dlg.getByRole('button', { name: /Move .*to wallet|^Move/ }).first();
-const label = await move.innerText(); await move.click(); await page.waitForTimeout(3000);
-const ok = dlg.getByRole('button', { name: /^(Confirm|Move|Hold)/ }).last();
-let l2 = null;
-if (await ok.count()) { l2 = await ok.innerText(); const box = await ok.boundingBox(); await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(1500);
+await page.getByRole('textbox', { name: 'To' }).fill('@trader_418da45b1fc6');
+await page.getByRole('textbox', { name: 'They get $' }).fill('100');
+await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000);
+const b = page.getByRole('button', { name: /^Hold/ }).last(); const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
 await page.waitForTimeout(40000);
-await t.snap('week2-moved');
-const after = (await dlg.innerText().catch(()=>'')).replace(/\n+/g, ' | ').slice(0, 500);
-await page.keyboard.press('Escape');
-return label + ' / ' + l2 + '\n' + after;
+await page.reload(); await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(8000);
+const s = page.locator('details.pd-win summary');
+const n = await s.count();
+if (!n) { await t.snap('receipt-missing'); return 'NOT THERE'; }
+await s.first().click(); await page.waitForTimeout(2000);
+await t.snap('receipt');
+return (await page.locator('details.pd-win').first().innerText()).replace(/\n+/g, ' | ');
