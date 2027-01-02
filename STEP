@@ -1,0 +1,5 @@
+await page.goto('/pay'); await page.waitForTimeout(5000);
+print(page.url() + ' ' + (await page.locator('button').allInnerTexts()).join(' | ').replace(/\n/g, ' ').slice(0, 1800));
+await t.snap('pay');
+await page.goto('/my/limits'); await page.waitForTimeout(4000);
+print('limits: ' + (await page.locator('.lm').innerText().catch((e) => String(e).slice(0, 200))).replace(/\n+/g, ' · ').slice(0, 600));
