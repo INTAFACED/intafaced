@@ -1,5 +1,6 @@
 const out={};
-const f=globalThis.friend;
-const row=f.page.getByText('Others can find me by it',{exact:true}).locator('xpath=ancestor::*[.//button or .//input or .//*[@role="switch"]][1]');
-out.row=(await row.evaluate(e=>e.outerHTML)).slice(0,900);
+await t.go('/home'); await t.go('/money'); await t.draws(2);
+await page.getByText('Every week',{exact:true}).first().click();
+const boxes=page.locator('input:visible'); await boxes.nth(1).fill('7'); await boxes.nth(2).fill('trader_67070f9e8df2'); await boxes.nth(3).fill('weekly test'); await t.draws(6);
+const a=(await page.locator('body').innerText()); const j=a.indexOf('Pay\nAsk\nSplit'); out.form=a.slice(j,j+500);
 return out;
