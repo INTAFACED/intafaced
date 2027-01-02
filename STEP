@@ -1,6 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-print(await t.long('BTC', 100, { stop:false }));
-await page.waitForTimeout(3000);
-await t.go('/'); await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).slice(0,1500));
+await page.getByRole('button',{name:/^BTC Long/}).first().click(); await page.waitForTimeout(3000);
+await t.snap('09-coin');
 print(await kit.pressable(page));
+print((await page.locator('body').innerText()).slice(0,1500));
