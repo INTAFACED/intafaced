@@ -1,5 +1,7 @@
 globalThis.say = print;
-await p.addInitScript(() => { if (window.__w) return; window.__w = 1; const was = window.fetch; window.fetch = async (u, o) => { const s = String(u?.url ?? u); if (s.includes('/venue/prepare') && window.__asks) { const b = typeof o?.body === 'string' ? o.body : ''; if (b.includes('"withdraw"') && !/stepUpApprovalId":"/.test(b)) { window.__n = (window.__n || 0) + 1; return new Response(JSON.stringify({ code: 'identity.step_up_required', message: 'confirm' }), { status: 403, headers: { 'content-type': 'application/json' } }); } } return was(u, o); }; window.__asks = true; });
-await wd(); say('asked for who', await p.evaluate(() => window.__n), 'ASK', ((await mm.asks())||'none').slice(0,100)); await btns();
-await p.mouse.click(1090,141); await p.keyboard.type(otp(),{delay:60}); await kit.wait(600); await p.getByRole('button',{name:'Confirm',exact:true}).filter({visible:true}).first().click({timeout:4000}).catch(()=>{}); await kit.wait(6000);
-say('ASK', ((await mm.asks())||'none').slice(130,200)); await mm.t.snap('code-asked');
+await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await p.evaluate(() => { window.__asks = false; });
+await p.getByRole('button',{name:'Sign it',exact:true}).filter({visible:true}).first().click(); await kit.wait(6000);
+say('ASK', ((await mm.asks())||'none').slice(130,200)); await mm.t.snap('sign-asked'); out.length=0;
+await p.getByRole('tab',{name:'Markets',exact:true}).first().click(); await kit.wait(2000); say('now', p.url());
+await yesAll('LATE',20); await kit.wait(10000); await bal(); say(sent());
+await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await bal(); await btns(); await mm.t.snap('sign-after');
