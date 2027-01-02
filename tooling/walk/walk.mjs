@@ -29,7 +29,9 @@
  * The pages beside the app (partner desks, payouts, the trader's record) run there as on the beta, on their practice networks. A step opens
  * them under the beta's own addresses, which become names of that machine on the way.
  *
- * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up. Prices are the real
+ * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up. Their first dollars lie
+ * in their own wallet, as the beta gives them to everybody new. Some there still have theirs in Spending:
+ * `const old = await kit.another('laptop', 'older', { older: true })` is one of them. Prices are the real
  * market's; with --own-prices they are made up (BTC 60000, ETH 3000, SOL 150) and stand still until a step moves one.
  *
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
@@ -278,7 +280,8 @@ async function start({ out, branch, commit: wanted, untouched, ownPrices, on = n
     const said = got.said.trim().split('\n');
     const dollars = said.pop();
     say(
-      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars. ` +
+      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars to trade with and 1,000 in their own wallet. ` +
+        `await kit.another('laptop', 'older', { older: true }) is somebody from before, whose 1,000 lie in Spending. ` +
         `The pages beside the app stand there too: ${BESIDE.map((name) => `https://${name}.intafaced.com`).join(', ')} (payouts needs a minute), and \`await kit.clock('<UTC time>')\` moves the machine's clock forward, to see a day end. ` +
         `Next: do ${n}, with await t.snap('name') for a picture (WebP), await t.go('/money') to walk to a room as a person does, by its button (page.goto loads the whole app anew), await t.draws(30) while you judge a motion, and t = await home('phone') for the phone. ` +
         `Ready steps on the real buttons, print what they answer: t.long('BTC', 1000, { limit, stop, target, leverage }) or t.short, t.close('BTC', { half, hold }), t.out(500) and t.back() for money, const h = await t.holdBack('positions', { fail: 503 }) and h.letGo(), t.both('/money') for a picture at both sizes. ` +
