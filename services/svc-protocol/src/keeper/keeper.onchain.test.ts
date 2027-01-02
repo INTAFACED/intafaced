@@ -116,11 +116,17 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       since: (chainId, account) => store.since(chainId, account),
       vouches: memoryVouches(),
       mayHandIn: (who) => (counted.push(who), true),
-      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, stop: { stopped: async () => false }, peopleOf: async () => [] }),
+      whileFrozen: whileFrozen({
+        freeze: { frozen: async () => frozen },
+        stop: { stopped: async () => false },
+        peopleOf: async () => takers,
+      }),
       paysNobody: async () => false,
       whichWallet: whichWallet({ made: async () => [daily.address, ...more], all: async () => [daily.address, ...more] }),
       sends,
     });
+  /** Who is known to have the wallet that takes something with an allowance. */
+  let takers: readonly string[] = [];
   /** What else we made with them later on. */
   const more: Address[] = [];
   const look = () => using().look({ chainId: chain.id, account: safe, tokens: [coin] });
@@ -233,6 +239,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const here = await tester().snapshot();
     // Whoever has the allowance uses it with a wallet that we made, as in the app.
     more.push(fresh.address);
+    takers = [ALICE];
     try {
       const { timestamp } = await clients.publicClient.getBlock();
       const terms = { token: coin, perDay: 50n, total: 90n, until: Number(timestamp) + 86_400, payees: [] };
@@ -253,6 +260,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       }
     } finally {
       more.pop();
+      takers = [];
       await tester().revert({ id: here });
     }
   });
