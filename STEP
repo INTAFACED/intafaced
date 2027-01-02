@@ -1,5 +1,0 @@
-print(JSON.stringify(await page.evaluate(() => { let plug = null; const root = document.querySelector('.summit'); let f = root[Object.keys(root).find((k) => k.startsWith('__reactFiber'))];
-  for (let i = 0; f && i < 60 && !plug; i++, f = f.return) { const v = f.memoizedProps?.value; if (v && v.markets && v.preview && v.longAgo) plug = v; }
-  if (!plug) return 'no plug'; const q = plug.quote('BTC-PERP').read().value; const size = { in: 'quote', amount: '1000' };
-  const a = plug.preview({ do: 'open', market: 'BTC-PERP', side: 'long', kind: 'market', size, stop: 'none', target: 'none' }), b = plug.preview({ do: 'open', market: 'BTC-PERP', side: 'long', kind: 'limit', price: String(Math.round(Number(q.mark) * 0.9)), size, stop: 'none', target: 'none' });
-  return { costs: plug.longAgo.costs('BTC-PERP'), a: [a.fee, a.value, a.price], b: [b.fee, b.value, b.price], bTaker: b.fees }; })));
