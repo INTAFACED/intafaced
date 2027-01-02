@@ -1,5 +1,22 @@
-const {spawnSync}=await import('node:child_process');
-const id={GIT_AUTHOR_NAME:'Desk check',GIT_COMMITTER_NAME:'Desk check',GIT_AUTHOR_EMAIL:'desk@example.invalid',GIT_COMMITTER_EMAIL:'desk@example.invalid'};
-const r=spawnSync('pnpm',['check'],{encoding:'utf8',env:{...process.env,...id},timeout:145000});
-print({exit:r.status,signal:r.signal,out:r.stdout.slice(-2500),errors:r.stderr.split('\n').filter(x=>!x.includes('env:')).slice(0,16).map(x=>x.slice(0,160))});
-print(spawnSync('git',['status','--short','--untracked-files=no'],{encoding:'utf8'}).stdout);
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+await front.windowsAway(page);
+await page.setViewportSize({ width:1440, height:900 });
+for (const [stop,target] of [['59000','64000'],['59000',''],['','']]){
+  const move=await front.anotherStop(page,'BTC-PERP',stop,target);
+  const result=await front.review(move);
+  if (!result.sends) throw Error(result.words);
+  const action=page.locator('dialog.review .confirmFoot button.primary');
+  await action.locator('kbd:visible').waitFor({timeout:15000});
+  const metrics=await action.evaluate(b=>({name:b.textContent,overflow:b.scrollWidth-b.clientWidth}));
+  print(metrics);
+  if (metrics.overflow>0)throw Error('overflow');
+  if (target){
+    const old=await action.evaluate(b=>{b.style.whiteSpace='nowrap';const overflow=b.scrollWidth-b.clientWidth;b.style.removeProperty('white-space');return overflow;});
+    print({overflowUnderOldRule:old});
+  }
+  await front.send(move);
+  const receipt=await front.answer(move);
+  print(receipt.result);
+  if (receipt.result!=='accepted') throw Error(receipt.words);
+  await front.windowsAway(page);
+}
