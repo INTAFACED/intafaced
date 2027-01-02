@@ -137,10 +137,9 @@ const look = extract((state) => {
   const whole = !truth?.wallet
     ? 0
     : Number(truth.total) + truth.coins + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
-  const all =
-    !hidden && everything !== null && truth?.wallet
-      ? between(everything, whole - Number(truth.wallet.paying), whole, 1 + whole * 0.0005)
-      : null;
+  /** `less`: what the page hasn't read yet of the wallet. */
+  const adds = (less = 0) => between(everything, whole - less - Number(truth?.wallet?.paying), whole - less, 1 + whole * 0.0005);
+  const all = !hidden && everything !== null && truth?.wallet ? adds() : null;
   const moving = Number(truth?.wallet?.way ?? 0) > 8;
   // What is typed at the door is the name of whoever signs in, and not read here.
   // Two people at one browser: what of the one who is in the page shows, and what of the other. In a text, in a field, or painted on a chart.
@@ -202,8 +201,9 @@ const look = extract((state) => {
         ? between(walletDollars, lying - Number(truth.wallet.paying) - Number(truth.wallet.entering), lying, 0.011)
         : null,
     everything: !moving ? all : null,
-    // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them.
-    way: moving ? all : null,
+    // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them. What somebody else paid
+    // in or took out of the wallet meanwhile is another question, and the wallet has its own limit for it.
+    way: moving && all === false ? truth!.wallet!.lately.some((one) => adds(one)) : moving ? all : null,
     spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Number(truth.wallet.dollars) + 0.011 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
