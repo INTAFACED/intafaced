@@ -5,10 +5,21 @@ import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { testDeposit, testVenue, venueInfo, venueRecord } from './venue.mjs';
+import { testDeposit, testVenue, testVenueMinuteHasRoom, venueInfo, venueRecord } from './venue.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
-import { answer, closeHalf, expectFront, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+import {
+  answer,
+  closeHalf,
+  expectFront,
+  fillTicket,
+  openToTrade,
+  review,
+  send,
+  STEP_WEIGHT,
+  theTrade,
+  windowsAway,
+} from './next-front.mjs';
 import { allow, button, coin, openReview } from './next-phone.mjs';
 
 const run = nextVenue('quiet', { secondUser: true });
@@ -33,23 +44,29 @@ const entries = async (owner) =>
 const set = async (path, body) => expect((await testVenue(path, { symbol: market, ...body })).status).toBe(200);
 /** The exchange changes its mind while the signed order is on its way: what it answers then is its own. */
 async function meanwhile(page, before, after, doing) {
+  let heard;
+  const answered = new Promise((done) => (heard = done));
   await page.route(submitted, async (route) => {
     await before();
     const response = await route.fetch();
     await after();
     await route.fulfill({ response });
+    heard();
   });
   await doing();
+  // The review leaves after a second, also where the answer takes longer.
+  await answered;
   await page.unroute(submitted);
 }
 const halted = [() => set('/test/market-status', { status: 'halted' }), () => set('/test/market-status', { status: 'trading' })];
-/** The entry fills, and its stop is gone at the exchange before the app hears the answer. The other stops lie lower and stand. */
+/** ETH, where no stop of another order can cover it. */
+const other = { market: 'ETH-PERP', side: 'long', size: '0.2', stop: '2900' };
+/** The entry fills, and its stop is gone at the exchange before the app hears the answer. */
 const stopGone = (owner, privateKey) => [
   async () => {},
   async () => {
-    const stops = async () =>
-      (await venueRecord(owner, '/open-orders')).value.filter((o) => o.trigger && toUnits(o.trigger.price) === toUnits(HIGHER));
-    const orders = (await stops()).map((o) => ({ symbol: market, venueClientOrderId: o.venueClientOrderId }));
+    const stops = async () => (await venueRecord(owner, '/open-orders')).value.filter((o) => o.trigger && o.symbol === other.market);
+    const orders = (await stops()).map((o) => ({ symbol: other.market, venueClientOrderId: o.venueClientOrderId }));
     expect(orders).toHaveLength(1);
     // TEST setup: it takes this cancel by the order's own name only while it offers several in one.
     await venueAt('/test/switches', { cancelsPerAction: 20 });
@@ -59,7 +76,8 @@ const stopGone = (owner, privateKey) => [
     await expect.poll(stops, wait).toEqual([]);
   },
 ];
-const HIGHER = '59000';
+/** What the exchange lets us read in a minute, and what of it is spent. */
+const spent = async () => (await testVenue('/test/switches', {})).body.appWeightMinute;
 
 // Catches: a receipt that stands over the desk after an order, and a refusal, a part fill or a missing stop that is gone before anybody saw it.
 test('ten orders go out as fast as somebody types, and what went wrong afterwards is still there', async ({ page }, info) => {
@@ -90,41 +108,46 @@ test('ten orders go out as fast as somebody types, and what went wrong afterward
     await expect(window, 'nothing stands over the desk').toHaveCount(0, wait);
   };
   const before = await entries(owner);
-  const began = Date.now();
+  const began = Date.now(),
+    had = await spent();
   for (let i = 0; i < 10; i++) await order('0.01');
-  info.annotations.push({ type: 'ten orders', description: `${Date.now() - began} ms` });
+  console.log(`ten orders: ${Date.now() - began} ms, and of what may be read in a minute`, had, await spent());
   await expect.poll(() => entries(owner), wait).toBe(before + 10);
   await expect(page.locator('.sentOne[data-sent="accepted"]'), 'ten good orders are one line').toHaveCount(1);
   const picture = async (name) => info.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
   await picture('after ten orders');
+  await testVenueMinuteHasRoom(STEP_WEIGHT);
 
   const wrong = page.locator('.sentOne[role="alert"]');
   await meanwhile(page, ...halted, () => order('0.01'));
   await expect(wrong.filter({ hasText: 'Buy 0.01 BTC: declined' })).toBeVisible(wait);
-  await page.locator('.field[data-label="Stop loss price"] input').first().fill(HIGHER);
-  await meanwhile(page, ...stopGone(owner, privateKey), () => order('0.02'));
-  const bare = wrong.filter({ hasText: 'has no stop loss', hasNotText: / of 9 BTC/ });
-  await expect(bare).toBeVisible(wait);
-  // A good one after them takes neither away.
-  await order('0.01');
   await order('9');
   const part = wrong.filter({ hasText: /^Bought [\d.]+ of 9 BTC/ });
+  await expect(part).toBeVisible(wait);
+  await testVenueMinuteHasRoom(STEP_WEIGHT);
+  await fillTicket(page, other);
+  const eth = theTrade(page);
+  expect(await review(eth)).toMatchObject({ sends: true });
+  await meanwhile(page, ...stopGone(owner, privateKey), () => send(eth));
+  const bare = wrong.filter({ hasText: 'ETH has no stop loss' });
   for (const one of [wrong.filter({ hasText: 'declined' }), bare, part]) await expect(one).toBeVisible(wait);
   // A good one after all of them comes and goes by itself, and takes none along.
   const half = closeHalf(page, market);
   expect(await review(half)).toMatchObject({ sends: true });
   await send(half);
   const good = page.locator('.sentGood .sentOne[data-sent="accepted"]');
-  await expect(good).toHaveCount(1, wait);
+  await expect(good.filter({ hasText: /^Closed [\d.]+ BTC/ })).toHaveCount(1, wait);
   await expect(good).toHaveCount(0, wait);
   for (const one of [wrong.filter({ hasText: 'declined' }), bare, part]) await expect(one).toBeVisible();
   await picture('what went wrong');
   await page.setViewportSize({ width: 5120, height: 1440 });
   await picture('what went wrong, on the widest screen');
   await page.setViewportSize({ width: 1710, height: 980 });
+  await testVenueMinuteHasRoom(STEP_WEIGHT);
   await page.reload();
   await expectFront(page, 'next');
   for (const one of [wrong.filter({ hasText: 'declined' }), part]) await expect(one, 'nobody has seen it yet').toBeVisible(wait);
+  await expect(page.getByText('Your ETH has no stop loss')).toBeVisible(wait);
 });
 
 const { defaultBrowserType: _, ...phone } = devices['iPhone 15'];
@@ -140,18 +163,18 @@ test('on the phone the next order can begin at once, and what went wrong is stil
   await signIn(page, run.read().other, '/verification');
   await coin(page);
   const asked = new Set();
-  const order = async (worth, { first = false, stop = '57000' } = {}) => {
+  const order = async (worth, { first = false, stop = '57000', name = 'Bitcoin', b = 'BTC' } = {}) => {
     const long = button(page, 'Long');
     const more = button(page, 'More');
     await expect(long.or(more).first()).toBeVisible(wait);
     if (!(await long.isVisible())) await more.tap();
     await long.tap();
-    const sheet = page.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
+    const sheet = page.getByRole('dialog', { name: `Long ${name}`, exact: true });
     await sheet.getByRole('textbox', { name: /^Worth/ }).fill(worth);
     await sheet.getByRole('textbox', { name: 'Stop loss, a price' }).fill(stop);
     await openReview(sheet, button(page, 'Review'), asked, browserWallet);
-    const hold = button(page, /^Hold to long BTC$/i);
-    await allow(page.getByRole('dialog', { name: 'Long BTC', exact: true }), hold, asked, browserWallet);
+    const hold = button(page, new RegExp(`^Hold to long ${b}$`, 'i'));
+    await allow(page.getByRole('dialog', { name: `Long ${b}`, exact: true }), hold, asked, browserWallet);
     await hold.click({ delay: 1200 });
     await expect(hold, 'the review has left').toHaveCount(0, wait);
     if (first) await button(page, 'Close this page').last().tap();
@@ -161,14 +184,15 @@ test('on the phone the next order can begin at once, and what went wrong is stil
   for (let i = 0; i < 10; i++) await order('600');
   await expect.poll(() => entries(owner), wait).toBe(before + 10);
   await expect(page.locator('.p-sent[data-sent="accepted"]')).toHaveCount(1);
+  await testVenueMinuteHasRoom(STEP_WEIGHT);
   const wrong = page.locator('.p-sent[role="alert"]');
   await meanwhile(page, ...halted, () => order('600'));
-  await meanwhile(page, ...stopGone(owner, privateKey), () => order('1200', { stop: HIGHER }));
   await order('540000');
-  const part = /^Bought [\d.]+ of [\d.]+ BTC/;
-  const all = [{ hasText: /declined/ }, { hasText: /has no stop loss/, hasNotText: part }, { hasText: part }].map((one) =>
-    wrong.filter(one),
-  );
+  await testVenueMinuteHasRoom(STEP_WEIGHT);
+  await button(page, 'Close this page').last().tap();
+  await button(page.getByRole('region', { name: 'Markets', exact: true }), /^(Ethereum|ETH)\b/).tap(wait);
+  await meanwhile(page, ...stopGone(owner, privateKey), () => order('600', { stop: other.stop, name: 'Ethereum', b: 'ETH' }));
+  const all = [/declined/, /ETH has no stop loss/, /^Bought [\d.]+ of [\d.]+ BTC/].map((words) => wrong.filter({ hasText: words }));
   for (const one of all) await expect(one).toBeVisible(wait);
   // Also in the room behind the coin.
   await button(page, 'Close this page').last().tap();
