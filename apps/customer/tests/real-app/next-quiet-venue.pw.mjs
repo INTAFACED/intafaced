@@ -88,8 +88,12 @@ test('ten orders go out as fast as somebody types, and what went wrong afterward
   await order('9');
   const part = wrong.filter({ hasText: /^Bought [\d.]+ of 9 BTC/ });
   for (const one of [wrong.filter({ hasText: 'declined' }), bare, part]) await expect(one).toBeVisible(wait);
-  // Longer than any good line stands.
-  await page.waitForTimeout(15_000);
+  // A good one after all of them comes and goes by itself, and takes none along.
+  await page.getByRole('button', { name: 'Sell / Short', exact: true }).first().click();
+  await order('0.01');
+  const good = page.locator('.sentGood .sentOne[data-sent="accepted"]');
+  await expect(good).toHaveCount(1, wait);
+  await expect(good).toHaveCount(0, wait);
   for (const one of [wrong.filter({ hasText: 'declined' }), bare, part]) await expect(one).toBeVisible();
   await picture('what went wrong');
   await page.setViewportSize({ width: 5120, height: 1440 });
@@ -142,7 +146,9 @@ test('on the phone the next order can begin at once, and what went wrong is stil
     wrong.filter({ hasText: words }),
   );
   for (const one of all) await expect(one).toBeVisible(wait);
-  await page.waitForTimeout(15_000);
+  // Also in the room behind the coin.
+  await button(page, 'Close this page').last().tap();
+  await expect(page.getByRole('dialog')).toHaveCount(0, wait);
   for (const one of all) await expect(one).toBeVisible();
   await info.attach('what went wrong on the phone', { body: await page.screenshot(), contentType: 'image/png' });
   await context.close();
