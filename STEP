@@ -1,0 +1,8 @@
+for (const [size, room] of [['laptop', '/'], ['phone', '/'], ['laptop', '/desk']]) {
+  const t = await open(size);
+  if (room === '/') await t.go('/'); else await t.page.goto(new URL(room, t.page.url()).href);
+  for (const [name, words] of [['name', 'Safe Superintelligence'], ['safe', 'am I safe?']]) {
+    print(size, room, words, '=>', await t.ask(words));
+    await t.snap(`${room === '/' ? 'home' : 'desk'}-${name}`);
+  }
+}
