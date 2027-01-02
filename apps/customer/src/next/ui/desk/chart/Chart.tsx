@@ -260,6 +260,7 @@ function View({
     { w, mark: ofPlot } = useBox(host);
   const [stage, ready] = useState<Stage | null>(null);
   const [tool, hold] = useState<Shape | null>(null);
+  const [stays, keepTool] = useStored('chart-tool-stays', false);
   const [writing, write] = useState<Drawing | null>(null);
   const [menu, open] = useState<{ x: number; y: number; price: Dec; mark: Mark | null; drawing: Drawing | null } | null>(null);
   const [asked, askAlert] = useState<AskedAlert | null>(null);
@@ -308,8 +309,8 @@ function View({
     [iv, chosen.style, chosen.scale, studies, chosen.vs, chosen.profile, settings.volume, settings.levels],
   );
   useAskAhead(plug.candles(m.id, madeOf(iv), 'chart'));
-  const now = useRef({ hands, shell, keep, latest });
-  now.current = { hands, shell, keep, latest };
+  const now = useRef({ hands, shell, keep, latest, stays });
+  now.current = { hands, shell, keep, latest, stays };
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
   // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
   const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
@@ -355,6 +356,7 @@ function View({
           menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
           beside: () => now.current.shell.market !== m.id,
           picks: () => !!now.current.hands.picks?.(m.id),
+          stays: () => now.current.stays,
           still: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
         },
       );
@@ -417,6 +419,26 @@ function View({
     if (words) (steps?.tell ?? shell.tell)(`${way === 'back' ? 'Undo' : 'Redo'} · ${words}`);
     return !!words;
   };
+  /** Alt+A: an alert at the price under the pointer, as its menu makes one. Alt+R: back to the newest candle, with the prices fitted. */
+  const atHand = (e: React.KeyboardEvent): boolean => {
+    if (!stage || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.code !== 'KeyA' && e.code !== 'KeyR')) return false;
+    if (e.repeat) return true;
+    if (e.code === 'KeyR') {
+      stage.home();
+      return true;
+    }
+    const alerts = plug.daily?.alerts,
+      at = stage.priceUnder(),
+      say = steps?.tell ?? shell.tell;
+    if (!alerts) return false;
+    const problem = at === null ? 'Point at a price first.' : alerts.look({ market: m.id, price: at }).problem;
+    if (problem || at === null) shell.tell(problem ?? '');
+    else
+      void alerts
+        .make({ market: m.id, price: at })
+        .then((a) => ('refused' in a ? shell.tell(a.words) : say(`Alert · ${m.base} ${price(at, m)}`)));
+    return true;
+  };
   const ma = chosen.studies.find((u) => u.key === 'ma20');
   // Said here and not asked of the page by `:has()`: a rule for "every child of what has tabs" is worked out anew for the whole desk at every price.
   const tabbed = !!useFrame()?.tabs;
@@ -470,7 +492,7 @@ function View({
           </button>
         )}
         <Indicators small={w < 420} chosen={chosen} set={set} m={m} since={() => hold('vwap')} />
-        <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} turn={turn} />
+        <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} turn={turn} stays={stays} keepTool={keepTool} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} iv={iv} stage={stage} choose={choosing} />}
         {w >= 440 && (
@@ -526,7 +548,7 @@ function View({
             if (historyWay(e)) return;
             const asked = toolKey(e);
             if (asked) hold(tool === asked ? null : asked);
-            if (asked || stage?.key(e)) {
+            if (asked || atHand(e) || stage?.key(e)) {
               e.preventDefault();
               e.stopPropagation();
             }
