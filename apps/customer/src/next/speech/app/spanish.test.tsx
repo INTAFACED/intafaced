@@ -305,6 +305,12 @@ it('says in Spanish what of the total lies in a wallet that isn’t open', () =>
     expect(said(words), words).toMatch(/^No se pudo leer/);
 });
 
+// Catches: the most that a network fee can be, said as "Sube a", which is a fee that rises to it.
+it('says the most an amount can be as that', () => {
+  expect(said('Up to 0.000069 ETH')).toBe('Hasta 0.000069 ETH');
+  // As the review writes it, in four pieces.
+  expect(childrenSaid(['Up to ', '0.000069', ' ', 'ETH'], said).join('')).toBe('Hasta 0.000069 ETH');
+});
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
     'Cerrar la mitad de todo',
