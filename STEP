@@ -1,0 +1,55 @@
+await page.addInitScript(() => {
+  try {
+    for (const k of Object.keys(localStorage)) if (/last-seen$/.test(k)) {
+      const v = JSON.parse(localStorage.getItem(k));
+      if (v.all.holdings) v.all.holdings.value = v.all.holdings.value.filter((h) => h.asset !== 'ETH');
+      for (const h of v.all.holdings?.value ?? []) if (h.where === 'wallet' && h.asset === 'USDC' && !h.onItsWay) h.amount = h.value = h.cents = '777';
+      localStorage.setItem(k, JSON.stringify(v));
+    }
+  } catch {}
+  window.__bad = [];
+  const num = (s) => (s && /\$[\d,.]+/.test(s) ? Number(/\$([\d,.]+)/.exec(s)[1].replace(/,/g, '')) : null);
+  const of = (n) => [...document.querySelectorAll('.vessel')].find((e) => e.ariaLabel === n);
+  const look = () => {
+    const w = of('Your wallet'), head = num(w?.querySelector('.v-head strong')?.textContent);
+    const rows = w ? [...w.querySelectorAll('.v-coin')].map((e) => num([...e.querySelectorAll('.n')].at(-2)?.textContent)) : [];
+    const off = head !== null && rows.length && Math.abs(head - rows.reduce((a, b) => a + (b ?? 0), 0)) > 0.5;
+    const key = off ? `${head} against ${rows.join(' + ')}, trading ${of('Trading')?.querySelector('.v-head strong')?.textContent}, all ${document.querySelector('.m-all')?.textContent.slice(0, 80)}` : 'fits';
+    const last = window.__bad.at(-1);
+    if (last?.key !== key) window.__bad.push({ key, from: Math.round(performance.now()), to: Math.round(performance.now()) });
+    else last.to = Math.round(performance.now());
+    requestAnimationFrame(look);
+  };
+  look();
+});
+let sky = () => false;
+await page.route('**/api/**', (route) => (sky(route.request().url()) ? route.fulfill({ status: 503, json: { code: 'unavailable', message: 'TEST' } }) : route.fallback()));
+const play = async (name, weather, ms, rest = 7000) => {
+  sky = weather;
+  await page.goto(new URL('/money', page.url()).href);
+  await page.waitForTimeout(ms);
+  sky = () => false;
+  await page.waitForTimeout(rest);
+  const all = await page.evaluate(() => window.__bad);
+  print(`${name}: ` + all.map((o) => `${o.from}-${o.to} ${o.key}`).join(' || '));
+};
+
+const kinds = { 'not read': [0, 0], read: [0, 0] }, egs = [];
+const began = Date.now();
+let rounds = 0;
+while (Date.now() - began < 240000) {
+  const p = [0.3, 0.5, 0.7, 1][rounds % 4], ms = 3000 + (rounds % 5) * 1500;
+  rounds++;
+  sky = () => Math.random() < p;
+  await page.goto(new URL('/money', page.url()).href).catch(() => null);
+  await page.waitForTimeout(ms);
+  sky = () => false;
+  await page.waitForTimeout(3500);
+  for (const o of await page.evaluate(() => window.__bad)) if (o.key !== 'fits') {
+    const kind = /trading (Not read|…|undefined)/.test(o.key) ? 'not read' : 'read';
+    kinds[kind][0]++; kinds[kind][1] = Math.max(kinds[kind][1], o.to - o.from);
+    if (kind === 'read' && o.to - o.from === 0) kinds.frame = (kinds.frame ?? 0) + 1;
+    if (kind === 'read' || egs.length < 3) egs.push(`p ${p}, ${ms} ms: ${o.from}-${o.to} ${o.key}`);
+  }
+}
+print(JSON.stringify({ rounds, kinds }) + '\n' + egs.slice(0, 15).join('\n'));
