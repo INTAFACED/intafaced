@@ -1,8 +1,5 @@
-await page.keyboard.press('Escape'); await t.go('/home'); await kit.wait(1500);
-await page.getByRole('combobox',{name:'Search or say what to do'}).click(); await page.keyboard.type('pay a bill'); await kit.wait(1500);
-print(JSON.stringify(await kit.pressable(page)).match(/option \\"[^\\]*/g));
-await page.getByRole('option').first().click(); await kit.wait(3500);
+await page.getByRole('option',{name:/^Pay a shop, an invoice or a link/}).click(); await kit.wait(3500);
 print(page.url());
-await t.snap('s52-bill-room');
+await t.snap('s53-pay-shop');
 print((await page.locator('body').innerText()).slice(100,900));
-print(JSON.stringify(await kit.pressable(page)).slice(200,900));
+print(JSON.stringify(await kit.pressable(page)).slice(150,900));
