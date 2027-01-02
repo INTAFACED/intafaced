@@ -647,6 +647,30 @@ describe('another price or size for an order that waits', () => {
     expect(rests(x)).toEqual([['49000', '0.3']]);
   });
 
+  // Catches: "Set" and "Not set yet" over a sentence that moves the stop, as on a spread that had filled in part, whose stop is for more than is open yet.
+  it('tells the screens which of the two it moves, in step with its own sentence', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    const exits = async (stop: string, target: string, over = {}) => {
+      const draft = { do: 'protect', market: BTC, stop, target, ...over } as Draft;
+      const { preview, words } = await reviewed(tab, draft);
+      // The form knows it before the review is there.
+      expect(tab.preview(draft).shifts).toEqual(preview.shifts);
+      return [preview.shifts, /^(Move|Set|Trail)/.exec(words)?.[0]];
+    };
+    expect(await exits('48000', 'keep')).toEqual([undefined, 'Set']);
+    await press(tab, { do: 'protect', market: BTC, stop: '48000', target: 'keep' });
+    await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'market' });
+    expect(rests(x)).toEqual([['48000', '0.4']]);
+    expect(await exits('49000', 'keep')).toEqual([['stop'], 'Move']);
+    expect(await exits('49000', '60000')).toEqual([['stop'], 'Move']);
+    expect(await exits('keep', '60000')).toEqual([undefined, 'Set']);
+    // One for a part can't be moved to cover all of it: a new one is set and the old one goes.
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    expect(await exits('49000', 'keep')).toEqual([undefined, 'Set']);
+  });
+
   // Catches: the stops from before a position grew left beside the new one, or gone without a word.
   it('puts one stop for all of it where each of the old ones was for a part, and names those', async () => {
     const x = exchange();

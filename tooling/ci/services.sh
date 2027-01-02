@@ -5,12 +5,15 @@
 set -euo pipefail
 log="${RUNNER_TEMP:-/tmp}/services.log"
 
-up() { # <name> <docker run's arguments>: three tries, as GitHub gives a job's own services
-  local name=$1 rest
+up() { # <name> <docker run's arguments, the image last>: three tries, as GitHub gives a job's own services
+  local name=$1 rest image=${*: -1}
   shift
   for rest in 2 6 0; do
     docker run --detach --name "$name" "$@" && return
     docker rm --force "$name" || true
+    # Docker Hub refuses a whole runner now and then ("Request blocked", #21249 and #22994). Amazon keeps the same official images.
+    docker image inspect "$image" > /dev/null 2>&1 ||
+      { docker pull --quiet "public.ecr.aws/docker/library/$image" && docker tag "public.ecr.aws/docker/library/$image" "$image"; } || true
     sleep "$rest"
   done
 }

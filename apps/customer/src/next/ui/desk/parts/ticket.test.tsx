@@ -269,6 +269,26 @@ test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%
   expect(review).not.toHaveBeenCalled();
 });
 
+// Catches: "% of equity" over buttons that are dollars, and dollars promised over percentages where the account's worth isn't known.
+test.each([
+  ['10000', 'Risk amount', ['$50.00', '$100.00', '$200.00']],
+  [null, 'Risk · % of equity', ['0.5%', '1%', '2%']],
+] as const)('the heading over the quick losses says what they are, with equity %s', async (equity, heading, choices) => {
+  document.getElementById('root')!.dataset.moneyMode = 'test';
+  left = {
+    mode: 'practice',
+    book: () => NOT_YET,
+    quote: () => live({ ...quote, high24h: '104', low24h: '96' }),
+    account: live({ ...account, equity, hasPlacedOrder: false }),
+  };
+  await showTicket();
+  expect(sizeIn().textContent).toBe('Loss');
+  await press('Details');
+  const chips = document.querySelector('[data-size-chips]')!;
+  expect([...chips.querySelectorAll('button')].slice(0, 3).map((one) => one.textContent)).toEqual(choices);
+  expect(chips.previousElementSibling?.textContent).toBe(heading);
+});
+
 // Catches: an order that pays more to the book than in fees, with the one thing that helps hidden under Details, and a line that flickers with the book.
 test('a ticket says what the whole order slips at once, beside the spread, where that is more than its fee', async () => {
   document.getElementById('root')!.dataset.moneyMode = 'test';

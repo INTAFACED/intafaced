@@ -4118,7 +4118,7 @@ live/pay/spend.ts
   .fromSavings → savings
   .sign → done
   .waits → waits
-  =signOnce → part | shares
+  =signOnce → part | shares | add#0:id
   =why → amount
 live/pay/spends-moved.ts
   steady() → by
@@ -5318,6 +5318,7 @@ live/say/portfolio.ts
   stop #% → num·2 | pct
 live/say/reader.ts
   # is far from the price of → n
+  # is → start ×2
   # or → size
   # times the risk → n
   #× leverage → n ×2
@@ -5337,7 +5338,7 @@ live/say/reader.ts
   =asked → amount
   =at → entry | stop ×2 | target | price·1 | mark | div#0:cost | div#1:size | stop.price
   =away → low
-  =bare → size
+  =bare → size | n
   =bestPos → index
   =big → div#0:asked ×2 | div#1:start
   =bought → t.low
@@ -5364,6 +5365,8 @@ live/say/reader.ts
   =m → low
   =many → exact
   =means → n ×2
+  =much → amount
+  =now → ask | bid
   =off → low
   =ok → below
   =one → n | round·0 | round#0:equity
@@ -5371,7 +5374,6 @@ live/say/reader.ts
   =orders → low ×3
   =part → div#0:n ×2 | div#1:worth | min#0:ONE | min#1:div·ceil | div#1:have
   =partly → share | size
-  =passed → ask | bid
   =pct → num·2
   =price → mul#0:from | mul#1:n
   =profit → low
@@ -12884,7 +12886,7 @@ ui/phone/study.tsx
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
-  #Review order# Not set yet. → plain#0:no | changed | plain#0:words | equity | equityAfter
+  #Review order##. # → plain#0:no | changed | plain#0:words | equity | equityAfter
   .amount → amount
   =ends → x
   =go → preview.value | safeMoney | move
@@ -15296,6 +15298,7 @@ live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
+live/pay/spend.ts → 1 | 1
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 5
 live/protected/check.ts → 0 | 2

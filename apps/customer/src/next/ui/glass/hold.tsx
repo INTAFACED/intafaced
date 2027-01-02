@@ -23,7 +23,7 @@ export function Hold({
   /** What a press gets to read while it is off. */ why?: string | undefined;
   /**
    * That a hold came to nothing. The page keeps it, because this button goes while the answer for a review is missing, and another one comes. Only
-   * given while nothing of the review is on its way.
+   * given while nothing of the review is on its way, and the person has done what it asks: a hold before that is no lost one.
    */
   unsent?: { current: boolean } | undefined;
   red?: boolean;
