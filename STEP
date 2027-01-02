@@ -1,4 +1,0 @@
-const u = (p) => new URL(p, page.url()).href; const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(60,760);
-print('Tres: '+page.url()+' '+await txt()); await t.snap('tres');
-await page.goto(u('/my/payouts')); await page.waitForTimeout(3500); print('list: '+await txt());
-for (const n of ['Uno','Dos']) { await page.goto(u('/my/payouts')); await page.waitForTimeout(3000); await page.getByText(n, { exact: true }).first().click(); await page.waitForTimeout(3500); print(n+': '+await txt()); }
