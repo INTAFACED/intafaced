@@ -1,6 +1,7 @@
 const s = Date.now();
-await me.page.mouse.click(1155, 431);
+await me.page.mouse.click(1155, 794);
+await me.page.getByText('Two things to allow').first().waitFor({ state: 'hidden', timeout: 30000 }).catch(() => {});
 const e = Date.now() - s;
 await me.page.waitForTimeout(700);
-await me.snap('28');
+await me.snap('29');
 return e;
