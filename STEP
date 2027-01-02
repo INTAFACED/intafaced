@@ -1,3 +1,7 @@
 t = await open('phone'); const p = t.page;
-await p.getByRole('button',{name:'Allow trading'}).click(); await p.waitForTimeout(6000); await t.snap('pallowed');
-return (await p.locator('body').innerText()).slice(-700) + '\nPRESS ' + String(await kit.pressable(p)).slice(0,800);
+const b = p.getByRole('button',{name:'Hold to take margin out of SOL'});
+await t.snap('phold'); const box = await b.boundingBox();
+await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
+await p.waitForTimeout(3000); await t.snap('premoved');
+const l = await home('laptop').catch(e=>null);
+return (await p.locator('body').innerText()).slice(-500) + '\n==LAPTOP==\n' + (l ? (await l.page.locator('body').innerText()).split('SOL\n▲').pop().slice(0,300) : '');
