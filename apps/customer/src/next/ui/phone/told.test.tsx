@@ -218,7 +218,7 @@ const marks = /marks\.textContent = `([^`]+)`/.exec(
   readFileSync(`${import.meta.dirname}/../../../../../../tooling/beta/beta-tell-page.js`, 'utf8'),
 )![1]!;
 // Catches: 27 pixels for a thumb on Home, and a question of ours whose dot nobody could see there, because the glass draws itself with both
-// pseudo-elements; on the laptop a bare word with its dot 25 pixels away; a page with a way back and no Feedback (project-state#6070).
+// pseudo-elements; on the laptop a bare word with its dot 25 pixels away; a page with a way back and no Feedback.
 it.for<[string, string, JSX.Element, number]>([
   [
     'the phone’s Home',
