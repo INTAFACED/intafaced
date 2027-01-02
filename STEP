@@ -1,0 +1,10 @@
+globalThis.guest = await kit.another('phone', 'guest');
+await page.goto(`${kit.PUBLIC}/my/shop`); await t.settle();
+const not = page.getByRole('button', { name: 'Not now' });
+if (await kit.vis(not)) await not.click();
+print((await kit.squash(page.locator('body'))).slice(0, 900));
+print(JSON.stringify(await page.getByRole('button').allInnerTexts()));
+print(JSON.stringify(await page.locator('input').evaluateAll((l) => l.map((a) => a.getAttribute('aria-label') + '|' + a.closest('label')?.textContent))));
+await guest.page.goto(`${kit.PUBLIC}/pay`); await guest.settle();
+print(JSON.stringify(await guest.page.getByRole('button').allInnerTexts()));
+print((await kit.squash(guest.page.locator('body'))).slice(0, 700));
