@@ -1,9 +1,16 @@
-const out = {};
-const x = page.getByRole('button', { name: /close|×/i }); if (await x.count()) await x.first().click().catch(()=>{});
-await t.go('/'); await page.waitForTimeout(6000); await t.snap('i-home');
-let tx = await page.locator('body').innerText();
-out.home = tx.slice(0,1500);
-for (const [k,q] of [['i-lose','how much can I lose'],['i-safe','Am I safe?'],['i-made','what did my ideas make'],['i-have','how much do I have']]) {
-  await t.ask(q); await page.waitForTimeout(3000); await t.snap(k); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-}
-return out;
+await t.go('/'); await page.waitForTimeout(3000);
+await page.getByText('Backtest an idea').first().click(); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /Automated since/ }).click(); await page.waitForTimeout(5000);
+await t.snap('run-page');
+const a = await page.locator('body').innerText();
+const ph = await home('phone'); await new Promise(r=>setTimeout(r,1500));
+await ph.snap('p-idea-home');
+const pg = ph.page;
+await pg.getByText('Backtest an idea').first().click().catch(async()=>{ await ph.ask('backtest an idea'); await new Promise(r=>setTimeout(r,1500)); await pg.getByRole('button', { name: /Open|Backtest/ }).first().click(); });
+await pg.waitForTimeout(5000);
+await ph.snap('p-lab');
+const b = await pg.locator('body').innerText();
+await page.bringToFront();
+await page.getByRole('button', { name: 'Stop it and close' }).click(); await page.waitForTimeout(3000);
+await t.snap('stop-ask');
+return { run: a.slice(100,900), lab: b.slice(0,900), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,12) };
