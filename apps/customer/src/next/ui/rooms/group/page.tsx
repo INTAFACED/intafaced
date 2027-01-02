@@ -377,11 +377,9 @@ function Session({ one, now, off }: { one: GroupSession; now: number; off?: ((id
       <a href={one.link} target="_blank" rel="noopener noreferrer">
         <b>{one.title}</b>
         <small>
-          {at === null ? null : (
-            <time dateTime={one.at!}>
-              {whenIs(at)}
-              {at > now ? `, ${leftWords(at - now)}` : now - at < 7_200_000 ? `, started ${long(now - at)} ago` : ''}
-            </time>
+          {at === null ? null : <time dateTime={one.at!}>{whenIs(at)}</time>}
+          {at === null || at + 7_200_000 <= now ? null : (
+            <span className="gp-until">{at > now ? leftWords(at - now) : `started ${long(now - at)} ago`}</span>
           )}
           <span>{hostOf(one.link)} ↗</span>
         </small>

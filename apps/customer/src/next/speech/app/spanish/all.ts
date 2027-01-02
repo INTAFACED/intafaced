@@ -8,6 +8,7 @@ import desk from './desk.ts';
 import door from './door.ts';
 import drawn from './drawn.ts';
 import follow from './follow.ts';
+import group from './group.ts';
 import handheld from './handheld.ts';
 import ideas from './ideas.ts';
 import kept from './kept.ts';
@@ -46,6 +47,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...door,
   ...drawn,
   ...follow,
+  ...group,
   ...handheld,
   ...ideas,
   ...kept,
