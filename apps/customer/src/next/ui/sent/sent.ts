@@ -201,15 +201,20 @@ export function broughtBy(p: Plug, draft: Draft): { market: string; stop: string
   });
 }
 /**
- * When their own cancel of this order was accepted, as far as this page sent it. Null: it wasn't. `scope`: whose order it is; without it only a cancel that
- * names the order counts.
+ * When their own cancel of this order was accepted, as far as this page sent it. Null: it wasn't. `since`: when the order was sent. "Cancel all" takes none
+ * that came after it. `scope`: whose order it is; without it only a cancel that names the order counts.
  */
 export function cancelHeard(
   all: readonly Entry[],
-  { orders, market, scope }: { orders: readonly string[]; market: string | null | undefined; scope?: string | undefined },
+  {
+    orders,
+    market,
+    since,
+    scope,
+  }: { orders: readonly string[]; since: number; market: string | null | undefined; scope?: string | undefined },
 ): number | null {
   const mine = (one: Entry): boolean => {
-    if (!isSent(one) || one.out.result !== 'accepted' || one.out.parts?.some((r) => r.state !== 'done')) return false;
+    if (!isSent(one) || one.since <= since || one.out.result !== 'accepted' || one.out.parts?.some((r) => r.state !== 'done')) return false;
     const d = one.sealed.draft;
     if (d.do !== 'cancel') return false;
     return d.orders === 'all' ? one.scope === scope && (!d.market || d.market === market) : orders.some((id) => d.orders.includes(id));

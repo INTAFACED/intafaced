@@ -193,7 +193,7 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
   // Their own cancel leaves the list of what was sent after a few seconds, and what it did stays true.
   const sent = useSyncExternalStore(sentOf(p).watch, sentOf(p).read).all,
     [cancelAt, cancels] = useState<number | null>(null),
-    cancelNow = out.result === 'accepted' ? cancelHeard(sent, { orders: out.orders, market, scope }) : null;
+    cancelNow = out.result === 'accepted' ? cancelHeard(sent, { orders: out.orders, market, since, scope }) : null;
   if (cancelAt === null && cancelNow !== null) cancels(cancelNow);
   if (out.result !== 'accepted') return { ...all, is: 'no' as const, out };
   const filled = cmp(out.filled, '0') > 0,
@@ -216,17 +216,19 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
    * hasn't said that yet. `ended`: the exchange lists it as cancelled, and this page knows of no cancel of theirs.
    */
   const end = made.record?.state,
-    cancelled = filled
-      ? null
-      : end === 'cancelled'
-        ? cancelAt !== null && !made.record?.why
-          ? ('own' as const)
-          : ('ended' as const)
-        : cancelAt === null || (end && end !== 'waits')
-          ? null
-          : !p.records || (records.is === 'known' && records.at >= cancelAt + READ_AGAIN_MS)
+    // What the exchange lists as waiting is waiting, whatever was sent here.
+    cancelled =
+      filled || rest
+        ? null
+        : end === 'cancelled'
+          ? cancelAt !== null && !made.record?.why
             ? ('own' as const)
-            : ('reads' as const);
+            : ('ended' as const)
+          : cancelAt === null || (end && end !== 'waits')
+            ? null
+            : !p.records || (records.is === 'known' && records.at >= cancelAt + READ_AGAIN_MS)
+              ? ('own' as const)
+              : ('reads' as const);
   const waitingStop =
     rest && orders.is === 'known' && orders.value.some((o) => o.market === rest.market && o.role === 'stop' && o.waitsFor === rest.id);
   /**

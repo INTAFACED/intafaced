@@ -409,6 +409,40 @@ it.each([false, true])('an order that they cancelled themselves is no alarm (pho
   await pass(7_000);
   expect(all()).toEqual([]);
 });
+// Catches: a new order called cancelled while it waits at the exchange, because all the ones before it were cancelled a moment ago, so that it is sent twice.
+it('"Cancel all" says nothing about an order that was placed after it', async () => {
+  await render();
+  await goes(partial<Extract<Outcome, { result: 'accepted' }>>({ result: 'accepted', filled: '0', orders: [] }), {
+    do: 'cancel',
+    orders: 'all',
+  });
+  await pass(1_000);
+  const waits = partial<Order>({ id: 'TEST 0', market: 'SOL-PERP', role: 'entry', side: 'buy', size: '5', filled: '0', price: '140' });
+  await goes(filled('0', false), WAITED);
+  expect(all().join()).toContain('Placed: Buy 5 SOL at 140.00');
+  await act(async () => orders.set(known([waits])));
+  expect(all().join()).toContain('Placed: Buy 5 SOL at 140.00');
+  await pass(5_500);
+  await act(async () => orders.set(known([])));
+  // Nobody here cancelled this one, so what became of it is still a question.
+  expect(all().join()).not.toContain('Cancelled: Buy');
+  expect(wrong().join()).toContain('fill unconfirmed');
+});
+it('"Cancel all" takes the order that was there before it, and not while the exchange still lists it', async () => {
+  await render();
+  const waits = partial<Order>({ id: 'TEST 0', market: 'SOL-PERP', role: 'entry', side: 'buy', size: '5', filled: '0', price: '140' });
+  await goes(filled('0', false), WAITED);
+  await act(async () => orders.set(known([waits])));
+  await pass(1_000);
+  await goes(partial<Extract<Outcome, { result: 'accepted' }>>({ result: 'accepted', filled: '0', orders: [] }), {
+    do: 'cancel',
+    orders: 'all',
+  });
+  expect(all().join()).not.toContain('Cancelled: Buy');
+  await act(async () => orders.set(known([])));
+  await pass(20_000);
+  expect(wrong()).toEqual([]);
+});
 // Catches: a part that filled just before the cancel, gone from the screen together with the order.
 it('what filled before their cancel is still said', async () => {
   await render();
