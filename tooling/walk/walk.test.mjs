@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { ROOMS } from '../beta/beta-rooms-list.mjs';
-import { teller, unspoken, why } from './kit.mjs';
+import { WALK_ORIGIN } from '../scripts/local-test-facts.mjs';
+import { here, HOST, PUBLIC, teller, unspoken, why, wrong, ZONE } from './kit.mjs';
+import { everyday } from './steps.mjs';
 import { BESIDE, toSend } from './walk.mjs';
 
 // A step becomes a public commit, and what is pushed once stays. Nothing private may leave, and no step may reach our own box.
@@ -187,6 +191,9 @@ test('every page beside the app on the beta opens in a walk too', () => {
 });
 
 // Two chats on one computer: the first's machine ended, the second got its number, and the first then stopped the second's machine.
+// The pretend bank and card company open only at the beta's address and at this one. Under another name a walk loses whole rooms of Money without a word.
+test('the stack knows a walk by the address it stands at', () => assert.equal(PUBLIC, WALK_ORIGIN));
+
 test("a walk stops its own machine and never the next one's", async () => {
   const home = mkdtempSync(path.join(os.tmpdir(), 'walks-'));
   process.env.WALKS_HOME = home;
@@ -203,5 +210,92 @@ test("a walk stops its own machine and never the next one's", async () => {
   } finally {
     delete process.env.WALKS_HOME;
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// The walk's own door, as machine.mjs opens it: a name that only the browser can find, and a certificate of its own.
+test('holding back one answer of a bundle leaves the others, and a walk that cannot do it fails', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'walk-door-'));
+  const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
+  const made = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-keyout', key, '-out', cert];
+  execFileSync('openssl', ['req', '-x509', ...made, '-subj', `/CN=${HOST}`, '-addext', `subjectAltName=DNS:*.${ZONE}`], {
+    stdio: 'ignore',
+  });
+  const got = [];
+  let whole = 200;
+  const server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+    got.push({ host: req.headers.host, url: req.url, authorization: req.headers.authorization, cookie: req.headers.cookie });
+    const answers = new URL(req.url, PUBLIC).searchParams.getAll('ask').map((ask) => ({ status: 200, body: { ask } }));
+    res.writeHead(whole, { 'content-type': 'application/json', 'x-request-id': 'r1' }).end(JSON.stringify({ answers }));
+  });
+  await new Promise((up) => server.listen(0, '127.0.0.1', up));
+  Object.assign(here, { door: `127.0.0.1:${server.address().port}`, cert: readFileSync(cert, 'utf8') });
+  const asks = ['/api/v1/venue/balances', '/api/v1/venue/fills?limit=5', '/api/v1/venue/positions'];
+  const bundle = `${PUBLIC}/api/v1/together?${asks.map((ask) => `ask=${ask}`).join('&')}`;
+  let handler = null;
+  const page = {
+    route: async (_, one) => void (handler = one),
+    unroute: async () => {},
+    isClosed: () => false,
+    context: () => ({ cookies: async () => [{ name: 'seat', value: 'made-up' }] }),
+  };
+  const { holdBack } = everyday({ page, size: 'laptop' }, () => null);
+  /** What the page gets for one question, as Playwright would hand it on. */
+  const asked = async (url, gaveUp = null) => {
+    let out = null;
+    const request = {
+      url: () => url,
+      method: () => 'GET',
+      headers: () => ({ authorization: 'made-up' }),
+      postDataBuffer: () => null,
+      failure: () => gaveUp,
+      frame: () => ({ page: () => page }),
+    };
+    await handler({
+      request: () => request,
+      // What Playwright answers in a walk, whose names only the browser knows.
+      fetch: async () => Promise.reject(new Error(`route.fetch: getaddrinfo ENOTFOUND ${HOST}`)),
+      fulfill: async (answer) => void (out = answer),
+      fallback: async () => void (out = 'passed on'),
+      abort: async () => void (out = 'aborted'),
+    });
+    return out;
+  };
+  const answersOf = (out) => JSON.parse(out.body).answers;
+  const came = (ask) => ({ status: 200, body: { ask } });
+  try {
+    const failing = await holdBack('fills', { fail: 503 });
+    const first = await asked(bundle);
+    assert.equal(first.status, 200);
+    assert.equal(first.headers['x-request-id'], 'r1');
+    assert.equal(answersOf(first)[1].status, 503);
+    assert.deepEqual([answersOf(first)[0], answersOf(first)[2]], [came(asks[0]), came(asks[2])]);
+    assert.deepEqual(got, [{ host: HOST, url: bundle.slice(PUBLIC.length), authorization: 'made-up', cookie: 'seat=made-up' }]);
+    assert.equal(await asked(`${PUBLIC}/api/v1/together?ask=${asks[0]}`), 'passed on');
+    assert.equal(await failing.letGo(), 'fills was held back 1 times');
+
+    const late = await holdBack('fills');
+    assert.deepEqual(answersOf(await asked(bundle)), [came(asks[0]), null, came(asks[2])]);
+    // Refused as a whole, it reaches the page as it came.
+    whole = 401;
+    const refused = await asked(bundle);
+    assert.equal(refused.status, 401);
+    await late.letGo();
+    assert.deepEqual(wrong, []);
+
+    await new Promise((down) => server.close(down));
+    const broken = await holdBack('fills', { fail: 503 });
+    // A page that has gone on by itself is no fault.
+    await asked(bundle, { errorText: 'net::ERR_ABORTED' });
+    assert.deepEqual(wrong, []);
+    assert.equal(await asked(bundle), 'aborted');
+    await asked(bundle);
+    assert.equal(wrong.length, 1, 'said once, however often it is asked');
+    await assert.rejects(broken.letGo(), /^Error: holding back fills: .*ECONNREFUSED/);
+  } finally {
+    wrong.length = 0;
+    Object.assign(here, { door: null, cert: null });
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
