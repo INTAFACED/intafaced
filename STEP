@@ -1,3 +1,5 @@
 t = await open('phone'); const p = t.page;
-await p.getByRole('button',{name:'More',exact:true}).click(); await p.waitForTimeout(1500); await t.snap('pmore');
-return String(await kit.pressable(p)).slice(0,1500);
+await p.getByRole('button',{name:'Close this page'}).count();
+await p.getByRole('button',{name:'More',exact:true}).click().catch(()=>{}); await p.waitForTimeout(600);
+await p.getByText('Median daily move').first().scrollIntoViewIfNeeded(); await p.mouse.wheel(0,2000); await p.waitForTimeout(1200); await t.snap('pscroll');
+return (await p.locator('body').innerText()).split('SOL perpetual').pop().slice(0,1500);
