@@ -1,12 +1,7 @@
 const out = {};
-console.log(await t.close('BTC'));
-out.closed = true;
-await t.go('/home'); await page.waitForTimeout(3000);
-const total = () => page.evaluate(() => { const l=[...document.querySelectorAll('body *')].find(e=>e.childElementCount===0 && /^Everything you have$/.test(e.textContent.trim())); return l ? l.parentElement.innerText.replace(/\n+/g,' | ').slice(0,60) : null; });
-out.before = await total();
-await t.snap('l-home-flat');
-await page.getByRole('button',{name:'Add',exact:true}).first().click(); await page.waitForTimeout(1500);
-await t.snap('l-add');
-out.win = (await page.locator('dialog[open],[role=dialog]').allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,700);
-out.buttons = (await page.locator('dialog[open] button,[role=dialog] button').allInnerTexts()).slice(0,30);
+await page.getByRole('button',{name:/Already hold dollars/}).click(); await page.waitForTimeout(1500);
+await t.snap('l-move');
+out.win = (await page.locator('dialog[open]').allInnerTexts()).join(' ').replace(/\n+/g,' | ').slice(-600);
+out.buttons = (await page.locator('dialog[open] button').allInnerTexts()).slice(0,30);
+out.inputs = await page.locator('dialog[open] input').evaluateAll(a=>a.map(i=>[i.value,i.getAttribute('aria-label'),i.placeholder]));
 return JSON.stringify(out);
