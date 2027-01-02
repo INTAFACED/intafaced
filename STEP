@@ -1,5 +1,3 @@
 t = globalThis.ph;
-await t.page.waitForTimeout(3000);
-print(await t.page.evaluate(()=>document.body.innerText.match(/Checking.*|Tuyos[\s\S]{0,120}/g)));
-await t.page.getByRole('button',{name:'Long',exact:true}).last().click(); await t.page.waitForTimeout(2500);
-print((await see()).split(' | ').slice(-40).join(' | ')); await t.snap('long');
+await t.page.getByRole('button',{name:/^Pro:/}).last().click(); await t.page.waitForTimeout(3000);
+print((await see()).split(' | ').slice(-45).join(' | ')); await t.snap('pro');
