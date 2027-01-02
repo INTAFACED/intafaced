@@ -752,9 +752,17 @@ it('says how far a payment out of the wallet is', async () => {
     page.end();
     return text;
   };
-  for (const stage of ['waiting', 'submitting', 'on_way', 'cancelling'] as const) expect(await at(stage)).toContain('Rp 45,000Paying');
-  for (const stage of ['waiting', 'submitting', 'on_way', 'cancelling', 'returned', 'cancelled'] as const)
+  for (const stage of ['waiting', 'submitting', 'cancelling'] as const) expect(await at(stage)).toContain('Rp 45,000Paying');
+  for (const stage of ['waiting', 'submitting', 'cancelling', 'returned', 'cancelled'] as const)
     expect(await at(stage)).not.toMatch(/Rp 45,000Paid/);
+  // The bank says `on_way` once the shop has its rupiah, the same moment in which the till says "received". Only the network's last step is open.
+  expect(await at('on_way')).toMatch(/Rp 45,000Paid.*\$2\.43 left your wallet, \$0\.04 of it for us\./);
+  expect(await at('on_way', { inDoubt: true })).toContain('Paid another way too? Then you get it back.');
+  expect(await at('on_way', { elsewhere: true })).toContain('Checking');
+  // From Spending the same word means that it is still under way.
+  expect(await at('on_way', { fromWallet: undefined })).toContain('Checking');
+  // Paid, and the dollars came back all the same: it never turns into "the shop couldn't be paid".
+  expect(await at('returned', { arrivedMs: '1798776001000' })).toContain('The shop was paid. $2.43 is back in your wallet all the same.');
   expect(await at('cancelling')).toContain('$2.43 is on its way back to your wallet.');
   expect(await at('returned')).toContain('The shop couldn’t be paid. $2.43 is back in your wallet.');
   expect(await at('cancelled')).toContain('Nothing left your wallet.');

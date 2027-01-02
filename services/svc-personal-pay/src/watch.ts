@@ -87,6 +87,9 @@ class TurnLost extends Error {
     super('another service of ours may be sending by now');
   }
 }
+/** Between two rounds while something that just went out has no block yet, and for how long: longer than any network here takes for one. */
+const SOON_MS = 400;
+const SOON_FOR_MS = 15_000;
 /** Read side by side, so that one round stays short. */
 const AT_ONCE = 100;
 
@@ -121,13 +124,12 @@ export class Watch {
   private waiting: (() => void)[] = [];
   private wakeUp: () => void = () => (this.awake = true);
   private awake = false;
-  /** Something went out in this round, so the next one is soon: somebody stands at a counter. */
-  private handedIn = false;
+  /** Something went out a moment ago, so until then each round is soon: somebody stands at a counter and waits for the block it gets into. */
+  private soonUntil = 0;
   /** Between two rounds, unless somebody wakes it. */
   private async rest(): Promise<void> {
     const { PERSONAL_PAY_POLL_MS: usual } = this.app.settings;
-    const ms = this.handedIn ? Math.min(usual, 400) : usual;
-    this.handedIn = false;
+    const ms = Date.now() < this.soonUntil ? Math.min(usual, SOON_MS) : usual;
     if (!this.awake)
       await new Promise<void>((done) => {
         const end = setTimeout(done, ms);
@@ -735,7 +737,7 @@ export class Watch {
       // They can have stopped it while that was asked, and then it is never sent.
       if (!(await write(tx, before))) return;
       await client.sendRawTransaction({ serializedTransaction: raw });
-      this.handedIn = true;
+      this.soonUntil = Date.now() + SOON_FOR_MS;
       this.stopAt('sent');
       // Only now is a trouble of before over.
       await sent();

@@ -176,6 +176,7 @@ const FOLLOWS: Readonly<Record<string, Way>> = {
   'desk:boxes': desks,
   'desk:chart:*': fields(SETUP_CHARTS_NAMESPACE),
   'desk:chart-favourites': whole(SETUP_CHARTS_NAMESPACE),
+  'desk:chart-tools': whole(SETUP_CHARTS_NAMESPACE),
   'desk:chart-within': whole(SETUP_CHARTS_NAMESPACE),
   'desk:chart-sets': list(SETUP_CHARTS_NAMESPACE),
   'desk:drawings:*': list(SETUP_CHARTS_NAMESPACE),

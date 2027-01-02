@@ -4,7 +4,7 @@ import type { VenueDepositRoute, VenueWithdrawalTerms } from '../../../features/
 import type { Way } from '../../plug/money';
 import type { Answer } from '../store';
 import { ago, cost, hash, iso, month, moved, none, NOW, passed } from './month.testkit';
-import { handedTo, movedOf, type Departed, type Landing, type Left, type Lists, type Moved, type Own } from './moved';
+import { handedTo, movedOf, namedIn, type Departed, type Landing, type Left, type Lists, type Moved, type Own } from './moved';
 import { movesOf, peopleOf } from './moves';
 import { partsOf } from './past';
 import { waysOf, type WaysIn } from './ways';
@@ -46,6 +46,37 @@ describe('where money is that moves', () => {
     const deposit = first({ arrivals: [{ ...credit, kind: 'deposit', arrivalId: 'external' }] });
     expect(deposit.steps[0]?.words).toBe('Seen on the network');
     expect(deposit.from).toEqual({ where: 'outside', address: null });
+  });
+
+  // Catches: 0.001 ETH that "0x0000…5170" sent a new person, without a word of what it is for, and a stranger's coins told as ours.
+  it('says of the coin for network fees that it came from us, and of no other, and changes no amount', () => {
+    const came = passed('in', 'ETH', '0.001', 1, hash('e'));
+    const ours = { feesFrom: came.with.toLowerCase(), feesOn: came.network };
+    const told = (row: typeof came, gives = {}) => movedOf({ ...none, passed: [row], ...gives })[0]!;
+    const plain = told(came);
+    expect(told(came, ours)).toEqual({
+      ...plain,
+      words: 'ETH for network fees',
+      more: 'From INTAFACED',
+      name: 'INTAFACED',
+      fromUs: true,
+    });
+    expect(first({ passed: [came], ...ours })).toMatchObject({
+      from: { where: 'outside', name: 'INTAFACED' },
+      amount: '0.001',
+      forFees: true,
+      steps: [{ words: 'ETH for network fees, from INTAFACED' }, { words: 'Reached your wallet' }],
+    });
+    for (const other of [
+      { ...came, with: '0xstranger' },
+      { ...came, token: '0xlookalike' },
+      { ...came, network: 'Another network' },
+      { ...came, way: 'out' as const },
+      { ...came, failed: true },
+    ])
+      expect(told(other, ours)).toEqual(told(other));
+    // what the person calls that address doesn't hide who it is
+    expect(namedIn([told(came, ours)], new Map([[ours.feesFrom, 'Mara']]))[0]!.words).toBe('ETH for network fees');
   });
 
   it('tells what leaves, what it costs and what lands, and those add up', () => {

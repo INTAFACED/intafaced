@@ -209,6 +209,70 @@ const guest = (came: string) => {
   s.give(wallet, came);
   return wallet;
 };
+// Catches: a refund that finished while nobody looked and is then missing from the receipt, or there twice, or frees or eats room that isn't there.
+it('a partial refund that nobody saw finish before a restart is on the receipt once, and exactly the rest can still go back', async () => {
+  const [shop, buyer] = [rich(), rich()];
+  const paid = payment('30', { to: shop.wallet, toUser: shop.me, what: { kind: 'purchase', title: 'Shoes', payee: 'Shop' } });
+  const door = s.door('get-paid');
+  expect((await door.take({ userId: buyer.me, wallet: buyer.wallet, takes: [paid] })).ok).toBe(true);
+  await goes(buyer.wallet, paid);
+  const back = (amount: string) =>
+    payment(amount, { to: buyer.wallet, toUser: buyer.me, refunds: paid.key, what: { kind: 'refund', title: 'Shoes', payee: null } });
+  const says = ({ nonce, to, amount, diesAt }: Terms) =>
+    door.givesBack({ userId: shop.me, wallet: shop.wallet, nonce, to, amount, diesAt, came: { from: buyer.wallet, nonce: paid.nonce } });
+  const takes = (terms: Terms) => door.take({ userId: shop.me, wallet: shop.wallet, takes: [terms] });
+  const tooMuch = { ok: false, code: 'money.refund_too_much' };
+  // The two places that know what is left: what the shop announces, and what it promises. A no writes nothing down.
+  const noneBeyond = async (amount: string) => {
+    expect(await says(back(amount))).toEqual(tooMuch);
+    expect(await takes(back(amount))).toEqual(tooMuch);
+  };
+  const receipt = async () => {
+    const all = await buyer.asks.receipts();
+    expect(all).toHaveLength(1);
+    return all[0];
+  };
+
+  const part = back('12.5');
+  expect(await says(part)).toEqual({ ok: true });
+  expect((await takes(part)).ok).toBe(true);
+  await s.send(shop.wallet, part);
+  // The network finishes it. Nothing here looks: in this suite the watch has a round only when it is told to.
+  await s.network.pass(200);
+  expect(s.usdc.units(buyer.wallet as Hex)).toBe(99_982_500_000n);
+  await s.again();
+  expect(await receipt()).toMatchObject({ refunded: '0', refundedBy: [] });
+  await noneBeyond('17.51');
+
+  // The new one catches up from what was written down, and hears the same again: by itself, from the shop, and after one more restart.
+  const caughtUp = async () => {
+    await s.look();
+    const now = await receipt();
+    expect(now).toMatchObject({ fact: { amount: '30' }, refunded: '12.5', refundedBy: [{ amount: '12.5' }] });
+    expect(now?.refundedBy).toHaveLength(1);
+    await noneBeyond('17.51');
+    return now;
+  };
+  const first = await caughtUp();
+  expect(await says(part)).toEqual({ ok: true });
+  expect(await takes(part)).toMatchObject({ ok: true, promises: [{ state: 'final', fact: { amount: '12.5' } }] });
+  expect(await caughtUp()).toEqual(first);
+  await s.again();
+  expect(await caughtUp()).toEqual(first);
+
+  // A draft that nobody asked for makes room for the next one, so the rest is there in full, and once.
+  const [draft, rest] = [back('17.5'), back('17.5')];
+  expect(await says(draft)).toEqual({ ok: true });
+  expect(await says(rest)).toEqual({ ok: true });
+  expect((await takes(rest)).ok).toBe(true);
+  await noneBeyond('0.01');
+  // What is only promised is on no receipt yet.
+  expect(await receipt()).toEqual(first);
+  await goes(shop.wallet, rest);
+  expect(await receipt()).toMatchObject({ refunded: '30', refundedBy: [{ amount: '12.5' }, { amount: '17.5' }] });
+  expect(s.usdc.units(buyer.wallet as Hex)).toBe(100_000_000_000n);
+});
+
 // Catches: somebody who pays a friend above their limit, because the friend once paid them.
 it('what a friend paid frees nothing, whoever says that it goes back', async () => {
   const [alice, bob] = [rich(), rich()];

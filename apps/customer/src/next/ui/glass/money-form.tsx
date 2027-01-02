@@ -1352,7 +1352,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
           <Hold
             thumb
             off={!r || !ready || state !== 'read'}
-            unsent={state === 'read' ? unsent : undefined}
+            unsent={state === 'read' && !must.missing ? unsent : undefined}
             duration={isDip ? safeDip!.holdMs : undefined}
             go={go}
           >

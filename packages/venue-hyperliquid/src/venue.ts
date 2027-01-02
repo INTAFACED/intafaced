@@ -1346,7 +1346,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
       (a): a is string => typeof a === 'string' && a !== '',
     );
     const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
-    this.spend(`exchange:${String(built.action.type)}`, 1 + Math.floor(batch / 40));
+    this.spendSent(String(built.action.type), 1 + Math.floor(batch / 40), this.user(prepared.account));
     const counted = await this.takeFromLock({ action: built.action, owner: prepared.account.owner, nonce: prepared.nonce });
     if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
     const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
