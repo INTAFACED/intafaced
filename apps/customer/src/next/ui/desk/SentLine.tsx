@@ -154,6 +154,7 @@ export function SentLine(): JSX.Element {
             className="sentOne"
             role="alert"
             data-sent={isSent(one.of) ? one.of.out.result : 'note'}
+            data-at={one.of.heard}
             data-rank={one.line.rank}
           >
             {said(one)}
@@ -178,6 +179,7 @@ export function SentLine(): JSX.Element {
             <span
               className="sentOne"
               data-sent={isSent(good.of) ? good.of.out.result : 'note'}
+              data-at={good.of.heard}
               data-reads={good.line.is === 'reads' || undefined}
             >
               {said(good)}

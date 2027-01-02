@@ -4,7 +4,7 @@ import { useFeed, val } from '../desk/core.tsx';
 import { memory } from '../desk/after/memory.ts';
 import type { Plug } from '../../plug.ts';
 import { useLine } from './line.ts';
-import { isSent, NO_STOP, sentOf, useSent, type Sent, type Shown } from './sent.ts';
+import { bareIn, isSent, NO_STOP, sentOf, useSent, type Sent, type Shown } from './sent.ts';
 
 /** What went well has been read by then. Somebody whose hand or focus is on it still reads. */
 const READ_MS = 6_000;
@@ -26,16 +26,16 @@ function useAsksAgain(p: Plug, one: Sent): void {
     }
     if (!waited.current) return;
     waited.current = false;
-    // oxlint-disable-next-line garden/no-unheard-send -- the line says "no answer yet" already, and without an answer that stays true
     void p.send(sealed).then(
       (answer) => {
         if (answer.result === 'unanswered') return;
         one.settled?.(answer);
         sentOf(p).answered(id, answer);
       },
-      () => {},
+      // Still none: the line goes on saying so.
+      () => sentOf(p).answered(id, out),
     );
-  }, [p, lost, held, sealed, id, one]);
+  }, [p, lost, held, sealed, out, id, one]);
 }
 function Judge({ p, one, last, still }: { p: Plug; one: Sent; last: boolean; still: boolean }): null {
   const line = useLine(p, one),
@@ -84,5 +84,12 @@ export function seen(p: Plug, { of, line }: Shown): void {
     left = line.next && 'draft' in line.next && line.next.draft.do === 'protect' ? line.next.draft.market : null,
     now = val(bare.read());
   if (left && now?.market === left) bare.set(null);
-  sentOf(p).drop(of.id);
+  const list = sentOf(p),
+    market = bareIn({ of, line }),
+    { all, lines } = list.read();
+  // The same missing stop was said once for every order into that trade.
+  const same = all.filter(
+    (x) => x.scope === of.scope && market !== null && bareIn({ of: x, line: lines.get(x.id) ?? line }) === market && lines.has(x.id),
+  );
+  for (const one of [...same, of]) list.drop(one.id);
 }

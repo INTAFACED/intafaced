@@ -52,6 +52,7 @@ export interface Line {
   readonly facts: readonly { readonly words: string; readonly tone?: 'pos' | 'neg' | 'warn' | undefined }[];
   /** What to do about it. */ readonly next?:
     { readonly words: string; readonly draft: Draft } | { readonly words: string; readonly open: 'orders' };
+  /** Only some of it filled, which stays its own news beside a missing stop. */ readonly part?: boolean;
   /** Late answers that this line tells, so nothing else tells them again. */ readonly told?: readonly Told[];
 }
 export const NO_STOP = 0,
@@ -130,9 +131,11 @@ export function useSent(p: Plug): { readonly all: readonly Entry[]; readonly bad
       const line = isSent(of) ? lines.get(of.id) : noteLine(of);
       return line ? [{ of, line: isSent(of) && of.more ? { ...line, facts: [...line.facts, { words: of.more }] } : line }] : [];
     });
+  const bad = shown.filter((x) => x.line.is === 'bad').sort((a, b) => a.line.rank - b.line.rank || b.of.heard - a.of.heard);
   return {
     all,
-    bad: shown.filter((x) => x.line.is === 'bad').sort((a, b) => a.line.rank - b.line.rank || b.of.heard - a.of.heard),
+    // Five orders into one trade without its stop are one missing stop, asked for again where the last of them wanted it.
+    bad: bad.filter((x, i) => bareIn(x) === null || bad.findIndex((y) => bareIn(y) === bareIn(x)) === i),
     good: shown.findLast((x) => x.line.is !== 'bad') ?? null,
   };
 }
@@ -140,6 +143,11 @@ export interface Shown {
   readonly of: Entry;
   readonly line: Line;
 }
+/** The market whose stop a line misses. Null: it says something else. */
+export const bareIn = ({ of, line }: Shown): string | null =>
+  line.is === 'bad' && line.rank === NO_STOP && !line.part && isSent(of) && 'market' in of.sealed.draft
+    ? (of.sealed.draft.market ?? null)
+    : null;
 const noteLine = ({ words, bad }: Note): Line => ({ is: bad ? 'bad' : 'good', rank: bad ? REFUSED : FINE, head: words, facts: [] });
 
 /** The stops that go with the orders a cancel takes away, each with its market, as they stand before it is sent. An exchange lists them on their own. */

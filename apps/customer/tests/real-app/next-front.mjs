@@ -539,8 +539,26 @@ export async function acceptWider(page) {
   await reviewOf(page).getByRole('checkbox', { name: 'Accept wider stop' }).check();
 }
 /** Sends what was reviewed, with an impatient second press. */
-export const send = ({ page }) => yes(page).dblclick();
-/** What the page says became of it: `accepted`, `refused` or `unanswered`. */
+export const send = async ({ page }) => {
+  asked.set(page, await page.evaluate(() => Date.now()));
+  await yes(page).dblclick();
+};
+/** When the last order of a page was sent: a line that stood before says nothing about it. */
+const asked = new WeakMap();
+/** The desk says what became of an order in a line at its foot. A press on the newest one opens its receipt in full. */
+export async function openReceipt(page) {
+  const lines = page.locator('.sentOne:is([data-sent="accepted"], [data-sent="refused"], [data-sent="unanswered"])');
+  const all = await lines.evaluateAll((every) => every.map((one) => Number(one.dataset.at)));
+  const newest = Math.max(...all);
+  if (!(newest >= (asked.get(page) ?? 0))) return;
+  // What went well leaves by itself. A receipt that opened meanwhile lies over it.
+  await lines
+    .nth(all.indexOf(newest))
+    .locator('.sentWords')
+    .click({ timeout: 2_000 })
+    .catch(() => {});
+}
+/** What the page says became of it: `accepted`, `refused` or `unanswered`. Its receipt is open then. */
 export async function answer({ page }) {
   const said = { Receipt: 'accepted', Declined: 'refused', Unconfirmed: 'unanswered' };
   let got = null;
@@ -548,6 +566,7 @@ export async function answer({ page }) {
   const look = async () => {
     const [seen] = await reviewOf(page).evaluateAll((all) => all.map((one) => ({ name: one.ariaLabel, words: one.innerText })));
     got = seen && said[seen.name] ? { result: said[seen.name], words: seen.words } : null;
+    if (!seen) await openReceipt(page);
     return got?.result ?? null;
   };
   await expect.poll(look, { timeout: 45_000, message: 'the page says what became of it' }).not.toBeNull();

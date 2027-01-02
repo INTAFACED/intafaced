@@ -921,7 +921,7 @@ function WorkspaceApp({
     here?.({ room: 'desk', market: match.market });
   }, [stopLink, positions, modal, p.mode, p.lines, here]);
   // An order whose answer came late and that arrived whole needs nobody, so it is said in passing. Its own window says it there, so here it is said to
-  // whoever closed that. After every other answer somebody may have to act: `LateNews` keeps those until they were read.
+  // whoever closed that. After every other answer somebody may have to act: `SentLine` keeps those until they were read.
   const told = val(useFeed(toldOf(p)))?.find((one) => one.whole),
     heard = useRef({ account: noticeAccount, at: Date.now() }),
     reviewing = !!modal && typeof modal === 'object' && 'draft' in modal;

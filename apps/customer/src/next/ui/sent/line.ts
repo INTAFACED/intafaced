@@ -132,7 +132,7 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
       : status?.uncovered
         ? `${units(status.uncovered)} of ${units(pos.size)} ${b} has no stop loss`
         : `${b} stop loss: ${(status?.status ?? 'unconfirmed').toLowerCase()}`;
-    return noStop(d.market, asked, [said(did), said(`${units(pos.size)} ${pos.side} open`)], how);
+    return { ...noStop(d.market, asked, [said(did), said(`${units(pos.size)} ${pos.side} open`)], how), part: !!partial };
   }
   if (nothing)
     return {

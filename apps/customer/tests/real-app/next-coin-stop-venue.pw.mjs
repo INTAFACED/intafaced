@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { api, toUnits } from './stack.mjs';
 import { venueRecord, venueInfo, testDeposit, otherTraderKey, otherTraderRun, testVenue } from './venue.mjs';
-import { asksFor, expectFront, openToTrade, windowsAway, numbersIn } from './next-front.mjs';
+import { asksFor, expectFront, openReceipt, openToTrade, windowsAway, numbersIn } from './next-front.mjs';
 
 const run = nextVenue('coin-stop');
 const wait = { timeout: 30_000 };
@@ -120,6 +120,7 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
   await expect(page.getByRole('dialog', { name: 'Review · Remove BTC stop' })).toContainText('Remove the stop loss at 55,000');
   await confirm.dblclick();
   const receipt = page.getByRole('dialog', { name: 'Receipt' });
+  await expect.poll(async () => (await openReceipt(page), receipt.count()), wait).toBe(1);
   await expect(receipt.getByRole('heading', { name: 'Stop removal accepted' })).toBeVisible(wait);
   await expect(receipt).not.toContainText('Unconfirmed');
   await expect.poll(async () => (await stops()).map((o) => o.status), wait).toEqual(['cancelled']);
