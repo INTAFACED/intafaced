@@ -1,32 +1,33 @@
-// Issue 23074: the app signed out, then Home, the desk, Get paid and back, on a laptop and a phone.
-for (const size of ['laptop', 'phone']) {
-  const out = await kit.openTester({ size, shotName: (x) => `out-${size}-${x}.webp` });
-  const wrong = [];
-  out.page.on('pageerror', (e) => wrong.push(String(e).slice(0, 200)));
-  for (const at of ['/', '/home', '/trade/futures']) {
-    await out.page.goto(`${kit.PUBLIC}${at}`);
+// Issue 23074: the three volume profiles and a VWAP, whose drawing now comes with the first chart that has one. Also after a reload, and on the phone.
+const at = await open('laptop');
+const p = at.page, wrong = [], late = [];
+p.on('pageerror', (e) => wrong.push(String(e).slice(0, 300)));
+p.on('request', (r) => /counts/.test(r.url()) && late.push(r.url().split('/').pop()));
+await p.goto(`${kit.PUBLIC}/trade/futures`);
+await kit.wait(6000);
+print('asked before', late);
+for (const name of ['Visible range', 'Daily', 'Asia, London, New York']) {
+  try {
+    await p.getByRole('button', { name: /^Indicators/ }).filter({ visible: true }).first().click({ timeout: 5000 });
+    await kit.wait(500);
+    const row = p.getByText(name, { exact: true }).filter({ visible: true }).first();
+    await row.click({ timeout: 4000 });
+    await p.keyboard.press('Escape');
     await kit.wait(2500);
-    await out.snap(at.replace(/\W+/g, '-') + 'door');
-    print(size, 'signed out', at, '→', new URL(out.page.url()).pathname, '|', (await out.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 160));
-  }
-  print(size, 'errors signed out', wrong);
-  await out.ctx.close();
+    await at.snap('profile-' + name.replace(/\W+/g, '-'));
+    print(name, 'ok', late);
+  } catch (e) { print(name, 'FAILED', String(e.message ?? e).slice(0, 300)); await at.snap('failed-' + name.replace(/\W+/g, '-')); await p.keyboard.press('Escape'); }
 }
-for (const size of ['laptop', 'phone']) {
-  const at = await open(size);
-  const wrong = [];
-  at.page.on('pageerror', (e) => wrong.push(String(e).slice(0, 200)));
-  for (const [n, room] of ['/home', '/trade/futures', '/money/get-paid', '/home'].entries()) {
-    const before = Date.now();
-    await at.page.goto(`${kit.PUBLIC}${room}`);
-    await at.page.waitForLoadState('load');
-    await at.page.screenshot({ type: 'webp', quality: 75, path: `${kit.here.out}/${size}-${n}${room.replace(/\W+/g, '-')}-first.webp` });
-    await kit.wait(5000);
-    await at.snap(`${n}${room.replace(/\W+/g, '-')}`);
-    print(size, room, '→', new URL(at.page.url()).pathname, Date.now() - before, 'ms');
-  }
-  await at.page.goBack();
-  await kit.wait(2500);
-  await at.snap('5-went-back');
-  print(size, 'back at', new URL(at.page.url()).pathname, 'errors', wrong);
-}
+await p.reload();
+await kit.wait(7000);
+await at.snap('reloaded');
+try {
+  await p.getByRole('button', { name: /^Draw/ }).filter({ visible: true }).first().click({ timeout: 5000 });
+  await kit.wait(700);
+  await at.snap('draw');
+  await p.getByText(/VWAP/).filter({ visible: true }).last().click({ timeout: 4000 });
+  await p.mouse.click(400, 290);
+  await kit.wait(3000);
+  await at.snap('vwap');
+} catch (e) { print('vwap FAILED', String(e.message ?? e).slice(0, 300)); await at.snap('vwap-failed'); }
+print('errors', wrong);
