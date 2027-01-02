@@ -3,8 +3,8 @@ export default {
   called: ['payment partner', 'connect a partner', 'partner exam', 'SNAP', 'rupiah partner', 'partner format'],
   for: 'Lets a licensed partner pay shops in place of the pretend one, with one small format file for each.',
   never: [
-    'A payment is sent to a partner once. Afterwards it is only asked for, also after a crash.',
-    'No answer is never called a no.',
+    'A partner hears of each payment once. Afterwards it is only looked up, also after a crash.',
+    'Silence is never taken for a no.',
     'It talks to nobody but a stand-in on this computer until the owner says yes.',
   ],
   note: 'Switched off: no stack starts it. A partner passes the exam before it is connected.',
