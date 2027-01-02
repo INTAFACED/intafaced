@@ -1,8 +1,6 @@
-await t.go('/trade/BTC'); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/^(Open the desk|Desk)$/}).first().click(); await page.waitForTimeout(6000);
 const box = page.getByRole('checkbox',{name:'Spread over time'});
 const has = await box.count();
-if (has) await box.check();
-await page.waitForTimeout(1500);
-await t.snap('l-ticket');
-const ctl = await page.locator('input, button').evaluateAll(els=>els.filter(e=>e.offsetParent && e.getBoundingClientRect().x>1190).map(e=>e.tagName+':'+e.type+':'+((e.getAttribute('aria-label')||e.innerText||e.closest('label')?.innerText||'').replace(/\n/g,' ').trim()).slice(0,40)+'='+(e.value||'')));
-return {has, ctl};
+if (has) { await box.check(); await page.waitForTimeout(1000); }
+await t.snap('l-desk');
+return {has, url: page.url(), txt:(await page.locator('body').innerText()).slice(0,300)};
