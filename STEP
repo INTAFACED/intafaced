@@ -1,2 +1,4 @@
-const p = op; const shot = async (n) => { await p.screenshot({ path: '/tmp/'+n+'.png' }).catch((e)=>print(e.message)); O.page = O.page; };
-print(Object.keys(kit).filter((x) => /clock|chain|snap|lang/i.test(x)).join(' '), String(kit.clock).slice(0,600), String(O.snap).slice(0,500));
+const q = O.page; await q.goto(U + '/uc/account?kept=money'); await till(q, /Heir/, 20000); await openRow(q, 'Heir'); await q.waitForTimeout(800); await row(q,'Heir').scrollIntoViewIfNeeded(); await row(q,'Heir').evaluate((e)=>e.scrollIntoView({block:'start'})); await O.snap('heir-en');
+await q.evaluate(() => localStorage.setItem('if.speech','es')); await q.goto(U + '/uc/account?kept=money'); await q.waitForTimeout(6000); print('ES', await say(q, 1500));
+const h = k(q).locator('.y-row',{hasText:/Hereder/}).first(); await tap(h); await q.waitForTimeout(800); await h.evaluate((e)=>e.scrollIntoView({block:'start'})); print('ES HEIR', await txt(box(q), 1200)); await O.snap('heir-es');
+const d = k(q).locator('.y-row',{hasText:/[Ll]ímite diario/}).first(); await tap(d); await q.waitForTimeout(800); print('ES LIMIT', await txt(box(q), 700)); await q.evaluate(() => localStorage.setItem('if.speech','en'));
