@@ -213,9 +213,8 @@ it('refuses an address where the money would be lost', async () => {
   const at = (to: string) => w.no(yan, call.SENDS_CREATE, { body: { id: randomUUID(), to, amount: '1', note: '' } });
   const { token, addresses } = (await w.ok(yan, call.OVERVIEW_READ)).standing;
   expect(addresses).toBe(true);
-  const mistyped = yan.wallet.address.replace(/[a-fA-F](?=[^a-fA-F]*$)/, (c) =>
-    c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase(),
-  );
+  // A fixed address, its last letter typed big. One in 4,000 random ones has no other capital than the one that changes, and nothing is wrong with one in small letters.
+  const mistyped = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD';
   for (const to of [token, w.app.network.vault, `0x${'0'.repeat(40)}`, mistyped])
     expect(await at(to)).toBe('400 personal_pay.address_wrong');
   expect(await at(yan.wallet.address)).toBe('400 personal_pay.yourself');
