@@ -512,7 +512,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
         name={o.lead}
         sub={o.under}
         figure={o.figure}
-        more={when(m.startedAt)}
+        more={speech.date(when(m.startedAt), m.startedAt)}
       />
       <div className="body">
         {o.now ? <p className="lead">{o.now}</p> : null}

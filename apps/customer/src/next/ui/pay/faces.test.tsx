@@ -1199,6 +1199,42 @@ test('whoever can’t be found yet reads it as far in as the title of the card, 
   }
 });
 
+// Catches: "@trader_0123456789ab, every we…": the words that say what a row is stand behind the name, and every new account has a long one (#23010).
+test('a row on the phone goes on under a long name instead of cutting off what it is', async () => {
+  const look = document.head.appendChild(document.createElement('style'));
+  // The phone's rows stay on one line. What the payments say of their own comes after it.
+  look.textContent = `.ph .ln-row { white-space: nowrap; }\n${
+    readFileSync(join(import.meta.dirname, 'lines.css'), 'utf8')
+      .match(/^\.ph \.pay-line:not[^{}]*\{[^{}]*\}/gm)
+      ?.join('\n') ?? ''
+  }`;
+  const who: Payee = { handle: 'trader_0123456789ab', was: null, lastPaid: 1 },
+    lineOf = async (some: Partial<PayItem>): Promise<HTMLElement> => {
+      await show(
+        plugOf(payOf({})),
+        <div className="ph">
+          <PayLine x={item({ who, way: 'out', may: [], note: null, ...some })} />
+        </div>,
+      );
+      return box.querySelector<HTMLElement>('.ln b')!;
+    };
+  try {
+    for (const [some, words, wraps] of [
+      [{ kind: 'repeat', state: 'runs', every: 'week' }, '@trader_0123456789ab, every week', 'normal'],
+      [{ kind: 'link', state: 'collected' }, '@trader_0123456789ab collected your link', 'normal'],
+      [{ way: 'in', may: ['yes'] }, '@trader_0123456789ab asks you', 'normal'],
+      // A bill is called by a note of any length, so it stays on one line.
+      [{ kind: 'bill', who: null, note: 'Dinner', parts: [] }, 'Dinner', 'nowrap'],
+    ] as const) {
+      const line = await lineOf(some as Partial<PayItem>);
+      expect(line.textContent).toBe(words);
+      expect(getComputedStyle(line).whiteSpace, words).toBe(wraps);
+    }
+  } finally {
+    look.remove();
+  }
+});
+
 // Catches: "Your wallet has $0, and this needs $10" over a payment whose $10 the wallet keeps for it.
 test('what the wallet keeps for a payment is enough for that one', async () => {
   const review = partial<PayReviewed>({

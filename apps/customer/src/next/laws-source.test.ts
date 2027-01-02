@@ -5185,6 +5185,7 @@ live/say/portfolio.ts
   stop #% → num·2 | pct
 live/say/reader.ts
   # is far from the price of → n
+  # is → start ×2
   # or → size
   # times the risk → n
   #× leverage → n ×2
@@ -5204,7 +5205,7 @@ live/say/reader.ts
   =asked → amount
   =at → entry | stop ×2 | target | price·1 | mark | div#0:cost | div#1:size | stop.price
   =away → low
-  =bare → size
+  =bare → size | n
   =bestPos → index
   =big → div#0:asked ×2 | div#1:start
   =bought → t.low
@@ -5231,6 +5232,8 @@ live/say/reader.ts
   =m → low
   =many → exact
   =means → n ×2
+  =much → amount
+  =now → ask | bid
   =off → low
   =ok → below
   =one → n | round·0 | round#0:equity
@@ -5238,7 +5241,6 @@ live/say/reader.ts
   =orders → low ×3
   =part → div#0:n ×2 | div#1:worth | min#0:ONE | min#1:div·ceil | div#1:have
   =partly → share | size
-  =passed → ask | bid
   =pct → num·2
   =price → mul#0:from | mul#1:n
   =profit → low
