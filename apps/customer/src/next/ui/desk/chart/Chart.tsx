@@ -50,7 +50,7 @@ import './chart.css';
 import './replay.css';
 import { counts } from './counted';
 import { shapeInk } from './shape-ink';
-import { NONE, type Drawing, type Shape, isAnchor } from './drawings';
+import { NONE, type Drawing, type Shape, isAnchor, toolFor } from './drawings';
 import { Draw, DrawMenu, toolKey, useDrawAsked } from './Draw';
 import { Typed } from './Typed';
 import { begins } from '../chart-focus';
@@ -970,7 +970,7 @@ function Normal({ stage, m }: { stage: Stage; m: Market }) {
 
 function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }) {
   const [text, type] = useState(d.words ?? ''),
-    spot = d.at[0]!,
+    spot = d.at[toolFor(d).spots - 1] ?? d.at[0]!,
     over = useRef(false);
   const end = (save: boolean) => {
     if (over.current) return;

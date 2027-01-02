@@ -8240,6 +8240,10 @@ ui/desk/chart/feed.ts
   () → stop | whole ×4 | raw
   =old → raw
   =whole → value
+ui/desk/chart/fit.ts
+  .explains → min·1
+  =strays → max·0
+  fitOf() opens#0 → min#0:a | min#1:b | max#0:a | max#1:b
 ui/desk/chart/loop.ts
   =draw → add#0:one
   wake() → add#0:one
@@ -8391,7 +8395,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → traded | fonts.ready | others ×6 | anchor ×8 | picked ×9 | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | moved ×2 | feed.waits | quote.last | max·1 | round#0:dpr | max·0 ×3 | was | add#0:what | left ×3 | fall | min#0:X | min#1:x | min#1:y | free ×2
+  () → traded | fonts.ready | others ×6 | anchor ×8 | picked ×9 | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | moved ×2 | feed.waits | quote.last | max·1 | round#0:dpr | max·0 ×3 | was | add#0:what | here | left ×3 | fall | min#0:X | min#1:x | min#1:y | free ×2
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v | p
   .exact → v | p
   .h → max#0:h ×2 | max#1:p ×2
@@ -8524,11 +8528,17 @@ ui/desk/chart/study-draw.ts
   drawTraces() fillRect#3 → max·1
 ui/desk/chart/tools/dates.ts
   Date range .draw → max·16
+ui/desk/chart/tools/ellipse.ts
+  =round → max·1 ×2
+  Ellipse .body → round#0:c
+  Ellipse .draw → round#0:at
 ui/desk/chart/tools/geometry.ts
   =far → abs#0:dx | abs#0:dy
   =k → max·0 | max#1:min·1 | min#1:k
   =within → min#0:one | min#1:two | max#0:one | max#1:two
   =x → max#0:right | min#0:left
+ui/desk/chart/tools/info.ts
+  Info line .draw → p ×2
 ui/desk/chart/tools/measure.ts
   =from → p
   =its → up | down
@@ -8550,9 +8560,15 @@ ui/desk/chart/tools/profile.ts
   =top → low | size
   Volume profile .body → low ×2 | size
   Volume profile .draw → round#0:x ×2 | min#0:x1 | min#1:right | max#0:x0 | max#1:left
+ui/desk/chart/tools/regression.ts
+  =line → from ×2 | to ×2
+  =text → toFixed·2
+  Regression trend .counts → min#0:t | min#1:t | max#0:t | max#1:t
 ui/desk/chart/tools/say.ts
   =m → abs#0:ms
   =share → div·half-up | sub#0:b | sub#1:a | div#1:a
+ui/desk/chart/tools/waves.ts
+  =text → toFixed·3
 ui/desk/chart/traded-layer.ts
   () → profiles.size | is.stands | add#0:id | min·300
   .open → to

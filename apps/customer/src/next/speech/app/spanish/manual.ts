@@ -388,8 +388,8 @@ export default {
     '`+ - * /`, `max`, `min`, `abs`, `crossover`, `crossunder`, `and`, `or`, `not`, y `close > open ? 1 : 0`.',
   'Where it stands': 'Dónde se dibuja',
   'on the price when it is a price itself, else below the chart.': 'sobre el precio cuando es un precio, si no, debajo del gráfico.',
-  'It is one line of numbers, not a whole script. An alert can’t follow it yet.':
-    'Es una línea de números, no un script entero. Una alerta todavía no puede seguirlo.',
+  'It is one line of numbers, not a whole script. An alert can follow it: press its name on the chart, or choose **Formula** in a new alert.':
+    'Es una línea de números, no un script entero. Una alerta puede seguirla: pulsa su nombre en el gráfico, o elige **Fórmula** en una alerta nueva.',
   'Test an idea, and let it trade': 'Prueba una idea, y déjala operar',
   'Write a trading idea in your own words and see what it would have made on real past prices, after every cost. If it holds up, you can automate it.':
     'Escribe una idea de trading con tus palabras y mira qué habría hecho con precios pasados reales, después de todos los costos. Si se sostiene, puedes automatizarla.',

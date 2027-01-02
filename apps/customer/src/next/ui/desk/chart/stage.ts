@@ -38,6 +38,7 @@ import {
 } from './drawings.ts';
 import type { Steps, Way } from '../doing.ts';
 import type { Anchors, Ran } from './anchors.ts';
+import type { Fit } from './fit.ts';
 import { isApple } from '../../../base/keys.ts';
 import { Feed } from './feed.ts';
 import { type Drawn, rest, wake } from './loop.ts';
@@ -627,7 +628,8 @@ export class Stage implements Drawn {
       this.firstBefore = first;
     }
     this.stale = this.moved = true;
-    if (this.drawings.some(isAnchor))
+    const last = list.at(-1)?.t ?? 0;
+    if (this.drawings.some((d) => (toolFor(d).counts?.(d.at)?.[1] ?? -1) >= last))
       this.anchorLate ||= window.setTimeout(() => {
         this.anchorLate = 0;
         this.lay('back');
@@ -1641,6 +1643,7 @@ export class Stage implements Drawn {
         const run = this.vwapOf(d);
         return typeof run === 'string' ? null : run;
       },
+      fit: (d: Drawing) => this.fitted(d),
       at: (place: number) => this.xOf(place),
       place: (x: number) => this.placeOfX(x),
       left: 0,
@@ -1656,6 +1659,23 @@ export class Stage implements Drawn {
   /** The average price since the candle it stands on, as far as candles may be seen. */
   vwapOf(d: Drawing): Ran {
     return this.counted() ? this.anchors!.of(d, this.here) : 'coming';
+  }
+  private nearest = new Map<string, { key: string; is: Fit | null }>();
+  /** The line that lies closest to the closes between two candles. A hand asks for it at every step, so it is kept until something it stands on changes. */
+  private fitted(d: Drawing): Fit | null {
+    const [from, to] = toolFor(d).counts?.(d.at) ?? [],
+      { list, iv, whole, until } = this.here,
+      last = list.at(-1),
+      can = this.counted();
+    if (!can || from === undefined || to === undefined || !last) return null;
+    const log = this.setup.scale === 'log',
+      key = [from, to, iv, whole, until, log, to >= last.t ? `${last.t} ${last.c}` : ''].join(),
+      was = this.nearest.get(d.id);
+    if (was?.key === key) return was.is;
+    const is = can.fitOf(list, iv, from, to, log, (c) => this.hidden(c));
+    if (this.nearest.size > 200) this.nearest.clear();
+    this.nearest.set(d.id, { key, is });
+    return is;
   }
   /** When a candle began, as the pointer says it. */
   whenOf = (t: Time): string => fullTime(t, lasts(this.setup.iv) >= DAY, this.plug.replayAt ?? Date.now());
@@ -2770,7 +2790,7 @@ export class Stage implements Drawn {
         at =
           grip === 'body' || toolFor(first).on
             ? this.hit(p.x, p.y, false, kindOf(first))
-            : this.aimed(e, p, spotsOf(kindOf(first)) === 2 ? first.at[grip ? 0 : 1] : undefined);
+            : this.aimed(e, p, spotsOf(kindOf(first)) === 2 && first.at.length === 2 ? first.at[grip ? 0 : 1] : undefined);
       this.pencil.now = moved(this.pencil.first, this.pencil.grip, this.pencil.from, at, (v) => Number(this.exact(v)));
       this.lay('back');
       return;
@@ -2821,7 +2841,7 @@ export class Stage implements Drawn {
       if (k?.new) {
         if (h.moved) this.keep((all) => [...all, k.now], k.now.id);
       } else if (k && h.moved) this.keep((all) => all.map((d) => (d.id === k.now.id ? { ...d, at: k.now.at } : d)));
-      else if (k?.first.shape === 'text') this.ears.write(k.first);
+      else if (k && toolFor(k.first).asks) this.ears.write(k.first);
     } else if (h.what === 'draw') {
       // Pulled in one go, or set point by point: both work. A line by hand ends where the hand lets go.
       if (this.brushes && !h.moved) this.making = null;
@@ -2847,7 +2867,8 @@ export class Stage implements Drawn {
   private twice(e: MouseEvent): void {
     this.money.forget();
     const p = this.spot(e);
-    if (this.markAt(p.x, p.y) || this.tool || this.choosing) return;
+    // The second press ended a drawing: it asks for nothing more.
+    if (this.markAt(p.x, p.y) || this.tool || this.choosing || performance.now() - this.drawnAt < 600) return;
     if (p.x > this.X) this.manual = null;
     else if (p.y > this.foot) {
       this.barTo = this.firstBar;
@@ -3004,6 +3025,7 @@ export class Stage implements Drawn {
         this.zoom(0.8);
         return true;
       case 'Enter':
+        if (this.endsLine()) return true;
         // The price the arrows went to. Where a resting mouse happens to point is nobody's choice.
         if (this.ears.picks && !this.keys) return false;
         if (this.pointer) this.money.name(this.priceAt(this.pointer.y));
@@ -3032,7 +3054,8 @@ export class Stage implements Drawn {
   protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y), pressed = false): void {
     const shape = this.tool as Shape;
     if (this.making) {
-      if (this.making.at.length >= spotsOf(shape)) this.finish(at);
+      if (this.again(at)) this.endsLine();
+      else if (this.making.at.length >= spotsOf(shape)) this.finish(at, pressed);
       else this.making = { ...this.grown(this.making, at), at: [...this.grown(this.making, at).at, at] };
       return;
     }
@@ -3055,21 +3078,41 @@ export class Stage implements Drawn {
     } else if (spots === 1) {
       const d = begun(id, shape, [at]);
       this.keep((all) => [...all, d], id);
-      this.drawnOne(shape);
-      if (shape !== 'text') return;
-      if (pressed) this.wordless = d;
-      else this.ears.write(d);
+      this.drawnOne();
+      this.asked(d, pressed);
     } else this.making = begun(id, shape, [at, at]);
   }
-  protected finish(at: Spot): void {
+  private asked(d: Drawing, pressed: boolean): void {
+    if (!toolFor(d).asks) return;
+    if (pressed) this.wordless = d;
+    else this.ears.write(d);
+  }
+  /** One that goes on was pressed where its last point stands. */
+  private again(at: Spot): boolean {
+    const d = this.making,
+      was = d && toolFor(d).more ? d.at.at(-2) : undefined;
+    return !!was && Math.hypot(this.xAt(was.t) - this.xAt(at.t), this.yAt(was.p) - this.yAt(at.p)) < this.knob + 4;
+  }
+  /** One that goes on is done, with the points that were set and not the one in the hand. */
+  private endsLine(): boolean {
+    const d = this.making;
+    if (!d || !toolFor(d).more) return false;
+    this.making = null;
+    if (d.at.length > 2) this.keep((all) => [...all, { ...d, at: d.at.slice(0, -1) }], d.id);
+    this.drawnOne();
+    return true;
+  }
+  protected finish(at: Spot, pressed = false): void {
     const d = this.making && this.grown(this.making, at);
     if (!d) return;
-    if (d.at.length < spotsOf(kindOf(d))) {
+    const { hand, on, more } = toolFor(d);
+    // A press that shook isn't a second point.
+    if (this.again(at)) return;
+    if (more || d.at.length < spotsOf(kindOf(d))) {
       this.making = { ...d, at: [...d.at, at] };
       return;
     }
     this.making = null;
-    const { hand, on } = toolFor(d);
     if (hand) {
       const its = stroked(
         d.at,
@@ -3080,9 +3123,10 @@ export class Stage implements Drawn {
       this.keep((all) => [...all, { ...d, ...its }], d.id);
       return this.drawnOne();
     }
-    // Between two lines that are the same nothing was traded.
-    if (on !== 'border' || d.at[0]?.t !== d.at[1]?.t) this.keep((all) => [...all, d], d.id);
+    // Between two candles that are the same nothing was traded.
+    if (!on || d.at[0]?.t !== d.at[1]?.t) this.keep((all) => [...all, d], d.id);
     this.drawnOne();
+    this.asked(d, pressed);
   }
   /** Every change is made to what stands by now, never to what this page read first: another tab may have drawn since. */
   private catchUp(): void {
@@ -3173,9 +3217,12 @@ export class Stage implements Drawn {
       this.manual = aired(this.setup.scale, { lo: Math.min(r.lo, lo), hi: Math.max(r.hi, hi) }, 0.05);
     this.redraw();
   }
-  /** A line is drawn. The tool goes, unless somebody wants it for the next one. A text is written first. */
-  private drawnOne(shape?: Shape): void {
-    if (shape === 'text' || !this.ears.stays?.()) this.ears.tool(null);
+  /** When the last one was drawn. */
+  private drawnAt = Number.NEGATIVE_INFINITY;
+  /** A line is drawn. The tool goes, unless somebody wants it for the next one. Words are written first. */
+  private drawnOne(): void {
+    this.drawnAt = performance.now();
+    if (toolOf(this.tool)?.asks || !this.ears.stays?.()) this.ears.tool(null);
   }
   /** The price under the pointer. Null: it stands on no price of this chart. */
   priceUnder(): Dec | null {
