@@ -8858,64 +8858,83 @@ ui/desk/parts/AlertsBox.tsx
   =name → price
   at # → rang.price
 ui/desk/parts/Book.tsx
-  .width → min·100 | min#1:total | min#1:max·1e-12 | max#0:max
+  .price → price
   =L → level ×2
   =a → total
+  =aa → total
   =all → total
   =at → value ×2
   =b → total
+  =bb → total
   =before → value
+  =c → min#0:rows ×2 | max#0:asks.length ×2 | max#1:bids.length ×2
   =cap → max#0:limit
+  =cls → last
   =count → min#0:rows | max#0:na | max#1:nb
-  =fine → sizeStep
-  =here → plain#0:price
+  =fine → sizeStep ×2
+  =here → plain#0:price ×3
+  =key → plain#0:price
   =level → max#1:max·1 | max#1:lines
   =longStep → mark
   =max → max#0:a | max#1:b
-  =px → price
+  =mx → max#0:aa | max#1:bb
+  =n → min#0:count | min#1:length
+  =na → min#0:rows | min#1:asks.length
+  =nb → min#0:rows | min#1:bids.length
+  =price → price
+  =px → price | dataset.price
+  =ratio → min·1 | min#1:max·1e-12 | max#0:max
   =rows → max·1 | max#1:min·20
   =saved → value
+  =scale → total
   =shown → price | size ×2 | sizeStep
   =sizes → size
+  =sp → sub#0:price | sub#1:price
   =spare → max·0
   =spread → sub#0:price | sub#1:price
   =sum → add#0:sum | add#1:size
   =summary → min·200
   =sz → size ×2
+  =text → last
   =tick → mark
   =tight → price
+  =tk → mark
+  =tot → total ×3 | min·3 ×2 | min#1:fine ×2
+  =v → value ×2
   =way → last
   =whole → size | sizeStep
   =wholeSz → size
+  =writeBook → ratio | spread
   =xy → total
   Asks → pct·0
+  Asks# → pct·0
   High → high24h
   Hourly · bars → move | low24h | high24h
   Low → low24h
-  Mark# → mark
+  Mark# → mark ×2
   Price grouping → mul·half-up | mul#0:tick
   View only Set limit · # ## → price
+  data-price=<button → price
   data-price=View only Set limit · # ## → price
-  data-price=· View only Ask Bid · Limit at · # ## → price
   decimals() → min#0:most | min#1:max·0
   heavy=<Trade → size
   inset(0 0 #px) → max·0
-  key=<div → price
-  key=· View only Ask Bid · Limit at · # ## → price
+  nextWay() → last ×2
   onChange=Price grouping → target.value | target
   onChange=Smallest trade shown → target.value | target
   onClick=View only Set limit · # ## → price
-  onClick=· View only Ask Bid · Limit at · # ## → price
   onScroll=<div → min#0:length
   price=<OneClick → point.price
+  ref=<i → current.ratio
+  ref=<span → current.spread
   sizeIn() short#0 → size
   sumOf() short#0 → all
-  useWay() → last ×2
   value=<option → mul·half-up | mul#0:tick
+  writeRow() → dataset.price
   · Limit at# → price
-  · View only Ask Bid · Limit at · # ## → total ×3 | min·3 ×2 | min#1:fine ×2
   …Paused No asks No bids Grouped Spread → last
   ▲ Bids → pct·0 | share
+  ▲ Bids# → pct·0 | sh
 ui/desk/parts/Borrowed.tsx
   =asked → borrowed
   =on → borrowed
@@ -17159,7 +17178,7 @@ ui/desk/margins.ts → 1 | 0
 ui/desk/one-click-send.ts → 2 | 1
 ui/desk/parts/AccountBox.tsx → 1 | 2
 ui/desk/parts/ActivityNotice.tsx → 9 | 0
-ui/desk/parts/Book.tsx → 15 | 5
+ui/desk/parts/Book.tsx → 23 | 7
 ui/desk/parts/ContextPanels.tsx → 8 | 4
 ui/desk/parts/DepthCost.tsx → 4 | 2
 ui/desk/parts/Exposure.tsx → 4 | 1

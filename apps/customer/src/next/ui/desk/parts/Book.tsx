@@ -1,10 +1,21 @@
 import { dayOf } from '../../../base/day';
 import { NyMark } from '../../../base/day-words';
-import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Dec, Market, Level, Print } from '../../../plug';
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type MouseEvent,
+  type RefObject,
+} from 'react';
+import type { Book as BookData, Dec, Known, Level, Market, Order, Print } from '../../../plug';
 import { add, cmp, sub, mul, plain, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
-import { useFigures, usePart } from '../../../base/use-live';
+import { useFigures, usePart, whileSeen } from '../../../base/use-live';
 import {
   Age,
   useNow,
@@ -80,13 +91,91 @@ function sizeIn(room: number, size: Dec, most: number): string {
   }
   return short(size);
 }
+interface RowWords {
+  price: Dec;
+  px: string;
+  sz: string;
+  tot: string;
+  scale: number;
+  title: string;
+}
+interface RowLine {
+  btn: HTMLButtonElement;
+  bar: HTMLElement;
+  px: HTMLElement;
+  sz: HTMLElement;
+  tot: HTMLElement;
+}
+function barScale(fraction: number): string {
+  return 'scaleX(' + Math.round(fraction * 10000) / 10000 + ')';
+}
+function scaleOf(total: Dec, max: number): number {
+  const ratio = Math.min(1, toPixel(total) / Math.max(max, 1e-12));
+  return Math.round(ratio * 10000) / 10000;
+}
+function rowWords(
+  l: Depth[number],
+  max: number,
+  narrow: boolean,
+  tight: number,
+  ask: boolean,
+  watching: boolean,
+  fine: number,
+  long: boolean,
+  m: Market,
+  here: readonly Order[] | undefined,
+): RowWords {
+  const px = price(l.price, m),
+    wholeSz = number(l.size, fine),
+    sz = narrow ? sizeIn(tight ? (tight - LADDER_REST) / FIGURE - figures(px) : 7.5, l.size, decimals(l.size, 7, fine)) : wholeSz,
+    tot = long ? short(l.total) : number(l.total, narrow ? decimals(l.total, 6, Math.min(3, fine)) : Math.min(3, fine)),
+    scale = scaleOf(l.total, max),
+    title =
+      (here ? ownSays(here, m) + ' · ' : '') +
+      (watching
+        ? 'View only'
+        : (ask ? 'Ask' : 'Bid') +
+          ' · Limit at ' +
+          l.price +
+          // Where the row has no room for all of it.
+          (sz !== wholeSz ? ` · ${wholeSz} ${m.base}` : ''));
+  return { price: l.price, px, sz, tot, scale, title };
+}
+function writeRow(line: RowLine, next: RowWords): void {
+  const nextScale = 'scaleX(' + next.scale + ')';
+  if (line.btn.dataset.price !== next.price) line.btn.dataset.price = next.price;
+  if (line.bar.style.transform !== nextScale) line.bar.style.transform = nextScale;
+  if (line.px.textContent !== next.px) line.px.textContent = next.px;
+  if (line.sz.textContent !== next.sz) line.sz.textContent = next.sz;
+  if (line.tot.textContent !== next.tot) line.tot.textContent = next.tot;
+  if (line.btn.title !== next.title) line.btn.title = next.title;
+}
+function curvePath(rows: Depth, side: 0 | 1, max: number): string {
+  const xy = rows
+    .map((l, i) => 'H' + (100 + ((i + 1) / rows.length) * 100 * (side ? 1 : -1)) + 'V' + (59 - (57 * toPixel(l.total)) / (max || 1)))
+    .join('');
+  return 'M100 59' + xy;
+}
+function ownKey(levels: readonly Level[], count: number, own: ReadonlyMap<Dec, readonly Order[]>): string {
+  if (!own.size) return '';
+  let out = '';
+  const n = Math.min(count, levels.length);
+  for (let i = 0; i < n; i++) {
+    const key = plain(levels[i]!.price);
+    if (own.has(key)) out += (out ? ',' : '') + i + ':' + key;
+  }
+  return out;
+}
 const Ladder = memo(function Ladder({
   rows,
   max,
   narrow,
   tight,
   ask = false,
-  step,
+  own,
+  watching,
+  lines,
+  pick,
   m,
 }: {
   rows: Depth;
@@ -95,50 +184,46 @@ const Ladder = memo(function Ladder({
   /** How wide the box is when the price is long and the box narrow, otherwise 0. */
   tight: number;
   ask?: boolean;
-  /** What the rows are joined to. */
-  step: Dec | undefined;
+  own: ReadonlyMap<Dec, readonly Order[]>;
+  watching: boolean;
+  lines: RefObject<(RowLine | null)[]>;
+  pick: (e: MouseEvent<HTMLButtonElement>) => void;
   m: Market;
 }) {
-  const { at } = useShell(),
-    p = usePlug(),
-    orders = useFigures(p.orders),
-    fine = places(m.sizeStep),
+  const fine = places(m.sizeStep),
     long = max >= (tight ? 10_000 : narrow ? LONG_SUM_NARROW : LONG_SUM);
-  const mine = val(orders),
-    own = useMemo(() => ownHere(mine, m.id, ask ? 'sell' : 'buy', step), [mine, m.id, ask, step]);
   return (
     <div className={'depth ' + (ask ? 'asks' : 'bids')} aria-label={ask ? 'Asks' : 'Bids'}>
-      {rows.map((l) => {
+      {rows.map((l, i) => {
         const here = own.size ? own.get(plain(l.price)) : undefined,
-          px = price(l.price, m),
-          wholeSz = number(l.size, fine),
-          sz = narrow ? sizeIn(tight ? (tight - LADDER_REST) / FIGURE - figures(px) : 7.5, l.size, decimals(l.size, 7, fine)) : wholeSz,
+          shown = rowWords(l, max, narrow, tight, ask, watching, fine, long, m, here),
           row = (
             <button
-              disabled={p.mode === 'watching'}
-              key={l.price}
-              data-price={l.price}
+              ref={(btn) => {
+                if (!btn) {
+                  lines.current[i] = null;
+                  return;
+                }
+                const [bar, px, sz, tot] = btn.children;
+                if (bar instanceof HTMLElement && px instanceof HTMLElement && sz instanceof HTMLElement && tot instanceof HTMLElement) {
+                  lines.current[i] = { btn, bar, px, sz, tot };
+                }
+              }}
+              disabled={watching}
+              key={here ? undefined : i}
+              data-price={shown.price}
               className={'level' + (here ? ' ownOrder' : '')}
-              onClick={() => at(l.price, m.id)}
-              title={
-                (here ? ownSays(here, m) + ' · ' : '') +
-                (p.mode === 'watching'
-                  ? 'View only'
-                  : (ask ? 'Ask' : 'Bid') +
-                    ' · Limit at ' +
-                    l.price +
-                    // Where the row has no room for all of it.
-                    (sz !== wholeSz ? ` · ${wholeSz} ${m.base}` : ''))
-              }
+              onClick={pick}
+              title={shown.title}
             >
-              <i style={{ width: Math.min(100, (toPixel(l.total) / Math.max(max, 1e-12)) * 100) + '%' }} />
-              <span className={ask ? 'neg' : 'pos'}>{px}</span>
-              <span>{sz}</span>
-              <span>{long ? short(l.total) : number(l.total, narrow ? decimals(l.total, 6, Math.min(3, fine)) : Math.min(3, fine))}</span>
+              <i style={{ transform: 'scaleX(' + shown.scale + ')' }} />
+              <span className={ask ? 'neg' : 'pos'}>{shown.px}</span>
+              <span>{shown.sz}</span>
+              <span>{shown.tot}</span>
             </button>
           );
         return here ? (
-          <div className="ownRow" key={l.price}>
+          <div className="ownRow" key={i}>
             {row}
             <OwnHere orders={here} m={m} />
           </div>
@@ -149,22 +234,70 @@ const Ladder = memo(function Ladder({
     </div>
   );
 });
-const DepthCurve = memo(function DepthCurve({ asks, bids, max }: { asks: Depth; bids: Depth; max: number }) {
+interface BalanceParts {
+  bidsPct: HTMLElement | null;
+  asksPct: HTMLElement | null;
+  ratio: HTMLElement | null;
+  sums: HTMLElement | null;
+  spread: HTMLElement | null;
+  bidsFill: SVGPathElement | null;
+  bidsLine: SVGPathElement | null;
+  asksFill: SVGPathElement | null;
+  asksLine: SVGPathElement | null;
+}
+const DepthCurve = memo(function DepthCurve({
+  asks,
+  bids,
+  max,
+  parts,
+}: {
+  asks: Depth;
+  bids: Depth;
+  max: number;
+  parts: RefObject<BalanceParts>;
+}) {
+  const bidsD = curvePath(bids, 0, max),
+    asksD = curvePath(asks, 1, max);
   return (
     <svg className="depthcurve" viewBox="0 0 200 60" preserveAspectRatio="none" role="img" aria-label="Cumulative bids and asks">
-      {[bids, asks].map((rows, side) => {
-        const xy = rows
-          .map((l, i) => 'H' + (100 + ((i + 1) / rows.length) * 100 * (side ? 1 : -1)) + 'V' + (59 - (57 * toPixel(l.total)) / (max || 1)))
-          .join('');
-        const d = 'M100 59' + xy,
-          ink = side ? 'var(--down)' : 'var(--up)';
-        return (
-          <g key={side}>
-            <path d={d + 'V60Z'} fill={ink} opacity=".11" />
-            <path d={d} stroke={ink} fill="none" vectorEffect="non-scaling-stroke" />
-          </g>
-        );
-      })}
+      <g>
+        <path
+          ref={(el) => {
+            parts.current.bidsFill = el;
+          }}
+          d={bidsD + 'V60Z'}
+          fill="var(--up)"
+          opacity=".11"
+        />
+        <path
+          ref={(el) => {
+            parts.current.bidsLine = el;
+          }}
+          d={bidsD}
+          stroke="var(--up)"
+          fill="none"
+          vectorEffect="non-scaling-stroke"
+        />
+      </g>
+      <g>
+        <path
+          ref={(el) => {
+            parts.current.asksFill = el;
+          }}
+          d={asksD + 'V60Z'}
+          fill="var(--down)"
+          opacity=".11"
+        />
+        <path
+          ref={(el) => {
+            parts.current.asksLine = el;
+          }}
+          d={asksD}
+          stroke="var(--down)"
+          fill="none"
+          vectorEffect="non-scaling-stroke"
+        />
+      </g>
     </svg>
   );
 });
@@ -195,9 +328,10 @@ function SessionRange({ m }: { m: Market }) {
   );
 }
 /** The best prices are always live. Behind them, a whole book that is late says how late. */
-function Late({ seen }: { seen?: number | undefined }) {
+function Late({ seen }: { seen: RefObject<number | undefined> }) {
   const now = useNow(),
-    s = seen ? Math.floor((now - seen) / 1000) : 0;
+    at = seen.current,
+    s = at ? Math.floor((now - at) / 1000) : 0;
   return s >= 2 ? (
     <span className="late" title="The best prices are live. The rest is from the last whole book.">
       {' · '}
@@ -206,55 +340,84 @@ function Late({ seen }: { seen?: number | undefined }) {
   ) : null;
 }
 /** Which way the last trade moved the price. */
-function useWay(last: string | null | undefined, id: string) {
-  const was = useRef({ id, last: last ?? '', way: '' }),
-    w = was.current;
-  if (w.id !== id) {
-    w.id = id;
-    w.last = last ?? '';
-    w.way = '';
-  } else if (last && last !== w.last) {
-    if (w.last) w.way = cmp(last, w.last) > 0 ? 'pos' : 'neg';
-    w.last = last;
+function nextWay(was: { id: string; last: string; way: string }, last: string | null | undefined, id: string): string {
+  if (was.id !== id) {
+    was.id = id;
+    was.last = last ?? '';
+    was.way = '';
+  } else if (last && last !== was.last) {
+    if (was.last) was.way = cmp(last, was.last) > 0 ? 'pos' : 'neg';
+    was.last = last;
   }
-  return w.way;
+  return was.way;
 }
 export function Book({ m }: { m: Market }) {
-  const p = usePlug(),
-    quote = useFigures(useMemo(() => p.quote(m.id), [p, m.id])),
-    q = val(quote),
-    shownQuote = useDisplay(quote),
-    way = useWay(q?.last, m.id);
-  // Subscribe to complete depth at the selected tick. Faster best-bid updates
-  // can run right through the last twenty levels before the next full book.
-  const tick = q ? m.priceStep(q.mark) : null;
+  const { at } = useShell(),
+    p = usePlug(),
+    watching = p.mode === 'watching',
+    quoteStore = useMemo(() => p.quote(m.id), [p, m.id]),
+    orders = useFigures(p.orders),
+    mine = val(orders);
   const [group, setGroup] = useState(''),
     [marketId, setMarketId] = useState(m.id),
-    [frozen, freeze] = useState<ReturnType<typeof useFeed<import('../../../plug').Book>> | null>(null);
+    [frozen, freeze] = useState<Known<BookData> | null>(null);
   if (marketId !== m.id) {
     setMarketId(m.id);
     if (group !== '') setGroup('');
     if (frozen !== null) freeze(null);
   }
-  const step = group || tick || undefined;
-  const book = useFeed(useMemo(() => p.book(m.id, step), [p, m.id, step]));
   const ref = useRef<HTMLDivElement>(null),
     { w, h } = useBox(ref, undefined, 'laid out'),
-    narrow = w > 0 && w < NARROW,
+    narrow = w > 0 && w < NARROW;
+  // Subscribe only to structural quote shape so 10 Hz price ticks write straight to the mid DOM node without re-rendering Book.
+  const quoteWatch = useMemo(() => whileSeen(quoteStore.watch), [quoteStore]);
+  useSyncExternalStore(quoteWatch, () => {
+    const cur = quoteStore.read();
+    if (cur.is !== 'known' && cur.is !== 'old') return cur.is;
+    const v = cur.value,
+      tk = m.priceStep(v.mark),
+      t = narrow && isLong(price(v.mark, m)) ? 1 : 0,
+      tr = v.last && v.tradesOf !== undefined ? v.tradesOf : '';
+    return `${cur.is}|${cur.is === 'old' ? cur.at : 0}|${tk}|${t}|${v.last ? 1 : 0}|${tr}`;
+  });
+  const quoteSnap = quoteStore.read(),
+    q = val(quoteSnap),
+    shownQuote = useDisplay(quoteSnap),
+    tick = q ? m.priceStep(q.mark) : null,
     tight = narrow && q && isLong(price(q.mark, m)) ? w : 0;
-  const study = usePricePoint();
-  const opening = useOpening();
-  const source = useDisplay(frozen ?? book),
-    available = val(source);
+  // Subscribe to complete depth at the selected tick. Faster best-bid updates
+  // can run right through the last twenty levels before the next full book.
+  const step = group || tick || undefined;
+  const bookStore = useMemo(() => p.book(m.id, step), [p, m.id, step]),
+    bookWatch = useMemo(() => whileSeen(bookStore.watch), [bookStore]);
+  const ownAsks = useMemo(() => ownHere(mine, m.id, 'sell', step), [mine, m.id, step]),
+    ownBids = useMemo(() => ownHere(mine, m.id, 'buy', step), [mine, m.id, step]);
   // Fit whole pairs around a stable midpoint. In a thin book the real tape gets the rest.
   const L = useFinish().level;
   const height = h || 480,
     space = height - 32,
     summary = height >= 884 ? Math.min(200, space - 720) : 0;
   const rows = Math.max(1, Math.min(20, Math.floor((space - summary) / (height < 700 ? 2 * L : 2 * L + 4))));
+  // Subscribe only to structural book shape (state, row counts, own-order slots) so 10 Hz depth ticks write straight to row DOM nodes.
+  useSyncExternalStore(bookWatch, () => {
+    const cur = frozen ?? bookStore.read();
+    if (cur.is !== 'known' && cur.is !== 'old') return cur.is;
+    const v = cur.value,
+      na = Math.min(rows, v.asks.length),
+      nb = Math.min(rows, v.bids.length),
+      c = Math.min(rows, Math.max(v.asks.length, v.bids.length)),
+      hasSeen = v.seen ? 1 : 0,
+      own = ownAsks.size || ownBids.size ? ownKey(v.asks, c, ownAsks) + ';' + ownKey(v.bids, c, ownBids) : '';
+    return `${cur.is}|${cur.is === 'old' ? cur.at : 0}|${na}|${nb}|${hasSeen}|${own}`;
+  });
+  const bookSnap = bookStore.read(),
+    study = usePricePoint(),
+    opening = useOpening(),
+    source = useDisplay(frozen ?? bookSnap),
+    available = val(source);
   const na = available?.asks.length ?? 0,
-    nb = available?.bids.length ?? 0;
-  const count = Math.min(rows, Math.max(na, nb));
+    nb = available?.bids.length ?? 0,
+    count = Math.min(rows, Math.max(na, nb));
   const asks = useMemo(() => depthRows(available?.asks.slice(0, count) ?? []), [available?.asks, count]),
     bids = useMemo(() => depthRows(available?.bids.slice(0, count) ?? []), [available?.bids, count]);
   const a = toPixel(asks.at(-1)?.total ?? '0'),
@@ -267,8 +430,136 @@ export function Book({ m }: { m: Market }) {
   const extra = spare >= 100 ? spare : 0;
   const level = Math.max(L - 1, (space - extra) / Math.max(1, lines));
   const spread = asks.length && bids.length ? sub(asks[0]!.price, bids[0]!.price) : null;
+  const wayBox = useRef({ id: m.id, last: '', way: '' }),
+    way = nextWay(wayBox.current, q?.last, m.id);
+  const askLines = useRef<(RowLine | null)[]>([]),
+    bidLines = useRef<(RowLine | null)[]>([]),
+    midPrice = useRef<HTMLElement>(null),
+    midSpread = useRef<HTMLSpanElement>(null),
+    seenAt = useRef<number | undefined>(available?.seen),
+    balance = useRef<BalanceParts>({
+      bidsPct: null,
+      asksPct: null,
+      ratio: null,
+      sums: null,
+      spread: null,
+      bidsFill: null,
+      bidsLine: null,
+      asksFill: null,
+      asksLine: null,
+    });
+  seenAt.current = available?.seen;
+  const pick = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => {
+      const px = e.currentTarget.dataset.price;
+      if (px) at(px, m.id);
+    },
+    [at, m.id],
+  );
+  const fine = places(m.sizeStep),
+    showSpread = !group && asks.length > 0 && bids.length > 0;
+  useLayoutEffect(() => {
+    const writeMid = () => {
+      const el = midPrice.current;
+      if (!el) return;
+      const cur = quoteStore.read(),
+        nowQ = val(cur);
+      const cls = nowQ?.last && nowQ.tradesOf !== undefined ? 'before' : nextWay(wayBox.current, nowQ?.last, m.id);
+      const text = shownQuote.is === 'loading' ? '…' : nowQ?.last ? price(nowQ.last, m) : nowQ ? 'Mark ' + price(nowQ.mark, m) : m.base;
+      if (el.className !== cls) el.className = cls;
+      if (el.textContent !== text) el.textContent = text;
+    };
+    writeMid();
+    return quoteWatch(writeMid);
+  }, [quoteStore, quoteWatch, m, shownQuote.is]);
+  useLayoutEffect(() => {
+    if (lines === 0) return;
+    const writeBook = () => {
+      const cur = frozen ?? bookStore.read(),
+        av = val(cur);
+      if (!av) return;
+      seenAt.current = av.seen;
+      const c = Math.min(rows, Math.max(av.asks.length, av.bids.length)),
+        nextAsks = depthRows(av.asks.slice(0, c)),
+        nextBids = depthRows(av.bids.slice(0, c));
+      if (nextAsks.length !== asks.length || nextBids.length !== bids.length) return;
+      const aa = toPixel(nextAsks.at(-1)?.total ?? '0'),
+        bb = toPixel(nextBids.at(-1)?.total ?? '0'),
+        mx = Math.max(aa, bb),
+        long = mx >= (tight ? 10_000 : narrow ? LONG_SUM_NARROW : LONG_SUM);
+      for (let i = 0; i < nextAsks.length; i++) {
+        const line = askLines.current[i];
+        if (!line) continue;
+        const l = nextAsks[i]!,
+          here = ownAsks.size ? ownAsks.get(plain(l.price)) : undefined;
+        writeRow(line, rowWords(l, mx, narrow, tight, true, watching, fine, long, m, here));
+      }
+      for (let i = 0; i < nextBids.length; i++) {
+        const line = bidLines.current[i];
+        if (!line) continue;
+        const l = nextBids[i]!,
+          here = ownBids.size ? ownBids.get(plain(l.price)) : undefined;
+        writeRow(line, rowWords(l, mx, narrow, tight, false, watching, fine, long, m, here));
+      }
+      const sp = nextAsks.length && nextBids.length ? sub(nextAsks[0]!.price, nextBids[0]!.price) : null;
+      if (showSpread && midSpread.current) {
+        const spText = 'Spread ' + units(sp);
+        if (midSpread.current.textContent !== spText) midSpread.current.textContent = spText;
+      }
+      if (extra > 0) {
+        const bp = balance.current,
+          sh = bb / (aa + bb || 1),
+          shScale = barScale(sh);
+        if (bp.bidsPct) {
+          const text = '▲ Bids ' + pct(sh, 0, false);
+          if (bp.bidsPct.textContent !== text) bp.bidsPct.textContent = text;
+        }
+        if (bp.asksPct) {
+          const text = 'Asks ' + pct(1 - sh, 0, false) + ' ▼';
+          if (bp.asksPct.textContent !== text) bp.asksPct.textContent = text;
+        }
+        if (bp.ratio && bp.ratio.style.transform !== shScale) bp.ratio.style.transform = shScale;
+        if (bp.sums) {
+          const text = `${sumOf(nextBids)} / ${sumOf(nextAsks)} ${m.base}`;
+          if (bp.sums.textContent !== text) bp.sums.textContent = text;
+        }
+        if (bp.spread) {
+          const text = `${units(sp)} ${m.quote}`;
+          if (bp.spread.textContent !== text) bp.spread.textContent = text;
+        }
+        if (bp.bidsFill && bp.bidsLine && bp.asksFill && bp.asksLine) {
+          const bd = curvePath(nextBids, 0, mx),
+            ad = curvePath(nextAsks, 1, mx);
+          bp.bidsFill.setAttribute('d', bd + 'V60Z');
+          bp.bidsLine.setAttribute('d', bd);
+          bp.asksFill.setAttribute('d', ad + 'V60Z');
+          bp.asksLine.setAttribute('d', ad);
+        }
+      }
+    };
+    writeBook();
+    return frozen ? undefined : bookWatch(writeBook);
+  }, [
+    bookStore,
+    bookWatch,
+    frozen,
+    lines,
+    rows,
+    asks.length,
+    bids.length,
+    tight,
+    narrow,
+    watching,
+    fine,
+    m,
+    ownAsks,
+    ownBids,
+    showSpread,
+    extra,
+  ]);
   function pin() {
-    if (available) freeze((prev) => prev ?? book);
+    const cur = bookStore.read();
+    if (val(cur)) freeze((prev) => prev ?? cur);
   }
   return (
     <>
@@ -303,9 +594,20 @@ export function Book({ m }: { m: Market }) {
                 if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(':hover')) freeze(null);
               }}
             >
-              <Ladder rows={asks} max={max} narrow={narrow} tight={tight} ask step={step} m={m} />
+              <Ladder
+                rows={asks}
+                max={max}
+                narrow={narrow}
+                tight={tight}
+                ask
+                own={ownAsks}
+                watching={watching}
+                lines={askLines}
+                pick={pick}
+                m={m}
+              />
               <div className="mid">
-                <b className={q?.last && q.tradesOf !== undefined ? 'before' : way}>
+                <b ref={midPrice} className={q?.last && q.tradesOf !== undefined ? 'before' : way}>
                   {shownQuote.is === 'loading' ? '…' : q?.last ? price(q.last, m) : q ? 'Mark ' + price(q.mark, m) : m.base}
                 </b>
                 <small>
@@ -315,8 +617,8 @@ export function Book({ m }: { m: Market }) {
                     <State of={source} />
                   ) : frozen ? (
                     'Paused'
-                  ) : book.is !== 'known' ? (
-                    <State of={book} />
+                  ) : bookSnap.is !== 'known' ? (
+                    <State of={bookSnap} />
                   ) : q?.last && q.tradesOf !== undefined ? (
                     <Age at={q.tradesOf} />
                   ) : !asks.length ? (
@@ -325,34 +627,78 @@ export function Book({ m }: { m: Market }) {
                     'No bids'
                   ) : (
                     <>
-                      {group ? 'Grouped' : 'Spread ' + units(spread)}
-                      <Late seen={available?.seen} />
+                      {group ? 'Grouped' : <span ref={midSpread}>{'Spread ' + units(spread)}</span>}
+                      {available.seen ? <Late seen={seenAt} /> : null}
                     </>
                   )}
                 </small>
               </div>
-              <Ladder rows={bids} max={max} narrow={narrow} tight={tight} step={step} m={m} />
+              <Ladder
+                rows={bids}
+                max={max}
+                narrow={narrow}
+                tight={tight}
+                own={ownBids}
+                watching={watching}
+                lines={bidLines}
+                pick={pick}
+                m={m}
+              />
             </div>
             {extra > 0 && (
               <div className="bookRest">
                 <div className="balance">
-                  <Pair name={<span className="pos">▲ Bids {pct(share, 0, false)}</span>}>
-                    <span className="neg">Asks {pct(1 - share, 0, false)} ▼</span>
+                  <Pair
+                    name={
+                      <span
+                        ref={(el) => {
+                          balance.current.bidsPct = el;
+                        }}
+                        className="pos"
+                      >
+                        ▲ Bids {pct(share, 0, false)}
+                      </span>
+                    }
+                  >
+                    <span
+                      ref={(el) => {
+                        balance.current.asksPct = el;
+                      }}
+                      className="neg"
+                    >
+                      Asks {pct(1 - share, 0, false)} ▼
+                    </span>
                   </Pair>
                   <div className="ratio">
-                    <i style={{ width: share * 100 + '%' }} />
+                    <i
+                      ref={(el) => {
+                        balance.current.ratio = el;
+                      }}
+                      style={{ transform: barScale(share) }}
+                    />
                   </div>
                   <Pair name={asks.length === bids.length ? count + ' levels' : bids.length + ' bids · ' + asks.length + ' asks'}>
-                    <span data-open>
+                    <span
+                      ref={(el) => {
+                        balance.current.sums = el;
+                      }}
+                      data-open
+                    >
                       {sumOf(bids)} / {sumOf(asks)} {m.base}
                     </span>
                   </Pair>
                   {extra >= 150 && (
                     <Pair name={group ? 'Grouped spread' : 'Spread'}>
-                      {units(spread)} {m.quote}
+                      <span
+                        ref={(el) => {
+                          balance.current.spread = el;
+                        }}
+                      >
+                        {units(spread)} {m.quote}
+                      </span>
                     </Pair>
                   )}
-                  <DepthCurve asks={asks} bids={bids} max={max} />
+                  <DepthCurve asks={asks} bids={bids} max={max} parts={balance} />
                 </div>
                 {extra > 264 && <SessionRange m={m} />}
                 {extra > 418 && (
@@ -366,7 +712,7 @@ export function Book({ m }: { m: Market }) {
           </>
         ) : (
           <>
-            <div className="mid">{available ? 'No orders' : <State of={book} />}</div>
+            <div className="mid">{available ? 'No orders' : <State of={bookSnap} />}</div>
             {height > 222 && <SessionRange m={m} />}
             <Tape m={m} large={false} />
           </>
