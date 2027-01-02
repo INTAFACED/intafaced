@@ -1,17 +1,2 @@
-await t.go('/money');
-await kit.wait(4000);
-for (const [w, h] of [[1440,900],[1280,720],[1280,800],[1366,768],[1440,820],[1440,960],[1512,860],[1536,864],[1600,900],[1710,980],[1920,1080],[2560,1300]]) {
-  await page.setViewportSize({ width: w, height: h });
-  await kit.wait(700);
-  print(w + 'x' + h + ' ' + JSON.stringify(await page.evaluate(() => {
-    const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };
-    const right = document.querySelector('.money .f-right');
-    return { right: r(right), months: r(document.querySelector('.money .months')), cards: [...right.querySelectorAll('.vessel, .outside, .people')].filter((e) => e.offsetWidth).map((e) => {
-      const b = e.querySelector('.v-head b, b'), s = b?.parentElement, st = e.querySelector('.v-head strong');
-      const range = document.createRange(); if (b) range.selectNodeContents(b);
-      return [b?.innerText ?? e.className, r(e), b && Math.round(range.getBoundingClientRect().width) + '/' + s.clientWidth, st && st.innerText + ' ' + r(st)[2]];
-    }) };
-  })));
-  if (w === 1440 && h === 900) print(await t.snap('money-1440'));
-}
-await page.setViewportSize({ width: 1440, height: 900 });
+print(await t.long('BTC', 1000, { stop: false }));
+print(await t.short('ETH', 1000, { stop: false }));
