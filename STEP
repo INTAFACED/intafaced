@@ -1,19 +1,12 @@
-const { g } = globalThis; const p = g.page; const T = Date.now();
-const form = p.getByRole('form', { name: /^Order for SOL/ }); const stop = async () => +(await form.getByRole('textbox', { name: /^Stop loss price$/ }).inputValue());
-const dom = () => p.locator('[data-box="chart1"] [aria-label^="Stop "]').first().evaluate((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }).catch(() => null);
-print('mark element', JSON.stringify(await dom()));
-// The label's own colour, read from the picture of the page: where it stands now.
-globalThis.labelY = async () => { const b = (await p.screenshot({ type: 'png', clip: { x: 766, y: 140, width: 104, height: 530 } })).toString('base64'); return p.evaluate(async (b) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, i.width, i.height).data; const k = i.height / 530; const ys = []; for (let y = 0; y < i.height; y++) { let n = 0; for (let q = 0; q < i.width; q++) { const o = 4 * (y * i.width + q); if (d[o] > 170 && d[o + 1] > 130 && d[o + 2] < 130 && d[o] - d[o + 2] > 60) n++; } if (n > 4) ys.push(y / k + 140); } return ys.length ? [ys[0], ys.at(-1)] : null; }, b); };
-let y = ((r) => r && (r[0] + r[1]) / 2)(await labelY()); print('label at', y, 'stop', await stop()); if (!y) return;
-const X = 815;
-for (const [i, by] of [-20, 12, -25, 30, -40, 18, 25, -30, 14, -10].entries()) {
-  if (Date.now() - T > 110000) { print('time'); break; }
-  await p.mouse.move(X, y); await kit.wait(120); const before = await stop(); await p.mouse.down(); const seen = [], ly = [];
-  for (let k = 1; k <= 8; k++) { await p.mouse.move(X, y + (by * k) / 8); await kit.wait(35); seen.push(await stop()); }
-  await kit.wait(500); const inHand = await labelY(); if (i < 2) await g.snap('15-hand-' + (i + 1), {}).catch(() => {});
-  await p.mouse.move(X, y + by); await kit.wait(60); const held = await stop(); await p.mouse.up(); await kit.wait(900); const after = await stop(), rest = await labelY();
-  const mid = (r) => r && +((r[0] + r[1]) / 2).toFixed(1); const d = seen.map((v, k) => +(v - (k ? seen[k - 1] : before)).toFixed(3));
-  print(JSON.stringify({ i: i + 1, by, before, held, after, d, handOff: inHand && +(mid(inHand) - y - by).toFixed(1), restOff: rest && +(mid(rest) - y - by).toFixed(1) }));
-  y = mid(rest) ?? y;
-}
-await p.mouse.move(700, 300); await g.snap('16-after'); print('ms', Date.now() - T);
+const { g } = globalThis; const p = g.page; const T = Date.now(); const u = globalThis.me; g.user = u;
+globalThis.book = async () => { const b = await kit.venueBook(u); return JSON.stringify({ pos: b.positions.map((x) => [x.symbol, x.side, x.size, x.entryPrice]), ord: b.orders.map((o) => [o.symbol, o.side, o.type, o.remaining, o.price, o.reduceOnly ? 'reduce' : 'open', o.trigger?.role ?? '', o.trigger?.price ?? '', o.parentClientOrderId ? 'child' : '']) }); };
+const form = p.getByRole('form', { name: /^Order for SOL/ });
+await form.getByRole('textbox', { name: /^Stop loss price$/ }).fill('56.2'); await kit.wait(600);
+print('ticket', (await kit.squash(form)).slice(0, 700)); await form.locator('button[type="submit"]').click(); await kit.wait(1500);
+const r = p.locator('dialog.review'); print('review', (await kit.squash(r)).slice(0, 1200)); await g.snap('17-review');
+const a = await book(); await r.getByRole('button', { name: /^Confirm/ }).click(); for (let i = 0; i < 40 && (await book()) === a; i++) await kit.wait(250); await kit.wait(2500);
+print('exchange', await book()); await g.snap('18-filled'); await p.keyboard.press('Escape'); await kit.wait(1000);
+// The placed stop, pulled by its label.
+const X = 815; const mid = (r) => r && (r[0] + r[1]) / 2; const y = mid(await labelY()); print('placed stop label at', JSON.stringify(await labelY()));
+if (y) { await p.mouse.move(X, y); await kit.wait(150); await p.mouse.down(); for (let k = 1; k <= 8; k++) { await p.mouse.move(X, y - 2.5 * k); await kit.wait(40); } await kit.wait(400); print('in hand off', mid(await labelY()) - y + 20); await g.snap('19-placed-in-hand'); await p.mouse.up(); await kit.wait(1500); print('after letting go off', JSON.stringify(await labelY()), 'want', y - 20); print('review', (await kit.vis(r)) ? (await kit.squash(r)).slice(0, 600) : 'none'); await g.snap('20-placed-let-go'); }
+print('ms', Date.now() - T);
