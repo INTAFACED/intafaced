@@ -142,7 +142,7 @@ export const overviewSchema = z.object({
   practice: z.boolean(),
   state: savingsStateSchema,
   plan: planSchema.nullable(),
-  /** Off, and they haven't signed yet that nothing goes in any more. We put nothing in all the same. */
+  /** Off, and they haven't signed yet that nothing goes in any more, by an approval that still runs. We put nothing in all the same. */
   canSignStop: z.boolean(),
   /** What the wallet has, without what is promised to somebody. Null: nobody can say right now. */
   free: sumSchema.nullable(),

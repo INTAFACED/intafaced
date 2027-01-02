@@ -157,7 +157,7 @@ function Refund({ came }: { came: Came }): JSX.Element {
   const { engine, Box, Hold } = useHere(),
     left = came.left,
     leaving = useKnown(engine.leaving ?? NOT_YET),
-    asked = useKnown(engine.inWallet ?? NOT_YET),
+    allAsked = useKnown(engine.inWallet ?? NOT_YET),
     { pay } = usePlug(),
     [on, open] = useState(false),
     [text, type] = useState(left),
@@ -165,7 +165,8 @@ function Refund({ came }: { came: Came }): JSX.Element {
     { busy, no, run } = useGo(),
     valid = /^\d{1,12}(\.\d{1,6})?$/.test(text) && !/^0+(\.0+)?$/.test(text) && cmp(text, left) <= 0;
   if (came.toSend) {
-    const { amount, over, back } = came.toSend;
+    const { amount, over, back } = came.toSend,
+      asked = allAsked?.find((one) => one.back === back);
     if (!over && leaving?.includes(back))
       return (
         <Box title="Refund">
@@ -178,7 +179,7 @@ function Refund({ came }: { came: Came }): JSX.Element {
       <Box title="Refund">
         <div className="gr-in">
           <p className="rk-note">{notSentSays(came.toSend)}</p>
-          {!over && asked?.back === back ? <p className="rk-warn">{mayAskSays(asked.name)}</p> : null}
+          {!over && asked ? <p className="rk-warn">{mayAskSays(asked.name)}</p> : null}
           {over ? null : (
             <Hold off={busy} go={() => void run(() => engine.sendBack(came))}>
               {busy ? 'One moment' : `Hold to send ${sum(amount)}`}

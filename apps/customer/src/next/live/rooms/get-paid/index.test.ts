@@ -122,7 +122,8 @@ function room(
     signs = { status: 'signed', signature: '0x11' } as SignResult,
     morning = null as Morning | null,
     ward = MAY,
-    paid = { is: 'sent', hash: '0xabc' } as Paid,
+    paid = { is: 'sent', hash: '0xabc' } as Paid | (() => Paid),
+    userId = store<string | null>('user-1'),
     count = 7 as number | null,
     /** The wallet that the app made: it sends without a window. */ quiet = false,
     finds = true as boolean | null,
@@ -143,7 +144,7 @@ function room(
   const part = createGetPaid(
     {
       api: () => api,
-      userId: store('user-1'),
+      userId,
       address: store(ME),
       ...(meanwhile && { brought: store<string | null>('MetaMask') }),
       sign: async (request) => {
@@ -158,7 +159,7 @@ function room(
       pay: async (call, owner, number) => {
         sent.push({ call, owner, count: number });
         await meanwhile?.('send');
-        return paid;
+        return typeof paid === 'function' ? paid() : paid;
       },
       alone: async (_, work) => ({ done: await work() }),
       read: (() => store<Reading<unknown>>({ data: morning, failure: null, at: 1 })) as never,
@@ -566,8 +567,12 @@ it('where MetaMask itself sends the refund, leaving before it is asked stops it,
         );
       };
   const between = room(gets('/sign', leaveAsked), { morning, meanwhile: () => undefined });
-  expect(await between.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.left' });
-  expect([between.signed.length, between.sent.length, asks(between)]).toEqual([1, 0, null]);
+  // Signed it was, so only "before it was sent" is true.
+  expect(await between.part.giveBack(payment, '50')).toMatchObject({
+    refused: 'next.left_unsent',
+    words: expect.stringContaining('before it was sent'),
+  });
+  expect([between.signed.length, between.sent.length, asks(between)]).toEqual([1, 0, []]);
   let during: unknown;
   const open = (paid: Paid): ReturnType<typeof room> => {
     const one = room(
@@ -578,10 +583,58 @@ it('where MetaMask itself sends the refund, leaving before it is asked stops it,
   };
   const gone = open({ is: 'sent', hash: '0xabc' });
   expect(await gone.part.giveBack(payment, '50')).toEqual({ done: { id: 'b' } });
-  expect([during, asks(gone), gone.sent.length]).toEqual([{ back: 'b', name: 'MetaMask' }, null, 1]);
+  expect([during, asks(gone), gone.sent.length]).toEqual([[{ back: 'b', name: 'MetaMask' }], [], 1]);
   const silent = open({ is: 'lost' });
   expect(await silent.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.refund_lost' });
-  expect(asks(silent)).toEqual({ back: 'b', name: 'MetaMask' });
+  expect(asks(silent)).toEqual([{ back: 'b', name: 'MetaMask' }]);
+});
+
+// Catches: "MetaMask may still ask to send this refund" gone after a second press was rejected there, or after the page was loaded anew, while nobody had
+// answered the first question. Or the same words shown to whoever signs in next.
+it('a question to MetaMask that nobody answered stays said, until the refund went out', async () => {
+  const { payment, morning } = await refund(),
+    send = await handed(IDS[0]),
+    waiting = { ...payment, left: '0', toSend: { back: 'b', amount: '50', until: iso(Date.now() + 600_000), over: false } },
+    browser = new Map<string, string>(),
+    open = (paid: Paid[], user: string | null = 'user-1') => {
+      const userId = store<string | null>(user),
+        at = room((path) => ok(path.endsWith('/send') ? { back: { id: 'b' }, send } : { id: 'b' }), {
+          morning,
+          userId,
+          paid: () => paid.shift()!,
+          meanwhile: () => undefined,
+        });
+      return { ...at, userId, asks: () => at.part.inWallet!.read() };
+    },
+    no: Paid = { is: 'no', refused: 'next.wallet_rejected', words: 'No.' },
+    stands = { value: [{ back: 'b', name: 'MetaMask' }] },
+    nothing = { value: [] };
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => browser.get(key) ?? null,
+    setItem: (key: string, is: string) => void browser.set(key, is),
+  });
+  try {
+    // A first question that got its no is over.
+    const plain = open([no]);
+    await plain.part.sendBack(waiting);
+    expect(plain.asks()).toMatchObject(nothing);
+    const first = open([{ is: 'lost' }, no]);
+    expect(await first.part.sendBack(waiting)).toMatchObject({ refused: 'next.refund_lost' });
+    expect(await first.part.sendBack(waiting)).toMatchObject({ refused: 'next.wallet_rejected' });
+    expect(first.asks()).toMatchObject(stands);
+    // The page, loaded anew. Another refund that is answered there changes nothing about this one.
+    const anew = open([no, { is: 'sent', hash: '0xabc' }]);
+    expect(anew.asks()).toMatchObject(stands);
+    await anew.part.sendBack({ ...waiting, toSend: { ...waiting.toSend, back: 'other' } });
+    expect(anew.asks()).toMatchObject(stands);
+    expect(open([], 'user-2').asks()).toMatchObject(nothing);
+    expect(open([], null).asks()).toMatchObject(nothing);
+    expect(await anew.part.sendBack(waiting)).toMatchObject({ done: { id: 'b' } });
+    expect(anew.asks()).toMatchObject(nothing);
+    expect(open([]).asks()).toMatchObject(nothing);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it('one link for each form, and the link says whom a leader brought', async () => {

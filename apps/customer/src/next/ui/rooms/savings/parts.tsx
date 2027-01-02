@@ -122,7 +122,8 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
 /** Whether the level and its button stand there. Switched off they don't, unless what is inside can only come back after a new yes. */
 const isAsking = ({ state, savings }: SavingsNow): boolean => state !== 'stopping' || savings?.why === 'must_sign';
 /** They never had any: nothing moved, and none lie at another wallet of theirs. */
-export const isNew = ({ state, moves, elsewhere }: SavingsNow): boolean => state === 'off' && !moves.length && !elsewhere;
+export const isNew = ({ state, moves, elsewhere, canSignStop }: SavingsNow): boolean =>
+  state === 'off' && !moves.length && !elsewhere && !canSignStop;
 const Off = ({ is, engine }: { is: Savings; engine: SavingsPart }): JSX.Element => (
   <button type="button" className="press quiet" disabled={is.busy !== null} onClick={() => void is.press('off', () => engine.off())}>
     {is.busy === 'off' ? 'Turning off…' : 'Turn off and withdraw all'}
@@ -131,17 +132,74 @@ const Off = ({ is, engine }: { is: Savings; engine: SavingsPart }): JSX.Element 
 /** What they can do about it. At the wallet they had before, the one thing left is to switch it off. */
 export function Acts(at: { is: Savings; engine: SavingsPart; now: SavingsNow }): JSX.Element | null {
   const { plan, elsewhere, state } = at.now;
-  if (!elsewhere) return isAsking(at.now) ? <Level key={plan?.keep ?? 'off'} {...at} /> : null;
-  return state === 'off' || state === 'stopping' ? null : (
-    <div className="sv-level">
-      <div className="sv-do">
-        <Off {...at} />
-      </div>
-    </div>
+  return (
+    <>
+      <Ends {...at} />
+      {!elsewhere ? (
+        isAsking(at.now) ? (
+          <Level key={plan?.keep ?? 'off'} {...at} />
+        ) : null
+      ) : state === 'off' || state === 'stopping' ? null : (
+        <div className="sv-level">
+          <div className="sv-do">
+            <Off {...at} />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 /** As long as somebody takes for the second press of a double one. */
 const AGAIN_MS = 600;
+/** A button of its own: as the same one it would become the next one during this very press, and confirm that. */
+const OpenOurs = ({ is, engine }: { is: Savings; engine: SavingsPart }): JSX.Element => (
+  <button
+    type="button"
+    className="press"
+    disabled={is.busy !== null}
+    onClick={() =>
+      void is.press('open', async () => {
+        await engine.openOurs?.();
+        // The second press of a double one would fall on the button that takes its place.
+        await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
+        return null;
+      })
+    }
+  >
+    Open your INTAFACED wallet
+  </button>
+);
+/** They switched it off and the signature that ends their approval is missing: another wallet was open then, or they declined it. */
+function Ends({ is, engine, now }: { is: Savings; engine: SavingsPart; now: SavingsNow }): JSX.Element | null {
+  // While it is switched off their wallet may be asked for it already.
+  if (!now.canSignStop || is.busy === 'off') return null;
+  // Those at the wallet they had before are ended by that one, whichever is open.
+  const other = now.elsewhere ? null : is.brought;
+  return (
+    <div className="sv-level" role="note">
+      <p className="rk-note">Your approval for deposits is still valid. One signature ends it. No money moves.</p>
+      {/* The form below says the same of the wallet, and has the way to it. */}
+      {other && !isAsking(now) ? <p className="rk-note">{savesFromOurs(other)}</p> : null}
+      {other && isAsking(now) ? null : (
+        <div className="sv-do">
+          {other ? (
+            <OpenOurs key="open" is={is} engine={engine} />
+          ) : (
+            <button
+              key="end"
+              type="button"
+              className="press quiet"
+              disabled={is.busy !== null}
+              onClick={() => void is.press('end', engine.end)}
+            >
+              {is.busy === 'end' ? 'Ending approval…' : 'End approval'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 /** One sum and one press. The same form changes the level later. */
 export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; now: SavingsNow }): JSX.Element {
   const on = now.state === 'on' || now.state === 'starting',
@@ -181,23 +239,7 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
       {is.brought ? <p className="rk-note">{savesFromOurs(is.brought)}</p> : null}
       <div className="sv-do">
         {is.brought ? (
-          // A button of its own: as the same one it would become "Turn on savings" during this very press, and confirm it.
-          <button
-            key="open"
-            type="button"
-            className="press"
-            disabled={busy}
-            onClick={() =>
-              void is.press('open', async () => {
-                await engine.openOurs?.();
-                // The second press of a double one would fall on "Turn on savings".
-                await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
-                return null;
-              })
-            }
-          >
-            Open your INTAFACED wallet
-          </button>
+          <OpenOurs key="open" is={is} engine={engine} />
         ) : changed ? (
           <button key="on" type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held !== null}>
             {is.busy === 'on'

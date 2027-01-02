@@ -22,6 +22,7 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
   serve(call.SAVINGS_WORDS, ({ req, input }) => plans.words(app, who(req.headers), input));
   serve(call.SAVINGS_SIGN, ({ req, params, input }) => plans.sign(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.SAVINGS_OFF, ({ req }) => plans.off(app, who(req.headers)));
+  serve(call.SAVINGS_OFF_WORDS, ({ req }) => plans.offWords(app, who(req.headers)));
   serve(call.SAVINGS_OFF_SIGN, ({ req, input }) => plans.signOff(app, who(req.headers), input.signature));
   serve(call.SAVINGS_FILL, ({ req, input }) => fill(app, who(req.headers), input));
   serve(call.SAVINGS_BESIDE, ({ req, input }) => beside(app, who(req.headers), input));

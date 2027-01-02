@@ -595,6 +595,8 @@ export default {
   'Get it back': 'Recupéralo',
   'A payment from your wallet takes what it needs out of savings. For everything, press **Turn off and withdraw all**. It comes back to your wallet.':
     'Un pago desde tu billetera toma de los ahorros lo que necesita. Para todo, pulsa **Desactivar y retirarlo todo**. Vuelve a tu billetera.',
+  'If another wallet was open at that moment, one signature is left. Open your INTAFACED wallet and press **End approval**. It ends your approval for deposits.':
+    'Si en ese momento estaba abierta otra billetera, falta una firma. Abre tu billetera de INTAFACED y pulsa **Terminar permiso**. Pone fin a tu permiso para los depósitos.',
   'See what can go wrong': 'Mira qué puede salir mal',
   'The borrower here is one we simulate, and none of it is real money. Under **Simulate** you can try a month of interest, and the two bad cases below.':
     'El prestatario de aquí lo simulamos nosotros, y nada de ello es dinero real. En **Simular** puedes probar un mes de intereses, y los dos casos malos de abajo.',
