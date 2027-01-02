@@ -1,3 +1,13 @@
-await me.snap('22');
+const out = [];
+await me.snap('23');
 const b = me.page.getByRole('button', { name: /Confirm buy/ });
-return (await b.count()) + ' ' + (await b.count() ? await b.isEnabled() : '');
+out.push('confirm there ' + (await b.count()) + ' enabled ' + ((await b.count()) ? await b.isEnabled() : '-'));
+if (!(await b.count()) || !(await b.isEnabled())) return out.join();
+const s = Date.now();
+await b.click({ timeout: 3000 });
+await me.page.waitForTimeout(700);
+await me.snap('24');
+out.push(Date.now() - s);
+await me.page.waitForTimeout(3000);
+await me.snap('25');
+return out.join(' ');
