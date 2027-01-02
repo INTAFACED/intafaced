@@ -8,6 +8,7 @@ use service_kit::server::Response;
 use super::Deps;
 use super::ledger::Ledger;
 use crate::db::{StoreError, with_client};
+use crate::partner::TestPartner;
 
 pub struct Wiring {
     pub ledger: Box<dyn Ledger>,
@@ -46,6 +47,27 @@ fn parse(body: &Value) -> Check {
     }
 }
 
+/// What still pays later for them, and what is on its way to them or to whom they pay: of their own orders, and of refunds to them or from their shop.
+const PLANNED: &str = "SELECT (SELECT count(*) FROM bank.dated_bills WHERE user_id=ANY($1::text[]) AND stage IN ('waiting','reserved','cancelling'))
+  + (SELECT count(*) FROM bank.bank_plans WHERE user_id=ANY($1::text[]) AND monthly_zone IS NOT NULL AND NOT monthly_stopped)";
+const ON_THE_WAY: &str = "SELECT (SELECT count(*) FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
+    WHERE p.user_id=ANY($1::text[]) AND o.stage IN ('submitting','accepted','on_way','review','returning','kept'))
+  + (SELECT count(*) FROM bank.shop_refunds r JOIN bank.bank_orders o ON o.id=r.paid JOIN bank.bank_plans p ON p.id=o.plan
+    WHERE r.refused_ms IS NULL AND r.back_ms IS NULL AND (r.user_id=ANY($1::text[]) OR p.user_id=ANY($1::text[])))";
+
+/// What the bank holds for them in its own book. Err: it can't say now, and then nobody may take it for nothing.
+fn at_the_bank(partner: &TestPartner, ids: &[String]) -> Result<Vec<(String, Amount)>, String> {
+    let state = partner.lock();
+    if ids.iter().any(|id| state.down(id)) {
+        return Err("the bank does not say what it holds".to_owned());
+    }
+    let theirs = state.book.accounts().iter();
+    Ok(theirs
+        .filter(|(account, held)| ids.contains(&account.user_id) && !held.is_zero())
+        .map(|(account, held)| (account.asset_id.clone(), *held))
+        .collect())
+}
+
 const COUNTS: [(&str, &[&str]); 7] = [
     (
         "loans",
@@ -71,17 +93,25 @@ fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
     }
     owners.extend(subs.iter().map(|id| ("subaccount", id.as_str())));
     let ledger = d.wiring.closure.ledger.as_ref();
-    let mut totals: BTreeMap<String, Amount> = BTreeMap::new();
+    let mut ids: Vec<String> = Vec::new();
+    if !check.sub_accounts_only {
+        ids.push(check.user_id.clone());
+    }
+    ids.extend(subs.iter().map(|s| (*s).clone()));
+    let mut held: Vec<(String, Amount)> = Vec::new();
     for (owner_type, owner_id) in owners {
-        for row in ledger.balances(owner_type, owner_id)? {
-            if row.amount.is_zero() {
-                continue;
-            }
-            let total = totals.entry(row.account.asset_id).or_insert(Amount::ZERO);
-            *total = total
-                .checked_add(row.amount)
-                .ok_or_else(|| "a total does not fit".to_owned())?;
-        }
+        let rows = ledger.balances(owner_type, owner_id)?.into_iter();
+        held.extend(rows.map(|row| (row.account.asset_id, row.amount)));
+    }
+    if let Some(partner) = d.partner {
+        held.extend(at_the_bank(partner, &ids)?);
+    }
+    let mut totals: BTreeMap<String, Amount> = BTreeMap::new();
+    for (asset, amount) in held {
+        let total = totals.entry(asset).or_insert(Amount::ZERO);
+        *total = total
+            .checked_add(amount)
+            .ok_or_else(|| "a total does not fit".to_owned())?;
     }
     let balances: Vec<Json> = totals
         .iter()
@@ -94,14 +124,9 @@ fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
         })
         .collect();
 
-    let mut ids: Vec<String> = Vec::new();
-    if !check.sub_accounts_only {
-        ids.push(check.user_id.clone());
-    }
-    ids.extend(subs.iter().map(|s| (*s).clone()));
     let pool = d.store.pool().map_err(|e| e.message)?;
-    let counts = with_client(pool, |c| {
-        COUNTS
+    let (counts, planned, on_the_way) = with_client(pool, |c| {
+        let counts = COUNTS
             .iter()
             .map(|(table, statuses)| {
                 let statuses: Vec<String> = statuses.iter().map(|s| format!("'{s}'")).collect();
@@ -112,7 +137,11 @@ fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
                 let n: i32 = c.query_one(&sql, &[&ids])?.try_get(0)?;
                 Ok::<_, StoreError>(i64::from(n))
             })
-            .collect::<Result<Vec<i64>, StoreError>>()
+            .collect::<Result<Vec<i64>, StoreError>>()?;
+        let mut of = |sql: &str| -> Result<i64, StoreError> {
+            Ok(c.query_one(sql, &[&ids])?.try_get(0)?)
+        };
+        Ok((counts, of(PLANNED)?, of(ON_THE_WAY)?))
     })
     .map_err(|e| e.message)?;
     let n = |i: usize| counts.get(i).copied().unwrap_or(0);
@@ -131,10 +160,12 @@ fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
     );
     push("open_loan", n(0));
     push("active_card", n(1));
-    push("active_schedule", n(2));
+    push("active_schedule", n(2).saturating_add(planned));
     push(
         "pending_ramp",
-        n(3).saturating_add(n(4)).saturating_add(n(5)),
+        n(3).saturating_add(n(4))
+            .saturating_add(n(5))
+            .saturating_add(on_the_way),
     );
     push("earn_position", n(6));
     Ok(Json::obj([

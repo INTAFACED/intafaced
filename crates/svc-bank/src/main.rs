@@ -327,6 +327,7 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
                 "svc-bank",
                 url,
                 &secret,
+                keyed.clone(),
                 Arc::new(UreqFetch::new()),
                 system_seconds,
             )),
