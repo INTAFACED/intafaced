@@ -1,7 +1,3 @@
-await openBill(o.page, '20.00', 'WATER-11');
-const sp = o.page.getByRole('button',{name:/^Spending/}).or(o.page.getByRole('radio',{name:/Spending/})).first(); await sp.click(); await o.page.waitForTimeout(3000);
-let sent=0; const count = (r)=>{ if (/bankPay\.schedule/.test(r.url())) sent++; }; o.page.on('request', count);
-await o.page.context().setOffline(true); await o.page.waitForTimeout(1500);
-const dis = await o.page.getByRole('button',{name:'Hold to pay'}).isDisabled(); print('disabled', dis);
-const t0 = Date.now(); if (!dis) await ohold(o.page,'Hold to pay'); await o.page.waitForTimeout(3000); print('after', Math.round((Date.now()-t0)/1000),'s, requests', sent); print(await state(o.page)); await o.snap('f-offline');
-await o.page.context().setOffline(false); await o.page.waitForTimeout(8000); print('BACK:', await state(o.page)); o.page.off('request', count);
+const c = o.page.getByRole('button',{name:'Check again'}); if (await c.count()) { await c.click(); await o.page.waitForTimeout(9000); }
+print(await state(o.page)); await o.snap('f-offline-after');
+await openBill(o.page, '20.00', 'WATER-11'); await o.page.getByRole('button',{name:/^Spending/}).or(o.page.getByRole('radio',{name:/Spending/})).first().click().catch(()=>{}); await o.page.waitForTimeout(3000); print('REOPENED:', await state(o.page));
