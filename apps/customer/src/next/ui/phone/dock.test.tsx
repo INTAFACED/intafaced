@@ -347,6 +347,8 @@ it('says where the rest of a payment comes from, and nothing of it where the wal
       people: cell(known([])),
       moves: cell(known([])),
       gaps: cell(known([])),
+      statements: cell(known([])),
+      mayLeave: cell(known('100')),
       ways: cell(
         known([
           { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: '100' },

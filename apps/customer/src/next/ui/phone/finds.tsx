@@ -437,11 +437,7 @@ export function Finds({
               <DraftSum draft={page.draft} />
             </>
           ) : (
-            <>
-              {/* Where the wallet has too little, what brings the rest. */}
-              {helps ? <p className="a-words">{helps}</p> : null}
-              <MoneySum page={page} />
-            </>
+            <MoneySum page={page} helps={helps} />
           )}
         </Answer>
       ) : form ? (
