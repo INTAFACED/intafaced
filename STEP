@@ -1,0 +1,47 @@
+print(await t.long('ETH', 1000));
+print(await t.out(500));
+// The exchange holds back every daily past price, as it does when it is asked too much.
+const refused = { status: 503, body: { code: 'trade.venue.venue_down', message: 'The exchange is busy.', retryAfterSeconds: 20 } };
+const daily = (u) => /pastPrices/.test(u) || (/candles/.test(u) && /interval=1d/.test(u));
+const phone = await open('phone');
+let held = 0;
+let on = true;
+for (const one of [t, phone])
+  await one.ctx.route('**/api/**', async (route) => {
+    const url = decodeURIComponent(route.request().url());
+    if (!on || !daily(url)) return route.fallback();
+    held++;
+    const parts = new URL(route.request().url()).searchParams.getAll('ask');
+    if (!/\/together/.test(url) || !parts.length) return route.fulfill({ status: 503, json: refused.body });
+    const r = await route.fetch().catch(() => null);
+    if (!r || r.status() !== 200) return route.fulfill({ status: 503, json: refused.body });
+    const json = await r.json();
+    parts.forEach((p, i) => { if (daily(p)) json.answers[i] = refused; });
+    return route.fulfill({ response: r, json });
+  });
+const said = async (one, name) => (await one.page.getByRole('region', { name }).first().innerText({ timeout: 1500 }).catch(() => 'not there')).replace(/\s+/g, ' ').slice(0, 260);
+for (const [size, one] of [['laptop', t], ['phone', phone]]) {
+  await one.page.goto(new URL('/money', one.page.url()).href);
+  const from = Date.now();
+  let last = '';
+  while (Date.now() - from < 14000) {
+    const body = (await one.page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    const now = JSON.stringify({ reading: body.match(/(Still reading|Reading|Loading)[^…]{0,40}…/g) ?? [], lately: await said(one, 'Recent transfers'), tax: await said(one, 'Tax reports') });
+    if (now !== last) print(`${size} ${((Date.now() - from) / 1000).toFixed(1)} s: ${now}`);
+    last = now;
+    await new Promise((ok) => setTimeout(ok, 400));
+  }
+  print(await one.snap(`${size}-held`));
+  const tax = one.page.getByRole('region', { name: 'Tax reports' }).first();
+  if (await tax.count()) { await tax.scrollIntoViewIfNeeded().catch(() => {}); print(await one.snap(`${size}-tax`)); }
+}
+await t.page.goto(new URL('/money/activity', t.page.url()).href);
+await new Promise((ok) => setTimeout(ok, 10000));
+print('activity: ' + (await t.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
+print(await t.snap('activity-held'));
+print(`held back ${held} times`);
+on = false;
+await t.page.goto(new URL('/money', t.page.url()).href);
+await new Promise((ok) => setTimeout(ok, 8000));
+print('let go: ' + (await said(t, 'Recent transfers')));
+print(await t.snap('laptop-come'));
