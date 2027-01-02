@@ -1,11 +1,13 @@
 // World: book, restart
 import { randomBytes } from 'node:crypto';
+import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testDeposit, testVenue, venueInfo, venueRecord } from './venue.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
+import { saidOnVenue, venueNow } from './venue-door.mjs';
 import { answer, expectFront, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
 import { allow, button, coin, openReview } from './next-phone.mjs';
 
@@ -38,8 +40,18 @@ async function meanwhile(page, before, after, doing) {
   await page.unroute(submitted);
 }
 const halted = [() => set('/test/market-status', { status: 'halted' }), () => set('/test/market-status', { status: 'trading' })];
-/** The mark is under the stop of this order when it arrives: the exchange fills the entry and turns only its stop down. The others lie lower and stand. */
-const stopTurnedDown = [() => set('/test/set-mark', { price: '58900' }), () => set('/test/set-mark', { price: '60000' })];
+/** The entry fills, and its stop is gone at the exchange before the app hears the answer. The other stops lie lower and stand. */
+const stopGone = (owner, privateKey) => [
+  async () => {},
+  async () => {
+    const stops = async () =>
+      (await venueRecord(owner, '/open-orders')).value.filter((o) => o.trigger && toUnits(o.trigger.price) === toUnits(HIGHER));
+    const orders = (await stops()).map((o) => ({ symbol: market, venueClientOrderId: o.venueClientOrderId }));
+    expect(orders).toHaveLength(1);
+    await saidOnVenue(await venueNow(), privateKeyToAccount(privateKey), { kind: 'cancel_orders', orders });
+    expect(await stops()).toEqual([]);
+  },
+];
 const HIGHER = '59000';
 
 // Catches: a receipt that stands over the desk after an order, and a refusal, a part fill or a missing stop that is gone before anybody saw it.
@@ -83,7 +95,7 @@ test('ten orders go out as fast as somebody types, and what went wrong afterward
   await meanwhile(page, ...halted, () => order('0.01'));
   await expect(wrong.filter({ hasText: 'Buy 0.01 BTC: declined' })).toBeVisible(wait);
   await page.locator('.field[data-label="Stop loss price"] input').first().fill(HIGHER);
-  await meanwhile(page, ...stopTurnedDown, () => order('0.02'));
+  await meanwhile(page, ...stopGone(owner, privateKey), () => order('0.02'));
   const bare = wrong.filter({ hasText: 'has no stop loss' });
   await expect(bare).toBeVisible(wait);
   // A good one after them takes neither away.
@@ -143,7 +155,7 @@ test('on the phone the next order can begin at once, and what went wrong is stil
   await expect(page.locator('.p-sent[data-sent="accepted"]')).toHaveCount(1);
   const wrong = page.locator('.p-sent[role="alert"]');
   await meanwhile(page, ...halted, () => order('600'));
-  await meanwhile(page, ...stopTurnedDown, () => order('1200', { stop: HIGHER }));
+  await meanwhile(page, ...stopGone(owner, privateKey), () => order('1200', { stop: HIGHER }));
   await order('540000');
   const all = [/declined/, /has no stop loss/, /^Bought [\d.]+ of [\d.]+ BTC/].map((words) => wrong.filter({ hasText: words }));
   for (const one of all) await expect(one).toBeVisible(wait);
