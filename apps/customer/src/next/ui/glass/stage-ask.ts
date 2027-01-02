@@ -10,6 +10,7 @@ import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
+import { waitsToBreak } from '../../base/command/breakout-words.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
 import { overTime, spreads } from '../../base/command/over-time.ts';
 import { isSale, ownSale, ownThing } from '../../base/command/own-sale.ts';
@@ -383,6 +384,8 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
     all = formsIn(plug, words).filter(
       (f) =>
         f.leaves !== 'untold' &&
+        // "Sell my eth stop entry 1450" waits for a price, and a form would take that price for an amount.
+        !((f.page.k === 'swap' || f.page.k === 'trade') && !f.leaves && waitsToBreak(words)) &&
         !(page && f.sign === 'find') &&
         (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
     );
