@@ -2517,7 +2517,8 @@ export class Stage implements Drawn {
         const exact = placeOf(this.feed.list, others.t, this.setup.iv),
           at = exact > last ? exact : Math.floor(exact + 1e-6),
           x = this.xOf(at);
-        if (at >= 0 && at <= last) place = at;
+        // Off the screen it says nothing: figures without their line would pass for the newest.
+        if (at <= last && x > 0 && x < this.X) place = at;
         if (others.market === this.market.id) this.cross(c, x, this.yAt(toPixel(others.price)), null, others.price, false);
         else if (x > 0 && x < this.X) this.dash(c, this.crisp(x), this.top - 12, this.crisp(x), this.foot);
       }
