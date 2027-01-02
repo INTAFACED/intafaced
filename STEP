@@ -1,1 +1,0 @@
-await A.getByRole('button',{name:/^Unfreeze account Trading and moving/}).first().click(); await A.waitForTimeout(3000); print((await S(A,900)).slice(10)); print((await BT(A)).match(/[^|]*([Uu]nfreez|[Hh]old)[^|]*/g)); print('pw',await A.locator('input[type=password]').count());
