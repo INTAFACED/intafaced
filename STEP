@@ -1,4 +1,12 @@
-const b = buyer; await b.page.getByRole('button',{name:'Pay $120'}).click(); await b.page.waitForTimeout(9000); await b.snap('54-newwallet-paid');
-print((await b.page.locator('body').innerText()).slice(0,700));
-await page.getByRole('button',{name:'← Get paid'}).click().catch(()=>{}); await page.waitForTimeout(1500);
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/120|Get paid|till/i.test(x)));
+await page.getByRole('button',{name:/Take a payment|← Get paid/}).first().waitFor({timeout:3000}).catch(()=>{});
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(3000);
+const s0 = (await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')); print(s0.filter(x=>/120|link|Opening/i.test(x)));
+await page.getByRole('button',{name:/\+\$120/}).first().click(); await page.waitForTimeout(3000); await t.snap('55-receipt-waiting');
+print((await page.locator('body').innerText()).slice(-700));
+print(await measure(page));
+const p = await home('phone'); await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(500);
+await p.page.getByRole('button',{name:'Money', exact:true}).or(p.page.getByRole('tab',{name:'Money'})).first().click(); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button',{name:/^Get paid/}).first().click(); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button',{name:/\+\$120/}).first().click(); await p.page.waitForTimeout(3000); await p.snap('56-phone-receipt-waiting');
+print('PHONE', (await p.page.locator('body').innerText()).slice(-400)); print(await measure(p.page));
