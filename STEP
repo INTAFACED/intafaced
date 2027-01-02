@@ -1,6 +1,9 @@
-t = await home('phone'); await page.waitForTimeout(1000);
-for (const [k,q] of [['lose','how much can I lose'],['safe','Am I safe?'],['d30','how much did I make in the last 30 days'],['d7','how much did I make in the last 7 days'],['last','my last trade'],['spend','how much can I spend']]) {
-  await t.ask(q); await new Promise(r=>setTimeout(r,3000)); await t.snap('p-' + k);
-  t = await home('phone'); await new Promise(r=>setTimeout(r,800));
-}
-return 'ok';
+const grab = async (pg) => { const m = await pg.locator('body').innerText(); const i = m.search(/You can spend|is there in all/); return m.slice(Math.max(0,i), i+300).replace(/\n+/g,' | '); };
+const out = { laptopMoneyNow: await grab(page), at: new Date().toISOString() };
+const ph = await home('phone');
+const t2 = ph;
+await new Promise(r=>setTimeout(r,500));
+await t2.go('/money'); await new Promise(r=>setTimeout(r,6000)); await t2.snap('p-money');
+await t2.ask('how much can I spend'); await new Promise(r=>setTimeout(r,2500)); await t2.snap('p-spend2');
+out.laptopAfter = await grab(page);
+return out;
