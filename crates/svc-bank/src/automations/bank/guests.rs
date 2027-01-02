@@ -268,7 +268,10 @@ impl Bank {
                 .map_err(broken)?;
             let (stage, arrived, open): (String, Option<i64>, bool) =
                 (row.get(0), row.get(1), row.get(2));
-            let dead = matches!(stage.as_str(), "cancelled" | "returned" | "stopped");
+            let dead = matches!(
+                stage.as_str(),
+                "cancelled" | "returned" | "stopped" | "returning" | "kept"
+            );
             if !dead {
                 let Some(arrived) = arrived.filter(|_| stage == "arrived" && !open) else {
                     return Ok(());

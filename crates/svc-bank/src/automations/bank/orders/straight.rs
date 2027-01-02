@@ -156,7 +156,7 @@ impl Order {
                 let now = d.now().0;
                 let pause = rests_for(self.arrived, now);
                 self.save_at(d, "arrived", now.saturating_add(pause))?;
-                Ok(Next::Again)
+                Ok(Next::Rests)
             }
             // Said, and without its proof. That is no answer yet.
             "arrived" if is_it && !was_paid => self.stays(d),
@@ -212,16 +212,13 @@ impl Order {
     /// Nothing new. What is paid or on its way back is asked about less often than what somebody at a till waits for.
     fn stays(&mut self, d: &Deps<'_>) -> Result<Next, Refusal> {
         let now = d.now().0;
-        match self.stage.as_str() {
-            "arrived" => self.save_at(
-                d,
-                "arrived",
-                now.saturating_add(rests_for(self.arrived, now)),
-            )?,
-            "returning" => self.save_at(d, "returning", now.saturating_add(ASKS_MS))?,
-            _ => {}
-        }
-        Ok(Next::Later)
+        let (stage, pause) = match self.stage.as_str() {
+            "arrived" => ("arrived", rests_for(self.arrived, now)),
+            "returning" => ("returning", ASKS_MS),
+            _ => return Ok(Next::Later),
+        };
+        self.save_at(d, stage, now.saturating_add(pause))?;
+        Ok(Next::Rests)
     }
     fn goes_back(&mut self, d: &Deps<'_>) -> Result<Next, Refusal> {
         let now = d.now().0;
@@ -236,7 +233,7 @@ impl Order {
         });
         self.unclear(d, says.as_deref())?;
         self.save_at(d, "returning", now.saturating_add(ASKS_MS))?;
-        Ok(Next::Later)
+        Ok(Next::Rests)
     }
     fn unclear(&self, d: &Deps<'_>, says: Option<&str>) -> Result<(), Refusal> {
         rail::alarm(d, "guest_dollars", &self.plan, says)

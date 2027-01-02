@@ -804,16 +804,16 @@ fn same_again(
             SELECT o.id FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
             WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
             AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
-            AND o.stage NOT IN ('cancelled','returned','stopped')
+            AND NOT bank.never_paid(o.stage)
             ORDER BY o.due_ms DESC,o.id LIMIT 1
         ), chain(id) AS (
             SELECT id FROM nearby UNION
             SELECT r.id FROM bank.bank_orders r JOIN chain c ON r.repeated_from=c.id
-            WHERE r.stage NOT IN ('cancelled','returned','stopped')
+            WHERE NOT bank.never_paid(r.stage)
         )
         SELECT c.id::text FROM chain c WHERE NOT EXISTS (
             SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=c.id
-            AND r.stage NOT IN ('cancelled','returned','stopped'))",
+            AND NOT bank.never_paid(r.stage))",
             &[&user, &payee, &minor, &due],
         )
         .map_err(|e| pg(&e))?

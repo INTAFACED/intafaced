@@ -36,6 +36,8 @@ struct Book {
     shows_back: bool,
     /// The next answers to this get lost: it is done, and nobody hears of it.
     lose: u32,
+    /// How often anybody asked about a payment.
+    seen: u32,
 }
 #[derive(Clone)]
 struct Wallet(Arc<Mutex<Book>>);
@@ -74,7 +76,7 @@ impl Book {
             );
         };
         match what {
-            "/seen" => {}
+            "/seen" => self.seen += 1,
             "/off" => {
                 if spend.state == "to_sign" {
                     spend.state = "missed";
@@ -254,6 +256,19 @@ impl Till {
         self.bank.hand("clock", &[&ms.to_string()]);
         tick(&self.k);
     }
+    /// How long nobody asks about it.
+    fn rests(&self, id: &str) -> i64 {
+        let row = self
+            .k
+            .db
+            .client()
+            .query_one(
+                "SELECT retry_ms FROM bank.bank_orders WHERE plan=$1::text::uuid",
+                &[&id],
+            )
+            .unwrap();
+        row.get::<_, i64>(0) - self.k.door.now().0
+    }
     fn told(&self, id: &str) -> Vec<String> {
         let book = self.wallet.0.lock().unwrap();
         book.all.get(id).unwrap().told.clone()
@@ -311,7 +326,9 @@ fn the_shop_is_paid_once_and_only_the_partners_proof_says_so() {
     );
 
     till.signs(&id);
+    till.bank.hand("silent", &["true"]);
     let said = till.presses(&id, &bill).ok();
+    till.bank.hand("silent", &["false"]);
     // The dollars are there, and that is no "paid".
     assert_eq!(text(&said, "stage"), "submitting");
     assert!(till.told(&id).is_empty());
@@ -327,6 +344,12 @@ fn the_shop_is_paid_once_and_only_the_partners_proof_says_so() {
     assert_eq!(till.told(&id), ["paid"]);
     assert_eq!((had - till.has()).to_string(), bill.debit);
     assert!(!till.is_open(&bill.code));
+    // What is paid is looked at once in a round, and then not for an hour: it never keeps the payments of others waiting.
+    let seen = || till.wallet.0.lock().unwrap().seen;
+    let before = seen();
+    till.later(0);
+    assert_eq!(seen(), before + 1);
+    assert!(till.rests(&id) > 50 * MINUTE);
     till.is_explained();
     assert!(kinds(&till.k).is_empty());
 }
@@ -346,6 +369,7 @@ fn dollars_on_their_way_back_say_until_when_and_are_back_only_in_the_wallet() {
     let ahead = by - till.k.door.now().0;
     assert!((DAY - MINUTE..DAY + MINUTE).contains(&ahead), "{ahead}");
     assert_eq!(till.told(&id), ["returning"]);
+    assert!(till.rests(&id) > 30_000);
     // The shop has nothing of it by the partner's own word, so its bill can be paid again.
     assert!(till.is_open(&bill.code));
     till.is_explained();

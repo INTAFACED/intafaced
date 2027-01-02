@@ -29,6 +29,8 @@ pub(super) enum Next {
     Again,
     /// It waits for the person, the partner or the network.
     Later,
+    /// Nobody at a till waits for it any more, and it has written down itself when it is asked about again.
+    Rests,
 }
 
 pub(super) fn dollars(cents: i64) -> String {
@@ -117,8 +119,8 @@ fn write_down(
     let is_straight = preview.get("straight") == Some(&Json::Bool(true));
     let from = v("payer").to_ascii_lowercase();
     let known = if is_straight {
-        // The address is for one wallet, so the partner has to hear which.
-        if from.is_empty() {
+        // The address is for one wallet, so the partner has to hear which. And nothing of it is ours to give for a first bill.
+        if from.is_empty() || !v("back").is_empty() {
             return Err(invalid());
         }
         Some(rail::known_as(d, user)?.ok_or_else(invalid)?)
@@ -271,10 +273,12 @@ pub(super) fn advance(
             Ok(Next::Later) if waits && order.stage != "waiting" => {
                 std::thread::sleep(Duration::from_millis(200));
             }
+            Ok(Next::Rests) => return load(d, &of.user, &of.plan, of.n)?.view(d),
             // An answer that got lost: the next round asks again.
             Ok(Next::Later) | Err(Refusal::Bank(_) | Refusal::Trpc(_)) => {
                 // Somebody stands at the till and waits for it.
-                if order.code.is_some() {
+                if order.code.is_some() && !matches!(order.stage.as_str(), "arrived" | "returning")
+                {
                     order.rests(d, SHOP_RETRY_MS)?;
                 }
                 return load(d, &of.user, &of.plan, of.n)?.view(d);
