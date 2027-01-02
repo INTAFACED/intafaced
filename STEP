@@ -1,0 +1,8 @@
+await page.setViewportSize({ width: 1440, height: 900 });
+await t.go('/money');
+await page.waitForTimeout(3000);
+const small = page.locator('.money .vessel.wallet .v-head small');
+const m = () => small.evaluate((e) => { const r = (x) => { const b = x.getBoundingClientRect(); return [b.width, b.height].map(Math.round).join('x'); };
+  return { text: e.textContent, cut: e.scrollWidth > e.clientWidth, small: r(e), need: e.scrollWidth, head: r(e.closest('.v-head')), box: r(e.closest('.vessel')), sum: e.closest('.v-head').querySelector('strong').textContent }; });
+print(await m());
+await t.snap('as-is');
