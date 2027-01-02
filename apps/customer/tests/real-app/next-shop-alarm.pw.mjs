@@ -9,7 +9,7 @@ import { tick } from '../../../../tooling/alarm/bell.mjs';
 import { ADMIN } from './admin.mjs';
 import { verify } from './desk.mjs';
 import { test, expect } from './journey.mjs';
-import { ROOT, STACK_PORTS, api, pause, signUpInBrowser } from './stack.mjs';
+import { ROOT, STACK_PORTS, api, signUpInBrowser } from './stack.mjs';
 import { staffSignIn } from './staff.mjs';
 
 // A shop is really paid twice at the pretend partner. Somebody of the staff finds it in the console, settles it, and takes it back.
@@ -87,8 +87,10 @@ test('a staff member settles a shop alarm and the phones stop', async ({ page, b
   console.log(`the payment: ${went.status} ${went.body?.result?.data?.stage ?? JSON.stringify(went.body).slice(0, 200)}`);
   // The shop has its rupiah, and the partner says nothing until the customer has given up and paid another way.
   calls('silent', '27');
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the partner's silence and the customer's 20 seconds of doubt both run on the real clock, and no pass stands for them
-  await pause(22_000);
+  // The customer's own list says it is in doubt: only then does the app offer that they paid another way.
+  await expect
+    .poll(async () => (await call('get', 'bankPay.orders')).find((one) => one.id === id)?.inDoubt, { timeout: 26_000, intervals: [500] })
+    .toBe(true);
   const gaveUp = await me.post('/api/bank/trpc/bankPay.shopElsewhere', { id });
   console.log(`paid another way: ${gaveUp.status} ${gaveUp.body?.result?.data?.stage ?? JSON.stringify(gaveUp.body).slice(0, 200)}`);
   await expect
