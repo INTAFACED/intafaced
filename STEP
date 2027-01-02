@@ -1,5 +1,12 @@
 const l = await open('laptop');
-await l.page.getByRole('button',{name:/^Pay with \$/}).first().click();
+const b = l.page.getByRole('button',{name:'Hold to withdraw $43.75'});
+await b.hover(); await l.page.mouse.down(); await l.page.waitForTimeout(2500); await l.page.mouse.up();
+await l.page.waitForTimeout(25000);
+await l.snap('paywith-done-laptop');
+const a = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ');
+const i = a.indexOf('Arrived');
+await l.page.getByRole('button',{name:'Open the desk'}).click().catch(()=>{});
 await l.page.waitForTimeout(5000);
-await l.snap('paywith-review-laptop');
-return [(await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), await kit.pressable(l.page)];
+await l.snap('desk-after-pay-laptop');
+const d = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ');
+return [a.slice(i-100,i+500), d.slice(d.indexOf('Unrealized'), d.indexOf('Unrealized')+300)];
