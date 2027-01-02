@@ -1,6 +1,0 @@
-const q = ph.page; const d = async () => (await sq(q, 1200)).slice(-260) + ' || ' + (await kit.pressable(q)).slice(-160);
-await q.getByRole('button', { name: 'Allow trading' }).last().tap(); await kit.wait(4000); print('1', await d());
-for (let i = 2; i < 5; i++) { const b = q.getByRole('button', { name: /^(Allow|Hold|Confirm|Place|Send)/ }).filter({ visible: true }).last(); if (!(await b.count())) break; const n = await b.innerText(); await b.click({ delay: 1600, timeout: 8000 }).catch((e) => print(kit.why(e))); await kit.wait(4000); print(i, n, '=>', await d()); }
-await ph.snap('phone-after'); 
-const all = (await q.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); print('PHONE', all.match(/.{80}(Waits|waiting|Stop entry|Triggers).{120}/gi)?.slice(0, 4));
-await at2(t.page, '/', 3000); const l = (await t.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); print('LAPTOP', l.match(/.{60}60\.000.{100}/g)?.slice(0, 4)); await t.snap('laptop-waits');
