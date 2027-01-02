@@ -1,5 +1,6 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
+import { NOTIFY_TELEGRAM_LINK_CODE_MINUTES } from '@intafaced/contracts/notify-telegram-procedures';
 
 export interface TelegramLink {
   readonly userId: string;
@@ -23,7 +24,11 @@ export interface TelegramUnsent extends TelegramAlertRow {
 }
 
 export type RedeemOutcome =
-  { readonly ok: true; readonly link: TelegramLink } | { readonly ok: false; readonly reason: 'invalid' | 'chat_taken' };
+  /** `askedAt`: when the code was made in the app. */
+  | { readonly ok: true; readonly link: TelegramLink; readonly askedAt: Date }
+  | { readonly ok: false; readonly reason: 'invalid' | 'chat_taken' };
+
+const askedAt = (expiresAt: Date) => new Date(expiresAt.getTime() - NOTIFY_TELEGRAM_LINK_CODE_MINUTES * 60_000);
 
 export interface TelegramStore {
   putCode(userId: string, digest: string, expiresAt: Date): Promise<void>;
@@ -61,7 +66,7 @@ export class MemoryTelegramStore implements TelegramStore {
     this.codes.delete(digest);
     const link = { userId: code.userId, chatId, handle, linkedAt: now };
     this.byUser.set(code.userId, link);
-    return { ok: true, link };
+    return { ok: true, link, askedAt: askedAt(code.expiresAt) };
   }
 
   async linkByChat(chatId: string): Promise<TelegramLink | null> {
@@ -136,6 +141,7 @@ const LinkRow = z.object({
   lost_at: z.coerce.date().nullable(),
 });
 const UserRow = z.object({ user_id: z.string() });
+const CodeRow = UserRow.extend({ expires_at: z.coerce.date() });
 const TargetRow = z.object({ profit_target: z.string() });
 const AlertRow = z.object({
   user_id: z.string(),
@@ -170,8 +176,8 @@ export class PostgresTelegramStore implements TelegramStore {
   async redeemCode(digest: string, { chatId, handle }: { chatId: string; handle: string | null }, now: Date): Promise<RedeemOutcome> {
     const out: RedeemOutcome = await this.sql
       .begin(async (tx): Promise<RedeemOutcome> => {
-        const [code] = UserRow.array().parse(
-          await tx`SELECT user_id FROM notify.telegram_link_codes WHERE digest = ${digest} AND expires_at > ${now} FOR UPDATE`,
+        const [code] = CodeRow.array().parse(
+          await tx`SELECT user_id, expires_at FROM notify.telegram_link_codes WHERE digest = ${digest} AND expires_at > ${now} FOR UPDATE`,
         );
         if (!code) return { ok: false, reason: 'invalid' };
         const [holder] = UserRow.array().parse(await tx`SELECT user_id FROM notify.telegram_links WHERE chat_id = ${chatId}`);
@@ -185,7 +191,7 @@ export class PostgresTelegramStore implements TelegramStore {
           RETURNING user_id, chat_id, chat_handle, linked_at, lost_at`,
         );
         if (!link) throw new ChatTakenRace();
-        return { ok: true, link };
+        return { ok: true, link, askedAt: askedAt(code.expires_at) };
       })
       .catch((err: unknown): RedeemOutcome => {
         if (err instanceof ChatTakenRace) return { ok: false, reason: 'chat_taken' };
