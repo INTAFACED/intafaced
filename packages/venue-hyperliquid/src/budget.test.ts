@@ -138,6 +138,21 @@ describe('the box venue weight budget', () => {
     expect(got.indexOf('history')).toBeGreaterThan(got.indexOf('small'));
   });
 
+  // Catches: twenty first balances that wait together, and somebody's history takes the room that was getting free for them.
+  it('gives a history nothing that those in front still need together, however many they are', async () => {
+    const { b, tick } = setup({ limit: 400, background: 10, backgroundFloor: 0, perAccount: 400, waitMs: 0 });
+    const asks = async (key: string, weight: number, isLater = false) =>
+      (await b.admit('person', `0x${key}`, { weight, place: { key, sinceMs: NOW, isLater } })).ok;
+    expect(await asks('first', 200)).toBe(true);
+    tick(30_000);
+    expect(await asks('second', 200)).toBe(true);
+    tick(27_000);
+    for (let i = 0; i < 10; i += 1) expect(await asks(`list${i}`, 20)).toBe(false);
+    tick(3_000);
+    expect(await asks('history', 20, true)).toBe(false);
+    expect(await asks('list0', 20)).toBe(true);
+  });
+
   // Catches: a place that is kept for a page that was closed, so that room lies idle.
   it('keeps no place for one that no longer asks', async () => {
     const { b, tick } = setup({ limit: 100, background: 10, backgroundFloor: 0, perAccount: 100, waitMs: 0 });
