@@ -80,6 +80,7 @@ const steps = extract((state) => {
     small: !!inSheet('input[aria-label="Worth"]').length,
     review: !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
     mood: window.__truth?.mood ?? '',
+    second: window.__truth ? ((window.__truth.at - window.__truth.began) / 1000) % 60 : 60,
     // Something on the page has been waiting for a while (rules.ts writes down since when).
     stuck: Object.values(window.__waited ?? {}).some((since) => Date.now() - since > 5000),
   };
@@ -233,14 +234,21 @@ const markets = offers(() => COINS.flatMap((coin) => [0.9, 0.97, 0.995, 1.005, 1
 const books = offers(() => ['ETH', 'SOL'].flatMap((coin) => [50, 1000000].map((dollars) => thin(coin, dollars))));
 /** Each run has a mood (world.mjs): in a storm all the time nobody ever gets a trade, and in fine weather nobody meets a lost answer. */
 const mood = (...some) => some.includes(steps.current.mood);
-const storms = offers(() => (!mood('storm', 'all') ? [] : [lost, never, slow, down, half, cut].map((storm) => storm('BTC', 1))));
+/**
+ * Each minute begins with bad weather and ends with good: what is wrong only counts in good weather, and a fault that a storm leaves behind is one that
+ * is still there long after it.
+ */
+const rough = () => steps.current.second < 18;
+const storms = offers(() =>
+  !mood('storm', 'all') ? [] : [lost, never, ...(rough() ? [slow, down, half, cut] : [])].map((storm) => storm('BTC', 1)),
+);
 const others = offers(() =>
   !mood('two devices', 'all') ? [] : COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))),
 );
 
 /** In the money rooms dollars come and go with odd cents, and the person walks from one room that shows them to the next. */
 const moneys = offers(() => (!mood('money') ? [] : [0.37, 12.345678, 250.005].flatMap((by) => [arrive('USDC', by), leave('USDC', by)])));
-const moneyStorms = offers(() => (!mood('money') ? [] : [slow, down, half].map((storm) => storm('BTC', 1))));
+const moneyStorms = offers(() => (!mood('money') || !rough() ? [] : [slow, down, half].map((storm) => storm('BTC', 1))));
 const rooms = offers(() =>
   !mood('money') ? [] : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
 );
