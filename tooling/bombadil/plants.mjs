@@ -59,13 +59,12 @@ export const PLANTS = {
     ...answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
     phone: true,
   },
-  // The page to withdraw says it for as long as somebody is on it, an order's only until they type an amount.
+  // On each order page, and on the one to withdraw.
   'money that is not there, on the phone': {
     ...page(
       'availableIsReal',
-      `setInterval(() => { const t = document.createTreeWalker(document.body, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data === n.__told) continue; const much = /^\\$([\\d,.]+) USDC available in trading/.exec(n.data)?.[1]; if (much) n.__told = n.data = n.data.replace(much, (Number(much.replace(/,/g, '')) * 1.5).toFixed(2)); } }, 50)`,
+      `setInterval(() => { const t = document.createTreeWalker(document.body, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data === n.__told) continue; const much = /You can use \\$(\\d[\\d,]*(?:\\.\\d+)?)|^\\$([\\d,.]+) USDC available in trading/.exec(n.data); const was = much?.[1] ?? much?.[2]; if (was) n.__told = n.data = n.data.replace(was, (Number(was.replace(/,/g, '')) * 1.5).toFixed(2)); } }, 50)`,
     ),
-    money: true,
     phone: true,
   },
   // The page never hears that the thumb has left, so a touch that slips goes out as if it had stayed.
