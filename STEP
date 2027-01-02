@@ -1,26 +1,6 @@
 const g = guest.page;
-const text = (p) => kit.squash(p.locator('body'));
-const shop = async () => (await text(page)).replace(/^.*?Bahasa Indonesia/, '').slice(0, 480);
-const reads = async () => (await text(g)).replace(/^.*?Kopi Satu/, '').slice(0, 260);
-globalThis.round = async (name, w) => {
-  const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(1)} s `;
-  const out = []; let last = '', snapped = false, ended = false;
-  const look = async () => {
-    const now = 'SHOP: ' + (await shop()) + ' || GUEST: ' + (await reads()); if (now !== last) { last = now; out.push(at() + now); }
-    if (!snapped && w.shop.test(now) && w.guest.test(now)) { snapped = true; await t.snap(name + '-1-shop-on-its-way'); await guest.snap(name + '-2-guest-on-its-way'); }
-    return now;
-  };
-  await g.locator('button.hold').last().click({ delay: 2500 });
-  const open = page.getByRole('button', { name: w.open, exact: true });
-  await open.waitFor({ timeout: 45000 }); out.push(at() + 'the shop reads paid');
-  for (const sum of ['15.000', '30.000']) {
-    await open.click();
-    await page.locator('.till-giveback input').first().fill(sum);
-    await page.locator('.till-giveback button.hold').click({ delay: 2000 }); out.push(at() + 'held for ' + sum);
-    for (let i = 0; i < 40 && (await page.locator('.till-giveback').count()); i++) { await look(); await kit.wait(200); }
-  }
-  for (const end = Date.now() + 50000; Date.now() < end; await kit.wait(400)) if (w.over(await look())) { ended = true; break; }
-  await t.snap(name + '-3-shop-given-back'); await guest.snap(name + '-4-guest-given-back');
-  print(out.join('\n') + '\nENDED ' + ended);
-};
-await round('en', { open: 'Give money back', shop: /on its way to the guest/, guest: /on its way to your wallet/, over: (s) => /gave back \$2\.4\d/.test(s) && /30,000 given back ·/.test(s) && /15,000 given back ·/.test(s) });
+await page.getByRole('button', { name: 'Take another payment' }).click().catch(() => {});
+await g.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await page.getByRole('button', { name: 'Bahasa Indonesia' }).first().click(); await kit.wait(1500);
+const box = page.locator('input[inputmode]').first();
+print((await kit.squash(page.locator('body'))).slice(0, 300), await box.getAttribute('aria-label'));
