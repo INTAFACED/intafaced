@@ -1,8 +1,6 @@
-const l = await home('laptop');
-print(await l.long('BTC', 1000, { stop: 45000 }));
-await l.snap('trade');
-print(await l.close('BTC'));
-const p = await home('phone');
-print(await p.long('ETH', 500, { stop: 1500 }));
-await p.snap('phone-trade');
-print(await p.close('ETH'));
+const l = await home('laptop'); const P = l.page; const pause = (n) => P.waitForTimeout(n);
+const body = async (x) => (await x.page.locator('body').innerText()).replace(/\s+/g, ' ');
+print('ASK needs ' + String(await l.ask('what needs me')).slice(0, 300)); await l.snap('ask-needs'); await P.keyboard.press('Escape'); await P.keyboard.press('Escape');
+print('ASK alert ' + String(await l.ask('alert me when btc is above 60000')).slice(0, 400)); await l.snap('ask-alert');
+const ph = await home('phone');
+print('PHONE ASK ' + String(await ph.ask('can i walk away')).slice(0, 300)); await ph.snap('phone-ask');
