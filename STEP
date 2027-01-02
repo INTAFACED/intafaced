@@ -1,0 +1,4 @@
+const l = await kit.another('phone','leader'); globalThis.l = l; const p = l.page;
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(4000);
+const links = await p.evaluate(()=>[...document.querySelectorAll('a[href*=group],button')].map(b=>(b.textContent||'').trim().slice(0,40)).filter(Boolean));
+return [p.url(), links.slice(0,40)];
