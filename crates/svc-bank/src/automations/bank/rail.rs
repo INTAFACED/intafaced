@@ -15,7 +15,7 @@ pub(super) fn whole(said: &Json, name: &str) -> Result<i64, Refusal> {
         .filter(|n: &i64| *n >= 0)
         .ok_or_else(invalid)
 }
-pub(super) fn rupiah(minor: i64) -> String {
+pub(crate) fn rupiah(minor: i64) -> String {
     let digits = minor.to_string();
     let mut out = String::from("Rp ");
     for (n, c) in digits.chars().enumerate() {
@@ -38,7 +38,7 @@ pub(super) fn alarm(
         match says {
             Some(says) => c.execute(
                 "INSERT INTO bank.shop_alarms(kind,ref,says,at_ms) SELECT $1::text,$2::text,$3::text,$4::int8
-                 WHERE NOT COALESCE((SELECT a.settled_by IS NOT NULL AND a.says=$3 FROM bank.shop_alarms a
+                 WHERE NOT COALESCE((SELECT a.settled_by IS NOT NULL FROM bank.shop_alarms a
                    WHERE a.kind=$1 AND a.ref=$2 ORDER BY a.id DESC LIMIT 1),false) ON CONFLICT DO NOTHING",
                 &[&kind, &about, &says, &now],
             ),
@@ -124,7 +124,7 @@ pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
     })?;
     let says = (!gave_all).then(|| {
         format!(
-            "Payment {plan} reached its shop after the customer had paid another way. They have their dollars back; ask the shop for the rupiah."
+            "Payment {plan} reached its shop after the customer had paid another way. They have their dollars back."
         )
     });
     alarm(d, "paid_twice", plan, says.as_deref())?;

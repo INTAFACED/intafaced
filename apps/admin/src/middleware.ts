@@ -8,6 +8,7 @@ import {
   moduleForPage,
   normalise,
 } from '@/lib/modules';
+import { WANTED_HEADER } from '@/lib/wanted-page';
 import { contentSecurityPolicy, createNonce, hstsHeaderValue } from '@/lib/security-headers.mjs';
 
 function publicOrigin(request: NextRequest): string {
@@ -51,6 +52,7 @@ export function middleware(request: NextRequest) {
   const policy = contentSecurityPolicy(nonce);
   const forwarded = new Headers(request.headers);
   forwarded.set('x-nonce', nonce);
+  forwarded.set(WANTED_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
   forwarded.set('content-security-policy', policy);
   const response = gate(request, forwarded);
   response.headers.set('content-security-policy', policy);
