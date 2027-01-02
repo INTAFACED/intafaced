@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/One hour with me/}).click(); await t.draws(30); await t.snap('offer-new');
+await page.getByRole('button',{name:'Create link'}).click(); await t.draws(120); await page.waitForTimeout(3000); await t.snap('offer-made');
 print(await kit.squash(page.locator('body')));
 print(await kit.pressable(page));
+print(await page.locator('a[href],input').evaluateAll(els=>els.map(e=>e.href||e.value).filter(v=>/\/pay|\/p\/|\/l\//.test(v))));
