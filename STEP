@@ -1,5 +1,5 @@
 const f = op.page;
-await f.locator('button:visible', {hasText:'asks you'}).first().click(); await f.waitForTimeout(8000);
-await op.snap('older-bill');
+await f.locator('button:visible', {hasText:'Pay $1,100'}).last().click(); await f.waitForTimeout(8000);
+await op.snap('older-bill2');
 print((await f.locator('body').innerText()).replace(/\n+/g,' · ').slice(-600));
 print((await f.locator('button:visible').allInnerTexts()).slice(-6).join(' | ').replace(/\n/g,' '));
