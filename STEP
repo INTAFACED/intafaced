@@ -1,9 +1,5 @@
-const f = 'You pay'; await P.log(); await t.js(() => { addEventListener('touchstart', (e) => window.__ev.push('S ' + [e.touches[0].clientY, e.touches[0].screenY, e.touches[0].pageY, visualViewport.offsetTop, scrollY].map(Math.round)), true); addEventListener('touchmove', (e) => window.__ev.push('M ' + [e.touches[0].clientY, e.touches[0].screenY, e.touches[0].pageY, visualViewport.offsetTop, scrollY].map(Math.round)), true); return 1; });
-for (const [name, ms] of [['blur', 2000], ['hold', 0]]) {
-  await t.tap(f, { box: true }); await kit.wait(1600); const one = await t.there('Market'); const m = await t.device.middle(); 
-  await t.js((ms) => { window.__ev.length = 0; if (ms) setTimeout(() => document.activeElement.blur(), ms); return 1; }, ms);
-  const s = await t.js(() => [...document.querySelectorAll('.sh.on .s-head, .sh.on h2, .sh.on .c-name')].map((e) => { const r = e.getBoundingClientRect(); return [e.className, Math.round(r.top), Math.round(r.height)]; })); print(s, await t.state());
-  // The heading of the form, by its place on the glass.
-  await t.device.drag({ x: 110, y: 160 }, { x: 110, y: 163 }, 3800); await kit.wait(1200);
-  print(name, t.snap('rest-' + name), 'sheets', await t.js(() => document.querySelectorAll('.sh.on').length), (await t.js(() => window.__ev)).join(' / ').slice(0, 1800));
-}
+await t.go('/home?z=' + Date.now()); await kit.wait(2000); await t.tap('Markets'); await kit.wait(1500); await t.tap(/^(Bitcoin|BTC)/); await kit.wait(1200); await t.tap('Long'); await kit.wait(1200);
+await t.tap('Worth', { box: true }); await kit.wait(900); await t.keys('100'); await kit.wait(900); print(await P.s('06-long'), (await t.names()).slice(0, 900));
+await t.hideKeys(); await kit.wait(600); await t.tap(/^Review/); await kit.wait(1500); print(await P.s('07-review'), (await t.names()).slice(0, 500));
+if ((await t.see(/^(Allow|Agree)/)).there) { await t.tap(/^(Allow|Agree)/); }
+await t.there(/^Hold to/, { most: 30000 }); print(await P.s('08-hold')); await t.js(() => (window.__heard.length = 0, 1)); await t.hold(/^Hold to/, 1700); print(t.snap('09-held')); await kit.wait(3500); print(await P.s('10-open'), 'selected', JSON.stringify(await t.js(() => String(getSelection()))), (await t.heard()).slice(0, 12), (await t.names()).slice(0, 600));
