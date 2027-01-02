@@ -169,9 +169,11 @@ WITH ours AS (
   SELECT 'refund',ref::text,minor,gave_ms FROM bank.shop_refunds WHERE gave_ms IS NOT NULL
   UNION ALL
   -- Under way, and the partner says so: its rupiah have left it. Or it arrived, and the partner took it back later: two lines there.
+  -- Its own line has to say that. A guest's dollars can go back to their wallet while the shop keeps the rupiah, and that isn't explained.
   SELECT x.kind,o.id::text,x.minor,NULL FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
     CROSS JOIN LATERAL (VALUES('paid',-p.minor),('returned',p.minor)) x(kind,minor)
-    WHERE o.stage IN ('accepted','on_way') AND x.kind='paid' OR o.stage='returned'
+    WHERE o.stage IN ('accepted','on_way') AND x.kind='paid'
+      OR o.stage='returned' AND EXISTS(SELECT 1 FROM bank.shop_lines b WHERE b.kind='returned' AND b.ref=o.id::text)
 ), theirs AS (
   SELECT l.kind,l.ref,l.minor,l.at_ms,CASE WHEN EXISTS(
     SELECT 1 FROM bank.shop_lines b WHERE b.kind=l.kind AND b.ref=l.ref AND b.seq<l.seq) THEN l.seq ELSE 0 END AS again
