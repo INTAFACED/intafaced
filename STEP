@@ -1,6 +1,6 @@
 page.setDefaultTimeout(8000);
-const r = await page.evaluate(async (owner) => { const q = await fetch('/api/v1/venue/fills?owner=' + owner + '&since=2026-12-26T00%3A00%3A00.000Z&origins=true'); return { s: q.status, b: await q.json().catch(() => null) }; }, user);
-const v = r.b?.value ?? r.b; print(r.s, JSON.stringify((Array.isArray(v) ? v : v?.fills ?? v)?.map?.(f => [f.symbol, f.side, f.amount, f.price, f.realisedPnl, f.venueFee, f.builderFee]) ?? v).slice(0, 2500));
-const add = page.getByRole('button', { name: 'Add a session' }); await add.click(); await page.waitForTimeout(500);
-print('session form', String(await kit.pressable(page)).split(', ').filter(x => /textbox|input|date|Add|link|Title|time/i.test(x)).slice(0, 20).join(' | ')); print(await t.snap('group-session'));
-print('link', await page.evaluate(() => location.pathname));
+const title = page.getByRole('textbox', { name: 'Title' }); if (await title.count()) { await title.fill('Morning plan'); await page.getByLabel('Your time').fill('2027-01-04T08:00'); await page.getByRole('textbox', { name: 'Link' }).fill('https://example.com/live'); await page.getByRole('button', { name: 'Add', exact: true }).last().click(); await page.waitForTimeout(1500); print('sessions', (await kit.squash(page.locator('body'))).slice(300, 800)); }
+const seen = []; const hear = async (r) => { if (/fills/.test(r.url())) { const j = await r.json().catch(() => null); if (j) seen.push(j); } }; page.on('response', hear);
+const g = globalThis.groupAt = page.url(); await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(() => {}); await page.waitForTimeout(5000); page.off('response', hear);
+const found = new Map(); const dig = (o) => { if (!o || typeof o !== 'object') return; if (o.fillId && o.venueFee !== undefined) found.set(o.fillId, [o.symbol, o.side, o.amount, o.price, o.realisedPnl, o.venueFee, o.builderFee]); Object.values(o).forEach(dig); }; seen.forEach(dig);
+print(JSON.stringify([...found.values()]));
