@@ -1,4 +1,8 @@
-await me.page.mouse.click(653, 285);
-await me.page.waitForTimeout(600);
-await me.snap('07');
+await me.page.getByLabel('Nationality').selectOption({ label: 'Argentina' });
+await me.page.getByLabel('Country of residence').selectOption({ label: 'Argentina' });
+await me.page.mouse.click(815, 509);
+await me.page.mouse.click(680, 557);
+await me.page.keyboard.type(me.who.password, { delay: 10 });
+await me.page.waitForTimeout(500);
+await me.snap('08');
 return 1;
