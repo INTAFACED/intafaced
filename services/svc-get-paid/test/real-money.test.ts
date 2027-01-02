@@ -594,7 +594,7 @@ const elsewhere = async ({ wallet: same }: Stranger): Promise<Stranger> => ({ ..
 
 // Catches: one payment that counts again each time its link is opened, or arrives twice because two devices had its words.
 it('a link opened again by the same wallet is one payment, which counts once and is paid once', async () => {
-  const [seller, laptop] = [await w.person('again'), await w.stranger(510)];
+  const [seller, laptop] = [await w.seller('again'), await w.stranger(510)];
   const phone = await elsewhere(laptop);
   await aNewDay();
   onBase(await signedBy(releaseFor(seller), one, other));
@@ -629,7 +629,7 @@ it('a link opened again by the same wallet is one payment, which counts once and
 
 // Catches: a wallet whose open payments count for more than it holds, and free days that count a month for an empty one.
 it('what one wallet has open never counts for more than it holds', async () => {
-  const [seller, ten, empty] = [await w.person('manylinks'), await w.stranger(10), await w.stranger()];
+  const [seller, ten, empty] = [await w.seller('manylinks'), await w.stranger(10), await w.stranger()];
   await aNewDay();
   onBase(await signedBy(releaseFor(seller), one, other));
   const links = await Promise.all(Array.from({ length: 5 }, () => link(seller, '6')));
@@ -657,7 +657,7 @@ it('what one wallet has open never counts for more than it holds', async () => {
 
 // Catches: a payment opened again in the very moment in which its first time is found to be over: its room is given away, or it arrives and nobody sees it.
 it('one that is opened again while the node is asked about its end keeps its room, and is seen when it arrives', async () => {
-  const [seller, buyer] = [await w.person('moment'), await w.stranger(20)];
+  const [seller, buyer] = [await w.seller('moment'), await w.stranger(20)];
   await aNewDay();
   onBase(await signedBy(releaseFor(seller), one, other));
   const { gate } = w.app;
