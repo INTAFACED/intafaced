@@ -241,11 +241,12 @@ it('closes the day with the counted drawer, and says what is missing and who had
 function service() {
   const asked: { path: string; input: unknown }[] = [],
     book: { id: string }[] = [];
-  const is = { how: 'gone' as 'gone' | 'there' | 'shut', user: 'alex' as string | null },
+  const is = { how: 'gone' as 'gone' | 'there' | 'shut', user: 'alex' as string | null, link: null as string | null },
     call = async ({ path }: { path: string }, input: { id: string; minor: string; given: string }) => {
       if (is.how === 'gone') return { ok: false, reason: 'unreachable' };
       asked.push({ path, input });
-      if (path === 'bankPay.tillSales') return { ok: true, data: { ...day, cash: [...book] } };
+      if (path === 'bankPay.tillSales')
+        return { ok: true, data: { ...day, ...(is.link ? { me: 'Ayu', link: is.link } : {}), cash: [...book] } };
       if (is.how === 'shut') return { ok: false, code: 'bank.till_drawer' };
       const one = { ...input, atMs: now, by: null, split: null, refunded: '0', refunds: [] };
       if (!book.some((each) => each.id === input.id)) book.push(one);
@@ -283,6 +284,28 @@ it('keeps a cash sale through a closed page, and writes it down once', async () 
   expect(keeps(shop)).toEqual([]);
   expect(keeps(page())).toEqual([]);
 });
+// Catches: something that only some may do, and that is done under another name or in another shop because a page was read before.
+it('says who pressed with everything that only some may do, and of nobody once another account signs in', async () => {
+  const { is, asked, page } = service(),
+    shop = page(),
+    by = async (act: () => Promise<unknown>) => {
+      await act().catch(() => undefined);
+      return (asked.at(-1)!.input as { staff?: string }).staff;
+    },
+    all = [
+      () => shop.giveBack({ id: id(6), sale: id(7), minor: '100' }),
+      () => shop.sayNo(id(6)),
+      () => shop.dismiss(id(6)),
+      () => shop.closeDay(id(6)),
+      () => shop.file({ day: '1' }, 'Kopi'),
+    ];
+  is.how = 'there';
+  is.link = id(21);
+  await shop.day();
+  for (const one of all) expect(await by(one)).toBe(id(21));
+  is.user = 'somebody';
+  for (const one of all) expect(await by(one)).toBeUndefined();
+});
 // Catches: a refused sale that disappears, or that goes into the next day's drawer without anybody deciding it.
 it('keeps what the shop refuses until somebody has read why', async () => {
   const { is, asked, page } = service(),
@@ -314,7 +337,7 @@ it('gives cash a column of its own in the file', () => {
   expect(rows[1]).toContain(',Cash sale,,Made,0,0,0,0,0,45000,,,');
   expect(rows[2]).toContain(',Cash given back,,Made,0,0,0,0,0,-15000,,,');
   expect(rows[3]).toContain(',Cash missing,,Made,0,0,0,0,0,-5000,,,');
-  expect(rows[5]).toBe(',,,Total,,,97500,0,0,0,97500,25000,,,,');
+  expect(rows[5]).toBe(',,,Total,,,97500,0,0,0,97500,25000,,,,,');
 });
 // Catches: an amount misread by a zero, one that grows a hundredfold because of a sign somebody typed, and a cursor that jumps to the end.
 it('groups the thousands while somebody types, and leaves the cursor where it was', async () => {

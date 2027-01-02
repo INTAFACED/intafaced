@@ -244,6 +244,8 @@ export const paymentSchema = z.object({
   backAt: instantSchema.nullable(),
   /** So much its seller has signed to give back, and it hasn't left. It leaves once this payment is `final`. Left out: nothing. */
   backAgreed: sumSchema.optional(),
+  /** We take all of that there, so its seller has nothing left to do. Left out: their own wallet still has to send it. */
+  backByUs: z.literal(true).optional(),
   /** About when it is final, by how far behind the network is with that now. Left out: it is final, or nobody can say. */
   finalAt: instantSchema.optional(),
 });
@@ -601,9 +603,12 @@ export const cameSchema = z.object({
   left: sumSchema,
   /** About when it is final, by how far behind the network is with that now. Left out: it is final, or nobody can say. */
   finalAt: instantSchema.optional(),
-  /** Refunds that the seller has signed before this is final. They leave once it is, and until then each can be cancelled. Left out: none. */
-  waiting: z.array(z.object({ back: idSchema, amount: sumSchema })).optional(),
-  /** What goes back is sent by the seller's own wallet, and only once the payment is final. Left out: we send it. */
+  /**
+   * Refunds that the seller has signed and that haven't left. They leave once this is final, and until then each can be cancelled. `short`: their wallet has
+   * less than that now, so it waits for the money. Left out: none.
+   */
+  waiting: z.array(z.object({ back: idSchema, amount: sumSchema, short: z.literal(true).optional() })).optional(),
+  /** What goes back is sent by the seller's own wallet, and only once the payment is final. Left out: they only sign it, and we send it. */
   ownBack: z.literal(true).optional(),
   /** A refund that the seller has signed and their wallet hasn't sent. `over`: its time is up, and what it was for is free again within minutes. */
   toSend: z
@@ -645,6 +650,9 @@ export const looseSchema = z.object({
   transaction: transactionSchema.nullable(),
 });
 export type Loose = z.infer<typeof looseSchema>;
+/** So many transfers that came by themselves and stand beside no link, only beside this sale (`saleSchema.loose`). */
+export const handsSchema = z.object({ code: codeSchema, title: z.string(), count: z.number().int().positive() });
+export type Hands = z.infer<typeof handsSchema>;
 /** One sale, or anything else that is sold by a link, with every payment of it, however long ago. */
 export const saleSchema = z.object({
   offer: offerSchema,
@@ -807,6 +815,8 @@ export const morningSchema = z.object({
   /** Since then, the newest first. */
   undone: z.array(undoneSchema).optional(),
   needs: z.array(needsSchema),
+  /** Left out by a service that doesn't know of them. */
+  hands: z.array(handsSchema).optional(),
   short: z.array(z.object({ member: idSchema, name: z.string(), amount: sumSchema, until: instantSchema })),
   ahead: aheadSchema.nullable(),
   members: z.object({ now: z.number().int(), fresh: z.number().int(), left: z.number().int(), endsSoon: z.number().int() }),

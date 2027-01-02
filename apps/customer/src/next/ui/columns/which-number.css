@@ -10,8 +10,14 @@
   .ph & {
     margin-inline: 12px;
   }
-  /* A narrow field keeps the two side by side, under the question. */
-  .field & > span {
+  /* Under a field of the desk it has the whole width, also where two fields stand side by side. */
+  .summit & {
+    grid-column: 1 / -1;
+    flex: none;
+    margin: 0 8px;
+  }
+  /* The two answers stay side by side, under the question. */
+  .summit & > span {
     flex: 1 0 100%;
   }
   & button {

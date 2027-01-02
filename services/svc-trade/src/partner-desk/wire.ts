@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import type { BuilderFeeShare, UserVenue } from '@intafaced/venue-contracts';
 import type { Sql } from 'postgres';
@@ -21,7 +22,7 @@ export function wirePartnerDesk(deps: {
   const baseUrl = deps.url.trim();
   if (baseUrl === '') return null;
   const write = (level: 'warn' | 'error', msg: string, detail: Record<string, unknown>) =>
-    process.stderr.write(`${JSON.stringify({ level, msg, ...detail })}\n`);
+    process.stderr.write(logLine({ level, msg, ...detail }));
   const desk = createPartnerDeskClient({ baseUrl, internalSecret: deps.internalSecret, s2s: deps.s2s });
   const now = () => new Date();
   const orders = new SqlLeaderPartOrders(deps.sql);

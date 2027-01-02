@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { randomUUID } from 'node:crypto';
 import type { TypedDataDefinition } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
@@ -984,7 +985,12 @@ export class VenueSpotConditionals implements AgentUse {
         }
       } catch (err) {
         process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.spot_conditional_engine.pass_failed', conditional: row.id, message: err instanceof Error ? err.message : String(err) })}\n`,
+          logLine({
+            level: 'warn',
+            msg: 'trade.spot_conditional_engine.pass_failed',
+            conditional: row.id,
+            message: err instanceof Error ? err.message : String(err),
+          }),
         );
       }
       if (row.status === 'firing') await this.tellOpen(row);
@@ -1046,9 +1052,7 @@ export class VenueSpotConditionals implements AgentUse {
 
   private untold(conditional: string, err: unknown): void {
     const message = err instanceof Error ? err.message : String(err);
-    process.stderr.write(
-      `${JSON.stringify({ level: 'warn', msg: 'trade.spot_conditional_engine.notice_unsent', conditional, message })}\n`,
-    );
+    process.stderr.write(logLine({ level: 'warn', msg: 'trade.spot_conditional_engine.notice_unsent', conditional, message }));
   }
 
   /** A stop that sells and gave up: what it leaves is written down in the same step, so its person hears of it whatever breaks next. */

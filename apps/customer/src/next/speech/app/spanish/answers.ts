@@ -1024,6 +1024,8 @@ export default {
   'Sending the refund': 'Enviando el reembolso',
   'Can’t reach the network right now. The refund isn’t sent yet. Try again in a moment.':
     'Ahora no se puede llegar a la red. El reembolso aún no se envió. Inténtalo de nuevo en un momento.',
+  'Your wallet has another network under the same name, so it can’t send the refund. Nothing was sent.':
+    'Tu billetera tiene otra red con el mismo nombre, así que no puede enviar el reembolso. No se envió nada.',
   'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.':
     'Tu billetera no dijo si salió el reembolso. Puedes pulsar otra vez: vuelve una sola vez.',
   'There is no refund to send here.': 'Aquí no hay ningún reembolso que enviar.',

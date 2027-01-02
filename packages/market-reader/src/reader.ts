@@ -43,6 +43,7 @@ import {
   type RealFunding,
   type RealMarket,
   type RealPrices,
+  type TradeListener,
 } from './types.js';
 
 const TICK_MS = 1_000;
@@ -108,6 +109,8 @@ export interface MarketReaderOptions {
   readonly warn?: (message: string) => void;
   /** Where closed candles outlive a restart. */
   readonly kept?: KeptCandles | null;
+  /** Somebody who writes down every trade, also those nobody is told of because their market has no real price right then. */
+  readonly tape?: TradeListener | null;
   /** Offline synthetic test markets only: bypasses the exchange's per-minute read-weight throttle. */
   readonly unpaced?: boolean;
 }
@@ -281,6 +284,7 @@ export class MarketReader {
   private readonly info: InfoLine;
   private readonly sends: MinuteBudget;
   private readonly charts: Candles;
+  private readonly tape: TradeListener | null;
   private readonly fundingRows: SeriesCache<RealFunding>;
   private readonly wideBooks = new Map<string, { readonly atMs: number; readonly read: Promise<RealBook> }>();
   private readonly coins = new Map<string, Coin>();
@@ -328,6 +332,7 @@ export class MarketReader {
       this.clock,
       options.kept ?? null,
     );
+    this.tape = options.tape ?? null;
     this.fundingRows = new SeriesCache((row) => row.timeMs, this.clock);
   }
 
@@ -723,6 +728,16 @@ export class MarketReader {
     } catch {}
   }
 
+  /** From when on every trade of a market is heard, or null. `silently`: they stopped some time ago, and nobody noticed when. */
+  private hears(coin: string, sinceMs: number | null, silently = false): void {
+    this.charts.hears(coin, sinceMs);
+    const { tape } = this;
+    if (!tape) return;
+    // A line can also end while trades are already known to be missing.
+    const stalled = silently || (this.coins.get(coin)?.tradesStallSinceMs ?? NEVER) !== NEVER;
+    this.tell('tape', () => (sinceMs === null ? tape.onLost(coin, stalled) : tape.onHears(coin, sinceMs)));
+  }
+
   private tell(what: string, run: () => void): void {
     try {
       run();
@@ -735,7 +750,7 @@ export class MarketReader {
     const link = this.link;
     this.link = null;
     this.queues.first.length = this.queues.rest.length = 0;
-    for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
+    for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.hears(wanted.coin, null);
     this.asked.clear();
     for (const coin of this.coins.values()) this.resetTradeWatch(coin, true);
     if (link === null) return;
@@ -866,7 +881,7 @@ export class MarketReader {
     if (!this.asked.delete(keyOf(wanted))) return;
     this.link?.unanswered.delete(keyOf(wanted));
     if (wanted.type === 'trades') {
-      this.charts.hears(wanted.coin, null);
+      this.hears(wanted.coin, null);
       const coin = this.coins.get(wanted.coin);
       if (coin) this.resetTradeWatch(coin, true);
     }
@@ -990,7 +1005,7 @@ export class MarketReader {
     link.unanswered.delete(keyOf(wanted));
     // Only now is it sure that this market's trades come. From when it was asked for: the first ones it brings go back further than that.
     if (wanted.type === 'trades') {
-      this.charts.hears(wanted.coin, sentMs);
+      this.hears(wanted.coin, sentMs);
       const coin = this.coins.get(wanted.coin);
       if (coin) {
         coin.tradesConfirmedMs = this.clock();
@@ -1018,7 +1033,7 @@ export class MarketReader {
       const waitMs = Math.min(TRADE_STALL_MAX_BACKOFF_MS, TRADE_STALL_GRACE_MS * 2 ** coin.tradesStalls);
       if (now - coin.tradesStallSinceMs < waitMs) continue;
       if (recovered >= TRADE_STALLS_PER_TICK) break;
-      this.charts.hears(coin.name, null);
+      this.hears(coin.name, null, true);
       this.resetTradeWatch(coin, false);
       coin.tradesStalls += 1;
       const wanted = { type: 'trades', coin: coin.name } as const;
@@ -1222,9 +1237,12 @@ export class MarketReader {
       this.brings(link, `trades:${coin.name}`);
       let trades;
       try {
-        trades = coin.trades.of(raw.map(tradeOf));
+        const all = raw.map(tradeOf);
+        trades = coin.trades.of(all);
+        if (this.tape) this.tell('tape', () => this.tape?.onEach(coin.name, all));
       } catch (error) {
-        this.charts.hears(coin.name, this.clock());
+        this.hears(coin.name, null, true);
+        this.hears(coin.name, this.clock());
         this.loseOne(coin, messageOf(error));
         continue;
       }

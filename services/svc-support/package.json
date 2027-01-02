@@ -20,6 +20,7 @@
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
     "@intafaced/events": "workspace:*",
+    "@intafaced/feature-kit": "workspace:*",
     "@intafaced/i18n": "workspace:*",
     "@intafaced/service-kit": "workspace:*",
     "@intafaced/telemetry": "workspace:*",

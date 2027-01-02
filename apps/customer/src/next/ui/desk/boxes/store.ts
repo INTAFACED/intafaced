@@ -54,7 +54,7 @@ import {
   swap,
   without,
 } from './layout.ts';
-import { ofMarket, sends } from './kinds.ts';
+import { KINDS, ofMarket, sends } from './kinds.ts';
 import { choices, ChartSteps, turned, type Chose } from './chart-steps.ts';
 import { nth, type Way } from '../doing.ts';
 import { changed } from '../chart/names.ts';
@@ -792,7 +792,7 @@ export class Store {
   /** A new box in the place that suits it, or where `spot` says. */
   add(kind: string, more: Partial<Box> = {}, spot?: Spot, near?: Id): Id | null {
     let made: Id | null = null;
-    this.edit('Added', (d, r) => {
+    const place = (d: Desk, r: Rect): Desk | null => {
       const id = freeId([...Object.keys(d.boxes), ...Object.keys(this.now.away)], kind),
         box: Box = {
           kind,
@@ -810,7 +810,9 @@ export class Store {
       if (!tree) return null;
       made = id;
       return { tree, boxes };
-    });
+    };
+    // Whoever put it there themselves sees what it was, and the way back beside it.
+    this.edit(`${(KINDS as Partial<Record<string, { name: string }>>)[kind]?.name ?? 'Box'} added`, place, { say: !!spot });
     if (!made) this.tell('Close a panel to make room.');
     return made;
   }

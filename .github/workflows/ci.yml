@@ -212,6 +212,7 @@ jobs:
       bare: ${{ steps.cls.outputs.bare }}
       evm: ${{ steps.cls.outputs.evm }}
       models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
+      bombadil: ${{ steps.bombadil.outputs.bombadil }}
     steps:
       # Which files changed needs main's last commits and their folders, not 2,000 branches back to the first day. A base further
       # back than this counts as none, and then everything runs.
@@ -264,6 +265,26 @@ jobs:
           if [ "$EVENT" = pull_request ]; then MAIN_BASE=$(git rev-parse HEAD^1); fi
           if [ -z "$MAIN_BASE" ]; then node tooling/ci/model-check.mjs plan --all
           else git diff -z --no-renames --name-only "$MAIN_BASE" HEAD | tr '\0' '\n' | node tooling/ci/model-check.mjs plan; fi
+      - name: Whether it sends, stops or moves money in the app
+        id: bombadil
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
+        run: node tooling/bombadil/before.mjs picks HEAD^1
+
+  # About one change in five. The robot presses what nobody thinks of, and a fault near money stops the change that brought it.
+  bombadil:
+    name: Bombadil
+    needs: [changes]
+    if: needs.changes.outputs.bombadil != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/bombadil-play.yml
+    with:
+      on: ${{ needs.changes.outputs.bombadil }}
+      minutes: '3'
+      before: true
+    secrets:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
 
   rust-parts:
     name: Rust (${{ matrix.part }})

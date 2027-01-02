@@ -744,7 +744,7 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   // Catches: a part of the day that no machine walks, or two walk, or that isn't there.
   const parts = fs.readdirSync(new URL('../walk/day/', import.meta.url)).map((file) => file.replace(/\.mjs$/, ''));
   // One of them walks at night, in a workflow of its own.
-  const nightly = fs.readFileSync(new URL('../../.github/workflows/bombadil-nightly.yml', import.meta.url), 'utf8');
+  const nightly = fs.readFileSync(new URL('../../.github/workflows/bombadil-play.yml', import.meta.url), 'utf8');
   const atNight = [...nightly.matchAll(/\bday: "([\w-]+)"/g)].map(([, part]) => part);
   assert.deepEqual([...short.strategy.matrix.part, ...day.strategy.matrix.part, ...atNight].sort(), parts.sort());
   assert.deepEqual(day.steps, short.steps);
