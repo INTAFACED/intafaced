@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
 import { hexOf } from '@intafaced/feature-kit';
-import { claimCall } from '@intafaced/personal-pay-vault';
+import { claimCall, PRACTICE_HOUSE } from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { signWith, until, usd, World, type Human } from './support/world.js';
@@ -216,8 +216,9 @@ it('refuses an address where the money would be lost', async () => {
   const mistyped = yan.wallet.address.replace(/[a-fA-F](?=[^a-fA-F]*$)/, (c) =>
     c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase(),
   );
-  for (const to of [token, w.app.network.vault, `0x${'0'.repeat(40)}`, mistyped])
-    expect(await at(to)).toBe('400 personal_pay.address_wrong');
+  const { vault, pay, card, moreCards, together } = w.app.network;
+  for (const to of [token, vault, pay, card, moreCards, together, PRACTICE_HOUSE, `0x${'0'.repeat(40)}`, mistyped])
+    expect(await at(to), to).toBe('400 personal_pay.address_wrong');
   expect(await at(yan.wallet.address)).toBe('400 personal_pay.yourself');
   // Where nobody has switched it on, only people are paid.
   const { settings } = w.app;
