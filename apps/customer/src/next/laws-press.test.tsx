@@ -5874,7 +5874,7 @@ const PRESSES: [press: LinePress, home: object | null, desk: object | null][] = 
     { popup: { edit: { market: 'ETH-PERP' }, stop: '3200' } },
   ],
   [{ open: 'stop', market: 'SOL-PERP' }, { k: 'exit', market: 'SOL-PERP', what: 'stop' }, { market: 'SOL-PERP' }],
-  [{ open: 'walk' }, { k: 'next' }, { popup: 'risk' }],
+  [{ open: 'walk' }, { k: 'leave' }, { popup: 'leave' }],
   [{ open: 'dismiss' }, null, null],
 ];
 /** Whether everything that is asked for is there. */
