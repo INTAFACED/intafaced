@@ -94,7 +94,8 @@ function Line({ at }: { at: number }): JSX.Element | null {
         data-sent={isSent(of) ? of.out.result : 'note'}
         data-rank={wrong ? line.rank : undefined}
       >
-        {isSent(of) ? (
+        {/* Until its answer is there, this row is the one that hears of it: a page over it would go on saying that there is none. */}
+        {isSent(of) && !of.waits ? (
           <button type="button" className="p-words" onClick={() => whole(one)}>
             {words}
           </button>

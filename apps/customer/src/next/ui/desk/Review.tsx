@@ -2114,11 +2114,15 @@ export function SentReceipt({ sent, close: shut }: { sent: Sent; close: () => vo
   const p = usePlug(),
     { review } = useShell(),
     { all, bad } = useSent(p),
-    now = all.find((x): x is Sent => x.id === sent.id && 'sealed' in x) ?? sent,
+    listed = all.find((x): x is Sent => x.id === sent.id && 'sealed' in x),
+    // A good one leaves the line while its receipt is still being read: what it said last stands.
+    [last, keeps] = useState(sent),
+    now = listed ?? last,
     wrong = bad.find((x) => x.of.id === sent.id),
     told = val(useFeed(toldOf(p))),
     { out, sealed } = now,
     late = out.result === 'unanswered' ? answersTo(out.presses, told) : undefined;
+  if (listed && listed !== last) keeps(listed);
   const close = () => {
     shut();
     // A missing stop stays until it stands, or until they said to leave it so.

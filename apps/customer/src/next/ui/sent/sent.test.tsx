@@ -7,11 +7,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Draft, Exit, Known, Market, Order, Outcome, Plug, Position, Preview, Reviewed, Told, Who } from '../../plug.ts';
 import { Engine, Shell } from '../desk/core.tsx';
+import { SentReceipt } from '../desk/Review.tsx';
 import { SentLine } from '../desk/SentLine.tsx';
 import { Opens, type Any } from '../phone/opens.ts';
 import { PhoneSent } from '../phone/sent.tsx';
-import { countHand, goesSmall } from './by-hand.ts';
-import { sentOf } from './sent.ts';
+import { countHand, goesSmall, ON_ITS_WAY } from './by-hand.ts';
+import { sentOf, type Sent } from './sent.ts';
 
 vi.mock('../desk/boxes/Boxes', () => ({
   useBench: () => ({ store: { read: () => ({ desk: { boxes: {} } }), show: () => {}, add: () => {} } }),
@@ -245,6 +246,59 @@ it('still says after a reload what nobody has seen, without a stop that may be o
   plug = { ...plug };
   await render();
   expect(wrong()).toEqual(['Bought 2 of 5 BTC at 150.003 not filled×']);
+});
+
+// Catches: a part fill whose missing stop hides that it was one, or that is gone after a reload.
+it('says of a part fill without its stop both, and after a reload what didn’t fill', async () => {
+  await render();
+  await goes(filled('2', false));
+  await pass(6_000);
+  expect(wrong()).toEqual(['Bought 2 of 5 SOL at 150.00SOL has no stop loss3 not filledSet 140.00 again×']);
+  plug = { ...plug };
+  await render();
+  expect(wrong()).toEqual(['Bought 2 of 5 SOL at 150.003 not filled×']);
+});
+
+// Catches: the open receipt of an order that filled turning back into "Unconfirmed" when its line leaves, so that somebody sends it again.
+it('keeps the answer in a receipt that was opened while it was still waiting for one', async () => {
+  await render();
+  await goes(filled('5'), IN_BTC);
+  const answeredOne = sentOf(plug).read().all.at(-1) as Sent,
+    slow: Sent = { ...answeredOne, out: ON_ITS_WAY, waits: true };
+  await act(async () => sentOf(plug).add(slow));
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ review, popup, tell: () => {}, market: 'SOL-PERP' } as never}>
+          <SentLine />
+          <SentReceipt sent={slow} close={() => {}} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const receipt = () => document.querySelector('dialog')!.textContent!;
+  expect(receipt()).toContain('Unconfirmed');
+  await act(async () => sentOf(plug).add({ ...answeredOne, heard: Date.now() }));
+  for (const left of [1, 0]) {
+    expect(all()).toHaveLength(left);
+    expect(receipt()).toContain('Order filled');
+    expect(receipt()).not.toContain('Unconfirmed');
+    await pass(7_000);
+  }
+});
+
+// Catches: a page over the phone that goes on saying "no answer yet" after the order filled.
+it('opens no page on the phone of an order that still waits for its answer', async () => {
+  await render(true);
+  await goes(filled('5'), IN_BTC);
+  const one = sentOf(plug).read().all.at(-1)!;
+  await act(async () => sentOf(plug).add({ ...one, id: 'slow', out: ON_ITS_WAY, waits: true } as typeof one));
+  expect(all().join()).toContain('sent, waiting for the exchange…');
+  const words = () => box.querySelector('[role=status] .p-words')!;
+  expect(words().tagName).toBe('SPAN');
+  await act(async () => sentOf(plug).add({ ...one, id: 'slow', out: filled('5'), heard: Date.now() } as typeof one));
+  expect(words().tagName).toBe('BUTTON');
+  expect(opened).toEqual([]);
 });
 
 // Catches: the refusal of one wallet shown, and taken away, at another one of the same person after a reload.

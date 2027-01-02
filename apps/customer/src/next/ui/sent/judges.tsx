@@ -54,9 +54,11 @@ function Judge({ p, one, last, still }: { p: Plug; one: Sent; last: boolean; sti
   useEffect(() => {
     if (market && stop) memory(p).bare.set({ market, stop });
   }, [p, market, stop]);
-  const unseen = line.is === 'bad' && (line.rank === PART || line.rank === REFUSED),
+  const unseen = line.is === 'bad' && (line.part || line.rank === PART || line.rank === REFUSED),
     told = JSON.stringify(
-      unseen ? { at: one.heard, rank: line.rank, head: line.head, facts: line.facts.filter((x) => lasts(x, line)) } : null,
+      unseen
+        ? { at: one.heard, rank: line.rank === REFUSED ? REFUSED : PART, head: line.head, facts: line.facts.filter((x) => lasts(x, line)) }
+        : null,
     );
   useEffect(() => keepUnseen(p, { id: one.id, scope: one.scope }, JSON.parse(told)), [p, one.id, one.scope, told]);
   useEffect(() => {

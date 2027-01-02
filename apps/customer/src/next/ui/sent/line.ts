@@ -58,13 +58,15 @@ function stopFacts({ d, pos, status, checked, parted, reads, over, waiting, noth
   if (reads) return [...whole, said('SL checking…')];
   return [...whole, said(status?.status ?? 'SL unconfirmed', 'warn')];
 }
-/** What filled is open, and the stop that was asked for isn't there or isn't where it was asked for. Nothing matters more. */
-function stopMissing(
-  { pos, status, asked, missing, reads, covers, over, ended }: Done,
-  market: string,
-  did: string,
-  part: boolean,
-): Line | null {
+/**
+ * What filled is open, and the stop that was asked for isn't there or isn't where it was asked for. Nothing matters more. `short`: what didn't go through
+ * besides, which then is the head, so that neither is lost behind the other.
+ */
+function stopMissing(j: Done, market: string, did: string, short: readonly Fact[] | null): Line | null {
+  const line = bareLine(j, market, did);
+  return line && short ? { ...line, head: did, facts: [said(line.head, 'neg'), ...short], part: true } : line;
+}
+function bareLine({ pos, status, asked, missing, reads, covers, over, ended }: Done, market: string, did: string): Line | null {
   if (!missing || reads || !asked) return null;
   const b = base(market);
   if (!pos)
@@ -77,7 +79,7 @@ function stopMissing(
       : status?.uncovered
         ? `${units(status.uncovered)} of ${units(pos.size)} ${b} has no stop loss`
         : `${b} stop loss: ${(status?.status ?? 'unconfirmed').toLowerCase()}`;
-    return { ...noStop(market, asked, [said(did), said(`${units(pos.size)} ${pos.side} open`)], how), part };
+    return noStop(market, asked, [said(did), said(`${units(pos.size)} ${pos.side} open`)], how);
   }
   // It is covered, and not where they asked: another stop stood there already.
   return covers && status?.trigger && cmp(status.trigger, asked) !== 0
@@ -140,17 +142,20 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
       facts: brought,
       next: { words: 'Open orders', open: 'orders' },
     };
-  const bare = opens && !coin ? stopMissing(j, d.market, did, !!partial) : null;
+  const open = partial ? sub(requested!, out.filled) : '0',
+    read = orders.is === 'known' && !early;
+  // A market order never waits: what didn't fill is gone.
+  const rests =
+    d.do === 'flip' || !partial
+      ? ''
+      : rest
+        ? `${units(open)} still waits${d.price ? ` at ${price(d.price)}` : ''}`
+        : d.kind !== 'limit' || read
+          ? `${units(open)} not filled${d.kind === 'market' && d.price ? `: the price went past ${price(d.price)}` : ''}`
+          : 'The rest is being checked…';
+  const bare = opens && !coin ? stopMissing(j, d.market, did, rests ? [said(rests, 'warn')] : null) : null;
   if (bare) return bare;
   if (partial && d.do !== 'flip') {
-    const open = sub(requested!, out.filled),
-      read = orders.is === 'known' && !early;
-    // A market order never waits: what didn't fill is gone.
-    const rests = rest
-      ? `${units(open)} still waits${d.price ? ` at ${price(d.price)}` : ''}`
-      : d.kind !== 'limit' || read
-        ? `${units(open)} not filled${d.kind === 'market' && d.price ? `: the price went past ${price(d.price)}` : ''}`
-        : 'The rest is being checked…';
     const again = !rest && d.do === 'open' && d.kind !== 'limit' && !d.spread;
     return {
       is: 'bad',
@@ -201,7 +206,7 @@ function changeLine(j: Done, one: Sent, markets: readonly Market[] | undefined):
         ),
       );
       // Several orders into one trade: what filled at once is open, and needs its stop like any other. One that wasn't placed stays its own news.
-      const bare = d.do === 'ladder' ? stopMissing(j, d.market, became, !!out.parts?.some((r) => r.state !== 'done')) : null;
+      const bare = d.do === 'ladder' ? stopMissing(j, d.market, became, out.parts?.some((r) => r.state !== 'done') ? [] : null) : null;
       return bare ?? good(became);
     }
   }

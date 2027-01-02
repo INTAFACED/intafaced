@@ -14604,6 +14604,7 @@ ui/sent/judges.tsx
   =held → value
   =lost → result
   =stop → stop
+  =unseen → part
   Judge() useEffect#0 → bare
 ui/sent/line.ts
   # left → left
@@ -14626,6 +14627,7 @@ ui/sent/line.ts
   SL # → trigger | asked ×2
   Set # again → stop
   at # → price ×3
+  bareLine() units#0 → size
   changeLine() cash#0 → took | amount
   changeLine() dollars#0 → sealed.words
   changeLine() units#0 → size
@@ -14636,7 +14638,6 @@ ui/sent/line.ts
   over # min → spread
   stop loss stands at #, not at → trigger
   stopFacts() makes#0 → there
-  stopMissing() units#0 → size
   useLine() noStop#1 → stop
 ui/sent/sent.ts
   .watch → add#0:run

@@ -54,7 +54,7 @@ export interface Line {
   readonly facts: readonly { readonly words: string; readonly tone?: 'pos' | 'neg' | 'warn' | undefined }[];
   /** What to do about it. */ readonly next?:
     { readonly words: string; readonly draft: Draft } | { readonly words: string; readonly open: 'orders' };
-  /** Only some of it filled, which stays its own news beside a missing stop. */ readonly part?: boolean;
+  /** Only some of it went through, which stays its own news beside a missing stop, and its head. */ readonly part?: boolean;
   /** Late answers that this line tells, so nothing else tells them again. */ readonly told?: readonly Told[];
 }
 export const NO_STOP = 0,

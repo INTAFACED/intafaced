@@ -8,7 +8,7 @@ import { installTestWallet } from './test-wallet.mjs';
 import { testDeposit, testVenue, venueInfo, venueRecord } from './venue.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
-import { answer, expectFront, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+import { answer, closeHalf, expectFront, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
 import { allow, button, coin, openReview } from './next-phone.mjs';
 
 const run = nextVenue('quiet', { secondUser: true });
@@ -21,8 +21,11 @@ async function rich() {
   const { owner, privateKey } = await wallet(market);
   const { chainId } = await venueInfo();
   expect(await testDeposit(owner, 'USDC', '2000000', `${chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  await freshBook();
   return { owner, privateKey };
 }
+/** TEST setup: a large order took the whole book. */
+const freshBook = () => set('/test/ladder-mid', { price: '60000' });
 const entries = async (owner) =>
   (await venueRecord(owner, '/order-history')).value.filter(
     ({ order }) => !order.reduceOnly && !order.trigger && toUnits(order.filled) > 0n,
@@ -100,7 +103,7 @@ test('ten orders go out as fast as somebody types, and what went wrong afterward
   await expect(wrong.filter({ hasText: 'Buy 0.01 BTC: declined' })).toBeVisible(wait);
   await page.locator('.field[data-label="Stop loss price"] input').first().fill(HIGHER);
   await meanwhile(page, ...stopGone(owner, privateKey), () => order('0.02'));
-  const bare = wrong.filter({ hasText: 'has no stop loss' });
+  const bare = wrong.filter({ hasText: 'has no stop loss', hasNotText: / of 9 BTC/ });
   await expect(bare).toBeVisible(wait);
   // A good one after them takes neither away.
   await order('0.01');
@@ -108,8 +111,9 @@ test('ten orders go out as fast as somebody types, and what went wrong afterward
   const part = wrong.filter({ hasText: /^Bought [\d.]+ of 9 BTC/ });
   for (const one of [wrong.filter({ hasText: 'declined' }), bare, part]) await expect(one).toBeVisible(wait);
   // A good one after all of them comes and goes by itself, and takes none along.
-  await page.getByRole('button', { name: 'Sell / Short', exact: true }).first().click();
-  await order('0.01');
+  const half = closeHalf(page, market);
+  expect(await review(half)).toMatchObject({ sends: true });
+  await send(half);
   const good = page.locator('.sentGood .sentOne[data-sent="accepted"]');
   await expect(good).toHaveCount(1, wait);
   await expect(good).toHaveCount(0, wait);
@@ -161,7 +165,10 @@ test('on the phone the next order can begin at once, and what went wrong is stil
   await meanwhile(page, ...halted, () => order('600'));
   await meanwhile(page, ...stopGone(owner, privateKey), () => order('1200', { stop: HIGHER }));
   await order('540000');
-  const all = [/declined/, /has no stop loss/, /^Bought [\d.]+ of [\d.]+ BTC/].map((words) => wrong.filter({ hasText: words }));
+  const part = /^Bought [\d.]+ of [\d.]+ BTC/;
+  const all = [{ hasText: /declined/ }, { hasText: /has no stop loss/, hasNotText: part }, { hasText: part }].map((one) =>
+    wrong.filter(one),
+  );
   for (const one of all) await expect(one).toBeVisible(wait);
   // Also in the room behind the coin.
   await button(page, 'Close this page').last().tap();
