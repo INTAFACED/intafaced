@@ -1,0 +1,26 @@
+const t = await open('laptop');
+await t.long('BTC', 8000);
+await t.ask('Open Pro desk');
+await t.page.keyboard.press('Enter');
+await kit.price('BTC', 61310);
+await t.page.waitForTimeout(3000);
+const shut = t.page.getByRole('button', { name: 'Close', exact: true }).last();
+if (await shut.isVisible()) await shut.click().catch(() => {});
+const seen = await t.page.evaluate(async () => {
+  const head = [...document.querySelectorAll('.ledger .head')].find((h) => h.querySelector('.dangerAction'));
+  const pnl = head.querySelector(':scope > b'), span = head.querySelector('[data-tab].active > span'), row = head.querySelector('.boxTabs');
+  const frame = () => new Promise((r) => requestAnimationFrame(r)), out = [];
+  const natural = () => { const r = document.createRange(); r.selectNodeContents(span); return r.getBoundingClientRect().width; };
+  const full = natural(), steps = []; let was;
+  const at = async (more) => { pnl.style.paddingInlineStart = more + 'px'; await frame(); await frame(); };
+  for (const [from, to] of [[8, 14], [60, 66]]) for (let more = from; more <= to; more += 0.125) {
+    await at(more);
+    const short = +(full - span.getBoundingClientRect().width).toFixed(3), hidden = row.querySelectorAll('[data-tab][hidden]').length;
+    if (hidden !== was) steps.push({ more, hidden }); was = hidden;
+    if (short > 0.03) out.push({ more, short, hidden });
+  }
+  await at(out[0]?.more ?? 11);
+  return { full, cuts: out, steps, text: pnl.textContent, css: [...row.querySelectorAll('[data-tab]:not([hidden])')].map((b) => [getComputedStyle(b).width, b.getBoundingClientRect().width]) };
+});
+print(JSON.stringify(seen));
+await t.snap('edge');
