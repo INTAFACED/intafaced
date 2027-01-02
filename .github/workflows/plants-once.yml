@@ -1,0 +1,29 @@
+# Only on this branch, never on main: the money judge's planted mistakes, each of them once.
+name: Plants once
+on:
+  push:
+    branches: [cents/plants-once]
+permissions:
+  contents: read
+jobs:
+  plants:
+    name: ${{ matrix.of }} (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        of: [people-pay, get-paid, wallet-promises]
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts
+          node_modules/.bin/turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay
+      - run: cd packages/money-judge && node dist/plants.js --of ${{ matrix.of }} --part ${{ matrix.part }}/6
