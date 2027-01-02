@@ -1,5 +1,5 @@
 t = await open('laptop'); const p = t.page;
-await kit.depth('SOL', 50000); await kit.price('SOL', 146.0); await p.waitForTimeout(40000);
-await t.snap('s2low');
+await p.reload(); await p.waitForTimeout(8000);
+await p.getByRole('tab',{name:'Home'}).click(); await p.waitForTimeout(2000); await t.snap('s2done');
 const b = await p.locator('body').innerText();
-return b.split('In the last 24 hours')[1]?.slice(0,300) + '\nUP ' + b.split('Upcoming')[1]?.slice(0,150) + '\nOWN ' + b.split('What you own')[1]?.slice(0,120);
+return 'UP ' + b.split('Upcoming')[1]?.slice(0,200) + '\nOWN ' + b.split('What you own')[1]?.slice(0,120);
