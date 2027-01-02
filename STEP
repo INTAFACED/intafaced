@@ -1,0 +1,14 @@
+const bad='0xF4D7ecC629EAe41247BE56e5EeD72c1f999DB00E';
+await t.go('/money');
+await page.getByRole('radio',{name:'People'}).or(page.getByRole('tab',{name:'People'})).or(page.getByRole('button',{name:'People',exact:true})).first().click();
+await wait(1500);
+print(await page.getByRole('button').allInnerTexts());
+await t.snap('people');
+await page.getByText(/address/i).filter({visible:true}).first().click().catch(e=>print(String(e).slice(0,200)));
+await wait(1000);
+const to=page.getByPlaceholder('0x…');
+print(await to.count());
+if(await to.count()){ await to.first().fill(bad); await wait(1500);
+await t.snap('address-read');
+await page.keyboard.type('3'); await wait(1500); await t.snap('with-amount');
+print(await page.getByRole('button',{name:/Review|Type how much/}).first().isEnabled());}
