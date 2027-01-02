@@ -1,6 +1,3 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const s = globalThis.s, o = s.page, q = globalThis.ph.page;
-const good = o.getByRole('dialog').last().getByRole('button', { name: 'Good' }); if (await good.count()) { await good.click(); await sleep(900); } await s.snap('j7-form');
-await o.evaluate(() => { const w = navigator.clipboard.writeText.bind(navigator.clipboard); window.__c = ''; navigator.clipboard.writeText = async (x) => { window.__c = x; return w(x).catch(() => {}); }; });
-await o.getByRole('button', { name: /^Show code/ }).click(); await sleep(4500); print('shop', o.url(), (await kit.squash(o.locator('.till'))).slice(0, 300)); await s.snap('j8-code');
-const c = o.getByRole('button', { name: /copy|link/i }).first(); if (await c.count()) { await c.click(); await sleep(500); } const link = await o.evaluate(() => window.__c); print('link', link.replace(/0x[0-9a-f]+/i, '0x…'));
-await q.goto(link || `${kit.PUBLIC}/my/till/pay/${o.url().split('/').pop()}`); await sleep(5000); print('customer', q.url().replace(/0x[0-9a-f]+/i, '0x…'), (await kit.squash(q.locator('body'))).slice(0, 500)); await globalThis.ph.snap('j9-pays');
+const o = globalThis.s.page, q = globalThis.ph.page;
+print('shop', o.url(), (await kit.squash(o.locator('.till'))).slice(0, 350)); print('link', (await o.evaluate(() => window.__c ?? '(none)')).replace(/0x[0-9a-f]+/i, '0x…')); print('customer', q.url().replace(/0x[0-9a-f]+/i, '0x…'), (await kit.squash(q.locator('body'))).slice(0, 450));
+print('buttons', JSON.stringify(await o.locator('.till button').evaluateAll((b) => b.map((x) => x.textContent))));
