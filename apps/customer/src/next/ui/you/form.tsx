@@ -16,7 +16,7 @@ import { Mark, Press } from './bits.tsx';
 import { LockLine } from './parts.tsx';
 import { BeforeOpening, CantStop } from './left.tsx';
 import { squareCode } from './qr.ts';
-import { deedOf, midway, type Deed, type Field } from './words.ts';
+import { deedOf, freezeBehind, midway, passkeyBefore, type Deed, type Field } from './words.ts';
 
 export interface FormProps {
   act: Act;
@@ -72,7 +72,7 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
   return <Doing p={p} deed={deed.current} act={act} phone={phone ?? false} back={back} go={go} />;
 }
 
-function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: Deed; phone: boolean }): JSX.Element {
+function Doing({ p, deed, act, phone, back, go }: FormProps & { p: PersonHere; deed: Deed; phone: boolean }): JSX.Element {
   // What a freeze says it stops is there once these are read.
   useKnown(usePlug().protected?.accounts);
   const [ask, setAsk] = useState<Ask | null>(null),
@@ -89,6 +89,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     { href } = useContext(HouseIs),
     speech = useSpeech(),
     { say } = speech,
+    behind = freezeBehind(act),
     broken = useRef(midway(useKnown(p.standing))),
     // Opening it after somebody got in signs every device out once more.
     leaves = deed.leaves ?? (order.do === 'unfreeze' && broken.current ? 'sign in' : null),
@@ -203,6 +204,17 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
         if (!ask && !deed.asks && !deed.grave) send();
       }}
     >
+      {before.warns ? (
+        <div className="y-warns">
+          <Mark of="alarm" />
+          <p>{before.warns.words}</p>
+          {before.warns.first ? (
+            <Press quiet small press={() => go(passkeyBefore(order))}>
+              Add a passkey first
+            </Press>
+          ) : null}
+        </div>
+      ) : null}
       {deed.lead ? <p className="y-lead">{deed.lead}</p> : null}
       {before.takes.length ? (
         <ul className={`y-takes${deed.grave ? ' grave' : ''}`}>
@@ -256,6 +268,11 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           )}
         </>
       )}
+      {behind ? (
+        <Press quiet press={() => go(behind)}>
+          Back to the freeze
+        </Press>
+      ) : null}
     </form>
   );
 }

@@ -102,6 +102,8 @@ export type Field =
 export interface Before {
   /** Why it can't be done now; null when it can. A last way in, for example. */
   refused: string | null;
+  /** What weighs more than all the rest, so it stands first and apart. `first`: what would spare them it, where that can be done now. It is never a condition. */
+  warns?: { words: string; first?: 'add passkey' };
   /** Everything else it does: "Signs out your 2 other devices". */
   takes: readonly string[];
 }
@@ -328,6 +330,8 @@ export interface WayIn {
 export type SignInLock = { is: 'open' | 'loading' | 'unread' } | { is: 'locked'; by: 'you' | 'us' | null; until: Time | null };
 export interface Security {
   ways: readonly WayIn[];
+  /** They could lift a freeze of their own. Without it only Support can. */
+  canUnfreeze: boolean;
   /** Null: no authenticator, so there are none. */
   recoveryCodesLeft: number | null;
   /** In our real mails, so that a false one stands out. Only here, never at the door. */

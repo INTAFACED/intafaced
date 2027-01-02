@@ -141,6 +141,11 @@ export interface Deed {
 }
 const one = (title: string, go: string, order: Deed['order'], more: Partial<Deed> = {}): Deed => ({ title, go, order, ...more });
 
+/** The freeze that adding a passkey was opened from, by the `id` it was opened with. Null: it was opened by itself. */
+export const freezeBehind = ({ do: what, id }: Act): Act | null =>
+  what !== 'add passkey' || !id ? null : id === 'someone got in' ? { do: id } : { do: 'freeze', id };
+/** Adding a passkey from there. */
+export const passkeyBefore = (order: PersonOrder): Act => ({ do: 'add passkey', id: order.do === 'freeze' ? order.why : 'someone got in' });
 /** Somebody who opened a till and has no name yet. */
 export const fromTill = (act: Act): boolean => act.do === 'change handle' && act.id === 'shop';
 /** How often the name can still change once this one is taken. Nothing while nobody knows. */
@@ -163,7 +168,8 @@ export function deedOf(
   const id = act.id ?? '',
     way = s?.ways.find((w) => w.id === id),
     device = d?.list.find((x) => x.id === id),
-    here = d?.list.find((x) => x.here && x.signedIn);
+    here = d?.list.find((x) => x.here && x.signedIn),
+    behind = freezeBehind(act);
   switch (act.do) {
     case 'prove email':
       return one('Confirm your email', 'Send code', () => ({ do: 'prove email' }), {
@@ -180,7 +186,11 @@ export function deedOf(
       return one('Add a passkey', 'Make my passkey', (v) => ({ do: 'add passkey', label: v['label'] ?? '' }), {
         lead: 'Your fingerprint, face or device passcode. It never leaves the device and can’t be guessed or phished.',
         fields: [{ id: 'label', label: 'Call it', first: here?.name ?? '', hint: 'My laptop' }],
-        ...(s && !secondOf(s) ? { next: { words: 'Now ask for it at every sign-in', to: { do: 'ask for my passkey' as const } } } : {}),
+        ...(behind
+          ? { next: { words: 'Back to the freeze', to: behind } }
+          : s && !secondOf(s)
+            ? { next: { words: 'Now ask for it at every sign-in', to: { do: 'ask for my passkey' as const } } }
+            : {}),
       });
     case 'ask for my passkey': {
       const on = !s?.asksForPasskey;

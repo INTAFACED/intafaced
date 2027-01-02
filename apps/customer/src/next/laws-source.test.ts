@@ -16175,10 +16175,10 @@ ui/you/form.tsx
   =read → value
   =value → value
   =why → ready
+  Add a passkey first → takes
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Change password Try again One moment… One moment… → takes
 ui/you/in-turn.ts
   =parts → reach | here
   useInTurn() → max#0:now | max#1:most
