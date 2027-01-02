@@ -1,0 +1,92 @@
+# The venue's locked start, walked in the image a commit builds, with TEST money and keys that live for one run. The exchange and the networks are
+# stand-ins on the same machine, and the containers have no way out of it. It changes nothing in the product and is never merged.
+name: Locked start, rehearsed
+on:
+  push:
+    branches: ['rehearsal/**']
+permissions:
+  contents: read
+concurrency:
+  group: rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [page, whole, answers, breaks]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: r, persist-credentials: false }
+      - name: A machine as it is rented, without docker
+        run: |
+          echo "COMMIT=$(cat r/rehearsal/COMMIT)" >> "$GITHUB_ENV"
+          sudo apt-get purge -yq 'docker*' 'containerd*' 'moby*' > "$RUNNER_TEMP/purge.log" 2>&1 || tail "$RUNNER_TEMP/purge.log"
+          sudo rm -rf /etc/docker /var/lib/docker /usr/local/bin/docker* /usr/local/lib/docker /usr/libexec/docker /usr/local/bin/node /etc/apt/sources.list.d/docker*
+          hash -r; docker -v || echo "no docker"; grep PRETTY /etc/os-release; nproc; free -g | head -2; df -h / | tail -1
+      - name: Build it, by the page
+        run: |
+          cp -r r/rehearsal/boxes "$RUNNER_TEMP/boxes"; chmod 755 "$RUNNER_TEMP"
+          printf '. /root/values\ntime {\n%s\n}\n' "$(cat r/rehearsal/boxes/build.sh)" > "$RUNNER_TEMP/one.sh"
+          echo "COMMIT=$COMMIT" | sudo tee /root/values
+          sudo env -i HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash "$RUNNER_TEMP/one.sh" > "$RUNNER_TEMP/one.log" 2>&1 || { tail -50 "$RUNNER_TEMP/one.log"; exit 1; }
+          tail -12 "$RUNNER_TEMP/one.log"; grep -q "^$COMMIT" "$RUNNER_TEMP/one.log"
+          df -h / | tail -1; ls -ld /srv/lock
+          # The walk isn't root, and writes the releases of its later scenes by hand.
+          sudo chgrp "$(id -g)" /srv/lock && sudo chmod g+w /srv/lock; id; docker ps
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - name: The stand-ins
+        run: |
+          git clone -q https://github.com/INTAFACED/intafaced "$HOME/tools" && cd "$HOME/tools" && git checkout -q "$COMMIT"
+          npx -y pnpm@10.25.0 install --frozen-lockfile > "$RUNNER_TEMP/install.log" 2>&1 || { tail -40 "$RUNNER_TEMP/install.log"; exit 1; }
+          npx -y pnpm@10.25.0 --filter "@intafaced/venue-hyperliquid..." --filter "@intafaced/pretend-venue..." build > /dev/null
+          f=packages/pretend-venue/dist/exchange.js
+          node "$GITHUB_WORKSPACE/r/rehearsal/patch.mjs" $f $f.new && mv $f.new $f
+      - name: Every outside name leads to this machine, and the containers can't leave it
+        run: |
+          sh r/rehearsal/tls.sh "$RUNNER_TEMP/tls"
+          for h in api.hyperliquid.xyz rpc.hyperliquid.xyz arb1.arbitrum.io mainnet.base.org iris-api.circle.com; do echo "127.0.0.1 $h"; done | sudo tee -a /etc/hosts
+          sudo sysctl -q net.ipv4.ip_unprivileged_port_start=0
+          # The image runs as its user 1000, and nobody else here does.
+          for t in iptables ip6tables; do sudo $t -I OUTPUT 1 -m owner --uid-owner 1000 ! -o lo -j REJECT; done
+          # The same image with one more trusted certificate, so that the stand-ins are believed. Nothing else in it changes.
+          cp "$RUNNER_TEMP/tls/ca.pem" r/rehearsal/ca.pem
+          printf 'FROM intafaced:live\nCOPY ca.pem /etc/rehearsal-ca.pem\nENV NODE_EXTRA_CA_CERTS=/etc/rehearsal-ca.pem\n' | docker build -q -t intafaced:live -f - r/rehearsal
+          docker run --rm --network host intafaced:live node -e "
+            const dns=require('dns').promises;
+            (async()=>{for(const h of ['api.hyperliquid.xyz','arb1.arbitrum.io'])console.log(h,(await dns.lookup(h)).address);
+            for(const u of ['https://1.1.1.1','https://example.com'])console.log(u,await fetch(u,{signal:AbortSignal.timeout(5000)}).then(()=>{process.exitCode=1;return 'REACHED'},()=>'not reachable'))})()"
+      - name: A way in over ssh, as from another computer
+        run: |
+          sudo systemctl start ssh && ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+          chmod go-w ~ ; ssh -o StrictHostKeyChecking=accept-new localhost true
+      - name: MetaMask's published extension
+        if: matrix.part == 'page'
+        run: |
+          mkdir "$RUNNER_TEMP/mm" && cd "$RUNNER_TEMP/mm"
+          curl -fsSLO https://github.com/MetaMask/metamask-extension/releases/download/v13.61.1/metamask-chrome-13.61.1.zip
+          echo "8ca334c5d086f2b269c7f7f820b90ce631282d1074780127b0a06c673f3b3d1c  metamask-chrome-13.61.1.zip" | sha256sum -c
+          unzip -q metamask-chrome-13.61.1.zip -d extension
+          cd "$HOME/tools/apps/customer" && npx playwright install chromium > /dev/null
+      - name: Walk
+        env: { HOW: docker, TUNNEL: 'on' }
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"; export REPO="$HOME/tools" TLS_DIR="$RUNNER_TEMP/tls" PICTURES="$RUNNER_TEMP/pictures" BOXES="$RUNNER_TEMP/boxes" METAMASK="$RUNNER_TEMP/mm/extension"
+          [ "${{ matrix.part }}" != page ] || export MM=1
+          node r/rehearsal/far.mjs 2>&1 | grep --line-buffered -v -E "^ +at |^far: (SyntaxError|Error: nobody answers for [a-z.-]*(metamask|infura))" & sleep 4
+          node r/rehearsal/walk.mjs ${{ matrix.part }}
+      - name: Who tried to leave
+        if: always()
+        run: for t in iptables ip6tables; do sudo $t -L OUTPUT 1 -v -n -x || true; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          {
+            name: 'pictures-${{ matrix.part }}',
+            path: '${{ runner.temp }}/pictures',
+            retention-days: 7,
+            if-no-files-found: ignore,
+          }
