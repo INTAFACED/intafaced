@@ -1,8 +1,7 @@
-globalThis.mm = await kit.metamask();
-const who = kit.freshTester({ older: true });
-mm.t.who = who;
-await kit.signUp(mm.t, who);
-const box = mm.t.page;
-await kit.wait(8000);
-print(box.url(), (await box.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
-print(await mm.t.snap('a-home'));
+const p = mm.t.page, txt = async () => (await p.locator('body').innerText()).replace(/\s+/g,' ');
+await kit.getFunded(mm.t);
+await mm.t.go('/money');
+await kit.wait(4000);
+print((await txt()).slice(0,2500));
+print(await mm.t.snap('b-money'));
+print((await p.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>(x.ariaLabel||x.innerText).replace(/\s+/g,' ').slice(0,60)))).join(' | '));
