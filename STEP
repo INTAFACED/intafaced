@@ -1,0 +1,4 @@
+print(new Date().toISOString(), await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
+await t.go('/home'); await t.settle?.(); print('HOME', (await kit.squash(page.locator('body'))).slice(0,1800)); await t.snap('d0-home-before');
+print(await t.long('ETH', 800));
+await t.go('/home'); await page.waitForTimeout(4000); print('HOME after', (await kit.squash(page.locator('body'))).slice(0,1800)); await t.snap('d0-home-after');
