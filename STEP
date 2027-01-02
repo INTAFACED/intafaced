@@ -1,14 +1,2 @@
-await t.long('BTC', 100, { stop: false }).catch((e) => print('long', String(e).slice(0, 300))); await t.close('BTC').catch((e) => print('close', String(e).slice(0, 300)));
-print('START', kit.bookLine(await kit.venueBook(user)));
-await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`); await page.waitForTimeout(5000);
-const body = await page.locator('body').innerText(); const px = Number(body.match(/Mark\s+([\d,]{5,})/)[1].replace(/,/g, ''));
-const trig = Math.round(px * 1.0003); const say = `buy $300 btc if it breaks ${trig} stop 2%`; print(px, say);
-print('ASK', JSON.stringify(await t.ask(say)).slice(0, 400)); await page.waitForTimeout(800); await t.snap('1-typed');
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await t.snap('2-review');
-const d = page.locator('dialog.review, dialog, [role=dialog]').last(); print('REVIEW', (await d.innerText().catch(() => 'none')).replace(/\n/g, ' | ').slice(0, 900));
-await page.getByRole('button', { name: /^Allow stops/i }).last().click({ timeout: 6000 }).catch((e) => print('allow', String(e).slice(0, 200))); await page.waitForTimeout(6000); await t.snap('2b-allowed');
-print('REVIEW2', (await d.innerText().catch(() => 'none')).replace(/\n/g, ' | ').slice(0, 900));
-await page.getByRole('button', { name: /^Confirm/i }).last().click({ timeout: 6000 }).catch((e) => print('press', String(e).slice(0, 200))); await page.waitForTimeout(5000); await t.snap('3-after');
-const until = Date.now() + 260000; let was = '';
-while (Date.now() < until) { const b = kit.bookLine(await kit.venueBook(user)); if (b !== was) { print(new Date().toISOString().slice(11, 19), b); was = b; if (/trigger|stop/i.test(b)) await t.snap('4-waits'); } if (!/no position/.test(b)) break; await page.waitForTimeout(2500); }
-await page.waitForTimeout(6000); print('END', kit.bookLine(await kit.venueBook(user))); await t.snap('5-end');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a trade that is not listed","dollars in the wallet that are not there","a wait without an end"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAlzanmL2NuDYddzP4QceL\nHtjQKPsCqV66+yjYH1pIUASDdprynSPnSIUy807+d0P7L6XijV0LavGqE383thVV\nXf8LQenzXcUjEQ7S+6pGN1flNqOZrPG3w4q6dKvEQqIv3ipSZf/brj+qutHFYJQg\noFuX0dCj/G7IbOQke+ujn4UgRhGMucxxH95H7Jfu0BaoSkf1dw3iHcJIBDFTsaFo\nzeuCzDd97bQuhK0wREh95tYnOD7nQCl7oXBmCzYleI/I8CySxTPzlEziaPjKeai7\n6nsRSC2PJZBLd6fMe0HtP9y+uSDNZFUBo9/l1ioEeGr0qxRnZ41LLhfXi5Sclqw0\nRtOBRfuYPcmIEL1VGmj+OMm3IVyGt0IJ534NeP2OmBhuXL4O1bLBYBNKuPJTvVlE\nCttuD5FqNuOLDYogvjIKLLlugF8OXSB769DHSL5QiRrtJZ7lHrejfQ4kGkxUMoX4\nbK0d3fhlyIpgNgIROzwezS5thKcPu9tPU+WImKU3PWYFEpqotHRJ2qeWl0wQYgQv\nrhCXT4LYe9XaBTpDWThj0/sJdVgHQ7xrs62R4ivvup97jPnptVEB2dOxMyMjaax6\nawx5ggejQ7WsYgsLNxigPfaTuJXrXOIkcWl+eVfkYMFpIc499dnQIwB3E6+PtJvb\nuijfBDbssqq3xZnoWrnMfhsCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
