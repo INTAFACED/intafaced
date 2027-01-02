@@ -1693,9 +1693,11 @@ live/money/cash-record.ts
   =earned → earned
   =n → amount
   =oldSavings → worth
+  =oldWallet → wallet
   =receipt → proof.value
   =ref → proof.value
   =savings → closes.worth
+  =wallet → closes.wallet
   cashRecord() → add#0:id ×3
 live/money/cents.ts
   .cents → value
@@ -6014,11 +6016,11 @@ ui/columns/cash-entries.tsx
   Trading fees .amount → sub#0:fees | sub#1:fees
   amount=<Pair → amount | abs#0:amount
   amount=On the way → stillComing
-  amount=Savings → savingsCash
+  amount=Savings → savings
   amount=Set aside · → amount
-  amount=Spending → spendingCash
   amount=Started with Started with · before wallet promises → openingCash
   amount=Still promised in your wallet → neg#0:promised
+  amount=Wallet → wallet
   amount=bills · next Set aside for · due → bills.amount
   amount=· until · until settled or released → amount
   more fits from → from

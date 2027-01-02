@@ -47,7 +47,52 @@ it('keeps a wallet promise separate from booked payments', () => {
     promised: '4',
     parts: spend.parts.map((p) => (p.pocket === 'wallet' ? { ...p, amount: '101' } : p)),
   };
-  expect(checkCash(day, reduced, pay, false)).toMatchObject({ freeWallet: '101', promised: '4', held: '480.84' });
+  expect(checkCash(day, reduced, pay, false)).toMatchObject({
+    places: { spending: '134.15', wallet: '101', savings: '396.69' },
+    promised: '4',
+    held: '480.84',
+  });
+});
+// Catches: a statement that never appears because two places hold fractions that make a whole cent together (#23182). By hand: 105.509999 and 70.254999
+// are 175.764998.
+it('counts a cent that two places hold together, and refuses one that nobody has', () => {
+  const closes: CashDay = {
+    ...day,
+    openingCash: '175.76',
+    closingCash: '175.76',
+    spendingCash: '105.509999',
+    walletCash: '70.254999',
+    savingsCash: '0',
+  };
+  const of = (spending: string, wallet: string): SpendNow['parts'] => [
+    { pocket: 'spending', amount: spending },
+    { pocket: 'wallet', amount: wallet },
+  ];
+  const { today: _, ...rest } = spend;
+  const free: SpendNow = { ...rest, now: '175.76', atShop: '105.5', parts: of('105.5', '70.25'), split: of('105.51', '70.25') };
+  const open = { most: '70.254999' } as PayNow;
+  expect(checkCash(closes, free, open, false)).toEqual({
+    payable: '175.76',
+    held: '0',
+    more: null,
+    promised: '0',
+    places: { spending: '105.51', wallet: '70.25', savings: '0' },
+  });
+  for (const now of ['175.75', '175.77']) expect(checkCash(closes, { ...free, now }, open, false)).toHaveProperty('why');
+  expect(checkCash({ ...closes, closingCash: '175.75', openingCash: '175.75' }, free, open, false)).toHaveProperty('why');
+  expect(checkCash({ ...closes, spendingCash: '105.501' }, free, open, false)).toHaveProperty('why');
+  // 4.004 of the wallet is signed away: 66.250999 stay, and with Spending 171.760998. The next one leaves 171.754998.
+  const less = (promised: string, now: string, wallet: string): SpendNow => ({
+    ...free,
+    promised,
+    now,
+    parts: of('105.5', wallet),
+    split: of('105.51', wallet),
+  });
+  expect(checkCash(closes, less('4.004', '171.76', '66.25'), open, false)).toMatchObject({ payable: '171.76', promised: '4' });
+  expect(checkCash(closes, less('4.01', '171.75', '66.24'), open, false)).toMatchObject({ payable: '171.75', promised: '4.01' });
+  expect(checkCash(closes, less('4.006', '171.75', '66.24'), open, false)).toMatchObject({ payable: '171.75', promised: '4.01' });
+  expect(checkCash(closes, less('4.006', '171.76', '66.24'), open, false)).toHaveProperty('why');
 });
 
 it('never offers the wallet after payments stop, even if the previous limit is still visible', () => {
