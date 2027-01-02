@@ -1,0 +1,14 @@
+const B = 'https://app.local-test.invalid';
+globalThis.limit = async () => { await page.goto(B + '/my/limits'); await kit.wait(3500); const s = await page.evaluate(() => document.body.innerText); return s.slice(s.indexOf('In one day'), s.indexOf('It counts the dollars')).replace(/\n+/g, ' | '); };
+await globalThis.limit();
+await page.getByRole('button', { name: '$500', exact: true }).click(); await kit.wait(500);
+await page.getByRole('button', { name: '$500 a day', exact: true }).click(); await kit.wait(2500);
+print((await globalThis.limit()).slice(0, 120));
+await page.getByRole('button', { name: /^\$1,000/ }).first().click(); await kit.wait(500);
+await page.getByRole('button', { name: /\$1,000 a day$/ }).last().click(); await kit.wait(6000);
+print(new Date().toISOString(), (await globalThis.limit()).slice(0, 190));
+const asked = Date.now();
+await kit.clock(new Date(asked + 86400000 - 120000)); await kit.wait(6000);
+print(new Date().toISOString(), (await globalThis.limit()).slice(0, 190));
+await kit.clock(new Date(asked + 86400000 + 5000)); await kit.wait(9000);
+print(new Date().toISOString(), (await globalThis.limit()).slice(0, 190));
