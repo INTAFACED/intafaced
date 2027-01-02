@@ -65,7 +65,8 @@ export class MoneyHand {
   private moving: Dec | null = null;
   private later = 0;
   private askedLate = 0;
-  private asked: { mark: Mark; to: Dec; as: Mark['kind'] } | null = null;
+  /** `back`: the prices that stand still if the answer is no, as before the hand took it. */
+  private asked: { mark: Mark; to: Dec; as: Mark['kind']; back: Range | null } | null = null;
   private pulls: Drag | null = null;
 
   constructor(on: Ground, plug: Plug, hands: Hands) {
@@ -160,7 +161,7 @@ export class MoneyHand {
       });
     }
     const a = this.asked;
-    if (a && marks.some((x) => x.kind === a.as && cmp(x.value, a.to) === 0)) this.answered(false); // it stands there now
+    if (a && marks.some((x) => x.kind === a.as && cmp(x.value, a.to) === 0)) this.stands();
     return marks;
   }
 
@@ -229,10 +230,7 @@ export class MoneyHand {
   /** Everything as before the hand took it. True: it had been moved. */
   cancel(): boolean {
     const d = this.pulls;
-    if (d?.moved) {
-      this.tell(d, d.from);
-      this.on.hold(null);
-    }
+    if (d?.moved) this.tell(d, d.from);
     this.letGo();
     return !!d?.moved;
   }
@@ -268,19 +266,29 @@ export class MoneyHand {
 
   // ---------------------------------------------------------------- the one door
 
-  /** A mark was let go at a price: the one review, or the alert moves, which its list shows in the same moment as being saved. */
+  /**
+   * A mark was let go at a price: the one review, or the alert moves, which its list shows in the same moment as being saved. The scale that the hand opened
+   * for it stays, so that the line stays where it was let go. A double click, or the way back to the newest candle, fits the prices again.
+   */
   private settle(d: Drag, held: Range | null): void {
-    const { mark: m, to } = d;
-    this.on.hold(null);
-    if (m.kind.startsWith('draft') || cmp(to, m.value) === 0) return;
-    if (m.kind === 'alert' && m.id) return this.hear(this.plug.daily?.alerts.change(m.id, { price: to }));
-    if (m.kind === 'wait' && m.id) return this.hear(this.plug.waits?.change(m.id, { price: to }));
+    const { mark: m, to } = d,
+      back = this.on.held();
+    if (m.kind.startsWith('draft')) return this.on.hold(held);
+    if (cmp(to, m.value) === 0) return;
+    if (m.kind === 'alert' && m.id) {
+      this.on.hold(held);
+      return this.hear(this.plug.daily?.alerts.change(m.id, { price: to }));
+    }
+    if (m.kind === 'wait' && m.id) {
+      this.on.hold(held);
+      return this.hear(this.plug.waits?.change(m.id, { price: to }));
+    }
     const draft = this.would(d);
     if (!draft) return;
     const stops = this.plug.preview(draft).problems.find((x) => x.weight === 'stops');
     if (stops) this.on.say(stops.words);
     else {
-      this.asked = { mark: m, to, as: this.becomes(d) };
+      this.asked = { mark: m, to, as: this.becomes(d), back };
       this.on.hold(held);
       this.hands.review(draft);
       window.clearTimeout(this.askedLate);
@@ -302,9 +310,15 @@ export class MoneyHand {
     if (!this.asked) return;
     if (yes) this.askedLate = window.setTimeout(() => this.answered(false), 6000);
     else {
+      this.on.hold(this.asked.back);
       this.asked = null;
-      this.on.hold(null);
     }
+    this.on.redraw();
+  }
+  /** It was placed there: the line is where the hand left it, and so are the prices around it. */
+  private stands(): void {
+    window.clearTimeout(this.askedLate);
+    this.asked = null;
     this.on.redraw();
   }
   private takeBack(m: Mark): void {
@@ -340,8 +354,8 @@ export class MoneyHand {
     window.clearTimeout(this.askedLate);
     this.forget();
     if (this.asked) {
+      this.on.hold(this.asked.back);
       this.asked = null;
-      this.on.hold(null);
     }
     this.pulls = null;
   }

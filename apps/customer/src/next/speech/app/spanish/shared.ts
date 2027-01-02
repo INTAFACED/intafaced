@@ -1983,6 +1983,11 @@ export default {
   'Your wallet must approve this device before its first order.': 'Tu billetera debe aprobar este dispositivo antes de su primera orden.',
   'Signs out every device and blocks new activity until you unfreeze':
     'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva hasta que descongeles',
+  'Signs out every device and blocks new activity': 'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva',
+  'Signs out every device and blocks new activity. Only Support can unfreeze it':
+    'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva. Solo Soporte puede descongelarla',
+  'Add a passkey first': 'Añade antes una llave de acceso',
+  'Back to the freeze': 'Volver a congelar',
   'Signs them out and checks your account with you step by step': 'Cierra su sesión y revisa tu cuenta contigo paso a paso',
   'View only. Your own account doesn’t change': 'Solo ver. Tu propia cuenta no cambia',
   'read by our team': 'lo lee nuestro equipo',
