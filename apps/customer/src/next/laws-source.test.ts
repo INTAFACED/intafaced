@@ -14741,12 +14741,14 @@ ui/rooms/get-paid/trading.tsx
   =wallet → wallet ×3
 ui/rooms/get-paid/web.tsx
   , refunded #. → refunded
+  .wallet → shop.wallet
   OrderRow() cash#0 → amount
   Pays into → wallet ×2
   Saved. Received #, refunded → got
   of=Your wallet → shop.wallet
   onChange=Shop address → target.value | target
   onChange=Shop name → target.value | target
+  wallet=<PaysTo → wallet
 ui/rooms/group/edit.tsx
   .name → target.value | target
   .volume → volume24h
@@ -15413,7 +15415,13 @@ ui/rooms/payouts/list.ts
   =rows → amount
 ui/rooms/payouts/parts.tsx
   .room → value
+  =can → noBetter#0:left
+  =day → limit
+  =limit → total
+  =more → add#0:day
   =off → total
+  =raises → raise
+  =today → today
   @# asks you to approve this → by
   Couldn’t be paid. The amount came back. → says
   Hold to approve # to → total
@@ -15421,6 +15429,7 @@ ui/rooms/payouts/parts.tsx
   New address → amount ×2
   People() map#0 → says
   Your wallet, → wallet
+  costs=<RaiseLimit → total
   key=<p → says ×2
   lost=<Stands → lost
   onChange=<input → target ×3 | target.value

@@ -7,6 +7,7 @@ import { Sign } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { keep } from '../../columns/paper.tsx';
 import { known } from '../../columns/trail.ts';
+import { PaysTo } from '../pays-to.tsx';
 import { Copy, No, useGo, useHere } from './kit.tsx';
 import { orderSays, timeOf } from './says.ts';
 
@@ -171,6 +172,8 @@ function Connect({ first }: { first: boolean }): JSX.Element {
             <One name="Your wallet" of={made.shop.wallet} />
             <One name="Key" of={made.key} />
           </dl>
+          {/* The shop refuses every other wallet than this one, so it is compared with the one that is open here. */}
+          <PaysTo of={{ wallet: made.shop.wallet, amount: '0', kind: 'once' }} wallet={engine.wallet} />
           <button
             type="button"
             className="press quiet"

@@ -1,7 +1,10 @@
 /** The payout desk on both sizes: opening it, the second person, a new list, and one payout until it is paid. */
 import { useCallback, useState, useSyncExternalStore, type FormEvent, type JSX, type ReactNode } from 'react';
 import { dayDate } from '../../../../shared/time.ts';
+import { noBetter } from '../../../base/cents.ts';
+import { add, cmp } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
+import { raiseSays } from '../../../base/raise.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { DeskRoom, Invitation, Payouts, PayoutsPart, RoomDesk, RoomPayout } from '../../../plug/rooms/payouts.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -9,6 +12,8 @@ import { cash } from '../../columns/figure.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { brief, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { Copy } from '../get-paid/kit.tsx';
+import { sendsNow } from '../pay/parts.tsx';
+import { limitNo, RaiseLimit } from '../pay/pay-from.tsx';
 import { Top } from '../pay/shop-top.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
 import { listOf, withHeading } from './list.ts';
@@ -140,8 +145,19 @@ function Approver({ engine, desk, limits }: { engine: PayoutsPart; desk: RoomDes
   );
 }
 export function Desk({ engine, room, to }: { engine: PayoutsPart; room: DeskRoom; to(at: string): void }): JSX.Element {
-  const { desk, limits } = room;
+  const { desk, limits } = room,
+    plug = usePlug(),
+    now = useKnown(plug.pay?.now),
+    frozen = useFreeze(plug);
   if (!desk) return <OpenDesk engine={engine} limits={limits} />;
+  // A payout leaves their own wallet, so their limit for 24 hours counts it like every other payment.
+  const today = now?.today,
+    day = today?.limit ?? null,
+    most = day !== null && cmp(day, limits.perPayout) < 0 ? day : limits.perPayout,
+    can = frozen || now?.stopped ? '0' : today ? noBetter(sendsNow(now) ?? today.left) : null,
+    /** A cent more than one day lets go: whether a higher limit would help at all. */
+    more = day !== null && most === day && !frozen ? add(day, '0.01') : null,
+    raises = more === null ? '' : raiseSays(today?.raise, more).trim();
   return (
     <div className="po-form">
       <h2>{desk.name}</h2>
@@ -151,10 +167,13 @@ export function Desk({ engine, room, to }: { engine: PayoutsPart; room: DeskRoom
           {desk.approver ? `@${desk.approver.handle}${desk.approver.joined ? '' : ', not yet'}` : 'Nobody'}
         </Row>
         <Row name="Most in one payout">
-          {brief(limits.perPayout)}, {peopleSays(limits.people)}
+          {brief(most)}, {peopleSays(limits.people)}
         </Row>
+        {can !== null && cmp(can, most) < 0 ? <Row name="You can pay now">{brief(can)}</Row> : null}
         <Row name="Fee">None</Row>
       </dl>
+      {raises ? <p className="rk-note">{raises}</p> : null}
+      <RaiseLimit costs={more} />
       <Approver engine={engine} desk={desk} limits={limits} />
       <button type="button" className="press" onClick={() => to('new')}>
         New payout
@@ -340,16 +359,25 @@ function Stands({
     [edits, edit] = useState<string | null>(null),
     [read, accept] = useState(false),
     [why, say] = useState(''),
-    frozen = useFreeze(usePlug()),
+    plug = usePlug(),
+    now = useKnown(plug.pay?.now),
+    frozen = useFreeze(plug),
     isOwner = of.role === 'owner',
     isDraft = of.state === 'draft',
     approver = isOwner ? (desk?.approver ?? null) : null,
     waitsToJoin = isDraft && approver !== null && !approver.joined,
     /** Somebody on it was paid for the same thing before, so it has to be said what this is for. */
     asksWhy = isDraft && of.problems.some((p) => p.paidBefore),
+    /** The service refuses it at their yes, so it is said before anybody gives one. Later it is counted already. */
+    limit = isOwner && isDraft && of.total !== null && !frozen ? limitNo(now, of.total) : null,
     mine = isOwner && isDraft ? of.errors === 0 && !waitsToJoin : of.waitsForMe,
     off =
-      !!one.busy || frozen !== false || lost || of.total === null || (isDraft && ((of.warnings > 0 && !read) || (asksWhy && !why.trim()))),
+      !!one.busy ||
+      frozen !== false ||
+      lost ||
+      limit !== null ||
+      of.total === null ||
+      (isDraft && ((of.warnings > 0 && !read) || (asksWhy && !why.trim()))),
     says = nowSays(of, approver?.handle ?? null),
     does = (name: string, work: () => Promise<Payouts<RoomPayout>>): void =>
       void one.run(name, async () => {
@@ -410,6 +438,12 @@ function Stands({
       ) : null}
       {waitsToJoin ? <p className="rk-warn">{`@${approver.handle} has to open your link before this can be approved.`}</p> : null}
       {mine && frozen ? <p className="rk-warn">{FROZEN}</p> : null}
+      {limit ? (
+        <>
+          <p className="rk-warn">{limit}</p>
+          <RaiseLimit costs={of.total} />
+        </>
+      ) : null}
       <Bad one={one} />
       {mine
         ? hold({
