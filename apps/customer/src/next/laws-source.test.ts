@@ -16817,7 +16817,7 @@ live/rooms/card/wallet.ts → 0 | 4
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/follow-bill.ts → 0 | 1
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 19 | 16
+live/rooms/get-paid/index.ts → 20 | 16
 live/rooms/get-paid/moved.ts → 4 | 0
 live/rooms/get-paid/waits.ts → 2 | 0
 live/rooms/get-paid/web.ts → 0 | 1
@@ -17359,9 +17359,9 @@ ui/rooms/your-ai/room.tsx → 14 | 19
 ui/rooms/your-ai/state.ts → 2 | 9
 ui/safe/picture.tsx → 1 | 7
 ui/sent/by-hand.ts → 2 | 1
-ui/sent/judged.ts → 12 | 2
+ui/sent/judged.ts → 14 | 2
 ui/sent/judges.tsx → 4 | 0
-ui/sent/line.ts → 3 | 12
+ui/sent/line.ts → 3 | 13
 ui/sent/sent.ts → 3 | 0
 ui/sheet/engine.ts → 2 | 0
 ui/sheet/figures.ts → 0 | 1

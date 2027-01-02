@@ -779,8 +779,8 @@ export default {
     'Cambia el modo de margen (“isolated” / “cross”) por separado, no en una operación repetida.',
   'Say the exact stop percentage or risk amount (for example “stop 2%” or “risk $50”).':
     'Di el porcentaje exacto del stop o el importe de riesgo (por ejemplo “stop 2%” o “risk $50”).',
-  'Say the exact coin or dollar size (for example “{replace} {toLowerCase}”).':
-    'Di el tamaño exacto en monedas o dólares (por ejemplo “{replace} {toLowerCase}”).',
+  'Say the exact coin or dollar size (for example “{replace} {line}”).':
+    'Di el tamaño exacto en monedas o dólares (por ejemplo “{replace} {line}”).',
   'Did you mean {mult}× the size or {mult2}× leverage?': '¿Querías decir {mult}× el tamaño o {mult2}× de apalancamiento?',
   'Say an exact risk amount (for example “risk $50” or “risk 1%”).': 'Di un importe de riesgo exacto (por ejemplo “risk $50” o “risk 1%”).',
   'Two sizes were given. Keep one.': 'Se dieron dos tamaños. Deja uno.',

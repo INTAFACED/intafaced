@@ -3,6 +3,7 @@ import { partial } from '../../../ui/desk/hundred-person.testkit.ts';
 import { expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { RoomPayout } from '../../../plug/rooms/payouts';
+import { leaveAsked } from '../../pay/asked';
 import { paidOutIn } from '../../pay/payouts-moved';
 import { betweenIn, type Moved } from '../../money/moved';
 import type { RoomDeps } from '../index';
@@ -117,7 +118,10 @@ it('signs exactly the list that was read, and nothing that differs by a cent, a 
 });
 
 type Answers = Record<string, (body: unknown) => ApiResult<unknown>>;
-function desk(answers: Answers, { user = 'me', wallet = OWNER }: { user?: string; wallet?: string } = {}) {
+function desk(
+  answers: Answers,
+  { user = 'me', wallet = OWNER, brought = null }: { user?: string; wallet?: string; brought?: string | null } = {},
+) {
   let [who, open]: [string | null, string | null] = [user, wallet];
   const calls: [string, unknown][] = [];
   const sign = vi.fn<(request: unknown, chainId: number) => Promise<unknown>>(async () => ({ status: 'signed', signature: '0x11' }));
@@ -128,6 +132,7 @@ function desk(answers: Answers, { user = 'me', wallet = OWNER }: { user?: string
     return answers[path]!(body);
   };
   const deps = {
+    brought: store(() => brought),
     api: () => partial<ApiClient>({ scopedRest: scopedRest as ApiClient['scopedRest'] }),
     userId: store(() => who),
     address: store(() => open),
@@ -175,6 +180,18 @@ it('approves only what was read, and only for whoever read it', async () => {
   late.sign.mockImplementation(async () => (late.becomes('somebody else'), { status: 'signed', signature: '0x11' }));
   expect(await late.engine.approve(asked())).toMatchObject({ refused: 'next.other_account' });
   expect(late.calls).toEqual([]);
+  vi.useRealTimers();
+});
+
+// Catches: a whole list paid by a late yes in MetaMask, after they had gone back from it.
+it('a yes in MetaMask after they went back approves nothing', async () => {
+  during();
+  const one = desk({ [`${AT}/sign`]: () => ok(asked({ waitsForMe: false })) }, { brought: 'MetaMask' });
+  one.sign.mockImplementationOnce(async () => (leaveAsked(), { status: 'signed', signature: '0x11' }));
+  expect(await one.engine.approve(asked())).toMatchObject({ refused: 'next.left' });
+  expect(one.calls).toEqual([]);
+  expect(await one.engine.approve(asked())).toMatchObject({ is: { id: ID } });
+  expect(one.calls).toHaveLength(1);
   vi.useRealTimers();
 });
 

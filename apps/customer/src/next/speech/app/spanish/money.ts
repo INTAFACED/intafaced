@@ -304,7 +304,7 @@ export default {
   'A payment has no part of a cent.': 'Un pago no tiene fracciones de centavo.',
   'A price gap can push losses past the strategy’s limit. The full {cash} allocation is at risk. Your daily loss limit also applies.':
     'Un salto de precio puede llevar las pérdidas más allá del límite de la estrategia. Los {cash} asignados están en riesgo por completo. Tu límite de pérdida diaria también se aplica.',
-  'A quarter': 'Un trimestre',
+  'A quarter': 'Un cuarto',
   'A separate group where made-up people join and pay. See it from both sides.':
     'Un grupo aparte donde personas inventadas se unen y pagan. Míralo desde los dos lados.',
   'A stolen everyday wallet could take {cash} today.': 'Una billetera diaria robada podría sacar {cash} hoy.',
@@ -1999,6 +1999,8 @@ export default {
     'Se pagó y después se revirtió. {cash} debían estar de vuelta el {billTime}. Estamos preguntando al socio.',
   'It was paid, and then reversed. {cash} is back in your wallet. Check with the shop.':
     'Se pagó y después se revirtió. {cash} están de vuelta en tu billetera. Consulta con la tienda.',
+  'It was paid, and then reversed. {cash} is back in your Spending. Check with the shop.':
+    'Se pagó y después se revirtió. {cash} están de vuelta en tu Spending. Consulta con la tienda.',
   'Not paid. The shop’s money is with the partner in your name.': 'No se pagó. El dinero de la tienda está con el socio a tu nombre.',
   'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.':
     'Enviado directo al socio que paga a la tienda. Aún no ha dicho si la tienda cobró.',

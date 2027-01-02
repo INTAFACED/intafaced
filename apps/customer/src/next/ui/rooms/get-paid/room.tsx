@@ -10,6 +10,7 @@ import { Leaves } from '../leaves.tsx';
 import type { Ahead, Arrived as Let, Morning, MyTrading, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
+import { WalletAsking } from '../../pay/wallet-asks.tsx';
 import { Letter, Sum } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { ByHand, Link, OfferPage } from './offer.tsx';
@@ -161,6 +162,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
     <div className={`gr${sells ? (still ? ' calm' : ' full') : ' fresh'}`}>
       <div className="gr-col">
         <Box className="gr-main">
+          <WalletAsking />
           {sells ? <Arrived morning={morning} late={late} /> : null}
           {ahead && ahead.count > 0 ? (
             <div className="gr-ahead">

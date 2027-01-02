@@ -33,6 +33,8 @@ const order = price.extend({
   straight: z.literal(true).optional(),
   // At `returning`: until when the partner says that they are back.
   backByMs: z.string().optional(),
+  // The shop was paid, and the partner took that back. At `returned` all of its dollars are with them again, before that the rest is on its way.
+  reversed: z.literal(true).optional(),
   // Dollars of it that came back: the shop gave it back, or they had paid another way too.
   backCents: unit.optional(),
   // Dollars that the shop gave back and that aren't with them yet. `sinceMs`: when the partner had its rupiah.

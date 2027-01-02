@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { GetPaidPart, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
+import { HouseIs } from '../../columns/kit.tsx';
 import { Room } from './room.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,19 +25,21 @@ function draw() {
     });
   act(() =>
     root.render(
-      <Room
-        engine={engine}
-        at=""
-        to={vi.fn()}
-        door={vi.fn()}
-        Box={({ children }) => <section>{children}</section>}
-        Hold={({ children }) => <button type="button">{children}</button>}
-        trade={vi.fn()}
-        money={vi.fn()}
-        spends
-        has={() => false}
-        go={vi.fn()}
-      />,
+      <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug: partial({}) })}>
+        <Room
+          engine={engine}
+          at=""
+          to={vi.fn()}
+          door={vi.fn()}
+          Box={({ children }) => <section>{children}</section>}
+          Hold={({ children }) => <button type="button">{children}</button>}
+          trade={vi.fn()}
+          money={vi.fn()}
+          spends
+          has={() => false}
+          go={vi.fn()}
+        />
+      </HouseIs.Provider>,
     ),
   );
   const line = host.querySelector('input')!,
