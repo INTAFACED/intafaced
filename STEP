@@ -1,3 +1,7 @@
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(3500);
-await page.getByRole('button',{name:/Akun Anda|Tu cuenta|Your account/}).click(); await page.waitForTimeout(1500);
-print(JSON.stringify(await kit.pressable(page)).slice(-700));
+const lang = page.getByRole('button',{name:/^(Bahasa |Language |Idioma )/});
+for (let i=0;i<3;i++){ const txt = await lang.innerText(); print('now', txt.replace(/\s+/g,' ')); if (/Español/.test(txt)) break; await lang.click(); await page.waitForTimeout(2000); 
+ const opt = page.getByRole('option',{name:'Español'}).or(page.getByRole('menuitem',{name:'Español'})); if (await opt.count()) { await opt.first().click(); await page.waitForTimeout(2000);} }
+await page.goto('https://app.local-test.invalid/my/pay/shop'); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/Kedai Tujuh/}).click(); await page.waitForTimeout(3500);
+const boxes = page.locator('input:visible'); print(await boxes.count()); await boxes.last().fill('5000'); await page.waitForTimeout(3000);
+await t.snap('c-tip-es'); const all = await page.locator('body').innerText(); print(all.slice(0,800));
