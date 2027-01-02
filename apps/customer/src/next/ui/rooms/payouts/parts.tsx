@@ -203,7 +203,7 @@ function Typed({ value, set, off }: { value: string; set(to: string): void; off:
           autoCapitalize="none"
           autoComplete="off"
           disabled={off}
-          placeholder={'0x…, 1250, Ada\n0x…, 980.50, Sam'}
+          placeholder={'0x…, amount, name\n0x…, amount, name'}
           value={value}
           onChange={(e) => set(e.target.value)}
         />
