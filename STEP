@@ -1,7 +1,5 @@
 globalThis.say = print; const p = mm.t.page;
-await p.getByRole('button', { name: /Look at it again/ }).last().click(); await kit.wait(3500);
-await hold(p, /Hold to pay/); await kit.wait(1500); await end(520);
-await yesAll('joined'); await kit.wait(5000); await end(260);
-print('--- 4: other words while an old question stands');
-await to(5); await hold(p, /Hold to pay/); await kit.wait(124000); await end(330);
-await p.goto(kit.PUBLIC + '/home').catch(() => 0);
+await yesAll('after reload');
+await to(6); await hold(p, /Hold to pay/); await kit.wait(123000); await end(330);
+await p.getByRole('button', { name: 'Edit' }).last().click().catch((e) => print(kit.why(e))); await kit.wait(1500);
+await mm.t.snap('8-edit'); await end(400);
