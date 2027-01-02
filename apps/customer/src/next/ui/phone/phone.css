@@ -3260,6 +3260,13 @@ body {
     font-weight: 520;
     color: var(--w3);
   }
+  & > small.warn {
+    color: var(--warn);
+  }
+  &:has(.c-aged.warn) {
+    height: auto;
+    min-height: 34px;
+  }
   & > span {
     margin-left: auto;
     display: flex;

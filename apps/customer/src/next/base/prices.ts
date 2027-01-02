@@ -35,17 +35,15 @@ function network(f: () => void): () => void {
     removeEventListener('offline', f);
   };
 }
-/** Prices of less than this long ago are as good as of now. */
-const AGO_MS = 60_000;
 /** Short, beside a price: the day only when it is another day. */
 const clock = (at: Time): string => (dayIn(at) === dayIn(Date.now()) ? clockTime(at) : `${dayDate(at)}, ${clockTime(at)}`);
 export function pricesSay(q: Known<unknown>, online: boolean, quiet: boolean, unsure = false, tradesLate = false): string {
   if (!online) return 'at' in q && q.at ? `Offline, prices of ${clock(q.at)}` : 'Offline';
   if (q.is === 'known' && unsure) return 'Checking your account…';
   if (q.is === 'known') return tradesLate ? TRADES_LATE : prices.word;
-  // what stands there from the last visit says so from the first moment
-  if (quiet && (q.is !== 'old' || Date.now() - q.at < AGO_MS)) return CONNECTING;
-  return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Reading prices…';
+  // what stands there from the last visit says so from the first moment, however short ago
+  if (q.is === 'old') return `Prices of ${clock(q.at)}`;
+  return quiet ? CONNECTING : 'Reading prices…';
 }
 const CONNECTING = 'Connecting…';
 const ANY = (): boolean => true;
@@ -105,14 +103,15 @@ export function ageNow(live: Live<unknown>): string | null {
   const say = pricesSay(q, online, waking);
   return say === CONNECTING ? null : say;
 }
-/** Beside one price: the same words, and only once it isn't of now. Null while it moves or comes in, and online also where there is none: the page says that itself. */
-export function useAge(live: Live<unknown>): { say: string; quiet: boolean } | null {
+/** Beside one price: the same words and clock time, whenever it isn't of now. Null while it moves or comes in, and online also where there is none: the page says that itself. */
+export function useAge(live: Live<unknown>): { say: string; at: string | null; quiet: boolean } | null {
   const { say, live: moves, quiet } = usePricesOf(live),
     online = useSyncExternalStore(
       network,
       () => navigator.onLine,
       () => true,
-    );
-  if (online && (moves || live.read().is !== 'old' || say === CONNECTING)) return null;
-  return { say, quiet };
+    ),
+    now = live.read();
+  if (online && (moves || now.is !== 'old' || say === CONNECTING)) return null;
+  return { say, at: 'at' in now && now.at ? clock(now.at) : null, quiet };
 }
