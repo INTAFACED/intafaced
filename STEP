@@ -1,3 +1,5 @@
 const o = globalThis.ph ?? await kit.another('phone', 'older2', { older: true }); const p=o.page;
-let t=''; p.on('response', async r=>{ if(/people-pay\/v1\/overview/.test(r.url())) t=(await r.text().catch(()=>''))});
-await p.goto(new URL('/money',p.url()).href); await new Promise(r=>setTimeout(r,7000)); print(t.replace(/0x[0-9a-fA-F]{20,}/g,'0x..').slice(0,1500));
+const f=()=>p.evaluate(()=>{const t=document.body.innerText;const i=t.indexOf('be read right now');return i<0?'none':t.slice(Math.max(0,i-200),i+150)});
+print('now: '+await f());
+await p.goto(new URL('/money',p.url()).href); await new Promise(r=>setTimeout(r,8000)); print('after 8 s: '+await f());
+const html = await p.evaluate(()=>{const w=document.createTreeWalker(document.body,4);let n;while((n=w.nextNode()))if(/be read right now/.test(n.data)){const e=n.parentElement;return e.outerHTML.slice(0,300)+' <= '+e.parentElement.className+' <= '+e.parentElement.parentElement.className+' visible '+!!e.offsetParent}return ''}); print(html);
