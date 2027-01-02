@@ -465,6 +465,7 @@ it('a cancelled payout gives its dollars back once the network will never take i
 // Catches: a yes that is still on its way when the payout is cancelled, and that takes the dollars with nobody knowing of it.
 it('when a yes and a cancel come together, no dollar stays kept that the page doesn’t name', async () => {
   const { owner, second } = await opened(1_000);
+  const ended: string[] = [];
   for (let i = 0; i < 6; i++) {
     const payout = await owner.asks(await owner.makes(paying('60')));
     const signed = await owner.signature(payout);
@@ -473,10 +474,9 @@ it('when a yes and a cancel come together, no dollar stays kept that the page do
     const now = await owner.payout(payout.id);
     expect(now.state).toMatch(/withdrawn|closed/);
     expect(now.held.length, `round ${i}`).toBe(keysFor(payout.id).length > 0 ? 1 : 0);
-    if (now.held.length > 0) {
-      await owner.stops(now);
-      await owner.untilFree(payout.id);
-    }
+    if (now.held.length === 0) continue;
+    await owner.stops(now);
+    ended.push(payout.id);
   }
   // Nobody heard whether its dollars were kept. They may be, so the page says so.
   const lost = await owner.asks(await owner.makes(paying('60')));
@@ -485,7 +485,7 @@ it('when a yes and a cancel come together, no dollar stays kept that the page do
   const unheard = await owner.cancels(lost);
   expect(unheard.held).toMatchObject([{ amount: '60', stopping: false }]);
   await owner.stops(unheard);
-  await owner.untilFree(lost.id);
+  for (const id of [...ended, lost.id]) await owner.untilFree(id);
   // The cancel stands already when the yes, which was found good before it, comes to ask for the dollars.
   const late = await owner.asks(await owner.makes(paying('60')));
   await owner.cancels(late);

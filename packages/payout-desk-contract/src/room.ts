@@ -90,7 +90,7 @@ export const roomPayoutSchema = roomSummarySchema.extend({
   stoppedBy: z.enum(['frozen', 'stopped']).nullable(),
   /**
    * Dollars that stay kept for a version that doesn't go on, because its owner had signed it: at the latest until what they signed ends. `toStop`: what their
-   * wallet signs to have them back now. Null once it has (`stopping`), until the network has taken it. `terms`: what the number in it is made of.
+   * wallet signs to have them back now. Null once it has (`stopping`), until the network has taken it for good. `terms`: what the number in it is made of.
    */
   held: z
     .array(
