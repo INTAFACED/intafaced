@@ -1,10 +1,6 @@
-const w = async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const look = (x)=>{ const i = x.indexOf('244.99'); return x.slice(Math.max(0,i-400), i+700); };
-await t.snap('p13-ready'); print('READY', look(await w()));
-const other = await page.context().newPage(); await other.goto(new URL('/money', page.url()).href); await other.waitForTimeout(9000);
-print('second tab button', await other.getByRole('button', { name: 'Move $244.99 to wallet' }).count());
-const a = page.getByRole('button', { name: 'Move $244.99 to wallet' }); await a.scrollIntoViewIfNeeded(); await a.evaluate(e=>{ e.click(); e.click(); });
-await page.waitForTimeout(3000); await other.getByRole('button', { name: 'Move $244.99 to wallet' }).evaluate(e=>e.click()).catch(()=>print('second tab: button gone'));
-await page.waitForTimeout(30000); await t.snap('p14-moved'); print('MOVED', look(await w()));
-const x = await w(); print('transfers', x.slice(x.indexOf('Recent transfers'), x.indexOf('Recent transfers')+300));
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/Move \$|^Pay$|ready|Hold/.test(x)).map(x=>x.replace(/\n/g,' '))));
+const p = await open('phone'); const pg = p.page;
+const w = async()=>(await pg.locator('body').innerText()).replace(/\n+/g,' | ');
+await kit.price('BTC', 60000); await pg.waitForTimeout(5000);
+await p.long('BTC', 1000, { stop: false }); await kit.price('BTC', 66000); await pg.waitForTimeout(6000); await p.close('BTC'); await pg.waitForTimeout(8000); await p.snap('h01-win');
+print(JSON.stringify(await pg.getByRole('button', { name: /^Pay with/ }).allInnerTexts()), (await w()).match(/.{120}made.{120}/)?.[0] ?? '');
+const b = pg.getByRole('button', { name: /^Pay with/ }).first(); if (await b.count()) { await b.click(); await pg.waitForTimeout(5000); await p.snap('h02-press'); const x = await w(); print('SHEET', x.slice(Math.max(0, x.indexOf('Withdraw to your wallet')), x.indexOf('Withdraw to your wallet') + 450)); }
