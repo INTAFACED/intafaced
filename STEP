@@ -1,5 +1,0 @@
-await t.snap('01-home');
-await t.go('/money');
-await t.snap('02-money');
-await kit.squash(page.locator('body')).then(s=>console.log(String(s).slice(0,2500)));
-console.log(await kit.pressable(page));
