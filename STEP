@@ -1,1 +1,1 @@
-await H.waitForTimeout(25000); print(now(),(await S(H,420)).slice(50)); print('shop',(await S(K,200)).slice(50)); await X.goto('https://app.local-test.invalid/home'); await X.waitForTimeout(3000); print('X out?',(await S(X,200)).slice(20)); await kit.signIn(th,th.who).catch(e=>print('signIn',String(e).slice(0,70))); await X.goto('https://app.local-test.invalid/uc/account'); await X.waitForTimeout(4000); print('X',(await S(X,900)).slice(20));
+print(now(),'holder',(await S(H,420)).slice(50)); print('btn',(await BT(H)).slice(130)); print('shop',(await S(K,230)).slice(50)); 
