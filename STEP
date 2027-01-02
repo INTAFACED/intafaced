@@ -1,3 +1,7 @@
-const base=new URL(page.url()).origin;const T=()=>page.evaluate(()=>document.body.innerText.replace(/\s+/g,' ').replace(/^.*?Desk /,'').slice(0,520));
-for(const s of ['/venue/status','/protectedAccount']){const re=new RegExp(s);const f=x=>x.fulfill({status:503,contentType:'application/json',body:'{}'});const m=u=>re.test(u.pathname);await page.route(m,f);
-await page.goto(base+'/money',{waitUntil:'commit'});for(const w of [6000,9000]){await page.waitForTimeout(w);print(s,w,await T())}await page.unroute(m,f)}
+const base=new URL(page.url()).origin;const c=page.context();
+await Promise.all(['/venue/session$','/venue/spot-orders','strategyRuns.list','accountCopy.get'].flatMap(s=>['/home','/money'].map(async w=>{const p=await c.newPage();let hit=0;const re=new RegExp(s);
+await p.route(u=>re.test(u.pathname),x=>{hit++;return x.fulfill({status:503,contentType:'application/json',body:'{}'})});
+await p.goto(base+w,{waitUntil:'commit'});await p.waitForTimeout(25000);const x=(await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ');
+print(s,w,'hits',hit,(x.match(/(Everything you have|What could be read|What you had[^$]*) \$[\d,.]+.{0,90}/)||['?'])[0],'|',(x.match(/[^.]{0,40}(ideas|copies)[^.]{0,60}(read|known)[^.]*\./i)||[''])[0]);await p.close()})));
+const h=await t.holdBack('account-summary',{fail:503});await page.goto(base+'/home',{waitUntil:'commit'});await page.waitForTimeout(5000);print('summary H',(await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').replace(/^.*?Desk /,'').slice(0,200));
+await page.goto(base+'/trade/futures?symbol=BTC-PERP',{waitUntil:'commit'});await page.waitForTimeout(5000);print('summary D',(await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').replace(/^.*?(?=Trading account)/,'').slice(0,200));try{await h.letGo()}catch(e){print(e.message.slice(0,100))}
