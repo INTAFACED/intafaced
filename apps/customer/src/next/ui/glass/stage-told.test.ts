@@ -892,6 +892,11 @@ it('says whether the account can be left alone, and what needs the person', () =
     ['BTC has no stop.'],
     'Set a stop loss for BTC',
   ]);
+  // Catches: one wording of the same question sent to a help page, or read as a market.
+  for (const text of ['can i leave?', 'going to bed', 'Going out', '¿puedo irme?'])
+    expect(asks({ leaving: live(leaving), walkAway: live({ ...leaving, walk }) }, text), text).toEqual(
+      asks({ leaving: live(leaving), walkAway: live({ ...leaving, walk }) }),
+    );
   expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'Upcoming']);
   expect(title(plug({ leaving: { read: () => ({ is: 'loading' }), watch: () => () => undefined } }), 'can i walk away')).toBe(
     'Your trades are still being read',
