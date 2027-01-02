@@ -1,12 +1,12 @@
 globalThis.send=async(amt)=>{
  await page.goto(new URL('/money',page.url()).href); await page.waitForTimeout(6000);
  await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(1500);
- const to=page.getByRole('button',{name:/@testrio/}).first();
- if(await page.getByRole('textbox',{name:'To'}).count()) { await page.getByRole('textbox',{name:'To'}).fill('testrio'); await page.waitForTimeout(3000); await to.click().catch(()=>{}); }
- await page.getByRole('textbox',{name:'They get $'}).fill(amt); await page.waitForTimeout(2000);
+ const back=page.getByRole('button',{name:'Back',exact:true}); if(await back.count()){ await back.click(); await page.waitForTimeout(800); }
+ if(await page.getByRole('textbox',{name:'To'}).count()) { await page.getByRole('textbox',{name:'To'}).fill('testrio'); await page.waitForTimeout(3000); await page.getByRole('button',{name:/^T ?@testrio/}).first().click().catch(()=>{}); await page.waitForTimeout(1000); }
+ await page.getByRole('textbox',{name:'They get $'}).fill(amt); await page.waitForTimeout(2500);
  await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
- const b=page.getByRole('button',{name:/^Hold to/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(9000);
- return (await page.locator('body').innerText()).slice(-500);
+ const b=page.getByRole('button',{name:/^Hold to/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(9000);
+ return (await page.locator('body').innerText()).slice(60,400);
 };
 const a=await send('20'); await t.snap('sent-1');
 return a;
