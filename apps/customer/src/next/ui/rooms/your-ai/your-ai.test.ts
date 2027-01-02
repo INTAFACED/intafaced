@@ -63,7 +63,7 @@ describe('the room of your AI', () => {
     const one = job({ state: 'ended' });
     expect(lineOf(one, 'never', NOW, '0')).toBe('Ended without trades · No funds remaining');
     expect(lineOf(one, 'never', NOW, '100')).toBe('Ended without trades · Balance $100.00');
-    expect(lineOf(one, 'never', NOW, '99.628866')).toBe('Ended without trades · Balance $99.62');
+    expect(lineOf(one, 'never', NOW, '99.628866')).toBe('Ended without trades · Balance $99.63');
     expect(lineOf(one, 'never', NOW, '0.008866')).toBe('Ended without trades · Balance under $0.01');
     // What lies there can't be read, so nothing is said of it.
     expect(lineOf(one, 'never', NOW, null)).toBe('Ended without trades');

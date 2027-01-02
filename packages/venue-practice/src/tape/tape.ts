@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync } from 'node:fs';
-import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { RealTrade, TradeListener } from '@intafaced/market-reader';
 import { HOUR_MS, hourOf, nameOf, packHour, placeOf } from './hour.js';
@@ -7,14 +7,19 @@ import { HOUR_MS, hourOf, nameOf, packHour, placeOf } from './hour.js';
 const WRITE_EVERY_MS = 2_000;
 const STATUS_EVERY_MS = 30_000;
 const TIDY_EVERY_MS = 600_000;
-/** A trade of one market may come so much later than one of another. Until then nobody says that a moment is whole. */
-const LATE_MS = 5_000;
+/**
+ * A trade of one market may come so much later than one of another. Until then nobody says that a moment is whole. None of 255,096 came more than
+ * a quarter of a second later (2 Jan 2027). What is heard in this time before a restart can end as a gap.
+ */
+const LATE_MS = 1_500;
 /** What is told again after a cut can go back this far. An hour is packed only after that, so nothing is ever added to a packed one. */
 const LINES_MS = 24 * HOUR_MS;
 /** About five minutes of the busiest day. Whoever waits longer than that for the disk loses its own work, and nobody else's. */
 const MOST_WAITING = 400_000;
 /** A year of ordinary days. */
 const MOST_BYTES = 12 * 1024 ** 3;
+/** What is left on the disk belongs to the accounts and the services beside it. Nothing is added below this, and nothing deleted either. */
+const LEAST_FREE = 5 * 1024 ** 3;
 const WARN_EVERY_MS = 60_000;
 const DAY = /^\d{4}-\d\d-\d\d$/;
 export const TAPE_STATUS = 'status.json';
@@ -41,6 +46,7 @@ export interface TapeOptions {
   readonly clock?: () => number;
   readonly mostBytes?: number;
   readonly mostWaiting?: number;
+  readonly freeBytes?: () => Promise<number>;
   readonly append?: (file: string, text: string) => Promise<void>;
 }
 
@@ -64,6 +70,8 @@ export class TradeTape implements TradeListener {
   private readonly dir: string;
   private readonly warn: (message: string) => void;
   private readonly clock: () => number;
+  private readonly freeBytes: () => Promise<number>;
+  private isFull = false;
   private readonly append: (file: string, text: string) => Promise<void>;
   private readonly names = new Map<string, string>();
   /** The markets that are heard, and since when. */
@@ -95,6 +103,12 @@ export class TradeTape implements TradeListener {
     this.warn = options.warn;
     this.clock = options.clock ?? Date.now;
     this.append = options.append ?? appendFile;
+    this.freeBytes =
+      options.freeBytes ??
+      (async () => {
+        const { bavail, bsize } = await statfs(this.dir);
+        return bavail * bsize;
+      });
     mkdirSync(this.dir, { recursive: true });
     this.droppedDays = droppedBefore(this.dir);
     this.timers = [
@@ -215,6 +229,10 @@ export class TradeTape implements TradeListener {
   /** Every two seconds by itself. */
   async write(): Promise<void> {
     if (this.writing || this.closed) return;
+    if (this.isFull) {
+      this.drop([], 'less than 5 GB are free on the disk');
+      return;
+    }
     this.say();
     const lines = this.waiting;
     if (lines.size === 0) return;
@@ -297,6 +315,7 @@ export class TradeTape implements TradeListener {
   private async note(): Promise<void> {
     const file = path.join(this.dir, TAPE_STATUS);
     try {
+      this.isFull = (await this.freeBytes()) < LEAST_FREE;
       await writeFile(`${file}.tmp`, `${JSON.stringify(this.status())}\n`);
       await rename(`${file}.tmp`, file);
     } catch {

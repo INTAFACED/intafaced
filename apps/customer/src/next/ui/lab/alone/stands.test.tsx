@@ -407,12 +407,13 @@ const AMOUNTS = [
 const netsOf = (inAll: string): string[] => ['-1.003333', add(inAll, '3.34'), '-2.336667'];
 
 // Catches: a closed idea that lost $0.13 beside Home, where the same trade lost $0.12, and "$999.87 is back" where $999.88 came (#22798).
-it('writes what a finished one made as Home writes it, and promises no cent more before the money moves', async () => {
+// And "Withdraw its $999.90", where $999.91 came (#23604).
+it('writes what a finished one made as Home writes it, and its button names exactly what comes back', async () => {
   for (const inAll of AMOUNTS) {
     const worth = add('1000', inAll),
       { made, brings } = await written({ ...RUN, inAll, worth, made: { today: inAll, at: 1 } }, netsOf(inAll));
     for (const one of made) expect(cmp(one, nearest(inAll)), `${inAll} reads ${one}`).toBe(0);
-    expect(cmp(brings!, noBetter(worth)), `${inAll} brings ${brings}`).toBe(0);
+    expect(cmp(brings!, cameBack(worth)!), `${inAll} brings ${brings}`).toBe(0);
     // What it got, what it made and what came back add up. Exactly half a cent goes up in what came back and away from nothing in a loss, as on Home.
     if (!/\.\d\d50*$/.test(inAll)) expect(cmp(cameBack(worth)!, add('1000', made[0]!)), inAll).toBe(0);
   }

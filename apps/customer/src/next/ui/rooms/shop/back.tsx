@@ -2,6 +2,7 @@
 import { useEffect, useState, type JSX } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
+import { BACK_THERE } from '../../../get-paid/words.ts';
 import type { ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { isLateBack, useOne } from '../family.tsx';
@@ -67,9 +68,9 @@ export function WentBack({ sale }: { sale: ShopSale }): JSX.Element | null {
           {one.state === 'done'
             ? say('{amount} given back', { amount: show(one.minor) }) + (one.atMs ? ' · ' + clockTime(Number(one.atMs)) : '')
             : say(
-                // In dollars the shop hears of it from the network, and then the guest's wallet has it.
+                // In dollars the shop hears of it from the network, and then it is back where it came from.
                 usd && !sale.cash
-                  ? '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.'
+                  ? BACK_THERE
                   : !one.onWayMs
                     ? 'Giving back {amount}. No response yet, so don’t give it back another way.'
                     : isLateBack(one.onWayMs)

@@ -14,12 +14,20 @@ export const SAFE_DIP_HOLD_MS = 2_500;
 /** Deliberate hold duration (ms) when moving money into trading dips below safe money right after a loss. */
 export const SAFE_DIP_AFTER_LOSS_HOLD_MS = 5_000;
 
+/** A name for a part of the figure: "Tax", "Holiday". It moves no money, and the pots never add up to more than the figure. */
+export interface SafePot {
+  readonly id: string;
+  readonly name: string;
+  readonly amount: Dec;
+}
+
 /** Persisted per-account safe-money preference (scoped per user, wallet, venue, and account). */
 export interface SafeMoneySetting {
   /** Explicit figure set by the person, canonical exact decimal string, or `null` if not yet set. */
   readonly target: Dec | null;
   /** When the person last saved or changed the figure (UTC ms), or `null`. */
   readonly updatedAt: Time | null;
+  readonly pots?: readonly SafePot[];
   /** Most recent win timestamp already acted on or dismissed, so the same win is not offered twice. */
   readonly winHandledAt: Time | null;
 }
@@ -35,7 +43,7 @@ export interface SafeMoneyStatus {
   readonly explicitTarget: Dec | null;
   /** Exact sum of active unlocked upcoming bills (due <= 45 days), or `null` when unreadable. */
   readonly billsTotal: Dec | null;
-  /** Unified safe-money figure: `max(explicitTarget, billsTotal)` when known, `null` when unset or unreadable. */
+  /** Unified safe-money figure: `max(explicitTarget, billsTotal + pots)` when known, `null` when unset or unreadable. */
   readonly target: Dec | null;
   /** Suggested pre-fill from bills when no explicit figure is set yet, or `null`. */
   readonly suggestedFromBills: Dec | null;
@@ -110,6 +118,10 @@ export interface SafeMoneyPart {
   readonly line: Live<Line | null>;
   /** Set or update how much money to keep separate from trading (canonical exact decimal >= 0, or `null` to clear). Returns false if invalid or unread. */
   setTarget(amount: Dec | null): boolean;
+  /** Names a part of the figure, which grows where the parts need more. False if it can't be kept. */
+  addPot?(name: string, amount: Dec): boolean;
+  /** Takes the name away. The money stays safe. */
+  removePot?(id: string): boolean;
   /** Check an in-progress money transfer against safe money. Never blocks; never slows closing or withdrawing. */
   checkMove(draft: MoneyMove | null): SafeMoveCheck;
   /**

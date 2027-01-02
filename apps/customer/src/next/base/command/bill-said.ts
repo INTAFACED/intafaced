@@ -4,6 +4,7 @@
  */
 import type { Dec } from '../../plug.ts';
 import { billAsked, notesBills, type BillAsked } from '../bill-asked.ts';
+import { oneLineOn } from '../one-line.ts';
 import { whichDollars } from './numbers.ts';
 import { PAYS_SELF } from './room-names.ts';
 import { marketsOf, type Row, type Seen } from './rows.ts';
@@ -103,6 +104,26 @@ export function billSaid(text: string, now: number): (BillAsked & { readonly uns
     ...(amount ? { amount } : {}),
     ...(days === undefined ? {} : { days }),
     ...(unsure ? { unsure } : {}),
+  };
+}
+
+const POT = new RegExp(
+  String.raw`${ASK}(?:(?:add|make|create|open|set\s+up|show)\s+)?${THE}(?:(?:savings?|money)\s+)?pots?(?:\s+for\s+.+)?$`,
+  'iu',
+);
+/** "Pots", "add a pot for tax": the names for parts of the safe money. */
+export function potRow(s: Seen, text: string): Row | null {
+  const visit = s.host.visit;
+  if (!visit || !s.plug.safeMoney?.addPot || !oneLineOn() || !POT.test(text.trim()) || marketsOf(s.plug).calls.has('pot')) return null;
+  return {
+    id: 'pot',
+    title: 'Pots',
+    note: 'In Money, under Safe money',
+    word: null,
+    named: true,
+    thing: { is: 'place', place: { id: 'pots', title: 'Pots', kind: 'room', go: () => visit({ room: 'money' }) } },
+    off: null,
+    means: 'pots',
   };
 }
 

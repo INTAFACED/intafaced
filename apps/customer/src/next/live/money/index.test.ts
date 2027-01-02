@@ -695,6 +695,23 @@ describe('whose money it is', () => {
         open('0xann');
         expect(figures()).toEqual(right);
         expect(all.elsewhere.read()).toMatchObject({ value: [{ address: '0xmade', wallet: '549', trading: '9993.5' }] });
+
+        // Catches: "You have now $10,000.00" and "No transfers yet" beside a total that said that their other wallets couldn't be read, with $11,001.52 and
+        // two transfers in one of them (the beta, 2 Jan 2027).
+        const activity = rooms.moneyWith().activity({ what: 'money' });
+        onTestFinished(activity.watch(() => undefined));
+        const told = () => {
+          const [moves, months] = [activity.read(), statements.read()];
+          return {
+            sums: 'value' in moves && moves.value.sums !== null,
+            coming: 'value' in moves && (moves.value.coming ?? []),
+            note: 'value' in months && (months.value[0]?.note ?? null),
+          };
+        };
+        expect(told()).toEqual({ sums: true, coming: [], note: null });
+        reading('next-money-wallets:ann').set(no);
+        const words = 'Your other wallets couldn’t be read';
+        expect(told()).toMatchObject({ sums: false, coming: [words], note: expect.stringContaining(`${words}.`) });
       } finally {
         vi.useRealTimers();
       }

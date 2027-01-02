@@ -101,6 +101,43 @@ fn review_counts_earlier_rent_but_does_not_create_or_reserve_the_next_bill() {
     );
 }
 
+/// Whether a known recipient's bill waits is asked of its own amount, not of what others take beside it. Catches: a rent said to be late that isn't.
+#[test]
+fn review_of_a_known_recipient_is_untouched_by_a_bill_to_somebody_new() {
+    let Some(db) = db() else { return };
+    let b = bill_bank(&db);
+    bill_funds(&b, "9000");
+    let set_up = |id: &str, name: &str, amount: &str, due: &str| {
+        let ask = RENT
+            .replace("11000000", id)
+            .replace("Rent", name)
+            .replace("\"50\"", &format!("\"{amount}\""))
+            .replace("2026-11-20", due);
+        call(&b, ADA, "payYourself.bill", &ask).ok()
+    };
+    set_now("2026-11-10T10:00:00Z");
+    set_up("11000000", "Rent", "1200", "2026-11-11");
+    set_now("2026-11-11T10:01:00Z");
+    tick_bills(&b);
+    assert_eq!(field(&rent(&b), "stage"), Json::str("paid"));
+
+    set_now("2026-11-19T12:00:00Z");
+    set_up("12000000", "Dentist", "300", "2026-11-20");
+    let leaves = |amount: &str| {
+        let preview = RENT
+            .replace("reserve", "preview")
+            .replace("11000000", "13000000")
+            .replace("\"50\"", &format!("\"{amount}\""));
+        call(&b, ADA, "payYourself.bill", &preview)
+            .ok()
+            .get("leavesAt")
+            .cloned()
+    };
+    assert_eq!(leaves("1200"), None);
+    assert_eq!(leaves("1320"), None);
+    assert_eq!(leaves("1321"), Some(Json::str("2026-11-20T12:00:00.000Z")));
+}
+
 // The card's room opens first. The wallet frees the rest only at 06:00.
 struct Shared;
 impl Fetch for Shared {

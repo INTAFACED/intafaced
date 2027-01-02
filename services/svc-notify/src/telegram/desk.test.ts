@@ -331,6 +331,33 @@ describe('what happened to somebody', () => {
     expect(toldOnTelegram(end)?.key).toBe('3');
     expect(toldOnTelegram(notice('4', 'trade.fill', { order: 'o2' }))?.key).toBe('4');
   });
+
+  // Catches: a message of ours in which somebody can press an address that isn't ours.
+  it('has nothing to press but our own page: an address in a name or a note is text like the rest', () => {
+    const told = (name: string) =>
+      toldOnTelegram({
+        ...{ id: '1', userId: USER, kind: 'alert.price.crossed', href: '/trade', severity: 'info', readAt: null },
+        ...{ titleKey: 'notify.alert.price.crossed.named.title', bodyKey: 'notify.alert.price.crossed.message.body' },
+        ...{ params: { name, message: name }, sourceSubject: 's', sourceIdempotencyKey: '1', createdAt: T0 },
+      })?.text ?? '';
+    for (const address of [
+      'help.example.com',
+      'https://help.example.com/undo',
+      'HELP.EXAMPLE',
+      'help\u200b.example\u2024com',
+      'help。example．com',
+      'ours@example.com',
+      '@somebody',
+      'tg://resolve',
+      '192.168.10.20/undo',
+      'пример.рф',
+    ]) {
+      const text = told(`Call ${address} now`);
+      expect(text, address).toContain('Call');
+      expect(text, address).not.toMatch(/[\p{L}\p{N}_-][.。．․][\p{L}_-]|:\/\/|@[\p{L}\p{N}_]|\d\.\d+\.\d+\.\d/u);
+    }
+    expect(told('BTC/USDT over 61.5, 3.5% up')).toContain('BTC/USDT over 61.5, 3.5% up');
+  });
 });
 
 describe('our bot', () => {
