@@ -1,0 +1,2 @@
+globalThis.p = (await home('phone')); globalThis.P = p.page; globalThis.tx = async () => (await P.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
+await P.goto(kit.PUBLIC + '/money'); await P.waitForTimeout(4000); await P.getByText('Savings', { exact: true }).first().click(); await P.waitForTimeout(3000); print((await tx()).slice(0, 1500)); await p.snap('sav1');
