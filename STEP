@@ -1,9 +1,10 @@
+await o.page.getByRole('button',{name:'Close this page'}).click().catch(()=>{});
+await o.page.setViewportSize({ width: 1440, height: 900 });
+await o.page.reload(); await o.page.waitForTimeout(8000);
 await o.go('/money'); await o.page.waitForTimeout(4000);
-await o.snap('invoice-money-narrow');
-const names = await kit.pressable(o.page);
-const a = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = a.indexOf('Transfers');
+await o.snap('invoice-money-laptop');
 await o.page.getByRole('button',{name:/Test Cottage/}).first().click({force:true,timeout:6000}).catch(()=>{});
 await o.page.waitForTimeout(5000);
-await o.snap('invoice-move-narrow');
-return [a.slice(i, i+500), names.match(/[^"]{0,5}button \\?"[^"]*Cottage[^"]*\\?"/g), (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600)];
+await o.snap('invoice-detail-laptop');
+const a = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ');
+return a.match(/Test Cottage.{0,200}/g)?.slice(0,6);
