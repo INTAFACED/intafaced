@@ -1,12 +1,4 @@
-const lm = page.locator('.lm'); const tg = page.context().pages().find((p) => p.url().includes('practice_bot'));
-// take it back from the page the notice opens
-await lm.getByRole('button', { name: 'Keep $1,000' }).click(); await page.waitForTimeout(3000);
-print('kept: ' + (await lm.locator('.lm-set').innerText()).slice(0, 200).replace(/\n/g, ' · ') + ' | now: ' + (await lm.locator('.lm-now').innerText()).replace(/\n/g, ' · '));
-// lower: at once
-await lm.getByText('$250', { exact: true }).click(); await lm.getByRole('button', { name: /^\$250 a day/ }).click(); await page.waitForTimeout(3000);
-print('lower: ' + (await lm.locator('.lm-now').innerText()).replace(/\n/g, ' · ')); await t.snap('lowered');
-// back to what everybody has is a raise again: it waits
-await lm.getByText('$5,000, the most', { exact: true }).click(); await lm.getByRole('button', { name: /^Raise to/ }).click(); await page.waitForTimeout(6000);
-print('raised again: ' + (await lm.locator('.lm-set').innerText()).slice(0, 80).replace(/\n/g, ' · ') + ' | now ' + (await lm.locator('.lm-now').innerText()).replace(/\n/g, ' · '));
-print('notices on the phone: ' + kit.phone().slice(globalThis.before).map((p) => p.quiet?.body ?? p.body).join(' || '));
-await tg.reload(); await tg.setViewportSize({ width: 520, height: 900 }); print('chat notices: ' + (await tg.locator('body').innerText()).split('Your limit for a day goes up').length);
+const now = new Date(await page.evaluate(() => Date.now())); print('now ' + now.toISOString());
+await kit.clock(new Date(now.getTime() + 23 * 3600e3).toISOString()); await page.waitForTimeout(8000);
+await page.goto('/my/limits'); await page.waitForTimeout(5000);
+print('23 h: ' + page.url() + ' ' + (await page.locator('.lm-now').innerText().catch(async () => (await page.locator('body').innerText()).slice(0, 300))).replace(/\n/g, ' · '));
