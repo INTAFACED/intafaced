@@ -7780,7 +7780,6 @@ ui/desk/chart/stage.ts
   .x → max#0:x | max#1:PAD | left ×2
   .y → low | price
   =a → max·0 ×2 | max#1:from
-  =all → min#0:end | min#1:until
   =as → drag.to | quote.mark | mark
   =at → stands | min#1:x | max·0
   =away → toFixed·1 | abs#0:value
@@ -7826,7 +7825,7 @@ ui/desk/chart/stage.ts
   =now → stands ×2 | quote.mark | drag.to | pencil.from | v
   =of → from
   =off → abs#0:value
-  =on → picked
+  =on → picked | min#0:end | min#1:until | to | from
   =other → to
   =own → needs
   =ox → left
@@ -15535,7 +15534,6 @@ ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/Traded.tsx → 0 | 1
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/chart-sets.ts → 2 | 0
-ui/desk/chart/city-sessions.feature.ts → 0 | 1
 ui/desk/chart/city-sessions.ts → 0 | 1
 ui/desk/chart/drawing.feature.ts → 0 | 1
 ui/desk/chart/drawings.ts → 5 | 0
