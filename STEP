@@ -1,11 +1,15 @@
-await page.reload(); await page.waitForTimeout(15000);
-await t.go('/money'); await page.waitForTimeout(20000);
-const read = async () => (await page.locator('body').innerText()).match(/(You can spend|You could spend)[\s\S]{0,90}/)?.[0].replace(/\n+/g,' · ');
-print('before', await read());
+const p = await open('phone');
+await page.reload(); await p.page.reload(); await page.waitForTimeout(15000);
+await t.go('/money'); await p.go('/money'); await page.waitForTimeout(15000);
+const read = async (pg) => (await pg.locator('body').innerText()).match(/(You can spend|You could spend)[\s\S]{0,90}/)?.[0].replace(/\n+/g,' · ').replace(/ · From Trading.*| · Available transfer.*/,'');
 const t0 = Date.now();
 await page.context().setOffline(true);
-let last='';
-for (let i=0;i<50;i++) { const s = await read(); if (s!==last) { print(Math.round((Date.now()-t0)/1000)+'s', s); last=s; } await page.waitForTimeout(2000); }
-await t.snap('offline2');
-await page.context().setOffline(false); await page.waitForTimeout(20000);
-print('back', await read());
+let a='', b='';
+for (let i=0;i<70;i++) {
+  const s = await read(page), q = await read(p.page), at = Math.round((Date.now()-t0)/1000)+'s';
+  if (s!==a) { print('laptop', at, s); a=s; } if (q!==b) { print('phone', at, q); b=q; }
+  await page.waitForTimeout(2000);
+}
+await t.snap('offline3'); await p.snap('offline3');
+await page.context().setOffline(false); await page.waitForTimeout(15000);
+print('back', await read(page), '|', await read(p.page));
