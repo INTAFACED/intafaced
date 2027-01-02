@@ -1,7 +1,8 @@
 await open('laptop');
+await page.keyboard.press('Escape');
 await t.ask('pay');
 await page.waitForTimeout(800);
-await page.getByRole('option', { name: /Pay people, wallets and merchants/ }).click();
+await page.getByRole('option', { name: 'Pay Pay people, wallets and' }).click();
 await page.waitForTimeout(1500);
 const back = page.getByRole('button', { name: 'Back to Pay' }); if (await back.count()) await back.click();
 await page.getByRole('button', { name: /Pay an invoice/ }).click();
