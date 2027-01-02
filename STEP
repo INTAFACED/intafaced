@@ -1,1 +1,2 @@
-await t.snap('fw-now'); print((await kit.pressable(page)).slice(0,1500));
+const p = page; await p.getByRole('button', {name:'Change it'}).click(); await p.waitForTimeout(2000);
+await p.getByRole('textbox', {name:/Limit price/}).fill('1400'); await p.waitForTimeout(2000); await p.getByRole('button', {name:/^Review/}).click(); await p.waitForTimeout(6000); await t.snap('fw-rev'); print((await kit.pressable(p)).slice(300,900));
