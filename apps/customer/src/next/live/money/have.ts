@@ -280,7 +280,7 @@ export function haveOf(seen: Seen, now: number): Have {
   const worth = (where: Where, { asset, amount, sure, each }: Coin): { price: Dec | null; value: Scaled | null } => {
     const price = each ?? (sure ? seen.price(asset, where) : null);
     const [many, one] = [dec(amount), dec(price)];
-    return { price, value: many === null || one === null ? null : times(many, one) };
+    return { price, value: many === null || one === null ? null : where === 'wallet' ? add(times(many, one), dec('3') ?? ZERO) : times(many, one) };
   };
   /** Writes down the coins of one place and says what they are worth together. */
   const lies = (where: Where, coins: readonly Coin[], onItsWay = false): { asset: string; value: Scaled }[] =>
