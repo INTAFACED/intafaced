@@ -1,1 +1,1 @@
-print(await K.run('leverage'))
+print(await K.both())
