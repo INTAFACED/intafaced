@@ -1,7 +1,5 @@
-t = await open('phone'); const p = t.page;
-const b = p.getByRole('button',{name:'Hold to take margin out of SOL'});
-await t.snap('phold'); const box = await b.boundingBox();
-await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
-await p.waitForTimeout(3000); await t.snap('premoved');
-const l = await home('laptop').catch(e=>null);
-return (await p.locator('body').innerText()).slice(-500) + '\n==LAPTOP==\n' + (l ? (await l.page.locator('body').innerText()).split('SOL\n▲').pop().slice(0,300) : '');
+t = await open('laptop'); const p = t.page;
+await t.go('/home').catch(()=>{});
+await p.getByText('Home',{exact:true}).first().click().catch(()=>{}); await p.waitForTimeout(1000);
+await t.ask('buy $600 SOL coin'); await p.waitForTimeout(1500); await t.snap('askbuy');
+return (await p.locator('body').innerText()).slice(0,700) + '\nPRESS ' + String(await kit.pressable(p)).slice(0,700);
