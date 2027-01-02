@@ -8557,6 +8557,7 @@ ui/desk/parts/TargetRows.tsx
 ui/desk/parts/Ticket.tsx
    + Take profit + Add take profit Post only − Ladder + Ladder → spread | value
    Equity Est. after fees of at worst entry at entry opened at → value
+   of equity % of available as order value · Max with leverage → free
   # # # · ## from the fill now# waits for a fill#With a ## → fits
   .availableAfter → freeAfter
   .by → trail.by
@@ -10590,6 +10591,7 @@ ui/glass/stage-forms.tsx
   # left · Fill unknown → filled.remaining | filled
   # of → filled
   # times a usual day’s move → toFixed·1 | round#0:days
+  #. It closes the trade by → stopAt
   .amount → div·floor | div#0:n | div#1:price
   .availableAfter → freeAfter ×2
   .equity → equity ×2
@@ -10613,6 +10615,7 @@ ui/glass/stage-forms.tsx
   =hasSafeTarget → target ×4
   =head → leverage
   =liq → liquidation.after | liquidation
+  =loss → makes
   =mark → mark ×4
   =mine → amount
   =mineAt → price ×2 | trigger
@@ -10645,6 +10648,7 @@ ui/glass/stage-forms.tsx
   =way → sub#0:div·half-up | div#0:p | div#1:from
   Begins at #, then → price
   Behind() → plain#0:words
+  Details → mark
   Exchange() → plain#0:words
   Fee → fee
   Free to use → free | after | before
@@ -10667,6 +10671,8 @@ ui/glass/stage-forms.tsx
   You have → have
   You keep → left
   at # → price
+  at=<LossLine → stopAt
+  cost=<LossLine → abs#0:loss
   es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
   more=<Head → size | leverage
@@ -10681,6 +10687,7 @@ ui/glass/stage-forms.tsx
   picks=Stop → x
   placeholder=Limit price → mark
   placeholder=Trigger price Limit price → mark
+  size=<LossLine → many·8 | size
   taking # away# .still → price ×2
   to=<Away → price
   under=First of # stop losses# → x | pct·1 | share
@@ -10693,7 +10700,6 @@ ui/glass/stage-forms.tsx
   worth → worth
   worth=<Could → gives.amount | gives | value
   …No price liquidates it. It is liquidated at . → aside | amount
-  …The price is there already, so this goes out at once. → mark
   …You get about , after fees. → brings
   …at → brings
 ui/glass/stage-keys.ts
