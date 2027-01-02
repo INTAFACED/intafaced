@@ -1,7 +1,7 @@
 const p = page;
-await p.getByRole('button', { name: /Keep my account/ }).last().click();
-await p.waitForTimeout(4000);
+await p.getByRole('button', { name: /Confirm with my passkey/ }).last().click({ delay: 2500 });
+await p.waitForTimeout(5000);
 await t.snap('close-kept');
 const l = (await p.locator('body').innerText()).split('\n');
 const ctl = await p.locator('button:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-return { s: l.filter(x=>/clos|keep/i.test(x)).slice(0,12), c: ctl.slice(-6) };
+return { s: l.filter(x=>/clos|keep|stays/i.test(x)).slice(0,12), c: ctl.slice(-6) };
