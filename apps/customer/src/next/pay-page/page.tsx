@@ -1,6 +1,6 @@
 /** The page behind a link. Whoever opens it sees who is paid, how much and when, pays from a wallet of their own, and gets into the group. No account. */
 import type { Arrived, Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contract';
-import { FIRST_MINUTES, OPEN_ARRIVE } from '@intafaced/get-paid-contract';
+import { FIRST_MINUTES, OPEN_ARRIVE, TEST_NETWORKS } from '@intafaced/get-paid-contract';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { NO_YES, takeBack, toRoom } from '../get-paid/back';
 import { ChatWindow } from '../get-paid/chat';
@@ -386,9 +386,12 @@ function Buy({
               Pay from an exchange
             </button>
           ) : null}
-          <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
-            {say('Pay with your INTAFACED account')}
-          </button>
+          {/* With real money an account pays by no link yet, so nobody is sent there for nothing. */}
+          {!(page.network.chainId in TEST_NETWORKS) ? null : (
+            <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
+              {say('Pay with your INTAFACED account')}
+            </button>
+          )}
         </div>
         {wallets.length === 0 ? (
           <p className="note">

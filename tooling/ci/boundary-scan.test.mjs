@@ -578,12 +578,19 @@ test('the real dollars of the payment link lie in one file, and only the two tha
   const list = 'packages/venue-hyperliquid/src/public-addresses.test.ts';
   const line = `  'token on Base': '${at}', // usdc\n`;
   eq(checkLoadsDollars(readFileSync(list, 'utf8'), list), [], 'the list of public addresses');
+  const facts = 'packages/venue-hyperliquid/src/real-network.ts';
+  const fact = `        token: '${at.toLowerCase()}',\n`;
+  eq(checkLoadsDollars(`chainId: 8_453,\n${fact}`, facts), [], 'the one line of the venue’s facts');
   for (const [text, rel] of [
     [`${line}${line}`, list],
     [`${line}const USDC = '${at}';`, list],
     [`  'token': '${at}',\n`, list],
     [`${line}${loads}`, list],
     [line, 'packages/venue-hyperliquid/src/public-addresses.ts'],
+    [`${fact}${fact}`, facts],
+    [`${fact}const USDC = '${at}';`, facts],
+    [`${fact}${loads}`, facts],
+    [fact, 'packages/venue-hyperliquid/src/network.ts'],
   ])
     eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
   for (const [text, rel] of [

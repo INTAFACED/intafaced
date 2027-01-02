@@ -13,7 +13,7 @@ import { addressWaits, DAY, HOUR, isForLater, monthsFrom, READY } from './months
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { isPaused } from './paid-into.js';
-import { inTheirAccount, notFrozen, ownersOf, walletOf, type Buyer, type Who } from './people.js';
+import { inTheirAccount, madeWallet, notFrozen, ownersOf, paysItself, walletOf, type Buyer, type Who } from './people.js';
 import { heldBack, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import { atMost, paysOf } from './real-money.js';
@@ -190,6 +190,8 @@ interface Asked {
   readonly proof?: Proof | undefined;
 }
 export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: Buyer }, asked: Pick<Asked, 'id' | 'code' | 'invite'>) {
+  // Whoever is signed in pays from the wallet that the app made.
+  if (app.gate.isReal) throw madeWallet();
   const me = await walletOf(app, who);
   return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle === null ? NOBODY : `@${me.handle}` });
 }
@@ -230,6 +232,8 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
     const { time } = seenNow(app);
     const ends = await app.gate.ends();
     const hasProven = await proves(app, buyer, { ...asked, wallet });
+    // Before any words are handed out: those would take up the founders' day for a payment that is refused once it is signed.
+    if (app.gate.isReal) await paysItself(app, wallet);
     await withMoney(app, wallet, async (tx, enough) => {
       if (await known(tx)) return;
       const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE code = ${asked.code}`;
@@ -463,10 +467,11 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
   if (buyer.userId === null)
     await app.sql`UPDATE members SET proven_at = now() WHERE id = ${before.member.id} AND buyer = ${buyer.of} AND wallet = ${wallet}`;
   // Asked only once the signature has shown whose wallet it is: whether an account is frozen is nobody else's to learn.
-  const owners = buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId];
+  const isReal = app.gate.isReal;
+  const owners = isReal ? await paysItself(app, wallet) : buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId];
   await notFrozen(app, owners);
   // What leaves the wallet of an account stands in that account, where its owner sees it and can stop it. So it is paid from there and nowhere else.
-  if (buyer.userId === null && owners.length > 0) {
+  if (!isReal && buyer.userId === null && owners.length > 0) {
     await inTheirAccount(app, wallet, owners);
     if (before.member.by_address) throw new Refusal('get_paid.no_exchange', 'This is the wallet of your account. Pay from it there.');
     throw new Refusal(

@@ -1228,6 +1228,18 @@ export const REFUSED = {
     'Your wallet has no ETH for the network fee. Add a little and try again. Nothing was sent.',
     'Tu billetera no tiene ETH para la comisión de la red. Cargá un poco y probá de nuevo. No se envió nada.',
   ],
+  'get_paid.own_wallet_first': [
+    'Set your own wallet first, under Get paid, Paid into. The wallet that the app made for you can’t send a refund with real money yet.',
+    'Primero elegí una billetera tuya, en Cobrar, Dónde cobras. La que te hizo la app todavía no puede devolver dinero real.',
+  ],
+  'get_paid.refund_by_hand': [
+    'This money is in the wallet that the app made for you, and a refund can’t leave that one with real money yet. Nothing was sent, and trying again won’t help. To give it back, send it yourself from any wallet of yours, to the address on the receipt.',
+    'Este dinero está en la billetera que te hizo la app, y de ahí todavía no puede salir un reembolso con dinero real. No se envió nada, y probar de nuevo no cambia nada. Para devolverlo, envialo vos desde cualquier billetera tuya a la dirección del recibo.',
+  ],
+  'get_paid.made_wallet': [
+    'The wallet that INTAFACED made for you can’t pay a link with real money yet. Open this link where you have a wallet of your own, such as MetaMask, and pay from that one. Nothing was sent.',
+    'La billetera que te hizo INTAFACED todavía no puede pagar un enlace con dinero real. Abrí este enlace donde tengas una billetera tuya, como MetaMask, y pagá desde esa. No se envió nada.',
+  ],
   'get_paid.no_wallet': ['Make your wallet first.', 'Primero creá tu billetera.'],
   'get_paid.not_enough': [
     'There isn’t enough in your wallet for this. Nothing was sent.',

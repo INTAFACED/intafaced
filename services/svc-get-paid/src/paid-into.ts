@@ -35,12 +35,13 @@ const openAsk = async (db: Db, user: string): Promise<AskRow | undefined> =>
   (await db<AskRow[]>`SELECT * FROM paid_into_asks WHERE user_id = ${user} AND ended_at IS NULL`)[0];
 const keptOf = async (db: Db, user: string): Promise<Kept> =>
   (await db<Kept[]>`SELECT wallet, paid_into, handle, paused_at FROM people WHERE user_id = ${user}`)[0] ?? NOBODY;
-function said({ wallet, paid_into, handle, paused_at }: Kept, ask: AskRow | undefined): PaidInto {
+function said({ wallet, paid_into, handle, paused_at }: Kept, ask: AskRow | undefined, isReal: boolean): PaidInto {
   const to = ask && (ask.wallet ?? wallet);
   return {
     wallet: paid_into ?? wallet,
     own: paid_into !== null,
     seller: handle,
+    ...(isReal ? { ownOnly: true } : {}),
     ...(ask && to
       ? {
           next: {
@@ -56,6 +57,21 @@ function said({ wallet, paid_into, handle, paused_at }: Kept, ask: AskRow | unde
   };
 }
 
+/**
+ * With real money only the seller's own wallet can send a refund, and the one that the app made can't yet. Whatever came into that one could never go back,
+ * so there nobody is asked for money into it.
+ */
+const ownFirst = () =>
+  new Refusal(
+    'get_paid.own_wallet_first',
+    'Set your own wallet first, under Get paid, Paid into. The wallet that the app made for you can’t send a refund with real money yet.',
+  );
+/** Where whatever they sell from now on is paid. */
+export async function sellsInto(app: App, who: Who): Promise<Row & { into: Address }> {
+  const me = await app.people.me(who, true);
+  if (app.gate.isReal && (me.paid_into === null || me.paid_into === me.wallet)) throw ownFirst();
+  return paidWallet(app, who, true);
+}
 /** `now`: nothing but what is true at this moment will do. */
 export async function paidWallet(app: App, who: Who, now = false): Promise<Row & { into: Address }> {
   const me = await app.people.me(who, now);
@@ -63,9 +79,9 @@ export async function paidWallet(app: App, who: Who, now = false): Promise<Row &
   if (into === null) throw new Refusal('get_paid.no_wallet', 'Make your wallet first, or choose one of your own to be paid into.');
   return { ...me, into };
 }
-export async function paidIntoOf({ sql }: Pick<App, 'sql'>, user: string): Promise<PaidInto> {
+export async function paidIntoOf({ sql, gate }: Pick<App, 'sql' | 'gate'>, user: string): Promise<PaidInto> {
   const [row, ask] = await Promise.all([keptOf(sql, user), openAsk(sql, user)]);
-  return said(row, ask);
+  return said(row, ask, gate.isReal);
 }
 /** It changed while they pressed. Whoever holds the lock on this leader asks. */
 export async function isStillPaid(tx: Db, user: string, wallet: Address): Promise<boolean> {
@@ -75,7 +91,7 @@ export async function isStillPaid(tx: Db, user: string, wallet: Address): Promis
 /** The same where nobody is signed in who could be asked, as for the key of a shop. */
 export async function isPaidNow(app: App, user: string, wallet: Address): Promise<boolean> {
   const { own, wallet: into } = await paidIntoOf(app, user);
-  return into === wallet && (own || (await ownersOf(app, wallet)).includes(user));
+  return into === wallet && (own || (!app.gate.isReal && (await ownersOf(app, wallet)).includes(user)));
 }
 
 /** What goes back leaves the wallet that was paid, also when they have left that one since. Only where the app has given them a new wallet it leaves that. */
@@ -159,10 +175,12 @@ export async function payInto(
   // That account would be frozen, and count what leaves its wallet, and nothing of it would reach this one.
   if ((await ownersOf(app, wallet)).some((id) => id !== who.id))
     throw new Refusal('get_paid.wallet_theirs', 'This wallet belongs to another account here. Choose one that is only yours.');
+  if (app.gate.isReal && wallet === me.wallet) throw ownFirst();
   return ask(app, me, { id: ownId(who.id, `into:${wallet}:${at}`), paidInto: wallet === me.wallet ? null : wallet, wallet });
 }
 /** Back into the wallet that the app gave them. */
 export async function payIntoOurs(app: App, who: Who, { id }: { id?: string | undefined }): Promise<PaidInto> {
+  if (app.gate.isReal) throw ownFirst();
   const me = await app.people.me(who, true);
   if (me.wallet === null) throw new Refusal('get_paid.no_wallet', 'Make your wallet first.');
   return ask(app, me, { id: ownId(who.id, `into:ours:${id ?? randomUUID()}`), paidInto: null, wallet: me.wallet });

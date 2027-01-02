@@ -32,8 +32,8 @@ async function sends(world: World, account: PrivateKeyAccount, send: call.ToSend
   await own.sendTransaction({ to: send.to as `0x${string}`, data: send.data as `0x${string}`, ...(gas === undefined ? {} : { gas }) });
 }
 /** $20 that came a moment ago, and that the network could still take back. */
-async function received(name: string, world = w) {
-  const [seller, buyer] = await Promise.all([world.person(name), world.stranger(500)]);
+async function received(name: string, world = w, own = false) {
+  const [seller, buyer] = await Promise.all([own ? world.seller(name) : world.person(name), world.stranger(500)]);
   const { code } = await world.offer(seller, { kind: 'sale', title: 'Two coffees', amount: '20' });
   const id = await world.buy(buyer, code);
   await sends(world, buyer.wallet, (await world.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send);
@@ -126,7 +126,7 @@ it('without the dollars it waits and says so, and goes once they are there', asy
 
 // Catches: our sender taking real dollars back before both founders have opened it, or counting one refund twice.
 it('with real money nothing is given out to sign, and our sender asks the founders right before it sends', async () => {
-  const sold = await received('mason');
+  const sold = await received('mason', w, true);
   const { seller, pay, came, final } = sold;
   const id = await signs(sold, '5', '20');
   const { gate } = w.app;

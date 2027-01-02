@@ -7,7 +7,7 @@ import { createDb } from '@intafaced/db/drizzle';
 import { PostgresEmbeddedWalletStore, postgresSecondWallets } from '../embedded-wallet/embedded.pg.js';
 import { PostgresVenueConnectionStore } from '../venue-wallet/connection.pg.js';
 import { postgresFollowStore } from './warnings.pg.js';
-import { postgresPeopleOf } from './while-frozen.pg.js';
+import { postgresIsMade, postgresPeopleOf } from './while-frozen.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
@@ -56,6 +56,9 @@ it('knows whose wallet a key is, whichever way they have it', async () => {
   });
   await new PostgresEmbeddedWalletStore(db.sql).insert(wallet(ANNA, 1));
   await postgresSecondWallets(db.sql).insert(wallet(BEN, 2));
+  // Only these two did the app make. The next one somebody brings.
+  const isMade = postgresIsMade(db.sql);
+  expect([await isMade(at(1)), await isMade(at(2)), await isMade(at(3))]).toEqual([true, true, false]);
   const connected = new PostgresVenueConnectionStore(db.sql);
   for (const [userId, nonce] of [
     [CLEO, 'freeze-1'],

@@ -4,10 +4,12 @@ import type { ServiceName } from '@intafaced/contracts/service-keys';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
-const answer = z.strictObject({ wallet: address, owners: z.array(z.uuid()) });
+const answer = z.strictObject({ wallet: address, owners: z.array(z.uuid()), made: z.boolean().optional() });
 
 export interface WalletOwnersReader {
   ownersOf(wallet: string): Promise<readonly string[]>;
+  /** The same, and whether the app made it. One that its owner brought and connected is theirs alone to send from. */
+  whose(wallet: string): Promise<{ readonly owners: readonly string[]; readonly made: boolean }>;
 }
 export class WalletOwnersUnanswered extends Error {}
 
@@ -22,25 +24,32 @@ export function walletOwnersReader(at: {
 }): WalletOwnersReader {
   const base = at.url.replace(/\/+$/, '');
   const sign = serviceCallSigner({ service: at.service, audience: 'svc-protocol', legacySecret: at.secret, s2s: at.s2s });
-  return {
-    async ownersOf(wallet) {
-      if (!address.safeParse(wallet).success) throw new WalletOwnersUnanswered('A wallet address is needed');
-      const lower = wallet.toLowerCase();
-      const url = new URL(`${base}/internal/wallet-owners/${lower}`);
-      try {
-        const response = await fetch(url, {
-          headers: sign('', { method: 'GET', url, contentType: '' }),
-          redirect: 'error',
-          signal: AbortSignal.timeout(at.timeoutMs ?? 3_000),
-        });
-        if (response.status === 200) {
-          const result = answer.safeParse(await response.json());
-          if (result.success && result.data.wallet === lower) return result.data.owners;
-        }
-      } catch {
-        throw new WalletOwnersUnanswered('svc-protocol did not answer');
+  const ask = async (wallet: string, more = ''): Promise<z.infer<typeof answer>> => {
+    if (!address.safeParse(wallet).success) throw new WalletOwnersUnanswered('A wallet address is needed');
+    const lower = wallet.toLowerCase();
+    const url = new URL(`${base}/internal/wallet-owners/${lower}${more}`);
+    try {
+      const response = await fetch(url, {
+        headers: sign('', { method: 'GET', url, contentType: '' }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(at.timeoutMs ?? 3_000),
+      });
+      if (response.status === 200) {
+        const result = answer.safeParse(await response.json());
+        if (result.success && result.data.wallet === lower) return result.data;
       }
-      throw new WalletOwnersUnanswered('svc-protocol did not identify the owners of this wallet');
+    } catch {
+      throw new WalletOwnersUnanswered('svc-protocol did not answer');
+    }
+    throw new WalletOwnersUnanswered('svc-protocol did not identify the owners of this wallet');
+  };
+  return {
+    ownersOf: async (wallet) => (await ask(wallet)).owners,
+    async whose(wallet) {
+      const { owners, made } = await ask(wallet, '?made=1');
+      // One of before doesn't say it, and then nobody knows.
+      if (made === undefined) throw new WalletOwnersUnanswered('svc-protocol did not say whether the app made this wallet');
+      return { owners, made };
     },
   };
 }

@@ -59,7 +59,7 @@ import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
 import { registerWalletStands } from './keeper/wallet-stands.js';
 import { freezeFromSetting, stopFromSetting, whileFrozen } from './keeper/while-frozen.js';
-import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
+import { postgresIsMade, postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { isUrgent, postgresSendNotes } from './keeper/sends.js';
 import { whichWallet } from './keeper/which-wallet.js';
 import { postgresVouchStore } from './keeper/vouch.pg.js';
@@ -429,6 +429,7 @@ registerWalletOwners(app, {
   readSecret: env.PROTOCOL_WALLET_OWNER_READ_SECRET,
   s2s: doorS2s,
   peopleOf: postgresPeopleOf(db.sql),
+  isMade: postgresIsMade(db.sql),
 });
 registerWalletStands(app, {
   secret: env.INTERNAL_SERVICE_SECRET,

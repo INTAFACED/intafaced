@@ -492,6 +492,8 @@ export const paidIntoSchema = z.object({
   wallet: addressSchema.nullable(),
   own: z.boolean(),
   seller: z.string().nullable(),
+  /** The money is real here, so their links pay a wallet of their own or none. */
+  ownOnly: z.literal(true).optional(),
   next: nextWalletSchema.optional(),
   /** Since when they let none of their links take a payment. */
   pausedAt: instantSchema.optional(),

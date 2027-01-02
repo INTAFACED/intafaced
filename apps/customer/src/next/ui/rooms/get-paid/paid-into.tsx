@@ -18,6 +18,25 @@ const linksSay = (open: number): string =>
 const from = (at: string): string => `${day(Date.parse(at))}, ${hour(Date.parse(at))}`;
 const nameOf = ({ own }: PaidInto): string => (own ? 'Your own wallet' : 'Your INTAFACED wallet');
 
+/** With real money their links pay a wallet of their own or none, because a refund couldn't leave the one that the app made. */
+export const needsOwn = (into: PaidInto | undefined): boolean => into?.ownOnly === true && !into.own;
+/** Instead of everything that makes a link, until they have set one. */
+export function OwnFirst(): JSX.Element {
+  const { to } = useHere();
+  return (
+    <div className="gr-sell">
+      <h2 className="gr-asks">Set your own wallet first</h2>
+      <p className="rk-note">
+        Your links pay into a wallet of yours, such as MetaMask. The wallet that the app made for you can’t send a refund with real money
+        yet.
+      </p>
+      <button type="button" className="press" onClick={() => to('into')}>
+        Choose your wallet
+      </button>
+    </div>
+  );
+}
+
 export function PaidIntoRow({ into, press }: { into: PaidInto; press(): void }): JSX.Element {
   return (
     <button type="button" className="gr-row gr-way" onClick={press}>
@@ -26,7 +45,7 @@ export function PaidIntoRow({ into, press }: { into: PaidInto; press(): void }):
       </i>
       <span>
         <b>Paid into</b>
-        <small>{into.wallet === null ? 'Choose a wallet' : `${nameOf(into)}, ${shortOf(into.wallet)}`}</small>
+        <small>{into.wallet === null || needsOwn(into) ? 'Choose a wallet' : `${nameOf(into)}, ${shortOf(into.wallet)}`}</small>
       </span>
       <Sign of="go" />
     </button>
@@ -87,6 +106,11 @@ export function PaidIntoPage({ into, morning }: { into: PaidInto; morning: Morni
         </div>
         {into.wallet === null ? (
           <p className="rk-note">No wallet yet.</p>
+        ) : needsOwn(into) ? (
+          <p className="rk-note">
+            Open a wallet of your own, such as MetaMask. The one that the app made for you can’t send a refund with real money yet, so no
+            link pays into it.
+          </p>
         ) : (
           <dl className="gr-facts">
             <div>
@@ -152,7 +176,7 @@ export function PaidIntoPage({ into, morning }: { into: PaidInto; morning: Morni
                 Use another wallet
               </button>
             )}
-            {into.own ? (
+            {into.own && into.ownOnly !== true ? (
               <button type="button" className="press quiet" onClick={() => ask('ours')}>
                 Use my INTAFACED wallet
               </button>

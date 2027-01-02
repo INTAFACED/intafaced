@@ -231,7 +231,7 @@ it('the seller’s wallet signs what it asks for, and nobody else’s signature 
 
 // Catches: anything to sign on a network whose dollars are real, before both founders have opened it. Their addresses are blank today.
 it('on every real network the lock refuses before there is anything to sign, and before anything is sent', async () => {
-  const [seller, buyer] = await Promise.all([w.person('real'), w.stranger(100)]);
+  const [seller, buyer] = await Promise.all([w.seller('real'), w.stranger(100)]);
   const open = w.app.gate;
   const { code } = await sale(seller);
   const before = await signs(buyer, code);
