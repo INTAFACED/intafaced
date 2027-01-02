@@ -1,16 +1,10 @@
-// Short touches (300 ms, never sent) spread over the life of a review, each told how it ended.
-const out = [];
-await me.page.evaluate(() => {
-  clearInterval(eye); seen.length = 0;
-  const b = () => document.querySelector('button.hold');
-  new MutationObserver(() => { const x = b(); const s = x ? `${x.className} | ${x.getAttribute('aria-disabled')} | ${x.innerText.split('\n')[0]}` : 'none'; if (seen.at(-1)?.[1] !== s) seen.push([Math.round(performance.now()), s]); }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-});
-for (let i = 0; i < 26; i++) {
-  const r = await me.page.locator('button.hold').boundingBox();
-  await me.page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-  await me.page.mouse.down();
-  await me.page.waitForTimeout(450);
-  await me.page.mouse.up();
-  await me.page.waitForTimeout(700);
-}
-return JSON.stringify(await me.page.evaluate(() => seen)).replaceAll('],[', '],\n[');
+// The same hold as the person's, first after the pause between two steps, and again right away.
+const s0 = await me.page.evaluate(() => { seen.length = 0; const b = document.querySelector('button.hold'); return [Math.round(performance.now()), document.hidden, document.hasFocus(), b.getAttribute('aria-disabled')]; });
+const r = await me.page.locator('button.hold').boundingBox();
+await me.page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+await me.page.mouse.down();
+await me.page.waitForTimeout(1600);
+await me.page.mouse.up();
+await me.page.waitForTimeout(900);
+await me.snap('06');
+return JSON.stringify([s0, await me.page.evaluate(() => seen)]).replaceAll('],[', '],\n[');
