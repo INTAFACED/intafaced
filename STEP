@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: 'Close', exact: true }).first().click();
-await page.getByRole('tab', { name: 'Activity' }).click();
-await page.waitForTimeout(3000);
-await t.snap('c4-activity');
-return JSON.stringify(await kit.pressable(page)).slice(0,2000) + '\n' + (await page.locator('body').innerText()).slice(-1500);
+await page.getByRole('tab', { name: 'Home' }).click();
+await page.getByRole('button', { name: /^Open the desk/ }).first().click();
+await page.waitForTimeout(6000);
+await t.snap('c5-desk');
+return JSON.stringify(await kit.pressable(page)).slice(0,3500);
