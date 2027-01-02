@@ -1,2 +1,5 @@
-const s = globalThis.s; const p = s.page; await s.snap('l-dbg');
-return JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('input')].map(i => (i.labels?.[0]?.innerText||i.placeholder)+'='+i.value+' '+i.type+' '+i.maxLength)));
+const s = globalThis.s; const p = s.page;
+const txt = async (n=900) => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
+const out = {};
+await p.getByRole('textbox', { name: 'PIN' }).fill('481516'); await s.draws(10); out.enabled = await p.getByRole('button', { name: 'Add cashier' }).isEnabled(); await s.snap('l-dbg2'); out.a = await txt();
+return JSON.stringify(out);
