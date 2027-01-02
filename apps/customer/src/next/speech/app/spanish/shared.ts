@@ -2571,6 +2571,10 @@ export default {
     'Tu billetera diaria ya no muestra que sigues activo. Usa tu clave principal.',
   'Without your main key, your heir can claim the account from {at}.':
     'Sin tu clave principal, tu heredero puede reclamar la cuenta desde {at}.',
+  'Without your main key, your heir can claim the account now.': 'Sin tu clave principal, tu heredero puede reclamar la cuenta ahora.',
+  '{b}Without your main key, your heir can claim the account now.':
+    '{b}Sin tu clave principal, tu heredero puede reclamar la cuenta ahora.',
+  '{h} hours {m} minutes': '{h} horas {m} minutos',
   '{b}Without your main key, your heir can claim the account from {at}.':
     '{b}Sin tu clave principal, tu heredero puede reclamar la cuenta desde {at}.',
   'Withdrawals with your everyday wallet show that you are active for {long} after you last used your main key. Then only the main key does.':

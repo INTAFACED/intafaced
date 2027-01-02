@@ -194,6 +194,18 @@ it('a price is never said as a time', () => {
   const at = saidBy({ 'Read at {clock}': 'Leído a las {clock}', 'Read at {price}': 'Leído a {price}' });
   expect(['Read at 14:05', 'Read at 47,037', 'Read at 1×'].map(at)).toEqual(['Leído a las 14:05', 'Leído a 47,037', 'Leído a 1×']);
 });
+// Catches: "used 14 min ago" said as "hace usado 14 min", with "used 14" taken for the minutes (#23381).
+it('only a figure is counted in minutes or hours', () => {
+  expect(
+    [
+      ...['used 14 min ago', 'used 3 h ago', 'used 5 d ago', 'used 14 min ago, Spain'],
+      ...['came in 14 min ago', 'came in 1 h ago', '14 min ago', 'in 2 h 5 min'],
+    ].map(said),
+  ).toEqual([
+    ...['usado hace 14 min', 'usado hace 3 h', 'usado hace 5 d', 'usado hace 14 min, Spain'],
+    ...['entró hace 14 min', 'entró hace 1 h', 'hace 14 min', 'en 2 h 5 min'],
+  ]);
+});
 // Catches: money that "reaches your wallet on Base" said as if Base were a day.
 it('a network is never said as a day', () => {
   const on = saidBy({ 'It comes on {day}': 'Llega el {day}', 'It comes on {name}': 'Llega en {name}', Friday: 'viernes' });
@@ -319,8 +331,9 @@ it('says what friends can do whole, however the sentences are joined', () => {
     `Key lost: 2 of 4 must sign. Key stolen: 3 of 4, so one can be unavailable. ${two}`,
     `Key lost: 2 of 3 must sign. Key stolen: all 3. ${two}`,
     'At least three, five recommended. Key lost: 3 of 5 must sign. Key stolen: 4 of 5, so one can be unavailable.',
+    'Withdrawals with your everyday wallet show that you are active for 6 hours 5 minutes after you last used your main key. Then only the main key does.',
   ])
-    expect(said(words), words).not.toMatch(/\b(the|them|Key|With|friends|must|stolen)\b/);
+    expect(said(words), words).not.toMatch(/\b(the|them|hours|Key|With|friends|must|stolen)\b/);
 });
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([

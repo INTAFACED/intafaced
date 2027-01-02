@@ -148,6 +148,8 @@ function lineOf(row: SpendingRow): Moved {
 const done = (words: string, at?: number): MoveStep => ({ words, at: at ?? null, state: 'done' });
 const upper = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const next = (words: string): MoveStep => ({ words, at: null, state: 'now' });
+/** It waits for its day, so nothing of it happens now. */
+const waits = (words: string, due: string | null): MoveStep => ({ words, at: null, state: 'next', ...(due ? { due } : {}) });
 /** The same as the screens tell one move. No network and no address is in it. */
 function spentMove(one: Moved, row: SpendingRow): Move {
   const told = toldOf(row);
@@ -167,7 +169,12 @@ function spentMove(one: Moved, row: SpendingRow): Move {
         ]
       : ['moving', 'spending', 'Held in Spending until the shop takes or releases it', [began, next(`${who} takes it`)]],
     // Not "until its day": a frozen account or a limit can hold it back past that.
-    set_aside: ['moving', 'spending', `Set aside, ${due ? `due ${due}` : 'not sent yet'}`, [began, next(`It goes to ${who}`)]],
+    set_aside: [
+      'moving',
+      'spending',
+      `Set aside, ${due ? `due ${due}` : 'not sent yet'}`,
+      [began, isShop ? next(`It goes to ${who}`) : waits(`It goes to ${who}`, due)],
+    ],
     on_way: [
       'moving',
       'on its way',

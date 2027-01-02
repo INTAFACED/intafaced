@@ -1107,6 +1107,7 @@ export default {
   'Withdrawal failed. No payment was made. Check available savings and try again.':
     'El retiro falló. No se hizo ningún pago. Revisa los ahorros disponibles e inténtalo de nuevo.',
   'The drawer isn’t open. Open it first.': 'El cajón no está abierto. Ábrelo primero.',
+  'Give the shop its own name first. This one reads as ours.': 'Pon antes al negocio su propio nombre. Este parece nuestro.',
   'That is more than what is left of this bill.': 'Eso es más de lo que queda de esta cuenta.',
   'This sale can’t be written down like this.': 'Esta venta no se puede anotar así.',
   'This shop has no wallet yet. Its owner signs in on this page once, and then codes work.':

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1104,6 +1105,9 @@ it('says until when the everyday wallet keeps the heir out, and what does after 
     ended = 'Your everyday wallet no longer shows that you are active.',
     press = () => [...document.querySelectorAll('button')].some((one) => one.textContent?.includes('I’m active'));
   expect(await say({ heir: heir(100) })).toContain(ended);
+  expect(await say({ heir: heir(100) })).toContain('your heir can claim the account from ');
+  // A time that is over reads like one that still comes.
+  expect(await say({ heir: { ...heir(100)!, from: 99 } })).toContain('your heir can claim the account now.');
   expect(press()).toBe(true);
   expect(await say({ heir: heir(100), key: null })).toContain(ended);
   expect(press()).toBe(false);
@@ -2185,4 +2189,12 @@ it.each(['phone', 'laptop'])('says the reason it was given in place of the page,
   expect(await draw({ here: still({ is: 'unknown', why: 'It can’t be read right now.' }) }, 'protect')).toContain(
     'It can’t be read right now.',
   );
+});
+// Catches: what stops a thief with the main key, cut off under the picture's own figures at 1440 × 900 (#23439).
+it('lets the sentence of each bad day take as many lines as it needs', () => {
+  const rules = readFileSync('src/next/ui/you/kept/kept.css', 'utf8').replace(/\s+/g, ' '),
+    row = / \.k-end \{([^{]*)& \.name \{([^}&]*)/.exec(rules)!;
+  expect(row[2]).toContain('white-space: normal;');
+  // A row of a fixed height would let those lines run into the next one.
+  expect(row[1]).not.toMatch(/[^-]height:/);
 });
