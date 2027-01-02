@@ -1,7 +1,8 @@
-const ph = await open('phone');
-const d = ph.page.locator('[role=dialog]').last();
-await d.getByRole('button', { name: 'Dollars', exact: true }).click();
-await d.getByRole('textbox', { name: 'Amount' }).fill('1500'); await kit.wait(1500);
-await d.getByRole('button', { name: 'Review' }).click(); await kit.wait(8000);
-await ph.snap('to-other-1500');
-print((await kit.squash(d)).slice(0, 900));
+await page.goto(page.url().replace(/\/(home|uc|money).*/, '/money')); await t.settle(); await kit.wait(5000);
+await t.snap('money-after-deposit');
+await page.getByRole('button', { name: /Protected money/ }).first().click(); await kit.wait(3000);
+await page.getByRole('button', { name: 'Deposit', exact: true }).click(); await kit.wait(1500);
+await page.getByRole('textbox', { name: 'Amount to deposit' }).fill('1500');
+await page.getByRole('button', { name: 'Review', exact: true }).click(); await kit.wait(7000);
+await t.snap('dep-1500-again');
+print((await kit.squash(page.locator('body'))).match(/Deposit Deposit.{0,300}|Your limit lets[^.]*\.[0-9]*[^.]*\./g)?.slice(-1)[0]);
