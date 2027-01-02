@@ -1,4 +1,5 @@
 const mm=globalThis.mm, p=mm.t.page;
-for (let i=0;i<4;i++){ const said=await mm.asks(); print('ask', i, said&&said.slice(0,200)); if(!said) break; await mm.yes(); await p.waitForTimeout(3000); }
-await p.bringToFront(); await p.waitForTimeout(3000); await mm.t.snap('m-connected'); print('CARD', await kit.squash(p.locator('[role=dialog]:visible, dialog[open]').last()));
-await mm.t.go('/home'); await p.waitForTimeout(5000); await mm.t.snap('m-mm-home'); print('HOME', (await kit.squash(p.locator('body'))).slice(0,700)); print((await kit.pressable(p)).slice(0,600));
+await p.getByRole('button',{name:'Allow trading',exact:true}).click(); await p.waitForTimeout(4000);
+print('dialog', await kit.squash(p.locator('[role=dialog]:visible, dialog[open]').last()));
+const said=await mm.asks(); print('ask', said&&said.slice(0,300)); if(said) await mm.no(); await p.bringToFront(); await p.waitForTimeout(4000);
+await mm.t.snap('m-mm-no'); print('HOME', (await kit.squash(p.locator('body'))).slice(0,500)); print('dialog', (await kit.squash(p.locator('[role=dialog]:visible, dialog[open]').last())).slice(0,500));
