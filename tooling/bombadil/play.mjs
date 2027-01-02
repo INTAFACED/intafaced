@@ -121,9 +121,11 @@ async function twoPeople(kit, room) {
 
 /**
  * A game can end the permission to trade: somebody signs out, or takes it back. Another takes every dollar out of trading. The game after it needs people who
- * can trade, so it begins with new ones, once. `anew` says so in the report: a permission or money that goes by itself would show there as a number that is too high.
+ * can trade, so it begins with new ones, once. So does one that never began. `anew` says so in the report: a permission or money that goes by itself would show there as a number that is too high.
  */
-const cannotTrade = (why) => String(why).includes('signer_not_authorised') || String(why).includes(EMPTY);
+const cannotTrade = (why) => ['signer_not_authorised', EMPTY, NEVER].some((one) => String(why).includes(one));
+/** The browser gave up before the world stood. Its game has no steps, and would count as one in which nothing was wrong. */
+const NEVER = 'the game never began';
 export async function play(how) {
   try {
     return await game(how);
@@ -174,14 +176,17 @@ async function game({
     globalThis.__ready = { owner: people?.[0].owner ?? t.user, jar, kept: own, people, book: {} };
     await t.ctx.close();
   }
-  let child = null;
+  let [child, ended] = [null, false];
   const w = await world({
     kit,
     ...globalThis.__ready,
     mood,
     start,
     plant: plant ? PLANTS[plant] : null,
-    over: () => child?.kill('SIGINT'),
+    over: () => {
+      ended = true;
+      child?.kill('SIGINT');
+    },
   });
   const chrome = path.join(dir, `chrome-${w.at.split(':')[1]}.sh`);
   const real = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test').chromium.executablePath();
@@ -213,6 +218,7 @@ async function game({
   writeFileSync(`${out}.jsonl`, states);
   w.close();
   if (w.log().failed.length) throw new Error(`the world failed: ${[...new Set(w.log().failed)].slice(0, 3).join(' | ')}`);
+  if (!w.log().ready) throw new Error(NEVER);
   const seen = states
     .split('\n')
     .filter(Boolean)
@@ -225,7 +231,11 @@ async function game({
   if (plant && !again && (!result.broken[PLANTS[plant].rule] || Object.keys(result.broken).length > 1))
     writeFileSync(
       `${out}.missed.json`,
-      JSON.stringify({ looks: beside(seen, PLANTS[plant].rule), judge: w.log().looked, weather: w.log().weather }),
+      JSON.stringify({
+        looks: beside(seen, PLANTS[plant].rule, Object.keys(result.broken)),
+        judge: w.log().looked,
+        weather: w.log().weather,
+      }),
     );
-  return { code, out, bin, start, log: w.log(), said, ...result };
+  return { code, out, bin, start, ended, log: w.log(), said, ...result };
 }

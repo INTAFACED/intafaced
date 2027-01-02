@@ -16,6 +16,7 @@ import { Amount, AmountBegun, Chips, End, Fact, GoBar, SwapForm, Top } from '../
 import { Line, Title } from '../phone/home.tsx';
 import { afterLift, useOpens } from '../phone/opens.ts';
 import { Pane } from '../phone/pool.tsx';
+import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { useFuelPrice, useNothingThere, useSureWallet, useWalletAct, useWalletOrder, useWalletPlace } from './acts.ts';
 import { haveWords, useTradesFromWallet, useWalletForm, useWalletOrders } from './form.ts';
 import { COSTS, EACH, LASTS, WHY } from './ways.ts';
@@ -309,6 +310,7 @@ function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
     first = s.before[0],
     fuelPrice = useFuelPrice(),
     called = calledThere(ask.coin, useKnown(usePlug().fromWallet?.now));
+  useAsking();
   return (
     <div className="sure fw-sure">
       <div className="s-head">
@@ -341,6 +343,7 @@ function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
       {r && !first ? <p className="note">{endsHow(r)}</p> : null}
       {r && !first && called ? <p className="note">{called}</p> : null}
       <div className="hold-box nodrag">
+        <WalletAsking />
         {first ? (
           <div className="fw-before">
             <button type="button" className="go" onClick={() => open({ k: 'fromwallet', id: first.id }, at)}>
@@ -424,6 +427,7 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
           </div>
         </>
       ) : null}
+      <WalletAsking />
       {x.may.includes('go on') ? (
         <div className="hold-box nodrag">
           <Hold thumb off={!!a.busy} go={() => a.act(x, 'go on')}>

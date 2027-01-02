@@ -60,6 +60,8 @@ export type {
 
 /** `byItself`: the wallet that is open here sends it without a press, as soon as the sale is final and for as long as the app is open. */
 export type BackWaiting = BackWaits & { readonly byItself: boolean };
+/** Another wallet of theirs, or of whoever got in, that what they sell is paid into from `counts` on. */
+export type IntoWaiting = NonNullable<PaidInto['next']>;
 export type Done<T> = { readonly done: T } | Refused;
 /** `opened`: when the form was opened. The same form sent again, whatever happened to the answer, is the same link. */
 interface Form {

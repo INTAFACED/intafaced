@@ -116,7 +116,7 @@ export function Flowing({
           />
         </div>
         {over?.k === 'surepay' ? <GlassSurePay key={JSON.stringify(over.draft)} draft={over.draft} /> : null}
-        {over?.k === 'paid' ? <GlassPaid key={over.id} id={over.id} /> : null}
+        {over?.k === 'paid' ? <GlassPaid key={over.id} id={over.id} leave={end} /> : null}
         {over?.k === 'suremoney' ? <Review key={JSON.stringify(over.draft)} draft={over.draft} leave={goOn} /> : null}
         {over?.k === 'move' ? <MoveCard key={over.id} id={over.id} /> : null}
       </div>

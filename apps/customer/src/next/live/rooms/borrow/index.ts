@@ -9,6 +9,7 @@ import type { Refused } from '../../../plug';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow';
 import { cell } from '../../cell';
 import { said } from '../../orders/words';
+import { press } from '../../pay/asked';
 import { live, LOADING, map, type Answer } from '../../store';
 import type { RoomDeps } from '../index';
 import { isAsked, openOf, type Asked, type Open } from './asked';
@@ -24,12 +25,13 @@ export const AWAY = 'This can’t be read right now. We’ll keep checking.';
 const NOTHING = 'Nothing changed.';
 const UNSURE = no('next.loan_unsure', 'Request unconfirmed. We’ll keep checking, and nothing is done twice.');
 const CHANGED = no('next.loan_changed', `Your loan changed after you opened this. Review it again. ${NOTHING}`);
+const LEFT = no('next.left', `You went back before it was signed. ${NOTHING}`);
 const DIFFERS = no('next.not_what_was_asked', 'The request doesn’t match what you reviewed. Nothing was signed.');
 
 export function createBorrow(
   deps: Pick<
     RoomDeps,
-    'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave' | 'loanToPay' | 'apart'
+    'api' | 'userId' | 'address' | 'brought' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave' | 'loanToPay' | 'apart'
   > & {
     readonly box?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
     readonly wait?: (ms: number) => Promise<void>;
@@ -103,7 +105,14 @@ export function createBorrow(
   }
 
   /** `changes`: of the loan that stood there when they pressed. */
-  async function does(changes: number, make: (key: string, loan: Loan['value']) => Asked | Refused): Promise<Refused | null> {
+  const does = (changes: number, make: (key: string, loan: Loan['value']) => Asked | Refused): Promise<Refused | null> =>
+    press(deps, ({ left }) => doing(changes, make, left));
+  /** `left`: aborted once they went back. A yes in the wallet after that borrows and repays nothing. */
+  async function doing(
+    changes: number,
+    make: (key: string, loan: Loan['value']) => Asked | Refused,
+    left: AbortSignal | undefined,
+  ): Promise<Refused | null> {
     const [user, owner, who] = [userId.read(), address.read(), whose()];
     if (user === null) return no('next.signed_out', 'Sign in first.');
     if (owner === null) return no('next.no_wallet', 'Open your wallet first to sign.');
@@ -121,11 +130,13 @@ export function createBorrow(
       if (loan.data.value.changes !== changes) return CHANGED;
       const intent = make(`loan:${crypto.randomUUID()}`, loan.data.value);
       if ('refused' in intent) return intent;
+      if (left?.aborted) return LEFT;
       const open: Open = { does: intent.kind, amount: intent.amount, key: intent.moveKey };
       const actions = createVenueActions(() => {
         const me: Acting = deps.acting();
         return {
           ...me,
+          connect: (at) => me.connect(at, left),
           owner: whose() === who && me.owner?.toLowerCase() === owner ? me.owner : null,
           sign: async (request) => {
             if (whose() !== who || request.kind !== 'typedData' || !isAsked(request.typedData, intent, owner))
@@ -133,11 +144,14 @@ export function createBorrow(
             // Written down before anybody signs. A browser that can't keep it could do it twice.
             if (!note(owner, open))
               return { status: 'failed', reason: 'invalid_request', message: `This browser can’t keep what it sends. ${NOTHING}` };
-            return me.sign(request);
+            const said = await me.sign(request, left);
+            return left?.aborted ? { status: 'rejected' } : said;
           },
         };
       }, noOrders('Only a loan leaves from here.'));
-      return after(owner, open, await actions.run(intent));
+      const came = await actions.run(intent);
+      // Our service is asked about this one too, and that takes it back there for good.
+      return left?.aborted && came.kind === 'rejected' ? settle(owner, open, LEFT) : after(owner, open, came);
     });
     again(keyOf(owner));
     moved();

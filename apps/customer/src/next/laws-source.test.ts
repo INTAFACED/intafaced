@@ -863,13 +863,13 @@ live/from-wallet/home.ts
   Last text: # → after
   is 1 with # zeros) → decimals
 live/from-wallet/index.ts
-  .about → about | buy.decimals | buy
+  .about → about | buy
   .after → max#0:number | max#1:wallet
   .all → ask
-  .amount → amount | sell.decimals | sell | buy.decimals | buy
+  .amount → amount | sell | buy
   .appData → desk.fee
   .ask → ask
-  .atLeast → buy.decimals | buy
+  .atLeast → buy
   .buyToken → buy ×3
   .calls → value
   .chainId → value
@@ -884,7 +884,7 @@ live/from-wallet/index.ts
   .gift → practice.gives | value ×2
   .gives → gives ×2 | ask.give | ask | give
   .is → done
-  .least → least ×3 | buy.decimals ×2 | buy ×2
+  .least → least ×3 | buy ×2
   .network → value
   .price → ask.price | ask | amount ×4 | price
   .receiver → wallet
@@ -907,15 +907,15 @@ live/from-wallet/index.ts
   /v1/wallets/#/practice-money → wallet
   /v1/wallets/#/withdrawal → wallet
   = → wallet
-  =about → decimals | about | buy.decimals | buy
+  =about → about | buy
   =asked → wallet
   =at → price ×3
   =came → ask ×2
   =changed → wallet
-  =cut → most | others.cut | others | decimals
+  =cut → most | others.cut | others
   =d → stop | wallet ×4
   =did → max#0:block
-  =fits → decimals ×3 | give
+  =fits → give
   =free → sub#1:needed
   =fromView → value
   =fuelShort → fuel ×3 | fuel.amount ×2 | takes ×2 | takes.amount
@@ -924,8 +924,8 @@ live/from-wallet/index.ts
   =it → done ×2
   =itemOfGoing → done
   =known → wallet
-  =least → least | buy.decimals ×3 | buy ×3
-  =leastPerPart → buy.decimals | buy
+  =least → least | buy ×3
+  =leastPerPart → buy
   =left → value ×3
   =listed → value ×2
   =mark → coin
@@ -941,14 +941,14 @@ live/from-wallet/index.ts
   =pair → ask
   =plans → elsewhere
   =q → sell ×2 | buy ×2
-  =raise → raise ×2 | raise.to | decimals
+  =raise → raise ×2 | raise.to
   =said → away
   =sent → before | wallet
-  =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
+  =signature → order.typed | desk.chainId ×2 | back | typedData ×2 | value.chainId | value
   =stays → before
   =token → gives
-  =trades → value | decimals
-  =units → give | sell.decimals | sell
+  =trades → value
+  =units → give | sell
   =unnamed → wallet ×2
   =v → wallet ×3 | value ×3 | view.value
   =valueOf → value
@@ -969,7 +969,6 @@ live/from-wallet/index.ts
   goneOnElsewhere() map#0 → add#0:id
   isAllowed() dec#0 → sub#0:most | sub#1:needed
   mayArrive() fateOf#1 → wallet
-  ownAccount() parseUnits#1 → decimals
   readyNow() away#0 → value
   stillRight() → result
   through() quiet#0 → wallet
@@ -3246,7 +3245,7 @@ live/moves/sending/send.ts
   payout() → add#0:id
   rememberPayday() recorded#2 → amount
   rememberPayday() → payday
-  reply() → done
+  replied() → done
   reviewFill() limit#1 → amount
   reviewIn() no#1 → stop
   reviewTo() limitTo#2 → arrives
@@ -5391,7 +5390,7 @@ live/rooms/borrow/index.ts
   =intent → data.value
   =openNow → value.open | value
   =owed → owed
-  does() → done
+  doing() → done
 live/rooms/borrow/sold.ts
   =offLoan → sub#0:offLoan | sub#1:debt
   lastSold() dec#0 → amount
@@ -6917,8 +6916,9 @@ ui/columns/mine.tsx
   more=<Row → leverage
   to=<Away → price
 ui/columns/money-asked.ts
-  .amount → amount ×2
+  .amount → amount ×3
   .arrives → arrives
+  firstStep() → move
   useFirst() useKnown#0 → spend
 ui/columns/money.tsx
   #|sum → v
@@ -13012,12 +13012,14 @@ ui/pay/wallet-asks.tsx
   onClick=<button → shut.other
 ui/pay/words.ts
   # of → got
+  .amount → amount
   .paid → add#1:amount
   =each → each
   =moneyOf → amount
   =next → each
   =owedOf → sub#0:amount
   =sum → x
+  =timesOf → each
 ui/phone-around/arrives.ts
   translate(#px, → left ×2
 ui/phone-around/figures.ts
@@ -14625,7 +14627,7 @@ ui/rooms/borrow/parts.tsx
   # repaid. → min#0:amount | min#1:owed
   , # of your → most
   .now → value
-  =Bad → done
+  =Came → done
   =allNo → owed
   =behind → behind
   =open → open ×3
@@ -16868,7 +16870,7 @@ live/rooms/follow-bill.ts → 0 | 1
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 20 | 16
 live/rooms/get-paid/moved.ts → 4 | 0
-live/rooms/get-paid/waits.ts → 2 | 0
+live/rooms/get-paid/waits.ts → 3 | 0
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
@@ -17244,8 +17246,8 @@ ui/night/missing.tsx → 0 | 5
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 4
-ui/pay/acts.ts → 8 | 13
-ui/pay/all-between.ts → 1 | 0
+ui/pay/acts.ts → 9 | 14
+ui/pay/all-between.ts → 2 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4
 ui/pay/form.ts → 7 | 4
