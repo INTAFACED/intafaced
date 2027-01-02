@@ -1,9 +1,5 @@
 const ph = await open('phone');
-await ph.page.goto(ph.page.url().replace(/\/(home|uc|money).*/, '/money')); await ph.settle(); await kit.wait(5000);
-await ph.snap('money-before-stop');
-await t.snap('lap-now');
-const b = ph.page.getByRole('combobox', { name: 'Search or say what to do' }).first();
-await b.click(); await b.fill('stop payments'); await kit.wait(2000);
-await ph.snap('search-stop');
-print((await kit.squash(ph.page.locator('body'))).slice(-900));
-print(JSON.stringify(await kit.pressable(ph.page)).slice(0, 1200));
+await ph.page.getByRole('option', { name: /^What can leave/ }).first().click(); await kit.wait(3500);
+await ph.snap('what-can-leave');
+print((await kit.squash(ph.page.locator('[role=dialog]').last())).slice(0, 1200) || (await kit.squash(ph.page.locator('body'))).slice(0, 1200));
+print(JSON.stringify(await kit.pressable(ph.page)).slice(0, 900));
