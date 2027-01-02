@@ -606,6 +606,8 @@ export const BANK_PAY_QUOTE = defineProcedure({
         leavesMs: z.string().optional(),
         // A shop's partner can't pay it at this moment, so nobody is asked to.
         notNow: z.literal(true).optional(),
+        // `rate`: nobody can confirm the partner's rate for rupiah, or it is too far from the market's.
+        why: z.enum(['rate']).optional(),
         // Where it can be paid from somebody's own wallet: the address of whoever makes it.
         wallet: z
           .string()
