@@ -1,21 +1,37 @@
 const out = [];
-const other = await kit.another('laptop', 'older', { older: true }); const op = other.page;
+try {
+const other = await kit.another('laptop', 'friend', { older: true }); const op = other.page;
 await other.go('/money'); await other.draws(30);
-await op.getByRole('button', { name: 'Pay somebody' }).first().click(); await other.draws(40);
-const handle = (await op.locator('body').innerText()).match(/@trader_\w+/)?.[0];
-out.push(handle, /Others can.t find/.test(await op.locator('body').innerText()) ? 'other not findable' : 'other findable');
+await op.getByRole('tab', { name: 'People' }).click().catch(async()=>{ await op.getByRole('button', { name: 'Pay somebody' }).first().click(); });
+await other.draws(40);
+await op.getByRole('button', { name: /Let others find me/ }).first().click().catch(e=>out.push('find: '+e.message.slice(0,80)));
+await new Promise(r=>setTimeout(r,2000)); await other.draws(30);
+await other.snap('o-people');
+let s = (await op.locator('body').innerText()).replace(/\s+/g,' ');
+const handle = s.match(/@trader_\w+/)?.[0]; out.push(handle, s.match(/.{0,60}find.{0,60}/i)?.[0]);
+if (!handle) { out.push(s.slice(0,900)); return JSON.stringify(out); }
 t = await open('phone'); const ph = t.page;
+await ph.keyboard.press('Escape');
+await t.go('/money'); await t.draws(30);
+await ph.getByRole('button', { name: 'Ask', exact: true }).first().click(); await t.draws(30);
 await ph.locator('input:visible').first().fill(handle); await t.draws(10);
 await ph.getByText('You ask for').click(); await ph.keyboard.type('7'); await t.draws(30); await new Promise(r=>setTimeout(r,2000));
 await t.snap('p-ask-filled');
 out.push(await ph.$$eval('button', els => els.filter(e=>e.offsetParent).map(e => (e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-2)));
-// the request reaches the server, its answer never comes back
 const seen = [];
-const cut = async (route) => { const r = route.request(); if (r.method() === 'GET') return route.fallback(); seen.push(r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]); if (/people-pay|pay/i.test(r.url()) && !/preview|quote|lookup/i.test(r.url())) { await route.fetch().catch(()=>{}); return route.abort(); } return route.fallback(); };
+const cut = async (route) => { const r = route.request(); if (r.method() === 'GET') return route.fallback(); const u = r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]; seen.push(u); if (/people-pay|bankPay|request|ask/i.test(u) && !/preview|quote|lookup|find|auth/i.test(u)) { await route.fetch().catch(()=>{}); return route.abort(); } return route.fallback(); };
 await ph.route('**/api/**', cut);
-await ph.getByRole('button', { name: /^(Ask|Request|Hold)/ }).last().click().catch(e=>out.push(e.message.slice(0,200)));
+await ph.locator('button', { hasText: /^(Ask|Request|Hold to ask)/ }).last().click().catch(e=>out.push(e.message.slice(0,200)));
 await new Promise(r=>setTimeout(r,6000)); await t.draws(30);
 await t.snap('p-ask-noanswer');
-out.push((await ph.locator('body').innerText()).replace(/\s+/g,' ').match(/No answer.{0,120}|Not certain.{0,100}|.{0,100}nobody is asked.{0,60}/)?.[0] || (await ph.locator('body').innerText()).replace(/\s+/g,' ').slice(-400), seen);
+const body = async () => (await ph.locator('body').innerText()).replace(/\s+/g,' ');
+s = await body(); out.push(s.match(/No answer.{0,120}|Not certain.{0,100}|.{0,100}nobody is asked.{0,60}/)?.[0] || s.slice(-400), seen);
 await ph.unroute('**/api/**', cut);
+await ph.locator('button', { hasText: /^(Ask|Request|Hold to ask|Try again|Press again)/ }).last().click().catch(e=>out.push('again: '+e.message.slice(0,200)));
+await new Promise(r=>setTimeout(r,6000)); await t.draws(30);
+await t.snap('p-ask-again'); s = await body(); out.push(s.slice(-500));
+await other.go('/'); await other.go('/money'); await new Promise(r=>setTimeout(r,6000)); await other.draws(40);
+await other.snap('o-asked'); s = (await op.locator('body').innerText()).replace(/\s+/g,' ');
+out.push('other sees: ' + JSON.stringify(s.match(/.{0,80}(asks|\$7(\.00)?).{0,60}/g)?.slice(0,8)));
+} catch (e) { out.push('ERR ' + e.message.slice(0,600)); }
 return JSON.stringify(out);
