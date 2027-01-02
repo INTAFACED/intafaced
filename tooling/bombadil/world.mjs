@@ -248,19 +248,32 @@ export async function world({
     };
   }
   const BLOCKS = 5;
-  /** Nothing is on its way any more, and the wallet can pay the network again. Blocks come at once, so that this takes a second and not fifteen. */
-  async function lands() {
-    await node('evm_setIntervalMining', [BLOCKS]);
+  /** Blocks come at once until it is so: a second, and not fifteen. */
+  async function mined(what, is) {
     for (const end = Date.now() + 25_000; ; await kit.wait(250)) {
       await node('evm_mine');
-      const { out, in: into } = underway(await since());
-      if (!out && !into) break;
-      if (Date.now() > end) throw new Error(`dollars of the last run never came: ${out} out, ${into} in`);
+      if (await is()) return;
+      if (Date.now() > end) throw new Error(`${what} never came`);
     }
+  }
+  /** Nothing is on its way any more, the wallet can pay the network again, and some $1,000 lie in it and the rest in trading, whatever earlier runs moved. */
+  async function lands() {
+    await node('evm_setIntervalMining', [BLOCKS]);
+    await mined('dollars of the last run', async () => {
+      const { out, in: into } = underway(await since());
+      return !out && !into;
+    });
+    const has = await onChain(owner);
+    if (has < 600_000_000n) await dollars('arrive', 500);
+    else if (has > 1_500_000_000n) {
+      const [much, { credited }] = [has - 1_000_000_000n, await departed()];
+      worlds.add(await pays(owner, DOOR, much));
+      await mined('dollars that go back to trading', async () => (await departed()).credited >= credited + much);
+    }
+    await node('evm_mine');
+    await node('anvil_setBalance', [owner, '0x38d7ea4c68000']);
     const now = await departed();
     book.base = { left: now.left.length, out: now.out.length, arrived: now.arrived, credited: now.credited };
-    await node('anvil_setBalance', [owner, '0x38d7ea4c68000']);
-    if ((await onChain(owner)) < 600_000_000n) await dollars('arrive', 500);
   }
   const plain = (units) => `${units / 1_000_000n}.${String(units % 1_000_000n).padStart(6, '0')}`;
   /** What of the person's dollars is between two places, and which of the sent ones nobody has seen leave. */

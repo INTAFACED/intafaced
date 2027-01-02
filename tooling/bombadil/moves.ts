@@ -192,7 +192,7 @@ const FRIENDS = ['1', '2', '3'].map((n) => `0x${n.repeat(36)}5${n}7${n}`);
 const transfer = ownStep('write a transfer', async (document, window, way, amount, to) => {
   const pane = () => [...document.querySelectorAll('.m-hand')].find((e) => e.checkVisibility());
   const frame = () => new Promise((ok) => window.setTimeout(ok, 80));
-  const find = (s, words = /./) => [...(pane()?.querySelectorAll(s) ?? [])].find((e) => words.test(e.ariaLabel || e.innerText.trim()));
+  const find = (s, words) => [...(pane()?.querySelectorAll(s) ?? [])].find((e) => !words || words.test(e.ariaLabel || e.innerText.trim()));
   const press = async (s, words) => {
     const one = find(s, words);
     if (one && one.ariaChecked !== 'true' && one.ariaSelected !== 'true') one.click();
