@@ -1,18 +1,11 @@
 const ph = await open('phone'); const p = ph.page;
-const seen = []; let lost = 0;
-await p.route('**/*', async (route) => {
-  const r = route.request(); if (r.method() !== 'POST') return route.fallback();
-  const path = new URL(r.url()).pathname;
-  const reply = await route.fetch().catch(() => null);
-  if (!reply) return route.abort();
-  if (!lost && /\/(pay|payments?|bankPay|bank)[\w./-]*(send|submit|pay|confirm)$|\.(send|pay|submit)$|\/(send|submit)$/i.test(path)) { lost++; seen.push('LOST ' + path + ' ' + reply.status()); return route.abort('connectionreset'); }
-  seen.push(path + ' ' + reply.status()); return route.fulfill({ response: reply });
-});
+await p.getByRole('button', { name: 'Look at it again' }).click(); await p.waitForTimeout(5000);
+const seen = []; const on = (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api') || r.method() !== 'GET') seen.push(r.method() + ' ' + u.pathname.replace(/0x[0-9a-fA-F]+/g,'0x…')); };
+const done = (r) => { const u = new URL(r.url()); if (r.status() >= 400) seen.push('STATUS ' + r.status() + ' ' + u.pathname); };
+p.on('request', on); p.on('response', done);
 const b = p.getByRole('button', { name: 'Hold to pay' }); const box = await b.boundingBox();
 await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-await p.waitForTimeout(4000); await ph.snap('t-after-hold');
-const early = (await p.getByRole('dialog').last().innerText().catch(() => '')).slice(0, 600);
-await p.waitForTimeout(20000); await ph.snap('t-later');
-const later = (await p.getByRole('dialog').last().innerText().catch(() => p.locator('body').innerText())).slice(0, 600);
-await p.unrouteAll({ behavior: 'ignoreErrors' });
-return JSON.stringify(seen) + '\n--EARLY--\n' + early + '\n--LATER--\n' + later;
+await p.waitForTimeout(15000); await ph.snap('t-after-hold2');
+p.off('request', on); p.off('response', done);
+const text = (await p.getByRole('dialog').last().innerText().catch(() => p.locator('body').innerText())).slice(0, 600);
+return JSON.stringify(seen.filter((x) => !/GET \/api\/v1\/(venue|together|markets|market)/.test(x)).slice(0, 60)) + '\n' + text;
