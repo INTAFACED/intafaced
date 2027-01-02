@@ -1,7 +1,4 @@
-print(await t.out(1500));
 await t.go('/money');
-await page.goto('/more/limits').catch((e)=>print(String(e)));
-await t.settle?.();
 print(page.url());
-print((await page.evaluate(() => document.body.innerText)).slice(0, 2500));
-await t.snap('limits-start');
+print(await page.evaluate(() => [...document.querySelectorAll('main button, [role=main] button, nav button, a')].map((b) => b.getAttribute('aria-label') || b.innerText.replace(/\s+/g,' ')).filter(Boolean).slice(0, 70)));
+print(await page.evaluate(() => [...new Set([...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.innerText.replace(/\s+/g,' ')))].filter((x)=>/limit|leave|more|pay|safe/i.test(x))));
