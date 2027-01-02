@@ -1,9 +1,10 @@
 const out={};
 const f=globalThis.friend;
-await f.go('/home'); await f.go('/money'); await f.draws(6);
-for(let k=0;k<12;k++){ await f.page.mouse.move(800,500); await f.page.mouse.wheel(0,900); await f.draws(1); }
-await f.draws(5);
-let s=await f.page.locator('body').innerText(); out.has=s.includes('find me'); const i=s.indexOf('Between you'); out.s= i>=0? s.slice(i,i+300) : s.slice(-500);
-const b=f.page.getByText('Let others find me'); out.c=await b.count();
-if(out.c){await b.first().click(); await f.draws(5); s=await f.page.locator('body').innerText(); const j=s.indexOf('Between you'); out.after=s.slice(j,j+300);}
+out.user=JSON.stringify(f.user&&Object.fromEntries(Object.entries(f.user).filter(([k])=>!/pass|mail|token|wallet/i.test(k)))).slice(0,200);
+await f.go('/account'); await f.draws(3);
+const b=f.page.getByRole('button',{name:/Others can find me by it/}); out.on=await b.locator('.y-switch.on').count();
+await page.reload(); await t.draws(4); await t.go('/money'); await t.draws(2);
+await page.getByText('Every week',{exact:true}).first().click();
+const boxes=page.locator('input:visible'); await boxes.nth(1).fill('7'); await boxes.nth(2).fill('trader_67070f9e8df2'); await boxes.nth(3).fill('weekly test'); await t.draws(8);
+let a=(await page.locator('body').innerText()); let j=a.indexOf('Pay\nAsk\nSplit'); out.form=a.slice(j,j+420);
 return out;
