@@ -1,1 +1,5 @@
-return (await page.locator('body').innerText()).slice(0,2000);
+const r = await t.long('ETH', 1000, { stop: 1450, target: 1650 });
+await page.waitForTimeout(3000);
+const orders = await page.locator('body').innerText();
+const i = orders.indexOf('Positions'); 
+return [JSON.stringify(r).slice(0,700), orders.slice(i, i+700)];
