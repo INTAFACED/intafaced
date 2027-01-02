@@ -1,0 +1,14 @@
+const see = async (size) => {
+  const one = await open(size), p = one.page;
+  await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  await p.goto(new URL('/uc/account?kept=protect', p.url()).href);
+  const list = p.locator('.k-not').first();
+  const there = await list.waitFor({ timeout: 30000 }).then(() => true, () => false);
+  if (!there) { print(size, 'no list on this page', p.url(), (await p.locator('body').innerText()).slice(0, 900)); await one.snap('spanish-protect'); return; }
+  await list.scrollIntoViewIfNeeded();
+  await p.waitForTimeout(1500);
+  print(size, await list.innerText());
+  await one.snap('spanish-protect');
+};
+await see('laptop');
+await see('phone');
