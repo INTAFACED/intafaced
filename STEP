@@ -1,3 +1,1 @@
-const m = await open('merchant');
-await m.snap('till-3');
-print((await m.page.locator('body').innerText()).slice(0,900).replace(/\n+/g,' · '));
+const m = await open('merchant').catch(()=>null);
