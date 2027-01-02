@@ -1,7 +1,5 @@
 t = await open('phone');
 const p = t.page;
-await p.getByRole('button',{name:'Hold to long BTC'}).click({delay:2500});
-await p.waitForTimeout(4000);
-await t.snap('13-phone-sent');
-const book = await kit.venueBook(t.user);
-return { book, press: (await kit.pressable(p)).slice(0,800) };
+const a = await t.long('BTC', 2000);
+await t.snap('14-phone-longed');
+return { a: JSON.stringify(a).slice(0,900), press: (await kit.pressable(p)).slice(0,900) };
