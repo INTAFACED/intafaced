@@ -1,7 +1,10 @@
 const { mm } = S; const p = mm.t.page;
-await p.getByRole('button', { name: /one-time/ }).first().click();
-await kit.wait(2500);
+await p.getByRole('button', { name: 'Create link' }).click();
+await kit.wait(3000);
 await mm.t.snap('11-made');
+const body = await p.locator('body').innerText();
+print(p.url()); print(body.slice(0, 900));
+print(await p.evaluate(() => [...document.querySelectorAll('input,a[href]')].map(a => a.value || a.getAttribute('href')).join(' ').slice(0,500)));
+await mm.t.go('/my/get-paid/into'); await kit.wait(1500);
+await mm.t.snap('12-into');
 print(p.url()); print((await p.locator('body').innerText()).slice(0, 1200));
-S.link = (await p.locator('body').innerText()).match(/\/p(?:ay)?\/[A-Za-z0-9_-]{8,}/)?.[0]; print('link', S.link);
-print(await p.evaluate(() => [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).join(' ').slice(0,600)));
