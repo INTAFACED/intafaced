@@ -1000,6 +1000,7 @@ live/index.ts
   .whole → whole
   =all → have ×2
   =asked → value
+  =fees → data.value
   =hasSafeTarget → value.target ×2 | value ×2
   =lacks → value.wallet | value ×2
   =leaving → leaving
@@ -1021,13 +1022,16 @@ live/index.ts
   =turnedDown → value
   =undoable → value
   =up → up
+  =venues → takerFeeBps
   =waiting → value
   =waitsNow → value
   =what → value
   =who → value
+  =withoutAccount → value
   =withoutTrading → value
   allow() set#0 → value.wallet | value
   dollarsAt() → value
+  newcomersFee() sumDecimals#0 → value | ours
   slipsNow() slipsIn#0 → value
 live/lab-later.ts
   .waits → waits
@@ -1488,6 +1492,7 @@ live/market.ts
   =now → value.last | value ×2 | value.mark
   =oldest → value
   =one → value
+  =publicSlippage → value.value | value
   =publicState → value.value | value
   =published → mark.value | mark ×2
   =quotes → value.value | value
@@ -3994,6 +3999,17 @@ live/orders/still-trades.ts
   The spread was set with its own stop at #. Changing or removing it → stop
   is for the # → size
   stopEffect() → spread
+live/orders/stranger.ts
+  .ask → ask | mark
+  .bid → bid | mark
+  .lot → lotSize
+  .price → bid
+  .size → size ×2
+  .stop → stop
+  .value → size.amount | size ×2
+  =end → stop
+  =likely → ask | bid
+  =worst → tickSize
 live/orders/targets.ts
   .at → trigger.price | trigger
   .share → remaining
@@ -6477,7 +6493,7 @@ ui/columns/kit.tsx
   =keep → max·1
   =look → max·0
   =m → max·0
-  =mine → value
+  =mine → value | onItsWay
   =p → mark
   =pct → percent· | a
   =priced → p
@@ -9649,6 +9665,7 @@ ui/first/trade-risks.tsx
   · Worst change# → answer.worst
   …% against each trade → size
 ui/first/welcome.tsx
+  =others → others
   =paste → current.value ×2
   =said → ahead
   =v → current.value | target.value | target
@@ -10491,7 +10508,7 @@ ui/glass/home.tsx
   =k → borrowed.cents | borrowed
   =leaving → leaving
   =lengthOf → leverage | value
-  =lines → amount
+  =lines → onItsWay | amount
   =list → volume ×3 | abs#0:move ×2
   =made → value
   =open → account.openProfit
@@ -10503,6 +10520,7 @@ ui/glass/home.tsx
   =trades → value ×2
   =v → made
   =worth → value
+  =x → onItsWay
   By you → price
   Cash() cash#0 → has ×2 | add#0:has | add#1:then
   Cash() → value
@@ -11110,7 +11128,7 @@ ui/glass/stage-forms.tsx
   =hasSafeTarget → target ×4
   =head → leverage
   =liq → liquidation.after | liquidation
-  =loss → makes
+  =loss → makes | bare.stop | bare
   =mark → mark ×4
   =mine → amount
   =mineAt → price ×2 | trigger
@@ -11167,6 +11185,7 @@ ui/glass/stage-forms.tsx
   You keep → left
   at # → price
   at=<LossLine → stopAt
+  before=<LossLine → bare.stop | bare
   cost=<LossLine → abs#0:loss
   es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
@@ -11383,9 +11402,10 @@ ui/glass/stage-sure.tsx
   Available → free | freeAfter
   Dollars in your wallet → dollars
   Dollars → dollars.after | dollars
+  Est. fee, ours and the exchange’s → fee
   Est. fill → price
   Fee inside it → fee
-  Fee → fee ×3
+  Fee → fee ×2
   Hold to sell # → many·8 | amount
   It sells → many·8 | size
   Lead() map#0 → plain#0:x
@@ -11402,7 +11422,7 @@ ui/glass/stage-sure.tsx
   Take profit → makes
   The whole trade → whole
   WalkedAway() → plain#0:stays
-  Worst price → worst ×2
+  Worst price → worst
   Worth → value ×2
   You get about You get → arrives
   You keep → left
@@ -12619,6 +12639,7 @@ ui/phone/forms.tsx
   # seconds → takes
   # until now# → size
   # → # No price → at
+  #. It closes the trade by → stopAt
   . Count in # → to
   .availableAfter → freeAfter ×2
   .equity → equity ×2
@@ -12652,7 +12673,7 @@ ui/phone/forms.tsx
   =inDollars → mul·floor | mul#0:amount
   =lever → leverage
   =lines → stop
-  =loss → makes
+  =loss → makes | bare.stop | bare
   =lossIs → sum
   =m → risk
   =mark → mark ×5
@@ -12732,6 +12753,7 @@ ui/phone/forms.tsx
   answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×5 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
   at # → price
   at=<LossLine → stopAt
+  before=<LossLine → bare.stop | bare
   className=<i → earns.amount ×2
   className=<span → earns.amount ×2
   cost=<LossLine → abs#0:loss
@@ -12785,11 +12807,11 @@ ui/phone/home.tsx
   =coins → amount
   =confirmMost → most
   =day → add#0:a | add#1:b
-  =everything → everything
   =gone → size
   =had → amount | add#0:a | add#1:b
   =ids → size | percent
   =leaving → leaving
+  =lies → onItsWay
   =made → add#0:a | add#1:b
   =may → target
   =mine → day
@@ -12824,7 +12846,6 @@ ui/phone/home.tsx
   more=<Title → from ×2 | made
   name=<Line → leverage ×2 | plain#0:words
   of=<At → where
-  of=<Cents → everything
   of=<Sign → sign
   out=<Me → out
   projected=<Track → price
@@ -13298,7 +13319,7 @@ ui/phone/study.tsx
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
-  #Review order##. # → plain#0:no | changed | plain#0:words | value | fee | worst | plain#0:line
+  #Review order##. # → plain#0:no | changed | plain#0:words | value | fee | plain#0:line
   .amount → amount
   =ends → x
   =figures → equity | equityAfter
@@ -15777,7 +15798,7 @@ live/lines/sold.ts → 7 | 7
 live/lines/urgent-notice.ts → 2 | 1
 live/lists-kept.ts → 1 | 0
 live/lists.ts → 4 | 5
-live/market.ts → 47 | 11
+live/market.ts → 48 | 11
 live/markets/assets.ts → 2 | 0
 live/markets/away.ts → 7 | 0
 live/markets/day.ts → 2 | 0
@@ -16305,7 +16326,7 @@ ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 2
 ui/phone/study-thumb.ts → 0 | 5
 ui/phone/study.tsx → 4 | 3
-ui/phone/sure.tsx → 5 | 37
+ui/phone/sure.tsx → 6 | 37
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0
 ui/phone/ten/offer.tsx → 1 | 2

@@ -1,6 +1,7 @@
 import {
   venueBookReadSchema,
   venueMarketStatesSchema,
+  venuePublicFeesSchema,
   venueTickersReadSchema,
   type VenueCandle,
   type VenueTickersRead,
@@ -225,6 +226,21 @@ export const publicState = perKeyLately((symbol) =>
     const now = get(states);
     return has(now) ? (byName(now.value.value.markets).get(symbol) ?? null) : null;
   }),
+);
+
+/** How far past the price an order at the market may fill, in basis points, as anybody may read it. Null: the owner set none, or it isn't here yet. */
+export const publicSlippage = derive((get): number | null => {
+  const now = get(states);
+  return has(now) ? (now.value.value.limits?.marketSlippageBps ?? null) : null;
+});
+
+/** What the exchange and we take of somebody who has traded nothing yet, as anybody may read it. */
+export const publicFees = read(
+  'next-public-fees',
+  (signal) => api.read().rest('/venue/fees', venuePublicFeesSchema, { signal }),
+  600_000,
+  undefined,
+  10_000,
 );
 
 /** Practice trades at the real market's prices, and a test network at its own: the same two worlds as `plug.mode`. */

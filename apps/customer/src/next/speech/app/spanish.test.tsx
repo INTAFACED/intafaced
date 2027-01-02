@@ -233,7 +233,7 @@ it('what is filled in never reaches into the sentence or the label beside it', (
 });
 it('what follows a colon may be several sentences, and the permission before the first trade is one of them', () => {
   const asked =
-    'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: INTAFACED takes 0.025% of each order, 0.015% if it is post only and 0.1% when you sell a coin, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.';
+    'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: INTAFACED takes up to 0.025% of an order or 0.1% when you sell a coin you own. The exchange’s own fee comes on top. We can’t take more unless you agree again.';
   for (const text of [asked, `${asked} Your wallet asks you about each.`]) {
     const it = said(text);
     expect(it).toMatch(/^Dos cosas que permitir/);

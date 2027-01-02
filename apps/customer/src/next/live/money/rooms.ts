@@ -1,6 +1,6 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
-import { venuePublicFeesSchema, type VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
+import type { VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
 import { add, dec, str, sub, times, ZERO } from '../../../data/decimal';
 import { begins } from '../../base/begins.ts';
 import { someRead } from '../../base/known';
@@ -34,6 +34,7 @@ import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { costOf, keeperOf, stays } from '../moves/sending/ways';
 import { asKnown } from '../market';
+import { publicFees } from '../market';
 import { answered, api, firstStep, owner, read, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
@@ -630,13 +631,6 @@ function postOnly(up: Parameters<typeof oursOn>[0], ours: Dec): Pick<Fees, 'post
 }
 const OURS_UNKNOWN = { missing: 'unread', why: 'Our trading fee is unknown right now.' } as const;
 
-const publicFees = read(
-  'next-public-fees',
-  (signal) => api.read().rest('/venue/fees', venuePublicFeesSchema, { signal }),
-  600_000,
-  undefined,
-  10_000,
-);
 /** What somebody would pay who has traded nothing yet: for whoever has no account here to ask about. */
 export function feesForAnybody({ schedule, ours, markets, withdrawal }: VenuePublicFees['value']): Fees | null {
   const up = { builder: ours && { ...ours, address: '' } };

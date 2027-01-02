@@ -712,11 +712,14 @@ export function useStepOf(p: Problem | undefined): Step | undefined {
   const door = useDoor();
   return door && p?.weight === 'stops' && p.field === 'account' ? door : stepOf(p);
 }
-/** The way to the sign-in, for whoever isn't signed in: what is kept with an account can't be set without one. */
-export function useDoor(): Step | undefined {
+/** The way to the sign-in, for whoever isn't signed in: what is kept with an account can't be set without one. `anew`: to the page that makes an account. */
+export function useDoor(anew = false): Step | undefined {
   const { leave, plug } = useContext(HouseIs),
     visitor = useKnown(plug.who)?.as === 'visitor';
-  return visitor && leave ? { words: 'Sign in', start: async () => void leave({ room: 'door' }) } : undefined;
+  if (!visitor || !leave) return undefined;
+  return anew
+    ? { words: 'Create an account', start: async () => void leave({ room: 'door', part: 'new' }) }
+    : { words: 'Sign in', start: async () => void leave({ room: 'door' }) };
 }
 /** What is missing before anything can leave; `wallet`: only when the wallet itself isn't open, which is all that a move of money needs. */
 export function useStep(wallet?: 'wallet'): Step | undefined {
