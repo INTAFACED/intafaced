@@ -3,6 +3,7 @@ import type { Held } from '../keeper/while-frozen.js';
 import type { NotWith } from '../keeper/which-wallet.js';
 import { closesOrTakesBack, paysLoanBack } from './closes-a-trade.js';
 import type { ClosesFor } from './closing-approval.js';
+import { endsOwnOrder } from './exits.js';
 import type { Stopped } from './what-leaves.js';
 
 export interface Transaction {
@@ -72,7 +73,7 @@ type IsCoin = (coin: { readonly chainId: number; readonly token: string }) => bo
 function takesBack(act: Act, isCoin: IsCoin): boolean {
   if (act.is === 'typed')
     return Object.hasOwn(TAKES_BACK, act.primaryType) && fieldsOf(act.types[act.primaryType]) === TAKES_BACK[act.primaryType];
-  return act.is === 'transaction' && endsRight(act, isCoin);
+  return act.is === 'transaction' && (endsRight(act, isCoin) || endsOwnOrder(act, act.from));
 }
 
 /**
