@@ -1,5 +1,1 @@
-const partner = await kit.straight();
-const mm = await kit.metamask(); globalThis.mm = mm; const who2 = kit.freshTester(); globalThis.who2 = who2;
-await kit.signUp(mm.t, who2); await kit.wait(6000); await partner.knows();
-await mm.t.page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
-await mm.t.snap('account'); print((await kit.pressable(mm.t.page)).join?.(', ') ?? '');
+const p = globalThis.mm.t.page; print(String(await kit.pressable(p)).slice(0, 1500)); await mm.t.snap('a2');
