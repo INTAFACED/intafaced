@@ -28,7 +28,7 @@
  *
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
  *
- * WALK_WITHIN=<seconds>: a start that takes longer gives up.
+ * WALK_WITHIN=<seconds>: a start that takes longer gives up. WALK_ASK_AT_ONCE=1, for tests: asks for an answer from the first moment on.
  *
  * The pages beside the app (partner desks, payouts, the trader's record) run there as on the beta, on their practice networks. A step opens
  * them under the beta's own addresses, which become names of that machine on the way.
@@ -260,9 +260,24 @@ export async function claim() {
   throw new Error(`all ${MOST} testers are taken`);
 }
 
+/**
+ * How long no answer can be there yet, in milliseconds: the quickest of 38 machines was ready after 59 seconds, and the quickest of 77 steps
+ * answered after 6. Every question starts a program on this computer, so none is asked before.
+ */
+const QUIET = process.env.WALK_ASK_AT_ONCE ? { ready: 0, step: 0 } : { ready: 45_000, step: 3000 };
+
 /** Waits for one answer of the run and puts its pictures into `out`. */
-async function answer(run, name, out, until = Infinity) {
+async function answer(run, name, out, { until = Infinity, quiet = 0 } = {}) {
   const since = Date.now();
+  const ended = async () => {
+    const now = await patient(() => api(`/actions/runs/${run}`));
+    if (now.status === 'completed') throw new Error(`the machine has ended (${now.conclusion}): ${now.html_url}`);
+  };
+  // A machine that was stopped or broke meanwhile is still noticed.
+  for (let left; (left = Math.min(quiet, until - since) - (Date.now() - since)) > 0;) {
+    await wait(Math.min(left, 10_000));
+    if (left > 10_000) await ended();
+  }
   for (let i = 0; ; i++) {
     if (Date.now() > until) throw new Error('no machine was ready in time');
     const found = (await patient(() => api(`/actions/runs/${run}/artifacts?per_page=5&name=${name}`))).artifacts?.[0];
@@ -281,10 +296,8 @@ async function answer(run, name, out, until = Infinity) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     }
-    if (i % 6 === 5) {
-      const now = await patient(() => api(`/actions/runs/${run}`));
-      if (now.status === 'completed') throw new Error(`the machine has ended (${now.conclusion}): ${now.html_url}`);
-    }
+    // After a quiet time sooner, so that a step sent to a machine that has ended hears it as soon as ever.
+    if (i % 6 === (quiet ? 2 : 5)) await ended();
     // Every question is a program of its own on this computer. The longer it takes, the rarer they get: an answer is never seen more than a twentieth late.
     await wait(Math.min(5000, Math.max(name === 'ready' ? 1000 : 300, (Date.now() - since) / 20)));
   }
@@ -328,7 +341,7 @@ async function start({ out, branch, commit: wanted, untouched, ownPrices, likeRe
     stillMine();
     const tester = { n, chat: chat(), run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool, flow, files, out };
     save(n, tester);
-    const got = await answer(run.id, 'ready', out, until);
+    const got = await answer(run.id, 'ready', out, { until, quiet: QUIET.ready });
     if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
     if (on) {
       say(
@@ -385,7 +398,7 @@ async function step(n, code) {
   }
   ours(n, run);
   save(n, { ...tester, tip: sha });
-  const got = await answer(run, sha.slice(0, 12), tester.out).catch((e) => {
+  const got = await answer(run, sha.slice(0, 12), tester.out, { quiet: QUIET.step }).catch((e) => {
     if (/has ended/.test(e.message) && readJson(at(n, 'tester.json'))?.run === run) fs.rmSync(at(n, 'held'), { force: true });
     throw e;
   });
