@@ -1,2 +1,3 @@
-await page.getByRole('button', { name: /^Your AI/ }).click().catch(async()=>{ await page.getByRole('button', { name: 'Open' }).first().click(); }); await page.waitForTimeout(8000); await t.snap('ai2-l');
-return (await page.locator('body').innerText()).slice(-1600) + '\nINPUTS ' + (await page.locator('input:visible').evaluateAll(a=>a.map(i=>(i.getAttribute('aria-label')||i.placeholder)+'='+(i.value||'').slice(0,20)).join(' | '))) + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<50).slice(-10).join(' | ');
+await page.getByRole('button', { name: 'Connect your assistant' }).click(); await page.waitForTimeout(8000);
+const s = (await page.locator('body').innerText()).slice(-1200).replace(/[A-Za-z0-9_\-+\/=]{24,}/g, '[long string]').replace(/https?:\/\/\S+/g, '[link]');
+return s + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-8).join(' | ');
