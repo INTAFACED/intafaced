@@ -1,4 +1,8 @@
-await page.getByText('What your wins can pay for').click();
-await page.waitForTimeout(3000);
-await t.snap('payday-laptop');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500), await kit.pressable(page)];
+await page.getByRole('button',{name:'Close'}).last().click();
+const p = await home('phone');
+await p.go('/money');
+await p.page.waitForTimeout(3000);
+await p.ask('pay myself');
+await p.page.waitForTimeout(2000);
+await p.snap('search-pay-myself-phone');
+return [(await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200), await kit.pressable(p.page)];
