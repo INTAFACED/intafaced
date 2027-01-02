@@ -1,13 +1,10 @@
-globalThis.say = print;
-await step(B, 'wallet_switchEthereumChain', [{ chainId: '0x1' }]);
-await step(B, 'wallet_revokePermissions', [{ eth_accounts: {} }]);
-await step(B, 'eth_chainId', []);
-await step(B, 'wallet_switchEthereumChain', [{ chainId: '0x14a34' }]);
-await step(B, 'eth_chainId', []);
+globalThis.say = print; await B.unlock();
 await step(B, 'eth_requestAccounts', []);
-await step(B, 'wallet_switchEthereumChain', [{ chainId: '0x14a34' }]);
-await step(B, 'personal_sign', ['0x68656c6c6f', bb]);
-// locked, never connected
-await step(B, 'wallet_revokePermissions', [{ eth_accounts: {} }]);
-await B.lock();
-const r = ask(B, B.t.page, 'wallet_switchEthereumChain', [{ chainId: '0x14a34' }]); print('locked switch', await Promise.race([r, kit.wait(4000).then(() => 'open')]), (await B.asks())?.slice(0, 100));
+const td = (n) => JSON.stringify({ types: { EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'chainId', type: 'uint256' }], X: [{ name: 'n', type: 'uint256' }] }, primaryType: 'X', domain: { name: 'T', chainId: 84532 }, message: { n } });
+const one = ask(B, B.t.page, 'eth_signTypedData_v4', [bb, td(1)]).then((x) => (say('ONE', JSON.stringify(x).slice(0, 140)), 1)); await kit.wait(3000);
+print('asks', (await B.asks())?.slice(0, 400));
+const two = ask(B, B.t.page, 'eth_signTypedData_v4', [bb, td(2)]).then((x) => (say('TWO', JSON.stringify(x).slice(0, 140)), 2)); await kit.wait(3000);
+print('asks', (await B.asks())?.slice(0, 500));
+print('sw', JSON.stringify(await Promise.race([ask(B, B.t.page, 'wallet_switchEthereumChain', [{ chainId: '0x14a34' }]), kit.wait(3000).then(() => 'open')])));
+print('yes', (await B.yes())?.slice(150, 420)); await kit.wait(2500);
+print('asks', (await B.asks())?.slice(0, 500)); print('yes', (await B.yes())?.slice(150, 420)); await kit.wait(2500);
