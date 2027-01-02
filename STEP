@@ -1,3 +1,4 @@
-print(await bar()); print(JSON.stringify(await page.evaluate(async () => { let plug = null, past = null; for (const root of document.querySelectorAll('.summit')) { let f = root[Object.keys(root).find((k) => k.startsWith('__reactFiber'))]; for (let i = 0; f && i < 60; i++, f = f.return) { const v = f.memoizedProps?.value; if (v && v.desk && v.real) past = v; } }
-  if (!past) return 'none'; plug = past.real; const at = past.desk.tape.at; const rows = await plug.longAgo.page('BTC-PERP', past.desk.tape.step, at); const strips = [...past.desk.tape.strips].map(([k, s]) => [k, s.rows.length, s.why, s.begins, s.ended, !!s.busy, s.until - at]);
-  return { at, n: rows?.length, last: rows?.at(-1), strips, fee: past.desk.free }; })));
+print(JSON.stringify(await page.evaluate(async () => { let past = null; for (const root of document.querySelectorAll('.summit')) { let f = root[Object.keys(root).find((k) => k.startsWith('__reactFiber'))]; for (let i = 0; f && i < 60; i++, f = f.return) { const v = f.memoizedProps?.value; if (v && v.desk && v.real) past = v; } }
+  const r = past.real, q = r.quote('BTC-PERP').read(); const d = { do: 'open', market: 'BTC-PERP', side: 'long', kind: 'market', size: { in: 'quote', amount: '10000' }, stop: 'none', target: 'none' }; const a = r.preview(d), b = r.preview({ ...d, kind: 'limit', price: '42000' }), c = r.preview({ ...d, size: { in: 'quote', amount: '1000' } });
+  const s = (x) => [x.fee, x.size, x.price, x.value, x.problems.map((p) => p.words)];
+  return { q: q.is, mark: q.value?.mark, a: s(a), b: s(b), c: s(c) }; })));
