@@ -1,8 +1,9 @@
-await o.page.getByRole('textbox',{name:'Original invoice'}).fill('Pay to: Test Cottage\nAccount: 00000001\nSort code: 000000\nTotal: £2.00\nDue date: 2027-01-05\nReference: W5988-1');
+await o.page.getByRole('radio',{name:/^Spending/}).check({force:true});
 await o.page.waitForTimeout(3000);
-await o.snap('invoice-filled-narrow');
-const names = (await kit.pressable(o.page)).slice(-600);
-await o.page.getByRole('button',{name:/^Check|^Review/}).last().click({force:true,timeout:6000}).catch(()=>{});
-await o.page.waitForTimeout(8000);
-await o.snap('invoice-review-narrow');
-return [names, (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800), (await kit.pressable(o.page)).slice(-400)];
+await o.snap('invoice-spending-narrow');
+const b = o.page.getByRole('button',{name:'Hold to pay'});
+await b.evaluate(e=>e.scrollIntoView({block:'center'})); await o.page.waitForTimeout(1000);
+const r = await b.boundingBox(); await o.page.mouse.move(r.x+r.width/2, r.y+r.height/2); await o.page.mouse.down(); await o.page.waitForTimeout(3200); await o.page.mouse.up();
+await o.page.waitForTimeout(20000);
+await o.snap('invoice-receipt-narrow');
+return (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700);
