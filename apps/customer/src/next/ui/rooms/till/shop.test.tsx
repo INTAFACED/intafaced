@@ -399,7 +399,7 @@ it('tells the cashier of every refund where its dollars are, and lets nobody ask
     [
       { ...paid, refunds: gone('checking') },
       [],
-      '$30.25 is in the guest’s wallet. For a few more minutes the network could still undo it.',
+      '$30.25 went back to the card or wallet that paid. For a few more minutes the network could still undo it.',
       true,
     ],
     [{ ...paid, refunded: '3025', refunds: gone('done') }, [], '$30.25 given back', true],

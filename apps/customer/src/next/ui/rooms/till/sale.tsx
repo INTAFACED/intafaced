@@ -13,7 +13,17 @@ import { useSpeech } from '../../../speech/speech.ts';
 import { Sign, useKnown } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, shutSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
+import {
+  agreedSays,
+  BACK_THERE,
+  isAgain,
+  MAY_BE_UNDONE,
+  REFUSED,
+  refundIs,
+  shutSays,
+  undoneSays,
+  waitsSays,
+} from '../../../get-paid/words.ts';
 import { thereSays } from '../../../get-paid/there.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
@@ -102,12 +112,9 @@ function Receipt({
       ) : null}
       {arrived ? (
         <p>
-          {say(
-            buyer
-              ? '{amount} is in your wallet. For a few more minutes the network could still undo it.'
-              : '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.',
-            { amount: money(cash(line.back)) },
-          )}
+          {say(buyer ? '{amount} is in your wallet. For a few more minutes the network could still undo it.' : BACK_THERE, {
+            amount: money(cash(line.back)),
+          })}
         </p>
       ) : null}
       {agreed ? <p>{agreed}</p> : null}

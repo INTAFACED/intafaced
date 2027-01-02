@@ -972,9 +972,9 @@ export const SENTENCES = {
       '{amount} vuelven a tu cliente. Salen en unos minutos, cuando el pago esté confirmado. Hasta entonces el dueño todavía puede cancelarlo.',
     '{amount} goes back to the guest. It’s sent from the owner’s app, which has to be open. The guest has it seconds later.':
       '{amount} vuelven a tu cliente. Salen de la app del dueño, que tiene que estar abierta. Tu cliente los recibe segundos después.',
-    '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.':
-      '{amount} ya están en la billetera de tu cliente. Por unos minutos más, la red todavía podría deshacerlo.',
-    '{amount} in the guest’s wallet': '{amount} en la billetera de tu cliente',
+    '{amount} went back to the card or wallet that paid. For a few more minutes the network could still undo it.':
+      '{amount} volvieron a la tarjeta o billetera que pagó. Por unos minutos más, la red todavía podría deshacerlo.',
+    '{amount} back where it was paid from': '{amount} de vuelta donde se pagó',
     'Refund of {amount} declined.': 'Reembolso de {amount} rechazado.',
     'The refund wasn’t asked for. Nothing has moved.': 'El reembolso no se pidió. No se movió nada.',
     'Not asked yet. Press again: it is asked only once.': 'Todavía no se pidió. Apretá de nuevo: se pide una sola vez.',
