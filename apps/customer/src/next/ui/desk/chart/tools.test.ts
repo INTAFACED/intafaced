@@ -521,6 +521,19 @@ it('asks for the words of a callout once it stands, whether it was pressed or pu
   pull([200, 250], [300, 300]);
   expect(written).toEqual(drawn.map((d) => d.id));
 });
+// Catches: words that are pulled and take the point they speak of along.
+it('moves the words of a callout wherever they are taken, and leaves its tip on the candle', () => {
+  const [tip, aside] = [
+    { t: CANDLES[280]!.t, p: 49_600 },
+    { t: CANDLES[265]!.t, p: 48_700 },
+  ];
+  open([{ ...begun('c', 'callout', [tip, aside]), words: 'Sweep of the high' }]);
+  const [x, y] = [stage.xAt(aside.t) + 45, stage.yAt(aside.p)];
+  pull([x, y], [x - 40, y + 20], { ctrlKey: false });
+  expect(drawn[0]!.at[0]).toEqual(tip);
+  expect(drawn[0]!.at[1]!.t).toBeLessThan(aside.t);
+  expect(drawn[0]!.at[1]!.p).toBeLessThan(aside.p);
+});
 // Catches: a regression through other candles than the two that were pressed hold between them, or bands that aren't what the closes stray.
 it('lays a regression through the closes between its two candles', () => {
   const fit = (from: number, to: number, log = false) => fitOf(SWINGS, '1h', from * HOUR, to * HOUR, log, () => false)!;
