@@ -1,0 +1,5 @@
+const elsewhere = async (size) => { const f = await kit.openTester({ size, shotName: (x) => `elsewhere-${size}-${x}.webp` }); await kit.signIn(f, t.who); return f; };
+const done = await kit.day('after', { home, user: () => user, elsewhere, print });
+const bad = done.flatMap((row) => row.parts).filter((one) => one.state === 'broken');
+if (bad.length) kit.fail(bad.map((one) => one.what).join('; '));
+return `${done.flatMap((row) => row.parts).length} parts`;
