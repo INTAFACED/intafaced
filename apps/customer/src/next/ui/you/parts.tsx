@@ -462,7 +462,7 @@ export function Keys({ go }: { go: Go }): JSX.Element {
   return (
     <div className="y-form">
       <YourAI now={now} />
-      <p className="y-lead">These can trade without asking you each time. None can withdraw. End any you don’t recognize.</p>
+      <p className="y-lead">These can act without asking you each time. None can withdraw. End any you don’t recognize.</p>
       {traders ? (
         <div className="y-rows y-told">
           {traders.map((t) => {
@@ -491,7 +491,7 @@ export function Keys({ go }: { go: Go }): JSX.Element {
               className="two"
               face="key"
               name={k.name}
-              more={`${k.allows.join(', ')}, ${k.used ? `used ${ago(k.used, now)}` : `never used, made ${day(k.made)}`}`}
+              more={`${k.allows.join(', ')}, ${k.used ? `used ${ago(k.used, now)}` : `never used, made ${day(k.made)}`}${k.ends ? `, until ${day(k.ends)}` : ''}`}
               end="End it"
               press={() => go({ do: 'end key', id: k.id })}
             />
@@ -504,6 +504,7 @@ export function Keys({ go }: { go: Go }): JSX.Element {
         <p className="y-say">Your wallet must approve this device before its first order.</p>
       ) : null}
       {list && !list.length ? <p className="y-say">No program has a key.</p> : null}
+      {list && p?.can('make key') ? <Press press={() => go({ do: 'make key' })}>Make a key for a program</Press> : null}
       {list && list.length > 1 ? (
         <Press quiet press={() => go({ do: 'end all keys' })}>
           End all keys

@@ -544,6 +544,19 @@ export default {
     'Escribe `is it down` en Buscar y abre **¿Funciona todo?**. Dice si ahora funcionan el inicio de sesión, operar, mover dinero y las alertas. **Qué protege mi dinero** dice qué te protege aquí, y dónde termina eso. Las dos páginas se abren sin cuenta.',
   'Under **Who may act for you** stands everything that can act without asking you each time: this device, which sends the orders you confirm, other devices, and programs with a key. None of them can take money out. **End it** stops one.':
     'En **Quién puede actuar por ti** está todo lo que puede actuar sin preguntarte cada vez: este dispositivo, que envía las órdenes que confirmas, otros dispositivos, y programas con una clave. Ninguno puede sacar dinero. **Terminarla** detiene uno.',
+  'A key for your own program': 'Una clave para tu propio programa',
+  'A spreadsheet or a script can read your trades, orders and balances with a key. It can’t trade or change anything.':
+    'Una hoja de cálculo o un script puede leer tus operaciones, órdenes y saldos con una clave. No puede operar ni cambiar nada.',
+  'Open **Who may act for you** and press **Make a key for a program**. It needs a passkey.':
+    'Abre **Quién puede actuar por ti** y pulsa **Crear una clave para un programa**. Necesita una llave de acceso.',
+  'Name it, confirm and copy the key. It is shown once and ends after 90 days.':
+    'Ponle nombre, confirma y copia la clave. Se muestra una sola vez y termina a los 90 días.',
+  'Your program sends two headers: `Authorization` with `Bearer` and the key, and `intafaced-version` with `2026-11-20`.':
+    'Tu programa envía dos cabeceras: `Authorization` con `Bearer` y la clave, e `intafaced-version` con `2026-11-20`.',
+  'It names your wallet, whose address stands under **Your wallet**: `/api/v1/venue/positions?owner=0x…`, on this site. In the same way it reads `balances` and `orders/open`.':
+    'Nombra tu billetera, cuya dirección está en **Tu billetera**: `/api/v1/venue/positions?owner=0x…`, en este sitio. Del mismo modo lee `balances` y `orders/open`.',
+  'Fills also need a start: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.':
+    'Las ejecuciones también necesitan un inicio: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.',
   'Your own AI': 'Tu propia IA',
   'In **Your AI** you connect an assistant that runs on your computer and supports MCP. It can draft a strategy and [test it](test-an-idea). It can’t start one, send a payment or sign. What it prepares waits for your yes.':
     'En **Tu IA** conectas un asistente que funciona en tu computadora y admite MCP. Puede redactar una estrategia y [probarla](test-an-idea). No puede iniciar una, enviar un pago ni firmar. Lo que prepara espera tu sí.',
