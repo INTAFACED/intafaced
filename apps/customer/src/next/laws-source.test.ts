@@ -9291,7 +9291,6 @@ ui/first/doors.tsx
 ui/first/entry.ts
   .k → room
   =account → everything | inTrading
-  =against → value
   =amount → value
   =available → next.wallet
   =copied → value ×4
@@ -15430,7 +15429,7 @@ live/money/past.ts → 6 | 5
 live/money/protected.ts → 18 | 5
 live/money/reads.ts → 41 | 18
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 67 | 20
+live/money/rooms.ts → 68 | 20
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5
