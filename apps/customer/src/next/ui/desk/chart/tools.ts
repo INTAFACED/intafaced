@@ -10,7 +10,7 @@ import { type Drawing, type Grip, type P, type Paper, type Shape, type Spot, bey
 import { fullTime } from './scale.ts';
 import { DAY, type Interval, lasts } from './steps.ts';
 
-export type Added = 'extended' | 'hray' | 'vertical' | 'extension' | 'prices' | 'dates' | 'vwap';
+export type Added = 'extended' | 'hray' | 'vertical' | 'extension' | 'prices' | 'dates' | 'vwap' | 'pitchfork' | 'brush';
 
 const HOUR = 3_600_000;
 /** All the spots that are kept of it. One that is set with one press gets a second, or an older app would have half a line. */
@@ -28,6 +28,12 @@ const reach = (c: readonly P[]): readonly [number, number] => {
   const from = Math.min((c[1] as P)[0], (c[2] as P)[0]);
   return [from, Math.max(...c.map(([x]) => x), from + 90)];
 };
+
+/** The three lines of a pitchfork, each from where it begins: out of the handle through the middle of the two others, and from each of those beside it. */
+function prongs([a, b, e]: readonly [P, P, P]): readonly (readonly [P, P])[] {
+  const [dx, dy] = [(b[0] + e[0]) / 2 - a[0], (b[1] + e[1]) / 2 - a[1]];
+  return [a, b, e].map((from) => [from, [from[0] + dx, from[1] + dy]] as const);
+}
 
 /** Undefined: it is none of these. */
 export function gripsTool(
@@ -59,6 +65,11 @@ export function gripsTool(
         (within(py, a[1], b[1]) && Math.min(Math.abs(px - a[0]), Math.abs(px - b[0])) < near) ||
           (within(px, a[0], b[0]) && Math.abs(py - (a[1] + b[1]) / 2) < near),
       );
+    case 'pitchfork': {
+      const e = c[2];
+      if (!e) return on(fromLine(px, py, a, b) < near);
+      return on(fromLine(px, py, b, e) < near || prongs([a, b, e]).some(([from, to]) => fromLine(px, py, from, to, true) < near));
+    }
     case 'extension': {
       const e = c[2];
       if (!e) return on(fromLine(px, py, a, b) < near);
@@ -74,11 +85,17 @@ export function gripsTool(
   }
 }
 /** Undefined: it moves as the first ones do. */
-export function movedTool(d: Drawing, kind: Shape, grip: Grip, dt: number, to: Spot, snap: (p: number) => number): Drawing | undefined {
-  const a = d.at[0];
+export function movedTool(d: Drawing, kind: Shape, grip: Grip, from: Spot, to: Spot, snap: (p: number) => number): Drawing | undefined {
+  const a = d.at[0],
+    dt = to.t - from.t;
   if (!a) return undefined;
   if (kind === 'vertical') return { ...d, at: placed(kind, [{ t: grip === 'body' ? a.t + dt : to.t, p: a.p }]) };
   if (kind === 'vwap') return { ...d, at: placed(kind, [grip === 'body' ? { t: a.t + dt, p: a.p } : to]) };
+  // All of it by the same step, or the whole prices at its two corners would bend it.
+  if (kind === 'brush') {
+    const by = snap(a.p + to.p - from.p) - a.p;
+    return { ...d, at: d.at.map(({ t, p }) => ({ t: t + dt, p: Number((p + by).toPrecision(12)) })) };
+  }
   // Its one end is where it begins. The rest of it goes along.
   if (kind === 'hray' && grip !== 'body') return { ...d, at: placed(kind, [{ t: to.t, p: snap(to.p) }]) };
   return undefined;
@@ -97,6 +114,8 @@ export interface Brush {
   c: CanvasRenderingContext2D;
   color: string;
   stroke(x1: number, y1: number, x2: number, y2: number, ink?: string, dash?: readonly number[]): void;
+  /** One line through all of these. */
+  path(through: readonly P[]): void;
   flag(text: string, x: number, y: number, color: string): void;
   /** Words that stand clear of everything that crosses them. `y` is their middle. */
   tell(text: string, x: number, y: number, ink?: string): void;
@@ -180,6 +199,30 @@ export function drawTool(d: Drawing, kind: Shape, p: readonly P[], s: Paper, w: 
       );
       return true;
     }
+    case 'pitchfork': {
+      if (!e) {
+        stroke(a[0], a[1], b[0], b[1]);
+        return true;
+      }
+      const [middle, one, other] = prongs([a, b, e]).map(([from, to]) => [from, beyond(from, to, s)] as const) as [
+        readonly [P, P],
+        readonly [P, P],
+        readonly [P, P],
+      ];
+      c.fillStyle = thin(color, 0.05);
+      c.beginPath();
+      c.moveTo(...one[0]);
+      c.lineTo(...one[1]);
+      c.lineTo(...other[1]);
+      c.lineTo(...other[0]);
+      c.fill();
+      stroke(b[0], b[1], e[0], e[1], thin(color, 0.5), [3, 4]);
+      for (const [from, to] of [middle, one, other]) stroke(from[0], from[1], to[0], to[1]);
+      return true;
+    }
+    case 'brush':
+      w.path(p);
+      return true;
     case 'extension': {
       stroke(a[0], a[1], b[0], b[1], thin(color, 0.5), [3, 4]);
       if (!e) return true;

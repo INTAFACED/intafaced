@@ -48,6 +48,8 @@ export default {
               'Everything drawn here',
               'is listed under **Draw**, the newest first. Press one to go to it. Hide all, lock all and remove all stand above the list, and Undo takes back each of them.',
             ],
+            ['Pitchfork', 'three presses: where the move began, then the high and the low after it, in either order.'],
+            ['Brush', 'press, draw and let go. It snaps to nothing.'],
             ['Fib extension', 'three presses: where the move began, where it ended, and where the pullback ended.'],
           ],
         },

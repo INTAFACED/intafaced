@@ -250,6 +250,8 @@ const TOOLS: readonly (readonly [RegExp, Shape, alone?: true])[] = [
   [/^vertical lines?$/, 'vertical', true],
   [/^(?:parallel|price|trend) channels?$/, 'channel', true],
   [/^channels?$/, 'channel'],
+  [/^(?:andrew'?s'? )?pitch ?forks?$/, 'pitchfork', true],
+  [/^(?:brush(?:es)?|paint ?brush|free ?hand(?: lines?| drawing)?)$/, 'brush', true],
   [/^(?:box(?:es)?|rectangles?|(?:supply |demand |price )?zones?|order blocks?)$/, 'box'],
   [/^(?:trend[- ]based )?fib(?:onacci)?s? (?:extensions?|targets?|projections?)$/, 'extension', true],
   [/^fib(?:onacci)?s?(?: retracements?| levels?)?$/, 'fib', true],

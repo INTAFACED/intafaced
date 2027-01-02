@@ -166,12 +166,14 @@ export class PhoneStage extends Stage {
       const p = this.inside(x, y),
         at = this.hit(p.x, p.y);
       if (this.making) this.making = this.grown(this.making, at);
+      // The line under a brush is seen as it comes: no point to aim at.
+      if (shape === 'brush') return this.lay('over');
       this.aimAt(at, this.making?.at.at(-2) ?? null);
     };
     return {
       rests: () => show(x0, y0),
       go: (x, y, rested) => {
-        if (!goes && first && !rested && spotsOf(shape) > 1) {
+        if (!goes && first && (!rested || shape === 'brush') && spotsOf(shape) > 1) {
           pulls = true;
           this.dot({ x: x0, y: y0 });
         }
@@ -182,7 +184,7 @@ export class PhoneStage extends Stage {
         const p = this.inside(x, y);
         this.aimAt(null);
         if (pulls) this.finish(this.hit(p.x, p.y));
-        else this.dot(p);
+        else if (shape !== 'brush') this.dot(p);
         this.lay('over');
         return false;
       },

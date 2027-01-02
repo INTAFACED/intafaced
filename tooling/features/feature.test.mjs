@@ -505,3 +505,56 @@ test('a refund in dollars and one in rupiah have their own decisions, and the ba
   // The same record holds more than refunds, so another question about it doesn't start at one.
   assert.match(none(world, 'make a monthly membership link'), /\n {2}Get paid .*\n {4}start: .*offers\.ts#createOffer\n/);
 });
+
+test('moving a stop beside a partly filled scheduled order leads to the change and its warning, and an entry or a plain order keeps its own record', () => {
+  for (const asked of [
+    'move my stop while a scheduled order is partly filled',
+    'move stop loss scheduled order partly filled',
+    'move my protection while a scheduled order is partly filled',
+    'what happens to the unfilled rest of a scheduled order when I move my stop',
+  ]) {
+    assert.equal(reached(asked)[0].name, 'Stop and target', asked);
+    const first = none(world, asked).split('    full record:')[0];
+    assert.match(first, /decision: .*\/orders\/rules\.ts#judgeProtect \(line \d+\)/, asked);
+    assert.match(first, /decision: .*\/orders\/still-trades\.ts#besideStop \(line \d+\)/, asked);
+  }
+  assert.match(decided('Stop and target').proof, /orders\/still-trades\.test\.ts/);
+  for (const [asked, name] of Object.entries({
+    'move a stop': 'Stop and target',
+    'move an order': 'Open orders',
+    'move an order that is partly filled': 'Open orders',
+    'cancel the rest of a partly filled entry': 'Open orders',
+    'stop entry': 'Stop entry',
+    'stop entry partly filled': 'Stop entry',
+    'scheduled orders': 'TWAP orders from another app',
+    'scheduled order partly filled': 'TWAP orders from another app',
+    'what happens to a spread if its stop is removed': 'Spread orders',
+    'what does this order do to the rest': 'What an order does to the rest',
+  }))
+    assert.equal(reached(asked)[0].name, name, asked);
+});
+
+test('a payment by name without an answer leads to what asks before it sends again, apart from a transfer to an address', () => {
+  for (const asked of [
+    'wallet went quiet paying a friend',
+    'my wallet stopped responding while sending to a friend',
+    'friend payment no answer',
+    'payment to a friend by name, no answer from the wallet',
+  ]) {
+    assert.equal(reached(asked)[0].name, 'Pay a person', asked);
+    const first = none(world, asked).split('    full record:')[0];
+    for (const name of ['deliver', 'resend', 'itemOfWaiting'])
+      assert.match(first, new RegExp(`decision: .*/live/pay/index\\.ts#${name} \\(line \\d+\\)`), asked);
+    assert.match(first, /live\/pay\/pay\.test\.ts/, asked);
+  }
+  assert.doesNotMatch(decided('Pay a person').decisions, /sending\/send\.ts/);
+  assert.doesNotMatch(decided('Send to an address').decisions, /live\/pay\//);
+  for (const [asked, name] of Object.entries({
+    'pay a friend': 'Pay a person',
+    'split a bill': 'Pay a person',
+    'send to an address': 'Send to an address',
+    'my wallet went quiet after I sent usdc to an address': 'Send to an address',
+    'paying a shop': 'Pay a shop by QRIS',
+  }))
+    assert.equal(reached(asked)[0].name, name, asked);
+});
