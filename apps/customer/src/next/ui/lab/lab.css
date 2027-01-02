@@ -249,6 +249,7 @@
       system-ui,
       sans-serif;
     letter-spacing: -0.006em;
+    -webkit-user-select: text;
     user-select: text;
     scrollbar-width: none;
   }
@@ -577,6 +578,7 @@
   color: var(--w2);
   font-size: 13.5px;
   line-height: 20px;
+  -webkit-user-select: text;
   user-select: text;
   & h2 {
     font-size: 27px;

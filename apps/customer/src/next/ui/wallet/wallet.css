@@ -41,6 +41,7 @@
   }
   & p {
     text-wrap: pretty;
+    -webkit-user-select: text;
     user-select: text;
   }
   & svg {

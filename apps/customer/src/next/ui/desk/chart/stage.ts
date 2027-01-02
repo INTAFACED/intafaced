@@ -2553,6 +2553,22 @@ export class Stage implements Drawn {
       off.push(() => h.removeEventListener(name, f, how));
     };
     on('wheel', (e) => this.wheel(e), { passive: false });
+    // Safari on a Mac tells of two fingers that pinch in events of its own, and enlarges the whole page unless they are refused. An iPhone has
+    // them too, and there the fingers themselves are heard already.
+    let was = 1;
+    const pinches = (e: Event): void => {
+      e.preventDefault();
+      const { scale } = e as Event & { readonly scale: number };
+      if (e.type === 'gesturechange' && !this.touches.size && !this.ghost && scale > 0) {
+        const p = this.spot(e as MouseEvent);
+        this.zoom(scale / was, Math.min(p.x, this.X));
+      }
+      was = e.type === 'gesturechange' && scale > 0 ? scale : 1;
+    };
+    for (const name of ['gesturestart', 'gesturechange', 'gestureend']) {
+      h.addEventListener(name, pinches, { passive: false });
+      off.push(() => h.removeEventListener(name, pinches));
+    }
     on('pointerdown', (e) => this.down(e));
     on('pointermove', (e) => this.move(e));
     on('pointerup', (e) => this.up(e));

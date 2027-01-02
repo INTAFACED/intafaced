@@ -60,6 +60,7 @@
     'ss01' 0;
   letter-spacing: -0.003em;
   -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
   user-select: none;
   cursor: default;
   & * {
@@ -371,6 +372,7 @@
   padding: 4px var(--pad) 5px;
   line-height: 18px;
   color: var(--text);
+  -webkit-user-select: text;
   user-select: text;
   text-wrap: pretty;
 }
@@ -446,6 +448,7 @@
     font-size: 15px;
     color: var(--fg);
     font-weight: 550;
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
   }
@@ -637,6 +640,7 @@
   line-height: 19px;
 }
 .columns .address {
+  -webkit-user-select: text;
   user-select: text;
   padding: 4px var(--pad) 6px;
   color: var(--fg);

@@ -67,6 +67,7 @@
     background: rgba(var(--g0), 0.34);
     box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.17);
     resize: vertical;
+    -webkit-user-select: text;
     user-select: text;
     white-space: pre;
     overflow: auto;
@@ -130,6 +131,7 @@
     font-size: var(--rk-small);
     color: var(--w2);
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
   }
 }

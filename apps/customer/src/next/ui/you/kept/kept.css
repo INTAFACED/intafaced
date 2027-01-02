@@ -747,6 +747,7 @@
   font-weight: 570;
   letter-spacing: 0.1em;
   color: var(--w1);
+  -webkit-user-select: text;
   user-select: text;
 }
 .k-mean {
@@ -923,6 +924,7 @@
   line-height: 19px;
   color: var(--w1);
   overflow-wrap: anywhere;
+  -webkit-user-select: text;
   user-select: text;
 }
 .you.phone .k-helped .k-set {

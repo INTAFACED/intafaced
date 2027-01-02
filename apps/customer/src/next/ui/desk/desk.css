@@ -733,6 +733,7 @@
     flex: 1;
     min-height: 0;
     touch-action: none;
+    -webkit-user-select: none;
     user-select: none;
   }
   & .plot canvas {
@@ -1112,6 +1113,7 @@
     padding-right: 13px;
     background: var(--chevron) right 1px center/9px 9px no-repeat;
     touch-action: none;
+    -webkit-user-select: none;
     user-select: none;
   }
   & .field .unitNow::after {
@@ -1133,6 +1135,7 @@
     background: var(--glass);
     border: 1px solid var(--edge);
     border-radius: 0;
+    -webkit-user-select: none;
     user-select: none;
   }
   & .field .unitMenu > button {
@@ -2618,6 +2621,7 @@
 .summit .leveragePicker small {
   cursor: ns-resize;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
   text-transform: capitalize;
 }

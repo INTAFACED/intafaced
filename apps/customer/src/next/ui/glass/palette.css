@@ -55,6 +55,7 @@
   & input {
     width: 100%;
     color: var(--w1);
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
   }

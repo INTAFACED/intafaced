@@ -71,6 +71,7 @@ body {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.002em;
   -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
   user-select: none;
   cursor: default;
   overflow: hidden;
@@ -516,6 +517,7 @@ body {
   color: var(--w2);
   white-space: normal;
   text-wrap: pretty;
+  -webkit-user-select: text;
   user-select: text;
 }
 .glass .beside {

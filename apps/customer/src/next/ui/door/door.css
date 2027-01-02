@@ -42,6 +42,7 @@
     color: var(--w2);
     line-height: 18px;
     text-wrap: pretty;
+    -webkit-user-select: text;
     user-select: text;
     overflow-wrap: anywhere;
   }
@@ -95,6 +96,7 @@
     font-size: 14px;
     font-weight: 540;
     color: var(--w1);
+    -webkit-user-select: text;
     user-select: text;
     text-overflow: ellipsis;
   }
@@ -119,6 +121,7 @@
   margin: 0 0 8px;
   color: var(--down);
   text-wrap: pretty;
+  -webkit-user-select: text;
   user-select: text;
   &:empty {
     min-height: 0;
@@ -339,6 +342,7 @@
   line-height: 18px;
   color: var(--w2);
   text-wrap: pretty;
+  -webkit-user-select: text;
   user-select: text;
   overflow-wrap: anywhere;
 }
@@ -361,6 +365,7 @@
     font-size: 14px;
     line-height: 19px;
     color: var(--w1);
+    -webkit-user-select: text;
     user-select: text;
     scrollbar-width: none;
   }

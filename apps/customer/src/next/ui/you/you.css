@@ -94,6 +94,7 @@
   font-size: 12.5px;
   line-height: 18px;
   text-wrap: pretty;
+  -webkit-user-select: text;
   user-select: text;
 }
 .you .y-say {
@@ -906,6 +907,7 @@
     font-weight: 580;
     line-height: 19px;
     text-wrap: pretty;
+    -webkit-user-select: text;
     user-select: text;
   }
   & .y-mark {
@@ -970,6 +972,7 @@
     border: 0;
     outline: 0;
     resize: none;
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
   }
@@ -1061,6 +1064,7 @@
     font-weight: 560;
     letter-spacing: 0.03em;
     color: var(--w1);
+    -webkit-user-select: text;
     user-select: text;
     word-spacing: 0.1em;
   }

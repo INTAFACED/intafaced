@@ -12,7 +12,7 @@
   & input[role=switch]:checked::after{left:12px;background:var(--panel)}
 }
 .summit {
-  & .field.numeric label{cursor:ew-resize;touch-action:none;user-select:none}
+  & .field.numeric label{cursor:ew-resize;touch-action:none;-webkit-user-select:none;user-select:none}
   & .field.numeric:focus-within{box-shadow:var(--focus)}
 }
 .summit {

@@ -313,6 +313,7 @@
     line-height: 1.5;
     color: var(--w1);
     quotes: none;
+    -webkit-user-select: text;
     user-select: text;
     text-wrap: pretty;
   }
@@ -554,6 +555,7 @@
   line-height: 1.5;
   color: var(--w2);
   overflow-wrap: anywhere;
+  -webkit-user-select: text;
   user-select: text;
   background: rgba(var(--g0), 0.4);
   box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.14);

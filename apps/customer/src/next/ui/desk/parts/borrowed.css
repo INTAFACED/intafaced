@@ -66,6 +66,7 @@
     line-height: 1.35;
     cursor: ew-resize;
     touch-action: none;
+    -webkit-user-select: none;
     user-select: none;
   }
   & .ft-number input {

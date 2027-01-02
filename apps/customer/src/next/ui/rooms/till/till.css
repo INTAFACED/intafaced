@@ -102,6 +102,7 @@
   }
   & code {
     font-size: var(--rk-small);
+    -webkit-user-select: text;
     user-select: text;
   }
   & .press {
@@ -149,6 +150,7 @@
   }
   & details p {
     margin-top: 6px;
+    -webkit-user-select: text;
     user-select: text;
   }
   /* Giving it back stands behind taking the next one. */
