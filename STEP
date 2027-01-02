@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Sign in again'}).or(page.getByRole('link',{name:'Sign in again'})).click(); await page.waitForTimeout(4000);
-await page.locator('input[type=email]:visible, input[autocomplete=username]:visible, input[name=email]:visible').first().fill(t.who.email);
+await page.getByRole('button',{name:'Password'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('textbox',{name:/Email/}).fill(t.who.email);
 await page.locator('input[type=password]:visible').first().fill(t.who.password);
-await page.getByRole('button',{name:/^(Sign in|Continue|Log in)$/}).last().click(); await page.waitForTimeout(8000);
-return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), inputs: await page.locator('input:visible').evaluateAll(e=>e.map(i=>i.labels?.[0]?.innerText||i.type))};
+await page.keyboard.press('Enter'); await page.waitForTimeout(9000);
+return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), text:(await page.locator('body').innerText()).slice(0,3000).replace(/[\w.+-]+@[\w.-]+/g,'[email]')};
