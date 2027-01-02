@@ -1,4 +1,3 @@
 const { execSync } = await import('node:child_process');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8', shell: '/bin/bash', timeout: 20000 }); } catch (e) { return String(e.stdout ?? '') + String(e.message).slice(0, 200); } };
-print(sh('echo $LOCAL_STACK_STATE; ls $LOCAL_STACK_STATE $RUNNER_TEMP 2>/dev/null | head -80; ps aux | grep -i "svc-money\\|personal-pay" | grep -v grep | cut -c1-200 | head'));
-print(sh('find $RUNNER_TEMP $LOCAL_STACK_STATE -name "*money*.log" -o -name "*personal-pay*.log" 2>/dev/null | head'));
+print(sh('ls $RUNNER_TEMP/rooms $RUNNER_TEMP/rooms/*log* $LOCAL_STACK_STATE/logs 2>/dev/null | head -90; find $RUNNER_TEMP/rooms -maxdepth 4 -name "*.log" | head -40'));
