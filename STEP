@@ -1,21 +1,4 @@
-const p = await open('phone');
-await p.page.getByRole('button',{name:'Activity',exact:true}).last().click(); await p.page.waitForTimeout(2500);
-await p.snap('act');
-for (const [tt, pg] of [[t, page], [p, p.page]]) {
-  const h = await tt.holdBack('account-history', { fail: 503 });
-  await pg.reload(); await pg.waitForTimeout(6000);
-  await tt.ask('How much did I make in the last 7 days');
-  await pg.waitForTimeout(12000);
-  print('ASK7', (await pg.locator('body').innerText()).slice(0,500).replace(/\n/g,' · '));
-  await tt.snap('ask7');
-  await h.letGo(); await pg.keyboard.press('Escape');
-  const f = await tt.holdBack('fills', { fail: 503 });
-  await pg.reload(); await pg.waitForTimeout(6000);
-  await tt.ask('what happened while I was away');
-  await pg.waitForTimeout(6000);
-  print('AWAY', (await pg.locator('body').innerText()).slice(0,500).replace(/\n/g,' · '));
-  await tt.snap('away');
-  await f.letGo(); await pg.waitForTimeout(25000);
-  print('AFTER', (await pg.locator('body').innerText()).slice(0,300).replace(/\n/g,' · '));
-  await pg.keyboard.press('Escape'); await pg.reload(); await pg.waitForTimeout(4000);
-}
+const seen = new Set();
+page.on('request', r => { const u = new URL(r.url()); if (/history|fills|venue|trpc|account/.test(u.pathname)) seen.add(u.pathname.slice(0,140)); });
+await page.reload(); await page.waitForTimeout(8000);
+print([...seen].join('\n'));
