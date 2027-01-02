@@ -1,5 +1,8 @@
-await o.page.getByRole('button',{name:/^Pay an invoice/}).click({force:true});
-await o.page.waitForTimeout(6000);
-await o.snap('invoice-narrow');
-const inputs = await o.page.locator('input,textarea').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder));
-return [inputs, (await kit.pressable(o.page)).slice(-500)];
+await o.page.getByRole('textbox',{name:'Original invoice'}).fill('Pay to: Test Cottage\nAccount: 00000001\nSort code: 000000\nTotal: £2.00\nDue date: 2027-01-05\nReference: W5988-1');
+await o.page.waitForTimeout(3000);
+await o.snap('invoice-filled-narrow');
+const names = (await kit.pressable(o.page)).slice(-600);
+await o.page.getByRole('button',{name:/^Check|^Review/}).last().click({force:true,timeout:6000}).catch(()=>{});
+await o.page.waitForTimeout(8000);
+await o.snap('invoice-review-narrow');
+return [names, (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800), (await kit.pressable(o.page)).slice(-400)];
