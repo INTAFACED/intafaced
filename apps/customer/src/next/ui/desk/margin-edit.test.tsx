@@ -382,7 +382,7 @@ test('a stop that was offered stands ready: the next Enter reviews it, and the s
 });
 
 // Catches: one letter in the stop's field taking the whole desk down ("Not an exact amount"), because the window compared it with the liquidation.
-test.each(['h', '19e', '-', '1,9'])(
+test.each(['h', '19e', '-', '12,5168.3'])(
   'a stop that is no price yet (%s) leaves the window standing, and only a price gets a review',
   async (typed) => {
     await show();
