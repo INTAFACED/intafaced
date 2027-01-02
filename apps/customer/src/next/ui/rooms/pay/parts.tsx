@@ -497,14 +497,14 @@ export function Ways({
           {abroad ? 'its own money' : 'rupiah'}.
         </Go>
       ) : null}
-      {hasTill ? (
-        <Go press={joins} face={mark('link')} title="A shop that isn’t here yet">
-          It opens an account while you wait, and you pay it.
-        </Go>
-      ) : null}
       {hasTill && leave ? (
         <Go press={() => leave({ room: 'more', part: 'till' })} face={mark('wallet')} title="Take a payment">
           In person. The customer pays by phone.
+        </Go>
+      ) : null}
+      {hasTill ? (
+        <Go press={joins} face={mark('link')} title="A shop that isn’t here yet">
+          It opens an account while you wait, and you pay it.
         </Go>
       ) : null}
     </div>

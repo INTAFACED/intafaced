@@ -46,7 +46,7 @@ export function ShopJoins({ engine, back }: { engine: PayPart; back(): void }): 
   return (
     <div className="joins">
       <h2>A shop that isn’t here yet</h2>
-      <p>Its owner scans this and opens an account. Then the shop shows you a code, and you pay.</p>
+      <p>Its owner scans this, opens an account and shows you a code to pay.</p>
       <label>
         <span>Price in dollars</span>
         <input inputMode="decimal" placeholder="0" value={typed} onChange={(e) => type(e.target.value)} />
