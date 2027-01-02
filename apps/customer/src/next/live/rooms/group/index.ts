@@ -213,10 +213,15 @@ export function createGroup(deps: GroupDeps): GroupPart {
 
   // What was opened in this tab counts at once; what an earlier visit left is read from the browser.
   const opened = cell<number>({ is: 'known', value: 0, at: 0 });
+  /** Whether they lead this group. Null: that is being asked. Where nobody can say, such as before a wallet is open, it isn't held against an invitation. */
+  const leadsIt = (code: string, now: Known<readonly LedGroup[]>, owner: string | null): boolean | null =>
+    now.is === 'loading' && owner !== null ? null : known(now)?.some((one) => one.code === code) === true;
   const waits: Live<string | null> = derive((get) => {
     get(opened);
     const code = invitedTo(get(deps.userId));
     if (code === null) return { is: 'known', value: null, at: 0 };
+    const own = leadsIt(code, get(led), get(deps.wallet));
+    if (own !== false) return own ? { is: 'known', value: null, at: 0 } : { is: 'loading' };
     const now = get(at(code).now),
       is = known(get(mine));
     if (now.is === 'loading') void read(code);
@@ -228,6 +233,8 @@ export function createGroup(deps: GroupDeps): GroupPart {
     };
   });
   const again = (): void => opened.set({ is: 'known', value: (known(opened.read()) ?? 0) + 1, at: 0 });
+  /** Ends the wait of the last link that was opened. */
+  let unasked: (() => void) | null = null;
   const done = (code: string): void => {
     const user = deps.userId.read();
     if (user !== null && invitedTo(user) === code) forgetInvited(user);
@@ -263,12 +270,30 @@ export function createGroup(deps: GroupDeps): GroupPart {
     opens(code) {
       const user = deps.userId.read();
       if (invitedTo(user) === code) return;
-      keepInvited(user, code);
-      again();
+      // Nobody is invited to their own group. Until that is known nothing is kept, so that no other leader's invitation is lost to it.
+      const settles = (): boolean => {
+        if (deps.userId.read() !== user) return true;
+        const own = leadsIt(code, led.read(), deps.wallet.read());
+        if (own === false) {
+          keepInvited(user, code);
+          again();
+        }
+        return own !== null;
+      };
+      unasked?.();
+      unasked = null;
+      if (settles()) return;
+      const stop = led.watch(() => {
+        if (!settles()) return;
+        stop();
+        if (unasked === stop) unasked = null;
+      });
+      unasked = stop;
     },
     invited: derive((get) => {
       get(opened);
-      return { is: 'known', value: invitedTo(get(deps.userId)), at: 0 };
+      const code = invitedTo(get(deps.userId));
+      return { is: 'known', value: code !== null && leadsIt(code, get(led), get(deps.wallet)) ? null : code, at: 0 };
     }),
     mine,
     led,

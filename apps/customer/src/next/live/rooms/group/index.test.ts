@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LedGroup } from '@intafaced/contracts/trade-group-page';
 import type { GroupInvite } from '@intafaced/contracts/trade-venue-groups';
 import type { ApiResult } from '../../../../shared/api';
+import { keepInvited } from '../../../base/invited';
 import type { Store } from '../../store';
 import { createGroup, type GroupDeps } from './index';
 
@@ -42,8 +44,8 @@ function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string; mos
   const user = box<string | null>('u1'),
     wallet = box<string | null>(ME),
     door = {
-      invite: vi.fn(async () => ok({ invite: said })),
-      mine: vi.fn(async (): Promise<ApiResult<{ group: GroupInvite | null }>> => (proven ? ok({ group }) : unproven)),
+      invite: vi.fn(async (_code?: string) => ok({ invite: said })),
+      mine: vi.fn(async (): Promise<ApiResult<{ group: GroupInvite | null; led?: LedGroup[] }>> => (proven ? ok({ group }) : unproven)),
       join: vi.fn(async (_owner: string, invite: GroupInvite): Promise<ApiResult<{ group: GroupInvite | null }>> =>
         ok({ group: (group = invite) }),
       ),
@@ -240,6 +242,28 @@ describe('a leader’s link inside the app', () => {
     await vi.waitFor(() => expect(plug.waits.read()).toMatchObject({ value: '@nightdesk invites you to Night desk. Look, then join.' }));
     await plug.join(await read(plug));
     expect(plug.waits.read()).toMatchObject({ value: null });
+    expect(plug.invited.read()).toMatchObject({ value: null });
+  });
+  // Catches: a leader told for a month that they are invited to their own group, and another leader's invitation lost to that.
+  it('never invites anybody to the group they lead, and keeps the other invitation', async () => {
+    const OTHER = 'another-leaders-1',
+      { plug, door, user } = setUp();
+    door.invite.mockImplementation(async (code?: string) =>
+      ok({ invite: { ...INVITE, code: code ?? INVITE.code, name: code === OTHER ? 'Day desk' : 'Night desk' } }),
+    );
+    door.mine.mockResolvedValue(ok({ group: null, led: [{ code: INVITE.code, name: 'Night desk' }] }));
+    keepInvited('u1', OTHER);
+    // Before and after it is known what they lead.
+    plug.opens(INVITE.code);
+    await vi.waitFor(() => expect(plug.waits.read()).toMatchObject({ value: '@nightdesk invites you to Day desk. Look, then join.' }));
+    plug.opens(INVITE.code);
+    expect(plug.invited.read()).toMatchObject({ value: OTHER });
+    // Kept from when nobody was signed in.
+    user.put(null);
+    plug.opens(INVITE.code);
+    expect(plug.invited.read()).toMatchObject({ value: INVITE.code });
+    user.put('u1');
+    await vi.waitFor(() => expect(plug.waits.read()).toMatchObject({ is: 'known', value: null }));
     expect(plug.invited.read()).toMatchObject({ value: null });
   });
 });

@@ -5062,6 +5062,7 @@ live/rooms/group/index.ts
   .wallet → wallet
   =known → value
   =one → value
+  =own → wallet ×2
   =owner → wallet ×5
   =parts → add#0:cost.leaderBps | add#0:cost | add#1:cost.appBps | add#1:cost
   =same → wallet
@@ -15254,7 +15255,7 @@ live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 18 | 16
 live/rooms/get-paid/web.ts → 0 | 1
-live/rooms/group/index.ts → 11 | 15
+live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
 live/rooms/index.ts → 10 | 5
 live/rooms/limits/index.ts → 7 | 8

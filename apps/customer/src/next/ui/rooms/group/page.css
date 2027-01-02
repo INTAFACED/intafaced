@@ -258,6 +258,13 @@
     position: absolute;
     padding: 1px;
     font-style: normal;
+    container: panel / size;
+    /* Too low for a line: no name is better than half of one. */
+    @container panel (max-height: 13px) {
+      & > span {
+        font-size: 0;
+      }
+    }
     & > span {
       display: block;
       width: 100%;
