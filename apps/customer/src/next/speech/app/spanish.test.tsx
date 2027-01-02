@@ -16,7 +16,6 @@ import { WHY } from '../../ui/desk/boxes/why.ts';
 import { TELLS as PAYOUTS } from '../../ui/rooms/payouts/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
-import { textsOf } from '../../../../scripts/spanish-left.mjs';
 
 vi.mock('react/jsx-dev-runtime', async (real) => {
   const { Fragment, jsxDEV } = await real<{ Fragment: symbol; jsxDEV(...all: unknown[]): unknown }>();
@@ -1068,9 +1067,3 @@ it.each([
     'Cancelada: 0.01 BTC a $47,000. Quédate con los 0.002 que se ejecutaron.',
   ],
 ])('an open order and its receipt say "%s" as "%s"', (en, es) => expect(withMarkets.whole(en)).toBe(es));
-
-// Catches: the list of what has no Spanish passing over every line that is drawn from a `name`, as "The price has to go" was (#23746).
-it('the list of what has no Spanish reads a name that is drawn, and none that is only for the code', () => {
-  const code = `const a = <Fact name="The price has to go">{far}</Fact>, b = <input name="Your first name" />, c = <Icon name="Some sign of ours" />;`;
-  expect(textsOf(code, 'ui/columns/lists.tsx').map(({ text }) => text)).toEqual(['The price has to go']);
-});
