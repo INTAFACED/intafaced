@@ -1,7 +1,4 @@
 globalThis.say = print;
-globalThis.home = async () => { await p.getByRole('tab',{name:'Home',exact:true}).first().click(); await kit.wait(2000); };
-globalThis.owed = async (tag) => { await p.goto(kit.PUBLIC+'/my/borrow'); await kit.wait(5000); const s = await kit.squash(p.locator('body')); say(tag, s.match(/(Amount owed.{0,80}|Available to borrow.{0,30})/)?.[0], '|', s.match(/Request unconfirmed.{0,60}/)?.[0]); };
-globalThis.borrow = async () => { await p.getByLabel(/Borrow against BTC/).fill('200'); await kit.wait(1500); out.length = 0; await hold(p, /Hold to borrow/); await kit.wait(4500); say('ASK', ((await mm.asks())||'none').slice(130,330)); };
-await owed('start'); await borrow(); await mm.t.snap('b-asked'); await home();
-await yesAll('LATE',60); await kit.wait(6000); say('calls', sent()); await owed('after late borrow');
-await borrow(); await yesAll('yes',60); await kit.wait(5000); say('calls', sent()); await owed('after yes');
+const rep = async () => { await p.getByLabel('Repay').first().fill('50').catch(async()=>p.locator('.bo-back input').first().fill('50')); await kit.wait(1000); out.length = 0; await p.getByRole('button',{name:/^Repay \$/}).click(); await kit.wait(4500); say('ASK', ((await mm.asks())||'none').slice(130,330)); };
+await rep(); await mm.t.snap('r-asked'); await home(); await yesAll('LATE',60); await kit.wait(6000); say('calls', sent()); await owed('after late repay');
+await rep(); await yesAll('yes',60); await kit.wait(5000); say('calls', sent()); await owed('after repay');
