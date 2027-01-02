@@ -2266,6 +2266,7 @@ live/money/names.ts
   =same → plain#0:a | plain#0:b
   =why → value
 live/money/once.ts
+  .amount → way.amount | way.takes
   .sentAt → from
   =asksFrom → max#0:last | max#1:one
   =asksNext → max#1:ASKS_SOONEST_MS | min#1:ASKS_EVERY_MS
@@ -2281,8 +2282,10 @@ live/money/once.ts
   =late → left
   =mayBeProtected → up ×2 | wallet | rest
   =mayBeTheirs → up | savings | rest ×2
-  =off → sub#0:amount | sub#1:step | sub#0:step | sub#1:amount
+  =off → sub#0:amount | sub#1:step | sub#0:step | sub#1:amount | sub#0:sum | sub#1:rest | sub#0:rest | sub#1:sum
+  =open → to | from
   =rest → sub#0:rest | sub#1:amount
+  =sum → add#0:a | add#1:b
   =whole → whole ×4 | departs.whole
   =worth → worth
   byBlock() → left
@@ -2293,6 +2296,7 @@ live/money/once.ts
   isApart() compare#0 → add#0:by | add#1:by
   isApart() → worth ×2 | left | whole ×3
   moved() → rest
+  parts() → rest
 live/money/orders-wallet.ts
   .amount → add#0:amount
   .asset → gives | got ×2
@@ -11397,25 +11401,29 @@ ui/glass/money-lines.ts
 ui/glass/money-picture.tsx
   .--size → amount
   .from → from
-  =Coin → many·5 | amount | price | did | v | change24h ×2
+  .has → amount
+  .moved → change24h
+  .price → price
+  .size → value
+  =all → size ×2
   =can → from | to
   =cols → max·3
   =el → target
   =full → from | to | most
   =good → from
   =held → abs#0:amount
-  =k → value
   =lying → onItsWay
-  =most → max·1e-9 | max#1:amount
+  =most → size | max·1e-9 | max#1:amount
   =out → leaves
   =own → value
   =road → from ×2 | to
-  =said → value
   =spends → stands
   =stays → amount
   =summed → add#0:a | add#1:b
+  =text → value
   =today → value
   =whose → target
+  Dollars → many·5 | has | price | made | worth | moved
   From # to… → from
   Held() cash#0 → amount ×2
   Held() map#0 → many·5
@@ -11427,7 +11435,6 @@ ui/glass/money-picture.tsx
   You can pay it by name, free → amount ×2
   amount=<Held → amount
   aside=<Vessel → amount ×2
-  size=<Coin → size ×2
   title=<p → needs
   …Balance unknown right now. Only you hold the key. No balance → needs
   …in 24h → made
@@ -17242,7 +17249,7 @@ ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
 ui/glass/money-form.tsx → 4 | 22
 ui/glass/money-lately.tsx → 0 | 4
-ui/glass/money-picture.tsx → 0 | 11
+ui/glass/money-picture.tsx → 0 | 12
 ui/glass/money-routes.tsx → 4 | 4
 ui/glass/money.tsx → 17 | 4
 ui/glass/palette.tsx → 0 | 8
