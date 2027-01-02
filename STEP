@@ -1,8 +1,5 @@
 const p = g.page; const b = (n) => p.getByRole('button', { name: n }).filter({ visible: true }).last();
-await p.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last().click().catch(() => p.keyboard.press('Escape')); await kit.wait(1500);
-print(at(), 'home'); await g.snap('10-home'); print('PRESS', (await kit.pressable(p)).slice(0, 2500));
-await p.getByRole('button', { name: /^(BTC|Bitcoin).*Long/ }).filter({ visible: true }).first().click().catch((e) => print('no row ' + e.message.slice(0, 200))); await kit.wait(2000);
-print(at(), 'trade page'); await g.snap('11-trade'); print('PRESS', (await kit.pressable(p)).slice(0, 2500));
-const half = b(/^(Close half|Half)/); if (!(await kit.vis(half))) { print('no half'); return; }
-await half.click(); await kit.wait(2500); print(at(), 'half review'); await g.snap('12-half-review');
-const h = b(/^Hold to/); await h.click({ delay: 1200 }); await kit.wait(5000); print(at(), 'half done'); await g.snap('13-half-done'); print((await kit.squash(p.locator('body'))).slice(-1500)); print('PRESS', (await kit.pressable(p)).slice(0, 1500));
+await b(/^Open market/).click(); await kit.wait(1200); await b(/^Close now|^Close all|^Close BTC|^Close position/).click({ timeout: 2500 }).catch(async () => { print('CLOSE?', await kit.pressable(p)); await p.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).nth(1).click({ timeout: 2500 }); });
+await kit.wait(2000); print(at(), 'close review'); await g.snap('14-close-review');
+await b(/^Hold to/).click({ delay: 1200 }); await kit.wait(4500); print(at(), 'closed'); await g.snap('15-closed'); print((await kit.squash(p.locator('body'))).slice(-900));
+await p.keyboard.press('Escape'); await kit.wait(600); await p.keyboard.press('Escape'); await kit.wait(1000); print(at(), 'home flat'); await g.snap('16-home-flat'); print((await kit.squash(p.locator('body'))).slice(0, 700));
