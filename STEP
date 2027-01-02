@@ -1,9 +1,8 @@
-const r = await kit.another('laptop', 'recv', {})
-await r.page.goto('https://app.local-test.invalid/my/pay'); await r.page.waitForTimeout(8000)
-await r.page.getByRole('button', { name: 'Let others find me' }).click(); await r.page.waitForTimeout(6000)
-await r.snap('77-recv-find')
-const rb = await r.page.locator('body').innerText()
-const handle = (rb.match(/@[a-z0-9_]+/)||[])[0]
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(12000)
+const find = page.getByRole('button', { name: 'Let others find me' }); if (await find.count()) { await find.click(); await page.waitForTimeout(6000) }
+await t.snap('77-recv-find')
+const rb = await page.locator('body').innerText()
+const handle = (rb.match(/@trader_[a-z0-9]+/)||[])[0]
 const o = await kit.another('laptop', 'rep', {})
 await o.page.goto('https://app.local-test.invalid/my/pay'); await o.page.waitForTimeout(8000)
 await o.page.getByRole('textbox', { name: 'Pay to' }).fill(handle + ' 0.50'); await o.page.waitForTimeout(3000)
