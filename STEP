@@ -1,8 +1,7 @@
-await page.keyboard.press('Escape');
-await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Cancel all' }).click();
-await page.waitForTimeout(3000);
-await t.snap('c8-cancel-all-review');
-const txt = await page.locator('body').innerText();
-const k = txt.search(/Review ·/);
-return k<0 ? 'no review panel: '+txt.slice(0,800) : txt.slice(k, k+700);
+await page.getByRole('button', { name: 'Go back' }).click().catch(()=>{});
+t = await home('phone');
+await t.snap('p1-home');
+await t.ask('remove my btc stop loss');
+await page.waitForTimeout(2000);
+await t.snap('p2-ask');
+return 'ok';
