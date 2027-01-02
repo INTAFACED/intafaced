@@ -1,5 +1,14 @@
-await page.goto(`${kit.PUBLIC}/uc/account`);
 const l = page.getByRole('button', { name: /Your stop loss on/ });
-await l.first().waitFor({timeout:12000}).catch(()=>{});
-print(page.url(), JSON.stringify(await l.allInnerTexts()));
-await t.snap('4-frozen');
+await l.filter({hasText:'SOL'}).click();
+const h = page.getByRole('button', { name: /^(Hold to|Confirm|Allow|Agree)/ }).filter({visible:true});
+await h.first().waitFor({timeout:8000}).catch(()=>{});
+print(page.url(), JSON.stringify(await h.allInnerTexts()));
+await t.snap('5-review');
+if (await h.count()) {
+  await h.last().click({ delay: 1500 });
+  await page.waitForTimeout(4000);
+  await t.snap('6-after');
+  await page.goto(`${kit.PUBLIC}/uc/account`);
+  await l.first().waitFor({timeout:12000}).catch(()=>{});
+  print(JSON.stringify((await l.allInnerTexts()).map(x=>x.split('\n')[0])));
+}
