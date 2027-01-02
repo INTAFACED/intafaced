@@ -1,7 +1,8 @@
 const out={};
-await t.draws(4); await t.snap('l-savings-panel');
-let a=await page.locator('body').innerText(); out.panel=a.slice(-700);
-await page.getByRole('button',{name:'Open your savings'}).click(); await t.draws(8); await t.snap('l-savings-stopped');
-a=await page.locator('body').innerText(); out.room=a.slice(-1200);
-out.inputs=await page.locator('input:visible').evaluateAll(els=>els.map(e=>e.closest('label')?.innerText||e.placeholder));
+await page.getByRole('textbox').last().fill('900'); await t.draws(6);
+let a=await page.locator('body').innerText(); out.form=a.slice(a.indexOf('Keep in wallet\n$'), a.indexOf('Deposits and withdrawals'));
+const save=page.getByRole('button',{name:/^(Save|Turn on savings|Keep|Change|Review)/}); out.nsave=await save.count();
+if(out.nsave){ await save.first().click(); await t.draws(6); if(await page.getByRole('button',{name:/Hold/}).count()) await globalThis.hold(page,/Hold/); await t.draws(10); await new Promise(r=>setTimeout(r,5000)); }
+await t.draws(6); await t.snap('l-savings-putin-stopped');
+a=await page.locator('body').innerText(); out.after=a.slice(a.indexOf('Savings balance'));
 return out;
