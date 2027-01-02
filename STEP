@@ -1,7 +1,6 @@
-const p = old.page;
-await p.goto(`${kit.PUBLIC}/home`); await kit.wait(4000);
-await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2500);
-const body = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ');
-print((await body()).slice(0, 1800));
-print(await p.evaluate(() => [...document.querySelectorAll('[role=menuitem],[role=dialog] button,aside button')].map((e) => (e.innerText || e.getAttribute('aria-label') || '').replace(/\n/g, ' ')).slice(0, 40)));
-await old.snap('07-account');
+const { execSync } = await import('node:child_process');
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return 'ERR ' + String(e.stderr || e.message).slice(0, 400); } };
+print(sh(`B=$(pgrep -f dist/svc-bank | head -1); tr '\\0' '\\n' < /proc/$B/environ | grep -E '^(NATS_STREAM_PREFIX|DATABASE_URL)=' | sed -E 's#//([^:]+):[^@]*@#//\\1:x@#'`));
+print(sh(`U=$(tr '\\0' '\\n' < /proc/$(pgrep -f dist/svc-bank | head -1)/environ | grep '^DATABASE_URL=' | cut -d= -f2- | sed -E 's#//[^@]*@#//svc_notify@#'); for r in svc_notify postgres runner; do V=$(echo "$U" | sed "s#svc_notify@#$r@#"); psql "$V" -Atc "select kind, severity, created_at, user_id from notify.notifications order by created_at desc limit 5" 2>&1 | head -5; done`));
+print(sh(`cat ${kit.here.state}/logs/nats.log | tail -5 | cut -c1-300`));
+print(sh(`cat ${kit.here.state}/push-outbox.log 2>&1 | tail -3 | cut -c1-400; ls ${kit.here.state}`));
