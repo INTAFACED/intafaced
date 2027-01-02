@@ -1,11 +1,2 @@
-const r=[];
-await t.snap('11-before-spread');
-const box = page.getByLabel('Spread over time').locator('visible=true').first();
-if (!(await box.count())) { await page.getByRole('button',{name:'Open the desk'}).locator('visible=true').first().click({timeout:5000}).catch(e=>r.push(e.message.slice(0,200))); await page.waitForTimeout(2000); }
-await page.getByText('Spread over time').locator('visible=true').first().click({timeout:8000});
-await page.getByLabel('Size').locator('visible=true').first().fill('600');
-await page.waitForTimeout(1500);
-await t.snap('12-spread-form');
-r.push((await page.locator('input:visible').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')+'/'+e.labels?.[0]?.innerText+'='+e.value))).join(' | '));
-r.push((await page.locator('button:visible').allInnerTexts()).filter(x=>/review/i.test(x)).join(' | '));
-return r.join('\n');
+await page.waitForTimeout(500); await t.snap('12-spread-form');
+return (await page.locator('input:visible').evaluateAll(es=>es.map((e,i)=>i+':'+e.type+' '+e.getAttribute('aria-label')+'/'+(e.labels?.[0]?.innerText||'')+'='+e.value))).join(' | ');
