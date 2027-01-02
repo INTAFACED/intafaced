@@ -1,12 +1,6 @@
 const p=t.page;
-await p.getByRole('button',{name:'Close',exact:true}).first().click({timeout:1500}).catch(()=>{}); 
-await p.mouse.move(640,300); await p.waitForTimeout(300);
-const pull=async(a,b)=>{ await p.mouse.move(...a); await p.waitForTimeout(150); await p.mouse.down(); for(let i=1;i<=8;i++){await p.mouse.move(a[0]+(b[0]-a[0])*i/8,a[1]+(b[1]-a[1])*i/8); await p.waitForTimeout(30);} await p.waitForTimeout(400); };
-const clip={x:250,y:90,width:900,height:700};
-await pull([800,679],[800,655]); await t.snap('hand'); await p.mouse.up(); await p.waitForTimeout(1500); await t.snap('asked');
-print(await p.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].map(x=>x.innerText.replace(/\s+/g,' ').slice(0,300)).filter(Boolean)));
-await p.keyboard.press('Escape'); await p.waitForTimeout(1500); await t.snap('no');
-await pull([800,679],[800,655]); await p.mouse.up(); await p.waitForTimeout(1500);
-await p.keyboard.press('Enter'); await p.waitForTimeout(4000); await t.snap('yes');
-print(await p.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].map(x=>x.innerText.replace(/\s+/g,' ').slice(0,300)).filter(Boolean)));
-await p.keyboard.press('Escape'); await p.waitForTimeout(1500); await t.snap('after');
+const pull=async(a,b)=>{ await p.mouse.move(...a); await p.waitForTimeout(150); await p.mouse.down(); for(let i=1;i<=8;i++){await p.mouse.move(a[0]+(b[0]-a[0])*i/8,a[1]+(b[1]-a[1])*i/8); await p.waitForTimeout(30);} await p.waitForTimeout(300); };
+const rev=()=>p.evaluate(()=>{const e=[...document.querySelectorAll('*')].find(x=>x.children.length===0&&/^Review ·/.test(x.textContent)&&x.tagName!=='BUTTON'); return e?.closest('div[class]')?.parentElement?.innerText.replace(/\s+/g,' ').slice(0,200)});
+await pull([800,654],[800,700]); await p.mouse.up(); await p.waitForTimeout(1200); await t.snap('no-asked'); print(await rev());
+await p.keyboard.press('Escape'); await p.waitForTimeout(1500); await t.snap('no-after');
+await p.getByText('Latest',{exact:true}).first().click(); await p.waitForTimeout(1500); await t.snap('latest');
