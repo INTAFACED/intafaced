@@ -1,6 +1,4 @@
-const s = Date.now();
-await me.page.mouse.click(61, 627);
-const c = Date.now()-s;
+await me.page.mouse.move(195, 400);
+await me.page.mouse.wheel(0, 500);
 await me.page.waitForTimeout(700);
-await me.snap('17');
-return c;
+await me.snap('18');
