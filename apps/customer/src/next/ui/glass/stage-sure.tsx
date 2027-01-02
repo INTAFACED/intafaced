@@ -1,4 +1,6 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
+import { useElsewhere } from '../account-scope.ts';
+import { scopeOf } from '../sent/sent.ts';
 import { Affords } from '../columns/afford.tsx';
 import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
@@ -330,6 +332,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     turn('checking');
+    const scope = scopeOf(plug);
     sendReviewed(
       plug,
       r,
@@ -339,7 +342,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       () => turn('sending'),
       (out, words, d, times) => {
         turn('sent');
-        after({ k: 'done', draft: d, out, words, ...times }, market ? coinOf(plug, market) : null);
+        after({ k: 'done', draft: d, out, words, ...times, scope }, market ? coinOf(plug, market) : null);
       },
     );
   };
@@ -852,8 +855,16 @@ export function LostIs(p: { market: string; words: string; since: number; only?:
   );
 }
 type ReceiptAsk = Omit<Extract<Page, { k: 'done' }>, 'k'>;
-export const Receipt = (p: ReceiptAsk): JSX.Element =>
-  p.draft.do === 'leave' && p.out.result === 'accepted' ? <WalkedAway out={p.out} /> : <ReceiptOf {...p} />;
+export function Receipt(p: ReceiptAsk): JSX.Element {
+  const elsewhere = useElsewhere(usePlug(), p);
+  if (elsewhere)
+    return (
+      <div className="form receipt">
+        <Say warn>{elsewhere}</Say>
+      </div>
+    );
+  return p.draft.do === 'leave' && p.out.result === 'accepted' ? <WalkedAway out={p.out} /> : <ReceiptOf {...p} />;
+}
 function ReceiptOf({ draft, out, words, since, heard }: ReceiptAsk): JSX.Element {
   const plug = usePlug(),
     /** When it was sent, also where this page is opened again. */ [at] = useState(() => clock(since)),

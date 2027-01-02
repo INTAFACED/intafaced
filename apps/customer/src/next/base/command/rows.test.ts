@@ -2973,7 +2973,7 @@ it('requires a complete route and keeps a refused payment on that route', () => 
     expect(choose(words), words).toMatchObject({ id: 'money', off: null });
     expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', amount: '100', from: 'trading', to: 'wallet' });
   }
-  // One dollar or a thousand, also where more words stand around it. A coin's own number stays what it says (#20693).
+  // One dollar or a thousand, also where more words stand around it (#20693). Of a coin it is asked where they have a thousand times that much too.
   preview.mockClear();
   for (const words of [
     'withdraw 1.000 to',
@@ -2984,7 +2984,8 @@ it('requires a complete route and keeps a refused payment on that route', () => 
   ])
     expect(choose(words), words).toMatchObject({ title: 'Check the number', off: 'Type 1 or 1000.' });
   expect(preview).not.toHaveBeenCalled();
-  choose('withdraw 1.000 eth');
+  expect(choose('withdraw 1.000 eth')).toMatchObject({ off: 'Type 1 or 1000.' });
+  choose('withdraw 1.00 eth');
   expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ asset: 'ETH', amount: '1' }));
   expect(choose('move 50usdc to trading.')).toMatchObject({ id: 'money', off: null });
   expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', amount: '50', from: 'wallet', to: 'trading' });

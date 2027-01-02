@@ -5,6 +5,7 @@ import {
   createTradingSessionApi,
   createVenueWalletApi,
   heldKey,
+  letGo,
   joinLiveSession,
   keyFor,
   type ExpectedOwnerAction,
@@ -176,6 +177,13 @@ export function createAccess(person: Person, wallet: Wallet) {
   let current: SessionView | null = null;
   let running: Promise<void> | null = null;
   let visit = { user: person.userId() };
+
+  /** It was for one wallet, and until it ends the exchange takes an order from whoever has it. */
+  function forgetKey(userId: string): void {
+    const key = held ?? heldKey(userId);
+    held = null;
+    if (key) letGo(userId, key);
+  }
 
   const status = (): VenueUp | null => {
     const known = up.read();
@@ -525,6 +533,7 @@ export function createAccess(person: Person, wallet: Wallet) {
       });
     const who = whose(userId, mine);
     if (of?.who !== who) {
+      if (of) forgetKey(userId);
       of = {
         who,
         has: { trading: null, fee: null, stops: null },
@@ -719,6 +728,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     };
     const no = await taken();
     if (no) return no;
+    if (what === 'trading' && session === undefined && owner() === mine) forgetKey(userId);
     const over = () =>
       session === undefined
         ? of?.given[what] === null

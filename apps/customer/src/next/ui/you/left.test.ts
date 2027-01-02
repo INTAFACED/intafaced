@@ -16,6 +16,24 @@ import { leftOf, loanOf, listed, type Left, type LeftFrom } from './left.ts';
 // The rent below falls due on 2 January 2027, and this is the day before it. Once it is due the app rightly says other words.
 beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1, 12) }));
 afterAll(() => void vi.useRealTimers());
+// Catches: somebody who freezes and isn't told that the exchange still takes orders from a key their wallet allowed.
+it('names what can still trade at the exchange, until when, and never the permission for the stops', () => {
+  const until = (hour: number) => Date.UTC(2027, 0, 1, hour),
+    of = (frozen: boolean, ...traders: { id: string; ends: number | null }[]) => leftOf({ traders: known(traders) }, frozen),
+    app = { id: 'app', ends: until(18) };
+  expect(of(false, app, { id: 'stops', ends: null }).runs).toMatchObject([
+    { name: 'A trading permission at the exchange', at: { room: 'account', part: 'keys' } },
+  ]);
+  expect(of(true, app, { id: 's2.1', ends: until(20) }).decide).toMatchObject([
+    {
+      name: '2 trading permissions at the exchange',
+      more: expect.stringMatching(/until Fri 1 Jan, \d\d:00, but not withdraw. Only your wallet/),
+    },
+  ]);
+  expect(of(true, app, { id: '0xabc', ends: null }).decide[0]?.more).toContain('can trade until you end it');
+  expect(of(true, { id: 'app', ends: until(11) }, { id: 'stops', ends: null })).toMatchObject({ decide: [], runs: [] });
+  expect(leftOf({ traders: { is: 'unknown', why: '' } }, true).unread).toEqual(['your trading permissions']);
+});
 const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'known', value, at: 1 }),
   paid = (more: Partial<PayItem>): PayItem => ({
     id: 'p1',

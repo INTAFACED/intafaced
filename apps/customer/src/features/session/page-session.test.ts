@@ -29,7 +29,12 @@ it("tells the page's first picture who this is, as soon as the server has said i
   answers = () => new Response(JSON.stringify({ result: { data: session(ANN) } }), { status: 200 });
   await vi.advanceTimersByTimeAsync(10_000);
   expect(told.at(-1)).toBe(ANN);
+  const { DEVICE_SESSION_KEY_PREFIX, tabKeyStore } = await import('../../shared/device-session-key');
+  tabKeyStore().setItem(`${DEVICE_SESSION_KEY_PREFIX}${ANN}`, 'TEST key');
+  pageSession.commit(session(ANN));
+  expect(tabKeyStore().length).toBe(1);
   pageSession.commit(session(BEN));
+  expect(tabKeyStore().length, 'what signs for one person leaves before another is in').toBe(0);
   expect(told.at(-1)).toBe(BEN);
   pageSession.clear();
   expect(told.at(-1)).toBe(null);
