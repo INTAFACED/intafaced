@@ -1,8 +1,6 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a, b = globalThis.b.page;
-const hold = async (p) => { const h = p.getByRole('button', { name: /^Hold to approve/ }).last(); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await sleep(2200); await p.mouse.up(); };
-const t0 = Date.now(), at = () => Math.round((Date.now() - t0) / 1000) + ' s'; const head = async (p) => (await kit.squash(p.locator('.po-main'))).split('People 400')[0].slice(0, 260), foot = async (p) => (await kit.squash(p.locator('.po-main'))).slice(-260);
-await hold(a); await sleep(3000); print(at(), 'a', await head(a), '…', await foot(a));
-await b.goto(a.url()); await sleep(2500); print(at(), 'b', await head(b), '…', await foot(b)); print('b people', await b.locator('.po-people li').count());
-if (await b.getByRole('button', { name: /^Hold to approve/ }).count()) { await hold(b); print(at(), 'b held'); }
-let last = ''; for (let i = 0; i < 22; i++) { const h = await head(a); if (h !== last) { last = h; print(at(), h); } if (/Paid\b(?! from)/.test(h)) break; await sleep(3000); }
-await t.snap('p4-after');
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a, b = globalThis.b.page, desk = a.url();
+print('links', JSON.stringify(await a.locator('.po-main a').evaluateAll((x) => x.map((y) => y.textContent + ' ' + y.href)))); print('paid lines with a warning', await a.locator('.po-people .rk-warn').count());
+print('buttons left', JSON.stringify(await a.locator('.po-main button').evaluateAll((x) => x.map((y) => y.textContent))));
+await a.goto(`${kit.PUBLIC}/my/money`); await sleep(4000); print('owner money', (await kit.squash(a.locator('main, body').first())).slice(0, 900)); await t.snap('p5-money');
+await a.goto(`${kit.PUBLIC}/my/activity`); await sleep(3000); const act = await kit.squash(a.locator('body')); print('activity', act.slice(0, 500), 'times', act.split('595.02').length - 1);
+await b.goto(`${kit.PUBLIC}/my/money`); await sleep(3000); print('second money', (await kit.squash(b.locator('body'))).slice(0, 400));
