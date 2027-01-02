@@ -1,3 +1,4 @@
-await page.locator('input[placeholder="0"]:visible').fill('5'); await page.waitForTimeout(2500);
-await t.snap('pay-link-typed');
-return { btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).filter(x=>/link|send|pay|hold|review|\$5/i.test(x)) };
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3500);
+await t.snap('pay-link-review');
+const tx = await page.locator('body').innerText();
+return { tail: tx.slice(-900), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-8) };
