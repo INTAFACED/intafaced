@@ -1,9 +1,9 @@
-const ph = await open('phone');
-const p = ph.page;
-await p.getByRole('textbox', { name: 'Risk' }).fill('50');
-await p.waitForTimeout(800);
-await p.getByRole('button', { name: 'Review', exact: true }).click({ timeout: 8000 }).catch(()=>{});
-await p.waitForTimeout(5000);
-await ph.snap('risk-review');
+const origin = new URL(page.url()).origin;
+const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 } });
+const p = await ctx.newPage();
+await p.goto(origin + '/');
+await p.waitForTimeout(6000);
+await p.screenshot({ path: '/tmp/gh22/door-1.png' }).catch(()=>{});
 const txt = await p.locator('body').innerText();
-return txt.split('\n').slice(-32);
+globalThis.np = p;
+return { t: txt.slice(0,900), b: await p.getByRole('button').allInnerTexts() };
