@@ -198,7 +198,10 @@ export class Watch {
 
   private async lookAtPayments(head: Head): Promise<void> {
     const { sql, network, log } = this.app;
-    const open = await sql<PaymentRow[]>`SELECT * FROM payments WHERE outcome IS NULL ORDER BY NOT is_signed, created_at LIMIT 5000`;
+    // What can go now comes first. The times of a repeat that only begin later wait for it, however many there are.
+    const open = await sql<PaymentRow[]>`
+      SELECT * FROM payments WHERE outcome IS NULL
+      ORDER BY NOT is_signed, seen IS NULL AND stop_asked_at IS NULL AND valid_after >= ${head.time}, created_at LIMIT 5000`;
     // Also what nobody has signed here: whoever pays has the words, and can send the payment without us.
     await sideBySide(open, async (p) => {
       try {

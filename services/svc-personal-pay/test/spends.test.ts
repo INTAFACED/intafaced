@@ -357,6 +357,30 @@ it('svc-money hears what came back: the receipt says so, and the day has room fo
   ]);
 });
 
+// Catches: a day that stays used up for everybody, because payments that svc-money can't answer for are told first, round after round.
+it('what came back is told however many others nobody can answer for', async () => {
+  const [kit, lou] = [await w.person('kit', { dollars: 30 }), await w.person('lou', { dollars: 30 })];
+  const back = async (who: Human) => {
+    await w.ok(who, MONEY_DAY, { by: money.url, body: { day: '10' } });
+    const one = await held(who, { amount: '9' });
+    await bank.said({ id: one.id, said: 'not_made', signature: await word(one.payment, 'not_made') });
+    await is(one.id, 'returned');
+    await w.chain.finish();
+    return one.id;
+  };
+  const told = (who: Human) => until('the day to have room again', () => purse(who), { good: (p) => p.day.left === '10' });
+  const id = await back(kit);
+  await told(kit);
+  const row = (await w.app.sql<{ one: Record<string, unknown> }[]>`SELECT to_jsonb(s) AS one FROM spends s WHERE id = ${id}`)[0]?.one ?? {};
+  const names = Object.keys(row).filter((name) => !['id', 'is_signed', 'spend_id', 'back_told', 'created_at'].includes(name));
+  // svc-money never heard of these.
+  await w.app.sql.unsafe(`INSERT INTO spends (id, spend_id, created_at, ${names.join(', ')})
+    SELECT gen_random_uuid(), '0x' || encode(sha256(convert_to('other ' || n, 'UTF8')), 'hex'), created_at - interval '1 day', ${names.join(', ')}
+    FROM spends, generate_series(1, 150) n WHERE id = '${id}'`);
+  await back(lou);
+  await told(lou);
+});
+
 // Catches: a dollar promised to a shop and sent somewhere else, and one that is sent though svc-money's yes got lost and its owner was told no.
 it('svc-money promises it from the yes on: too little is refused, a lost yes is asked again, and a second payment can’t have the same dollars', async () => {
   const fay = await w.person('fay', { dollars: 10 });
