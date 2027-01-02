@@ -1,6 +1,5 @@
-const ph = globalThis.cl;
-const p = ph.page;
-const origin = new URL(page.url()).origin;
-await p.goto(origin + '/walk-away'); await p.waitForTimeout(9000);
-await ph.snap('walk-away');
-return (await p.locator('body').innerText()).split('\n').filter(Boolean).join(' | ').slice(0,1400);
+const lt = await home('laptop');
+await lt.close('BTC').catch(()=>{}); await lt.close('ETH').catch(()=>{});
+let n = 0;
+for (let i=0;i<8;i++){ await lt.long('SOL', 60, { stop: false }); await lt.close('SOL'); n++; }
+return n;
