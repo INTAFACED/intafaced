@@ -1,3 +1,1 @@
-console.log(page.viewportSize(), page.url());
-await t.snap('ask-spread2');
-console.log((await page.locator('body').innerText()).slice(0, 2500));
+return { url: page.url(), text: (await page.locator('body').innerText()).slice(0, 2000) };
