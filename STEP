@@ -1,27 +1,12 @@
-const { g, found } = globalThis;
-const u = found.user, bits = [u, u.slice(0, 6), u.slice(2, 6), u.slice(-4)];
-globalThis.red = (s) => bits.reduce((x, b) => x.replace(new RegExp(b, 'gi'), '····'), s);
-globalThis.txt = async (p = g.page) => globalThis.red((await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '));
-globalThis.mask = (p = g.page) => p.evaluate((bits) => {
-  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (w.nextNode()) for (const b of bits) { const r = new RegExp(b, 'gi'); if (r.test(w.currentNode.data)) w.currentNode.data = w.currentNode.data.replace(r, '····'); }
-  for (const i of document.querySelectorAll('input')) if (/0x[0-9a-f]{40}/i.test(i.value)) i.style.filter = 'blur(9px)';
-}, bits);
-const t0 = Date.now();
-await g.page.getByRole('button', { name: 'Import from Hyperliquid', exact: true }).click();
-await g.settle(); print('after press', (await txt()).slice(0, 700)); await g.snap('02-address');
-await g.page.getByLabel('Public Hyperliquid address').fill(u);
-await g.page.getByRole('button', { name: 'View account', exact: true }).click();
-const t1 = Date.now();
-await g.page.waitForFunction(() => /Equity|equity|Open positions|went wrong|can’t/.test(document.body.innerText) && !/Reading your account|Loading…/.test(document.body.innerText), null, { timeout: 40000 }).catch(() => print('no answer in 40 s'));
-await g.settle(); print('read in ms', Date.now() - t1, 'url', red(g.page.url()));
-await kit.wait(2500);
-globalThis.s2 = await info({ type: 'clearinghouseState', user: u });
-globalThis.spot = await info({ type: 'spotClearinghouseState', user: u });
-globalThis.port = await info({ type: 'portfolio', user: u });
-globalThis.oo = await info({ type: 'frontendOpenOrders', user: u });
-print('APP', (await txt()).slice(0, 5000));
-print('HL', JSON.stringify(s2.marginSummary), JSON.stringify(s2.assetPositions.map((a) => a.position)), 'spot', JSON.stringify(spot.balances), 'orders', JSON.stringify(oo.map((o) => [o.coin, o.side, o.sz, o.limitPx, o.orderType])).slice(0, 600));
-print('HL pnl', JSON.stringify(port.map(([k, v]) => [k, v.vlm, v.pnlHistory.at(-1)?.[1], v.accountValueHistory.at(-1)?.[1]])));
-await mask(); await g.snap('03-read');
-print('press:', red(JSON.stringify(await kit.pressable(g.page))).slice(0, 1500));
+const { g } = globalThis;
+await kit.wait(1500);
+print('later', (await txt()).slice(150, 2300));
+await mask(); await g.snap('04-read-later');
+for (const name of [/ten minutes/i, /left alone tonight/i]) {
+  const b = g.page.getByRole('button', { name }).or(g.page.getByRole('link', { name })).first();
+  if (await kit.vis(b)) { await b.click(); await g.settle(); await kit.wait(2500); print(String(name), (await txt()).slice(150, 2600)); await mask(); await g.snap('05-' + String(name).replace(/\W+/g, '')); await g.page.keyboard.press('Escape'); }
+  else print('no', String(name));
+}
+const perDay = {}; for (const f of found.f) { const d = new Date(f.time).toISOString().slice(0, 10); perDay[d] = (perDay[d] ?? 0) + +f.closedPnl - +f.fee; }
+print('HL fills', found.f.length, 'net by day', JSON.stringify(perDay), 'coins', JSON.stringify([...new Set(found.f.map((f) => f.coin))]));
+print('last five', JSON.stringify(found.f.slice(0, 5).map((f) => [f.coin, f.dir, f.sz, f.px, f.closedPnl, f.fee, new Date(f.time).toISOString()])));
