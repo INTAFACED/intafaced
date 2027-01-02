@@ -1,6 +1,7 @@
 const out={};
 const p=globalThis.p;
-await p.draws(20); await p.snap('p-savings-panel2');
-let s=await p.page.locator('body').innerText(); out.tail=s.slice(-600);
-out.b=(await p.page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(0,30);
+await p.page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await p.draws(8); await p.snap('p-savings-out-review');
+if(await p.page.getByRole('button',{name:/Hold/}).count()) await globalThis.hold(p.page,/Hold/);
+await new Promise(r=>setTimeout(r,30000)); await p.draws(10); await p.snap('p-savings-out');
+let s=await p.page.locator('body').innerText(); out.s=s.slice(s.indexOf('Savings balance'), s.indexOf('Savings balance')+300); out.st=s.includes('You stopped payments');
 return out;
