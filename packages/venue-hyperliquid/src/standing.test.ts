@@ -528,6 +528,25 @@ describe('the orders that wait, asked for one by one', () => {
     expect(await s.look(ORDERS)).toEqual([asked]);
   });
 
+  // Catches: an order, or a job of ours, that is given the short list an exit read a moment ago, without what was placed at the exchange itself.
+  it.each([
+    ['exit', 'order'],
+    ['exit', 'background'],
+    ['watch', 'order'],
+    ['person', 'order'],
+  ] as const)('are read as a list right after the %s asked for each, where it is for %s', async (before, lane) => {
+    const s = await began([waits(1)]);
+    await s.pass(20_000);
+    s.venue.orders([]);
+    const all = [waits(2), waits(1)];
+    s.account.orders = all;
+    s.caller.lane = before;
+    expect(await s.look(ORDERS)).toEqual(['orderStatus']);
+    s.caller.lane = lane;
+    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+    expect(await s.venue.read(ORDERS)).toEqual(all);
+  });
+
   // Catches: somebody with three orders whose list is never whole, because each time there is room for two of them and for the third there isn't.
   it('are asked for together or not at all', async () => {
     const lists = new WaitingOrders();
@@ -559,6 +578,23 @@ describe('the orders that wait, asked for one by one', () => {
     expect(await s.look(ORDERS)).toContain('frontendOpenOrders');
     await page;
   });
+
+  // Catches: the page, or the watch, given what an exit read a moment ago, for which nobody looked whether a stop is missing from it.
+  it.each(['person', 'watch'] as const)(
+    'are read as a list for a %s right after an exit asked for each, where no stop covers the trade',
+    async (lane) => {
+      const s = await began([], { held: true });
+      await s.pass(20_000);
+      s.venue.orders([]);
+      const all = [waits(1)];
+      s.account.orders = all;
+      s.caller.lane = 'exit';
+      expect(await s.venue.read(ORDERS)).toEqual([]);
+      s.caller.lane = lane;
+      expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+      expect(await s.venue.read(ORDERS)).toEqual(all);
+    },
+  );
 
   // Catches: somebody told that their trade has no stop, or that a part of it has none, though they had set it at the exchange itself a minute before.
   it.each([

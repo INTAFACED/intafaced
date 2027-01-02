@@ -212,6 +212,8 @@ interface Kept {
   readonly type: string;
   /** Worked out from what we sent since it was read: a page that shows it asks again first. */
   readonly isCarried?: boolean;
+  /** Orders that were asked for one by one: one that was placed at the exchange itself can be missing. `uncovered`: also a stop that somebody lacks. */
+  readonly short?: 'covered' | 'uncovered';
 }
 /** What was known to be true of an account at a moment. */
 export interface StandsNow {
@@ -670,7 +672,8 @@ export abstract class HyperliquidCore {
     const now = this.clock().getTime();
     const pushed = confirmFills ? undefined : seat?.latest(body);
     if (pushed !== undefined) this.keepPushed(key, { ...pushed, user, type });
-    const kept = this.kept.get(key);
+    const last = this.kept.get(key);
+    const kept = last !== undefined && this.isEnough(last) ? last : undefined;
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     // Whether a stop still waits is never answered from before, except to a page, which says of when it is.
     const wantsRead = ORDER_LISTS.has(type) && (this.laneOf() !== 'person' || kept?.isCarried === true);
@@ -724,6 +727,7 @@ export abstract class HyperliquidCore {
       const wanted = () => [...callers].some((one) => one?.aborted !== true);
       let startedMs = now;
       let waitsForRoom = this.weightBudget !== null;
+      let short: Kept['short'];
       const send = () => {
         startedMs = this.clock().getTime();
         const how = { retry429: true, onRoom: () => void (waitsForRoom = false), wanted, hasRoom };
@@ -736,10 +740,12 @@ export abstract class HyperliquidCore {
           };
           if (!isOneByOne) return whole();
           const isLeaving = this.laneOf() === 'exit';
-          return this.ordersOneByOne({ key, user }, { ...how, of: (askedMs) => (startedMs = askedMs) }).then(async (text) =>
+          return this.ordersOneByOne({ key, user }, { ...how, of: (askedMs) => (startedMs = askedMs) }).then(async (text) => {
             // Nobody hears that a trade has no stop, or too small a one, because they set it at the exchange itself a minute ago.
-            text !== null && (isLeaving || (await this.coversAll(key, user, text))) ? text : whole(),
-          );
+            if (text === null || !(isLeaving || (await this.coversAll(key, user, text)))) return whole();
+            short = isLeaving ? 'uncovered' : 'covered';
+            return text;
+          });
         }
         const isPageMoney = MONEY_READS.has(type) && user !== null && body.dex === undefined && this.laneOf() === 'person' && !hasRoom;
         if (isPageMoney && (this.moneyRoom.has(user) || this.weightBudget?.hasRoom('person', user, 4) === false))
@@ -770,7 +776,7 @@ export abstract class HyperliquidCore {
           const text = newer ?? answered;
           if (text !== answered) this.streamed(body, text);
           if (epoch === this.epochOf(user, type)) {
-            this.keep(key, { text, user, type }, startedMs);
+            this.keep(key, { text, user, type, ...(short === undefined ? {} : { short }) }, startedMs);
             if (user !== null) this.standing?.learn({ key, user, type, text, askedMs: startedMs });
           }
           if (sinceOf) this.noteLongest(body, text, forShorter);
@@ -844,6 +850,12 @@ export abstract class HyperliquidCore {
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
+  }
+
+  /** Whether this kept answer may be given in this lane: a short list of orders never where the whole one is needed. */
+  private isEnough({ short }: Kept): boolean {
+    const lane = this.laneOf();
+    return short === undefined || lane === 'exit' || (short === 'covered' && ONE_BY_ONE.has(lane));
   }
 
   /** Whether the list of what waits was read whole lately enough to go on from there. */
@@ -1107,7 +1119,7 @@ export abstract class HyperliquidCore {
     return epoch === undefined ? 0 : NAMED_READS.has(type) ? (epoch.named.get(type) ?? 0) : epoch.orders;
   }
 
-  private keep(key: string, read: { text: string; user: string | null; type: string }, askedMs?: number): void {
+  private keep(key: string, read: Pick<Kept, 'text' | 'user' | 'type' | 'short'>, askedMs?: number): void {
     const now = this.clock().getTime();
     if (this.kept.size >= 2_000)
       for (const [k, v] of this.kept) {
