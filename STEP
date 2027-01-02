@@ -1,0 +1,8 @@
+const o = await kit.another('laptop', 'older', { older: true }); globalThis.__o = o; const p = o.page;
+const S = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+await o.go('/money'); await p.waitForTimeout(6000);
+print((await S()).slice(0, 900));
+await p.getByRole('button', { name: 'Take back' }).filter({ visible: true }).first().click(); await p.waitForTimeout(1500);
+print('BUTTONS', (await p.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).join(' | ').slice(0, 900));
+print('INPUTS', await p.locator('input:visible').evaluateAll((all) => all.map((i) => `${i.getAttribute('aria-label')}=${i.value}`).join(' | ')));
+await o.snap('before');
