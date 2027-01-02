@@ -5,7 +5,7 @@ export default {
   for: 'Scan an Indonesian till’s code and pay from your wallet or Spending. The shop gets rupiah.',
   never: [
     'The hold shows the whole price, any charge, our part and the rate. We take 2% at most, nothing on a trader’s first $300 a month.',
-    'Paid once, unpaid, or money back. Our contract gives the partner dollars only after it paid the shop.',
+    'Paid once, unpaid, or money back. The partner gets dollars from our contract only after paying the shop.',
     'A known name with another number is said before the hold.',
     'Every screen says: Simulated money. Not a real payment.',
   ],
