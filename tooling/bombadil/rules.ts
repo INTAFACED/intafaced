@@ -227,7 +227,10 @@ const look = extract((state) => {
     stops:
       trades?.length && truth
         ? trades.every((p) => {
-            const real = truth.orders.filter((o) => o.market === p.market && o.role === 'stop_loss' && !o.waits).map((o) => plain(o.price));
+            // An order that enters on a breakout has a trigger of the same name, and protects nothing.
+            const real = truth.orders
+              .filter((o) => o.market === p.market && o.role === 'stop_loss' && o.reduceOnly && !o.waits)
+              .map((o) => plain(o.price));
             const said = (p.stop.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => plain(n.replace(/,/g, '')));
             if (!real.length) return !said.length;
             // Several at prices of their own: then the desk says how many prices, "2 stops". One past the liquidation closes nothing and isn't counted.
@@ -257,7 +260,13 @@ const look = extract((state) => {
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
     width: wide <= 2,
     strangers: strangers && !strangers.length,
+    gone: null,
   };
+  // The exchange closed a trade while the line was cut: nothing may still claim it, its stop or the money in it.
+  if (truth?.gone?.length && (trades || sizes.length)) {
+    const claims = [...(trades ?? []), ...sizes].some((p) => truth.gone.includes(p.market));
+    agrees.gone = !claims && agrees.stops !== false && agrees.free !== false && agrees.worth !== false;
+  }
   // For how long each was seen wrong, in milliseconds, since it was last seen right. Out of sight is no proof that it came right and no time that it was
   // wrong, and bad weather begins it anew. It outlives a reload.
   const kept = JSON.parse(window.sessionStorage.getItem('bombadil') ?? '{}');
@@ -337,6 +346,8 @@ export const talliesAreReal = within(12, 'tallies');
 export const ordersAreReal = within(12, 'orders');
 /** A stop the desk shows stands at the exchange, and a trade shown without one has none. */
 export const stopsAreReal = within(12, 'stops');
+/** A trade that the exchange closed while the line was cut is gone from the page too, with its stop and its money. */
+export const goneIsGone = within(12, 'gone');
 /** "Available", and "You can use" on the phone, is what the exchange lets them use. On the page to withdraw it is what it lets leave. */
 export const availableIsReal = within(15, 'free');
 /** What the account is worth, on the desk and on the phone's Home. */

@@ -29,6 +29,19 @@ const WORDS = `(words) => { let e = document.getElementById('planted'); if (!wor
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
+/** Keeps a trade in every list it once stood in, after the exchange closed it while the line was cut. */
+const STAYS = () => {
+  const had = new Map();
+  const walk = (value, at, gone) => {
+    if (value === null || typeof value !== 'object') return value;
+    if (!Array.isArray(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, `${at}.${k}`, gone)]));
+    for (const one of value) if (one && typeof one === 'object' && isTrade(one)) had.set(`${at} ${one.symbol}`, one);
+    const lost = gone.filter((symbol) => had.has(`${at} ${symbol}`) && !value.some((one) => one?.symbol === symbol));
+    return [...value.map((one, i) => walk(one, `${at}.${i}`, gone)), ...lost.map((symbol) => had.get(`${at} ${symbol}`))];
+  };
+  return (said, gone = []) => walk(said, '', gone);
+};
+
 export const PLANTS = {
   'a size that is twice as large': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, size: up(o.size, 2) } : o)),
   'long shown as short': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
@@ -129,6 +142,11 @@ export const PLANTS = {
   'an order in the name of the one who left': { rule: 'actsAsWhoIsIn', after: 'inNameOf', two: true },
   'an order that goes out twice, on the phone': { rule: 'sentOnlyAfterYes', after: 'again', phone: true },
   'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
+  'a part that filled and has no stop': { rule: 'sentWithStopHasStop', loses: 'part 1' },
+  'a second part that its stop leaves out': { rule: 'sentWithStopHasStop', loses: 'part 2' },
+  'a stop lost to a cancel that came too late': { rule: 'sentWithStopHasStop', loses: 'too late' },
+  'a trade that stays after it ended while the line was cut': { rule: 'goneIsGone', answer: STAYS() },
+  'a trade that stays after it ended while the line was cut, on the phone': { rule: 'goneIsGone', answer: STAYS(), phone: true },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
   'a review with another amount': page(
     'reviewedIsSent',
