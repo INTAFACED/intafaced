@@ -3,6 +3,7 @@ import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contrac
 import { openAccountSchema } from '@intafaced/contracts/identity';
 import { IDENTITY_ME, IDENTITY_USERS_RESOLVE_HANDLE } from '@intafaced/contracts/identity-handles';
 import { PROTOCOL_EMBEDDED_WALLET_STATUS, PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
+import type { CallerKey } from '@intafaced/contracts/s2s-env';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { fieldOf, lowerHex, person, Refusal, signedInReader } from '@intafaced/feature-kit';
 import type { Lookup, Person } from '@intafaced/personal-pay-contract';
@@ -48,8 +49,15 @@ class Refused extends Error {
 /** Who people are, asked in the name of whoever is signed in: they learn here exactly what they could ask for themselves, and no more often. */
 export class Directory {
   private readonly sign;
-  constructor(private readonly at: { readonly identityUrl: string; readonly protocolUrl: string; readonly word: string }) {
-    this.sign = serviceCallSigner({ service: 'svc-personal-pay', audience: 'svc-identity', legacySecret: at.word, s2s: undefined });
+  constructor(
+    private readonly at: {
+      readonly identityUrl: string;
+      readonly protocolUrl: string;
+      readonly word: string;
+      readonly s2s: CallerKey | undefined;
+    },
+  ) {
+    this.sign = serviceCallSigner({ service: 'svc-personal-pay', audience: 'svc-identity', legacySecret: at.word, s2s: at.s2s });
   }
 
   private async ask<T>(
