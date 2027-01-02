@@ -1,5 +1,7 @@
-const pp = ph.page;
-await pp.goto(new URL('/my', pp.url()).href); await pp.waitForTimeout(6000);
-await pp.getByText('Orden desde tu propia billetera', {exact:true}).first().click({timeout:8000}); await pp.waitForTimeout(7000);
-await ph.snap('esm-06-ownwallet');
-return { tri: (await pp.locator('body').innerText()).match(/[^\n]*(trimestre|cuarto|La mitad)[^\n]*/gi), press: (await kit.pressable(pp)).slice(0,900) };
+await page.goto(new URL('/my', page.url()).href); await page.waitForTimeout(5000);
+for (let k=0;k<3;k++){ const c = page.getByRole('button', { name: /^(Cerrar|Cerrar esta página)$/ }); if (await c.count()) { await c.last().click().catch(()=>{}); await page.waitForTimeout(700);} }
+await page.getByText('Orden desde tu propia billetera', {exact:true}).first().click({timeout:8000}); await page.waitForTimeout(7000);
+await t.snap('es-ownwallet-again');
+const a = (await page.locator('body').innerText()).match(/[^\n]*(trimestre|cuarto)[^\n]*/gi);
+await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(4000);
+return { a };
