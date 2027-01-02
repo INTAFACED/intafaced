@@ -31,7 +31,7 @@ import {
 } from './beta-rooms.mjs';
 import { clearStands, makeStand, networkOf, pageOf, standAt } from './beta-rooms-stand.mjs';
 import { PARTS, ROOMS, edgeRooms, onBeta, pagesBeside, partSettings, readsOurChain, roomsIn, walletNodesWith } from './beta-rooms-list.mjs';
-import { closeGap, openGap } from '../scripts/local-test-chain-missing.mjs';
+import { chainGapPath, closeGap, openGap } from '../scripts/local-test-chain-missing.mjs';
 import { pgTuningFlags } from '../scripts/local-test-db-state.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
@@ -163,7 +163,9 @@ test('a room starts again on its own new version or setting, and stays up for an
 // Catches: get paid and payouts that stay shut after the TEST chain went on from an older copy, because they remember a block that is gone (#23600).
 test('a room on our TEST chain begins again after that chain went back, once, and no other room does', async () => {
   const paths = roomPaths(folder('went-back'));
-  fs.mkdirSync(path.dirname(paths.chainGap), { recursive: true });
+  // Where the stack keeps its secrets it keeps this too, on the beta and on a machine for a walk.
+  const chainGap = chainGapPath(path.dirname(paths.stackSecrets));
+  fs.mkdirSync(path.dirname(chainGap), { recursive: true });
   const ours = ROOMS.filter(readsOurChain).map((one) => one.name);
   assert.deepEqual(ours.sort(), ['firm-payouts', 'get-paid', 'money', 'people-pay', 'savings']);
   const { PERSONAL_PAY_RPC_URL } = ROOMS.find((one) => one.name === 'people-pay').settings;
@@ -186,14 +188,14 @@ test('a room on our TEST chain begins again after that chain went back, once, an
     await turns(40);
   };
   await until(() => started.on === 1 && started.beside === 1);
-  const gap = openGap(paths.chainGap, { block: 7, savedAt: 1_000 }, 900_000);
+  const gap = openGap(chainGap, { block: 7, savedAt: 1_000 }, 900_000);
   await looks();
   assert.deepEqual(started, { on: 1, beside: 1 }, 'not before its tables are right');
-  closeGap(paths.chainGap, gap, { anew: true, failed: false });
+  closeGap(chainGap, gap, { anew: true, failed: false });
   await looks();
   await until(() => started.on === 2);
   // The next stop is one that was asked for: it lost seconds, and the word stays as it was.
-  closeGap(paths.chainGap, openGap(paths.chainGap, { block: 99, savedAt: 950_000 }, 955_000), { anew: false, failed: false });
+  closeGap(chainGap, openGap(chainGap, { block: 99, savedAt: 950_000 }, 955_000), { anew: false, failed: false });
   await looks();
   assert.deepEqual(started, { on: 2, beside: 1 });
   await Promise.all(rooms.map((one) => one.stop()));

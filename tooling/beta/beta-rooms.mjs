@@ -43,7 +43,6 @@ export const roomPaths = (root = path.join(os.homedir(), '.intafaced', 'beta')) 
   stands: path.join(root, 'rooms-stands'),
   status: path.join(root, 'status.json'),
   stackSecrets: path.join(root, 'state', 'secrets.json'),
-  chainGap: chainGapPath(path.join(root, 'state')),
   userVenue: path.join(root, 'user-venue'),
   stackSettings: path.join(root, 'stack-settings'),
 });
@@ -468,7 +467,7 @@ export function keep(
    * Another word each time the TEST chain went on from a copy and lost more than a moment. A room remembers the last block it held for final and refuses
    * every other one, as it has to on a real network, so it begins again once the stack has put its tables right (#23600).
    */
-  const chainWord = () => (readsOurChain(room) ? (readGap(paths.chainGap)?.anew ?? null) : null);
+  const chainWord = () => (readsOurChain(room) ? (readGap(chainGapPath(path.dirname(paths.stackSecrets)))?.anew ?? null) : null);
   /** All it would be started on now. */
   const aim = (stand) => {
     const about = stand.rooms[room.name];
