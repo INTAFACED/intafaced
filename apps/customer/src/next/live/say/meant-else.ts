@@ -123,9 +123,9 @@ export function meantElse(
 ): Said {
   const { draft } = said,
     opens = draft?.do === 'open' || (draft === null && said.next.some((n) => /\b(?:long|short|buy)\b/i.test(n)));
-  if (line.trim().split(/\s+/).length < 4) return said;
+  const brief = line.trim().split(/\s+/).length < 4;
   // Only a name was understood of a whole sentence. Closing or turning that trade is no way to go on with it.
-  const only = draft === null && said.problems.length === 1 && /^What about (.+)\?$/.exec(said.problems[0]!.words)?.[1];
+  const only = !brief && draft === null && said.problems.length === 1 && /^What about (.+)\?$/.exec(said.problems[0]!.words)?.[1];
   if (only) return asks(said, 'account', `I only understood ${only}. Say what to do with it in a short line.`);
   // One letter, and what an apostrophe leaves over ("that's"), is no name.
   const named = [...line.toLowerCase().split(/[^\p{L}\p{N}:'’-]+/u), ...said.parts.map((p) => p.text.toLowerCase())].some(
@@ -133,14 +133,20 @@ export function meantElse(
     ),
     /** It acts on the market on screen, or it only waits for the rest of a new trade. An answer about the past or about which trade stays as it is. */
     onScreen = draft ? 'market' in draft && draft.market === here : said.problems.some((p) => p.field === 'stop' || p.field === 'size');
-  if ((opens || onScreen) && TELLS.test(line) && !LET_US.test(line))
+  if (!brief && (opens || onScreen) && TELLS.test(line) && !LET_US.test(line))
     return asks(said, 'account', 'That sounds like a story about someone else, not an order to prepare.');
   if (!named && onScreen) {
     // Read as if nothing had been named, "palladium long $300" became a Bitcoin long, because Bitcoin was on the chart.
     const strange = strangeMarket(compileSpokenNumbers(line));
-    if (strange && !(said.problems.length === 1 && !said.next.length && said.problems[0]!.words.includes(`“${strange}`)))
+    if (
+      strange &&
+      !names(strange)?.length &&
+      !(said.problems.length === 1 && !said.next.length && said.problems[0]!.words.includes(`“${strange}`))
+    )
       return asks(said, 'market', `No market here is called “${strange}”.`);
   }
+  // "Sell porsche" has few words, and its market isn't the one on the chart either. What follows is about whole sentences.
+  if (brief) return said;
   const more = MORE.test(line);
   if (!opens && !more) return said;
 
