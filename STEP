@@ -1,17 +1,7 @@
-const pp = ph.page; const APPU='https://app.local-test.invalid'; const out={};
-await pp.goto(APPU+'/follow'); await pp.waitForTimeout(7000); await ph.snap('esm-follow-again');
-out.follow = (await pp.locator('body').innerText()).match(/[^\n]*At the traders[^\n]*/g);
-await pp.goto(APPU+'/home'); await pp.waitForTimeout(7000);
-for (let k=0;k<3;k++){ const c = pp.getByRole('button', { name: /^(Cerrar|Cerrar esta página)$/ }); if (await c.count()) { await c.last().click().catch(()=>{}); await pp.waitForTimeout(700);} }
-await pp.getByRole('button', { name: /^S Solana|^Solana/ }).first().click({timeout:8000}); await pp.waitForTimeout(3000);
-await pp.getByRole('button', { name: 'Long', exact: true }).last().click({timeout:8000}); await pp.waitForTimeout(2000);
-await pp.getByRole('button', { name: 'Límite', exact: true }).click({timeout:8000}); await pp.waitForTimeout(1200);
-await pp.getByRole('textbox', { name: 'Valor' }).fill('100');
-await pp.getByRole('textbox', { name: /Precio límite/ }).fill('50'); await pp.waitForTimeout(1200);
-await pp.locator('input[type=checkbox]:visible').last().check({force:true}).catch(()=>{});
-const po = await pp.getByText('Post only', {exact:true}).count(); await ph.snap('esm-postonly-form');
-out.po = po; out.press=(await kit.pressable(pp)).slice(-600);
-await pp.getByRole('button', { name: 'Revisar' }).click({timeout:8000}).catch(e=>out.e=e.message.slice(0,60)); await pp.waitForTimeout(2500);
-await ph.snap('esm-postonly-review');
-out.review = (await pp.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,300);
+const pp = ph.page; const out={};
+await pp.getByRole('textbox', { name: /Stop loss/ }).fill(''); await pp.getByRole('textbox', { name: /Stop loss/ }).blur(); await pp.waitForTimeout(1500);
+out.press=(await kit.pressable(pp)).slice(-200); await ph.snap('esm-postonly-nostop');
+const b = pp.getByRole('button', { name: /^(Revisar|Review)/ });
+out.n = await b.count();
+if (out.n) { await b.last().click(); await pp.waitForTimeout(3000); await ph.snap('esm-postonly-review2'); out.review=(await pp.locator('[role=dialog]').last().innerText()).slice(0,900); }
 return out;
