@@ -224,6 +224,9 @@ it.each(BOTH)('names, counts and asks the one wallet that pays, whichever is ope
   expect(right).toContain('You can pay now$370.50');
   expect(right).not.toContain('is open');
   expect((await at(ID, mine, SAM, own)).button('Hold to approve')).toBeDefined();
+  // The service writes an address in both kinds of letters, and the browser in small ones.
+  const mixed = room({ desk: { ...desk(true)!, wallet: `0x${'eE'.repeat(20)}` } });
+  expect((await shown(Room, '', wallets(EVE, EVE), mixed, 'me', own)).text()).not.toContain('is open');
   // The same key kept in MetaMask too: that one can sign.
   expect((await at(ID, mine, SAM, { ...own, brought: 'MetaMask' })).button('Hold to approve')).toBeDefined();
 });
