@@ -1,8 +1,10 @@
 /** What a press made, from the exchange's own record of its orders: the same on the Mac, on the phone and after a reload. */
-import { cmp, mul } from '../../base/dec.ts';
+import { nearest } from '../../base/cents.ts';
+import { add, cmp, isZero, mul, sign, sub } from '../../base/dec.ts';
 import { sizeAfterFill } from '../../base/fill-words.ts';
-import type { Dec, Draft, OrderRecord, Outcome, Position, Time, Trade } from '../../plug.ts';
+import type { Dec, Draft, MarketId, OrderRecord, Outcome, Position, Time, Trade } from '../../plug.ts';
 import type { Message } from '../../plug/markets.ts';
+import { booked, digitsOf } from './cents-of.ts';
 import { useKnown, usePlug } from './kit.tsx';
 import { cash, many } from './figure.ts';
 
@@ -119,6 +121,31 @@ export function useRecord(id: string | null): Made | null {
   const plug = usePlug(),
     r = useKnown(id ? plug.records : undefined)?.find((x) => x.id === id && x.state !== 'waits');
   return r ? madeOf(r) : null;
+}
+/** The trade that this order ended: the one its own closing fill belongs to, never another one in the same market. */
+export const endedBy = (r: OrderRecord | null, market: MarketId, trades: readonly Trade[] | null | undefined): Trade | undefined =>
+  r?.did === 'closed' ? trades?.find((t) => t.market === market && !!t.closingFillId && r.fills.includes(t.closingFillId)) : undefined;
+/**
+ * Why a trade made what it made, where it ended: what the price brought, and what it cost. Somebody new watched it stand in green "before fees", closed it,
+ * and read a loss without a word of why. As written the parts come to the result: costs in cents, and the price takes the
+ * rounding. Only where one of them would read as nothing, or as the other way, do they have more digits. Empty: its costs aren't told, or there were none.
+ */
+export function whyOf(trade: Pick<Trade, 'result' | 'costs'> | undefined): readonly { name: string; value: Dec; says: string }[] {
+  if (!trade?.costs) return [];
+  const { fees, funding } = trade.costs;
+  if (isZero(fees) && isZero(funding)) return [];
+  const parts = [
+      { name: 'Price move', value: sub(trade.result, add(fees, funding)) },
+      { name: 'Fees', value: fees },
+      ...(isZero(funding) ? [] : [{ name: 'Funding', value: funding }]),
+    ],
+    exact = parts.map((x) => x.value),
+    [, ...costs] = exact.map((x) => nearest(x)),
+    cents = [sub(nearest(trade.result), add('0', ...costs)), ...costs],
+    least = digitsOf(exact, trade.result);
+  return cents.every((x, i) => sign(x) === sign(exact[i]!))
+    ? parts.map((x, i) => ({ ...x, says: cash(cents[i]!, true) }))
+    : parts.map((x) => ({ ...x, says: booked(x.value, true, least) }));
 }
 /** How long after a fill its notice may come. */
 const TOLD_MS = 15 * 60_000;
