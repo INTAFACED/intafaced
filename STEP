@@ -1,11 +1,13 @@
 const W = globalThis.W;
-print('unprefixed', await W.mac.evaluate(() => { const d = document.createElement('div'); d.style.cssText = 'user-select:none'; document.body.append(d); const v = getComputedStyle(d).webkitUserSelect; d.remove(); return v; }));
-W.next = async (p, n, re) => { const one = p.getByRole('button', { name: re }).and(p.getByRole('button', { disabled: false })).last(); await one.waitFor({ timeout: 20000 }); const name = (await one.innerText()).replace(/\s+/g, ' '); n === 'PHONE' ? await one.tap() : await one.click(); print(n, 'pressed', name); };
 await Promise.all([[W.mac, 'MAC'], [W.ph, 'PHONE']].map(async ([p, n]) => { try {
-  const f = n === 'PHONE' ? p.getByLabel('Worth', { exact: true }) : p.getByLabel(/How much to buy/);
-  n === 'PHONE' ? await f.tap() : await f.click(); await p.keyboard.type('100', { delay: 40 }); await kit.wait(1500); await p.snap('03-amount');
-  print(n, await f.inputValue(), await kit.pressable(p));
-  await W.next(p, n, /^Create an account|^Create account/); await kit.wait(9000); await p.snap('04-account');
-  print(n, p.url(), await kit.pressable(p)); print(p.log.splice(0).join('\n'));
-  print(n, (await p.getByRole('dialog').last().innerText().catch(() => p.locator('body').innerText())).replace(/\s*\n\s*/g, ' | ').slice(0, 1000));
-} catch (e) { await p.snap('03-error').catch(() => {}); print(n, 'ERROR', kit.why(e), await kit.pressable(p).catch(() => '')); } }));
+  if (n === 'MAC') { const b = await p.getByText('24h volume').first().boundingBox(); await p.mouse.move(b.x, b.y + 5); await p.mouse.down(); await p.mouse.move(b.x + 300, b.y + 120, { steps: 6 }); await p.mouse.up(); print('MAC drag over words selects:', JSON.stringify(await p.evaluate(() => String(getSelection()).slice(0, 120)))); await p.snap('05-drag'); await p.evaluate(() => getSelection().empty()); }
+  await W.next(p, n, /^Review/); await kit.wait(2500); await p.snap('05-review');
+  print(n, await kit.pressable(p)); print(n, (await p.getByRole('dialog').last().innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1200));
+  for (let i = 0; i < 3; i++) { const ask = p.getByRole('button', { name: /^(Allow|Agree)/ }).last(); if (!(await ask.isVisible())) break; await W.next(p, n, /^(Allow|Agree)/); await kit.wait(5000); }
+  const hold = p.getByRole('button', { name: /^Hold to/ }).last(); await hold.waitFor({ timeout: 20000 }); await p.snap('06-hold');
+  const b = await hold.boundingBox(); print(n, 'hold', await hold.innerText(), b, await hold.evaluate((e) => getComputedStyle(e).webkitUserSelect));
+  const x = b.x + b.width / 2, y = b.y + b.height / 2;
+  if (n === 'MAC') { await p.mouse.move(x, y); await p.mouse.down(); await kit.wait(1500); await p.mouse.up(); }
+  else { await hold.dispatchEvent('pointerdown', { pointerId: 5, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y }); await kit.wait(1500); await hold.dispatchEvent('pointerup', { pointerId: 5, pointerType: 'touch', isPrimary: true, button: 0, clientX: x, clientY: y }).catch(() => {}); }
+  await kit.wait(6000); await p.snap('07-sent'); print(n, (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 900)); print(p.log.splice(0).join('\n'));
+} catch (e) { await p.snap('05-error').catch(() => {}); print(n, 'ERROR', kit.why(e), await kit.pressable(p).catch(() => '')); } }));
