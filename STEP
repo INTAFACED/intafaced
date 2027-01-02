@@ -1,0 +1,9 @@
+const f=await home('phone'),p=f.page
+await f.go('/my/pay')
+await p.getByText('Pay an invoice',{exact:true}).first().click({timeout:23000})
+await p.getByLabel('Original invoice').fill('Pay to: Test Cottage\nAccount: 00000001\nSort code: 000000\nTotal: £2.00\nDue date: 2027-02-15\nReference: TEA-42',{timeout:18000})
+await p.getByText('Check account with bank',{exact:true}).click({timeout:15000})
+const section=p.locator('.py-invoice')
+await p.getByText('Hold to pay',{exact:true}).first().waitFor({timeout:20000})
+await f.snap('review')
+return (await section.innerText({timeout:3000})).slice(-650)
