@@ -15,6 +15,7 @@ import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
+import { EndedIdeas } from '../columns/ended-way.ts';
 import { Mark } from '../columns/mark.tsx';
 import { askChart } from '../columns/ask-chart.ts';
 import { What } from '../first/what.tsx';
@@ -91,7 +92,7 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 /** The sheet holds every form, review and receipt of a trade here (`base/way-out.ts`). */
-const WAY_OUT = [Stage.prefetch];
+const WAY_OUT = [Stage.prefetch, EndedIdeas.prefetch];
 const LATER = {
   markets: MarketsRoom,
   money: MoneyRoom,

@@ -94,9 +94,9 @@ const ASKED_AGAIN_MS = 20_000;
 export function extra<P extends object>(
   load: () => Promise<ComponentType<P>>,
   wanted: (props: P) => boolean = () => true,
-): ComponentType<P> {
+): ((props: P) => JSX.Element | null) & Pick<Later<P>, 'prefetch'> {
   const part = later(load);
-  return (props) => {
+  const It = (props: P): JSX.Element | null => {
     const now = wanted(props),
       { is, failed } = part.useWay(now);
     useEffect(() => {
@@ -106,6 +106,7 @@ export function extra<P extends object>(
     }, [failed]);
     return now && is ? createElement(is, props) : null;
   };
+  return Object.assign(It, { prefetch: part.prefetch });
 }
 
 interface WaitsProps {

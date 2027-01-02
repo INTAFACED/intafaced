@@ -30,6 +30,7 @@ import type { MarketId, Plug } from '../../plug.ts';
 import { askChart } from '../columns/ask-chart.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
+import { EndedIdeas } from '../columns/ended-way.ts';
 import { later, useIntent, Waits } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
 import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
@@ -84,7 +85,7 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 /** The sheet holds every form, review and receipt of a trade here. Two more lead to one: the denser form and the large chart (`base/way-out.ts`). */
-const WAY_OUT = [Sheets.prefetch, ProForm.prefetch, Study.prefetch, timedHere];
+const WAY_OUT = [Sheets.prefetch, ProForm.prefetch, Study.prefetch, timedHere, EndedIdeas.prefetch];
 /** `ten`: the recorded trade somebody took over. */
 type PhoneRoom = Room | 'replay' | 'ten' | 'lab' | 'follow' | 'more';
 const LATER = {

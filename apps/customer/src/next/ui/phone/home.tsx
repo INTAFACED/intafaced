@@ -58,7 +58,6 @@ import type { Walk } from '../../plug/waits.ts';
 import { AGAIN, useAgainSince } from '../columns/again.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
 import { ToEntry } from '../columns/to-entry.tsx';
-import { EndedIdeas } from '../columns/ended-idea.tsx';
 import {
   aheadOf,
   aloneBut,
@@ -98,6 +97,7 @@ import { Beside } from '../columns/beside.tsx';
 import { DOORS_TITLE, useDoors } from '../columns/doors.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
+import { EndedIdeas } from '../columns/ended-way.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useListedThen, useUnconnected, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';

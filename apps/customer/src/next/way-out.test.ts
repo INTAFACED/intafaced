@@ -98,6 +98,10 @@ const AHEAD: Readonly<Record<string, readonly [list: string, name: string][]>> =
     [DESK, 'timedHere'],
     [PHONE, 'timedHere'],
   ],
+  'next/ui/columns/ended-idea.tsx': [
+    [GLASS, 'EndedIdeas.prefetch'],
+    [PHONE, 'EndedIdeas.prefetch'],
+  ],
   'next/ui/phone/pro.tsx': [[PHONE, 'ProForm.prefetch']],
   'next/ui/phone/study.tsx': [[PHONE, 'Study.prefetch']],
 };

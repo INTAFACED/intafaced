@@ -59,7 +59,6 @@ import {
 import { cash, many, pct, priced, tone, whole } from '../columns/figure.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
 import { ToEntry } from '../columns/to-entry.tsx';
-import { EndedIdeas } from '../columns/ended-idea.tsx';
 import {
   aheadOf,
   aloneBut,
@@ -72,6 +71,7 @@ import {
   type SafeNote,
 } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
+import { EndedIdeas } from '../columns/ended-way.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, type Times, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
