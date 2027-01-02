@@ -1,5 +1,6 @@
-t = await home('phone'); await page.waitForTimeout(7000);
-await t.snap('p-home');
-const tx = await page.locator('body').innerText();
-const out = { home: tx.slice(0,1500), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,40) };
-return out;
+t = await home('phone'); await page.waitForTimeout(1000);
+for (const [k,q] of [['lose','how much can I lose'],['safe','Am I safe?'],['d30','how much did I make in the last 30 days'],['d7','how much did I make in the last 7 days'],['last','my last trade'],['spend','how much can I spend']]) {
+  await t.ask(q); await new Promise(r=>setTimeout(r,3000)); await t.snap('p-' + k);
+  t = await home('phone'); await new Promise(r=>setTimeout(r,800));
+}
+return 'ok';
