@@ -360,7 +360,7 @@ it('says which payment that was never sent holds the limit, and how to free it',
     };
   expect(saidOf(kept(1, { amount: '20' }), kept(2))).toEqual([
     expect.stringMatching(
-      /^Your limit lets \$400\.00 go now.+ \$600\.00 of your limit is held for a payment that wasn’t sent\. Leave that payment in Pay to free it sooner, or wait until shortly after \d\d:\d\d\.$/,
+      /^Your limit lets \$400\.00 go now.+ \$600\.00 of your limit is held for a payment that wasn’t sent\. Leave that payment in Pay to free it sooner, or wait until shortly after (\d\d:\d\d today|tomorrow \d\d:\d\d)\.$/,
     ),
   ]);
   for (const over of [
