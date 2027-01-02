@@ -1,5 +1,3 @@
-const { execFileSync } = await import('node:child_process');
-const sh = (c) => { try { return execFileSync('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1e8 }); } catch (e) { return 'ERR ' + String(e.stderr || e.message).slice(0, 400); } };
 print(new Date().toISOString(), globalThis.old.seen.slice(-2).map((x) => x.slice(0, 80)).join(' | '));
-print(sh(`f=/home/runner/work/_temp/rooms/rooms/money/service.log; wc -l $f; cut -c1-600 $f | grep -o '"level":[0-9]*.*"msg":"[^"]*"' | sed 's/"time":[0-9]*//' | sort | uniq -c | sort -rn | head; tail -3 $f | cut -c1-700`));
-print(sh('ps -eo etime,args | grep -iE "anvil|hardhat|chain" | grep -v grep | cut -c1-300'));
+await globalThis.old.page.reload(); await new Promise((r) => setTimeout(r, 4000));
+print(globalThis.old.seen.slice(-1).map((x) => x.slice(0, 80)).join(' | '), (await globalThis.old.page.locator('body').innerText()).slice(0, 120));
