@@ -169,14 +169,19 @@ describe('an account that nothing happens to', () => {
   });
 
   // Catches: a stop that was taken back on the exchange's own page, which no trade tells of, and that still counts as protection.
-  it.each(['background', 'watch', 'order', 'exit'] as const)('has its orders read for whoever is no page (%s)', async (lane) => {
+  it.each([
+    ['background', 'frontendOpenOrders'],
+    ['order', 'frontendOpenOrders'],
+    ['watch', 'orderStatus'],
+    ['exit', 'orderStatus'],
+  ] as const)('has its orders read for whoever is no page (%s)', async (lane, asked) => {
     const s = setup();
     await s.settle();
     await s.pass(15_000);
-    s.account.orders = [];
+    Object.assign(s.account, { orders: [], gone: [ORDER] });
     s.caller.lane = lane;
     await s.look(STATE);
-    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+    expect(await s.look(ORDERS)).toEqual([asked]);
     expect(await s.venue.read(ORDERS)).toEqual([]);
   });
 
@@ -364,8 +369,8 @@ describe('the orders that wait, asked for one by one', () => {
     s.venue.orders([]);
     return { asked: await s.look(ORDERS), rows: await s.venue.read(ORDERS), at: s.venue.of(ORDERS) };
   };
-  const began = async (orders: readonly Json[]) => {
-    const s = setup();
+  const began = async (orders: readonly Json[], more = {}) => {
+    const s = setup(more);
     Object.assign(s.account, { orders });
     await s.settle();
     return s;
@@ -425,15 +430,41 @@ describe('the orders that wait, asked for one by one', () => {
     expect(await s.venue.read(ORDERS)).toEqual(now);
   });
 
-  // Catches: whoever watches over a stop, or sends an order, deciding from a list that lacks what was placed at the exchange itself.
-  it.each(['watch', 'order', 'exit', 'background'] as const)('are always read as a list for whoever decides: %s', async (lane) => {
+  // Catches: an order that opens something, or somebody who closes an account, deciding from a list that lacks what was placed at the exchange itself.
+  it.each([
+    ['order', 'frontendOpenOrders'],
+    ['background', 'frontendOpenOrders'],
+    ['exit', 'orderStatus'],
+    ['watch', 'orderStatus'],
+  ] as const)('are read as a list for an order and for our own jobs, and one by one for an exit and the watch: %s', async (lane, asked) => {
+    const s = await began([waits(1)]);
+    await s.pass(20_000);
+    s.venue.orders([]);
+    await s.look(STATE);
+    s.caller.lane = lane;
+    expect(await s.look(ORDERS)).toEqual([asked]);
+  });
+
+  // Catches: a list for an order that is a page's look at each order, because both asked at the same moment.
+  it('are not taken from a page that asks at the same moment', async () => {
     const s = await began([waits(1)]);
     await s.pass(20_000);
     s.venue.orders([]);
     const page = s.venue.read(ORDERS);
-    s.caller.lane = lane;
+    s.caller.lane = 'order';
     expect(await s.look(ORDERS)).toContain('frontendOpenOrders');
     await page;
+  });
+
+  // Catches: somebody told at night that their trade has no stop, which they had set at the exchange itself a minute before.
+  it('are read as a list for the watch where a trade has no stop among them', async () => {
+    const s = await began([waits(1)], { held: true });
+    await s.pass(20_000);
+    s.venue.orders([]);
+    Object.assign(s.account, { orders: [waits(2)], gone: [waits(1)] });
+    s.caller.lane = 'watch';
+    expect(await s.look(ORDERS)).toEqual(['orderStatus', 'frontendOpenOrders']);
+    expect(await s.venue.read(ORDERS)).toEqual([waits(2)]);
   });
 });
 
@@ -477,7 +508,7 @@ describe('an order of ours that traded nothing', () => {
     await s.pass(13_000);
     s.venue.quiet({ added: STOP });
     s.caller.lane = 'watch';
-    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+    expect(await s.look(ORDERS)).toContain('orderStatus');
   });
 
   // Catches: the money of everybody who moves a stop being read four times over, and a limit order that reserves money nobody sees leave.

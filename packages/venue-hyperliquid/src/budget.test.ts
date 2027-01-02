@@ -154,6 +154,26 @@ describe('the box venue weight budget', () => {
     expect(await asks('list0', 20)).toBe(true);
   });
 
+  // Catches: our own jobs reading three hundred points of lists a minute, while somebody waits for their first balance.
+  it('gives our own jobs only what is kept for them while a page waits, and not for a history', async () => {
+    const { b, tick } = setup({ limit: 400, background: 200, backgroundFloor: 40, perAccount: 360, waitMs: 0 });
+    const asks = async (key: string, weight: number, isLater: boolean) =>
+      (await b.admit('person', `0x${key}`, { weight, place: { key, sinceMs: NOW, isLater } })).ok;
+    const jobs = async () => {
+      const before = b.used({ lane: 'background' });
+      while ((await b.admit('background', null, { weight: 20 })).ok);
+      return b.used({ lane: 'background' }) - before;
+    };
+    expect(await asks('full', 340, false)).toBe(true);
+    tick(59_000);
+    expect(await asks('balance', 40, false)).toBe(false);
+    tick(1_000);
+    expect(await jobs()).toBe(40);
+    tick(5_000);
+    expect(await asks('history', 390, true)).toBe(false);
+    expect(await jobs()).toBe(160);
+  });
+
   // Catches: a place that is kept for a page that was closed, so that room lies idle.
   it('keeps no place for one that no longer asks', async () => {
     const { b, tick } = setup({ limit: 100, background: 10, backgroundFloor: 0, perAccount: 100, waitMs: 0 });
