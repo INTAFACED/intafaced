@@ -1,11 +1,6 @@
-await kit.clock('2027-01-03T08:00:00Z');
 const l = await open('laptop');
-await l.page.waitForTimeout(5000);
-await l.page.keyboard.press('Escape');
-await l.page.getByRole('button',{name:'Your account'}).click();
-await l.page.waitForTimeout(3000);
-await l.page.getByRole('button',{name:/^Freeze everything/}).click();
-await l.page.waitForTimeout(6000);
-await l.snap('freeze-before-laptop');
+await l.page.waitForTimeout(15000);
+await l.snap('freeze-before2-laptop');
 const txt = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ');
-return [txt.slice(txt.indexOf('Every device is signed out'), txt.indexOf('Every device is signed out')+900), await kit.pressable(l.page)];
+const i = txt.indexOf('What happened');
+return [txt.slice(i, i+900), await kit.pressable(l.page)];
