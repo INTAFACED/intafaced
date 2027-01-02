@@ -23,12 +23,8 @@ const deskDoes = (pg) => [
 ];
 const net = await import('node:net'), cp = await import('node:child_process'), { createRequire } = await import('node:module');
 const t0 = Date.now();
-try { cp.execSync('npx playwright install --with-deps firefox', { stdio: 'pipe', timeout: 240000 }); } catch (e) { throw new Error('install: ' + String(e.stderr || e).slice(-400)); }
-print('firefox installed in ' + Math.round((Date.now() - t0) / 1000) + ' s');
-print('opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-110));
-print('waits: ' + (await t.short('BTC', 500, { limit: 200000, stop: false })).slice(-150));
 // Our names exist only on this machine: a proxy of the step leads Firefox to the same door.
-const doorAt = (await import(process.cwd() + '/tooling/walk/kit.mjs')).here.door;
+const doorAt = kit.here.door;
 const [dh, dp] = doorAt.split(':');
 const http = await import('node:http');
 const proxy = http.createServer((q, r) => r.writeHead(502).end());
