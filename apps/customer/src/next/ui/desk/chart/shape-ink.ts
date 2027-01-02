@@ -1,7 +1,6 @@
 /** The colours of a drawing, and words that stand clear on a chart. What draws the shapes themselves comes later (`shapes.ts`). */
 import { face, plotInk as ink } from '../look/chart.ts';
-import { isAnchor } from './anchors.ts';
-import type { Drawing } from './drawings.ts';
+import { type Drawing, isAnchor } from './drawings.ts';
 
 /** Words of a drawing that stand clear of everything that crosses them: `x` is their left end, `y` their middle. */
 export interface Word {

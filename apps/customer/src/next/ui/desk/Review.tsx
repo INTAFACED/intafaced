@@ -1627,10 +1627,10 @@ function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; clos
   // The checking message held focus until it disappeared. Leave Dismiss alone if the person tabbed there.
   const permission = useCallback(
     (button: HTMLButtonElement | null) => {
-      if (button && document.activeElement === document.body) button.focus({ preventScroll: true });
+      if (button && !next?.ends && document.activeElement === document.body) button.focus({ preventScroll: true });
       return ref(button);
     },
-    [ref],
+    [ref, next?.ends],
   );
   return (
     <>

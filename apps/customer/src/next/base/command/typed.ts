@@ -15,7 +15,7 @@ import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sig
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy, madeUntil } from '../made.ts';
-import { accountAmount, madeInCents, placeOf, unreadOf } from '../total.ts';
+import { accountAmount, hasApart, hereOf, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { liquidationOf } from '../liquidation.ts';
 import { metNoun } from '../stop-words.ts';
@@ -495,14 +495,15 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       places = cmp(abs(exact), '0.01') < 0 ? 6 : 2,
       both = round(exact, places, 'half-up'),
       trades = round(moved, places, 'half-up'),
-      from = now.value.everything == null ? null : nearest(now.value.everything),
+      here = hereOf(now.value),
+      from = here === null ? null : nearest(here),
       to = from && add(from, both);
     return {
       title: usd(both, true),
       note: [
         words,
         `trades ${usd(trades, true)}, coins ${usd(sub(both, trades), true)}`,
-        from && to && `everything you have ${usd(from)} → ${usd(to)}`,
+        from && to && `${hasApart(now.value) ? 'the open wallet' : 'everything you have'} ${usd(from)} → ${usd(to)}`,
         how,
       ]
         .filter(Boolean)

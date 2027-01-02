@@ -68,7 +68,7 @@ export const drawHead: DrawHead = (e, p, i) => {
     p.veil.style.left = `${x}px`;
     p.veil.style.width = `${W1 - x}px`;
   } else p.veil.hidden = true;
-  const whole = m.is === 'then' ? e.worthAtTime(m.t) : m.is === 'if' && i ? n.all + i.change : null,
+  const whole = m.is === 'then' ? e.worthAtTime(m.t) : m.is === 'if' && i && !n.apart ? n.all + i.change : null,
     says =
       m.is === 'then'
         ? stamp(m.t, e.line.span)
@@ -282,7 +282,11 @@ function headPicture(e: Engine, h: HeadParts, t: Then, W1: number, W2: number, H
         }
       }
     g.fillStyle = C.soft;
-    g.fillText(W2 < 300 ? 'If all prices move' : 'If every price moves, you make', X(-REACH), 29 * k);
+    g.fillText(
+      W2 < 300 ? 'If all prices move' : n.apart ? 'If every price moves, the open wallet makes' : 'If every price moves, you make',
+      X(-REACH),
+      29 * k,
+    );
     const a = dollars(all[0]![1], 0, true),
       b = dollars(all.at(-1)![1], 0, true),
       low = y(all[0]![1]),

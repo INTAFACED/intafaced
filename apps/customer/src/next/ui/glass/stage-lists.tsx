@@ -5,6 +5,8 @@ import type { Selection } from '../../base/period.ts';
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { linesElsewhere, useElsewhere } from '../columns/beside.tsx';
 import { drawn } from '../../base/cents.ts';
 import { AlonePages } from '../columns/alone-pages.tsx';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -198,7 +200,9 @@ export function Everything(): JSX.Element {
     had = useHad() ?? (unread ? SOME : null),
     c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
-    { places, gaps, byPlace } = usePlaces();
+    { places, gaps, byPlace } = usePlaces(),
+    elsewhere = useElsewhere(plug),
+    missing = useKnown(missingOf(plug));
   useLive(seenOf(plug).holdings);
   useLook();
   const parts = sharesOf(plug),
@@ -248,7 +252,18 @@ export function Everything(): JSX.Element {
             b={p.read === 'unknown' ? '–' : p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}
           />
         ))}
-        {gaps.map((g) => (
+        {elsewhere.flatMap(linesElsewhere).map((x) => (
+          <Line
+            key={x.id}
+            to={{ k: 'worth' }}
+            face={<Sign of="wallet" />}
+            name={x.name}
+            more={x.id.endsWith('-way') ? 'in the total' : 'not open now'}
+            a={x.amount === null ? 'Not read' : cash(x.amount)}
+            b=""
+          />
+        ))}
+        {(missing ?? gaps).map((g) => (
           <Say key={g.id} warn>
             {g.words}
           </Say>

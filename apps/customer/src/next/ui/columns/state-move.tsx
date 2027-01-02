@@ -1,6 +1,7 @@
 /** How a move or a sale stands, for its own page. What every page says of what couldn't be read is in `state.tsx`. */
 import { useState, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
+import { missingOf } from '../../base/elsewhere.ts';
 import { NOT_YET, still } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec } from '../../plug.ts';
@@ -68,9 +69,9 @@ export function useOfDays(): (figure: string) => string {
 /** Where more of this coin could lie and nobody could look, in a sentence. Null: every such place was read, so what is listed is all, and nothing is none. */
 export function useCoinUnread(asset: string | undefined): string | null {
   const plug = usePlug();
-  usePart<readonly Gap[], string>(plug.money?.gaps ?? NOT_YET, (all) => all.map((g) => g.id).join());
+  usePart<readonly Gap[], string>(missingOf(plug) ?? NOT_YET, (all) => all.map((g) => g.id).join());
   useWalletHas(asset);
-  const out = asset === undefined ? [] : unreadHere(plug, asset);
+  const out = asset === undefined ? [] : unreadHere(plug, asset, missingOf(plug));
   return out.length ? leftOut(out) : null;
 }
 /** Whether nobody could look where this coin would be sold from, so that "Sell" can still come for it. */

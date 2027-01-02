@@ -501,7 +501,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       <Foot back={back} went={state !== 'read'}>
         {allow ? <p className="first-allow">{plain(allow)}</p> : null}
         {no && step ? (
-          <Press autoFocus press={() => {}} step={step}>
+          <Press autoFocus={!step.ends} press={() => {}} step={step}>
             {null}
           </Press>
         ) : (
@@ -648,7 +648,7 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
       ) : null}
       <Foot back={back} went={state !== 'read'}>
         {no && step ? (
-          <Press autoFocus press={() => {}} step={step}>
+          <Press autoFocus={!step.ends} press={() => {}} step={step}>
             {null}
           </Press>
         ) : (

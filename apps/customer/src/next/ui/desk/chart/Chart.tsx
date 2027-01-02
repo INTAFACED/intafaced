@@ -47,9 +47,9 @@ import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
 import './replay.css';
-import { isAnchor, valuesAt } from './anchors';
+import { counts } from './counted';
 import { shapeInk } from './shape-ink';
-import { NONE, type Drawing, type Shape } from './drawings';
+import { NONE, type Drawing, type Shape, isAnchor } from './drawings';
 import { Draw, toolKey, useDrawAsked } from './Draw';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
@@ -916,7 +916,12 @@ function Legends({
 function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number }) {
   const picked = useSlot(stage.picked) === d.id,
     run = stage.vwapOf(d),
-    values = typeof run === 'string' ? [] : valuesAt(d, run, place).filter((v) => v === v);
+    values =
+      typeof run === 'string'
+        ? []
+        : (counts()
+            ?.valuesAt(d, run, place)
+            .filter((v) => v === v) ?? []);
   return (
     <>
       <button type="button" aria-pressed={picked} onClick={() => stage.choose(picked ? null : d.id)}>

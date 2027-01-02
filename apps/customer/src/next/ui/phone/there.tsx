@@ -8,7 +8,7 @@ import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import { coinIn, entry, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
 import { metNoun } from '../../base/stop-words.ts';
-import { countedIn } from '../../base/total.ts';
+import { countedIn, hasApart, hereOf } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, MarketId, Order, Owned, Position, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -107,7 +107,7 @@ function useThere({ a, market }: Where, price: Dec) {
   const mine = row ? (there?.ends.find((x) => x.market === row.market) ?? null) : null,
     way = mark && row ? onTheWay(orders, row.market, mark, price) : [],
     // Never `totalOf`: without the other places that is trading alone. And with a place unread `everything` can be a part as well (#19365).
-    all = unread ? null : (account?.everything ?? null);
+    all = unread ? null : hereOf(account);
   const side: Side = mark && cmp(price, mark) > 0 ? 'short' : 'long',
     risk = riskOf(account, FIRST_RISK),
     stop = m ? toStep(price, m.priceStep(price), 'half-up') : price;
@@ -135,6 +135,7 @@ function useThere({ a, market }: Where, price: Dec) {
     opens,
     way,
     /** Everything they have there. Null: a part of it isn't known. */ worth: all && there?.change != null ? add(all, there.change) : null,
+    /** Another wallet of theirs isn't in it. */ apart: hasApart(account),
     current,
     does: current && row && mark && mine?.ends !== 'liquidation' ? atPoint(plug, row, price, mark, growing(way, row)) : null,
     side,
@@ -228,7 +229,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
         <>
           <div className="t-big">
             <span>
-              <small>Everything you’d have</small>
+              <small>{x.apart ? 'The open wallet would have' : 'Everything you’d have'}</small>
               <strong>{x.worth ? cash(x.worth) : '–'}</strong>
             </span>
             <b className={tone(there.change)}>{cash(there.change, true)}</b>

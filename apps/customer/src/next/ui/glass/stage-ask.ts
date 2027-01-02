@@ -2,6 +2,7 @@
  * A sentence that says what to do and leaves something out: "buy btc", "send", "short eth 500". The line at the top opens the form where the rest is
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
+import { coinThere, elsewhereNow } from '../../base/elsewhere.ts';
 import { someRead } from '../../base/known.ts';
 import { asksWatch, trails } from '../../base/command/newer-lines.ts';
 import { EVERY, short as briefly } from '../pay/words.ts';
@@ -993,7 +994,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       }
       const p = at(a),
         out = canSell(plug, a, holdings) ? [sells(a)] : [],
-        inOwn = walletSays(walletHas(plug, a.symbol), a.symbol, !!a.own);
+        inOwn = walletSays(walletHas(plug, a.symbol), a.symbol, !!a.own),
+        there = coinThere(elsewhereNow(plug), a.symbol)[0];
       // Selling makes a short bigger, and closing it buys: both are said, the one that sells first.
       if (p?.side === 'short') out.push(trade(a, 'short', `You sell more of it: your short gets bigger.`));
       if (p) {
@@ -1032,12 +1034,14 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                       ? `Checking how much ${a.name ?? a.symbol} you have`
                       : inOwn
                         ? `Your ${a.name ?? a.symbol} balance is unknown right now`
-                        : `You have no ${a.name ?? a.symbol} to sell`,
+                        : `You have no ${a.name ?? a.symbol} to sell${there ? ' in the open wallet' : ''}`,
                     inOwn
                       ? inOwn
-                      : futureOf(plug, a)
-                        ? 'If you think it falls: a short earns when it does.'
-                        : 'It can only be bought here.',
+                      : there
+                        ? `${there.name}: ${many(there.amount, 5)} ${a.symbol}. Open that wallet to sell it.`
+                        : futureOf(plug, a)
+                          ? 'If you think it falls: a short earns when it does.'
+                          : 'It can only be bought here.',
                     { k: 'coin', id: a.id },
                     `Open ${nameOf(a)}`,
                   ),

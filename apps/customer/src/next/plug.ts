@@ -182,11 +182,16 @@ export interface Account {
   /** Of all open trades, in dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
   openProfit: Dec | null;
   /**
-   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
-   * `aside`: while a copied account stands, it is that account alone. Not there
+   * Everything the person owns: this account, plus coins and dollars that lie elsewhere, and every other wallet of theirs (`money.elsewhere`). It is the
+   * same whichever of them is open. While a copied account stands, it is that account alone. Not there
    * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
    */
   everything?: Dec;
+  /**
+   * The same without their other wallets: the sum of `holdings`, without those that are `aside`. What somebody trades with is measured against this one
+   * (`hereOf`). Left out: they have no other wallet, and `everything` is it.
+   */
+  here?: Dec;
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
@@ -882,9 +887,10 @@ export interface Problem {
   fits?: Dec;
   /**
    * What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. `waits`: what the button
-   * says while it is under way, where that isn't their own wallet asking them.
+   * says while it is under way, where that isn't their own wallet asking them. `ends`: another device of theirs loses its permission by it, as the words
+   * beside it say. So the keyboard never comes to that button by itself: an Enter on its way to the review would agree to it unread.
    */
-  next?: { words: string; waits?: string; start(): Promise<void> };
+  next?: { words: string; waits?: string; ends?: true; start(): Promise<void> };
 }
 /** Each is null while the account couldn't be read: a screen then says so, and never shows zero. */
 export interface Short {

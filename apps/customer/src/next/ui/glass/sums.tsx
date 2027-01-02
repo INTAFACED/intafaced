@@ -266,7 +266,8 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
     bare = owns?.filter((h) => h.value === null) ?? [],
     counted = useCounted(),
-    x = counted === 'all' ? projectAll(plug, readNow(plug), move) : null,
+    now = readNow(plug),
+    x = counted === 'all' ? projectAll(plug, now, move) : null,
     unread = x?.change == null || !owns || (bare.length > 0 && bare.length === owns.length),
     wait = counted === 'unread' || x?.change === null ? 'Can’t be read now' : 'Reading…',
     // What ends or fills on the way is said with the sum it belongs to, and not alone.
@@ -299,7 +300,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   const stopEndName = stopSides.length === 1 ? 'Ends at its stop loss' : 'End at their stop losses';
   return (
     <dl className="a-sum">
-      <Pair name="Everything, before fees" t={tone(all)}>
+      <Pair name={now.apart ? 'The open wallet, before fees' : 'Everything, before fees'} t={tone(all)}>
         {sum(all)}
       </Pair>
       <Pair name="Your trades" t={tone(trades)}>

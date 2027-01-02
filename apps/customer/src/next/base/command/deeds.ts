@@ -174,11 +174,19 @@ export function formFor(o: PersonOrder): { do: PersonOrder['do']; id?: string } 
   const id = 'id' in o ? o.id : o.do === 'looked over' ? o.what : o.do === 'freeze' ? o.why : undefined;
   return { do: o.do, ...(id ? { id } : {}) };
 }
+/**
+ * What stops everything is read on the account's own page also from a screen without its form: only that page names each open trade and what becomes of its
+ * stop loss.
+ */
+function stopsAll({ host: { visit } }: Seen, o: PersonOrder): Do | null {
+  const part = o.do === 'someone got in' ? 'compromised' : o.do !== 'freeze' ? null : o.why === 'a break' ? 'break' : 'freeze';
+  return part && visit ? { to: 'go', run: () => visit({ room: 'account', part }) } : null;
+}
 /** What it takes away is shown first. Without that it is done at once. */
 function person(s: Seen, o: PersonOrder, title: string, grave = false): Do {
   const p = s.plug.person!,
     to = formFor(o),
-    form = to && formOf(s, to.do, to.id);
+    form = (to && formOf(s, to.do, to.id)) ?? stopsAll(s, o);
   if (form) return form;
   return {
     to: 'late',

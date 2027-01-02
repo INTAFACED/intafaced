@@ -1,7 +1,7 @@
 /** Standalone account answers. No command, browser, account cache or clock lives here. */
 import type { Answer } from '../../night/answer.ts';
 import type { Danger, Dec, MarketId, Order, Position } from '../../plug.ts';
-import type { Move, Sums } from '../../plug/money.ts';
+import type { Elsewhere, Move, Sums } from '../../plug/money.ts';
 import type { Line, StopSoldNow, WorstDayMove } from '../../plug/lines.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Walk } from '../../plug/waits.ts';
@@ -16,6 +16,7 @@ import { atRate, rateIn, tradeAt } from '../aside.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
 import { dueIn } from '../afford.ts';
+import { elsewhereSays } from '../elsewhere.ts';
 import { coverOf, saidAs, shareCovered, unsureSays, type Cover } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
@@ -41,8 +42,8 @@ export interface WholeMoney {
   borrowed?: Dec;
   /** A copied account stands in trading, and the total is that account alone. */
   copied: boolean;
-  /** What lies in a wallet of theirs that isn't open, a sentence each: it is in no total. Left out: nothing does. */
-  beside?: readonly string[];
+  /** What of the total lies in a wallet of theirs that isn't open. Left out: nothing does. */
+  beside?: readonly Elsewhere[];
 }
 
 export interface QuestionFacts {
@@ -285,7 +286,7 @@ function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: b
         : de
           ? `${dark[0]!} hat gerade keinen Preis und ist nicht mitgezählt`
           : `${dark[0]!} has no price now and isn’t counted`,
-    ...(w.beside?.length ? (de ? ['Deine anderen Wallets sind nicht mitgezählt'] : w.beside) : []),
+    ...(w.beside ?? []).map((one) => elsewhereSays(one, (amount) => onHome(amount, de), de)),
   ];
   // What is listed is of now, and never the parts of a total of before.
   const why = [w.had ? '' : whereItLies(w, de), ...missing].filter(Boolean).join('. ');

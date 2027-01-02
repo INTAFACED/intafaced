@@ -6,9 +6,21 @@ import { cmp, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import type { Dec } from '../../plug.ts';
 import type { Mark as Own } from '../columns/chart.tsx';
-import { isAnchor, valuesAt } from '../desk/chart/anchors.ts';
+import { valuesAt } from '../desk/chart/anchors.ts';
+import '../desk/chart/counts.ts';
 import { shapeInk } from '../desk/chart/shape-ink.ts';
-import { grips, kindOf, moved, movesBy, spotsOf, type Drawing, type Grip, type Shape, type Spot } from '../desk/chart/drawings.ts';
+import {
+  grips,
+  isAnchor,
+  kindOf,
+  moved,
+  movesBy,
+  spotsOf,
+  type Drawing,
+  type Grip,
+  type Shape,
+  type Spot,
+} from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/slot.ts';
 import type { Mark } from '../desk/chart/marks.ts';
 import { pulled, pushed } from '../desk/chart/scale.ts';
