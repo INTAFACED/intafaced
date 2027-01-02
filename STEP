@@ -1,4 +1,8 @@
+const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,700)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,900)}`); } };
 t = await open('laptop');
-await t.page.waitForTimeout(3000);
-await t.snap('l-9-after-cancel');
-return { book: await t.book(), text: (await t.page.locator('body').innerText()).split('\n').filter((l) => /cancel|Open orders|Positions|39,000|failed|didn|not sent/i.test(l)).slice(0, 30) };
+await s('tab', async () => { await t.page.getByRole('tab', { name: /Open orders/ }).first().click(); });
+await s('x', async () => { await t.page.getByRole('button', { name: 'Cancel BTC limit' }).click(); await t.page.getByRole('button', { name: 'Confirm cancel order' }).waitFor(); });
+await s('confirm', async () => { await t.page.getByRole('button', { name: 'Confirm cancel order' }).click(); await t.page.waitForTimeout(3000); });
+await t.snap('l-10-cancel-again');
+await s('book', () => t.book());
+return log;
