@@ -1,8 +1,10 @@
-const q = ph.page;
-const txt = async () => (await q.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,700);
-await q.getByRole('button',{name:'Probar una sesión grabada'}).click(); await q.waitForTimeout(6000);
-print(await txt()); print(await q.evaluate(() => [...document.querySelectorAll('input')].map(i=>(i.placeholder||i.ariaLabel)+'='+i.value).join(' | ')));
-const f = q.locator('.rp-m-field input').first();
-if (await f.count()) { await f.fill('48.000'); await q.waitForTimeout(400); print('stop: '+ await f.inputValue()); }
-const mar = q.getByRole('tab',{name:/margen/i}); print('margin tab '+await mar.count());
-if (await mar.count()) { await mar.click(); const a=q.locator('.rp-m-field input').first(); await a.fill('1.000'); await q.waitForTimeout(400); print(await q.evaluate(()=>document.querySelector('.which-number')?.innerText)); await a.scrollIntoViewIfNeeded(); await ph.snap('phone-replay-margen'); await q.locator('.which-number button').last().click(); await q.getByRole('button',{name:/Revisar/}).last().click(); await q.waitForTimeout(500); print(await q.evaluate(()=>document.querySelector('.rp-mobile-ticket')?.innerText)); }
+const q = ph.page; const at = (p) => new URL(p, q.url()).href;
+await q.goto(at('/my/limits')); await q.waitForTimeout(3500);
+await q.getByRole('button', { name: 'Otro', exact: true }).click();
+await q.locator('.lm-set input').fill('1.000'); await q.waitForTimeout(400);
+const b = await q.locator('.which-number button').last().boundingBox(); print('thumb height ' + b.height);
+await ph.snap('limite');
+await q.goto(at('/money')); await q.waitForTimeout(3500);
+const c = q.getByRole('button', { name: 'Cambiar' }); if (await c.count()) await c.first().click();
+const i = q.locator('.ph-s-input input'); print('safe fields ' + await i.count());
+if (await i.count()) { await i.fill('58.068'); await q.waitForTimeout(400); await i.scrollIntoViewIfNeeded(); await ph.snap('apartado'); print(await q.evaluate(()=>document.querySelector('.which-number')?.innerText)); }
