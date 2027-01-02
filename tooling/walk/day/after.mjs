@@ -442,7 +442,7 @@ export default {
       await lt.close('SOL');
       const open = await at.position('BTC');
       outstanding = await stopOf(at);
-      const had = { trading: await at.settled(), wallet: await inWallet(user()) };
+      const had = { trading: await at.equity(), wallet: await inWallet(user()) };
       // A third of what was won is offered, down to the cent.
       const win = movement('The win', {
         way: 'out of trading',
@@ -460,10 +460,10 @@ export default {
       await holds(ph);
       agreed.push(win);
       await until(`${dollars(win.out)} left trading`, async () => {
-        const gone = had.trading - (await at.settled());
+        const gone = had.trading - (await at.equity());
         return gone === win.out || `${dollars(gone)} left`;
       });
-      judge(win, { review, left: had.trading - (await at.settled()), came: await changed(user(), had.wallet) });
+      judge(win, { review, left: had.trading - (await at.equity()), came: await changed(user(), had.wallet) });
       costs = win.fee;
       spendable += win.arrives;
       moved = win.out;
@@ -480,7 +480,7 @@ export default {
       // Whoever is paid into Spending reads "Pay myself" there, and whoever is paid into their own wallet "Pay with".
       const pays = ph.page.getByRole('button', { name: /^Pay (myself|with) \$/ });
       await pays.waitFor();
-      const had = { trading: await at.settled(), wallet: await inWallet(user()) };
+      const had = { trading: await at.equity(), wallet: await inWallet(user()) };
       // The win pays once: what "Move" already took of it is not offered again.
       const rest = movement('Pay myself', {
         way: 'out of trading',
@@ -493,10 +493,10 @@ export default {
       await holds(ph);
       agreed.push(rest);
       await until(`the rest of the win, ${dollars(rest.out)}, left trading`, async () => {
-        const gone = had.trading - (await at.settled());
+        const gone = had.trading - (await at.equity());
         return gone === rest.out || `${dollars(gone)} left`;
       });
-      judge(rest, { review, left: had.trading - (await at.settled()), came: await changed(user(), had.wallet) });
+      judge(rest, { review, left: had.trading - (await at.equity()), came: await changed(user(), had.wallet) });
       costs += rest.fee;
       spendable += rest.arrives;
     });
