@@ -1,2 +1,0 @@
-const p = t.page;
-print(await p.evaluate(() => JSON.stringify([...document.querySelectorAll('a[href], nav button')].slice(0, 30).map((b) => (b.getAttribute('aria-label') ?? b.textContent.trim()).slice(0, 30) + '|' + (b.getAttribute('href') ?? '')))));
