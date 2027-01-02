@@ -1,7 +1,7 @@
-await me.page.getByPlaceholder('Email').fill(me.who.email);
+await me.page.getByRole('textbox', { name: 'Email' }).fill(me.who.email);
 const s = Date.now();
 await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 4000 });
-await me.page.getByRole('button', { name: 'Send code' }).waitFor({ state: 'detached', timeout: 15000 }).catch(()=>{});
+await me.page.getByRole('button', { name: 'Send code' }).waitFor({ state: 'detached', timeout: 10000 }).catch(()=>{});
 const c = Date.now()-s;
 await me.page.waitForTimeout(700);
 await me.snap('10');
