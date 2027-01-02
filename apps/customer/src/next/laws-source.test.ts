@@ -2354,6 +2354,7 @@ live/money/rooms.ts
   =isCopied → value
   =main → up
   =moved → open
+  =ours → value
   =out → value ×5
   =price → value.moved | value
   =ready → value
@@ -15935,7 +15936,7 @@ live/money/past.ts → 6 | 5
 live/money/protected.ts → 18 | 5
 live/money/reads.ts → 41 | 18
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 68 | 20
+live/money/rooms.ts → 68 | 21
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5

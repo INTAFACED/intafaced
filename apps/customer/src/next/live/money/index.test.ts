@@ -3460,13 +3460,15 @@ describe('whose money it is', () => {
     const money = moneyWith();
     const [all, moves, trades] = [money.activity(), money.activity({ what: 'money' }), money.activity({ what: 'trades' })];
     const behindSince = Date.now() - 3 * 86_400_000;
-    reading('next-passage:').set(ok({ ...passage, behindSince }));
+    all.read();
+    const list = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+    list.set(ok({ ...passage, behindSince }));
     const why = `Your wallet transfers on Base Sepolia since ${dayDate(behindSince)}, ${clockTime(behindSince)} are still loading`;
     for (const one of [all, moves]) expect(one.read()).toMatchObject({ is: 'known', value: { sums: null, coming: [why] } });
     // what the trades come to is the exchange's alone
     expect(trades.read()).toMatchObject({ value: { sums: { earned: expect.any(String) } } });
 
-    reading('next-passage:').set(ok(passage));
+    list.set(ok(passage));
     for (const one of [all, moves]) {
       expect(one.read()).toMatchObject({ value: { sums: { in: '1000' } } });
       expect(one.read()).not.toHaveProperty('value.coming');
