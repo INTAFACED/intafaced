@@ -1,3 +1,2 @@
-await mm.yes(); const q=mm.t.page; await q.waitForTimeout(6000);
-let asks=await mm.asks().catch(e=>String(e));
-return JSON.stringify(asks).slice(0,600)+'\n'+q.url()+'\n'+JSON.stringify(await kit.pressable(q)).slice(-700);
+await mm.yes(); const q=mm.t.page; await q.waitForTimeout(9000); await mm.t.snap('mm-in');
+return q.url()+'\n'+(await q.locator('body').innerText()).slice(0,700)+'\nPRESS '+JSON.stringify(await kit.pressable(q)).slice(-500);
