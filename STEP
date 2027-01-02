@@ -1,3 +1,1 @@
-const p = page; await p.getByRole('button', {name:/Put \$10,000/}).click(); await p.waitForTimeout(15000);
-await p.getByRole('textbox', {name:/Limit price/}).fill('30000'); await p.waitForTimeout(2000);
-await p.getByRole('button', {name:/^Review/}).click(); await p.waitForTimeout(5000); print((await kit.pressable(p)).slice(300,900)); print((await p.locator('main').last().innerText()).slice(-700)); await t.snap('fw-rev');
+await t.snap('fw-now'); print((await kit.pressable(page)).slice(0,1500));
