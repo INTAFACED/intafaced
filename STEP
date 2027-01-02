@@ -1,9 +1,1 @@
-await page.locator('button, [role=tab], [role=radio], label').filter({ hasText: /^Limit$/ }).first().click(); await page.waitForTimeout(800);
-const ro = page.getByLabel('Reduce only'); if (!(await ro.isChecked())) await ro.check();
-await page.waitForTimeout(800);
-const c1 = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
-await page.getByLabel(/Post only/).check().catch(()=>{});
-await page.waitForTimeout(800);
-const c2 = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
-await t.snap('d-03-ticket');
-return { c1, c2 };
+return await page.evaluate(() => [...document.querySelectorAll('*')].filter(e=>e.children.length===0 && e.textContent.trim()==='Limit' && e.offsetParent).slice(0,4).map(e=>e.parentElement.outerHTML.slice(0,600)));
