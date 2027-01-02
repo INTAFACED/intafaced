@@ -1,10 +1,7 @@
-const box = page.getByRole('textbox', { name: 'Pay to' });
-await box.fill('From: Test Apartment Account: 0000000001 Total: USD 30.55 Due: 2099-01-15 Reference: WATER-9');
-await page.waitForTimeout(800);
-const before = page.url().replace(/^https?:\/\/[^/]+/, '');
-await t.snap('oneline-before');
-await box.press('Enter');
-await page.waitForTimeout(3000);
-await t.snap('oneline-after');
+await page.getByRole('textbox', { name: 'Total with currency' }).fill('USD 30.55');
+await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Check account with bank' }).click();
+await page.waitForTimeout(6000);
+await t.snap('invoice-checked');
 const b = await page.locator('body').innerText();
-return { before, after: page.url().replace(/^https?:\/\/[^/]+/, ''), tail: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+900), press: (await kit.pressable(page)).slice(-700) };
+return { tail: b.slice(b.indexOf('Reference'), b.indexOf('Reference')+700), press: (await kit.pressable(page)).slice(250,1400) };
