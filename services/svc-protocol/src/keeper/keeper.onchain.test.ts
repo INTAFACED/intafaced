@@ -231,24 +231,30 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
   // Catches: a payment that runs out of gas, because it was read before a border of three hours and went out after it. Through an allowance it writes most.
   it('pays with the gas that was read three hours before', async () => {
     const here = await tester().snapshot();
-    const { timestamp } = await clients.publicClient.getBlock();
-    const terms = { token: coin, perDay: 50n, total: 90n, until: Number(timestamp) + 86_400, payees: [] };
-    expect(await send(owner, call('allow', [safe, fresh.address, terms]))).toBe(true);
-    const pays = call('pay', [safe, coin, shop, 1n]);
-    for (const by of [daily, fresh]) {
-      // From just after one border, so that both payments before the next one stand in the same piece.
-      const now = (await clients.publicClient.getBlock()).timestamp;
-      await later(10_800n - (now % 10_800n) + 5n);
-      expect(await send(by, pays)).toBe(true);
-      const check = await using().check(ALICE, { chainId: chain.id, from: by.address, data: pays });
-      if (check.is === 'refused') throw new Error(check.why);
-      await later(10_800n);
-      const wallet = createWalletClient({ account: by, chain, transport: http(rpcUrl) });
-      const hash = await wallet.sendTransaction({ to: keeper, data: pays, gas: BigInt(check.gas), account: by, chain });
-      const { status, gasUsed } = await clients.publicClient.waitForTransactionReceipt({ hash });
-      expect([status, gasUsed <= BigInt(check.gas)]).toEqual(['success', true]);
+    // Whoever has the allowance uses it with a wallet that we made, as in the app.
+    more.push(fresh.address);
+    try {
+      const { timestamp } = await clients.publicClient.getBlock();
+      const terms = { token: coin, perDay: 50n, total: 90n, until: Number(timestamp) + 86_400, payees: [] };
+      expect(await send(owner, call('allow', [safe, fresh.address, terms]))).toBe(true);
+      const pays = call('pay', [safe, coin, shop, 1n]);
+      for (const by of [daily, fresh]) {
+        // From just after one border, so that both payments before the next one stand in the same piece.
+        const now = (await clients.publicClient.getBlock()).timestamp;
+        await later(10_800n - (now % 10_800n) + 5n);
+        expect(await send(by, pays)).toBe(true);
+        const check = await using().check(ALICE, { chainId: chain.id, from: by.address, data: pays });
+        if (check.is === 'refused') throw new Error(check.why);
+        await later(10_800n);
+        const wallet = createWalletClient({ account: by, chain, transport: http(rpcUrl) });
+        const hash = await wallet.sendTransaction({ to: keeper, data: pays, gas: BigInt(check.gas), account: by, chain });
+        const { status, gasUsed } = await clients.publicClient.waitForTransactionReceipt({ hash });
+        expect([status, gasUsed <= BigInt(check.gas)]).toEqual(['success', true]);
+      }
+    } finally {
+      more.pop();
+      await tester().revert({ id: here });
     }
-    await tester().revert({ id: here });
   });
 
   /** Whether money sent there stays with whoever showed this key. */
