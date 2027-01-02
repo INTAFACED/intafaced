@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setImmediate as turn } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   encodeFunctionData,
@@ -22,6 +23,7 @@ import { createProtocolRouter } from '../router.js';
 import { ProtocolChain } from '../chain/client.js';
 import { SessionRelay } from '../session/relay.js';
 import { MemoryEmbeddedWalletStore, type EmbeddedWalletRow } from './embedded.js';
+import { nodePost as overHttp, walletNodeReader, type NodePost } from './node-read.js';
 import { MemoryPaidSignatureStore, monthOf } from './paid-signatures.js';
 import { coinsIn, type Stopped } from './what-leaves.js';
 import { whilePaused, type Act } from './while-paused.js';
@@ -104,11 +106,13 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
     used: 0,
     done: new Set<string>(),
     isDown: false,
+    /** How a question gets to the node. */
+    way: null as NodePost | null,
   };
   const frozen = { is: false as boolean | 'unanswered', asked: 0, changedAt: null as Date | null, isSignedIn: true };
   /** What svc-money says of a payment, and what it was asked. */
   const limit = { says: null as Stopped | null, asked: [] as Act[] };
-  const nodePost = async (url: string, body: string) => {
+  const answers = async (url: string, body: string) => {
     const { method, params } = JSON.parse(body) as { method: string; params: string[] };
     expect(url).toBe(NODE);
     node.asked.push(method);
@@ -140,7 +144,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
       store,
       setting: () => ({ kind: 'unset' }),
       nodes: () => ({ kind: 'set', urls: new Map([1, CHAIN].map((id) => [id, NODE])) }),
-      nodePost,
+      nodePost: (url, body, waitMs) => (node.way ?? answers)(url, body, waitMs),
       paid,
       paidCeiling: () => ceiling,
       paidLog: () => {},
@@ -181,7 +185,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
     };
     return Object.assign(Object.create(it) as typeof it, { send, handIn: it.send });
   };
-  return { node, paid, as, router, frozen, limit };
+  return { node, answers, store, paid, as, router, frozen, limit };
 }
 const said = (work: Promise<unknown>) =>
   work.then(
@@ -212,6 +216,58 @@ describe('our service hands on what a made wallet signed', () => {
     expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toEqual({ hash });
     expect(await s.as(ALICE).send({ chainId: CHAIN, signed })).toEqual({ hash });
     expect(s.node.asked.filter((method) => method === 'eth_sendRawTransaction')).toHaveLength(1);
+  });
+
+  // Catches: a wallet that can't be read, and a payment that is refused, in the seconds in which the practice network writes its copy (#23717).
+  it('waits for a practice network that is silent for 8 seconds, and not for a real one', async () => {
+    const s = await stand();
+    const signed = await alice.signTransaction(FIELDS);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+        const over = new AbortController();
+        setTimeout(() => over.abort(new Error(`no answer in ${ms} ms`)), ms);
+        return over.signal;
+      });
+      // Like Anvil: it takes every question, and answers them all once its copy is written.
+      const copied = Promise.withResolvers<void>();
+      setTimeout(copied.resolve, 8_000);
+      const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, { body, signal } = {}) => {
+        await Promise.race([copied.promise, new Promise((_go, no) => signal!.addEventListener('abort', () => no(signal!.reason)))]);
+        return Response.json(await s.answers(NODE, String(body)));
+      });
+      s.node.way = overHttp;
+      const lock = { check: never, take: never } as never;
+      const real = walletNodeReader({
+        store: s.store,
+        nodes: () => ({ kind: 'set', urls: new Map(), real: { urls: new Map([[1, ['http://one', 'http://two']]]), lock } }),
+      });
+      const ended: string[] = [];
+      const until = <T>(name: string, work: Promise<T>) => work.finally(() => ended.push(name));
+      const read = until(
+        'read',
+        said(s.as(ALICE).read({ chainId: CHAIN, method: 'eth_getTransactionCount', params: [alice.address, 'latest'] })),
+      );
+      const sent = until('sent', said(s.as(ALICE).send({ chainId: CHAIN, signed })));
+      const refused = until(
+        'real',
+        real(ALICE, { chainId: 1, method: 'eth_blockNumber', params: [] }).catch((err: { code?: string }) => err.code),
+      );
+      // Each of them stands before a silent node: two of ours, and both of the real ones.
+      while (fetched.mock.calls.length < 4) await turn();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(ended).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await refused).toBe('wallet.node_down');
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(ended).toEqual(['real']);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await read).toEqual({ chainId: CHAIN, result: '0x0', error: null });
+      expect(await sent).toEqual({ hash: keccak256(signed) });
+      expect(s.node.asked.filter((method) => method === 'eth_sendRawTransaction')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Catches: a receipt that is there and can't be read, so that whoever sent waits for it for ever.
