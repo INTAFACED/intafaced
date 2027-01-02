@@ -1,3 +1,4 @@
 const s = globalThis.seller, p = s.page;
-await room(s,p,/^Your shop Take QRIS/); await s.snap('rp-shop-0');
-return p.url()+'\n'+(await p.locator('body').innerText()).slice(100,900)+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ').slice(0,700)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))));
+await p.getByPlaceholder('Kopi Satu').fill('Warung Test'); await p.getByPlaceholder('Ubud').fill('Ubud');
+await p.getByRole('button',{name:'Open the shop'}).click(); await p.waitForTimeout(5000); await s.snap('rp-shop-1');
+return (await p.locator('body').innerText()).slice(100,1100)+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ').slice(0,900)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))));
