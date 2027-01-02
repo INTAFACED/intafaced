@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { checkAccess, type KycTier } from '@intafaced/config';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
@@ -6,7 +7,7 @@ import { capabilitiesOfLevel, grantOnApproval, markRequested, type KycCapability
 import type { KycCapability } from '@intafaced/contracts';
 import { approveKycCase, openKycCase } from './cases.js';
 import { openBirthDate } from './birth-date.js';
-import { encryptDocument } from './document-crypto.js';
+import { decryptDocument, encryptDocument } from './document-crypto.js';
 
 export type TradingCheckErrorCode =
   | 'kyc.screening_list_unset'
@@ -46,6 +47,8 @@ export interface SanctionsPerson {
 
 export interface SanctionsPersonList {
   readonly label: string;
+  /** The same for the same people, in whatever order they are listed. */
+  readonly digest: string;
   readonly entries: readonly SanctionsPerson[];
 }
 
@@ -83,7 +86,11 @@ export function parseSanctionsPersonsList(raw: string | undefined, appEnv: strin
       throw new Error(`${setting}: entry ${i + 1} needs a legalName, a dateOfBirth (YYYY-MM-DD) and a country`);
     return { legalName: name, dateOfBirth: r.dateOfBirth, country };
   });
-  return { label: value.label.trim(), entries };
+  const people = entries.map((e) => JSON.stringify([e.legalName, e.dateOfBirth, e.country]));
+  const digest = createHash('sha256')
+    .update([...new Set(people)].sort().join('\n'))
+    .digest('hex');
+  return { label: value.label.trim(), digest, entries };
 }
 
 function screenPerson(list: SanctionsPersonList, person: SanctionsPerson): 'clear' | 'hit' {
@@ -220,10 +227,76 @@ export class TradingChecksDesk {
       }
       const name = encryptDocument(key, Buffer.from(JSON.stringify({ legalName }), 'utf8'));
       await tx`
-        INSERT INTO trading_checks (user_id, business_key, outcome, country, record_id, name_ciphertext, name_nonce, created_at)
-        VALUES (${userId}, ${tradingCheckKey(userId)}, ${result}, ${country}, ${recordId}, ${name.ciphertext}, ${name.nonce}, ${now})`;
+        INSERT INTO trading_checks (user_id, business_key, outcome, country, record_id, name_ciphertext, name_nonce, created_at, screened_list)
+        VALUES (${userId}, ${tradingCheckKey(userId)}, ${result}, ${country}, ${recordId}, ${name.ciphertext}, ${name.nonce}, ${now}, ${list.digest})`;
       return { outcome: result, recordId, fresh: true, jurisdiction: country };
     });
     return { outcome: outcome.outcome, recordId: outcome.recordId, fresh: outcome.fresh };
+  }
+
+  /**
+   * Everybody who was cleared against another list than today's is screened against today's. Whoever is on it now is held: what was approved ends at
+   * once, and a case of its own waits for the compliance desk. Two that run at the same time screen nobody twice.
+   */
+  async screenAgain(limit = 200): Promise<{ readonly screened: number; readonly held: number; readonly unreadable: number }> {
+    const { list, key } = this.deps;
+    const done = { screened: 0, held: 0, unreadable: 0 };
+    if (!list || !key) return done;
+    let after = '00000000-0000-0000-0000-000000000000';
+    for (;;) {
+      const due = await this.sql<Array<{ user_id: string }>>`
+        SELECT user_id FROM trading_checks
+        WHERE outcome = 'cleared' AND screened_list IS DISTINCT FROM ${list.digest} AND user_id > ${after}
+        ORDER BY user_id LIMIT ${limit}`;
+      if (due.length === 0) return done;
+      for (const { user_id: userId } of due) {
+        after = userId;
+        const said = await this.screenOneAgain(userId, list, key);
+        if (said === 'held') done.held++;
+        if (said === 'unreadable') done.unreadable++;
+        else if (said !== 'not_due') done.screened++;
+      }
+    }
+  }
+
+  private async screenOneAgain(
+    userId: string,
+    list: SanctionsPersonList,
+    key: Buffer,
+  ): Promise<'cleared' | 'held' | 'not_due' | 'unreadable'> {
+    return inTurn(this.sql, async (tx) => {
+      await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+      const [row] = await tx<Array<{ country: string; name_ciphertext: Buffer; name_nonce: Buffer }>>`
+        SELECT country, name_ciphertext, name_nonce FROM trading_checks
+        WHERE user_id = ${userId} AND outcome = 'cleared' AND screened_list IS DISTINCT FROM ${list.digest} FOR UPDATE`;
+      if (!row) return 'not_due';
+      const [birth] = await tx<
+        Array<{ ciphertext: Buffer; nonce: Buffer }>
+      >`SELECT ciphertext, nonce FROM birth_dates WHERE user_id = ${userId}`;
+      if (!birth) return 'unreadable';
+      let person: SanctionsPerson;
+      try {
+        const name = JSON.parse(decryptDocument(key, row.name_ciphertext, row.name_nonce).toString('utf8')) as { legalName: string };
+        person = { legalName: assertLegalName(name.legalName), dateOfBirth: openBirthDate(key, birth), country: row.country };
+      } catch {
+        return 'unreadable';
+      }
+      if (screenPerson(list, person) === 'clear') {
+        await tx`UPDATE trading_checks SET screened_list = ${list.digest} WHERE user_id = ${userId}`;
+        return 'cleared';
+      }
+      const now = this.deps.now?.() ?? new Date();
+      await tx`
+        UPDATE kyc_records SET expires_at = ${now}
+        WHERE user_id = ${userId} AND status = 'approved' AND (expires_at IS NULL OR expires_at > ${now})`;
+      const [record] = await tx<Array<{ id: string; created_at: Date }>>`
+        INSERT INTO kyc_records (user_id, tier, jurisdiction, status) VALUES (${userId}, 'basic', ${row.country}, 'pending')
+        RETURNING id, created_at`;
+      const caseId = await openKycCase(tx, { id: record!.id, userId, tier: 'basic', createdAt: record!.created_at });
+      await markRequested(tx, tradingCapabilityMap(this.deps.capabilities), { userId, tier: 'basic', heldTier: 'none', caseId, at: now });
+      await tx`
+        UPDATE trading_checks SET outcome = 'held', record_id = ${record!.id}, screened_list = ${list.digest} WHERE user_id = ${userId}`;
+      return 'held';
+    });
   }
 }
