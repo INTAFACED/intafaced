@@ -1,6 +1,7 @@
 const p = await open('phone');
-await p.page.getByRole('button', {name:/^Bitcoin 0\./}).first().click(); await p.page.waitForTimeout(5000);
-await p.page.getByRole('button', {name:'Sell', exact:true}).last().click(); await p.page.waitForTimeout(4000);
-await p.snap('sell-phone-1');
-const x = await p.page.locator('body').innerText(); print(x.match(/[\s\S]{0,300}free to sell[\s\S]{0,300}/)?.[0]);
-print((await p.page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,30)+(e.disabled?' (off)':'')))).join(' | ').slice(-500));
+await p.page.getByRole('button', {name:'All', exact:true}).last().click(); await p.page.waitForTimeout(3000);
+await p.snap('sell-phone-2');
+const rv = p.page.getByRole('button', {name:'Review'}).last();
+print('review off', await rv.isDisabled()); await rv.click(); await p.page.waitForTimeout(4000);
+await p.snap('sell-phone-3');
+const x = await p.page.locator('body').innerText(); print(x.match(/Sell[^\n]*all[\s\S]{0,900}/i)?.[0] ?? x.slice(-1200));
