@@ -1,15 +1,10 @@
-const hold = async (p) => { const b = p.getByRole('button', { name: /^Hold to pay/ }).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await p.mouse.move(box.x + box.width/2, box.y + box.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); };
-await hold(page); await page.waitForTimeout(40000);
-await t.snap('invoice-1-paid');
-const a = (await page.evaluate(() => document.body.innerText)).split('Back to Pay')[1]?.slice(0, 500);
-// second window of the same person
-B = await page.context().newPage();
-await B.goto(new URL('/', page.url()).href); await B.waitForTimeout(8000);
-const openInvoice = async (p) => { await p.keyboard.press('Control+k'); await p.keyboard.type('pay', { delay: 20 }); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(3000); await p.getByText('Pay an invoice', { exact: true }).first().click(); await p.waitForTimeout(3000); };
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(6000);
-await openInvoice(page); await openInvoice(B);
-const inv = 'From: Test Apartment\nAccount: 0000000001\nBank: 000000000\nTotal: USD 12.00\nDue: 2099-01-15\nReference: WATER-2';
-for (const p of [page, B]) { await p.getByRole('textbox', { name: 'Original invoice' }).fill(inv); await p.waitForTimeout(1500); await p.getByRole('button', { name: 'Check account with bank' }).click(); await p.waitForTimeout(6000); }
-const ra = (await page.evaluate(() => document.body.innerText)).split('Original invoice')[1]?.slice(0, 250);
-const rb = (await B.evaluate(() => document.body.innerText)).split('Original invoice')[1]?.slice(0, 250);
-return a + '\n=== A review\n' + ra + '\n=== B review\n' + rb;
+const hold = async (p) => { await p.bringToFront(); const b = p.getByRole('button', { name: /^Hold to pay/ }).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await p.mouse.move(box.x + box.width/2, box.y + box.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); };
+await hold(B); await B.waitForTimeout(25000);
+const api = [];
+page.on('response', async r => { if (/bankPay\.schedule/.test(r.url())) api.push(r.status() + ' ' + (await r.text()).slice(0, 200)); });
+await hold(page); await page.waitForTimeout(8000);
+await t.snap('invoice-second-window');
+const a = (await page.evaluate(() => document.body.innerText)).split('Back to Pay')[1]?.slice(0, 600);
+await B.screenshot({ path: '/tmp/b.png' }).catch(()=>{});
+const rb = (await B.evaluate(() => document.body.innerText)).split('Back to Pay')[1]?.slice(0, 200);
+return 'B ' + rb + '\n=== A after its hold\n' + a + '\nAPI ' + api.join(' ; ');
