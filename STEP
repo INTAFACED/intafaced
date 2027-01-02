@@ -1,6 +1,10 @@
+print(await kit.phone());
 const p = await home('phone'); const q=p.page;
-await q.getByRole('button',{name:'Your account'}).click(); await q.waitForTimeout(2500);
-await q.getByRole('button',{name:/Notifications/}).first().click(); await q.waitForTimeout(2500);
-await p.snap('notif');
+await q.getByRole('button',{name:'Your account'}).click(); await q.waitForTimeout(2000);
+await q.getByRole('button',{name:/Notifications/}).first().click(); await q.waitForTimeout(1500);
+const [popup] = await Promise.all([q.context().waitForEvent('page',{timeout:8000}).catch(()=>null), q.getByRole('button',{name:/Your Telegram chat/}).click()]);
+await q.waitForTimeout(3000);
+print(popup?popup.url().replace(/start=.*/,'start=…'):'no popup '+q.url());
 print(await kit.pressable(q));
 print((await q.locator('body').innerText()).slice(-900));
+if(popup){ await popup.waitForTimeout(3000); print((await popup.locator('body').innerText()).slice(0,600)); print(await kit.pressable(popup)); }
