@@ -33,7 +33,15 @@ export default {
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, before fees.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
   'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
-  'You earn or lose with the price. You don’t own the coin itself.': 'Ganas o pierdes con el precio. No eres dueño de la moneda en sí.',
+  'A futures trade on the price of {name}.': 'Una operación de futuros sobre el precio de {name}.',
+  'You don’t get the coin itself.': 'No recibes la moneda en sí.',
+  'You don’t get the share itself.': 'No recibes la acción en sí.',
+  'You don’t get the shares in it.': 'No recibes las acciones que contiene.',
+  'You don’t get any metal.': 'No recibes ningún metal.',
+  'Nothing is delivered to you.': 'No se te entrega nada.',
+  'You don’t get the money itself.': 'No recibes el dinero en sí.',
+  'Your account is open, with {free} in simulated funds.': 'Tu cuenta está abierta, con {free} en fondos simulados.',
+  'Your account is open, with {free} to trade.': 'Tu cuenta está abierta, con {free} para operar.',
   'Est. fee, ours and the exchange’s': 'Comisión est., la nuestra y la del exchange',
   'I’m new': 'Soy nuevo aquí',
   'All figures': 'Todas las cifras',
@@ -687,8 +695,14 @@ export default {
   'It doesn’t wait any more': 'Ya no está en espera',
   'It has filled or was cancelled since.': 'Desde entonces se ejecutó o se canceló.',
   '{b} {side} is closed': '{side} de {b} cerrado',
-  '{what} can’t be shown here.': '{what} no se puede mostrar aquí.',
-  'Still reading {small}…': 'Leyendo todavía {small}…',
+  '{what} can’t be shown here.': '{what}: no se puede mostrar aquí.',
+  'Still reading {awaited}…': 'Leyendo todavía {awaited}…',
+  'Reading {awaited}…': 'Leyendo {awaited}…',
+  'Checking {awaited}…': 'Comprobando {awaited}…',
+  'Checking it…': 'Comprobando…',
+  'Conversation can’t be read right now.': 'Ahora no se puede leer la conversación.',
+  'Notifications can’t be read right now.': 'Ahora no se pueden leer las notificaciones.',
+  'Stop can’t be read right now.': 'Ahora no se puede leer el stop.',
   '{what} can’t be read right now.': '{what}: ahora no se puede leer.',
   'What moved': 'Qué se movió',
   'This move': 'Este movimiento',
@@ -2009,6 +2023,12 @@ export default {
   'With five friends, it takes three.': 'Con cinco amigos hacen falta tres.',
   'Key stolen: all {n}.': 'Clave robada: los {n}.',
   '{n} friends on this account.': '{n} amigos en esta cuenta.',
+  '{n} coins have a daily limit: {join}.': '{n} monedas tienen límite diario: {join}.',
+  'Each can be withdrawn up to its own limit every day.': 'De cada una se puede retirar cada día hasta su propio límite.',
+  'Keep one, and set the others to 0 under Daily limit.': 'Deja una y pon las demás en 0 en Límite diario.',
+  '{asset} has no daily limit.': '{asset} no tiene límite diario.',
+  'Only one coin can have a daily limit. Set the other one to 0 first.':
+    'Solo una moneda puede tener límite diario. Pon primero la otra en 0.',
   'Add them under Friends.': 'Añádelos en Amigos.',
   'Nobody can recover it': 'Nadie puede recuperarla',
   'lost for good': 'perdida para siempre',
@@ -2100,8 +2120,9 @@ export default {
     'Ya no recibes avisos sobre ella. Si le ayudas, su enlace la añade de nuevo.',
   'There is an open claim on this account. You can’t claim it until that is settled.':
     'Hay una reclamación abierta sobre esta cuenta. No puedes reclamarla hasta que se resuelva.',
-  'You can claim the account from {at}, if they don’t use it before then.': 'Puedes reclamar la cuenta desde {at}, si no la usa antes.',
-  'They haven’t used it for {long}. Try to reach them first. We tell them about your claim, but with their app closed only if their notifications are on.':
+  'You can claim the account from {at}, unless they show before then that they are active.':
+    'Puedes reclamar la cuenta desde {at}, salvo que antes muestre que sigue activo.',
+  'They haven’t shown that they are active for {long}. Try to reach them first. We tell them about your claim, but with their app closed only if their notifications are on.':
     'No la usa desde hace {long}. Intenta primero contactarle. Le avisamos de tu reclamación, pero con su app cerrada solo si tiene las notificaciones activadas.',
   'Claim account': 'Reclamar la cuenta',
   'Hold to claim account': 'Mantén pulsado para reclamar la cuenta',
@@ -2549,6 +2570,23 @@ export default {
   'End the heir’s claim': 'Terminar la reclamación del heredero',
   'Hold to end the heir’s claim': 'Mantén pulsado para terminar la reclamación del heredero',
   'End the heir’s claim. You are still active': 'Terminar la reclamación del heredero. Sigues activo',
+  'Show that you are active': 'Mostrar que sigues activo',
+  'I’m active': 'Sigo activo',
+  'Hold to show you are active': 'Mantén pulsado para mostrar que sigues activo',
+  'Your everyday wallet shows that you are active until {at}.': 'Tu billetera diaria muestra que sigues activo hasta {at}.',
+  'Your everyday wallet no longer shows that you are active.': 'Tu billetera diaria ya no muestra que sigues activo.',
+  'Your everyday wallet no longer shows that you are active. Use your main key.':
+    'Tu billetera diaria ya no muestra que sigues activo. Usa tu clave principal.',
+  'Without your main key, your heir can claim the account from {at}.':
+    'Sin tu clave principal, tu heredero puede reclamar la cuenta desde {at}.',
+  'Without your main key, your heir can claim the account now.': 'Sin tu clave principal, tu heredero puede reclamar la cuenta ahora.',
+  '{b}Without your main key, your heir can claim the account now.':
+    '{b}Sin tu clave principal, tu heredero puede reclamar la cuenta ahora.',
+  '{h} hours {m} minutes': '{h} horas {m} minutos',
+  '{b}Without your main key, your heir can claim the account from {at}.':
+    '{b}Sin tu clave principal, tu heredero puede reclamar la cuenta desde {at}.',
+  'Withdrawals with your everyday wallet show that you are active for {long} after you last used your main key. Then only the main key does.':
+    'Los retiros con tu billetera diaria muestran que sigues activo durante {long} desde la última vez que usaste tu clave principal. Después solo lo muestra la clave principal.',
   'Move the account to your new main key {short}': 'Pasar la cuenta a tu nueva clave principal {short}',
   'Move the account to your new main key': 'Pasar la cuenta a tu nueva clave principal',
   'The main key on this device takes over the account': 'La clave principal de este dispositivo toma la cuenta',
@@ -2592,7 +2630,8 @@ export default {
   'No response. You aren’t signed in. Try again.': 'Sin respuesta. No has iniciado sesión. Inténtalo de nuevo.',
   'This account needs a second step that this sign-in method doesn’t support. Use an email code.':
     'Esta cuenta pide un segundo paso que este método no admite. Usa un código por correo.',
-  'No wallet found in this browser.': 'No se encontró ninguna billetera en este navegador.',
+  'No wallet found in this browser. Go on with your email: we make you a wallet, and you can connect your own later.':
+    'No se encontró ninguna billetera en este navegador. Sigue con tu correo: te creamos una billetera y luego puedes conectar la tuya.',
   'Rejected in your wallet. You aren’t signed in.': 'Rechazado en tu billetera. No has iniciado sesión.',
   'Your wallet couldn’t sign. You aren’t signed in.': 'Tu billetera no pudo firmar. No has iniciado sesión.',
   'Enter the code first.': 'Escribe primero el código.',

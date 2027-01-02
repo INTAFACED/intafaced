@@ -91,6 +91,10 @@ it('a withdrawal limit above the ceiling needs the second founder’s approval o
   const overrides = async () => (await db.sql`SELECT per_tx FROM account_limit_overrides`).map((row) => row.per_tx);
 
   expect(await desk.set(first, change('5000'))).toMatchObject({ outcome: 'refused', code: 'identity.limit_requires_approver' });
+  expect(await desk.set(first, { ...change('500'), rolling24h: '5000' })).toMatchObject({
+    outcome: 'refused',
+    code: 'identity.limit_requires_approver',
+  });
   expect(await desk.set(first, change('9000', await approved('5000')))).toMatchObject({
     outcome: 'refused',
     code: 'identity.limit_approval_mismatch',

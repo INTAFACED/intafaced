@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 /** The dollar till with cashiers, cash and days: the parts of the shop in rupiah, where every figure is dollars and every sentence has its Spanish. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
+import { HOLD } from '../../../base/use-hold.ts';
 import { rememberLink } from '../../../get-paid/whose.ts';
 import { bookFile } from '../../../live/rooms/shop/file.ts';
 import type { Plug } from '../../../plug.ts';
@@ -70,8 +73,27 @@ afterEach(() => {
   choose('en');
 });
 
+/** Holds the one button that is held, with Enter, until it is full. */
+const hold = async (host: HTMLElement) => {
+  const button = host.querySelector('.hold')!;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  const press = (type: string) => act(async () => button.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', bubbles: true })));
+  try {
+    await press('keydown');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(HOLD + 50)));
+    await press('keyup');
+  } finally {
+    vi.useRealTimers();
+  }
+};
 const OWNERS = '0x' + 'a1'.repeat(20);
-async function draw(at: string, part: Partial<ShopPart>, knows = '', came: readonly Came[] = []) {
+async function draw(
+  at: string,
+  part: Partial<ShopPart>,
+  knows = '',
+  came: readonly Came[] = [],
+  giveBack: TillPart['sales']['giveBack'] = vi.fn(),
+) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn(),
@@ -91,6 +113,7 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '', came: reado
       shop,
       sales: partial<TillPart['sales']>({
         follow,
+        giveBack,
         urlOf: ({ code }) => 'https://shop.test/pay/' + code,
         wallet: { read: () => OWNERS, watch: () => () => {} },
         sale: () =>
@@ -318,20 +341,81 @@ it('lets a cashier ask before the sale is final, and says when the refund leaves
     at = (asks: RefundAsk[], more = {}) => ({ day: async () => ({ ...day, me: 'Made', staff: [], sales: [{ ...sold, ...more }], asks }) }),
     leaves = 'the refund leaves in a few minutes, once the payment is confirmed.',
     first = await draw(id(2), at([]));
-  await first.press('Ask the owner for a refund');
+  await first.press('Ask for a refund');
   expect(first.text()).toContain(`If the owner says yes, ${leaves}`);
   await first.close();
   const waits = await draw(id(2), at([asked]));
-  expect(waits.text()).toContain('The owner was asked to give $40.50 back. Nothing has gone back yet.');
+  expect(waits.text()).toContain('Refund of $40.50 asked for. Nothing has gone back yet.');
   expect(waits.text()).toContain(`If the owner says yes, ${leaves}`);
   await waits.close();
-  const yes = await draw(id(2), at([{ ...asked, agreed: true }]));
-  expect(yes.text()).toContain('The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.');
-  expect(yes.text()).not.toContain('Ask the owner');
-  await yes.close();
   const final = await draw(id(2), at([asked], paid));
   expect(final.text()).not.toContain(leaves);
   await final.close();
+});
+// Catches: a cashier who asks for money that is going back already, one who reads another sum than the owner signed, and one who waits for the guest's
+// dollars while the guest has them.
+it('tells the cashier of every refund where its dollars are, and lets nobody ask for the same ones twice', async () => {
+  const asked = { id: id(70), sale: id(2), minor: '4050', by: 'Made', atMs: now, no: false, agreed: true },
+    gone = (state: 'checking' | 'done') => [{ id: id(61), sale: id(2), minor: '3025', state, atMs: state === 'done' ? now : null }],
+    waits = { onWay: 'received' as const, backAgreed: '3025' };
+  for (const [more, asks, says, mayAsk] of [
+    // The owner changed the sum, or began by themselves and nobody had asked.
+    [waits, [asked], '$30.25 goes back to the guest. It leaves in a few minutes, once the payment is confirmed.', false],
+    [waits, [], 'Until then the owner can still cancel it.', false],
+    [
+      { ...paid, backAgreed: '3025' },
+      [asked],
+      '$30.25 goes back to the guest. It’s sent from the owner’s app, which has to be open. The guest has it seconds later.',
+      false,
+    ],
+    [
+      { ...paid, refunds: gone('checking') },
+      [],
+      '$30.25 is in the guest’s wallet. For a few more minutes the network could still undo it.',
+      true,
+    ],
+    [{ ...paid, refunded: '3025', refunds: gone('done') }, [], '$30.25 given back', true],
+  ] as const) {
+    const sold = sale(2, '4500', { by: 'Made', ...more, refunds: [...('refunds' in more ? more.refunds : [])] }),
+      page = await draw(id(2), { day: async () => ({ ...day, me: 'Made', staff: [], sales: [sold], asks: [...asks] }) });
+    expect(page.text()).toContain(says);
+    expect(page.text(), says).not.toMatch(/No response yet|hasn’t left yet/);
+    expect(!!page.button('Ask for a refund'), says).toBe(mayAsk);
+    if (mayAsk) {
+      await page.press('Ask for a refund');
+      expect(page.text(), says).toContain('Ask for $14.75 back');
+    }
+    await page.close();
+  }
+});
+// Catches: an owner who presses the lower of two buttons called the same, and gives $45.00 back where $40.50 was asked for.
+it('has one way to give back while a cashier’s request is open, and the owner can change its sum there', async () => {
+  const sold = sale(2, '4500', { ...paid, by: 'Made' }),
+    asks = [{ id: id(70), sale: id(2), minor: '4050', by: 'Made', atMs: now, no: false }],
+    ways = (page: Awaited<ReturnType<typeof draw>>) =>
+      [...page.host.querySelectorAll('button')].filter((b) => b.textContent === 'Give money back');
+  for (const [open, goes] of [
+    [asks, 'sale/ABC123123123/4050'],
+    [[], 'sale/ABC123123123'],
+  ] as const) {
+    const page = await draw(id(2), { day: async () => ({ ...day, sales: [sold], asks: [...open] }) });
+    expect(ways(page)).toHaveLength(1);
+    await page.press('Give money back');
+    expect(page.to.mock.calls).toEqual([[goes]]);
+    await page.close();
+  }
+  const came = partial<Came>({
+      ...{ id: 'p1', kind: 'sale', amount: '45', left: '45', back: '0', backComing: '0', final: true, ownBack: true },
+      at: new Date().toISOString(),
+    }),
+    giveBack = vi.fn<TillPart['sales']['giveBack']>(async () => ({ refused: 'get_paid.over', words: 'Too late.' })),
+    page = await draw('sale/ABC123123123/4050', {}, '', [came], giveBack);
+  await hold(page.host);
+  await page.write('30.25');
+  expect(page.text()).toContain('Hold to refund $30.25');
+  await hold(page.host);
+  expect(giveBack.mock.calls.map(([, amount]) => amount)).toEqual(['40.5', '30.25']);
+  await page.close();
 });
 // Catches: an owner who says yes to $40.50 and, on the page that signs it, gives the whole $45.00 back.
 it('puts the sum the cashier asked for on the owner’s refund button', async () => {
@@ -428,7 +512,13 @@ it('leaves nothing of the shop in English', async () => {
   choose('es');
   const sums = { no: null, closedMs: null, sales: '1', gross: '1999', fee: '0', back: '0', net: '1999', cash: drawer },
     none = { ...sums, sales: '0', gross: '0', net: '0', cash: null },
-    book: Book = { open: sums, gaps: [], days: [{ ...sums, no: '1', closedMs: now }] },
+    gave = { id: id(61), atMs: now, minor: '40', cash: true, what: '', by: 'Ayu', asked: 'Made' },
+    book: Book = {
+      open: sums,
+      gaps: [],
+      days: [{ ...sums, no: '1', closedMs: now, by: 'Ayu' }],
+      gave: [gave, { ...gave, id: id(62), by: null, asked: null }],
+    },
     bill = { id: id(30), minor: '3000' },
     sales = [
       sale(2, '450'),
@@ -444,6 +534,8 @@ it('leaves nothing of the shop in English', async () => {
       sale(12, '890', { ...paid, refunds: [{ id: id(62), sale: id(12), minor: '890', state: 'checking', atMs: null }] }),
     ],
     full = { ...day, sales },
+    ask = { id: id(50), sale: id(3), minor: '200', by: 'Made', atMs: now, no: false },
+    manager: ShopDay = { ...full, me: 'Ayu', manages: true, staff: [{ id: id(21), name: 'Made' }] },
     pages: [string, ShopDay | null, string?][] = [
       ['', full],
       ['', { ...full, me: 'Made' }],
@@ -452,6 +544,12 @@ it('leaves nothing of the shop in English', async () => {
       ['name', { ...day, shop: null }],
       ['name', day],
       ['cashiers', day],
+      ['cashiers', manager],
+      ['cashiers', { ...manager, staff: [] }],
+      [id(3), { ...manager, asks: [ask, { ...ask, sale: id(5), no: true }] }],
+      [id(5), { ...manager, asks: [{ ...ask, sale: id(5), no: true }] }],
+      ['', manager],
+      ['book', manager],
       ['book', day],
       ['book', day, 'going'],
       ['book', full],
@@ -463,7 +561,7 @@ it('leaves nothing of the shop in English', async () => {
   for (const [at, is, knows] of pages) {
     const reads = knows === 'going' ? { ...book, going: '890' } : knows === 'none' ? { ...book, open: none } : book,
       page = await draw(at, { day: async () => is, book: async () => reads }, knows),
-      left = () => leftInEnglish(page.host, ['Corner', 'Made', 'Flat white', 'ABC123123123', 'PIN', 'Link']);
+      left = () => leftInEnglish(page.host, ['Corner', 'Made', 'Ayu', 'Flat white', 'ABC123123123', 'PIN', 'Link']);
     expect(left(), `${at} ${knows ?? ''}`).toEqual([]);
     expect(bareDollars(page.host), at).toEqual([]);
     if (at === '' && is?.shop) {
@@ -477,4 +575,12 @@ it('leaves nothing of the shop in English', async () => {
     }
     await page.close();
   }
+});
+
+// Catches: on a phone in Spanish, the amount of a sale past the padding of its card (#23471). An open column grows with the longest line that may
+// not wrap, and pushes the amount beside it out.
+it('a long line in the day’s list is cut short before it pushes the amount out of the card', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'till.css'), 'utf8'),
+    list = css.split('\n.till-today {')[1]!.split('\n}')[0]!.split('& ul {')[1]!.split('}')[0]!;
+  expect(list).toContain('grid-template-columns: minmax(0, 1fr);');
 });

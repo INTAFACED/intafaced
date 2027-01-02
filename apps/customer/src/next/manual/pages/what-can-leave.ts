@@ -21,7 +21,8 @@ export default {
       title: 'A limit for a day',
       has: [
         'Open **What can leave** and choose an amount under **In one day**. It counts what goes by card, by bank, to people, to sellers, by link, and to an address from the wallet we made for you.',
-        'It counts the last 24 hours, not the day on the calendar. A lower limit holds at once, a higher one after 24 hours.',
+        'It counts the last 24 hours, not the day on the calendar. Everybody starts at $1,000 and can go up to $5,000.',
+        'A lower limit holds at once. A higher one counts 24 hours after you ask, or a day later if a device or an address of yours was removed shortly before or after. We tell you at once, and one press stops it.',
       ],
     },
     {

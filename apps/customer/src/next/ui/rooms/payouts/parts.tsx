@@ -440,7 +440,11 @@ function Stands({
           onChange={(e) => say(e.target.value)}
         />
       ) : null}
-      {of.paysAgainFor ? <p className="rk-note">{`Somebody on this list was paid before. This is for: ${of.paysAgainFor}`}</p> : null}
+      {of.paysAgainFor ? (
+        <p className="rk-note">
+          Somebody on this list was paid before. This is for: <span translate="no">{of.paysAgainFor}</span>
+        </p>
+      ) : null}
       {isDraft && of.warnings > 0 && of.errors === 0 ? (
         <label className="po-check">
           <input type="checkbox" checked={read} onChange={(e) => accept(e.target.checked)} />

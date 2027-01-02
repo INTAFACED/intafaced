@@ -74,8 +74,8 @@ const terms = {
    */
   beside: payAmountSchema.optional(),
   /**
-   * With a card that its owner shared: whoever holds it signed, so the token takes the number of that wallet, and the dollars come out of `wallet` in the same
-   * transaction. Left out: the wallet that pays signed it.
+   * With a card that its owner shared: the contract of those cards pays, so the token takes the number of that contract, and the dollars come out of `wallet`
+   * in the same transaction. Left out: the wallet that pays signed it.
    */
   by: walletSchema.optional(),
 };
@@ -166,6 +166,8 @@ export const dayLeftSchema = z.object({
   left: sumSchema.nullable(),
   /** The whole limit, whatever of it is left. Left out: there is none. */
   limit: sumSchema.optional(),
+  /** It is the one everybody begins with, and they have said nothing of their own. Left out: they set it, or an older service answers. */
+  everybodys: z.boolean().optional(),
   /** When more fits again, the first one first, and how much more than before. */
   frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
   /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */
@@ -291,6 +293,11 @@ export const cameBackSchema = z
       .max(50),
     /** It went straight to a partner and not into a contract, so no contract says what came back. Only a transfer of all of it to that wallet counts then. */
     straight: z.literal(true).optional(),
+    /** Of one that went straight: these brought a part back each, and exactly so much. Together never more than was paid. */
+    parts: z
+      .array(z.object({ transaction: z.string().regex(/^0x[0-9a-f]{64}$/), amount: payAmountSchema }).strict())
+      .max(50)
+      .optional(),
   })
   .strict();
 export type CameBack = z.infer<typeof cameBackSchema>;

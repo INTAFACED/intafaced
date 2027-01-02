@@ -9,7 +9,7 @@ import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
 import { Ends } from './ends.tsx';
 import { FindKey } from './main-key.tsx';
-import { DAY, friendsWords, GOOD, long, proposed, twoAlone, type Choice } from './ends.ts';
+import { activeWords, DAY, friendsWords, GOOD, long, proposed, twoAlone, type Choice } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { Reaches } from './reach.tsx';
 import { short } from './said.ts';
@@ -294,7 +294,8 @@ export function Setting({
         ) : heir[0] ? (
           <p className="y-say">
             {heir[0].name ?? 'They'} can claim the account once your main key and everyday wallet haven’t been used for{' '}
-            {long(offer.waits.silence)}, and take it {long(offer.waits.notice)} later. You can end the claim with one press.
+            {long(offer.waits.silence)}, and take it {long(offer.waits.notice)} later. You can end the claim with one press.{' '}
+            {offer.waits.key === undefined ? '' : activeWords(offer.waits.key)}
           </p>
         ) : take && start.heir ? (
           <p className="y-say">

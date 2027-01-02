@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import type { TakenBackRead } from '@intafaced/contracts/identity-live-sign-ins-client';
+import { hearsSince, type TakenBackRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import type { TradeDeskSnapshot, TradeDeskSnapshotPort } from '@intafaced/contracts/trade-desk-snapshot';
 import { NOTIFY_TELEGRAM_LINK_CODE_MINUTES, type NotifyTelegramStatus } from '@intafaced/contracts/notify-telegram-procedures';
 import { compareDecimalStrings, parseDecimalString } from '../alerts/decimal.js';
@@ -20,6 +20,7 @@ export const TRADING_OFF_REPLY = 'Trading is off in chat. Open INTAFACED to trad
 
 const ENDED_REPLY =
   'This chat is no longer linked: the account got a new password or was locked since. Link it again in the app under Settings, Notifications.';
+const FROZEN_REPLY = 'Your account is frozen, so no figures are shown here. This chat still tells you when a trade is in danger.';
 const UNSURE_REPLY = 'We could not check your account just now, so no figures are shown. Try again in a moment.';
 
 const TRADING_WORDS = new Set([
@@ -76,6 +77,8 @@ export interface TelegramNews {
   readonly key: string;
   readonly text: string;
   readonly at: Date;
+  /** A trade in danger. It is told even while the account is frozen. */
+  readonly danger?: boolean;
 }
 
 export interface TelegramDeskDeps {
@@ -126,6 +129,8 @@ const OUTBOX_BATCH = 100;
 
 /** News is news for so long. After a longer rest it stands in the app and no more in the chat. */
 const NEWS_MS = 3_600_000;
+/** What a danger is kept under, so that it goes out while the account is frozen and nothing else does. */
+const DANGER = 'danger:';
 /** What comes later than this says when it was. */
 const LATE_MS = 120_000;
 /** So many failures in a row are Telegram's own trouble, and the rest waits for the next pass. */
@@ -234,6 +239,7 @@ export class TelegramDesk {
     if (!link)
       return 'This chat is not linked. Get a one-time code in the app under Settings, Notifications, then send /start <code> here.';
     const stands = await this.stands(link.userId, link.linkedAt);
+    if (stands === 'danger') return FROZEN_REPLY;
     if (stands !== true) return stands === 'unknown' ? UNSURE_REPLY : ENDED_REPLY;
     const read = await this.deps.reader.read({ userId: link.userId, since: link.linkedAt.toISOString() });
     if (read.state === 'off') return 'No venue is connected on this deployment, so there are no figures to show.';
@@ -251,7 +257,8 @@ export class TelegramDesk {
         ? 'That code is not valid: it is wrong, used or expired. This chat stays linked as it was.'
         : 'That code is not valid: it is wrong, used or expired. Nothing was linked. Get a new one in Settings, Notifications.';
     const stands = await this.stands(out.link.userId, out.askedAt);
-    if (stands === false) return ENDED_REPLY;
+    if (stands === 'danger') await this.deps.store.unlink(out.link.userId);
+    if (stands === false || stands === 'danger') return ENDED_REPLY;
     return `Linked. ${READ_ONLY_REPLY} You hear of your alerts, of orders that fill, of a trade in danger and of low margin.`;
   }
 
@@ -273,11 +280,12 @@ export class TelegramDesk {
     return { linked: links.length, unread, raised, sent: await this.flush() };
   }
 
-  /** Whether a chat linked then still hears of this account. One that doesn't is unlinked. */
-  private async stands(userId: string, since: Date): Promise<boolean | 'unknown'> {
-    const at = await this.deps.takenBackAt(userId).catch(() => 'unknown' as const);
-    if (at === 'unknown') return at;
-    if (at === null || since >= at) return true;
+  /** Whether a chat linked then still hears of this account, or only of its danger. One that doesn't is unlinked. */
+  private async stands(userId: string, since: Date): Promise<boolean | 'danger' | 'unknown'> {
+    const back = await this.deps.takenBackAt(userId).catch(() => 'unknown' as const);
+    if (back === 'unknown') return back;
+    const hears = hearsSince(back, since);
+    if (hears !== 'nothing') return hears === 'all' ? true : hears;
     await this.deps.store.unlink(userId);
     return false;
   }
@@ -296,8 +304,8 @@ export class TelegramDesk {
     if (!this.deps.news) return 0;
     const since = new Date(Math.max(linkedAt.getTime(), this.now().getTime() - NEWS_MS));
     let raised = 0;
-    for (const { key, text, at } of await this.deps.news(userId, since))
-      if (await this.deps.store.claimAlert({ userId, alertKey: `rang:${key}`, text, at })) raised += 1;
+    for (const { key, text, at, danger } of await this.deps.news(userId, since))
+      if (await this.deps.store.claimAlert({ userId, alertKey: `${danger ? DANGER : 'rang:'}${key}`, text, at })) raised += 1;
     return raised;
   }
 
@@ -321,8 +329,13 @@ export class TelegramDesk {
       if (gone.has(chatId)) continue;
       const link = links.get(userId);
       const stands = sure.has(chatId) || (link?.chatId === chatId ? await this.stands(userId, link.linkedAt) : 'unknown');
+      if (stands === 'danger' && !alertKey.startsWith(DANGER)) {
+        // It stands in the app. Left waiting here it would hold up what others are told.
+        await store.markSent(userId, alertKey, now);
+        continue;
+      }
       if (stands === true) sure.add(chatId);
-      else {
+      else if (stands !== 'danger') {
         gone.add(chatId);
         if (stands === false) await transport.send(chatId, ENDED_REPLY).catch(() => undefined);
         continue;

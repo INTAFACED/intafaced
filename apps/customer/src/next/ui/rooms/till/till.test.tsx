@@ -332,6 +332,10 @@ it('shows the seller everything that came for a sale, and the buyer why nothing 
   expect(open('pay', { page: { ...page, shut: 'busy', freeAt: '2027-01-02T10:05:00Z' } })).toMatch(
     /Nobody paid this\. You can pay it here from .*05/,
   );
+  // Somebody approved it and was too late: nobody is paying, and it opens again once that is there for good.
+  const late = open('pay', { page: { ...page, shut: 'busy', opensAt: new Date(Date.now() + 1_000).toISOString() } });
+  expect(late).toContain('An approved payment didn’t arrive in time. This link opens again in a moment.');
+  expect(late).not.toContain('Somebody is paying');
   close();
 });
 it('shows a receipt and a return to the seller and the buyer alone, even after the code expires', () => {

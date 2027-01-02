@@ -5,7 +5,7 @@ import type { Kind } from './scale.ts';
 import type { Style } from './stage.ts';
 import type { Interval } from './steps.ts';
 import { nameOf as known } from './studies.ts';
-import { kindOf, toolOf, type Drawings } from './drawings.ts';
+import { toolFor, type Drawings } from './drawings.ts';
 import { FIRST } from './first.ts';
 
 export const STYLES: readonly [Style, string, string][] = [
@@ -69,7 +69,7 @@ export function changed(before: unknown, after: unknown): string {
 }
 /** "Trend line removed", "3 drawings back". */
 export function drawn(before: Drawings, after: Drawings, way: 'back' | 'ahead'): string {
-  const name = (d: Drawings[number]): string => d.words || (toolOf(kindOf(d))?.name ?? 'Drawing'),
+  const name = (d: Drawings[number]): string => d.words || toolFor(d).name,
     came = after.filter((d) => !before.some((x) => x.id === d.id)),
     gone = before.filter((d) => !after.some((x) => x.id === d.id)),
     other = after.filter((d) => {

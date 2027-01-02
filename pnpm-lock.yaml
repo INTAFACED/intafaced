@@ -2052,6 +2052,9 @@ importers:
       '@intafaced/payout-desk-contract':
         specifier: workspace:*
         version: link:../../packages/payout-desk-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
@@ -2071,6 +2074,9 @@ importers:
       '@intafaced/pretend-chain':
         specifier: workspace:*
         version: link:../../packages/pretend-chain
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8

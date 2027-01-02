@@ -793,6 +793,7 @@ export class NoticeBoard {
     let approval: ActionApproval;
     try {
       approval = await this.approvals.consume({
+        consumerPrincipalId: publisherId,
         approvalId: input.approvalId,
         operationId: input.operationId,
         payloadHash: payloadHash(row),

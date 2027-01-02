@@ -5,8 +5,8 @@ export default {
   ' · its entry ended before it filled': ' · su entrada terminó antes de ejecutarse',
   ' · its trade was closed': ' · su operación se cerró',
   ' · only open position': ' · única posición abierta',
-  'A long makes money when the price rises, and a short when it falls. Before you send one, you choose what you can lose, and the app works out the size.':
-    'Un long gana dinero cuando el precio sube, y un short cuando baja. Antes de enviar uno, eliges lo que puedes perder, y la app calcula el tamaño.',
+  'A long makes money when the price rises, and a short when it falls. Your first order asks how much to buy or short: that is the size of the trade, not what you can lose.':
+    'Un long gana dinero cuando el precio sube, y un short cuando baja. Tu primera orden pregunta cuánto comprar o abrir en short: es el tamaño de la operación, no lo que puedes perder.',
   'Account now {a}': 'Cuenta ahora {a}',
   'Add an independent chart or set a visible chart’s group to Alone. · Save scan · Beats BTC over 4 closed hours · Hourly volume rising · RSI 14 below 40 · Type “watch btc leaders” to watch without charts':
     'Añade un gráfico independiente o pon el grupo de un gráfico visible en Solo. · Guardar escaneo · Supera a BTC en 4 horas cerradas · Volumen por hora en aumento · RSI 14 por debajo de 40 · Escribe “watch btc leaders” para vigilar sin gráficos',

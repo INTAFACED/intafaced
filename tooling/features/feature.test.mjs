@@ -70,6 +70,38 @@ test('a feature that moves money says what else has to agree, another one doesnâ
   assert.ok(check(planted({ gone: [lost] })).some((w) => w.includes(`money: ${lost} is gone`)));
 });
 
+test('a promise that a rule of the robot holds says so, and the line under it stands only where an order, protection or money changes', () => {
+  const said = (name, rules = world.rules) =>
+    answer(
+      { ...world, rules },
+      world.features.find((f) => f.name === name),
+      'x',
+    );
+  const MARK = / \(Bombadil tries to break this each night\)$/gm;
+  const once = said('One-click trading');
+  assert.match(once, /^ {2}One press is one order, double or not\. \(Bombadil tries to break this each night\)$/m);
+  assert.match(once, /^ {2}Never above their own largest order[^(\n]*$/m);
+  const [, tried, all] = /^Bombadil tries (\d+) of (\d+)\. What it doesnâ€™t try, try yourself\..*bombadil\.mjs --branch <branch>$/m.exec(
+    once,
+  );
+  assert.deepEqual([Number(tried), Number(all)], [once.match(MARK).length, 6]);
+  assert.match(said('One-click trading', {}), /^Bombadil tries 0 of 6\./m);
+  // Home only shows money, so its promise is marked and nothing more is said.
+  assert.match(said('Home'), /^ {2}One dollar counts once\. \(Bombadil/m);
+  assert.doesNotMatch(said('Home'), /^Bombadil tries/m);
+  assert.doesNotMatch(said('Desk keys'), /Bombadil/);
+});
+
+test('a rule of the robot that names a promise in other words, or a record that is gone, fails', () => {
+  const oneClick = `${NEXT}/ui/desk/one-click.feature.ts`,
+    keeps = (...pair) => check({ ...world, rules: { aRule: { keeps: [pair] } } });
+  assert.deepEqual(keeps(oneClick, 'One press is one order, double or not.'), []);
+  assert.match(keeps(oneClick, 'One press is one order.').join(), /aRule keeps "One press is one order\.", and .* promises that no more/);
+  assert.match(keeps('apps/gone.feature.ts', 'One press is one order.').join(), /there is no record apps\/gone\.feature\.ts/);
+  const reworded = world.features.map((f) => (f.path === oneClick ? { ...f, never: f.never.map((n) => `${n} `) } : f));
+  assert.ok(check({ ...world, features: reworded }).some((w) => w.includes('sentOnlyAfterYes keeps')));
+});
+
 test('what limits an order names every way that sends one, read from the code', () => {
   const said = answer(
     world,
@@ -630,4 +662,31 @@ test('what a question does to a thing goes before the words around it, and a lon
     'pay a friend while an order is filling': 'Pay a person',
   }))
     assert.equal(near(asked)[0], name, asked);
+});
+
+test('git leads to the same source as reading every file, and only what could be a lead is read whole', () => {
+  const sources = world.files.filter((path) => /^(apps|services|crates|packages)\/.*\.(tsx?|rs|m?js)$/.test(path)).length;
+  // Records point elsewhere first in two of these, and no record is near the third.
+  for (const [asked, lead] of [
+    ['how much is left of my limit today', /What the app reads and does: .*live\/pay\/limit-says\.ts \(/],
+    ['did the money arrive at my friend', /Tests: .*sending\/person\.test\.ts \(/],
+    ['postgres advisory lock migration', /Services: (services|crates)\/\S+ \(/],
+  ]) {
+    const opened = new Set(),
+      said = none({ ...world, read: (path) => (opened.add(path), world.read(path)) }, asked);
+    assert.equal(said, none({ ...world, linesWith: undefined }, asked), asked);
+    assert.match(said.split('Possible leads from shared words only')[1] ?? '', lead, asked);
+    assert.ok(opened.size < sources / 4, `${asked}: ${opened.size} of ${sources} files read`);
+  }
+});
+
+test('a long file with every word gives way to a short one that is about two of them', () => {
+  const source = {
+    'packages/pier/src/all.ts': `harbour tide lantern ${'else '.repeat(4000)}`,
+    'packages/pier/src/two.ts': 'harbour tide harbour tide harbour tide',
+    ...Object.fromEntries(Array.from({ length: 20 }, (_, n) => [`packages/pier/src/other${n}.ts`, 'lantern '])),
+  };
+  const said = none({ files: Object.keys(source), read: (path) => source[path], features: [], grep: () => [] }, 'harbour tide lantern');
+  assert.match(said, /pier\/src\/two\.ts \(harbour, tide\)/);
+  assert.doesNotMatch(said, /all\.ts/);
 });

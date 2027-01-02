@@ -1158,7 +1158,7 @@ const seenAccount = remembered('account', together.drawnAccount, {
     (get(money.have).is === 'loading' || get(together.total).is === 'loading')
       ? { ...now, everything: last.everything }
       : null,
-  keep: (now) => (now.everything === undefined ? null : whole(now)),
+  keep: (now) => (now.everything === undefined || now.part ? null : whole(now)),
 });
 const withoutTrading = (get: Get): boolean => {
   const all = get(money.have);

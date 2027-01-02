@@ -92,7 +92,7 @@ export async function standIn({ clock, ...with_ }) {
       const given = [...refunds.values()].filter((one) => one.of === payer).reduce((all, one) => all + BigInt(one.minor), 0n);
       if (given + BigInt(minor) > BigInt(payer.minor)) return no(403, '02');
       refunds.set(key, { ref: q.partnerRefundNo, of: payer, minor, at: clock() });
-      book.gives(BigInt(minor));
+      book.gives(payer, BigInt(minor));
       return { partnerRefundNo: q.partnerRefundNo, refundAmount: idr(minor), refundTime: stamp(clock()) };
     },
     close: (q) => ({ partnerReferenceNo: q.partnerReferenceNo }),

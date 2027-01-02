@@ -147,6 +147,10 @@ describe('What this win paid for', () => {
     ]);
     // Another coin there changes nothing.
     expect(paidFor(here, [...list, out('wallet:0xd:0', 160_000, '1', { asset: 'ETH' })], pocket, sums)).toEqual(win);
+    // How far a bill is at the partner who pays it changes nothing of what left the wallet (#23462).
+    for (const state of ['moving', 'asking', 'came back'] as const)
+      expect(paidFor(here, [friend, { ...power, state, partner: true }, coffee, came], pocket, sums), state).toEqual(win);
+    expect(paidFor(here, [friend, { ...power, state: 'moving' }, coffee, came], pocket, sums)).toBeNull();
     for (const no of [
       // another wallet than the one that was paid
       paidFor(here, list, { ...pocket, address: '0xcd' }, sums),

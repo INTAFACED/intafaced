@@ -594,17 +594,27 @@ impl Bank {
         cents: i64,
         elsewhere: bool,
     ) -> Result<bool, Refusal> {
-        let (from, since) = with(d.store(), |c| {
+        let (from, since, came) = with(d.store(), |c| {
             c.query_one(
                 "INSERT INTO bank.dollars_back(number,paid,since_ms) VALUES($1::text::uuid,$2::text::uuid,$3)
-                 ON CONFLICT(number) DO UPDATE SET number=EXCLUDED.number RETURNING missed,since_ms",
+                 ON CONFLICT(number) DO UPDATE SET number=EXCLUDED.number
+                 RETURNING missed,since_ms,(SELECT f.came FROM bank.shop_refunds f WHERE f.ref=$1::text::uuid)",
                 &[&number, &paid, &d.now().0],
             )
-            .map(|r| (u32::try_from(r.get::<_, i32>(0)).unwrap_or(0), r.get::<_, i64>(1)))
+            .map(|r| {
+                let missed = u32::try_from(r.get::<_, i32>(0)).unwrap_or(0);
+                (missed, r.get::<_, i64>(1), r.get::<_, Option<String>>(2))
+            })
             .map_err(|e| pg(&e))
         })?;
         for n in from..from.saturating_add(AT_ONCE) {
-            match self.back_under(d, (paid, number), &another(number, n), cents, elsewhere) {
+            match self.back_under(
+                d,
+                (paid, number),
+                (&another(number, n), came.as_deref()),
+                cents,
+                elsewhere,
+            ) {
                 Ok(Some(sure)) => return rail::dollars_there(d, paid, number).map(|()| sure),
                 // That one never arrives any more, whatever happens. Nothing else may take us past it.
                 Ok(None) => with(d.store(), |c| {
@@ -626,22 +636,26 @@ impl Bank {
         Err(unavailable())
     }
     /// Under one number. Some: they are there, and whether for good. None: it can never arrive under it, and only then another number may be tried. While nobody
-    /// knows, it is an error, however long that takes: under another number they could arrive twice.
+    /// knows, it is an error, however long that takes: under another number they could arrive twice. `came`: the partner sent them itself, in this
+    /// transaction.
     fn back_under(
         &self,
         d: &Deps<'_>,
         (paid, number): (&str, &str),
-        refund: &str,
+        (refund, came): (&str, Option<&str>),
         cents: i64,
         elsewhere: bool,
     ) -> Result<Option<bool>, Refusal> {
         let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
-        let ask = Json::obj([
+        let mut ask = Json::obj([
             ("id", Json::str(paid)),
             ("refund", Json::str(refund)),
             ("amount", Json::str(dollars(cents))),
             ("reason", Json::str(number)),
         ]);
+        if let (Some(came), Json::Object(fields)) = (came, &mut ask) {
+            fields.push(("transaction".to_owned(), Json::str(came)));
+        }
         for _ in 0..8 {
             let Said::Yes(said) = spends.ask("/refund", ask.compact()) else {
                 return Err(unavailable());

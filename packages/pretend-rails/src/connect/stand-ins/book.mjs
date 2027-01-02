@@ -80,7 +80,11 @@ export function partnerBook({
     find: (ref, at = clock()) => now(payments.get(keyOf(ref, at))),
     payments: () => [...payments.values()].map(now),
     /** A shop gives rupiah back. */
-    gives: (units) => void (balance += units),
+    gives(one, units) {
+      const its = [...payments.values()].find((row) => row.ref === one.ref && row.n === one.n);
+      its.given = (its.given ?? 0n) + units;
+      balance += units;
+    },
     hands: {
       lose: (op) => void lost.set(op, 1),
       silent: (on) => void (silent = on),
@@ -90,10 +94,11 @@ export function partnerBook({
         if (units > balance) added.push({ id: `D${added.length + 1}`, units: units - balance, at: clock() });
         balance = units;
       },
+      /** What its shop has given back of it already doesn't come a second time. */
       back(ref) {
         const one = [...payments.values()].find((row) => row.ref === ref && now(row).state === 'paid');
         one.state = 'back';
-        balance += one.units;
+        balance += one.units - (one.given ?? 0n);
       },
     },
   };

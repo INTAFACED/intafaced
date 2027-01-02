@@ -416,7 +416,13 @@ export function createDoor(deps: DoorDeps): AtDoor {
           signal: signal(),
         }),
       );
-      if (signed.status === 'none') return { said: refused('no_wallet', 'No wallet found in this browser.') };
+      if (signed.status === 'none')
+        return {
+          said: refused(
+            'no_wallet',
+            'No wallet found in this browser. Go on with your email: we make you a wallet, and you can connect your own later.',
+          ),
+        };
       if (signed.status === 'rejected') return { said: refused('wallet_rejected', 'Rejected in your wallet. You aren’t signed in.') };
       if (signed.status === 'failed') return { said: refused('wallet_failed', 'Your wallet couldn’t sign. You aren’t signed in.') };
       if (signed.status === 'refused') return { done: signed.result };

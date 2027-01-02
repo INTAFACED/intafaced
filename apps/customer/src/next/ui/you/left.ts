@@ -414,7 +414,9 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       !m.canStop &&
       (m.state === 'moving' || m.state === 'asking') &&
       !told.has(m.id) &&
-      !(byCard && m.id.startsWith('spent:card:'))
+      !(byCard && m.id.startsWith('spent:card:')) &&
+      // Told above, from what the wallet signed.
+      !(m.partner && of(from.underWay) !== null)
     )
       runs.push({ id: `move ${m.id}`, face: 'out', name: m.words, more: m.now.words, at: ACTIVITY });
   const at = of(from.standing);

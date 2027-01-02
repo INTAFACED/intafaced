@@ -11,6 +11,7 @@ import drawn from './drawn.ts';
 import follow from './follow.ts';
 import group from './group.ts';
 import handheld from './handheld.ts';
+import help from './help.ts';
 import ideas from './ideas.ts';
 import kept from './kept.ts';
 import lab from './lab.ts';
@@ -53,6 +54,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...follow,
   ...group,
   ...handheld,
+  ...help,
   ...ideas,
   ...kept,
   ...lab,
