@@ -33,7 +33,8 @@ const LISTED: readonly [Market, mark: string, volume24h: string][] = [
   [market('io:AAPL-PERP', 'Apple', 'stock'), '346.09', '139701'],
   [market('xyz:AAPL-PERP', 'Apple', 'stock'), '346.11', '5608568'],
   [market('xyz:GOLD-PERP', 'Gold', 'metal'), '3590.6', '14800636'],
-  [market('io:SSI-PERP', 'Safe Superintelligence', 'stock'), '61.2', '90311'],
+  // And here the name stands in our own list alone, and not with the market.
+  [market('io:SSI-PERP', null, 'stock'), '61.2', '90311'],
 ];
 const quotes = Object.fromEntries(LISTED.map(([m, mark, volume24h]) => [m.id, partial<Quote>({ mark, volume24h })]));
 const markets = LISTED.map(([m]) => m);
