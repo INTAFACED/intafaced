@@ -43,3 +43,5 @@ export function useReady() {
   return { first, more: all.filter(isReady).length - 1 };
 }
 export const Ready = later<ComponentProps<typeof import('./row').Ready>>(() => import('./row').then((m) => m.Ready));
+/** Both, here before the press (`base/way-out.ts`). */
+export const waitsHere = (): Promise<unknown> => Promise.all([Row.prefetch(), Ready.prefetch()]);

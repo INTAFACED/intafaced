@@ -6,6 +6,7 @@ import borrow from './pages/borrow.ts';
 import buyACoin from './pages/buy-a-coin.ts';
 import card from './pages/card.ts';
 import chart from './pages/chart.ts';
+import volume from './pages/volume.ts';
 import close from './pages/close.ts';
 import desk from './pages/desk.ts';
 import fees from './pages/fees.ts';
@@ -60,6 +61,7 @@ export const PAGES: readonly Page[] = [
   readAMarket,
   ask,
   chart,
+  volume,
   testAnIdea,
   follow,
   desk,
