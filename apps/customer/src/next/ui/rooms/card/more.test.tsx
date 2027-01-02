@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { partial } from '@intafaced/service-kit/testing';
 import { act, type ComponentProps, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -14,6 +13,7 @@ import { afterSays } from '../family.tsx';
 import { OnceSays } from '../till/sale.tsx';
 import { More } from './more.tsx';
 
+const partial = <T,>(one: Partial<T>): T => one as T;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const Pane = ({ label, children }: { className: string; label: string; children: ReactNode }) => (
   <section aria-label={label}>{children}</section>
