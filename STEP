@@ -1,0 +1,15 @@
+// Search in Spanish on both sizes: what each phrase answers, and what stayed English.
+const ASKS = ['cerrar todo', 'compra 100 de btc con stop 2% abajo', 'cuánto puedo gastar', 'puedo irme', 'ayuda'];
+await t.long('BTC', 1000);
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  await one.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  await one.go('/');
+  await one.page.reload();
+  await one.page.waitForTimeout(4000);
+  for (const [i, words] of ASKS.entries()) {
+    print(`${size} | ${words} => ${await one.ask(words).catch((e) => `FAILED ${e.message}`)}`);
+    print(await one.snap(`${size}-${i}`));
+  }
+  print(`${size} still English: ` + JSON.stringify(await one.page.evaluate(() => [...(globalThis.stillEnglish ?? [])])));
+}
