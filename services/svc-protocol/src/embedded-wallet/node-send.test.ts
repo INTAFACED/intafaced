@@ -230,10 +230,13 @@ describe('our service hands on what a made wallet signed', () => {
         return over.signal;
       });
       // Like Anvil: it takes every question, and answers them all once its copy is written.
-      const copied = Promise.withResolvers<void>();
-      setTimeout(copied.resolve, 8_000);
+      let isCopied = () => {};
+      const copied = new Promise<void>((go) => {
+        isCopied = go;
+      });
+      setTimeout(() => isCopied(), 8_000);
       const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, { body, signal } = {}) => {
-        await Promise.race([copied.promise, new Promise((_go, no) => signal!.addEventListener('abort', () => no(signal!.reason)))]);
+        await Promise.race([copied, new Promise((_go, no) => signal!.addEventListener('abort', () => no(signal!.reason)))]);
         return Response.json(await s.answers(NODE, String(body)));
       });
       s.node.way = overHttp;
