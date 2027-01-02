@@ -1,7 +1,7 @@
 import { MORE_CARDS_ABI, moreCardsAddress, payOnceAddress, walletCardReceipt } from '@intafaced/personal-pay-vault';
 import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
 import type { Coin, Room } from '@intafaced/money-contract';
-import { firstSavingsPlace, savingsPlace } from '@intafaced/savings-pool';
+import { allSavingsPlaces } from '@intafaced/savings-pool';
 import {
   BaseError,
   ContractFunctionZeroDataError,
@@ -101,7 +101,7 @@ export class Network {
     readonly chainId: number,
     private readonly token: Address,
   ) {
-    this.savings = [savingsPlace(token), firstSavingsPlace(token)].map(({ address }) => lowerHex(address));
+    this.savings = allSavingsPlaces(token).map(({ address }) => lowerHex(address));
     this.pay = lowerHex(payOnceAddress(token));
     this.cards = lowerHex(moreCardsAddress(this.pay));
     const header = async (which: { blockNumber: bigint } | { blockHash: Hex }): Promise<Header> => this.client.getBlock(which);

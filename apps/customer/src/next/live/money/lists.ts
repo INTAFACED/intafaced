@@ -101,6 +101,8 @@ export interface Passage {
   readonly from: Time | null;
   /** The last block that is in the list. The wallet itself is read apart from it, and can be ahead. */
   readonly whole?: number;
+  /** The reader of this network is behind the chain: what moved there after this moment isn't in the list yet. Left out: it is up to date. */
+  readonly behindSince?: Time;
   /** The coins that are looked for there. Null: all of them. */
   readonly coins: readonly string[] | null;
   readonly rows: readonly Passed[];
@@ -191,7 +193,7 @@ const passageOn = perKey((key) => {
       const coin = nativeCurrency(chainId);
       const now = await explorer.addressTxsUpTo(PAGES, chainId, address, signal);
       if (!now.ok) return now;
-      const { rows, nextCursor, coverage, asOfHeight, asOf } = now.data;
+      const { rows, nextCursor, coverage, asOfHeight, behindSince, asOf } = now.data;
       // a page that is still to come hides everything older than the last row
       const reach = nextCursor ? (rows.at(-1)?.timestamp ?? 0) * 1000 : (coverage?.since ?? 0) * 1000;
       const sure = { has: new Set(tokens), name: dollar };
@@ -203,6 +205,7 @@ const passageOn = perKey((key) => {
             chainId,
             from: asOfHeight === null ? null : reach,
             ...(asOfHeight === null ? {} : { whole: asOfHeight }),
+            ...(behindSince === undefined ? {} : { behindSince: behindSince * 1000 }),
             coins: coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
             costs: rows.flatMap((row) => costOf(row, name, coin, address)),

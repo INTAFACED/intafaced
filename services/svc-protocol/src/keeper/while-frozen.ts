@@ -49,7 +49,7 @@ export function freezeFromSetting({
   readonly needed: boolean;
   readonly url: string | undefined;
   readonly secret: string | undefined;
-  readonly s2s?: Parameters<typeof freezeReader>[0]['s2s'];
+  readonly s2s: Parameters<typeof freezeReader>[0]['s2s'];
 }): FreezeReader & PauseReader & SignInReader {
   const at = { url: url ?? '', secret: secret ?? '', s2s, service: 'svc-protocol', timeoutMs: 2_000 } as const;
   if (url && secret) return { ...freezeReader(at), ...signInReader(at) };
