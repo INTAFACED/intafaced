@@ -1,6 +1,7 @@
 const l = await open('laptop');
-await l.page.goto(new URL('/my/lab', l.page.url()).href); await l.page.waitForTimeout(6000);
-await l.page.getByRole('button', {name:/^Backtest an idea/}).first().click().catch(()=>{}); await l.page.waitForTimeout(8000);
-await l.snap('lab-1');
-print(l.page.url()); print((await l.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1500));
-print((await l.page.locator('button:visible, input:visible, textarea:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).join(' | ').slice(0,900));
+const box = l.page.locator('textarea:visible, input:visible').nth(1);
+await box.fill('//@version=5\nstrategy("buy once and hold", overlay=true)\nif close > 0\n    strategy.entry("long", strategy.long)');
+await l.page.getByRole('button', {name:'Review strategy'}).click(); await l.page.waitForTimeout(8000);
+await l.snap('lab-2');
+print((await l.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1200));
+print((await l.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(5).join(' | ').slice(0,700));
