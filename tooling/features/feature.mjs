@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { RULES } from '../bombadil/tested.mjs';
 
 const HERE = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 export const NEXT = 'apps/customer/src/next';
@@ -186,6 +187,7 @@ export async function load(root = HERE) {
         .map((s) => `${d}/${s}`),
     ),
     waiting: JSON.parse(read(WAITING) || '{}'),
+    rules: RULES,
   };
 }
 
@@ -321,6 +323,17 @@ export function check(world) {
         say(WAITING, `the ${one} "${it}" ${held[l].has(it) ? 'has a record now' : 'is gone'}, so take it off`);
   }
 
+  // A promise in new words has to be held against its rule anew, or it would silently stand there as one that nobody tries.
+  for (const [rule, { keeps = [] }] of Object.entries(world.rules))
+    for (const [path, words] of keeps) {
+      const f = features.find((one) => one.path === path);
+      if (!f?.never?.includes(words))
+        say(
+          'tooling/bombadil/tested.mjs',
+          `${rule} keeps "${words}", and ${f ? `${path} promises that no more` : `there is no record ${path}`}. Name the promise the rule judges whole now, or take the pair out`,
+        );
+    }
+
   for (const service of world.services)
     if (!features.some((f) => f.code?.some((ref) => ref.startsWith(`${service}/`))))
       say(
@@ -414,7 +427,7 @@ export function find({ features }, asked, onlyNames = false) {
 
 /** Words of a question or a sentence that say nothing about its subject. Only for a guess: a name may hold them. */
 const ASKING = new Set(
-  'what when where which who whose why while there their its happens before after they them my our we you your i me this that these those be been are was were am has have had can could should would will does did if so no not but from as than then somebody someone something person people'
+  'what when where which who whose why while there their its happens before after they them my our we you your i me this that these those be been are was were am has have had can could should would will does did if so no not never but from as than then somebody someone something person people'
     .split(' ')
     .flatMap(stems),
 );
@@ -422,7 +435,7 @@ const ASKING = new Set(
 const subject = (asked) => [...new Set(meant(asked))].filter((w) => !ASKING.has(w));
 
 const MINE = new Set(['a', 'an', 'the', 'my']);
-const BEING = new Set('be been being is was has have to get gets'.split(' '));
+const BEING = new Set('be been being is was has have to get gets got went'.split(' '));
 /** Whether `word` is this verb as people write it: move, moves, moved, moving. */
 const isVerb = (word, verb) => {
   const root = verb.replace(/e$/, '');
@@ -485,6 +498,8 @@ function actedOn({ features }, asked) {
 
 /** What the sentences of a record may count where its names say less than that. */
 const ALONE = 0.25;
+/** What words of the question that stand together in one name count on top. More would let a common pair beat a rare word. */
+const TOGETHER = 0.25;
 
 /** A whole name can describe a condition on another feature. Weigh it alongside the subject of the question.
  * What the question does to a thing goes before the words around it. */
@@ -496,31 +511,54 @@ export function nearest({ features }, asked) {
     asks = (f) => stems(f.name).some((w) => ASKING.has(w)) && stems(f.name).every((w) => EMPTY.has(w) || sentence.includes(` ${w} `)),
     named = (f) =>
       [f.name, ...(f.called ?? [])].some((name) => subject(name).length > 1 && sentence.includes(` ${stems(name).join(' ')} `)),
-    held = features.map((f) => {
-      const names = new Set([f.name, ...(f.called ?? [])].flatMap(stems)),
-        prose = new Set([f.for, ...(f.never ?? []), f.note ?? ''].flatMap(stems));
+    holds = features.map((f) => ({
+      names: new Set([f.name, ...(f.called ?? [])].flatMap(stems)),
+      prose: new Set([f.for, ...(f.never ?? []), f.note ?? ''].flatMap(stems)),
+    })),
+    inNames = (w) => holds.filter(({ names }) => names.has(w)).length,
+    /** The words of a title that the question asks for. "Money" alone, the commonest word of "Protected money", doesn't say which money.
+     * "Account and security" is two titles. */
+    titled = (f) =>
+      new Set(
+        f.name.split(/ and |, /).flatMap((part) => {
+          const own = subject(part),
+            most = Math.max(...own.map(inNames)),
+            said = own.filter((w) => words.includes(w));
+          return own.length === 1 || said.some((w) => inNames(w) < most) ? said : [];
+        }),
+      ),
+    held = holds.map(({ names, prose }) => {
       return words.filter((w) => names.has(w) || prose.has(w)).map((w) => ({ w, inName: names.has(w) }));
     }),
     times = new Map();
   for (const { w } of held.flat()) times.set(w, (times.get(w) ?? 0) + 1);
   return features
     .map((f, i) => {
-      const title = new Set(stems(f.name));
+      const title = titled(f);
       const whole = named(f);
       const sumOf = (part) => part.reduce((sum, { w }) => sum + (title.has(w) ? 2 : 1) / times.get(w), 0);
-      const byName = sumOf(held[i].filter((x) => x.inName)),
+      /** For each of its names, the words of the question that stand in it. */
+      const saidIn = [f.name, ...(f.called ?? [])].map(stems).map((name) => held[i].filter(({ w }) => name.includes(w)));
+      // "Send money to a friend" holds both words of a question. A friend in one name and money in another say less.
+      const together = Math.max(
+        0,
+        ...saidIn.filter((said) => said.length > 1).map((said) => said.reduce((sum, { w }) => sum + 1 / times.get(w), 0)),
+      );
+      const byName = sumOf(held[i].filter((x) => x.inName)) + TOGETHER * together,
         byProse = sumOf(held[i].filter((x) => !x.inName));
       // What a record is called says what it is about. Its sentences can hold any word by chance, and one that stands in no other record would count the
       // most there. So they only back up a name, and a record that no word of the question names comes after those that one does.
-      const sum = byName + Math.min(byProse, Math.max(byName, ALONE));
+      // A title that is asked for counts twice, and the sentences only where a whole name was said.
+      const backed = Math.min(byProse, Math.max(byName, ALONE));
       return {
         f,
         named: whole,
         acted: acted.has(f),
         first: acted.has(f) || (acted.size > 0 && asks(f)),
         called: byName > 0,
+        about: saidIn.filter((said) => said.length > 0).length / saidIn.length,
         words: held[i].map(({ w }) => w),
-        sum: whole || held[i].some(({ w }) => title.has(w)) ? 2 * sum : sum,
+        sum: (whole || title.size ? 2 : 1) * byName + (whole ? 2 : 1) * backed,
       };
     })
     .filter(({ named, first, sum }) => named || first || sum >= 0.1)
@@ -530,7 +568,9 @@ export function nearest({ features }, asked) {
         Number(y.named || y.words.length > 1) - Number(x.named || x.words.length > 1) ||
         Number(y.called) - Number(x.called) ||
         y.sum - x.sum ||
-        Number(y.named) - Number(x.named),
+        Number(y.named) - Number(x.named) ||
+        // Of two that fit alike, the one more of whose names speak of it.
+        y.about - x.about,
     )
     .slice(0, 5);
 }
@@ -627,13 +667,29 @@ function fileWords(world, path) {
   return out.join('\n');
 }
 
+/** What changes one of these can lose somebody an order, a stop or money. */
+const NEAR_MONEY = ['order', 'protection', 'balance', 'spendable', 'transfer'];
+/** What it must never lose, and which of that the robot tries to break (`keeps` in tooling/bombadil/tested.mjs). */
+function promises({ rules }, f) {
+  const tried = new Set(
+    Object.values(rules).flatMap(({ keeps = [] }) => keeps.filter(([path]) => path === f.path).map(([, words]) => words)),
+  );
+  const lines = f.never.map((words) => `  ${words}${tried.has(words) ? ' (Bombadil tries to break this each night)' : ''}`);
+  if (!f.changes?.some((state) => NEAR_MONEY.includes(state))) return lines;
+  const rest = tried.size < f.never.length ? ' What it doesn’t try, try yourself.' : '';
+  return [
+    ...lines,
+    `Bombadil tries ${tried.size} of ${f.never.length}.${rest} It plays your branch with: node tooling/bombadil/bombadil.mjs --branch <branch>`,
+  ];
+}
+
 export function answer(world, f, sha) {
   const { features, states } = world,
     out = [],
     list = (title, items) => items?.length && out.push(title, ...items.map((x) => `  ${x}`)),
     others = (of, key) => features.filter((o) => o !== f && of.some((s) => o[key]?.includes(s)));
   out.push(`${f.name.toUpperCase()}: ${f.for}`, `  record: ${f.path}`);
-  list('MUST NEVER CHANGE', f.never);
+  out.push('MUST NEVER CHANGE', ...promises(world, f));
   if (f.note) list('KNOW', [f.note]);
   out.push(`ON THE DESKTOP ${short(f.on.desktop)}`, `ON THE PHONE ${short(f.on.phone)}`);
   const named = decisions(world, f);

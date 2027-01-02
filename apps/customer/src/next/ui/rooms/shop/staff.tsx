@@ -4,6 +4,7 @@ import type { Cashier, ShopPart } from '../../../plug/rooms/shop.ts';
 import { useOne } from '../family.tsx';
 import { Code } from '../till/ticket.tsx';
 import { useShopMoney } from './money.tsx';
+import { named, WHO } from './who.tsx';
 
 /** The end of a cashier's own address in this room. */
 export const WORK = 'work-';
@@ -54,11 +55,14 @@ export function Cashiers({
     return (
       <>
         <header>
-          <h2>{one.name}</h2>
+          <h2 translate="no">{one.name}</h2>
           <p>
-            {say(
-              '{name} opens this link on their own phone, signs in with an INTAFACED account of their own, or creates one, and types the PIN you chose.',
-              { name: one.name },
+            {named(
+              say(
+                '{name} opens this link on their own phone, signs in with an INTAFACED account of their own, or creates one, and types the PIN you chose.',
+                { name: WHO },
+              ),
+              [one.name],
             )}
           </p>
         </header>
@@ -76,7 +80,7 @@ export function Cashiers({
             })
           }
         >
-          {busy ? say('Removing…') : say('Remove {name}', { name: one.name })}
+          {busy ? say('Removing…') : named(say('Remove {name}', { name: WHO }), [one.name])}
         </button>
         <button type="button" className="till-back" onClick={() => show(null)}>
           {say('All cashiers')}
@@ -100,7 +104,7 @@ export function Cashiers({
                   show(each.id);
                 }}
               >
-                <b>{each.name}</b>
+                <b translate="no">{each.name}</b>
                 <span>{say('Link')}</span>
               </button>
             </li>
@@ -126,6 +130,7 @@ export function Cashiers({
           {say('Name')}
           <input
             maxLength={40}
+            translate="no"
             placeholder="Made"
             autoComplete="off"
             disabled={!!busy}

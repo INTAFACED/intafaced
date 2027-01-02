@@ -46,6 +46,8 @@ const schema = baseEnvSchema
       MONEY_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(2_000)),
       /** Who knows whether somebody has frozen everything of theirs. NO DEFAULT money.identity_unset */
       IDENTITY_URL: blankable(z.string().url().optional()),
+      /** Who knows whether somebody lost a device or an address on which they hear of their money. NO DEFAULT money.notify_unset, once MONEY_DAY_RAISED_MOST is set */
+      NOTIFY_URL: blankable(z.string().url().optional()),
       INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
       INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
       S2S_AUTH_MODE: blankable(z.string().optional()),
@@ -85,8 +87,13 @@ export function readSettings() {
     throw new Error('money.network_unset: MONEY_RPC_URL and MONEY_TOKEN say where the dollars are');
   if (env.IDENTITY_URL === undefined || env.INTERNAL_SERVICE_SECRET === undefined)
     throw new Error('money.identity_unset: IDENTITY_URL and INTERNAL_SERVICE_SECRET say who knows whether somebody froze everything');
+  if (env.MONEY_DAY_RAISED_MOST !== undefined && env.NOTIFY_URL === undefined)
+    throw new Error(
+      'money.notify_unset: NOTIFY_URL says who knows whether the owner of an account can hear of a raise, so without it nobody gets one',
+    );
   return {
     env,
+    notify: env.NOTIFY_URL,
     identity: { url: env.IDENTITY_URL, secret: env.INTERNAL_SERVICE_SECRET },
     trust: edgeTrustFromEnv(env),
     rooms: roomsOf(env.MONEY_ROOMS),

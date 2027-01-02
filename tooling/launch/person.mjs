@@ -3,6 +3,7 @@
 // same signed action, as the app does, so nothing here can send an order twice by itself.
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { keep } from './logs.mjs';
 import { SITE } from './settings.mjs';
 import { exchange, pause } from './stack.mjs';
 
@@ -39,7 +40,10 @@ export async function post(to, seen = 0) {
   for (let tries = 0; tries < 120; tries += 1) {
     const mails = await (await fetch(`https://mail.intafaced.test:8443/?to=${encodeURIComponent(to)}`)).json();
     const code = mails.length > seen ? /\b(\d{6})\b/.exec(mails.at(-1).text)?.[1] : null;
-    if (code) return { code, count: mails.length };
+    if (code) {
+      keep('a code from the post box', code);
+      return { code, count: mails.length };
+    }
     await pause(500);
   }
   throw new Error(`no code reached ${to} within a minute`);
@@ -63,6 +67,9 @@ export class Person {
     this.desk = privateKeyToAccount(generatePrivateKey());
     this.orders = 0;
     this.cookies = {};
+    keep('an e-mail address', this.email);
+    keep('a password', this.password);
+    keep('the key of a wallet', this.key.slice(2));
   }
   /** `{ status, body }`; status 0 when no answer came. */
   async call(method, path, body, again = true) {
@@ -80,7 +87,11 @@ export class Person {
         signal: AbortSignal.timeout(30_000),
       });
       const text = await res.text();
-      for (const one of res.headers.getSetCookie()) this.cookies[one.split('=')[0]] = one.split(';')[0];
+      for (const one of res.headers.getSetCookie()) {
+        const [name, value] = one.split(';')[0].split(/=(.*)/);
+        this.cookies[name] = `${name}=${value}`;
+        if (value.length >= 16) keep(`the cookie ${name}`, value);
+      }
       if (res.status === 401 && again && this.cookies.ifc_rt && !path.endsWith('auth.refresh')) {
         const fresh = await this.call('POST', '/api/identity/trpc/auth.refresh', {}, false);
         this.token = fresh.body?.result?.data?.accessToken ?? this.token;

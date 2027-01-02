@@ -291,6 +291,11 @@ export const cameBackSchema = z
       .max(50),
     /** It went straight to a partner and not into a contract, so no contract says what came back. Only a transfer of all of it to that wallet counts then. */
     straight: z.literal(true).optional(),
+    /** Of one that went straight: these brought a part back each, and exactly so much. Together never more than was paid. */
+    parts: z
+      .array(z.object({ transaction: z.string().regex(/^0x[0-9a-f]{64}$/), amount: payAmountSchema }).strict())
+      .max(50)
+      .optional(),
   })
   .strict();
 export type CameBack = z.infer<typeof cameBackSchema>;

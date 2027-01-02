@@ -39,6 +39,7 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 import { readSettings } from '../../src/env.js';
 import { build, type Running } from '../../src/server.js';
 import { PretendCards } from './cards.js';
+import { pretendNotify, type PretendNotify } from './notify.js';
 import { PretendSavings } from './savings.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
@@ -105,6 +106,8 @@ export class Service implements MoneyWorld {
     readonly env: Record<string, string>,
     private readonly front: ReturnType<typeof pretendFrontDoor>,
     readonly whoFroze: PretendIdentity,
+    /** Whoever knows on which devices and addresses somebody hears. */
+    readonly ways: PretendNotify,
   ) {}
 
   static async start({ shaky, mix, copies = 1, notCarried = false, behind = 0, env = {} }: Options = {}): Promise<Service> {
@@ -125,7 +128,7 @@ export class Service implements MoneyWorld {
     });
     if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
     const [front, secret] = [pretendFrontDoor(), randomBytes(32).toString('hex')];
-    const whoFroze = await pretendIdentity(secret);
+    const [whoFroze, ways] = await Promise.all([pretendIdentity(secret), pretendNotify(secret)]);
     const own = {
       APP_ENV: 'test',
       NODE_ENV: 'test',
@@ -138,11 +141,12 @@ export class Service implements MoneyWorld {
       MONEY_POLL_MS: '60000',
       INTERNAL_SERVICE_SECRET: secret,
       IDENTITY_URL: whoFroze.url,
+      NOTIFY_URL: ways.url,
       INTERNAL_SERVICE_BODY_BIND: 'require',
       ...front.settings,
       ...env,
     };
-    const service = new Service(network, usdc, savings, cards, provider, database, server, own, front, whoFroze);
+    const service = new Service(network, usdc, savings, cards, provider, database, server, own, front, whoFroze, ways);
     service.running = await service.serve(port);
     for (let left = copies - 1; left > 0; left--) {
       const its = await freePort();
@@ -174,7 +178,7 @@ export class Service implements MoneyWorld {
   }
   async stop(): Promise<void> {
     await Promise.all([this.running, ...this.others.map(({ running }) => running)].map((one) => one.close()));
-    await Promise.all([this.provider.close(), this.whoFroze.close()]);
+    await Promise.all([this.provider.close(), this.whoFroze.close(), this.ways.close()]);
     await this.server.stop();
   }
 

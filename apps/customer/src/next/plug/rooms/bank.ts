@@ -104,6 +104,8 @@ export interface BankOrder extends BankPrice,Repeat {
  expired?:true|undefined;
  leftMs?:string|undefined;
  arrivedMs?:string|undefined;
+ /** When the bank last said how this payment stands. Missing: nobody can say when. */
+ heardMs?:string|undefined;
  reference?:string|undefined;
  pause?:string|undefined;
  leavesMs?:string|undefined;

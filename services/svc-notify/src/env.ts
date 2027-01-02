@@ -55,6 +55,9 @@ const schema = serviceEnvSchema
 
       NOTIFY_REQUIRED_CHANNELS: blankAsAbsent(z.string().optional()),
 
+      /** Opens one door alone, whether a device or an address of somebody went, for a service that gets no other word. Blank: INTERNAL_SERVICE_SECRET or a key. */
+      NOTIFY_WAYS_READ_SECRET: blankAsAbsent(z.string().min(32).optional()),
+
       NOTIFY_GATEWAY_TIMEOUT_MS: z.coerce.number().int().min(250).max(25_000).default(5_000),
 
       NOTIFY_SMS_MAX_CHARS: z.coerce.number().int().min(64).max(1_600).default(DEFAULT_SMS_MAX_CHARS),

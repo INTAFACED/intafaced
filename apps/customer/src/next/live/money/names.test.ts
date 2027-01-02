@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ADDRESS_WATCHES_NAMESPACE, type AddressWatchesValue } from '@intafaced/contracts/protocol-watch-preferences';
 import type { Answer, Store } from '../store';
 import { ago, hash, iso, month, none, NOW, passed } from './month.testkit';
+import { bankAmount } from '../../base/bank-amount';
 import { YOUR_LINK } from '../../base/pay-link-names';
+import { moveAmounts, outcomeOf } from '../../ui/columns/outcome';
 import { spentIn } from '../pay/spends-moved';
 import { soldIn } from '../rooms/get-paid/moved';
 import { betweenIn, movedOf, namedIn, type Left } from './moved';
@@ -11,6 +13,7 @@ import { createNames, type NamesRecord } from './names';
 
 const ANNA = `0x${'a1'.repeat(20)}`;
 const BEN = `0x${'b2'.repeat(20)}`;
+const SAID = { state: 'paid' as const, agreed: '{}' };
 
 /** What our service keeps for each person, and a page for whoever is signed in. It takes a write only on the version that stands. */
 function world() {
@@ -177,7 +180,7 @@ describe('what a person calls somebody', () => {
       }),
       spentIn([
         {
-          ...{ id: 'one', way: 'shop-th' as const },
+          ...{ id: 'one', way: 'shop-th' as const, ...SAID },
           payee: 'Ran Song',
           title: 'THB 462.00',
           moved: [
@@ -185,7 +188,7 @@ describe('what a person calls somebody', () => {
             { hash: hash('b'), way: 'back' },
           ],
         },
-        { id: 'two', way: 'shop-th', payee: 'Not gone yet', title: 'THB 1.00' },
+        { id: 'two', way: 'shop-th', ...SAID, payee: 'Not gone yet', title: 'THB 1.00' },
       ]),
     );
     expect(moved.map((one) => `${one.words}|${one.more}`).sort()).toEqual([
@@ -210,7 +213,15 @@ describe('what a person calls somebody', () => {
           passed: [passed('out', 'USDC', '7.25', 4, hash('a'), through), passed('in', 'USDC', '7.25', 4, hash('a'), through)],
         }),
         spentIn([
-          { id: 'one', way: 'card', payee: '@warung', title: 'Vegetables', sharedBy: 'ada', moved: [{ hash: hash('a'), way: 'out' }] },
+          {
+            id: 'one',
+            way: 'card',
+            ...SAID,
+            payee: '@warung',
+            title: 'Vegetables',
+            sharedBy: 'ada',
+            moved: [{ hash: hash('a'), way: 'out' }],
+          },
         ]),
       );
     expect(moved.map(({ kind, words, more }) => [kind, words, more]).sort()).toEqual([
@@ -218,11 +229,49 @@ describe('what a person calls somebody', () => {
       ['out', 'Paid @warung', 'Vegetables · @ada’s card'],
     ]);
   });
+  // Catches: "Test Cottage received $2.50" for a bill of £2.00 that the wallet paid, and the £2.00 nowhere (#23438).
+  it('says what a bank or a shop paid from the wallet got in its own money, or that nobody knows it', () => {
+    const paid = (way: 'bill' | 'shop' | 'shop-th' | 'card', agreed: string, state: 'paid' | 'held' | 'returned' = 'paid') => {
+        const [move] = movesOf(
+          betweenIn(
+            movedOf({ ...none, passed: [passed('out', 'USDC', '2.5', 4, hash('a'), { with: ANNA })] }),
+            spentIn([{ id: 'one', way, state, agreed, payee: 'Test Cottage', title: '', moved: [{ hash: hash('a'), way: 'out' }] }]),
+          ),
+          NOW,
+        );
+        const { line, figure } = outcomeOf(move!),
+          facts = moveAmounts(move!);
+        return [line, figure, facts.find(([name]) => name === 'Left')?.[1], facts.find(([, , arrival]) => arrival)?.[1]];
+      },
+      terms = (currency: string, minor: string) => JSON.stringify({ to: 'Test Cottage', currency, minor, debit: '250' }),
+      got = (figure: string) => [`Test Cottage received ${figure}`, figure, '$2.50', figure],
+      unknown = ['$2.50 to Test Cottage, arrived', '$2.50', '$2.50', null];
+    expect(paid('bill', terms('GBP', '200'))).toEqual(got('£2.00'));
+    expect(paid('bill', terms('EUR', '5'))).toEqual(got('€0.05'));
+    expect(paid('bill', terms('USD', '250'))).toEqual(got('$2.50'));
+    expect(paid('shop', terms('IDR', '45000'))).toEqual(got(bankAmount('IDR', '45000')));
+    const abroad = { currency: 'THB', places: 2, bill: '8000', charge: '800', tip: '50' };
+    expect(paid('shop-th', JSON.stringify(abroad))).toEqual(got('THB 88.50'));
+    expect(paid('card', 'Coffee')).toEqual(got('$2.50'));
+    for (const agreed of [
+      '',
+      'null',
+      '{}',
+      terms('', '200'),
+      terms('GBP', '2.00'),
+      terms('GBP', '0'),
+      JSON.stringify({ ...abroad, tip: null }),
+    ])
+      expect(paid('bill', agreed), agreed).toEqual(unknown);
+    for (const state of ['held', 'returned'] as const) expect(paid('bill', terms('GBP', '200'), state)).toEqual(unknown);
+  });
   // Catches: a pass whose code is found only by whoever remembers the room it lies in.
   it('leads from what a pass cost to the pass', () => {
     const moved = betweenIn(
       movedOf({ ...none, passed: [passed('out', 'USDC', '25', 4, hash('a'), { with: ANNA })] }),
-      spentIn([{ id: 'one', way: 'pass', payee: 'Grocer One', title: 'Shop pass $25.00', moved: [{ hash: hash('a'), way: 'out' }] }]),
+      spentIn([
+        { id: 'one', way: 'pass', ...SAID, payee: 'Grocer One', title: 'Shop pass $25.00', moved: [{ hash: hash('a'), way: 'out' }] },
+      ]),
     );
     expect(moved.map(({ words, more, opens }) => [words, more, opens])).toEqual([['Paid Grocer One', 'Shop pass $25.00', 'passes/one']]);
   });

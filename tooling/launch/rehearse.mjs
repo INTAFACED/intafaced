@@ -3,6 +3,7 @@
 // It launches nothing, reaches no exchange and no customer, and reads no secret of ours.
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
+import { logsKeepQuiet } from './logs.mjs';
 import { OUTSIDE, outsideCa, ownerFile, worldOutside } from './settings.mjs';
 import { ROOT, compose, containers, onHost, pause, run, said, services, weight } from './stack.mjs';
 
@@ -121,6 +122,7 @@ async function walk() {
   const { stranger } = await import('./stranger.mjs');
   await open();
   await stranger({ note, fail });
+  logsKeepQuiet({ note, fail });
 }
 
 /** Production's own rules, with what the owner hasn't decided left blank. */

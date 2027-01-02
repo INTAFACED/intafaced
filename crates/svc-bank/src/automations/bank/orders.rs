@@ -42,7 +42,7 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,o.heard_ms
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id
      LEFT JOIN LATERAL (SELECT sum(f.cents)::int8 AS cents,min(f.gave_ms) AS since FROM bank.shop_refunds f
        WHERE f.paid=o.id AND NOT f.new_guest AND f.cents>0 AND f.gave_ms IS NOT NULL AND f.back_ms IS NULL) w ON true")
@@ -732,7 +732,7 @@ impl Order {
         // cannot confirm, cancel or submit an existing instruction.
         let book = field(&answer, "bookId")?;
         let same = with(d.store(), |c| {
-            c.execute("UPDATE bank.bank_orders SET book_id=$2::text::uuid WHERE id=$1::text::uuid AND (book_id IS NULL OR book_id=$2::text::uuid)",&[&self.id,&book]).map_err(|e|pg(&e))
+            c.execute("UPDATE bank.bank_orders SET book_id=$2::text::uuid,heard_ms=$3 WHERE id=$1::text::uuid AND (book_id IS NULL OR book_id=$2::text::uuid)",&[&self.id,&book,&d.now().0]).map_err(|e|pg(&e))
         })?;
         let answer = if same == 1 {
             answer
@@ -1000,7 +1000,16 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     let room = bill_wait::Room::default();
     Ok(Json::Array(
         rows.iter()
-            .map(|r| Order::row(r).view_at(d, history.as_ref(), &room))
+            .map(|r| {
+                let mut view = Order::row(r).view_at(d, history.as_ref(), &room)?;
+                // Not a part of `Order`: two readings of one payment are the same, whenever the partner was last heard.
+                if let (Some(heard), Json::Object(fields)) =
+                    (r.get::<_, Option<i64>>(48), &mut view)
+                {
+                    fields.push(("heardMs".to_owned(), Json::str(heard.to_string())));
+                }
+                Ok(view)
+            })
             .collect::<Result<_, _>>()?,
     ))
 }

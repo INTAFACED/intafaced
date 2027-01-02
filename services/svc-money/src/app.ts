@@ -4,6 +4,7 @@ import type { Most } from '@intafaced/money-contract/rules';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Sql } from './db.js';
 import type { Head, Network } from './network.js';
+import type { WaysReader } from './ways.js';
 
 export interface App {
   readonly sql: Sql;
@@ -14,6 +15,8 @@ export interface App {
   readonly most: Most;
   /** Whether somebody has frozen everything of theirs. Identity alone knows. */
   readonly freeze: FreezeReader & PauseReader;
+  /** Whether somebody lost a way to hear of their money. Null: nobody is asked, and then nobody gets above what everybody has. */
+  readonly ways: WaysReader | null;
   readonly log: Pick<FastifyBaseLogger, 'warn' | 'error' | 'info'>;
   /** The newest block of our last whole round, and when that was. */
   head: Head | null;
