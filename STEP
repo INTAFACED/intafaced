@@ -1,3 +1,6 @@
-page.setDefaultTimeout(20000); await page.getByRole('button', { name: /View a public account/ }).click(); await page.waitForTimeout(12000); print(await t.snap('4-copied'));
-print((await page.locator('body').innerText()).slice(0, 900));
+page.setDefaultTimeout(20000); await t.go('/trade/futures'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await page.waitForTimeout(8000);
+print(await page.locator('[role=dialog], dialog').last().innerText().catch(() => 'no dialog')); print(await t.snap('5-review'));
+await page.keyboard.press('Enter'); await page.waitForTimeout(15000);
+print('AFTER', await page.locator('.receipt, [role=dialog], dialog').last().innerText().catch(() => 'none')); print(await t.snap('6-after'));
 print(kit.bookLine(await kit.venueBook(user)));
