@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
 import type { Hex } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { beginOf, Line } from './support/line.js';
+import { beginOf, Line, only } from './support/line.js';
 import { units, until, usd, World, type Human, type Order } from './support/world.js';
 
 /**
@@ -92,7 +92,7 @@ it('something else of the same amount doesn’t pay for the one that waits', asy
   expect(await w.fill(ben, '200', { pays: await w.order() })).toMatchObject({ state: 'there' });
   await w.chain.mint(ben.wallet.address, usd(100));
   await w.look(ben, 'the new money to be seen', (seen) => seen.free === '300');
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(ben));
   const first = await asks(ben, '300', a);
   await stop.here;
   // Just as much, and for nobody who asked.
@@ -135,7 +135,7 @@ it('paid, taken back and paid again in the same block: nothing is kept for it', 
 it('asked for twice, by two windows with the same payment: it comes once', async () => {
   const dan = await w.saver(1_000, '0');
   const a = await w.order();
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(dan));
   const ids = [await asks(dan, '400', a)];
   await stop.here;
   ids.push(await asks(dan, '400', a));
