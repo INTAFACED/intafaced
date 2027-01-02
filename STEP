@@ -1,0 +1,9 @@
+globalThis.T0 = Date.now();
+const g = globalThis.g = await kit.openTester({ size: 'phone', invited: kit.freshTester() });
+await g.page.goto(kit.PUBLIC + '/'); await g.settle();
+const say = async (n) => print(n, (await g.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 1300));
+await say('door'); await g.snap('01-door');
+await g.page.getByRole('button', { name: 'Open Markets', exact: true }).tap(); await g.settle();
+print(g.page.url()); await say('markets'); await g.snap('02-markets');
+await g.page.goto(kit.PUBLIC + '/coin/SOL'); await g.settle(); await kit.wait(1500); await say('coin'); await g.snap('03-coin');
+print(JSON.stringify(await kit.pressable(g.page)).slice(0, 1500));
