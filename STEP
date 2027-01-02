@@ -1,0 +1,3 @@
+print(Object.keys(kit)); print(Object.keys(t));
+await t.go('/'); await t.snap('home-en'); 
+print(await kit.squash(page.locator('body')));
