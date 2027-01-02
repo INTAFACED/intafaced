@@ -71,8 +71,6 @@ export interface TelegramNews {
   readonly key: string;
   readonly text: string;
   readonly at: Date;
-  /** It also goes to a chat that was linked until a few days ago, so that taking the chat away keeps nothing quiet. */
-  readonly everywhere?: true;
 }
 
 export interface TelegramDeskDeps {
@@ -257,21 +255,16 @@ export class TelegramDesk {
       if (read.state !== 'read') unread += 1;
       else raised += await this.raiseTarget(link.userId, target, read);
     }
-    for (const one of await this.deps.store.left(this.now())) raised += await this.raiseNews(one);
     return { linked: links.length, unread, raised, sent: await this.flush() };
   }
 
-  /** Once each: its notice gives the key. Without `linkedAt` the chat isn't linked any more, and hears only what goes everywhere. */
-  private async raiseNews({ userId, chatId, linkedAt }: Pick<TelegramLink, 'userId' | 'chatId'> & Partial<TelegramLink>): Promise<number> {
+  /** Once each: its notice gives the key. */
+  private async raiseNews({ userId, linkedAt }: TelegramLink): Promise<number> {
     if (!this.deps.news) return 0;
-    const since = new Date(Math.max(linkedAt?.getTime() ?? 0, this.now().getTime() - NEWS_MS));
+    const since = new Date(Math.max(linkedAt.getTime(), this.now().getTime() - NEWS_MS));
     let raised = 0;
-    for (const { key, text, at, everywhere } of await this.deps.news(userId, since)) {
-      if (!linkedAt && !everywhere) continue;
-      // Under the chat's own key, so that one which is taken away after it heard doesn't hear it twice.
-      const its = everywhere ? { alertKey: `rang:${key}:${digestOf(chatId).slice(0, 16)}`, chatId } : { alertKey: `rang:${key}` };
-      if (await this.deps.store.claimAlert({ userId, text, at, ...its })) raised += 1;
-    }
+    for (const { key, text, at } of await this.deps.news(userId, since))
+      if (await this.deps.store.claimAlert({ userId, alertKey: `rang:${key}`, text, at })) raised += 1;
     return raised;
   }
 

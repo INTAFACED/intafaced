@@ -117,10 +117,7 @@ export interface TargetStore {
   keepDevice(userId: string, device: string, signIn: string): Promise<boolean>;
   /** Ends every push device that hears for one of these sign-ins. */
   endSignIns(userId: string, signIns: readonly string[]): Promise<void>;
-  /** What was confirmed and is gone since, for seven days, without what stands again or belongs to somebody else now. The tables keep it themselves. */
-  left(userId: string): Promise<ChannelTarget[]>;
 }
-const LEFT_MS = 7 * 86_400_000;
 
 /** Extract the Web Push endpoint URL from a JSON subscription target, or null when not a JSON subscription. */
 export function extractPushEndpoint(address: string): string | null {
@@ -344,32 +341,6 @@ export class MemoryTargetStore implements TargetStore {
   private readonly rows = new Map<string, ChannelTarget & { verifyTokenHash: string | null; verifyExpiresAt: Date | null }>();
   /** Every push device that said yes, the newest last. */
   private confirmed: ChannelTarget[] = [];
-  private gone: ChannelTarget[] = [];
-
-  constructor(private readonly now: () => Date = () => new Date()) {}
-
-  /** As the triggers of `left_ways` do it. */
-  private keepLeft(all: readonly ChannelTarget[]): void {
-    const at = this.now();
-    for (const one of all) {
-      if (one.verifiedAt === null || (one.channel === 'push' && !one.signIn)) continue;
-      this.gone = this.gone.filter(
-        (d) => d.userId !== one.userId || d.channel !== one.channel || deviceOf(d.address) !== deviceOf(one.address),
-      );
-      this.gone.push({ ...one, updatedAt: at });
-    }
-  }
-
-  async left(userId: string): Promise<ChannelTarget[]> {
-    const stands = await this.verified(userId);
-    const since = this.now().getTime() - LEFT_MS;
-    return this.gone.filter(
-      (d) =>
-        d.userId === userId &&
-        d.updatedAt.getTime() > since &&
-        !stands.some((one) => one.channel === d.channel && deviceOf(one.address) === deviceOf(d.address)),
-    );
-  }
 
   private key(userId: string, channel: ChannelId): string {
     return `${userId}\0${channel}`;
@@ -393,7 +364,6 @@ export class MemoryTargetStore implements TargetStore {
       verifyExpiresAt: input.verifyExpiresAt,
       signIn: input.signIn ?? null,
     };
-    if (input.channel !== 'push' && existing && existing.address !== input.address) this.keepLeft([stripSecrets(existing)]);
     this.rows.set(key, row);
     return stripSecrets(row);
   }
@@ -442,8 +412,6 @@ export class MemoryTargetStore implements TargetStore {
       this.confirmed = [...this.confirmed.filter((d) => deviceOf(d.address) !== device), stripSecrets(row)];
       const over = this.devices(userId).slice(DEVICES_MOST);
       this.confirmed = this.confirmed.filter((d) => !over.includes(d));
-      this.gone = this.gone.filter((d) => d.channel !== 'push' || deviceOf(d.address) !== device);
-      this.keepLeft(over);
     }
     return true;
   }
@@ -473,8 +441,6 @@ export class MemoryTargetStore implements TargetStore {
     const key = this.key(userId, channel);
     const row = this.rows.get(key);
     const stood = this.confirmed.length;
-    if (channel === 'push') this.keepLeft(this.confirmed.filter((d) => d.userId === userId && which(d)));
-    else if (row && which(row)) this.keepLeft([stripSecrets(row)]);
     if (channel === 'push') this.confirmed = this.confirmed.filter((d) => d.userId !== userId || !which(d));
     return (!!row && which(row) && this.rows.delete(key)) || this.confirmed.length < stood;
   }
@@ -913,19 +879,6 @@ export class PostgresTargetStore implements TargetStore {
       await tx`DELETE FROM notify.push_devices WHERE user_id = ${userId} AND sign_in IN ${tx([...signIns])}`;
       await tx`DELETE FROM notify.channel_targets WHERE user_id = ${userId} AND channel = 'push' AND sign_in IN ${tx([...signIns])}`;
     });
-  }
-
-  async left(userId: string): Promise<ChannelTarget[]> {
-    const rows = await this.sql<TargetPgRow[]>`
-      SELECT user_id, channel, address, locale, left_at AS verified_at, left_at AS created_at, left_at AS updated_at FROM notify.left_ways w
-       WHERE user_id = ${userId} AND left_at > now() - interval '7 days' AND channel <> 'telegram'
-         AND NOT EXISTS (
-           SELECT 1 FROM notify.channel_targets t
-            WHERE t.user_id::text = w.user_id AND t.channel = w.channel AND t.address = w.address AND t.verified_at IS NOT NULL AND t.channel <> 'push'
-         )
-       ORDER BY left_at DESC, way ASC
-    `;
-    return rows.map(fromTargetPg);
   }
 
   /** Where it was asked last and among those that hear us, both or neither. */

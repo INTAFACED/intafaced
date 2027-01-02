@@ -3,8 +3,8 @@ import type { ChannelRegistry } from './channels/registry.js';
 import {
   ChannelDeliveryError,
   ChannelRefusal,
+  isNeverMuted,
   isPushAllowedKind,
-  isToldEverywhere,
   OUT_OF_APP_CHANNELS,
   type ChannelId,
   type OutboundMessage,
@@ -96,7 +96,7 @@ export class NotificationDispatcher {
         const verified = await this.targets.verified(notification.userId);
         let devices: readonly ChannelTarget[] = verified.filter((t) => t.channel === 'push');
         const outcomes: ChannelOutcome[] = [];
-        const everywhere = isToldEverywhere(notification.kind);
+        const neverMuted = isNeverMuted(notification.kind);
         const ownerDisabled = outOfApp && this.options.disabledChannels ? await this.options.disabledChannels() : new Set<ChannelId>();
 
         const unverified =
@@ -187,7 +187,7 @@ export class NotificationDispatcher {
             continue;
           }
 
-          if (this.options.recipientHealth && notification.severity !== 'critical' && !everywhere) {
+          if (this.options.recipientHealth && notification.severity !== 'critical' && !neverMuted) {
             let held: { reason: string } | null = null;
             for (const one of channel === 'push' ? devices : [target]) {
               target = one;
@@ -200,7 +200,7 @@ export class NotificationDispatcher {
             }
           }
 
-          if (this.options.mutePrefsOf && !everywhere) {
+          if (this.options.mutePrefsOf && !neverMuted) {
             const prefs = await this.options.mutePrefsOf(notification.userId);
             if (isChannelMuted(prefs ?? EMPTY_MUTE_PREFS, channel as MuteableChannel, notification.severity)) {
               outcomes.push(await this.refuse(notification, channel, 'channel.muted'));
@@ -208,7 +208,7 @@ export class NotificationDispatcher {
             }
           }
 
-          if (this.options.planOutOfApp && notification.severity !== 'critical' && !everywhere) {
+          if (this.options.planOutOfApp && notification.severity !== 'critical' && !neverMuted) {
             const plan = await this.options.planOutOfApp({
               userId: notification.userId,
               kind: notification.kind,
@@ -244,12 +244,7 @@ export class NotificationDispatcher {
           outcomes.push(again.includes(true) ? { ...first, retryable: true } : first);
         }
 
-        let retry = outcomes.some((o) => o.retryable);
-        if (everywhere && this.options.outOfAppEnabled && !opts.only) {
-          // Read only now: a device whose sign-in has ended was ended just above.
-          const left = (await this.targets.left(notification.userId)).filter((one) => !ownerDisabled.has(one.channel));
-          retry = (await Promise.all(left.map((one) => this.tellLeft(notification, one)))).includes(true) || retry;
-        }
+        const retry = outcomes.some((o) => o.retryable);
         span.setAttribute('intafaced.notify.channels_attempted', outcomes.length);
         span.setAttribute('intafaced.notify.channels_accepted', outcomes.filter((o) => o.status === 'accepted').length);
         span.setAttribute('intafaced.notify.dispatch_retry', retry);
@@ -411,22 +406,6 @@ export class NotificationDispatcher {
       return false;
     } catch (err) {
       await this.dropGone(notification.userId, { channel, address }, err);
-      return err instanceof ChannelDeliveryError && err.retryable;
-    }
-  }
-
-  /** A way that is gone: without amounts, because it may have been given up. True: ask it again. */
-  private async tellLeft(notification: Notification, { channel, address, locale }: ChannelTarget): Promise<boolean> {
-    const { quiet, ...message } = outbound(notification, { channel, address, locale });
-    const way = createHash('sha256').update(deviceOf(address)).digest('hex').slice(0, 16);
-    try {
-      await this.channels.get(channel).deliver({
-        ...message,
-        ...(quiet ?? renderQuiet(notification, locale)),
-        idempotencyKey: `${notification.id}:${channel}:${way}`,
-      });
-      return false;
-    } catch (err) {
       return err instanceof ChannelDeliveryError && err.retryable;
     }
   }

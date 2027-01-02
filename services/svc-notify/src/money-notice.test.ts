@@ -69,8 +69,8 @@ it('says that money came and that a limit was raised, each once and in words', a
   expect(categoryFromKind('money.got')).toBe('orders');
 });
 
-// Catches: whoever has the phone and keeps the owner from hearing that the limit goes up, by a mute, a removed device, a replaced address or a sign-out.
-it('tells of a higher limit on every way of the last days, whatever was muted, removed or replaced, and there without amounts', async () => {
+// Catches: whoever has the phone and mutes the word that the limit goes up, and one that reaches a device that was removed or signed out, or somebody else.
+it('tells of a higher limit on every way that stands, whatever was muted, and on none that was removed, replaced or signed out', async () => {
   const sent: OutboundMessage[] = [];
   const out = OUT_OF_APP_CHANNELS.map((channel): NotificationChannel => ({
     channel,
@@ -87,7 +87,7 @@ it('tells of a higher limit on every way of the last days, whatever was muted, r
     await targets.markVerified(userId, channel, verifyTokenHash, now);
   };
   const channels = new ChannelRegistry([new InAppChannel(), ...out]);
-  const live = new Set(['phone', 'laptop', 'new', 'theirs']);
+  const live = new Set(['phone', 'laptop', 'tablet', 'new', 'theirs']);
   const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
     maxAttempts: 1,
     outOfAppEnabled: true,
@@ -101,6 +101,7 @@ it('tells of a higher limit on every way of the last days, whatever was muted, r
 
   await add(ALICE, 'push', device('phone'), 'phone');
   await add(ALICE, 'push', device('laptop'), 'laptop');
+  await add(ALICE, 'push', device('tablet'), 'tablet');
   await add(ALICE, 'push', device('sold'), 'laptop');
   await add(ALICE, 'email', 'old@example.com');
   await add(BOB, 'push', device('bob'), 'theirs');
@@ -119,18 +120,14 @@ it('tells of a higher limit on every way of the last days, whatever was muted, r
     );
   await say('higher_limit', 'limit:1');
   const nameOf = ({ address }: OutboundMessage) => /send\/([a-z]+)/.exec(address)?.[1] ?? address;
-  expect(sent.map(nameOf).sort()).toEqual(['laptop', 'new', 'new@example.com', 'old@example.com', 'phone']);
-  for (const one of sent) {
-    const gone = ['laptop', 'phone', 'old@example.com'].includes(nameOf(one));
-    expect(one.body.includes('$5,000.00'), nameOf(one)).toBe(!gone);
-    expect(one).toMatchObject({ userId: ALICE, href: '/my/limits' });
-  }
-  expect(sent.find((one) => nameOf(one) === 'phone')?.moment).toEqual({
+  expect(sent.map(nameOf).sort()).toEqual(['new', 'new@example.com', 'tablet']);
+  for (const one of sent) expect(one).toMatchObject({ userId: ALICE, href: '/my/limits', body: expect.stringContaining('$5,000.00') });
+  expect(sent.find((one) => nameOf(one) === 'tablet')?.moment).toEqual({
     text: '2027-01-03 14:05 (UTC)',
     at: Date.parse('2027-01-03T14:05:00Z'),
   });
-  expect(new Set(sent.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(sent.length);
-  // Nothing else goes where somebody took a way away, and every other notice still does what the settings say.
+  expect(sent.find((one) => nameOf(one) === 'tablet')?.quiet?.body).toContain('$••••');
+  // Every other notice still does what the settings say.
   sent.length = 0;
   await say('payments_on', 'on:1');
   expect(sent).toEqual([]);
