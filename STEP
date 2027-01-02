@@ -1,7 +1,7 @@
 const out={};
-await page.goto(new URL('/home', page.url()).href); await t.draws(10);
-await t.go('/account'); await t.draws(6);
-await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await t.draws(10); await t.snap('l-passkey-add');
-let s=await page.locator('body').innerText(); out.s=s.slice(-600);
-out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/add|passkey|confirm|continue/i.test(x));
+await page.getByRole('button',{name:'Make my passkey'}).click(); await t.draws(10); await new Promise(r=>setTimeout(r,3000)); await t.draws(6);
+let s=await page.locator('body').innerText(); const i=s.indexOf('Sign-in methods'); out.s=s.slice(i,i+300); out.tail=s.slice(-300);
+await page.getByRole('button',{name:/^Freeze everything/}).click({timeout:8000}).catch(e=>out.e=e.message.slice(0,100)); await t.draws(8);
+s=await page.locator('body').innerText(); out.f=s.slice(-300);
+out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/freeze/i.test(x));
 return out;
