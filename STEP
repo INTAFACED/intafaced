@@ -1,6 +1,5 @@
-const txt = async (n=900) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
 const out = {};
-await page.getByLabel('Card name').fill('Flowers'); await page.getByLabel(/Maximum/).fill('45.50');
-await page.getByRole('button', { name: 'Create single-use card' }).click(); await page.waitForTimeout(9000); await t.draws(20); await t.snap('l-single-made'); out.made = await txt(1500);
-await page.getByRole('button', { name: 'Share a card' }).click({ timeout: 5000 }).catch(e => out.err = e.message.slice(0,200)); await page.waitForTimeout(4000); await t.draws(10); await t.snap('l-share'); out.share = await txt(1500);
+const s = await kit.another('laptop', 'seller'); globalThis.s = s;
+const txt = async (p, n=1500) => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
+await s.t?.go?.('/money'); out.keys = Object.keys(s).join(',');
 return JSON.stringify(out);
