@@ -520,6 +520,7 @@ export async function world({
     positions: [],
     orders: [],
     free: null,
+    leaves: null,
     total: null,
     wallet: null,
     prices: now.prices,
@@ -533,10 +534,11 @@ export async function world({
     const [run, who] = [now, now.in];
     if (who === null) return nobody();
     const mine = (one) => one.who === who;
-    const [positions, orders, balances, own, { moves: went, ...way } = {}] = await Promise.all([
+    const [positions, orders, balances, summary, own, { moves: went, ...way } = {}] = await Promise.all([
       ofAccount('/positions'),
       ofAccount('/open-orders'),
       ofAccount('/balances'),
+      ofAccount('/account-summary'),
       money ? wallet() : null,
       money ? onTheWay() : undefined,
     ]);
@@ -575,6 +577,8 @@ export async function world({
         trails: !!o.trigger?.trail,
       })),
       free: dollars?.free ?? null,
+      // What may leave trading now. Null: the exchange can't tell.
+      leaves: summary.withdrawable ?? null,
       total: dollars?.total ?? null,
       coins: (await coinsOf(balances)).reduce((sum, c) => sum + Number(c.total) * c.at, 0),
       wallet: own && { ...own, ...way },
