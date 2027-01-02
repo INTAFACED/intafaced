@@ -2329,6 +2329,7 @@ live/money/recalled.ts
   createRecall() → one ×2
 live/money/rooms.ts
   .because → value
+  .behind → value | behind
   .dollar → value
   .gaps → value
   .into → value ×2
@@ -2363,6 +2364,7 @@ live/money/rooms.ts
   =text → value
   =told → value ×2
   =toldAll → value
+  =transfersToCome → behind
   =value → value
   =volume → volume.value | account.volume
   =years → value
@@ -15879,7 +15881,7 @@ live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 40
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
-live/money/lists.ts → 49 | 15
+live/money/lists.ts → 52 | 16
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
@@ -15897,7 +15899,7 @@ live/money/past.ts → 6 | 5
 live/money/protected.ts → 18 | 5
 live/money/reads.ts → 41 | 18
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 68 | 20
+live/money/rooms.ts → 69 | 22
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5
