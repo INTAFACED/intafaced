@@ -1,3 +1,9 @@
-await page.getByRole('button', { name: /^T @testpal_q7 asks you/ }).click(); await kit.wait(5000);
-await t.snap('ask-review');
-print(JSON.stringify(await kit.pressable(page)).slice(-600));
+await page.getByRole('button', { name: 'Pay $4.17 Enter' }).click(); await kit.wait(6000);
+await t.snap('ask-pay-review');
+print(JSON.stringify(await kit.pressable(page)).slice(-400));
+const b = page.getByRole('button', { name: 'Hold to pay' });
+if (await b.count()) { const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(15000); }
+await t.snap('ask-paid');
+print((await kit.squash(page.locator('body'))).match(/[^.]{0,80}4\.17[^.]{0,80}/g)?.slice(0,3).join(' | '));
+const o = globalThis.__b; await o.go('/money'); await kit.wait(6000); await o.snap('ask-answered');
+print((await kit.squash(o.page.locator('body'))).match(/[^.]{0,80}4\.17[^.]{0,80}/g)?.slice(0,3).join(' | '));
