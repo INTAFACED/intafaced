@@ -14265,6 +14265,7 @@ ui/rooms/pay/invoice.tsx
   From your wallet · → sub#0:all | sub#1:is
   Only $# can still be set aside t → left
   Only $# more can leave Spending → left
+  data-text=<span → value
   off=<Hold → left
   onChange=<input → target ×3 | target.value
   onChange=Original invoice → target.value | target
