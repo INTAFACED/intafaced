@@ -1,2 +1,2 @@
-const mark = (await page.locator('body').innerText()).match(/ETH\s+([\d,.]+)/)?.[1];
-return mark;
+const body = await page.locator('body').innerText();
+return body.match(/ETH[\s\S]{0,80}/g)?.slice(0,4) ?? body.slice(0,600);
