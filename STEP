@@ -1,5 +1,3 @@
 const c = cashier.page;
-await c.getByRole('textbox', { name: 'PIN' }).fill('482913');
-await c.getByRole('button', { name: /Open the till/ }).click(); await kit.wait(2500);
-if (await kit.vis(c.getByRole('button', { name: 'Not now' }))) { await c.getByRole('button', { name: 'Not now' }).click(); await kit.wait(800); }
-print((await text(c)).slice(0, 400)); print(c.url(), JSON.stringify(await c.getByRole('textbox').evaluateAll((l) => l.map((a) => a.getAttribute('aria-label')))));
+if (await kit.vis(c.getByRole('button', { name: 'Not now' }))) { await c.getByRole('button', { name: 'Not now' }).click(); await kit.wait(1500); }
+print(c.url(), (await text(c)).slice(0, 400)); print(JSON.stringify(await c.locator('input').evaluateAll((l) => l.map((a) => a.getAttribute('aria-label') + '|' + a.checkVisibility()))));
