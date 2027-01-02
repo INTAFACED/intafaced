@@ -1,5 +1,5 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(20000); print(JSON.stringify(await t.long('BTC', 1000)).slice(0, 200));
-t = await home('phone'); page = t.page;
+t = await home(); print(JSON.stringify(await t.long('BTC', 1000)).slice(0, 200));
+t = await home('phone'); page = t.page; page.setDefaultTimeout(20000);
 await page.goto('https://app.local-test.invalid/coin/BTC'); await page.locator('.c-bar').first().waitFor(); await page.waitForTimeout(3000);
 const say = async (w) => print(w, await page.evaluate(() => document.querySelector('.ps-room')?.innerText.replace(/\n+/g, ' | ').replace(/1m \| .*30× \|/, '…').slice(0, 260) ?? 'no room'));
 await page.locator('.c-bar').last().locator('button').last().click(); await page.waitForTimeout(500);
