@@ -1,0 +1,8 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.getByText('Open the desk', { exact: true }).click();
+const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
+await add.waitFor({ timeout: 30000 }); await page.waitForTimeout(3000);
+await add.click(); await d.getByRole('button', { name: /^Depth/ }).hover(); await page.waitForTimeout(700); await t.snap('seams2');
+await page.keyboard.press('Escape'); await page.setViewportSize({ width: 5120, height: 1310 }); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Pro desk', exact: true }).click(); await page.waitForTimeout(3500);
+await add.click(); await d.getByRole('button', { name: /^Depth/ }).hover(); await page.waitForTimeout(900); await t.snap('seams2-wide');
