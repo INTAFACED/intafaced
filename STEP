@@ -1,0 +1,7 @@
+t = globalThis.ph ??= await home('phone'); const p=t.page;
+await p.evaluate(() => localStorage.setItem('if.speech','es')); await p.reload(); await p.waitForTimeout(3500);
+await p.getByRole('button',{name:'Saltar',exact:true}).first().click({timeout:3000}).catch(()=>{});
+await p.getByRole('button',{name:'Mercados',exact:true}).last().click(); await p.waitForTimeout(1500);
+const say = globalThis.say = async (x,n) => { const f=p.getByLabel('Busca o di qué hacer').last(); await f.click(); await f.fill(''); await f.fill(x); await p.waitForTimeout(2500); print(x+' => '+(await p.evaluate(()=>{const d=[...document.querySelectorAll('[role=listbox],[role=option],[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ')); return d.slice(0,4).join(' || ').slice(0,500)}))); await t.snap(n); };
+await say('vende la mitad de eth','half');
+await say('sell half of eth','half-en');
