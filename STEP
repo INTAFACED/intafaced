@@ -1,16 +1,10 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const p = t.page, q = ph.page;
-const d = p.getByRole('dialog').last(); await d.getByRole('checkbox').first().check().catch(() => d.getByRole('switch').first().click()); await kit.btn(d, 'Turn it on').click(); await sleep(800);
-await p.keyboard.press('Escape'); await sleep(300);
-const form = p.getByRole('form', { name: /^Order for BTC/ }); await form.getByRole('textbox', { name: 'Size' }).fill('200'); await sleep(1500);
-for (let i = 0; i < 3; i++) { const a = form.getByRole('button', { name: /^(Allow trading|Agree to the fee)/ }).first(); if (await kit.vis(a)) { await a.click(); await sleep(2500); } }
-await sleep(1000); await t.snap('o2'); const txt = await kit.squash(form); print('key:', txt.match(/Your checklist[^.]*|One press[^.]*|Buy now[^.]*|opens its review/g), '|', JSON.stringify(await form.getByRole('button').evaluateAll((b) => b.map((x) => x.textContent).slice(-6))));
-const before = await kit.bookLine(await kit.venueBook(t.user ?? t.wallet().address));
-await form.getByRole('button', { name: /(Buy|Review)[^/]*$/ }).last().click(); await sleep(2500); await t.snap('o3');
-print('pressed once: list', await p.locator('.ck').count(), '| exchange before', before, '| after', await kit.bookLine(await kit.venueBook(t.user ?? t.wallet().address)));
-await p.keyboard.press('Escape');
-// out and in again on the phone: the words leave this browser and come back
-const has = () => q.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.checklist')).map((k) => localStorage.getItem(k)));
-print('kept on the phone', JSON.stringify(await has()));
-await q.goto(`${kit.PUBLIC}/uc/account`); await ph.settle(); await sleep(1500); await kit.btn(q, 'Sign out').last().click(); await sleep(1200);
-const yes = q.getByRole('button', { name: /sign out/i }).last(); if (await kit.vis(yes)) { await yes.click().catch(() => {}); } await sleep(3500);
-print('after signing out', q.url(), JSON.stringify(await has()));
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const p = t.page;
+const form = p.getByRole('form', { name: /^Order for BTC/ });
+const key = async () => JSON.stringify(await form.getByRole('button').evaluateAll((b) => b.map((x) => x.textContent).filter((x) => /Review|Buy |Sell /.test(x)).slice(-2))) + ' ' + ((await kit.squash(form)).match(/[^.]{0,60}opens its review|[^.]{0,40}One press[^.]*/g) ?? '');
+print('list holds:', await key());
+await p.keyboard.press('ControlOrMeta+k'); await sleep(500); await p.keyboard.type('checklist'); await sleep(900); await p.keyboard.press('Enter'); await sleep(1200);
+await p.locator('.ck-edit').getByRole('checkbox').uncheck(); await sleep(500); await p.keyboard.press('Escape'); await sleep(1200);
+print('list only reminds:', await key()); await t.snap('o4');
+const back = await home('phone'), q = back.page; globalThis.back = back; await sleep(4000);
+print('after signing in again', JSON.stringify(await q.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.checklist')).map((k) => localStorage.getItem(k)))));
+await q.evaluate(() => 0); await back.ask('español').catch(() => {}); await sleep(900); await back.snap('s0'); print((await kit.squash(q.locator('body'))).slice(-300));
