@@ -14,10 +14,12 @@ export default {
     'packages/venue-hyperliquid/src/budget.ts',
     'packages/venue-hyperliquid/src/standing.ts',
     'packages/venue-hyperliquid/src/reprice.ts',
+    'packages/venue-hyperliquid/src/own-press.ts',
+    'packages/venue-hyperliquid/src/grown-lists.ts',
     'packages/venue-hyperliquid/src/account-seats.ts',
     'packages/venue-hyperliquid/src/core.ts',
   ],
-  marks: ['BOX_WEIGHT_BUDGET', 'StandingAnswers', 'AccountSeats'],
+  marks: ['BOX_WEIGHT_BUDGET', 'StandingAnswers', 'AccountSeats', 'GrownLists', 'afterQuietPress'],
   proof: [
     'packages/venue-hyperliquid/src/budget.test.ts',
     'packages/venue-hyperliquid/src/standing.test.ts',

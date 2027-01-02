@@ -53,6 +53,119 @@ describe('the box venue weight budget', () => {
     expect(closes).toEqual([true, true, true, false]);
   });
 
+  // Catches: twenty people who trade all day and a hundred pages beside them: the fifteenth close of a minute waits behind somebody's page. And the
+  // other way round: a third of the minute that lies idle for orders while pages get nothing.
+  it('always keeps a quarter of what exits and other orders needed lately, however much they already had', async () => {
+    const { b, tick } = setup({
+      limit: 1_000,
+      background: 100,
+      backgroundFloor: 0,
+      orderFloor: 20,
+      exitFloor: 50,
+      perAccount: 900,
+      waitMs: 0,
+    });
+    const press = async (lane: 'exit' | 'order', times: number) => {
+      for (let i = 0; i < times; i += 1) expect((await b.admit(lane, '0xa', { weight: 5 })).ok).toBe(true);
+    };
+    const pages = async () => {
+      while ((await b.admit('person', '0xb', { weight: 5 })).ok);
+      return b.used({ lane: 'person' });
+    };
+    await press('exit', 60);
+    await press('order', 20);
+    expect(await pages()).toBe(1_000 - 400 - 62 - 20 - 3);
+    await press('exit', 12);
+    await press('order', 4);
+    tick(60_000);
+    expect(await pages()).toBe(1_000 - 77 - 25 - 3);
+    // Nobody trades any more: after ten minutes only what is set is kept.
+    tick(660_000);
+    expect(await pages()).toBe(1_000 - 50 - 20);
+  });
+
+  // Catches: a balance that gets old because somebody's history took the last of the minute.
+  it('lets a list of what somebody did wait until the balances and positions of all pages have theirs', async () => {
+    const { b, tick } = setup({ limit: 1_000, background: 100, backgroundFloor: 0, perAccount: 900, waitMs: 0 });
+    for (let i = 0; i < 100; i += 1) await b.admit('person', `0x${i}`, { weight: 2 });
+    tick(60_000);
+    const lists = [];
+    for (let i = 0; i < 20; i += 1) lists.push(b.admitList('person', '0xb', { weight: 100, most: 100 }));
+    for (const list of lists) (await list).done();
+    expect(b.used()).toBe(900);
+    for (let i = 0; i < 30; i += 1) expect((await b.admit('person', `0x${i}`, { weight: 2 })).ok).toBe(true);
+  });
+
+  // Catches: a first order that waits eight seconds and is then refused, because pages take every point that gets free before it.
+  it('gives pages nothing while an order waits for room', async () => {
+    const { b, tick } = setup({ orderFloor: 20, perAccount: 60, backgroundFloor: 0, background: 10, waitMs: 0 });
+    for (let i = 0; i < 40; i += 1) {
+      await b.admit('person', `0x${i}`, { weight: 2 });
+      tick(1_000);
+    }
+    expect((await b.admit('order', '0xa', { weight: 20 })).ok).toBe(true);
+    expect((await b.admit('order', '0xa', { weight: 20 })).ok).toBe(false);
+    let waitedS = 0;
+    for (tick(20_000); !(await b.admit('order', '0xa', { weight: 20 })).ok; waitedS += 1) {
+      for (let i = 0; i < 5; i += 1) expect((await b.admit('person', `0xp${i}`, { weight: 2 })).ok).toBe(false);
+      tick(1_000);
+    }
+    expect(waitedS).toBeLessThanOrEqual(10);
+    tick(10_000);
+    expect((await b.admit('person', '0xp', { weight: 2 })).ok).toBe(true);
+  });
+
+  // Catches: a list of 20 that never fits, because every point that gets free goes to a balance of 2 that somebody asked for since.
+  it('gives what gets free to whoever has asked longest, also when it weighs more, and to histories after everybody', async () => {
+    const { b, tick } = setup({ limit: 100, background: 10, backgroundFloor: 0, perAccount: 100, waitMs: 0 });
+    const from = NOW;
+    const asks = async (key: string, weight: number, { sinceMs, isLater = false }: { sinceMs: number; isLater?: boolean }) =>
+      (await b.admit('person', `0x${key}`, { weight, place: { key, sinceMs, isLater } })).ok;
+    for (let i = 0; i < 50; i += 1) {
+      await asks(`early${i}`, 2, { sinceMs: from });
+      tick(1_000);
+    }
+    tick(2_000);
+    const got: string[] = [];
+    for (let i = 0; i < 180; i += 1) {
+      const now = NOW + 52_000 + i * 1_000;
+      if (await asks('history', 20, { sinceMs: from, isLater: true })) got.push('history');
+      if (i % 4 === 0 && (await asks('small', 2, { sinceMs: now }))) got.push('small');
+      if (!got.includes('list') && (await asks('list', 20, { sinceMs: NOW + 52_000 }))) got.push('list');
+      tick(1_000);
+    }
+    expect(got[0]).toBe('list');
+    expect(got.filter((one) => one === 'small').length).toBeGreaterThan(5);
+    expect(got.indexOf('history')).toBeGreaterThan(got.indexOf('small'));
+  });
+
+  // Catches: twenty first balances that wait together, and somebody's history takes the room that was getting free for them.
+  it('gives a history nothing that those in front still need together, however many they are', async () => {
+    const { b, tick } = setup({ limit: 400, background: 10, backgroundFloor: 0, perAccount: 400, waitMs: 0 });
+    const asks = async (key: string, weight: number, isLater = false) =>
+      (await b.admit('person', `0x${key}`, { weight, place: { key, sinceMs: NOW, isLater } })).ok;
+    expect(await asks('first', 200)).toBe(true);
+    tick(30_000);
+    expect(await asks('second', 200)).toBe(true);
+    tick(27_000);
+    for (let i = 0; i < 10; i += 1) expect(await asks(`list${i}`, 20)).toBe(false);
+    tick(3_000);
+    expect(await asks('history', 20, true)).toBe(false);
+    expect(await asks('list0', 20)).toBe(true);
+  });
+
+  // Catches: a place that is kept for a page that was closed, so that room lies idle.
+  it('keeps no place for one that no longer asks', async () => {
+    const { b, tick } = setup({ limit: 100, background: 10, backgroundFloor: 0, perAccount: 100, waitMs: 0 });
+    const asks = async (key: string, weight: number, sinceMs: number) =>
+      (await b.admit('person', `0x${key}`, { weight, place: { key, sinceMs, isLater: false } })).ok;
+    expect(await asks('full', 90, NOW)).toBe(true);
+    expect(await asks('gone', 20, NOW)).toBe(false);
+    expect(await asks('small', 2, NOW + 1)).toBe(false);
+    tick(5_000);
+    expect(await asks('small', 2, NOW + 1)).toBe(true);
+  });
+
   // Catches: two of our services at one address that together ask for more than it has, so that the exchange shuts both out.
   it('leaves others at the same address their room, keeps every floor, and refuses a setting it could not work with', async () => {
     for (const nobody of [undefined, '', ' ', '0']) expect(boxBudgetBeside(nobody)).toEqual(BOX_WEIGHT_BUDGET);
@@ -91,7 +204,8 @@ describe('the box venue weight budget', () => {
     void b.admitList('background', '0xb', { weight: 20, most: 120 });
     void b.admitList('person', '0xc', { weight: 20, most: 120 });
     await Promise.resolve();
-    expect(b.share('0xa', 'order')).toBe(share);
+    // What one of our own jobs reads comes from the room that is kept for those, so a share can only get larger by it.
+    expect(b.share('0xa', 'order')).toBeGreaterThanOrEqual(share);
     expect((await b.admit('order', '0xa', { weight: 2 })).ok).toBe(true);
   });
 
