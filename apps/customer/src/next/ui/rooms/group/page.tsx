@@ -95,7 +95,7 @@ export function landAfter(pressed: HTMLElement, done: unknown, like = ''): void 
 }
 /** For who listens: that a copy is done. It stands there before there is anything to say, or nobody would hear it. */
 const Said = ({ children }: { children: string | null }): JSX.Element => (
-  <span className="gp-said" role="status">
+  <span className="gp-heard" role="status">
     {children}
   </span>
 );
