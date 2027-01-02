@@ -108,7 +108,12 @@ const RUNNING_OF = {
  * stands. Each refuses a real network by itself, so for now they are for the copy.
  */
 export const ROOMS = {
-  money: { env: 'MONEY_URL', 'svc-trade': 'TRADE_MONEY_URL' },
+  money: {
+    env: 'MONEY_URL',
+    'svc-trade': 'TRADE_MONEY_URL',
+    'svc-get-paid': 'GET_PAID_MONEY_URL',
+    'svc-personal-pay': 'PERSONAL_PAY_MONEY_URL',
+  },
   'partner-desk': { 'svc-trade': 'TRADE_PARTNER_DESK_URL' },
   'payout-desk': {},
   'personal-pay': { env: 'PERSONAL_PAY_URL', 'svc-trade': 'TRADE_PERSONAL_PAY_URL', 'svc-identity': 'IDENTITY_PAY_URL' },
@@ -188,8 +193,10 @@ const SIGNS =
   /^svc-(bank|edge|get-paid|identity|ledger|money|notify|onchain-desk|ops|partner-desk|payout-desk|personal-pay|protocol|savings|support|trade|ws)$/;
 
 /** What the rooms that start need, and what the rest has to know about them: `{ env, own }`. */
-function roomSettings(named, { compose, site, desks }) {
+function roomSettings(named, { compose, site, desks, links }) {
   const rooms = (named ?? '').split(',').flatMap((one) => one.trim() || []);
+  // One wallet pays by a link, to people and into savings, so svc-money, which counts what all of them have promised, starts with the links.
+  if (links && !rooms.includes('money')) rooms.push('money');
   const env = {};
   const own = {};
   for (const room of rooms) {
@@ -200,6 +207,15 @@ function roomSettings(named, { compose, site, desks }) {
     const at = `http://svc-${room}:${port}`;
     if (door) env[door] = at;
     for (const [service, name] of Object.entries(tells)) (own[service] ??= {})[name] = at;
+  }
+  if (rooms.includes('money')) {
+    const pays = [links && 'get-paid', rooms.includes('personal-pay') && 'people-pay'].filter(Boolean);
+    own['svc-money'] = {
+      ...(pays.length ? { MONEY_ROOMS: pays.join() } : {}),
+      ...(links
+        ? { MONEY_RPC_URL: links.GET_PAID_RPC_URL, MONEY_CHAIN_ID: links.GET_PAID_CHAIN_ID, MONEY_TOKEN: links.GET_PAID_TOKEN }
+        : {}),
+    };
   }
   if (rooms.includes('partner-desk')) {
     const weight = desks?.VENUE_WEIGHT_PER_MINUTE ?? DESKS_WEIGHT;
@@ -246,7 +262,7 @@ export function makeSettings({ as, owner, compose }) {
     names.filter((name) => SIGNS.test(name)),
     der,
   );
-  const beside = roomSettings(named, { compose, site, desks: owner.own['svc-partner-desk'] });
+  const beside = roomSettings(named, { compose, site, desks: owner.own['svc-partner-desk'], links: getPaid && owner.own['svc-get-paid'] });
   const profiles = [push === 'on' && 'push', getPaid && 'get-paid', ...beside.rooms].filter(Boolean);
   const env = {
     ...RUNNING,
