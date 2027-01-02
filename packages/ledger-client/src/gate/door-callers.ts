@@ -45,5 +45,4 @@ export const LEDGER_READ_OWNERS: Readonly<Partial<Record<ServiceName, readonly s
     ...PEOPLE,
     ...[venueBuilderFeeReceivable('-', '-'), venueBuilderAccount('-', '-'), treasuryWallet('-', '-')].map((account) => likeThis(account)),
   ],
-  'svc-tax': PEOPLE,
 };

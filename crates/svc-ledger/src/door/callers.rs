@@ -22,7 +22,7 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
 ];
 
 /// `(reader, whose balances and entries)` (`LEDGER_READ_OWNERS`): an owner type, or one with the first word of the owner's name.
-pub const READ_OWNERS: [(&str, &[&str]); 3] = [
+pub const READ_OWNERS: [(&str, &[&str]); 2] = [
     (
         "svc-bank",
         &["user", "subaccount", "treasury:partner-fee-receivable"],
@@ -37,5 +37,4 @@ pub const READ_OWNERS: [(&str, &[&str]); 3] = [
             "treasury:treasury-wallet",
         ],
     ),
-    ("svc-tax", &["user", "subaccount"]),
 ];

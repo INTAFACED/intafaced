@@ -104,7 +104,7 @@ fn each_service_door_admits_only_the_services_named_here() {
 #[test]
 fn a_reader_sees_only_the_owners_named_here() {
     let Some(db) = migrated() else { return };
-    let readers = ["svc-bank", "svc-trade", "svc-tax"];
+    let readers = ["svc-bank", "svc-trade"];
     let k = Kit::new(
         &db,
         &Setup {
