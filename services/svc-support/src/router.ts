@@ -286,7 +286,8 @@ export function createSupportRouter(
       .mutation(async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);
-          return await support.appointStaff({ actorId: ctx.principal!.userId, ...input });
+          const { userId: actorId, scopes } = ctx.principal!;
+          return await support.appointStaff({ actorId, runsTheHouse: scopes.includes('admin:write'), ...input });
         } catch (err) {
           mapError(err);
         }
