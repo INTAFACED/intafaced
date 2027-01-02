@@ -1,7 +1,4 @@
-await page.getByPlaceholder('0x…').fill('0x000000000000000000000000000000000000dEaD');
-await page.getByPlaceholder('0', {exact:true}).fill('130'); await page.waitForTimeout(4000);
-await t.snap('send-130');
-const row = await page.getByText('Dollars in your wallet').last().evaluate(e=>e.closest('div,li,p').parentElement.innerText);
-print(row.slice(0,900));
-await page.getByPlaceholder('0', {exact:true}).fill('60'); await page.waitForTimeout(3000);
-print((await page.getByText('Dollars in your wallet').last().evaluate(e=>e.closest('div,li,p').parentElement.innerText)).slice(0,300));
+const p = await home('phone'); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button', {name:'Pay', exact:true}).first().click(); await p.page.waitForTimeout(4000);
+await p.snap('send-phone-0');
+print((await p.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(-700));
