@@ -1,9 +1,4 @@
-const l = await open('laptop');
-const href = await l.page.getByRole('link',{name:'Open payment page'}).getAttribute('href');
-globalThis.o = await kit.another('laptop', 'older', { older: true });
-const u = new URL(href, l.page.url());
-const here = new URL(o.page.url());
-await o.page.goto(here.origin + u.pathname + u.hash);
-await o.page.waitForTimeout(8000);
-await o.snap('buyer-link-laptop');
-return [href.replace(/#.*/,''), here.origin, (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700), await kit.pressable(o.page)];
+await o.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click();
+await o.page.waitForTimeout(10000);
+await o.snap('buyer-account-laptop');
+return [o.page.url().replace(/#.*/,''), (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800), await kit.pressable(o.page)];
