@@ -1,13 +1,8 @@
-const out=[];
-for (const [i,q] of ['can I sleep','what needs me','buy 50000000 of bitcoin','pay ana 500000','what if bitcoin drops 10%','withdraw 99999999','freeze my card','my habits'].entries()) {
-  await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3500);
-  const s = page.getByRole('combobox', { name: 'Busca o di qué hacer' }); await s.click(); await s.fill(q); await page.waitForTimeout(2000);
-  await t.snap('es-s-'+i+'a');
-  const opts = (await page.getByRole('option').allInnerTexts()).map(x=>x.trim()).filter(Boolean).slice(0,3);
-  await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
-  await t.snap('es-s-'+i+'b');
-  const txt = await page.locator('body').innerText();
-  const en=[...new Set([...opts.join('\n').split('\n'), ...txt.split(/\n|\t/)].map(x=>x.trim()).filter(x=>x&&EN.test(x)&&x.length<300&&!/^0G, /.test(x)))];
-  out.push([q, opts.map(o=>o.slice(0,200)), en.slice(0,6)]);
-}
-return out;
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(10000);
+await t.snap('es-desk');
+const a = [...new Set((await page.locator('body').innerText()).split(/\n|\t/).map(x=>x.trim()).filter(x=>x&&EN.test(x)&&x.length<300))];
+await page.getByRole('button', { name: /Añadir (un )?(cuadro|recuadro|panel|caja)|Añadir una caja/ }).first().click({timeout:8000}).catch(()=>{});
+await page.waitForTimeout(2000);
+await t.snap('es-desk-boxes');
+const b = [...new Set((await page.locator('body').innerText()).split(/\n|\t/).map(x=>x.trim()).filter(x=>x&&EN.test(x)&&x.length<300))];
+return { a: a.slice(0,30), b: b.filter(x=>!a.includes(x)).slice(0,30), press: (await kit.pressable(page)).slice(0,600) };
