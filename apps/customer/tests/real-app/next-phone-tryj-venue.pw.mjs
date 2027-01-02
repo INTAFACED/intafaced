@@ -13,10 +13,10 @@ import { coinsOnRecord } from './next-coins.mjs';
 
 const phone = devices['iPhone 15'];
 test.use({ ...phone, viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
-const run = nextVenue('phone-tryd');
+const run = nextVenue('phone-tryj');
 
 // Catches a phone sale reducing a future or selling the whole coin balance instead of the quantity in the sheet.
-test('try d types an amount many times', async ({ page }) => {
+test('try j types an amount many times', async ({ page }) => {
   test.setTimeout(1_100_000);
   page.setDefaultTimeout(30_000);
   const { privateKey, owner } = await wallet('BTC-PERP');
@@ -84,36 +84,60 @@ test('try d types an amount many times', async ({ page }) => {
     async (buy, typed) => {
       if (!buy) {
         const bad = [];
-        for (let i = 0; i < 60; i++) {
-          const load = i % 2 ? Array.from({ length: 4 }, () => spawn(process.execPath, ['-e', 'for(;;);'])) : [];
+        const since = Date.now();
+        let tries = 0,
+          loads = 0,
+          stops = 0;
+        const bitcoin = page.getByRole('dialog', { name: 'Bitcoin', exact: true });
+        while (Date.now() - since < 840_000 && bad.length < 5) {
+          const load = loads++ % 2 ? Array.from({ length: 6 }, () => spawn(process.execPath, ['-e', 'for(;;);'])) : [];
           try {
             broke.length = 0;
             await coin(page);
-            await button(page.getByRole('dialog', { name: 'Bitcoin', exact: true }), 'Sell').tap();
-            const at = page.getByRole('dialog', { name: 'Sell Bitcoin', exact: true }).getByRole('textbox', { name: /^You sell/ });
-            await at.fill('0.001');
-            const one = await at.inputValue();
-            await at.blur();
-            const two = await at.inputValue();
-            const review = button(page.getByRole('dialog', { name: 'Sell Bitcoin', exact: true }), 'Review');
-            const slept = await expect(review)
-              .toBeEnabled({ timeout: 8_000 })
-              .then(
-                () => '',
-                () => 'asleep',
+            for (const [press, sheet, field, typed] of [
+              ['Sell', 'Sell Bitcoin', /^You sell/, '0.001'],
+              ['Buy', 'Buy Bitcoin', /^You pay/, '200'],
+              ['Sell', 'Sell Bitcoin', /^You sell/, '0.001'],
+              ['Short', /Bitcoin/, /^(Worth|Size)/, '600'],
+            ]) {
+              await button(bitcoin, press).tap();
+              const at = page.getByRole('textbox', { name: field });
+              await at.fill(typed);
+              const one = await at.inputValue();
+              await at.blur();
+              // It may go a moment later too: looked at on every frame for a second.
+              const gone = await at.evaluate(
+                (el, was) =>
+                  new Promise((done) => {
+                    const t0 = performance.now();
+                    const look = () => {
+                      const now = [...document.querySelectorAll('.f-amount input')].at(-1);
+                      if (!el.isConnected || now?.value !== was)
+                        done(`after ${Math.round(performance.now() - t0)} ms: "${now?.value}", field still there: ${el.isConnected}`);
+                      else if (performance.now() - t0 > 1000) done('');
+                      else requestAnimationFrame(look);
+                    };
+                    look();
+                  }),
+                typed,
               );
-            const three = await at.inputValue();
-            if (one !== '0.001' || two !== '0.001' || three !== '0.001' || slept)
-              bad.push(
-                `### ${i} load ${load.length}: "${one}" "${two}" "${three}" ${slept}\n${[...broke, ...(await page.evaluate(() => window.__log.slice(-70)))].join('\n')}`,
-              );
+              tries++;
+              if (one !== typed || gone)
+                bad.push(
+                  `### load ${loads} ${press} busy ${load.length}: read "${one}", ${gone}\n${[...broke, ...(await page.evaluate(() => window.__log.slice(-90)))].join('\n')}`,
+                );
+              const open = page.getByRole('dialog', { name: sheet }).last();
+              await button(open, 'Close this page').tap();
+              await expect(at).toBeHidden();
+            }
           } catch (e) {
-            bad.push(`### ${i} stopped: ${e.message.slice(0, 300)}`);
+            if (stops++ < 2) bad.unshift(`--- stopped: ${e.message.slice(0, 500)}`);
           } finally {
             for (const l of load) l.kill('SIGKILL');
           }
         }
-        throw new Error(`EMPTIED ${bad.length} of 60\n${bad.slice(0, 6).join('\n')}`);
+        const told = `TRIED ${tries} in ${loads} loads, stopped ${stops}, emptied ${bad.filter((x) => x.startsWith('###')).length}`;
+        throw new Error([told, ...bad].join('\n'));
       }
       await coin(page);
       const side = buy ? 'Buy' : 'Sell';
