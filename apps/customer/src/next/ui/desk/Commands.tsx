@@ -9,7 +9,18 @@ import { aheadAt, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { wanted } from '../../base/wanted.ts';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { labPlaces } from '../../base/lab-of.ts';
@@ -896,6 +907,13 @@ export function Commands({
     // On the scan's own name, so that a screen reader says which one stands there now.
     if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
   };
+  // Copied from a group's page a moment ago, and the desk opened with it.
+  const brings = useEffectEvent(() => {
+    const id = wanted('scan'),
+      scan = id === null ? undefined : newest().find((one) => one.id === id);
+    if (scan) openScan(scan);
+  });
+  useEffect(() => brings(), []);
   const wishes: Wishes = {
       store,
       chart: () => {

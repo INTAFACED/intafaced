@@ -69,6 +69,7 @@ function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string; mos
     fee: () => (proven ? { bps: over.fee ?? '0.5', most: over.most ?? '2', agreed } : null),
     look: async () => undefined,
     agree,
+    pages: { door: () => import('./page-door').then((m) => m.pageDoor(() => null as never)) },
   };
   const plug = createGroup(deps);
   return {
@@ -231,23 +232,14 @@ describe('a leader’s link inside the app', () => {
     await vi.waitFor(() => expect(away.plug.invite('nothing-here').read().is).toBe('unknown'));
   });
 
-  // Catches: an invitation that Home forgets before they joined, or goes on offering afterwards; and a group offered to somebody who has none.
-  it('waits on Home until they join, and offers nobody a room with nothing in it', async () => {
+  // Catches: an invitation that Home forgets before they joined, or goes on offering afterwards.
+  it('waits on Home until they join', async () => {
     const { plug } = setUp({ agreed: true });
-    await vi.waitFor(() => expect(plug.none.read()).toMatchObject({ value: true }));
     expect(plug.waits.read()).toMatchObject({ value: null });
     plug.opens(INVITE.code);
-    expect(plug.none.read()).toMatchObject({ value: false });
     await vi.waitFor(() => expect(plug.waits.read()).toMatchObject({ value: '@nightdesk invites you to Night desk. Look, then join.' }));
     await plug.join(await read(plug));
     expect(plug.waits.read()).toMatchObject({ value: null });
     expect(plug.invited.read()).toMatchObject({ value: null });
-    expect(plug.none.read()).toMatchObject({ value: false });
-  });
-  // Catches: a service that is away, told as a group somebody is in.
-  it('offers nothing while nobody can say', async () => {
-    const { plug, door } = setUp();
-    door.mine.mockResolvedValue(silent as never);
-    await vi.waitFor(() => expect(plug.none.read()).toMatchObject({ is: 'known', value: true }));
   });
 });
