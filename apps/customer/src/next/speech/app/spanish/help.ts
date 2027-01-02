@@ -544,6 +544,19 @@ export default {
     'Escribe `is it down` en Buscar y abre **¿Funciona todo?**. Dice si ahora funcionan el inicio de sesión, operar, mover dinero y las alertas. **Qué protege mi dinero** dice qué te protege aquí, y dónde termina eso. Las dos páginas se abren sin cuenta.',
   'Under **Who may act for you** stands everything that can act without asking you each time: this device, which sends the orders you confirm, other devices, and programs with a key. None of them can take money out. **End it** stops one.':
     'En **Quién puede actuar por ti** está todo lo que puede actuar sin preguntarte cada vez: este dispositivo, que envía las órdenes que confirmas, otros dispositivos, y programas con una clave. Ninguno puede sacar dinero. **Terminarla** detiene uno.',
+  'A key for your own program': 'Una clave para tu propio programa',
+  'A spreadsheet or a script can read your trades, orders and balances with a key. It can’t trade or change anything.':
+    'Una hoja de cálculo o un script puede leer tus operaciones, órdenes y saldos con una clave. No puede operar ni cambiar nada.',
+  'Open **Who may act for you** and press **Make a key for a program**. It needs a passkey.':
+    'Abre **Quién puede actuar por ti** y pulsa **Crear una clave para un programa**. Necesita una llave de acceso.',
+  'Name it, confirm and copy the key. It is shown once and ends after 90 days.':
+    'Ponle nombre, confirma y copia la clave. Se muestra una sola vez y termina a los 90 días.',
+  'Your program sends two headers: `Authorization` with `Bearer` and the key, and `intafaced-version` with `2026-11-20`.':
+    'Tu programa envía dos cabeceras: `Authorization` con `Bearer` y la clave, e `intafaced-version` con `2026-11-20`.',
+  'It names your wallet, whose address stands under **Your wallet**: `/api/v1/venue/positions?owner=0x…`, on this site. In the same way it reads `balances` and `orders/open`.':
+    'Nombra tu billetera, cuya dirección está en **Tu billetera**: `/api/v1/venue/positions?owner=0x…`, en este sitio. Del mismo modo lee `balances` y `orders/open`.',
+  'Fills also need a start: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.':
+    'Las ejecuciones también necesitan un inicio: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.',
   'Your own AI': 'Tu propia IA',
   'In **Your AI** you connect an assistant that runs on your computer and supports MCP. It can draft a strategy and [test it](test-an-idea). It can’t start one, send a payment or sign. What it prepares waits for your yes.':
     'En **Tu IA** conectas un asistente que funciona en tu computadora y admite MCP. Puede redactar una estrategia y [probarla](test-an-idea). No puede iniciar una, enviar un pago ni firmar. Lo que prepara espera tu sí.',
@@ -749,8 +762,8 @@ export default {
   'To give money back, open the sale and choose **Refund a part** or **Refund all of it**. Right after a sale the refund waits until the payment is confirmed and then leaves by itself, as long as the app is open. Until then you can cancel it. “Español”, at the top, puts the whole till into Spanish.':
     'Para devolver dinero, abre la venta y elige **Reembolsar una parte** o **Reembolsarlo todo**. Justo después de una venta el reembolso espera hasta que el pago esté confirmado y luego sale por sí solo, mientras la app esté abierta. Hasta entonces puedes cancelarlo. «Español», arriba, pone toda la caja en español.',
   'More than one person, or cash': 'Más de una persona, o efectivo',
-  'Press **Cashiers, cash and closing the day**. A cashier gets a link and a PIN from you, works on their own phone, and sees only their own sales. Cash is counted beside what came by code.':
-    'Pulsa **Cajeros, efectivo y cierre del día**. Un cajero recibe de ti un enlace y un PIN, trabaja en su propio teléfono y solo ve sus propias ventas. El efectivo se cuenta al lado de lo que llegó por código.',
+  'Press **Cashiers, cash and closing the day**. A cashier gets a link and a PIN from you, works on their own phone, and sees only their own sales. A manager also sees every sale, closes the day and gives back up to the two amounts you set. Cash is counted beside what came by code.':
+    'Pulsa **Cajeros, efectivo y cierre del día**. Un cajero recibe de ti un enlace y un PIN, trabaja en su propio teléfono y solo ve sus propias ventas. Un encargado además ve todas las ventas, cierra el día y devuelve hasta los dos importes que tú fijas. El efectivo se cuenta al lado de lo que llegó por código.',
   'Under **Your shop** a customer scans a QRIS code and you get rupiah, where this is open. It isn’t open everywhere yet. The page says so if it can’t be used.':
     'En **Tu tienda** un cliente escanea un código QRIS y tú recibes rupias, donde esto está abierto. Todavía no lo está en todas partes. La página dice si no se puede usar.',
   '“Bahasa Indonesia”, at the top, puts the whole till and the cashiers’ sign-in into Indonesian. **Share receipt**, under a paid sale, hands your guest the receipt as a message.':

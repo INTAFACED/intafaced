@@ -5574,9 +5574,11 @@ live/rooms/shop/file.ts
 live/rooms/shop/index.ts
   .count → data.fits
   .fromMs → from
+  .one → one
   .paid → data.closed
   .toMs → to
   =month → month
+  =most → sale | upTo
   =now → value
 live/rooms/your-ai/index.ts
   =d → value
@@ -7395,7 +7397,6 @@ ui/desk/FirstTrade.tsx
   .left → max·0 | max#1:min·100
   .v → mark
   .width → abs#0:loss
-  =FitRow → mark
   =amount → noBetter#0:div·floor | div#0:mul·floor | mul#0:money
   =byMove → abs#0:by ×2
   =distance → div·half-up | sub#0:price | sub#1:mark | div#1:mark
@@ -7415,6 +7416,7 @@ ui/desk/FirstTrade.tsx
   =stop → price | sub#1:distance | add#1:distance | mark
   =waits → size
   Distance → fits
+  Fit() price#0 → mark
   Follows the side of the visible # opening ticket. Without on → amount
   Max# → leverage
   Median daily move, before fees → usualDay.amount | pct·1 | usualDay.share
@@ -9857,8 +9859,10 @@ ui/desk/slippage.tsx
   · Market closes → most
 ui/desk/waits/cards.tsx
   # with a line at ### now# → mark | price
+  # · # SL PnL# est. from nowAt # # · est. · from nowAt ## → loss
   =foot → min#0:o | min#1:c
   =line → price
+  =loss → makes
   =now → mark
   =out → effect ×2
   =source → leaving
@@ -9882,6 +9886,7 @@ ui/desk/waits/cards.tsx
   WalkFix() tightenButton#1 → fixLoss
   WalkFix() → ready
   className=<b → earns.amount | ownIfStop | ownIfTarget
+  draft=<Does → ask
   height=<rect → max·1
   with a line at # → price
   …As soon as it happens At the trigger → says | price | undefined | effect
@@ -15583,6 +15588,7 @@ ui/rooms/shop/ask.tsx
   Asked() named#1 → by
 ui/rooms/shop/back.tsx
   =leftOf → sub#0:minor
+  =mostOf → upTo
   by=<GaveIt → by
 ui/rooms/shop/book.tsx
   .amount → ours
@@ -15660,6 +15666,10 @@ ui/rooms/shop/split.tsx
   =parts → closed
   disabled=<button → most
 ui/rooms/shop/staff.tsx
+  .used → used
+  =isSame → one
+  GiveLimits() typed#0 → one
+  key=<GiveLimits → one
   onChange=<input → target.value ×2 | target ×2
 ui/rooms/things.ts
   =goes → more.goes
@@ -16839,8 +16849,9 @@ live/you/letters.ts → 0 | 6
 live/you/lock.ts → 2 | 4
 live/you/my-data.ts → 0 | 1
 live/you/notices.feature.ts → 0 | 1
-live/you/orders.ts → 12 | 14
-live/you/parts.ts → 0 | 16
+live/you/orders.ts → 13 | 19
+live/you/parts.ts → 0 | 18
+live/you/programs-and-keys.feature.ts → 0 | 1
 live/you/reads.ts → 0 | 1
 live/you/sign-in-lock.feature.ts → 1 | 1
 live/you/somebody-got-in.feature.ts → 0 | 1
@@ -17288,6 +17299,7 @@ ui/rooms/shop/money.tsx → 1 | 0
 ui/rooms/shop/receipt.tsx → 0 | 1
 ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 2 | 7
+ui/rooms/shop/staff.tsx → 0 | 1
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
@@ -17322,7 +17334,7 @@ ui/wallet/index.tsx → 2 | 1
 ui/wallet/need.ts → 3 | 0
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 3
-ui/you/form.tsx → 3 | 4
+ui/you/form.tsx → 3 | 5
 ui/you/in-turn.ts → 1 | 1
 ui/you/kept/allow.tsx → 0 | 2
 ui/you/kept/friend.tsx → 0 | 2
@@ -17349,7 +17361,7 @@ ui/you/parts.tsx → 15 | 12
 ui/you/room.tsx → 1 | 0
 ui/you/sheet.tsx → 1 | 0
 ui/you/telling.tsx → 0 | 3
-ui/you/words.ts → 6 | 1
+ui/you/words.ts → 6 | 2
 `;
 /** Right as they stand, though they break a law by their looks. Whoever adds one says why. */
 const RIGHT: readonly string[] = [

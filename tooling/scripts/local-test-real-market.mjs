@@ -2,7 +2,7 @@
  * A TEST stand-in for the real market the play-money exchange reads (packages/market-reader), so a stack can run on that
  * exchange without reaching anything outside this box. Every price here is made up. It answers what the reader asks: the
  * lists of markets, books, trades, prices and candles. Its prices stand still until a test moves one (`POST /test/set-mark`),
- * a test can leave fewer people in its book (`POST /test/set-depth`), and it can cut the line to it for some seconds (`POST /test/cut-line`).
+ * a test can let somebody trade at one (`POST /test/trade`) and leave fewer people in its book (`POST /test/set-depth`), and it can cut the line to it for some seconds (`POST /test/cut-line`).
  */
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -235,12 +235,14 @@ export function testRealMarket({ now = Date.now } = {}) {
     });
   };
 
+  const tells = (coin, row) => {
+    for (const { wanted, say } of sockets) if (wanted.has(JSON.stringify({ type: 'trades', coin }))) say('trades', [row]);
+  };
   const trade = (coin) => {
     const { price, decimals } = coins.get(coin);
     const side = (trades += 1) % 2 === 0 ? 'B' : 'A';
     const px = text(price + (side === 'B' ? 1 : -1) * stepOf(price));
-    const row = { coin, side, px, sz: taken(20 / price, decimals), time: now(), tid: trades, users: ['0x1', '0x2'] };
-    for (const { wanted, say } of sockets) if (wanted.has(JSON.stringify({ type: 'trades', coin }))) say('trades', [row]);
+    tells(coin, { coin, side, px, sz: taken(20 / price, decimals), time: now(), tid: trades, users: ['0x1', '0x2'] });
   };
   const beat = setInterval(() => {
     beats += 1;
@@ -262,6 +264,23 @@ export function testRealMarket({ now = Date.now } = {}) {
     for (const { wanted, tell } of sockets) for (const one of wanted.values()) if ((one.c ?? one.coin) === name) tell(one);
     trade(name);
     trade(name);
+    return true;
+  };
+
+  /** Somebody there buys or sells so much at a price of their own, and the market stays where it is: what waits at a better price fills by as much. */
+  const tradeAt = (symbol, { side, price, amount }) => {
+    const coin = String(symbol).replace(/-PERP$/, '');
+    if (!coins.has(coin) || !/^(buy|sell)$/.test(side) || !(Number(price) > 0) || !(Number(amount) > 0)) return false;
+    trades += 1;
+    tells(coin, {
+      coin,
+      side: side === 'buy' ? 'B' : 'A',
+      px: String(price),
+      sz: String(amount),
+      time: now(),
+      tid: trades,
+      users: ['0x1', '0x2'],
+    });
     return true;
   };
 
@@ -308,5 +327,14 @@ export function testRealMarket({ now = Date.now } = {}) {
     connect: () => ({ onopen: null, onmessage: null, onclose: null, send() {}, close() {} }),
   };
 
-  return { reader: { fetch, connect, unpaced: true }, addresses, setPrice, setDepth, setFunding, cutLine, stop: () => clearInterval(beat) };
+  return {
+    reader: { fetch, connect, unpaced: true },
+    addresses,
+    setPrice,
+    tradeAt,
+    setDepth,
+    setFunding,
+    cutLine,
+    stop: () => clearInterval(beat),
+  };
 }

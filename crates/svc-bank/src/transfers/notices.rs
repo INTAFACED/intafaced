@@ -39,7 +39,7 @@ pub struct OtherShopNumber {
     pub yours: String,
 }
 
-/// A cashier asks for money of one sale to go back, which only the shop's owner can do.
+/// Somebody at the till asks for money of one sale to go back. Only the owner's phone hears of it, never a manager's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefundAsked {
     pub ask_id: String,

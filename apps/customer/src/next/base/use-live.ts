@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import type { Known, Live } from '../plug.ts';
 import { away, onAway, unseen } from './windows.ts';
 
@@ -57,6 +57,74 @@ export function useUnseen<T>(live: Live<T>): Known<T> {
     return now.is === 'loading' ? LOADING : now;
   }, [live]);
   return useSyncExternalStore(live.watch, read, read);
+}
+
+const scrollers = new WeakMap<Element, IntersectionObserver>();
+const rows = new WeakMap<Element, (near: boolean) => void>();
+/** So far outside its list a row counts as in sight already, in px: three rows of the desk. */
+const AHEAD = 72;
+const OUT_OF_SIGHT_MS = 1_000;
+/**
+ * `useLive` for a row of a list that scrolls (`.scroll`), and whether the row has to be drawn now. Out of sight that is once a second, and at once when it
+ * comes near: twelve rows that each worked out an example at every price took more of the page's time than the two that stood on the screen.
+ */
+export function useNear<T>(live: Live<T>, row: { readonly current: Element | null }): readonly [now: Known<T>, draws: boolean] {
+  const [sight] = useState(() => ({ near: true, hears: null as (() => void) | null, drawnAt: 0 }));
+  const held = useMemo<Live<T>>(() => {
+    let shown = live.read();
+    const read = (): Known<T> => (sight.near ? (shown = live.read()) : shown);
+    return {
+      read,
+      watch(draw) {
+        let later: ReturnType<typeof setTimeout> | undefined;
+        const tell = (): void => {
+          clearTimeout(later);
+          later = undefined;
+          shown = live.read();
+          draw();
+        };
+        sight.hears = tell;
+        const off = live.watch(() => {
+          if (sight.near) tell();
+          else later ??= setTimeout(tell, OUT_OF_SIGHT_MS);
+        });
+        shown = live.read();
+        return () => {
+          clearTimeout(later);
+          sight.hears = null;
+          off();
+        };
+      },
+    };
+  }, [live, sight]);
+  const now = useLive(held),
+    [, came] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const one = row.current,
+      list = one?.closest('.scroll');
+    if (!one || !list || typeof IntersectionObserver !== 'function') return;
+    let sees = scrollers.get(list);
+    if (!sees) {
+      const around = { root: list, rootMargin: `${AHEAD}px 0px` };
+      sees = new IntersectionObserver((all) => all.forEach((it) => rows.get(it.target)?.(it.isIntersecting)), around);
+      scrollers.set(list, sees);
+    }
+    rows.set(one, (near) => {
+      const comes = near && !sight.near;
+      sight.near = near;
+      if (!comes) return;
+      sight.hears?.();
+      came();
+    });
+    sees.observe(one);
+    return () => {
+      sees.unobserve(one);
+      sight.near = true;
+    };
+  }, [row, sight]);
+  const draws = sight.near || performance.now() - sight.drawnAt >= OUT_OF_SIGHT_MS;
+  if (draws) sight.drawnAt = performance.now();
+  return [now, draws];
 }
 
 /** One part of a live value: `usePart(plug.quote(id), (q) => q.mark)`. Draws again only when that part changed. */

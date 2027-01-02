@@ -69,7 +69,7 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
         ? `${ask.by} asks for a refund`
         : `${ask.by} asks to give ${ask.till ? cash(fromMinor(ask.minor)) : rupiah(ask.minor)} back`,
       cost: null,
-      says: 'Only you can give it back',
+      says: 'Give it back or decline',
       act: 'Answer',
       page: { k: 'account' } as const,
       press: () => leave?.({ room: 'more', part: `${ask.till ? 'till' : 'shop'}/${ask.sale}` }),

@@ -5,6 +5,7 @@ mod book;
 mod cash;
 mod days;
 mod dollars;
+mod gives;
 mod guests;
 mod incoming;
 mod may;
@@ -448,7 +449,7 @@ impl Bank {
             "bankPay.shopCodes" => bank()?.samples(),
             "bankPay.tillEnter" => Self::till_enter(d, p, ctx),
             "bankPay.tillLeave" => Self::till_leave(d, p),
-            "bankPay.tillAsks" => asks::waiting(d, user),
+            "bankPay.tillAsks" => asks::waiting(d, p),
             _ if is_till => Self::at_till(d, p, ctx),
             "bankPay.schedule" if v("from") == "wallet" => {
                 may_pay(d, user)?;
@@ -507,6 +508,7 @@ impl Bank {
                 Self::till_hire(d, &at.shop, ctx)
             }
             "bankPay.tillRole" => Self::till_role(d, &at.shop, ctx),
+            "bankPay.tillLimits" => Self::till_limits(d, &at, ctx),
             "bankPay.tillShop" => {
                 may_move()?;
                 bank()?.till_shop(d, &at.shop, ctx)
@@ -742,6 +744,7 @@ impl Bank {
             .and(incoming::run(self, d))
             .and(self.firsts(d))
             .and(self.refunds(d))
+            .and(asks::tell(d))
             .and(share::book(d));
         // A partner that doesn't say what it has holds up no payment. The next round asks again.
         match self.watch(d).and_then(|()| self.days(d)) {

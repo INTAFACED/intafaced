@@ -33,6 +33,13 @@ export interface ShopSale {
  refunded:string;
  refunds:GoneBack[];
  /** Paid in cash, which never came from the partner: it is never added to what did. */ cash?:CashIs|undefined;
+ /** For a manager: so much of it they can give back now. Missing: the owner gives it. */ upTo?:string|undefined;
+}
+/** What the owner lets managers give back without them: of one sale, and together in 24 hours. `used`: how much of that they did. */
+export interface Limits {
+ one:string;
+ day:string;
+ used:string;
 }
 /** `given`: what the customer handed over. `waits`: it is kept here, and the shop hasn't answered yet. `why`: it isn't in the book, and somebody has to say what now. */
 export interface CashIs {
@@ -208,6 +215,7 @@ export interface ShopDay {
  sales:ShopSale[];
  /** What waits for an answer, the newest first. A cashier reads their own, and everybody a no to their own. */ asks?:RefundAsk[]|null|undefined;
  /** Null: none is open. Undefined: this shop's service takes no cash yet. */ drawer?:Drawer|null|undefined;
+ /** Null: the owner has set none, so managers give nothing back. */ limits?:Limits|null|undefined;
 }
 /** A shop: one that is paid in rupiah, or one that is paid in dollars. Every `minor` is whole rupiah in the first and cents in the second. */
 export interface ShopPart {
@@ -228,7 +236,7 @@ export interface ShopPart {
  settle(id:string,how:'again'|'leave out'):Promise<void>;
  /** Whether the drawer fits the book. What doesn't is only written down once they are `sure`. */
  count(count:Counted&{sure:boolean}):Promise<boolean>;
- /** Only the owner. The same refund asked for again gives nothing back twice. */
+ /** The owner, or a manager within the owner's limits. The same refund asked for again gives nothing back twice. */
  giveBack(refund:Pick<GoneBack,'id'|'sale'|'minor'>):Promise<GoneBack['state']>;
  /** Only a cashier or a manager, and nothing moves. The same ask made again stays one. */
  askBack(ask:Pick<RefundAsk,'id'|'sale'|'minor'>):Promise<void>;
@@ -238,6 +246,8 @@ export interface ShopPart {
  hire(cashier:Cashier&{pin:string}):Promise<void>;
  /** Makes somebody a manager, or a cashier again. Only the owner. */
  role(id:string,role:'cashier'|'manager'):Promise<void>;
+ /** How much managers give back without the owner. Null: nothing any more. Only the owner. */
+ limits(most:Pick<Limits,'one'|'day'>|null):Promise<void>;
  /** They are out at once. */
  dismiss(id:string):Promise<void>;
  /** Begins a shift from the cashier's own account. */
