@@ -55,6 +55,8 @@ export interface Line {
   /** What to do about it. */ readonly next?:
     { readonly words: string; readonly draft: Draft } | { readonly words: string; readonly open: 'orders' };
   /** Only some of it went through, which stays its own news beside a missing stop, and its head. */ readonly part?: boolean;
+  /** What of it can never change any more, and so is still true after a reload. Absent: nothing, and the account itself says how it stands. */
+  readonly kept?: Pick<Line, 'head' | 'facts'>;
   /** Late answers that this line tells, so nothing else tells them again. */ readonly told?: readonly Told[];
 }
 export const NO_STOP = 0,
@@ -123,7 +125,7 @@ const scopeIn = (p: Plug, now: { is: string } | undefined): string | null =>
   !p.noticeScope ? 'one' : now && 'value' in now ? (now.value as string | null) : null;
 export const scopeOf = (p: Plug): string => scopeIn(p, p.noticeScope?.read()) ?? '';
 
-/** A refusal or a part fill that nobody has seen yet, kept for the account so that a reload or a phone that let go of the page doesn't take it away. */
+/** A refusal, or what a market order didn't fill, that nobody has seen yet, kept for the account so that a reload or a phone that let go of the page doesn't take it away. */
 export interface Unseen {
   readonly id: string;
   readonly at: number;
@@ -138,7 +140,7 @@ const NOTHING: readonly Unseen[] = [],
 function unseenOf(p: Plug, scope: string): Stored<readonly Unseen[]> | null {
   return p.kept && scope !== '' ? keptOnce(p, `desk:unseen:${scope}`, () => p.kept!(`desk:unseen:${scope}`, NOTHING)) : null;
 }
-/** `next`: null takes it away. Its stop and its position aren't kept: after a reload the account itself says how they stand. */
+/** `next`: null takes it away. */
 export function keepUnseen(p: Plug, { id, scope }: Pick<Entry, 'id' | 'scope'>, next: Omit<Unseen, 'id'> | null): void {
   const shelf = unseenOf(p, scope);
   (shelf as { look?(): unknown } | null)?.look?.();
@@ -146,6 +148,11 @@ export function keepUnseen(p: Plug, { id, scope }: Pick<Entry, 'id' | 'scope'>, 
     was = now && 'value' in now ? now.value : null;
   if (!shelf || !was || (!next && !was.some((x) => x.id === id))) return;
   shelf.set([...was.filter((x) => x.id !== id), ...(next ? [{ id, ...next }] : [])].slice(-MOST));
+}
+/** It leaves the line, and a reload doesn't bring it back. */
+export function goesFor(p: Plug, one: Pick<Entry, 'id' | 'scope'>): void {
+  sentOf(p).drop(one.id);
+  keepUnseen(p, one, null);
 }
 /** What this account sent, with what became of each, the worst first and then the newest. */
 export function useSent(p: Plug): { readonly all: readonly Entry[]; readonly bad: readonly Shown[]; readonly good: Shown | null } {

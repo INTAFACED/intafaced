@@ -6,7 +6,7 @@ import { crosses, REVIEWED_INSTEAD, reviewedFirst, type ReviewedFor } from '../.
 import { cmp } from '../../base/dec';
 import { beginReview, takeReview } from '../../base/warm-review';
 import type { AtOnce, Dec, Draft, Market, Outcome, Plug, Preview, Refused, Reviewed } from '../../plug';
-import { scopeOf, sentOf, sideOf } from '../sent/sent.ts';
+import { goesFor, scopeOf, sentOf, sideOf } from '../sent/sent.ts';
 import { cash, price as shown, units, type useShell } from './core';
 import { chime } from './parts/Preferences';
 import { asMeant, type Plan } from './parts/plan';
@@ -337,7 +337,7 @@ async function takeBack(
   say: { going(words: string): void; note(words: string, bad: boolean, again?: () => void): void },
 ): Promise<void> {
   const { id, press, what, filled } = order,
-    list = sentOf(p);
+    scope = scopeOf(p);
   const draft: Draft = { do: 'cancel', orders: [id], market: m.id };
   const no = (words: string) => say.note(words, true),
     /** It still waits, so it can still be taken back. */
@@ -358,7 +358,7 @@ async function takeBack(
     const answer = await p.send(read);
     const wrong = answer.result === 'accepted' ? (answer.parts ?? []).filter((part) => part.state !== 'done') : [];
     if (answer.result === 'accepted' && wrong.length === 0) {
-      list.drop(press);
+      goesFor(p, { id: press, scope });
       // More can have filled on the way, so it never says that all of it is undone.
       const open = cmp(filled, '0') > 0 ? ` ${units(filled)} ${m.base} filled before and stays open.` : '';
       return say.note(`Taken back: what still waited of ${what}.${open}`, false);

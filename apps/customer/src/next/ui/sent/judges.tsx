@@ -4,7 +4,7 @@ import { useFeed, val } from '../desk/core.tsx';
 import { memory } from '../desk/after/memory.ts';
 import type { Plug } from '../../plug.ts';
 import { useLine } from './line.ts';
-import { bareIn, isSent, keepUnseen, NO_STOP, PART, REFUSED, type Line, sentOf, useSent, type Sent, type Shown } from './sent.ts';
+import { bareIn, isSent, goesFor, keepUnseen, NO_STOP, PART, REFUSED, sentOf, useSent, type Sent, type Shown } from './sent.ts';
 
 /** What went well has been read by then. Somebody whose hand or focus is on it still reads. */
 const READ_MS = 6_000;
@@ -37,8 +37,6 @@ function useAsksAgain(p: Plug, one: Sent): void {
     );
   }, [p, lost, held, sealed, out, id, one]);
 }
-/** The reason of a refusal and what didn't fill stay true. The stop and the position beside them don't. */
-const lasts = (fact: Line['facts'][number], { rank }: Line): boolean => rank === REFUSED || fact.tone === 'warn';
 function Judge({ p, one, last, still }: { p: Plug; one: Sent; last: boolean; still: boolean }): null {
   const line = useLine(p, one),
     list = sentOf(p),
@@ -54,12 +52,9 @@ function Judge({ p, one, last, still }: { p: Plug; one: Sent; last: boolean; sti
   useEffect(() => {
     if (market && stop) memory(p).bare.set({ market, stop });
   }, [p, market, stop]);
-  const unseen = line.is === 'bad' && (line.part || line.rank === PART || line.rank === REFUSED),
-    told = JSON.stringify(
-      unseen
-        ? { at: one.heard, rank: line.rank === REFUSED ? REFUSED : PART, head: line.head, facts: line.facts.filter((x) => lasts(x, line)) }
-        : null,
-    );
+  const told = JSON.stringify(
+    line.is === 'bad' && line.kept ? { at: one.heard, rank: line.rank === REFUSED ? REFUSED : PART, ...line.kept } : null,
+  );
   useEffect(() => keepUnseen(p, { id: one.id, scope: one.scope }, JSON.parse(told)), [p, one.id, one.scope, told]);
   useEffect(() => {
     if (!good || still) return;
@@ -100,8 +95,5 @@ export function seen(p: Plug, { of, line }: Shown): void {
   const same = all.filter(
     (x) => x.scope === of.scope && market !== null && bareIn({ of: x, line: lines.get(x.id) ?? line }) === market && lines.has(x.id),
   );
-  for (const one of [...same, of]) {
-    list.drop(one.id);
-    keepUnseen(p, one, null);
-  }
+  for (const one of [...same, of]) goesFor(p, one);
 }

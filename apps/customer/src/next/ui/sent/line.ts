@@ -153,8 +153,10 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
         : d.kind !== 'limit' || read
           ? `${units(open)} not filled${d.kind === 'market' && d.price ? `: the price went past ${price(d.price)}` : ''}`
           : 'The rest is being checked…';
+  // What waits can still fill or be cancelled. What a market order didn't fill is gone for good.
+  const kept = partial && d.do !== 'flip' && d.kind !== 'limit' && !rest ? { kept: { head: did, facts: [said(rests, 'warn')] } } : {};
   const bare = opens && !coin ? stopMissing(j, d.market, did, rests ? [said(rests, 'warn')] : null) : null;
-  if (bare) return bare;
+  if (bare) return { ...bare, ...kept };
   if (partial && d.do !== 'flip') {
     const again = !rest && d.do === 'open' && d.kind !== 'limit' && !d.spread;
     return {
@@ -162,6 +164,7 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
       rank: PART,
       head: did,
       facts: [said(rests, 'warn'), ...brought, ...left, ...exits],
+      ...kept,
       ...(again
         ? { next: { words: `Review ${units(open)} more`, draft: anew({ ...d, size: { in: 'base' as const, amount: open } }) } }
         : rest
@@ -229,6 +232,10 @@ export function useLine(p: Plug, one: Sent): Line {
   const open = (j.out.parts ?? []).flatMap((r) => (r.state === 'done' ? [] : [{ r, end: j.endOf(r) }])),
     wrong = open.filter(({ end }) => !(end?.reached && end.whole));
   if (!wrong.length || line.rank === NO_STOP) return line;
+  const never = d.do === 'ladder' ? wrong.filter(({ r }) => r.state === 'refused' && r.placed === false) : [],
+    kept = never.length
+      ? { head: orderName(sealed, markets), facts: never.map(({ r }) => said(dollars(sentence(r.words)), 'warn')) }
+      : line.kept;
   const lost = wrong.some(({ r, end }) => r.state === 'unanswered' && !end);
   return {
     is: j.early && !lost && j.reads ? 'reads' : 'bad',
@@ -245,29 +252,36 @@ export function useLine(p: Plug, one: Sent): Line {
     facts: [...wrong.map(({ r, end }) => said(dollars(sentence(end?.words ?? r.words)), 'warn')), ...line.facts],
     next: { words: 'Open orders', open: 'orders' },
     told: wrong.flatMap(({ end }) => end ?? []),
+    ...(kept ? { kept } : {}),
   };
 }
 function notDone(out: Outcome, sealed: Reviewed, markets: readonly Market[] | undefined, all: Parameters<typeof answersTo>[1]): Line {
   const name = orderName(sealed, markets);
-  if (out.result === 'refused')
+  if (out.result === 'refused') {
+    const no = { head: `${name}: ${LATE.has(out.code) ? 'not sent' : 'declined'}`, facts: [said(dollars(out.words))] };
     return {
       is: 'bad',
       rank: REFUSED,
-      head: `${name}: ${LATE.has(out.code) ? 'not sent' : 'declined'}`,
-      facts: [said(dollars(out.words))],
+      ...no,
+      kept: no,
       next: { words: 'Review again', draft: anew(sealed.draft) },
     };
+  }
   const late = out.result === 'unanswered' ? answersTo(out.presses, all) : undefined,
     rest = out.result === 'unanswered' && out.atOnce ? [said(dollars(out.atOnce), 'warn')] : [];
-  if (late)
+  if (late) {
+    const head = dollars(late.map((one) => one.words).join(' ')),
+      none = !late.some((one) => one.reached);
     return {
       is: late.every((one) => one.whole) && !rest.length ? 'good' : 'bad',
-      rank: late.every((one) => one.whole) && !rest.length ? FINE : late.some((one) => one.reached) ? UNCONFIRMED : REFUSED,
-      head: dollars(late.map((one) => one.words).join(' ')),
+      rank: late.every((one) => one.whole) && !rest.length ? FINE : none ? REFUSED : UNCONFIRMED,
+      head,
       facts: rest,
+      ...(none ? { kept: { head, facts: [] } } : {}),
       told: late,
-      ...(late.some((one) => one.reached) ? {} : { next: { words: 'Review again', draft: anew(sealed.draft) } }),
+      ...(none ? { next: { words: 'Review again', draft: anew(sealed.draft) } } : {}),
     };
+  }
   return {
     is: 'bad',
     rank: UNCONFIRMED,

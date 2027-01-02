@@ -64,7 +64,9 @@ const NO: Outcome = { result: 'refused', code: 'TEST.no', words: 'TEST margin is
 let plug: Plug, root: Root, box: HTMLElement, scope: ReturnType<typeof cell<string | null>>, opened: Any[];
 const review = vi.fn(),
   popup = vi.fn();
-let became: ReturnType<typeof cell<readonly Told[]>>, positions: ReturnType<typeof cell<readonly Position[]>>;
+let orders: ReturnType<typeof cell<readonly Order[]>>,
+  became: ReturnType<typeof cell<readonly Told[]>>,
+  positions: ReturnType<typeof cell<readonly Position[]>>;
 const render = (phone = false) =>
   act(async () =>
     root.render(
@@ -91,6 +93,7 @@ beforeEach(() => {
   popup.mockClear();
   scope = cell<string | null>(known('TEST one'));
   became = cell<readonly Told[]>(known([]));
+  orders = cell<readonly Order[]>(known([]));
   positions = cell<readonly Position[]>(known([partial<Position>(SOL)]));
   const shelves = new Map<string, unknown>();
   plug = partial<Plug>({
@@ -103,7 +106,7 @@ beforeEach(() => {
       ]),
     ),
     positions,
-    orders: cell<readonly Order[]>(known([])),
+    orders,
     holds: cell(known([])),
     became,
     quote: () => cell(),
@@ -299,6 +302,21 @@ it('opens no page on the phone of an order that still waits for its answer', asy
   await act(async () => sentOf(plug).add({ ...one, id: 'slow', out: filled('5'), heard: Date.now() } as typeof one));
   expect(words().tagName).toBe('BUTTON');
   expect(opened).toEqual([]);
+});
+
+// Catches: "3 still waits" read after a reload, when that rest has filled or is cancelled, so that somebody buys it again.
+it('keeps nothing over a reload that can still change', async () => {
+  await render();
+  const rest = partial<Order>({ id: 'TEST 2', market: 'SOL-PERP', role: 'entry', side: 'buy', size: '5', filled: '2', price: '150' });
+  await act(async () => orders.set(known([rest])));
+  await goes(filled('2'), { ...LONG, kind: 'limit', price: '150' } as Draft);
+  await act(async () => orders.set(known([rest])));
+  await pass(6_000);
+  expect(wrong().join()).toContain('3 still waits at 150.00');
+  await act(async () => orders.set(known([])));
+  plug = { ...plug };
+  await render();
+  expect(wrong()).toEqual([]);
 });
 
 // Catches: the refusal of one wallet shown, and taken away, at another one of the same person after a reload.

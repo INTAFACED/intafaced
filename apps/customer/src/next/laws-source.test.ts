@@ -14604,7 +14604,6 @@ ui/sent/judges.tsx
   =held → value
   =lost → result
   =stop → stop
-  =unseen → part
   Judge() useEffect#0 → bare
 ui/sent/line.ts
   # left → left

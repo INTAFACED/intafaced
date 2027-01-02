@@ -32,6 +32,8 @@ async function rich() {
   const { owner, privateKey } = await wallet(market);
   const { chainId } = await venueInfo();
   expect(await testDeposit(owner, 'USDC', '2000000', `${chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  const sets = { kind: 'update_leverage', symbol: other.market, leverageBps: 50_000, marginMode: 'isolated' };
+  await signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), sets);
   await freshBook();
   return { owner, privateKey };
 }
