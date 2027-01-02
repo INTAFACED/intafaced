@@ -17,7 +17,7 @@ import { metNoun, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { alsoNow } from '../../base/also.ts';
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
-import { countedIn, hereOf, madeInCents } from '../../base/total.ts';
+import { countedIn, hasApart, hereOf, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { still } from '../../base/known.ts';
@@ -596,7 +596,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
   const peak = Math.max(1, ...points.map((p) => Math.abs(toPixel(p ?? '0'))));
   const y = (n: number) => 85 - (74 * n) / peak;
   const path = points.map((p, i) => (i ? 'L' : 'M') + i * 25 + ' ' + y(toPixel(p ?? '0'))).join(' ');
-  const total = account?.everything;
+  const total = project ? hereOf(account) : account?.everything;
   const then = total && project && answer?.change ? add(total, answer.change) : total;
   const [whole, cents] = cash(then).split('.');
   const slide = (e: PointerEvent<HTMLDivElement>) => {
@@ -615,7 +615,9 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
               {project
                 ? borrowed
                   ? 'Projected account value'
-                  : 'You would have'
+                  : hasApart(account)
+                    ? 'The open wallet would have'
+                    : 'You would have'
                 : (before ?? (copiedAt !== null ? 'Value of your copy' : borrowed ? 'Account value' : 'Everything you have'))}
             </h2>
             <strong>

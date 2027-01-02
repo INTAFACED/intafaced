@@ -77,6 +77,7 @@ export default {
   'a liquidation can’t be ruled out': 'no se puede descartar una liquidación',
   'trades {cash}, coins {cash2}': 'operaciones {cash}, monedas {cash2}',
   'everything you have {cash} → {cash2}': 'todo lo que tienes {cash} → {cash2}',
+  'the open wallet {cash} → {cash2}': 'la billetera abierta {cash} → {cash2}',
   'account {cash} → {cash2}': 'cuenta {cash} → {cash2}',
   '{cash} on your {base} long': '{cash} en tu long de {base}',
   '{cash} on your {base} short': '{cash} en tu short de {base}',

@@ -11,6 +11,11 @@ export const totalOf = (a: Account): Dec | null =>
   a.everything ?? (a.lends ? (a.inTrading ?? null) : a.forCoins && a.inTrading === null ? null : accountAmount(a, 'equity'));
 /** What lies in the open wallet, its trading account and the places that belong to no wallet: all that an order or a payment can be measured against. */
 export const hereOf = (a: Account | null | undefined): Dec | null => a?.here ?? a?.everything ?? null;
+/**
+ * Whether `everything` has another wallet in it. What prices would do is worked out from the trades and coins of the open one, so where this is true the sum
+ * beside such an answer is the open wallet's (`hereOf`), and says so.
+ */
+export const hasApart = (a: Account | null | undefined): boolean => a?.here !== undefined && a.here !== a.everything;
 /** All that lies in the trading account, where a change of the `place` ends. Null: not known. */
 export const placeOf = (a: Account): Dec | null => (a.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading);
 /** What that total is made of. While a copied account stands, what they have themselves lies beside it, and is in no sum and no share. */

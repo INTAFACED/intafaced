@@ -338,7 +338,7 @@ export class Engine {
       p.veil.style.left = `${x}px`;
       p.veil.style.width = `${W1 - x}px`;
     } else p.veil.hidden = true;
-    const whole = m.is === 'then' ? this.worthAtTime(m.t) : m.is === 'if' && i ? n.all + i.change : null,
+    const whole = m.is === 'then' ? this.worthAtTime(m.t) : m.is === 'if' && i && !n.apart ? n.all + i.change : null,
       says =
         m.is === 'then'
           ? stamp(m.t, this.line.span)

@@ -6818,6 +6818,7 @@ ui/columns/times.tsx
   =had → asset
   =lanes → max·0
   =left → sub#0:change | sub#1:cash
+  =lone → ahead.change | ahead
   =long → max·1
   =money → dollars·0 | v | plus
   =most → max#0:most | max#1:v
@@ -6827,7 +6828,7 @@ ui/columns/times.tsx
   =part → value ×2
   =put → max·0 | min#0:lanes | min#1:x
   =q → mark ×2
-  =s → dollars·0 | v
+  =s → dollars·0 ×2 | v | lone
   =share → n
   =spot → left
   =sum → where
@@ -9275,7 +9276,6 @@ ui/first/scenario.tsx
   =profits → profit
   =rounded → add#1:c
   =roundedCoins → change
-  =stands → value
   =there → value ×2 | each
   =total → nearest#0:stands | add#1:change ×2 | add#0:stands
   =values → value ×2 | add#0:value ×2 | add#1:proceeds | add#1:byIdeas
@@ -9285,7 +9285,7 @@ ui/first/scenario.tsx
   Ideas and copies → parts.byIdeas
   Opened() cash#0 → change
   PriceTotal() cash#0 → total
-  Projected account value → parts.change
+  The open wallet would have Projected account value → parts.change
   Trades → parts.trades
   at # → price
   cashThere() cash#0 → add#0:own | add#1:borrowed
@@ -9293,6 +9293,8 @@ ui/first/scenario.tsx
   className=<span → parts.change
   falls rises# → toFixed·10
   forecast() forEach#0 → change | value
+  forecast() hasApart#0 → value
+  forecast() hereOf#0 → value
   forecast() set#1 → add#1:trades | add#2:got | add#1:byIdeas
 ui/first/trade-risks.tsx
   %, you lose → abs#0:change
@@ -13058,8 +13060,6 @@ ui/phone/there.tsx
   =room → div·half-up | sub#0:at | sub#1:liquidation | div#1:at
   =stop → toStep·half-up | toStep#0:price
   At → main | at | move
-  Everything you’d have – → change
-  Everything you’d have → worth
   If you’re wrong there, of what you trade with → risk | mul·half-up | mul#0:risk
   If you’re wrong there, → pct·0 | FIRST_RISK
   Liquidated on the way, at #. This is the least it co → price | liquidation
@@ -13068,6 +13068,8 @@ ui/phone/there.tsx
   Says() pct#0 → move
   Says() → many·5 | pct·1
   So your is → many·6 | fresh.size | fresh.value
+  The open wallet would have Everything you’d have – → change
+  The open wallet would have Everything you’d have → worth
   To liquidation from there → pct·1 | room
   With a stop there, your waiting buys sells add . → plain#0:words
   Your # #, from now#The # you’d buy on the way# → coins
@@ -14657,7 +14659,7 @@ ui/sheet/engine.ts
   () level#4 → level
   () push#0 → change
   () put#1 → dollars·0
-  () → closed ×3 | ahead | style.left ×2 | value | added | stop | target | up
+  () → closed ×3 | plug.leaving | ahead | style.left ×2 | value | added | stop | target | up
   .v → arrives | amount
   =a → dollars·0
   =at → trigger | mark ×2 | from ×2 | to
@@ -14668,6 +14670,7 @@ ui/sheet/engine.ts
   =first → from
   =i → move
   =idle → drawn.size
+  =l → plug.leaving
   =left → amount | waits
   =lineWidth → max·1
   =list → max·0
@@ -15489,7 +15492,7 @@ ui/columns/sure.tsx → 0 | 10
 ui/columns/taken.ts → 6 | 8
 ui/columns/target-list.tsx → 0 | 1
 ui/columns/taxes.tsx → 0 | 1
-ui/columns/times.tsx → 32 | 3
+ui/columns/times.tsx → 33 | 3
 ui/columns/to-entry.tsx → 0 | 1
 ui/columns/trade-amount.ts → 1 | 2
 ui/columns/trail.ts → 1 | 3
