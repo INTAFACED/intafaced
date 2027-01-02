@@ -296,13 +296,13 @@ impl Bank {
         }
         at_till(d, at)
     }
-    /// The first no stands. It can be said again, and never takes back what went back already.
+    /// The first no stands, and the owner's also over a manager's. It can be said again, and never takes back what went back already.
     pub(super) fn till_ask_no(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         at.same_hand(ctx)?;
         let (id, now) = (text(&ctx.input, "id"), d.now().0);
         let found = with(d.store(), |c| {
             c.execute(
-                "UPDATE bank.till_refund_asks SET no_ms=COALESCE(no_ms,$3),no_staff=CASE WHEN no_ms IS NULL THEN $4::text::uuid ELSE no_staff END
+                "UPDATE bank.till_refund_asks SET no_ms=COALESCE(no_ms,$3),no_staff=CASE WHEN no_ms IS NULL OR $4::text IS NULL THEN $4::text::uuid ELSE no_staff END
                  WHERE user_id=$1 AND id=$2::text::uuid",
                 &[&at.shop, &id, &now, &at.staff],
             )

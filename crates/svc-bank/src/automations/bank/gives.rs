@@ -19,7 +19,7 @@ const GIVES: &str = "WITH mine AS (
     AND (t.given IS NOT NULL OR NOT starts_with(t.user_id,'usd:'))
     AND (t.staff IS NULL OR t.staff NOT IN (SELECT staff FROM mine))
     AND NOT EXISTS (SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.till_worked w ON w.worker=p.user_id
-      WHERE o.id::text=t.receipt AND w.staff=$2::text::uuid)
+      WHERE o.id::text=t.receipt AND w.staff IN (SELECT staff FROM mine))
     AND NOT EXISTS (SELECT 1 FROM bank.till_refund_asks a WHERE a.user_id=$1 AND a.sale=t.id
       AND (a.staff IN (SELECT staff FROM mine) OR a.no_ms IS NOT NULL AND a.no_staff IS NULL))";
 
