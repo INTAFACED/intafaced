@@ -890,6 +890,7 @@ export default {
   'An exit is a price here, not an amount won or lost. Say the stop and the target as prices.':
     'Aquí una salida es un precio, no un importe ganado o perdido. Di el stop y el objetivo como precios.',
   'Is {cash} what you may lose, or the size of the trade?': '¿{cash} es lo que puedes perder o el tamaño de la operación?',
+  'Is {cash} your own money, or the size of the trade?': '¿{cash} es dinero tuyo o el tamaño de la operación?',
   '{cash} of your own at {n}× is a trade of {all}. Is that right?': '{cash} tuyos a {n}× son una operación de {all}. ¿Es correcto?',
   '{cash} of your own at {n}× is a trade of {all}. Where is the stop? Or say “no stop”.':
     '{cash} tuyos a {n}× son una operación de {all}. ¿Dónde va el stop? O di “sin stop”.',

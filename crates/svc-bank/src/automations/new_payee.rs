@@ -19,7 +19,7 @@ use crate::transfers::ports::{OwnerHears, Pauses};
 /// and a tenth more, so that the next rent doesn't wait. A bill that went because of this never raises it. All four are SQL.
 fn known(user: &str, payee: &str, amount: &str, by: &str) -> String {
     format!(
-        "EXISTS (SELECT 1 FROM bank.dated_bills p WHERE p.user_id={user} AND p.payee={payee} AND p.waited AND p.stage='paid' \
+        "EXISTS (SELECT 1 FROM bank.dated_bills p WHERE p.user_id={user} AND p.payee={payee} AND p.waited AND p.stage IN ('paid','signed') \
          AND p.sent_at<={by} AND {amount}*10<=p.amount*11)"
     )
 }
@@ -305,7 +305,7 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
     let rows = with(d.store(), |c| {
         c.query(
             "SELECT id::text,label,floor(extract(epoch from due_at)*1000)::int8,user_id FROM bank.dated_bills \
-             WHERE NOT told AND stage IN ('waiting','reserved') AND ($1::text IS NULL OR id=$1::text::uuid) ORDER BY set_up_at,due_at LIMIT 50",
+             WHERE NOT told AND stage IN ('waiting','reserved','announced') AND ($1::text IS NULL OR id=$1::text::uuid) ORDER BY set_up_at,due_at LIMIT 50",
             &[&only],
         )
         .map_err(|e| pg(&e))
@@ -327,14 +327,14 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
             };
             let now = c
                 .query_one(
-                    "SELECT told,rang,heard_at IS NOT NULL FROM bank.dated_bills WHERE id=$1::text::uuid",
+                    "SELECT told,rang OR stage='announced',heard_at IS NOT NULL FROM bank.dated_bills WHERE id=$1::text::uuid",
                     &[&id],
                 )
                 .map_err(|e| pg(&e))?;
             if now.get(0) {
                 return Ok(());
             }
-            // One that is told of again rang before.
+            // One that is told of again rang before, and one out of their own wallet is only kept because it is too large to go at once.
             let rings = now.get(1) || beyond_free(c, &id, known_by(kept.set_up, &history))?;
             let mut notice = None;
             if rings {
@@ -429,7 +429,7 @@ pub(crate) fn hear(d: &Deps<'_>) -> Result<(), Refusal> {
         c.query(
             &format!(
                 "SELECT notice,user_id,{},{},{},bool_or(second) FROM bank.dated_bills \
-                 WHERE notice IS NOT NULL AND told AND rang AND NOT sure AND sent_at IS NULL AND stage IN ('waiting','reserved') \
+                 WHERE notice IS NOT NULL AND told AND rang AND NOT sure AND sent_at IS NULL AND stage IN ('waiting','reserved','announced') \
                    AND coalesce(wait_from,set_up_at)+interval '24 hours'<={} \
                  GROUP BY notice,user_id ORDER BY random() LIMIT {ASKED}",
                 ms("set_up_at"),
@@ -462,7 +462,7 @@ pub(crate) fn hear(d: &Deps<'_>) -> Result<(), Refusal> {
                 &format!(
                     "UPDATE bank.dated_bills SET sure=$3::int8 IS NULL,sure_at=CASE WHEN $3::int8 IS NULL THEN {} END,told=$3::int8 IS NULL,wait_from=coalesce({},wait_from), \
                      heard_at=CASE WHEN $3::int8 IS NULL THEN heard_at ELSE {} END,second=$5 \
-                     WHERE user_id=$1 AND notice=$2 AND told AND NOT sure AND sent_at IS NULL AND stage IN ('waiting','reserved')",
+                     WHERE user_id=$1 AND notice=$2 AND told AND NOT sure AND sent_at IS NULL AND stage IN ('waiting','reserved','announced')",
                     at("$6"),
                     at("$3"),
                     at("$4")

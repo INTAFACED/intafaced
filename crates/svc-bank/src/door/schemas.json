@@ -4229,7 +4229,9 @@
         ["warned", 549],
         ["back", 553],
         ["from", 561],
-        ["payer", 576]
+        ["payer", 576],
+        ["announce", 8],
+        ["waited", 480]
       ]
     },
     {
