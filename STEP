@@ -1,8 +1,9 @@
 const mm=globalThis.mm, p=mm.t.page;
 const chain=()=>p.evaluate(()=>window.ethereum.request({method:'eth_chainId'}));
+const home=async()=>(await kit.squash(p.locator('body'))).match(/What could be read.{0,260}/)?.[0];
 print('chain', await chain());
-p.evaluate(()=>window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x1'}]})).catch(()=>{});
-await p.waitForTimeout(4000); const q=await mm.asks(); print('switch asks', q&&q.slice(0,200)); if(q){await mm.yes(); await p.waitForTimeout(3000);} await p.bringToFront(); print('chain', await chain());
 await p.getByRole('button',{name:'Allow trading',exact:true}).click(); await p.waitForTimeout(4000);
-const said=await mm.asks(); print('ask', said&&said.slice(0,250)); if(said) await mm.no(); await p.bringToFront(); await p.waitForTimeout(4000);
-await mm.t.snap('m-mm-net'); print('HOME', (await kit.squash(p.locator('body'))).slice(0,500));
+for (let i=0;i<4;i++){ const q=await mm.asks(); print('ask',i, q&&q.slice(0,160)); if(!q) break;
+  if (/Base Sepolia/.test(q) && /(Add|Switch|network details|switch)/i.test(q.slice(0,40))) { await mm.no(); await p.bringToFront(); await p.waitForTimeout(4000); break; }
+  await mm.yes(); await p.bringToFront(); await p.waitForTimeout(4000); }
+print('chain', await chain()); await mm.t.snap('m-mm-net'); print('HOME', await home());
