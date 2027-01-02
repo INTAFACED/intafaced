@@ -16,10 +16,12 @@ import {
   moved,
   movesBy,
   spotsOf,
+  toolOf,
   type Drawing,
   type Grip,
   type Shape,
   type Spot,
+  type Tool,
 } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/slot.ts';
 import type { Mark } from '../desk/chart/marks.ts';
@@ -189,7 +191,8 @@ export class PhoneStage extends Stage {
   }
   /** A tap puts a point, a pull draws from where it began to where it ends, and a finger that rests aims first. */
   private draws(shape: Shape, x0: number, y0: number): Hand {
-    const first = !this.making;
+    const first = !this.making,
+      { hand, spots } = toolOf(shape) as Tool;
     let pulls = false,
       goes = false;
     const show = (x: number, y: number): void => {
@@ -197,13 +200,13 @@ export class PhoneStage extends Stage {
         at = this.hit(p.x, p.y);
       if (this.making) this.making = this.grown(this.making, at);
       // The line under a brush is seen as it comes: no point to aim at.
-      if (shape === 'brush') return this.lay('over');
+      if (hand) return this.lay('over');
       this.aimAt(at, this.making?.at.at(-2) ?? null);
     };
     return {
       rests: () => show(x0, y0),
       go: (x, y, rested) => {
-        if (!goes && first && (!rested || shape === 'brush') && spotsOf(shape) > 1) {
+        if (!goes && first && (!rested || hand) && spots > 1) {
           pulls = true;
           this.dot({ x: x0, y: y0 });
         }
@@ -214,7 +217,7 @@ export class PhoneStage extends Stage {
         const p = this.inside(x, y);
         this.aimAt(null);
         if (pulls) this.finish(this.hit(p.x, p.y));
-        else if (shape !== 'brush') this.dot(p);
+        else if (!hand) this.dot(p);
         this.lay('over');
         return false;
       },
