@@ -1,0 +1,9 @@
+print(await t.long('SOL', 1500, { stop: false }));
+print(await t.short('BTC', 2000, { stop: false }));
+print(await t.long('BTC', 500, { limit: 50000, stop: false }).catch((e) => e.message.slice(0,300)));
+await t.go('/money');
+await t.snap('money1');
+await page.goto('/money?' ).catch(()=>{});
+await page.getByRole('region', { name: 'Coins you can own' }).getByRole('button').first().click().catch(e=>print(e.message.slice(0,200)));
+await t.snap('swap');
+print(page.url(), (await page.locator('body').innerText()).slice(-1500));
