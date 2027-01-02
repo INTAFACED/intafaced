@@ -45,7 +45,7 @@ export type AgentHoldOutcome =
 export async function holdAgentKeyAttempt(options: {
   readonly identityUrl: string;
   readonly identityOwnershipSecret: string;
-  readonly s2s: EdgeS2s | undefined;
+  readonly s2s?: EdgeS2s | undefined;
   readonly fetch?: typeof globalThis.fetch;
   readonly userId: string;
   readonly keyId: string;

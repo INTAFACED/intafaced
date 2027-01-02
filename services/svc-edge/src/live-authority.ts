@@ -14,7 +14,7 @@ type Eligible = Extract<CurrentAuthorityResult, { status: 'eligible' }>;
 export type EdgeAuthorityOptions = {
   identityUrl?: string;
   identityOwnershipSecret?: string;
-  s2s: EdgeS2s | undefined;
+  s2s?: EdgeS2s | undefined;
   fetch?: typeof fetch;
   clientIp?: string | null;
   origin?: string | null;

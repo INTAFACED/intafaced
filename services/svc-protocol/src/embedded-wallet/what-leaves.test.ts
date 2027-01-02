@@ -933,12 +933,12 @@ it('starts with all of its settings or with none', async () => {
     spending: 'TEST',
     savings: 'TEST',
   });
-  const none = leavesFromSetting({ url: undefined, secret, dollars: said });
+  const none = leavesFromSetting({ s2s: undefined, url: undefined, secret, dollars: said });
   expect(await whatLeaves(none)(ME, goes({ to: SHOP, value: '0x1' }))).toBeNull();
   // Where svc-savings puts them on a machine that practises, and who moves them there.
   const together = payTogetherAddress(payOnceAddress(DOLLARS));
   const savings = { at: savingsPlace(DOLLARS).address, runner: practiceRunner(secret).toLowerCase(), together };
-  const set = leavesFromSetting({ url, secret, dollars: said });
+  const set = leavesFromSetting({ s2s: undefined, url, secret, dollars: said });
   expect(set).toMatchObject({ dollars, own: { savings } });
   // The words of svc-savings itself: its plan and both of its rights, for the pool that it makes for this person.
   const pool = practicePoolPlace(DOLLARS, privateKeyToAddress(practiceKey('borrower', secret)), ME).address;
@@ -965,12 +965,14 @@ it('starts with all of its settings or with none', async () => {
     expect(await words(ME, typed(primaryType, { ...message, pool: SHOP, spender: SHOP }, { ...domain }))).toBe('over day');
   }
   expect(await words(ME, goes({ to: pool, data: transfer(SHOP, 5n) }))).toBe('over day');
-  expect(leavesFromSetting({ url, secret, dollars: said.replace('"savings":"TEST"', '"savings":null') }).own.savings).toBeNull();
+  expect(
+    leavesFromSetting({ s2s: undefined, url, secret, dollars: said.replace('"savings":"TEST"', '"savings":null') }).own.savings,
+  ).toBeNull();
   for (const missing of [
     { secret: undefined, dollars: said },
     { secret, dollars: undefined },
   ])
-    expect(() => leavesFromSetting({ url, ...missing })).toThrow('protocol.money_unset');
+    expect(() => leavesFromSetting({ s2s: undefined, url, ...missing })).toThrow('protocol.money_unset');
   for (const wrong of [
     '',
     '{}',
@@ -978,5 +980,5 @@ it('starts with all of its settings or with none', async () => {
     said.replace('"savings":"TEST"', '"savings":"live"'),
     said.replace(TRADING, 'somewhere'),
   ])
-    expect(() => leavesFromSetting({ url, secret, dollars: wrong })).toThrow('protocol.dollars_invalid');
+    expect(() => leavesFromSetting({ s2s: undefined, url, secret, dollars: wrong })).toThrow('protocol.dollars_invalid');
 });

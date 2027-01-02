@@ -547,7 +547,7 @@ fn pay_and_own_moves_wiring(
         realised: Some(Box::new(
             automations::pay_yourself::realised::TradeRealised::new(
                 env.str("TRADE_URL").unwrap_or_default(),
-                call_signer(env, "svc-trade")?,
+                signs_for(env, "svc-trade")?,
                 Box::new(UreqFetch::new()),
             )
             .with_weekly(timers::weekly_enabled(env)),

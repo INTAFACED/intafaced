@@ -35,7 +35,7 @@ beforeAll(async () => {
   w.env.PERSONAL_PAY_MONEY_URL = line.url;
   await w.start();
   await until('our contract to be there', () => w.app.spends, { good: (is) => is });
-  bank = spendDoor({ url: w.url, service: 'svc-bank', secret: money.secret });
+  bank = spendDoor({ s2s: undefined, url: w.url, service: 'svc-bank', secret: money.secret });
 });
 afterAll(async () => {
   await w?.stop();
@@ -189,7 +189,7 @@ it('only our contract’s own word makes a refund arrive, and one that was hande
 
   // What the network showed too late the first time is looked for again.
   await w.app.sql`DELETE FROM spend_refunds WHERE units = ${usd(1).toString()} AND signature IS NULL AND outcome = 'arrived'`;
-  const there = spendDoor({ url: behind.url, service: 'svc-bank', secret: money.secret });
+  const there = spendDoor({ s2s: undefined, url: behind.url, service: 'svc-bank', secret: money.secret });
   await expect(there.refund({ id: one.id, refund: randomUUID(), amount: '5' })).rejects.toThrow('not_refundable');
   await behind.running.close();
   await until('it to be found', now, { good: (s) => s.refunded === '3' });
@@ -247,8 +247,12 @@ it('the same offer again is the same one, and another one under its id is refuse
   await expect(bank.offer(offer(cid, { amount: '1000.01' }))).rejects.toThrow('amount_wrong');
   await expect(bank.offer(offer(cid, { amount: '0.04' }))).rejects.toThrow('amount_wrong');
   // Nobody but the services that are named, and nobody signed in.
-  await expect(spendDoor({ url: w.url, service: 'svc-trade', secret: money.secret }).offer(offer(cid))).rejects.toThrow('service_only');
-  await expect(spendDoor({ url: w.url, service: 'svc-bank', secret: 'x'.repeat(64) }).offer(offer(cid))).rejects.toThrow('service_only');
+  await expect(spendDoor({ s2s: undefined, url: w.url, service: 'svc-trade', secret: money.secret }).offer(offer(cid))).rejects.toThrow(
+    'service_only',
+  );
+  await expect(spendDoor({ s2s: undefined, url: w.url, service: 'svc-bank', secret: 'x'.repeat(64) }).offer(offer(cid))).rejects.toThrow(
+    'service_only',
+  );
   expect(await w.no(cid, call.SPEND_OFFER, { body: offer(cid) })).toBe('401 personal_pay.service_only');
 });
 

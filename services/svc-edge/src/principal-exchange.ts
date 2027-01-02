@@ -56,7 +56,7 @@ export interface ExchangeOptions {
   authorityTimeoutMs?: number;
   authorityPositiveCacheMs?: number;
   identityOwnershipSecret?: string;
-  s2s: EdgeS2s | undefined;
+  s2s?: EdgeS2s | undefined;
   request?: { method: string; path: string; body?: Buffer | string | Uint8Array | null };
 }
 
@@ -142,7 +142,7 @@ async function exchangeApiKeyOutcome(
   product?: string | null,
   requestSign?: RequestSignMaterial,
   identityOwnershipSecret?: string,
-  s2s: EdgeS2s | undefined = undefined,
+  s2s?: EdgeS2s,
 ): Promise<ApiKeyExchangeOutcome> {
   const base = identityUrl.replace(/\/$/, '');
   const presented = typeof accountId === 'string' && accountId.trim().length > 0 ? accountId.trim() : undefined;
