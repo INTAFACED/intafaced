@@ -1,10 +1,6 @@
 const two = await kit.another('laptop', 'two'); page = two.page;
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Your account' }).click({ noWaitAfter: true }); await page.waitForTimeout(3000);
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(6000);
 await page.getByRole('button', { name: /^Language/ }).first().click({ noWaitAfter: true, timeout: 10000 }).catch((e) => print('lang: ' + e.message.slice(0, 100))); await page.waitForTimeout(1500);
 await page.getByText('Español', { exact: true }).first().click({ noWaitAfter: true, timeout: 10000 }).catch((e) => print('es: ' + e.message.slice(0, 100))); await page.waitForTimeout(3000);
-print((await kit.pressable(page)).slice(0, 300));
-const t1 = await open('phone');
-await t1.page.getByRole('button', { name: 'Copy link' }).click({ noWaitAfter: true, timeout: 5000 }).catch(() => {});
-const link = await t1.page.evaluate(() => window.__copied);
-page = two.page; await page.goto(link); await page.waitForTimeout(7000); await two.snap('10-two-shared-es');
+const t1 = await open('phone'); const link = await t1.page.evaluate(() => window.__copied); print(link.length);
+await page.goto(link); await page.waitForTimeout(7000); await two.snap('10-two-shared-es');
