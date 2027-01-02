@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import https from 'node:https';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -12,6 +13,8 @@ export const HOST = `app.${ZONE}`;
 /** The name a page beside the app has here. */
 /** Where the pretend web shop stands. */
 export const WEB_SHOP = 'http://127.0.0.1:8099';
+/** The pretend Telegram (telegram.mjs). `/practice_bot` there is this person's chat with our bot. */
+export const TELEGRAM = 'http://127.0.0.1:8098';
 export const nameHere = (text) => text.replaceAll('beta.intafaced.com', HOST).replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;
@@ -31,7 +34,51 @@ export const within = (ms, doing, what) => {
   return Promise.race([doing, late]).finally(() => clearTimeout(timer));
 };
 /** Filled by machine.mjs before the first step. */
-export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null, rooms: {}, awake: false };
+export const here = {
+  open: null,
+  sha: null,
+  state: null,
+  exchange: null,
+  door: null,
+  cert: null,
+  spki: null,
+  out: null,
+  rooms: {},
+  people: null,
+};
+/** What went wrong in something a step left running beside it. The step it happened in fails with it (machine.mjs). */
+export const wrong = [];
+/**
+ * Asks the app what a page was about to ask, with the page's own headers and cookies. Only the browser knows our names here, so Playwright's
+ * `route.fetch()` finds nobody: this goes to the door itself, which shows the certificate the browser knows it by.
+ */
+export async function askedFor(request) {
+  const url = new URL(request.url());
+  const cookies = await request.frame().page().context().cookies(url.href);
+  const headers = { ...request.headers(), host: url.host, 'accept-encoding': 'identity' };
+  if (cookies.length) headers.cookie = cookies.map(({ name, value }) => `${name}=${value}`).join('; ');
+  const [host, port] = here.door.split(':');
+  const at = { host, port, servername: url.hostname, ca: here.cert, path: url.pathname + url.search, method: request.method(), headers };
+  return new Promise((ok, no) => {
+    const asks = https.request({ ...at, timeout: 30_000 }, async (from) => {
+      try {
+        const body = Buffer.concat(await from.toArray());
+        const said = Object.entries(from.headers).filter(
+          ([name]) => !/^(connection|content-length|keep-alive|transfer-encoding)$/.test(name),
+        );
+        ok({
+          status: from.statusCode,
+          headers: Object.fromEntries(said.map(([name, value]) => [name, [].concat(value).join('\n')])),
+          body,
+        });
+      } catch (e) {
+        no(e);
+      }
+    });
+    asks.on('timeout', () => asks.destroy(new Error('the app gave no answer in 30 s'))).on('error', no);
+    asks.end(request.postDataBuffer() ?? undefined);
+  });
+}
 /** Waits until a room that only the app's front door asks (`beta-rooms-list.mjs`) answers, and stops with its own log when it doesn't. */
 export const room = async (name) => {
   const page = here.rooms[name] ?? fail(`no room is called ${name} here; there are ${Object.keys(here.rooms).join(', ')}`);
@@ -156,8 +203,12 @@ export const teller = (wallets = new Set()) => {
 };
 /** The real MetaMask in a browser of its own (metamask.mjs). */
 export const metamask = async () => (await import('./metamask.mjs')).metamask();
+/** A partner behind the bank that takes a guest's dollars directly (straight.mjs). */
+export const straight = async () => (await import('./straight.mjs')).straight();
 /** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
 export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
+/** The same day with a lost answer, an assistant that is sent away and a fresh device (interrupted.mjs). */
+export const interrupted = async (asked) => (await import('./interrupted.mjs')).interrupted(asked);
 export const why = (e) =>
   unspoken(e?.message ?? e)
     .split('\n')[0]
@@ -182,7 +233,7 @@ export const units = (x) => {
 /** What a person could press or fill right now, by name, and only what lies on top. Bare numbers, such as the rows of an order book, are left out. */
 export const pressable = (page) =>
   page.evaluate(() => {
-    const seen = (e) => e.checkVisibility() && !e.closest('[inert]');
+    const seen = (e) => e.checkVisibility() && !e.closest('[inert],[data-shut]');
     const top = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter(seen).at(-1) ?? document.body;
     const name = (e) => (e.ariaLabel || e.labels?.[0]?.innerText || e.innerText || e.placeholder || '').replace(/\s+/g, ' ').trim();
     const kind = (e) => e.role ?? (e.matches('a') ? 'link' : e.matches('input, textarea') ? 'textbox' : 'button');
@@ -286,9 +337,12 @@ export const bookLine = ({ orders, positions }) =>
       .join(', ') || 'no open order'
   }`;
 
-export function freshTester() {
+/** Somebody who can sign up. `older`: as if they had come before the first dollars went into the own wallet, so theirs lie in Spending. */
+export function freshTester({ older = false } = {}) {
   const id = `walk${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
-  return { email: `${id}@local-test.invalid`, handle: id, password: `TEST-${randomBytes(12).toString('base64url')}-9a` };
+  const who = { email: `${id}@local-test.invalid`, handle: id, password: `TEST-${randomBytes(12).toString('base64url')}-9a`, older };
+  if (!older) here.people?.invite(who.email);
+  return who;
 }
 function newestCode(email, purpose) {
   const file = path.join(here.state, 'email-outbox.log');
@@ -299,7 +353,9 @@ function newestCode(email, purpose) {
 export async function mailedCode(email, purpose, before = null) {
   for (const end = Date.now() + LONG; Date.now() < end; await wait(250)) {
     const code = newestCode(email, purpose);
-    if (code && code !== before) return code;
+    if (!code || code === before) continue;
+    if (purpose === 'signup-code') here.people?.wake();
+    return code;
   }
   return fail(`no ${purpose} mail reached the TEST mailbox`);
 }
@@ -466,8 +522,7 @@ async function processOf(cdp, renderers) {
 }
 /** Between two steps nobody looks: the browser stands still and costs nothing. */
 export async function rest() {
-  // `kit.here.awake`: the browser goes on between two steps, for a page that is watched for hours.
-  if (!root || stopped.length || here.awake) return;
+  if (!root || stopped.length) return;
   const mine = ++rests;
   await turn.catch(noop);
   const all = (await root.send('SystemInfo.getProcessInfo')).processInfo;
@@ -599,6 +654,7 @@ const letIn = async (page, what) => {
 };
 export async function signUp(t, who) {
   const p = t.page;
+  t.who = who;
   const fill = (name, value) => field(p, name).fill(value);
   await p.goto(`${PUBLIC}/register`);
   await fill('Email', who.email);
@@ -652,7 +708,7 @@ export async function home(t, who) {
   if (await vis(btn(t.page, 'Sign in').first())) await signIn(t, who);
   return t;
 }
-/** Waits for the wallet the app makes and the play money it is given. */
+/** Waits for the wallet the app makes, the play money it is given at the exchange, and the first dollars beside it. */
 export async function getFunded(t) {
   const until = async (what, ask) => {
     for (const end = Date.now() + 2 * LONG; ; await wait(500)) {
@@ -662,7 +718,10 @@ export async function getFunded(t) {
     }
   };
   const made = await until('no wallet', async () => t.madeWallet());
+  const dollars = t.who?.older ? here.people?.older(t.who.email) : here.people?.paid(made.address);
+  dollars?.catch(noop);
   await until('no play money for the new wallet', async () => (await venueMoney(made.address).catch(() => 0n)) > 0n);
+  await dollars;
   return made;
 }
 /**
@@ -704,9 +763,12 @@ export async function clock(to) {
   ])
     execFileSync('sudo', ['-n', ...args]);
 }
-/** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
-export async function another(size = 'laptop', name = 'second') {
-  const who = freshTester();
+/**
+ * Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. Their first dollars lie in their own wallet,
+ * as for everybody new. With `{ older: true }` they lie in Spending, as they still do for some who came earlier.
+ */
+export async function another(size = 'laptop', name = 'second', { older = false } = {}) {
+  const who = freshTester({ older });
   const shotName = (x) => `${name}-${size}-${x}.webp`;
   let t = await openTester({ shotName });
   await signUp(t, who);

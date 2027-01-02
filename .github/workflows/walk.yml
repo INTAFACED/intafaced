@@ -22,7 +22,7 @@ jobs:
   walk:
     name: Walk
     runs-on: ubuntu-24.04
-    timeout-minutes: 358 # a desk watched for a night: the longest a free machine lives. It ends itself 50 minutes after the last step
+    timeout-minutes: 180 # healthy: ready in under 2 minutes, ends itself 15 minutes after the last step
     steps:
       # The commit that starts a walk names the version in its message (tooling/walk/walk.mjs).
       - name: The version it walks
