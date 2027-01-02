@@ -5,6 +5,9 @@ import { appKnows, history, listKnows, promisesKnow } from './eyes.mjs';
 import { begin, Gap, LIFE } from './parts.mjs';
 import { SAVINGS } from './savings.mjs';
 
+/** What a call asks, whichever payment it is about: a payment pressed again has a new id, and its answers were lost once already. */
+export const question = (url) => new URL(url).pathname.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, ':id');
+
 /** A bad day has two halves, each on its own machine: a machine has nine minutes. What comes before it goes well there, and what comes after it is left out. `bad`: 'first', 'second' or 'all'.
  * `faults`: what doesn't hold. `missing`: what this run should have seen and couldn't. Only with both empty did the day pass. */
 export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = 'all', looks = true }) {
@@ -19,7 +22,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
   if (goes === 'lost') {
     const line = await w.me.t.page.context().newCDPSession(w.me.t.page);
     line.on('Fetch.requestPaused', ({ requestId, request, responseStatusCode }) => {
-      const at = new URL(request.url).pathname;
+      const at = question(request.url);
       const breaks = day.is === 'lost' && request.method === 'POST' && responseStatusCode && !lost.has(at);
       if (breaks) {
         lost.add(at);

@@ -82,6 +82,12 @@ export async function payFriend(p, handle, amount, note) {
   await hold.waitFor({ timeout: 15_000 });
   const words = await text(pane(page));
   await hold.click({ delay: HOLD });
+  // When the form says that nothing left, the person has to press again. Whether that is true, the sum says.
+  let after = '';
+  await until('the form answers', async () => /On its way|Received|Nothing was sent/.test((after = await text(pane(page)))), {
+    seconds: 15,
+  }).catch(() => {});
+  if (after.includes('Nothing was sent')) throw new Error(`the payment didn’t go: ${after}`);
   return words;
 }
 
