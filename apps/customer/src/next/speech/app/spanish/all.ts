@@ -25,6 +25,7 @@ import open from './open.ts';
 import orders from './orders.ts';
 import path from './path.ts';
 import pay from './pay.ts';
+import payouts from './payouts.ts';
 import phone from './phone.ts';
 import rare from './rare.ts';
 import rest from './rest.ts';
@@ -66,6 +67,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...orders,
   ...path,
   ...pay,
+  ...payouts,
   ...phone,
   ...rare,
   ...rest,
