@@ -1,3 +1,7 @@
-await t.snap('s-stopreview2');
-await page.getByRole('button',{name:/^Mover el stop/}).click({timeout:8000}); await page.waitForTimeout(6000);
-print('book', kit.bookLine(await kit.venueBook(user))); await t.snap('s-moved');
+await page.getByRole('button',{name:/^Listo/}).click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(800);
+const ro=page.getByRole('checkbox',{name:/Solo reducir|Reducir/}).first();
+if(!(await ro.count())) { await page.getByText(/Detalles/).first().click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(600); }
+await ro.check({timeout:6000}); await page.waitForTimeout(1000);
+const f=page.locator('.field').filter({hasText:'Cerrar'}).first();
+const box=f.locator('input').first(); await box.fill('50',{timeout:6000}); await page.waitForTimeout(1500); await t.snap('s-over');
+const tx=await page.evaluate(()=>document.body.innerText); print('OVER', (tx.match(/[^\n]*(posición es|solo 8|Solo tienes|Tu posición)[^\n]*/g)||['no sentence']).join(' | ').slice(0,300), '| kept:', await box.inputValue());
