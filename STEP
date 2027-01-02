@@ -1,0 +1,32 @@
+// The desk's own Search pays somebody: with enough in the wallet, and with the rest still in trading. TEST funds.
+const to = '0x52908400098527886E0F7030069857D2E4169EE7';
+const say = (name, words) => print(`${name}: ${String(words).replace(/\s+/g, ' ').slice(0, 700)}`);
+const sheet = () => t.page.locator('.commandAsk').innerText({ timeout: 15000 });
+const desk = async () => {
+  await t.page.goto(`${kit.PUBLIC}/trade/futures`);
+  await t.page.waitForTimeout(4000);
+};
+const asks = async (amount, name) => {
+  say(`${name}, Search`, await t.ask(`send ${amount} to ${to}`));
+  await t.snap(`${name}-search`);
+  await t.page.keyboard.press('Enter');
+  say(`${name}, sheet`, await sheet());
+  await t.page.waitForTimeout(1200);
+  await t.snap(`${name}-sheet`);
+};
+say('holds', await t.out(300));
+await desk();
+await asks(50, 'enough');
+await desk();
+await asks(9000, 'short');
+await t.page.keyboard.press('Enter');
+await t.page.waitForTimeout(3000);
+say('the move, sheet', await sheet());
+await t.snap('move-sheet');
+await t.page.keyboard.press('Control+Enter');
+await t.page.waitForTimeout(4000);
+say('after the move', await t.page.locator('body').innerText());
+await t.snap('move-sent');
+await t.page.waitForTimeout(20000);
+await desk();
+await asks(9000, 'again');
