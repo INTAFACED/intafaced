@@ -1,2 +1,6 @@
-for (const [x,n] of [[b,'rio'],[c,'shop']]) { await x.page.goto(`${kit.PUBLIC}/you`); await kit.wait(2500); print(n, x.user, x.page.url(), (await x.page.locator('body').innerText()).slice(0,900)); await x.snap('you-'+n); }
-await c.page.goto(`${kit.PUBLIC}/my/till`); await kit.wait(2500); print((await c.page.locator('body').innerText()).slice(0,900)); await c.snap('till0');
+const p=c.page;
+await p.getByText('Not now').first().click(); await kit.wait(1000);
+print((await p.locator('body').innerText()).slice(0,900));
+print(await p.locator('button, input').evaluateAll(els=>els.map(e=>(e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'')).slice(0,50)).join(' | ')));
+const q=b.page; await q.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(1500);
+print((await q.locator('body').innerText()).slice(0,2500)); await b.snap('acct');
