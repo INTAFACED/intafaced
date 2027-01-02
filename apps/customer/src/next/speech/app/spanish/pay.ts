@@ -6,7 +6,6 @@ export default {
   'Its owner scans this and opens an account. Then the shop shows you a code, and you pay.':
     'Su dueño escanea esto y abre una cuenta. Después la tienda te muestra un código, y pagas.',
   'Price in dollars': 'Precio en dólares',
-  'Type one price, such as 24.50. The shop can type it too.': 'Escribe un solo precio, como 24,50. La tienda también puede escribirlo.',
   'A code that opens the shop’s own till': 'Un código que abre la caja de la tienda',
   'Scan the shop’s code': 'Escanear el código de la tienda',
   'That isn’t a code from a shop here.': 'Ese código no es de una tienda de aquí.',

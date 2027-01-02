@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { shopJoinsLink } from '../../../base/shop-joins.ts';
 import { readDollars } from '../../../speech/amount.ts';
+import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Square } from '../../pay/my-code.tsx';
@@ -50,7 +51,7 @@ export function ShopJoins({ engine, back }: { engine: PayPart; back(): void }): 
         <span>Price in dollars</span>
         <input inputMode="decimal" placeholder="0" value={typed} onChange={(e) => type(e.target.value)} />
       </label>
-      {typed.trim() && !amount ? <p role="status">Type one price, such as 24.50. The shop can type it too.</p> : null}
+      <Meant of={price} pick={type} />
       <Square of={link} label="A code that opens the shop’s own till" />
       <Copy key={link} of={link}>
         Copy link
