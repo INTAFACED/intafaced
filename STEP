@@ -1,18 +1,18 @@
 const g=globalThis.g, p=g.page, ctx=p.context();
-const code=await globalThis.newCode('45.000','Meja 3');
+const code=await globalThis.newCode('60.000','Meja 4');
 await globalThis.toPrice(code);
-let hit=0;
-await p.route('**/spends/*/words', async r=>{ hit++; await ctx.setOffline(true); await r.abort('internetdisconnected'); });
+let hit=0, sent=[];
+await p.route('**/client/signtyped*', async r=>{ hit++; await r.fetch().catch(()=>{}); await ctx.setOffline(true); await r.abort('internetdisconnected'); });
+p.on('request', q=>{ if(/\/spends\/[^/]+\/signature/.test(q.url())) sent.push(q.url().slice(-12)); });
 await globalThis.hold(); await p.mouse.up();
-await p.waitForTimeout(8000);
-await g.snap('cut2-offline');
+await p.waitForTimeout(9000);
+await g.snap('cut3-offline');
 const out=[hit, await globalThis.gtext(), 'TILL '+await globalThis.ctext()];
-await p.unroute('**/spends/*/words');
+await p.unroute('**/client/signtyped*');
 await ctx.setOffline(false);
-await p.waitForTimeout(7000);
-await g.snap('cut2-back');
-out.push(await globalThis.gtext(), 'TILL '+await globalThis.ctext(), await p.locator('main:visible button:visible').allInnerTexts());
-await globalThis.c.snap('cut2-till-back');
+await p.waitForTimeout(8000);
+await g.snap('cut3-back');
+out.push(await globalThis.gtext(), 'TILL '+await globalThis.ctext(), await p.locator('main:visible button:visible').allInnerTexts(), 'signatures handed in: '+sent.length);
 const hb=p.getByRole('button',{name:/Hold to pay/});
-if(await hb.isVisible()){ await globalThis.hold(); const t0=Date.now(); await p.mouse.up(); await p.waitForTimeout(9000); await g.snap('cut2-paid'); out.push('AGAIN '+await globalThis.gtext(), 'TILL '+await globalThis.ctext()); }
+if(await hb.isVisible()){ await globalThis.hold(); await p.mouse.up(); await p.waitForTimeout(10000); await g.snap('cut3-paid'); out.push('AGAIN '+await globalThis.gtext(), 'TILL '+await globalThis.ctext(), 'signatures handed in: '+sent.length); }
 return out;
