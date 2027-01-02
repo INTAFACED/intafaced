@@ -15,10 +15,10 @@ export default {
   never: [
     'The wallet signs only what the page showed.',
     'Pressed again, it signs nothing more.',
-    'No key of a purchase stands in an address or in what is sent.',
+    'No purchase key stands in an address or in what is sent.',
     'Their own wallet sends only what they signed.',
-    'Nobody pays where the seller’s link or signature names another address, nor real money by a link that names none.',
-    'Money that could still be taken back is not called paid.',
+    'Nobody pays where link or signature name another address, nor real money where the link names none.',
+    'Money that can be taken back isn’t called paid.',
   ],
   reads: ['transfer'],
   changes: ['transfer'],
