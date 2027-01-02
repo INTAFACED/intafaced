@@ -1,3 +1,13 @@
-for (const b of await page.getByRole('button', { name: 'Close', exact: true }).all()) if (await b.isVisible()) { await b.click(); await page.waitForTimeout(600); }
+await page.getByRole('button', { name: /^(Open the desk|Desk)$/ }).first().click(); await page.waitForTimeout(6000);
+for (const b of await page.getByRole('button', { name: 'Close', exact: true }).all()) if (await b.isVisible()) await b.click().catch(() => {});
 await t.snap('desk');
-print(await page.locator('.unitNow').count(), (await page.locator('button:visible').allInnerTexts()).slice(0,50).join(' | ').replace(/\n/g,' '));
+const size = page.locator('.field:has(.unitNow) input:visible').first();
+const act = async () => (await page.locator('.orderAction:visible').first().innerText()).replace(/\n/g,' ');
+const asked = async () => (await page.locator('.which-number:visible').allInnerTexts()).join(' ').replace(/\n/g,' ');
+for (const raw of ['1.000','58.068','1.000,50','0,5','1000','1.000']) { await size.fill(raw); await page.waitForTimeout(700); print(raw, '→', await size.inputValue(), '|', await asked(), '|', await act()); }
+await t.snap('desk-1000');
+await page.locator('.orderAction:visible .cta').first().click(); await page.waitForTimeout(1200);
+print('review open while asked:', await page.locator('dialog[open]').count());
+await page.locator('.which-number:visible button').nth(1).click(); await page.waitForTimeout(600);
+print('picked', await size.inputValue(), '|', await act());
+print(await page.locator('input:visible').evaluateAll((all) => all.map((x) => x.getAttribute('aria-label') ?? x.labels?.[0]?.innerText ?? x.id).join(' | ')));
