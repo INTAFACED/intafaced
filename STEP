@@ -1,7 +1,5 @@
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(7000);
-await page.getByRole('button', { name: /^Ethereum 0\.001/ }).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button', { name: 'Vender', exact: true }).first().click({timeout:8000}).catch(()=>{});
-await page.waitForTimeout(2500);
-await t.snap('es-sell');
-const b = (await kit.pressable(page)).match(/button "(Un trimestre|Un cuarto|La mitad|Todo[^"]*)"/g);
-return b;
+const pp = ph.page;
+await pp.goto(new URL('/my', pp.url()).href); await pp.waitForTimeout(6000);
+await pp.getByText('Orden desde tu propia billetera', {exact:true}).first().click({timeout:8000}); await pp.waitForTimeout(7000);
+await ph.snap('esm-06-ownwallet');
+return { tri: (await pp.locator('body').innerText()).match(/[^\n]*(trimestre|cuarto|La mitad)[^\n]*/gi), press: (await kit.pressable(pp)).slice(0,900) };
