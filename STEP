@@ -1,7 +1,11 @@
-const { execSync } = await import('node:child_process');
-const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore','pipe','pipe'] }); } catch (e) { return 'ERR ' + String(e.stderr || e.message).slice(0,500); } };
-print(sh(`grep -rl "nobody could say" /home/runner/work/_temp --include=*.log 2>/dev/null | head`));
-print(sh(`grep -rh "nobody could say" /home/runner/work/_temp --include=*.log 2>/dev/null | tail -3 | cut -c1-900`));
-print(sh(`P=$(pgrep -f services/svc-money/dist/index.js); tr '\\0' '\\n' < /proc/$P/environ | grep -E "^(NOTIFY_URL|IDENTITY_URL|S2S_AUTH_MODE)="; P=$(ss -ltnp | grep -o '127.0.0.1:[0-9]*.*pid=[0-9]*' | head -60); echo "$P" | cut -c1-120`));
-print(sh(`curl -s -m 3 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' $(tr '\\0' '\\n' < /proc/$(pgrep -f services/svc-money/dist/index.js)/environ | grep ^NOTIFY_URL= | cut -d= -f2-)/internal/way-gone`));
-print(sh(`PSQL="/usr/lib/postgresql/16/bin/psql -h 127.0.0.1 -p 18460 -U postgres"; $PSQL -l -t | cut -d'|' -f1 | head -40`));
+await page.goto('https://app.local-test.invalid/my/notifications'); await kit.wait(2500);
+const t1 = await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.innerText.replace(/\s+/g,' ')));
+print(t1.filter((x)=>/notif|telegram|push|device|email|tell/i.test(x)));
+await page.goto('https://app.local-test.invalid/my/limits'); await kit.wait(2500);
+await page.getByRole('button', { name: 'Keep $1,000' }).click(); await kit.wait(2500);
+const s = await page.evaluate(() => document.body.innerText);
+print(s.slice(s.indexOf('In one day'), s.indexOf('In one day') + 260));
+await globalThis.ph.page.reload(); await kit.wait(3000);
+const p = await globalThis.ph.page.evaluate(() => document.body.innerText); print(p.slice(0, 260));
+await page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
+print((await page.evaluate(() => [...document.querySelectorAll('[role=dialog],[role=menu],aside')].map((x)=>x.innerText).join('|'))).slice(0, 900));
