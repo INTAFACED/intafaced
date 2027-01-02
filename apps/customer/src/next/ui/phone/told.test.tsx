@@ -15,6 +15,7 @@ import { Head } from '../columns/pieces.tsx';
 import { Times } from '../columns/times.tsx';
 import { CoinSlim } from './coin.tsx';
 import { Top } from './forms.tsx';
+import { Over } from '../over/index.tsx';
 import { TillHead } from '../rooms/till/head.tsx';
 
 vi.mock('./candles.tsx', () => ({ PhoneCandles: () => null }));
@@ -60,7 +61,9 @@ beforeAll(async () => {
     };
   css = await read('phone.css');
   all =
-    (await Promise.all(['../glass/glass.css', '../press.css', '../glass/primary.css', '../rooms/rooms.css'].map(read))).join('\n') + css;
+    (
+      await Promise.all(['../glass/glass.css', '../press.css', '../glass/primary.css', '../rooms/rooms.css', '../over/over.css'].map(read))
+    ).join('\n') + css;
   chrome = await launchTestBrowser();
 }, BROWSER_HOOK_TIMEOUT);
 afterAll(async () => {
@@ -218,7 +221,8 @@ const marks = /marks\.textContent = `([^`]+)`/.exec(
   readFileSync(`${import.meta.dirname}/../../../../../../tooling/beta/beta-tell-page.js`, 'utf8'),
 )![1]!;
 // Catches: 27 pixels for a thumb on Home, and a question of ours whose dot nobody could see there, because the glass draws itself with both
-// pseudo-elements; on the laptop a bare word with its dot 25 pixels away; a page with a way back and no Feedback.
+// pseudo-elements; on the laptop a bare word with its dot 25 pixels away; a page with a way back and no Feedback; 29 pixels for a thumb in the
+// sign-in and wallet windows (#23656).
 it.for<[string, string, JSX.Element, number]>([
   [
     'the phone’s Home',
@@ -244,16 +248,29 @@ it.for<[string, string, JSX.Element, number]>([
     </header>,
     28,
   ],
+  [
+    'the phone’s sign-in and wallet windows',
+    'glass over',
+    <Over>
+      <button type="button" className="x ov-x" />
+      <Feedback />
+      <div style={{ height: 200 }} />
+    </Over>,
+    44,
+  ],
 ])(
   'Feedback can be pressed on %s, and its dot sits on its corner',
   { timeout: BROWSER_TEST_TIMEOUT },
   async ([, face, what, high], ctx) => {
     if (!chrome.browser) return ctx.skip(chrome.why);
     const page = await chrome.browser.newPage({ viewport: { width: 360, height: 400 } }),
-      html = drawn(what);
+      phone = face === 'glass' ? '' : 'data-phone';
+    document.documentElement.toggleAttribute('data-phone', !!phone);
+    const html = drawn(what);
+    document.documentElement.removeAttribute('data-phone');
     for (const word of ['Feedback', 'Comentarios']) {
       await page.setContent(
-        `<!doctype html><html data-feedback="news"><style>*{box-sizing:border-box;margin:0}button{border:0;padding:0}.ph,.glass{--t1:232,240,239;--t3:174,177,180}${all}</style><style>${marks}</style><body><div class="${face} surfaceControls">${html.replace('>Feedback<', `>${word}<`)}</div></body></html>`,
+        `<!doctype html><html ${phone} data-feedback="news"><style>*{box-sizing:border-box;margin:0}button{border:0;padding:0}.ph,.glass{--t1:232,240,239;--t3:174,177,180}${all}</style><style>${marks}</style><body><div class="${face} surfaceControls">${html.replace('>Feedback<', `>${word}<`)}</div></body></html>`,
       );
       const seen = await page.evaluate(() => {
         const one = document.querySelector('.feedback')!,
