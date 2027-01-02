@@ -92,6 +92,14 @@ function person(user, lt, ph) {
       return paid;
     },
     equity: async () => signed((await read('/account-summary')).equity),
+    /** What left the exchange, as it wrote it down: what arrived, what it kept, where to, and in which transaction once it is paid. */
+    departures: async () =>
+      Promise.all(
+        (await read('/departures')).map(async (one) => ({
+          ...one,
+          txHash: (await read('/withdrawal', { nonce: one.nonce }))?.txHash ?? null,
+        })),
+      ),
   };
   /** A page says this, wherever it stands. A figure that moves by itself comes as a question, asked again at every look: an hour that strikes takes funding. */
   const shows = async (t, room, words) => {
