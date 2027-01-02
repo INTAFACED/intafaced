@@ -772,7 +772,11 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           // the engine names its lists in English alone
           say(f.pastUnread, ''),
         );
-      if (intent !== 'funding' && f.sums?.missingFees) return unknown;
+      if (intent !== 'funding' && f.sums?.missingFees)
+        return {
+          ...unknown,
+          why: say('A network fee from that time isn’t known', 'Eine Netzwerkgebühr aus dieser Zeit ist nicht bekannt'),
+        };
       // Funding that was taken and isn't told yet is no reason to say that nothing was paid.
       if (intent === 'funding' && f.sums?.pending && !sign(f.sums.funding)) return unknown;
       const value = intent === 'result' ? f.sums?.earned : f.sums?.[intent];
