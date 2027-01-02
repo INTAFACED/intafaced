@@ -76,7 +76,7 @@ export interface DatesProps {
   plug: Plug;
   m: Market;
   stage: Axis;
-  /** What comes within a day and lies beyond the candles is named at the end of the axis. Once on a desk is enough, so only its large chart does. */
+  /** What comes within a day and lies beyond the candles is named at the end of the axis. Once on a desk is enough, so only the chart of the market they trade does. */
   names?: boolean;
   /** Under a thumb a mark takes more room. */
   thumb?: boolean;

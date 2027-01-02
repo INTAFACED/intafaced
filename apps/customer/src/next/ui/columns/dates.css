@@ -132,6 +132,10 @@
       box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.3);
     }
   }
+  /* The row above it has said what it is and how long it takes. */
+  & .nextDate .bigDate:only-of-type :is(b, p:first-of-type span) {
+    display: none;
+  }
   & .bigDate {
     font-size: 13px;
     color: var(--w2);
