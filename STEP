@@ -1,5 +1,6 @@
-const T = await kit.another('phone', 'follower'); globalThis.f = T; const p = T.page;
+const T = globalThis.f || (globalThis.f = await kit.another('phone', 'follower')); const p = T.page;
 await p.context().grantPermissions(['clipboard-read','clipboard-write']);
-await T.ask('follow a trader'); await p.waitForTimeout(6000);
+const u = new URL(p.url()); 
+await p.goto(u.origin + '/follow'); await p.waitForTimeout(9000);
 await T.snap('30-phone-follow');
-return { text: (await p.locator('body').innerText()).split('\n').join(' | ').slice(0,1500), press: JSON.stringify(await kit.pressable(p)).slice(0,1500) };
+return { url: u.origin, text: (await p.locator('body').innerText()).split('\n').join(' | ').slice(0,1500), press: JSON.stringify(await kit.pressable(p)).slice(0,1500) };
