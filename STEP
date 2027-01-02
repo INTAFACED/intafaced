@@ -1,8 +1,9 @@
+await me.snap('20');
 const s = Date.now();
-await me.page.mouse.click(1272, 738);
-await me.page.waitForTimeout(250);
-await me.snap('18');
-const a = Date.now() - s;
+await me.page.getByRole('button', { name: /Confirm buy BTC futures/ }).click({ timeout: 4000 }).catch((e) => e);
 await me.page.waitForTimeout(700);
-await me.snap('19');
+await me.snap('21');
+const a = Date.now() - s;
+await me.page.waitForTimeout(2000);
+await me.snap('22');
 return [a, Date.now() - s];
