@@ -1,7 +1,5 @@
-const L = globalThis.L, p = page; p.setDefaultTimeout(8000); const to = L.addr();
-await p.getByLabel('address, line 1', { exact: true }).fill(to); await p.getByRole('button', { name: 'Check again' }).click();
-await kit.wait(1200); const tk = p.locator('.now label.tick'); if (await tk.count()) await tk.click();
-await p.getByRole('button', { name: /^Ask for approval/ }).click(); await p.getByRole('button', { name: 'Open the approval page' }).click(); await p.getByRole('button', { name: /as the firm.s owner/ }).click();
-let s; await kit.within(25000, (async () => { for (;;) { s = (await L.api('GET', '/v1/payouts')).body.payouts[0]; if (s.state === 'paid') break; await kit.wait(200); } })(), 'not paid').catch((e) => print(e.message));
-print(s.title, s.state, s.total); print('the new address got', (await L.transfers()).filter((x) => x.to === to.toLowerCase()).map((x) => L.usd(x.value)).join(), '| the refused one', (await L.transfers()).filter((x) => x.to === L.unlucky.address.toLowerCase()).length);
-await p.goto(L.url + '/desk#/' + L.id); await p.reload(); await p.locator('.the-list .row').first().waitFor(); print(await L.text(p, '.now'));
+const L = globalThis.L, p = page; p.setDefaultTimeout(8000);
+const s = (await L.api('GET', '/v1/payouts')).body.payouts[0]; await p.goto(L.url + '/approve/' + s.approveUrl.split('/').pop()); await p.locator('.now').waitFor(); await kit.wait(1500); await t.snap('15-dewi');
+print(await L.text(p, '.now')); const b = p.getByRole('button', { name: /as the (firm.s owner|second approver)/ }); print('buttons', await b.count());
+if (await b.count()) await b.first().click(); await kit.within(25000, (async () => { for (;;) { const q = (await L.api('GET', '/v1/payouts')).body.payouts[0]; if (q.state === 'paid') break; await kit.wait(200); } })(), 'not paid').catch((e) => print(e.message));
+print((await L.text(p, '.now')).slice(0, 400)); const q = (await L.api('GET', '/v1/payouts/' + s.id)).body; const a = q.lines[0].address.toLowerCase(); print(q.state, 'the new address got', (await L.transfers()).filter((x) => x.to === a).map((x) => L.usd(x.value)).join(), '| the refused one', (await L.transfers()).filter((x) => x.to === L.unlucky.address.toLowerCase()).length);
