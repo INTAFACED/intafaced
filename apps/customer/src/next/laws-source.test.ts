@@ -3160,7 +3160,7 @@ live/orders/engine.ts
   .by → by
   .covers → size
   .each → made
-  .filled → filled ×4 | add#0:filled | add#1:filled | add#0:had | add#1:has
+  .filled → filled ×5 | add#0:filled | add#1:filled | add#0:had | add#1:has
   .id → made
   .left → hour
   .leverage → leverage
@@ -3173,7 +3173,7 @@ live/orders/engine.ts
   .orders → data.value
   .positions → data.value
   .preview → difference
-  .price → price ×3
+  .price → price ×4
   .quantity → size
   .rows → spread
   .sent → sent
@@ -3226,7 +3226,7 @@ live/orders/engine.ts
   Only # of → filled
   The price moved, so at # it would have traded at → price
   at # was set on its own. → trigger
-  at # → trigger
+  at # → trigger ×2
   inTime() → stop ×2
   of # → amount
   prepare() → before.free | preview.before | after.free | preview.after
@@ -3292,6 +3292,7 @@ live/orders/holds.ts
   .price → price
   .trigger → trigger
   =closesAll → share
+  =filledWords → filled
   =first → sent
   =nothingLeft → after
   =places → max·0
@@ -3301,6 +3302,7 @@ live/orders/holds.ts
   The old # at → trigger
   at # did reach the exchange → trigger.price | trigger
   at # is still open too. Cance → trigger.price | trigger
+  at # → price
   at #. → price
   averaged() shown#0 → round·half-up | round#0:price | round#1:places
   to # did reach the exchange → trigger.price | trigger
