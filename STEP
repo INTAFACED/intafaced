@@ -1,0 +1,10 @@
+const p = t.page;
+const q = async (f) => { try { const r = await f(); return r ?? 'ok'; } catch (e) { return 'ERR ' + String(e.message).split('\n')[0].slice(0,200); } };
+await q(() => p.setViewportSize({ width: 1710, height: 980 }));
+await p.waitForTimeout(1500);
+await t.snap('home');
+print((await p.locator('.ft-doors').first().innerText({timeout:3000}).catch(()=>'no doors')).replace(/\n+/g,' | '));
+t = await home('phone');
+await t.page.waitForTimeout(4000);
+await t.snap('home');
+print((await t.page.locator('.ft-doors').first().innerText({timeout:3000}).catch(()=>'no doors')).replace(/\n+/g,' | '));
