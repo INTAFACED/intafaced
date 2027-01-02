@@ -193,8 +193,13 @@ test('on the phone the next order can begin at once, and what went wrong is stil
     const hold = button(page, new RegExp(`^Hold to ${verb} ${b}$`, 'i'));
     await allow(page.getByRole('dialog', { name: new RegExp(`^${verb} ${b}$`, 'i') }), hold, asked, browserWallet);
     await hold.click({ delay: 1200 });
-    await expect(hold, 'the review has left').toHaveCount(0, wait);
-    if (first) await button(page, 'Close this page').last().tap();
+    // The button changes its words as soon as the order is on its way. The page itself stays until the answer is there.
+    await expect(page.locator('[role="dialog"][data-page="sure"]'), 'the review has left').toHaveCount(0, wait);
+    if (!first) return;
+    const receipt = page.getByRole('dialog', { name: `${b} long is open`, exact: true });
+    await expect(receipt, 'the first receipt opens whole').toBeVisible(wait);
+    await button(receipt, 'Close this page').tap();
+    await expect(receipt).toHaveCount(0, wait);
   };
   await order('600', { first: true });
   await testVenueMinuteHasRoom(TEN_ORDERS);
