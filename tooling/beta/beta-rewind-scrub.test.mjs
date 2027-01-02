@@ -393,6 +393,23 @@ test('trading hours and the decimals of a coin stay, and nothing else called ses
   ]) {
     assert.equal(kept(planted), REDACTED, JSON.stringify(planted));
   }
+  // `/venue/market-rules` says each of them once, and which market has which.
+  const column = { values: [{ known: false }, hours], of: [0, null, 1] };
+  assert.deepEqual(kept(column), column);
+  assert.deepEqual(kept({ values: [hours] }), { values: [hours] });
+  for (const planted of [
+    { values: [hours, s.jwt] },
+    { values: s.jwt },
+    { values: [hours], of: [s.mailedCode] },
+    { values: [hours], of: s.jwt },
+    { values: [hours], id: s.jwt },
+  ]) {
+    assert.equal(kept(planted), REDACTED, JSON.stringify(planted));
+  }
+  assert.equal(
+    kept({ values: [{ known: true, value: { ...hours.value, homeMarket: s.realEmail } }] }).values[0].value.homeMarket,
+    REDACTED,
+  );
   // What stands inside the hours is scrubbed like everything else.
   assert.equal(kept({ known: true, value: { ...hours.value, homeMarket: s.realEmail } }).value.homeMarket, REDACTED);
   assert.equal(kept({ known: true, value: { ...hours.value, schedule: { token: s.mailedCode } } }).value.schedule.token, REDACTED);
