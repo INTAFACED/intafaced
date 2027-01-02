@@ -25,7 +25,14 @@ const order = (plan: string, stage: BankOrder['stage']): BankOrder => ({
   ...{ cadence: 'once', times: '1', dueMs: String(Date.now()), stage, fromWallet: true },
 });
 /** The page with this bill on it, checked by the bank. `orders`: what the bank lists, and a test may add to it. */
-async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<BankHome> = {}, now: Partial<PayNow> = {}, bill = BILL) {
+async function open(
+  has: string,
+  bank: Partial<BankPart> = {},
+  home: Partial<BankHome> = {},
+  now: Partial<PayNow> = {},
+  bill = BILL,
+  id = 'new',
+) {
   const orders: BankOrder[] = [],
     book = partial<BankPart>({
       home: async () => ({
@@ -62,15 +69,16 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug })}>
-        <Invoice id="new" engine={partial<PayPart>({ bank: book })} back={() => undefined} />
+        <Invoice id={id} engine={partial<PayPart>({ bank: book })} back={() => undefined} />
       </HouseIs.Provider>,
     ),
   );
-  const box = host.querySelector('textarea')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, bill);
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const box = host.querySelector('textarea');
+  if (box)
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, bill);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
   if (bill) await act(async () => button('Check account with bank')!.click());
   return {
     ...{ host, button, orders },
@@ -243,4 +251,49 @@ it('says on a page opened anew that the invoice is being paid, until one is past
     expect(page.host.querySelector('textarea')).not.toBeNull();
     page.end();
   }
+});
+
+// Catches: a rent above $1,000 that somebody with all their dollars in the wallet reads "can't be paid" of, today and on every other day, or one signed before its day.
+it('sets up a larger first bill now, and the wallet signs it after its day, once', async () => {
+  const RENT = { minor: '150000', debit: '150000' },
+    tomorrow = Date.now() + 86_400_000,
+    waits = (id: string, now: boolean): BankOrder => ({
+      ...{ ...order(id, 'waiting'), ...RENT, fromWallet: undefined, dueMs: String(tomorrow), leavesMs: String(tomorrow) },
+      ...(now ? {} : { wait: { reason: 'firstDay', fromMs: String(tomorrow) } }),
+      toSign: { now, untilMs: String(tomorrow + 7 * 86_400_000) },
+    }),
+    announce = vi.fn<BankPart['announce']>(async ({ id }) => (page.orders.push(waits(id, false)), waits(id, false))),
+    fromWallet = vi.fn<BankPart['fromWallet']>(
+      async ({ id, waited }) => void page.orders.splice(0, 1, { ...order(id, 'submitting'), ...RENT, waited }),
+    ),
+    quote: BankPart['quote'] = async (payee, minor) => ({
+      ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+      preview: {
+        ...{ atMs: String(Date.now()), perDollar: '100', nowLeft: '5000', dayLeft: '5000', wallet: PARTNER },
+        leavesMs: String(tomorrow),
+      },
+    }),
+    page = await open('2000', { announce, fromWallet, quote }, { onlyWallet: true }, {}, BILL.replace('160.00', '1500.00'));
+  expect(page.host.textContent).toContain('You can pay it from');
+  expect(page.host.textContent).not.toMatch(/can’t be paid|Leaves now|Spending/);
+  expect(page.hold().textContent).toBe('Hold to set up');
+  await act(async () => page.hold().click());
+  expect(announce.mock.calls[0]![0]).toMatchObject({ ...RENT, reference: 'WATER-9', firstMs: 'now' });
+  expect(page.host.textContent).toContain('so you can pay it from about');
+  expect(page.host.querySelector('.holds')).toBeNull();
+  expect(page.button('Cancel payment')).toBeTruthy();
+  const { id } = page.orders[0]!;
+  // The next day, opened from the word about it.
+  page.orders[0] = waits(id, true);
+  const next = await open('2000', { fromWallet, quote }, { onlyWallet: true, orders: page.orders }, {}, '', id);
+  expect(next.host.textContent).toContain('You can pay it until');
+  await act(async () => next.hold().click());
+  const [plan, read] = fromWallet.mock.calls[0]!;
+  expect(plan).toMatchObject({ ...RENT, payee: 'flat', reference: 'WATER-9', previousInvoice: 'first', waited: id });
+  expect(plan.id).not.toBe(id);
+  expect(read).toMatchObject({ shop: 'Test Apartment', partner: PARTNER, bill: { country: 'US', tail: '0001' } });
+  expect(next.host.textContent).toContain('Set aside for them. Waiting for confirmation that it arrived.');
+  expect(next.host.querySelector('.holds')).toBeNull();
+  page.end();
+  next.end();
 });

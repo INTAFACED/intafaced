@@ -591,6 +591,16 @@ export default {
     'Destinatario nuevo o importe mayor, así que puede salir desde más o menos el {billTime}. ¿No fuiste tú? Cancélala.',
   'Set aside. New recipient or larger amount, so it can leave from about {billTime}. Not you? Cancel it.':
     'Apartado. Destinatario nuevo o importe mayor, así que puede salir desde más o menos el {billTime}. ¿No fuiste tú? Cancélala.',
+  'New recipient or larger amount, so you can pay it from about {billTime}. Not you? Cancel it.':
+    'Destinatario nuevo o importe mayor, así que puedes pagarla desde más o menos el {billTime}. ¿No fuiste tú? Cancélala.',
+  'You can pay it until {billTime}.': 'Puedes pagarla hasta el {billTime}.',
+  'You can pay it from {dateOf}': 'Puedes pagarla desde el {dateOf}',
+  'New recipient or larger amount. We tell you on every device now, and nothing leaves before you sign.':
+    'Destinatario nuevo o importe mayor. Te avisamos ahora en todos tus dispositivos, y nada sale antes de que firmes.',
+  'Hold to set up': 'Mantén pulsado para prepararla',
+  '${costs} at the rate now.': '${costs} al cambio actual.',
+  'The bank can’t say the price right now.': 'El banco no puede decir el precio ahora mismo.',
+  'Reading the price': 'Leyendo el precio',
   'You are done until {clock} already. It can’t be made shorter.': 'Ya terminaste hasta las {clock}. No se puede acortar.',
   'You are done until tomorrow {clock} already. It can’t be made shorter.':
     'Ya terminaste hasta mañana a las {clock}. No se puede acortar.',
