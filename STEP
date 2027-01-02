@@ -1,9 +1,0 @@
-const TEXTS=['Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below','Buy BTC when it closes above the 50 EMA and above the 20 SMA, sell when it closes below'];
-for (const size of ['laptop','phone']) { if(size==='phone'){ t=await home('phone'); page=t.page??page; }
- const text=TEXTS[size==='laptop'?0:1];
- await page.goto(new URL('/lab',page.url()).href); await page.waitForTimeout(5000);
- const box=page.locator('textarea:visible').first(); if(!(await box.count())){ print(size+' no box: '+(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400)); continue; }
- const say=async()=>(await page.locator('.lab-asks').last().innerText({timeout:15000})).replace(/\n+/g,' | ').slice(0,520);
- await box.fill(text); await box.press('Enter'); print(size+' 1: '+await say()); await t.snap(size+'-which');
- await page.locator('.lab-near button').first().click(); await page.getByText('Only the stop loss is missing.').waitFor({timeout:15000}); print(size+' 2: '+await say()); await t.snap(size+'-stop');
- if(size==='laptop'){ await page.getByRole('button',{name:'5%',exact:true}).click(); await page.waitForTimeout(5000); const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.search(/Leave|Buy BTC when/); print('3: '+b.slice(Math.max(0,i-100),i+700)); await t.snap('laptop-read'); } }
