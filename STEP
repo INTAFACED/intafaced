@@ -1,6 +1,4 @@
-const s = globalThis.seller, p = s.page;
-await p.getByRole('button',{name:'Copy code'}).click(); await p.waitForTimeout(500);
-globalThis.qr = await p.evaluate(()=>window.__copied);
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(2500); await t.snap('pay-room');
-return String(globalThis.qr).slice(0,60)+' len '+String(globalThis.qr).length+'\n'+(await page.locator('body').innerText()).slice(100,700)+'\n'+await page.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))));
+const to = page.getByPlaceholder('Their @handle').first();
+await to.fill(globalThis.qr); await page.waitForTimeout(5000); await t.snap('pay-qr');
+const b=(await page.locator('body').innerText());
+return (await page.locator('button:visible,[role=radio]:visible').allInnerTexts()).join(' | ').slice(-600);
