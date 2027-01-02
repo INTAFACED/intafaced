@@ -1,7 +1,5 @@
-await kit.price('CRV', 0.9); await page.waitForTimeout(8000);
-print(await t.close('CRV'));
-t = await home('phone');
-print(await t.long('CRV', 55000, { leverage: 10, stop: false }));
-await t.go('/'); await page.waitForTimeout(2000);
-const p = t.page ?? page;
-print('phone page is', !!t.page, Object.keys(t).join(','));
+const ph = await home('phone'); const q = ph.page;
+await q.waitForTimeout(6000);
+print(await q.locator('body').innerText());
+await ph.snap('14-first');
+print(JSON.stringify(await q.getByRole('button').evaluateAll(els => els.map(e => (e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ')).filter(Boolean).slice(0,40))));
