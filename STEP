@@ -1,41 +1,25 @@
-const g = globalThis.guest, gp = g.page;
-globalThis.shopPhone ??= await home('phone');
-const s = globalThis.shopPhone, sp = s.page;
+// A shut app: the shop leaves, the sale becomes final, nothing goes, and it goes at the next opening of the till.
+const g = globalThis.guest, gp = g.page, s = globalThis.shopPhone;
+await s.ctx.close();
 await page.goto(`${kit.PUBLIC}/my/till`); await t.settle();
-const not = page.getByRole('button', { name: 'Not now' });
-if (await kit.vis(not)) await not.click();
-await page.getByLabel('Amount in dollars').fill('20');
+await page.getByLabel('Amount in dollars').fill('30');
 await page.getByRole('button', { name: /^Show code for/ }).click();
 await page.getByText('Waiting for payment').waitFor();
-const code = page.url().split('/').pop();
-await Promise.all([gp.goto(`${kit.PUBLIC}/my/till/pay/${code}`).then(() => g.settle()), sp.goto(`${kit.PUBLIC}/my/till/sale/${code}`).then(() => s.settle())]);
-const before = await kit.venueMoney(g.user).catch(() => null);
-const six = /ends in ([0-9A-Fa-f]{6})/.exec(await textOf(page))?.[1];
-const asksSix = gp.getByLabel('Last 6 characters');
-if (await kit.vis(asksSix)) await asksSix.fill(six);
+const code = page.url().split('/').pop(), six = /ends in ([0-9A-Fa-f]{6})/.exec(await textOf(page))?.[1];
+await gp.goto(`${kit.PUBLIC}/my/till/pay/${code}`); await g.settle();
+if (await kit.vis(gp.getByLabel('Last 6 characters'))) await gp.getByLabel('Last 6 characters').fill(six);
 await gp.getByRole('button', { name: /^Hold to pay/ }).last().click({ delay: 2500 });
-const back = sp.getByRole('button', { name: /^Hold to refund/ });
-await back.waitFor({ timeout: 40000 });
-const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(1)} s `;
-const some = async (p) => (await textOf(p)).replace(/^.*?Not a real payment\./, '').slice(0, 480);
-const part = async (amount) => {
-  await sp.getByRole('button', { name: 'Refund a part' }).click();
-  await sp.getByLabel('Amount to refund in dollars').fill(amount);
-  await sp.getByRole('button', { name: /^Hold to refund/ }).click({ delay: 2000 });
-  await sp.getByRole('button', { name: new RegExp('Cancel the refund of \\$' + amount.replace('.', '\\.')) }).waitFor({ timeout: 12000 });
-};
-await part('12.50'); print(at() + 'PHONE one part: ' + (await some(sp)));
-await sp.getByRole('button', { name: /^Cancel the refund of \$12\.50/ }).click();
-await sp.getByRole('button', { name: /^Cancel the refund/ }).waitFor({ state: 'detached', timeout: 12000 });
-print(at() + 'PHONE cancelled: ' + (await some(sp)));
-await part('5.00'); await part('2.50');
-print(at() + 'PHONE two parts: ' + (await some(sp))); await s.snap('7-two-parts');
-print(at() + 'LAPTOP: ' + (await some(page)));
-print(at() + 'GUEST: ' + (await some(gp))); await g.snap('8-two-parts');
-let last = '';
-for (const end = Date.now() + 150000; Date.now() < end; await kit.wait(1500)) {
-  const now = [sp, page, gp].map(async (p) => (await some(p)).slice(0, 330)); const all = (await Promise.all(now)).join('\n   || ');
-  if (all !== last) { print(at() + all); last = all; }
-  if (/\$7\.50 (given back|went back|back in your)/.test(all.split('||')[2])) break;
-}
-await s.snap('9-parts-gone'); await g.snap('10-parts-gone'); await page.bringToFront(); await t.snap('11-list');
+const back = page.getByRole('button', { name: /^Hold to refund/ });
+await back.waitFor({ timeout: 40000 }); await back.click({ delay: 2000 });
+await page.getByText(/leaves by itself/).waitFor({ timeout: 15000 });
+await page.goto('about:blank');
+const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(0)} s `;
+await gp.getByText(/still has to send it/).waitFor({ timeout: 120000 });
+await kit.wait(8000);
+print(at() + 'SHUT, guest: ' + (await textOf(gp)).slice(60, 420)); await g.snap('12-shut');
+await page.goto(`${kit.PUBLIC}/my/till`); await t.settle(); print(at() + 'opened the till, no press');
+await gp.getByText(/Refund on the way/).waitFor({ timeout: 60000 });
+print(at() + 'guest: ' + (await textOf(gp)).slice(60, 420));
+await gp.getByText(/back in your wallet/).waitFor({ timeout: 120000 });
+print(at() + 'guest: ' + (await textOf(gp)).slice(60, 420)); print('till: ' + (await textOf(page)).slice(-260));
+// In Spanish, on the next sale.
