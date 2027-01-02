@@ -11,7 +11,7 @@ export default {
     'Monthly bills keep amount, recipient and local day. Skips leave the next month intact.',
     'Frozen months need fresh consent. Stops work offline at the bank.',
     'Waiting differs from insufficient funds.',
-    'The owner hears of a larger bill to somebody new on every device, unmutable, and one press stops it.',
+    'No mute silences larger bills to somebody new.',
   ],
   reads: ['spendable', 'result', 'balance', 'position'],
   changes: ['transfer', 'rule', 'spendable'],
