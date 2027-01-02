@@ -2,7 +2,20 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'Sign in and sign up',
-  called: ['2fa code', 'login', 'sign up', 'register', 'password', 'passkey', 'code by mail', 'connect wallet', 'create account'],
+  called: [
+    '2fa code',
+    'login',
+    'sign in again',
+    'signed out',
+    'session ended',
+    'sign up',
+    'register',
+    'password',
+    'passkey',
+    'code by mail',
+    'connect wallet',
+    'create account',
+  ],
   for: 'Lets somebody in with a mail code, password, passkey or wallet, and makes an account.',
   never: [
     'A refusal never tells whether an address has an account.',

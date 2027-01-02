@@ -461,11 +461,16 @@ async function main(argv = process.argv.slice(2)) {
     onRun: (changed) => onOldCode('tooling', changed, false),
   });
 
+  let pages = '';
   await Promise.all([
     // Every time, because a test that moves or a panel anywhere in the app can leave a record behind.
     wants('lint') &&
       step('feature records', async () => {
-        const { code, out } = await run(process.execPath, ['tooling/features/feature.mjs', '--check']);
+        // Every sentence of a screen has its Spanish, so a new one there is a new one for people.
+        const words = files.filter((f) => f.includes('/speech/app/spanish/'));
+        const adds = words.length > 0 && /^\+\s+(['"`]).+\1:/m.test(git(['diff', '-U0', base, '--', ...words]));
+        const { code, out } = await run(process.execPath, ['tooling/features/feature.mjs', '--check', ...(adds ? files : [])]);
+        pages = code ? '' : (lines(out).find((line) => line.startsWith('(')) ?? '');
         return code && out.trim();
       }),
     wants('lint') &&
@@ -591,6 +596,7 @@ async function main(argv = process.argv.slice(2)) {
   if (notRun.length) console.log(`(tests skipped in this run: ${notRun.join(', ')})`);
   const played = bombadilHint(files);
   if (played) console.log(played);
+  if (pages) console.log(pages);
   if (left) console.log(`(${left} more test files import what you changed; CI runs them)`);
   if (late.length) console.log(`(not finished in ${LIMIT_MS / 1000} s on this machine, so not checked: ${late.join(' · ')}; CI runs it)`);
   console.log(
