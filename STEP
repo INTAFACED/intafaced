@@ -1,1 +1,0 @@
-const p = ph.page; print(JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('.y-form .press')].map((b) => [b.textContent, b.getBoundingClientRect().height, getComputedStyle(b, '::after').inset, getComputedStyle(b,'::before').inset]))));
