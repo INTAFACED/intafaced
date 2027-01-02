@@ -1,3 +1,7 @@
-await page.getByRole('button', { name: /A short question about my last receipt/ }).first().click(); await page.waitForTimeout(3000); await t.snap('a21-old-letter');
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await page.reload(); await page.waitForTimeout(9000);
+const close = page.getByRole('button', { name: 'Close my account', exact: true });
+if (!(await close.count())) { await page.getByRole('button', { name: /^(Your account|Account)$/ }).first().click(); await page.waitForTimeout(3000); }
+await close.first().click(); await page.waitForTimeout(6000); await t.snap('a22-close');
 const d = await page.locator('body').innerText();
-return [d.slice(d.lastIndexOf('Your letter'))];
+return d.slice(d.lastIndexOf('Close my account')).slice(0,1800);
