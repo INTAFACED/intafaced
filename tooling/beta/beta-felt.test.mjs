@@ -238,13 +238,13 @@ test('the page hands it to the front, which puts it into the quiet inbox, once, 
     front.close();
   }
 });
-test('the list of what Search could not answer is one issue, written again only when it changed', async () => {
+test('the list of what Search could not answer goes out under one key, again only when it changed', () => {
   const root = own(),
-    calls = [],
-    sh = (_cmd, args) => (calls.push(args[1]), 'https://github.com/x/y/issues/12\n');
-  assert.equal(await keepAsked({ root, text: '', sh }), null);
-  assert.equal(await keepAsked({ root, text: '1 × news', sh }), 12);
-  assert.equal(await keepAsked({ root, text: '1 × news', sh }), null);
-  assert.equal(await keepAsked({ root, text: '2 × news', sh }), 12);
-  assert.deepEqual(calls, ['create', 'edit']);
+    sent = [],
+    list = (one) => sent.push(one);
+  for (const text of ['', '1 × news', '1 × news', '2 × news']) keepAsked({ root, text, list });
+  assert.deepEqual(sent, [
+    { key: 'asked', body: '1 × news' },
+    { key: 'asked', body: '2 × news' },
+  ]);
 });

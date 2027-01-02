@@ -18,7 +18,7 @@ import { DEFAULT_PUSH_GATEWAY_PORT, ensurePushSecrets } from './beta-push-gatewa
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
-import { ghDeps } from './beta-reports.mjs';
+import { outDeps } from './beta-reports.mjs';
 import { RETENTION_MS, REWIND_SETTINGS, hostRecords, hourKeyOf, keptBuilds, pruneExpired } from './beta-rewind-store.mjs';
 import { APP_REPO, JUDGES, jobsBy, judgesOf, mainRuns, newestFirst, ofMain, passedAll } from '../ci/passed-all.mjs';
 import { building } from '../ci/phase.mjs';
@@ -2069,7 +2069,7 @@ export const nextRoundIn = (status, everyMin, now = Date.now()) => {
 
 const DOWN_PASS_EVERY_MS = 60_000;
 
-export function downTick(paths, { deps = ghDeps(), now = Date.now() } = {}) {
+export function downTick(paths, { deps = outDeps(paths.root), now = Date.now() } = {}) {
   return downPass({ status: readJson(paths.status, null), file: downIssuePath(paths.root), deps, now });
 }
 
@@ -2337,7 +2337,7 @@ async function serve(paths) {
     }
     invited.wake();
     try {
-      for (const line of refusedPass({ status: readJson(paths.status, {}), file: refusedIssuePath(paths.root), deps: ghDeps() }))
+      for (const line of refusedPass({ status: readJson(paths.status, {}), file: refusedIssuePath(paths.root), deps: outDeps(paths.root) }))
         log(paths, line);
     } catch (err) {
       log(paths, `refused issue: ${err.message}`);
