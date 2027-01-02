@@ -3,11 +3,11 @@ import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from './hunt.mjs';
 import { PLANTS } from './plants.mjs';
-import { MONEY, PHONE, play } from './play.mjs';
+import { MONEY, PHONE, play, TWO } from './play.mjs';
 
 export async function step({ kit, print, job, pub }) {
   const name = job.plants
-    ? `plants-${job.plants[0].replace(/\W+/g, '-').slice(0, 30)}`
+    ? `plants-${job.plants[0].replace(/\W+/g, '-').slice(0, 60)}`
     : `${job.phone ? 'phone-' : ''}${job.mood.replace(' ', '-')}`;
   const into = path.join(process.env.RUNNER_TEMP, 'hunt', name);
   mkdirSync(into, { recursive: true });
@@ -35,12 +35,13 @@ export async function step({ kit, print, job, pub }) {
           plant: row.plant,
           ...(PLANTS[row.plant].phone && PHONE),
           ...(PLANTS[row.plant].money && MONEY),
+          ...(PLANTS[row.plant].two && TWO),
         });
         row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;
         if (!row.caught) copyFileSync(`${run.out}.missed.json`, path.join(into, 'missed.json'));
         row.tested += run.tested[row.rule] ?? 0;
-        row.longest = run.longest;
+        for (const [what, n] of Object.entries(run.longest)) row.longest[what] = Math.max(row.longest[what] ?? 0, n);
         row.also = Object.keys(run.broken).filter((one) => one !== row.rule);
       }
     // Planted by us and the same for everybody, so this may be read by anybody.

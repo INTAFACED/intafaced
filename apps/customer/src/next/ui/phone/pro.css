@@ -199,8 +199,10 @@
 .ph .p-lever {
   display: flex;
   align-items: center;
+  /* A longer word for leverage takes the margin mode to a second row. */
+  flex-wrap: wrap;
   gap: 6px;
-  height: 36px;
+  min-height: 36px;
   padding-inline-start: 11px;
   font-size: 12px;
   color: var(--w3);

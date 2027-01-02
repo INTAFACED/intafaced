@@ -656,6 +656,8 @@ export default {
   'Checking what changed since you left…': 'Comprobando qué cambió desde que te fuiste…',
   'since you left, {long} ago': 'desde que te fuiste, hace {long}',
   'Nothing happens to your money. This is only a look, before fees.': 'A tu dinero no le pasa nada. Solo es una mirada, sin comisiones.',
+  'Your other wallets aren’t counted here. This is only a look, before fees.':
+    'Tus otras billeteras no se cuentan aquí. Solo es una mirada, sin comisiones.',
   ', ends at its stop': ', termina en su stop',
   ', ends at its target': ', termina en su objetivo',
   'Try again in a moment. Nothing happens to your money by asking.':

@@ -31,6 +31,23 @@ let ours: DiscoveredWallet['provider'] | null = null;
 let shut = false;
 /** The card where somebody says which wallet is theirs stands over the page. */
 export const picking = cell<boolean>({ is: 'known', value: false, at: 0 });
+/** Whose wallet is being made or looked for at this moment: until that is over nobody is asked to create one. */
+const making = cell<string | null>({ is: 'known', value: null, at: 0 });
+export const isMaking = (get: Get): boolean => {
+  const now = get(making),
+    user = get(userId);
+  return user !== null && 'value' in now && now.value === user;
+};
+export async function whileMaking(work: () => Promise<void>): Promise<void> {
+  const user = userId.read();
+  making.set({ is: 'known', value: user, at: Date.now() });
+  try {
+    await work();
+  } finally {
+    const now = making.read();
+    if ('value' in now && now.value === user) making.set({ is: 'known', value: null, at: Date.now() });
+  }
+}
 export const pick = (on: boolean): void => picking.set({ is: 'known', value: on, at: Date.now() });
 
 export const isOurs = (one: DiscoveredWallet): boolean => one.provider === ours;
@@ -137,7 +154,7 @@ export function suggested(get: Get = (one) => one.read()): DiscoveredWallet | 'u
   if (theirs) return theirs;
   const user = get(userId);
   const said = user === null ? null : get(madeWallet(user)).data?.value;
-  if (!said || (said.wallet && said.provider && !shut)) return 'unread';
+  if (!said || (said.wallet && said.provider && !shut) || (!said.wallet && said.provider && isMaking(get))) return 'unread';
   return wallets.length === 1 && (said.wallet || !said.provider) ? wallets[0]! : 'choose';
 }
 

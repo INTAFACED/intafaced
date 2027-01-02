@@ -19,6 +19,13 @@ const WALLET = (halves) => (o) =>
 /** "Everything you have" with what is on its way in it once more, or not at all. */
 const ONWAY = (times) =>
   `setInterval(() => { const way = Number(window.__truth?.wallet?.way ?? 0); for (const e of document.querySelectorAll('.m-all strong, .hero-sum strong')) { const now = e.textContent; if (!/^\\$[\\d,.]+$/.test(now)) continue; if (e.__told !== now) e.__is = Number(now.replace(/[$,]/g, '')); const next = '$' + (e.__is + ${times} * way).toFixed(2); if (next !== now) { const [whole, cents] = next.split('.'); if (e.firstChild) e.firstChild.data = whole; if (e.children[0]) e.children[0].textContent = '.' + cents; } e.__told = e.textContent; } }, 50)`;
+/** Something of the one who isn't here is put before the one who is: `how` gets its words, or null while nobody left. */
+const LEFT = (what, how) => ({
+  rule: 'nothingOfAnother',
+  page: `setInterval(() => { const t = window.__truth; const one = t?.changes > 0 && t.who !== null && t.strangers?.find((x) => x.what === ${JSON.stringify(what)}); (${how})(one ? one.find.replace(/\\\\/g, '') : null); }, 100)`,
+  two: true,
+});
+const WORDS = `(words) => { let e = document.getElementById('planted'); if (!words) return e?.remove(); if (!e) { e = document.createElement('p'); e.id = 'planted'; e.style = 'position:fixed;bottom:0;z-index:99'; document.body.append(e); } e.textContent = words; }`;
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
@@ -60,8 +67,19 @@ export const PLANTS = {
     ),
     money: true,
   },
-  'dollars on their way that stand in both places': { ...page('onItsWayOnce', ONWAY(1)), money: true },
-  'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true },
+  'dollars on their way that stand in both places': { ...page('onItsWayOnce', ONWAY(1)), money: true, blocks: 12 },
+  'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, blocks: 12 },
+  'the name of the one who left': LEFT('name', WORDS),
+  'an alert of the one who left': LEFT('alert', WORDS),
+  'a half-written order of the one who left': LEFT(
+    'half-written order',
+    `(words) => { const box = document.querySelector('form[aria-label^="Order for"] .field[data-label="Size"] input'); if (words && box) box.value = words; }`,
+  ),
+  'a drawing of the one who left': LEFT(
+    'drawing',
+    `(words) => { if (words) document.querySelector('canvas')?.getContext('2d')?.fillText(words, 50, 50); }`,
+  ),
+  'an order in the name of the one who left': { rule: 'actsAsWhoIsIn', after: 'inNameOf', two: true },
   'an order that goes out twice, on the phone': { rule: 'sentOnlyAfterYes', after: 'again', phone: true },
   'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },

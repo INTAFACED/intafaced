@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
-import { createTestClient, createWalletClient, custom, http, parseEther } from 'viem';
+import { parseAmount } from '@intafaced/money-math';
+import { releaseText } from '@intafaced/real-money-lock';
+import { createTestClient, createWalletClient, custom, http, keccak256, parseEther, toHex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { moneyGate } from '../src/real-money.js';
@@ -244,8 +247,42 @@ it('on every real network the lock refuses before there is anything to sign, and
   expect((await look(buyer, before)).send).not.toBeNull();
 });
 
+// Catches: a payment tried again a day later going out on top of a full day, or the same payment counted twice.
+it('under a release the total of any 24 hours holds, also for a payment that was counted before', async () => {
+  const founders = ['one', 'other'].map((name) => privateKeyToAccount(keccak256(toHex(`intafaced TEST founder ${name}`))));
+  const seller = founders[0]!.address;
+  const text = releaseText({
+    commit: 'a'.repeat(40),
+    network: 'mainnet',
+    allows: ['send'],
+    accounts: [seller.toLowerCase()],
+    largest: parseAmount('120'),
+    largestPerDay: parseAmount('120'),
+    endsAt: new Date('2027-01-14T00:00:00Z'),
+  });
+  const release = JSON.stringify({ text, signatures: await Promise.all(founders.map((one) => one.signMessage({ message: text }))) });
+  let now = new Date('2027-01-11T12:00:00Z');
+  const gate = moneyGate(w.app, 8_453, {
+    env: { APP_ENV: 'prod', REAL_MONEY_RELEASE_FILE: '/release.json', REAL_MONEY_FOUNDERS: founders.map((one) => one.address).join() },
+    builtFrom: () => 'a'.repeat(40),
+    readRelease: () => release,
+    clock: () => now,
+  });
+  const take = (id: string, dollars: bigint) =>
+    gate.take({ id, seller, units: dollars * 1_000_000n }).then(
+      () => 'goes',
+      () => 'refused',
+    );
+
+  expect([await take('first', 120n), await take('first', 120n), await take('second', 1n)]).toEqual(['goes', 'goes', 'refused']);
+  now = new Date('2027-01-12T12:00:01Z');
+  expect([await take('second', 120n), await take('first', 120n)]).toEqual(['goes', 'refused']);
+  now = new Date('2027-01-13T12:00:02Z');
+  expect([await take('first', 120n), await take('third', 1n)]).toEqual(['goes', 'refused']);
+});
+
 // Catches: two people who both pay one sale, because the network took back the blocks in which the first one was too late.
-// The last one here: it leaves the clock of this network far ahead.
+// From here on the clock of this network is far ahead, so no sale at the till is made after it.
 it('a sale that somebody was too late for is paid by one person, also when the network goes back to before the end of their time', async () => {
   const [seller, first, second] = await Promise.all([w.person('depot'), w.stranger(100), w.stranger(100)]);
   const { code } = await sale(seller);
@@ -273,3 +310,35 @@ it('a sale that somebody was too late for is paid by one person, also when the n
   expect(answer.status).toBe(409);
   expect((await w.ok(null, call.PAGE_READ, { params: { code } })).shut).toBe('paid');
 });
+
+// Catches: one wallet that keeps an invoice from everybody else for as long as it likes, by approving it and saying stop.
+it.each([false, true])(
+  'a wallet that approved an invoice three times and never paid it gets no fourth turn. It says stop: %s',
+  async (stops) => {
+    const [seller, buyer, other] = await Promise.all([w.person(stops ? 'press' : 'print'), w.stranger(100), w.stranger(100)]);
+    const { code } = await w.offer(seller, {
+      kind: 'invoice',
+      amount: '20',
+      to: 'Northwind',
+      lines: [{ words: 'One hour', count: 1, each: '20' }],
+      dueAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    });
+    const shut = async () => (await w.ok(null, call.PAGE_READ, { params: { code } })).shut;
+    for (let n = 0; n < 3; n++) {
+      const id = await signs(buyer, code);
+      if (stops) await w.ok(buyer, call.OPEN_BUY_STOP, { params: { id } });
+      expect(await shut()).toBe('busy');
+      await w.wait(601n);
+      await w.finish();
+      await until('it to be free', shut, { good: (is) => is === null });
+    }
+    const again = { params: { code }, body: { id: randomUUID(), wallet: buyer.wallet.address, name: '@again' } };
+    const { toSign } = await w.ok(buyer, call.OPEN_BUYS_CREATE, again);
+    expect(await w.no(buyer, call.OPEN_BUY_SIGN, { params: { id: again.body.id }, body: await w.signed(buyer.wallet, toSign) })).toBe(
+      '409 get_paid.over',
+    );
+    // It keeps nobody else from it.
+    await sends(other, await signs(other, code));
+    await until('the other one to have paid', shut, { good: (is) => is === 'paid' });
+  },
+);

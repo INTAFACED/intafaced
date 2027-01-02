@@ -15,6 +15,7 @@ import {
   type Sending,
   type SignedAlone,
   type SignedPayment,
+  type Terms,
   type Ward,
   type WhatFor,
 } from '@intafaced/money-contract';
@@ -43,13 +44,14 @@ import {
   type Said,
   type SharedCard,
   type Way,
+  type WithCard,
 } from '@intafaced/money-contract/rules';
 import { walletCardId } from '@intafaced/personal-pay-vault';
 import type { App } from './app.js';
 import { keptOf, withBack, type Db, type PromiseRow } from './db.js';
 import { proven } from './network-state.js';
 import { goesBackOf, type RefundRow } from './refunds.js';
-import { settleRaise } from './raises.js';
+import { settleRaise, wentBefore } from './raises.js';
 import { onePerson, saidOf, type PayerRow } from './said.js';
 import { notice } from './tell.js';
 
@@ -145,7 +147,7 @@ interface CardPaidRow {
   readonly asked: boolean;
 }
 /** What is about to be promised out of a wallet by whoever holds a card of it. `asked`: its owner has signed a yes to this one. */
-interface WithCard {
+interface Takes extends Pick<Terms, 'validFrom' | 'diesAt'> {
   readonly wallet: string;
   readonly nonce: string;
   readonly units: bigint;
@@ -163,7 +165,7 @@ const secondsOf = (at: bigint | null): string | null => (at === null ? null : to
 async function read(
   db: Db,
   app: App,
-  { userId, but, takes = [] }: { userId: string; but?: string; takes?: readonly WithCard[] },
+  { userId, but, takes = [] }: { userId: string; but?: string; takes?: readonly Takes[] },
 ): Promise<Now> {
   const { cards: cardsAt } = app.network;
   const [payers, recent, elsewhere, sends, signatures, refunds, [clock], cards, cardPaid, going] = await Promise.all([
@@ -189,10 +191,10 @@ async function read(
     db<CardPaidRow[]>`
       SELECT p.*, c.wallet, ${askedFor(db, db`c.wallet`, db`p.nonce`)} AS asked FROM card_payments p JOIN cards c ON c.id = p.card
       WHERE c.user_id = ${userId} AND to_timestamp(p.at) > now() - interval '2 days'`,
-    // With a card, by itself, and on its way.
-    db<{ nonce: string; units: string }[]>`
-      SELECT p.nonce, (SELECT max(one) FROM unnest(p.signed) one) AS units FROM promises p
-      WHERE p.user_id = ${userId} AND p.by IS NOT NULL AND p.ended IS NULL AND p.let_go_at IS NULL AND NOT ${askedFor(db, db`p.wallet`, db`p.nonce`)}`,
+    // With a card, by itself, and on its way. In every such payment the cards' own contract is the one that pays.
+    db<{ wallet: string; nonce: string; units: string; valid_from: bigint | null; dies_at: bigint }[]>`
+      SELECT p.wallet, p.nonce, (SELECT max(one) FROM unnest(p.signed) one) AS units, p.valid_from, p.dies_at FROM promises p
+      WHERE p.user_id = ${userId} AND p.by = ${cardsAt} AND p.ended IS NULL AND p.let_go_at IS NULL AND NOT ${askedFor(db, db`p.wallet`, db`p.nonce`)}`,
   ]);
   const now = (clock?.now ?? new Date()).getTime();
   const final = clock?.final ?? 0n;
@@ -209,18 +211,22 @@ async function read(
     const signed = signatures.filter((row) => row.pay_to === cardsAt && row.wallet === wallet && row.nonce === slot);
     return {
       name: cardNumber(wallet, slot),
+      wallet,
       limit: [units ?? '0', ...signed.map((row) => row.units)].map(BigInt).reduce((a, b) => (a > b ? a : b)),
       took: cardPaid.filter((row) => row.card === id && !row.asked).map((row) => ({ units: BigInt(row.units), at: Number(row.at) * 1000 })),
     };
   });
   const isPaid = (nonce: string): boolean => cardPaid.some((row) => row.nonce === nonce);
-  const onTheWay = new Map([
-    ...takes.filter(({ asked }) => !asked).map(({ nonce, units }) => [nonce, units] as const),
-    ...going.map((row) => [row.nonce, BigInt(row.units)] as const),
+  const onTheWay = new Map<string, WithCard>([
+    ...takes.filter(({ asked }) => !asked).map((one) => [one.nonce, { ...canGo(one, now), ...one }] as const),
+    ...going.map(({ wallet, nonce, units, valid_from: from, dies_at: until }) => {
+      const goes = canGo({ validFrom: secondsOf(from), diesAt: toInstant(until) }, now);
+      return [nonce, { ...goes, wallet, units: BigInt(units) }] as const;
+    }),
   ]);
   const used = usedWithCards(
     shared,
-    [...onTheWay].filter(([nonce]) => !isPaid(nonce)).reduce((all, [, units]) => all + units, 0n),
+    [...onTheWay].filter(([nonce]) => !isPaid(nonce)).map(([, one]) => one),
     newest,
   );
   for (const { name, limit } of shared) {
@@ -275,19 +281,29 @@ export async function allowed(
     userId,
     wallet,
     takes,
-  }: { userId: string; wallet: string; takes: readonly { readonly nonce: string; readonly by: string | null; readonly units: bigint }[] },
+  }: {
+    userId: string;
+    wallet: string;
+    takes: readonly ({ readonly nonce: string; readonly by: string | null; readonly units: bigint } & Pick<
+      Terms,
+      'validFrom' | 'diesAt'
+    >)[];
+  },
 ) {
-  const held = takes.filter(({ by }) => by !== null);
-  const asked =
+  const held = takes.filter(({ by }) => by === app.network.cards);
+  // What stands already is read with everything else, and counts or is over by itself.
+  const fresh =
     held.length === 0
       ? []
-      : await tx<
-          { nonce: string }[]
-        >`SELECT nonce FROM signatures WHERE wallet = ${wallet} AND yes AND nonce IN ${tx(held.map(({ nonce }) => nonce))}`;
+      : await tx<{ nonce: string; asked: boolean }[]>`
+          SELECT t.nonce, ${askedFor(tx, tx`${wallet}`, tx`t.nonce`)} AS asked FROM unnest(${held.map(({ nonce }) => nonce)}::text[]) t(nonce)
+          WHERE NOT EXISTS (SELECT 1 FROM promises p WHERE p.wallet = ${wallet} AND p.nonce = t.nonce)`;
   // What a card pays by itself is a part of its limit, and that counts already.
   const it = await read(tx, app, {
     userId,
-    takes: held.map(({ nonce, units }) => ({ wallet, nonce, units, asked: asked.some((row) => row.nonce === nonce) })),
+    takes: held.flatMap(({ nonce, units, validFrom, diesAt }) =>
+      fresh.filter((row) => row.nonce === nonce).map(({ asked }) => ({ wallet, nonce, units, validFrom, diesAt, asked })),
+    ),
   });
   const names = new Map(takes.map(({ nonce, by }) => [nonce, (by === null ? tokenNumber : heldNumber)(wallet, nonce)] as const));
   const { said, onSince, now } = it;
@@ -464,14 +480,23 @@ export async function day(app: App, userId: string, amount: string | null): Prom
     await onePerson(tx, userId);
     const it = await read(tx, app, { userId });
     const { said, now } = it;
-    const then = withDay(said, amount === null ? null : toUnits(amount), { now, most: app.most });
+    const asks = (unheard: boolean) => withDay(said, amount === null ? null : toUnits(amount), { now, most: app.most, unheard });
+    let then = asks(false);
     const raises = then !== said && then.next !== null;
     // Asked only now, after the moment from which the day is counted: a freeze that comes after this answer is later than that, so it ends the raise.
-    if (raises) await notFrozen(app, userId);
-    const row = [then.day?.toString() ?? null, then.next?.day?.toString() ?? null, then.next?.from ?? null] as const;
+    if (raises) {
+      const [unheard] = await Promise.all([wentBefore(app, userId, now), notFrozen(app, userId)]);
+      then = asks(unheard);
+    }
+    const row = [
+      then.day?.toString() ?? null,
+      then.next?.day?.toString() ?? null,
+      then.next?.from ?? null,
+      then.next?.asked ?? null,
+    ] as const;
     await tx`
-      INSERT INTO payers (user_id, day_units, next_units, next_from) VALUES (${userId}, ${row[0]}, ${row[1]}, ${row[2]})
-      ON CONFLICT (user_id) DO UPDATE SET day_units = ${row[0]}, next_units = ${row[1]}, next_from = ${row[2]}`;
+      INSERT INTO payers (user_id, day_units, next_units, next_from, next_asked) VALUES (${userId}, ${row[0]}, ${row[1]}, ${row[2]}, ${row[3]})
+      ON CONFLICT (user_id) DO UPDATE SET day_units = ${row[0]}, next_units = ${row[1]}, next_from = ${row[2]}, next_asked = ${row[3]}`;
     // The 24 hours until it holds are only worth something to an owner who hears of it.
     if (raises && then.next !== null)
       await notice(tx, {

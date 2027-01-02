@@ -36,7 +36,7 @@ import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
 import { AS_NOW, boughtOf, cameUnseen, dayOf, soldInADay, unexplained } from './coins';
 import { COPY_UNREAD, copyStands } from './copied';
-import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
+import { haveOf, lacksPlace, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { askPassages, askSpending, coinsReadAt, departsOn, landedIn, leftWallet, listed, outOfSpending, passages } from './lists';
 import type { Moved } from './moved';
 import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
@@ -863,10 +863,16 @@ export const ownAccount: Live<Account> = derive((get): Known<Account> => {
   const everything = (whole.is === 'known' || whole.is === 'old') && !whole.value.stands ? whole.value.everything : null;
   return { ...now, value: { ...own, ...inTrading(get), ...(everything === null ? {} : { everything }), ...(moving ? { moving } : {}) } };
 });
-/** The same, only to be drawn (`plug.seen`): while a place doesn't answer it has the last whole total, and says from when that is. */
+/**
+ * The same, only to be drawn (`plug.seen`): while a place doesn't answer it has the last total from before, and says from when that is. Where a place is
+ * missing in the total it shows, of now or from before, it says that too (`part`).
+ */
 export const drawnAccount: Live<Account> = derive((get): Known<Account> => {
   const [now, whole] = [get(ownAccount), get(have)];
-  const last = 'value' in whole ? whole.value.stands : undefined;
-  if (!('value' in now) || !last || last.everything === null) return now;
-  return { is: 'old', value: { ...now.value, everything: last.everything }, at: last.since };
+  if (!('value' in now) || !('value' in whole)) return now;
+  const last = whole.value.stands;
+  const everything = last ? last.everything : (now.value.everything ?? null);
+  if (everything === null) return now;
+  const value = { ...now.value, everything, ...((last ? last.part : lacksPlace(whole.value)) ? { part: true as const } : {}) };
+  return last ? { is: 'old', value, at: last.since } : { ...now, value };
 });

@@ -658,15 +658,17 @@ contract AccountKeeperTest is KeeperKit {
     // Catches: somebody who pays with the everyday wallet alone, and counts as gone.
     function test_paying_with_the_daily_key_keeps_the_heir_out() public {
         bytes memory inherit = abi.encodeCall(AccountKeeper.inherit, (safe));
-        for (uint256 week; week < 60; ++week) {
+        for (uint256 week; week < 52; ++week) {
             _yes(daily, _payCall(shop, 10));
             _later(7 days);
             _no(heir, inherit, TOO_SOON);
             _no(heir, _takeCall(), NOT_ALLOWED);
         }
+        _yes(owner, abi.encodeCall(AccountKeeper.alive, (safe)));
         // Away for long, and the heir has asked already: each of the three ends it, and the heir waits all over again.
         bytes[3] memory calls = [_payCall(shop, 10), abi.encodeCall(AccountKeeper.alive, (safe)), abi.encodeCall(AccountKeeper.stopAll, (safe))];
         for (uint256 i; i < 3; ++i) {
+            if (i > 0) _yes(owner, calls[1]);
             _later(SILENCE);
             _yes(heir, inherit);
             _later(30 days - 1);
@@ -682,6 +684,69 @@ contract AccountKeeperTest is KeeperKit {
         _yes(heir, inherit);
         _later(30 days);
         _yes(heir, _takeCall());
+    }
+
+    // Catches: something that goes on paying with the everyday key, and the heir of somebody who died waits for good.
+    function test_the_daily_key_says_it_for_a_year_after_the_owners_own() public {
+        bytes memory inherit = abi.encodeCall(AccountKeeper.inherit, (safe));
+        _later(DAY);
+        // Any use of the owner's key begins the year anew.
+        _yes(owner, _payCall(shop, 1));
+        uint256 year = block.timestamp + YEAR;
+        _later(YEAR - 1);
+        _yes(daily, _payCall(shop, 10));
+        uint48 last = keeper.accountOf(safe).lastSeen;
+        require(last == block.timestamp, "the last second of the year doesn't count");
+        bytes[2] memory calls = [_payCall(shop, 10), abi.encodeCall(AccountKeeper.alive, (safe))];
+        kvm.warp(year);
+        for (uint256 i; i < 2; ++i) _yes(daily, calls[i]);
+        // It goes on paying, and says nothing any more.
+        while (block.timestamp + 30 days < uint256(last) + SILENCE) {
+            _later(30 days);
+            _yes(daily, calls[0]);
+            _no(heir, inherit, TOO_SOON);
+        }
+        kvm.warp(uint256(last) + SILENCE - 1);
+        _no(heir, inherit, TOO_SOON);
+        _later(1);
+        _yes(heir, inherit);
+        // Nor does it end the notice. The owner's own key does, up to the end, and with that the year begins anew for both.
+        for (uint256 i; i < 2; ++i) _yes(daily, calls[i]);
+        require(keeper.accountOf(safe).lastSeen == last && keeper.accountOf(safe).heirFrom == block.timestamp + 30 days, "it still counts");
+        _later(30 days);
+        _yes(owner, calls[1]);
+        _no(heir, _takeCall(), NOT_ALLOWED);
+        _later(YEAR - 1);
+        _yes(daily, calls[0]);
+        _later(uint256(SILENCE) - 1);
+        _no(heir, inherit, TOO_SOON);
+        _later(1);
+        _yes(heir, inherit);
+        _later(30 days);
+        _yes(daily, calls[0]);
+        _yes(heir, _takeCall());
+        require(_ownerNow() == heir, "the heir has nothing");
+    }
+
+    // Catches: a stop that the everyday key can't press any more, once it says nothing about the owner.
+    function test_after_the_year_the_daily_key_still_pays_and_stops() public {
+        _later(YEAR);
+        _yes(daily, _payCall(shop, 10));
+        _no(daily, _payCall(shop, 1_001), AccountKeeper.OverLimit.selector);
+        _yes(daily, abi.encodeCall(AccountKeeper.stopAll, (safe)));
+        _no(daily, _payCall(shop, 10), NOT_YOURS);
+        require(keeper.accountOf(safe).lastSeen == T0, "it still says that the owner is there");
+    }
+
+    // Catches: a new owner whose year began with the key before theirs.
+    function test_a_new_owner_has_a_year_of_their_own() public {
+        _later(YEAR);
+        _yes(shop, _recover(fresh));
+        _later(3 days);
+        _yes(fresh, _takeWith(_start()));
+        _later(YEAR - 1);
+        _yes(daily, _payCall(shop, 10));
+        require(keeper.accountOf(safe).lastSeen == block.timestamp, "the year of the key before");
     }
 
     // Catches: a payment that was refused, or a wallet that pays no more, and the heir of somebody who died waits for good.
@@ -799,8 +864,8 @@ contract AccountKeeperTest is KeeperKit {
     function test_waits_that_protect_nobody_are_refused() public {
         address f = address(keeper.factory());
         (address s, address h) = (keeper.singleton(), keeper.fallbackHandler());
-        AccountKeeper.Waits[10] memory bad;
-        for (uint256 i; i < 10; ++i) bad[i] = _waits();
+        AccountKeeper.Waits[11] memory bad;
+        for (uint256 i; i < 11; ++i) bad[i] = _waits();
         bad[0].agreed = 0;
         bad[1].slow = 1 days; // nobody would need a guardian's word
         bad[8].recovery = 1 days;
@@ -811,7 +876,8 @@ contract AccountKeeperTest is KeeperKit {
         bad[5].appeal = 0;
         bad[6].appeal = 9 days + 1; // the same
         bad[7].recovery = 14 days;
-        for (uint256 i; i < 10; ++i) {
+        bad[10].key = 90 days - 1; // the heir of somebody who pays every day
+        for (uint256 i; i < 11; ++i) {
             try new AccountKeeper(f, s, h, bad[i]) {
                 revert("taken");
             } catch {}

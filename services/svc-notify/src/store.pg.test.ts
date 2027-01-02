@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { afterAll, beforeEach, describe, expect, it, beforeAll } from 'vitest';
+import { wayGone } from './ways-gone.js';
 import { randomUUID, createHash } from 'node:crypto';
 import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { PostgresNotifyStore } from './store.js';
@@ -314,6 +315,25 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
     expect(await s.list(USER)).toEqual([]);
   });
 
+  // Catches: a doubt that reaches another person's address, or one confirmed since.
+  it('doubts an address confirmed before the account was taken back, and no other', async () => {
+    const s = store();
+    const yes = async (userId: string, at: string) => {
+      const verifyTokenHash = 'd'.repeat(64);
+      const verifyExpiresAt = new Date('2099-01-01T00:00:00.000Z');
+      await s.upsert({ userId, channel: 'email', address: 'a@example.com', locale: 'en', verifyTokenHash, verifyExpiresAt });
+      await s.markVerified(userId, 'email', verifyTokenHash, new Date(at));
+    };
+    await yes(USER, '2026-10-01T00:00:00.000Z');
+    await yes(OTHER_USER, '2026-10-01T00:00:00.000Z');
+    await s.doubt(USER, new Date('2026-10-01T00:00:00.000Z'));
+    expect(await s.verified(USER)).toHaveLength(1);
+    await s.doubt(USER, new Date('2026-10-02T00:00:00.000Z'));
+    expect(await s.verified(USER)).toEqual([]);
+    expect(await s.unverifiedChannels(USER)).toEqual(['email']);
+    expect(await s.verified(OTHER_USER)).toHaveLength(1);
+  });
+
   it('removeIfAddress deletes only when the stored address still matches', async () => {
     const s = store();
     const oldSub = JSON.stringify({
@@ -332,6 +352,68 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
 
     expect(await s.removeIfAddress(USER, 'push', newSub)).toBe(true);
     expect(await s.list(USER)).toHaveLength(0);
+  });
+});
+
+// Catches: whoever takes every other device and address away just before they loosen a limit, with nobody who remembers that there were any.
+describe.skipIf(!available)('whether a way of somebody went', () => {
+  const sql = postgres(URL, { max: 3, onnotice: () => {} });
+  const targets = new PostgresTargetStore(sql);
+  afterAll(() => sql.end());
+  const MINUTE = 60_000;
+  const [live, ended] = [randomUUID(), randomUUID()];
+  const gone = (
+    userId: string,
+    from = -MINUTE,
+    to = MINUTE,
+    signIns: () => Promise<Set<string> | 'unknown'> = async () => new Set([live]),
+  ) => wayGone({ sql, targets, liveSignIns: signIns }, userId, new Date(Date.now() + from), new Date(Date.now() + to));
+  const add = async (userId: string, channel: 'push' | 'email', address: string, signIn: string | null = null) => {
+    const verifyTokenHash = randomUUID();
+    await targets.upsert({
+      userId,
+      channel,
+      address,
+      locale: 'en',
+      verifyTokenHash,
+      verifyExpiresAt: new Date(Date.now() + MINUTE),
+      signIn,
+    });
+    return () => targets.markVerified(userId, channel, verifyTokenHash, new Date());
+  };
+  const device = () =>
+    JSON.stringify({ endpoint: `https://fcm.googleapis.com/fcm/send/${randomUUID()}`, keys: { p256dh: 'p', auth: 'a' } });
+
+  it('remembers one that was removed, replaced or signed out, for its owner alone and only when it was', async () => {
+    const [removed, replaced, out, other] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await (
+      await add(removed, 'push', device(), live)
+    )();
+    await (
+      await add(replaced, 'email', `${replaced}@example.com`)
+    )();
+    await (
+      await add(out, 'push', device(), ended)
+    )();
+    await (
+      await add(other, 'push', device(), live)
+    )();
+    expect([await gone(removed), await gone(replaced), await gone(other)]).toEqual([false, false, false]);
+    await targets.remove(removed, 'push');
+    // The new address isn't confirmed yet, and the old one hears nothing any more.
+    await add(replaced, 'email', `new-${replaced}@example.com`);
+    expect([await gone(removed), await gone(replaced), await gone(out), await gone(other)]).toEqual([true, true, true, false]);
+    expect(await gone(removed, -3 * MINUTE, -2 * MINUTE)).toBe(false);
+  });
+  it('says nothing where it can’t be known who is still signed in, and forgets one that was never confirmed', async () => {
+    const [me, never] = [randomUUID(), randomUUID()];
+    await (
+      await add(me, 'push', device(), live)
+    )();
+    await expect(gone(me, -MINUTE, MINUTE, async () => 'unknown')).rejects.toThrow();
+    await add(never, 'email', `${never}@example.com`);
+    await targets.remove(never, 'email');
+    expect(await gone(never)).toBe(false);
   });
 });
 

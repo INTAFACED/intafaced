@@ -157,7 +157,9 @@ export function Wallet() {
     p = usePlug(),
     online = useOnline(),
     now = useFeed(p.account),
-    last = useLast(now, p.seen?.account),
+    then = useLast(now, p.seen?.account),
+    // what all their wallets hold can be known while nobody has read this trading account, and then no figure of it stands here
+    last = then && inTrading(then.value).all !== null ? then : null,
     current = useDisplay(now),
     a: typeof now = last ? { is: 'known', value: last.value, at: 0 } : current,
     v = val(a),

@@ -68,24 +68,31 @@ export function format({ origin, keys, terms }) {
       const { isYes, why, said } = await call('GET', at(ref));
       return !isYes && why === 'order' ? { state: 'missing' } : read(must({ isYes, why, said }));
     },
-    // It signs shops up as well, and their bills are codes that any guest of it can pay. Nothing goes back from there: the dollars were never with us.
+    // It signs shops up as well, and their bills are codes that any guest of it can pay. With each bill it says whether it gives something back of it: the
+    // dollars were never with us, so nobody else can.
     till: {
       async shop({ owner, name, city }) {
         const { number: id } = must(await call('POST', '/shops', { owner, name, city }));
         return { number: id, merchant: id };
       },
       async bill({ bill, merchant, minor }) {
-        const { code } = must(await call('POST', '/bills', { bill, merchant, rupiah: number(minor) }));
-        return { code, theirs: bill };
+        const { code, refunds } = must(await call('POST', '/bills', { bill, merchant, rupiah: number(minor) }));
+        return { code, theirs: bill, refunds: refunds === true };
       },
       close: async ({ bill }) => void must(await call('POST', `/bills/${bill}/close`, {})),
       async paid({ bill }) {
         const { paidAt, receipt } = must(await call('GET', `/bills/${bill}`));
         return paidAt === null ? null : { at: Number(paidAt), receipt };
       },
-      refunds: false,
-      refund: () => Promise.resolve('refused'),
-      refunded: () => Promise.resolve('missing'),
+      async refund({ ref, paid, minor, units }) {
+        const back = { refund: ref, rupiah: number(minor), dollars: number(textOf(units, PLACES)) };
+        const { isYes, why, said } = await call('POST', `${at(paid)}/refunds`, back);
+        return !isYes && why === 'refund' ? 'refused' : { state: 'done', came: must({ isYes, why, said }).back };
+      },
+      async refunded({ ref, paid }) {
+        const { isYes, why, said } = await call('GET', `${at(paid)}/refunds?refund=${encodeURIComponent(ref)}`);
+        return !isYes && why === 'missing' ? 'missing' : { state: 'done', came: must({ isYes, why, said }).back };
+      },
     },
     heard({ headers, raw }) {
       const tag = headers['x-tag'];
