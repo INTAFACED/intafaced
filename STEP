@@ -1,14 +1,43 @@
-const old = await kit.another('laptop', 'older', { older: true });
-globalThis.old = old;
-const seen = {};
-old.page.on('response', async (r) => {
-  const u = new URL(r.url());
-  const j = await r.json().catch(() => null);
-  if (!j) return;
-  const s = JSON.stringify(j);
-  if (/1000|balance|rpc/i.test(s + u.pathname)) seen[u.pathname + u.search.slice(0, 300)] = s.slice(0, 700);
-});
-await old.page.goto(kit.PUBLIC + '/money');
-await new Promise((r) => setTimeout(r, 6000));
-print(await old.page.locator('main').innerText());
-for (const [k, v] of Object.entries(seen)) print(k + '\n   ' + v.replace(/0x[0-9a-f]{20,}/gi, '0x…'));
+// The real app and services. Only the amounts in two answers are replaced: the bank's balance, with a card hold, and the wallet's dollars.
+const SPEND = { balance: '125.509999', heldBack: '20', withdrawable: '105.509999' };
+const WALLET = '70.254999', ATOMS = 70254999n;
+let token = null;
+const fix = async (page) => {
+  await page.route('**/api/people-pay/v1/overview*', async (r) => {
+    const a = await r.fetch(); const j = await a.json().catch(() => null);
+    if (!j?.standing) return r.fulfill({ response: a });
+    await r.fulfill({ response: a, json: { ...j, free: WALLET } });
+  });
+  await page.route('**/api/bank/trpc/partnerHolds*', async (r) => {
+    const a = await r.fetch(); const j = await a.json().catch(() => null); const d = j?.result?.data;
+    if (!d?.balances?.length) return r.fulfill({ response: a });
+    Object.assign(d.balances[0], SPEND);
+    await r.fulfill({ response: a, json: j });
+  });
+  await page.route('**/api/protocol/trpc/embeddedWallet.readAll*', async (r) => {
+    const q = JSON.parse(new URL(r.request().url()).searchParams.get('input') ?? r.request().postData() ?? '{}');
+    const a = await r.fetch(); const j = await a.json().catch(() => null); const all = j?.result?.data?.answers;
+    if (!all) return r.fulfill({ response: a });
+    (q.reads ?? []).forEach((one, i) => {
+      const c = one.params?.[0];
+      if (one.method === 'eth_call' && c?.to?.toLowerCase() === token && c.data?.startsWith('0x70a08231') && all[i]) all[i] = { result: '0x' + ATOMS.toString(16).padStart(64, '0'), error: null };
+    });
+    await r.fulfill({ response: a, json: j });
+  });
+};
+const o = globalThis.old;
+o.page.on('response', () => {});
+const ov = o.page.waitForResponse((r) => r.url().includes('/people-pay/v1/overview') && r.ok());
+await o.page.reload();
+token = (await (await ov).json()).standing.token.toLowerCase();
+const ph = await kit.sameAt('phone', o, o.who, { shotName: (x) => `older-phone-${x}.webp` });
+for (const [size, one] of [['laptop', o], ['phone', ph]]) {
+  await fix(one.page);
+  for (const room of ['money', 'pay']) {
+    await one.page.goto(kit.PUBLIC + '/' + room);
+    await new Promise((r) => setTimeout(r, 7000));
+    const words = (await one.page.locator('body').innerText()).replace(/\s+/g, ' ');
+    print(size, room, (/You can spend.{0,260}/.exec(words) ?? [words.slice(0, 400)])[0]);
+    await one.snap(room);
+  }
+}
