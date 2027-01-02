@@ -186,14 +186,25 @@ export async function receiptFile({ till, counter }) {
   return name;
 }
 
-/** This shop's wallet opens with a passkey, which the app's window hasn't. A refund says where it can be confirmed, and nothing leaves the wallet. */
+/**
+ * A refund from a wallet that opens with a passkey, which the app's window hasn't: it says where that can be confirmed, and nothing leaves the wallet. Every
+ * wallet made here signs without one, so the page is told that this one doesn't, as it is of a wallet with a passkey.
+ */
 export async function refundElsewhere({ counter, shop, dollars }) {
   if (await counter.run(() => 'PublicKeyCredential' in window)) throw new Error('this window has passkeys now: refund in it instead');
+  const source = `{ const ask = fetch; globalThis.fetch = async (...asked) => {
+    const said = await ask(...asked);
+    if (!said.url.includes('embeddedWallet.status')) return said;
+    return new Response((await said.text()).replace(/,?"noPasskey":true/g, ''), { status: said.status, headers: said.headers });
+  }; }`;
   const before = await dollars(shop.wallet);
-  const button = /Hold to refund \$[\d.,]+/.exec(await counter.text())?.[0];
-  if (!button) throw new Error('no refund is offered');
+  await counter.send('Page.enable');
+  const { identifier } = await counter.send('Page.addScriptToEvaluateOnNewDocument', { source });
+  await counter.send('Page.reload');
+  const button = await until('a refund', async () => /Hold to refund \$[\d.,]+/.exec(await counter.text())?.[0], 60_000);
   await counter.press(button, 1300);
   await counter.says('This app can’t use passkeys. Open INTAFACED in your browser to confirm this. Nothing was signed or sent.');
+  await counter.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   return (await dollars(shop.wallet)) === before;
 }
 
