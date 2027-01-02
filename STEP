@@ -1,1 +1,1 @@
-console.log(Object.keys(globalThis).slice(-10), globalThis.url)
+return [typeof globalThis.url, String(globalThis.url).slice(0,60), page.url()]
