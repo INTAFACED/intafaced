@@ -5065,6 +5065,23 @@ live/rooms/get-paid/web.ts
   .connect → done
   .file → done
   .text → done | value
+live/rooms/group/index.ts
+  .agree → fee
+  .fee → fee
+  .look → fee
+  .most → mostBps
+  .open → open
+  .wallet → wallet
+  =known → value
+  =one → value
+  =own → wallet ×2
+  =owner → wallet ×5
+  =parts → add#0:cost.leaderBps | add#0:cost | add#1:cost.appBps | add#1:cost
+  =same → wallet
+  =share → mul·half-up | mul#0:bps | mul#1:SHARE
+live/rooms/group/page.ts
+  .value → value
+  =owner → wallet ×5
 live/rooms/index.ts
   .now → value
   =all → value | goes
@@ -7354,6 +7371,9 @@ ui/desk/boxes/say.ts
   =score → min#0:min·1 ×2
   say() → add#0:kind
   there, so # → left
+ui/desk/boxes/shared-desk.ts
+  .h → max·500 | max#1:h
+  =has → made
 ui/desk/boxes/store.ts
   () → left ×3 | add#0:f | charts.left | from | now.away
   .away → now.away ×2
@@ -13688,6 +13708,44 @@ ui/rooms/get-paid/web.tsx
   of=Your wallet → shop.wallet
   onChange=Shop address → target.value | target
   onChange=Shop name → target.value | target
+ui/rooms/group/edit.tsx
+  .name → target.value | target
+  .volume → volume24h
+  =found → volume ×2
+  =mine → made
+  =names → open
+  =ready → made
+  onChange=<input → target.value ×2 | target ×2
+  onChange=Add a market → target.value | target
+  onChange=Your desks → target.value | target
+  onClick=<button → add#0:id
+  onKeyDown=Add a market → add#0:m.id
+ui/rooms/group/page.tsx
+  # now → running
+  # still open, not counted: → open
+  # to → from
+  .is → value
+  =count → max·1
+  =high → max·0.8 | abs#0:net
+  =left → abs#0:off
+  =most → max·0 | abs#0:net
+  =net → net
+  =read → value
+  =signed → usd·2 | of
+  =sure → unknown
+  =volume → volume24h
+  =zone → abs#0:off
+  Best trade → best
+  Every futures trade closed on #, #.# After fees and funding. → net
+  Lost → losses
+  Sessions() listed#0 → sessions
+  Sessions() listed#1 → now
+  Won → gains
+  Worst trade → worst
+  className=<span → net
+  unding and part closes on those so far: #. → taken
+  useVolume() short#0 → volume
+  – Worst trade – No trade was opened and closed in this time. → net
 ui/rooms/group/parts.tsx
   .all → add#0:exchange | add#1:leader | add#2:ours
   .places → max·2
@@ -15213,6 +15271,8 @@ live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 19 | 17
 live/rooms/get-paid/web.ts → 0 | 1
+live/rooms/group/index.ts → 12 | 17
+live/rooms/group/page.ts → 0 | 6
 live/rooms/index.ts → 10 | 5
 live/rooms/limits/index.ts → 7 | 8
 live/rooms/limits/limits.feature.ts → 0 | 1
@@ -15371,13 +15431,13 @@ ui/desk/after/missed.ts → 7 | 3
 ui/desk/after/receipt.ts → 1 | 0
 ui/desk/after/while-away.feature.ts → 0 | 1
 ui/desk/asked.ts → 2 | 0
-ui/desk/boxes/Boxes.tsx → 3 | 2
+ui/desk/boxes/Boxes.tsx → 5 | 2
 ui/desk/boxes/desks.ts → 12 | 0
 ui/desk/boxes/glide.ts → 3 | 0
 ui/desk/boxes/kinds.ts → 1 | 0
 ui/desk/boxes/layout.ts → 1 | 0
 ui/desk/boxes/say.ts → 8 | 0
-ui/desk/boxes/store.ts → 3 | 1
+ui/desk/boxes/store.ts → 3 | 2
 ui/desk/boxes/workspace.feature.ts → 0 | 1
 ui/desk/chart/Cards.tsx → 11 | 3
 ui/desk/chart/Chart.tsx → 8 | 7
@@ -15608,6 +15668,11 @@ ui/rooms/get-paid/room.tsx → 4 | 6
 ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
 ui/rooms/get-paid/web.tsx → 1 | 2
+ui/rooms/group/copies.ts → 1 | 1
+ui/rooms/group/edit.tsx → 1 | 4
+ui/rooms/group/group.feature.ts → 0 | 1
+ui/rooms/group/inside.tsx → 3 | 4
+ui/rooms/group/page.tsx → 2 | 16
 ui/rooms/group/parts.tsx → 1 | 4
 ui/rooms/limits/parts.tsx → 3 | 4
 ui/rooms/passes/barcode.tsx → 0 | 1
