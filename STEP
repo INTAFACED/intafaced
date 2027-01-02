@@ -1,4 +1,6 @@
-await page.getByRole('checkbox', {name:'Stop loss'}).first().uncheck(); await page.waitForTimeout(2000);
-await page.getByRole('button', {name:/^Review/}).first().click(); await page.waitForTimeout(4000);
-await t.snap('stop-review');
-print((await page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(x=>/confirm|place|hold|review|change|allow/i.test(x)).join(' | '));
+await page.getByRole('button', {name:/^Confirm buy BTC/}).first().click(); await page.waitForTimeout(8000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+await t.snap('stop-placed');
+print((await page.locator('body').innerText()).match(/Open orders[\s\S]{0,60}/)?.[0]);
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(6000);
+print(await t.long('SOL', 5000, {stop:false}));
