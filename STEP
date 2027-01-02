@@ -1,2 +1,17 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"plants":["a hold let go too early that sends, on the phone"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAh8Bsn+QIGkRxKzDQevx2\nc7Sk2Hu9SVxi0AacWn5Q7UE2QeOHHhIWemUa26dgeQM8nu0LQp68fnmutKePVT4E\nJdFTo+f6fWOCnXXSPTwks9GYC8Y4EIBIFthTtpDvTuAcMdNZSrn9qWVw30tpB8F8\ngLWjhkRjQD0F71q1tCWnJYz/ltZ3iF7Lz8qxEKAQMji2bpgmeJeXHLOGx/OoVBHk\nlGDrA7GqvttdMqLl0OU8uzBFXuZB6R9dr/eF3e1Vjx4GjKAhalF7GT+Out+oaSut\nJSW6AjyMpGlSzabgyo6BmJRbpPFBi35jiM0Nt32D0bDl8gn94zyw+avGc+sjlFTA\nXZAD+cUkQVEOTcmpwhOhIS66bCarVRNuJjO5ZmRiRBJgyxQzZc6EAYUMDQs+UHn/\nAdCHzs+SZUgbmzJT18DuSLgm/p73V6zMqHiXadYsHk2miu2wEP4m89IeefIbx6yA\nxBS5h5Wk0GZnaR8wvqFa4gJwaUCJZg4FOxmE/Gs9MYuY0/eM5ETqOocnlaB4cQGP\nlfBW5k+30x5w/nL946YlDICtTzQ16GEbM6sds4nnbT4E0FEBY1DTWmH7Kwyb/j6j\n7l9t3NYfqr9TSFJxVfNReUOo1RJfK08EKq/GqIWnzxe3kAqKiCZenpRhyCIxDMvE\n308sSoV2CJR66FEOeeYbt+8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+const seen = [];
+page.on('response', async (r) => {
+  const u = r.url();
+  if (!/venue(\/|%2F)market(s\b|-rules|-figures)/.test(u)) return;
+  const asks = new URL(u).searchParams.getAll('ask');
+  const size = (await r.body().catch(() => '')).length;
+  let parts = [];
+  if (asks.length) { const a = (await r.json().catch(() => ({}))).answers ?? []; parts = asks.map((q, i) => [q.split('?')[0].split('/').pop(), a[i]?.status, JSON.stringify(a[i] ?? '').length]).filter(([n]) => /^market(s|-rules|-figures)$/.test(n)); }
+  seen.push({ status: r.status(), size, parts: parts.length ? parts : new URL(u).pathname });
+});
+await t.both('/home');
+print(await t.long('BTC', 1000));
+await page.waitForTimeout(66000);
+await t.both('/desk');
+print(await t.close('BTC'));
+await t.both('/coin/ETH-PERP');
+print(JSON.stringify(seen));
