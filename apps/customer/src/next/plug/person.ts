@@ -557,6 +557,8 @@ export type PersonOrder =
   | { do: 'close account' }
   | { do: 'keep account' }
   // keys
+  /** One that only reads, for a program of theirs. It is shown once, and ends by itself. */
+  | { do: 'make key'; name: string }
   | { do: 'end key'; id: string; why?: string }
   | { do: 'end all keys' }
   | { do: 'stop trading for me'; id: Trader['id'] }

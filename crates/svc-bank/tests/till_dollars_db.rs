@@ -3,7 +3,8 @@
 //! svc-get-paid does (its own side: services/svc-get-paid/test/counter.test.ts).
 use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{
-    Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call_as, principal_in, text, uuid, with_settings,
+    Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call_as, count, principal_in, text, uuid,
+    with_settings,
 };
 use crate::shop_payments_db::identity;
 use service_kit::json::{self, Json};
@@ -420,6 +421,51 @@ fn a_cashier_asks_before_the_sale_is_final_and_a_signed_refund_answers_it() {
     assert!(reads(HOLDER).is_empty());
     assert!(reads(OTHER).is_empty());
     assert!(home().is_empty());
+}
+
+// Catches: dollars paid with a code that go back on a manager's word, without the owner's wallet.
+#[test]
+fn a_manager_only_asks_for_dollars_that_came_with_a_code() {
+    let Some((k, sales, _bank)) = kit() else {
+        return;
+    };
+    ask(&k, HOLDER, "tillShop", &[("name", "Corner")]).ok();
+    let ayu = uuid();
+    let hire = [("id", &*ayu), ("name", "Ayu"), ("pin", "482913")];
+    ask(&k, HOLDER, "tillHire", &hire).ok();
+    let role = [("id", &*ayu), ("role", "manager")];
+    ask(&k, HOLDER, "tillRole", &role).ok();
+    let most = [("one", "2000"), ("day", "5000")];
+    ask(&k, HOLDER, "tillLimits", &most).ok();
+    let enter = [("staff", &*ayu), ("pin", "482913")];
+    ask(&k, OTHER, "tillEnter", &enter).ok();
+    let (sale, id) = (uuid(), uuid());
+    sell(&k, HOLDER, &sale, "1500");
+    sell(&k, HOLDER, &sale, "1500").ok();
+    set(&sales, &sale, "paid");
+
+    let said = ask(&k, OTHER, "tillSales", &[]).ok();
+    assert_eq!(text(said.get("limits").unwrap(), "one"), "2000");
+    assert_eq!(list(&said, "sales").len(), 1);
+    assert!(list(&said, "gives").is_empty());
+    let back = [("id", &*id), ("sale", &*sale), ("minor", "500")];
+    let with_hand = [back[0], back[1], back[2], ("staff", &*ayu)];
+    assert_ne!(ask(&k, OTHER, "tillRefund", &with_hand).0, 200);
+    for table in ["shop_refunds", "till_cash"] {
+        let rows = format!("SELECT count(*) FROM bank.{table}");
+        assert_eq!(count(&k, &rows), 0, "{table}");
+    }
+    // They ask, and it stands on the owner's Home at once, where only the owner can sign it.
+    ask(&k, OTHER, "tillAsk", &back).ok();
+    let home = |user: &str| {
+        let who = principal_in(user, CUSTOMER, ONE);
+        list(
+            &call_as(&k, who, "bankPay.tillAsks", &Json::Null).ok(),
+            "asks",
+        )
+        .len()
+    };
+    assert_eq!((home(HOLDER), home(OTHER)), (1, 0));
 }
 
 // Catches: a question on Home about a sale that the network took back, which nobody could answer.

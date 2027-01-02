@@ -12,6 +12,12 @@ import { createReads, type Reads } from './reads';
 import { alertWaysOf, type Told } from './telling';
 import { tellingOf } from './telling-words';
 
+/** The passkey itself is the browser's: here it always signs. */
+vi.mock('../../../features/session/plain', async (real) => ({
+  ...(await real<typeof import('../../../features/session/plain')>()),
+  signAssertion: async () => ({ ok: true, data: { id: 'signed' } }),
+}));
+
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
 /** As much of an answer as the code under test reads, and each field of it checked. */
 function partial<T>(one: Some<T>): T;
@@ -443,6 +449,43 @@ describe('a change to the account', () => {
     expect(sent.at(-1)!.input).toEqual({ email: 'somebody@example.com', code: '123456', newPassword: 'another long password' });
   });
 
+  // Catches: a key made here that can trade or never ends, a second one out of a passkey that was asked twice, and one whose answer got lost told as "nothing happened".
+  it('makes a key that only reads, once, and says so when it can’t be shown', async () => {
+    const service = (...answers: unknown[]) =>
+      orders(facts(1), (path) => (path === 'developerKeys.create' ? answers.shift() : { ok: true, data: {} }));
+    const well = service(
+      { ok: false, reason: 'error', code: 'auth.webauthn_invalid', message: 'x' },
+      { ok: true, data: { key: 'ifc_TEST' } },
+    );
+    const from = Date.now();
+    const ask = asked(await well.do({ do: 'make key', name: '  My spreadsheet ' }));
+    expect(ask.good).toEqual(['passkey']);
+    expect(well.sent).toEqual([]);
+    expect(await well.prove(ask, { with: 'passkey' })).toMatchObject({ result: 'refused', code: 'auth.webauthn_invalid' });
+    const made = await well.prove(ask, { with: 'passkey' });
+    if (made.result !== 'done') throw new Error(JSON.stringify(made));
+    expect(made.once?.[0]?.show()).toEqual(['ifc_TEST']);
+    expect(JSON.stringify(made)).not.toContain('ifc_TEST');
+    const [first, second] = well.sent.filter(({ path }) => path === 'developerKeys.create').map(({ input }) => input);
+    expect(second).toEqual(first);
+    expect(first).toMatchObject({ name: 'My spreadsheet', scopes: ['trade:read'], factorProof: { webauthn: { id: 'signed' } } });
+    const days = (Date.parse(String(first!['expiresAt'])) - from) / 86_400_000;
+    expect(days).toBeGreaterThanOrEqual(90);
+    expect(days).toBeLessThan(90.01);
+
+    for (const lost of [
+      { ok: false, reason: 'unreachable', message: '' },
+      { ok: true, data: { key: null, replayed: true } },
+    ]) {
+      const silent = service(lost);
+      const answer = await silent.prove(asked(await silent.do({ do: 'make key', name: 'Journal' })), { with: 'passkey' });
+      expect(answer).toMatchObject({ result: 'unanswered', words: expect.stringContaining('end it and make another') });
+      expect(silent.reread).toContain('keys');
+    }
+    expect(await orders(facts(0)).do({ do: 'make key', name: 'Journal' })).toMatchObject({ result: 'refused', code: 'next.no_factor' });
+    expect(await orders({}).do({ do: 'make key', name: 'Journal' })).toMatchObject({ result: 'refused', code: 'next.unread' });
+  });
+
   // Catches: "No key works any more" told to somebody whose thief still holds one: nobody had read the list, one wasn't ended, or its answer got lost.
   it('says that no key works only when the service says so', async () => {
     const key = (id: string, revoked = false) => ({ id, name: id, prefix: 'ik', revoked, revokedAt: null, expiresAt: null });
@@ -820,7 +863,7 @@ describe('a notice about money', () => {
         ...partial<Notification>({
           id: 'n',
           kind: 'bank.shop.refund_asked',
-          title: 'A cashier asks for a refund',
+          title: 'A refund waits for an answer',
           body: '',
           createdAt: '2027-01-02T10:00:00Z',
         }),

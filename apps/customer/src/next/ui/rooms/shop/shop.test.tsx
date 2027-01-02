@@ -6,7 +6,7 @@ import { bookFile, monthOf, named } from '../../../live/rooms/shop/file.ts';
 import { HOLD } from '../../../base/use-hold.ts';
 import { still } from '../../../base/known.ts';
 import type { Plug } from '../../../plug.ts';
-import type { Book, Cashier, Gap, Guests, RefundAsk, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { Book, Cashier, Gap, Guests, RefundAsk, Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
 import { asCode } from './shop.tsx';
 import { leftOf } from './back.tsx';
@@ -444,7 +444,72 @@ it('has one way to give back while a request is open, for the sum the owner mean
   expect(giveBack.mock.calls[0]![0].id).not.toBe(ask.id);
   await again.close();
 });
-// Catches: a manager who can give money back or change the shop, one who can't close the day, and a cashier who reads what only a manager may.
+// Catches: a manager who gives back more than the owner allows, twice for one request, or what only the owner may, and one who is stuck above their limit.
+it('lets a manager give back up to what the owner allows, and ask for the rest', async () => {
+  const ask: RefundAsk = { id: '5c3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '20000', by: 'Made', atMs: now, no: false },
+    buttons = (host: HTMLElement) => [...host.querySelectorAll('button')].map((one) => one.textContent),
+    giveBack = vi.fn<ShopPart['giveBack']>(async () => 'done'),
+    drawn = (upTo: string | undefined, asks: RefundAsk[] = []) =>
+      draw(id, {
+        ...till([]),
+        giveBack,
+        day: async () => ({ checked: true, shop, me: 'Ayu', manages: true, staff: [], sales: [{ ...paid, by: 'Made', upTo }], asks }),
+      });
+  const asked = await drawn('30000', [ask]);
+  expect(buttons(asked.host)).not.toContain('Ask for a refund');
+  await asked.write('30.001');
+  expect(asked.host.textContent).toContain('You can give back up to Rp 30,000 of this sale now. Ask the owner for more.');
+  expect(asked.host.querySelector('.hold')!.getAttribute('aria-disabled')).toBe('true');
+  await asked.write('20.000');
+  await hold(asked.host);
+  expect(giveBack.mock.calls).toEqual([[{ id: ask.id, sale: id, minor: '20000' }]]);
+  await asked.close();
+  for (const upTo of ['19999', undefined]) {
+    const owners = await drawn(upTo, [ask]);
+    expect(owners.host.querySelector('.hold')).toBeNull();
+    expect(owners.host.textContent).toContain('Only the owner can give it back.');
+    await owners.close();
+  }
+
+  const some = await drawn('30000');
+  expect(buttons(some.host)).toEqual(expect.arrayContaining(['Give money back', 'Ask for a refund']));
+  await some.press('Give money back');
+  expect(some.host.textContent).toContain('Hold to give back Rp 30,000');
+  await some.close();
+  const all = await drawn('45000');
+  expect(buttons(all.host)).not.toContain('Ask for a refund');
+  await all.close();
+  const none = await drawn(undefined);
+  expect(buttons(none.host)).not.toContain('Give money back');
+  await none.close();
+});
+it('lets the owner say how much managers give back, and nothing until both amounts stand', async () => {
+  let limits: ShopDay['limits'] = null;
+  const ayu = { id: '3a3f2222-30b9-4155-8813-ba61ff346495', name: 'Ayu', manages: true },
+    set = vi.fn<ShopPart['limits']>(async (most) => void (limits = most && { ...most, used: '20000' })),
+    drawn = (staff: Cashier[]) =>
+      draw('cashiers', { ...till([]), limits: set, day: async () => ({ checked: true, shop, me: null, staff, sales: [], limits }) });
+  const nobody = await drawn([{ ...ayu, manages: false }]);
+  expect(nobody.host.textContent).not.toContain('Refunds by managers');
+  await nobody.close();
+  const page = await drawn([ayu]);
+  expect(page.host.textContent).toContain('They give nothing back until you set both amounts.');
+  await page.write('100.000', 0);
+  await page.send();
+  await page.write('50.000', 1);
+  expect(page.host.textContent).toContain('One sale can’t be more than the amount for 24 hours.');
+  await page.send();
+  expect(set).not.toHaveBeenCalled();
+  await page.write('500.000', 1);
+  await page.send();
+  expect(set).toHaveBeenLastCalledWith({ one: '100000', day: '500000' });
+  expect(page.host.textContent).toContain('Rp 20,000 of Rp 500,000 given back in the last 24 hours.');
+  await page.press('No refunds by managers');
+  expect(set).toHaveBeenLastCalledWith(null);
+  expect(page.host.textContent).toContain('They give nothing back until you set both amounts.');
+  await page.close();
+});
+// Catches: a manager who can change the shop, one who can't close the day, and a cashier who reads what only a manager may.
 it('gives a manager every sale, the cashiers and the book, and nothing that is the owner’s alone', async () => {
   const made = { id: '3a3f2222-30b9-4155-8813-ba61ff346495', name: 'Made' },
     ask: RefundAsk = { id: '5c3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '40500', by: 'Made', atMs: now, no: false },

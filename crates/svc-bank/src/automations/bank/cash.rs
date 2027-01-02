@@ -35,7 +35,7 @@ struct Open {
     last: String,
     has: i64,
 }
-fn lock(tx: &mut postgres::Transaction<'_>, shop: &str) -> Result<(), Refusal> {
+pub(super) fn lock(tx: &mut postgres::Transaction<'_>, shop: &str) -> Result<(), Refusal> {
     tx.query_opt(
         "SELECT 1 FROM bank.till_shops WHERE user_id=$1 AND name IS NOT NULL FOR UPDATE",
         &[&shop],
@@ -487,6 +487,7 @@ impl Bank {
             lock(tx, owner)?;
             if again(tx, owner, staff, &line)?.is_none() {
                 at.still(tx)?;
+                super::gives::allows(tx, at, (id, of, minor), now)?;
                 let drawer = open(tx, owner)?.ok_or_else(|| {
                     no("Open the drawer first. Cash goes back out of it.".to_owned())
                 })?;

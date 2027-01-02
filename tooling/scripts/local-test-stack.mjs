@@ -3166,6 +3166,7 @@ export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.e
       ? { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }
       : {}),
     ...(startsPractice(kind) && env.PRACTICE_VENUE_LENDS === 'on' ? { PRACTICE_VENUE_LENDS: 'on' } : {}),
+    ...(kind === 'practice-test' && env.TEST_VENUE_LIKE_REAL === 'on' ? { TEST_VENUE_LIKE_REAL: 'on' } : {}),
     TEST_VENUE_STRICT: strictOn ? 'on' : 'off',
     LOCAL_STACK_HL_RECORDING: hl.recording ?? '',
     LOCAL_STACK_HL_TRADER: hl.trader ?? '',
