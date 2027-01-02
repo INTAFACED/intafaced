@@ -150,6 +150,7 @@ async function open(url, wallet) {
       await context.close();
     },
     text: () => page.locator('body').innerText(),
+    reload: async () => void (await page.reload()),
   };
 }
 
@@ -224,9 +225,11 @@ const venue = {
   },
 };
 const RPC = ['--rpc', 'https://arb1.arbitrum.io/rpc'];
-const PLAN = ['--name', 'first', '--usd', '30', '--deposit', '50', '--withdraw', '20', ...RPC];
-const SMALL = ['--name', 'first', '--usd', '30', ...RPC];
-const NEXT = (name) => ['--name', name, '--usd', '30', ...RPC];
+const PLAN = ['--usd', '30', '--deposit', '50', '--withdraw', '20', ...RPC];
+const SMALL = ['--usd', '30', ...RPC];
+/** Another trade under the same lock, which nobody gets. */
+const OTHER = ['--usd', '25', ...RPC];
+const OVER = /the order of this lock went out before, and there is no second one\. Look at Positions at the exchange now, and close there what is open\. Then shut the lock: a new try is another day/;
 /** One run of the trade command; `held` stops opening the page by itself. */
 function trade(account, args, { withFee = true } = {}) {
   const all = ['packages/venue-hyperliquid/dist/first-trade/run.js', '--account', account.address, ...args];
@@ -267,7 +270,7 @@ const until = async (look, seconds = 90) => {
 /** The two sign by hand what the sign command writes: for the cases after the first. */
 async function release(
   accounts,
-  { commit = COMMIT, ends = new Date(Date.now() + 86_400_000), by = founders, largest = '60', day = '60', second = null } = {},
+  { commit = COMMIT, ends = new Date(Date.now() + 86_400_000), by = founders, largest = '32', day = '32', second = null } = {},
 ) {
   const text = (c) =>
     releaseText({
@@ -283,17 +286,25 @@ async function release(
   fs.writeFileSync(`${LOCK}/release.json.new`, JSON.stringify({ text: text(commit), signatures }));
   fs.renameSync(`${LOCK}/release.json.new`, `${LOCK}/release.json`);
 }
+/** A day goes by for the count. Only the rehearsal writes in it: nobody can turn the clock of these machines. */
+const aged = () => {
+  const ages = (at) => `new (require('node:sqlite').DatabaseSync)('${at}').exec('UPDATE taken SET at_ms = at_ms - 90000000')`;
+  if (DOCKER) docker('run', '--rm', '-v', `${venue.named}:/d`, 'intafaced:live', 'node', '-e', ages('/d/real-money.sqlite'));
+  else execFileSync('node', ['-e', ages(`/tmp/tally-${venue.named}.sqlite`)]);
+};
 const shut = () => fs.rmSync(`${LOCK}/release.json`, { force: true });
 const state = (who) => far('state', { owner: who.address });
 /** Whatever went wrong: nothing went out twice. */
 async function once(who, names = 1) {
   const { acted } = await state(who);
-  // One that got lost on its way never reached the exchange. Its name may be used once more, when it can no longer land.
-  const orders = acted.filter((a) => a.what === 'order' && a.answer !== 'lost');
+  const orders = acted.filter((a) => a.what === 'order');
   const ids = orders.flatMap((a) => a.orders.map((o) => o.id));
   const done = (what) => acted.filter((a) => a.what === what && a.done).length;
   check('no order went out twice', new Set(ids).size === ids.length, ids.join(' '));
-  check('at most one order for each name opened anything', orders.filter((a) => a.orders.some((o) => !o.closes)).length <= names);
+  check(
+    'at most one order for each name opened anything',
+    orders.filter((a) => a.orders.some((o) => !o.closes)).length <= names,
+  );
   check('at most one deposit and one way out were done', done('deposit') <= 1 && done('sendToEvmWithData') + done('withdraw3') <= 1);
 }
 const flat = async (who) => {
@@ -385,7 +396,8 @@ const SETS = {
     const { default: pw } = await import(
       pathToFileURL(createRequire(path.join(REPO, 'apps/customer/package.json')).resolve('@playwright/test')).href
     );
-    const mm = await metamask({ chromium: pw.chromium, extension: process.env.METAMASK, pictures: process.env.PICTURES, say });
+    const shown = [];
+    const mm = await metamask({ chromium: pw.chromium, extension: process.env.METAMASK, pictures: process.env.PICTURES, say: (line) => (shown.push(line), say(line)) });
     await far('reset');
     const who = { address: await mm.address('http://127.0.0.1:9100/blank') };
     await far('wallet', { owner: who.address, usdc: '60' });
@@ -399,11 +411,7 @@ const SETS = {
     fs.writeFileSync(`${process.env.BOXES}/values-filled.sh`, values);
     const told = box('values-filled');
     await told.ended;
-    check(
-      'the four values come back',
-      [COMMIT, founders[1].address, who.address].every((v) => told.out.includes(v)),
-      told.out,
-    );
+    check('the four values come back', [COMMIT, founders[1].address, who.address].every((v) => told.out.includes(v)), told.out);
     say('=== 4. both sign');
     const one = box('sign-first');
     const first = await mm.open(through_(await one.page()));
@@ -415,7 +423,10 @@ const SETS = {
     await two.ended;
     await second.close();
     check('both have signed', two.code === 0 && /both have signed/.test(two.out), two.out);
-    say('=== 5. start');
+    say('=== 5. the clock, and start');
+    const clock = box('clock');
+    await clock.ended;
+    check('the clock is set by itself', /System clock synchronized: yes/.test(clock.out), clock.out);
     const start = box('start');
     await start.ended;
     check('it says venue.listening', /venue\.listening/.test(start.out), start.out);
@@ -427,6 +438,17 @@ const SETS = {
     check('the last line is the one the page names', /done: every amount above is what the exchange says/.test(it.out));
     for (const words of ['deposited 50 USDC', '49.8', 'bought, with a stop at', 'sold half', 'sold the rest', 'no position left'])
       check(`it said "${words}"`, it.out.includes(words));
+    const wallet = shown.filter((l) => l.includes('MetaMask: '));
+    for (const [what, words] of [
+      ['what is signed first allows trading alone', /Allows: trade /],
+      ['it holds 32 and 32, and ends', /Largest single amount: 32 USD.*Largest total in 24 hours: 32 USD.*Ends: 20/],
+      ['the permission names USDC, Circle and 50', /Interacting with 0xaf88…32268e5831 .*To: 0xA95d9\.\.\.E4fcE Value: 50000000 /],
+      ['the payment goes to Circle', /Transaction request.*Interacting with 0xA95d…f3c08E4fcE/],
+      ['the key is named first-trade', /ApproveAgent.*AgentName: first-trade valid_until/],
+      ['its end has no address', /AgentAddress: 0x00000\.\.\.00000 AgentName: first-trade Nonce/],
+      ['the way out names the own wallet in full', new RegExp(`Amount: 20 .*DestinationRecipient: ${who.address.toLowerCase()} `)],
+    ])
+      check(`MetaMask shows it: ${what}`, wallet.some((l) => words.test(l)));
     check('the wallet was asked five times', it.out.split('in the wallet: ').length - 1 === 5);
     await flat(who);
     await once(who);
@@ -456,20 +478,7 @@ const SETS = {
     await far('wallet', { owner: address, usdc: '60' });
     shut();
     say('=== the release, signed in MetaMask');
-    const signing = signIt(address, [
-      '--commit',
-      COMMIT,
-      '--accounts',
-      address,
-      '--allows',
-      'trade',
-      '--largest',
-      '60',
-      '--day',
-      '60',
-      '--ends',
-      tomorrow(),
-    ]);
+    const signing = signIt(address, ['--commit', COMMIT, '--accounts', address, '--allows', 'trade', '--largest', '32', '--day', '32', '--ends', tomorrow()]);
     const sheet = await mm.open(through_(await signing.page()));
     check('signed', (await signing.ended) === 0 && /signed once/.test(signing.out), signing.out);
     await sheet.close();
@@ -512,9 +521,9 @@ const SETS = {
       '--allows',
       'trade',
       '--largest',
-      '60',
+      '32',
       '--day',
-      '60',
+      '32',
       '--ends',
       ends,
     ]);
@@ -522,20 +531,7 @@ const SETS = {
     venue.start('money0');
     check('with one signature it refuses', /refused.*two signatures/.test(await venue.says()), venue.logs());
     venue.gone();
-    const own = await sign(founders[1], [
-      '--commit',
-      'f'.repeat(40),
-      '--accounts',
-      who.address,
-      '--allows',
-      'trade',
-      '--largest',
-      '60',
-      '--day',
-      '60',
-      '--ends',
-      ends,
-    ]);
+    const own = await sign(founders[1], ['--commit', 'f'.repeat(40), '--accounts', who.address, '--allows', 'trade', '--largest', '32', '--day', '32', '--ends', ends]);
     check("the second founder can't write another one over it", own.code === 1 && /is there already/.test(own.out), own.out);
     const wrong = await sign(founders[0], []);
     check('the first one signing twice is refused', wrong.code === 1 && /signed it already/.test(wrong.out), wrong.out);
@@ -563,16 +559,24 @@ const SETS = {
     await once(who);
     say('--- the same command once more');
     const again = await through(who, PLAN);
-    check('under the old name it refuses', /already placed its order/.test(again.out));
+    check('it stops before the wallet is asked', OVER.test(again.out) && !/in the wallet|nothing was bought/.test(again.out), again.out);
     await once(who);
-    say('--- another name, under the same lock');
-    const more = await through(who, NEXT('second'));
-    check('the lock lets no second order through', more.code === 1 && /24 hours|a day|largest total/i.test(more.out), more.out);
+    say('--- another trade under the same lock: a smaller one, one with a name, and one with money beside it');
+    const more = await through(who, OTHER);
+    check('a smaller one is not let through', more.code === 1 && OVER.test(more.out), more.out);
+    const named = await through(who, ['--name', 'second', ...OTHER]);
+    check('a name is refused', named.code === 1 && /--name is not taken here: the lock names its one trade/.test(named.out), named.out);
+    const paying = await through(who, [...OTHER, '--deposit', '10']);
+    check('nothing is paid in for it either', paying.code === 1 && OVER.test(paying.out) && !/in the wallet/.test(paying.out), paying.out);
+    say('--- both sign another text on the same day, with the count as it is');
+    await release([who], { ends: new Date(Date.now() + 80_000_000) });
+    const signed = await through(who, OTHER);
+    check('the count of the day lets nothing more through', signed.code === 1 && /24 hours/.test(signed.out), signed.out);
     await once(who);
     await flat(who);
     say('--- the lock is shut: rm release.json');
     shut();
-    const closed = await through(who, NEXT('third'));
+    const closed = await through(who, OTHER);
     check('nothing opens any more', /the lock is shut: refused: there is no release/.test(closed.out));
     await once(who);
     venue.gone();
@@ -585,21 +589,84 @@ const SETS = {
       check('it said so, sent nothing again and went on to the end', it.code === 0 && /no clear answer/.test(it.out));
       await flat(who);
     });
-    await scene('the order never arrives', async (who) => {
-      await aim('entry', 'lost');
-      const it = await through(who, SMALL);
-      check(
-        'it waited until it could no longer fill, and said that nothing is open',
-        it.code === 1 && /nothing is open any more/.test(it.out),
+    await scene(
+      'the order never arrives',
+      async (who) => {
+        await aim('entry', 'lost');
+        const it = await through(who, SMALL);
+        check(
+          'it waited until it could no longer fill, and said that nothing is open',
+          it.code === 1 && /nothing is open any more/.test(it.out),
+        );
+        check(
+          'it says that this was it for today, and never that it bought or that nothing was bought',
+          /the order went out, and there is no second one\. Look at Positions.*Then shut the lock: a new try is another day/.test(it.out) &&
+            !/\| bought|nothing was bought/.test(it.out) && !/^bought/m.test(it.out),
+          it.out,
+        );
+        await flat(who);
+        for (const args of [SMALL, OTHER]) {
+          const same = await through(who, args);
+          check('no second try under this lock, and the wallet is not asked', OVER.test(same.out) && !/in the wallet/.test(same.out), same.out);
+        }
+        say('--- the next day, with a new text signed by both');
+        await release([who], { ends: new Date(Date.now() + 90_000_000) });
+        const early = await through(who, SMALL);
+        check('on the same day the count still holds', early.code === 1 && /24 hours/.test(early.out), early.out);
+        aged();
+        await release([who], { ends: new Date(Date.now() + 91_000_000) });
+        const next = await through(who, SMALL);
+        check('24 hours later the new lock trades once', next.code === 0, next.out);
+        await flat(who);
+      },
+      { names: 2 },
+    );
+    for (const fault of ['lost answer', 'lost'])
+      await scene(`the power goes with the order on its way (${fault === 'lost' ? 'it never arrived' : 'it has bought'})`, async (who) => {
+        await aim('entry', fault);
+        const it = trade(who, SMALL);
+        const page = await open(await it.page(), walletOf(who));
+        check('the order went out', await until(async () => (await state(who)).acted.some((a) => a.what === 'order'), 60));
+        venue.kill();
+        if (DOCKER) sh('docker kill trade');
+        else it.child.kill('SIGKILL');
+        await it.ended.catch(() => {});
+        await page.close();
+        check('the window never said that it bought, or that it did not', /the order goes out now/.test(it.out) && !/^bought|nothing was bought/m.test(it.out));
+        venue.again();
+        say(`   venue: ${await venue.says()}`);
+        for (const args of [SMALL, OTHER]) {
+          const same = await through(who, args);
+          check('it says where to look, offers no second one and asks the wallet nothing', OVER.test(same.out) && !/another name|in the wallet|nothing was bought/.test(same.out), same.out);
+        }
+        const { positions } = (await state(who)).account;
+        check('the trade is open exactly when it arrived', Object.keys(positions).length === (fault === 'lost' ? 0 : 1), JSON.stringify(positions));
+        if (fault !== 'lost') {
+          await far('hand', { user: who.address.toLowerCase(), coin: 'BTC', size: `-${Object.values(positions)[0].size}` });
+          await wait(3_000);
+        }
+        await flat(who);
+      });
+    for (const [off, words] of [[60_000, 'behind'], [-60_000, 'ahead of']])
+      await scene(
+        `this computer's clock is a minute ${words} the exchange's`,
+        async (who) => {
+          await far('clock', { ms: off });
+          const it = await through(who, PLAN);
+          const s = await state(who);
+          check(
+            'it says so in a plain sentence, and nothing is signed, paid or sent',
+            it.code === 1 && new RegExp(`this computer's clock is \\d+ seconds ${words} the exchange's\\. Nothing was sent\\. Put the clock right`).test(it.out) &&
+              /nothing was bought: the order never went out/.test(it.out) && !/in the wallet/.test(it.out) && s.acted.length === 0 && Number(s.wallet) === 60,
+            it.out,
+          );
+          await far('clock', { ms: 0 });
+          const right = await through(who, PLAN);
+          check('with the clock right the same command goes to the end', right.code === 0, right.out);
+          await flat(who);
+        },
+        { inside: null },
       );
-      await flat(who);
-      const same = await through(who, SMALL);
-      say(`   the same command again says: ${same.out.trim().split('\n').at(-1)}`);
-      const more = await through(who, NEXT('second'));
-      say(`   another name says: ${more.out.trim().split('\n').at(-1)}`);
-      check('the same command trades once, and the lock lets no other through', same.code === 0 && more.code === 1);
-      await flat(who);
-    });
     await scene('the answer to selling half is lost', async (who) => {
       await aim('close', 'lost answer');
       const it = await through(who, SMALL);
@@ -686,9 +753,9 @@ const SETS = {
       say(`   venue: ${await venue.says()}`);
       check('the venue starts again', /venue\.listening/.test(await venue.says()));
       const same = await through(who, SMALL);
-      check('the old name refuses', /already placed its order/.test(same.out));
-      const second = await through(who, NEXT('second'));
-      check('a second name touches nothing while it is open', /already a position/.test(second.out));
+      check('the same command looks and stops', OVER.test(same.out), same.out);
+      const second = await through(who, OTHER);
+      check('another trade touches nothing while it is open', OVER.test(second.out), second.out);
       await far('hand', {
         user: who.address.toLowerCase(),
         coin: 'BTC',
@@ -697,8 +764,8 @@ const SETS = {
       await wait(3_000);
       say(`   after Close on the exchange's own page this is open: ${JSON.stringify((await state(who)).account.positions)}`);
       say(`   and these orders still wait: ${JSON.stringify((await state(who)).account.resting)}`);
-      const third = await through(who, NEXT('third'));
-      check('after Close on the exchange its own page a third name opens nothing either', third.code === 1, third.out);
+      const third = await through(who, OTHER);
+      check('after Close on the exchange its own page it opens nothing either', third.code === 1, third.out);
       say(`   it says: ${third.out.trim().split('\n').at(-1)}`);
     });
     await scene('the computer restarts after the lock was shut', async () => {
@@ -807,6 +874,56 @@ const SETS = {
       check('it still sells, ends the key and takes money out', it.code === 0);
       await flat(who);
     });
+    for (const [price, words] of [[1.1, 'ten in a hundred higher'], [0.98, 'two in a hundred lower']])
+      await scene(`the price is ${words} when it sells, and the lock holds 32`, async (who) => {
+        await far('hold');
+        const it = trade(who, [...SMALL, '--withdraw', '20']);
+        const page = await open(await it.page(), walletOf(who));
+        await bought(who);
+        await far('times', { coin: 'BTC', by: price });
+        await far('go');
+        it.code = await it.ended;
+        await page.close();
+        check('it sells half, sells the rest, ends the key and takes money out', it.code === 0 && /arrived in the wallet/.test(it.out), it.out);
+        await flat(who);
+      });
+    // Only a real browser shows what the page itself does.
+    if (DOCKER)
+      for (const how of ['while it waits', 'while the wallet is asked', 'while the wallet is asked, and the page is loaded again'])
+        await scene(`the line to the wallet page breaks ${how}`, async (who) => {
+          const it = trade(who, [...SMALL, '--withdraw', '20']);
+          const wallet = walletOf(who);
+          let broke = false;
+          const breaks = async () => {
+            broke = true;
+            tunnel.down();
+            say('   the line is down');
+          };
+          const held = {
+            request: async (q) => {
+              const answer = await wallet.request(q);
+              if (!broke && how !== 'while it waits' && q.method === 'eth_signTypedData_v4') await breaks();
+              return answer;
+            },
+          };
+          if (how === 'while it waits') await far('hold');
+          const page = await open(await it.page(), held);
+          if (how === 'while it waits') (await bought(who), await breaks());
+          await until(() => broke, 60);
+          await wait(5_000);
+          const words = await page.text();
+          say(`      page: ${words.replace(/\s+/g, ' ').slice(0, 400)}`);
+          check('the page says that nothing is sent twice', /nothing is sent twice/.test(words), words);
+          await tunnel.up();
+          say('   the line is up again');
+          if (how.includes('loaded again')) await page.reload();
+          await far('go');
+          it.code = await it.ended;
+          await page.close();
+          check('it goes on to the end', it.code === 0, it.out);
+          check('the wallet was asked once for each of the three steps', wallet.seen.length === 3, wallet.seen.join(' '));
+          await flat(who);
+        });
     await scene('the exchange shows another figure than ours', async (who) => {
       await far('tamper', { what: 'position', times: 1 });
       const it = await through(who, SMALL);
@@ -829,21 +946,17 @@ const SETS = {
       { inside: null },
     );
     await scene('an order above the limit', async (who) => {
-      const it = await through(who, ['--usd', '61', '--rpc', 'https://arb1.arbitrum.io/rpc']);
+      const it = await through(who, ['--usd', '33', '--rpc', 'https://arb1.arbitrum.io/rpc']);
       check('refused before it goes out', /above the largest single amount/.test(it.out));
       await flat(who);
     });
   },
 };
 fs.mkdirSync(LOCK, { recursive: true });
-await until(
-  () =>
-    far('reset').then(
-      () => true,
-      () => false,
-    ),
-  60,
-);
+await until(() => far('reset').then(
+  () => true,
+  () => false,
+), 60);
 await far('deposit', { user: fee, usdc: '150' });
 await tunnel.up();
 await SETS[process.argv[2]]();

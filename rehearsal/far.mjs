@@ -34,6 +34,8 @@ let tamper = null;
 let deaf = null;
 /** The next order that only closes waits here until the walk lets it go: so the trade stands open for as long as the walk looks. */
 let hold = false;
+/** How far the exchange's clock is from this computer's. */
+let clock = 0;
 const heldBack = [];
 
 // ---- the two networks ----
@@ -159,14 +161,7 @@ async function wallets(c, q) {
       };
     }
     case 'eth_getBlockByNumber':
-      return {
-        ...chain(c, q),
-        baseFeePerGas: hex(GWEI),
-        gasLimit: hex(30_000_000),
-        gasUsed: '0x1',
-        miner: viem.zeroAddress,
-        transactions: [],
-      };
+      return { ...chain(c, q), baseFeePerGas: hex(GWEI), gasLimit: hex(30_000_000), gasUsed: '0x1', miner: viem.zeroAddress, transactions: [] };
     case 'eth_sendRawTransaction': {
       const tx = viem.parseTransaction(params[0]);
       const from = low(await viem.recoverTransactionAddress({ serializedTransaction: params[0] }));
@@ -331,6 +326,7 @@ async function exchange(pathname, text, res, req) {
   if (fault) return void req.socket.destroy();
   if (got.status === 200 && pathname === '/info') {
     const answer = JSON.parse(got.text);
+    if (clock !== 0 && typeof answer.time === 'number') return say({ ...answer, time: answer.time + clock });
     if (body.type === 'allMids') return say({ ...answer, HYPE: '40' });
     if (tamper?.what === 'position' && body.type === 'clearinghouseState' && answer.assetPositions?.length > 0) {
       tamper = (tamper.times -= 1) > 0 ? tamper : null;
@@ -359,13 +355,7 @@ const front = https.createServer({ key: fs.readFileSync(`${TLS}/key.pem`), cert:
     const c = C.chains.find((one) => new URL(one.rpcUrl).host === host);
     const infura = host === 'arbitrum-mainnet.infura.io' ? ARB : /^[a-z-]+\.infura\.io$/.test(host) ? { chainId: 1, token: '0x' } : null;
     if (!c && !infura && !text.includes('"jsonrpc"') && host !== new URL(C.hyperEvmRpcUrl).host) return void res.writeHead(404).end();
-    const on = infura
-      ? (q) => wallets(infura, q)
-      : c
-        ? (q) => (process.env.MM ? wallets(c, q) : chain(c, q))
-        : host === new URL(C.hyperEvmRpcUrl).host
-          ? beside
-          : null;
+    const on = infura ? (q) => wallets(infura, q) : c ? (q) => (process.env.MM ? wallets(c, q) : chain(c, q)) : host === new URL(C.hyperEvmRpcUrl).host ? beside : null;
     if (on === null) throw new Error(`nobody answers for ${host}`);
     const q = JSON.parse(text);
     const one = async (x) => {
@@ -375,9 +365,7 @@ const front = https.createServer({ key: fs.readFileSync(`${TLS}/key.pem`), cert:
         return { jsonrpc: '2.0', id: x.id, error: { code: -32601, message: e.message } };
       }
     };
-    res
-      .writeHead(200, { 'content-type': 'application/json' })
-      .end(JSON.stringify(await (Array.isArray(q) ? Promise.all(q.map(one)) : one(q))));
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(await (Array.isArray(q) ? Promise.all(q.map(one)) : one(q))));
   } catch (error) {
     console.error('far:', error);
     if (!res.headersSent) res.writeHead(599).end(String(error));
@@ -414,6 +402,7 @@ http
           tamper = null;
           deaf = null;
           hold = false;
+          clock = 0;
           for (const go of heldBack.splice(0)) go();
           venue.calm();
           return say();
@@ -444,6 +433,14 @@ http
         case '/hand':
           venue.byHand(q.user, { coin: q.coin, size: q.size });
           return say();
+        case '/clock':
+          clock = q.ms;
+          return say();
+        case '/times': {
+          const now = Number(venue.ask({ type: 'allMids' })[q.coin]);
+          venue.marks({ [q.coin]: String(Math.round(now * q.by)) });
+          return say({ now });
+        }
         case '/marks':
           venue.marks(q);
           return say();
