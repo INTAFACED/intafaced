@@ -1,9 +1,5 @@
-const pg=t.page; for(let i=0;i<3;i++){await pg.keyboard.press('Escape');await pg.waitForTimeout(200)}
-if(!(await pg.locator('.workArea .chart canvas').first().isVisible().catch(()=>false))) await pg.getByText('Desk',{exact:true}).first().click({timeout:8000});
-await pg.setViewportSize({width:1710,height:1107}); await pg.waitForTimeout(2000);
-for(const n of ['Volume profile','Each session']){
-await pg.locator('.workArea').getByRole('button',{name:/Indicators/}).first().click({timeout:4000}); await pg.waitForTimeout(400);
-await pg.keyboard.type('profile',{delay:20}); await pg.waitForTimeout(500);
-print(n,JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('[popover]:popover-open button')].map(b=>b.textContent.slice(0,40)).slice(0,14))));
-break}
-print(await t.snap('layers-1'));
+const pg=t.page; 
+await pg.locator('[popover]:popover-open button',{hasText:'Asia, London'}).first().click({timeout:3000}); await pg.keyboard.press('Escape'); await pg.waitForTimeout(3500);
+const b=await pg.locator('.workArea .chart canvas').first().boundingBox(); await pg.mouse.move(b.x+250,b.y+250); await pg.waitForTimeout(500);
+print(await pg.evaluate(()=>[...document.querySelectorAll('.workArea .chart')][0]?.parentElement?.innerText.replace(/\s+/g,' ').slice(38,300)));
+print(await t.snap('layers-2'));
