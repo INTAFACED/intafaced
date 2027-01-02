@@ -1,4 +1,2 @@
-const b = buyer; await b.page.goto('https://app.local-test.invalid/'); await b.page.waitForTimeout(6000);
-await b.page.getByRole('button',{name:'Pay', exact:true}).first().click(); await b.page.waitForTimeout(8000); await b.snap('21-buyer-phone-pay');
-const s = await b.page.locator('body').innerText(); print('PHONE PAY', s.split('\n').filter(l=>/refund|Late Opening|\$40|Payments/i.test(l)).slice(0,10));
-print((await b.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Late|refunded|Payments|\$40/i.test(x)));
+const b = buyer; await b.page.getByRole('button',{name:/Late Opening/}).first().click(); await b.page.waitForTimeout(5000); await b.snap('22-buyer-phone-receipt-all');
+print((await b.page.locator('body').innerText()).split('\n').filter(l=>/came back|left your|Refunded|Paid|\$40|\$12|\$27/i.test(l)).slice(-10));
