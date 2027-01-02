@@ -1,7 +1,23 @@
-const fs = await import('node:fs'); const A = 'apps/customer/dist/assets/';
-const f = fs.readdirSync(A).filter((x) => x.endsWith('.js') && fs.readFileSync(A + x, 'utf8').includes('intafaced.next.renewed'))[0];
-const s = fs.readFileSync(A + f, 'utf8'); const i = s.indexOf('intafaced.next.renewed');
-print(f + ' ' + s.length);
-const j = s.indexOf('srcObject', i - 3000); print(s.slice(j - 300, j + 2200));
-const g = fs.readdirSync(A).filter((x) => x.endsWith('.js') && /\.size\s*\|\|\s*\w+\.read\(\)\s*\|\|/.test(fs.readFileSync(A + x, 'utf8'))); print(g.join());
-for (const x of g) { const q = fs.readFileSync(A + x, 'utf8'); const k = q.search(/\.size\s*\|\|\s*\w+\.read\(\)\s*\|\|/); print(q.slice(k - 200, k + 700)); }
+const A = 'apps/customer/dist/assets/start-9GMzxjBu.js';
+{ const fs = await import('node:fs'); let q = fs.readFileSync(A, 'utf8');
+q = q.replace('const now = Date.now();\n		if (now - performance.timeOrigin < OLD_MS$7', 'const now = Date.now(); window.__why = [now - performance.timeOrigin, now - touched, since && now - since, [...written$4].some(wroteIn), films(), [...reasons].map((h) => h() ? String(h) : 0).filter(Boolean).join(), quiet()];\n		if (now - performance.timeOrigin < OLD_MS$7');
+q = q.replace('const quiet = import_react.useEffectEvent(() => {', 'const quiet = import_react.useEffectEvent(() => { window.__q = [atDoor, shown, guided, !!borrowed, beside$1.size, !!manual.read(), plug.mode, plug.who.read().is, JSON.stringify(plug.holds.read()).slice(0, 200), plug.money?.moves.read().is];');
+fs.writeFileSync(A, q); await (globalThis.cdp ??= await page.context().newCDPSession(page)).send('Network.clearBrowserCache'); }
+const fs = await import('node:fs');
+const age = (pg) => pg.evaluate(() => {
+  Object.defineProperty(performance, 'timeOrigin', { value: Date.now() - 31 * 60_000, configurable: true });
+  const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); if (a === '/') window.__asks = (window.__asks ?? 0) + 1; return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; };
+  window.__old = true;
+});
+const hide = (pg, is) => pg.evaluate((is) => { Object.defineProperty(document, 'hidden', { value: is, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, is);
+const old = (pg) => pg.evaluate(() => !!window.__old).catch(() => 'on its way');
+
+const wait = async (name, prep) => {
+  await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(8000); await age(page);
+  await prep(); await hide(page, true); const t0 = Date.now();
+  while (await old(page) === true && Date.now() - t0 < 115000) await page.waitForTimeout(1000);
+  print(name + ': renewed ' + (await old(page) !== true) + ' after ' + Math.round((Date.now() - t0) / 1000) + ' s, asked ' + await page.evaluate(() => window.__asks).catch(() => '?'));
+};
+
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(8000); await age(page); await hide(page, true); await page.waitForTimeout(82000);
+print(JSON.stringify(await page.evaluate(() => [window.__why, window.__q, window.__asks])));
