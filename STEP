@@ -1,5 +1,7 @@
 const p = g.page; const top = () => p.getByRole('dialog').last(), b = (n) => p.getByRole('button', { name: n }).filter({ visible: true }).last();
-await b(/^Close$/).tap(); await kit.wait(2000); print(at(), 'close review'); await g.snap('14-close-review');
-await b(/^Hold to/).click({ delay: 1200 }); await kit.wait(4500); print(at(), 'closed'); await g.snap('15-closed'); print((await kit.squash(top())).slice(0, 1800)); print('PRESS', await kit.pressable(p));
+await p.getByRole('button', { name: 'Withdraw', exact: true }).first().tap(); await kit.wait(2000); print(at(), 'withdraw form'); await g.snap('17-withdraw'); print(await kit.squash(top()));
+await top().getByRole('textbox', { name: /^Amount/ }).fill('50'); await kit.wait(1200); await g.snap('18-withdraw-50'); print((await kit.squash(top())).slice(0, 900));
+await b(/^Review/).tap(); await kit.wait(1800); await g.snap('19-withdraw-review'); print((await kit.squash(top())).slice(0, 900));
+await b(/^Hold to/).click({ delay: 1200 }); await kit.wait(6000); print(at(), 'sent'); await g.snap('20-withdrawn'); print((await kit.squash(top())).slice(0, 900));
 for (let i = 0; i < 4 && (await p.getByRole('dialog').count()); i++) { await b(/^Close this page/).tap().catch(() => {}); await kit.wait(600); }
-await kit.wait(800); print(at(), 'home flat'); await g.snap('16-home-flat'); print((await kit.squash(p.locator('.home').last())).slice(0, 1200));
+await g.snap('21-home-after'); await g.go('/money'); await kit.wait(1500); print(at(), 'money'); await g.snap('22-money'); print((await kit.squash(p.locator('body'))).slice(0, 1600));
