@@ -1,8 +1,6 @@
-await page.locator('.bigDates .mark').first().click(); await page.waitForTimeout(300); await t.snap('card-mark');
-print(await page.locator('.bigDates .card').innerText()); await page.keyboard.press('Escape');
-await page.locator('.bigDates .next').first().click(); await page.waitForTimeout(300); await t.snap('card-next');
-print(await page.locator('.bigDates .card').innerText()); await page.keyboard.press('Escape');
-print(await t.long('BTC', 1000, { stop: 45000 }).catch((e)=>'long '+e.message));
-for (const q of ['fed meeting','cpi','what\'s today','reunión de la fed','qué hay hoy','oil inventories','can i walk away']) { print(q, '=>', await t.ask(q).catch((e)=>e.message)); await t.snap('ask-'+q.replace(/\W+/g,'-')); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
-await page.setViewportSize({ width: 5120, height: 1310 }); await page.waitForTimeout(4000); await t.snap('desk-5120');
-print(await page.locator('.bigDates .next').count(), await page.locator('.bigDates .mark').count());
+const ph = await home('phone'); const p = ph.page ?? ph; 
+await mock(ph.page ?? page);
+await ph.go('/markets').catch((e)=>print('go', e.message));
+await ph.page?.waitForTimeout(3000);
+print(Object.keys(ph).slice(0,60)); await ph.snap('markets');
+print((await (ph.page).locator('body').innerText()).slice(0,800));
