@@ -1,7 +1,18 @@
 const pg = p.page;
-const c3 = await pg.context().newCDPSession(pg); await c3.send('WebAuthn.enable');
-await c3.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'usb',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}).catch(e=>print('auth',e.message.slice(0,80)));
+await pg.addInitScript(() => {
+  for (const name of ['create','get']) {
+    const own = navigator.credentials[name].bind(navigator.credentials);
+    navigator.credentials[name] = async (o) => {
+      const c = await own(o); if (!o?.publicKey?.extensions?.prf) return c;
+      const r = c.getClientExtensionResults();
+      c.getClientExtensionResults = () => ({ ...r, prf: { enabled: true, results: { first: new Uint8Array(32).fill(5).buffer } } });
+      return c;
+    };
+  }
+});
+await pg.goto('https://app.local-test.invalid/uc/account'); await kit.wait(6000);
+await pg.getByRole('button',{name:/^Protect your money/}).click(); await kit.wait(3000);
 await pg.getByRole('button',{name:'Create main key'}).click(); await kit.wait(12000);
-await p.snap('b6-phone-key');
-print((await pg.locator('body').innerText()).match(/Protect your money[\s\S]{0,900}$/)?.[0]?.slice(-600));
+await p.snap('b7-phone-key');
+print((await pg.locator('body').innerText()).slice(-600));
 print(JSON.stringify(await kit.pressable(pg)).slice(0,600));
