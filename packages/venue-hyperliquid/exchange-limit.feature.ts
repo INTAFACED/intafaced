@@ -4,7 +4,7 @@ export default {
   for: 'Everybody sees what they have and gets out at once while many people share the one internet address we ask the exchange from.',
   never: [
     'A close, a cancel or a stop never waits behind what a page reads.',
-    'No figure is shown as newer than it is known to be true, no order list as newer than it was read.',
+    'No figure is shown as newer than it is known to be true, no order as newer than it was read.',
   ],
   note: 'The exchange counts by address and minute. Free of that: all trades, all marks, and what happens to ten accounts.',
   reads: ['position', 'protection'],
@@ -15,11 +15,12 @@ export default {
     'packages/venue-hyperliquid/src/standing.ts',
     'packages/venue-hyperliquid/src/reprice.ts',
     'packages/venue-hyperliquid/src/own-press.ts',
+    'packages/venue-hyperliquid/src/waiting-orders.ts',
     'packages/venue-hyperliquid/src/grown-lists.ts',
     'packages/venue-hyperliquid/src/account-seats.ts',
     'packages/venue-hyperliquid/src/core.ts',
   ],
-  marks: ['BOX_WEIGHT_BUDGET', 'StandingAnswers', 'AccountSeats', 'GrownLists', 'afterQuietPress'],
+  marks: ['BOX_WEIGHT_BUDGET', 'StandingAnswers', 'AccountSeats', 'GrownLists', 'WaitingOrders', 'afterQuietPress'],
   proof: [
     'packages/venue-hyperliquid/src/budget.test.ts',
     'packages/venue-hyperliquid/src/standing.test.ts',
