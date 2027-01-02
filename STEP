@@ -1,5 +1,5 @@
 const pg = mm.t.page;
-await mm.t.go('/home').catch(e=>0);
-await pg.waitForTimeout(4000);
-await mm.t.snap('mm-02-home');
-return { url: pg.url(), press: await kit.pressable(pg) };
+await pg.getByRole('button', { name: 'Sign in' }).click();
+await pg.waitForTimeout(2500);
+await mm.t.snap('mm-03-signin');
+return { press: (await kit.pressable(pg)).slice(0,900), text: (await pg.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900) };
