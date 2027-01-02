@@ -3827,6 +3827,7 @@ live/orders/plan.ts
   =near → filled.ifStop | filled
   =parts → size
   =prices → trigger.price | trigger
+  =rested → open
   =restingIds → trigger | remaining
   =role → trigger
   =same → size ×2
