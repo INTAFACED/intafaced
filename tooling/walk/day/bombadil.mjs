@@ -6,6 +6,7 @@ import { counts } from '../../bombadil/before.mjs';
 import { examplesIn, keep, replays } from '../../bombadil/compare.mjs';
 import { hunt, playExample, sealed, startsAfter } from '../../bombadil/hunt.mjs';
 import { MONEY, PHONE, TWO } from '../../bombadil/play.mjs';
+import { forAnybody } from '../../bombadil/tell.mjs';
 import { RULES } from '../../bombadil/tested.mjs';
 import * as kit from '../kit.mjs';
 
@@ -31,15 +32,13 @@ const row =
     }
     const found = await hunt({ kit, into, minutes, within: only ? minutes + 3 : minutes + 20, mood, print, starts, ...size });
     mkdirSync(kit.here.out, { recursive: true });
-    // What anybody may read, for tell.mjs: the whole of a fault on the screen, and of one near money only that it is there.
-    // What the exchange held at that moment (`seen`) stays out of both kinds: it also says what the judge thought of the orders.
-    const open = found.faults.filter((one) => !one.private).map(({ seen: _ours, example: _presses, names: _all, ...one }) => one);
+    const told = forAnybody(found.faults);
+    const open = told.filter((one) => !one.private);
     for (const one of open)
       for (const name of one.pictures) copyFileSync(path.join(into, name), path.join(kit.here.out, `${folder}-${name}`));
-    const ours = found.faults.some((one) => one.private) ? [{ private: true }] : [];
+    const ours = told.some((one) => one.private);
     // The whole of it, for us alone: `bombadil.mjs night <run>` opens it on the Linux box. Playing the same again may never show it a second time.
-    if (ours.length)
-      sealed(into, path.join(kit.here.out, `${folder}.sealed`), path.join(import.meta.dirname, '../../bombadil/night.pub.pem'));
+    if (ours) sealed(into, path.join(kit.here.out, `${folder}.sealed`), path.join(import.meta.dirname, '../../bombadil/night.pub.pem'));
     writeFileSync(
       path.join(kit.here.out, `found-${folder}.json`),
       JSON.stringify({
@@ -48,14 +47,14 @@ const row =
         states: found.states,
         tested: found.tested,
         situations: found.situations,
-        faults: [...open, ...ours],
+        faults: told,
       }),
     );
     print(
       `${mood}: ${found.states} steps, orders ${JSON.stringify(found.orders)}, transfers ${JSON.stringify(found.transfers)}, tested ${JSON.stringify(found.tested)}`,
     );
     await part('What is near money', () => {
-      if (ours.length) throw new Error('something is wrong: how it goes is not for a public page');
+      if (ours) throw new Error('something is wrong: how it goes is not for a public page');
     });
     for (const [rule, { is, private: hidden }] of Object.entries(RULES)) {
       const fault = open.find((one) => one.rule === rule);
