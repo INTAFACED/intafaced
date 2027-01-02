@@ -12,7 +12,11 @@ import { amt, arr, int, obj, type Json } from './wire-json.js';
 
 type Fields = { readonly [key: string]: Json };
 interface Held {
+  readonly row: Fields;
   readonly size: Amount;
+  /** What it is worth in the answer, and at the marks of now: below zero for a short. */
+  readonly before: Amount;
+  readonly after: Amount;
   /** What was paid for it, below zero for a short. */
   readonly cost: Amount;
   readonly leverage: Amount;
@@ -21,6 +25,7 @@ interface Held {
   readonly tiers: readonly DeductedMarginTier[];
 }
 interface Worth {
+  readonly row: Fields;
   readonly value: Amount;
   readonly pnl: Amount;
   readonly roe: Amount;
@@ -51,32 +56,32 @@ export interface Repricing {
 
 /** Null: it can't be told, and only the exchange knows. */
 export function atMarks(state: Fields, { markOf, tiersOf, orders }: Repricing): { [key: string]: Json } | null {
-  const rows = arr(state.assetPositions, 'assetPositions').map((one) => obj(obj(one, 'assetPosition').position, 'position'));
   const held: Held[] = [];
-  const [then, now]: [Amount[], Amount[]] = [[], []];
-  for (const row of rows) {
+  for (const one of arr(state.assetPositions, 'assetPositions')) {
+    const row = obj(obj(one, 'assetPosition').position, 'position');
     const coin = String(row.coin);
     const [tiers, mark, size] = [tiersOf(coin), markOf(coin), amt(row.szi, 'szi')];
     if (tiers === null || tiers.length === 0 || mark === undefined || size === ZERO) return null;
     const leverage = obj(row.leverage, 'position leverage');
     const value = size > ZERO ? amt(row.positionValue, 'positionValue') : -amt(row.positionValue, 'positionValue');
     held.push({
+      row,
       size,
+      before: value,
+      after: mul(size, amt(mark, 'mark'), 'floor'),
       cost: sub(value, amt(row.unrealizedPnl, 'unrealizedPnl')),
       leverage: parseAmount(String(int(leverage.value, 'leverage value'))),
       ownCash: leverage.type === 'isolated' ? amt(leverage.rawUsd, 'rawUsd') : null,
       tiers,
     });
-    then.push(value);
-    now.push(mul(size, amt(mark, 'mark'), 'floor'));
   }
   const cash = {
     all: amt(obj(state.marginSummary, 'marginSummary').totalRawUsd, 'totalRawUsd'),
     shared: amt(obj(state.crossMarginSummary, 'crossMarginSummary').totalRawUsd, 'cross totalRawUsd'),
   };
-  const [before, after] = [worked(held, then, cash), worked(held, now, cash)];
-  if (!rows.every((row, i) => saysThe(row, before.each[i]!)) || !saysTheTotals(state, before.totals)) return null;
-  const withdrawable = leaves({ state, rows, orders }, before.totals, after.totals);
+  const [before, after] = [worked(held, 'before', cash), worked(held, 'after', cash)];
+  if (!before.each.every((one) => saysThe(one.row, one)) || !saysTheTotals(state, before.totals)) return null;
+  const withdrawable = leaves({ state, rows: held.map(({ row }) => row), orders }, before.totals, after.totals);
   if (withdrawable === null) return null;
   const summary = (said: Json | undefined, { account, open, margin }: Totals['all']) => ({
     ...obj(said, 'margin summary'),
@@ -90,56 +95,46 @@ export function atMarks(state: Fields, { markOf, tiersOf, orders }: Repricing): 
     crossMarginSummary: summary(state.crossMarginSummary, after.totals.shared),
     crossMaintenanceMarginUsed: dollars(after.totals.maintenance),
     withdrawable: dollars(withdrawable),
-    assetPositions: arr(state.assetPositions, 'assetPositions').map((one, i) => {
-      const { value, pnl, roe, margin, forcedAt } = after.each[i]!;
-      return {
-        ...obj(one, 'assetPosition'),
-        position: {
-          ...rows[i]!,
-          positionValue: dollars(abs(value)),
-          unrealizedPnl: dollars(pnl),
-          returnOnEquity: formatAmount(roe),
-          marginUsed: dollars(margin),
-          liquidationPx: forcedAt === null ? null : formatAmount(forcedAt),
-        },
-      };
-    }),
+    assetPositions: after.each.map(({ row, value, pnl, roe, margin, forcedAt }) => ({
+      type: 'oneWay',
+      position: {
+        ...row,
+        positionValue: dollars(abs(value)),
+        unrealizedPnl: dollars(pnl),
+        returnOnEquity: formatAmount(roe),
+        marginUsed: dollars(margin),
+        liquidationPx: forcedAt === null ? null : formatAmount(forcedAt),
+      },
+    })),
   };
 }
 
 function worked(
   held: readonly Held[],
-  values: readonly Amount[],
+  when: 'before' | 'after',
   cash: { readonly all: Amount; readonly shared: Amount },
 ): { readonly each: readonly Worth[]; readonly totals: Totals } {
   const sum = (of: readonly Amount[]) => of.reduce(add, ZERO);
-  const isShared = (_: unknown, i: number) => held[i]!.ownCash === null;
-  const keeps = held.map(({ tiers }, i) => maintenanceMarginOf(tiers, abs(values[i]!)));
-  const margins = held.map(({ leverage, ownCash }, i) =>
-    ownCash === null ? div(abs(values[i]!), leverage, 'floor') : add(ownCash, values[i]!),
-  );
-  const [sharedValue, sharedKeeps] = [sum(values.filter(isShared)), sum(keeps.filter(isShared))];
-  const each = held.map(({ size, cost, leverage, ownCash, tiers }, i): Worth => {
-    const [value, margin] = [values[i]!, margins[i]!];
+  const open = held.map((one) => {
+    const value = one[when];
+    const keeps = maintenanceMarginOf(one.tiers, abs(value));
+    return { ...one, value, keeps, margin: one.ownCash === null ? div(abs(value), one.leverage, 'floor') : add(one.ownCash, value) };
+  });
+  const shared = open.filter(({ ownCash }) => ownCash === null);
+  const [sharedValue, sharedKeeps] = [sum(shared.map(({ value }) => value)), sum(shared.map(({ keeps }) => keeps))];
+  const each = open.map(({ row, size, cost, leverage, ownCash, tiers, value, keeps, margin }): Worth => {
     const pnl = sub(value, cost);
-    const behind = ownCash ?? sub(add(cash.shared, sub(sharedValue, value)), sub(sharedKeeps, keeps[i]!));
+    const behind = ownCash ?? sub(add(cash.shared, sub(sharedValue, value)), sub(sharedKeeps, keeps));
     const forcedAt = liquidationPriceOf({ tiers, size, cash: behind, step: 1n });
     const roe = cost === ZERO ? ZERO : div(mul(pnl, leverage, 'floor'), abs(cost), 'floor');
-    return { value, pnl, roe, margin, forcedAt: forcedAt === ZERO ? null : forcedAt };
+    return { row, value, pnl, roe, margin, forcedAt: forcedAt === ZERO ? null : forcedAt };
   });
-  const totals = (own: readonly Amount[], ownMargins: readonly Amount[], raw: Amount) => ({
-    account: add(raw, sum(own)),
-    open: sum(own.map(abs)),
-    margin: sum(ownMargins),
+  const totals = (of: typeof open, raw: Amount) => ({
+    account: add(raw, sum(of.map(({ value }) => value))),
+    open: sum(of.map(({ value }) => abs(value))),
+    margin: sum(of.map(({ margin }) => margin)),
   });
-  return {
-    each,
-    totals: {
-      all: totals(values, margins, cash.all),
-      shared: totals(values.filter(isShared), margins.filter(isShared), cash.shared),
-      maintenance: sharedKeeps,
-    },
-  };
+  return { each, totals: { all: totals(open, cash.all), shared: totals(shared, cash.shared), maintenance: sharedKeeps } };
 }
 
 const isNear = (said: Json | undefined, ours: Amount): boolean => typeof said === 'string' && abs(sub(amt(said, 'a figure'), ours)) <= OFF;
