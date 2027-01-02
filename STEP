@@ -1,9 +1,4 @@
 const f = mm.page;
-await f.locator('input[placeholder="Their @handle"], input[aria-label="Their @handle"]').first().fill('@'+h).catch(async()=>{ await f.getByPlaceholder('Their @handle').fill('@'+h); });
-const ask = async (amt) => { await f.getByRole('textbox').first().fill(amt).catch(()=>{}); };
-await f.locator('input:visible').first().waitFor();
-const inputs = f.locator('input:visible'); print(await inputs.evaluateAll(x=>x.map(e=>e.placeholder||e.getAttribute('aria-label'))).then(a=>a.join(',')));
-const amount = f.locator('input[placeholder="0"]:visible').first();
-await amount.fill('1100'); await f.waitForTimeout(3000);
-await mm.snap('ask-2');
-print((await f.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(x=>/ask|request|send|review/i.test(x)).join(' | '));
+await mm.snap('ask-3');
+print((await f.locator('body').innerText()).replace(/\n+/g,' · ').slice(150,900));
+print((await f.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)+(e.disabled?' (off)':'')))).filter(Boolean).slice(8,18).join(' | '));
