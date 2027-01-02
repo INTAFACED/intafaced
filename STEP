@@ -1,6 +1,5 @@
 const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
 const out = {};
 await page.getByRole('button', { name: 'Back to Pay' }).click(); await page.waitForTimeout(3000);
-const to = page.getByRole('textbox', { name: 'Pay to' }); await to.fill(''); await to.click(); await page.evaluate(x => navigator.clipboard.writeText(x), 'Pay to: Test Cottage Sort code: 00-00-00 Account number: 00000001 Total: £100.00 Reference: ROOF-7'); await page.keyboard.press('Control+V'); await page.waitForTimeout(6000);
-await page.getByRole('textbox', { name: 'Total with currency' }).fill('£100.00'); await page.waitForTimeout(4000); await t.draws(20); await t.snap('l-bill-again'); const a = await txt(); out.a = a.slice(a.indexOf('Reference'), a.indexOf('Recent payments')); out.press=(await kit.pressable(page)).toString().match(/button "(Check|Hold|Pay|Open|View)[^"]*"[^,]*/g);
+await page.getByRole('button', { name: /^Scan a shop’s code/ }).click(); await page.waitForTimeout(3000); await t.draws(20); await t.snap('l-scan'); out.a = (await txt()).slice(0,900); out.press=(await kit.pressable(page)).toString().slice(300,1500);
 return JSON.stringify(out);
