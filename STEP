@@ -1,5 +1,8 @@
 const ph = await home('phone'); const p=ph.page; 
-await p.goto('https://app.local-test.invalid/coin/BTC'); await p.waitForTimeout(3500); await ph.snap('01-coin');
-const names=async()=>p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.checkVisibility()).map(b=>{const r=b.getBoundingClientRect();return (b.getAttribute('aria-label')||b.textContent).trim().replace(/\s+/g,' ').slice(0,28)+' '+Math.round(r.width)+'x'+Math.round(r.height)}));
-print(JSON.stringify(await names()));
-await p.setViewportSize({width:844,height:390}); await p.waitForTimeout(2500); await ph.snap('02-turned'); print(JSON.stringify(await names()));
+const c=p.locator('canvas').filter({visible:true}).last(); print('canvas '+JSON.stringify(await c.boundingBox()));
+await p.getByRole('button',{name:'Draw',exact:true}).last().tap(); await p.waitForTimeout(900); await ph.snap('03-draw-open');
+print('draw: '+await p.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].at(-1)?.innerText.replace(/\s+/g,' ').slice(0,400)));
+const line=p.getByRole('button',{name:/Trend line/}).last(); if(await line.count()){ await line.tap(); await p.waitForTimeout(600); const b=await c.boundingBox(); await p.touchscreen.tap(b.x+b.width*.25,b.y+b.height*.65); await p.waitForTimeout(300); await p.touchscreen.tap(b.x+b.width*.6,b.y+b.height*.35); await p.waitForTimeout(900); await ph.snap('04-line'); 
+print('after: '+await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.checkVisibility()).slice(-22).map(b=>(b.getAttribute('aria-label')||b.textContent).trim().slice(0,24)).join(', '))); }
+await p.setViewportSize({width:390,height:844}); await p.waitForTimeout(1500); await ph.snap('05-upright-again'); 
+await p.getByRole('button',{name:'Make the chart large'}).last().tap().catch(e=>print('large '+e.message.slice(0,80))); await p.waitForTimeout(1500); await ph.snap('06-large');
