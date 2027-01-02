@@ -1,3 +1,0 @@
-const seen = []; t.page.on('response', async (r) => { if (/rating|support/.test(r.url())) seen.push(r.status() + ' ' + decodeURIComponent(r.url()).slice(-160) + ' ' + (await r.text().catch((e) => String(e))).slice(0, 300)); });
-await t.page.reload(); await kit.wait(5000); await t.page.getByRole('button', { name: /^Write to us/ }).filter({ visible: true }).last().click(); await kit.wait(1500); await t.page.getByRole('button', { name: /TEST one/ }).filter({ visible: true }).last().click(); await kit.wait(4000);
-print(await side(t.page, 700)); print(seen.join('\n'));
