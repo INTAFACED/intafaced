@@ -1,0 +1,10 @@
+const two = await kit.another('laptop', 'still');
+const p = two.page, B = 'https://app.local-test.invalid';
+await p.goto(B + '/uc/safe/freeze').catch(() => p.goto(B + '/uc/safe/freeze'));
+await two.settle();
+await p.getByText('only Support can unfreeze').first().waitFor();
+await p.getByLabel(/^Your password/).fill(two.who.password);
+await p.getByRole('button', { name: /^Hold to freeze/ }).click({ delay: 1500 });
+await p.getByRole('button', { name: 'Sign in again' }).waitFor();
+print('frozen', JSON.stringify(await p.locator('.y-form').last().innerText()));
+await two.snap('7-frozen');
