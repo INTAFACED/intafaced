@@ -1,9 +1,9 @@
 const ph = await open('phone');
 const p = ph.page;
-await p.getByRole('button', { name: /Send to 0x1111/ }).click();
-await p.waitForTimeout(1500);
-await p.locator('input:visible').first().fill('15').catch(()=>{});
-await p.waitForTimeout(1500);
-await ph.snap('pay-amount');
+await p.getByRole('textbox', { name: 'Amount' }).fill('15');
+await p.getByRole('button', { name: 'Review', exact: true }).click();
+await p.waitForTimeout(3500);
+await ph.snap('pay-review');
+const txt = await p.locator('body').innerText();
 const c = await p.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-return c.slice(-20);
+return { c: c.slice(-6), t: txt.split('\n').slice(-25) };
