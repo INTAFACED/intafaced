@@ -1,0 +1,15 @@
+const t = await open('laptop');
+await t.long('BTC', 8000);
+await t.goto?.('/trade');
+await kit.price('BTC', 61302.25);
+for (const gain of [61302.25, 69260.22]) {
+  await kit.price('BTC', gain);
+  await t.page.waitForTimeout(6000);
+  print(t.page.url());
+  print(JSON.stringify(await t.page.evaluate(() => [...document.querySelectorAll('.ledger .head')].map((h) => ({
+    wide: h.clientWidth, full: h.scrollWidth,
+    kids: [...h.children].map((k) => [k.tagName, k.className, k.textContent, Math.round(k.getBoundingClientRect().width), k.scrollWidth]),
+    tabs: [...h.querySelectorAll('[data-tab]')].map((b) => [b.textContent, b.hidden, [...b.children].map((s) => [s.tagName, s.clientWidth, s.scrollWidth])]),
+  })))));
+  await t.snap('desk-' + gain);
+}
