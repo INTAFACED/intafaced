@@ -1,3 +1,7 @@
 const p = globalThis.np;
-const png = await p.screenshot({ type: 'jpeg', quality: 60 });
-return 'IMG:' + png.toString('base64') + ':IMG';
+await p.bringToFront();
+await p.waitForTimeout(1000);
+const ctrls = await p.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(es=>es.map(e=>(e.innerText||e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.getAttribute('type')||'').trim()).filter(Boolean));
+const body = await p.locator('body').innerText();
+const png = await p.screenshot({ type: 'jpeg', quality: 60, timeout: 60000 }).catch(()=>Buffer.from(''));
+return 'IMG:' + png.toString('base64') + ':IMG ' + JSON.stringify({ tail: body.slice(-500), ctrls: ctrls.slice(-16) });
