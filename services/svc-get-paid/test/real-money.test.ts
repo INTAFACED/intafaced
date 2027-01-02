@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
 import { parseAmount } from '@intafaced/money-math';
 import { releaseText, type RealMoneyLockOptions } from '@intafaced/real-money-lock';
-import { createTestClient, createWalletClient, http, keccak256, parseEther, toHex, type Hex } from 'viem';
+import { createTestClient, createWalletClient, http, keccak256, parseAbi, parseEther, toHex, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -18,6 +18,8 @@ beforeAll(async () => {
   w = await World.create({ town: false });
   w.env.GET_PAID_SENDS = 'buyer';
   await w.start();
+  // As on a database that began on Base: every row from here on says so by itself.
+  await w.app.sql`UPDATE network SET chain_id = 8453`;
 });
 afterAll(() => w.stop());
 
@@ -27,7 +29,7 @@ const COMMIT = 'a'.repeat(40);
 const ENV = { APP_ENV: 'prod', REAL_MONEY_RELEASE_FILE: '/release.json', REAL_MONEY_FOUNDERS: `${one.address},${other.address}` };
 const signedBy = async (text: string, ...who: PrivateKeyAccount[]) =>
   JSON.stringify({ text, signatures: await Promise.all(who.map((f) => f.signMessage({ message: text }))) });
-/** What the founders put their names under: this build, this seller, $500 at once and $510 in a day, for one day. */
+/** What the founders put their names under: this build, this seller, $500 at once and $510 in a day. */
 const releaseFor = (seller: Human, more: Partial<Parameters<typeof releaseText>[0]> = {}): string =>
   releaseText({
     commit: COMMIT,
@@ -36,7 +38,7 @@ const releaseFor = (seller: Human, more: Partial<Parameters<typeof releaseText>[
     accounts: [seller.wallet.address.toLowerCase()],
     largest: parseAmount('500'),
     largestPerDay: parseAmount('510'),
-    endsAt: new Date(Math.floor(Date.now() / 1000) * 1000 + 86_400_000),
+    endsAt: new Date(Math.floor(Date.now() / 1000) * 1000 + 30 * 86_400_000),
     ...more,
   });
 /** From here on the service takes its dollars for real ones. Returns why each was refused, as its log says it. */
@@ -47,8 +49,16 @@ function onBase(file: string | null, more: Omit<RealMoneyLockOptions, 'tally'> =
   Object.assign(w.app, { gate: moneyGate({ sql: w.app.sql, log: log as never }, 8_453, lock) });
   return why;
 }
-/** Nothing of an earlier test takes up the founders' day. */
-const aNewDay = () => w.app.sql`TRUNCATE real_money_taken`;
+/** Nothing of an earlier test takes up the founders' day. What really came would be counted again, so it is put two days back once it is final. */
+const aNewDay = async () => {
+  await w.finish();
+  const open = () => w.app.sql`SELECT 1 FROM payments WHERE seen = 'paid' AND outcome IS NULL`;
+  await until('what came before to be final', open, { good: (rows) => rows.length === 0 });
+  await w.app.sql.begin(async (tx) => {
+    await tx`UPDATE payments SET seen_at = seen_at - 172800 WHERE seen = 'paid'`;
+    await tx`TRUNCATE real_money_taken`;
+  });
+};
 const sale = (seller: Human, amount: string) => w.offer(seller, { kind: 'sale', title: 'A chair', amount });
 const wallet = async (account: PrivateKeyAccount) => {
   const transport = http(w.chain.url);
@@ -74,7 +84,7 @@ it('each planted mistake gives out nothing to sign and nothing to send', async (
     ['other_build', await signedBy(good, one, other), { builtFrom: () => 'b'.repeat(40) }],
     ['not_production', await signedBy(good, one, other), { env: { ...ENV, APP_ENV: 'staging' } }],
     ['founders_unset', await signedBy(good, one, other), { env: { ...ENV, REAL_MONEY_FOUNDERS: '' } }],
-    ['release_ended', await signedBy(good, one, other), { clock: () => new Date(Date.now() + 2 * 86_400_000) }],
+    ['release_ended', await signedBy(good, one, other), { clock: () => new Date(Date.now() + 60 * 86_400_000) }],
     ['account_not_allowed', await signedBy(releaseFor(seller, { accounts: [stranger.address.toLowerCase()] }), one, other)],
     ['above_largest', await signedBy(releaseFor(seller, { largest: parseAmount('9') }), one, other)],
   ];
@@ -160,7 +170,7 @@ it('a refund begun in time gives nothing to sign, and its signature isn’t take
   const { toSign } = await w.ok(seller, call.BACKS_CREATE, back);
   const signed = { params: { id }, body: await w.signed(seller.wallet, toSign) };
   const planted: [string, string | null, Omit<RealMoneyLockOptions, 'tally'>?][] = [
-    ['release_ended', file, { clock: () => new Date(Date.now() + 2 * 86_400_000) }],
+    ['release_ended', file, { clock: () => new Date(Date.now() + 60 * 86_400_000) }],
     ['release_missing', null],
     ['signature_missing', await signedBy(releaseFor(seller), one)],
     ['other_build', file, { builtFrom: () => 'b'.repeat(40) }],
@@ -199,6 +209,38 @@ it('the day counts what is handed out to sign, nothing can be paid after the end
   await w.wait(400n);
   await w.finish();
   await until('the room to be free', counted, { good: (all) => all.join() === '10' });
+});
+
+// Catches: a transfer that came without the link and leaves the founders' day looking empty; a payment of another network that goes back as real money.
+it('what a seller says was for a sale counts into the day, and nothing of another network goes back', async () => {
+  const [seller, buyer, next] = [await w.person('byhand'), await w.stranger(500), await w.stranger(500)];
+  await aNewDay();
+  const why = onBase(await signedBy(releaseFor(seller), one, other));
+  const { code } = await sale(seller, '300');
+  const transfer = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
+  const args = [seller.wallet.address, usd(300)] as const;
+  await (await wallet(buyer.wallet)).writeContract({ address: w.app.network.at.token, abi: transfer, functionName: 'transfer', args });
+  const loose = async () => (await w.ok(seller, call.SALE_READ, { params: { code } })).loose ?? [];
+  const [came] = await until('it to be seen', loose, { good: (all) => all.length === 1 });
+  const { payment } = await w.ok(seller, call.BY_HAND_TAKE, {
+    params: { code },
+    body: { tx: came?.tx ?? '', log: came?.log ?? 0, as: 'paid' },
+  });
+  const counted = async () =>
+    (await w.app.sql<{ usd: string }[]>`SELECT trim_scale(usd)::text AS usd FROM real_money_taken`).map((r) => r.usd);
+  await until('it to be counted', counted, { good: (all) => all.join() === '300' });
+  expect(await w.no(next, call.OPEN_BUYS_CREATE, opens(next, (await sale(seller, '211')).code))).toBe('403 get_paid.real_money_shut');
+  expect(why).toEqual(['day_total_reached']);
+
+  await w.finish();
+  const back = () => ({ params: { id: payment }, body: { id: randomUUID(), amount: '1', left: '300' } });
+  // The same payment, if its row said that it came on a test network.
+  expect((await w.app.sql<{ chain_id: number }[]>`SELECT chain_id FROM payments WHERE id::text = ${payment}`)[0]?.chain_id).toBe(8_453);
+  await w.app.sql`UPDATE payments SET chain_id = 84532 WHERE id::text = ${payment}`;
+  expect(await w.no(seller, call.BACKS_CREATE, back())).toBe('403 get_paid.real_money_shut');
+  expect(why).toEqual(['day_total_reached', 'other_network']);
+  await w.app.sql`UPDATE payments SET chain_id = 8453 WHERE id::text = ${payment}`;
+  await w.ok(seller, call.BACKS_CREATE, back());
 });
 
 // Catches: the founders' count that waits for a connection which other refunds hold, each for the next, until nobody is answered any more.

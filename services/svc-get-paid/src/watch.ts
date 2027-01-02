@@ -110,6 +110,7 @@ export class Watch {
     const previous = this.previousTime;
     const head = previous !== null && read.time > previous ? { ...read, time: previous } : read;
     await this.lookAtPayments(read, previous === null ? null : head.time);
+    await app.gate.count(read.time);
     await app.gate.free(app.network, read.final);
     this.previousTime = read.time;
     if (previous === null) return;

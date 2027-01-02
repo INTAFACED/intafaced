@@ -37,6 +37,7 @@ interface LooseRow {
   readonly from_wallet: Address;
   readonly to_wallet: Address;
   readonly units: string;
+  readonly chain_id: number | null;
 }
 
 export class ByHand {
@@ -148,9 +149,9 @@ export async function takeByHand(
         ${newCode()}, 'by hand')`;
     await tx`
       INSERT INTO payments (id, kind, member_id, offer_id, owner, n, from_wallet, to_wallet, units, valid_after, valid_before, nonce, request_hash, agreed,
-        hand_tx, hand_log, seen, seen_units, seen_at, seen_tx, seen_block, seen_block_hash)
+        hand_tx, hand_log, seen, seen_units, seen_at, seen_tx, seen_block, seen_block_hash, chain_id)
       VALUES (${pay}, 'pay', ${member}, ${offer.id}, ${who.id}, 1, ${one.from_wallet}, ${one.to_wallet}, ${one.units}, 0, ${NEVER}, ${nonceOf(pay)}, 'by hand',
-        ${as === 'paid'}, ${sent}, ${log}, 'paid', ${one.units}, ${one.at}, ${sent}, ${one.block}, ${one.block_hash})`;
+        ${as === 'paid'}, ${sent}, ${log}, 'paid', ${one.units}, ${one.at}, ${sent}, ${one.block}, ${one.block_hash}, ${one.chain_id})`;
     await stir(tx, offer.id);
     return { payment: pay };
   });

@@ -49,8 +49,8 @@ export async function createBack(
 ): Promise<{ back: Back; toSign: ToSign[] }> {
   const me = await paidWallet(app, who);
   const [paid] = await app.sql<
-    Pick<PaymentRow, 'to_wallet'>[]
-  >`SELECT to_wallet FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND kind = 'pay'`;
+    Pick<PaymentRow, 'to_wallet' | 'chain_id'>[]
+  >`SELECT to_wallet, chain_id FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND kind = 'pay'`;
   const from = paid?.to_wallet ? await refundsFrom(app, me, paid.to_wallet) : me.into;
   const units = positive(asked.amount);
   const hash = hashOf(['back', asked.payment, units.toString()]);
@@ -63,7 +63,7 @@ export async function createBack(
     // Said before they sign: a refund that their wallet can't send would only keep the money for nothing.
     if (ownSend) await paysFee(app, from);
     // Before the transaction: the founders' count has a connection of its own, and many at once would wait for each other for good.
-    await app.gate.check({ id: ownId(who.id, asked.id), seller: from, units });
+    await app.gate.check({ id: ownId(who.id, asked.id), seller: from, units, chainId: paid?.chain_id ?? null });
     const ends = await app.gate.ends();
     await withMoney(app, from, async (tx, enough) => {
       const [pay] = await tx<PaymentRow[]>`SELECT * FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND kind = 'pay'`;

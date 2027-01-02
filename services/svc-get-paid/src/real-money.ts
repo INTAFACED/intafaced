@@ -24,6 +24,8 @@ export interface Pays {
   readonly units: bigint;
   /** From this second on the network takes it no more. */
   readonly before: bigint;
+  /** The network that stands on its row, or on the row of what goes back. */
+  readonly chainId: number | null;
 }
 export interface MoneyGate {
   /** The second at which the founders' release ends, or null where no money is real. */
@@ -34,11 +36,13 @@ export interface MoneyGate {
   readonly take: (pays: Pays) => Promise<void>;
   /** What was handed out and can never be paid any more, by a block that nothing can take back, leaves its room to others. */
   readonly free: (network: Pick<Network, 'isUnused'>, final: Head['final']) => Promise<void>;
+  /** What came or went without having been counted takes its room too, such as a transfer that a seller says was for a sale. */
+  readonly count: (now: bigint) => Promise<void>;
 }
 /** What the founders are asked about a payment: they name the seller, also for what goes back. */
 export const paysOf = (p: PaymentRow): Pays => {
   const { from, to, units, validBefore } = termsOf(p);
-  return { id: p.id, seller: p.kind === 'back' ? from : to, units, before: validBefore };
+  return { id: p.id, seller: p.kind === 'back' ? from : to, units, before: validBefore, chainId: p.chain_id };
 };
 const shut = () =>
   new Refusal('get_paid.real_money_shut', 'Payments with real money aren’t open here. Nothing was signed and nothing was sent.');
@@ -52,7 +56,13 @@ export function moneyGate(
   lock: Omit<RealMoneyLockOptions, 'tally'> = {},
 ): MoneyGate {
   if (TEST_NETWORKS[chainId] !== undefined)
-    return { ends: async () => null, check: async () => undefined, take: async () => undefined, free: async () => undefined };
+    return {
+      ends: async () => null,
+      check: async () => undefined,
+      take: async () => undefined,
+      free: async () => undefined,
+      count: async () => undefined,
+    };
   const tally = new OurTally(sql);
   const keyOf = (id: string) => `${chainId}:${id}`;
   const opened = async <T>(work: (lock: RealMoneyLock, ends: bigint) => Promise<T>): Promise<T> => {
@@ -68,11 +78,19 @@ export function moneyGate(
   // Whoever pays is anybody at all. The founders name the sellers.
   const move = ({ id, seller, units }: Omit<Pays, 'before'>) =>
     ({ purpose: 'send', key: keyOf(id), account: seller, usd: parseAmount(toAmount(units)) }) as const;
+  const isHere = (on: number | null) => {
+    if (on !== chainId) throw new RealMoneyRefusedError('other_network');
+  };
   return {
     ends: () => opened(async (_, ends) => ends),
-    check: (pays) => opened((open) => open.check(move(pays))),
+    check: (pays) =>
+      opened(async (open) => {
+        isHere(pays.chainId);
+        await open.check(move(pays));
+      }),
     take: (pays) =>
       opened(async (open, ends) => {
+        isHere(pays.chainId);
         if (pays.before > ends) throw new RealMoneyRefusedError('release_ended');
         await open.take(move(pays));
       }),
@@ -83,6 +101,7 @@ export function moneyGate(
         WHERE p.seen IS NULL AND NOT p.wallet_card AND p.valid_before <= ${final.time} ORDER BY p.valid_before LIMIT 100`;
       for (const p of gone) if (await network.isUnused(termsOf(p), final.hash)) await tally.giveBack({ purpose: 'send', key: keyOf(p.id) });
     },
+    count: (now) => tally.came(chainId, now),
   };
 }
 
@@ -104,6 +123,9 @@ export async function keepsToItsNetwork(sql: Sql, { chainId, token }: { chainId:
     await tx`
       INSERT INTO network (chain_id, token) VALUES (${chainId}, ${token.toLowerCase()})
       ON CONFLICT (one) DO UPDATE SET chain_id = excluded.chain_id, token = excluded.token`;
+    // What is older than this note lies on the test network that it ran on.
+    await tx`UPDATE payments SET chain_id = ${chainId} WHERE chain_id IS NULL`;
+    await tx`UPDATE loose SET chain_id = ${chainId} WHERE chain_id IS NULL`;
   });
 }
 
@@ -131,6 +153,18 @@ class OurTally implements Tally {
   }
   counted({ purpose, key }: Pick<Entry, 'purpose' | 'key'>): Promise<boolean> {
     return this.inTurn(async (tx) => (await tx`SELECT 1 FROM real_money_taken WHERE purpose = ${purpose} AND key = ${key}`).length > 0);
+  }
+
+  /** In dollars with six places, which a multiplication keeps to the last one. */
+  async came(chainId: number, now: bigint): Promise<void> {
+    await this.inTurn(
+      async (tx) =>
+        void (await tx`
+          INSERT INTO real_money_taken (purpose, key, account, usd, at_ms)
+          SELECT 'send', ${`${chainId}:`}::text || id::text, CASE kind WHEN 'back' THEN from_wallet ELSE to_wallet END, units * 0.000001, seen_at * 1000
+          FROM payments WHERE seen = 'paid' AND how = 'wallet' AND chain_id = ${chainId} AND seen_at > ${now - 86_400n}
+          ON CONFLICT (purpose, key) DO NOTHING`),
+    );
   }
 
   private async known(tx: Db, { purpose, key, account, usd }: Entry): Promise<boolean> {
