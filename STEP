@@ -1,3 +1,1 @@
-const p = S.s.page, b = S.b.page; await S.tap(S.btn(b, 'Use a new wallet with $500')); print('PAYING ' + (await S.until(b, /Hold to pay|Approve|Pay \$2|Sign/, 30)).slice(60, 700)); print(JSON.stringify((await b.getByRole('button').allInnerTexts()).slice(0, 12)));
-const go = b.getByRole('button', { name: /Hold to pay|^Pay \$|Approve|^Pay/ }).last(); if (await go.count()) { print('press ' + (await go.innerText())); await S.hold(b, go); }
-await b.waitForTimeout(5000); print('BUYER ' + (await S.txt(b)).slice(60, 500)); print('SELLER ' + (await S.txt(p)).slice(40, 400));
+const p = S.s.page, b = S.b.page; await S.hold(b, S.btn(b, /^Hold to pay/)); print('BUYER ' + (await S.until(b, /Paid|received|Received/, 30)).slice(40, 400)); print('SELLER ' + (await S.until(p, /Take another payment/, 60)).slice(40, 400));
