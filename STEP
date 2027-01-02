@@ -1,15 +1,12 @@
 const out = {};
 t = await home('phone');
 const pg = t.page;
-const vis = () => pg.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility() && !b.closest('[data-shut],[inert]')).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40))).then(x=>x.slice(0,20));
-await pg.getByRole('button',{name:/^Close half/}).click(); await pg.waitForTimeout(1500);
-await t.snap('p-half');
-out.btns = await vis();
-out.shut = await pg.locator('[data-shut]').count();
-// press behind the sheet: at the very top, where the page behind it shows
-await pg.touchscreen?.tap(60,20).catch(e=>out.tapErr=String(e).slice(0,80));
-await pg.waitForTimeout(1200);
-await t.snap('p-half-after-press-behind');
-out.afterBehind = await vis();
-out.shutAfter = await pg.locator('[data-shut]').count();
+const vis = () => pg.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility() && !b.closest('[data-shut],[inert]')).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,30))).then(x=>x.slice(0,12));
+const shut = () => pg.locator('[data-shut]').count();
+await pg.getByRole('button',{name:/^BTC1× Long/}).click(); await pg.waitForTimeout(1500);
+out.coin = await vis(); out.shutCoin = await shut();
+// behind the coin sheet, at the top
+await pg.mouse.click(40,12); await pg.waitForTimeout(1200);
+out.afterBehind = await vis(); out.shutAfter = await shut();
+await t.snap('p-coin-after-behind');
 return JSON.stringify(out);
