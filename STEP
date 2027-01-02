@@ -1,7 +1,15 @@
-const seen = new Set();
-page.on('request', r => { const u = new URL(r.url()); if (!/\.(js|css|woff2|webp|png|svg)$/.test(u.pathname)) seen.add(u.host+' '+u.pathname.slice(0,120)+ (r.postData()?.match(/"type":"\w+"/)?.[0]||'')); });
-await page.reload(); await page.waitForTimeout(6000);
-await t.ask('How much did I make in the last 7 days');
-await page.waitForTimeout(8000);
-print([...seen].filter(s=>!/trpc/.test(s)).join('\n'));
-await page.keyboard.press('Escape');
+const p = await open('phone');
+for (const [tt, pg, n] of [[t, page, 'laptop'], [p, p.page, 'phone']]) {
+  await pg.keyboard.press('Escape');
+  const h = await tt.holdBack('venue/account-history', { fail: 503 });
+  let failed = 0; pg.on('response', r => { if (/account-history/.test(r.url()) && r.status()===503) failed++; });
+  await pg.reload(); await pg.waitForTimeout(6000);
+  await tt.ask('How much did I make in the last 7 days');
+  await pg.waitForTimeout(15000);
+  print(n, 'failed requests', failed, (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke))[^\n]*/g));
+  await tt.snap('ask7-held');
+  await h.letGo(); await pg.keyboard.press('Escape'); await pg.reload(); await pg.waitForTimeout(6000);
+  await tt.ask('How much did I make in the last 7 days'); await pg.waitForTimeout(6000);
+  print(n, 'after', (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke))[^\n]*/g));
+  await pg.keyboard.press('Escape');
+}
