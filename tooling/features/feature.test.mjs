@@ -663,3 +663,30 @@ test('what a question does to a thing goes before the words around it, and a lon
   }))
     assert.equal(near(asked)[0], name, asked);
 });
+
+test('git leads to the same source as reading every file, and only what could be a lead is read whole', () => {
+  const sources = world.files.filter((path) => /^(apps|services|crates|packages)\/.*\.(tsx?|rs|m?js)$/.test(path)).length;
+  // Records point elsewhere first in two of these, and no record is near the third.
+  for (const [asked, lead] of [
+    ['how much is left of my limit today', /What the app reads and does: .*live\/pay\/limit-says\.ts \(/],
+    ['did the money arrive at my friend', /Tests: .*sending\/person\.test\.ts \(/],
+    ['postgres advisory lock migration', /Services: (services|crates)\/\S+ \(/],
+  ]) {
+    const opened = new Set(),
+      said = none({ ...world, read: (path) => (opened.add(path), world.read(path)) }, asked);
+    assert.equal(said, none({ ...world, linesWith: undefined }, asked), asked);
+    assert.match(said.split('Possible leads from shared words only')[1] ?? '', lead, asked);
+    assert.ok(opened.size < sources / 4, `${asked}: ${opened.size} of ${sources} files read`);
+  }
+});
+
+test('a long file with every word gives way to a short one that is about two of them', () => {
+  const source = {
+    'packages/pier/src/all.ts': `harbour tide lantern ${'else '.repeat(4000)}`,
+    'packages/pier/src/two.ts': 'harbour tide harbour tide harbour tide',
+    ...Object.fromEntries(Array.from({ length: 20 }, (_, n) => [`packages/pier/src/other${n}.ts`, 'lantern '])),
+  };
+  const said = none({ files: Object.keys(source), read: (path) => source[path], features: [], grep: () => [] }, 'harbour tide lantern');
+  assert.match(said, /pier\/src\/two\.ts \(harbour, tide\)/);
+  assert.doesNotMatch(said, /all\.ts/);
+});
