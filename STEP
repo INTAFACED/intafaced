@@ -1,7 +1,6 @@
-const f = globalThis.f = await kit.another('laptop','friend');
-await f.go('/money'); await kit.wait(2500);
-print((await f.page.locator('body').innerText()).match(/People[\s\S]{0,300}/)?.[0]);
-await f.page.getByRole('button',{name:'Your account'}).click(); await kit.wait(2500);
-await f.snap('s6-friend-account');
-print((await f.page.locator('body').innerText()).slice(-900));
-print(JSON.stringify(await kit.pressable(f.page)).slice(0,900));
+await page.getByRole('textbox',{name:'Who pays with it'}).fill('@trader_b3d282452c16');
+await page.getByRole('textbox',{name:'Card name'}).fill('Kitchen');
+await page.getByRole('textbox',{name:'Per day'}).last().fill('20');
+await page.getByRole('button',{name:'Continue'}).click(); await kit.wait(3500);
+await t.snap('s7-share-found');
+print((await page.locator('body').innerText()).slice(-700));
