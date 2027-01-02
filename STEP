@@ -1,10 +1,6 @@
-const p=page;
-await p.goto(new URL('/my/till',p.url()).href); await p.waitForTimeout(6000); await t.snap('till-going');
-const till=(await p.locator('body').innerText()).slice(60,900);
-await p.waitForTimeout(90000);
-const book=(await p2.locator('body').innerText()).slice(60,800);
-const dis=await p2.getByRole('button',{name:'Close the day'}).isDisabled();
-await p2.getByRole('button',{name:'Close the day'}).click().catch(()=>{}); await p2.waitForTimeout(6000);
-const closed=(await p2.locator('body').innerText()).slice(60,900);
-await p.goto(new URL('/my/till',p.url()).href); await p.waitForTimeout(6000);
-return till+'\n=== book later\n'+book+'\ndisabled '+dis+'\n=== after close\n'+closed+'\n=== till\n'+(await p.locator('body').innerText()).slice(60,700);
+await p2.close();
+const r=await kit.another('laptop','rio'); globalThis.r=r;
+const q=r.page; const U=(s)=>new URL(s,q.url()).href;
+await q.goto(U('/my/pay')); await q.waitForTimeout(7000);
+await q.getByRole('button',{name:'Let others find me'}).click(); await q.waitForTimeout(5000); await r.snap('find');
+return (await q.locator('body').innerText()).slice(-1200)+'\nPRESS '+JSON.stringify(await kit.pressable(q)).slice(-700);
