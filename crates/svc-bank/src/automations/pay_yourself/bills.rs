@@ -193,7 +193,10 @@ impl Bill {
             let ready = Instant(dated::first_day(self.set_up.0, history));
             return Err(crate::partner::refuse(
                 crate::partner::door::OVER_THE_DAY,
-                format!("The recipient is new or the amount is larger. Try again at {}.", ready.iso()),
+                format!(
+                    "The recipient is new or the amount is larger. Try again at {}.",
+                    ready.iso()
+                ),
             ));
         };
         self.reviewed = Some(now.0);

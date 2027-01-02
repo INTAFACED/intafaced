@@ -160,14 +160,19 @@ pub(super) fn planned(
             AND NOT {known}",
             due=at("$4"),known=known("b.user_id","b.payee","b.amount",&at("$5"))), &[&name,&user,&NEW_PAYEE_FREE,&due.0,&known_by(due.0,&history)]).map_err(|e|pg(&e))?;
         let earlier = parse_amount(row.get(1)).map_err(Refusal::Other)?;
-        let bill = Bill {
+        let mut bill = Bill {
             user: user.to_owned(),
             payee: row.get(0),
-            amount: amount.saturating_add(earlier),
+            amount,
             free_at,
             sent: false,
             routed: false,
         };
+        // Known for its own amount: then what the others take of the room for somebody new doesn't touch it.
+        if verdict(c, "", &bill, due, &history)? == (None, false) {
+            return Ok((None, false));
+        }
+        bill.amount = amount.saturating_add(earlier);
         verdict(c, "", &bill, due, &history)
     })
 }
