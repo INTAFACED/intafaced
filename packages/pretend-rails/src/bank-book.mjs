@@ -16,6 +16,7 @@ const directory = [
   ['us', 'US', 'Test Apartment', '000000000', '0000000001', 'USD', 100n],
   ['id', 'ID', 'Test Villa', '000', '0000000001', 'IDR', RUPIAH_PER_DOLLAR],
   ['au', 'AU', 'Test Beach House', '000000', '000000001', 'AUD', 150n],
+  ['ch', 'CH', 'Test Chalet', '', 'CH0900000000000000001', 'CHF', 80n],
   ['returned', 'GB', 'Test Return', '000000', '00000002', 'GBP', 80n],
   ['stopped', 'US', 'Test Stop', '000000000', '0000000002', 'USD', 100n],
 ].map(([token, country, name, bank, account, currency, perDollar]) => ({ token, country, name, bank, account, currency, perDollar }));

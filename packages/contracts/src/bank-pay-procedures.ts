@@ -8,11 +8,11 @@ const unit = z.string().regex(/^[1-9]\d{0,11}$/);
 const cents = z.string().regex(/^(?:0|[1-9]\d{0,11})$/);
 const destination = z.object({
   name: z.string().min(1).max(80),
-  country: z.enum(['DE', 'GB', 'US', 'ID', 'AU']),
+  country: z.enum(['DE', 'GB', 'US', 'ID', 'AU', 'CH']),
   bank: z.string().max(16),
   account: z.string().min(1).max(40),
 });
-const currency = z.enum(['EUR', 'GBP', 'USD', 'IDR', 'AUD']);
+const currency = z.enum(['EUR', 'GBP', 'USD', 'IDR', 'AUD', 'CHF']);
 const payee = destination.pick({ name: true, country: true }).extend({ id, currency, tail: z.string().length(4) });
 const price = z.object({ payee: id, minor: unit, currency, debit: unit, fee: z.literal('0') });
 const repeats = z.object({ cadence: z.enum(['once', 'weekly', 'monthly']), times: z.string().regex(/^(?:[1-9]|1[0-2]|ongoing)$/) });

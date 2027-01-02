@@ -1,7 +1,7 @@
 import type { BillWait } from '../payday.ts';
 import type { OfferHours } from './shop.ts';
 export interface Destination {
- country:'DE'|'GB'|'US'|'ID'|'AU';
+ country:'DE'|'GB'|'US'|'ID'|'AU'|'CH';
  bank:string;
  account:string;
 }
@@ -10,7 +10,7 @@ export interface BankPayee {
  name:string;
  country:Destination['country'];
  tail:string;
- currency:'GBP'|'EUR'|'USD'|'IDR'|'AUD';
+ currency:'GBP'|'EUR'|'USD'|'IDR'|'AUD'|'CHF';
 }
 export interface BankPrice {
  payee:string;

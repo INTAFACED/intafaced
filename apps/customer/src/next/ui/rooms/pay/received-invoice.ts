@@ -52,21 +52,39 @@ export function linesOf(text: string): string {
   return account && name ? lines : line;
 }
 
-/** The square code on a European invoice: one fact on each line. As the lines that an invoice has. */
+/** The lines that an invoice has, from what its square code says. */
+const asLines = (name: string, iban: string, total: string, reference: string | undefined): string =>
+  [`Pay to: ${name}`, `IBAN: ${iban}`, total && `Total: ${total}`, reference && `Reference: ${reference}`].filter(Boolean).join('\n');
+/**
+ * The square code on a Swiss invoice, one fact on each line (SIX, "Swiss Implementation Guidelines QR-bill"): who is paid stands first and in full, and where
+ * each later fact stands is fixed, so a code with other lines isn't read. Somebody else who pays or gets the money changes nothing here.
+ */
+function swissSlipIn(text: string): string | null {
+  const all = text.split(/\r?\n/).map((x) => x.trim()),
+    [, version, letters, iban, , name] = all,
+    [amount, currency] = [all[18] ?? '', all[19] ?? ''],
+    [kind, structured, free] = [all[27], all[28], all[29]];
+  if (!/^02\d\d$/.test(version ?? '') || letters !== '1' || !/^(?:CH|LI)\d{2}[0-9A-Z]{17}$/.test(iban ?? '') || !name) return null;
+  if ((currency !== 'CHF' && currency !== 'EUR') || !['QRR', 'SCOR', 'NON'].includes(kind ?? '') || (kind === 'NON') !== !structured)
+    return null;
+  // Some slips leave the sum to whoever pays, and the page asks for it then.
+  const total = /^(?:0|[1-9]\d*)\.\d{2}$/.test(amount) ? `${currency} ${amount}` : '';
+  return asLines(name, iban!, total, structured || free);
+}
+/** The square code on a European invoice: one fact on each line. */
 function slipIn(text: string): string | null {
+  if (/^SPC\r?\n/.test(text)) return swissSlipIn(text);
   const [tag, version, letters, kind, , name, iban, amount = '', , structured, free] = text.split(/\r?\n/).map((x) => x.trim());
   if (tag !== 'BCD' || !/^00[12]$/.test(version ?? '') || !/^[1-8]$/.test(letters ?? '') || kind !== 'SCT' || !name || !iban) return null;
   // An amount written in another way could mean two things, so the page asks for it.
   const total = /^EUR\d+(?:\.\d{1,2})?$/.test(amount) ? 'EUR ' + amount.slice(3) : '';
-  return [`Pay to: ${name}`, `IBAN: ${iban}`, total && `Total: ${total}`, (structured || free) && `Reference: ${structured || free}`]
-    .filter(Boolean)
-    .join('\n');
+  return asLines(name, iban, total, structured || free);
 }
 /** An invoice that somebody pasted or scanned where they pay. Null: these lines aren't one. */
 export function invoiceIn(text: string, origin: string): string | null {
   if (!text.includes('\n')) return null;
   const slip = slipIn(text);
-  if (slip || text.startsWith('BCD')) return slip;
+  if (slip || /^(?:BCD|SPC)\b/.test(text)) return slip;
   const { account, amount, name } = readInvoice(text);
   return (account && (amount || name)) || checkoutIn(text, origin) ? text : null;
 }
@@ -87,7 +105,7 @@ export function checkoutIn(text: string, origin: string): string | null {
 
 export function priceOf(raw: string) {
   const match =
-    /^(?:(USD|EUR|GBP|IDR|AUD|AU?\$|\$|€|£|Rp)\s*)?((?:0|[1-9]\d{0,11}|[1-9]\d{0,2}(?:,\d{3}){1,3}))(?:\.(\d{1,2}))?\s*(USD|EUR|GBP|IDR|AUD)?$/i.exec(
+    /^(?:(USD|EUR|GBP|IDR|AUD|CHF|AU?\$|\$|€|£|Rp|S?Fr\.?)\s*)?((?:0|[1-9]\d{0,11}|[1-9]\d{0,2}(?:,\d{3}){1,3}|[1-9]\d{0,2}(?:['’]\d{3}){1,3}))(?:\.(\d{1,2}))?\s*(USD|EUR|GBP|IDR|AUD|CHF)?$/i.exec(
       raw.trim(),
     );
   // "$" alone says US dollars. With a code behind the sum, the code says which dollars.
@@ -96,9 +114,21 @@ export function priceOf(raw: string) {
   if (!match?.[2] || (match[1] && named && !isDollars)) return null;
   const code = named ?? (match[1] ?? '').toUpperCase();
   const currency =
-    code === '$' ? 'USD' : code === '€' ? 'EUR' : code === '£' ? 'GBP' : code === 'RP' ? 'IDR' : /^AU?\$$/.test(code) ? 'AUD' : code;
+    code === '$'
+      ? 'USD'
+      : code === '€'
+        ? 'EUR'
+        : code === '£'
+          ? 'GBP'
+          : code === 'RP'
+            ? 'IDR'
+            : /^AU?\$$/.test(code)
+              ? 'AUD'
+              : /^S?FR/.test(code)
+                ? 'CHF'
+                : code;
   if (!currency || (currency === 'IDR' && match[3])) return null;
-  const minor = BigInt(match[2].replaceAll(',', '') + (currency === 'IDR' ? '' : (match[3] ?? '').padEnd(2, '0'))).toString();
+  const minor = BigInt(match[2].replace(/[,'’]/g, '') + (currency === 'IDR' ? '' : (match[3] ?? '').padEnd(2, '0'))).toString();
   return minor === '0' || minor.length > 12 ? null : { currency, minor };
 }
 export function dueDay(day: string) {
