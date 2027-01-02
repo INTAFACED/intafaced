@@ -1,5 +1,5 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Open my desk' }).click({ timeout: 8000 });
-await me.page.waitForTimeout(2000);
-await me.snap('08');
+await me.page.getByRole('button', { name: 'Trading account' }).first().click({ timeout: 8000 });
+await me.page.waitForTimeout(700);
+await me.snap('09');
 return Date.now() - s;
