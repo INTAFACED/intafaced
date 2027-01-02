@@ -1773,7 +1773,7 @@ export class Stage implements Drawn {
   /** The price of a line that is worked out, where somebody points at it. Null: none runs there. */
   lineNear(x: number, y: number, near = 6): Dec | null {
     if (x > this.X || y > this.bottom + 8) return null;
-    for (const d of this.drawings.toReversed()) {
+    for (const d of this.visible.toReversed()) {
       const v = isAnchor(d) ? lineAt(d, this.paper(), x, y, near) : null;
       if (v !== null) return this.exact(v);
     }

@@ -454,3 +454,14 @@ it('draws by hand where the hand was, keeps it on its candles, and takes it back
   stage.undo();
   expect(drawn).toEqual([]);
 });
+// Catches: a right click that takes its price from a hidden VWAP, a line nobody sees, and not from where it was pressed.
+it('gives the price of a VWAP that is shown, and none of one that is hidden', () => {
+  open([begun('v', 'vwap', [{ t: CANDLES[250]!.t, p: 49_000 }])]);
+  const d = drawn[0]!,
+    run = stage.vwapOf(d);
+  if (typeof run === 'string') throw new Error(run);
+  const [x, y] = [stage.xAt(CANDLES[280]!.t), stage.yAt(run.mean[280]!)];
+  expect(stage.lineNear(x, y)).not.toBeNull();
+  stage.alter('v', { hidden: true });
+  expect(stage.lineNear(x, y)).toBeNull();
+});
