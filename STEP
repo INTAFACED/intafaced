@@ -1,2 +1,1 @@
-const mm = await kit.metamask()
-return JSON.stringify({t: Object.keys(mm.t), user: Object.keys(mm.t.user||{}), madeWallet: typeof mm.t.madeWallet, wallet: typeof mm.t.wallet, keepT: Object.keys(t)}, null, 1)
+return JSON.stringify({user: Object.keys(t.user||{}), mailed: String(t.mailedCode).slice(0,160), newest: String(t.newestCode).slice(0,160)}, null, 1)
