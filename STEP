@@ -1,3 +1,2 @@
-await me.page.mouse.click(1330, 100);
-await me.page.waitForTimeout(900);
-await me.snap('21');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","mood":"two devices","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAogTtL5ZovzyefnsIbbor\nj3asop+tVWCHxdQfMbmK+nkLta2gpShEXEcumZB2m1CIxWL6W+L4ixubxmdmLtnQ\newwjHK4Eqf7aaJSsE+XTgdGgsceosVCPj2EmSwfnWRa7c2DznBaS77Hr41GeUMSx\ny2qCcOJAukQZxihfxVqiSnE1uudw+tHeJfj+jiT+ZoflvVVQOdwl3jYIaNzFTLxO\nmSTYuMGXMpM6DB+M+ehxIOwnX2SpEZ2f1giBMyFhsZQLK/rYXxfIhZJz4b+TQKJw\nps7S5qMdkqqgzcZRktz9Br+o8K/53W8UdM8w8iRUbS6NJZqWT7kJyAhTfZDr3tLE\nGylrzT9gyh8czi+Ycu2sSiyU0G+xn+1XlI2nLu6y6lRPxONU1idCW1ai3UdFVn2e\nxgolSA7xGsdO0DYFN4btaGsN8XyS8656lBwVikt2f1xOdsW3YO/cnedPhoNDf0OS\nUYoqKnt0JhwxujSllNXJbmjCMfYcR6IsVuIwa9sVUQoH4xdSXdFzNDJe6JgtZTeP\nWcznzYGb4gYW/ACRdIYFsHo9iI994auSQggQtL27qYgdqe9zsOHgWB8lbfAkpnbj\nrVss3bPHMtrQTofDkfd14m/NgOA67m+ltYBcqYsQRxtiRFvUIm1ojniYYKLVETYn\ndReA4b6QlymlqtSfVkcMKK8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
