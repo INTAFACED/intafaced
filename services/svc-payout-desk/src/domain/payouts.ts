@@ -49,8 +49,9 @@ export interface PayoutRow {
   retry_of: string | null;
   request_hash: string;
   created_at: Date;
-  /** In the app: somebody who had signed it froze their account, so it was withdrawn. */
-  stopped_by: 'frozen' | null;
+  withdrawn_at: Date | null;
+  /** In the app: whose account was frozen after they had signed it, so that it was withdrawn. The other person never hears it. */
+  stopped_by: 'firm' | 'second' | null;
 }
 export interface VersionRow {
   payout_id: string;

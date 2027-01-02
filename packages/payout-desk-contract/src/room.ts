@@ -81,8 +81,8 @@ export const roomPayoutSchema = roomSummarySchema.extend({
   toSign: typedDataSchema.nullable(),
   /** Who of this list is also in a payout that was asked for after this one. */
   newer: z.array(z.object({ line: z.number().int().positive(), message: z.string() })),
-  /** `frozen`: an account that had signed was frozen before it went out, so it needs a new yes. */
-  stoppedBy: z.enum(['frozen']).nullable(),
+  /** `frozen`: the account of whoever asks was frozen after they had signed. `stopped`: it was taken back, and it needs a new yes. Nobody reads that somebody else's account is frozen. */
+  stoppedBy: z.enum(['frozen', 'stopped']).nullable(),
   transaction: hexSchema.nullable(),
 });
 export type RoomPayout = z.infer<typeof roomPayoutSchema>;

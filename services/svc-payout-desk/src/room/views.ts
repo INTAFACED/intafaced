@@ -40,6 +40,16 @@ export async function seenBy(app: App, account: string, id: string | undefined):
   return row;
 }
 
+/**
+ * Why it doesn't go out. That an account is frozen is said to the one whose account it is, and to nobody else. The second person gets one word for every
+ * payout that was taken back, also where the owner did it: a word that only a freeze brings would tell them.
+ */
+function stoppedFor(p: Seen): RoomPayout['stoppedBy'] {
+  if (p.withdrawn_at === null || (p.state !== 'withdrawn' && p.state !== 'closed')) return null;
+  if (p.stopped_by === (p.role === 'owner' ? 'firm' : 'second')) return 'frozen';
+  return p.role === 'approver' || p.stopped_by !== null ? 'stopped' : null;
+}
+
 const waitsFor = (p: Seen): boolean => p.state === 'awaiting_approval' && !p.signed;
 
 function summaryOf(p: Seen, s: Awaited<ReturnType<typeof summaries>>[number]): RoomSummary {
@@ -97,7 +107,7 @@ export async function roomPayout(app: App, account: string, id: string | undefin
     },
     toSign: isOpen && inTime ? toSign(app, { firm, payout: row, version, role: row.role === 'owner' ? 'firm' : 'second' }) : null,
     newer: isOpen ? await alsoInNewer(app.sql, row, version) : [],
-    stoppedBy: row.stopped_by,
+    stoppedBy: stoppedFor(row),
     transaction: view.transaction?.hash ?? null,
   };
 }

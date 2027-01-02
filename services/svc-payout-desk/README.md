@@ -107,7 +107,7 @@ With `PAYOUT_DESK_IN_APP=on` this is a second server on a database of its own, b
 
 - **Whose it is** stands in `src/room/desks.ts`. One desk for each account. The second person is a name that the owner typed, and nobody looks it up: the answer is the same whether or not somebody is called that. The link opens for whoever is signed in under that name, and for everybody else it leads nowhere. What isn't theirs answers like what isn't there.
 - **The dollars** are promised at svc-money when the owner signs, before the signature is kept (`src/room/promises.ts`), and that is asked again right before each time it is sent. So the same dollar is never in a payout and in another payment. What may leave a wallet in a day holds here too.
-- **A frozen account** can't ask, sign or approve. What somebody signed before a freeze is withdrawn, also when the freeze has ended since (`src/room/held.ts`). The same list goes on only with new signatures. The other person hears that it was stopped, and not why.
+- **A frozen account** can't ask, sign or approve. What somebody signed before a freeze is withdrawn, also when the freeze has ended since (`src/room/held.ts`). The same list goes on only with new signatures. Only the one whose account it is reads that it was frozen. The second person gets the same word, `stopped`, for every payout that was taken back, also when its owner did it.
 - **Not there yet:** putting aside a second person who has joined, paying by name, and a wallet that somebody brought.
 
 It refuses to start without `PAYOUT_DESK_MONEY_URL`, `IDENTITY_URL`, `PROTOCOL_URL`, `LEDGER_URL`, `INTERNAL_SERVICE_SECRET` and the front door's key. Desks that were opened at the address of its own stay there, with their wallet and everything they paid.

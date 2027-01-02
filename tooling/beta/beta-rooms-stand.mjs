@@ -190,15 +190,20 @@ export async function build({ dir, repo, sha, rooms, anvil }) {
     if (seen.status !== 0) throw new Error(seen.stderr.trim());
     return hash(seen.stdout);
   };
+  const make = async (service) => {
+    await emit([`services/${service}`]);
+    const page = pageOf(service, dir);
+    if (page !== null)
+      await program(process.execPath, page, { cwd: path.join(dir, 'services', service), withinMs: 60_000 }).ended.catch((err) => {
+        throw new Error(`its page can't be made: ${err.message.split('\n').find((line) => line.includes('Error')) ?? err.message}`);
+      });
+  };
+  // Once for each service: two rooms on one would write the same files at the same time.
+  const made = new Map();
   const about = async (room) => {
     try {
-      await emit([`services/${room.service}`]);
-      const cwd = path.join(dir, 'services', room.service);
-      const page = pageOf(room.service, dir);
-      if (page !== null)
-        await program(process.execPath, page, { cwd, withinMs: 60_000 }).ended.catch((err) => {
-          throw new Error(`its page can't be made: ${err.message.split('\n').find((line) => line.includes('Error')) ?? err.message}`);
-        });
+      if (!made.has(room.service)) made.set(room.service, make(room.service));
+      await made.get(room.service);
       return {
         version: tree(...partsOf(room.service, dir), 'pnpm-lock.yaml'),
         tables: tree(`services/${room.service}/drizzle`, 'packages/db'),

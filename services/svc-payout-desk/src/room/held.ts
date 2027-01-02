@@ -42,14 +42,18 @@ interface Signed {
  */
 export async function mayGo(app: App, room: Room, signed: Signed): Promise<'yes' | 'waits' | 'frozen'> {
   const signers = await signersAwake(app, room, signed);
-  if (signers === 'frozen') await takeBack(app, signed);
-  if (signers !== 'yes') return signers;
+  if (typeof signers === 'object') {
+    await takeBack(app, signed, signers.frozen);
+    return 'frozen';
+  }
+  if (signers === 'waits') return 'waits';
   if (await room.stop.stopped()) return 'waits';
   return (await room.promises.holds(signed.payoutId, signed.version)) ? 'yes' : 'waits';
 }
 
+type Signer = 'firm' | 'second';
 /** Everybody who signed this version so far, each by the moment they did. */
-async function signersAwake(app: App, room: Room, { payoutId, version, firmId }: Signed): Promise<'yes' | 'waits' | 'frozen'> {
+async function signersAwake(app: App, room: Room, { payoutId, version, firmId }: Signed): Promise<'yes' | 'waits' | { frozen: Signer }> {
   const { owner, second } = await accountsOf(app.sql, firmId);
   const given = await app.sql<{ role: string; created_at: Date }[]>`
     SELECT role, created_at FROM approvals WHERE payout_id = ${payoutId} AND version = ${version}`;
@@ -57,28 +61,35 @@ async function signersAwake(app: App, room: Room, { payoutId, version, firmId }:
   for (const { role, created_at: signedAt } of given) {
     const account = role === 'second' ? second : owner;
     const pause = account === null ? null : await pauseOf(app, room, account);
-    if (pause !== null && isOverdue(pause, signedAt)) return 'frozen';
+    if (pause !== null && isOverdue(pause, signedAt)) return { frozen: role === 'second' ? 'second' : 'firm' };
     if (pause === null) all = 'waits';
   }
   return all;
 }
 
 /** As if its owner had withdrawn it. What is in a block already stays there: the network has the last word. */
-async function takeBack(app: App, { payoutId, version }: Signed): Promise<void> {
+async function takeBack(app: App, { payoutId, version }: Signed, whose: Signer): Promise<void> {
   await transact(app.sql, async (tx) => {
     const [stopped] = await tx`
-      UPDATE payouts SET withdrawn_at = now(), stopped_by = 'frozen' WHERE id = ${payoutId} AND version = ${version} AND withdrawn_at IS NULL
+      UPDATE payouts SET withdrawn_at = now(), stopped_by = ${whose} WHERE id = ${payoutId} AND version = ${version} AND withdrawn_at IS NULL
         AND state IN ('awaiting_approval', 'approved', 'sending') RETURNING id`;
     if (stopped) await settle(app, tx, { ids: [payoutId], atOnce: true });
   });
 }
 
-/** Before somebody adds their signature to what another one signed. */
+/**
+ * Before somebody adds their signature to what another one signed. One that its owner withdrew has the same answer as one that a freeze stopped: two answers
+ * would tell the second person that the owner's account is frozen.
+ */
 export async function stillGood(app: App, room: Room, signed: Signed): Promise<void> {
+  const stopped = () => new Refusal('payout_desk.not_possible_now', 'This payout was stopped. It needs approval again.');
+  const [withdrawn] = await app.sql`
+    SELECT 1 FROM payouts WHERE id = ${signed.payoutId} AND withdrawn_at IS NOT NULL AND state IN ('withdrawn', 'closed')`;
+  if (withdrawn) throw stopped();
   const signers = await signersAwake(app, room, signed);
   if (signers === 'waits')
     throw new Refusal('payout_desk.freeze_unknown', 'We can’t check this payout right now. Nothing was sent. Try again in a moment.');
   if (signers === 'yes') return;
-  await takeBack(app, signed);
-  throw new Refusal('payout_desk.not_possible_now', 'This payout was stopped. It needs approval again.');
+  await takeBack(app, signed, signers.frozen);
+  throw stopped();
 }

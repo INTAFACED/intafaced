@@ -982,7 +982,9 @@ test('the names, ports and roles of the rooms are their own', () => {
   // Every one of them, also those whose service isn't here yet.
   const all = roomsIn(everyService());
   assert.ok(all.length >= 7);
-  for (const of of [(r) => r.schema, (r) => r.service, (r) => r.name]) assert.equal(new Set(all.map(of)).size, all.length);
+  // Two rooms may run one service, each on a database and under a role of its own.
+  for (const of of [(r) => r.database ?? r.schema, (r) => `${r.service} ${r.database ?? ''}`, (r) => r.name])
+    assert.equal(new Set(all.map(of)).size, all.length);
   // A page under a name of its own, which other rooms may ask too, or without one: asked by the app's front door, by other rooms, or by both.
   const byRooms = (r) => all.some(({ asks = {} }) => Object.values(asks).includes(r.name));
   for (const r of all) {
@@ -1006,10 +1008,10 @@ test('the names, ports and roles of the rooms are their own', () => {
     ]),
   ];
   assert.equal(new Set(ports).size, ports.length);
-  // The database has 100 connections where rooms run, and the beta's own services and tools need up to 40 of them. Postgres keeps 3 for itself.
-  assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: 'on', LOCAL_STACK_PG_DURABLE: '1' }), /max_connections=100/);
-  for (const rooms of ['on', 'all']) assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: rooms }), /max_connections=100/);
-  assert.ok(all.reduce((sum, r) => sum + r.connections + 2, 0) <= 57);
+  // The database has 110 connections where rooms run, and the beta's own services and tools need up to 40 of them. Postgres keeps 3 for itself.
+  assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: 'on', LOCAL_STACK_PG_DURABLE: '1' }), /max_connections=110/);
+  for (const rooms of ['on', 'all']) assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: rooms }), /max_connections=110/);
+  assert.ok(all.reduce((sum, r) => sum + r.connections + 2, 0) <= 67);
 });
 
 test('beta-host tells systemd once, waits for nothing, and a refusal is only a line in the log', () => {

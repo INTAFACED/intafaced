@@ -32,5 +32,5 @@ CREATE TABLE payout_desk.room_promises (
   FOREIGN KEY (payout_id, version) REFERENCES payout_desk.payout_versions (payout_id, version)
 );
 
--- `frozen`: somebody who had signed it froze their account before it went out. It is withdrawn, and goes on only with a new yes.
-ALTER TABLE payout_desk.payouts ADD COLUMN stopped_by text CHECK (stopped_by = 'frozen');
+-- Whose account was frozen after they had signed it, before it went out: only they ever read that. It is withdrawn, and goes on only with a new yes.
+ALTER TABLE payout_desk.payouts ADD COLUMN stopped_by text CHECK (stopped_by IN ('firm', 'second'));

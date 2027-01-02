@@ -230,6 +230,19 @@ it('what was signed before a freeze never goes by itself, not after it has ended
   expect([late.status, late.body.error?.code]).toEqual([409, 'payout_desk.not_possible_now']);
   // The second person hears that it was stopped, and not that somebody froze an account.
   expect(JSON.stringify(late.body)).not.toMatch(/fro|freez/i);
+  const theirs = await one.second.payout(payout.id);
+  expect(theirs.stoppedBy).toBe('stopped');
+  expect(JSON.stringify(theirs)).not.toMatch(/froz|freez/i);
+  expect((await one.owner.payout(payout.id)).stoppedBy).toBe('frozen');
+  // One that its owner simply took back looks the same to them, and answers in the same words.
+  const other = await asked(one.owner);
+  await one.owner.signs(other);
+  await one.owner.does('POST', `/payouts/${other.id}/withdraw`, {});
+  const alike = await one.second.tries(other);
+  expect([alike.status, alike.body]).toEqual([late.status, late.body]);
+  const taken = await one.second.payout(other.id);
+  expect([taken.stoppedBy, taken.state, taken.noteCode]).toEqual([theirs.stoppedBy, theirs.state, theirs.noteCode]);
+  expect((await one.owner.payout(other.id)).stoppedBy).toBeNull();
 
   // Everybody has signed, it waits for somebody to say that its dollars are kept, and then the second person freezes their account.
   const { owner, second } = await opened();
@@ -244,11 +257,14 @@ it('what was signed before a freeze never goes by itself, not after it has ended
     'it to be stopped',
     async () => {
       const now = await owner.payout(held.id);
-      return now.stoppedBy === 'frozen' && now;
+      return now.stoppedBy !== null && now;
     },
     { mine: false },
   );
   expect(['withdrawn', 'closed']).toContain(stopped.state);
+  expect(stopped.stoppedBy).toBe('stopped');
+  expect(JSON.stringify(stopped)).not.toMatch(/froz|freez/i);
+  expect((await second.payout(held.id)).stoppedBy).toBe('frozen');
   town.freeze(second, false);
   // The same list goes on only as a new version with two new signatures.
   const fresh = await owner.does<RoomPayout>('POST', `/payouts/${held.id}/go-on`, {});
