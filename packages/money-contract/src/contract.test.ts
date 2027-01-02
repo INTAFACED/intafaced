@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MONEY_LAWS } from './laws.js';
 import { MemoryMoney } from './memory.js';
-import { usedWithCards } from './rules.js';
+import { usedWithCards, type Counted } from './rules.js';
 import { takeSchema } from './schemas.js';
 import { toAmount, toUnits } from './units.js';
 
@@ -58,9 +58,26 @@ describe('the keeper in memory', () => {
 // Catches: a shared card whose limit counts as unused right after midnight, while its contract still holds what it took a few minutes earlier.
 it('what a shared card took counts for 24 hours to the second, also across midnight', () => {
   const midnight = Date.UTC(2027, 0, 3);
-  const cards = [{ name: 'card', limit: 80n, took: [{ units: 60n, at: midnight - 60_000 }] }];
-  const used = (now: number, going = 0n) => usedWithCards(cards, going, now).get('card');
+  const cards = [{ name: 'card', wallet: 'mine', limit: 80n, took: [{ units: 60n, at: midnight - 60_000 }] }];
+  const used = (now: number, going = 0n) => usedWithCards(cards, [{ wallet: 'mine', units: going, at: now, last: now }], now).get('card');
   const last = midnight - 60_000 + 86_400_000 - 1;
   expect([midnight - 1, midnight, last, last + 1].map((now) => used(now))).toEqual([60n, 60n, 60n, 0n]);
   expect(used(midnight, 15n)).toBe(75n);
+});
+
+// Holds: what is promised with a card of that wallet and the rest of the card’s part are never less than the card’s limit.
+it('a promise lowers what is kept free for a shared card only as far as the card’s own part, and only while it counts itself', () => {
+  const now = Date.UTC(2027, 0, 3);
+  const day = 86_400_000;
+  const card = (name: string, wallet: string) => ({ name, wallet, limit: 100n, took: [] });
+  const cards = [card('first', 'mine'), card('second', 'mine'), card('other', 'also mine')];
+  const used = (going: Partial<Counted>) => [
+    ...usedWithCards(cards, [{ wallet: 'mine', units: 130n, at: now, last: now + 60_000, ...going }], now).values(),
+  ];
+  expect(used({})).toEqual([100n, 30n, 0n]);
+  expect(used({ units: 900n })).toEqual([100n, 100n, 0n]);
+  expect(used({ at: now + 1, last: now + 31 * day })).toEqual([0n, 0n, 0n]);
+  // To the very millisecond at which the day lets go of it.
+  expect(used({ at: now - 2 * day, last: now - day + 1 })).toEqual([100n, 30n, 0n]);
+  expect(used({ at: now - 2 * day, last: now - day })).toEqual([0n, 0n, 0n]);
 });

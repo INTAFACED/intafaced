@@ -762,6 +762,7 @@ async function status() {
       (err) => `no answer (${err.cause?.code ?? err.message})`,
     );
     console.log(`${room.host ? `https://${room.host}` : `${LOOPBACK}:${room.port}`}  ${room.is}: ${said}`);
+    if (!said.startsWith('200 ')) console.log(`  why: ${path.join(roomPaths().rooms, room.name, 'service.log')}`);
     for (const [name, why] of Object.entries(offIn(room, roomPaths()))) console.log(`  ${name} is blank: ${why}.`);
   }
 }

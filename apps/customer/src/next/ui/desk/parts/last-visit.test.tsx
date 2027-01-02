@@ -55,7 +55,7 @@ interface Now {
   orders: Known<readonly Order[]>;
 }
 const all = (one: { is: 'loading' } | { is: 'unknown'; why: string }): Now => ({ account: one, positions: one, orders: one });
-const draw = async (now: Now, was = { positions: [btc], orders: [bid] }, mode: Plug['mode'] = 'test') => {
+const draw = async (now: Now, was = { positions: [btc], orders: [bid] }, mode: Plug['mode'] = 'test', total = account('9000')) => {
   const plug = partial<Plug>({
     mode,
     who: known({ as: 'person', name: 'TEST', blocked: null }),
@@ -66,7 +66,7 @@ const draw = async (now: Now, was = { positions: [btc], orders: [bid] }, mode: P
     worth: () => known([]),
     change: () => live({ is: 'loading' }),
     seen: partial<NonNullable<Plug['seen']>>({
-      account: live({ is: 'old', value: account('9000'), at: AT }),
+      account: live({ is: 'old', value: total, at: AT }),
       positions: live({ is: 'old', value: was.positions, at: AT }),
       orders: live({ is: 'old', value: was.orders, at: AT }),
     }),
@@ -118,6 +118,13 @@ test('what can be used for a new trade is never a figure of then', async () => {
   const { wallet } = await draw(all(LOST));
   expect(wallet).toMatch(/AvailableCan’t be readMargin usedCan’t be read/);
   expect(wallet.match(/9,000/g)).toHaveLength(1);
+});
+// Catches: "$0.00, as of 12:13" for a trading account nobody has read, while the total over all their wallets is known (#23388).
+test('a known total says nothing of a trading account that was never connected', async () => {
+  const total = { ...account('9000'), equity: null, inTrading: null, free: null, everything: '10199', here: '149' };
+  const { wallet } = await draw(all(LOST), undefined, undefined, total);
+  expect(wallet).not.toMatch(/\$|As of/);
+  expect(wallet).toContain('This can’t be read right now.');
 });
 // Catches: an account that can't be read and looks like an empty one.
 test('nothing open at the last visit is told as what it was then', async () => {
