@@ -1,10 +1,6 @@
-await page.addInitScript(() => { Object.defineProperty(Notification, 'permission', { get: () => 'granted' }); Notification.requestPermission = async () => 'granted'; const q = navigator.permissions.query.bind(navigator.permissions); navigator.permissions.query = (d) => d?.name === 'notifications' || d?.name === 'push' ? Promise.resolve({ state: 'granted', addEventListener() {}, removeEventListener() {} }) : q(d); });
-await page.goto('/uc/account'); await page.waitForTimeout(2500);
-await page.locator('.y-you').getByText('Notifications').first().click(); await page.waitForTimeout(1500);
 const hand = page.locator('.y-hand');
-const b = hand.getByRole('button', { name: /^Alerts on this device/ });
-print('push button: ' + (await b.count()));
-if (await b.count()) { await b.click(); await page.waitForTimeout(5000); }
-print('hand: ' + (await hand.innerText()).slice(0, 600)); print(JSON.stringify(kit.phone()).slice(0, 600));
-await hand.getByRole('button', { name: /^Your Telegram chat/ }).click(); await page.waitForTimeout(3000);
-print('tg: ' + (await hand.getByRole('link', { name: 'Open Telegram' }).getAttribute('href', { timeout: 3000 }).catch((e) => String(e).slice(0, 200))));
+const tg = await page.context().newPage(); await tg.goto(await hand.getByRole('link', { name: 'Open Telegram' }).getAttribute('href'));
+await tg.getByRole('button', { name: 'Start' }).click(); await tg.waitForTimeout(4000); await tg.reload(); print('chat: ' + (await tg.locator('body').innerText()).slice(0, 500));
+print('hand: ' + (await hand.innerText()).slice(0, 500));
+const code = /: (\d{6})\./.exec(kit.phone().at(-1).body)[1]; const box = hand.getByRole('textbox');
+if (await box.count()) { await box.first().fill(code); await box.first().press('Enter'); await page.waitForTimeout(3000); print('after: ' + (await hand.innerText()).slice(0, 500)); }
