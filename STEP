@@ -1,2 +1,4 @@
-const L = page; print('M ' + (await say('move 800 to trading')).slice(0, 90)); await hold(); print('MOVED ' + (await r()).slice(0, 60));
-print('LINE ' + (await say('send 500 to ' + TO)).slice(0, 160)); print('REVIEW ' + await r()); await t.snap('h2'); await L.getByRole('button', { name: /from trading first/ }).click({ timeout: 5000 }); await L.waitForTimeout(3500); print('NEXT ' + L.url() + ' ' + (await r()).slice(0, 500)); print(String(await kit.pressable(L)).slice(0, 300)); await t.snap('h2-move');
+const L = page; print('AMOUNT ' + await L.getByRole('textbox', { name: /Amount/ }).inputValue()); await L.getByRole('button', { name: /^Review/ }).click(); await L.waitForTimeout(3500); print('REVIEW ' + (await r()).slice(0, 220)); await hold(); print('DONE ' + (await r()).slice(0, 130));
+print('PAY ' + (await say('send 500 to ' + TO)).slice(0, 130)); print('READY ' + (await r()).slice(0, 120) + ' … ' + /last four/.test(await r()));
+await say('move all to trading'); print('ALL ' + (await r()).slice(0, 150)); await hold(); print('EMPTY ' + (await r()).slice(0, 80)); await L.waitForTimeout(3000);
+print('LINE ' + (await say('send 300 to ' + TO)).slice(0, 220)); print('REVIEW ' + (await r()).slice(0, 420)); await t.snap('h3-trading');
