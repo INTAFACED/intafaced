@@ -1,7 +1,7 @@
 const o = globalThis.ph ?? await kit.another('phone', 'older2', { older: true }); const p=o.page;
 const w = (ms) => new Promise(r=>setTimeout(r,ms));
-await p.getByRole('button',{name:'Move to your wallet'}).last().click({timeout:5000}); await w(1500);
-const box = p.getByRole('textbox', { name: /^Amount/ }).last(); await box.fill('300'); await box.blur(); await w(1500);
+await p.goto(new URL('/money',p.url()).href); await w(5000); await p.getByText('Spending', {exact:true}).first().click(); await w(1500); await p.getByRole('button',{name:'Move to your wallet'}).last().click({timeout:5000}); await w(1500);
+const box = p.getByRole('textbox', { name: /^Amount/ }).last(); await box.fill('200'); await box.blur(); await w(1500);
 await p.getByRole('button', { name: /^Review\b/ }).last().click({timeout:8000}); await w(2500);
 const sample = () => p.evaluate(() => {
   const t = document.body.innerText.replace(/\u00a0/g,' ').split('\n').map(x=>x.trim()).filter(Boolean);
@@ -15,8 +15,6 @@ await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt});
 for (let i=0;i<80 && !sent;i++) await w(100);
 await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
 print('sent '+!!sent+' at '+p.url()); await w(300);
-const t0=Date.now(); await p.reload({waitUntil:'commit'}); let last='';
+const t0=Date.now(); await p.reload({waitUntil:'commit'}); let last=''; p.getByText('Month by month').first().click({timeout:9000}).catch(()=>{});
 while (Date.now()-t0<15000){ const s=await sample(); if(s!==last) print(((Date.now()-t0)/1000).toFixed(1)+' s: '+s); last=s; await w(200);}
-await o.snap('ph-after');
-await p.getByText('Month by month').first().click({timeout:5000}).catch(e=>print(e.message.slice(0,200))); await w(3000);
-print((await p.evaluate(()=>document.body.innerText)).slice(-900)); await o.snap('ph-month');
+await o.snap('ph-after2');
