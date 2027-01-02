@@ -42,12 +42,15 @@ it.each<[string, Counts | undefined, string]>([
   ['1,234', { near: '1.2' }, '1.234'],
   ['1.500', { most: '10' }, '1.500'],
   ['1.500', { most: '2000' }, '1.500?'],
-  ['1,234', { most: '10' }, '1.234'],
-  ['1,000', { most: '10' }, '1000'],
+  ['1,234', { most: '10' }, '1234'],
+  ['1,200', { most: '500' }, '1200'],
   ['1,200', 'dollars', '1200'],
   ['$1.000', { most: '10' }, '$1.000?'],
   ['1.500 btc', 'dollars', '1.500 btc?'],
 ])('reads %s, where it counts %o, as %s', (typed, counts, is) => expect(fieldReads(typed, counts)).toBe(is));
+// Catches: a keyboard with a comma and no point that can't write 1.234 coins.
+it('reads a comma on the phone by what there is', () =>
+  expect(['1,234', '1,000'].map((typed) => fieldReads(typed, { most: '10' }, true))).toEqual(['1.234', '1000']));
 
 let box: HTMLElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => {

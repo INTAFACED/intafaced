@@ -718,3 +718,13 @@ it.each([
 ])('the list of transfers says in Spanish what it knows: %s', (en, es) => {
   expect(said(en)).toBe(es);
 });
+
+// Catches: the short lines while something is read, in English on a Spanish page (the coin page on the phone, 2 Jan 2027).
+it.each([
+  ['Checking what you have of it…', 'Comprobando lo que tienes…'],
+  ['Reading your trades…', 'Leyendo tus operaciones…'],
+  ['Still reading your orders…', 'Leyendo todavía tus órdenes…'],
+  ['The fees can’t be shown here.', 'Las comisiones: no se puede mostrar aquí.'],
+  // What isn't on the list stays English, whole.
+  ['Checking the blue bicycle…', null],
+])('%s is said as %s', (english, spanish) => expect(said.whole(english)).toBe(spanish));

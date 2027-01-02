@@ -7,9 +7,10 @@ export type Counts = 'dollars' | { readonly most: string | null | undefined } | 
 /**
  * A number in a field, where one point or comma before three digits has two readings. A price is the reading that lies nearer to the price of now, and of
  * a coin only what is there can be meant. What stays unclear then is handed on as it was typed with a question mark behind it: that is no number, so
- * nothing is worked out from it and nothing can be sent, until one of the two is chosen (`WhichNumber`). "1,000" is a thousand, as the app writes it.
+ * nothing is worked out from it and nothing can be sent, until one of the two is chosen (`WhichNumber`). "1,000" is a thousand, as the app writes it, and more
+ * than there is gets refused. Only `onPhone`, where many keyboards have a comma and no point, "1,234" of ten coins is 1.234, and the field shows it so.
  */
-export function fieldReads(typed: string, counts?: Counts): string {
+export function fieldReads(typed: string, counts?: Counts, onPhone = false): string {
   const t = typed.trim(),
     [, before = '', whole, mark, rest = '', behind = ''] = /^(\$?\s*)([1-9]\d{0,2})([.,])(\d{3})(\s*(?:\$|[a-z]+)?)$/i.exec(t) ?? [];
   if (!whole || !counts || /^\s*[km]$/i.test(behind)) return plainly(t);
@@ -23,7 +24,7 @@ export function fieldReads(typed: string, counts?: Counts): string {
     return counts.near ? as(cmp(mul(counts.near, counts.near, 'floor'), mul(small, large, 'floor')) < 0 ? small : large) : plainly(t);
   if (!counts.most) return plainly(t);
   if (cmp(large, counts.most) <= 0) return unclear;
-  return as(mark === ',' && rest === '000' ? large : small);
+  return as(mark === ',' && !(onPhone && rest !== '000') ? large : small);
 }
 /** The two amounts such a field waits between, the smaller one first. */
 export function unsureIn(value: string): readonly [string, string] | null {

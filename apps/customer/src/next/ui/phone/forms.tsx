@@ -137,7 +137,7 @@ export function useTyped(
   counts?: Counts,
 ): { value: string; onChange(e: Pick<ChangeEvent<HTMLInputElement>, 'target'>): void; left(): void } {
   const [raw, hear] = useState<string | null>(null),
-    read = (t: string): string => fieldReads(t, counts);
+    read = (t: string): string => fieldReads(t, counts, true);
   return {
     value: raw !== null && read(raw) === value ? raw : withoutDoubt(value),
     onChange: (e) => {
