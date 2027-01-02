@@ -127,7 +127,6 @@ const weekdaysBut =
  * published rule: shut on public holidays and on 31 December (article 5 of its business regulation, as the government's legal guide
  * gives it: https://www.easylaw.go.kr/CSA/template/hwp/csm/1701/2-1-2-12/parsed/content.view.html). The public holidays, substitute
  * days included, are the government's almanac for 2027: https://m.korea.kr/briefing/pressReleaseView.do?newsId=156768474
- * Labour Day and Constitution Day are public holidays since April 2026 (same page), so both get a substitute day, new in 2027.
  */
 const KOREAN_HOLIDAYS: ReadonlySet<string> = new Set([
   '2026-12-25', // Christmas
@@ -136,10 +135,8 @@ const KOREAN_HOLIDAYS: ReadonlySet<string> = new Set([
   '2027-02-08', // Seollal
   '2027-02-09', // substitute for Seollal
   '2027-03-01', // Independence Movement Day
-  '2027-05-03', // 노동절 대체공휴일: substitute for Labour Day, Saturday 1 May
   '2027-05-05', // Children's Day
   '2027-05-13', // Buddha's Birthday
-  '2027-07-19', // 제헌절 대체공휴일: substitute for Constitution Day, Saturday 17 July
   '2027-08-16', // substitute for Liberation Day
   '2027-09-14', // Chuseok
   '2027-09-15', // Chuseok
@@ -150,6 +147,11 @@ const KOREAN_HOLIDAYS: ReadonlySet<string> = new Set([
   '2027-12-31', // year-end closing
 ]);
 /**
+ * The same almanac lists these two as substitutes for Labour Day and Constitution Day, public holidays only since April 2026, and the
+ * exchange has never closed on such a substitute yet. They stay unknown until its own calendar or trade.xyz's closures name them.
+ */
+const UNCONFIRMED_KOREAN_HOLIDAYS: ReadonlySet<string> = new Set(['2027-05-03', '2027-07-19']);
+/**
  * External: the exchange's year-end notice, as https://www.koreatimes.co.kr/economy/20261230/krx-to-hold-first-trading-session-in-2027-on-jan-4
  * reports it, read 1 Jan 2027: the first session starts at 10 AM, an hour late.
  */
@@ -159,6 +161,7 @@ const KOREAN_EVENING: Span = [at(16), at(20)];
 const ordinaryKoreanDay = weekdaysBut(KOREAN_HOLIDAYS, [[at(9, 1), at(15, 20)], KOREAN_EVENING]);
 
 function koreanDay(date: string): Day {
+  if (UNCONFIRMED_KOREAN_HOLIDAYS.has(date)) return UNSURE;
   // trade.xyz has not said when its outside price starts on the late morning.
   if (date === KOREAN_LATE_START) return { open: [[at(10, 1), at(15, 20)], KOREAN_EVENING], unsure: [at(9, 1), at(10, 1)] };
   return ordinaryKoreanDay(date);
