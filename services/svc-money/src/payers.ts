@@ -482,11 +482,13 @@ export async function day(app: App, userId: string, amount: string | null): Prom
     const { said, now } = it;
     const asks = (unheard: boolean) => withDay(said, amount === null ? null : toUnits(amount), { now, most: app.most, unheard });
     let then = asks(false);
+    let second = false;
     const raises = then !== said && then.next !== null;
     // Asked only now, after the moment from which the day is counted: a freeze that comes after this answer is later than that, so it ends the raise.
     if (raises) {
       const [unheard] = await Promise.all([wentBefore(app, userId, now), notFrozen(app, userId)]);
       then = asks(unheard);
+      second = unheard;
     }
     const row = [
       then.day?.toString() ?? null,
@@ -497,6 +499,9 @@ export async function day(app: App, userId: string, amount: string | null): Prom
     await tx`
       INSERT INTO payers (user_id, day_units, next_units, next_from, next_asked) VALUES (${userId}, ${row[0]}, ${row[1]}, ${row[2]}, ${row[3]})
       ON CONFLICT (user_id) DO UPDATE SET day_units = ${row[0]}, next_units = ${row[1]}, next_from = ${row[2]}, next_asked = ${row[3]}`;
+    // Another one, or none: nobody has been told of it yet.
+    if (raises || then.next === null)
+      await tx`UPDATE payers SET next_told = NULL, next_second = ${second && then.next !== null} WHERE user_id = ${userId}`;
     // The 24 hours until it holds are only worth something to an owner who hears of it.
     if (raises && then.next !== null)
       await notice(tx, {

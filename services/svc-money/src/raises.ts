@@ -23,7 +23,7 @@ export async function wentBefore(app: App, userId: string, now: number): Promise
 /**
  * A raise of somebody's own limit that waits: begun once its day is over, or ended by whatever stopped their account since they asked. Who knows that is
  * asked outside of every lock, so nothing of theirs waits for it. `dueOnly`: nobody is asked before its day is over. Without an answer the lower limit
- * goes on, and it is asked again later.
+ * goes on, and it is asked again later. Nor does it count for an owner who hasn't been told of it: nobody could have stopped it.
  */
 export async function settleRaise(app: App, userId: string, { dueOnly = false } = {}): Promise<void> {
   const [row] = await app.sql<(PayerRow & { now: Date })[]>`
@@ -38,29 +38,34 @@ export async function settleRaise(app: App, userId: string, { dueOnly = false } 
   const said = saidOf(row);
   const then = ripe(said, row.now.getTime(), { now: stopped.now, changedAt: stopped.changedAt?.getTime() ?? null });
   if (then.next !== null || said.next === null) return;
-  const asked = askedAt(said.next);
-  const second = new Date(asked + 2 * DAY_MS);
-  // It would count now. One that went while the notice was still on its way heard nothing either, so this waits its second day then.
-  if (app.ways !== null && then.day !== said.day && row.next_from < second) {
-    const unheard = await app.ways.gone(userId, new Date(asked - DAY_MS), new Date(asked + TOLD_MS)).catch((err: unknown) => {
-      app.log.warn({ err }, 'nobody could say whether a device or an address of somebody went, so their lower limit goes on');
-      return null;
-    });
-    if (unheard === null) return;
-    if (unheard)
-      return void (await onlyIt(app, userId, row, async (tx) => {
-        await tx`UPDATE payers SET next_from = ${second} WHERE user_id = ${userId}`;
-        // What they were told named a day too early.
-        const units = said.next?.day ?? app.most.day;
-        await notice(tx, { key: `limit:${userId}:${second.toISOString()}`, user_id: userId, kind: 'higher_limit', units, from: second });
-      }));
+  // It would count now.
+  if (app.tells && then.day !== said.day) {
+    const told = row.next_told?.getTime();
+    if (told === undefined) return;
+    if (app.ways !== null && !row.next_second) {
+      // One that went while the notice was still on its way heard nothing either, so this waits its second day then.
+      const unheard = await app.ways.gone(userId, new Date(askedAt(said.next) - DAY_MS), new Date(told + TOLD_MS)).catch((err: unknown) => {
+        app.log.warn({ err }, 'nobody could say whether a device or an address of somebody went, so their lower limit goes on');
+        return null;
+      });
+      if (unheard === null) return;
+      if (unheard)
+        return void (await onlyIt(app, userId, row, async (tx) => {
+          const from = new Date(row.now.getTime() + DAY_MS);
+          await tx`UPDATE payers SET next_from = ${from}, next_told = NULL, next_second = true WHERE user_id = ${userId}`;
+          // What they were told named a day too early.
+          const units = said.next?.day ?? app.most.day;
+          await notice(tx, { key: `limit:${userId}:${from.toISOString()}`, user_id: userId, kind: 'higher_limit', units, from });
+        }));
+    }
   }
   await onlyIt(
     app,
     userId,
     row,
     (tx) => tx`
-      UPDATE payers SET day_units = ${then.day?.toString() ?? null}, next_units = NULL, next_from = NULL, next_asked = NULL WHERE user_id = ${userId}`,
+      UPDATE payers SET day_units = ${then.day?.toString() ?? null}, next_units = NULL, next_from = NULL, next_asked = NULL, next_told = NULL,
+        next_second = false WHERE user_id = ${userId}`,
   );
 }
 /** Only this very raise: another one can have taken its place since. */
@@ -103,7 +108,7 @@ export class Raises {
   /** In no order, so that some about whom nobody gets an answer hold up none of the others. */
   async look(): Promise<void> {
     const due = await this.app.sql<{ user_id: string }[]>`
-      SELECT user_id FROM payers WHERE next_from <= clock_timestamp() ORDER BY random() LIMIT ${AT_ONCE}`;
+      SELECT user_id FROM payers WHERE next_from <= clock_timestamp() AND (next_told IS NOT NULL OR ${!this.app.tells}) ORDER BY random() LIMIT ${AT_ONCE}`;
     await Promise.all(due.map((row) => settleRaise(this.app, row.user_id, { dueOnly: true })));
   }
 }
