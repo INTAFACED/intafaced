@@ -1,5 +1,4 @@
 t = globalThis.ph;
-const s=t.page.getByLabel('Tamaño',{exact:true}).last(); await s.click(); await s.fill('1.000'); await t.page.waitForTimeout(1500);
-print(await t.page.evaluate(()=>[...document.querySelectorAll('.which-number')].map(x=>x.innerText))); await t.snap('pro-1000');
-await t.page.locator('.which-number button').last().click(); await t.page.waitForTimeout(1500);
-print(await s.inputValue()); await t.snap('pro-chosen');
+print(await t.page.evaluate(()=>{const l=[...document.querySelectorAll('.p-lever')].pop(); return [innerWidth,...[...l.children].map(c=>c.className+' '+c.textContent.slice(0,30)+' '+JSON.stringify(c.getBoundingClientRect()))]}));
+await t.page.evaluate(()=>{const s=document.createElement('style');s.textContent='.ph .p-lever{flex-wrap:wrap;height:auto;min-height:36px}.ph .p-lever>span:first-child{flex-basis:auto;min-width:0}';document.head.append(s)});
+await t.snap('pro-wrap');
