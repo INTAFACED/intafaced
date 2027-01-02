@@ -114,6 +114,32 @@ it('a yes that got lost for longer than the first of them had: that one is misse
   });
 });
 
+// Catches: every payment of a repeat given up because its first one was over by the time the answer came.
+it('a question that waits until the first of them is over: the others go all the same', async () => {
+  const [pia, rob] = [await w.person('pia', { dollars: 10 }), await w.person('rob')];
+  const id = randomUUID();
+  const { toSign } = await w.ok(pia, call.REPEATS_CREATE, { body: { id, to: 'rob', amount: '4', note: '', every: 'day', times: 3 } });
+  line.losesAnswer = /takes$/;
+  line.isCutAfter = true;
+  await w.ok(pia, call.REPEAT_SIGN, { at: { id }, body: await w.sign(pia, toSign) });
+  // None of the round that ran beside it is under way any more.
+  await w.rounds(2);
+  // The next question is about all three, and gets there only once the first of them is over.
+  let goOn = () => {};
+  line.holds = { call: /takes$/, until: new Promise<void>((done) => (goOn = done)) };
+  line.isCut = null;
+  await until('the question to be under way', async () => line.holds, { good: (waits) => waits === null, everyMs: 5 });
+  await w.wait(86_405n);
+  await w.chain.finish();
+  await until('only the second to be promised there', () => purse(pia), { good: (it) => it.promised === '4' && it.later.length === 1 });
+  goOn();
+  const now = await until('the second to go', () => w.repeat(pia, id), {
+    good: ({ payments: [, second] }) => ['arrived', 'paid'].includes(second?.payment.state ?? ''),
+  });
+  expect(now.payments.map(({ payment }) => payment.state)).toEqual(['missed', expect.stringMatching(/^(arrived|paid)$/), 'planned']);
+  expect(await w.balance(rob)).toBe(usd(4));
+});
+
 // Catches: "nothing was sent" about a link that works, after which its owner makes a second one.
 it('a press that nobody answered hears how it stands when the one before it was written down in the meantime', async () => {
   const [ivy] = [await w.person('ivy', { dollars: 10 }), await w.person('jan')];

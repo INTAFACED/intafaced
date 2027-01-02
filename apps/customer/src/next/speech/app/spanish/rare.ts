@@ -403,6 +403,13 @@ export default {
   'Payment in progress': 'Pago en curso',
   'Someone is paying this now. If their payment fails, you can pay here.':
     'Alguien está pagando esto ahora. Si su pago falla, puedes pagar aquí.',
+  'Someone approved this and hasn’t sent it yet.': 'Alguien lo aprobó y todavía no lo ha enviado.',
+  'Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from about {time}.':
+    'Alguien lo aprobó y todavía no lo ha enviado. Si no llega nada, puedes pagar aquí desde las {time}, más o menos.',
+  'An approved payment didn’t arrive in time. You can pay here from about {time}.':
+    'Un pago aprobado no llegó a tiempo. Puedes pagar aquí desde las {time}, más o menos.',
+  'An approved payment didn’t arrive in time. This link opens again in a moment.':
+    'Un pago aprobado no llegó a tiempo. Este enlace se abre de nuevo en un momento.',
   'The group can’t accept members right now': 'El grupo no puede aceptar miembros ahora',
   'Nobody is charged, and the seller knows. This page reopens automatically.':
     'No se cobra a nadie, y el vendedor lo sabe. Esta página se reabre sola.',

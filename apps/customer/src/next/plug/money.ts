@@ -320,6 +320,8 @@ export interface MoveStep {
   words: string; // "Left your trading account"
   state: 'done' | 'now' | 'next' | 'failed';
   at: Time | null;
+  /** "5 Jan": the day a step waits for. Only a `next` one has it, as `now.words` writes it. */
+  due?: string;
 }
 /**
  * One move of money, from the first second to the last. It survives a reload and shows in every tab. It leaves the list of
@@ -335,7 +337,7 @@ export interface Move {
   amount: Dec;
   fee: Dec | null;
   arrives: Dec | null;
-  /** Bank transfers can arrive in a different currency from the one that left Spending. */
+  /** Whoever is paid by bank or at a shop's till can get another currency than the dollars that left. */
   bankDelivery?: { currency: string; minor: string };
   /** What it cost beside `amount`: in another coin than its own, or what the wallet's network took, as its receipt says. */
   also?: { asset: string; amount: Dec };
