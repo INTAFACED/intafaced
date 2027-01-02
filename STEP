@@ -1,0 +1,26 @@
+print(await t.long('BTC', 300, { stop: 50000 }).catch((e) => 'first: ' + String(e).slice(0, 200)));
+await page.evaluate(() => {
+  globalThis.told = []; const t0 = performance.now();
+  setInterval(() => { const el = document.querySelector('.sent'); const s = el ? (el.dataset.bad ? 'BAD ' : 'ok  ') + el.innerText.replace(/\s+/g, ' ') : '-'; if (told.at(-1)?.[1] !== s) told.push([Math.round(performance.now() - t0), s]); }, 20);
+});
+const tell = async () => print((await page.evaluate(() => told.splice(0).map((x) => x.join('  ')).join('\n'))) || 'nothing new');
+// The review of the cancel is opened at once, and confirmed so long after the order.
+const tab = page.getByRole('tab', { name: /Open orders|Orders/ }).filter({ visible: true }).first();
+if (await kit.vis(tab)) await tab.click();
+for (const [i, ms] of [[0, 2500], [2, 4200]]) {
+  await t.long('BTC', 400, { limit: 47000 - i * 500, stop: false }).catch((e) => print('order: ' + String(e).slice(0, 200)));
+  const at = Date.now();
+  await page.getByRole('button', { name: /^Cancel BTC/ }).filter({ visible: true }).first().click();
+  const yes = page.getByRole('button', { name: /^Confirm cancel/ }).filter({ visible: true }).last();
+  await yes.waitFor(); await page.waitForTimeout(Math.max(0, ms - (Date.now() - at))); await yes.click();
+  await page.waitForTimeout(1000); if (i === 2) await t.snap('cancelled');
+  await page.waitForTimeout(9000); print('--- confirmed after ' + ms + ' ms'); await tell();
+}
+await page.evaluate(() => localStorage.setItem('if.speech', 'es')); await page.reload(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Añadir una caja' }).first().click(); await page.waitForTimeout(1500);
+const s = (await page.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
+print('BOXES ' + (s.match(/(Precio, 24h, volumen|Rendimientos · hasta 24h|Indicadores de 1m, 15m y 4h|Enter Añadir.{0,40}|Price, 24h|Returns ·|4h indicators|or drag)/g) || []).join(' ; ')); await t.snap('es-boxes');
+await page.keyboard.press('Escape');
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Comprar' }).filter({ visible: true }).first().click(); await page.waitForTimeout(3000);
+const b = await page.getByRole('button').filter({ visible: true }).evaluateAll((l) => l.map((x) => x.innerText.replace(/\s+/g, ' ')).filter(Boolean)); print('BUY ' + b.join(' ; ').slice(-700)); await t.snap('es-buy');
