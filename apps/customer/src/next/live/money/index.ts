@@ -598,8 +598,8 @@ function seenNow(get: Get): Answer<Seen> {
   if (!moving.apart) held.one = null;
   else if (held.one?.whose !== whose) held.one = { whose, since: Date.now() };
   if (moving.apart && has(seen)) {
-    // no other figure may be older than its own answer because of it
-    if (held.one && get(reached(held.one.since + HOLD_MS))) return { ...seen, value: { ...seen.value, undecided: true } };
+    // No other figure may be older than its own answer because of it. Together they aren't of one moment, so whoever adds them up is told that they are late.
+    if (held.one && get(reached(held.one.since + HOLD_MS))) return { ...seen, late: true, value: { ...seen.value, undecided: true } };
     if (last.one?.whose === whose && has(last.one.seen)) return last.one.seen;
     // A page that has just been opened has no sum from before, and none that is wrong for a moment.
     return LOADING;
@@ -798,7 +798,8 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const unsaid = now.value.gaps.some(
     (one) => !one.aside && (one.id.startsWith('leaves-') || one.id === 'trading' || one.id === 'spending'),
   );
-  if (unsaid) return { missing: 'unread', why: UNSAID };
+  // the same dollars could be in two of them, or in none
+  if (unsaid || now.value.undecided) return { missing: 'unread', why: UNSAID };
   const counted = written(now.value).places.filter((one) => !one.aside);
   const sum = sumOf(counted.map((one) => dec(one.mayLeave) ?? ZERO));
   // A separate account with no price makes trading's total unknown, but the main account still says what may leave.

@@ -863,6 +863,9 @@ describe('whose money it is', () => {
     const own = money.ownAccount.read();
     expect('value' in own && 'everything' in own.value).toBe(false);
     expect(money.gaps.read()).toMatchObject({ value: [{ id: 'between' }] });
+    // the 36 lie in both places, so no sum of them is told as one of now
+    expect(money.mayLeave.read()).toMatchObject({ is: 'unknown' });
+    expect([money.places.read().is, money.holdings.read().is]).toEqual(['old', 'old']);
     wallet.set(ok({ block: '100', rows: [{ symbol: 'USDC', token, amount: '24' }], unread: [] }));
     expect(money.drawnAccount.read()).toMatchObject({ is: 'known', value: { everything: '9998' } });
 
@@ -878,7 +881,8 @@ describe('whose money it is', () => {
     [...w.readings]
       .find(([key]) => key.startsWith('next-wallet:'))![1]
       .set(ok({ block: '99', rows: [{ symbol: 'USDC', token, amount: '60' }], unread: [] }));
-    expect(fresh.holdings.read().is).toBe('known');
+    expect(fresh.holdings.read().is).toBe('old');
+    expect(fresh.mayLeave.read()).toMatchObject({ is: 'unknown' });
     expect(fresh.have.read()).toMatchObject({ value: { everything: null, gaps: [{ id: 'between' }] } });
     expect(inWallet(fresh)).toBe('60');
   });
