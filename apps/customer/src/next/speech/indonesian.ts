@@ -380,6 +380,8 @@ export const RUPIAH = {
   'Open the drawer first. Cash goes back out of it.': 'Isi kas awal dulu. Uang refund diambil dari laci.',
   'By the book only {amount} lies in the drawer.': 'Menurut laporan, uang di laci hanya {amount}.',
   'This sale isn’t paid yet, so there is nothing to give back.': 'Transaksi ini belum dibayar, jadi tidak ada yang bisa di-refund.',
+  'This payment was reversed. There is nothing to give back.': 'Pembayaran ini sudah dibatalkan. Tidak ada yang bisa dikembalikan.',
+  'This is less than a cent. Give it back in cash.': 'Ini kurang dari satu sen. Kembalikan secara tunai.',
   'This sale can’t be given back here. Give the money back in cash.':
     'Transaksi ini tidak bisa di-refund di sini. Kembalikan uangnya secara tunai.',
   'This sale is older than seven days. It can’t be given back here.':
