@@ -1,8 +1,6 @@
 const out = [];
 let pg = ph.page;
-const box = pg.getByRole('combobox', { name: 'Search or say what to do' });
-await box.click(); await box.fill('pay yourself'); await pg.waitForTimeout(2000);
-await pg.getByText('Pay yourself', { exact: true }).first().click(); await pg.waitForTimeout(3000);
+await pg.getByRole('option', { name: /Pay yourself from your wins/ }).first().click(); await pg.waitForTimeout(3500);
 await ph.snap('payyourself');
 out.push('phone: ' + (await pg.evaluate(() => document.body.innerText)).split('\n').filter(l => /bill|Spending|wallet\.|set aside|Friday|Left for/i.test(l)).join(' | '));
 old = await kit.another('laptop', 'older', { older: true });
