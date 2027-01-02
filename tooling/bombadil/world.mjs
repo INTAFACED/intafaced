@@ -40,6 +40,7 @@ const parsed = (text) => {
  * rooms where money lives. There their own wallet signs by itself, as on the beta, so they really move dollars. `book` outlives a run and a world:
  * what earlier ones sent and had gone by then. `people` are the two who share one browser in the mood 'two people', each with what only they may see.
  * `plant` makes one thing wrong on purpose (plants.mjs).
+ * `over` hears that a list which is played again has come to its end (again.ts).
  */
 export async function world({
   kit,
@@ -52,6 +53,7 @@ export async function world({
   start = 'day',
   plant = null,
   keys = path.join(process.env.RUNNER_TEMP, 'door'),
+  over = () => {},
 }) {
   const [host, port] = kit.here.door.split(':');
   // The chain is asked as the life test asks it. That file runs on a walk's machine alone, so it comes only when it is needed.
@@ -91,6 +93,8 @@ export async function world({
     runs: now.runs + 1,
     ready: false,
     marks: [],
+    /** The questions that were told to come back later, by how often, and the longest they were told to wait. */
+    held: {},
     /** Who is signed in on this browser, since when, and how often that changed. Null: nobody. */
     in: 0,
     since: Date.now(),
@@ -365,6 +369,16 @@ export async function world({
       .map((one) => ({ rule: 'actsAsWhoIsIn', what: `an order left for somebody who had signed out (${one.name.split(':').at(-1)})` }));
   /** What the app waits for, for a fault that is a wait: the questions without an answer for over two seconds, and those whose newest answer was a no. */
   const [open, refused] = [new Map(), new Map()];
+  const answered = (path, status, said) => {
+    if (status < 400) return void refused.delete(path);
+    const { code, error, retryAfterSeconds } = said ?? {};
+    const again = retryAfterSeconds ?? error?.retryAfterSeconds;
+    refused.set(path, { at: Date.now(), status, code: code ?? error?.code, again });
+    if (!again) return;
+    const held = (now.held[path] ??= { times: 0, seconds: 0 });
+    held.times++;
+    held.seconds = Math.max(held.seconds, again);
+  };
   const asks = () => [
     ...[...open.values()]
       .filter((one) => Date.now() - one.at > 2000)
@@ -440,16 +454,19 @@ export async function world({
       wallet: own && { ...own, ...way },
       prices: now.prices,
     };
+    const judged = {
+      ...seen,
+      yes: now.yes.filter(mine),
+      sent: now.sent.filter((one) => !one.way && mine(one)),
+      elsewhere: now.elsewhere,
+      marks: now.marks,
+    };
     return {
       ...seen,
+      // The rules that are broken if it stays as it is. Nothing counts before its time: it only says when a fault began (shorten.mjs).
+      soon: [...new Set(judge({ ...judged, settles: 0 }).map((one) => one.rule))],
       wrong: [
-        ...judge({
-          ...seen,
-          yes: now.yes.filter(mine),
-          sent: now.sent.filter((one) => !one.way && mine(one)),
-          elsewhere: now.elsewhere,
-          marks: now.marks,
-        }),
+        ...judge(judged),
         ...(people ? wrongHands() : []),
         ...(went ? judgeMoves({ ...went, yes: now.yes, before: moved, owner, door: DOOR }) : []),
       ],
@@ -603,6 +620,7 @@ export async function world({
     const said = parsed((await body(req)).toString());
     if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now(), who: now.in });
     else if (at.pathname === '/__world/weather') await weather(said);
+    else if (at.pathname === '/__world/over') over();
     return json({ ok: true });
   };
 
@@ -687,16 +705,17 @@ export async function world({
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       if (/event-stream/.test(from.headers['content-type'] ?? '')) open.delete(req);
-      if (api && from.statusCode < 400) refused.delete(at.pathname);
+      // Many questions go in one, and its 200 says nothing about any of them.
+      const together = at.pathname === '/api/v1/together' && from.statusCode === 200 && !plant?.answer;
+      if (api && from.statusCode < 400 && !together) answered(at.pathname, from.statusCode);
       else if (api) {
         const whole = await body(from);
-        const { code, error, retryAfterSeconds } = parsed(whole.toString()) ?? {};
-        refused.set(at.pathname, {
-          at: Date.now(),
-          status: from.statusCode,
-          code: code ?? error?.code,
-          again: retryAfterSeconds ?? error?.retryAfterSeconds,
-        });
+        const said = parsed(whole.toString());
+        if (together)
+          at.searchParams
+            .getAll('ask')
+            .forEach((one, i) => answered(one.split('?')[0], said?.answers?.[i]?.status ?? 200, said?.answers?.[i]?.body));
+        else answered(at.pathname, from.statusCode, said);
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       const html = /text\/html/.test(from.headers['content-type'] ?? '');
@@ -745,6 +764,7 @@ export async function world({
       sent: now.sent.map((one) => (one.way ? { ...one, amount: String(one.amount) } : one)),
       weather: now.weather,
       runs: now.runs,
+      held: now.held,
       failed,
     }),
     close: () => server.close(),

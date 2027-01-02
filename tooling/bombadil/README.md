@@ -8,12 +8,23 @@ node tooling/bombadil/bombadil.mjs --branch <b> --phone       # only the phone. 
 node tooling/bombadil/bombadil.mjs --branch <b> --room /money --mood money   # only the money rooms: it moves dollars out of trading, into it and to somebody, and holds the review beside what left
 node tooling/bombadil/bombadil.mjs --branch <b> --mood "two people"   # one signs out through the app, or their sign-in ends, and another signs in at the same browser
 node tooling/bombadil/bombadil.mjs --mood all --phone --minutes 5 --machines 6   # meet something again that the night found near money
-node tooling/bombadil/bombadil.mjs plants                     # is every rule awake? Each planted fault has to be caught
+node tooling/bombadil/bombadil.mjs plants "a stop"            # is a rule awake? Each planted fault that begins so has to be caught. Without a name all of them
+node tooling/bombadil/bombadil.mjs night                      # on the Linux box: what the last night found near money, whole. With a run's number that night, or that pull request's check
 ```
 
-**Use it** before you call a change done that touches how an order, a trade, a stop or money is sent or shown. It doesn't replace the walk you do yourself: it knows what must always hold, and nothing of what is good. Each night it plays on main ([bombadil-nightly.yml](../../.github/workflows/bombadil-nightly.yml)) and opens one issue for each fault.
+**Before a change goes in** that sends, stops or moves money in the app, its pull request plays by itself ([before.mjs](before.mjs) reads from the feature records whether yours does, about one in five): some six minutes beside the other checks. It stops you only for what you brought: seen twice or played again, and not on main. Play your branch yourself when you want the steps sooner, or changed what the robot should know. It doesn't replace the walk you do yourself: it knows what must always hold, and nothing of what is good. Each night it plays on main ([bombadil-nightly.yml](../../.github/workflows/bombadil-nightly.yml)) and opens one issue for each fault.
 
-**Read the answer.** `NOT TESTED` means that nothing the rule judges came up. It is never "fine". A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) is the world around the app. What is wrong near money is private until it is repaired: the command shows it to you alone, so don't copy it into an issue or a pull request here.
+**Something is broken. What now?** What was pressed, what left and what the exchange held stand side by side in `faults.json` (`seen.yes`, `seen.sent`, `seen.truth`), with a picture.
+
+- **The app is wrong:** repair it at its source with a test that fails without it. Then play the one mood that found it, and not everything.
+- **The robot is wrong:** a button got new words, or there is a new way to send. Teach it in the same pull request, with a test. Never teach the judge to look away.
+- **You can't tell:** don't call it chance. An amount that was wrong once is named in project-state, with the folder.
+- **`NOT TESTED`** means that nothing the rule judges came up. It is never "fine": try that one by hand.
+- **Near money** it stays private until it is repaired: no step, no amount and no rule's name in an issue, a commit or a pull request here.
+
+A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) is the world around the app.
+
+**It can't see** whether something is easy to use, looks right or is missing. It draws no lines and drags none on a chart, and it doesn't open the pages beside the app (Get paid, the partner's desk, payouts). The real exchange and real wallets it never meets.
 
 ## What you built gets a rule when it is
 
@@ -37,6 +48,7 @@ node tooling/bombadil/bombadil.mjs plants                     # is every rule aw
 - Bombadil only logs a step of ours that fails. `ownStep` writes it down, and `ourStepsWork` turns red.
 - "An order nobody pressed" can also be a press that the robot didn't hear, because a button got new words or a new way to send was built. `yes` and `sent` under `seen` in `faults.json` show both side by side, with the picture of the review. Teach [ears.js](ears.js) the new way, never the judge to look away.
 - What is wrong only counts in good weather, so each minute begins with storms and ends calm (`rough` in [moves.ts](moves.ts)).
+- A fault is made short by playing it again ([shorten.mjs](shorten.mjs), [again.ts](again.ts)), not with Bombadil's own `shrink`: that one presses on at once and stops with the last press, so a rule with a clock never broke again. A new rule `within(…)` needs its name as `as` in `RULES`, or nobody waits for it. `tries` in `faults.json` says what each try gave.
 - "It came right again" must be seen. A list that is out of sight is no proof, so `wrongFor` counts on.
 - The trading key belongs to one sign-in. All runs share it through the jar in [play.mjs](play.mjs).
 - Never `--quest-upload`: it sends what was played to somebody else.

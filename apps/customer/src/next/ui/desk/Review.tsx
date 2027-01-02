@@ -892,7 +892,6 @@ function Confirm({
         <button
           ref={go}
           className={'primary ' + (danger ? 'danger' : (opens?.side ?? ''))}
-          data-opening={d.do === 'open' || undefined}
           type="button"
           disabled={busy || turning || !awake || !!held || stale || gone || (!!wider && !acknowledged)}
           onKeyDown={(e) => {

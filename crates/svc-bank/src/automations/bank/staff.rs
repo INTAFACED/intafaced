@@ -1,6 +1,10 @@
-//! Who stands at a shop's till: its owner, or a cashier with a link and a PIN from the owner. A cashier works from an account of their own, so the
-//! owner's money, name and settings are never within their reach. Whatever only the owner may do asks for the caller's own shop.
-use super::{Bank, Deps, Json, Refusal, invalid, pg, text, unavailable, with};
+//! Who stands at a shop's till: its owner, or somebody with a link and a PIN from the owner. They work from an account of their own, so the owner's
+//! money, name and settings are never within their reach. What each of them may do stands in one list, `may.rs`.
+use super::{
+    Bank, Deps, Json, Refusal, invalid,
+    may::{May, Role, may},
+    pg, text, unavailable, with,
+};
 use crate::{cards::issuer::sha256_hex, door::Ctx, partner::refuse, spaces::space::in_tx};
 use scrypt::{Params, scrypt};
 use service_kit::edge::Principal;
@@ -14,11 +18,44 @@ const REST_MS: i64 = 5 * MINUTE;
 const ACCOUNT_RESTS: [i64; 4] = [5 * MINUTE, 15 * MINUTE, 60 * MINUTE, 240 * MINUTE];
 const MOST_STAFF: i64 = 50;
 
-/// Whose till this is, and which cashier stands at it. None: its owner.
+/// Whose till this is, and who stands at it with the right to make this call. `staff` none: its owner.
 pub(super) struct At {
     pub shop: String,
     pub staff: Option<String>,
     pub name: Option<String>,
+    pub role: Role,
+    is_part: bool,
+}
+impl At {
+    /// Whose sales this call is about: a cashier's are their own. None: everybody's.
+    pub fn only(&self) -> Option<&str> {
+        self.staff.as_deref().filter(|_| self.is_part)
+    }
+    /// Whoever pressed has to be who stands here now. What waited on a phone is never done in another shop, or under another name.
+    pub fn same_hand(&self, ctx: &Ctx<'_>) -> Result<(), Refusal> {
+        if text(&ctx.input, "staff") == self.staff.as_deref().unwrap_or("") {
+            Ok(())
+        } else {
+            Err(refuse(
+                "bank.till_shift_over",
+                "This shift is over. Open your link again and type your PIN.",
+            ))
+        }
+    }
+    /// Asked once more where something is written down: whoever lets them go at this moment waits for that, or was first.
+    pub fn still(&self, tx: &mut postgres::Transaction<'_>) -> Result<(), Refusal> {
+        let Some(staff) = &self.staff else {
+            return Ok(());
+        };
+        tx.query_opt(
+            "SELECT role FROM bank.till_staff WHERE id=$1::text::uuid AND user_id=$2 AND active FOR SHARE",
+            &[staff, &self.shop],
+        )
+        .map_err(|e| pg(&e))?
+        .filter(|r| Role::of(r.get(0)) == Some(self.role))
+        .map(|_| ())
+        .ok_or_else(invalid)
+    }
 }
 enum Tried {
     In,
@@ -54,21 +91,31 @@ fn phone(p: &Principal) -> String {
 }
 /// Asked with every call and never kept, so that whoever is let go is out at once.
 /// `dollars`: which of a person's two shops is meant, the one in rupiah or the one in dollars. A shift at the other one says nothing here.
-pub(super) fn at(d: &Deps<'_>, p: &Principal, dollars: bool) -> Result<At, Refusal> {
+/// No answer for a call that their line in the list doesn't allow.
+pub(super) fn at(d: &Deps<'_>, p: &Principal, path: &str, dollars: bool) -> Result<At, Refusal> {
     let (user, session, now) = (p.user_id.as_str(), phone(p), d.now().0);
     let row = with(d.store(), |c| {
         c.query_opt(
-            "SELECT s.user_id,s.id::text,s.name FROM bank.till_shifts x JOIN bank.till_staff s ON s.id=x.staff
+            "SELECT s.user_id,s.id::text,s.name,s.role FROM bank.till_shifts x JOIN bank.till_staff s ON s.id=x.staff
              WHERE x.user_id=$1 AND x.session=$2 AND x.ends_ms>$3 AND s.active AND starts_with(s.user_id,'usd:')=$4",
             &[&user, &session, &now, &dollars],
         )
         .map_err(|e| pg(&e))
     })?;
-    Ok(match row {
-        Some(r) => At {
+    let here = row.and_then(|r| Role::of(r.get(3)).map(|role| (r, role)));
+    let role = here.as_ref().map_or(Role::Owner, |(_, role)| *role);
+    let allowed = may(role, path);
+    if allowed == May::No {
+        return Err(invalid());
+    }
+    let is_part = allowed == May::Part;
+    Ok(match here {
+        Some((r, _)) => At {
             shop: r.get(0),
             staff: Some(r.get(1)),
             name: Some(r.get(2)),
+            role,
+            is_part,
         },
         None => At {
             shop: if dollars {
@@ -78,15 +125,21 @@ pub(super) fn at(d: &Deps<'_>, p: &Principal, dollars: bool) -> Result<At, Refus
             },
             staff: None,
             name: None,
+            role,
+            is_part,
         },
     })
 }
-/// Everybody who works at this owner's till now.
-pub(super) fn all(d: &Deps<'_>, owner: &str) -> Result<Json, Refusal> {
+/// Everybody who works at this till now and whom this person can let go.
+pub(super) fn all(d: &Deps<'_>, shop: &str, role: Role) -> Result<Json, Refusal> {
+    let most = may(role, "bankPay.tillFire");
+    if most == May::No {
+        return Ok(Json::Array(Vec::new()));
+    }
     let rows = with(d.store(), |c| {
         c.query(
-            "SELECT id::text,name FROM bank.till_staff WHERE user_id=$1 AND active ORDER BY made_ms,id",
-            &[&owner],
+            "SELECT id::text,name,role FROM bank.till_staff WHERE user_id=$1 AND active AND ($2 OR role='cashier') ORDER BY made_ms,id",
+            &[&shop, &(most == May::All)],
         )
         .map_err(|e| pg(&e))
     })?;
@@ -94,6 +147,10 @@ pub(super) fn all(d: &Deps<'_>, owner: &str) -> Result<Json, Refusal> {
         Json::obj([
             ("id", Json::str(r.get::<_, String>(0))),
             ("name", Json::str(r.get::<_, String>(1))),
+            (
+                "manages",
+                Json::Bool(Role::of(r.get(2)) == Some(Role::Manager)),
+            ),
         ])
     };
     Ok(Json::Array(rows.iter().map(one).collect()))
@@ -130,16 +187,34 @@ impl Bank {
             .map_err(|e| pg(&e))?
             .ok_or_else(invalid)
         })?;
-        all(d, owner)
+        all(d, owner, Role::Owner)
     }
-    /// They are out at once. What they sold stays the shop's, with their name.
-    pub(super) fn till_fire(d: &Deps<'_>, owner: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    /// Makes somebody who works here a manager, or a cashier again. Their shift goes on, and the next call asks for the new word.
+    pub(super) fn till_role(d: &Deps<'_>, owner: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        let (id, role) = (text(&ctx.input, "id"), text(&ctx.input, "role"));
+        Role::of(role).ok_or_else(invalid)?;
+        let found = with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.till_staff SET role=$3 WHERE id=$1::text::uuid AND user_id=$2 AND active",
+                &[&id, &owner, &role],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        if found == 0 {
+            return Err(invalid());
+        }
+        all(d, owner, Role::Owner)
+    }
+    /// They are out at once. What they sold stays the shop's, with their name. Only the owner lets a manager go.
+    pub(super) fn till_fire(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        at.same_hand(ctx)?;
         let id = text(&ctx.input, "id");
         in_tx(d.store(), |tx| {
+            at.still(tx)?;
             let gone = tx
                 .execute(
-                    "UPDATE bank.till_staff SET active=false WHERE id=$1::text::uuid AND user_id=$2",
-                    &[&id, &owner],
+                    "UPDATE bank.till_staff SET active=false WHERE id=$1::text::uuid AND user_id=$2 AND ($3 OR role='cashier')",
+                    &[&id, &at.shop, &!at.is_part],
                 )
                 .map_err(|e| pg(&e))?;
             if gone == 0 {
@@ -151,7 +226,7 @@ impl Bank {
             )
             .map_err(|e| pg(&e))
         })?;
-        all(d, owner)
+        all(d, &at.shop, at.role)
     }
     /// A link that leads nowhere, one of somebody who was let go and a wrong PIN all get the same answer.
     pub(super) fn till_enter(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
@@ -186,7 +261,7 @@ impl Bank {
             }
             let row = tx
                 .query_opt(
-                    "SELECT salt,pin,locked_ms,active FROM bank.till_staff WHERE id=$1::text::uuid FOR UPDATE",
+                    "SELECT salt,pin,locked_ms,active,role FROM bank.till_staff WHERE id=$1::text::uuid FOR UPDATE",
                     &[&id],
                 )
                 .map_err(|e| pg(&e))?;
@@ -197,7 +272,8 @@ impl Bank {
             }
             let salt = row.as_ref().map_or_else(|| vec![0; 16], |r| r.get(0));
             let given = hash(pin, &salt)?;
-            if !row.is_some_and(|r| r.get::<_, bool>(3) && same(&given, r.get(1))) {
+            let works = |r: &postgres::Row| r.get(3) && Role::of(r.get(4)).is_some();
+            if !row.is_some_and(|r| works(&r) && same(&given, r.get(1))) {
                 tx.execute(
                     "UPDATE bank.till_staff SET locked_ms=CASE WHEN tries+1>=$2 THEN $3::bigint ELSE 0 END,
                        tries=CASE WHEN tries+1>=$2 THEN 0 ELSE tries+1 END WHERE id=$1::text::uuid",
@@ -230,6 +306,11 @@ impl Bank {
             tx.execute(
                 "INSERT INTO bank.till_hands(user_id,worker) SELECT user_id,$1 FROM bank.till_staff WHERE id=$2::text::uuid ON CONFLICT DO NOTHING",
                 &[&user, &id],
+            )
+            .map_err(|e| pg(&e))?;
+            tx.execute(
+                "INSERT INTO bank.till_worked(staff,worker) VALUES($1::text::uuid,$2) ON CONFLICT DO NOTHING",
+                &[&id, &user],
             )
             .map_err(|e| pg(&e))?;
             Ok(Tried::In)

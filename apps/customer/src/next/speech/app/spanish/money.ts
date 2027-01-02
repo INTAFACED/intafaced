@@ -1917,7 +1917,7 @@ export default {
   'Keep this page open.': 'Deja esta página abierta.',
   'Cashiers, cash and closing the day': 'Cajeros, efectivo y cierre del día',
   'Counted in the drawer, in dollars': 'Contado en el cajón, en dólares',
-  'Every cent matches what came to your wallet.': 'Cada centavo coincide con lo que llegó a tu billetera.',
+  'Every cent matches what came to the shop’s wallet.': 'Cada centavo coincide con lo que llegó a la billetera de la tienda.',
   'Net since yesterday': 'Neto desde ayer',
   'Pay invoice': 'Pagar factura',
   'Phone and card': 'Teléfono y tarjeta',
@@ -1999,4 +1999,26 @@ export default {
   'This address isn’t confirmed by the partner that pays the shop. Nothing was signed.':
     'El socio que paga a la tienda no confirmó esta dirección. No se firmó nada.',
   'The signature request isn’t what you reviewed. Nothing was signed.': 'La solicitud de firma no es lo que revisaste. No se firmó nada.',
+  // The shop: who manages it, and what is asked to go back.
+  Manager: 'Encargado',
+  'A manager also reads every sale, closes the day and removes cashiers.':
+    'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
+  'Make {name} a manager': 'Hacer encargado a {name}',
+  'Make {name} a cashier': 'Hacer cajero a {name}',
+  'Removed, they are out at once. Only the owner can add them again.':
+    'Si quitas a alguien, queda fuera al instante. Solo el dueño puede volver a añadirlo.',
+  'Press a name to remove somebody.': 'Pulsa un nombre para quitar a alguien.',
+  'No cashiers.': 'No hay cajeros.',
+  'Ask for a refund': 'Pedir un reembolso',
+  'Ask for {amount} back': 'Pedir que se devuelvan {amount}',
+  'Refund of {amount} asked for. Nothing has gone back yet.': 'Reembolso de {amount} pedido. Aún no se devolvió nada.',
+  'Refund of {amount} declined.': 'Reembolso de {amount} rechazado.',
+  'The refund wasn’t asked for. Nothing has moved.': 'El reembolso no se pidió. No se movió nada.',
+  'Not asked yet. Press again: it is asked only once.': 'Aún no se pidió. Pulsa otra vez: se pide una sola vez.',
+  'Only the owner can give it back.': 'Solo el dueño puede devolverlo.',
+  'Don’t give it back': 'No devolverlo',
+  'refund asked for': 'reembolso pedido',
+  'asked by {who}': 'lo pidió {who}',
+  'closed by {who}': 'lo cerró {who}',
+  'Given back, last 7 days': 'Devuelto en los últimos 7 días',
 };

@@ -432,22 +432,15 @@ fn void(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     till::one(d, at, &id, now)?.ok_or_else(unavailable)
 }
 
-fn days(d: &Deps<'_>, shop: &str) -> Result<Json, Refusal> {
-    let found = look(d, shop).ok();
+fn days(d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
+    let found = look(d, &at.shop).ok();
     let going = found.as_ref().map_or(0, |f| f.going);
-    book::days(d, shop, found.map(|f| f.gaps), going)
+    book::days(d, at, found.map(|f| f.gaps), going)
 }
 
 pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     let user = p.user_id.as_str();
-    let at = staff::at(d, p, true)?;
-    let mine = || {
-        if at.staff.is_some() {
-            Err(invalid())
-        } else {
-            Ok(at.shop.as_str())
-        }
-    };
+    let at = staff::at(d, p, ctx.call.path, true)?;
     match ctx.call.path {
         "bankPay.till" => {
             may_pay(d, user)?;
@@ -461,7 +454,7 @@ pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json,
         "bankPay.tillCount" => Bank::till_count(d, &at, ctx),
         "bankPay.tillVoid" => void(d, &at, ctx),
         "bankPay.tillAsk" => Bank::till_ask(d, &at, ctx),
-        "bankPay.tillAskNo" => Bank::till_ask_no(d, mine()?, ctx),
+        "bankPay.tillAskNo" => Bank::till_ask_no(d, &at, ctx),
         "bankPay.tillSales" => {
             let found = look(d, &at.shop);
             till::listed(d, &at, found.is_ok(), |id| {
@@ -472,21 +465,19 @@ pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json,
         }
         "bankPay.tillHire" => {
             may_pay(d, user)?;
-            Bank::till_hire(d, mine()?, ctx)
+            Bank::till_hire(d, &at.shop, ctx)
         }
-        "bankPay.tillFire" => Bank::till_fire(d, mine()?, ctx),
+        "bankPay.tillRole" => Bank::till_role(d, &at.shop, ctx),
+        "bankPay.tillFire" => Bank::till_fire(d, &at, ctx),
         "bankPay.tillShop" => {
             may_pay(d, user)?;
-            name(d, mine()?, ctx)
+            name(d, &at.shop, ctx)
         }
         // Dollars go back from the owner's own wallet, which only the owner signs. So here is only what was paid in cash.
-        "bankPay.tillRefund" => Bank::cash_back(d, mine()?, ctx)?.ok_or_else(invalid),
-        "bankPay.tillDays" => {
-            let shop = mine()?;
-            days(d, shop)
-        }
+        "bankPay.tillRefund" => Bank::cash_back(d, &at, ctx)?.ok_or_else(invalid),
+        "bankPay.tillDays" => days(d, &at),
         "bankPay.tillClose" => {
-            let shop = mine()?;
+            let shop = at.shop.as_str();
             // Closed now, the day would hold the sale and not what goes back of it.
             let collect = || match look(d, shop)?.going {
                 0 => Ok(()),
@@ -496,10 +487,10 @@ pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json,
                 )),
             };
             let explained = || look(d, shop).map(|f| f.gaps.is_empty());
-            book::close(d, shop, ctx, collect, explained)?;
-            days(d, shop)
+            book::close(d, &at, ctx, collect, explained)?;
+            days(d, &at)
         }
-        "bankPay.tillBook" => Bank::till_book(d, mine()?, ctx),
+        "bankPay.tillBook" => Bank::till_book(d, &at, ctx),
         _ => Err(invalid()),
     }
 }

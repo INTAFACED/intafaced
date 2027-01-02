@@ -62,7 +62,7 @@ export async function step({ kit, print, job, pub }) {
         .join('\n'),
     );
   } else {
-    const found = await hunt({ kit, into, within: 7.5, ...job, ...(job.phone && PHONE) });
+    const found = await hunt({ kit, into, within: 8.2, ...job, ...(job.phone && PHONE) });
     print(`${found.states} steps, ${found.faults.length} broken`);
   }
   sealed(into, path.join(kit.here.out, `${name}.sealed`), key);

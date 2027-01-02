@@ -87,7 +87,8 @@ export interface DrawerDay {
  since:Hands[];
  last:string;
 }
-/** Rupiah of one sale that go back, and count as gone until they are refused. `checking`: the guest hasn't got it yet. `onWayMs`: since then it is sure to come. */
+/** Rupiah of one sale that go back, and count as gone until they are refused. `checking`: the guest hasn't got it yet. `onWayMs`: since then it is sure to come.
+ * `by`: the manager who gave it, null for the owner. `asked`: who had asked for it. */
 export interface GoneBack {
  id:string;
  sale:string;
@@ -95,8 +96,10 @@ export interface GoneBack {
  state:'checking'|'done'|'refused';
  atMs:string|null;
  onWayMs?:string|undefined;
+ by?:string|null|undefined;
+ asked?:string|null|undefined;
 }
-/** What a cashier wants to have given back. Only the owner gives it, with this `id` as the refund's own. `no`: they won't. `agreed`: they signed a refund in dollars that leaves once the sale is final. */
+/** What somebody at the till wants to have given back. Whoever gives it uses this `id` as the refund's own. `no`: declined. `agreed`: the owner signed a refund in dollars that leaves once the sale is final. `mine`: whoever reads it has asked. */
 export interface RefundAsk {
  id:string;
  sale:string;
@@ -105,6 +108,7 @@ export interface RefundAsk {
  atMs:string;
  no:boolean;
  agreed?:boolean|undefined;
+ mine?:boolean|undefined;
 }
 /** The same on Home, over both shops of one person. */
 export interface RefundAsked extends RefundAsk {
@@ -125,6 +129,17 @@ export interface BookDay {
  /** What new guests cost. */ guests?:string|null|undefined;
  net:string;
  /** Null: no drawer was open. */ cash?:DrawerDay|null|undefined;
+ /** The manager who closed it. Null: the owner, or nobody yet. */ by?:string|null|undefined;
+}
+/** One amount that went back. `by`: the manager who gave it, null for the owner. `asked`: who had asked for it. */
+export interface Gave {
+ id:string;
+ atMs:string;
+ minor:string;
+ cash:boolean;
+ what:string;
+ by:string|null;
+ asked:string|null;
 }
 /** One payment or refund that the partner's statement has otherwise than the shop's book. Null: that side doesn't have it. */
 export interface Gap {
@@ -138,6 +153,7 @@ export interface Book {
  gaps:Gap[]|null;
  /** On its way back and in no day yet: the day waits for it. */ going?:string|null|undefined;
  days:BookDay[];
+ /** What went back within seven days, the newest first. */ gave?:Gave[]|null|undefined;
  /** All the rupiah that lie with the partner for this shop. */ held?:string|null|undefined;
 }
 /** When a shop gives something for new guests, by its own clock. `from` and `to` the same: all day. */
@@ -168,10 +184,11 @@ export interface Guests {
  /** The newest first. */
  guests:NewGuest[];
 }
-/** Somebody who works at the till. */
+/** Somebody who works at the till. `manages`: they run it while the owner is away. */
 export interface Cashier {
  id:string;
  name:string;
+ manages?:boolean|undefined;
 }
 export interface ShopDay {
  /** False: nobody could say what came in. */
@@ -180,14 +197,16 @@ export interface ShopDay {
  nowMs?:string|undefined;
  /** Null: it has no name yet, and sells nothing before that. */
  shop:Shop|null;
- /** The cashier this account works as now, who reads only what they sold. Null: whoever reads it is the owner. */
+ /** Whom this account works as now. Null: whoever reads it is the owner. */
  me:string|null;
+ /** With `me`: a manager, who reads every sale. Else a cashier, who reads only what they sold. */ manages?:boolean|undefined;
  /** The cashier's own link, while their shift runs. */ link?:string|null|undefined;
+ /** Whom they can let go: everybody for the owner, the cashiers for a manager. */
  staff:Cashier[];
- /** All the rupiah that lie with the partner for this shop. Null: a cashier doesn't read it. */ held?:string|null|undefined;
+ /** All the rupiah that lie with the partner for this shop. Null: only the owner reads it. */ held?:string|null|undefined;
  /** The newest hundred with a code, and the newest hundred in cash. */
  sales:ShopSale[];
- /** What waits for the owner, the newest first. A cashier reads their own, and a no to them. */ asks?:RefundAsk[]|null|undefined;
+ /** What waits for an answer, the newest first. A cashier reads their own, and everybody a no to their own. */ asks?:RefundAsk[]|null|undefined;
  /** Null: none is open. Undefined: this shop's service takes no cash yet. */ drawer?:Drawer|null|undefined;
 }
 /** A shop: one that is paid in rupiah, or one that is paid in dollars. Every `minor` is whole rupiah in the first and cents in the second. */
@@ -211,12 +230,14 @@ export interface ShopPart {
  count(count:Counted&{sure:boolean}):Promise<boolean>;
  /** Only the owner. The same refund asked for again gives nothing back twice. */
  giveBack(refund:Pick<GoneBack,'id'|'sale'|'minor'>):Promise<GoneBack['state']>;
- /** Only a cashier, and nothing moves. The same ask made again stays one. */
+ /** Only a cashier or a manager, and nothing moves. The same ask made again stays one. */
  askBack(ask:Pick<RefundAsk,'id'|'sale'|'minor'>):Promise<void>;
- /** The owner's no to it. */
+ /** The owner's no to it, or a manager's. */
  sayNo(id:string):Promise<void>;
  /** The same cashier asked for again stays one. */
  hire(cashier:Cashier&{pin:string}):Promise<void>;
+ /** Makes somebody a manager, or a cashier again. Only the owner. */
+ role(id:string,role:'cashier'|'manager'):Promise<void>;
  /** They are out at once. */
  dismiss(id:string):Promise<void>;
  /** Begins a shift from the cashier's own account. */
@@ -226,7 +247,7 @@ export interface ShopPart {
  guests():Promise<Guests>;
  /** Counts from the next bill on. Switched off, it keeps what it promised before. */
  offer(set:OfferHours&Pick<GuestOffer,'on'|'most'>):Promise<void>;
- /** The owner's book, and the days that are closed. */
+ /** The shop's book, and the days that are closed. Not for a cashier. */
  book():Promise<Book>;
  /** Closes what came since the last close. The same number is the same day. */
  closeDay(id:string,drawer?:Pick<Counted,'counted'|'last'>):Promise<Book>;

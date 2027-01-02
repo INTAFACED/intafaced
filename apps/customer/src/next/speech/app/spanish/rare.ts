@@ -1705,6 +1705,8 @@ export default {
   'Stop loss {price}, your usual {pct}': 'Stop loss {price}, tu {pct} de siempre',
   'PnL to date {cash} on {base}.': 'PnL hasta hoy {cash} sobre {base}.',
   '{n} would have made a profit.': '{n} habrían dado ganancia.',
+  'With fills {pct} worse, {n} of those lose it.': 'Con ejecuciones un {pct} peores, {n} de esas la pierden.',
+  'With fills {pct} worse, none of those lose it.': 'Con ejecuciones un {pct} peores, ninguna de esas la pierde.',
   'With fills {pct} worse, {n} of those loses it.': 'Con ejecuciones un {pct} peores, {n} de esas la pierde.',
   'Your loss limit of {pct} most likely ended it on {day}.': 'Lo más probable es que tu límite de pérdida del {pct} la terminara el {day}.',
   'PnL counts from {day}.': 'El PnL cuenta desde el {day}.',

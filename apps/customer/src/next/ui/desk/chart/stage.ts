@@ -14,9 +14,11 @@ import type { Hands } from '../parts.ts';
 import { corner, face, plotInk as ink, thin } from '../look/chart.ts';
 import {
   type Drawing,
+  type First,
   type Grip,
   type Shape,
   type Drawings,
+  type Tool,
   type Spot,
   begun,
   did,
@@ -26,8 +28,9 @@ import {
   movesBy,
   newId,
   onPaper,
-  planned,
   spotsOf,
+  toolFor,
+  toolOf,
   stepFrom,
   freshOf,
   nextOf,
@@ -70,7 +73,8 @@ import {
 } from './scale.ts';
 import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } from './steps.ts';
 import { stroked } from './stroke.ts';
-import { evened } from './tools.ts';
+import { evened } from './tools/geometry.ts';
+import { planned } from './tools/plan.ts';
 import { type Columns, type Used, columns, drawStudy, loosely, studyOf } from './studies.ts';
 import type { Lying, Worked } from './study-draw.ts';
 
@@ -2620,7 +2624,7 @@ export class Stage implements Drawn {
     return { t: this.timeOf(across), p: this.ruler.value(up) };
   }
   private get brushes(): boolean {
-    return this.tool === 'brush';
+    return !!toolOf(this.tool)?.hand;
   }
   /** A drawing's end jumps to the high, low, open or close it is almost on. */
   protected hit(
@@ -2629,9 +2633,10 @@ export class Stage implements Drawn {
     magnet = true,
     shape: Shape | undefined = (this.making && kindOf(this.making)) ?? this.tool ?? undefined,
   ): Spot {
-    if (shape === 'brush') return this.free(x, y);
-    if (shape === 'profile') return { t: this.border(x), p: Number(this.priceAt(y)) };
-    if (shape === 'vwap') return this.candleAt(x);
+    const { hand, on } = toolOf(shape) ?? {};
+    if (hand) return this.free(x, y);
+    if (on === 'border') return { t: this.border(x), p: Number(this.priceAt(y)) };
+    if (on === 'candle') return this.candleAt(x);
     const place = this.placeOfX(x),
       i = Math.round(place),
       b = this.feed.list[i],
@@ -2712,7 +2717,7 @@ export class Stage implements Drawn {
       return;
     }
     if (this.tool && p.x < this.X && p.y < this.bottom + 8) {
-      this.dot(p, this.aimed(e, p, this.before));
+      this.dot(p, this.aimed(e, p, this.before), true);
       this.hold = { ...plain, what: 'draw' };
       return;
     }
@@ -2809,7 +2814,7 @@ export class Stage implements Drawn {
     if (h.what === 'pencil' && this.pencil) {
       const { grip, first } = this.pencil,
         at =
-          grip === 'body' || first.shape === 'profile' || isAnchor(first)
+          grip === 'body' || toolFor(first).on
             ? this.hit(p.x, p.y, false, kindOf(first))
             : this.aimed(e, p, spotsOf(kindOf(first)) === 2 ? first.at[grip ? 0 : 1] : undefined);
       this.pencil.now = moved(this.pencil.first, this.pencil.grip, this.pencil.from, at, (v) => Number(this.exact(v)));
@@ -2866,6 +2871,8 @@ export class Stage implements Drawn {
     } else if (h.what === 'draw') {
       // Pulled in one go, or set point by point: both work. A line by hand ends where the hand lets go.
       if (this.brushes && !h.moved) this.making = null;
+      if (this.wordless) this.ears.write(this.wordless);
+      this.wordless = null;
       if (this.tool && h.moved && this.making && this.making.at.length >= 2) this.finish(this.aimed(e, p, this.before));
     } else if (h.what === 'pan') {
       if (h.moved) {
@@ -2898,6 +2905,7 @@ export class Stage implements Drawn {
   cancel = (): boolean => {
     const busy = !!(this.drag?.moved || this.pencil || this.making || this.tool || this.choosing);
     this.choosing?.(null);
+    this.wordless = null;
     this.money.cancel();
     this.pencil = null;
     if (this.making || this.tool) this.ears.tool(null);
@@ -3063,35 +3071,40 @@ export class Stage implements Drawn {
   // ---------------------------------------------------------------- drawing
 
   protected grown(d: Drawing, to: Spot): Drawing {
-    return { ...d, at: [...(kindOf(d) === 'brush' ? d.at : d.at.slice(0, -1)), to] };
+    return { ...d, at: [...(toolFor(d).hand ? d.at : d.at.slice(0, -1)), to] };
   }
-  protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y)): void {
+  /** A text that stands and waits for its words: the press that set it takes the keyboard to the chart, so they are asked for when it ends. */
+  private wordless: Drawing | null = null;
+  protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y), pressed = false): void {
     const shape = this.tool as Shape;
     if (this.making) {
       if (this.making.at.length >= spotsOf(shape)) this.finish(at);
       else this.making = { ...this.grown(this.making, at), at: [...this.grown(this.making, at).at, at] };
       return;
     }
-    const id = newId();
-    if (shape === 'long' || shape === 'short') {
+    const id = newId(),
+      { plan, spots } = toolOf(shape) as Tool;
+    if (plan) {
       const r = this.range as Range;
       this.keep(
         (all) => [
           ...all,
           {
             id,
-            shape,
-            at: planned(shape, at, (r.hi - r.lo) * 0.09, lasts(this.setup.iv) * Math.max(6, 110 / this.bar), (v) => Number(this.exact(v))),
+            shape: shape as First,
+            at: planned(plan, at, (r.hi - r.lo) * 0.09, lasts(this.setup.iv) * Math.max(6, 110 / this.bar), (v) => Number(this.exact(v))),
           },
         ],
         id,
       );
       this.drawnOne();
-    } else if (spotsOf(shape) === 1) {
+    } else if (spots === 1) {
       const d = begun(id, shape, [at]);
       this.keep((all) => [...all, d], id);
       this.drawnOne(shape);
-      if (shape === 'text') this.ears.write(d);
+      if (shape !== 'text') return;
+      if (pressed) this.wordless = d;
+      else this.ears.write(d);
     } else this.making = begun(id, shape, [at, at]);
   }
   protected finish(at: Spot): void {
@@ -3102,7 +3115,8 @@ export class Stage implements Drawn {
       return;
     }
     this.making = null;
-    if (kindOf(d) === 'brush') {
+    const { hand, on } = toolFor(d);
+    if (hand) {
       const its = stroked(
         d.at,
         d.at.map(({ t, p }) => [this.xAt(t), this.yAt(p)]),
@@ -3113,7 +3127,7 @@ export class Stage implements Drawn {
       return this.drawnOne();
     }
     // Between two lines that are the same nothing was traded.
-    if (d.shape !== 'profile' || d.at[0]?.t !== d.at[1]?.t) this.keep((all) => [...all, d], d.id);
+    if (on !== 'border' || d.at[0]?.t !== d.at[1]?.t) this.keep((all) => [...all, d], d.id);
     this.drawnOne();
   }
   /** Every change is made to what stands by now, never to what this page read first: another tab may have drawn since. */

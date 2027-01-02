@@ -6,7 +6,7 @@ import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { sumOf, toAmount, toUnits } from './money.js';
 import { signedBy } from './network.js';
-import { looseFor } from './by-hand.js';
+import { BY_HAND, looseFor } from './by-hand.js';
 import { isStillPaid, paidWallet } from './paid-into.js';
 import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
@@ -113,7 +113,8 @@ export async function changeOffer(app: App, who: Who, { id, change }: { id: stri
       if (offer.kind !== 'member') throw over('Only a membership has a group.');
       const group = await myGroup(tx, who, change.group);
       // Whoever sits in the old group would be charged for a new one that they never opened.
-      const [taken] = await tx`SELECT 1 FROM members m WHERE offer_id = ${offer.id} AND buyer IS NOT NULL AND NOT ${unfunded(tx)} LIMIT 1`;
+      const [taken] =
+        await tx`SELECT 1 FROM members m WHERE offer_id = ${offer.id} AND buyer IS NOT NULL AND request_hash <> ${BY_HAND} AND NOT ${unfunded(tx)} LIMIT 1`;
       if (taken && offer.group_id !== null && offer.group_id !== group.id)
         throw over('It has members already. Make a new link for the other group.');
       await tx`UPDATE offers SET group_id = ${group.id} WHERE id = ${offer.id}`;
@@ -154,7 +155,11 @@ export async function readSale(app: App, who: Who, code: string): Promise<Sale> 
 
 export async function membersOf(app: App, who: Who, id: string): Promise<{ members: Member[] }> {
   const offer = await myOffer(app.sql, who, id);
-  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)} AND ${notOnlyOpened(app.sql)}`, 2_000);
+  const all = await wholes(
+    app.sql,
+    app.sql`m.offer_id = ${offer.id} AND m.request_hash <> ${BY_HAND} AND NOT ${unfunded(app.sql)} AND ${notOnlyOpened(app.sql)}`,
+    2_000,
+  );
   // Somebody who only looked at what to sign is nobody's member yet.
   return { members: all.map((w) => memberOf(app, w)).filter((m) => m.brought || m.state !== 'to_sign') };
 }
@@ -189,11 +194,11 @@ export async function bring(
  */
 export async function inviteAgain(app: App, who: Who, id: string): Promise<{ members: Member[] }> {
   const offer = await transact(app.sql, async (tx) => {
-    const [first] = await wholes(tx, tx`m.id::text = ${id} AND o.owner = ${who.id} AND m.brought`, 1);
+    const [first] = await wholes(tx, tx`m.id::text = ${id} AND o.owner = ${who.id} AND m.brought AND o.kind = 'member'`, 1);
     if (!first) throw notFound();
     await oneAtATime(tx, `offer:${first.offer.id}`);
     await tx`SELECT 1 FROM members WHERE id = ${first.member.id} FOR UPDATE`;
-    const [now] = await wholes(tx, tx`m.id = ${first.member.id} AND m.brought`, 1);
+    const [now] = await wholes(tx, tx`m.id = ${first.member.id} AND m.brought AND o.kind = 'member'`, 1);
     if (!now) throw notFound();
     const { member } = now;
     if (now.payments.some((p) => p.seen === 'paid' || p.outcome === 'paid')) throw over('Somebody has paid for this place already.');

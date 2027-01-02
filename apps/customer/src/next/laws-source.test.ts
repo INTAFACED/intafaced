@@ -4243,16 +4243,19 @@ live/pay/index.ts
   =lookInBrowser → waits | made
   =made → made
   =most → amount
+  =namesOf → was
   =out → from
   =over → sub#0:a | sub#1:b
   =own → need
   =pressed → made
   =repeating → value
+  =result → open
   =said → free | data.free
   =same → made ×2
   =sent → waits
   =shares → from | amount
   =short → amount
+  =theirs → to
   =to → to
   =today → raise
   =total → amount
@@ -4276,9 +4279,10 @@ live/pay/index.ts
   go() → add#0:id
   has #. → most
   intafaced.paying.#.## → to
-  lookForCut() valueOf#0 → made
+  lookForCut() someRead#0 → made
   review() → add#0:id
   settle() → waits
+  to → to
 live/pay/items.ts
   .amount → amount ×4 | total
   .saw → changed
@@ -4316,6 +4320,17 @@ live/pay/may-sign.ts
   .sender → from
   =isCancel → from
   =isPart → amount ×2
+live/pay/own-sent.ts
+  .amount → amount
+  .to → to
+live/pay/paid-at.ts
+  .amount → amount
+  .at → max#0:at
+  =mineOf → sent | from
+  =needs → amount
+  =one → to | amount
+  =times → each
+  otherThanLast() endsOf#0 → to ×2
 live/pay/payouts-moved.ts
   steady() → by
 live/pay/spend.ts
@@ -6969,6 +6984,7 @@ ui/columns/outcome.ts
   feeAhead() → most
 ui/columns/outside.ts
   =crossing → add#0:effect | add#1:fee
+  =isWallet → out
   useOutside() map#0 → amount
 ui/columns/pays-out.ts
   =now → goes | room
@@ -8186,27 +8202,16 @@ ui/desk/chart/city-sessions.ts
   =at → month | hour
   hoursOf() UTC#1 → month
   sessionsIn() sort#0 → from ×2
-ui/desk/chart/draw-tool.ts
-  =from → p
-  =its → up | down
-  =to → p
-  drawTool() flag#2 → max·16 ×2
-  drawTool() percent#0 → div·half-up | sub#0:to | sub#1:from | div#1:from
 ui/desk/chart/drawings.ts
   .by → by
   .list → told
-  .p → max#0:entry | max#1:p | min#0:entry | min#1:p
   = → max#0:n
-  =inside → min#0:x0 | min#1:x1 | max#0:x0 | max#1:x1 | min#0:y0 | min#1:y1 | max#0:y0 | max#1:y1
   =its → by
-  =k → max·0 | max#1:min·1 | min#1:k
   =list → by ×2
   =my → by
   =now → value
   =told → told ×2
-  =x → max#0:right | min#0:left
   did() → ahead
-  grips() y#0 → low ×2 | size
 ui/desk/chart/drawn-words.ts
   =i → max·0
 ui/desk/chart/feed.ts
@@ -8321,34 +8326,11 @@ ui/desk/chart/scale.ts
 ui/desk/chart/shapes.ts
   .exact → exact
   .picked → picked
-  .x → min#0:x1 | min#1:right
   =at → min#1:x
-  =entry → p
-  =fillStyle → fall
-  =foot → low
-  =from → p
-  =ink2 → up | down
-  =m → abs#0:ms
-  =r → div·half-up | div#0:won | div#1:risk
-  =risk → sub#0:entry | sub#1:stop
   =rungs → next | max#0:x0 | max#1:left
-  =share → div·half-up | sub#0:b | sub#1:a | div#1:a
-  =stop → p
   =strokeStyle → last
-  =target → p
-  =to → p
-  =top → low | size
   =v → l
-  =won → sub#0:target | sub#1:entry
-  =y → round#0:l | max·16
-  VAH → high
-  VAL → low
-  drawShape() flag#0 → toFixed·2
-  drawShape() flag#3 → up | down | last
-  drawShape() say#1 → max#0:x0 | max#1:left
-  drawShape() stroke#0 → round#0:x
-  drawShape() stroke#2 → round#0:x
-  drawShape() thin#0 → last | up | down
+  =y → round#0:l
 ui/desk/chart/slot.ts
   () → value ×3 | add#0:hear
 ui/desk/chart/snap.ts
@@ -8514,9 +8496,37 @@ ui/desk/chart/study-draw.ts
   drawTraces() arc#2 → min·1.7
   drawTraces() fillRect#1 → min#0:top | min#1:zero
   drawTraces() fillRect#3 → max·1
-ui/desk/chart/tools.ts
+ui/desk/chart/tools/dates.ts
+  Date range .draw → max·16
+ui/desk/chart/tools/geometry.ts
   =far → abs#0:dx | abs#0:dy
+  =k → max·0 | max#1:min·1 | min#1:k
   =within → min#0:one | min#1:two | max#0:one | max#1:two
+  =x → max#0:right | min#0:left
+ui/desk/chart/tools/measure.ts
+  =from → p
+  =its → up | down
+  =to → p
+  =y → max·16
+ui/desk/chart/tools/plan.ts
+  # position# .draw → p ×3 | last ×2 | up ×2 | down ×2 | toFixed·2
+  =fillStyle → fall
+  =p → max#0:entry | max#1:p | min#0:entry | min#1:p
+  =r → div·half-up | sub#0:target | sub#1:entry | div#1:risk
+  =risk → sub#0:entry | sub#1:stop
+ui/desk/chart/tools/prices.ts
+  =from → p
+  =its → up | down
+  =to → p
+  Price range .draw → max·16
+ui/desk/chart/tools/profile.ts
+  =foot → low
+  =top → low | size
+  Volume profile .body → low ×2 | size
+  Volume profile .draw → round#0:x ×2 | min#0:x1 | min#1:right | max#0:x0 | max#1:left
+ui/desk/chart/tools/say.ts
+  =m → abs#0:ms
+  =share → div·half-up | sub#0:b | sub#1:a | div#1:a
 ui/desk/chart/use-drawn.ts
   =drawings → value
 ui/desk/chart/volumes.ts
@@ -12845,9 +12855,10 @@ ui/pay/limit-words.ts
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/more-words.ts
-  .amount → amount ×3
+  .amount → amount ×4
   .waits → waits
-  .was → was ×2
+  .was → was ×4
+  .who → to
   =last → each
   =missed → each
   =next → each
@@ -13726,6 +13737,7 @@ ui/phone/slider.tsx
   =to → target.value | target
   onKeyDown=<input → max·0 | max#1:min·100
 ui/phone/study-draw.tsx
+  Draw → short
   d=<Glyph → open ×2
   onChange=Words on the chart → target.value | target
   onClick=<button → picked
@@ -14737,6 +14749,7 @@ ui/rooms/get-paid/month.tsx
   Today → amount
 ui/rooms/get-paid/offer.tsx
   # Nobody is charged meanwh → says
+  .more → offer.amount
   Change() useState#0 → amount
   None since yesterday. → got
   call=<ChatWindow → done
@@ -15538,14 +15551,23 @@ ui/rooms/shop/ask.tsx
   Asked() named#1 → by
 ui/rooms/shop/back.tsx
   =leftOf → sub#0:minor
+  by=<GaveIt → by
 ui/rooms/shop/book.tsx
   .amount → ours
+  .by → by ×2
+  .cash → cash ×2
+  .counts → cash
+  .open → open
+  .openedBy → cash
+  .since → cash
   =diff → ours | theirs
   =empty → cash
   =refund → ours | theirs
+  BookPage() named#1 → by
   BookPage() signed#0 → net
   Lines() show#0 → gross | fee
   Open() signed#0 → net ×2 | sub#0:cash.gross | sub#0:cash | sub#1:cash.back | sub#1:cash
+  by=<GaveIt → by
   disabled=<button → cash
   drawer=<CashOf → cash
   drawer=<CountToClose → cash
@@ -16654,10 +16676,12 @@ live/orders/still-trades.ts → 3 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 6
-live/pay/index.ts → 30 | 15
+live/pay/index.ts → 31 | 15
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
+live/pay/paid-at.feature.ts → 0 | 1
+live/pay/paid-at.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
 live/pay/payouts-moved.ts → 3 | 0
 live/pay/spend.ts → 2 | 2
@@ -16860,6 +16884,7 @@ ui/columns/no-stop.ts → 0 | 2
 ui/columns/note.tsx → 0 | 1
 ui/columns/one-line.ts → 6 | 2
 ui/columns/outcome.ts → 1 | 10
+ui/columns/outside.ts → 1 | 0
 ui/columns/paper.tsx → 0 | 1
 ui/columns/pieces.tsx → 14 | 8
 ui/columns/reach.ts → 1 | 0
@@ -17121,7 +17146,7 @@ ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 2 | 6
 ui/phone/room-markets.tsx → 0 | 2
 ui/phone/room-money.tsx → 20 | 26
-ui/phone/scrub.tsx → 33 | 8
+ui/phone/scrub.tsx → 34 | 8
 ui/phone/sent.tsx → 1 | 0
 ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 2
