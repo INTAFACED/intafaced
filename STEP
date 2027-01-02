@@ -1,2 +1,1 @@
-await page.getByRole('button',{name:/^SOL 150/}).first().click(); await page.waitForTimeout(2500); await t.snap('tr-sol');
-const all = await kit.pressable(page); print(all.slice(all.indexOf('tab "Order')-100, all.indexOf('tab "Order')+1600));
+const all = await kit.pressable(page); const i = all.indexOf('tab "Order'); print(i, all.length); print(all.slice(Math.max(0,i), i+1800));
