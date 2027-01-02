@@ -1,4 +1,5 @@
-print(await page.evaluate(async () => { const r = await fetch('/api/rooms'); return [r.status, (await r.text()).slice(0, 1500)]; }));
-await t.go('/money');
-await t.snap('money');
-print((await page.locator('body').innerText()).slice(0, 2500));
+const r = await page.evaluate(async () => (await fetch('/api/rooms')).text());
+print(r.slice(0, 3000));
+await page.goto(new URL('/my/payouts', page.url()).href); await page.waitForTimeout(4000);
+await t.snap('room-closed');
+print((await page.locator('body').innerText()).slice(0, 900));
