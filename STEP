@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: /Pay yourself What/ }).click(); await page.waitForTimeout(3000);
+await page.getByRole("button", { name: /^Pay yourself/ }).first().click(); await page.waitForTimeout(3000);
 const dlg = page.getByRole('dialog');
 await t.snap('week2-dialog');
 const move = dlg.getByRole('button', { name: /Move .*to wallet|^Move/ }).first();
