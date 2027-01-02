@@ -1,4 +1,6 @@
+t = await home('phone');
 const p = t.page;
+await p.goto(new URL('/my/group', p.url()).href);
 await p.getByLabel('Group name').fill('Night desk');
 await p.getByLabel('Your name there').fill('nightdesk');
 await p.getByRole('button', { name: 'Start group' }).click();
