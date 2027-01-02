@@ -14,7 +14,7 @@ use support::TestDb;
 use support::door::{Kit, Setup, migrated};
 use svc_ledger::db::with_client;
 use svc_ledger::desk::{self, Actor};
-use svc_ledger::errors::{FROZEN, Failure, INVALID_ENTRY, POSTING_REVERSED};
+use svc_ledger::errors::{FROZEN, Failure, INVALID_ENTRY, POST_EXPIRED, POSTING_REVERSED};
 use svc_ledger::freeze;
 use svc_ledger::posting::{self, rules};
 use svc_ledger::reversal::{self, ALREADY_REVERSED, TX_NOT_FOUND};
@@ -362,6 +362,22 @@ fn the_database_refuses_a_second_reversal_that_skipped_the_doors_check() {
     let booked = posting::book(&k.store, k.door.posting(), &second);
     assert!(booked.is_err(), "{booked:?}");
     assert_eq!(k.rows(&key(&original, "2")), 0);
+    assert_eq!(reversals(&k), 1);
+}
+
+// Catches: a reversal that was signed long ago and booked now, because only the host's own clock was asked.
+#[test]
+fn a_reversal_signed_too_long_ago_by_the_databases_clock_books_nothing() {
+    let Some((_db, k)) = door() else { return };
+    let original = seed(&k);
+    let asked = service_kit::schema::Value::from_json(&call(&original, "1"));
+    let now = service_kit::s2s::system_seconds();
+    let (status, reply) = reversal::answer(&k.store, k.door.posting(), &asked, Some(now - 6 * 60));
+    assert_ne!(status, 200);
+    assert_eq!(s(&reply, "code"), POST_EXPIRED);
+    assert_eq!(reversals(&k), 0);
+    let (status, _) = reversal::answer(&k.store, k.door.posting(), &asked, Some(now));
+    assert_eq!(status, 200);
     assert_eq!(reversals(&k), 1);
 }
 

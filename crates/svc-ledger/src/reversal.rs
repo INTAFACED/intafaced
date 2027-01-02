@@ -214,7 +214,12 @@ fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).as_str().unwrap_or("")
 }
 
-pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
+pub fn answer(
+    store: &Store,
+    posting: &Posting,
+    input: &Value,
+    signed_at_s: Option<i64>,
+) -> (u16, Json) {
     let original = text(input, "originalTxId").to_ascii_lowercase();
     let ordinal = text(input, "ordinal");
     let key = match reversal_key(&original, ordinal) {
@@ -246,7 +251,7 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
         text(input, "reason"),
         text(input, "caseRef"),
     ) {
-        Ok(p) => p,
+        Ok(p) => PostRequest { signed_at_s, ..p },
         Err(Failure::Ledger { code, message }) if code == errors::INVALID_ENTRY => {
             return (400, Json::Object(body(&message, &code)));
         }
