@@ -1,5 +1,2 @@
-await page.getByRole('button', { name: 'Home' }).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('combobox', { name: /Search/ }).first().click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type('convert', { delay: 30 }); await page.waitForTimeout(1500);
-await page.getByRole('option', { name: /Convert one coin/ }).first().click().catch(e => print('opt ' + e.message.slice(0,100)));
-await page.waitForTimeout(3500); await t.snap('convert3-laptop'); print(page.url().replace(/.*invalid/,''));
-print((await page.locator('body').innerText()).slice(0,300));
+const box = page.getByRole('combobox', { name: /Search/ }).first(); await box.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type('convert', { delay: 30 }); await page.waitForTimeout(1500); await box.press('Enter');
+await page.waitForTimeout(4000); await t.snap('convert4-laptop'); print(page.url().replace(/.*invalid/,''));
