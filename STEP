@@ -1,5 +1,5 @@
 const pg = p.page;
-await pg.getByRole('textbox',{name:'Pay to'}).fill(fname); await kit.wait(2000);
-await pg.getByRole('button',{name:new RegExp('Find @'+fname)}).click(); await kit.wait(3000);
-print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('input,textarea')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.placeholder))));
-await p.snap('a9-phone-form');
+await pg.getByRole('textbox',{name:'They get'}).fill('200'); await kit.wait(4000);
+await p.snap('a10-phone-short');
+print((await pg.locator('body').innerText()).slice(-700));
+print(JSON.stringify(await kit.pressable(pg)).match(/button \\"[^\\]*(Bring|Hold|Review)[^\\]*/g));
