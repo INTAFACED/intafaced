@@ -1,12 +1,13 @@
 const needs = async () => { const s = await page.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(8000);
-print('after Later at 4%:', await needs());
-for (const p of [0.82, 0.8095]) { await kit.price('CRV', p); await page.waitForTimeout(9000); print('hover', p, await needs()); }
-await page.getByRole('combobox').first().click(); await page.waitForTimeout(3000);
-await t.snap('11-search-4pct');
-await page.keyboard.press('Escape'); await page.waitForTimeout(3000);
-print('after search+Escape:', await needs());
-await page.keyboard.press('Escape'); await page.waitForTimeout(8000);
-print('after second Escape:', await needs());
-await page.mouse.click(700, 60); await page.waitForTimeout(500); await page.mouse.click(1300, 880); await page.waitForTimeout(15000);
-print('later still:', await needs());
+const line = async (l) => { const s = await needs(); print(l, s); return s; };
+await kit.price('CRV', 0.93); await page.waitForTimeout(14000); await line('0.93 (16%):');
+await kit.price('CRV', 0.87); await page.waitForTimeout(14000); const a = await line('0.87 (10.7%):');
+if (/CRV/.test(a)) { await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(8000); await line('after Later at 10.7%:'); }
+await kit.price('CRV', 0.8535); await page.waitForTimeout(14000); const b = await line('0.8535 (9%) again:');
+await t.snap('12-under-10-again');
+if (/CRV/.test(b)) {
+  await page.getByRole('button', { name: /Set stop loss/ }).first().click(); await page.waitForTimeout(4000);
+  await t.snap('13-set-stop-opened');
+  print((await page.locator('body').innerText()).split('\n').filter(l=>/stop|Stop|trigger|price|\$|0\.[78]/i.test(l)).slice(0,40).join(' ; '));
+  print('inputs', JSON.stringify(await page.locator('input:visible').evaluateAll(els => els.map(e => [e.getAttribute('aria-label'), e.value]))));
+}
