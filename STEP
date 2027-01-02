@@ -1,10 +1,2 @@
-const p = await open('phone');
-const b = p.page.getByRole('button', {name:'Hold to sell all of your BTC'});
-const box = await b.boundingBox();
-const cdp = await p.page.context().newCDPSession(p.page);
-const pt = {x: box.x+box.width/2, y: box.y+box.height/2};
-await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[pt]}); await p.page.waitForTimeout(2500);
-await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
-await p.page.waitForTimeout(8000);
-await p.snap('sell-phone-4');
-const x = await p.page.locator('body').innerText(); print(x.slice(-900));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"mood":"money","phone":true,"from":20}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAuYkbCR7HBZ96tWcmlDzC\n8QksAPcnyl7bx/8gCo0yGg8asD230GJ/PvlWq4ymFwnRCtz/QQTnHKQSwGmozH8z\nNlUVNM4rksimt28ehUMXxRDKj71DqXEPbssGNQ4+Ma9f1ZfUXpAze8XWZrJxXx6s\nfPdL2FnpIOJJKZH32r0iUkeyIBP0pq6pIsXR9vfrhzFiQftvMXN2e6l24OR8uxuj\nXhWBg+NbO/U5Uglv6e9NAEk0kVJA58bGkFj4XfW0o7+HJx7QH8qIGy+AJ2vBT35K\n++DjUk3QQaA9asntE111xQ6kAHrJIHHGT2QL8Sd3DN5Ikp3j5ahjC6ZnBI+Eg8Bb\n6ah/qcg40sKHTPBuTCpZv9W7x05oe8HDBGm8g3YbBrpcrG3oKkkjNLIM4K7KlAVh\nyDoMay99xAyoIZ4Vc8esZzyCSsD/z+C0SOctgPRjiQlAYFpZ4v9Y5T+gQpoyL+bx\nqNkVcXDEIBWLi4YQat9e8hKif06il/yKxfpPl8BLFI+sVTWAtm1raGVGfKH08Lwb\nG2Z2GVHBlULRsuYg/xwQd1sfLm9UPjxZk9KeJnRbRoYc5sLN7L1OSCDGKePGVutw\n5MkPEN6Hvt/rdLBB4PHJdLbXdCJVw8CE4geyrCPUOtLXuO/kqRlcwlePYjQQ5bgL\nKQPdWebqeFXH5jYv6lQsh3ECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
