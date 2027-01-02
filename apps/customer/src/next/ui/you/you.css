@@ -29,6 +29,11 @@
 .you.room > .y-hand {
   grid-area: hand;
   animation-delay: 0.06s;
+  /* What happened is as tall as what there is of it. A form has the whole column. */
+  &:not(:has(> .y-act)) {
+    align-self: start;
+    max-height: 100%;
+  }
 }
 .you.room .y-side {
   display: flex;
@@ -61,6 +66,10 @@
   /* it stands where the names of the rows would */
   & .y-acting .y-say {
     padding: 8px 10px;
+  }
+  /* The one button among rows begins where their signs do. */
+  & .y-acting .list > .press {
+    margin: 0 10px 4px;
   }
   & .y-log,
   & .y-acting {
@@ -148,11 +157,17 @@
 }
 
 /* ---- how safe */
+/* As tall while it is read as it is then, so that every list under it keeps its place. */
+@media (min-width: 1161px) {
+  .you.room:not(.out) .y-hero {
+    min-height: 254px;
+  }
+}
 .you.room .y-hero {
   flex-direction: row;
   align-items: stretch;
   gap: 40px;
-  padding: 22px 26px 20px 24px;
+  padding: 20px 18px;
 }
 .you .y-safe {
   display: flex;
@@ -226,7 +241,7 @@
     translate: 0 0;
   }
   /* What the marks on the lines say, in words. */
-  & .y-key {
+  & .y-legend {
     display: flex;
     align-items: center;
     gap: 5px;
@@ -471,7 +486,6 @@
   }
   & .name small {
     display: block;
-    margin-left: 7px;
     font-size: 11px;
     line-height: 15px;
   }
@@ -1157,7 +1171,7 @@
     color: var(--w3);
   }
   /* The key ends before the first of the three heads begins. */
-  & .y-key {
+  & .y-legend {
     gap: 4px;
     font-size: 10.5px;
     & i:not(:first-child) {
@@ -1240,6 +1254,27 @@
     }
   }
 }
+/* On a laptop the title takes one line, and what it gives back keeps every way out of trouble whole in the column under it. */
+@media (min-width: 1161px) and (max-width: 1560px) {
+  .you.room:not(.out) .y-safe h1 {
+    font-size: 23px;
+    line-height: 28px;
+  }
+}
+@media (min-width: 1161px) and (max-height: 960px) {
+  .you.room:not(.out) {
+    --y-row: 30px;
+    & .y-doors {
+      gap: 6px;
+    }
+    & .y-doors .press.quiet {
+      --bh: auto;
+      min-height: 62px;
+      gap: 10px;
+      padding: 7px 12px;
+    }
+  }
+}
 /* The two ways out of trouble stand under each other where they have no room for their words beside each other. */
 @media (max-width: 1340px) {
   .you.room:not(.out) .y-doors {
@@ -1267,7 +1302,7 @@
 /* The wide screen: the picture stands tall at the left with the way out of trouble under it, and every list keeps a width that can be read. */
 @media (min-width: 2500px) and (min-height: 900px) {
   .you.room {
-    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.86fr);
+    grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.86fr);
     grid-template-areas: 'hero ways in hand' 'hero ways acting hand' 'hero you log hand' 'wrong you log hand';
     & .y-side {
       display: contents;
@@ -1281,6 +1316,11 @@
     & .y-wrong-pane {
       grid-area: wrong;
     }
+    /* Each is as tall as what it says. */
+    & :is(.y-you, .y-log, .y-wrong-pane) {
+      align-self: start;
+      max-height: 100%;
+    }
     & .y-in {
       grid-area: in;
       max-height: none;
@@ -1291,18 +1331,21 @@
     & .y-acting {
       grid-area: acting;
     }
+    &:not(.out) .y-hero {
+      min-height: 584px;
+    }
     & .y-hero {
       flex-direction: column;
       gap: 0;
-      padding: 44px 48px 40px 44px;
+      padding: 20px 18px;
     }
     & .y-safe {
       flex: 0 0 auto;
       max-width: 720px;
       padding-bottom: 40px;
       & h1 {
-        font-size: 44px;
-        line-height: 50px;
+        font-size: 30px;
+        line-height: 36px;
       }
       & > p {
         font-size: 15px;
@@ -1318,8 +1361,8 @@
       font-size: 13px;
     }
     & .y-run {
-      flex: 1;
-      max-height: 190px;
+      flex: none;
+      height: 92px;
       & .name {
         font-size: 15px;
         line-height: 20px;

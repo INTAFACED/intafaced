@@ -278,9 +278,12 @@
 }
 
 /* ---- Loading / Error / Direct Address Picker ---- */
+.glass .rp-state-pane {
+  align-self: center;
+  width: min(100%, 560px);
+}
 .rp-state-pane {
-  flex: 1;
-  min-height: 240px;
+  flex: none;
   display: grid;
   grid-template-columns: minmax(0, auto);
   place-content: center;
@@ -889,7 +892,7 @@
 }
 
 .rp-mkt-note {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--w3);
   line-height: 14px;
   white-space: nowrap;

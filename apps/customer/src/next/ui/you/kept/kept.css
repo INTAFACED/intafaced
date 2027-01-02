@@ -162,7 +162,7 @@
     font-weight: 540;
     color: var(--w3);
   }
-  & .y-key {
+  & .y-legend {
     display: flex;
     align-items: center;
     gap: 5px;
