@@ -144,7 +144,8 @@ async function paysSomebody(person, user, { note, fail }) {
   const other = await new Person('is-paid-by-the-bank').signUp();
   const otherId = JSON.parse(Buffer.from(other.token.split('.')[1], 'base64url')).sub;
   // Nobody here shows a passport, and the bank opens with one.
-  sql(`UPDATE identity.kyc_records SET tier = 'full' WHERE user_id = '${user}' AND status = 'approved'`);
+  sql(`INSERT INTO identity.kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by)
+    VALUES ('${user}', 'full', 'DE', 'approved', now(), 'rehearsal')`);
   await person.signIn();
   const bank = (what, input) => person.call('POST', `/api/bank/trpc/${what}`, input);
   const made = await bank('spaces.create', { assetId: 'USDC', name: 'Rehearsal' });
