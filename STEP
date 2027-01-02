@@ -1,7 +1,9 @@
+const at = async (n, ms) => { const seen = []; const t0 = Date.now(); while (Date.now() - t0 < ms) { const s = await sum().catch(() => 'loading'); if (seen.at(-1)?.[1] !== s) seen.push([((Date.now() - t0) / 1000).toFixed(1), s]); await q.waitForTimeout(150); } print(n + '\n' + seen.slice(-4).map((x) => x.join('s ')).join('\n')); };
+await q.unrouteAll({ behavior: 'ignoreErrors' }); globalThis.silent = false; await q.route(/venueWallet\.status/, (r) => (globalThis.silent ? r.abort() : r.continue()));
 const forget = () => q.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('if.next.wallets-at')).forEach((k) => localStorage.removeItem(k)));
 await q.goto(kit.PUBLIC + '/money'); await at('META open', 8000); await mm.t.snap('rule-meta');
 await q.getByRole('button', { name: /^Open your INTAFACED wallet/ }).first().click(); await at('OURS open', 6000);
-await forget(); await q.goto(kit.PUBLIC + '/money'); await at('OURS, new browser', 8000);
-silent = true; await q.goto(kit.PUBLIC + '/money'); await at('OURS, list silent', 14000); await mm.t.snap('rule-silent');
+await forget(); await q.goto(kit.PUBLIC + '/money'); await at('OURS, new browser', 7000);
+globalThis.silent = true; await q.goto(kit.PUBLIC + '/money'); await at('OURS, list silent', 14000); await mm.t.snap('rule-silent');
 await forget(); await q.goto(kit.PUBLIC + '/money'); await at('OURS, list silent, new browser', 14000); await mm.t.snap('rule-silent-new');
-silent = false; await q.goto(kit.PUBLIC + '/money'); await at('list answers again', 7000); print('refused ' + refused);
+globalThis.silent = false; await q.goto(kit.PUBLIC + '/money'); await at('list answers again', 7000); print('refused ' + refused);
