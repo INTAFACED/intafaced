@@ -1,8 +1,10 @@
 const s = globalThis.s;
-await s.page.getByRole('textbox',{name:'Amount in dollars'}).fill('7.25');
-await s.page.getByRole('textbox',{name:'What for?'}).fill('Coffee beans');
-await s.page.getByRole('button',{name:'Show code'}).click(); await kit.wait(5000);
-await s.snap('s13-code');
-print((await s.page.locator('body').innerText()).slice(-700));
-print(JSON.stringify(await kit.pressable(s.page)).slice(0,900));
-print(await s.page.evaluate(()=>[...document.querySelectorAll('a[href],[data-code],input[readonly]')].map(e=>e.getAttribute('href')||e.value||e.dataset.code).filter(x=>x&&/pay/.test(x)).join(' ')));
+await s.page.evaluate(()=>{ const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = async (x)=>{ window.__copied = x; try { await w(x) } catch {} }; });
+await s.page.getByRole('button',{name:'Copy link'}).click(); await kit.wait(1000);
+globalThis.link = await s.page.evaluate(()=>window.__copied);
+print(String(globalThis.link).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(0,60));
+const f = globalThis.f;
+await f.page.goto(globalThis.link); await kit.wait(7000);
+await f.snap('s14-friend-pay');
+print((await f.page.locator('body').innerText()).slice(-700));
+print(JSON.stringify(await kit.pressable(f.page)).slice(0,900));
