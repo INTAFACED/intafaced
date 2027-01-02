@@ -1,0 +1,21 @@
+// The picture of how each bad day ends, with four friends, in each language at laptop widths.
+const measure = () => t.page.evaluate(() => [...document.querySelectorAll('.k-end')].map((row) => {
+  const range = document.createRange(), small = row.querySelector('.name small');
+  range.selectNodeContents(small);
+  const s = range.getBoundingClientRect(), k = row.querySelector('.k-track').getBoundingClientRect(), r = row.getBoundingClientRect();
+  const hit = document.elementFromPoint(s.right - 3, s.bottom - 5);
+  return { says: small.textContent, whole: s.right <= k.left && s.top >= r.top && s.bottom <= r.bottom && small.scrollWidth <= small.clientWidth, seen: !!hit && row.contains(hit) };
+}));
+for (const lang of ['en', 'es', 'id']) {
+  await t.page.evaluate((l) => localStorage.setItem('if.speech', l), lang);
+  await t.page.setViewportSize({ width: 1440, height: 900 });
+  await t.page.goto(new URL('/uc/account?kept=protect', t.page.url()).href);
+  await t.page.locator('.k-ends').first().waitFor({ timeout: 60000 });
+  await t.page.getByText('4', { exact: true }).first().click();
+  for (const [width, height] of [[1440, 900], [1280, 720], [1710, 980]]) {
+    await t.page.setViewportSize({ width, height });
+    await t.page.waitForTimeout(600);
+    print(lang, width, JSON.stringify(await measure()));
+    if (width === 1440) await t.snap(`ends-${lang}-${width}`);
+  }
+}
