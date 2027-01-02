@@ -122,7 +122,7 @@ it('a shared card says who pays with it and what is left, and one press takes it
   ]);
   await press('Groceries');
   expect(host.textContent).toContain('any 24 hours');
-  expect(host.textContent).toMatch(/Left without askingmore at .*\d.*\$7\.50/);
+  expect(host.textContent).toMatch(/Left without askingmore from .*\d.*\$7\.50/);
   expect(host.textContent?.match(/Approved by you/g)).toHaveLength(1);
   await press('Stop @rio');
   expect(moreCards.end).toHaveBeenCalledTimes(1);

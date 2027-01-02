@@ -1,6 +1,7 @@
 /** The cards beside the everyday one: a single-use card pays one purchase and is over, and a shared one is paid with by somebody else. Every amount and every state is the network's. */
 import { useCallback, useEffect, useState, type ComponentType, type JSX, type ReactNode } from 'react';
 import { clockTime, dayHeading } from '../../../../shared/time.ts';
+import { moment } from '../../../base/moment.ts';
 import type { CardPart, HeldCard, HeldCards, LentCard, MoreCards } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
@@ -224,7 +225,7 @@ function Inside({ card, busy, end }: { card: Any; busy: string | null; end(): vo
           <div>
             <dt>
               Left without asking
-              {card.frees ? <small>more at {clockTime(card.frees)}</small> : null}
+              {card.frees ? <small>{`more from ${moment(Date.parse(card.frees), Date.now())}`}</small> : null}
             </dt>
             <dd>{cash(card.left)}</dd>
           </div>

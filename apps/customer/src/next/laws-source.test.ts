@@ -13862,7 +13862,7 @@ ui/rooms/card/metal.tsx
   =tx → min·1 | min#1:max·0
   =ty → min·1 | min#1:max·0
 ui/rooms/card/more.tsx
-  Left without asking more at → left
+  Left without asking more from ## → left
   Limit Per day any 24 hours → limit
   One purchase, up to # → limit
   Paying · Approved by youApproved by @## → amount
@@ -13936,9 +13936,9 @@ ui/rooms/card/trouble.tsx
   Included: merchant, → amount
   onChange=<textarea → target.value | target
 ui/rooms/card/wallet.tsx
+  # spent in the last 24 hou → spent
   onBlur=<input → left
   value=<input → value
-  …spent in the last 24 hours → spent
 ui/rooms/family.tsx
   .after → sub#0:has | sub#1:takes
   .missing → sub#0:takes | sub#1:has

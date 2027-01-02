@@ -35,6 +35,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { leavesDoor, toInstant } from '@intafaced/money-contract';
 import { maxUint256, parseUnits, type Hex } from 'viem';
 import type { Money } from './support/money.js';
+import { lies } from '../src/held.js';
 import { signWith, until, usd, World, type Human } from './support/world.js';
 
 /** A card that somebody else pays with, out of its owner's wallet: the real contracts, the real USDC and the real svc-money. */
@@ -188,6 +189,11 @@ it('the second person pays out of the owner’s wallet up to the limit, and abov
   const went = (await shop.seen({ id: first.id })).spend.transaction?.hash;
   expect(await w.ok(ada, SPENDS_LIST)).toEqual({ spends: [], lent: [{ hash: went, payee: first.payee, title: first.title, by: 'rio' }] });
   for (const other of [rio, eve]) expect(await w.ok(other, SPENDS_LIST)).not.toHaveProperty('lent');
+  // Its dollars are off the balance already, so nothing of them is kept back beside that while the block isn't final yet.
+  const { head } = w.app;
+  if (!head) throw new Error('no block yet');
+  const whose = { id: ada.id, wallet: hexOf(ada.wallet.address.toLowerCase()) };
+  expect(await lies(w.app, whose, head)).toMatchObject({ has: usd(587.5), gone: [first.id] });
   // It counts in the owner's day, and in nobody else's.
   await until('the owner’s purse to know', () => money.people.purse({ userId: ada.id, wallet: ada.wallet.address.toLowerCase() }), {
     good: (p) => p.free === '587.5',
