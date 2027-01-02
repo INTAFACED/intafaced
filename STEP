@@ -1,0 +1,20 @@
+// The picture of how each bad day ends, before anything is set up, with four friends and with five.
+const look = async (who, name) => {
+  await who.page.goto(new URL('/uc/account?kept=protect', who.page.url()).href);
+  const four = who.page.getByText('4', { exact: true }).first();
+  await who.page.locator('.k-ends').first().waitFor({ timeout: 60000 }).catch(() => {});
+  await four.click({ timeout: 5000 }).catch((e) => print(name, 'no 4:', String(e).slice(0, 200)));
+  await who.page.waitForTimeout(800);
+  await who.snap(name);
+  return who.page.evaluate(() => ({
+    at: location.pathname + location.search, size: [innerWidth, innerHeight],
+    rows: [...document.querySelectorAll('.k-end')].map((row) => {
+      const small = row.querySelector('.name small'), name = row.querySelector('.name'), track = row.querySelector('.k-track');
+      const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+      return { says: small.textContent, small: box(small), name: box(name), track: box(track), row: box(row), space: getComputedStyle(small).whiteSpace, wide: [small.scrollWidth, small.clientWidth] };
+    }),
+  }));
+};
+print(JSON.stringify(await look(t, 'laptop')));
+const ph = await kit.another('phone', 'phone');
+print(JSON.stringify(await look(ph, 'phone')));
