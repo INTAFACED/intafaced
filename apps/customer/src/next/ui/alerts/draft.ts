@@ -4,7 +4,6 @@ import {
   conditionWords,
   followedUntil,
   isCondition,
-  ownFormula,
   frameWords,
   readings,
   ringsIn,

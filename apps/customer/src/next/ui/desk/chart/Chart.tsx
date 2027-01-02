@@ -66,7 +66,7 @@ import { Stage, type Look, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, madeOf, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { DEPENDS_ON_START, figure, nameOf, ownOf, studyReads, studyOf, type Used } from './studies';
+import { DEPENDS_ON_START, figure, nameOf, studyReads, studyOf, type Used } from './studies';
 import { extra, later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
