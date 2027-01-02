@@ -1,5 +1,6 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = page; globalThis.a = a;
-const b = await kit.another('laptop', 'second'); globalThis.b = b; print('second', Object.keys(b).join(',').slice(0, 300));
-await b.page.goto(`${kit.PUBLIC}/my/payouts`); await sleep(2500); print('b', (await kit.squash(b.page.locator('.po'))).slice(0, 400));
-await a.goto(`${kit.PUBLIC}/my/payouts`); await sleep(2500); print('a', (await kit.squash(a.locator('.po'))).slice(0, 600)); await t.snap('p1-desk');
-await b.page.goto(`${kit.PUBLIC}/my/you`); await sleep(2000); print('b you', (await kit.squash(b.page.locator('body'))).slice(0, 600));
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a, b = globalThis.b.page;
+await a.goto(`${kit.PUBLIC}/my/payouts`); await sleep(2000);
+await a.getByRole('textbox', { name: 'Firm' }).fill('TEST North Studio'); await a.getByRole('textbox', { name: 'Who approves with you' }).fill('@' + globalThis.b.who.handle); await a.getByRole('button', { name: 'Open payout desk' }).click(); await sleep(3500);
+print('a', (await kit.squash(a.locator('.po'))).slice(0, 700));
+await a.evaluate(() => { window.__c = ''; navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); const copy = a.getByRole('button', { name: /copy/i }).first(); if (await copy.count()) await copy.click(); await sleep(400); const link = await a.evaluate(() => window.__c); print('link', link);
+if (link) { await b.goto(link); await sleep(3000); print('b', (await kit.squash(b.locator('.po'))).slice(0, 500)); print('b buttons', JSON.stringify(await b.locator('.po button').evaluateAll((x) => x.map((y) => y.textContent)))); }
