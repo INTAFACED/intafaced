@@ -33,12 +33,12 @@ function isFirst(p: Plug, out: Extract<Outcome, { result: 'accepted' }>): boolea
 }
 /**
  * Whether what became of it is said in a line beside the work, and not in a page over it. A newcomer sees the first receipt whole. Closing everything and
- * setting every stop have a list to read. And where nothing has left yet, or a step is missing first, the order is still being asked about.
+ * setting every stop have a list to read, and whoever walks away waits for "You can go". And where nothing has left yet, or a step is missing first, the order is still being asked about.
  */
 export function goesSmall(p: Plug, d: Draft, out: Outcome): boolean {
   // Without the line nobody would hear of it.
   if (!sentOf(p).stand()) return false;
-  if (d.do === 'close all' || d.do === 'protect all' || d.do === 'withdraw') return false;
+  if (d.do === 'close all' || d.do === 'protect all' || d.do === 'leave' || d.do === 'withdraw') return false;
   if (out.result === 'refused') return !LATE.has(out.code) && !val(p.who.read())?.next;
   return out.result === 'unanswered' || (d.do !== 'open' && d.do !== 'ladder') || !isFirst(p, out);
 }
