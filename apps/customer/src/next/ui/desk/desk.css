@@ -2865,8 +2865,7 @@
   /* A ground of its own only where something lies under it. */
   @container trades scroll-state(scrollable: x) {
     & .openPositions tr:not(.offerRow) > td:nth-child(10) {
-      background:
-        linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
+      background: linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
     }
     /* A figure that goes under it fades, so that it never looks like a shorter one. */
     & .openPositions tr:not(.offerRow) > td:nth-child(10)::before {
@@ -2884,8 +2883,7 @@
   }
   @supports not (container-type: scroll-state) {
     & .openPositions tr:not(.offerRow) > td:nth-child(10) {
-      background:
-        linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
+      background: linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
     }
     /* A figure that goes under it fades, so that it never looks like a shorter one. */
     & .openPositions tr:not(.offerRow) > td:nth-child(10)::before {

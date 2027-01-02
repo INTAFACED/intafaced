@@ -28,6 +28,10 @@
     & td:nth-child(9) svg {
       display: none;
     }
+    /* The line of a stop on its way reaches over the mark, which stands over the chart as well. */
+    & tr[data-moving] td:nth-child(5) {
+      color: transparent;
+    }
   }
   /* What a stop on its way does is longer than the columns left here, and no figure shines through it. */
   .summit .boxHost .ledger .stopResult {
