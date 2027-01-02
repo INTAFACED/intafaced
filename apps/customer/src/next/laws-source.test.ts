@@ -2964,6 +2964,7 @@ live/moves/coins.ts
   =after → add#0:before | add#1:gives | add#1:gets
   =answers → from | to | spend ×2
   =apart → sub#0:after | sub#1:before | sub#0:before | sub#1:after
+  =asPreview → size | lotSize
   =asks → builderFee.bps
   =before → dollars
   =bounds → add#0:best | add#1:run | sub#0:best | sub#1:run
@@ -3346,6 +3347,7 @@ live/orders/change.ts
   =kind → trigger
   =left → remaining | sub#0:size | sub#1:filled
   =legOf → trigger
+  =lessKept → sub#0:kept | sub#1:locked
   =mine → trigger ×2
   =moved → price ×2 | amount
   =next → mark.value | market.mark
@@ -3377,6 +3379,7 @@ live/orders/coin.ts
   =chargedIn → value
   =fee → fee
   =fees → fees
+  =figures → lotSize
   =fills → ask | bid
   =first → fee
   =free → sub#0:dollars | sub#1:holds | dollars | add#0:dollars | add#1:gets
@@ -3398,7 +3401,6 @@ live/orders/coin.ts
   =size → price
   =used → marginUsed
   =was → fill.value
-  =whole → sub#0:coin | sub#1:many | lotSize
   =worst → tickSize
   =worthAt → ask
   At # it would trade at once, → price
