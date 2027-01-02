@@ -444,8 +444,16 @@ async function ensurePqFactory({ publicClient, walletClient }: Clients, out: str
   return pqFactory;
 }
 
-/** LOCAL TEST waits of the protected account, in seconds, short enough to sit through. The rules between them are the contract's. */
-export const TEST_KEEPER_WAITS = { slow: 60n, recovery: 90n, appeal: 60n, overrule: 150n, silence: 120n, notice: 100n } as const;
+/** LOCAL TEST waits of the protected account, in seconds, short enough to sit through: what waits a week waits seven minutes. The rules between them are the contract's. */
+export const TEST_KEEPER_WAITS = {
+  slow: 420n,
+  agreed: 60n,
+  recovery: 90n,
+  appeal: 60n,
+  overrule: 150n,
+  silence: 120n,
+  notice: 100n,
+} as const;
 
 async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
   const record = JSON.parse(readFileSync(out, 'utf8')) as { accountKeeper?: Address; accountKeeperCode?: Hex };

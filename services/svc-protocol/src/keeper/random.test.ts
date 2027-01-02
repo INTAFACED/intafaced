@@ -145,7 +145,7 @@ const token = loadArtifact('TestToken');
 type Part = keyof typeof SAFE_CODE_HASHES;
 type Parts = Record<Part, { address: Address; code: Hex }>;
 const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Parts;
-const WAITS = { slow: 60n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
+const WAITS = { slow: 60n, agreed: 20n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
 const DAY = 86_400;
 
 // The chain of these stories is on this machine, and no list of test networks knows it.

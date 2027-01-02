@@ -8,6 +8,8 @@ const seconds = z.number().int().positive();
 export const protectedAccountWaitsSchema = z.object({
   /** Raising a limit, paying above it, changing guardians or the heir. */
   slow: seconds,
+  /** The same once one guardian agrees to it, counted from the asking. Absent: an older contract, where nobody makes it shorter. */
+  agreed: seconds.optional(),
   /** Between the word of enough guardians and the new key. Until then the main key alone can stop it. */
   recovery: seconds,
   /** After such a stop nothing leaves for so long, so that more guardians can say who it belongs to. */

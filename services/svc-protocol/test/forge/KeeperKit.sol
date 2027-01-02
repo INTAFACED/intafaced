@@ -43,6 +43,8 @@ interface ISafeReads {
 abstract contract KeeperKit {
     uint256 internal constant T0 = 1_800_000_000;
     uint256 internal constant DAY = 1 days;
+    /// What gives more away waits this long, and only a day once a friend agreed.
+    uint256 internal constant SLOW = 7 days;
     uint32 internal constant SILENCE = 180 days;
 
     // Made afresh on every run: no key stands in the source.
@@ -90,7 +92,7 @@ abstract contract KeeperKit {
     }
 
     function _waits() internal pure returns (AccountKeeper.Waits memory) {
-        return AccountKeeper.Waits({slow: 1 days, recovery: 3 days, appeal: 7 days, overrule: 14 days, silence: 90 days, notice: 30 days});
+        return AccountKeeper.Waits({slow: SLOW, agreed: DAY, recovery: 3 days, appeal: 7 days, overrule: 14 days, silence: 90 days, notice: 30 days});
     }
 
     /// 1,000 a day, 400 of it to any one address. Two friends claim it, and all three together overrule the owner's key.
@@ -128,10 +130,10 @@ abstract contract KeeperKit {
         require(bytes4(said) == why, "refused for another reason");
     }
 
-    /// Asks as the owner, waits the day, and does it.
+    /// Asks as the owner, waits the week, and does it.
     function _slowly(address who, bytes memory call) internal {
         _yes(who, call);
-        _later(DAY);
+        _later(SLOW);
         _yes(who, call);
     }
 
@@ -210,6 +212,25 @@ abstract contract KeeperKit {
     function _recover(address newOwner) internal view returns (bytes memory) {
         uint256 deadline = block.timestamp + 1 days;
         return _friendsSay(0, 1, newOwner, deadline, keeper.recoverDigest(safe, newOwner, false, deadline));
+    }
+
+    /// Asks for it, and says under which name it waits.
+    function _ask(address who, bytes memory call) internal returns (bytes32 id) {
+        kvm.recordLogs();
+        _yes(who, call);
+        KeeperVm.Log[] memory logs = kvm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) if (logs[i].topics[0] == AccountKeeper.Asked.selector) id = logs[i].topics[2];
+        require(id != bytes32(0), "it was not asked for");
+    }
+
+    function _agreeCall(uint256 key, bytes32 digest, bytes32 id, bytes memory call, uint256 deadline) internal view returns (bytes memory) {
+        return abi.encodeCall(AccountKeeper.agree, (safe, id, call, kvm.addr(key), deadline, _signed(key, digest)));
+    }
+
+    /// Friend `which` signs that they agree to what waits under this name.
+    function _agrees(uint256 which, bytes32 id, bytes memory call) internal view returns (bytes memory) {
+        uint256 deadline = block.timestamp + DAY;
+        return _agreeCall(friendKey[which], keeper.agreeDigest(safe, id, call, deadline), id, call, deadline);
     }
 
     function _ownerNow() internal view returns (address) {
