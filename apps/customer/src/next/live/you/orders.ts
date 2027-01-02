@@ -17,6 +17,7 @@ import {
   IDENTITY_AUTH_SELF_FREEZE,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_AFFILIATES_MAKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
 import { COMPROMISE_NOTE_MAX } from '@intafaced/contracts/identity-compromise';
 import { IDENTITY_HANDLE_CHANGE, IDENTITY_HANDLE_SET_DISCOVERABLE } from '@intafaced/contracts/identity-handle-procedures';
 import { IDENTITY_MFA_RESET_CANCEL } from '@intafaced/contracts/identity-mfa-reset-procedures';
@@ -272,6 +273,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       totp = now('totp');
     if (keys && totp) settle(owner(), new Set(keys.passkeys.map((one) => one.credentialId)), totp.enabled, Date.now());
   }
+  /** What was read before a passkey was added. Until it is read anew, "you have none" would be untrue. */
+  let outdated: Facts['factors'] | null = null;
   const newPasskey = (label: string): Promise<Answer> => {
     clean();
     return maybeProved(
@@ -284,7 +287,10 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       }),
       async (proof) => {
         const answer = (await alone(owner(), () => addPasskey(api(), owner(), label, proof))) as OrProof;
-        if (answer !== 'proof') again('passkeys', 'factors', 'methods', 'broken');
+        if (answer !== 'proof') {
+          if (answer.result === 'done') outdated = now('factors');
+          again('passkeys', 'factors', 'methods', 'broken');
+        }
         return answer;
       },
     );
@@ -851,6 +857,11 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'close account': close,
     'keep account': keep,
     'make key': ({ name }) => newKey(cleanName(name)),
+    'make my link': async () => {
+      const answer = await api().call(IDENTITY_AFFILIATES_MAKE_SHARE, undefined);
+      again('inviting');
+      return told(answer, 'Your link is ready.');
+    },
     'end key': async ({ id: keyId, why }) => {
       const answer = await revokeDeveloperKey(api(), keyId, why ?? '');
       again('keys', 'broken');
@@ -899,7 +910,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     waits: (days) => void (waitDays = days),
     before(order): Before {
       const takes: string[] = [];
-      let no: string | null = null;
+      let no: string | null = null,
+        warns: Before['warns'];
       const f = now('factors'),
         others = (now('sessions')?.sessions ?? []).filter((x) => !x.isCurrent).length;
       switch (order.do) {
@@ -915,7 +927,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           takes.push('Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.');
           takes.push('Your money stays in your own wallet and in your trading account.');
           if (order.do !== 'freeze' || order.why !== 'a break') takes.push(...(stopsToo?.says() ?? []));
-          if (f && !canUnfreeze(f)) takes.push(ONLY_SUPPORT);
+          // Where sign-in changes are locked or the account is frozen already, a passkey would be refused, so it isn't offered.
+          if (f && f !== outdated && !canUnfreeze(f))
+            warns = { words: ONLY_SUPPORT, ...(now('lock')?.locked || now('freeze')?.frozen ? {} : { first: 'add passkey' as const }) };
           break;
         case 'sign out the others':
           if (others === 0) no = 'Nobody else is signed in.';
@@ -971,7 +985,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
             takes.push('If you lose this passkey, recovery takes a while. Add a second one on another device.');
           break;
       }
-      return { refused: no, takes };
+      return { refused: no, ...(warns ? { warns } : {}), takes };
     },
     do: one,
     async prove(ask, proof) {

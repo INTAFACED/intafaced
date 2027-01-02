@@ -280,8 +280,18 @@
       "caller": "scope"
     },
     {
+      "path": "affiliates.makeShare",
+      "type": "mutation",
+      "caller": "scope"
+    },
+    {
       "path": "affiliates.revokeShare",
       "type": "mutation",
+      "caller": "scope"
+    },
+    {
+      "path": "affiliates.share",
+      "type": "query",
       "caller": "scope"
     },
     {
