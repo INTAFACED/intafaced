@@ -1,5 +1,5 @@
 globalThis.round = async (d, name) => {
-  await page.goto(site + '/my/get-paid'); await until(page, /What are you selling/, 40); await page.getByRole('button', { name: /One hour with me/ }).first().click(); await kit.wait(700);
+  await page.goto(site + '/my/get-paid'); await until(page, /Get paid|What are you selling/, 40); await page.getByRole('button', { name: '← Get paid' }).first().click({ timeout: 2000 }).catch(() => {}); await until(page, /Paid into/, 20); await page.getByRole('button', { name: /One hour with me/ }).first().click(); await kit.wait(700);
   await page.getByLabel('Product and price').fill((d === 10 ? 'Chart review ' : 'Mentoring ') + d); await kit.wait(500); await page.getByRole('button', { name: /one-time/ }).first().click().catch(() => {}); await kit.wait(600); await page.getByRole('button', { name: /^Create link/ }).click(); await until(page, /Copy link/, 20); const link = await linkOf(page);
   print('LINK TO OWN', link.toLowerCase().includes(F.slice(2)) );
   const g = await guest(name), p = g.page; await p.goto(link); await until(p, /Foxy/, 30); print('FUND', await fund(g, String(d + 5))); print('SIZE', await p.evaluate(() => innerWidth + 'x' + innerHeight + ' wide ' + document.documentElement.scrollWidth));
@@ -10,4 +10,4 @@ globalThis.round = async (d, name) => {
     if (!at.wallet && BigInt(h) === was + BigInt(d) * 1000000n) at.wallet = n; if (!at.received && /Received/.test(w)) { at.received = n; void g.snap('received'); } if (!at.paid && /Paid \$\d/.test(w)) at.paid = n; if (!at.sellerPage && new RegExp('\\+\\$' + d).test(s)) at.sellerPage = n; await kit.wait(80); }
   print('$' + d, JSON.stringify(at), 'seller has', await has()); print('BUYER', (await words(p)).slice(0, 400)); print('SELLER', (await words(page)).slice(60, 420)); await g.snap('end');
 };
-await round(10, 'ten'); await round(500, 'fivehundred');
+await round(500, 'fivehundred');
