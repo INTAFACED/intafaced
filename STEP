@@ -1,8 +1,9 @@
 await page.setViewportSize({ width: 1710, height: 980 });
-await t.go('/desk').catch(async (e) => { print('go', String(e).slice(0,200)); });
-await page.waitForSelector('.chart .plot canvas', { timeout: 60000 });
+await page.locator('[aria-label="Close"]').first().click().catch(()=>{});
+await page.locator('button,a').filter({ hasText: /^Desk$/ }).last().click();
+await page.waitForSelector('.summit .chart .plot canvas', { timeout: 30000 });
 await page.waitForTimeout(5000);
-const chart = page.locator('.chart').first(), plot = chart.locator('.plot');
+const chart = page.locator('.summit .chart').first(), plot = chart.locator('.plot');
 const b = await plot.boundingBox();
 print(JSON.stringify(b));
 await t.snap('desk0');
