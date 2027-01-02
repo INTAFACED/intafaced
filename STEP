@@ -1,4 +1,6 @@
 t = await open('phone'); const p = t.page ?? page;
-await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(4000);
-await p.getByRole('combobox', {name:'Search or say what to do'}).fill('take margin out of ETH'); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
-print((await p.getByRole('dialog').last().innerText()).slice(0,600)); print((await kit.pressable(p)).slice(0,600)); await t.snap('m-form');
+await p.goto(new URL('/coin/ETH', p.url()).href); await p.waitForTimeout(6000);
+await p.getByRole('button', {name:'More', exact:true}).last().click(); await p.waitForTimeout(1500);
+print((await kit.pressable(p)).slice(0,900));
+await p.getByRole('button', {name:'Margin', exact:true}).click(); await p.waitForTimeout(2500);
+print((await p.getByRole('dialog').last().innerText()).slice(0,900)); print((await kit.pressable(p)).slice(0,600)); await t.snap('m-form');
