@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Review Enter'}).click(); await page.waitForTimeout(2000);
-await t.snap('a-link-review'); print(JSON.stringify(await kit.pressable(page)).slice(-600));
-print((await page.locator('body').innerText()).slice(0,200));
+const hold = async (name, ms=2500) => { const b = page.getByRole('button',{name}).first(); const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
+const body = async () => page.locator('body').innerText();
+await hold('Hold to make the link'); await page.waitForTimeout(9000);
+await t.snap('a-link-made'); print((await body()).slice(0,300)); const all = await body(); const i = all.indexOf('Add money'); print(all.slice(i, i+900));
+print(JSON.stringify(await kit.pressable(page)).slice(-500));
