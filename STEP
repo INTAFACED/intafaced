@@ -1,7 +1,6 @@
 const pp = ph.page; const out={};
-await pp.getByRole('textbox', { name: /Stop loss/ }).fill(''); await pp.getByRole('textbox', { name: /Stop loss/ }).blur(); await pp.waitForTimeout(1500);
-out.press=(await kit.pressable(pp)).slice(-200); await ph.snap('esm-postonly-nostop');
+await pp.getByRole('button', { name: 'Ninguno', exact: true }).click({timeout:6000}); await pp.waitForTimeout(1500);
 const b = pp.getByRole('button', { name: /^(Revisar|Review)/ });
-out.n = await b.count();
+out.n = await b.count(); out.last=(await kit.pressable(pp)).slice(-150);
 if (out.n) { await b.last().click(); await pp.waitForTimeout(3000); await ph.snap('esm-postonly-review2'); out.review=(await pp.locator('[role=dialog]').last().innerText()).slice(0,900); }
 return out;
