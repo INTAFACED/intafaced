@@ -18,6 +18,7 @@ const NAMES = {
   membership: 'A membership',
   refund: 'Money given back',
   saving: 'Into savings',
+  payout: 'A payout',
   // Nobody can say what these were for.
   signed: '',
   sent: '',

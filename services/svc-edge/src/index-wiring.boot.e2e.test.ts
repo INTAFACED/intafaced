@@ -290,6 +290,7 @@ beforeAll(async () => {
     ONCHAIN_DESK_URL: undefined,
     MONEY_URL: undefined,
     SAVINGS_URL: undefined,
+    PAYOUTS_URL: undefined,
     EDGE_PAGE_ROOMS: `record=https://record.test|${lab.url},payouts=https://payouts.test|${NOBODY}`,
   });
   children.push(edge.child);

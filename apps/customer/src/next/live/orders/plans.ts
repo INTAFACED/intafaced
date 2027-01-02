@@ -435,7 +435,11 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
   const first = answers[0]!;
   if (taken.length === 0 && first.result !== 'accepted') {
     const lost = answers.filter((one) => one.result === 'unanswered');
-    if (lost.length === 0) return { result: 'refused', code: first.result === 'refused' ? first.code : 'next.failed', words: without };
+    if (lost.length === 0) {
+      const codes = answers.flatMap((one) => (one.result === 'refused' ? [one.code] : []));
+      // That a file didn't come says for a screen that nothing of it was sent, so it has to be so for every one of them.
+      return { result: 'refused', code: codes.find((code) => code !== 'next.not_loaded') ?? codes[0] ?? 'next.failed', words: without };
+    }
     const atOnce = answers.flatMap((one, i) => (one.result === 'refused' ? [named(one, i)] : [])).join(' ');
     return {
       result: 'unanswered',

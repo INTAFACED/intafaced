@@ -11265,10 +11265,9 @@ ui/glass/stage-sure.tsx
   LeaveIs() → plain#0:stays
   Leaves your wallet → many·8 | amount
   Lost() → plain#0:words
-  Nothing changed → plain#0:words
   ReceiptOf() cash#0 → result
   ReceiptOf() map#0 → plain#0:words
-  ReceiptOf() → plain#0:words
+  ReceiptOf() → plain#0:words ×2
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
   Stop → makes

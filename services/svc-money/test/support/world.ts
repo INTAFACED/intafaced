@@ -43,10 +43,12 @@ import { PretendSavings } from './savings.js';
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const USD: Address = '0x000000000000000000000000000000000000d011';
 const ANYBODY: Address = '0x00000000000000000000000000000000000a11ce';
-const SERVICE = { 'people-pay': 'svc-personal-pay', 'get-paid': 'svc-get-paid', save: 'svc-savings' } as const satisfies Record<
-  Room,
-  string
->;
+const SERVICE = {
+  'people-pay': 'svc-personal-pay',
+  'get-paid': 'svc-get-paid',
+  save: 'svc-savings',
+  payouts: 'svc-payout-desk',
+} as const satisfies Record<Room, string>;
 const MOVE = [
   { name: 'from', type: 'address' },
   { name: 'to', type: 'address' },
