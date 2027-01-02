@@ -14,7 +14,7 @@ export function Ends({ of, waits }: { of: Choice; waits: Offer['waits'] }): JSX.
       <header>
         <span>
           <h2>If this happens</h2>
-          <span className="y-key" aria-hidden>
+          <span className="y-legend" aria-hidden>
             <i className="got" /> at risk <i className="rests" /> blocked <i className="held" /> yours again
           </span>
         </span>

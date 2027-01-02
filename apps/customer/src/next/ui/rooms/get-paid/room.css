@@ -15,20 +15,13 @@
   place-self: center;
   width: min(100%, 1900px);
   height: min(100%, 1060px);
-  &.two {
-    grid-template-columns: minmax(400px, 560px) minmax(300px, 420px);
-    justify-content: center;
-  }
-  &.one,
+  &.two,
   &.fresh {
-    grid-template-columns: minmax(0, 560px);
-    justify-content: center;
+    grid-template-columns: minmax(400px, 1.35fr) minmax(300px, 1fr);
   }
   &.one {
-    align-content: center;
-  }
-  &.fresh:has(> :nth-child(2)) {
-    grid-template-columns: minmax(400px, 560px) minmax(300px, 420px);
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
   }
 }
 .gr-col {
@@ -83,19 +76,6 @@
   }
   & .gr-main {
     gap: 20px;
-  }
-}
-/* A tall screen holds what is short in its middle, as it does Pay and the card. */
-@media (min-height: 1100px) {
-  .glass .gr.calm {
-    align-content: center;
-  }
-}
-/* Here somebody types, and the panes grow and shrink by it: a distance from the top that is always the same leaves the field where it is. */
-@media (min-height: 720px) and (min-width: 1181px) {
-  .glass .gr.fresh {
-    box-sizing: border-box;
-    padding-top: max(0px, 38vh - 265px);
   }
 }
 .gr-share {

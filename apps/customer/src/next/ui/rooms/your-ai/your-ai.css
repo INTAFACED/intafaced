@@ -24,7 +24,7 @@
     width: min(100%, 1240px);
     height: auto;
     max-height: 100%;
-    align-content: center;
+    align-content: start;
     overflow: hidden auto;
     & > .ai-before {
       grid-column: 1 / -1;
@@ -54,7 +54,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px 22px 22px;
+  padding: 18px;
   overflow: hidden auto;
 }
 .ph .ai-main {
@@ -446,7 +446,7 @@
         top: 0.95em;
         height: 0;
         border-width: 0 0 1.4px;
-        border-color: var(--w4);
+        border-color: var(--rule);
         transform: none;
       }
     }

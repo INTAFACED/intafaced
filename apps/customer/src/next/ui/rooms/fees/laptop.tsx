@@ -15,7 +15,6 @@ export function FeesPage({ engine }: ScreenProps<FeesPart>): JSX.Element {
   const now = { engine, head };
   return (
     <div className="fe">
-      <h1>Fees</h1>
       <Pane label="Trading">
         <Trading {...now} />
       </Pane>

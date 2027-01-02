@@ -50,8 +50,10 @@ body {
 .glass {
   --w1: rgba(var(--t1), 0.97);
   --w2: rgba(var(--t2), 0.84);
-  --w3: rgba(var(--t3), 0.58);
-  --w4: rgba(var(--t3), 0.36);
+  --w3: rgba(var(--t3), 0.62);
+  /* The quietest that is still read: 4.5 to 1 on the glass. What is only drawn takes --rule. */
+  --w4: rgba(var(--t3), 0.54);
+  --rule: rgba(var(--t3), 0.36);
   --hair: rgba(var(--t3), 0.085);
   --wash: rgba(var(--t3), 0.065);
   --fill: rgba(var(--t3), 0.095);
@@ -167,7 +169,7 @@ body {
   }
   & kbd {
     font:
-      500 10.5px/16px Glass,
+      500 11px/16px Glass,
       sans-serif,
       Keys;
     color: var(--w3);
@@ -273,9 +275,9 @@ body {
     stroke-linejoin: round;
   }
   & small {
-    font-size: 10px;
+    font-size: 11px;
     line-height: 12px;
-    letter-spacing: 0.005em;
+    letter-spacing: -0.012em;
   }
 }
 .glass .door-say {
@@ -587,7 +589,7 @@ body {
   padding-inline: 18px;
   min-height: 0;
   overflow: hidden;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 14px;
   text-wrap: pretty;
   animation: here 0.4s;
@@ -616,7 +618,7 @@ body {
   opacity: 0.055;
 }
 .glass .way:not(.up, .down) {
-  color: var(--w4);
+  color: var(--rule);
 }
 /* what the mouse is on in a small chart that has no figures of its own beside it */
 .glass .small-tag {
@@ -723,7 +725,7 @@ body {
   & small {
     position: absolute;
     top: 18px;
-    font-size: 10.5px;
+    font-size: 11px;
     line-height: 14px;
     color: var(--w3);
   }
@@ -834,7 +836,7 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 22px;
-  padding: 17px 20px 0 22px;
+  padding: 17px 18px 0;
   height: 92px;
   flex: none;
   & .hero-sum {
@@ -879,7 +881,7 @@ body {
   flex: 1;
   min-height: 0;
   position: relative;
-  margin: 0 20px 0 22px;
+  margin: 0 18px;
   cursor: ew-resize;
   outline: 0;
   touch-action: pan-y;
@@ -960,7 +962,7 @@ body {
   }
 }
 .home .vial {
-  padding: 8px 20px 15px 22px;
+  padding: 8px 18px 15px;
   flex: none;
   & .tube {
     display: flex;
@@ -1002,7 +1004,7 @@ body {
     border-radius: 50%;
   }
   & .keys i.more {
-    background: var(--w4);
+    background: var(--rule);
   }
   & .keys b {
     font-weight: 500;
@@ -1032,7 +1034,7 @@ body {
     margin-bottom: 9px;
     padding-bottom: 0;
     scrollbar-width: var(--bar-width, thin);
-    scrollbar-color: var(--bar-color, var(--w4) transparent);
+    scrollbar-color: var(--bar-color, var(--rule) transparent);
     scroll-snap-type: y proximity;
     mask: none;
   }
@@ -1779,7 +1781,7 @@ body {
     flex: 1;
     min-width: 0;
     text-align: right;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--w3);
     overflow: hidden;

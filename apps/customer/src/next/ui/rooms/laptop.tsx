@@ -1,5 +1,5 @@
 /** The rooms that came later, on a laptop. Each is one line in `SCREENS`; without a name in the address stands everything they can do. */
-import { useContext, type JSX } from 'react';
+import { lazy, Suspense, useContext, type JSX } from 'react';
 import { EVERYTHING_TITLE } from '../../base/more-of.ts';
 import { HouseIs } from '../columns/kit.tsx';
 import { Title } from '../glass/parts.tsx';
@@ -27,6 +27,9 @@ const SCREENS: Screens = {
   fees: screen(() => import('./fees/laptop.tsx').then((m) => m.FeesPage)),
 };
 
+/** The till says its name in its own language, as on the phone. */
+const TillTitle = lazy(() => import('./till/head.tsx').then((m) => ({ default: m.TillTitle })));
+
 export function Rooms(props: RoomsProps): JSX.Element {
   const {
     room,
@@ -40,6 +43,13 @@ export function Rooms(props: RoomsProps): JSX.Element {
   ));
   return (
     <main className={`rm${room && !shut ? '' : ' rm-all'}`} data-room={room?.name}>
+      {!room || shut ? null : room.name === 'till' ? (
+        <Suspense fallback={<h1>{room.title}</h1>}>
+          <TillTitle pays={!!props.at?.startsWith('till/pay/')} />
+        </Suspense>
+      ) : (
+        <h1>{room.title}</h1>
+      )}
       {inside}
       {room && !shut ? null : <Everything {...props} />}
     </main>

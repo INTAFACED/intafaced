@@ -840,7 +840,7 @@
     color: var(--w1);
     font-weight: 560;
     text-decoration: underline;
-    text-decoration-color: var(--w4);
+    text-decoration-color: var(--rule);
     text-underline-offset: 3px;
   }
 }
