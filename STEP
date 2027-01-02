@@ -1,0 +1,8 @@
+globalThis.mm = await kit.metamask();
+const who = kit.freshTester({ older: true });
+mm.t.who = who;
+await kit.signUp(mm.t, who);
+const box = mm.t.page;
+await kit.wait(8000);
+print(box.url(), (await box.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+print(await mm.t.snap('a-home'));
