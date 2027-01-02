@@ -37,7 +37,7 @@ export default {
   'Est. fee, ours and the exchange’s': 'Comisión est., la nuestra y la del exchange',
   'I’m new': 'Soy nuevo aquí',
   'All figures': 'Todas las cifras',
-  'A fast market can make it more.': 'En un mercado rápido puede ser más.',
+  'In a fast market the loss can be larger.': 'En un mercado rápido, la pérdida puede ser mayor.',
   'Buy Bitcoin from {LEAST}. If the price falls {falls}, it sells by itself. You see what that costs before you buy.':
     'Compra Bitcoin desde {LEAST}. Si el precio baja {falls}, se vende solo. Ves cuánto cuesta eso antes de comprar.',
   'Buy Bitcoin': 'Comprar Bitcoin',
@@ -1388,6 +1388,12 @@ export default {
   'Loading {length} more lists': 'Cargando {length} listas más',
   '{length} gaps in this list.': '{length} huecos en esta lista.',
   'What is shown is correct. The rest is still loading.': 'Lo que se muestra es correcto. El resto todavía se está cargando.',
+  'Your wallet transfers on {network} since {since} are still loading':
+    'Todavía se están cargando las transferencias de tu billetera en {network} desde {since}',
+  'Your wallet transfers on {network} since {since} are still loading.':
+    'Todavía se están cargando las transferencias de tu billetera en {network} desde {since}.',
+  'Your wallet transfers on {network} are still loading': 'Todavía se están cargando las transferencias de tu billetera en {network}',
+  'Your wallet transfers on {network} are still loading.': 'Todavía se están cargando las transferencias de tu billetera en {network}.',
   'No transfers yet.': 'Todavía no hay transferencias.',
   'Transfers can’t be read right now.': 'Ahora no se pueden leer las transferencias.',
   'Loading transfers…': 'Cargando transferencias…',
@@ -2003,6 +2009,12 @@ export default {
   'With five friends, it takes three.': 'Con cinco amigos hacen falta tres.',
   'Key stolen: all {n}.': 'Clave robada: los {n}.',
   '{n} friends on this account.': '{n} amigos en esta cuenta.',
+  '{n} coins have a daily limit: {join}.': '{n} monedas tienen límite diario: {join}.',
+  'Each can be withdrawn up to its own limit every day.': 'De cada una se puede retirar cada día hasta su propio límite.',
+  'Keep one, and set the others to 0 under Daily limit.': 'Deja una y pon las demás en 0 en Límite diario.',
+  '{asset} has no daily limit.': '{asset} no tiene límite diario.',
+  'Only one coin can have a daily limit. Set the other one to 0 first.':
+    'Solo una moneda puede tener límite diario. Pon primero la otra en 0.',
   'Add them under Friends.': 'Añádelos en Amigos.',
   'Nobody can recover it': 'Nadie puede recuperarla',
   'lost for good': 'perdida para siempre',

@@ -54,6 +54,16 @@ export const CANT_SEND = 'Your wallet can’t send this yet.';
 export const everydayShows = ({ heir, now }: Pick<Account, 'heir' | 'now'>): boolean =>
   heir?.everydayShows === undefined || now < heir.everydayShows;
 export const ONLY_MAIN_SHOWS = 'Your everyday wallet no longer shows that you are active.';
+/**
+ * The coins that leave at once each day. One coin has a daily limit: a second one would come on top of it, and the number somebody chose would no longer be
+ * what can go in a day. A higher limit that was asked for counts as one.
+ */
+export const limited = ({ coins, waiting }: Pick<Account, 'coins' | 'waiting'>): readonly string[] => [
+  ...new Set([
+    ...coins.filter((one) => cmp(one.aDay, '0') > 0).map((one) => one.asset),
+    ...waiting.flatMap(({ deed }) => (deed.what === 'limit' && cmp(deed.aDay, '0') > 0 ? [deed.asset] : [])),
+  ]),
+];
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
 export const NOT_YET = 'Your wallet can’t send yet. You can set up protected money once it can.';
 /** The same for a wallet they brought, while only the one we make can be the everyday one. */

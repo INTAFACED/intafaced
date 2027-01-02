@@ -7,6 +7,7 @@ import {
   FROZEN_HOLDS,
   FROZEN_WORKS,
   frozenReach,
+  limited,
   protectedWords,
   paysDaily,
   restsWords,
@@ -549,12 +550,17 @@ function Change({
   phone: boolean;
 }): JSX.Element {
   const dollar = account.coins.find((one) => one.asset === offer.dollar)?.asset ?? account.coins[0]?.asset ?? '',
-    [asset, setAsset] = useState(dollar),
+    [picked, setAsset] = useState(dollar),
     [amount, setAmount] = useState<Dec>(''),
     [other, setOther] = useState(''),
     [people, setPeople] = useState(account.guardians),
     [heir, setHeir] = useState<readonly Someone[]>(account.heir ? [account.heir.who] : []),
-    coin = account.coins.find((one) => one.asset === asset),
+    /** Whatever is in there can be withdrawn. A daily limit has one coin: the one that has it, or else the dollar. Two only where an older account has them. */
+    set = limited(account),
+    choose =
+      what === 'Daily limit' ? account.coins.filter((one) => (set.length ? set.includes(one.asset) : one.asset === dollar)) : account.coins,
+    coin = choose.find((one) => one.asset === picked) ?? choose[0],
+    asset = coin?.asset ?? picked,
     of = { account: account.address },
     typed = /^\d{1,18}(\.\d{1,18})?$/.test(amount) && !/^0+(\.0+)?$/.test(amount);
   if (what === 'Deposit')
@@ -631,9 +637,9 @@ function Change({
       : { do: 'limit', ...of, asset, aDay: amount, perPayee: amount };
   return (
     <>
-      {account.coins.length > 1 ? (
+      {choose.length > 1 ? (
         <select className="k-field" value={asset} onChange={(e) => setAsset(e.target.value)} aria-label="Which coin">
-          {account.coins.map((one) => (
+          {choose.map((one) => (
             <option key={one.asset}>{one.asset}</option>
           ))}
         </select>
@@ -671,7 +677,7 @@ function Change({
               : `Your everyday wallet can’t withdraw ${asset}. `}
           </b>
         ) : tooMuch ? (
-          <b>Above today’s limit. </b>
+          <b>{coin?.aDay === '0' ? `${asset} has no daily limit. ` : 'Above today’s limit. '}</b>
         ) : null}
         {pays
           ? shut
