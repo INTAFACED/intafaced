@@ -1,7 +1,6 @@
-const o = await kit.another('laptop', 'older', { older: true });
-const p = o.page || o.t?.page; 
-const T = o.t || o;
-await T.go('/money'); await (p||T.page).waitForTimeout(8000);
-await T.snap('01-older-money');
-const txt = await (p||T.page).locator('body').innerText();
-return { keys: Object.keys(o), txt: txt.slice(0,3000), press: JSON.stringify(await kit.pressable(p||T.page)).slice(0,2500) };
+const T = globalThis.o || (globalThis.o = await kit.another('laptop', 'older', { older: true }));
+const p = T.page;
+await p.getByRole('button',{name:'Take back', exact:true}).click(); await p.waitForTimeout(1500);
+await T.snap('02-takeback');
+const txt = await p.locator('body').innerText();
+return { txt: txt.slice(txt.indexOf('Month by month')-200, txt.indexOf('Month by month')+900), press: JSON.stringify(await kit.pressable(p)).slice(0,1800) };
