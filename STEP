@@ -1,3 +1,3 @@
-const base=new URL(page.url()).origin;const m=u=>/accountCopy.get/.test(u.pathname),f=x=>x.fulfill({status:503,contentType:'application/json',body:'{}'});await page.route(m,f);
-await page.goto(base+'/money',{waitUntil:'commit'});for(const w of [8000,12000]){await page.waitForTimeout(w);const x=(await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').replace(/^.*?Desk /,'');print('money',w,x.slice(0,330),'| copy words:',(x.match(/[^.]{0,80}cop(y|ied)[^.]{0,80}\./gi)||[]).slice(0,3).join(' / '))}
-await page.goto(base+'/home',{waitUntil:'commit'});await page.waitForTimeout(12000);print('home',(await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').replace(/^.*?Desk /,'').slice(0,420));await page.unroute(m,f);
+const p=await home('phone');const base=new URL(p.page.url()).origin;const h=await p.holdBack('balances',{fail:503});
+for(const w of ['/home','/money']){await p.page.goto(base+w,{waitUntil:'commit'});await p.page.waitForTimeout(7000);print('phone',w,(await p.page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,420))}
+try{await h.letGo()}catch(e){print(e.message.slice(0,100))}
