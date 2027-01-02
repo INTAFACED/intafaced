@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { manualHref } from '../base/manual.ts';
 import { STATUS } from '../base/open-pages.ts';
 import { Words } from '../manual/Read.tsx';
-import { LIMITS, PARTS, STEPS } from './security-lines.ts';
+import { FOUND, LIMITS, PARTS, STEPS } from './security-lines.ts';
 
 const Facts = ({ of }: { of: readonly (readonly [says: string, more: string])[] }): JSX.Element => (
   <ul className="mn-facts op-facts">
@@ -45,6 +45,14 @@ export const Security = (): JSX.Element => (
         <a href={manualHref('protected')}>What a freeze stops, and what it doesn’t</a>
         <a href={STATUS}>Is everything working?</a>
       </p>
+    </section>
+    <section>
+      <h2>If you find a security hole</h2>
+      <ol>
+        {FOUND.map((one) => (
+          <li key={one}>{one}</li>
+        ))}
+      </ol>
     </section>
   </article>
 );

@@ -22,6 +22,10 @@ const dated = (typed: string): string => {
   return [day, month, year].reduce((all, part) => (all && part && !all.endsWith(' ') ? `${all} ${part}` : all + part));
 };
 
+/** Most people are citizens of where they live. That country stands first, and nobody is taken to be one until they choose it. */
+const first = <T extends { code: string }>(code: string, all: readonly T[]): readonly T[] =>
+  [...all].sort((a, b) => Number(b.code === code) - Number(a.code === code));
+
 function Field({ label, wrong, children }: { label: string; wrong: boolean; children(id: string): ReactNode }): JSX.Element {
   const id = useId();
   return (
@@ -158,16 +162,6 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
           )}
         </Field>
         <Choose
-          label="Nationality"
-          name="nationality"
-          value={nationality}
-          set={type(setNationality)}
-          of={at.countries}
-          wrong={wrong('nationality')}
-        />
-      </div>
-      <div className={provinces ? 'dr-two' : ''}>
-        <Choose
           label="Country of residence"
           name="country"
           auto="country"
@@ -179,9 +173,19 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
           of={at.countries}
           wrong={wrong('country')}
         />
+      </div>
+      <div className={provinces ? 'dr-two' : ''}>
         {provinces ? (
           <Choose label="Province" name="province" value={province} set={type(setProvince)} of={provinces} wrong={wrong('province')} />
         ) : null}
+        <Choose
+          label="Nationality"
+          name="nationality"
+          value={nationality}
+          set={type(setNationality)}
+          of={first(country, at.countries)}
+          wrong={wrong('nationality')}
+        />
       </div>
       <div className={`dr-pick${wrong('us person') ? ' wrong' : ''}`} role="radiogroup" aria-labelledby="dr-us">
         <span id="dr-us">US citizen, green card holder or US resident?</span>
