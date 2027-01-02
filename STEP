@@ -1,5 +1,8 @@
 const cp=globalThis.c.page, cm=cp.locator('main.rm'), out=[];
-await cm.getByRole('textbox').first().fill('87.000'); await cm.getByRole('textbox').nth(1).fill('Meja 6'); await cp.waitForTimeout(800);
-out.push(await cm.locator('button:visible, a:visible, summary:visible').allInnerTexts());
-out.push((await cm.innerText()).replace(/\n+/g,' | ').slice(0,300));
+const txt=async()=>(await cm.innerText()).replace(/\n+/g,' | ').slice(0,420);
+const btns=async()=>(await cm.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).slice(0,12);
+await cm.getByRole('button',{name:'Bayar tunai',exact:true}).click(); await cp.waitForTimeout(1500);
+out.push(await txt(), await btns());
+await globalThis.c.snap('L-cash-1');
+if(await cm.getByRole('textbox').count()){ await cm.getByRole('textbox').first().fill('200.000'); await cm.locator('button.press').click(); await cp.waitForTimeout(3000); out.push(await txt(), await btns()); }
 return out;
