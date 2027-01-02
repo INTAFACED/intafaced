@@ -1,3 +1,18 @@
-const fs = await import('node:fs'); const cp = await import('node:child_process');
-print(kit.here.exchange, kit.here.state);
-print(cp.execSync('ps aux | grep -i postgres | head -3; ls ' + kit.here.state + ' | head -40; which psql').toString());
+page.setDefaultTimeout(20000);
+await page.evaluate(() => {
+  const keys = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' };
+  const sub = { endpoint: 'https://push.example.invalid/phone-' + Math.random().toString(36).slice(2), options: {}, toJSON() { return { endpoint: this.endpoint, keys }; }, async unsubscribe() { return true; } };
+  let on = null;
+  Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
+  Notification.requestPermission = async () => 'granted';
+  PushManager.prototype.getSubscription = async () => on;
+  PushManager.prototype.subscribe = async () => (on = sub);
+});
+await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(() => {});
+await page.locator('.leaving .tellme-go').first().click(); await page.waitForTimeout(8000);
+print(await page.locator('.leaving').innerText().catch(() => 'gone'));
+const got = kit.phone(); print(JSON.stringify(got));
+const code = /\b\d{6}\b/.exec(JSON.stringify(got.at(-1) ?? ''))?.[0];
+const box = page.locator('.leaving input[inputmode=numeric]');
+if (code && await box.count()) { await box.fill(code); await page.locator('.leaving .tellme-go').first().click(); await page.waitForTimeout(4000); }
+print(await page.locator('.leaving').innerText().catch(() => 'gone')); print(await t.snap('away-2-on'));
