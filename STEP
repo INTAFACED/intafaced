@@ -1,5 +1,4 @@
-await me.page.getByLabel('Country of residence').selectOption({ label: 'Philippines' });
-await me.page.getByText('No', { exact: true }).first().click({ timeout: 8000 });
+await me.page.getByRole('radio', { name: 'No', exact: true }).click({ timeout: 8000 });
 await me.page.getByLabel(/Choose a password/).first().fill(me.who.password);
 await me.snap('08');
 return cut(await watch(async () => {
