@@ -1,42 +1,14 @@
-const { spawn } = await import('node:child_process');
-const { readFileSync, writeFileSync } = await import('node:fs');
-const { STACK_PORTS } = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
-globalThis.ends ??= [];
-// Two ends in one minute, 59 seconds apart, and the next whole minute.
-const minute = Math.ceil(Date.now() / 60000) * 60000 + 40 * 60000;
-for (const [i, until] of [minute, minute + 59000].entries()) {
-  await page.goto(`${kit.PUBLIC}/my/ai${i ? '/new' : ''}`);
-  await kit.settlePage(page);
-  const got = page.waitForEvent('download', { timeout: 15000 });
-  await page.getByRole('button', { name: 'Connect your assistant', exact: true }).filter({ visible: true }).first().click({ timeout: 15000 });
-  const file = `/tmp/assistant-${i}.mjs`;
-  const text = readFileSync(await (await got).path(), 'utf8');
-  writeFileSync(file, text.replace(`"origin":"${kit.PUBLIC}"`, `"origin":"http://localhost:${STACK_PORTS.customer}"`));
-  const bot = spawn(process.execPath, [file], { stdio: ['pipe', 'pipe', 'pipe'] });
-  let out = '', n = 0;
-  bot.stdout.on('data', (d) => (out += d));
-  const call = async (name, args = {}) => {
-    const id = ++n;
-    bot.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
-    for (let k = 0; k < 60; k++) {
-      const line = out.split('\n').find((l) => l.startsWith(`{"jsonrpc":"2.0","id":${id},`));
-      if (line) return JSON.parse(line).result.content[0].text;
-      await kit.wait(250);
-    }
-    return 'no answer';
-  };
-  await call('access');
-  await page.getByRole('button', { name: /^They match/ }).click({ timeout: 20000 });
-  await kit.wait(1500);
-  print((await call('test', { market: 'SOL', interval: '1h', days: 90, rule: 'ema_cross', fast: 20, slow: 50, money: '200', order: '50', stopPercent: '2' })).slice(0, 120));
-  const r = JSON.parse(await call('prepare_run', { maxOpen: '150', maxLeverage: '1', dailyLoss: '5', totalLoss: '10', ordersPerMinute: 2, until: new Date(until).toISOString() }));
-  print(r.ok, r.job?.id, r.job?.proposals?.find((p) => p.tool === 'prepare_run')?.until);
-  globalThis.ends.push(r.job?.id);
-}
 for (const id of globalThis.ends) {
   await page.goto(`${kit.PUBLIC}/my/ai/${id}`);
   await kit.settlePage(page);
-  await kit.wait(3000);
-  print((await kit.squash(page.locator('main, #root').first())).slice(0, 900));
+  const end = page.locator('.ai-allows > div').filter({ hasText: 'End time' });
+  for (let k = 0; k < 200 && !(await kit.vis(end)); k++) {
+    for (const name of [/^Test the first/, /^Remove final check and test/, /^Test without a final check/]) {
+      const b = page.getByRole('button', { name }).filter({ visible: true }).first();
+      if ((await kit.vis(b)) && (await b.isEnabled())) { print('press', String(name)); await b.click().catch(() => {}); await kit.wait(1500); }
+    }
+    await kit.wait(1000);
+  }
+  print(id, await kit.vis(end) ? await kit.squash(end) : (await kit.squash(page.locator('#root'))).slice(150, 1200));
 }
-print(await t.snap('asked'));
+print(await t.snap('tested'));
