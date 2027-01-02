@@ -52,7 +52,7 @@ if (!(machines >= 1 && machines <= 8)) throw new Error('--machines is 8 at most:
 // `plants "a wait, a wallet"` plays only what begins like one of them.
 const after = args[args.indexOf('plants') + 1];
 const only = plants && after && !after.startsWith('--') ? after : '';
-const names = Object.keys(PLANTS).filter((name) => only.split(/, *(?!on the phone)/).some((begins) => name.startsWith(begins)));
+const names = Object.keys(PLANTS).filter((name) => only.split(/,(?! *on the phone) */).some((begins) => name.startsWith(begins)));
 if (!names.length) throw new Error(`no planted fault begins with "${only}": ${Object.keys(PLANTS).join(', ')}`);
 const jobs = plants
   ? Array.from({ length: Math.min(8, names.length) }, (_, i) => ({ plants: names.filter((_name, n) => n % 8 === i) }))
