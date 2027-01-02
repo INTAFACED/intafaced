@@ -1,4 +1,8 @@
-await page.getByRole('button', { name: /^Review/ }).click(); await kit.wait(6000);
-await t.snap('pay-name-review');
-print((await kit.squash(page.locator('body'))).match(/(Send|Pay) .{0,500}/)?.[0]?.slice(0,300));
-print(JSON.stringify(await kit.pressable(page)).slice(-500));
+const b = page.getByRole('button', { name: 'Hold to pay' });
+const r = await b.boundingBox();
+await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up();
+await kit.wait(15000);
+await t.snap('pay-name-sent');
+print(JSON.stringify(await kit.pressable(page)).slice(-900));
+const o = globalThis.__b; await o.go('/money'); await kit.wait(4000); await o.snap('pay-name-got');
+print((await kit.squash(o.page.locator('body'))).match(/[^.]{0,100}7\.31[^.]{0,80}/g)?.slice(0,4).join(' | '));
