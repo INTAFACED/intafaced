@@ -934,7 +934,11 @@ export default {
     'Lo que hay que firmar saca de tus ahorros algo distinto de lo que leíste. No se firmó nada.',
   '{amount} more is in Spending.': 'Hay {amount} más en Spending.',
   'Name, address or link': 'Nombre, dirección o enlace',
-  'Name, shop or address': 'Nombre, tienda o dirección',
+  // Beside Escanear on a phone there is room for these two, and a shop is found by its name as well.
+  'Name, shop or address': 'Nombre o dirección',
+  'Name or address': 'Nombre o dirección',
+  // What the shop's own screen asks them to press. The Scan of the desk is its scanner.
+  'button: Scan': 'Escanear',
   'Close camera': 'Cerrar cámara',
   'Scan QR code': 'Escanear código QR',
   '{short} more than your wallet balance': '{short} más que el saldo de tu billetera',

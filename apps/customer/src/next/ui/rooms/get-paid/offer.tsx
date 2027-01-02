@@ -8,7 +8,7 @@ import { known } from '../../columns/trail.ts';
 import { useAmount } from '../../columns/which-number.tsx';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
-import { CameLoose } from '../loose.tsx';
+import { CameLoose, InAnotherCoin, useCameElse } from '../loose.tsx';
 import { PaysTo } from '../pays-to.tsx';
 import { billSays, LinesOf } from './invoice.tsx';
 import { CameRow, Copy, No, useGo, useHere } from './kit.tsx';
@@ -106,12 +106,14 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
 }
 /** `title`: of a sale, where the page isn't its own. */
 export function ByHand({ code, title }: { code: string; title?: string }): JSX.Element | null {
-  const { engine, Box, to } = useHere(),
-    sale = known(useLive(engine.sale(code)));
-  return sale?.loose?.length ? (
+  const { engine, Box, to, money } = useHere(),
+    sale = known(useLive(engine.sale(code))),
+    others = useCameElse(sale?.offer, engine.wallet);
+  return sale && (sale.loose?.length || others.length) ? (
     <Box {...(title === undefined ? {} : { title, more: sum(sale.offer.amount), className: 'gr-hand' })}>
       <div className={title === undefined ? 'gr-in alone' : 'gr-in'}>
         <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${code}.${id}`)} />
+        <InAnotherCoin all={others} opens={money} />
       </div>
     </Box>
   ) : null;

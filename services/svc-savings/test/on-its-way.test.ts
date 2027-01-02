@@ -8,7 +8,7 @@ import type { PersonRow } from '../src/db.js';
 import { countedOnce, pictureOf, purseOf } from '../src/holding.js';
 import { USD } from './support/chain.js';
 import { Line } from './support/line.js';
-import { units, usd, World, type Human } from './support/world.js';
+import { units, until, usd, World, type Human } from './support/world.js';
 
 /** What the wallet has free, what is on its way out and what can still leave are added up by whoever shows it. Each dollar is in one of the three. */
 let w: World, line: Line;
@@ -28,9 +28,15 @@ const told = async (who: Human) => {
   const { free, coming, savings, moves } = await w.see(who);
   return { free, coming, can: savings?.canLeaveNow, isSending: moves.some((one) => one.state === 'sending') };
 };
-/** So many rounds of ours as it takes until the network has moved it. What our books show is still of the block before. */
+/**
+ * So many rounds of ours as it takes until the network has moved it. What our books show is still of the block before. The network says that it has what we
+ * sent before it has made the block, and one round more than it takes would read that block into our books.
+ */
 const lands = async (who: Human, round: () => Promise<void>): Promise<void> => {
-  for (let i = 0; i < 20 && (await w.has(who)) === 0n; i++) await round();
+  for (let i = 0; i < 20 && (await w.has(who)) === 0n; i++) {
+    await round();
+    await until('what was sent to be in a block', () => w.chain.waiting(), { good: (count) => count === 0, everyMs: 20 });
+  }
   expect(await w.has(who)).toBe(usd(250));
 };
 

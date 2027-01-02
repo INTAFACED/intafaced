@@ -16,7 +16,6 @@ export default {
   'Without a stop loss {makes} or more at its liquidation{e}': 'Sin stop loss, {makes} o más en su liquidación{e}',
   'Without a stop loss {makes} or more at its liquidation': 'Sin stop loss, {makes} o más en su liquidación',
   'PnL at take profit': 'PnL en el take profit',
-  'If it fires, your {symbol} makes {e}': 'Si salta, tus {symbol} dan {e}',
   'PnL at take profit {e}': 'PnL en el take profit {e}',
   'the alert on {id}': 'la alerta de {id}',
   'Closing always works.': 'Cerrar siempre funciona.',

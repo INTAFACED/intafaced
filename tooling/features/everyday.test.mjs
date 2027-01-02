@@ -304,12 +304,58 @@ test('a payment that repeats leads to who pays it, a person or the bank, and an 
   );
   assert.ok(world.read('services/svc-personal-pay/test/paying.test.ts').includes("it('repeats: each payment goes out in its time"));
   leads(
-    ['scheduled bank transfer', 'recurring bank transfer', 'bank standing order', 'schedules'],
+    ['scheduled bank transfer', 'recurring bank transfer', 'bank standing order', 'schedules', 'transfer between my spaces every week'],
     'Bank money',
-    /svc-bank\/src\/transfers\/schedules\.rs#run_due\n/,
+    /svc-bank\/src\/transfers\/schedules\.rs#run_due \(line \d+\)/,
     /svc-bank\/tests\/transfers_schedules_db\.rs/,
   );
   leads(['place order'], 'Order ticket');
   leads(['scheduled order', 'edit a scheduled order', 'scheduled trade'], 'TWAP orders from another app');
   leads(['recurring buy', 'recurring actions', 'dca bot'], 'Plans of an own agent');
+});
+
+test('a payment to a bank account leads to its bill and not to the schedule between spaces, and says that no screen offers weekly', () => {
+  const BILL = [
+    /bank\/mod\.rs#schedule \(line \d+\)/,
+    /bank\/monthly\.rs#extend \(line \d+\)/,
+    /bank\/monthly\.rs#stop \(line \d+\)/,
+    /svc-bank\/tests\/automations_pay_yourself_db\/monthly\.rs/,
+    /once or monthly; no screen offers weekly/,
+  ];
+  const starts = (asked) => /(?:start: |DECISIONS IN THIS RECORD\n {2})(\S+)/.exec(first(asked))?.[1];
+  for (const asked of [
+    'pay a bank account every week',
+    'pay a bank account every month',
+    'weekly bank payment',
+    'bank standing order',
+    'scheduled bank transfer',
+    'recurring bank transfer',
+  ]) {
+    leads([asked], 'Bank money', ...BILL);
+    assert.equal(starts(asked), 'crates/svc-bank/src/automations/bank/mod.rs#schedule', asked);
+  }
+  leads(['stop my monthly bank bill'], 'Bank money', ...BILL);
+  // From one space to another stays with its own scheduler and its tests.
+  assert.equal(starts('transfer between my spaces every week'), 'crates/svc-bank/src/transfers/schedules.rs#run_due');
+  assert.match(first('transfer between my spaces every week'), /proof: .*transfers_schedules_db\.rs\n/);
+  assert.equal(starts('move money between spaces'), 'crates/svc-bank/src/spaces/space.rs#named_spaces');
+  leads(['spaces', 'shared pot'], 'Bank money', /svc-bank\/tests\/spaces_db\.rs/);
+  leads(['add money from my bank account', 'bank deposit'], 'Adding money from a bank');
+  leads(['monthly rent', 'pay my rent every month'], 'Payday');
+});
+
+test('stopping the next payment leads to what stops a repeat and its test, and stopping a trade doesn’t', () => {
+  leads(
+    ['how do I stop the next payment', 'stop the next payment', 'stop a repeat payment'],
+    'Pay a person',
+    /svc-personal-pay\/src\/repeats\.ts#createRepeat \(line \d+\)/,
+    /svc-personal-pay\/src\/repeats\.ts#stopRepeat \(line \d+\)/,
+    /svc-personal-pay\/test\/known-faults\.test\.ts#REPEAT_STOP/,
+  );
+  assert.match(first('how do I stop the next payment'), /start: .*repeats\.ts#stopRepeat\n/);
+  leads(['cancel recurring payment'], 'Pay a person', /repeats\.ts#stopRepeat \(line \d+\)/);
+  assert.ok(world.read('services/svc-personal-pay/test/known-faults.test.ts').includes("it('a stopped repeat stays stopped"));
+  leads(['pay a friend every week'], 'Pay a person', /start: .*live\/pay\/index\.ts#deliver\n/);
+  leads(['move a stop', 'how do I stop my order'], 'Stop and target');
+  leads(['skip a month', 'stop a bill'], 'Payday');
 });

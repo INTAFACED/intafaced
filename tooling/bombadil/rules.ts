@@ -30,7 +30,8 @@ const look = extract((state) => {
     return {
       market: `${text(tr.querySelector('.marketLink b'))}-PERP`,
       side: /Long/.test(text(tr.cells[0])) ? 'long' : 'short',
-      size: number(text(tr.cells[1])),
+      // While sizes are being changed there is a field in each row, and the size itself stands out of sight behind it.
+      size: number(tr.querySelector('.keepSize input') ? tr.cells[1].querySelector('[aria-hidden]')?.textContent : text(tr.cells[1])),
       entry: tr.querySelector('.entryPrice data')?.value ?? null,
       stop: exits[0].trim(),
     };
@@ -202,11 +203,15 @@ const look = extract((state) => {
   const whole = !truth?.wallet
     ? 0
     : Number(truth.total) + truth.coins + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
+  /** And in the wallet for orders from it (apart.mjs), at each price that ETH had in the last seconds. */
+  const apart = truth?.wallet?.apart ?? { dollars: 0, eth: 0, prices: [0] };
+  const wholes = (apart.eth ? apart.prices : [0]).map((price) => whole + apart.dollars + apart.eth * price);
   /** `less`: what the page hasn't read yet of the wallet. */
-  const adds = (less = 0) => between(everything, whole - less - Number(truth?.wallet?.paying), whole - less, 1 + whole * 0.0005);
+  const adds = (less = 0) =>
+    wholes.some((sum) => between(everything, sum - less - Number(truth?.wallet?.paying), sum - less, 1 + whole * 0.0005));
   const all = !hidden && !wouldBe && everything !== null && truth?.wallet ? adds() : null;
   // Dollars that came while at least half as many went, between the same two looks at the wallet, are seen by nobody in its figure. So are those that left.
-  const off = Number(everything) - whole;
+  const off = wholes.map((sum) => Number(everything) - sum).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
   const unseen =
     all === false && !!truth?.wallet?.others && (off > 0 ? truth.wallet.others.went : truth.wallet.others.came) >= Math.abs(off) / 2;
   const moving = Number(truth?.wallet?.way ?? 0) > 8;

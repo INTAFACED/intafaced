@@ -1796,7 +1796,6 @@ export function ExitForm({
     ahead = p ? endAhead(p, what, v) : null,
     past = p && !p.coin ? sinceAt(v, what) : null,
     none = useNoneInTrading(a?.symbol ?? id),
-    it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     reached = several ? 'Est. PnL at all take profits' : 'Est. PnL at take profit';
   const lines = useMemo<readonly Mark[]>(() => {
     const moves = { moves: !!now },
@@ -1941,7 +1940,7 @@ export function ExitForm({
             says={
               brings ? (
                 <>
-                  {ahead ? 'from now' : stops ? 'if it fires' : 'at take profit'} <b className={tone(brings)}>{makes(brings)}</b>
+                  {ahead ? 'from now' : stops ? 'at stop loss' : 'at take profit'} <b className={tone(brings)}>{makes(brings)}</b>
                 </>
               ) : (
                 <>{far(price, mark)} from now</>
@@ -1956,7 +1955,7 @@ export function ExitForm({
           {trail ? <Fact name="It follows">{trailBehind(trail, p.side, (x) => priced(m, x))}</Fact> : null}
           {/* One that can't be set makes nothing: why stands below, and at the button. */}
           {brings || trouble?.weight !== 'stops' ? (
-            <Fact name={ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : reached}>
+            <Fact name={ahead ? aheadSays(brings) : stops ? 'Est. PnL at stop loss' : reached}>
               {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
             </Fact>
           ) : null}
@@ -2023,8 +2022,7 @@ export function ExitForm({
             plain(trouble.words)
           ) : brings ? (
             <>
-              {ahead ? aheadSays(brings, true) : stops ? `If it fires, ${it} makes` : reached}{' '}
-              <i className={tone(brings)}>{makes(brings)}</i>
+              {ahead ? aheadSays(brings, true) : stops ? 'Est. PnL at stop loss' : reached} <i className={tone(brings)}>{makes(brings)}</i>
             </>
           ) : null
         }

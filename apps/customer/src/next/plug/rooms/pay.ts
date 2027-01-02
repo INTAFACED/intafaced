@@ -114,7 +114,21 @@ export interface UnderWay {
   readonly until: number | null;
   readonly straight?: Straight | undefined;
 }
+/** A payment to a shop by its place in the room of paying, and when it was pressed. */
+export interface LeftPay {
+  readonly where: string;
+  readonly at: number;
+}
+/** The last payment to a shop that was pressed here, until whoever pressed it has read how it ended. Nothing is sent by it. */
+export interface LeftOpen {
+  read(): LeftPay | null;
+  /** Called before anything goes out. */
+  pressed(where: string): void;
+  /** They read its end, or it was refused. Another payment that was pressed since stays. */
+  told(where: string): void;
+}
 export interface PayPart {
+  leftOpen: LeftOpen;
   abroad: AbroadPart;
   /** In every way there is to pay from the wallet, not only at shops. */
   underWay(): Promise<readonly UnderWay[]>;

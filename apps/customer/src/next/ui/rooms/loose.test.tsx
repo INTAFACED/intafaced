@@ -3,7 +3,9 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { GetPaidPart, Loose, Sale } from '../../plug/rooms/get-paid.ts';
-import { CameLoose } from './loose.tsx';
+import { still } from '../../base/known.ts';
+import { HouseIs } from '../columns/kit.tsx';
+import { CameLoose, InAnotherCoin, useCameElse } from './loose.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const one = (log: number, amount: string): Loose => ({
@@ -61,4 +63,52 @@ it('says beside a membership that a transfer lets nobody in, and how they get in
   expect(member.buttons()).toEqual(['It paid for this', 'Refund it']);
   expect(member.host.textContent).toContain(says);
   expect(draw([one(1, '15')], take).host.textContent).not.toContain(says);
+});
+
+// Catches: somebody at another person's till who shows their own money there, and a sale that is paid and still asks for it.
+it('shows another coin beside what it may have been for, only in the wallet that it pays, and sends it back filled in', async () => {
+  const mine = `0x${'a'.repeat(40)}`,
+    buyer = `0x${'b'.repeat(40)}`,
+    at = Date.now() - 60_000,
+    known = <T,>(value: T) => still<T>({ is: 'known', value, at }),
+    plug = {
+      money: {
+        moves: known([
+          {
+            id: 'in',
+            kind: 'receive',
+            asset: 'ETH',
+            amount: '0.01',
+            from: { where: 'outside', address: buyer },
+            to: { where: 'wallet' },
+            startedAt: at,
+            state: 'arrived',
+          },
+        ]),
+      },
+      holdings: known([{ asset: 'ETH', amount: '0.5', price: '1500', where: 'wallet' }]),
+    },
+    opens = vi.fn();
+  function Here({ of, open }: { of: object; open: string }) {
+    const wallet = { read: () => open, watch: () => () => {} };
+    return <InAnotherCoin all={useCameElse(of as Sale['offer'], wallet)} opens={opens} />;
+  }
+  const shown = (of: object, open = mine) => {
+    const host = document.createElement('div');
+    act(() =>
+      createRoot(host).render(
+        <HouseIs.Provider value={{ plug } as never}>
+          <Here of={{ amount: '15', wallet: mine, createdAt: new Date(at - 60_000).toISOString(), ...of }} open={open} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return host;
+  };
+  const host = shown({});
+  expect(host.textContent).toContain('0.01 ETH · about $15');
+  await act(async () => host.querySelector('button')?.click());
+  expect(opens).toHaveBeenCalledWith({ k: 'send', to: buyer, name: null, asset: 'ETH', amount: '0.01', from: 'wallet' });
+  expect(shown({}, buyer).textContent).toBe('');
+  expect(shown({ wallet: undefined }).textContent).toBe('');
+  expect(shown({ paid: true }).textContent).toBe('');
 });

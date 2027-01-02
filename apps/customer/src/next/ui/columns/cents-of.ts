@@ -29,9 +29,6 @@ export const digitsOf = (parts: readonly Dec[], whole: Dec): number =>
   cmp(add('0', ...parts), whole) !== 0
     ? 2
     : ([2, 4, 6].find((n) => cmp(cut(add('0', ...parts.map((x) => cut(x, n))), n), cut(whole, n)) === 0) ?? 6);
-/** The same for the sum of many trades, which stays in cents from a thousand dollars on: four more digits there are only in the way. */
-export const sumDigits = (parts: readonly Dec[], whole: Dec): number =>
-  parts.some((x) => cmp(abs(x), '1000') >= 0) ? 2 : digitsOf(parts, whole);
 
 /**
  * The lines of a list in whole cents, and one more for what none of them holds, so that together they come to the figure above it as it is written.
@@ -90,16 +87,42 @@ export function madeIn(days: readonly Booked[]): { made: Dec; closed: Dec; sold:
     fees: of((d) => d.fees),
   };
 }
-/** Without a complete result, never distribute its rounding across the known figures.
- * An empty subtotal can't say zero. Two known parts can genuinely cancel. */
-export function knownSubtotal({ closed, funding, fees }: ReturnType<typeof madeIn>): Dec | null {
+type Sums = ReturnType<typeof madeIn>;
+/** Without a complete result the figure is only what is known, never `made`. An empty subtotal can't say zero. Two known parts can genuinely cancel. */
+export function knownSubtotal({ closed, funding, fees }: Sums): Dec | null {
   return [closed, funding, fees].every(isZero) ? null : add(closed, funding, fees);
 }
-/** Beside a sum in cents its parts come to it as they are written. One under a dime keeps its digits instead: a small fee is never shown as none. */
-export function partsIn({ made, closed, funding, fees }: ReturnType<typeof madeIn>): readonly string[] {
-  const parts = [closed, funding, fees],
-    small = parts.some((x) => !isZero(x) && cmp(abs(x), '0.1') < 0);
-  if (!small) return centsTo(parts, made).map((x) => cash(x, true));
-  const digits = sumDigits(parts, add(closed, funding, fees));
-  return parts.map((x) => booked(x, true, digits));
+const isSmall = (x: Dec): boolean => cmp(abs(x), '0.1') < 0;
+/** A subtotal under a dime has more digits than cents. */
+const inDigits = (figure: Dec): boolean => isSmall(figure) && cmp(figure, nearest(figure)) !== 0;
+/**
+ * The parts of a figure as they are written, so that they come to it. `figure` is as it is written itself. They take its rounding in cents, and one under a
+ * dime keeps its digits instead: a small fee is never shown as none. Where the figure has more digits than cents, its parts have as many as it takes.
+ */
+function comeTo(parts: readonly Dec[], figure: Dec): readonly Dec[] {
+  if (inDigits(figure)) {
+    const to = (n: number): Dec[] => parts.map((x) => cut(x, n));
+    return to([2, 4].find((n) => cmp(cut(add('0', ...to(n)), 2), figure) === 0) ?? 6);
+  }
+  const inFull = parts.filter(isSmall).map((x) => cut(x, 2)),
+    cents = centsTo(
+      parts.filter((x) => !isSmall(x)),
+      nearest(sub(figure, add('0', ...inFull))),
+    );
+  return parts.map((x) => (isSmall(x) ? inFull : cents).shift()!);
+}
+/** The figure of Activity as it is written. `missing`: so many fees aren't known, and it is the known subtotal. */
+const figureOf = (sums: Sums, missing: number): Dec => (missing ? cut(knownSubtotal(sums) ?? '0', 2) : sums.made);
+const said = (x: Dec): string => booked(x, true, 6);
+/** What closing and selling brought, funding and fees, as they come to that figure. */
+export const partsIn = (sums: Sums, missing = 0): readonly string[] =>
+  comeTo([sums.closed, sums.funding, sums.fees], figureOf(sums, missing)).map(said);
+/** The same with the coins that were sold in a row of their own, the second. Funding and fees are in the cents that Activity says. */
+export function rowsIn(sums: Sums, missing: number): readonly string[] {
+  const figure = figureOf(sums, missing),
+    both = [sub(sums.closed, sums.sold), sums.sold];
+  if (inDigits(figure)) return comeTo([...both, sums.funding, sums.fees], figure).map(said);
+  const [, ...costs] = comeTo([sums.closed, sums.funding, sums.fees], figure),
+    left = sub(figure, add('0', ...costs));
+  return [...comeTo(both, left), ...costs].map(said);
 }

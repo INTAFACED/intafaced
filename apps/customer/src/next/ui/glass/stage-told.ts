@@ -6,7 +6,7 @@ import { ownedOf } from '../../base/owned-of.ts';
 import { scheduleWords } from '../../base/spread.ts';
 import { scheduledOrders } from '../../base/spread-orders.ts';
 import { someRead } from '../../base/known.ts';
-import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
+import { centsOf, centsTo, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, goesSays, isOpen } from '../../base/alerts.ts';
 import { rateOf, wholeOf } from '../../base/aside.ts';
@@ -45,7 +45,7 @@ import type { Asked } from './asked.tsx';
 import { term, wordIn } from '../../base/command/terms.ts';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
 import { gets } from '../columns/cents.ts';
-import { booked, costs as estimatedCost, knownSubtotal, madeIn, missingFees, sumDigits } from '../columns/cents-of.ts';
+import { booked, costs as estimatedCost, knownSubtotal, madeIn, missingFees, rowsIn } from '../columns/cents-of.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import { costOf, day, everyTrade, hour, leftWords, long, marketsBy, plain, seenOf, waitingOrder, waitsAt, when } from '../columns/kit.tsx';
 import { cash, many, pct, priced, whole } from '../columns/figure.ts';
@@ -79,8 +79,8 @@ const usd = (v: number | Dec, plus = true): string => cash(typeof v === 'string'
 /** Gain or loss as it is written. Nothing gained and nothing lost has no colour. */
 const toned = (words: string, text: string): Line => ({ words, text, ...(/[1-9]/.test(text) ? { good: !text.startsWith('−') } : {}) });
 const gain = (words: string, v: number | Dec): Line => toned(words, usd(v));
-/** The same of what was booked, in as many digits as let the lines come to their sum. */
-const made = (words: string, v: Dec, digits: number): Line => toned(words, booked(v, true, digits));
+/** The same of what was booked: under a dime it keeps its digits. */
+const made = (words: string, v: Dec): Line => toned(words, booked(v, true));
 const says = (words: string, text: string): Line => ({ words, text }),
   share = (words: string, v: Dec | null | undefined): Line => (v === null || v === undefined ? says(words, '–') : toned(words, pct(v)));
 const say = (title: string, lines: readonly Line[], page: readonly [string, Page] | null, foot?: string): Asked => ({
@@ -309,26 +309,24 @@ export const BOOKED = 'What you closed and sold, with funding and fees. What you
 /** Coins sold in that time of which some weren't bought here: nobody knows what they cost, so what they made is in no sum. */
 const blindIn = (of: Booked): string[] => [...new Set(of.flatMap((d) => d.blind ?? []))];
 /** How many trades ended, and apart from that what closing brought: a part that was closed brings something while its trade goes on. */
-const endedOf = (n: number, won: number, closed: Dec, digits = 2): Line[] => [
+const endedOf = (n: number, won: number, closed: string): Line[] => [
   says('Trades that ended', n ? `${n}, ${won} won` : 'none'),
-  ...(n || Number(closed) ? [made('Closed, whole or in part', closed, digits)] : []),
+  ...(n || /[1-9]/.test(closed) ? [toned('Closed, whole or in part', closed)] : []),
 ];
+/** What some days made, in rows that come to the figure above them: what Activity says of the same days. */
 const linesOf = (of: Booked): Line[] => {
   const won = sum(of.map((d) => d.won)),
     n = won + sum(of.map((d) => d.lost)),
-    sold = tot(of.map((d) => d.sold ?? '0')),
-    closed = sub(tot(of.map((d) => d.closed)), sold),
-    [funding, fees] = [tot(of.map((d) => d.funding)), tot(of.map((d) => d.fees))],
-    parts = [closed, sold, funding, fees],
-    digits = sumDigits(parts, tot(parts)),
     blind = blindIn(of),
-    missing = missingFees(of);
+    missing = missingFees(of),
+    sums = madeIn(of),
+    [closed, sold, funding, fees] = rowsIn(sums, missing) as [string, string, string, string];
   return [
-    ...endedOf(n, won, closed, digits),
-    ...(Number(sold) ? [made('Coins you sold', sold, digits)] : []),
+    ...endedOf(n, won, closed),
+    ...(Number(sums.sold) ? [toned('Coins you sold', sold)] : []),
     ...(blind.length ? [says(`What you made on the ${blind.join(', ')} you sold`, 'not known')] : []),
-    made('Funding', funding, digits),
-    made('Fees', fees, digits),
+    toned('Funding', funding),
+    toned('Fees', fees),
     ...(missing ? [says('Network fees not known', String(missing))] : []),
   ];
 };
@@ -1015,14 +1013,18 @@ function everMade(plug: Plug, t: string): Asked | null {
     return null;
   const r = known(plug.money?.results('ALL').read());
   if (!r) return null;
+  const [closed, open, coins, funding, fees] = centsTo(
+    [r.closed, sub(r.openNow, r.openBefore), r.coins, r.funding, r.fees],
+    nearest(r.total),
+  );
   return say(
     `You ${cmp(r.total, '0') < 0 ? 'lost' : 'made'} ${usd(abs(r.total), false)} since ${day(r.since)}`,
     [
-      ...endedOf(r.won + r.lost, r.won, r.closed),
-      gain('Your open trades', sub(r.openNow, r.openBefore)),
-      gain('Your coins', r.coins),
-      gain('Funding', r.funding),
-      gain('Fees', r.fees),
+      ...endedOf(r.won + r.lost, r.won, usd(closed!)),
+      gain('Your open trades', open!),
+      gain('Your coins', coins!),
+      gain('Funding', funding!),
+      gain('Fees', fees!),
     ],
     ACTIVITY,
   );
@@ -2323,7 +2325,7 @@ function costs(plug: Plug, t: string): Asked | null {
     [
       ...(asksTrade ? each.reverse() : each),
       ...(out ? [says('Withdrawing to your wallet', feeAhead({ way: out, fee: out.fee }))] : []),
-      ...(paid ? [made('You paid in 30 days', paid, 2)] : []),
+      ...(paid ? [made('You paid in 30 days', paid)] : []),
     ],
     ACTIVITY,
     'Every review shows the fee before you hold.',
@@ -2344,7 +2346,7 @@ function taxes(plug: Plug, t: string): Asked | null {
   if (!y) return read(`No tax report for ${id}`, ['No report is available for that year.'], page);
   return say(
     `${y.id} tax report`,
-    yearLines(y).map(([name, v]) => made(name, v, 2)),
+    yearLines(y).map(([name, v]) => made(name, v)),
     page,
     /\b(owe|due|pay|paid|how much tax(?:es)?)\b/.test(t) ? NO_TAX_SUM : yearLacks(y),
   );

@@ -90,7 +90,7 @@ void main(){
 }`;
 
 /** The liquid is worked out this often, in ms, and what is shown lies between two of those pictures. A thin fold moves two or three px in that time: further apart it would be seen twice. */
-const APART = 100;
+const APART = 160;
 /** The liquid is slow, so 24 pictures a second are enough; the light that follows the hand takes 30. */
 const LIGHT = 31;
 /** In ms: when nobody has touched anything for that long the liquid slows to a stand, so softly that nobody sees it stop. The first movement lets it flow on. */
@@ -270,7 +270,7 @@ export async function drawAhead(
 }
 const NEAR = [0, 1] as const,
   FROST = [2, 3] as const,
-  WET = [4, 5] as const;
+  WET = 4;
 
 export class Liquid {
   readonly panes = new Map<unknown, Pane>();
@@ -370,7 +370,7 @@ export class Liquid {
       gl.vertexAttribPointer(i, n, gl.FLOAT, false, 52, at * 4);
       gl.vertexAttribDivisor(i, 1);
     }
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 5; i++) {
       const t = gl.createTexture(),
         f = gl.createFramebuffer();
       this.tex.push({ t, f, w: 0, h: 0 });
@@ -620,13 +620,12 @@ export class Liquid {
     gl.uniform3fv(at.flow['ink']!, is.subarray(24, 27));
     gl.uniform3fv(at.flow['base']!, is.subarray(27, 30));
     full();
-    const { w, h } = this.tex[WET[0]]!;
+    const { w, h } = this.tex[WET]!;
     gl.useProgram(this.prog.soft);
+    // At half linear flow resolution, one H+V pass with step sqrt(5)/2 ≈ 1.12 matches the prior 4-pass UV blur radius.
     for (const [a, b, dx, dy] of [
-      [NEAR[i]!, WET[0], 1, 0],
-      [WET[0], WET[1], 0, 1],
-      [WET[1], WET[0], 2, 0],
-      [WET[0], FROST[i]!, 0, 2],
+      [NEAR[i]!, WET, 1.12, 0],
+      [WET, FROST[i]!, 0, 1.12],
     ] as const) {
       gl.bindTexture(gl.TEXTURE_2D, this.tex[a]!.t);
       into(b);
@@ -674,11 +673,11 @@ export class Liquid {
       canvas.height = H;
       this.fresh = false;
     }
-    const px = Math.min(1, Math.sqrt((620_000 * sharp) / (W * H))),
+    const px = Math.min(1, Math.sqrt((155_000 * sharp) / (W * H))),
       w = Math.max(2, Math.round(W * px)),
       h = Math.max(2, Math.round(H * px));
     for (const i of NEAR) this.fit(i, w, h);
-    for (const i of [...FROST, ...WET]) this.fit(i, Math.max(2, w >> 2), Math.max(2, h >> 2));
+    for (const i of [...FROST, WET]) this.fit(i, Math.max(2, w >> 2), Math.max(2, h >> 2));
     if (this.stale || this.packed !== k) this.pack(k);
     this.stale = false;
     this.watch.begin();
