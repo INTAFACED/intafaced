@@ -1,1 +1,1 @@
-print('still here'); for (const q of ['what protects my money','is my money safe']) { await t.ask(q).then((a)=>print(q, String(a).slice(0,300))); }
+print('alive')
