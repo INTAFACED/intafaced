@@ -60,14 +60,16 @@ export const BOX_HISTORY_KEEP_MS: Readonly<Record<string, number>> = {
 
 const WINDOW_MS = 60_000;
 /**
- * What exits, other orders and the short reads of pages needed in their busiest minute is kept for them so long after it, but no more than `most`
- * of the minute, or nobody else would get anything, and no less than `least`: the next one can be somebody new, who needs five reads at once.
+ * For exits, other orders and the short reads of pages always so much stays free: what they needed in a quarter of their busiest minute beyond
+ * what is set for them, for so long after it. Room gets free all the time, and the next of it is theirs, so a whole minute's worth would only lie
+ * idle. `least` is a share of the limit: the next one can be somebody new, who needs five reads at once.
  */
 const LEARNED = {
-  exit: { forMs: 600_000, least: 0, most: 0.35 },
-  order: { forMs: 600_000, least: 0, most: 0.2 },
-  page: { forMs: 120_000, least: 0.15, most: 0.25 },
+  exit: { forMs: 600_000, least: 0 },
+  order: { forMs: 600_000, least: 0 },
+  page: { forMs: 120_000, least: 0.06 },
 } as const;
+const AHEAD = 0.25;
 type Learned = keyof typeof LEARNED;
 /** How soon a list that waits for others looks again. */
 const LIST_GAP_MS = 50;
@@ -277,13 +279,13 @@ export class WeightBudget {
       this.busiest.set(of, { weight, atMs: nowMs });
   }
 
-  /** What is still kept for one of them: what is set, or what they lately needed where that is more, without what they already had of it. */
+  /** What is still kept for one of them: what is set, without what they already had of it, or what they lately needed where that is more. */
   private stillFor(of: Learned, floor = 0): number {
     const known = this.busiest.get(of);
-    const isLately = known !== undefined && this.clock().getTime() - known.atMs < LEARNED[of].forMs;
-    const { least, most } = LEARNED[of];
-    const kept = Math.max(floor, isLately ? this.budget.limit * Math.min(Math.max(known.weight / this.budget.limit, least), most) : 0);
-    return Math.max(0, kept - this.needed(of));
+    const { forMs, least } = LEARNED[of];
+    const isLately = known !== undefined && this.clock().getTime() - known.atMs < forMs;
+    const ahead = isLately ? Math.floor(Math.max((known.weight - floor) * AHEAD, this.budget.limit * least)) : 0;
+    return Math.max(ahead, floor - this.needed(of));
   }
 
   /** What a page of a person could still ask for in this minute. */
@@ -300,7 +302,9 @@ export class WeightBudget {
         ? 0
         : lane === 'order'
           ? keptFor('exit', exitFloor)
-          : this.stillFor('order', orderFloor) + this.stillFor('exit', exitFloor);
+          : lane === 'person'
+            ? this.stillFor('order', orderFloor) + this.stillFor('exit', exitFloor)
+            : keptFor('order', orderFloor) + keptFor('exit', exitFloor);
     return limit - keptFor('background', backgroundFloor) - orders - keptFor('watch', watch);
   }
 

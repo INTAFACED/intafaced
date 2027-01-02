@@ -53,8 +53,9 @@ describe('the box venue weight budget', () => {
     expect(closes).toEqual([true, true, true, false]);
   });
 
-  // Catches: twenty people who trade all day and a hundred pages beside them: the fifteenth close of a minute waits behind somebody's history.
-  it('keeps for exits and for other orders what they needed lately, not only what is set, and never everything', async () => {
+  // Catches: twenty people who trade all day and a hundred pages beside them: the fifteenth close of a minute waits behind somebody's page. And the
+  // other way round: a third of the minute that lies idle for orders while pages get nothing.
+  it('always keeps a quarter of what exits and other orders needed lately, however much they already had', async () => {
     const { b, tick } = setup({
       limit: 1_000,
       background: 100,
@@ -64,23 +65,23 @@ describe('the box venue weight budget', () => {
       perAccount: 900,
       waitMs: 0,
     });
-    for (let i = 0; i < 60; i += 1) await b.admit('exit', '0xa', { weight: 5 });
-    for (let i = 0; i < 20; i += 1) await b.admit('order', '0xa', { weight: 5 });
-    tick(60_000);
+    const press = async (lane: 'exit' | 'order', times: number) => {
+      for (let i = 0; i < times; i += 1) expect((await b.admit(lane, '0xa', { weight: 5 })).ok).toBe(true);
+    };
     const pages = async () => {
-      while ((await b.admit('person', '0xb', { weight: 10 })).ok);
+      while ((await b.admit('person', '0xb', { weight: 5 })).ok);
       return b.used({ lane: 'person' });
     };
-    expect(await pages()).toBe(1_000 - 300 - 100);
-    for (let i = 0; i < 60; i += 1) expect((await b.admit('exit', '0xa', { weight: 5 })).ok).toBe(true);
-    for (let i = 0; i < 20; i += 1) expect((await b.admit('order', '0xa', { weight: 5 })).ok).toBe(true);
+    await press('exit', 60);
+    await press('order', 20);
+    expect(await pages()).toBe(1_000 - 400 - 62 - 20 - 3);
+    await press('exit', 12);
+    await press('order', 4);
+    tick(60_000);
+    expect(await pages()).toBe(1_000 - 62 - 20 - 3);
     // Nobody trades any more: after ten minutes only what is set is kept.
     tick(660_000);
     expect(await pages()).toBe(1_000 - 50 - 20);
-    tick(60_000);
-    for (let i = 0; i < 180; i += 1) await b.admit('exit', '0xa', { weight: 5 });
-    tick(60_000);
-    expect(await pages()).toBeGreaterThanOrEqual(600);
   });
 
   // Catches: a balance that gets old because somebody's history took the last of the minute.
@@ -91,8 +92,8 @@ describe('the box venue weight budget', () => {
     const lists = [];
     for (let i = 0; i < 20; i += 1) lists.push(b.admitList('person', '0xb', { weight: 100, most: 100 }));
     for (const list of lists) (await list).done();
-    expect(b.used()).toBe(800);
-    for (let i = 0; i < 100; i += 1) expect((await b.admit('person', `0x${i}`, { weight: 2 })).ok).toBe(true);
+    expect(b.used()).toBe(900);
+    for (let i = 0; i < 30; i += 1) expect((await b.admit('person', `0x${i}`, { weight: 2 })).ok).toBe(true);
   });
 
   // Catches: a first order that waits eight seconds and is then refused, because pages take every point that gets free before it.
@@ -203,7 +204,8 @@ describe('the box venue weight budget', () => {
     void b.admitList('background', '0xb', { weight: 20, most: 120 });
     void b.admitList('person', '0xc', { weight: 20, most: 120 });
     await Promise.resolve();
-    expect(b.share('0xa', 'order')).toBe(share);
+    // What one of our own jobs reads comes from the room that is kept for those, so a share can only get larger by it.
+    expect(b.share('0xa', 'order')).toBeGreaterThanOrEqual(share);
     expect((await b.admit('order', '0xa', { weight: 2 })).ok).toBe(true);
   });
 
