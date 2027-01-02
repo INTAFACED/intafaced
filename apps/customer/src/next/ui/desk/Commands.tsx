@@ -1,4 +1,5 @@
 import type { SearchSelection } from '../../base/desk-entry.ts';
+import { CHECKLIST, CHECKLIST_ALSO, CHECKLIST_CALLED } from '../../base/checklist.ts';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
 import { runDeskLinePress } from './one-line.tsx';
@@ -684,6 +685,18 @@ export function Commands({
             },
           ]
         : []),
+      ...(p.kept && p.mode !== 'watching'
+        ? [
+            {
+              id: 'checklist',
+              title: CHECKLIST,
+              kind: 'setting' as const,
+              called: CHECKLIST_CALLED,
+              also: CHECKLIST_ALSO,
+              go: () => popup('checklist'),
+            },
+          ]
+        : []),
       { id: 'book', title: 'Order book and trades', kind: 'room', go: () => popup('flow') },
       {
         id: 'add-panel',
@@ -907,6 +920,8 @@ export function Commands({
     clickOn,
     clickOffered,
     p.slippage,
+    p.kept,
+    p.mode,
     payOut,
     paySays,
   ]);

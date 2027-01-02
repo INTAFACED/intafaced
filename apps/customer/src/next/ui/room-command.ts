@@ -1,4 +1,5 @@
 /** Shared room command setup and result-to-page resolver for desktop palette and phone dock. */
+import { CHECKLIST, CHECKLIST_ALSO, CHECKLIST_CALLED } from '../base/checklist.ts';
 import { pageForLine } from './columns/one-line.ts';
 import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
@@ -100,6 +101,7 @@ export function createRoomCommand({
       'came in went out opening balance file csv export',
       { k: 'months' },
     ],
+    ['checklist', CHECKLIST, CHECKLIST_CALLED, CHECKLIST_ALSO, { k: 'checklist' }],
     ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
     ['people', 'Send money', ['transfer', 'pay', 'send to somebody'], '', { k: 'people' }],
     ['withdraw', 'Withdraw to your wallet', ['cash out'], 'take', { k: 'shift', from: 'trading', to: 'wallet' }],

@@ -6500,6 +6500,13 @@ ui/columns/chart.tsx
   =st → toFixed·10 | max·1e-9 | max#0:n
   =t → min·1
   =words1 → v
+ui/columns/checklist-edit.tsx
+  .holds → target
+  =list → value
+  onChange=New line → target.value | target
+ui/columns/checklist.tsx
+  checked=<input → done
+  data-waits=<fieldset → waits
 ui/columns/close-half.tsx
   Close half → amount
   aria-description=Close half → amount
@@ -7571,6 +7578,7 @@ ui/desk/Review.tsx
   =there → ifStop
   =usual → price ×3
   =waiting → left
+  =waits → waits
   =wider → stop ×2 | ifStop
   About # → size
   Amount → amount
@@ -7659,7 +7667,7 @@ ui/desk/Review.tsx
   className=<b → result
   className=<span → earns.amount | makes ×5 | limit.makes ×2 | limit ×2 | amount | result
   closed → result
-  disabled=<button → leverage | size
+  disabled=<button → waits | leverage | size
   doesn’t clear liquidation at → liquidation
   ends() price#0 → trigger
   file() accepted#2 → result
@@ -11963,6 +11971,7 @@ ui/glass/stage-sure.tsx
   figure=Sell ## → gets
   name=<Tell → plain#0:words
   of=<Sentences → makes
+  off=<Hold → waits
   out=<WalkedAway → out
   was=<Tell → a | many·8 | have
   was=Dollars → dollars.before | dollars
@@ -13922,6 +13931,7 @@ ui/phone/sure.tsx
   its way, no second press needed Look once, then hold to sell → plain#0:bad | plain#0:no | plain#0:words
   key=<Fragment → price
   move .id → move
+  off=<Hold → waits
   onChange=<input → target.value | target ×2
   onClick=<button → move
   …Cancel move Move from trading first Hold to send ##Hold to # → plain#0:words ×3 | to ×2 | changed | keeps | amount ×2 | arrives | takes | before | after | risk.before | risk ×2 | risk.after
@@ -15704,7 +15714,7 @@ ui/rooms/shop/staff.tsx
 ui/rooms/things.ts
   =goes → more.goes
   useThings() useLive#0 → protected.here
-  useThings() → add#0:under | add#1:name | add#2:title ×2 | add#3:sign | add#1:id | add#5:go | add#2:FOLLOW_TITLE | add#2:REPLAY_TITLE | add#2:RECORDED_TITLE
+  useThings() → add#0:under | add#1:name | add#2:title ×2 | add#3:sign | add#1:id | add#5:go | add#2:FOLLOW_TITLE | add#2:REPLAY_TITLE | add#2:RECORDED_TITLE | add#2:CHECKLIST
 ui/rooms/till-sound.tsx
   ring() → threshold.value | ratio.value | ratio | attack.value | frequency.value | gain ×3
   useTillSound() useState#0 → value
@@ -16921,6 +16931,7 @@ ui/columns/can-pay.ts → 3 | 8
 ui/columns/can.ts → 7 | 7
 ui/columns/cash-entries.tsx → 12 | 10
 ui/columns/chart.tsx → 2 | 2
+ui/columns/checklist.tsx → 1 | 0
 ui/columns/close-half.tsx → 0 | 3
 ui/columns/closed-list.ts → 2 | 1
 ui/columns/coin.tsx → 32 | 13
@@ -17160,7 +17171,7 @@ ui/glass/stage-forms.tsx → 18 | 13
 ui/glass/stage-lists.tsx → 3 | 19
 ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
-ui/glass/stage-sure.tsx → 6 | 29
+ui/glass/stage-sure.tsx → 6 | 30
 ui/glass/stage-taken.tsx → 1 | 6
 ui/glass/stage-told.ts → 79 | 120
 ui/glass/stage.tsx → 1 | 4
@@ -17224,7 +17235,7 @@ ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 2
 ui/phone/study-thumb.ts → 0 | 5
 ui/phone/study.tsx → 4 | 3
-ui/phone/sure.tsx → 6 | 37
+ui/phone/sure.tsx → 6 | 38
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0
 ui/phone/ten/offer.tsx → 1 | 2

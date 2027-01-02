@@ -1,0 +1,167 @@
+/* The checklist beside an order, and the page it is written on. It stands on the desk, on Home and on the phone: colours and letters come from there. */
+.ck {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  & legend {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  & label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+    cursor: pointer;
+  }
+  & label span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  & input {
+    flex: none;
+    margin: 0;
+  }
+}
+:is(.glass, .ph) .ck {
+  padding: 12px 0;
+  font-size: 12.5px;
+  & label {
+    min-height: 32px;
+  }
+}
+.ph .ck {
+  padding: 12px var(--pad) 4px;
+  font-size: 13px;
+  & label {
+    gap: 11px;
+    min-height: 44px;
+  }
+}
+/* The desk has a box of its own (`desk.css`). */
+:is(.glass, .ph) :is(.ck, .ck-holds) input {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgb(255 255 255 / 0.34);
+  border-radius: 5px;
+  background: rgb(255 255 255 / 0.04);
+  &:checked {
+    border-color: rgba(var(--t1), 0.9);
+    background: rgba(var(--t1), 0.9);
+  }
+  &:checked::before {
+    content: '';
+    width: 9px;
+    height: 5px;
+    margin-top: -2px;
+    border: solid #0b0d0e;
+    border-width: 0 0 2px 2px;
+    rotate: -45deg;
+  }
+}
+.ck-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  & p {
+    margin: 0;
+    line-height: 1.45;
+    opacity: 0.72;
+  }
+  & .ck-wrong {
+    color: var(--warn);
+    opacity: 1;
+  }
+  & ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  & li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 2px;
+    border-block-end: 1px solid rgb(255 255 255 / 0.1);
+  }
+  & li span {
+    min-width: 0;
+  }
+  & form {
+    display: flex;
+    gap: 8px;
+  }
+  & input[type='text'] {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 6px;
+    background: rgb(255 255 255 / 0.04);
+    color: inherit;
+    font: inherit;
+  }
+  & button {
+    padding: 4px 10px;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    &:hover {
+      background: rgb(255 255 255 / 0.08);
+    }
+  }
+  & li button {
+    flex: none;
+    border-color: transparent;
+  }
+  & .ck-few {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .ck-holds {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    cursor: pointer;
+    & b {
+      display: block;
+      font-weight: 560;
+    }
+    & small {
+      opacity: 0.72;
+    }
+    & input {
+      flex: none;
+    }
+  }
+}
+:is(.glass, .ph) .ck-edit {
+  padding: 0 22px 22px;
+}
+.ph .ck-edit {
+  font-size: 13px;
+  & :is(button, input[type='text'], .ck-holds) {
+    min-height: 44px;
+  }
+  & input[type='text'] {
+    font-size: 16px;
+  }
+  & li button {
+    min-width: 44px;
+  }
+}

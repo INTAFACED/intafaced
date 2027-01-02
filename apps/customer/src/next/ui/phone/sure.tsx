@@ -21,6 +21,7 @@ import { whatGoes } from '../../base/reviews.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { sentBeside } from '../../base/use-smaller-next.ts';
+import { useChecklist } from '../../base/use-checklist.ts';
 import { useResized } from '../../base/use-resized.ts';
 import { openReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -32,6 +33,7 @@ import { Face, Sign, plain, useKnown, useMarket, usePlug, type Step } from '../c
 import { useAsset, useDraftMarket, useStep } from '../columns/pieces.tsx';
 import { cash, many, priced, tone } from '../columns/figure.ts';
 import { Affords } from '../columns/afford.tsx';
+import { Checklist, TICK_FIRST } from '../columns/checklist.tsx';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
 import { isOut } from '../columns/can-pay.ts';
@@ -135,10 +137,11 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, notYet(draft, shifts(null)) ?? undefined),
     yet = pending(draft, shifts(r)),
     danger = useDanger(plug, draft, m, state !== 'read');
-  const size = useResized(r, b);
+  const size = useResized(r, b),
+    check = useChecklist(plug, draft, r?.preview ?? null, m?.kind === 'spot');
   useWatchBook(market);
   const go = (): void => {
-    if (!r || !awake || state !== 'read' || sent.current === r.id) return;
+    if (!r || !awake || check?.waits || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     put('checking');
     navigator.vibrate?.(12);
@@ -417,6 +420,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         </p>
       ))}
       {summary && !easy ? <p className="note">{STOP_WARNING}</p> : null}
+      {check && !(no && step) ? <Checklist of={check} still={state !== 'read'} /> : null}
       <div className="hold-box nodrag">
         {allow ? <p className="first-allow">{plain(allow)}</p> : null}
         {no && step ? (
@@ -424,9 +428,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         ) : (
           <Hold
             thumb
-            off={!r || !awake || state !== 'read'}
-            why={state === 'read' ? NOT_READY : undefined}
-            unsent={state === 'read' ? unsent : undefined}
+            off={!r || !awake || !!check?.waits || state !== 'read'}
+            why={state === 'read' ? (check?.waits ? `${TICK_FIRST}.` : NOT_READY) : undefined}
+            unsent={state === 'read' && !check?.waits ? unsent : undefined}
             red={red}
             go={go}
           >

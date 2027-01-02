@@ -1,4 +1,6 @@
 import { noBetter, usd } from '../../base/cents.ts';
+import { useChecklist } from '../../base/use-checklist.ts';
+import { Checklist, TICK_FIRST } from '../columns/checklist.tsx';
 import { orderEditProblem } from '../../base/order-edit.ts';
 import { moveTitle } from '../../base/command/words.ts';
 import { aboutSize } from '../../base/about-size.ts';
@@ -419,7 +421,8 @@ function Confirm({
   const quoteSource = useMemo<Live<Quote>>(() => (market ? p.quote(market) : NOT_YET), [p, market]);
   const quoteFeed = useFeed(quoteSource);
   const quote = market ? quoteFeed : null;
-  const online = useOnline();
+  const online = useOnline(),
+    check = useChecklist(p, d, v, val(p.markets.read())?.find((x) => x.id === market)?.kind === 'spot');
   // Protection on an owned coin reads the stops on that coin. Only futures have positions.
   const listed = useFeed(p.markets);
   const spot = d.do === 'protect' && listed.is === 'known' && listed.value.some((m) => m.id === market && m.kind === 'spot');
@@ -438,10 +441,11 @@ function Confirm({
       (!online || val(account) == null || quote?.is !== 'known' || priceBehind));
   // A browser takes the keyboard from a button that goes off. Where that was only the wait for a price, it comes back with the button, unless the
   // person has taken it somewhere else meanwhile.
-  const waits = stale || gone;
+  const waits = stale || gone || !!check?.waits;
   useEffect(() => {
     const at = document.activeElement;
-    if (awake && !waits && (!at || at === document.body || at === said.current)) go.current?.focus({ preventScroll: true });
+    if (awake && !waits && (!at || at === document.body || at === said.current || at.closest('.ck')))
+      go.current?.focus({ preventScroll: true });
   }, [awake, waits]);
   const held = val(holds)?.find((h) => h.market === market);
   const [holding, arm] = useState(!!hold && !hold.signal.aborted);
@@ -555,6 +559,13 @@ function Confirm({
       : null;
   const act = useRef<(e: KeyboardEvent) => void>(() => {});
   act.current = (e) => {
+    // The numbers tick the checklist, also from one of its boxes.
+    const line = check && !busy && !e.repeat && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && check.lines[Number(e.key) - 1];
+    if (line && !e.defaultPrevented && !(e.target instanceof Element && e.target.closest('input:not([type=checkbox]),textarea,select'))) {
+      e.preventDefault();
+      check.tick(line);
+      return;
+    }
     if (e.defaultPrevented || e.isComposing || turning || (e.target instanceof Element && e.target.closest('input,textarea,select')))
       return;
     if (usual && tab && takes(e)) {
@@ -860,6 +871,7 @@ function Confirm({
           Hold to confirm · Release to cancel
         </p>
       )}
+      {check && <Checklist of={check} still={busy} keys />}
       {wider && (
         <label className="spread">
           Accept wider stop
@@ -881,6 +893,8 @@ function Confirm({
                 ) : (
                   'Waiting for fresh data'
                 )
+              ) : check?.waits ? (
+                TICK_FIRST
               ) : remaining ? (
                 <span>Valid for {remaining}s</span>
               ) : (
@@ -893,7 +907,7 @@ function Confirm({
           ref={go}
           className={'primary ' + (danger ? 'danger' : (opens?.side ?? ''))}
           type="button"
-          disabled={busy || turning || !awake || !!held || stale || gone || (!!wider && !acknowledged)}
+          disabled={busy || turning || !awake || !!held || stale || gone || !!check?.waits || (!!wider && !acknowledged)}
           onKeyDown={(e) => {
             if (e.repeat) e.preventDefault();
           }}

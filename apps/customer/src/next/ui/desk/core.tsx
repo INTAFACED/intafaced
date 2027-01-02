@@ -32,6 +32,7 @@ export type Popup =
   | 'account'
   | 'oneClick'
   | 'slippage'
+  | 'checklist'
   | { edit: Position | Order; stop?: Dec }
   | { margin: Position }
   | { morning: import('../columns/morning').MorningOpen }

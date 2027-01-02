@@ -3,6 +3,7 @@
  * (`one-click-go.tsx`), the phone at a hold (`ui/phone/pro-hold.tsx`). Nothing is drawn here.
  */
 import { crosses, REVIEWED_INSTEAD, reviewedFirst, type ReviewedFor } from '../../base/at-once-asks';
+import { checksFirst } from '../../base/checklist';
 import { cmp } from '../../base/dec';
 import { isNotLoaded } from '../../base/go-on';
 import { beginReview, takeReview } from '../../base/warm-review';
@@ -137,6 +138,7 @@ const WHY: Readonly<Record<Exclude<ReviewedFor, 'worth'>, string>> = {
   leverage: 'Sets your leverage first: opens its review',
   price: 'No fresh price: opens its review',
   says: 'Opens its review',
+  checklist: 'Your checklist comes first: opens its review',
 };
 export const whyNot = (why: ReviewedFor, yes: AtOnce): string => (why === 'worth' ? `Over ${upTo(yes)}: opens its review` : WHY[why]);
 
@@ -177,15 +179,16 @@ export function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null, yes: AtO
       order.do === 'open' && !pos && (!setting || cmp(setting.leverage, t.lev) !== 0 || (t.mode !== null && setting.marginMode !== t.mode));
   const side = order.do === 'close' && !pos ? null : buys(order, pos) ? 'buy' : 'sell';
   const quote = p.quote(m.id).read();
-  const why = reviewedFirst({
-    draft: order,
-    preview,
-    side,
-    quote,
-    now: Date.now(),
-    sets,
-    yes,
-  });
+  const why =
+    reviewedFirst({
+      draft: order,
+      preview,
+      side,
+      quote,
+      now: Date.now(),
+      sets,
+      yes,
+    }) ?? (checksFirst(p, order, preview) ? 'checklist' : null);
   const stop = order.do === 'close' ? null : order.stop !== 'none' ? order.stop : preview.cover?.taken ? preview.cover.stop : null;
   return {
     draft: order,
