@@ -967,6 +967,28 @@ describe('closing a part', () => {
     expect(x.resting(BTC)).toMatchObject([{ price: '54000', remaining: '0.2', reduceOnly: true }]);
   });
 
+  // Catches: "nothing was sent" over a move whose old order is cancelled already, because the file of the next step was gone.
+  it.each(['change order', 'move orders'] as const)(
+    'never says that nothing was sent once the old order is cancelled: %s (money)',
+    async (what) => {
+      const x = exchange();
+      const tab = x.tab();
+      await press(tab, { ...open(BTC, 'long', '0.4', 'none'), kind: 'limit', price: '49000' } as Draft);
+      const orderId = x.resting(BTC)[0]!.venueClientOrderId!;
+      const made = await reviewed(
+        tab,
+        what === 'change order'
+          ? { do: what, orderId, price: '49500' }
+          : { do: what, market: BTC, side: 'buy', by: { in: 'price', amount: '100' } },
+      );
+      x.state.goneAfter = { submits: x.state.submits + 1, why: 'Importing a module script failed.' };
+      const answer = await running(tab.send(made));
+      expect(x.resting(BTC)).toEqual([]);
+      expect(answer).toMatchObject({ result: 'refused', code: 'next.broke_part_way', words: expect.stringContaining('cancelled') });
+      expect(JSON.stringify(answer)).not.toMatch(/nothing was sent/i);
+    },
+  );
+
   // Catches: cancelling a resting trade after the wallet withdrew permission for its replacement.
   it('keeps a trade that waits when the fee was revoked after reviewing its new price', async () => {
     const x = exchange();

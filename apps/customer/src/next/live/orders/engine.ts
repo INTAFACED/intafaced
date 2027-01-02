@@ -1739,6 +1739,8 @@ export function createOrders(deps: OrdersDeps) {
     let filled: Moving | null = null;
     /** Something still rested behind a close, so the page has more to read than what the close did. */
     let cancelled = false;
+    /** A step of this press went through, whatever becomes of the rest: the old order of a move is cancelled before the new one goes. */
+    let begun = false;
     const adds = (words: string) => {
       const last = parts.pop()!;
       parts.push({ ...last, words: [sentence(last.words), words].join(' ') });
@@ -1835,7 +1837,7 @@ export function createOrders(deps: OrdersDeps) {
         : await sendStep(sized(step), facts, note, judgedAt, last ? flat : undefined).catch((why: unknown): Sent => {
             if (hold.sent.length > before) return { is: 'unanswered' };
             const broke = brokeUnsent(why, step.rung ? 'it' : 'anything');
-            return { is: 'refused', refusal: main !== null || cancelled ? partWay(broke) : broke };
+            return { is: 'refused', refusal: begun || cancelled ? partWay(broke) : broke };
           });
       if (step.do === 'sweep' && !(sent.is === 'taken' && sent.parts?.length === 0)) cancelled = true;
       if (sent.is === 'unanswered') {
@@ -1882,6 +1884,7 @@ export function createOrders(deps: OrdersDeps) {
         if (goesOn) continue;
         break;
       }
+      begun = true;
       // Answered: only what follows can still be open. An earlier step that is asked about again would only confirm itself.
       hold = { ...hold, sent: [], asked: [] };
       if (moves) {
@@ -1958,13 +1961,13 @@ export function createOrders(deps: OrdersDeps) {
       );
     if (!emptied || cancelled) moved?.(market);
     if (main === null && parts.length > 0 && steps[0]?.moves)
-      return refused({ refused: stopped!.refused, words: ['No order moved.', ...failed()].join(' ') });
+      return refused({ refused: (begun ? partWay(stopped!) : stopped!).refused, words: ['No order moved.', ...failed()].join(' ') });
     if (main === null) {
-      const none = stopped ?? { refused: 'next.failed', words: 'Nothing was sent.' };
+      const none = (begun && stopped ? partWay(stopped) : stopped) ?? { refused: 'next.failed', words: 'Nothing was sent.' };
       return refused({ ...none, words: [none.words, ...kept].join(' ') });
     }
     if (stopped && failedAll) {
-      const { refused: code, words } = went().length > 0 ? partWay(stopped) : stopped;
+      const { refused: code, words } = begun ? partWay(stopped) : stopped;
       return refused({ refused: code, words: [words, ...before(went()), ...failed().filter((one) => !words.includes(one))].join(' ') });
     }
     if (mine.draft.do === 'margin') own.delete(olderKey(facts));
