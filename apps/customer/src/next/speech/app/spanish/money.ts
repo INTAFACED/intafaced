@@ -1160,12 +1160,6 @@ export default {
     '{cash} en camino a tu cliente, pero tarda más de lo normal. Llega solo, así que no lo devuelvas de otra forma.',
   'Giving back {cash}. No response yet, so don’t give it back another way.':
     'Devolviendo {cash}. Aún sin respuesta, así que no lo devuelvas de otra forma.',
-  '{cash} is on its way to your wallet. Usually there within a minute.': '{cash} en camino a tu billetera. Suele llegar en un minuto.',
-  '{cash} is on its way to your Spending. Usually there within a minute.': '{cash} en camino a tu Spending. Suele llegar en un minuto.',
-  '{cash} is on its way to your wallet and takes longer than usual. It arrives by itself.':
-    '{cash} en camino a tu billetera, pero tarda más de lo normal. Llega solo.',
-  '{cash} is on its way to your Spending and takes longer than usual. It arrives by itself.':
-    '{cash} en camino a tu Spending, pero tarda más de lo normal. Llega solo.',
   'This reached the shop after you paid another way. {cash} is on its way to your wallet.':
     'Esto llegó a la tienda después de que pagaras de otra forma. {cash} en camino a tu billetera.',
   'This reached the shop after you paid another way. {cash} is on its way to your Spending.':

@@ -943,6 +943,14 @@ export default {
     'Esto llegó a la tienda después de que pagaras de otra forma. {back} están de vuelta en {into}.',
   '{costs} left {from}. The shop gave back {back}, and it is in {into}.':
     '{costs} salieron de {from}. La tienda devolvió {back}, y están en {into}.',
+  '{costs} left {from}. {cash} is on its way to {into}. Usually there within a minute.':
+    '{costs} salieron de {from}. {cash} en camino a {into}. Suele llegar en un minuto.',
+  '{costs} left {from}. {cash} is on its way to {into} and takes longer than usual. It arrives by itself.':
+    '{costs} salieron de {from}. {cash} en camino a {into}, pero tarda más de lo normal. Llega solo.',
+  '{costs} left {from}. The shop gave back {back}, and it is in {into}. {cash} is on its way to {into2}. Usually there within a minute.':
+    '{costs} salieron de {from}. La tienda devolvió {back}, y están en {into}. {cash} en camino a {into2}. Suele llegar en un minuto.',
+  '{costs} left {from}. The shop gave back {back}, and it is in {into}. {cash} is on its way to {into2} and takes longer than usual. It arrives by itself.':
+    '{costs} salieron de {from}. La tienda devolvió {back}, y están en {into}. {cash} en camino a {into2}, pero tarda más de lo normal. Llega solo.',
   'This payment was stopped. {costs} is in your Spending.': 'Este pago se detuvo. {costs} están en tu Spending.',
   'The shop couldn’t be paid. {costs} is back in {into}.': 'No se pudo pagar a la tienda. {costs} están de vuelta en {into}.',
   'If this went through too, you get {costs} back. You don’t have to stay here.':
