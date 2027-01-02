@@ -33,7 +33,7 @@ export default {
     'Removed: out at once.',
     'Parts are never more than the bill.',
     'One unexplained rupiah keeps the day open.',
-    'Cash counts beside what arrived, never added.',
+    'Cash counts beside what arrived.',
     'Receipts name simulated money.',
   ],
   reads: ['account'],
