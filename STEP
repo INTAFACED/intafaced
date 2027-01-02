@@ -1,13 +1,2 @@
-print(await t.long('BTC', 500, { stop: 40000 }).catch(String));
-await t.long('ETH', 300, { stop: 1000 }).catch((e) => print(String(e)));
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await new Promise(r=>setTimeout(r,3000));
-print(await page.evaluate(() => [...document.querySelectorAll('table.openPositions')].map((x) => [x.checkVisibility(), x.outerHTML.slice(0, 9000)])));
-await t.snap('desk');
 const ph = await home('phone');
-await ph.page.goto(kit.PUBLIC + '/coin/BTC'); await kit.settlePage(ph.page); await new Promise(r=>setTimeout(r,3000));
-print(await ph.page.evaluate(() => [...document.querySelectorAll('.own-trade')].map((x) => x.outerHTML)));
-await ph.snap('coin');
-await ph.page.getByRole('button', { name: /^Trade history/ }).first().tap(); await new Promise(r=>setTimeout(r,2500));
-print(ph.page.url());
-print(await ph.page.evaluate(() => [...document.querySelectorAll('.deal header, .deal .fct')].map((x) => x.outerHTML.slice(0,700))));
-await ph.snap('deal');
+print(await ph.page.evaluate(() => { const e = [...document.querySelectorAll('*')].filter((x) => /Stop loss covers/.test(x.textContent)).at(-1); return e ? [e.parentElement.outerHTML, e.parentElement.parentElement.className, e.checkVisibility()] : document.querySelector('.deal')?.innerText; }));
