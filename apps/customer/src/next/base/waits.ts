@@ -4,6 +4,9 @@ import { cmp } from './dec.ts';
 import type { WaitLook } from '../plug/waits.ts';
 import { clockTime, dayDate } from './shared.ts';
 
+/** Of a stop entry, which needs neither us nor the app. */
+export const HELD_THERE = 'The exchange holds the order, also with the app closed.';
+
 /**
  * Our service follows the price, also while no page is open. But when it happens it asks, and until somebody answers nothing is sent: whoever
  * leaves with a rule instead of a stop has no protection, and has to read that here.

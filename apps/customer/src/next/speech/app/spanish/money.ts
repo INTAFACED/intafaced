@@ -35,10 +35,10 @@ export default {
   'In the trading account of your INTAFACED wallet: {many}': 'En la cuenta de trading de tu billetera de INTAFACED: {many}',
   'In the trading account of your wallet {address}': 'En la cuenta de trading de tu billetera {address}',
   // what of the total lies in a wallet that isn't open
-  '{cash} of it is in {whose} and {cash2} in its trading account': '{cash} están en {whose} y {cash2} en su cuenta de trading',
-  '{cash} of it is in {whose}': '{cash} están en {whose}',
-  '{cash} of it is in the trading account of {whose}': '{cash} están en la cuenta de trading de {whose}',
-  '{cash} of it is on its way between {whose} and another place of yours': '{cash} están en camino entre {whose} y otro lugar tuyo',
+  '{cash} of the total is in {whose} and {cash2} in its trading account': '{cash} están en {whose} y {cash2} en su cuenta de trading',
+  '{cash} of the total is in {whose}': '{cash} están en {whose}',
+  '{cash} of the total is in the trading account of {whose}': '{cash} están en la cuenta de trading de {whose}',
+  '{cash} of the total is on its way between {whose} and another place of yours': '{cash} están en camino entre {whose} y otro lugar tuyo',
   'Your INTAFACED wallet couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera INTAFACED y no se cuenta aquí',
   'Your wallet {short} couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera {short} y no se cuenta aquí',
   'Your INTAFACED wallet couldn’t be read, so only its trading account is counted here':
@@ -68,7 +68,11 @@ export default {
   'Your wallet {short} couldn’t be read': 'No se pudo leer tu billetera {short}',
   'Your wallet {short} on {network} couldn’t be read': 'No se pudo leer tu billetera {short} en {network}',
   'The trading account of {whose} couldn’t be read': 'No se pudo leer la cuenta de trading de {whose}',
+  'The trading account of {whose} isn’t connected, so it isn’t counted':
+    'La cuenta de trading de {whose} no está conectada, así que no se cuenta',
   'Your other wallets couldn’t be read': 'No se pudieron leer tus otras billeteras',
+  'Whether you have other wallets couldn’t be read': 'No se pudo leer si tienes otras billeteras',
+  'Your wallet {short} is blocked, so it isn’t counted': 'Tu billetera {short} está bloqueada, así que no se cuenta',
   'Whether {amount} {asset} has arrived in your other wallet is unknown': 'No se sabe si {amount} {asset} llegaron a tu otra billetera',
   '“Came in” has the {cash} that lay in {whose} when its first month began.':
     '«Entró» incluye los {cash} que había en {whose} cuando empezó su primer mes.',
@@ -2001,8 +2005,19 @@ export default {
   'The signature request isn’t what you reviewed. Nothing was signed.': 'La solicitud de firma no es lo que revisaste. No se firmó nada.',
   // The shop: who manages it, and what is asked to go back.
   Manager: 'Encargado',
-  'A manager also reads every sale, closes the day and removes cashiers.':
-    'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
+  'A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.':
+    'Un encargado además ve todas las ventas, cierra el día, quita cajeros y devuelve lo que tú permites.',
+  'You can give back up to {amount} of this sale now. Ask the owner for more.':
+    'De esta venta puedes devolver hasta {amount} por ahora. Pide el resto al dueño.',
+  'Only the owner can give this back.': 'Solo el dueño puede devolver esto.',
+  'This was declined already. Nothing has moved.': 'Esto ya se rechazó. No se movió nada.',
+  'Refunds by managers': 'Reembolsos de encargados',
+  'They give nothing back until you set both amounts.': 'No devuelven nada hasta que fijes los dos importes.',
+  '{used} of {most} given back in the last 24 hours.': '{used} de {most} devueltos en las últimas 24 horas.',
+  'At most for one sale': 'Máximo por venta',
+  'At most in 24 hours': 'Máximo en 24 horas',
+  'One sale can’t be more than the amount for 24 hours.': 'Una venta no puede superar el importe de 24 horas.',
+  'No refunds by managers': 'Sin reembolsos de encargados',
   'Make {name} a manager': 'Hacer encargado a {name}',
   'Make {name} a cashier': 'Hacer cajero a {name}',
   'Removed, they are out at once. Only the owner can add them again.':

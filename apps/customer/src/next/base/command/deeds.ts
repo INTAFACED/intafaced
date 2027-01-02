@@ -1015,6 +1015,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           act('open', 'Open it', room(s, 'account', 'keys')),
           act('end', 'End it now', person(s, { do: 'end key', id: k.id }, `End ${k.name}`, true), { danger: true }),
         ]);
+    by('make key', 'make key', 'Make an API key', 'new create program bot spreadsheet script journal read my trades', 'keys');
     if (keys?.list.some((k) => !k.over))
       o('end keys', 'End all API keys', 'program bot bots stop emergency', { do: 'end all keys' }, '', true, {
         about: ['api', 'key', 'program', 'bot', 'emergency'],

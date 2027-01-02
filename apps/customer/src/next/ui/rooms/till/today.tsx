@@ -1,5 +1,5 @@
 /** What the till took today: what stays of it, and each sale as a press that opens its receipt. */
-import { useMemo, type JSX } from 'react';
+import type { JSX } from 'react';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, isZero, sub } from '../../../base/dec.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
@@ -11,6 +11,7 @@ import { ENGLISH, useSpeech, type Speech } from '../../../speech/speech.ts';
 import { useKnown } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { Sum } from '../family.tsx';
+import { useBefore } from '../shop/before.ts';
 
 export interface Day {
   readonly sales: readonly Came[];
@@ -94,7 +95,7 @@ export function useEarlier({ sales, owner }: TillPart): Day | null {
 export function useBeside(plug: Plug, engine: TillPart, at: string): Day | null {
   const today = useToday(engine),
     earlier = useEarlier(engine),
-    own = useKnown(useMemo(() => plug.kept?.<string>('till-shop', ''), [plug])) === 'own';
+    own = useKnown(useBefore(plug)) === 'own';
   return own && at !== '' ? earlier : today;
 }
 export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.Element {

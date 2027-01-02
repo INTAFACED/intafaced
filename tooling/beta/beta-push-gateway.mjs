@@ -62,6 +62,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'trade.risk.liquidation',
   // Urgent and about their own account (project-state decision PR #6092).
   'bank.bill.missed',
+  'bank.bill.new_payee',
   'bank.shop.other_number',
   'bank.shop.refund_asked',
   'money.card_asks',

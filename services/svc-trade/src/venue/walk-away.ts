@@ -3,6 +3,7 @@
  * urgent watch (`urgent-notice-watch.ts`) holds every later look against it and speaks once, when a stop is gone, when something opened that no stop covers
  * whole, or when the stops can lose much more than at that moment. A price that moves, a stop that closes a trade and a target that fills change nothing of it.
  */
+import { logLine } from '@intafaced/feature-kit';
 import type { Principal } from '@intafaced/auth';
 import { add, compare, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type UserVenueAccount, type UserVenueOrder, type UserVenuePosition } from '@intafaced/venue-contracts';
@@ -157,7 +158,7 @@ export class WalkAways {
     try {
       await this.deps.store.over(who, this.deps.now());
     } catch (error) {
-      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) })}\n`);
+      process.stderr.write(logLine({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) }));
     }
   }
 

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { LabPart, LabResult } from '../../plug/lab.ts';
+import { Feedback } from '../../base/feedback.tsx';
 import { useLive } from '../../base/use-live.ts';
 import { known } from '../columns/trail.ts';
 import { Pane } from '../phone/pool.tsx';
@@ -102,6 +103,7 @@ const Way = ({ back, name = '← Home', children }: { back: () => void; name?: s
       {name}
     </button>
     <span>{children}</span>
+    <Feedback />
   </header>
 );
 

@@ -13,6 +13,8 @@ import { symbolOf, type ListedCoin } from './market.js';
 import { pastDoor } from './past-door.js';
 import { ratesOfMany } from './rates.js';
 import { PracticeStore } from './store.js';
+import { tapeCandles } from './tape/candles.js';
+import { TradeTape } from './tape/tape.js';
 import { traderPast } from './trader-past.js';
 import { PracticeVenue } from './venue.js';
 
@@ -47,6 +49,8 @@ export interface PracticeServerOptions {
   readonly candles?: string | null;
   /** Where the open interest of every market is noted, eight days of it. Null: its change can't be told. */
   readonly interest?: string | null;
+  /** The folder in which every public trade of the real market is written down. Null: none is, and there are no candles of a few seconds. */
+  readonly tape?: string | null;
   readonly start: string;
   /** The real market's own names, or null for every market it lists. */
   readonly coins: readonly string[] | null;
@@ -54,6 +58,8 @@ export interface PracticeServerOptions {
   readonly noStart?: readonly string[];
   /** Whether dollars are lent on coins here. Off until somebody says so: what was lent before still costs its interest and can be paid back. */
   readonly lends?: boolean;
+  /** As the real exchange: a stop sent with an entry waits until that has filled whole. Only on a made-up market, never where a person trades. */
+  readonly exitsWaitForWholeEntry?: boolean;
   readonly log?: (line: Record<string, unknown>) => void;
   readonly reader?: Omit<MarketReaderOptions, 'events' | 'dexs' | 'warn' | 'kept'>;
   /** How a public account of the real exchange is read. Null: none can be copied here. */
@@ -66,6 +72,12 @@ export function listedOf({ dex, deployerFeeScale, growthMode, ...m }: RealMarket
   return { ...m, dex: dex.fullName, ...(terms.known ? { feeTerms: terms.value } : {}) };
 }
 
+const tapeLine = (tape: TradeTape | null) => {
+  if (!tape) return null;
+  const { days: _, ...rest } = tape.status();
+  return rest;
+};
+
 /** It says how something changed and moves no money, so a file that can't be opened stops no trading: then nothing is told of it. */
 function openInterestFile(path: string | null | undefined, warn: (message: string) => void): InterestFile | null {
   if (!path) return null;
@@ -77,23 +89,38 @@ function openInterestFile(path: string | null | undefined, warn: (message: strin
   }
 }
 
+/** It keeps what is public and moves no money, so a folder that can't be opened stops no trading. */
+function tradeTape(dir: string | null | undefined, warn: (message: string) => void): TradeTape | null {
+  if (!dir) return null;
+  try {
+    return new TradeTape({ dir, warn });
+  } catch (error) {
+    warn(`no trade is written down: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+
 export async function startPracticeServer(
   options: PracticeServerOptions,
 ): Promise<{ readonly server: http.Server; readonly venue: PracticeVenue; readonly url: string; close(): Promise<void> }> {
   const { host } = options;
   if (host !== '127.0.0.1' && host !== '::1' && host !== 'localhost')
     throw new Error(`practice trading listens on loopback only, not ${host}`);
+  if (options.exitsWaitForWholeEntry && options.reader?.fetch === undefined)
+    throw new Error('only a test on a made-up market leaves the parts of an order to the trading service: here people trade');
   const log = options.log ?? ((line) => process.stdout.write(`${JSON.stringify(line)}\n`));
   const warn = (message: string) => log({ level: 'warn', msg: 'practice.warning', message });
   const store = new PracticeStore(options.file);
   const candles = options.candles ? new CandleFile(options.candles) : null;
   const readings = options.candles ? new ReadingFile(options.candles) : null;
   const interest = openInterestFile(options.interest, warn);
+  const tape = tradeTape(options.tape, warn);
   const reader: MarketReader = new MarketReader({
     ...options.reader,
     dexs: options.dexs,
     warn,
     kept: candles,
+    tape,
     events: {
       onBook: (book) => venue.onBook(book),
       onTrades: (coin, trades) => venue.onTrades(coin, trades),
@@ -126,6 +153,7 @@ export async function startPracticeServer(
     start: parseAmount(options.start),
     noStart: options.noStart ?? [],
     lends: options.lends ?? false,
+    exitsWaitForWholeEntry: options.exitsWaitForWholeEntry ?? false,
     addresses,
     interest,
     warn,
@@ -179,6 +207,7 @@ export async function startPracticeServer(
     clock: Date.now,
     coins: () => venue.coins(),
     widestStops: () => venue.widestStops(),
+    seconds: async (ask) => (options.tape && tape ? tapeCandles(options.tape, ask, Date.now()) : null),
     market: async (coin) => {
       const best = await venue.book(symbolOf(coin), 1).then(
         ({ value }) => value,
@@ -229,7 +258,7 @@ export async function startPracticeServer(
     : null;
   const ticker = setInterval(() => venue.tick(), TICK_MS);
   const reporter = setInterval(
-    () => log({ msg: 'practice.minute', ...reader.status(), away: reader.status().away.length, line: reader.line() }),
+    () => log({ msg: 'practice.minute', ...reader.status(), away: reader.status().away.length, line: reader.line(), tape: tapeLine(tape) }),
     REPORT_EVERY_MS,
   );
   let closed = false;
@@ -264,12 +293,14 @@ export async function startPracticeServer(
     await answered();
     addresses?.close();
     reader.close();
+    const taped = tape?.close();
     candles?.close();
     readings?.close();
     interest?.close();
     server.closeAllConnections();
     await gone;
     await venue.settleFunding();
+    await taped;
     await copying;
     store.close();
   };

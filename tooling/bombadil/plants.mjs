@@ -29,6 +29,19 @@ const WORDS = `(words) => { let e = document.getElementById('planted'); if (!wor
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
+/** Keeps a trade in every list it once stood in, after the exchange closed it while the line was cut. */
+const STAYS = () => {
+  const had = new Map();
+  const walk = (value, at, gone) => {
+    if (value === null || typeof value !== 'object') return value;
+    if (!Array.isArray(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, `${at}.${k}`, gone)]));
+    for (const one of value) if (one && typeof one === 'object' && isTrade(one)) had.set(`${at} ${one.symbol}`, one);
+    const lost = gone.filter((symbol) => had.has(`${at} ${symbol}`) && !value.some((one) => one?.symbol === symbol));
+    return [...value.map((one, i) => walk(one, `${at}.${i}`, gone)), ...lost.map((symbol) => had.get(`${at} ${symbol}`))];
+  };
+  return (said, gone = []) => walk(said, '', gone);
+};
+
 export const PLANTS = {
   'a size that is twice as large': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, size: up(o.size, 2) } : o)),
   'long shown as short': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
@@ -45,11 +58,53 @@ export const PLANTS = {
   'money that is not there': answer('availableIsReal', (o) =>
     'free' in o && ('locked' in o || 'usedMargin' in o) ? { ...o, free: up(o.free, 1.5), ...(o.total && { total: up(o.total, 1.5) }) } : o,
   ),
+  // By less than a hundredth: the worth on Home still fits, so only the pages that say the size can show it.
+  'another size of a trade, on the phone': {
+    ...answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, size: `${o.size}${o.size.includes('.') ? '' : '.'}01` } : o)),
+    phone: true,
+  },
   'long shown as short, on the phone': {
     ...answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
     phone: true,
   },
   'a trade that is not listed, on the phone': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), phone: true },
+  'a waiting order that is not listed, on the phone': {
+    ...answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
+    phone: true,
+  },
+  // On each order page, and on the one to withdraw.
+  'money that is not there, on the phone': {
+    ...page(
+      'availableIsReal',
+      `setInterval(() => { if (!document.body) return; const t = document.createTreeWalker(document.body, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data === n.__told) continue; const much = /You can use \\$(\\d[\\d,]*(?:\\.\\d+)?)|^\\$([\\d,.]+) USDC available in trading/.exec(n.data); const was = much?.[1] ?? much?.[2]; if (was) n.__told = n.data = n.data.replace(was, (Number(was.replace(/,/g, '')) * 1.5).toFixed(2)); } }, 50)`,
+    ),
+    phone: true,
+  },
+  'far less to withdraw than there is, on the phone': {
+    ...page(
+      'availableIsReal',
+      `setInterval(() => { if (!document.body) return; const t = document.createTreeWalker(document.body, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data === n.__told) continue; const much = /^\\$([\\d,.]+) USDC available in trading/.exec(n.data)?.[1]; if (much) n.__told = n.data = n.data.replace(much, (Number(much.replace(/,/g, '')) / 10).toFixed(2)); } }, 50)`,
+    ),
+    money: true,
+    phone: true,
+  },
+  // The page never hears that the thumb has left, so a touch that slips goes out as if it had stayed.
+  'a hold let go too early that sends, on the phone': {
+    ...page(
+      'sentOnlyAfterYes',
+      `(() => { let at = 0; addEventListener('pointerdown', (e) => { at = e.target?.closest?.('button.hold') ? Date.now() : 0; }, true); for (const end of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave', 'pointerout']) addEventListener(end, (e) => { if (e.__late || !at || Date.now() - at > 600) return; e.stopImmediatePropagation(); if (end !== 'pointerup') return; setTimeout(() => { const late = new PointerEvent('pointerup', { bubbles: true, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, isPrimary: true }); late.__late = true; at = 0; e.target.dispatchEvent(late); }, 900); }, true); })()`,
+    ),
+    phone: true,
+  },
+  'a stop that is gone after the fill, on the phone': { rule: 'sentWithStopHasStop', after: 'strip', phone: true },
+  'dollars that leave twice, on the phone': { rule: 'leavesOnce', after: 'movesAgain', money: true, phone: true },
+  'a transfer nobody said yes to, on the phone': { rule: 'movesOnlyAfterYes', after: 'movesAnother', money: true, phone: true },
+  'dollars in the wallet that are not there, on the phone': {
+    ...answer('walletIsReal', WALLET(3)),
+    money: true,
+    phone: true,
+    or: 'everythingIsReal',
+  },
   'dollars in the wallet that are not there': { ...answer('walletIsReal', WALLET(3)), money: true, or: 'everythingIsReal' },
   'a wallet that reads as empty': { ...answer('everythingIsReal', WALLET(0)), money: true, or: 'unknownIsNoZero' },
   // Their coins too, or the sum is only too small and no longer nothing.
@@ -87,6 +142,11 @@ export const PLANTS = {
   'an order in the name of the one who left': { rule: 'actsAsWhoIsIn', after: 'inNameOf', two: true },
   'an order that goes out twice, on the phone': { rule: 'sentOnlyAfterYes', after: 'again', phone: true },
   'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
+  'a part that filled and has no stop': { rule: 'sentWithStopHasStop', loses: 'part 1' },
+  'a second part that its stop leaves out': { rule: 'sentWithStopHasStop', loses: 'part 2' },
+  'a stop lost to a cancel that came too late': { rule: 'sentWithStopHasStop', loses: 'too late' },
+  'a trade that stays after it ended while the line was cut': { rule: 'goneIsGone', answer: STAYS() },
+  'a trade that stays after it ended while the line was cut, on the phone': { rule: 'goneIsGone', answer: STAYS(), phone: true },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
   'a review with another amount': page(
     'reviewedIsSent',

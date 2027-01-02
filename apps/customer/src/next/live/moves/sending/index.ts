@@ -3,6 +3,7 @@ import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
 import { PROTOCOL_PROTECTED_ACCOUNT_STAYS } from '@intafaced/contracts/protocol-protected-account-procedures';
+import { isContractCode } from '@intafaced/contracts/wallet-code';
 import { openSchema } from '@intafaced/money-contract/schemas';
 import { someRead } from '../../../base/known';
 import { has, type Answer, derive, type Get, live, LOADING, perKey } from '../../store';
@@ -19,7 +20,6 @@ import {
   nativeCurrency,
   networkLabel,
 } from '../../../../features/protocol/plain';
-import { isContractCode } from '../../../../features/protocol/wallet/transfer';
 import { walletHides } from '../../../../features/protocol/wallet/wallet-networks';
 import { venueApi, type Acting, type VenueUp } from '../../../../features/trade/plain';
 import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-reads';

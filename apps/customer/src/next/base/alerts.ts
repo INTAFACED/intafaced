@@ -31,12 +31,22 @@ export function alertStateLabel(alert: Pick<Alert, 'state' | 'why'>): string {
  * A condition as what has to happen: "RSI 14 goes below 30". It rings on the way there, never because it is so already, and "below 30" alone reads as if it
  * did. `next` says that too, where an alert is being set.
  */
-export const goesSays = ({ says, watch: { way } }: NonNullable<Alert['on']>, next = false): string =>
-  says.replace(` ${way} `, `${next ? ' next' : ''} ${way === 'through' ? 'crosses' : `goes ${way}`} `);
-/** What it waits for, at the beginning of a line: "Price goes above your line". */
+export function goesSays({ says, watch: { what, way } }: NonNullable<Alert['on']>, next = false): string {
+  // What somebody called their formula may hold any word, also this one.
+  const called = what.is === 'own' ? (what.name?.length ?? 0) : 0,
+    rest = says.slice(called),
+    soon = next ? ' next' : '';
+  return (
+    says.slice(0, called) +
+    (what.is === 'own' && rest.endsWith(' is true')
+      ? rest.replace(/ is true$/, `${soon} comes true`)
+      : rest.replace(` ${way} `, `${soon} ${way === 'through' ? 'crosses' : `goes ${way}`} `))
+  );
+}
+/** What it waits for, at the beginning of a line: "Price goes above your line". A formula stays as its writer wrote it. */
 export const followsName = (on: NonNullable<Alert['on']>): string => {
   const says = goesSays(on);
-  return says.charAt(0).toUpperCase() + says.slice(1);
+  return on.watch.what.is === 'own' ? says : says.charAt(0).toUpperCase() + says.slice(1);
 };
 
 /** Asked for, and not answered yet: it has its place, and never looks like one that watches. */

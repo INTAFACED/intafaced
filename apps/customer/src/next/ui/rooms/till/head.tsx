@@ -1,5 +1,6 @@
 /** The line above the till on the phone, in the till's own language. */
 import type { JSX } from 'react';
+import { Feedback } from '../../../base/feedback.tsx';
 import { Speaks } from '../../../speech/speaks.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 
@@ -16,6 +17,7 @@ function Line({ pays, back }: { pays: boolean; back: (() => void) | undefined })
         ← {say('Back')}
       </button>
       <h1>{say(pays ? 'Pay' : 'Take a payment')}</h1>
+      <Feedback />
     </header>
   );
 }

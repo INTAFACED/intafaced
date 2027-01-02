@@ -7,6 +7,7 @@ import { asNamed } from '../../base/as-named.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { Face } from '../columns/kit.tsx';
 import { useNumber } from '../columns/number.ts';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { known } from '../columns/trail.ts';
 import type { Lab } from './state.ts';
 import {
@@ -180,29 +181,32 @@ export function Amount({
   wrong?: boolean;
 }): JSX.Element {
   const id = useId(),
-    typed = useNumber(value, set, { signed: true });
+    typed = useNumber(value, set, { signed: true, counts: unit === '$' ? 'dollars' : undefined });
   return (
-    <span className={`lab-amount ${wrong ? ' wrong' : ''}`}>
-      <label htmlFor={id}>{name}</label>
-      {unit === '$' ? <u>$</u> : null}
-      <input
-        id={id}
-        inputMode="decimal"
-        autoComplete="off"
-        value={typed.value}
-        aria-invalid={wrong}
-        aria-describedby={about}
-        style={{ width: `${Math.max(2, typed.value.length) + 0.6}ch` }}
-        // In a percent a comma is always somebody's decimal point: none goes into the thousands.
-        onChange={unit === '%' ? (e) => set(e.target.value.replace(/,/g, '.').replace(/[^\d.-]/g, '')) : typed.onChange}
-        onBlur={typed.left}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') enter?.();
-        }}
-        onFocus={(e) => e.target.select()}
-      />
-      {unit === '$' ? null : <i className={unit === '%' ? '' : 'far'}>{unit}</i>}
-    </span>
+    <>
+      <span className={`lab-amount ${wrong ? ' wrong' : ''}`}>
+        <label htmlFor={id}>{name}</label>
+        {unit === '$' ? <u>$</u> : null}
+        <input
+          id={id}
+          inputMode="decimal"
+          autoComplete="off"
+          value={typed.value}
+          aria-invalid={wrong}
+          aria-describedby={about}
+          style={{ width: `${Math.max(2, typed.value.length) + 0.6}ch` }}
+          // In a percent a comma is always somebody's decimal point: none goes into the thousands.
+          onChange={unit === '%' ? (e) => set(e.target.value.replace(/,/g, '.').replace(/[^\d.-]/g, '')) : typed.onChange}
+          onBlur={typed.left}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') enter?.();
+          }}
+          onFocus={(e) => e.target.select()}
+        />
+        {unit === '$' ? null : <i className={unit === '%' ? '' : 'far'}>{unit}</i>}
+      </span>
+      {unit === '$' ? <WhichNumber value={value} pick={set} unit="$" /> : null}
+    </>
   );
 }
 

@@ -3,7 +3,7 @@ import { useId, useState, type JSX } from 'react';
 import type { RefundAsk, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { useOne } from '../family.tsx';
-import { GiveBack, leftOf } from './back.tsx';
+import { GiveBack, leftOf, mostOf, Over } from './back.tsx';
 import { MoneyIn, Typed, useShopMoney } from './money.tsx';
 import { named, WHO } from './who.tsx';
 
@@ -85,9 +85,9 @@ export function AskOwner({ engine, sale, ask, again }: Of & { ask: RefundAsk | u
 }
 
 /**
- * For the owner, and the one way to give back while it stands there. The sum is the one that was asked for until they write another. Held, it goes out under
+ * For the owner, or a manager within the owner's limits, and the one way to give back while it stands there. The sum is the one that was asked for until they write another. Held, it goes out under
  * the number of the ask whatever the sum is, so a yes on two devices goes out once. `signs`: dollars, which leave from their own wallet.
- * `no`: a manager, who only declines.
+ * `no`: a manager who can’t give this back, and only declines.
  */
 export function Asked({ engine, sale, ask, again, signs }: Of & { ask: RefundAsk; signs: (() => void) | 'no' | null }): JSX.Element {
   const m = useShopMoney(),
@@ -95,7 +95,7 @@ export function Asked({ engine, sale, ask, again, signs }: Of & { ask: RefundAsk
     { busy, bad, run, hush } = useOne(),
     title = useId(),
     amount = show(ask.minor),
-    left = leftOf(sale),
+    left = mostOf(sale),
     [typed, type] = useState(() => m.typed(ask.minor)),
     minor = m.read(typed),
     over = !!minor && BigInt(minor) > BigInt(left),
@@ -117,7 +117,7 @@ export function Asked({ engine, sale, ask, again, signs }: Of & { ask: RefundAsk
             <MoneyIn label="Give back" value={typed} busy={!!busy} set={write} />
           </label>
           <Typed value={typed} set={write} busy={!!busy} />
-          {over ? <p role="alert">{say('Only {amount} of this sale can still go back.', { amount: show(left) })}</p> : null}
+          <Over minor={minor} sale={sale} />
         </>
       )}
       {bad ? <p role="alert">{heard(bad, 'This wasn’t given back. Nothing has moved.')}</p> : null}
