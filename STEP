@@ -1,2 +1,5 @@
-await page.getByRole('button', {name:'Show all 11'}).click(); await page.waitForTimeout(2000);
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/·/.test(x)).join(' || ').replace(/\n/g,' '));
+await page.goto(new URL('/my/money', page.url()).href); await page.waitForTimeout(6000);
+await page.getByRole('button', {name:'Savings'}).first().click(); await page.waitForTimeout(6000);
+await t.snap('savings-1');
+print(page.url()); const x = await page.locator('body').innerText(); print(x.slice(0,1500));
+print((await page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(-900));
