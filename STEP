@@ -1,0 +1,4 @@
+const path = await import('node:path');
+const { checkTwaps } = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/twap-fixture.mjs'));
+const ph = await open('phone');
+print(JSON.stringify(await checkTwaps(ph.page, 'phone', async (n) => { if (/reduce|stop|half/.test(n)) await ph.snap(n); })));
