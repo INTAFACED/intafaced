@@ -1,4 +1,10 @@
-const panel = page.getByText('Stop loss distance').locator('xpath=ancestor::*[.//button][1]');
-const unit = page.getByRole('button', { name: /^%|Distance unit|unit|percent/i });
-print(await unit.count(), await unit.evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')||e.textContent)));
-print(await page.getByRole('combobox').evaluateAll(x => x.map(e => [e.tagName, e.getAttribute('aria-label'), e.textContent.slice(0,30)])));
+const errors = []; page.on('pageerror', e => errors.push(e.message));
+const field = page.getByRole('textbox', { name: /Stop loss/ }).last();
+await page.getByRole('combobox', { name: 'Distance in' }).click(); await page.waitForTimeout(500);
+print(await page.getByRole('option').allTextContents());
+await page.getByRole('option', { name: /USD/ }).click(); await page.waitForTimeout(800);
+const state = async (tag) => print(tag, { broke: await page.getByText(/went wrong|Not an exact amount/i).count(), errors: errors.slice(-2), val: await field.inputValue().catch(e=>'gone'), panel: (await page.getByText(/^From |price since/).allTextContents()), review: await page.getByRole('button', {name:'Review exits'}).isEnabled().catch(()=>'gone') });
+await state('usdc');
+await field.fill(''); await page.waitForTimeout(700); await state('emptied'); await t.snap('l5-empty');
+for (const v of ['h','12,5168.3','1e5','-','.']) { await field.fill(v); await page.waitForTimeout(400); await state('v=' + v); }
+await field.fill(''); await field.pressSequentially('4.5'); await page.waitForTimeout(700); await state('typed'); await t.snap('l6-typed');
