@@ -1,5 +1,5 @@
 const g = globalThis.g; await g.bringToFront();
-await g.locator('[data-do="skip"]').first().dispatchEvent('click'); await g.waitForTimeout(3000);
-const x = (await g.locator('body').innerText()).replace(/\n/g,' · ');
-print(g.url(), x.slice(0,900));
-print((await kit.pressable(g)).slice(0,1500));
+await g.goto('https://app.local-test.invalid/findPwd?at=locked-out'); await g.waitForTimeout(6000);
+print(g.url(), (await g.locator('body').innerText()).slice(0,900).replace(/\n/g,' · '));
+print((await kit.pressable(g)).slice(0,1200));
+await g.screenshot({path:'/tmp/look-733f1e327/pics/phone-guest.png'});
