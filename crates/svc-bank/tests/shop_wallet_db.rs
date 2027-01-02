@@ -693,7 +693,8 @@ fn asks_again(k: &Kit) {
     k.db.client()
         .execute("UPDATE bank.shop_refunds SET retry_ms=0", &[])
         .unwrap();
-    tick(k);
+    // One that still waits for the one before it says so, and is asked about again.
+    let _one_waits = k.door.run_bank_orders();
 }
 
 /// Catches: dollars that go back twice, because the first time took longer than anybody waited and the next try went out under another number.
