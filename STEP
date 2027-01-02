@@ -1,6 +1,7 @@
 globalThis.say = print;
-globalThis.till = async (tag) => say(tag, (await kit.squash(p.locator('.till').first())).slice(0, 600));
-await hold(p, /Hold to refund/); await kit.wait(5000); say('ASK', ((await mm.asks()) || 'none').slice(0, 250)); await till('asking'); await mm.t.snap('till-asks');
-await p.getByRole('button', { name: 'Cancel', exact: true }).click(); await kit.wait(1500); await till('cancelled'); await mm.t.snap('till-cancelled');
-await p.goBack().catch(() => {}); await kit.wait(1500); await p.getByRole('tab', { name: 'Home', exact: true }).first().click().catch(() => {}); await kit.wait(1500);
-await yesAll('LATE', 60); await kit.wait(6000); say('shop after late', await usdc(addr));
+await p.goto(kit.PUBLIC + '/my/till/sale/' + code); await kit.wait(5000); await till('again');
+await hold(p, /Hold to (refund|send)/); await kit.wait(5000); say('ASK', ((await mm.asks()) || 'none').slice(0, 100)); 
+// leave through the page's own way, and read the till's first page while MetaMask still asks
+await p.getByRole('button', { name: 'Take another payment' }).click(); await kit.wait(2000); await till('left'); await mm.t.snap('till-left');
+await yesAll('LATE2', 60); await kit.wait(6000); say('shop after late 2', await usdc(addr)); await till('after late');
+await p.goto(kit.PUBLIC + '/my/till/sale/' + code); await kit.wait(5000); await till('third');
