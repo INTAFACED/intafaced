@@ -57,7 +57,6 @@ export function journey(t, print) {
           say(`${list} says "${value}" after the list, once more`);
         }
       await t.tap('No');
-      await t.tap('Choose a password');
       await t.type('Choose a password', t.who.password);
       say('about you:', await still('05-about'));
       await t.tap('Create account');
