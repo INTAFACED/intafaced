@@ -24,6 +24,7 @@ import orderTypes from './pages/order-types.ts';
 import ownLimits from './pages/own-limits.ts';
 import pay from './pages/pay.ts';
 import payAShop from './pages/pay-a-shop.ts';
+import payFromYourOwn from './pages/pay-from-your-own.ts';
 import payYourself from './pages/pay-yourself.ts';
 import phone from './pages/phone.ts';
 import protectedMoney from './pages/protected.ts';
@@ -80,6 +81,7 @@ export const PAGES: readonly Page[] = [
   savings,
   borrow,
   pay,
+  payFromYourOwn,
   payAShop,
   shopPass,
   card,
