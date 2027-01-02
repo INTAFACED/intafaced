@@ -1,3 +1,4 @@
-const q=ph.page;
-await q.getByRole('textbox',{name:'They get'}).fill('60'); await q.waitForTimeout(3500); await ph.snap('sup-60');
-return (await q.locator('body').innerText()).slice(0,1200)+'\nbuttons='+await q.getByRole('button',{name:'Daily limit'}).count();
+await page.goto(new URL('/my/limits',page.url()).href); await page.waitForTimeout(8000);
+const a=(await page.locator('body').innerText()).slice(60,400);
+const q=ph.page; await q.goto(new URL('/my/limits',q.url()).href); await q.waitForTimeout(8000); await ph.snap('limits');
+return new Date().toISOString()+'\nLAPTOP '+a+'\nPHONE '+(await q.locator('body').innerText()).slice(0,500);
