@@ -1,4 +1,9 @@
-await page.getByRole('button',{name:'Share card'}).click(); await kit.wait(6000);
-await t.snap('s9-shared');
-print((await page.locator('body').innerText()).slice(-600));
-print(JSON.stringify(await kit.pressable(page)).slice(0,700));
+await t.snap('s10-shared-ready');
+print((await page.locator('body').innerText()).match(/Cards you share[\s\S]{0,200}/)?.[0]);
+const s = globalThis.s = await kit.another('laptop','shop');
+await s.ask('till'); await kit.wait(2000);
+await s.page.keyboard.press('Enter'); await kit.wait(4000);
+print(s.page.url());
+await s.snap('s11-till');
+print((await s.page.locator('body').innerText()).slice(-700));
+print(JSON.stringify(await kit.pressable(s.page)).slice(0,700));
