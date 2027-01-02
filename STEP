@@ -1,7 +1,12 @@
 const s = await kit.another('laptop','seller');
-const first = s.page.url();
-await s.page.goto(new URL('/my/till', s.page.url()).href); await s.page.waitForTimeout(8000);
-await s.page.getByRole('button',{name:'Not now'}).click().catch(()=>{});
-await s.page.waitForTimeout(2000);
-await s.snap('72-seller-till');
-return { first, url: s.page.url().replace(/sale\/.*/,'sale/…'), text: (await s.page.locator('body').innerText()).slice(0,700), press: (await kit.pressable(s.page)).slice(0,900) };
+const q = s.page;
+await q.getByRole('textbox',{name:'Amount in dollars'}).fill('104.50');
+await q.getByRole('textbox',{name:'What for?'}).fill('Two lunches');
+await q.getByRole('button',{name:'Show code'}).click(); await q.waitForTimeout(6000);
+await q.evaluate(()=>{ navigator.clipboard.writeText = async v => { window.__copied = v; }; });
+await q.getByRole('button',{name:'Copy link'}).click(); await q.waitForTimeout(800);
+const link = await q.evaluate(()=>window.__copied);
+await s.snap('73-seller-code');
+await page.goto(link); await page.waitForTimeout(12000);
+await t.snap('74-buyer-short');
+return { press: (await kit.pressable(page)).slice(0,900), text: (await page.locator('body').innerText()).slice(0,900) };
