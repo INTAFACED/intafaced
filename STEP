@@ -1,5 +1,5 @@
 globalThis.say = print;
-// the service wants to hear once more who they are, before the wallet is asked: played on its first answer, because this stack never asks for it
-let first = 0;
-await p.route('**/api/v1/venue/prepare', async (route) => { const b = route.request().postDataJSON(); if (JSON.stringify(b).includes('"withdraw"') && !b.stepUpApprovalId) { first++; return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'identity.step_up_required', message: 'confirm' }) }); } return route.fallback(); });
-await wd(); say('asked for who', first, 'ASK', ((await mm.asks())||'none').slice(0,100)); await btns(); say(p.url()); await mm.t.snap('code');
+globalThis.code6 = async () => { await p.mouse.click(1090,141); await p.keyboard.type(otp(),{delay:60}); await kit.wait(600); await p.getByRole('button',{name:'Confirm',exact:true}).filter({visible:true}).first().click({timeout:4000}).catch(()=>{}); await kit.wait(6000); };
+await code6(); say('ASK', ((await mm.asks())||'none').slice(130,200)); await mm.t.snap('code-asked'); out.length=0;
+await p.getByRole('button',{name:'Back'}).last().click(); await kit.wait(2000); await mm.t.snap('code-left');
+say('now', p.url()); await btns(); await yesAll('LATE',20); await kit.wait(10000); await bal(); say(sent()); await mm.t.snap('code-after');
