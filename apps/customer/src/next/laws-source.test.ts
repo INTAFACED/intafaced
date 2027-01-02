@@ -4372,7 +4372,7 @@ live/protected/index.ts
   .waits → waits ×5
   .walletFill → value
   .words → already
-  =account → value ×2
+  =account → value.waits | value ×3
   =accountIn → value
   =addresses → value
   =all → value
@@ -16170,6 +16170,7 @@ ui/you/kept/money.tsx
   =waits → waits
   A stolen everyday wallet could take # today → canTake
   Amount, # left today → left
+  Change() activeWords#0 → waits
   Change() twoAlone#1 → waits
   It would move to # → key
   New daily limit, now # → aDay
@@ -16185,6 +16186,7 @@ ui/you/kept/money.tsx
   …agreed to it, so it can be confirmed sooner. → agreed
 ui/you/kept/older.tsx
   =friends → need | waits
+  Active() at#0 → heir.from
 ui/you/kept/order.tsx
   , or # if one of your friends a → agreed
   =after → after | waits
@@ -16214,6 +16216,7 @@ ui/you/kept/protect.tsx
   Previously → heir.address
   Setting() useState#0 → aDay | dollarsADay
   Their wallet is → who.address
+  later. You can end the claim with one press. → waits
   on=Daily limit → dollarsADay
   onChange=#: #the address of their wallet# their @name or → target.value | target
   onChange=<input → target

@@ -1089,6 +1089,34 @@ it('ends the heir’s claim with the everyday wallet where the main key isn’t'
   await say({}, is(partial<Offer>({ waits, onlySigns: true })));
   expect(ends()).toBe(0);
 });
+// Catches: somebody who only pays and never uses the main key, and learns from the heir's claim that this no longer counts.
+it('says until when the everyday wallet keeps the heir out, and what does after that', async () => {
+  const heir = (everydayShows: number | undefined, opens: number | null = null): Account['heir'] => ({
+      who: friends[0]!,
+      from: 5 * DAY * 1000,
+      silence: 60,
+      opens,
+      ...(everydayShows === undefined ? {} : { everydayShows }),
+    }),
+    offer = is(partial<Offer>({ waits: { ...waits, key: 365 * DAY } })),
+    say = (more: Partial<Account>) =>
+      show({ accounts: some(account({ key: 'main', everyday: '0xday', now: 100, ...more })), offer }, 'kept money'),
+    ended = 'Your everyday wallet no longer shows that you are active.',
+    press = () => [...document.querySelectorAll('button')].some((one) => one.textContent?.includes('I’m active'));
+  expect(await say({ heir: heir(100) })).toContain(ended);
+  expect(press()).toBe(true);
+  expect(await say({ heir: heir(100), key: null })).toContain(ended);
+  expect(press()).toBe(false);
+  for (const more of [{ heir: heir(101) }, { heir: heir(undefined) }, { heir: heir(100), everyday: null }, { heir: null }])
+    expect(await say(more)).not.toContain(ended);
+  // Once the heir has asked, the warning above says it, and only what still counts is offered there.
+  const ends = () =>
+    [...document.querySelectorAll('.k-warn button')].filter((one) => one.textContent?.includes('End the heir’s claim')).length;
+  await say({ heir: heir(100, 99_999), key: null, everydayHere: true });
+  expect(ends()).toBe(0);
+  await say({ heir: heir(101, 99_999), key: null, everydayHere: true });
+  expect(ends()).toBe(1);
+});
 // Catches: a freeze that signs out, so this browser forgets the key; then a warning that sends them to another device, and the button far below it (walk of
 // 31 Dec 2026). A stop is never held up by that.
 it('offers the key of this device in the warning itself, once', async () => {

@@ -22,7 +22,7 @@ import type { KeeperCall, Start, Terms } from '../../../features/protocol/protec
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
-import { closedWords, paysDaily, UNWARNED } from '../../base/protected-said';
+import { closedWords, everydayShows, ONLY_MAIN_SHOWS, paysDaily, UNWARNED } from '../../base/protected-said';
 import type { Dec, Known, Live, Refused } from '../../plug';
 import type {
   Account,
@@ -520,7 +520,13 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         views.flatMap(({ one, view }) => {
           const list = follows.find((x) => same(x.account, one)),
             keys = list?.keys ?? [],
-            account = accountOf({ chainId, account: one, network }, view, reads(get, chainId), mineNow(get, one, keys));
+            account = accountOf(
+              { chainId, account: one, network },
+              view,
+              reads(get, chainId),
+              mineNow(get, one, keys),
+              at.value?.waits.key,
+            );
           return account
             ? [
                 {
@@ -1091,6 +1097,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (order.do === 'stop all' && (order.by === 'everyday wallet' || (account.key !== 'main' && account.key !== 'wallet')))
       return account.everydayHere ? { call: { do: 'stop all', safe }, by: 'everyday wallet', waits: null } : NOT_HERE;
     // Somebody who lives on the everyday wallet needs no main key to say that they are there.
+    if (order.do === 'alive' && account.key !== 'main' && account.key !== 'wallet' && account.everydayHere && !everydayShows(account))
+      return no('protected.main_key_only', `${ONLY_MAIN_SHOWS} Use your main key.`);
     if (order.do === 'alive' && account.key !== 'main' && account.key !== 'wallet')
       return account.everydayHere ? { call: { do: 'alive', safe }, by: 'everyday wallet', waits: null } : NOT_HERE;
     if (account.key !== 'main' && account.key !== 'wallet') return NOT_HERE;
