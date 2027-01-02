@@ -52,7 +52,7 @@ function Stands({ plug: real, lend, back, from }: PastRoomProps & { from: FromHe
 }
 const ICON = {
   play: 'M5 3.200l8 4.800-8 4.800z',
-  pause: 'M5.500 3.500v9M10.500 3.500v9',
+  bars: 'M5.500 3.500v9M10.500 3.500v9',
   once: 'M4 3.500l6 4.500-6 4.500zM12.500 3.500v9',
 };
 
@@ -163,7 +163,7 @@ function Room({ desk, from, back, trade }: { desk: PastDesk; from: FromHere; bac
           }}
         >
           <svg viewBox="0 0 16 16" aria-hidden>
-            <path d={runs ? ICON.pause : ICON.play} />
+            <path d={runs ? ICON.bars : ICON.play} />
           </svg>
           {runs ? 'Pause' : 'Play'}
         </button>
