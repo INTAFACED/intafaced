@@ -1,0 +1,44 @@
+// Paying by name is read only after an address and an amount were typed: both stay. An untouched form gives way.
+const address = '0x52908400098527886E0F7030069857D2E4169EE7';
+const late = async (p) => {
+  let came = false;
+  await p.route('**/api/rooms', async (route) => {
+    const r = await route.fetch();
+    const body = await r.json();
+    if (!body.rooms.some((x) => x.name === 'people-pay')) print('people-pay does not run here');
+    if (!came) body.rooms = body.rooms.filter((x) => x.name !== 'people-pay');
+    await route.fulfill({ response: r, json: body });
+  });
+  return async () => {
+    const answer = p.waitForResponse((r) => r.url().endsWith('/api/rooms') && ((came = true), true), { timeout: 45000 });
+    came = true;
+    await answer;
+    await p.waitForTimeout(2500);
+  };
+};
+const comes = await late(page);
+await t.go('/money');
+const pane = page.getByRole('region', { name: 'Move, send, add', exact: true });
+await pane.getByRole('tab', { name: 'Send', exact: true }).click();
+await pane.getByPlaceholder('0x…').fill(address);
+await pane.getByRole('textbox', { name: /^Amount/ }).fill('25');
+print('before:', (await pane.innerText()).replace(/\s+/g, ' '));
+await t.snap('typed-before');
+await comes();
+print('after:', (await pane.innerText()).replace(/\s+/g, ' '), '| amount', await pane.getByRole('textbox', { name: /^Amount/ }).inputValue());
+print('by name:', await pane.getByPlaceholder('Their @handle').count(), 'tab People:', await pane.getByRole('tab', { name: 'People' }).count());
+await t.snap('typed-after');
+await pane.getByRole('button', { name: 'Pay by name' }).click();
+print('pressed Pay by name:', await pane.getByPlaceholder('Their @handle').count());
+await page.unroute('**/api/rooms');
+
+const ph = await open('phone');
+const phoneComes = await late(ph.page);
+await ph.go('/money');
+await ph.page.getByRole('region', { name: 'People' }).getByRole('button', { name: 'New', exact: true }).click();
+const to = ph.page.getByPlaceholder('0x…');
+await to.fill(address.slice(0, 12));
+await ph.snap('typed-before');
+await phoneComes();
+print('phone after:', await to.inputValue());
+await ph.snap('typed-after');
