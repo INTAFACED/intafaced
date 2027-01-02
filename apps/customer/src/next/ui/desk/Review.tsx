@@ -24,6 +24,7 @@ import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNo
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
 import { AlsoCancel, GoesLines, WalkedAway } from './Leave';
+import { seenLines, type SeenLines } from '../../base/walked.ts';
 import { leaveTitle } from '../../base/leave-words.ts';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -338,6 +339,7 @@ function Confirm({
   says,
   hold,
   asked,
+  seen,
   to,
   instead,
   turning,
@@ -353,6 +355,7 @@ function Confirm({
   send: (onStart: () => void) => void;
   busy: boolean;
   /** Everything that was offered, also what was taken out since. */ asked: Draft;
+  /** The words of each of those lines. */ seen: SeenLines;
   /** Asks for this one in its place. */ to: (next: Draft) => void;
   /** Asks for the same order with another stop or a smaller size. */ instead: (change: Exits) => void;
   turning: boolean;
@@ -660,7 +663,7 @@ function Confirm({
         )}
         {summary && <Pair name="Est. fill">{price(v.price)}</Pair>}
         {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
-        {asked.do === 'leave' && <GoesLines asked={asked} sealed={sealed} to={to} still={busy || turning} />}
+        {asked.do === 'leave' && <GoesLines asked={asked} sealed={sealed} seen={seen} to={to} still={busy || turning} />}
         <AlsoCancel draft={d} to={to} still={busy || turning} />
         {(opening(d) || d.do === 'protect') && (
           <>
@@ -1979,7 +1982,8 @@ export function Review({
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, []);
-  const [revision, revise] = useState(0),
+  const [seen] = useState(seenLines),
+    [revision, revise] = useState(0),
     /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0),
     /** Counts what was asked for anew after an answer: nothing of before is compared with it. */ [turn, anew] = useState(0);
   /** How long the last review took, and the one that stood here before it was read again. */
@@ -2305,6 +2309,7 @@ export function Review({
           key={`${revision}.${other}`}
           tab={!offered.current}
           asked={draft}
+          seen={seen}
           to={to}
           instead={instead}
           turning={turning}

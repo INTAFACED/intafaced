@@ -1415,7 +1415,8 @@ export function createOrders(deps: OrdersDeps) {
       ...(isBare ? { words: `${said.words} ${onlyThis()}` } : {}),
       wide: true,
       turned,
-      stood: stoodIn(now.positions ?? []),
+      // What was open then has to be known, else every trade would look like a new one.
+      ...(now.positions ? { stood: stoodIn(now.positions) } : {}),
     });
   }
 

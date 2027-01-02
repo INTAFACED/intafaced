@@ -20,7 +20,7 @@ export default {
     'It only ever makes a trade smaller.',
     'No rule, pause or missing fee agreement keeps somebody from getting out.',
     'Its files are here beforehand.',
-    'In “close everything” each market is answered alone: one that refuses keeps its trade and its stop.',
+    'In “close everything” each market is answered alone: one that refuses keeps its trade and stop.',
   ],
   note: 'A waiting entry can open the trade again; "close everything" can cancel those too. In a freeze the wallet signs one market close, or our service with TRADE_CLOSE_WHILE_FROZEN on.',
   reads: ['position', 'price', 'permission'],

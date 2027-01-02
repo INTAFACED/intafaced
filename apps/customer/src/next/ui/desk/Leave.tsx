@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
 import { dollars } from '../../base/dollars';
 import { ENTER } from '../../base/keys';
-import { afterSays, alsoCancel, alsoWaits, goesLines, seenLines, useWalked } from '../../base/walked.ts';
+import { afterSays, alsoCancel, alsoWaits, goesLines, useWalked, type SeenLines } from '../../base/walked.ts';
 import { staysWords } from '../columns/alone.ts';
 import { toldOf } from './told';
 import type { Draft, Outcome, Reviewed, Time } from '../../plug';
@@ -56,9 +56,20 @@ function Leaves() {
 }
 
 /** Each line of what the press is about to do, and what the check would say after it. */
-export function GoesLines({ asked, sealed, to, still }: { asked: Leave; sealed: Reviewed; to: (next: Draft) => void; still: boolean }) {
+export function GoesLines({
+  asked,
+  sealed,
+  seen,
+  to,
+  still,
+}: {
+  asked: Leave;
+  sealed: Reviewed;
+  /** Kept by the review, because each tick asks for it anew: a line that was taken out has to stay, or nobody could put it back. */ seen: SeenLines;
+  to: (next: Draft) => void;
+  still: boolean;
+}) {
   const p = usePlug(),
-    [seen] = useState(seenLines),
     now = sealed.draft.do === 'leave' ? sealed.draft : asked,
     after = afterSays(asked, now, useWalked(p, cash).ready);
   return (

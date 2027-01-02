@@ -96,7 +96,7 @@ export function useWalkNow(since = 0): WalkNow {
   return {
     ...w,
     draft: first ?? now,
-    stays: leaving && w.is !== 'reading' ? (staysWords(leaving, leaving.walk) + aheadOf(leaving.walk)).trim() : '',
+    stays: leaving && w.is !== 'reading' ? (staysWords(leaving, leaving.walk) + aheadOf(leaving.walk ?? null)).trim() : '',
     next: now
       ? { draft: now, name: leaveTitle(now) }
       : fix && {

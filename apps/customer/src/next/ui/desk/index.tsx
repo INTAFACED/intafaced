@@ -267,6 +267,7 @@ function SearchModal({
 /** All that closes, turns, cancels and protects here, loaded before anybody presses (`base/way-out.ts`). */
 const WAY_OUT = [
   ReviewModal.prefetch,
+  LeaveModal.prefetch,
   PastReceiptModal.prefetch,
   EditModal.prefetch,
   EditMarginModal.prefetch,

@@ -20,10 +20,10 @@ export const LEAVING: readonly string[] = [
   'i am leaving',
   'away from my desk',
 ];
-export const asksToLeave = (text: string): boolean =>
-  LEAVING.includes(
-    text
-      .trim()
-      .toLowerCase()
-      .replace(/[.!]+$/, ''),
-  );
+const bare = (text: string): string =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!]+$/, '')
+    .replace(/\b(?:my|the) /g, '');
+export const asksToLeave = (text: string): boolean => LEAVING.some((one) => bare(one) === bare(text));
