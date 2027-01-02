@@ -1,6 +1,11 @@
 const dlg = page.getByRole('dialog').first();
-await dlg.getByRole('button', {name:/Pay yourself \$/}).click();
-await page.waitForTimeout(6000);
-await t.snap('payday-laptop-6');
-print((await dlg.innerText()).slice(0,1500));
+await dlg.getByRole('button', {name:'Move $9.85 to wallet'}).click();
+await page.waitForTimeout(25000);
+await t.snap('payday-laptop-7');
+print((await dlg.innerText()).slice(0,800));
 print((await dlg.locator('button:visible').allInnerTexts()).join(' | '));
+await dlg.getByRole('button', {name:'Close'}).first().click().catch(()=>{});
+await page.getByRole('tab', {name:'Activity'}).click();
+await page.waitForTimeout(3000);
+await t.snap('payday-laptop-8');
+const x = await page.locator('body').innerText(); const i = x.indexOf('All activity'); print(x.slice(i, i+900));
