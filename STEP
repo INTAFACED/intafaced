@@ -1,5 +1,2 @@
-await t.go('/card');
-await page.waitForTimeout(3000);
-await t.snap('card-laptop-0');
-console.log(page.url());
-console.log((await page.locator('body').innerText()).slice(0,2500));
+const s = (await page.locator('body').innerText()).slice(0,2000);
+return s;
