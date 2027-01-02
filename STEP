@@ -1,5 +1,3 @@
-const w = async(n=3000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
-await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(7000); await t.snap('p05-desk-again');
-print('OFFERS', await page.getByRole('button', { name: /^Pay with/ }).count(), /BTC long \| Closed/.test(await w()));
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(6000);
-await page.getByText('What your wins can pay for').click(); await page.waitForTimeout(6000); await t.snap('p06-payday'); print('PAYDAY', await w(1600));
+const w = async(n=1200)=>(await page.locator('[role=dialog]').last().innerText().catch(async()=>page.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,n);
+await page.getByText('Choose my Friday').click(); await page.waitForTimeout(2000); await t.snap('p07-friday'); print('FRIDAY', await w());
+print(JSON.stringify((await page.locator('[role=dialog]').last().getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' '))), JSON.stringify(await page.locator('[role=dialog] input').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label'), i.type, i.value]))));
