@@ -1,4 +1,8 @@
 const s = globalThis.seller, p = s.page;
-await p.getByRole('button',{name:'← Get paid'}).click(); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:/^Online shop/}).first().click(); await p.waitForTimeout(3000); await s.snap('shop-online');
-return (await p.locator('main').last().innerText()).slice(0,900)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))));
+const [dl] = await Promise.all([p.waitForEvent('download',{timeout:15000}).catch(()=>null), p.getByRole('button',{name:'Save this month'}).click()]);
+let file='no download';
+if (dl) { const path = await dl.path(); const fs = await import('node:fs/promises'); file = dl.suggestedFilename()+'\n'+(await fs.readFile(path,'utf8')).slice(0,1500); }
+await p.getByRole('textbox',{name:'Shop name'}).or(p.getByPlaceholder('Shop name')).first().fill('Corner web shop');
+await p.getByPlaceholder('https://shop.example').fill('https://shop.example');
+await p.getByRole('button',{name:'Connect',exact:true}).click(); await p.waitForTimeout(4000); await s.snap('shop-connected');
+return file+'\n---\n'+(await p.locator('main').last().innerText()).slice(0,900).replace(/ifk_[A-Za-z0-9_-]+|[A-Za-z0-9_-]{30,}/g,'‹key›');
