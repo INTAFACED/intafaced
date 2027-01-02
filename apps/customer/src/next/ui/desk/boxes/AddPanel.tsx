@@ -13,7 +13,7 @@ import type { Kind } from './kinds';
 import { type Rect, type Side, stand } from './layout';
 import { Picture } from './Picture';
 import { place } from './place';
-import { makesRoom, places } from './places';
+import { makesRoom, type Place, places } from './places';
 import type { Now } from './store';
 import { WHY } from './why';
 
@@ -86,6 +86,12 @@ export function AddPanel({ close }: { close: () => void }) {
     grid.current!.querySelector('button')?.focus();
     return () => clearTimeout(rests.current);
   }, []);
+  // The keys that the panels name on their buttons mean nothing until this is gone, so they aren't named either.
+  useLayoutEffect(() => {
+    const { root } = hand;
+    root?.setAttribute('data-adds', '');
+    return () => root?.removeAttribute('data-adds');
+  }, [hand]);
   const where = (): string => {
     if (!here) return 'Close a panel to make room.';
     const { spot } = here,
@@ -114,6 +120,8 @@ export function AddPanel({ close }: { close: () => void }) {
     return a && b ? [a.id, b.id] : null;
   }
   const keyed = (e: KeyboardEvent): void => {
+    // It belongs to the picture that has the keyboard, and never to the order behind.
+    if (e.key === 'Enter') e.stopPropagation();
     const n = Number(e.key);
     if (!Number.isInteger(n) || n < 1 || n > all.length || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
@@ -122,7 +130,16 @@ export function AddPanel({ close }: { close: () => void }) {
   };
   const words = where();
   return (
-    <div className="addGrid" ref={grid} onKeyDown={keyed} onPointerLeave={() => clearTimeout(rests.current)}>
+    <div
+      className="addGrid"
+      ref={grid}
+      onKeyDown={keyed}
+      onMouseDown={(e) => {
+        // A press between the pictures takes the keyboard from none of them.
+        if (!(e.target as Element).closest('button')) e.preventDefault();
+      }}
+      onPointerLeave={() => clearTimeout(rests.current)}
+    >
       {GROUPS.map(([title, them]) => (
         <div role="group" aria-label={title} key={title} style={{ '--many': Math.ceil(them.length / 2) } as CSSProperties}>
           <small className="popName">{title}</small>
@@ -235,10 +252,10 @@ export function AddPanel({ close }: { close: () => void }) {
                   onClick={() => put(kind, i, false)}
                   ref={(el) => {
                     if (!el) return;
-                    const down = under(p.rect, 30);
-                    // The one that is shown has its name in the middle, so its number stands in the corner.
-                    el.style.left = (i === at ? p.rect.x + 16 : p.rect.x + p.rect.w / 2) + 'px';
-                    el.style.top = p.rect.y + down + (i === at ? 16 : (p.rect.h - down) / 2) + 'px';
+                    // The one that is shown says its number in its corner.
+                    const at0 = i === at ? { x: p.rect.x + 16, y: p.rect.y + under(p.rect, 30) + 16 } : inSight(p);
+                    el.style.left = at0.x + 'px';
+                    el.style.top = at0.y + 'px';
                   }}
                 >
                   {i + 1}
@@ -249,6 +266,11 @@ export function AddPanel({ close }: { close: () => void }) {
         )}
     </div>
   );
+  /** Its number, and further down where this window would cover it. */
+  function inSight({ mark, rect }: Place): { x: number; y: number } {
+    const down = rect.y + under(rect, 30);
+    return { x: mark.x, y: mark.y < down + 14 && down > rect.y ? (down + rect.y + rect.h) / 2 : mark.y };
+  }
   /** How much of a place lies behind this window, from its top. Nothing when less than `least` would be left of it. */
   function under(r: Rect, least: number): number {
     const over = grid.current?.closest('[popover]');

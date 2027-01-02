@@ -26,7 +26,7 @@ export default {
   for: 'Arranges panels the way a person works, saves that under a name and takes any panel to a window of its own.',
   never: [
     'No layout change touches an order or a draft.',
-    'A new panel shows what it looks like and where it will stand before the press, and lands exactly there. Until the press nothing on the desk changes.',
+    'A new panel lands where outlined.',
     'What is saved holds no approval and no order.',
     'A window that couldn’t open gives its panels back.',
     'Somebody new on an ultrawide begins on the Pro desk. A desk somebody chose is never replaced.',

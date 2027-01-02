@@ -718,6 +718,9 @@
     z-index: 8;
     pointer-events: none;
   }
+  & [data-adds] .box kbd {
+    visibility: hidden;
+  }
   & [data-drag] .addPlaces {
     display: none;
   }
@@ -772,7 +775,9 @@
     color: var(--text);
     background: var(--glass);
     border-radius: var(--r);
-    box-shadow: var(--hair);
+    box-shadow:
+      var(--hair),
+      0 0 0 3px var(--panel);
     pointer-events: auto;
     cursor: pointer;
   }
