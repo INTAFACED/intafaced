@@ -101,8 +101,8 @@ export interface Passage {
   readonly from: Time | null;
   /** The last block that is in the list. The wallet itself is read apart from it, and can be ahead. */
   readonly whole?: number;
-  /** The reader of this network is behind the chain: what moved there after this moment isn't in the list yet. Left out: it is up to date. */
-  readonly behindSince?: Time;
+  /** The reader of this network is behind the chain: what moved there after this moment isn't in the list yet. Null: nothing is. Left out: it is up to date. */
+  readonly behindSince?: Time | null;
   /** The coins that are looked for there. Null: all of them. */
   readonly coins: readonly string[] | null;
   readonly rows: readonly Passed[];
@@ -205,7 +205,7 @@ const passageOn = perKey((key) => {
             chainId,
             from: asOfHeight === null ? null : reach,
             ...(asOfHeight === null ? {} : { whole: asOfHeight }),
-            ...(behindSince === undefined ? {} : { behindSince: behindSince * 1000 }),
+            ...(behindSince === undefined ? {} : { behindSince: behindSince && behindSince * 1000 }),
             coins: coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
             costs: rows.flatMap((row) => costOf(row, name, coin, address)),
@@ -567,9 +567,15 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const sent = take(departed(get), 'trading', `Your transfers to others ${trading}`);
   const beside = take(apart(get), 'trading', `Rewards, and transfers with sub-accounts and vaults ${trading}`);
   const wallets = passages(get);
-  const passed = wallets.flatMap(
-    ({ name, chainId, now }) => take(now, 'wallet', `Your wallet transfers on ${name} couldn’t be read`, { chainId }) ?? [],
-  );
+  const passed = wallets.flatMap(({ name, chainId, now }): Passage[] => {
+    const words = `Your wallet transfers on ${name} couldn’t be read`;
+    const one = take(now, 'wallet', words, { chainId });
+    if (!one || one.behindSince === undefined || (has(now) && !now.late)) return one ? [one] : [];
+    // it was behind when it last answered, and nobody can say how far it is now
+    gaps.push({ of: 'wallet', words, chainId, came: true });
+    const { behindSince: _, ...rest } = one;
+    return [rest];
+  });
   const bank = spendingKept(get) !== null;
   // without it a payment into Spending would read as money sent to a stranger
   const into = bank ? take(intoSpending(get), 'spending', 'The deposit address of Spending couldn’t be read') : null;

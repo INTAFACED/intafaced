@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
+import { OUR_CONTRACTS } from '@intafaced/personal-pay-vault/nobodys';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
@@ -208,7 +209,9 @@ describe('somebody pays from an exchange', () => {
     const [eve, to] = [await w.stranger(), elsewhere()];
     const asks = (one: string) => ({ params: { id }, body: { id: randomUUID(), to: one, amount: '10' } });
     expect(await w.no(eve, call.OPEN_REST_CREATE, asks(eve.wallet.address))).toBe('404 get_paid.not_found');
-    for (const nowhere of [`0x${'0'.repeat(40)}`, sam.wallet.address, w.app.network.at.token])
+    const ours = Object.values(OUR_CONTRACTS).flatMap((at) => at(w.app.network.at));
+    expect(ours.length).toBeGreaterThan(5);
+    for (const nowhere of [`0x${'0'.repeat(40)}`, sam.wallet.address, w.app.network.at.token, ...ours])
       expect(await w.no(sam, call.OPEN_REST_CREATE, asks(nowhere))).toBe('400 get_paid.address_wrong');
     const { toSign } = await w.ok(sam, call.OPEN_REST_CREATE, asks(to.address));
     // Whoever only has the private page, without the wallet, signs with another one.

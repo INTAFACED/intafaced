@@ -36,7 +36,7 @@ const fetchFn: typeof fetch = async (input) => {
   const { status, body } = answer(pathname);
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 };
-const atTrade = { url: 'http://svc-trade:4004', secret: 'TEST secret of thirty-two letters or more', fetchFn };
+const atTrade = { url: 'http://svc-trade:4004', secret: 'TEST secret of thirty-two letters or more', s2s: undefined, fetchFn };
 const signs = (act: Act, closesFor?: ClosesFor) =>
   whilePaused({
     pauses: { paused: async () => ({ now: true, changedAt: new Date(NOW - 60_000) }) },

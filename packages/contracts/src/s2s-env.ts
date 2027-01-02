@@ -22,6 +22,19 @@ export interface S2sEnv {
   S2S_SIGNING_KEY?: string | undefined;
 }
 
+/** How a service signs what it asks of another one: with the key of its own, and with nothing else where that is all the other one takes. */
+export interface CallerKey {
+  readonly signer: ServiceSigner;
+  readonly mode: ServiceAuthMode;
+}
+/** Undefined: no keys are handed out here. */
+export function callerKey(env: S2sEnv, self: ServiceName): CallerKey | undefined {
+  const { signer, s2sMode: mode } = s2sFromEnv(env, self);
+  if (mode !== undefined && signer === undefined)
+    throw new ServiceKeyError(`S2S_AUTH_MODE=${mode}: ${self} calls other services and has no key`);
+  return signer && mode && { signer, mode };
+}
+
 export function s2sFromEnv(env: S2sEnv, self: ServiceName): S2sFromEnv {
   const mode = env.S2S_AUTH_MODE;
   if (mode === undefined || mode === 'off') return {};
