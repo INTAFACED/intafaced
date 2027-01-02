@@ -1,2 +1,10 @@
-console.log('url', page.url());
-console.log((await page.locator('body').innerText()).slice(0,1500));
+const p = await home === undefined ? null : await open('phone');
+const txt = async (pg) => (await pg.locator('body').innerText());
+const say = async (label) => { const s = await txt(t.page); const i = s.indexOf('You can spend $'); print(label, JSON.stringify((s.match(/You can spend[^\n]*/g)||[]))); };
+await say('laptop before');
+await p.page.getByRole('button', { name: 'Stop now', exact: true }).click();
+await p.page.waitForTimeout(3000);
+await p.snap('p-after-stop');
+await t.page.waitForTimeout(3000);
+await say('laptop after phone stop');
+await t.snap('l-after-stop');
