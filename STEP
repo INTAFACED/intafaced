@@ -1,13 +1,8 @@
 t = await open('phone');
 const page = t.page;
-const out = {};
 await page.getByRole('button', { name: 'Close this page' }).click({ timeout: 2000 }).catch(() => {});
 await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(5000);
-for (const [q, name] of [['move my btc stop to 46000', 'review-move-stop'], ['remove my btc stop loss', 'review-remove-stop']]) {
-  try { await t.ask(q); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap(name);
-    out[name] = (await page.getByRole('dialog').last().innerText()).slice(0, 900);
-  } catch (e) { out[name] = String(e).slice(0, 600) + String(await kit.pressable(page)).slice(0, 600); }
-  await page.getByRole('button', { name: /^(Dismiss|Close|Back|Close search)$/ }).filter({visible:true}).last().click({ timeout: 2000 }).catch(() => {});
-  await page.getByRole('button', { name: 'Close search' }).click({ timeout: 1000 }).catch(() => {});
-}
-return out;
+await t.ask('remove my btc stop loss'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap('review-remove-stop');
+const r = (await page.getByRole('dialog').last().innerText()).slice(0, 900);
+await page.getByRole('button', { name: 'Close this page' }).click({ timeout: 2000 }).catch(() => {});
+return r;
