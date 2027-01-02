@@ -72,6 +72,14 @@ export function renewing(quiet: () => boolean, written: Set<HTMLElement>, gone: 
     if (now - performance.timeOrigin < OLD_MS || now - touched < HIDDEN_MS) return false;
     return (now - touched >= STILL_MS || (since !== null && now - since >= HIDDEN_MS)) && nothingBegun(written) && quiet();
   };
+  // Whoever serves the page and wants to load it anew asks first (`tooling/beta/beta-front.mjs`, when somebody's first dollars came).
+  addEventListener(
+    'intafaced:may-load-anew',
+    (asks) => {
+      if (!nothingBegun(written) || !quiet()) asks.preventDefault();
+    },
+    { signal: gone },
+  );
   const look = async (): Promise<void> => {
     for (const el of written) if (!wroteIn(el)) written.delete(el);
     if (asking || !may() || Date.now() - asked < ASK_MS) return;
