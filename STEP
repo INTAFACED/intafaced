@@ -1,4 +1,10 @@
-await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
-await t.go('/my/pay'); await page.waitForTimeout(3000);
-await t.snap('pay-room');
-return { url: page.url().replace(/^https?:\/\/[^/]+/, ''), press: (await kit.pressable(page)).slice(0,2000), body: (await page.locator('body').innerText()).slice(-900) };
+const box = page.getByRole('textbox', { name: 'Pay to' });
+await box.fill('From: Test Apartment Account: 0000000001 Total: USD 30.55 Due: 2099-01-15 Reference: WATER-9');
+await page.waitForTimeout(800);
+const before = page.url().replace(/^https?:\/\/[^/]+/, '');
+await t.snap('oneline-before');
+await box.press('Enter');
+await page.waitForTimeout(3000);
+await t.snap('oneline-after');
+const b = await page.locator('body').innerText();
+return { before, after: page.url().replace(/^https?:\/\/[^/]+/, ''), tail: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+900), press: (await kit.pressable(page)).slice(-700) };
