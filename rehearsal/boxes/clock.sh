@@ -1,0 +1,1 @@
+timedatectl | grep synchronized
