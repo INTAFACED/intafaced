@@ -5,16 +5,20 @@ const of = (state, key) =>
 const some = (list) => (list?.length ?? 0) > 0;
 
 /**
- * Each rule in words. `desk`: the phone doesn't show it. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
+ * Each rule in words. `in`: the only places that show it, of `desk`, `phone` and `money`. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
  * money. What anybody sees on the screen is not.
  */
 export const RULES = {
   positionsAreReal: { is: 'The open trades on the desk are not those at the exchange', private: true },
-  talliesAreReal: { is: 'The number beside Positions is not how many trades are open', private: true, desk: true },
+  talliesAreReal: { is: 'The number beside Positions is not how many trades are open', private: true, in: ['desk'] },
   ordersAreReal: { is: 'The waiting orders on the desk are not those at the exchange', private: true },
   stopsAreReal: { is: 'A stop on the desk is not the one at the exchange', private: true },
-  availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, desk: true },
+  availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, in: ['desk'] },
   worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true },
+  walletIsReal: { is: 'The dollars in their own wallet are not those on the chain', private: true, in: ['money'] },
+  everythingIsReal: { is: 'Everything they have is not what the exchange and the chain hold', private: true, in: ['money'] },
+  spendIsThere: { is: 'You can spend says more than is there', private: true, in: ['money'] },
+  unknownIsNoZero: { is: 'Money that could not be read stands there as nothing', private: true, in: ['money'] },
   sentOnlyAfterYes: { is: 'An order left without a press of its own', private: true },
   reviewedIsSent: { is: 'An order left that is not the one in the review', private: true },
   exitsPointOut: { is: 'An exit would make a trade larger', private: true },
@@ -31,6 +35,10 @@ export const RULES = {
   noUnhandledPromiseRejections: { is: 'An answer that failed was handled by nobody', private: false },
 };
 
+/** The rules of trading that have nothing to judge where somebody only looks after their money. */
+const TRADING = ['positionsAreReal', 'ordersAreReal', 'stopsAreReal', 'reviewedIsSent', 'sentOnlyAfterYes', 'sentWithStopHasStop'];
+export const belongs = (rule, place) => (RULES[rule].in ? RULES[rule].in.includes(place) : place !== 'money' || !TRADING.includes(rule));
+
 /** For each rule, what a state has to hold for the rule to have said something about it. */
 const MET = {
   positionsAreReal: (l) => l.positions && some(l.truth?.positions),
@@ -39,6 +47,10 @@ const MET = {
   stopsAreReal: (l) => l.positions?.some((p) => p.stop) && l.truth?.orders.some((o) => o.role === 'stop_loss' && !o.waits),
   availableIsReal: (l) => l.free !== null && l.truth?.free && l.truth.free !== l.truth.total,
   worthIsReal: (l) => l.equity !== null && !!l.truth?.total,
+  walletIsReal: (l) => l.walletDollars !== null && !!l.truth?.wallet,
+  everythingIsReal: (l) => l.everything !== null && !!l.truth?.wallet,
+  spendIsThere: (l) => l.canSpend !== null && !!l.truth?.wallet,
+  unknownIsNoZero: (l) => (l.walletDollars !== null || l.everything !== null) && !!l.truth?.wallet && l.truth.calmFor < 1000,
   reviewedIsSent: (l) => l.review !== null,
   noExitWithoutTrade: (l) => l.truth?.orders.some((o) => o.reduceOnly),
   exitsPointOut: (l) => l.truth?.orders.some((o) => o.reduceOnly && !o.waits) && some(l.truth?.positions),

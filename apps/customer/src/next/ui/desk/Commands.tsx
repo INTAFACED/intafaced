@@ -26,7 +26,7 @@ import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { labPlaces } from '../../base/lab-of.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
-import { placesAtTradingView, tradingViewSaid } from '../../base/tradingview.ts';
+import { tradingViewSaid } from '../../base/tradingview.ts';
 import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../../base/replay-of.ts';
 import { toOwnTrades } from '../replay/own-trades';
@@ -954,7 +954,6 @@ export function Commands({
       ...places,
       ...(shell.connected ? labPlaces(p, { here: () => chart?.market ?? market, visit: (to) => go(to.room, to.market, to.part) }) : []),
       ...(shell.connected ? placesNextDoor(p.nextDoor) : []),
-      ...placesAtTradingView(p, chart?.market ?? market, () => wishes.chart()?.set.step),
       ...scanPlaces(
         newest,
         openScan,

@@ -28,7 +28,8 @@ const parsed = (text) => {
 
 /**
  * `kit` is the walk's own (tooling/walk/kit.mjs). `jar` and `kept` are what the browser of somebody signed in holds, its cookies and its memory (the key
- * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices' or 'all'. `plant` makes one thing
+ * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices', 'all', or 'money' for the
+ * rooms where money lives. `plant` makes one thing
  * wrong on purpose (plants.mjs).
  */
 export async function world({
@@ -42,6 +43,8 @@ export async function world({
   keys = path.join(process.env.RUNNER_TEMP, 'door'),
 }) {
   const [host, port] = kit.here.door.split(':');
+  // The chain is asked as the life test asks it. That file runs on a walk's machine alone, so it comes only when it is needed.
+  const { DOLLAR, node, onChain, transfers } = mood === 'money' ? await import('../life/world.mjs') : {};
   const exchange = async (at, more) => {
     const r = await fetch(kit.here.exchange + at, {
       ...(more && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(more) }),
@@ -186,8 +189,34 @@ export async function world({
   };
 
   const calm = () => now.sky === null && !now.lose && !now.never && Date.now() > now.until;
+  /** The person's own wallet, asked of the chain. Dollars in millionths, ETH in 10^-18. */
+  const wallet = async () => {
+    const [dollars, eth] = await Promise.all([onChain(owner), node('eth_getBalance', [owner, 'latest'])]);
+    return { dollars: String(Number(dollars) / 1e6), eth: String(Number(BigInt(eth)) / 1e18) };
+  };
+  /** Real test dollars on the test chain, from or to whoever gave the person their first ones. */
+  async function dollars(way, amount) {
+    const payer = (await transfers(owner)).find((x) => x.to === owner.toLowerCase())?.from;
+    if (!payer) throw new Error('nobody ever sent this person a dollar');
+    const [from, to] = way === 'arrive' ? [payer, owner] : [owner, payer];
+    const data = `0xa9059cbb${to.slice(2).toLowerCase().padStart(64, '0')}${BigInt(Math.round(amount * 1e6))
+      .toString(16)
+      .padStart(64, '0')}`;
+    await node('anvil_impersonateAccount', [from]);
+    // Whoever gives has to pay the network. The person keeps exactly the ETH they have, as the page shows it.
+    const had = await node('eth_getBalance', [from, 'latest']);
+    await node('anvil_setBalance', [from, '0x8ac7230489e80000']);
+    await node('eth_sendTransaction', [{ from, to: DOLLAR, data }]);
+    await node('anvil_setBalance', [from, had]);
+  }
+
   async function truth() {
-    const [positions, orders, balances] = await Promise.all([ofAccount('/positions'), ofAccount('/open-orders'), ofAccount('/balances')]);
+    const [positions, orders, balances, own] = await Promise.all([
+      ofAccount('/positions'),
+      ofAccount('/open-orders'),
+      ofAccount('/balances'),
+      mood === 'money' ? wallet() : null,
+    ]);
     const dollars = balances.find((b) => b.asset === 'USDC');
     const seen = {
       at: Date.now(),
@@ -217,6 +246,7 @@ export async function world({
       })),
       free: dollars?.free ?? null,
       total: dollars?.total ?? null,
+      wallet: own,
       prices: now.prices,
     };
     return {
@@ -254,7 +284,8 @@ export async function world({
       now.prices[coin] = Number((now.prices[coin] * by).toPrecision(5));
       now.marks.push({ at: Date.now(), market: `${coin}-PERP`, price: now.prices[coin] });
       await mark(coin, now.prices[coin]);
-    } else if (kind.startsWith('elsewhere ')) await elsewhere(kind.slice(10), `${coin}-PERP`);
+    } else if (kind.startsWith('dollars ')) await dollars(kind.slice(8), by);
+    else if (kind.startsWith('elsewhere ')) await elsewhere(kind.slice(10), `${coin}-PERP`);
     else if (kind === 'thin book') await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(by) });
     else if (SKIES[kind]) {
       now.sky = kind;
@@ -269,7 +300,7 @@ export async function world({
   const AFTER = {
     again: async (one) => {
       const o = one.intent?.kind === 'place_orders' ? one.intent.orders[0] : one.intent;
-      if (o?.kind !== 'place_order' || o.reduceOnly || o.trigger) return;
+      if (o?.kind !== 'place_order' || o.trigger) return;
       const name = `${one.name}-again`;
       now.sent.push({ ...one, at: Date.now(), name, said: undefined });
       await direct({ ...o, clientOrderKey: name });

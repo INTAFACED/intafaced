@@ -26,19 +26,19 @@ export default {
   'Enter an amount in dollars, for example 200.': 'Escribe un importe en dólares, por ejemplo 200.',
   'Available to borrow: {cash} more.': 'Disponible para pedir: {cash} más.',
   'Available to borrow: {cash}, {share} of your {coin}’s value.': 'Disponible para pedir: {cash}, {share} del valor de tus {coin}.',
-  'Borrowing…': 'Pidiendo…',
+  'Borrowing…': 'Pidiendo prestado…',
   'No connection. Nothing was sent. Try again once you’re back online.':
     'Sin conexión. No se envió nada. Inténtalo de nuevo cuando vuelvas a tener conexión.',
   'Check the account, name, amount and date. No new transfer was started.':
     'Comprueba la cuenta, el nombre, el importe y la fecha. No se inició ninguna transferencia nueva.',
   'The bank refused this payment. Nothing was sent.': 'El banco rechazó este pago. No se envió nada.',
   'The bank couldn’t be reached. Nothing was sent. Try again.': 'No se pudo contactar con el banco. No se envió nada. Inténtalo de nuevo.',
-  'Hold to borrow': 'Mantén pulsado para pedir',
-  'Hold to borrow {brief}': 'Mantén pulsado para pedir {brief}',
+  'Hold to borrow': 'Mantén pulsado para pedir prestado',
+  'Hold to borrow {brief}': 'Mantén pulsado para pedir {brief} prestados',
   '{brief} repaid.': '{brief} devueltos.',
   'Paid from Trading. Your collateral is released as you repay.': 'Pagado desde Trading. Tu garantía se libera a medida que devuelves.',
   'Loan repaid. Your collateral is released.': 'Préstamo devuelto. Tu garantía está liberada.',
-  'Borrow more': 'Pedir más',
+  'Borrow more': 'Pedir más prestado',
   'Loan at checkout': 'Préstamo al pagar',
   'Off. Turn it on, and a shop payment you can’t cover offers a loan. Your wallet, savings and free dollars in Trading go first, and you sign each loan.':
     'Desactivado. Actívalo, y un pago en una tienda que no puedas cubrir ofrece un préstamo. Primero van tu billetera, tus ahorros y los dólares libres en Trading, y firmas cada préstamo.',
@@ -727,7 +727,7 @@ export default {
   '{saysOf} It is {dollars}.': '{saysOf} Son {dollars}.',
   'No response right now. Don’t pay this again.': 'Ahora no hay respuesta. No pagues esto de nuevo.',
   'Hide code': 'Ocultar código',
-  'On your phone, open Pay and press Scan.': 'En tu teléfono, abre Pay y pulsa Escanear.',
+  'On your phone, open Pay and press Scan.': 'En tu teléfono, abre Pagar y pulsa Escanear.',
   'in about {seconds} seconds': 'en unos {seconds} segundos',
   'Your transfers can’t be read right now, so money may already be on its way. Keep this page open.':
     'Ahora no se pueden leer tus transferencias, así que puede haber dinero en camino. Deja esta página abierta.',
