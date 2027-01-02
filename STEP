@@ -1,4 +1,10 @@
-const bt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,1500);
-print('1) ' + await bt());
-const w = page.locator('.which-number button'); print('buttons ' + await w.count());
-if (await w.count()) { await w.last().click(); await page.waitForTimeout(3500); print('2) ' + await bt()); await t.snap('lista-total'); }
+const u = (p) => new URL(p, page.url()).href; const bt = async (p=page) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(60,900);
+const A='0x'+'1a'.repeat(20), B='0x'+'2b'.repeat(20), C='0x'+'3c'.repeat(20);
+await page.goto(u('/my/payouts/new')); await page.waitForTimeout(3500);
+await page.locator('.po-form input').first().fill('Febrero'); await page.locator('textarea').fill(`${A};12,50;Ana\n${B};100,25;Luis\n${C};1.000;Eva`);
+await page.locator('.po-form button[type=submit]').click(); await page.waitForTimeout(4500); print('form known: ' + await bt());
+await page.goto(u('/my/payouts/new')); await page.waitForTimeout(3000);
+await page.locator('.po-form input').first().fill('Marzo'); await page.locator('textarea').fill(`${A};12,50;Ana\n${B};100,25;Luis`);
+await page.locator('.po-form button[type=submit]').click(); await page.waitForTimeout(4500); print('small: ' + await bt()); await t.snap('lista-suma');
+globalThis.ph = await home('phone'); const q = ph.page; await q.evaluate(() => localStorage.setItem('if.speech','es'));
+await q.goto(new URL('/my/payouts/new', q.url()).href); await q.waitForTimeout(4500); print('phone ' + (await q.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,300));
