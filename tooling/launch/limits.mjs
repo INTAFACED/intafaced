@@ -19,6 +19,8 @@ const HELD = 100;
 /** Somebody new comes this often: a hundred in twenty minutes. Whoever comes has everything read for the first time. */
 const COMES_EVERY_MS = Number(process.env.COMES_EVERY_SECONDS || '12') * 1_000;
 const SETTLE_MS = 60_000;
+/** Until everybody who came has seen all of their money once, or this long. */
+const ALL_THERE_MS = 900_000;
 const LOOK_MS = 180_000;
 const REFUSES_MS = 300_000;
 /** Money. A list of waiting orders carries the time it was read, which the page shows, and is told beside it. */
@@ -108,6 +110,7 @@ export async function limits({ note, fail, ca, report }) {
   const out = [];
   const waits = [];
   let stopped = 0;
+  const news = [];
   const come = (people, traders) =>
     new Promise((yes, no) => {
       const workerData = {
@@ -129,6 +132,7 @@ export async function limits({ note, fail, ca, report }) {
         else if (one.pressed) presses.push(one);
         else if (one.report) reports.push(one.report);
         else if (one.stopped) stopped += 1;
+        else if (one.isNew !== undefined) news.push(one.isNew);
         else if (one.stayedOut) out.push(one.stayedOut);
         else if (one.gotIn) waits.push(one.gotIn);
       });
@@ -242,6 +246,20 @@ export async function limits({ note, fail, ca, report }) {
     const wait = waits.splice(0).sort((a, b) => a - b);
     note(
       `${people} people are in; the newest connected a wallet and opened their desk in ${seconds(at(wait, 0.5))}, the slowest in ${seconds(wait.at(-1) ?? 0)}`,
+    );
+    const from = Date.now();
+    let isNew = 1;
+    while (isNew > 0 && Date.now() - from < ALL_THERE_MS) {
+      await pause(5_000);
+      news.length = 0;
+      everybody('new');
+      while (news.length < crowds.length) await pause(50);
+      isNew = news.reduce((n, one) => n + one, 0);
+    }
+    note(
+      isNew === 0
+        ? `everybody had seen all of their money ${seconds(Date.now() - from)} after the last one came`
+        : `${isNew} of ${people} had not seen all of their money ${seconds(Date.now() - from)} after the last one came`,
     );
     await pause(SETTLE_MS);
     const row = await look(`${people} people`, LOOK_MS);
