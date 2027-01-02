@@ -1,6 +1,6 @@
 const pg = mm.t.page;
-await pg.getByRole('button', { name: 'Wallet', exact: true }).click();
-await pg.waitForTimeout(3000);
-await mm.t.snap('mm-04-wallet');
-const a = await mm.asks().catch(e=>String(e));
-return { a, press: (await kit.pressable(pg)).slice(0,600) };
+await mm.yes(); await pg.waitForTimeout(3000);
+const out = [];
+for (let i=0;i<3;i++){ const a = await mm.asks().catch(e=>''); out.push(String(a).slice(0,300)); if(!a) break; await mm.yes(); await pg.waitForTimeout(3000); }
+await mm.t.snap('mm-05-after');
+return { out, url: pg.url(), text: (await pg.locator('body').innerText()).slice(0,1500) };
