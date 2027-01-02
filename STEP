@@ -1,3 +1,8 @@
 t = await open('phone'); const p = t.page; const d = p.getByRole('dialog', {name:'Protected money'});
-await d.getByRole('button', {name:'Connect main key'}).first().click(); await p.waitForTimeout(8000);
-print((await d.innerText()).split('Deposit')[0]); await t.snap('ck2');
+const creds = (await t.keep()).credentials; print('credentials: ' + creds.length);
+for (const c of creds) {
+  await p.evaluate((b64) => { const id = Uint8Array.from(atob(b64), x => x.charCodeAt(0)); const c = navigator.credentials; const prev = c.__base ?? (c.__base = c.get.bind(c)); c.get = (o) => o?.publicKey?.extensions?.prf ? prev({ ...o, publicKey: { ...o.publicKey, allowCredentials: [{ type: 'public-key', id }] } }) : prev(o); }, c.credentialId);
+  await d.getByRole('button', {name:'Connect main key'}).first().click().catch(()=>{}); await p.waitForTimeout(8000);
+  const x = (await d.innerText()).split('Deposit')[0]; if (!/another main key/.test(x) && /Main key/.test(await d.innerText()) && !/not connected/.test(await d.innerText())) { print('connected'); break; }
+}
+const y = await d.innerText(); print(y.slice(0,300)); print(y.split('Main key')[1]?.slice(0,60));
