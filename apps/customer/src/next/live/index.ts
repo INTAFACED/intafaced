@@ -55,6 +55,7 @@ import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote } from './lines/safe';
 import { safeMoneyKey, safeMoneyReading } from './lines/safe/reading';
 import * as market from './market';
+import { longAgo } from './past';
 import * as money from './money';
 import { spared } from './money/spared';
 import { asksWhich } from './money/copied';
@@ -1432,6 +1433,7 @@ const plug: Plug = {
   },
   prints: market.prints,
   candles: market.candles,
+  longAgo,
   lately: market.lately,
   interestSince: market.interestSince,
   hourlyRsi: market.hourlyRsi,

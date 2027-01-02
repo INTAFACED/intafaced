@@ -46,6 +46,7 @@ export const MODULE_IDS = [
   'get-paid',
   'savings',
   'money',
+  'payouts',
   'onchain-desk',
 ] as const;
 
@@ -91,6 +92,7 @@ export const MODULES: Readonly<Record<ModuleId, ModuleDef>> = {
   'get-paid': { id: 'get-paid', service: 'svc-get-paid', planes: ['protocol'], phase: '5', custodial: false },
   savings: { id: 'savings', service: 'svc-savings', planes: ['protocol'], phase: '5', custodial: false },
   money: { id: 'money', service: 'svc-money', planes: ['protocol'], phase: '5', custodial: false },
+  payouts: { id: 'payouts', service: 'svc-payout-desk', planes: ['protocol'], phase: '5', custodial: false },
   'onchain-desk': { id: 'onchain-desk', service: 'svc-onchain-desk', planes: ['protocol'], phase: '5', custodial: false },
 };
 

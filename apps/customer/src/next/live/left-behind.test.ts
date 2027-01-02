@@ -69,6 +69,7 @@ const BUILT: Readonly<Record<string, readonly string[]>> = {
   // These pass a name on. Whoever calls them is asked for it.
   'ui/desk/core.tsx': [],
   'live/copy/look-only.ts': [],
+  'ui/desk/past/past-plug.ts': [],
   'base/ticket-terms.ts': ['desk:order-preferences'],
   'base/use-loss-unit.ts': ['desk:order-unit', 'phone:order-unit'],
   'base/command/mine.ts': ['command'],

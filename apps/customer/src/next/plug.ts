@@ -1424,6 +1424,8 @@ export interface Plug {
   prints(market: MarketId): Live<readonly Print[]>; // newest first
   /** An open chart needs the current bar of its own interval, even for a market beside the ticket. */
   candles(market: MarketId, step: Step, use?: 'chart'): Live<readonly Candle[]> & { older(): Promise<boolean> };
+  /** What a market did long ago, to practise on its own chart: `ui/desk/past`. There `candles` ends at the chosen moment, for whoever asks. Absent: no such prices. */
+  longAgo?: import('./plug/past.ts').PastPart;
   /**
    * The last day of every market by the hour, kept by our service for everybody: a list draws its small lines from this one read and asks the
    * exchange for nothing. A market it has no day of is missing here; its own `candles` have it.

@@ -37,14 +37,14 @@ export const keySchema = z
  * The parts of the app that take promises. Each speaks only for its own. What `save` promises goes into the person's own savings: it isn't the token that
  * takes its number but our savings contract, which is where the money goes (`to`). It shows a number in the same words and right before the transfer.
  */
-export const ROOMS = ['people-pay', 'get-paid', 'save'] as const;
+export const ROOMS = ['people-pay', 'get-paid', 'save', 'payouts'] as const;
 export const roomSchema = z.enum(ROOMS);
 export type Room = (typeof ROOMS)[number];
 
 const ONE_LINE = new RegExp(String.raw`^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]*$`);
 /** What the payer reads about it later. It holds nothing about anybody that the payer didn't see. */
 export const whatSchema = z.object({
-  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund', 'saving']),
+  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund', 'saving', 'payout']),
   title: z.string().max(200).regex(ONE_LINE, 'one line of plain text'),
   /** What the one who is paid was called then. Null: whoever opens a link. */
   payee: z.string().min(1).max(80).regex(ONE_LINE, 'one line of plain text').nullable(),
@@ -287,6 +287,8 @@ export const cameBackSchema = z
       .array(z.string().regex(/^0x[0-9a-f]{64}$/))
       .min(1)
       .max(50),
+    /** It went straight to a partner and not into a contract, so no contract says what came back. Only a transfer of all of it to that wallet counts then. */
+    straight: z.literal(true).optional(),
   })
   .strict();
 export type CameBack = z.infer<typeof cameBackSchema>;

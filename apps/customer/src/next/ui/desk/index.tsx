@@ -99,6 +99,8 @@ import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './LeftToday';
+import { usePast } from './past/now.ts';
+import { PastSwitch } from './past/Switch.tsx';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
@@ -476,7 +478,8 @@ function Top() {
     asked = useSuggestion(p),
     /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null,
     /* a replay has its own way Home above the desk */ says = connected && p.replayAt === undefined,
-    recorded = useRecorded();
+    recorded = useRecorded(),
+    past = usePast();
   return (
     <header className="topbar">
       <button
@@ -490,7 +493,7 @@ function Top() {
         <img src={mark} alt="" />
         {says ? 'Home' : <span role="tooltip">Home</span>}
       </button>
-      <nav>{recorded ? <recorded.Bar now={recorded} /> : <DeskBar />}</nav>
+      <nav>{recorded ? <recorded.Bar now={recorded} /> : past ? <past.Bar now={past} /> : <DeskBar />}</nav>
       <button
         className="search"
         aria-label="Search"
@@ -1506,23 +1509,24 @@ function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId;
       <DeskEntrance>{plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}</DeskEntrance>
     </Engine.Provider>
   );
-  return plug.replay && plug.replayAt === undefined && recordedOn() ? (
-    <Times
-      plug={plug}
-      leave={rest.leave}
-      ahead={rest.ahead}
-      recorded={(then, market) => (
-        <Engine.Provider value={then}>
-          <DeskEntrance>
-            <RecordedWorkspace market={market} leave={rest.leave} bolder={rest.bolder} />
-          </DeskEntrance>
-        </Engine.Provider>
+  const then = (past: Plug, market: string) => (
+    <Engine.Provider value={past}>
+      <DeskEntrance>
+        <RecordedWorkspace market={market} leave={rest.leave} bolder={rest.bolder} />
+      </DeskEntrance>
+    </Engine.Provider>
+  );
+  if (plug.replayAt !== undefined) return now;
+  return (
+    <PastSwitch plug={plug} draw={then}>
+      {plug.replay && recordedOn() ? (
+        <Times plug={plug} leave={rest.leave} ahead={rest.ahead} recorded={then}>
+          {now}
+        </Times>
+      ) : (
+        now
       )}
-    >
-      {now}
-    </Times>
-  ) : (
-    now
+    </PastSwitch>
   );
 }
 /** Its market stays its own: the address goes on saying which one the desk of now shows. */

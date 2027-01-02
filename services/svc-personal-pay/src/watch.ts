@@ -27,7 +27,9 @@ import {
   refundsReadLock,
   spendRefundOf,
   spendTermsOf,
+  isStraight,
   togetherStep,
+  transferOf,
   type Fixed,
   type RefundRow,
   type SpendRow,
@@ -268,9 +270,9 @@ export class Watch {
     const open = await sql<SpendRow[]>`
       SELECT * FROM spends WHERE outcome IS NULL AND spend_id IS NOT NULL ORDER BY NOT is_signed, created_at LIMIT 5000`;
     await sideBySide(open.filter(isFixed), async (s) => {
-      if (!this.app.spends && s.put_in_before > head.finalTime) return;
+      if (!this.app.spends && !isStraight(s) && s.put_in_before > head.finalTime) return;
       try {
-        const now = await network.spendAt({ payer: s.from_wallet, id: s.spend_id }, head);
+        const now = isStraight(s) ? await this.straightAt(s, head) : await network.spendAt({ payer: s.from_wallet, id: s.spend_id }, head);
         if (now === null) {
           const outcome = (await this.isOver({ from: s.from_wallet, nonce: s.spend_id }, s.put_in_before, head)) ? 'missed' : null;
           if (s.seen !== null || outcome !== null)
@@ -280,13 +282,15 @@ export class Watch {
           return;
         }
         const { is, trace } = now;
-        const outcome = is !== 'held' && (await this.forGood(s, trace, { head, same: s.seen === is })) ? is : null;
+        const end = is !== 'held' ? is : s.told === 'kept' ? 'kept' : null;
+        const outcome = end !== null && (await this.forGood(s, trace, { head, same: s.seen === is })) ? end : null;
         // Where nothing waits, it leaves the wallet and arrives in one.
-        const leaves = is === 'held' || (is === 'paid' && s.until === 0n);
+        const left =
+          'left' in now && now.left !== undefined ? now.left : is === 'held' || (is === 'paid' && s.until === 0n) ? trace.tx : null;
         if (s.seen !== is || s.seen_block_hash !== trace.blockHash || outcome !== null)
           // Its next step is another call, so what was handed in for the one before says nothing about it.
           await sql`
-            UPDATE spends SET seen = ${is}, seen_tx = ${trace.tx}, left_tx = CASE WHEN ${leaves} THEN ${trace.tx} ELSE left_tx END, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL,
+            UPDATE spends SET seen = ${is}, seen_tx = ${trace.tx}, left_tx = coalesce(${left}, left_tx), seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL,
               sent_at = CASE WHEN seen IS DISTINCT FROM ${is} THEN NULL ELSE sent_at END, outcome = ${outcome}
             WHERE id = ${s.id} AND outcome IS NULL`;
       } catch (err) {
@@ -324,6 +328,23 @@ export class Watch {
         log.warn({ err: messageOf(err), refund: r.id }, 'a refund could not be read');
       }
     });
+  }
+  /**
+   * One that went straight to a partner. Our look at the network says whether it got there and whether it came back, and only between the two does the
+   * partner's word count.
+   */
+  private async straightAt(
+    s: Fixed,
+    head: Head,
+  ): Promise<{ readonly is: 'held' | 'paid' | 'returned'; readonly trace: Trace; readonly left?: Hex } | null> {
+    const { network } = this.app;
+    const there = await network.paymentAt(transferOf(s), head);
+    // Its number was taken away or used up for something else: it can't go there any more.
+    if (there === null || there.is === 'stopped') return there && { is: 'returned', trace: there.trace };
+    const left = there.trace.tx;
+    const back = s.came_tx === null ? null : await network.cameIn(s.came_tx, { to: s.from_wallet, units: BigInt(s.units) }, head);
+    if (back !== null && back.block >= there.trace.block) return { is: 'returned', trace: back, left };
+    return { is: s.told === 'paid' ? 'paid' : 'held', trace: there.trace, left };
   }
   /** Another refund came first, for good. The number of this one follows from what had come back before, so the contract never takes it any more. */
   private async isPassed(s: Fixed, before: bigint, { finalBlock }: Head): Promise<boolean> {
@@ -812,12 +833,16 @@ const needsCall = (sql: Db, { time }: Head) => sql`(
 
 /** The same for payments to a partner, and `spendStep`. */
 const needsStep = (sql: Db, { time }: Head) => sql`spend_id IS NOT NULL AND (
-  (seen IS NULL AND put_in_before > ${time} AND signature IS NOT NULL) OR (seen = 'held' AND (until <= ${time} OR said IS NOT NULL)))`;
+  (seen IS NULL AND put_in_before > ${time} AND signature IS NOT NULL) OR (seen = 'held' AND straight_signature IS NULL AND (until <= ${time} OR said IS NOT NULL)))`;
 /**
  * What a payment to a partner needs next: in, and then to whoever the partner's word says. Once its time is over it goes back, whatever they said: the contract
  * takes no later word, and this asks for none.
  */
 export function spendStep(network: Network, s: Fixed, { time }: Head): LinkCall | null {
+  if (isStraight(s)) {
+    if (s.seen !== null || s.signature === null || time >= s.put_in_before) return null;
+    return { to: network.at.token, data: network.payCall(transferOf(s), s.signature), leaves: true };
+  }
   const pay = (data: Hex, leaves = false): LinkCall => ({ to: network.pay, data, leaves });
   if (s.seen === null && s.from_savings !== null) {
     const both = time >= s.put_in_before ? null : togetherStep(s);

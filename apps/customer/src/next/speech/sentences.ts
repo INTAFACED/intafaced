@@ -1214,6 +1214,10 @@ export const REFUSED = {
     'Only people can be paid here. Nothing was sent.',
     'Acá solo se le puede pagar a personas. No se envió nada.',
   ],
+  'personal_pay.address_unknown': [
+    'That address isn’t from a partner we know. Nothing was sent.',
+    'Esa dirección no es de un socio que conozcamos. No se envió nada.',
+  ],
   'personal_pay.amount_wrong': [
     'This amount can’t be paid this way. Nothing was sent.',
     'Este monto no se puede pagar así. No se envió nada.',
