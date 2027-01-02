@@ -1,7 +1,8 @@
 const out={};
 const q=globalThis.pr;
-const h=q.page.getByRole('button',{name:'Hold to protect'}); await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox(); await q.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await q.page.mouse.down(); for(let k=0;k<6;k++){await q.draws(5); await new Promise(r=>setTimeout(r,500));} await q.page.mouse.up();
-for(let k=0;k<25;k++){await q.draws(5); await new Promise(r=>setTimeout(r,1800));}
-let s=await q.page.locator('body').innerText(); out.s=s.slice(-1500); out.err=await q.page.evaluate(()=>window.__err||null); await q.snap('p-prot-made');
-out.b=(await q.page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-12);
+await q.page.getByRole('button',{name:'Deposit'}).click(); for(let k=0;k<6;k++){await q.draws(5); await new Promise(r=>setTimeout(r,600));}
+out.in=await q.page.locator('input:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.closest('label')?.innerText||x.placeholder));
+const a=q.page.getByRole('textbox',{name:/amount|dollars|\$/i}).last(); await a.fill('400').catch(async()=>{await q.page.locator('input:visible').last().fill('400');}); for(let k=0;k<5;k++){await q.draws(5); await new Promise(r=>setTimeout(r,600));}
+out.b=(await q.page.getByRole('button').allInnerTexts()).filter(x=>/review|deposit|hold/i.test(x)).slice(-5);
+await q.snap('p-prot-deposit');
 return out;
