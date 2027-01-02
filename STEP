@@ -1,4 +1,3 @@
-const base=new URL(page.url()).origin;
-for(const s of ['/venue/session$','strategyRuns.list','accountCopy.get']){let hit=0;const re=new RegExp(s),m=u=>re.test(u.pathname),f=x=>{hit++;return x.fulfill({status:503,contentType:'application/json',body:'{}'})};await page.route(m,f);
-for(const w of ['/home','/money']){await page.goto(base+w,{waitUntil:'commit'}).catch(()=>{});await page.waitForTimeout(8500);const x=(await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ');
-print(s,w,'hits',hit,(x.match(/(Everything you have|What could be read|What you had[^$]*) \$[\d,.]+.{0,110}/)||['?'])[0])}await page.unroute(m,f)}
+const base=new URL(page.url()).origin;const m=u=>/accountCopy.get/.test(u.pathname),f=x=>x.fulfill({status:503,contentType:'application/json',body:'{}'});await page.route(m,f);
+await page.goto(base+'/money',{waitUntil:'commit'});for(const w of [8000,12000]){await page.waitForTimeout(w);const x=(await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').replace(/^.*?Desk /,'');print('money',w,x.slice(0,330),'| copy words:',(x.match(/[^.]{0,80}cop(y|ied)[^.]{0,80}\./gi)||[]).slice(0,3).join(' / '))}
+await page.goto(base+'/home',{waitUntil:'commit'});await page.waitForTimeout(12000);print('home',(await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').replace(/^.*?Desk /,'').slice(0,420));await page.unroute(m,f);
