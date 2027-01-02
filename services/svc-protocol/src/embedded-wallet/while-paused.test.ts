@@ -1,4 +1,6 @@
 import { FreezeUnanswered, SignInUnanswered, type Pause } from '@intafaced/feature-kit';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
+import { SETTLEMENT_ABI } from '@intafaced/onchain-desk-contract/signed';
 import { encodeFunctionData, maxUint256, parseAbi, zeroAddress, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FRESH_MS, whilePaused, type Act, type Transaction } from './while-paused.js';
@@ -74,6 +76,12 @@ const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>
   message: {},
 });
 const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
+/** An order's number ends with whose it is and its last second. */
+const endOrder = (of: Hex): Hex =>
+  encodeFunctionData({ abi: SETTLEMENT_ABI, functionName: 'invalidateOrder', args: [`0x${'ab'.repeat(32)}${of.slice(2)}6b49d200`] });
+/** It goes to the contract that fills the order, on the network that it is on. */
+const ends = (of: Hex, more: Partial<Transaction> = {}): Act =>
+  goes({ chainId: NETWORK.chainId, to: NETWORK.cow.settlement, data: endOrder(of), ...more });
 const approve = (units: bigint, who: Hex = SHOP): Hex => encodeFunctionData({ abi, functionName: 'approve', args: [who, units] });
 
 /** One for every road on which money, or a right to it, leaves a wallet in the app. */
@@ -209,6 +217,7 @@ const BACK: Readonly<Record<string, Act>> = {
   'the money in a link': typed('TakeBack', 'bytes32 link'),
   'a savings plan': typed('StopSavings', 'address person,uint256 number'),
   'a card': typed('EndCard', 'bytes32 cardId'),
+  'an order that whoever has it could still fill': ends(MINE),
   'an order that waits': typed('OrderCancellations', 'bytes[] orderUids'),
 };
 
@@ -294,6 +303,11 @@ it.each<[string, Act]>([
   ['with more behind it', goes({ data: `${approve(0n)}00` })],
   ['with something in the address', goes({ data: `0x095ea7b3${'1'.repeat(64)}${'0'.repeat(64)}` })],
   ['of another kind', goes({ data: `0xa9059cbb${approve(0n).slice(10)}` })],
+  ['to another contract, by the name of ending an order', ends(MINE, { to: SHOP })],
+  ['to that address on another network', ends(MINE, { chainId: 1 })],
+  ['of an order that somebody else signed', ends(SHOP)],
+  ['of an order, with coins beside it', ends(MINE, { value: '0x1' })],
+  ['of an order, with more behind it', ends(MINE, { data: `${endOrder(MINE)}00` })],
   ['with other fields', typed('TakeBack', 'address to,uint256 value')],
   ['with one field more', typed('CancelAuthorization', 'address authorizer,bytes32 nonce,address to')],
   ['without its fields', withTypes('TakeBack', {})],
