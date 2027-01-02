@@ -1,2 +1,3 @@
-const p = globalThis.ph; await p.getByRole('button',{name:'Sign in'}).first().click(); await p.waitForTimeout(3000);
-return [p.url(), (await p.locator('body').innerText()).slice(0,900), (await p.locator('input:visible, select:visible').evaluateAll(es=>es.map(e=>e.type+' '+(e.name||e.id)+' '+e.placeholder+' '+e.getAttribute('aria-label')))).join(' | '), (await p.locator('button:visible').allInnerTexts()).join(' | ')].join('\n');
+const p = globalThis.ph; await p.bringToFront(); await p.getByRole('button',{name:'Sign in'}).first().click({force:true, timeout:8000}); await p.waitForTimeout(3000);
+const dump = async () => [p.url(), (await p.locator('body').innerText()).slice(0,900), (await p.locator('input:visible, select:visible').evaluateAll(es=>es.map(e=>e.type+' '+(e.name||e.id)+' '+e.placeholder+' '+e.getAttribute('aria-label')))).join(' | '), (await p.locator('button:visible').allInnerTexts()).join(' | ')].join('\n');
+globalThis.dump = dump; return dump();
