@@ -1622,7 +1622,9 @@ export default {
     'Tu comprador escanea un código. Los dólares ({name}) llegan a tu billetera.',
   'Your computer has begun a connection. The six words appear here once your assistant starts.':
     'Tu computadora empezó una conexión. Las seis palabras aparecen aquí cuando arranque tu asistente.',
-  'Your customer opens Pay and presses Scan. It can be paid once.': 'Tu cliente abre Pay y pulsa Escanear. Se puede pagar una vez.',
+  'Pay with the INTAFACED app': 'Paga con la app de INTAFACED',
+  'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.':
+    'Tu cliente abre Pay en la app de INTAFACED y pulsa Escanear. Otras apps de bancos y billeteras no pueden pagar este código. Se puede pagar una vez.',
   'Your customers read who they pay. Now that is {name}.': 'Tus clientes leen a quién pagan. Ahora es {name}.',
   'Your daily limit lets {cash} go now.': 'Tu límite diario deja salir {cash} ahora.',
   'Your earlier purchase': 'Tu compra anterior',
