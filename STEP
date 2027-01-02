@@ -1,7 +1,15 @@
-const pg = p.page;
-const bill = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 1050.00\nDue: 2027-01-15\nReference: WATER-9';
-await pg.getByRole('textbox',{name:'Pay to'}).click(); await pg.evaluate((x)=>{ const el=document.activeElement; const dt=new DataTransfer(); dt.setData('text/plain',x); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); }, bill); await kit.wait(2500);
-const raw = pg.getByRole('textbox',{name:'Original invoice'});
-await raw.fill(bill); await kit.wait(2000); await pg.getByRole('button',{name:'Check account with bank'}).click(); await kit.wait(6000);
-await p.snap('a14-phone-bill');
-print((await pg.locator('body').innerText()).match(/Due 15[\s\S]{0,600}/)?.[0] ?? (await pg.locator('body').innerText()).slice(0,800));
+globalThis.retry = async (x, name) => {
+  const pg = x.page; let down = true; const asked = []; const t0 = Date.now();
+  await pg.route(/people-pay\/v1\/overview/, async (r) => { asked.push({ t: (Date.now()-t0)/1000, answered: !down }); if (down) return r.abort(); return r.continue(); });
+  await pg.goto('https://app.local-test.invalid/my/pay'); 
+  for (let i=0;i<60 && asked.length===0;i++) await kit.wait(250);
+  await kit.wait(1500); down = false; await x.snap(name+'-down');
+  const before = (await pg.locator('body').innerText()).match(/Loading balance|Loading[^\n]*|You can send[^\n]*/g);
+  let shown = null; const first = asked[0]?.t;
+  for (let i=0;i<90;i++) { const s = await pg.locator('body').innerText(); if (asked.some(a=>a.answered) && /You can send \$|You can spend \$|\$[\d,]+\.\d\d in your wallet|in all\./.test(s)) { shown = (Date.now()-t0)/1000; break; } await kit.wait(500); }
+  await x.snap(name+'-back');
+  await pg.unroute(/people-pay\/v1\/overview/);
+  print(name, JSON.stringify({ before, asked: asked.slice(0,6).map(a=>({t:(a.t-first).toFixed(1),answered:a.answered})), balanceAfterFirstAsk: shown && (shown-first).toFixed(1) }));
+};
+await retry(t, 'r1');
+await retry(p, 'r2-phone');
