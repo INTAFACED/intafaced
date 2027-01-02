@@ -120,9 +120,9 @@ function Yours({
 }): JSX.Element {
   const { view, bad: lost, busy, run } = useMore(cards),
     now = useKnown(usePlug().pay?.now),
-    over = (ask: CardAsk): string | null => (cards.signed(ask) ? null : limitNo(now, ask.amount)),
+    limitOf = (ask: CardAsk): string | null => (cards.signed(ask) ? null : limitNo(now, ask.amount)),
     // The ask says it already, where that is why a yes of theirs didn't go.
-    bad = view?.asks.some((ask) => over(ask) === lost) ? '' : lost,
+    bad = view?.asks.some((ask) => limitOf(ask) === lost) ? '' : lost,
     [makes, make] = useState<'once' | 'share' | null>(shares ? 'share' : null),
     [at, look] = useState<string | null>(null),
     all: readonly Any[] = view ? [...view.cards, ...view.lent] : [],
@@ -155,7 +155,7 @@ function Yours({
     ) : null;
   return (
     <Pane className="cd-more" label="More cards">
-      <Asks all={view?.asks ?? []} busy={busy} over={over} answer={(ask, yes) => void run(ask.id, () => cards.answer(ask, yes))} />
+      <Asks all={view?.asks ?? []} busy={busy} over={limitOf} answer={(ask, yes) => void run(ask.id, () => cards.answer(ask, yes))} />
       <h2>More cards</h2>
       {makes === 'once' ? (
         <Once

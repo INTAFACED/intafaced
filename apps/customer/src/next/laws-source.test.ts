@@ -14640,7 +14640,6 @@ ui/rooms/card/asks.tsx
   asks for # → amount
   asks for → amount
   costs=<RaiseLimit → amount
-  over=<Ask → amount
 ui/rooms/card/collect.tsx
   onChange=Printed code → target.value | target
 ui/rooms/card/laptop.tsx
@@ -14659,6 +14658,7 @@ ui/rooms/card/metal.tsx
   =tx → min·1 | min#1:max·0
   =ty → min·1 | min#1:max·0
 ui/rooms/card/more.tsx
+  =limitOf → amount
   Left without asking more from ## → left
   Limit Per day any 24 hours → limit
   One purchase, up to # → limit

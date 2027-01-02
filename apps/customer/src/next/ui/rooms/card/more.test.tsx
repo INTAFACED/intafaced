@@ -187,6 +187,14 @@ it('above what their own limit lets go it says so before the yes, and offers onl
   await press('No');
   expect(moreCards.answer).toHaveBeenCalledExactlyOnceWith(ask, false);
   await end();
+  // A yes that went out while the page still knew an older limit comes back with the same sentence.
+  const late = await show([card('Groceries', shared)], undefined, { asks: [ask] }, false, today);
+  late.moreCards.answer.mockRejectedValue(
+    new Error('Your limit lets $45.00 go now. ' + /More from .*?\$155\.00\./.exec(late.host.textContent!)![0]),
+  );
+  await late.press('No');
+  expect(late.host.textContent?.match(/Your limit lets/g)).toHaveLength(1);
+  await late.end();
   const enough = await show([card('Groceries', shared)], undefined, { asks: [ask] }, false, { ...today, left: '50' });
   expect(enough.host.textContent).toContain('Hold to pay $50.00');
   expect(enough.host.textContent).not.toContain('Your limit');

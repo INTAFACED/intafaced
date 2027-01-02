@@ -94,7 +94,7 @@ it('a yes that the limit refuses names the limit, and one whose answer got lost 
     moved: () => undefined,
   };
   const signed = new Set<string>(),
-    yes = () => answerAsk(deps, signed, ask, true);
+    yes = () => answerAsk(deps, ask, true, signed);
   await expect(yes()).rejects.toThrow('Your limit lets nothing more go now.');
   expect(again).toHaveBeenCalledWith('next-people-pay:me');
   expect([handed.mock.calls.length, signed.size]).toEqual([0, 0]);

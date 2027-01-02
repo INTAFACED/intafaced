@@ -199,7 +199,7 @@ export async function shareCard(
  * `signed`: the payments that this page has a yes of theirs to. Such a yes counts in their day already, so it can be handed in again however little is left.
  * The limit is never judged before the wallet signs: whoever signs has the last word, and is asked why only after a no.
  */
-export async function answerAsk(deps: CardDeps, signed: Set<string>, ask: CardAsk, yes: boolean): Promise<HeldCards> {
+export async function answerAsk(deps: CardDeps, ask: CardAsk, yes: boolean, signed: Set<string>): Promise<HeldCards> {
   const check = byOwner(deps);
   const limit = async (): Promise<string | null> => {
     if (signed.has(ask.id)) return null;
