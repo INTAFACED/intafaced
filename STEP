@@ -1,9 +1,11 @@
 const p = await open('phone');
 const pg = p.page;
-const press = async (loc) => { await loc.scrollIntoViewIfNeeded(); const r = await loc.boundingBox(); await pg.mouse.move(r.x + r.width/2, r.y + r.height/2); await pg.mouse.down(); await pg.waitForTimeout(1600); await pg.mouse.up(); };
-await pg.getByRole('button', { name: 'Allow trading' }).click(); await pg.waitForTimeout(3000);
-const hold = pg.getByRole('button', { name: /^Hold to|Hold to buy|Hold/ }).last();
-if (await hold.count()) await press(hold);
-await pg.waitForTimeout(4000);
-await p.snap('02-phone-bought');
-return (await pg.locator('body').innerText()).slice(-700) + '\n' + JSON.stringify((await pg.getByRole('button').allInnerTexts()).slice(-8)) + '\nbook ' + JSON.stringify(await p.book()).slice(0,200);
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(800);
+const out = [];
+out.push(String(JSON.stringify(await p.close('BTC', { half: true }))).slice(0, 320));
+out.push('book ' + JSON.stringify(await p.book()).slice(0, 200));
+await p.snap('03-phone-half');
+out.push(String(JSON.stringify(await p.close('BTC'))).slice(0, 320));
+out.push('book ' + JSON.stringify(await p.book()).slice(0, 200));
+await p.snap('04-phone-closed');
+return out.join('\n');
