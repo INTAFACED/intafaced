@@ -23,9 +23,9 @@ import type { PastRoomProps } from './way.ts';
 import '../pro.css';
 import './past.css';
 
-/** What the phone's order pages ask besides: what the thing is called. Its name says nothing of a price. */
+/** What the phone's order pages ask besides: what things are called. A name says nothing of a price. */
 function forPhone(past: Plug, real: Plug): Plug {
-  const daily: Partial<NonNullable<Plug['daily']>> = { asset: (id) => real.daily!.asset(id) };
+  const daily: Partial<NonNullable<Plug['daily']>> = { assets: real.daily!.assets, asset: (id) => real.daily!.asset(id) };
   return Object.create(past, { daily: { value: daily } }) as Plug;
 }
 

@@ -9,6 +9,7 @@ import type { Asset } from '../../../plug/markets.ts';
 import type { PastCandle } from '../../../plug/past.ts';
 import { lasts } from '../../desk/chart/steps.ts';
 import { backToNow, replayFrom } from '../../desk/past/now.ts';
+import { placeOf } from '../place.ts';
 import { PastRoom } from './room.tsx';
 
 vi.mock('../study-way.ts', async (real) => ({
@@ -32,7 +33,8 @@ const page = (step: Step, before: number): readonly PastCandle[] =>
 
 it('shows the candle they tapped and nothing of now, moves on by one, and lends the sheets that moment', async () => {
   // Catches: today's price over a past chart, a press that moves nothing, and an order sheet that still speaks of the real account.
-  const real = partial<Plug>({
+  const btc = partial<Asset>({ symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'] }),
+    real = partial<Plug>({
       longAgo: { page: (_, step, before) => Promise.resolve(page(step, before)) },
       who: live({ as: 'person', name: 'TEST', blocked: null }),
       markets: live([
@@ -43,7 +45,7 @@ it('shows the candle they tapped and nothing of now, moves on by one, and lends 
       preview: () => partial<Preview>({ fee: null }),
       watchlist: { ...live([]), set() {} },
       positions: live([partial<Position>({ market: 'BTC-PERP', side: 'long', size: '1', profit: '98765' })]),
-      daily: partial<NonNullable<Plug['daily']>>({ asset: () => live(partial<Asset>({ symbol: 'BTC', markets: [] })) }),
+      daily: partial<NonNullable<Plug['daily']>>({ assets: live([btc]), asset: () => live(btc) }),
     }),
     lend = vi.fn<(past: Plug | null) => void>(),
     box = document.body.appendChild(document.createElement('div')),
