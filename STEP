@@ -1,4 +1,8 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await page.mouse.click(380,19); await page.waitForTimeout(2500);
-await t.snap('es-desk-boxes-again');
-return (await page.locator('body').innerText()).match(/(Bids and asks|Latest trades|Your markets|Not filled yet|Holding cost|Strength and flows|Candles, indicators|Compras y ventas del libro)/g);
+await page.keyboard.press('Escape');
+const pp = ph.page;
+await pp.goto(new URL('/home', pp.url()).href); await pp.waitForTimeout(8000);
+for (let k=0;k<3;k++){ const c = pp.getByRole('button', { name: /^(Cerrar|Cerrar esta página)$/ }); if (await c.count()) { await c.last().click().catch(()=>{}); await pp.waitForTimeout(700);} }
+await pp.getByRole('button', { name: /^(B )?Bitcoin|^Comprar$/ }).first().click({timeout:8000}).catch(()=>{});
+await pp.waitForTimeout(3000);
+await ph.snap('esm-10-buy');
+return (await kit.pressable(pp)).slice(0,1200);
