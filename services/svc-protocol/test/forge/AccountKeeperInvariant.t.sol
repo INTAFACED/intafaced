@@ -47,6 +47,7 @@ contract KeeperCrowd is KeeperKit {
     bool[6] private _said;
     uint256 public agreed;
     uint256 private _ownerSeen = T0;
+    uint256 private _keySeen = T0;
     uint256 private _noticeAt;
     uint256 private _namedAt;
     bool private _byFriends;
@@ -108,7 +109,7 @@ contract KeeperCrowd is KeeperKit {
         ++fast;
         if (frozen) _wrong("paid in a dispute");
         // An app with an allowance goes on paying for somebody who is gone.
-        if (by != APP) _ownerWasHere();
+        if (by != APP) _wasHere(by);
         if (by == APP) _tookByApp(payee, amount);
         _paid.push(Payment(block.timestamp, payee, amount));
         (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
@@ -150,7 +151,7 @@ contract KeeperCrowd is KeeperKit {
         if (!byOwner && a.daily == address(0)) return;
         bool claimed = a.byGuardians && keeper.disputed(safe);
         if (!_as(byOwner ? a.owner : a.daily, abi.encodeCall(AccountKeeper.stopAll, (safe)))) return _wrong("a stop was held up");
-        _ownerWasHere();
+        _wasHere(byOwner ? a.owner : a.daily);
         _endsDaily = true;
         ++stopped;
         _nothingWaits();
@@ -301,13 +302,14 @@ contract KeeperCrowd is KeeperKit {
         AccountKeeper.Account memory a = keeper.accountOf(safe);
         if (!byOwner && a.daily == address(0)) return;
         if (!_as(byOwner ? a.owner : a.daily, abi.encodeCall(AccountKeeper.alive, (safe)))) return _wrong("nobody hears that the owner is there");
-        _ownerWasHere();
+        _wasHere(byOwner ? a.owner : a.daily);
     }
 
     function notice() external watched {
         address by = keeper.accountOf(safe).heir;
         if (!_as(by, abi.encodeCall(AccountKeeper.inherit, (safe)))) return;
         if (block.timestamp - _ownerSeen < SILENCE) _wrong("the heir came while the owner was there");
+        if (keeper.accountOf(safe).lastSeen != _ownerSeen) _wrong("it counted something else as the owner");
         _noticeAt = block.timestamp;
     }
 
@@ -351,7 +353,13 @@ contract KeeperCrowd is KeeperKit {
     }
 
     function _ownerWasHere() private {
-        (_ownerSeen, _noticeAt) = (block.timestamp, 0);
+        (_ownerSeen, _keySeen, _noticeAt) = (block.timestamp, block.timestamp, 0);
+    }
+
+    /// The daily key says it for a year after the owner's own.
+    function _wasHere(address by) private {
+        if (by == _ownerNow()) _ownerWasHere();
+        else if (block.timestamp - _keySeen < YEAR) (_ownerSeen, _noticeAt) = (block.timestamp, 0);
     }
 
     function _nothingWaits() private {

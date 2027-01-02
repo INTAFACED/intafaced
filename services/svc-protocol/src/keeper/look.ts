@@ -63,6 +63,7 @@ const accountSchema = z.object({
   heir: maybe,
   silence: seconds,
   lastSeen: seconds,
+  keySeen: seconds,
   heirFrom: seconds,
   next: maybe,
   nextFrom: seconds,
@@ -372,7 +373,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     const of = { now, block: Number(blockNumber) };
     if (raw.owner === zeroAddress) return { ...of, state: null, tokens: [], waiting: [], changes, whole };
 
-    const { heirFrom, next, nextFrom, byGuardians, overrules, frozenUntil, claims, ...state } = raw;
+    const { heirFrom, next, nextFrom, byGuardians, overrules, frozenUntil, claims, keySeen, ...state } = raw;
     const until = nextFrom + OPEN;
     const waiting = (
       await Promise.all(
@@ -444,6 +445,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       ...of,
       state: {
         ...state,
+        ...(keySeen === 0 ? {} : { keySeen }),
         heirFrom: heirFrom === 0 ? null : heirFrom,
         next: next && now < until ? { owner: next, from: nextFrom, until, byGuardians, overrules } : null,
         stand: standsNeeded(state),

@@ -3,9 +3,11 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
 import {
   closedWords,
+  everydayShows,
   FROZEN_HOLDS,
   FROZEN_WORKS,
   frozenReach,
+  limited,
   protectedWords,
   paysDaily,
   restsWords,
@@ -20,10 +22,10 @@ import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { many } from '../../columns/figure.ts';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { atLeast, canAgree, friendsWords, linkHelp, linkTo, long, proposed, soonerWords, soonest, twoAlone } from './ends.ts';
+import { activeWords, atLeast, canAgree, friendsWords, linkHelp, linkTo, long, proposed, soonerWords, soonest, twoAlone } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
-import { Older } from './older.tsx';
+import { Active, Older } from './older.tsx';
 import { Order } from './order.tsx';
 import { FindKey, MainKey, TakeBack, TakeOver } from './main-key.tsx';
 import { TellOfIt } from './reach.tsx';
@@ -75,7 +77,7 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
     owns = account.key === 'wallet' ? 'wallet' : 'main key',
     canStop = account.key === 'main' || (account.key === 'wallet' && !onlySigns),
     /** The everyday wallet says that they are there, and ends the heir's claim with it. It stops nothing else here. */
-    saysHere = !canStop && !!heir?.opens && account.everydayHere && !cantSend;
+    saysHere = !canStop && !!heir?.opens && account.everydayHere && !cantSend && everydayShows(account);
   if (!alarmed(account)) return null;
   const standing = next?.overrules && canStop;
   return (
@@ -358,6 +360,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       <Frozen account={account} />
       <Unwarned account={account} />
       <Older account={account} offer={offer} />
+      {everydayShows(account) ? null : <Active account={account} phone={phone} />}
       <TellOfIt account={account} />
       {unknownKey(account) && !findsInWarning(account) ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
@@ -547,12 +550,17 @@ function Change({
   phone: boolean;
 }): JSX.Element {
   const dollar = account.coins.find((one) => one.asset === offer.dollar)?.asset ?? account.coins[0]?.asset ?? '',
-    [asset, setAsset] = useState(dollar),
+    [picked, setAsset] = useState(dollar),
     [amount, setAmount] = useState<Dec>(''),
     [other, setOther] = useState(''),
     [people, setPeople] = useState(account.guardians),
     [heir, setHeir] = useState<readonly Someone[]>(account.heir ? [account.heir.who] : []),
-    coin = account.coins.find((one) => one.asset === asset),
+    /** Whatever is in there can be withdrawn. A daily limit has one coin: the one that has it, or else the dollar. Two only where an older account has them. */
+    set = limited(account),
+    choose =
+      what === 'Daily limit' ? account.coins.filter((one) => (set.length ? set.includes(one.asset) : one.asset === dollar)) : account.coins,
+    coin = choose.find((one) => one.asset === picked) ?? choose[0],
+    asset = coin?.asset ?? picked,
     of = { account: account.address },
     typed = /^\d{1,18}(\.\d{1,18})?$/.test(amount) && !/^0+(\.0+)?$/.test(amount);
   if (what === 'Deposit')
@@ -595,7 +603,9 @@ function Change({
     return (
       <>
         {account.heir ? <Tell account={account} who="your heir" /> : null}
+        {everydayShows(account) ? <Active account={account} phone={phone} /> : null}
         <Friends all={heir} set={setHeir} most={1} />
+        {offer.waits.key === undefined ? null : <p className="y-say">{activeWords(offer.waits.key)}</p>}
         <Order
           order={{ do: 'heir', ...of, heir: heir[0] ?? null, silence: heir[0] ? offer.waits.silence : 0 }}
           hold="Hold to request change"
@@ -627,9 +637,9 @@ function Change({
       : { do: 'limit', ...of, asset, aDay: amount, perPayee: amount };
   return (
     <>
-      {account.coins.length > 1 ? (
+      {choose.length > 1 ? (
         <select className="k-field" value={asset} onChange={(e) => setAsset(e.target.value)} aria-label="Which coin">
-          {account.coins.map((one) => (
+          {choose.map((one) => (
             <option key={one.asset}>{one.asset}</option>
           ))}
         </select>
@@ -667,7 +677,7 @@ function Change({
               : `Your everyday wallet can’t withdraw ${asset}. `}
           </b>
         ) : tooMuch ? (
-          <b>Above today’s limit. </b>
+          <b>{coin?.aDay === '0' ? `${asset} has no daily limit. ` : 'Above today’s limit. '}</b>
         ) : null}
         {pays
           ? shut

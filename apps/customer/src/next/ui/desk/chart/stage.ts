@@ -36,6 +36,7 @@ import {
 } from './drawings.ts';
 import type { Steps, Way } from '../doing.ts';
 import type { Anchors, Ran } from './anchors.ts';
+import { isApple } from '../../../base/keys.ts';
 import { Feed } from './feed.ts';
 import { type Drawn, rest, wake } from './loop.ts';
 import { Slot } from './slot.ts';
@@ -117,6 +118,8 @@ export interface Ears {
    * and any press names it. Without it every press is a price, as on the phone.
    */
   picks?(): boolean;
+  /** The tool stays in hand after a line, for the next one. Escape lays it down. */
+  stays?(): boolean;
   still: boolean;
 }
 
@@ -331,7 +334,8 @@ export class Stage implements Drawn {
   protected visible: readonly Drawing[] = [];
   protected tool: Shape | null = null;
   protected making: Drawing | null = null;
-  protected pencil: { grip: Grip; from: Spot; first: Drawing; now: Drawing } | null = null;
+  protected pencil: { grip: Grip; from: Spot; first: Drawing; now: Drawing; /** It isn't among the drawings yet. */ new?: boolean } | null =
+    null;
   private ghost: Ghost | null = null;
   /** A quiet band from now to the right: how far this market normally goes. */
   band: { lo: number; hi: number } | null = null;
@@ -2380,7 +2384,7 @@ export class Stage implements Drawn {
     if (!this.shown.length || !this.range) return;
     const p = this.pointer;
     this.clip(c, 0, this.bottom + 8, () => {
-      if (this.pencil) this.shape(c, this.pencil.now, true);
+      if (this.pencil && (!this.pencil.new || this.hold?.moved)) this.shape(c, this.pencil.now, true);
       if (this.making) this.shape(c, this.making, true);
     });
     const others = shared.read();
@@ -2842,6 +2846,13 @@ export class Stage implements Drawn {
     const d = this.drawingAt(p.x, p.y);
     this.picked.set(d?.d.id ?? null);
     this.lay('back');
+    // Ctrl and pull, on a Mac Cmd: the line stays and a second one comes along. A VWAP has none, its copy would lie on it.
+    if (d && !isAnchor(d.d) && e.pointerType === 'mouse' && (isApple() ? e.metaKey : e.ctrlKey)) {
+      const first = { ...d.d, id: newId(), locked: false };
+      this.pencil = { grip: 'body', from: this.hit(p.x, p.y, false, kindOf(first)), first, now: first, new: true };
+      this.hold = { ...plain, what: 'pencil' };
+      return;
+    }
     if (d && movesBy(d.d, d.grip)) {
       this.pencil = { grip: d.grip, from: this.hit(p.x, p.y, false, kindOf(d.d)), first: d.d, now: d.d };
       this.hold = { ...plain, what: 'pencil' };
@@ -2976,7 +2987,9 @@ export class Stage implements Drawn {
     else if (h.what === 'pencil') {
       const k = this.pencil;
       this.pencil = null;
-      if (k && h.moved) this.keep((all) => all.map((d) => (d.id === k.now.id ? { ...d, at: k.now.at } : d)));
+      if (k?.new) {
+        if (h.moved) this.keep((all) => [...all, k.now], k.now.id);
+      } else if (k && h.moved) this.keep((all) => all.map((d) => (d.id === k.now.id ? { ...d, at: k.now.at } : d)));
       else if (k?.first.shape === 'text') this.ears.write(k.first);
     } else if (h.what === 'draw') {
       // Pulled in one go, or set point by point: both work. A line by hand ends where the hand lets go.
@@ -3285,11 +3298,11 @@ export class Stage implements Drawn {
         ],
         id,
       );
-      this.ears.tool(null);
+      this.drawnOne();
     } else if (spotsOf(shape) === 1) {
       const d = begun(id, shape, [at]);
       this.keep((all) => [...all, d], id);
-      this.ears.tool(null);
+      this.drawnOne(shape);
       if (shape === 'text') this.ears.write(d);
     } else this.making = begun(id, shape, [at, at]);
   }
@@ -3309,11 +3322,11 @@ export class Stage implements Drawn {
       // It went nowhere: the brush stays in the hand.
       if (!its) return;
       this.keep((all) => [...all, { ...d, ...its }], d.id);
-      return this.ears.tool(null);
+      return this.drawnOne();
     }
     // Between two lines that are the same nothing was traded.
     if (d.shape !== 'profile' || d.at[0]?.t !== d.at[1]?.t) this.keep((all) => [...all, d], d.id);
-    this.ears.tool(null);
+    this.drawnOne();
   }
   /** Every change is made to what stands by now, never to what this page read first: another tab may have drawn since. */
   private catchUp(): void {
@@ -3403,6 +3416,15 @@ export class Stage implements Drawn {
     if (kind !== 'vertical' && (hi < r.lo || lo > r.hi))
       this.manual = aired(this.setup.scale, { lo: Math.min(r.lo, lo), hi: Math.max(r.hi, hi) }, 0.05);
     this.redraw();
+  }
+  /** A line is drawn. The tool goes, unless somebody wants it for the next one. A text is written first. */
+  private drawnOne(shape?: Shape): void {
+    if (shape === 'text' || !this.ears.stays?.()) this.ears.tool(null);
+  }
+  /** The price under the pointer. Null: it stands on no price of this chart. */
+  priceUnder(): Dec | null {
+    const p = this.pointer;
+    return p && p.x < this.X && p.y < this.bottom + 8 ? this.priceAt(p.y) : null;
   }
   /** What is drawn here, as this chart's own steps (`doing.ts`). `said` gives them their words. */
   lines(said: (was: Drawings, is: Drawings, way: Way) => string): Steps {

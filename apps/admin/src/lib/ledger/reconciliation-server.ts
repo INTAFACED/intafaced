@@ -18,7 +18,7 @@ const DOOR_PATH: Readonly<Record<ControlDoor, `/admin/ledger/${string}`>> = { de
 export function treasuryReadTransport(): { readonly edgeUrl: string; readonly token: string } | { readonly reason: string } {
   const status = readConsoleStatus();
   if (!status.treasury.configured || !status.edgeUrl) return { reason: describeUnconfigured(status.treasury) };
-  return { edgeUrl: status.edgeUrl, token: (process.env[status.treasury.tokenVar] ?? '').trim() };
+  return { edgeUrl: status.edgeUrl, token: (process.env.ADMIN_TREASURY_TOKEN ?? '').trim() };
 }
 
 export interface TreasuryWriteBlock {

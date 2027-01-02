@@ -8,6 +8,7 @@ import type { Settings } from './env.js';
 import { Network } from './network.js';
 import { registerRoutes } from './routes.js';
 import { Watch } from './watch.js';
+import { waysReader } from './ways.js';
 
 export interface Running {
   readonly app: App;
@@ -16,7 +17,7 @@ export interface Running {
   close(): Promise<void>;
 }
 
-export async function build({ env, identity, trust, rooms, most, network: at }: Settings): Promise<Running> {
+export async function build({ env, identity, notify, trust, rooms, most, network: at }: Settings): Promise<Running> {
   const server = Fastify({
     bodyLimit: 256 * 1024,
     logger: { level: env.LOG_LEVEL, serializers: logged },
@@ -32,6 +33,15 @@ export async function build({ env, identity, trust, rooms, most, network: at }: 
       timeoutMs: 1_500,
       s2s: callerKey(env, 'svc-money'),
     }),
+    ways:
+      notify === undefined
+        ? null
+        : waysReader({
+            url: notify,
+            secret: identity.secret,
+            timeoutMs: 1_500,
+            s2s: callerKey(env, 'svc-money'),
+          }),
     log: server.log,
     head: null,
     sawAt: 0,

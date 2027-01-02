@@ -67,10 +67,12 @@ const ordinaryWords = new Set(
 );
 
 /** A named coin must never receive a figure for the whole account. */
-function scoped(names: Shelf, text: string): boolean {
-  return plain(text)
-    .split(' ')
-    .some((w) => w.length >= 2 && !ordinaryWords.has(w) && (names.calls.has(w) || names.said.has(w)));
+function scoped(s: Seen, names: Shelf, text: string): boolean {
+  const said = plain(text),
+    words = said.split(' ');
+  if (words.some((w) => w.length >= 2 && !ordinaryWords.has(w) && (names.calls.has(w) || names.said.has(w)))) return true;
+  // "Safe Superintelligence" is a company, and not "am I safe". Only the list of assets knows every full name.
+  return words.length > 1 && (s.plug.daily?.find(text, 3) ?? []).some((f) => plain(f.asset.name ?? '') === said);
 }
 
 // The optional Money feed owns both exact figures. A higher personal savings goal is not an unpaid bill.
@@ -560,7 +562,7 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
   // "Can I afford this?": the line asks which trade, and its card says what that one leaves.
   if (asksAfford(text) && ordinary(text, (w) => names.calls.has(w) || names.said.has(w))) return null;
   if (primary?.intent === 'unknown') return read(s, names, primary);
-  if (primary && !scoped(names, text)) {
+  if (primary && !scoped(s, names, text)) {
     const theirs = lookedAtAnswer(s.plug, names, primary, s.now());
     if (theirs) return theirs;
     // Keep exact legacy reads. Of everything they have there is one answer, and it says where it lies too.

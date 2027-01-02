@@ -87,7 +87,8 @@ export function keeperPlaces({ keepers, nodeOf, dollarsOn, open = keeperChain }:
     const seconds = async (name: string) => Number(await chain.read(keeper, name));
     const [slow, agreed] = await Promise.all([seconds('slowWait'), seconds('agreedWait')]);
     const [recovery, appeal] = await Promise.all([seconds('recoveryWait'), seconds('appealWait')]);
-    const [overrule, silence, notice] = await Promise.all([seconds('overruleWait'), seconds('minSilence'), seconds('heirNotice')]);
+    const [overrule, silence] = await Promise.all([seconds('overruleWait'), seconds('minSilence')]);
+    const [notice, key] = await Promise.all([seconds('heirNotice'), seconds('keyWait')]);
     const dollars = await Promise.all(
       [...dollarsOn(chainId)].map(async (at) => ({ token: getAddress(at), ...(await chain.token(getAddress(at))) })),
     );
@@ -95,7 +96,7 @@ export function keeperPlaces({ keepers, nodeOf, dollarsOn, open = keeperChain }:
       state: 'ready',
       chainId,
       keeper,
-      waits: { slow, agreed, recovery, appeal, overrule, silence, notice },
+      waits: { slow, agreed, recovery, appeal, overrule, silence, notice, key },
       dollars,
       ...(OPEN_NOW.length ? { lets: [...OPEN_NOW] } : {}),
     };

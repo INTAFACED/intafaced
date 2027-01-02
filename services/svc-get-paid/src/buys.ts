@@ -275,14 +275,17 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
       );
   }
 }
-/** Signing keeps what is sold once from everybody else until its time is over. Whoever does that again and again without paying gets no further turn today. */
+/**
+ * Signing keeps what is sold once from everybody else until its time is over, also where they say stop right after it. Whoever does that again and again
+ * without paying gets no further turn today.
+ */
 async function notKeptAgain(app: App, tx: Db, { offer, member: m }: Whole): Promise<void> {
   if (!isOnlyOnce(offer)) return;
   const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
     SELECT count(*)::int AS n FROM payments WHERE offer_id = ${offer.id} AND from_wallet = ${m.wallet} AND own_send AND signature IS NOT NULL
-      AND seen IS NULL AND (outcome = 'missed' OR (outcome IS NULL AND valid_before <= ${seenNow(app).time})) AND signed_at > now() - interval '1 day'`;
+      AND seen IS DISTINCT FROM 'paid' AND (outcome IN ('missed', 'stopped') OR (outcome IS NULL AND (stop_asked_at IS NOT NULL OR valid_before <= ${seenNow(app).time}))) AND signed_at > now() - interval '1 day'`;
   if (n >= MOST_KEPT)
-    throw over('This wallet approved it three times and never sent it. Pay from another wallet, or ask for a new link. Nothing was sent.');
+    throw over('This wallet approved it three times and never paid it. Pay from another wallet, or ask for a new link. Nothing was sent.');
 }
 /**
  * Whoever a leader has brought along takes the place that waits for them. Everybody else gets a new one. While nobody has signed for such a place, it is

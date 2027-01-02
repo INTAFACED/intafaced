@@ -74,8 +74,8 @@ const terms = {
    */
   beside: payAmountSchema.optional(),
   /**
-   * With a card that its owner shared: whoever holds it signed, so the token takes the number of that wallet, and the dollars come out of `wallet` in the same
-   * transaction. Left out: the wallet that pays signed it.
+   * With a card that its owner shared: the contract of those cards pays, so the token takes the number of that contract, and the dollars come out of `wallet`
+   * in the same transaction. Left out: the wallet that pays signed it.
    */
   by: walletSchema.optional(),
 };

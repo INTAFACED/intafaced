@@ -1089,6 +1089,34 @@ it('ends the heir’s claim with the everyday wallet where the main key isn’t'
   await say({}, is(partial<Offer>({ waits, onlySigns: true })));
   expect(ends()).toBe(0);
 });
+// Catches: somebody who only pays and never uses the main key, and learns from the heir's claim that this no longer counts.
+it('says until when the everyday wallet keeps the heir out, and what does after that', async () => {
+  const heir = (everydayShows: number | undefined, opens: number | null = null): Account['heir'] => ({
+      who: friends[0]!,
+      from: 5 * DAY * 1000,
+      silence: 60,
+      opens,
+      ...(everydayShows === undefined ? {} : { everydayShows }),
+    }),
+    offer = is(partial<Offer>({ waits: { ...waits, key: 365 * DAY } })),
+    say = (more: Partial<Account>) =>
+      show({ accounts: some(account({ key: 'main', everyday: '0xday', now: 100, ...more })), offer }, 'kept money'),
+    ended = 'Your everyday wallet no longer shows that you are active.',
+    press = () => [...document.querySelectorAll('button')].some((one) => one.textContent?.includes('I’m active'));
+  expect(await say({ heir: heir(100) })).toContain(ended);
+  expect(press()).toBe(true);
+  expect(await say({ heir: heir(100), key: null })).toContain(ended);
+  expect(press()).toBe(false);
+  for (const more of [{ heir: heir(101) }, { heir: heir(undefined) }, { heir: heir(100), everyday: null }, { heir: null }])
+    expect(await say(more)).not.toContain(ended);
+  // Once the heir has asked, the warning above says it, and only what still counts is offered there.
+  const ends = () =>
+    [...document.querySelectorAll('.k-warn button')].filter((one) => one.textContent?.includes('End the heir’s claim')).length;
+  await say({ heir: heir(100, 99_999), key: null, everydayHere: true });
+  expect(ends()).toBe(0);
+  await say({ heir: heir(101, 99_999), key: null, everydayHere: true });
+  expect(ends()).toBe(1);
+});
 // Catches: a freeze that signs out, so this browser forgets the key; then a warning that sends them to another device, and the button far below it (walk of
 // 31 Dec 2026). A stop is never held up by that.
 it('offers the key of this device in the warning itself, once', async () => {
@@ -1738,6 +1766,40 @@ describe('several accounts', () => {
     expect((await page(null, '180')).off).toBe(false);
     // While nothing leaves at all the limit isn't the reason.
     expect((await page(null, '180.01', { restsUntil: 99 })).before).not.toContain('Above today’s limit.');
+  });
+  // Catches: a second coin offered for a daily limit, or an older account with two of them that says nothing.
+  it('offers the daily limit for the coin that has it, and says where an older account has two', async () => {
+    const coin = (asset: string, aDay: string) => ({ asset, holds: '9', worth: '9', left: aDay, aDay, perPayee: aDay, caps: [] }),
+      offer = is(partial<Offer>({ waits, dollar: 'USDC', everyday: '0xday', everydayHere: true })),
+      page = async (row: string, ...coins: ReturnType<typeof coin>[]) => {
+        await act(async () => root.render(<i />));
+        const said = await show(
+          { accounts: all({ key: 'main', everyday: '0xday', everydayHere: true, coins }), offer },
+          'kept money',
+          vi.fn(),
+          hers,
+        );
+        await act(async () =>
+          [...document.querySelectorAll<HTMLButtonElement>('.k-list .y-row')].find((x) => x.textContent!.startsWith(row))!.click(),
+        );
+        const choice = [...document.querySelectorAll('.k-in select option')].map((one) => one.textContent);
+        return { said, choice, field: document.querySelector<HTMLInputElement>('.k-in input')!.placeholder };
+      },
+      two = 'coins have a daily limit';
+    expect(await page('Daily limit', coin('USDC', '200'), coin('ETH', '0'))).toMatchObject({
+      choice: [],
+      field: 'New daily limit, now 200',
+    });
+    // Where only another coin has one, that one is shown.
+    expect(await page('Daily limit', coin('USDC', '0'), coin('ETH', '2'))).toMatchObject({ choice: [], field: 'New daily limit, now 2' });
+    expect((await page('Daily limit', coin('USDC', '0'), coin('ETH', '0'))).field).toBe('New daily limit, now 0');
+    const older = await page('Daily limit', coin('USDC', '200'), coin('ETH', '2'));
+    expect(older.choice).toEqual(['USDC', 'ETH']);
+    expect(older.said).toContain(`2 ${two}: USDC, ETH.`);
+    // Whatever is in there can be withdrawn, with a limit or not.
+    const all_ = await page('Withdraw', coin('USDC', '200'), coin('ETH', '0'));
+    expect(all_.choice).toEqual(['USDC', 'ETH']);
+    expect(all_.said).not.toContain(two);
   });
   it('never answers for one it doesn’t know with another one', async () => {
     const said = await show({ accounts: all() }, 'key lost', vi.fn(), `0x${'c'.repeat(40)}`);
