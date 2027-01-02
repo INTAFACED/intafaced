@@ -96,6 +96,7 @@ export function registerRoutes(
   serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
   serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
+  serve(call.BACK_CANCEL, ({ req, params }) => backs.cancelBack(app, who(req.headers), idOf(params)));
   serve(call.BACK_SEND, ({ req, params }) => backs.sendBack(app, who(req.headers), idOf(params)));
   serve(call.GROUPS_CREATE, ({ req, input }) => offers.createGroup(app, who(req.headers), input));
   serve(call.GROUP_ARRIVE, ({ req, input }) => arrive(input.chat, { ...input, owner: who(req.headers).id }));

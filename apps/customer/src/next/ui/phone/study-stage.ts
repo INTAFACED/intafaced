@@ -12,6 +12,9 @@ import { grips, kindOf, moved, movesBy, spotsOf, type Drawing, type Grip, type S
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark } from '../desk/chart/marks.ts';
 import { pulled, pushed } from '../desk/chart/scale.ts';
+import { placeOf } from '../columns/trail.ts';
+import { WHY_NONE } from '../desk/chart/city-sessions.ts';
+import { pricesOf } from '../desk/chart/profile.ts';
 import { Stage, type Shown } from '../desk/chart/stage.ts';
 import { isHole } from '../desk/chart/steps.ts';
 import { figure, nameOf, studyOf, type Used } from '../desk/chart/studies.ts';
@@ -93,11 +96,16 @@ export class PhoneStage extends Stage {
   protected override get brief(): boolean {
     return true;
   }
+  protected override get writes(): boolean {
+    return true;
+  }
   protected override get top(): number {
     return (
       HEAD +
       (this.whole ? 14 : 0) +
-      (this.setup?.studies.some((u) => !u.hidden && studyOf(u.id)?.on === 'price') || this.visible?.some(isAnchor) ? 7 : 0)
+      (this.setup?.studies.some((u) => !u.hidden && studyOf(u.id)?.on === 'price') || this.setup?.profile || this.visible?.some(isAnchor)
+        ? 7
+        : 0)
     );
   }
   protected override listen(): () => void {
@@ -605,20 +613,33 @@ export class PhoneStage extends Stage {
     y = 26;
     const lanes = this.lanes.read(),
       used = this.setup.studies.filter((u) => !u.hidden && !lanes.some((l) => l.used === u)),
+      session = this.setup.profile ? this.sessionAt(now.place) : null,
+      prices = session && pricesOf(session.its),
+      inked = session ? ink[session.of.of.ink] : ink.soft,
+      why = this.noSession.read(),
       over = [
+        ...(session && prices
+          ? [
+              { name: `${session.of.of.name} POC`, values: [{ value: prices.poc, ink: inked }] },
+              { name: 'VA', values: [prices.low, prices.high].map((value) => ({ value, ink: inked })) },
+              { name: `${session.its.step}, ${placeOf(this.market.id)}`, values: null },
+            ]
+          : why
+            ? [{ name: WHY_NONE[why], values: null }]
+            : []),
         ...used.map((u) => ({ name: calledOf(u), values: this.values(u, now.place) })),
         ...this.visible.filter(isAnchor).map((d) => ({ name: 'VWAP', values: this.saidOf(d, now.place) })),
       ];
     for (const [i, { name, values }] of over.entries()) {
       const rest = over.length - i,
-        said = values.map((v) => (Number.isFinite(v.value) ? this.words(v.value) : '–')).join(' ') || '–';
+        said = values === null ? '' : values.map((v) => (Number.isFinite(v.value) ? this.words(v.value) : '–')).join(' ') || '–';
       if (x + this.width(name, small) + 4 + this.width(said, strong) > this.w - 8 - (rest > 1 ? 24 : 0)) {
         put(`+${rest}`, small, ink.dim);
         break;
       }
       put(name, small, ink.dim);
       x += 4;
-      put(said, strong, values[0]?.ink ?? ink.soft);
+      put(said, strong, values?.[0]?.ink ?? ink.soft);
       x += 9;
     }
     for (const l of lanes) {

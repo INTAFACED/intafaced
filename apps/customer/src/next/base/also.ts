@@ -110,6 +110,16 @@ export function bareIdea({ ideas }: Pick<Also, 'ideas'>): { readonly run: AlsoRu
 const ofAccount = (line: string): string => line.replace(/^Nothing is open\./, 'Your account has no open trade.');
 /** The verdict about the trades, with what speaks against leaving elsewhere. Undefined: it is still being read, so nobody is told that they can go. */
 export function walkBeside(walk: Walk | undefined, also: Also): Walk | undefined {
+  if (!walk?.ready) return besides(walk, also);
+  const said = besides(walk, also);
+  // What one press would make of the account says nothing of what goes on beside it. Still being read there is no yes either.
+  const made = besides({ ...walk.ready.after, words: '', fix: null }, also);
+  const after = made
+    ? { is: made.is, line: made.line }
+    : ({ is: 'cant tell', line: 'What else trades for you is still being read.' } as const);
+  return said && { ...said, ready: { ...walk.ready, after } };
+}
+function besides(walk: Walk | undefined, also: Also): Walk | undefined {
   if (!walk) return undefined;
   const bare = bareIdea(also);
   // A trade of their own that needs them comes first: this one is said once that is repaired.

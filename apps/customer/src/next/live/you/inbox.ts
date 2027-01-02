@@ -221,6 +221,9 @@ export function messageOf(one: Notification): Message {
     ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
     ...(one.kind === ASKS_HOW && text(one.params.ticketId) ? { letter: text(one.params.ticketId)! } : {}),
     ...(one.kind === 'money.card_asks' ? { place: 'card' } : {}),
+    ...(one.kind === 'bank.shop.refund_asked' && text(one.params.saleId)
+      ? { place: `${one.params.dollars === 'yes' ? 'till' : 'shop'}/${text(one.params.saleId)!}` }
+      : {}),
     ...(run ? { [isCopy ? 'copy' : 'idea']: run } : {}),
     market,
     weight: weight(one),

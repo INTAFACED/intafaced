@@ -53,11 +53,14 @@ interface Networks {
   paid: bigint | null;
   ledger: object[];
   mode: string;
+  /** What the venue was asked for, and the time it is. */
+  asked: string[];
+  nowMs: number;
   exchange: string[];
   sent: { action: Record<string, unknown> }[];
 }
 
-function venueOn(over: Partial<Networks> = {}, notTo?: readonly number[]) {
+function venueOn(over: Partial<Networks> = {}, notTo?: readonly number[], shareReads = false) {
   const on: Networks = {
     paused: false,
     fee: 200_000n,
@@ -66,6 +69,8 @@ function venueOn(over: Partial<Networks> = {}, notTo?: readonly number[]) {
     paid: 1_800_000n,
     ledger: [{ time: 1, hash: `0x${'11'.repeat(32)}`, delta: { type: 'accountActivationGas', amount: '1.0' } }],
     mode: 'default',
+    asked: [],
+    nowMs: NOW,
     exchange: [],
     sent: [],
     ...over,
@@ -78,6 +83,7 @@ function venueOn(over: Partial<Networks> = {}, notTo?: readonly number[]) {
       return { ok: true, status: 200, text: async () => on.exchange.shift() ?? '{"status":"ok","response":{"type":"default"}}' };
     }
     const said: Record<string, unknown> = { userNonFundingLedgerUpdates: on.ledger, allMids: { HYPE: '60' }, userAbstraction: on.mode };
+    on.asked.push(body.type as string);
     if (!((body.type as string) in said)) throw new Error(`no answer for ${String(body.type)}`);
     return answer(said[body.type as string]);
   };
@@ -121,9 +127,10 @@ function venueOn(over: Partial<Networks> = {}, notTo?: readonly number[]) {
       fetch: venueFetch,
       fastWithdrawals: chainFetch,
       ...(notTo ? { fastWithdrawalsNotTo: notTo } : {}),
-      clock: () => new Date(NOW),
+      clock: () => new Date(on.nowMs),
       nonceSource: new InMemoryNonceSource(),
       warn: () => undefined,
+      shareReads,
     });
   return { on, venue: venue(), restarted: venue };
 }
@@ -247,6 +254,32 @@ describe('a fast withdrawal', () => {
     const standing = { networkFee: { known: true, value: a('1') }, arrivalSeconds: 300 };
     expect(await fast({ paused: true })).toMatchObject({ ...standing, fast: [] });
     expect(await fast({ evmDown: true })).toMatchObject({ ...standing, fast: null });
+  });
+
+  // Catches: the whole list of moves read every minute for one yes or no, out of the minute everybody at this address shares; and a fee shown
+  // for minutes after it was paid from here.
+  it('the list of moves is read once for a paid opening fee, and every five minutes or after a withdrawal while it is owed', async () => {
+    const { on, venue } = venueOn({ ledger: [] }, undefined, true);
+    const lists = () => on.asked.filter((type) => type === 'userNonFundingLedgerUpdates').length;
+    const feeAfter = async (minutes: number) => {
+      on.nowMs += minutes * 60_000;
+      return formatAmount((await venue.withdrawalTerms(PERP_COLLATERAL_ASSET, account)).value.fast![0]!.openingFee);
+    };
+    for (const minutes of [0, 1, 1, 1, 1]) expect(await feeAfter(minutes)).toBe('1');
+    expect(lists()).toBe(1);
+    expect(await feeAfter(1)).toBe('1');
+    expect(lists()).toBe(2);
+
+    const prepared = await venue.prepare(
+      account,
+      signer,
+      withdrawal({ route: { chainId: 421_614, networkFee: a('0.2'), openingFee: a('1') } }),
+    );
+    const signature = await ownerKey.sign({ hash: typedDataDigest(prepared.typedData as HlTypedData) });
+    expect(await venue.submit(prepared, { digest: prepared.digest, signature, signedBy: OWNER })).toMatchObject({ accepted: true });
+    on.ledger = [{ time: 1, hash: `0x${'11'.repeat(32)}`, delta: { type: 'accountActivationGas', amount: '1.0' } }];
+    for (const minutes of [0, 1, 10, 60, 600]) expect(await feeAfter(minutes)).toBe('0');
+    expect(lists()).toBe(3);
   });
 
   it('is not offered to a network left out, whose money the app could not show, and one sent there before is still followed', async () => {

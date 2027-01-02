@@ -109,6 +109,9 @@ export function isNight(hours, now) {
   return Number(from) <= Number(to) ? hour >= Number(from) && hour < Number(to) : hour >= Number(from) || hour < Number(to);
 }
 
+/** The page of one alarm in the console, or null for anything that isn't one: it may come from the other machine, and a phone is sent there. */
+export const pageOf = (address) => (/^https:\/\/[a-z0-9.-]+(:\d{1,5})?\/bank-ops\?alarm=\d{1,18}$/.test(address ?? '') ? address : null);
+
 /**
  * What svc-bank writes down about paying shops in rupiah. Somebody is woken only where shops can't be paid until a person acts, and for a kind that
  * nobody here knows yet. The rest costs the same in the morning: unless three of a kind come within an hour, because then each payment adds one.
@@ -189,11 +192,12 @@ const SHOPS = {
     step: 'ops.shopAlarms says what it is.',
   },
 };
-export async function shops(sql, now) {
+export async function shops(sql, now, console = '') {
   const rows =
     await sql`SELECT id::text AS id, kind, at_ms::float8 AS at FROM bank.shop_alarms WHERE ended_ms IS NULL ORDER BY bank.shop_alarms.id LIMIT 200`;
   return Object.entries(Object.groupBy(rows, ({ kind }) => (Object.hasOwn(SHOPS, kind) ? kind : 'other'))).map(([kind, open]) => {
     const { title, cause, step, once, waits } = SHOPS[kind];
+    const page = pageOf(`${console}/bank-ops?alarm=${open.at(-1).id}`);
     const flood = open.filter(({ at }) => at > now - 60 * MINUTE).length >= 3;
     return {
       id: `shop-${kind.replace('_', '-')}`,
@@ -205,6 +209,8 @@ export async function shops(sql, now) {
       once: once && !flood,
       ...(once && !flood ? { parts: open.map(({ id }) => id) } : {}),
       waits: waits && !flood,
+      // The newest one: that is what rang.
+      ...(page ? { page } : {}),
     };
   });
 }

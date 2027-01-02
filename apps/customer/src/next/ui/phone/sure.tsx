@@ -49,6 +49,7 @@ import { isOut } from '../columns/can.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { takesAway } from '../columns/waiting.ts';
+import { Goes, useWalkNow } from '../columns/walk.tsx';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import {
   GOING,
@@ -76,6 +77,7 @@ import { feeSays, lasts, NOT_NOW, reviewSays, riskSays, stepSays, useBroughtBy }
 import { carried } from '../../base/carried.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
+import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { afterLift, useOpens } from './opens.ts';
 import { useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
@@ -164,6 +166,8 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     );
   };
   const v = useFigures(draft, { r, no, step, retired }),
+    easy = useFirstReview(plug, draft, m, v),
+    /** What they have to allow once: no fault of this order. */ allow = easy && step ? no : null,
     sums = shownOpenSums(v),
     was = shownShort(v?.before ?? NO_SHORT),
     own = v ? marginRows(m, v) : null,
@@ -182,44 +186,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     entry = entryReview(draft, m, b, cuts),
     title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
-  return (
-    <div className="sure">
-      <div className="s-head">
-        {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
-        <span>
-          <b>{entry?.title ?? title}</b>
-          <small>{state === 'read' ? `${yet ? `${yet}. ` : ''}Review order` : SAYS[state]}</small>
-        </span>
-      </div>
-      {entry?.lead ? <p className="lead">{entry.lead}</p> : null}
-      {no ? (
-        <p className="lead warn">{plain(no)}</p>
-      ) : (
-        <p className="lead">{details?.title ?? summary?.title ?? (r && !old ? plain(reviewLine(r)) : waits)}</p>
-      )}
-      {r?.changed?.map((x) => (
-        <p key={x} className="note warn">
-          {x}
-        </p>
-      ))}
-      {size ? <p className="note">{size}</p> : null}
-      {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
-      {v?.problems
-        // The refusal above has said this one already.
-        .filter((p) => !no?.includes(p.words))
-        .map((p) => (
-          <p key={p.words} className="note warn">
-            {plain(p.words)}
-          </p>
-        ))}
-      {danger ? (
-        <DangerWords
-          of={danger}
-          names={{ line: 'f-say impact', mark: 'f-mark', cut: 'f-cut' }}
-          take={state === 'read' ? cutTo : undefined}
-        />
-      ) : null}
-      <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} className="f-say" />
+  const says = easy?.title ?? title;
+  const figures = (
+    <>
       {v ? (
         <div className="facts">
           {details &&
@@ -346,6 +315,70 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           )}
         </div>
       ) : null}
+    </>
+  );
+  return (
+    <div className="sure">
+      <div className="s-head">
+        {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
+        <span>
+          <b>{easy?.title ?? entry?.title ?? title}</b>
+          <small>{state === 'read' ? `${yet ? `${yet}. ` : ''}Review order` : SAYS[state]}</small>
+        </span>
+      </div>
+      {entry?.lead ? <p className="lead">{entry.lead}</p> : null}
+      {no && !allow ? (
+        <p className="lead warn">{plain(no)}</p>
+      ) : (
+        <p className="lead">{easy?.line ?? details?.title ?? summary?.title ?? (r && !old ? plain(reviewLine(r)) : waits)}</p>
+      )}
+      {r?.changed?.map((x) => (
+        <p key={x} className="note warn">
+          {x}
+        </p>
+      ))}
+      {size ? <p className="note">{size}</p> : null}
+      {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
+      {v?.problems
+        // The refusal above has said this one already.
+        .filter((p) => !no?.includes(p.words))
+        .map((p) => (
+          <p key={p.words} className="note warn">
+            {plain(p.words)}
+          </p>
+        ))}
+      <Goes as="check" asked={asked} draft={draft} v={v ?? undefined} still={state !== 'read'} to={cutTo} />
+      {danger ? (
+        <DangerWords
+          of={danger}
+          names={{ line: 'f-say impact', mark: 'f-mark', cut: 'f-cut' }}
+          take={state === 'read' ? cutTo : undefined}
+        />
+      ) : null}
+      <Affords
+        plug={plug}
+        draft={draft}
+        v={v}
+        still={state !== 'read'}
+        beside={danger}
+        only={easy ? 'warning' : undefined}
+        className="f-say"
+      />
+      {easy && v ? (
+        <>
+          <div className="facts">
+            {v.value ? fact('Order value', cash(v.value)) : null}
+            {v.fee ? fact('Est. fee', costs(v.fee)) : null}
+            {v.worst ? fact('Worst price', [priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')) : null}
+          </div>
+          <AllFigures>
+            <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="f-say" />
+            {figures}
+          </AllFigures>
+        </>
+      ) : (
+        figures
+      )}
       {details?.notes.map((line) => (
         <p className="note" key={line}>
           {plain(line)}
@@ -353,6 +386,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       ))}
       {summary && <p className="note">{STOP_WARNING}</p>}
       <div className="hold-box nodrag">
+        {allow ? <p className="first-allow">{plain(allow)}</p> : null}
         {no && step ? (
           <StepBar step={step} />
         ) : (
@@ -364,10 +398,37 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             red={red}
             go={go}
           >
-            {state === 'read' ? `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}` : GOING[state]}
+            {state === 'read' ? `Hold to ${says.charAt(0).toLowerCase()}${says.slice(1)}` : GOING[state]}
           </Hold>
         )}
       </div>
+    </div>
+  );
+}
+/** "Walk away": the review of what one press can do, as soon as the check knows it, or the verdict where nothing is left to do. */
+export function PhoneLeave({ at }: { at: number }): JSX.Element {
+  const now = useWalkNow(),
+    open = useOpens();
+  if (now.draft) return <PhoneSure draft={now.draft} at={at} />;
+  const next = now.next;
+  return (
+    <div className="sure">
+      <div className="s-head">
+        <Sign of={now.is === 'go' ? 'check' : now.is === 'reading' ? 'clock' : 'warn'} />
+        <span>
+          <b>{now.title}</b>
+          <small>For the next 24 hours</small>
+        </span>
+      </div>
+      <p className={`lead${now.is === 'go' || now.is === 'reading' ? '' : ' warn'}`} role="status">
+        {plain(now.line)}
+      </p>
+      {now.stays ? <p className="note">{plain(now.stays)}</p> : null}
+      {next ? (
+        <button type="button" className="go" onClick={() => open({ k: 'sure', draft: next.draft }, at)}>
+          {next.name}
+        </button>
+      ) : null}
     </div>
   );
 }

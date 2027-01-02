@@ -79,6 +79,7 @@ const AHEAD: Readonly<Record<string, readonly [list: string, name: string][]>> =
     [DESK, 'EditModal.prefetch'],
     [DESK, 'EditMarginModal.prefetch'],
   ],
+  'next/ui/desk/Leave.tsx': [[DESK, 'LeaveModal.prefetch']],
   'next/ui/desk/PriceFrom.tsx': [[DESK, 'PriceFromModal.prefetch']],
   'next/ui/desk/Commands.tsx': [[DESK, 'CommandsModal.prefetch']],
   'next/ui/desk/one-click-go.tsx': [

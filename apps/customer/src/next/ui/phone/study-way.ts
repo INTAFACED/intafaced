@@ -43,8 +43,10 @@ export interface Choice {
   /** How many of them have a strip of their own under the prices. The page keeps their place before the chart has come. */
   strips: number;
   volume: boolean;
+  /** How much was traded at each price, in Asia, London and New York. */
+  sessions: boolean;
 }
-export const FIRST: Choice = { step: null, span: '1D', last: '15m', studies: [], strips: 0, volume: true };
+export const FIRST: Choice = { step: null, span: '1D', last: '15m', studies: [], strips: 0, volume: true, sessions: false };
 /** What can be read of it. The indicators are checked where they are known, in the chart. */
 export function choiceOf(raw: unknown): Choice {
   const x = (raw ?? {}) as Partial<Choice>;
@@ -55,6 +57,7 @@ export function choiceOf(raw: unknown): Choice {
     studies: Array.isArray(x.studies) ? x.studies : [],
     strips: Math.max(0, Math.min(3, Math.floor(Number(x.strips) || 0))),
     volume: x.volume !== false,
+    sessions: x.sessions === true,
   };
 }
 function inPage(): Stored<Choice> {

@@ -822,8 +822,11 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       slip?: Dec;
     }
   | { do: 'flip'; market: MarketId }
-  /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
-  | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
+  /**
+   * `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders.
+   * `orders`: what waits in the other markets too, so that nothing is left that could open a trade. Only with all of each.
+   */
+  | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec; orders?: 'cancel' }
   /** `trail`: the stop follows the price, and `stop` is where it begins, as for a new trade. `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said.
    * `targets`: as for a new trade, of what is open now. `of`: only this one of several moves to the new price, for as much as it closes, and the others stay. */
   | {
@@ -838,6 +841,11 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
     }
   /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
   | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
+  /**
+   * "I'm leaving": what waits and could still open something is cancelled, and each trade gets the stop that it lacks. It closes nothing. Each market is judged, sent
+   * and answered by itself, its stop first. `market`: the part of it in one market, which only the engine makes.
+   */
+  | { do: 'leave'; orders: readonly string[]; stops: readonly { market: MarketId; stop: Dec }[]; market?: MarketId }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
   /**
    * Every order that waits at its price in one market, or one side of them, moved by the same step: `by` above zero is up, "0.001" of
@@ -1034,6 +1042,8 @@ export interface Preview {
    * one, the fee of leaving paid. `was` null: none did. Null there: it can't be told. A trade that isn't in it stays as it is, and `problems` says why.
    */
   guards?: readonly { market: MarketId; side: Side; stop: Dec; was: Dec | null; makes: Dec | null }[];
+  /** For `leave`, and for `close all` with its orders: each waiting order that goes, as it stood when this was judged. */
+  cancels?: readonly { id: string; market: MarketId; side: 'buy' | 'sell'; size: Dec; price: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
   earns?: { amount: Dec; whole: boolean };
   /** The size being exited, from entry, net of its entry fees, funding and actual exit order fee. */
@@ -1653,6 +1663,8 @@ export interface Plug {
   more?: import('./plug/more.ts').More;
   /** Payments above the limit of a card that they shared. Each waits a few minutes for their yes. */
   cardAsks?: Live<readonly import('./plug/rooms/card.ts').CardAsk[]>;
+  /** What cashiers of their shops ask them to give back. */
+  shopAsks?: Live<readonly import('./plug/rooms/shop.ts').RefundAsked[]>;
   /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
   alone?: import('./plug/alone.ts').AlonePart;
   /** What of theirs is open beside the trades of the account: `plug/also.ts`. */
