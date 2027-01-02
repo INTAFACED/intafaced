@@ -1,5 +1,5 @@
 const ro = page.getByRole('checkbox',{name:'Reduce only'});
-const size = () => page.locator('input[type=text]:visible').first();
+const size = () => page.locator('input:not([type=checkbox]):visible').first();
 const unit = page.getByRole('combobox',{name:/^(Size|Close) in$/});
 const pick = async (u) => { await unit.click(); await page.getByRole('option',{name:u,exact:true}).click(); };
 const panel = async () => (await page.evaluate(()=>{const e=[...document.querySelectorAll('input[type=checkbox]')].find(i=>i.labels?.[0]?.innerText.trim()==='Reduce only');let p=e; while(p && p.getBoundingClientRect().height<500) p=p.parentElement; return p.innerText;})).replace(/\s+/g,' ').split('Position at price')[0];
