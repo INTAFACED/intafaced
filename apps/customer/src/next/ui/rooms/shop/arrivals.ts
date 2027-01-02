@@ -62,7 +62,7 @@ export class Arrivals {
 export function useShopTill(plug: Plug, engine: ShopPart, day: ShopDay | null | undefined, open: boolean, lost: boolean) {
   const { usd, lang, say } = useShopMoney(),
     [arrivals] = useState(() => {
-      const kept = plug.kept?.<readonly string[]>(usd ? 'till-unheard-usd' : 'till-unheard', []);
+      const kept = usd ? plug.kept?.<readonly string[]>('till-unheard-usd', []) : plug.kept?.<readonly string[]>('till-unheard', []);
       return new Arrivals(
         kept && {
           read: () => {
