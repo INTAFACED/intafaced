@@ -1,10 +1,5 @@
-const { g } = globalThis; const p = g.page; const T = Date.now();
-await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await g.settle(); await kit.wait(2500);
-const box = p.locator('[data-box="chart1"]'), ticket = p.getByRole('form', { name: /^Order for ETH/ });
-const tool = async (name) => { await box.getByRole('button', { name: 'Draw', exact: true }).click(); await kit.wait(400); await box.getByRole('button', { name, exact: true }).click(); await kit.wait(300); };
-await tool('Level'); await p.mouse.click(560, 350); await kit.wait(700);
-await tool('Long position'); await p.mouse.move(560, 480); await p.mouse.down(); await p.mouse.move(700, 560, { steps: 8 }); await p.mouse.up(); await kit.wait(1500);
-print('chart', (await kit.squash(box)).slice(0, 900)); print('ticket', (await kit.squash(ticket)).slice(0, 500)); await g.snap('27-drawn');
-print('press', JSON.stringify(await kit.pressable(p)).match(/button \\"[^"]*(?:order|Order|plan|Plan|ticket|Use)[^"]*\\"/g)?.slice(0, 12));
-const use = p.getByRole('button', { name: /(Use|To ticket|Into the order|Order this|Put .*order|Trade this)/i }).filter({ visible: true }).first(); if (await kit.vis(use)) { print('use', await use.innerText()); await use.click(); await kit.wait(1200); print('ticket then', (await kit.squash(ticket)).slice(0, 900)); print('values', JSON.stringify(await ticket.getByRole('textbox').evaluateAll((a) => a.map((e) => [e.getAttribute('aria-label') ?? e.name, e.value])))); await g.snap('28-in-ticket'); }
-await p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await g.settle(); await kit.wait(2500); await g.snap('29-after-reload'); print('ms', Date.now() - T);
+const { g } = globalThis; const p = g.page; const T = Date.now(); const box = p.locator('[data-box="chart1"]');
+await p.keyboard.press('Escape'); await box.getByRole('button', { name: 'Draw', exact: true }).click(); await kit.wait(400); await g.snap('30-menu');
+await box.getByRole('button', { name: 'Long position', exact: true }).click(); await kit.wait(400);
+await p.mouse.click(600, 420); await kit.wait(500); await p.mouse.click(700, 480); await kit.wait(1500); await g.snap('31-plan');
+print('chart', (await kit.squash(box)).slice(0, 1200)); print('press', JSON.stringify(await kit.pressable(p)).slice(-1800)); print('kept', JSON.stringify(await p.evaluate(() => Object.entries(localStorage).filter(([k]) => /drawings:ETH/.test(k)).map(([k, v]) => v.slice(0, 500)))), Date.now() - T);
