@@ -294,8 +294,8 @@ export class HyperliquidMarketStream {
     return this.socket?.open ? this.socket.heardMs : null;
   }
 
-  forgetAccount(user: string): void {
-    this.account?.forget(user);
+  forgetAccount(user: string, how: { readonly isSameKind?: boolean } = {}): void {
+    this.account?.forget(user, how);
   }
 
   /** The last thing pushed about an account while the connection told of it, and when that was. */

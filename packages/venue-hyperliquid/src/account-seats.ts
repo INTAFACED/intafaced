@@ -42,7 +42,7 @@ export class AccountSeats {
     const { seats, open, moved } = options;
     if (!(Number.isSafeInteger(seats) && seats > 0 && seats <= MOST_ACCOUNT_SEATS))
       throw new Error(`accounts followed over the live connection are 1 to ${MOST_ACCOUNT_SEATS}, not ${seats}`);
-    this.stream = open(new AccountFeed(moved));
+    this.stream = open(new AccountFeed(moved, true));
   }
 
   of(user: string): AccountSeat | null {
@@ -70,7 +70,7 @@ export class AccountSeats {
       if (!isOrder || !this.makesRoom(now)) return;
       this.seated.set(user, { pressedMs: now, sentMs: now });
     }
-    this.stream.forgetAccount(user);
+    this.stream.forgetAccount(user, { isSameKind: isOrder });
   }
 
   /** What went out is answered, or its answer is lost. */

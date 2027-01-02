@@ -199,5 +199,8 @@ describe('the accounts that are followed over the live connection', () => {
     s.push('openOrders', { user: other, dex: '', orders: [stop(66)] });
     expect((await s.look(ORDERS)).answer).toEqual([stop(1)]);
     expect((await s.look({ ...ORDERS, user: other })).answer).toMatchObject([{ oid: 66 }]);
+    // An order update doesn't say whose it is. Nobody is asked about again for somebody else's.
+    s.seats()?.push('orderUpdates', [{ order: { ...stop(9), timestamp: START }, status: 'open', statusTimestamp: START }]);
+    expect(await s.look({ ...ORDERS, user: other })).toMatchObject({ answer: [{ oid: 66 }], asked: [] });
   });
 });
