@@ -264,6 +264,7 @@ export const AROUND = {
   'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.':
     'Pembayaran ditolak. QRIS ini tidak bisa dibayar sebelum pukul {time}. Batalkan dan tampilkan yang baru.',
   'Keep holding until it is full': 'Tahan terus sampai penuh',
+  'Not sent.': 'Belum terkirim.',
   'No confirmation yet. Check again in a moment.': 'Belum ada konfirmasi. Cek kembali sebentar lagi.',
 } as const satisfies Partial<Record<Sentence, string>>;
 
@@ -279,8 +280,9 @@ export const RUPIAH = {
   'Note for yourself': 'Catatan untuk toko',
   Cancelled: 'Dibatalkan',
   cancelled: 'dibatalkan',
-  'Your customer opens Pay and presses Scan. It can be paid once.':
-    'Pelanggan buka Pay di aplikasi INTAFACED, lalu tekan Scan. Hanya bisa dibayar satu kali.',
+  'Pay with the INTAFACED app': 'Bayar dengan aplikasi INTAFACED',
+  'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.':
+    'Pelanggan buka Pay di aplikasi INTAFACED, lalu tekan Scan. Aplikasi bank dan dompet lain tidak bisa membayar kode ini. Hanya bisa dibayar satu kali.',
   'Copy code': 'Salin kode QRIS',
   '{what} in rupiah': '{what} dalam rupiah',
   'Use whole rupiah, without cents.': 'Masukkan nominal bulat, tanpa desimal.',

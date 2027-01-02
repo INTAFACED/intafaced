@@ -21,7 +21,7 @@ import { lockWay } from '../sign-in-lock.ts';
 import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
 import { USING } from './lines.ts';
 import { type Shelf, label } from './markets.ts';
-import { type Names, namedOnce } from './match.ts';
+import { type Names, inBoth } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
 import { val } from './rows.ts';
 import { amountOf, cap, cash } from './words.ts';
@@ -289,7 +289,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     const { first, about, called, ...x } = more;
     out.push({
       row: { id, title, note, word: s.mine.wordFor(id), thing: { is: 'step' }, off: null, means: `${id}|${note}`, acts, ...x },
-      names: namedOnce(title, also, called),
+      names: inBoth(title, also, called),
       ...(first ? { first } : {}),
       ...(about ? { about } : {}),
     });

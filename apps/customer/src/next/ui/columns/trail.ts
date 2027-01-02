@@ -104,7 +104,8 @@ export type Page =
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   /** The money behind a trade that has its own. */
   | { k: 'margin'; id: string; market: MarketId; way?: 'add' | 'take'; amount?: Dec }
-  | { k: 'alert'; id: string; market: MarketId; at?: Dec }
+  /** `since`: on the average price since this candle, as a chart of `step` has it. */
+  | { k: 'alert'; id: string; market: MarketId; at?: Dec; since?: number; step?: string }
   /** `title`: what it is about, where nothing was done. */
   /** One page for a whole morning, from what was said of it. */
   | { k: 'morning'; said: string }

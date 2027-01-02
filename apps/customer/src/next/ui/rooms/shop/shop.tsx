@@ -116,6 +116,8 @@ function Mine({
     // A shift that ran out leaves somebody at a till that isn't theirs any more, and no form of their own belongs there.
     [worked, work] = useState(false),
     [waits, wait] = useState(true),
+    // Somebody has said yes: whoever stands at the counter hears of it as soon as it is there.
+    [pays, pay] = useState(false),
     // Only the till for dollars remembers whose it is. Whoever works at one may have a shop in rupiah of their own.
     before = useMemo(() => (usd ? plug.kept?.<Before>('till-shop', '') : undefined), [plug, usd]),
     known = useKnown(before) ?? '',
@@ -130,9 +132,10 @@ function Mine({
         if (day?.me || day?.shop) before?.set(day.me ? 'works' : 'own');
         const one = day?.sales.find((each) => each.id === id);
         wait(splits || (!!id && !one?.arrivedMs && !one?.closed));
+        pay(!!day?.sales.some((each) => each.paying && !each.arrivedMs && !each.closed && (splits || each.id === id)));
         return { day, at };
       }, [engine, before]),
-      waits && (id || splits) ? 2_000 : 10_000,
+      waits && (id || splits) ? (pays ? 500 : 2_000) : 10_000,
     ),
     kept = useSomeRead(engine.kept),
     got = asked.is,
@@ -640,14 +643,27 @@ function Sale({
           {sure && refusedUntilMs ? (
             <p role="status">{say(REFUSED, { time: clockTime(Number(refusedUntilMs)) })}</p>
           ) : sure ? (
-            <h2 role="status">{say('Waiting for payment')}</h2>
+            <div role="status">
+              <h2>{say('Waiting for payment')}</h2>
+              {sale.paying ? <p>{say('Somebody is paying this right now.')}</p> : null}
+            </div>
           ) : (
             <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t charge again.')}</p>
           )}
           {link ? (
             <HeldOut url={link(code)} />
           ) : (
-            <Code url={code} words={say('Your customer opens Pay and presses Scan. It can be paid once.')} copy={say('Copy code')} />
+            <>
+              {/* Above the code, because the customer looks at it before they try another app. */}
+              <p className="till-who">{say('Pay with the INTAFACED app')}</p>
+              <Code
+                url={code}
+                words={say(
+                  'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.',
+                )}
+                copy={say('Copy code')}
+              />
+            </>
           )}
           <TestMoney />
           {bad ? <p role="alert">{heard(bad)}</p> : null}

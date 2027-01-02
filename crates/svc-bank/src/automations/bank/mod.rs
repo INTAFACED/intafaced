@@ -10,6 +10,7 @@ mod monthly;
 pub(crate) mod orders;
 mod ours;
 mod rail;
+pub(crate) use rail::switched_off;
 mod refund;
 mod share;
 mod spends;

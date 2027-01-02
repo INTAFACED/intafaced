@@ -25,6 +25,7 @@ export default {
     'The contract’s refusal is said before anybody signs.',
     'An unanswered order keeps its number, so it can’t happen twice.',
     'After a recovery no everyday wallet pays until its owner names one.',
+    'Nobody who still pays with their everyday wallet loses the account to their heir. An allowance never counts as being there.',
   ],
   reads: ['balance', 'account'],
   changes: ['balance', 'transfer', 'rule'],

@@ -3,6 +3,7 @@
  * a condition rings when it was known not to hold and is known to hold now.
  */
 import { WATCH_FRAME_MS, type Watch, type WatchSide } from '@intafaced/contracts/alert-watch';
+import { ANCHORED_VWAP } from './anchored.js';
 import { columns, DEPENDS_ON_START, studyOf, type Candle, type Columns, type Line } from './studies.js';
 
 export type Where = 'below' | 'at_or_above';
@@ -20,6 +21,20 @@ const MEMORY = 20;
 const LEAST = 300;
 /** What is ever read for one condition: three pages of the exchange's candles. */
 export const MOST_CANDLES = 2160;
+/**
+ * A VWAP from one candle on needs every candle since, so it grows. It is only begun while it takes what every other condition does, and then it is read for as
+ * long as the exchange lists the candles: its newest 5,000.
+ */
+const MOST_ANCHORED = 4900;
+const isAnchored = (side: WatchSide): boolean => side.is === 'study' && side.id === ANCHORED_VWAP.id;
+export const mostFor = ({ what, than }: Watch): number => (isAnchored(what) || isAnchored(than) ? MOST_ANCHORED : MOST_CANDLES);
+/** Until when it can be followed. Null: for good. */
+export function followedUntil({ what, than, frame }: Watch): number | null {
+  const ends = [what, than].flatMap((side) =>
+    frame !== null && side.is === 'study' && isAnchored(side) ? [(side.set[0] ?? 0) + (MOST_ANCHORED - 2) * WATCH_FRAME_MS[frame]] : [],
+  );
+  return ends.length ? Math.min(...ends) : null;
+}
 
 /** Why this side can't be watched, or null. `set` has to be what the chart itself would accept. */
 export function wrongWith(side: WatchSide): string | null {
@@ -39,28 +54,32 @@ export function wrongWith(side: WatchSide): string | null {
 }
 
 /** Why this condition can't be watched, or null. A period that is longer than what is read would begin in its middle and say another number. */
-export function wrongWithWatch(watch: Watch): string | null {
+export function wrongWithWatch(watch: Watch, now = Date.now()): string | null {
   const wrong = wrongWith(watch.what) ?? wrongWith(watch.than);
   if (wrong !== null || watch.frame === null) return wrong;
   const frameMs = WATCH_FRAME_MS[watch.frame];
-  return [watch.what, watch.than].some((side) => leastFor(side, frameMs) > MOST_CANDLES - 2)
+  return [watch.what, watch.than].some((side) => leastFor(side, frameMs, now) > MOST_CANDLES - 2)
     ? 'it looks further back than this timeframe is read'
     : null;
 }
 /** The candles of the period a VWAP adds up. 30 days are the calendar's month, which can be 31. */
 const periodOf = (days = 1, frameMs: number): number => Math.ceil(((days === 30 ? 31 : days) * DAY) / frameMs);
+/** The candles since the one that somebody picked. */
+const sinceStart = ([from = 0]: readonly number[], frameMs: number, now: number): number => Math.max(1, Math.ceil((now - from) / frameMs));
 /** Without so many candles a study has no number at all, or a wrong one. */
-function leastFor(side: WatchSide, frameMs: number): number {
+function leastFor(side: WatchSide, frameMs: number, now: number): number {
   if (side.is !== 'study') return 1;
+  if (isAnchored(side)) return sinceStart(side.set, frameMs, now);
   // An average that remembers everything still holds a hundredth of where it began after four lengths and a bit.
   return side.id === 'vwap' ? periodOf(side.set[0], frameMs) : 4 * side.set.reduce((sum, one) => sum + one, 0);
 }
 
 /** How many candles this condition has to see so that it says the chart's number. */
-export function candlesFor({ what, than }: Watch, frameMs: number): number {
+export function candlesFor({ what, than }: Watch, frameMs: number, now = Date.now()): number {
   const of = (side: WatchSide): number => {
     if (side.is !== 'study') return 2;
     if (side.id === 'vwap') return periodOf(side.set[0], frameMs) + 2;
+    if (isAnchored(side)) return sinceStart(side.set, frameMs, now) + 2;
     return Math.max(LEAST, MEMORY * side.set.reduce((sum, one) => sum + one, 0));
   };
   return Math.max(of(what), of(than));

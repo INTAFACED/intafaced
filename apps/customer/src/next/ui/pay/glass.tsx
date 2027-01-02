@@ -470,6 +470,8 @@ export const GlassSurePay = (p: { draft: PayDraft }): JSX.Element => (
   </Anew>
 );
 function Sure({ draft }: { draft: PayDraft }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const open = useOpen(),
     speech = useSpeech(),
     { say } = speech,
@@ -527,7 +529,12 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
             {null}
           </Main>
         ) : (
-          <Hold off={!s.ready || s.state !== 'read'} why={s.missing ? say('Accept the line above first.') : undefined} go={s.go}>
+          <Hold
+            off={!s.ready || s.state !== 'read'}
+            unsent={s.state === 'read' && !s.missing ? unsent : undefined}
+            why={s.missing ? say('Accept the line above first.') : undefined}
+            go={s.go}
+          >
             {say(s.state !== 'read' ? GOING[s.state] : draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay')}
           </Hold>
         )}

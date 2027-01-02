@@ -3,6 +3,7 @@ import { SpreadField, spreadBudget, useSlips } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';
+import { firstAmounts, firstQuestion } from '../../../base/first-order.ts';
 import { LossLine } from '../../columns/LossLine.tsx';
 import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
@@ -402,9 +403,14 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     },
     [link],
   );
-  const byLoss = !selected && t.unit === 'loss';
+  const byLoss = !selected && t.unit === 'loss',
+    begins = !selected && t.firstOrder,
+    /** One question and one sentence. The rest waits under Details. */ easy = byLoss || begins;
   // What was brought back is never out of sight: the short form shows no stop, no target and no Post only.
-  const [details, expand] = useState(t.keptMore);
+  const [opened, expand] = useState(t.keptMore),
+    /** The one sentence says an order with a stop. Whatever else stands in a first order keeps the whole form open. */
+    more = begins && (t.targetEnabled || t.targets.fields.length > 0 || t.lev !== '1'),
+    details = opened || more;
   const loss = reviewStop(t.draft, v).makes;
   function changeStop() {
     expand(true);
@@ -419,7 +425,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const byRisk = byLoss || (!selected && t.unit === 'risk');
   const futuresSize = !selected && !t.ladder && m.kind === 'perp';
   const sizeUnits = [
-    { unit: 'quote', words: m.quote },
+    { unit: 'quote', words: begins ? 'Dollars' : m.quote },
     { unit: 'base', words: m.base },
     { unit: 'percent', words: futuresSize ? '% max' : '% free' },
     ...(t.offerLoss || byLoss
@@ -680,7 +686,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const refused = t.next && v?.problems.find((x) => x.weight === 'stops' && !x.next && !x.reading);
   const does = refused ? (
     dollars(refused.words)
-  ) : byLoss && v?.size && loss ? (
+  ) : easy && v?.size && loss && valid(t.stopValue) ? (
     <LossLine side={side} coin={m.base} size={units(v.size)} at={price(t.stopValue, m)} cost={cash(noLess(abs(loss)))} edit={changeStop} />
   ) : null;
   const showTicketLine = useDeskTicketGate(ticketLineRank);
@@ -716,7 +722,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         onChange={() => edit(true)}
         className="scroll orderForm"
         data-seat={seat}
-        data-loss={byLoss ? (details ? 'details' : 'simple') : undefined}
+        data-loss={easy ? (details ? 'details' : 'simple') : undefined}
         data-market-estimate={marketEstimate ? estimate : undefined}
         data-limit-estimate={rests && !t.ladder && m.kind === 'perp' ? estimate : undefined}
         data-ladder-estimate={t.ladder ? estimate : undefined}
@@ -850,6 +856,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             <input type="datetime-local" value={t.expiry} onChange={(e) => t.expires(e.target.value)} />
           </label>
         )}
+        {begins && <b className="firstQuestion">{firstQuestion(side)}</b>}
         <Field
           label={selected ? 'Close' : byLoss ? LOSS_QUESTION : byRisk ? 'Risk $' : 'Size'}
           value={t.sizeText}
@@ -878,6 +885,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           ) : (
             <UnitPick
               label="Size in"
+              anew={begins}
               value={t.unit}
               choices={sizeUnits}
               change={(unit) => {
@@ -892,12 +900,12 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           )}
         </Field>
         {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
-        {byLoss && (
+        {easy && !more && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
           </button>
         )}
-        {t.canSpread && (!byLoss || details || slips !== null) && (
+        {t.canSpread && (!easy || details || slips !== null) && (
           <SpreadField
             market={m}
             mark={t.quote?.mark ?? null}
@@ -917,7 +925,13 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           />
         )}
         {futuresSize && (
-          <small>{byRisk ? 'Risk · % of equity' : '% of available ' + m.quote + ' as order value · Max with leverage'}</small>
+          <small>
+            {byLoss && LOSS_SHARES.every(([, share]) => riskOf(t.a ?? null, share))
+              ? 'Risk amount'
+              : byRisk
+                ? 'Risk · % of equity'
+                : '% of available ' + m.quote + ' as order value · Max with leverage'}
+          </small>
         )}
         {byRisk ? (
           <div className="chips" data-size-chips>
@@ -955,23 +969,35 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           </div>
         ) : (
           <div className="chips" data-size-chips>
-            {t.options.sizes.map((s) => (
-              <button
-                type="button"
-                key={s}
-                title={
-                  futuresSize
-                    ? s === 100
-                      ? 'Maximum order with leverage, after fees'
-                      : s + '% of available ' + m.quote + ' as order value'
-                    : undefined
-                }
-                disabled={futuresSize && s !== 100 && t.free == null}
-                onClick={() => t.setPct(div(String(s), '100', 'half-up'))}
-              >
-                {s === 100 ? 'Max' : s + '%'}
-              </button>
-            ))}
+            {begins && !details
+              ? firstAmounts(t.free).map(([word, amount]) => (
+                  <button
+                    type="button"
+                    key={word}
+                    className={t.sizeText === amount ? 'active' : ''}
+                    aria-pressed={t.sizeText === amount}
+                    onClick={() => t.typeSize(amount)}
+                  >
+                    {word}
+                  </button>
+                ))
+              : t.options.sizes.map((s) => (
+                  <button
+                    type="button"
+                    key={s}
+                    title={
+                      futuresSize
+                        ? s === 100
+                          ? 'Maximum order with leverage, after fees'
+                          : s + '% of available ' + m.quote + ' as order value'
+                        : undefined
+                    }
+                    disabled={futuresSize && s !== 100 && t.free == null}
+                    onClick={() => t.setPct(div(String(s), '100', 'half-up'))}
+                  >
+                    {s === 100 ? 'Max' : s + '%'}
+                  </button>
+                ))}
           </div>
         )}
         {t.spread ? (
@@ -1284,7 +1310,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                   </>
                 )}
               </>
-            ) : byLoss ? (
+            ) : easy && (byLoss || does) ? (
               t.next ? null : (
                 does
               )

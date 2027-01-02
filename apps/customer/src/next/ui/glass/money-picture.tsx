@@ -10,7 +10,7 @@ import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { SPENDING_STAYS, isFeeCoin, placesOf } from '../columns/can.ts';
+import { SPENDING_STAYS, feeCoinWords, isFeeCoin, placesOf } from '../columns/can.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { EARNS_HERE, heldAt, isWayIn, notSaid, useByName, useLeaves } from '../columns/leaves.ts';
 import {
@@ -487,6 +487,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
     byName = useByName(p),
     on = useCountedOn();
   useKnown(plug.money?.ways);
+  useKnown(plug.money?.feeCoinFrom);
   return (
     <Vessel
       where="wallet"
@@ -503,7 +504,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
           .filter((x) => isFeeCoin(plug, x.asset))
           .map((x) => (
             <p key={x.asset} className="v-group">
-              <span className="name">{`${x.asset} pays your wallet’s network fees`}</span>
+              <span className="name">{feeCoinWords(plug, x.asset, `${x.asset} pays your wallet’s network fees`)}</span>
             </p>
           ))}
         {byName ? (

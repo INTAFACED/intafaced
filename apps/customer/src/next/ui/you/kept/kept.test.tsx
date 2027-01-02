@@ -1054,6 +1054,24 @@ it('says what stops a claim, as it is, where the main key isn’t', async () => 
     expect(own).not.toContain('stops it');
   }
 });
+// Catches: an heir's claim that the everyday wallet on this device could end, and the page sends them to look for the main key instead.
+it('ends the heir’s claim with the everyday wallet where the main key isn’t', async () => {
+  const heir = { who: friends[0]!, from: 0, silence: 60, opens: 99 },
+    waiting: Account['waiting'] = [{ id: '1', deed: { what: 'main key', to: '0xthief' }, from: 0, until: 99 }],
+    offer = is(partial<Offer>({ waits })),
+    say = (more: Partial<Account>, of = offer) =>
+      show({ accounts: some(account({ key: null, heir, next: null, waiting: [], everydayHere: true, ...more })), offer: of }, 'kept money'),
+    ends = () => [...document.querySelectorAll('.k-warn button')].filter((one) => one.textContent?.includes('End the heir’s claim')).length;
+  expect(await say({})).not.toContain('Your main key can stop it');
+  expect(ends()).toBe(1);
+  // What only the main key stops is still said.
+  expect(await say({ waiting })).toContain('Your main key can stop it');
+  expect(ends()).toBe(1);
+  await say({ everydayHere: false });
+  expect(ends()).toBe(0);
+  await say({}, is(partial<Offer>({ waits, onlySigns: true })));
+  expect(ends()).toBe(0);
+});
 // Catches: a freeze that signs out, so this browser forgets the key; then a warning that sends them to another device, and the button far below it (walk of
 // 31 Dec 2026). A stop is never held up by that.
 it('offers the key of this device in the warning itself, once', async () => {

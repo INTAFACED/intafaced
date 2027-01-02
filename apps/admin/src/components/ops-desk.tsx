@@ -9,6 +9,7 @@ import { DeskSectionSet } from '@/components/desk-section-set';
 import { KycDocumentOpen } from '@/components/kyc-document-open';
 import { KycSelfieDecide } from '@/components/kyc-selfie-decide';
 import { KycApprove } from '@/components/kyc-approve';
+import { ShopAlarmSettle } from '@/components/shop-alarm-settle';
 import type { Part } from '@/lib/part';
 import { fetchDesk } from '@/lib/ops-desk/browser';
 import { DESKS } from '@/lib/ops-desk/catalog';
@@ -87,6 +88,7 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
       {spec.rowAction === 'identity.kyc_selfie.decide' && (
         <KycSelfieDecide key={row.id} row={row} userId={ctx.userId} onChanged={ctx.onChanged} />
       )}
+      {spec.rowAction === 'bank.shop_alarm.settle' && <ShopAlarmSettle key={row.id} row={row} onChanged={ctx.onChanged} />}
       {spec.rowAction === 'identity.kyc.approve' && <KycApprove key={row.id} row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
     </div>
   );

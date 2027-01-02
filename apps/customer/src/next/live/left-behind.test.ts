@@ -49,6 +49,9 @@ const GOES = [
   'main-key-shown',
   // Whom the codes pay that they show as a cashier: the address in the link that the shop's owner gave them, which still has it.
   'till-pays',
+  // Which sales weren't said aloud yet. Only their numbers, and only on the till that waited for them.
+  'till-unheard',
+  'till-unheard-usd',
   'protected-draft',
   'protected-flights',
   'protected-requests',
@@ -70,6 +73,7 @@ const BUILT: Readonly<Record<string, readonly string[]>> = {
   'base/use-loss-unit.ts': ['desk:order-unit', 'phone:order-unit'],
   'base/command/mine.ts': ['command'],
   'ui/desk/parts/scans.ts': ['desk:scans'],
+  'ui/rooms/group/page.tsx': ['desk:scans', 'desk:boxes', 'desk:my-layouts'],
 };
 /** Files that write into the browser by themselves, and what becomes of that. */
 const WRITERS: Readonly<Record<string, string>> = {
