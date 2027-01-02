@@ -1,5 +1,11 @@
+const b = await me.page.getByRole('button', { name: /Hold to buy/ }).boundingBox();
 const s = Date.now();
-await me.page.getByRole('button', { name: /^Allow trading/ }).click({ timeout: 8000 });
+await me.page.mouse.move(b.x + b.width/2, b.y + b.height/2);
+await me.page.mouse.down();
+const t0 = Date.now();
+let gone = null;
+while (Date.now() - t0 < 4000) { if (!(await me.page.getByRole('button', { name: /Hold to buy/ }).count())) { gone = Date.now() - t0; break; } await me.page.waitForTimeout(50); }
+await me.page.mouse.up();
 await me.page.waitForTimeout(700);
-await me.snap('06');
-return Date.now() - s;
+await me.snap('07');
+return { ms: Date.now() - s, gone };
