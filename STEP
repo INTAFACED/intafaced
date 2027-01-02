@@ -1,2 +1,5 @@
-await me.page.waitForTimeout(500);
-await me.snap('03');
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Continue' }).click({ timeout: 8000 });
+await me.page.waitForTimeout(1500);
+await me.snap('04');
+return Date.now() - s;
