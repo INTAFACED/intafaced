@@ -1,3 +1,0 @@
-globalThis.say = print; const p = mm.t.page;
-await p.getByRole('button', { name: 'Pay from your INTAFACED wallet' }).last().click(); await kit.wait(6000); await end(600); await mm.t.snap('12-shop-ours');
-await hold(p, /Hold to pay/); await kit.wait(9000); await end(300); await yesAll('unexpected');
