@@ -1,6 +1,12 @@
 const p = t.page;
-await t.snap('31-phone-503-end').catch(()=>{});
-await p.waitForTimeout(8000);
-await p.goto(new URL('/my/passes', p.url()).href); await p.waitForTimeout(6000);
-await t.snap('32-phone-passes');
-return (await kit.pressable(p)).slice(0,900);
+await p.getByRole('button',{name:/Coffee Two/}).click(); await p.waitForTimeout(1500);
+await p.getByRole('textbox',{name:/Price at the till/}).fill('6.40'); await p.waitForTimeout(2500);
+await t.snap('33-phone-coffee');
+const review = (await kit.pressable(p)).split('Open the desk"')[1]?.slice(0,600) ?? (await kit.pressable(p)).slice(-600);
+await p.getByRole('button',{name:/Hold to pay/}).click({delay:2500});
+await p.waitForTimeout(16000);
+await t.snap('34-phone-code');
+await p.getByRole('button',{name:'Show at the till'}).last().click(); await p.waitForTimeout(1500);
+await t.snap('35-phone-at-till');
+await p.getByRole('button',{name:'Close'}).click(); await p.waitForTimeout(800);
+return {review, after:(await kit.pressable(p)).slice(-700)};
