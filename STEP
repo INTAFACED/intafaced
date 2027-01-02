@@ -1,8 +1,23 @@
-await kit.clock(new Date(Date.now() + (7*24+1)*3600_000).toISOString());
-await kit.wait(20000);
-await t.go('/money'); await page.reload(); await t.settle(); await kit.wait(20000);
-await t.snap('week-later');
-print((await kit.squash(page.locator('body'))).match(/.{0,80}2\.02.{0,80}/g)?.slice(0,5).join(' || '));
-const o = globalThis.__b; await o.page.reload(); await o.settle(); await kit.wait(15000); await o.snap('week-later');
-print((await kit.squash(o.page.locator('body'))).match(/.{0,80}(2\.02|3\.03).{0,80}/g)?.slice(0,6).join(' || '));
-print((await kit.squash(o.page.locator('body'))).slice(0,300));
+const o = globalThis.__b;
+const hold = async (p) => { const b = p.getByRole('button', { name: /^Hold to/ }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x+r.width/2, r.y+r.height/2); await p.mouse.down(); await kit.wait(2500); await p.mouse.up(); await kit.wait(12000); };
+globalThis.__hold = hold;
+const close = async () => o.page.getByRole('button', { name: 'Close this page' }).click({timeout:2000}).catch(()=>{});
+// phone pays by name
+await o.go('/money'); await kit.wait(2000); await o.page.getByRole('button', { name: 'Pay', exact: true }).click(); await kit.wait(1500);
+await o.page.getByText('trader_18adb19f4502').last().click(); await kit.wait(800);
+const again = o.page.getByRole('button', { name: /^Pay @trader_18adb19f4502 again/ }); if (await again.count()) await again.click(); await kit.wait(1500);
+await o.page.getByRole('textbox', { name: 'They get' }).fill('5.55'); await kit.wait(1500);
+await o.page.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(5000);
+await o.snap('p-pay-review'); await hold(o.page); await o.snap('p-pay-sent');
+print('phone pay:', (await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,200));
+await close();
+// phone takes back its own link
+await o.go('/money'); await kit.wait(2000); await o.page.getByRole('button', { name: 'Pay', exact: true }).click(); await kit.wait(1500);
+await o.page.getByRole('button', { name: 'By link' }).click(); await kit.wait(1000);
+await o.page.getByRole('textbox', { name: 'In the link' }).fill('6.66'); await kit.wait(1500);
+await o.page.getByRole('button', { name: /^(Review|Make)/ }).last().click(); await kit.wait(5000); await hold(o.page);
+await o.page.getByRole('button', { name: 'Take back' }).last().click(); await kit.wait(2500);
+if (await o.page.getByRole('button', { name: /^Hold to/ }).count()) await hold(o.page); else await kit.wait(12000);
+await o.snap('p-link-taken-back');
+print('phone take back:', (await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,200));
+await close();
