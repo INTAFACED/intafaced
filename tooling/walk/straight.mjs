@@ -2,7 +2,8 @@
  * A partner that takes a guest's dollars directly, in a walk: `const partner = await kit.straight()`. It takes the place of the pretend partner behind the
  * bank of this machine, before anybody has paid a shop, and its dollars are the ones in everybody's practice wallet here. No stack has it, and nor has the beta.
  *
- *   await partner.knows(who.email)          it has checked this person. Nobody is known before that
+ *   await partner.knows()                   it has checked everybody who has an account here by now. Before that it knows nobody
+ *   await partner.sit({ t, user, print })   the partner's exam through the app, question by question (straight-exam.mjs)
  *   await partner.hand('ends', 'kept')      what goes wrong there, by `hands` in packages/pretend-rails/src/connect/stand-ins/from-guest.mjs:
  *                                           ends 'returning' or 'kept', lose 'submit', silent true, gives '19500' (rupiah for a dollar), back <ref>, clock <ms>
  *   await partner.orders()                  every payment that it gave an address for, and what came there
@@ -81,14 +82,11 @@ async function opens() {
   const abi = parseAbi(['function balanceOf(address) view returns (uint256)', 'function transfer(address,uint256) returns (bool)']);
   const read = createPublicClient({ transport: http(node) });
   const network = createTestClient({ transport: http(node), mode: 'anvil' });
-  return {
+  const partner = {
     hand,
     orders: () => hand('orders'),
-    async knows(email) {
-      const [one] = await sql`SELECT id::text AS id FROM identity.users WHERE email=${email}`;
-      if (!one) kit.fail('nobody here has that address');
-      await sql`INSERT INTO bank.partner_guests(user_id,guest,since_ms) VALUES(${one.id},'guest-known',${Date.now()}) ON CONFLICT DO NOTHING`;
-    },
+    knows: async () =>
+      void (await sql`INSERT INTO bank.partner_guests(user_id,guest,since_ms) SELECT id::text,'guest-known',${Date.now()} FROM identity.users ON CONFLICT DO NOTHING`),
     forged: async (ref) =>
       (
         await fetch(`${url}call`, {
@@ -111,10 +109,19 @@ async function opens() {
     days: async () => ({
       days: await sql`SELECT day::text,ended,unexplained::text,(extract(epoch FROM now())*1000-checked_ms)::int AS "msAgo" FROM bank.shop_days ORDER BY day`,
       lines: await sql`SELECT ref,kind,minor::text FROM bank.shop_lines ORDER BY seq`,
-      alarms: await sql`SELECT kind,says,ended_ms IS NOT NULL AS ended FROM bank.shop_alarms ORDER BY id`,
+      open: await sql`SELECT kind,says FROM bank.shop_alarms WHERE ended_ms IS NULL ORDER BY id`,
     }),
+    forgets: async () => void (await sql`DELETE FROM bank.partner_guests`),
+    stage: async (ref) => (await sql`SELECT stage FROM bank.bank_orders WHERE id=${ref}::uuid`)[0]?.stage,
+    /** How long each of these took until the shop had its rupiah, in milliseconds, the quickest first. Only those that are paid. */
+    took: async (refs) =>
+      (
+        await sql`SELECT arrived_ms-due_ms AS ms FROM bank.bank_orders WHERE id::text=ANY(${refs}) AND arrived_ms IS NOT NULL ORDER BY 1`
+      ).map(({ ms }) => Number(ms)),
     log: () => readFileSync(log, 'utf8'),
+    sit: async (who) => (await import('./straight-exam.mjs')).sit({ partner, ...who }),
   };
+  return partner;
 }
 let standing = null;
 export const straight = () => (standing ??= opens());

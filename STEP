@@ -1,3 +1,0 @@
-const fs = await import('node:fs'); const path = await import('node:path');
-const rooms = path.join(process.env.RUNNER_TEMP, 'rooms', 'rooms'); print(fs.readdirSync(rooms));
-for (const d of ['people-pay', 'money', 'savings']) { const at = path.join(rooms, d); if (!fs.existsSync(at)) { print(d, 'no folder'); continue; } for (const n of fs.readdirSync(at)) if (n.endsWith('.log')) print('--', d, n, fs.readFileSync(path.join(at, n), 'utf8').slice(-1500)); }
