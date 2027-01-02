@@ -1,4 +1,5 @@
 await t.go('/money');
 await t.snap('01-money');
-console.log((await page.locator('body').innerText()).slice(0, 2500));
+const txt = await page.locator('body').innerText();
+console.log(txt.slice(0, 2500));
 console.log(await kit.pressable(page));
