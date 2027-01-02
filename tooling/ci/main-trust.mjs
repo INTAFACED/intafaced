@@ -22,6 +22,8 @@ import { isEntry } from '../scripts/is-entry.mjs';
 
 const VERDICTS = new Set(['success', 'failure', 'timed_out']);
 const RED = new Set(['failure', 'timed_out']);
+/** The two whose jobs and reports say in our own words what fails (main-trust.yml). No other workflow's run becomes an alarm. */
+export const judges = (run) => ['.github/workflows/ci.yml', `.github/workflows/${JOURNEYS_FILE}`].includes(run.path);
 const SHOWN = 12;
 const LOOK_BACK = 8;
 // As long as project-state gives a chat for a repair before another one gets the alarm.
@@ -370,6 +372,7 @@ export async function oldAlarms({ old, red, earlier, failing, between }) {
 async function main(id, print) {
   const repo = process.env.GITHUB_REPOSITORY;
   const run = await gh(`/repos/${repo}/actions/runs/${id}`);
+  if (!judges(run)) return console.log(`run ${id} is of neither CI nor Real-app journeys: nothing to tell`);
   const branch = run.head_branch;
   const listed = await gh(`/repos/${repo}/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(branch)}&per_page=100`);
   const runs = listed.workflow_runs.filter((r) => (branch === 'main' ? isMainRun(r, repo) : r.event === 'workflow_dispatch'));

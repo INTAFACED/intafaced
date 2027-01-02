@@ -18,6 +18,8 @@ on:
       machine:
         description: 'On which machine; ubuntu-24.04-arm has an ARM processor (without the browser of `stranger`)'
         default: ubuntu-24.04
+        type: choice
+        options: [ubuntu-24.04, ubuntu-24.04-arm]
       people:
         description: 'For load: how many open desks, step by step, like 10,25,50,100. Empty: on until it is too slow. For limits the same, 10,50,100,300 by itself. For day: how many people, 100 by itself'
         default: ''
@@ -65,8 +67,9 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts --filter . --filter '@intafaced/customer...'
           sudo apt-get install -y --no-install-recommends libnss3-tools
       - name: Rehearse
-        run: node tooling/launch/rehearse.mjs ${{ matrix.part }}
+        run: node tooling/launch/rehearse.mjs "$PART"
         env:
+          PART: ${{ matrix.part }}
           PEOPLE: ${{ inputs.people }}
           WHICH_DAY: ${{ inputs.seed }}
           MINUTES: ${{ inputs.minutes }}
