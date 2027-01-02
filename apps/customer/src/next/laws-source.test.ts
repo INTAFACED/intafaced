@@ -7696,6 +7696,12 @@ ui/desk/chart/city-sessions.ts
   =at → month | hour
   hoursOf() UTC#1 → month
   sessionsIn() sort#0 → from ×2
+ui/desk/chart/draw-tool.ts
+  =from → p
+  =its → up | down
+  =to → p
+  drawTool() flag#2 → max·16 ×2
+  drawTool() percent#0 → div·half-up | sub#0:to | sub#1:from | div#1:from
 ui/desk/chart/drawings.ts
   .by → by
   .list → told
@@ -8009,12 +8015,7 @@ ui/desk/chart/studies.ts
   loosely() → money·
 ui/desk/chart/tools.ts
   =far → abs#0:dx | abs#0:dy
-  =from → p
-  =its → up | down
-  =to → p
   =within → min#0:one | min#1:two | max#0:one | max#1:two
-  drawTool() flag#2 → max·16 ×2
-  drawTool() percent#0 → div·half-up | sub#0:to | sub#1:from | div#1:from
 ui/desk/chart/use-drawn.ts
   =drawings → value
 ui/desk/close-words.ts
@@ -8248,6 +8249,9 @@ ui/desk/parts/Book.tsx
   · View only Ask Bid · Limit at · # ## → price | total ×3 | min·3 ×2 | min#1:fine ×2
   …Paused No asks No bids Grouped Spread → last
   ▲ Bids → pct·0 | share
+ui/desk/parts/Borrowed.tsx
+  =asked → borrowed
+  =on → borrowed
 ui/desk/parts/ContextPanels.tsx
   .width → abs#0:value
   =bars → value
