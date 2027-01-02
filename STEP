@@ -1,10 +1,4 @@
 const { mm } = S; const p = mm.t.page;
-await mm.t.snap('18-waits'); print((await p.locator('body').innerText()).slice(100, 1300)); print('====== room');
-await mm.t.go('/my/get-paid'); await kit.wait(1200); await mm.t.snap('19-room'); print((await p.locator('body').innerText()).slice(80, 600)); 
-print('====== phone', typeof kit.phone, String(kit.phone).slice(0, 500));
-try { const ph = await kit.phone(); print(JSON.stringify(ph).slice(0, 900)); } catch (e) { print(String(e).slice(0, 300)); }
-print('====== buyer');
-const b = await kit.another('laptop', 'buyer'); S.b = b; 
-S.pay = 'https://app.local-test.invalid/pay/KdKPk5lUJXjPUA2V#to=0xc00f3f8bb218a35787ff97f928f169cd850be882';
-await (b.page ?? b.t.page).goto(S.pay); await kit.wait(2500);
-await (b.snap ? b : b.t).snap('20-buyer-during'); print((await (b.page ?? b.t.page).locator('body').innerText()).slice(0, 700));
+print((await p.locator('body').innerText()).slice(0, 260)); 
+await mm.t.go('/my/notices'); await kit.wait(1500); print(p.url()); print((await p.locator('body').innerText()).slice(60, 900));
+await mm.t.go('/you/notifications'); await kit.wait(1500); print(p.url()); print((await p.locator('body').innerText()).slice(60, 900));
