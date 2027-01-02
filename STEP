@@ -1,0 +1,13 @@
+const { spawn, execFileSync } = await import('node:child_process'); const fs = await import('node:fs');
+const D = globalThis.D = {};
+try { execFileSync('sudo', ['-n', 'safaridriver', '--enable'], { timeout: 20000 }); } catch (e) { print('enable:', kit.why(e)); }
+try { execFileSync('sudo', ['-n', 'security', 'add-trusted-cert', '-d', '-r', 'trustRoot', '-k', '/Library/Keychains/System.keychain', process.env.RUNNER_TEMP + '/door/cert.pem'], { timeout: 20000 }); } catch (e) { print('cert:', kit.why(e)); }
+spawn('safaridriver', ['-p', '4555'], { detached: true, stdio: 'ignore' }).unref(); await kit.wait(2000);
+D.ask = async (m, p, b) => { const r = await fetch('http://127.0.0.1:4555' + p, { method: m, ...(b && { body: JSON.stringify(b), headers: { 'content-type': 'application/json' } }), signal: AbortSignal.timeout(40000) }); const j = await r.json(); if (!r.ok) throw Error(JSON.stringify(j.value).slice(0, 300)); return j.value; };
+const s = await D.ask('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari', acceptInsecureCerts: true } } }); D.id = s.sessionId; print('Safari', s.capabilities.browserVersion, s.capabilities.platformVersion);
+D.s = (m, p, b) => D.ask(m, `/session/${D.id}${p}`, b);
+D.js = (f, ...a) => D.s('POST', '/execute/sync', { script: `return (${f}).apply(null, arguments)`, args: a });
+D.snap = async (n) => { await kit.wait(700); fs.writeFileSync(`${kit.here.out}/macsafari-${n}.png`, Buffer.from(await D.s('GET', '/screenshot'), 'base64')); return n; };
+await D.s('POST', '/window/rect', { x: 0, y: 0, width: 1710, height: 1060 });
+await D.s('POST', '/url', { url: kit.PUBLIC + '/' }); await kit.wait(5000); print(await D.js(() => [innerWidth, innerHeight, location.href, document.body.innerText.slice(0, 200)])); print(await D.snap('01-open'));
+execFileSync('screencapture', ['-x', `${kit.here.out}/macscreen-01.png`]);
