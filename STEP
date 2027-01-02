@@ -1,28 +1,8 @@
-const pg=t.page; const W=process.env.X||'';
-await pg.keyboard.press('Escape');
-if(!(await pg.locator('.workArea .chart canvas').first().isVisible())) await pg.getByText('Desk',{exact:true}).first().click();
-await pg.waitForSelector('.workArea .chart canvas',{timeout:40000}); await pg.waitForTimeout(5000);
-const sent=[]; pg.on('request',r=>{if(r.method()==='POST')sent.push(new URL(r.url()).pathname)});
+const pg=t.page; 
+for (const b of await pg.getByRole('button',{name:'Close',exact:true}).all()) if(await b.isVisible()) {await b.click(); break}
 const c=pg.locator('.workArea .chart canvas[role=application]').first(); const b=await c.boundingBox();
-const said=()=>pg.evaluate(()=>[...document.querySelectorAll('.deskSaid span,[role=status],[role=alert]')].map(e=>e.textContent).filter(Boolean).slice(0,6));
-const at=(x,y)=>[b.x+b.width*x,b.y+b.height*y];
-const pull=async(a,z,mod)=>{await pg.mouse.move(...a); if(mod)await pg.keyboard.down(mod); await pg.mouse.down(); await pg.mouse.move(...z,{steps:8}); await pg.mouse.up(); if(mod)await pg.keyboard.up(mod); await pg.waitForTimeout(500)};
-const order=()=>pg.evaluate(()=>[...document.querySelectorAll('.ticket input')].map(i=>i.value).join('|')+' '+[...document.querySelectorAll('.ticket button')].map(b=>b.textContent).filter(x=>/Buy|Sell/.test(x)).join('|'));
-const r={before:await order()};
-await pg.mouse.click(...at(.4,.5));
-await pg.keyboard.press('Alt+t'); await pull(at(.2,.5),at(.5,.3));
-await pull(at(.35,.4),at(.35,.62),t.mod||'Control'); r.clone=await said();
-const draw=pg.locator('.chart button[aria-label="Draw"]').first();
-await draw.click(); await pg.waitForTimeout(600); await pg.getByText('Keep the tool in hand').first().click(); r.menu=await pg.evaluate(()=>document.querySelector('.draws:popover-open')?.textContent);
-await pg.screenshot({path:'/tmp/out-menu.png'}).catch(()=>{});
-await t.snap('hand-menu');
-await pg.keyboard.press('Escape'); await pg.mouse.click(...at(.62,.8));
-await pg.keyboard.press('Alt+h'); for(const y of [.15,.22,.7]){await pg.mouse.click(...at(.3,y)); await pg.waitForTimeout(250)}
-await pg.keyboard.press('Escape');
-await pg.mouse.move(...at(.5,.12)); await pg.keyboard.press('Alt+a'); await pg.waitForTimeout(1800); r.alert=await said();
-await t.snap('hand');
-await pull(at(.6,.85),at(.75,.85)); await pg.waitForTimeout(400); await pg.keyboard.press('Alt+r'); await pg.waitForTimeout(900);
-await t.snap('hand-home');
-r.undo=[]; for(let i=0;i<5;i++){await pg.keyboard.press('Control+z'); await pg.waitForTimeout(350); r.undo.push((await said())[0])}
-r.after=await order(); r.sent=sent.filter(x=>/order|submit/i.test(x));
+await pg.mouse.click(b.x+b.width*.2,b.y+b.height*.8); await pg.waitForTimeout(300);
+const r=[]; for(let i=0;i<5;i++){await pg.keyboard.press('Control+z'); await pg.waitForTimeout(500); r.push(await pg.evaluate(()=>document.querySelector('.deskSaid span')?.textContent+' @'+document.activeElement.tagName))}
+await t.snap('hand-undone');
+await pg.keyboard.press('Control+y'); await pg.waitForTimeout(400); r.push(await pg.evaluate(()=>document.querySelector('.deskSaid span')?.textContent));
 print(JSON.stringify(r,null,1));
