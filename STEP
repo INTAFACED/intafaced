@@ -1,11 +1,8 @@
 const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a, b = globalThis.b.page;
-const name = /You are signed in as (@\w+)/.exec(await kit.squash(b.locator('.po')))[1];
-await a.getByRole('button', { name: 'Choose somebody else' }).click(); await sleep(500); await a.getByRole('textbox', { name: 'Who approves with you' }).fill(name); await a.locator('.po button[type=submit]').last().click(); await sleep(2500);
-const txt = await kit.squash(a.locator('.po')); const link = /https:\S+join\/\w+/.exec(txt)?.[0]; print('a', txt.slice(0, 300));
-await b.goto(link); await sleep(2500); print('b', (await kit.squash(b.locator('.po'))).slice(0, 400)); const y = b.locator('.po button.press').last(); print('press', await y.innerText()); await y.click(); await sleep(3000); print('b then', (await kit.squash(b.locator('.po'))).slice(0, 300));
-// 400 people, each another address and another amount; the sum is worked out in cents.
-let cents = 0n; const lines = []; for (let i = 1; i <= 400; i++) { const c = 101n + BigInt(i % 97) + BigInt(i % 3); cents += c; lines.push(`0x${[...crypto.getRandomValues(new Uint8Array(20))].map((x) => x.toString(16).padStart(2, '0')).join('')}, ${c / 100n}.${String(c % 100n).padStart(2, '0')}, Person ${i}`); }
-globalThis.sum = `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`; globalThis.lines = lines; print('sum', globalThis.sum);
-await a.goto(`${kit.PUBLIC}/my/payouts/new`); await sleep(1500); await a.getByRole('textbox', { name: 'For' }).fill('January'); await a.locator('.po textarea').fill(lines.join('\n'));
-const t0 = Date.now(); await a.getByRole('button', { name: 'Check the list' }).click(); await a.locator('.po-people li').nth(399).waitFor({ timeout: 40000 }).catch(() => print('no 400 lines')); print('checked in ms', Date.now() - t0, a.url());
-const s = await kit.squash(a.locator('.po-main')); print(s.slice(0, 300), ' … ', s.slice(-700)); print('people', await a.locator('.po-people li').count()); await t.snap('p3-list');
+const hold = async (p) => { const h = p.getByRole('button', { name: /^Hold to approve/ }).last(); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await sleep(2200); await p.mouse.up(); };
+const t0 = Date.now(), at = () => Math.round((Date.now() - t0) / 1000) + ' s'; const head = async (p) => (await kit.squash(p.locator('.po-main'))).split('People 400')[0].slice(0, 260), foot = async (p) => (await kit.squash(p.locator('.po-main'))).slice(-260);
+await hold(a); await sleep(3000); print(at(), 'a', await head(a), '…', await foot(a));
+await b.goto(a.url()); await sleep(2500); print(at(), 'b', await head(b), '…', await foot(b)); print('b people', await b.locator('.po-people li').count());
+if (await b.getByRole('button', { name: /^Hold to approve/ }).count()) { await hold(b); print(at(), 'b held'); }
+let last = ''; for (let i = 0; i < 22; i++) { const h = await head(a); if (h !== last) { last = h; print(at(), h); } if (/Paid\b(?! from)/.test(h)) break; await sleep(3000); }
+await t.snap('p4-after');
