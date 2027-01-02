@@ -2629,6 +2629,7 @@ BTC @ phone close → 25% | 50% | 75%
 BTC @ phone home → 5
 BTC @ phone own → 5
 BTC stop loss → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ desk whole → 0.17
 BTC bought @ column room → −$63.93
 BTC bought @ column wide → −$63.93
 BTC bought @ glass home → $8,279.00
@@ -2662,9 +2663,8 @@ BTC moved down at least # from the daily open on # of the last # compl @ desk ma
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 6.27% 0 89 6.27% 0 89
 BTC short #, ending not known → −$66.22
 BTC short, ~ → −$66.22
-BTC stop order → 0.17
+BTC take profit @ desk whole → 0.17
 BTC target → 55,500 | +$887.31 | 10.4%
-BTC target order → 0.17
 BTC trades → −$70.40
 BTC with a line at # → 47,000
 BTC ±#, ETH ±# → 2.8% 2.8%

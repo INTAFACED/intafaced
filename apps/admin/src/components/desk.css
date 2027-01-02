@@ -99,9 +99,70 @@
   max-width: 100%;
 }
 /* Long keys, ids and hashes break inside their cell, so every column of a wide table fits the page. */
+.dk[data-alarm] h1 {
+  margin: 0;
+}
+.dk-under {
+  display: block;
+  color: var(--if-text-muted);
+  font-size: 11px;
+}
 @media (max-width: 640px) {
   .dk-kv {
     grid-template-columns: 1fr;
+  }
+  /* One hand, maybe at night: a card for each row, its words in full, and a button as wide as the card. */
+  .dk-thumb {
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    font-size: 13px;
+  }
+  /* Below 16 px an iPhone zooms in on whoever types. */
+  .adm-textarea.dk-typed {
+    font-size: 16px;
+  }
+  .dk-table-wrap[data-cards] .adm-table,
+  .dk-table-wrap[data-cards] tbody,
+  .dk-table-wrap[data-cards] tr,
+  .dk-table-wrap[data-cards] td {
+    display: block;
+  }
+  .dk-table-wrap[data-cards] thead,
+  .dk-table-wrap[data-cards] td[data-empty] {
+    display: none;
+  }
+  .dk-table-wrap[data-cards] tr {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--if-border);
+    border-radius: 8px;
+  }
+  .dk-table-wrap[data-cards] tr[data-open] {
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+  }
+  .dk-table-wrap[data-cards] tr[data-open] + tr {
+    margin-top: 0;
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+  }
+  .dk-table-wrap[data-cards] .adm-table tr:hover td {
+    background: none;
+  }
+  .dk-table-wrap[data-cards] .adm-table td {
+    padding: 4px 0;
+    border: 0;
+    font-size: 14px;
+    line-height: 21px;
+    overflow-wrap: anywhere;
+  }
+  .dk-table-wrap[data-cards] td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--if-text-muted);
+    font-size: 11px;
+    line-height: 16px;
   }
 }
 .dk-kv-row {

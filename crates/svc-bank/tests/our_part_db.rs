@@ -4,7 +4,7 @@
 use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{HOLDER, Kit, OTHER, call, count, text, uuid};
 use crate::new_guests_db::{ALL_DAY, Bill, ask, bill, days_later, offer, pays};
-use crate::shop_days_db::{differences, looked};
+use crate::shop_days_db::{differences, is_about, looked};
 use crate::shop_payments_db::{alarms, has, open_for, tick};
 use crate::shop_price_db::{says_trades, with_trades};
 use crate::shop_sure_ends_db::waited;
@@ -319,11 +319,13 @@ fn a_missing_cent_keeps_the_day_open_and_says_which_payment_it_was() {
     bank.rehearse(&["clock", DAY]);
     for _ in 0..2 {
         assert_eq!(day(&k), "open");
-        let named = differences(&k);
-        assert_eq!(named.len(), 1);
-        assert!(named[0].contains(&format!(
-            "Payment {id}: what came in, what the shop’s partner has and what is ours don’t add up. $0.01 unexplained."
-        )));
+        assert_eq!(differences(&k).len(), 1);
+        assert!(is_about(
+            &k,
+            &id,
+            "The payment of Rp 300,000 ($",
+            " UTC: what came in, what the shop’s partner has and what is ours don’t add up. $0.01 unexplained."
+        ));
     }
     set("+1");
     for _ in 0..2 {

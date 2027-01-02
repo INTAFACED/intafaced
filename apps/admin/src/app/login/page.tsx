@@ -1,6 +1,8 @@
 import { FounderLogin } from '@/components/founder-login';
+import { wantedPage } from '@/lib/wanted-page';
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { to } = await searchParams;
   return (
     <main className="adm-login">
       <div className="adm-brand adm-brand--stacked">
@@ -9,7 +11,7 @@ export default function LoginPage() {
       </div>
       <h1>Sign in to your workspace</h1>
       <p>Use your INTAFACED identity and second factor.</p>
-      <FounderLogin />
+      <FounderLogin to={wantedPage(to)} />
     </main>
   );
 }
