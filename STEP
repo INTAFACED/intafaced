@@ -1,1 +1,0 @@
-print(await bar(), await t.snap('l-wide'));
