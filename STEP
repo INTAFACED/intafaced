@@ -1,8 +1,7 @@
-globalThis.T0 = Date.now();
-globalThis.me = await kit.openTester({ size: 'phone', invited: kit.freshTester(), shotName: (x) => `P-${x}.webp` });
-await me.page.goto(kit.PUBLIC + '/');
-await me.settle();
-print('url', me.page.url(), ((Date.now()-T0)/1000).toFixed(1)+'s');
-await me.snap('01-first');
-print((await kit.squash(me.page.locator('body'))).slice(0,3500));
-print('PRESS', await kit.pressable(me.page));
+globalThis.at = () => ((Date.now()-T0)/60000).toFixed(1)+' min';
+await me.page.getByRole('button',{name:'Buy Bitcoin',exact:true}).first().tap();
+const t1=Date.now(); await me.settle(); print(at(), 'after', ((Date.now()-t1)/1000).toFixed(1)+'s', me.page.url());
+await me.snap('02-buy');
+const d = me.page.getByRole('dialog').last();
+print((await kit.squash((await d.count())? d : me.page.locator('body'))).slice(0,2500));
+print('PRESS', (await kit.pressable(me.page)).slice(0,1200));
