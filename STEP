@@ -1,9 +1,11 @@
-await page.getByRole('button', { name: 'Half', exact: true }).first().click(); await page.waitForTimeout(2500);
-const d = page.locator('dialog, [role=dialog]').last(); if (await d.isVisible().catch(()=>false)) { print('review: ' + (await d.innerText()).slice(0,500)); await d.getByRole('button', { name: /Confirm/ }).click(); }
-await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Done/ }).click(); await page.waitForTimeout(800);
+await page.getByRole('button', { name: /^Half/ }).first().click(); await page.waitForTimeout(3000);
+const c = page.getByRole('button', { name: /^Confirm/ }); if (await c.isVisible().catch(()=>false)) { print('review: ' + (await page.locator('dialog, [role=dialog]').last().innerText()).slice(0,400)); await c.click(); await page.waitForTimeout(5000); }
 print(JSON.stringify((await kit.venueBook(user)).positions.map(p => [p.symbol, p.side, p.size])));
+await t.snap('samsung-half-laptop');
+const done = page.getByRole('button', { name: /^Done/ }); if (await done.isVisible().catch(()=>false)) await done.click();
 await page.getByRole('button', { name: 'Home' }).first().click(); await page.waitForTimeout(3500); await t.snap('home-with-share-laptop');
-print((await page.locator('body').innerText()).slice(0,900));
+print((await page.locator('body').innerText()).slice(0,700));
 await page.getByRole('tab', { name: 'Money' }).click(); await page.waitForTimeout(4000); await t.snap('money-laptop');
 print('--MONEY\n' + (await page.locator('body').innerText()).slice(0,1800));
 await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(4000); await t.snap('activity-laptop');
