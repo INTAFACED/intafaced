@@ -1,2 +1,2 @@
-const mm=globalThis.mm; await mm.t.page.getByRole('button',{name:'Your account',exact:true}).click(); await mm.t.page.waitForTimeout(3000);
-const p = await kit.pressable(mm.t.page); print(p.slice(0,2500));
+const mm=globalThis.mm; await mm.t.page.getByRole('button',{name:/^Your wallet .*Open$/}).click(); await mm.t.page.waitForTimeout(3500);
+await mm.t.snap('m-wallet'); print((await kit.pressable(mm.t.page)).slice(0,1500));
