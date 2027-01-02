@@ -1,4 +1,63 @@
-const cp = await import('node:child_process');
-await new Promise((go) => cp.exec('npx playwright install --with-deps firefox', { maxBuffer: 1e8 }, (e) => { print('firefox: ' + (e ? e.message.slice(0, 300) : 'here')); go(); }));
-print('opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-110));
-print('waits: ' + (await t.short('BTC', 500, { limit: 200000, stop: false })).slice(-110));
+const fs = await import('node:fs');
+const D = 'apps/customer/dist';
+const gone = { take() { fs.renameSync(D + '/assets', D + '/assets-gone'); fs.mkdirSync(D + '/assets'); },
+  back() { if (!fs.existsSync(D + '/assets-gone')) return; fs.rmSync(D + '/assets', { recursive: true }); fs.renameSync(D + '/assets-gone', D + '/assets'); } };
+gone.back();
+const recorded = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
+const front = await recorded('next-front.mjs');
+const lateOn = (pg) => { const late = []; pg.on('response', (r) => { if (/\/assets\/.*\.js/.test(r.url()) && r.status() === 404) late.push(r.url().split('/assets/')[1]); }); return late; };
+async function runs(name, late, does, shot, book) {
+  for (const [what, go] of does) {
+    const n = late.length, said = await go().catch((e) => 'NO ' + String(e.message).replace(/\s+/g, ' ').slice(0, 500));
+    await new Promise((r) => setTimeout(r, 1500));
+    print(`${name} ${what}: ${String(said ?? '').replace(/\s+/g, ' ').slice(0, 200)} || ${await book().catch((e) => e.message)} || missing: ${late.slice(n).join(', ') || 'nothing'}`);
+    await shot(name + '-' + what.replace(/ /g, '-')).catch(() => {});
+  }
+}
+const sent = async (act) => { const r = await front.review(act); if (!r.sends) throw new Error('no review: ' + r.words); await front.send(act); const a = await front.answer(act); await front.windowsAway(act.page); return a.result + ': ' + a.words; };
+const deskDoes = (pg) => [
+  ['half', () => sent(front.closeHalf(pg, 'BTC-PERP'))],
+  ['cancel', () => sent(front.cancel(pg, '200000'))],
+  ['move stop', async () => sent(await front.anotherStop(pg, 'BTC-PERP', '85000'))],
+  ['close', () => sent(front.closeAll(pg, 'BTC-PERP'))],
+];
+const A = D + '/assets/', H = D + '/held/';
+const free = () => { if (fs.existsSync(H)) for (const f of fs.readdirSync(H)) fs.renameSync(H + f, A + f); };
+free(); fs.mkdirSync(H, { recursive: true });
+const age = (pg) => pg.evaluate(() => {
+  Object.defineProperty(performance, 'timeOrigin', { value: Date.now() - 31 * 60_000, configurable: true });
+  const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; };
+  window.__old = true;
+});
+const hide = (pg, is) => pg.evaluate((is) => { Object.defineProperty(document, 'hidden', { value: is, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, is);
+const old = (pg) => pg.evaluate(() => !!window.__old).catch(() => 'on its way');
+const net = await import('node:net'), cp = await import('node:child_process'), { createRequire } = await import('node:module');
+// Our names exist only on this machine: a proxy of the step leads Firefox to the same door.
+const doorAt = kit.here.door;
+const [dh, dp] = doorAt.split(':');
+const http = await import('node:http');
+const proxy = http.createServer((q, r) => r.writeHead(502).end());
+proxy.on('connect', (q, s, head) => { if (!q.url.startsWith('app.local-test.invalid:')) return s.end('HTTP/1.1 502 no\r\n\r\n'); const up = net.connect(Number(dp), dh, () => { s.write('HTTP/1.1 200 OK\r\n\r\n'); up.write(head); up.pipe(s).pipe(up); }); up.on('error', () => s.destroy()); s.on('error', () => up.destroy()); });
+await new Promise((go) => proxy.listen(0, '127.0.0.1', go));
+const state = await page.context().storageState();
+await page.goto('about:blank');
+const { firefox } = createRequire(process.cwd() + '/package.json')('@playwright/test');
+const b = await firefox.launch({ proxy: { server: 'http://127.0.0.1:' + proxy.address().port } });
+try {
+  const ctx = await b.newContext({ storageState: state, ignoreHTTPSErrors: true, viewport: { width: 1710, height: 980 } });
+  const pg = await ctx.newPage(); pg.setDefaultTimeout(20000);
+  for (const f of fs.readdirSync(A).filter((f) => /^accounts-.*\.js$/.test(f))) fs.renameSync(A + f, H + f);
+  await pg.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await pg.waitForTimeout(9000);
+  const late = lateOn(pg);
+  await age(pg);
+  const text = async () => (await pg.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 220);
+  const act = front.closeHalf(pg, 'BTC-PERP'); const r = await front.review(act); print('review: ' + r.sends); await front.send(act); await pg.waitForTimeout(5000);
+  print('says: ' + await text() + ' || ' + await t.book()); await pg.screenshot({ path: '/tmp/ff-says.png' }); free();
+  await pg.getByRole('button', { name: /go on/ }).click(); await pg.waitForTimeout(10000); print('back: ' + await text() + ' || ' + await t.book());
+  await pg.getByRole('button', { name: 'Review again' }).click(); await pg.waitForTimeout(3000); print('review again: ' + await text());
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(1500);
+  await age(pg); await hide(pg, true); const t0 = Date.now(); while (await old(pg) === true && Date.now() - t0 < 110000) await pg.waitForTimeout(1000);
+  print('renewed after ' + Math.round((Date.now() - t0) / 1000) + ' s: ' + (await old(pg) !== true));
+  await pg.waitForTimeout(25000); gone.take();
+  await runs('firefox', late, deskDoes(pg), (n) => pg.screenshot({ path: '/tmp/' + n + '.png' }), () => t.book());
+} finally { gone.back(); free(); await b.close(); proxy.close(); }
