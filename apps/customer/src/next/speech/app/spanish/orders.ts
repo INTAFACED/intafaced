@@ -672,6 +672,10 @@ export default {
     'Si se alcanzan todos, eso pierde unos {replace} {quote} desde los precios actuales, con las comisiones de cierre incluidas.',
   'If all of them are hit, that makes about {replace} {quote} from the prices now, the fees of closing included.':
     'Si se alcanzan todos, eso gana unos {replace} {quote} desde los precios actuales, con las comisiones de cierre incluidas.',
+  'There each trade ends without a loss, its fees included.': 'Ahí cada operación termina sin pérdida, con sus comisiones incluidas.',
+  'From the prices now that gives back about {replace} {quote}.': 'Desde los precios actuales eso devuelve unos {replace} {quote}.',
+  'From the prices now that makes about {replace} {quote}.': 'Desde los precios actuales eso gana unos {replace} {quote}.',
+  'Its stop trails the price already.': 'Su stop ya sigue al precio.',
   'Close {partLabel}{some} at market: {list}.': 'Cerrar {partLabel}{some} a mercado: {list}.',
   '{list} stays open.': '{list} sigue abierta.',
   '{list} stay open.': '{list} siguen abiertas.',

@@ -310,7 +310,10 @@ export function together(
           : `Set ${exitsText.a} on ${guards.length === 1 ? 'one open trade' : `${guards.length} open trades`}: ${list(guards.map((one) => `${coinOf(one.market)} ${one.side} at ${shown(one.stop)}`))}, each for all of it.`,
         atStops == null
           ? "What that would lose can't be worked out right now."
-          : `If ${guards.length === 1 ? 'it is' : 'all of them are'} hit, that ${atStops.startsWith('-') ? 'loses' : 'makes'} about ${cents(atStops).replace('-', '')} ${quote} from the prices now, the fees of closing included.`,
+          : draft.do === 'protect all' && draft.stops.every((one) => one.stop === 'entry')
+            ? // What counts at breakeven is that no trade ends at a loss there. From here it gives back what stands open.
+              `There each trade ends without a loss, its fees included. From the prices now that ${atStops.startsWith('-') ? 'gives back' : 'makes'} about ${cents(atStops).replace('-', '')} ${quote}.`
+            : `If ${guards.length === 1 ? 'it is' : 'all of them are'} hit, that ${atStops.startsWith('-') ? 'loses' : 'makes'} about ${cents(atStops).replace('-', '')} ${quote} from the prices now, the fees of closing included.`,
         ...(leavingNow ? [...ends, ...afterCancels(plans)] : []),
       ]
     : closing && shut.length > 0

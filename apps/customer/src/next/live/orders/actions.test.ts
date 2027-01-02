@@ -793,6 +793,7 @@ describe('a stop on every open trade', () => {
     const one = await reviewed(tab, all);
     const alone = await reviewed(tab, { do: 'protect', market: BTC, stop: 'entry', target: 'keep' });
     expect(one.preview.guards).toMatchObject([{ market: BTC, was: '47500', stop: alone.preview.exits!.stop }]);
+    expect(one.words).toContain('There each trade ends without a loss, its fees included. From the prices now that gives back about');
     expect(one.words).toContain('ETH stays as it is:');
     expect(await running(tab.send(one))).toMatchObject({ parts: [{ market: BTC, state: 'done' }] });
     expect([at(x, BTC), at(x, ETH)]).toEqual([[[alone.preview.exits!.stop, '0.4']], [['3150', '2']]]);
