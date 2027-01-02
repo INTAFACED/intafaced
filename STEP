@@ -1,4 +1,0 @@
-const fs = await import('node:fs'); const { execSync } = await import('node:child_process'); const dir = process.env.RUNNER_TEMP + '/bombadil';
-const src = execSync('readlink $RUNNER_TEMP/src',{encoding:'utf8'}).trim(); const { story } = await import(src + '/tooling/bombadil/tested.mjs');
-for (const f of execSync(`ls -tr ${dir}/*.jsonl`, { encoding: 'utf8' }).trim().split('\n')) { const js = fs.readFileSync(f,'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x)).filter((s) => s.metadata); const seen = new Set();
- for (const s of js) for (const v of s.metadata.violations) { if (!/Uncaught|Unhandled/.test(v.name) || seen.has(v.name)) continue; seen.add(v.name); print('##', f.split('/').pop(), v.name, s.index, s.metadata.state.url); const errs = s.metadata.snapshots.filter((x) => /uncaught|Rejection/i.test(x.name)).map((x) => JSON.stringify(x.value).slice(0, 1500)); print(errs.join('\n')); print(story(js, s.index).slice(-9).join('\n')); } }
