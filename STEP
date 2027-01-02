@@ -1,14 +1,12 @@
 const out = [];
 const body = async (pg) => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-const els = (pg) => pg.$$eval('button, input, [role=tab]', es => es.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.placeholder||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-14));
+const els = (pg) => pg.$$eval('button, input, a', es => es.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.placeholder||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-10));
 try {
 t = await home('laptop'); const pg = t.page;
-await pg.unroute('**/api/**'); await pg.keyboard.press('Escape');
-await t.go('/money'); await t.draws(30);
-await pg.getByRole('tab', { name: 'People' }).click(); await pg.getByRole('tab', { name: 'Pay', exact: true }).click(); await t.draws(20);
-await pg.getByRole('button', { name: 'By link' }).click(); await t.draws(20);
-await pg.getByRole('textbox', { name: /\$/ }).first().fill('5'); await t.draws(20); await new Promise(r=>setTimeout(r,2500));
-await t.snap('l-link-form');
-out.push((await els(pg)).slice(-5));
+await pg.getByRole('button', { name: /^Review/ }).first().click(); await t.draws(30); await new Promise(r=>setTimeout(r,2000));
+await t.snap('l-link-review');
+await pg.getByRole('button', { name: /Confirm|^Send|Make the link/ }).last().click(); await new Promise(r=>setTimeout(r,20000)); await t.draws(30);
+await t.snap('l-link-made');
+const s = await body(pg); out.push(s.match(/.{0,200}link.{0,200}/i)?.[0], await els(pg));
 } catch (e) { out.push('ERR ' + e.message.slice(0,700)); }
 return JSON.stringify(out);
