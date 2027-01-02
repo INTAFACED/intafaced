@@ -40,6 +40,14 @@ const READING: Walked = {
 const UNREAD = 'Your account can’t be read right now. We keep checking.';
 const unsure = (line: string): Walked => ({ is: 'cant tell', title: 'I can’t tell', line, fix: null, ready: null });
 
+/** The other half of the yes. What nobody could read is said, and never left out as if there were nothing. */
+const spendSays = (spend: CanSpendNow, cash: Cash): string =>
+  spend.is === 'now'
+    ? `You can spend ${cash(spend.sum)}.`
+    : spend.is === 'reading'
+      ? 'Reading what you can spend.'
+      : 'What you can spend can’t be read right now.';
+
 /** `since`: what was read before then says nothing. `late`: that took longer than a read does, and silence is no yes. */
 export function walkedOf(
   { leaving, positions, orders, dangers, account, spend }: WalkReads,
@@ -64,7 +72,7 @@ export function walkedOf(
     title,
     line: [
       open.length === 0 ? 'No trade is open.' : sum !== null && `Worst case at your stops ${cash(sum, true)}${fees ? '' : ' before fees'}.`,
-      spend?.is === 'now' && `You can spend ${cash(spend.sum)}.`,
+      spend && spendSays(spend, cash),
     ]
       .filter(Boolean)
       .join(' '),
