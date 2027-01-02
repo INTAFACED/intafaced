@@ -51,6 +51,8 @@ export interface Compared {
   before: readonly Page[];
 }
 /** A payment whose money has to come over first: its form as it was filled in, or its review. */
+/** Its address alone opens it again. Every other page is a form, an answer or a choice that somebody is in the middle of. */
+export const opensAgain = (page: { readonly k: string }): boolean => page.k === 'coin' || page.k === 'deal' || page.k === 'account';
 export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft; simulated?: true };
 export type Page =
   | { k: 'home' }
@@ -144,7 +146,15 @@ export type Page =
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
   /** `since`: when it was sent. What became of it later is told from then on. `heard`: when its answer came. Only what was read after that can know of it. */
-  | { k: 'done'; draft: Draft; out: Outcome; words: string; since?: number; heard?: number };
+  | {
+      k: 'done';
+      draft: Draft;
+      out: Outcome;
+      words: string;
+      since?: number;
+      heard?: number;
+      /** On the phone: what it says stands in the row at the foot (`phone/sent.tsx`), so it only puts away what it answers. */ quiet?: true;
+    };
 
 /**
  * The room of the house each page belongs to, or null when a page lives inside the current room without a house room of its own.

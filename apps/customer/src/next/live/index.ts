@@ -1500,6 +1500,13 @@ const plug: Plug = {
   dangersWith: risk.dangersWith,
   leaving,
   walkAway,
+  async watchAway() {
+    const { address } = owner.read();
+    const copy = ownCopy.now.read();
+    // A copy to practise on is no account anybody leaves alone.
+    if (!address || ('value' in copy && copy.value.at === 'copied')) return null;
+    return import('./risk/away').then(({ watchAway }) => watchAway(api.read(), address)).catch(() => null);
+  },
   lines: oneLine.lines,
   stopSold: createStopSold(soldFrom),
   shared,

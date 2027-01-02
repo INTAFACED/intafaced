@@ -5,7 +5,7 @@
     reason = "integration test"
 )]
 use crate::card_ops_kit::{CUSTOMER, HOLDER, OTHER, Opts, amt, call, text, uuid, with_settings};
-use service_kit::json::Json;
+use service_kit::json::{self, Json};
 use std::{
     collections::BTreeMap,
     io::{BufRead, BufReader, Write},
@@ -96,6 +96,21 @@ impl PretendBank {
             .status()
             .unwrap();
         assert!(done.success());
+    }
+    /// What only the stand-in behind a connection can do: see `connect/hands.mjs`.
+    pub fn hand(&self, hand: &str, with: &[&str]) -> Json {
+        let done = Command::new("node")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../packages/pretend-rails/src/connect/hands.mjs"
+            ))
+            .arg(self.dir.join("book.sqlite.hands"))
+            .arg(hand)
+            .args(with)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+        json::parse(&String::from_utf8(done.stdout).unwrap()).unwrap()
     }
 }
 impl Drop for PretendBank {

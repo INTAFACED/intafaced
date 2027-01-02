@@ -4,7 +4,7 @@ import { h, Mark, short } from './kit.js';
 import { D } from './money.js';
 import { go, load } from './page.js';
 import { refill } from './people.js';
-import { insteadOf, insteadOfIt, light } from './picture.js';
+import { insteadOf, insteadOfIt, isBack, light } from './picture.js';
 import { readings } from './amounts.js';
 import { csvOf, linksOf } from './csv.js';
 import { payAgain } from './new.js';
@@ -23,7 +23,9 @@ import {
   left,
   monthOf,
   no,
+  oncePerPerson,
   Pane,
+  peopleIn,
   plain,
   Press,
   S,
@@ -98,8 +100,6 @@ export const Approvers = (a) =>
 /** `read`: the warnings were ticked. It holds for exactly these warnings of this version, so a new one has to be read too. */
 let read = '';
 const warningsOf = (p) => `${p.id} ${p.version} ${p.problems.map((x) => `${x.line} ${x.message}`).join('|')}`;
-/** How many people these lines are, and not how many lines or warnings. */
-const peopleIn = (lines) => new Set(lines.map((l) => l.address.toLowerCase())).size;
 /** What a second payment to the same people is for, as somebody is writing it. */
 let paidFor = { of: '', words: '' };
 const spoken = (words) =>
@@ -434,7 +434,8 @@ export function Now(p) {
   if (s === 'paid') {
     const st = S.statement,
       back = p.result?.returnedPeople ?? 0,
-      names = p.lines.filter((l) => ['refused', 'returned'].includes(l.state)).map((l) => l.name ?? short(l.address));
+      refused = oncePerPerson(p.lines.filter(isBack)),
+      names = refused.map((l) => l.name ?? short(l.address));
     const by = insteadOfIt(p),
       from = insteadOf(p);
     return box(
@@ -451,7 +452,7 @@ export function Now(p) {
                 ? st.check.differences.join(' ')
                 : st.lines.every((l) => l.state === 'paid')
                   ? `The network confirms: each person got the amount in this list (${some(st.check.transfersRead, 'transfer')} read just now).`
-                  : `The network confirms: ${st.check.transfersRead} people got the amount in this list, and USDC refused the ${back === 1 ? 'other one' : 'others'}.`,
+                  : `The network confirms: ${some(peopleIn(p.lines.filter((l) => !isBack(l))), 'person', 'people')} got the amount in this list, and USDC refused the ${refused.length === 1 ? 'other one' : 'others'}.`,
           )
         : null,
       back
@@ -569,7 +570,7 @@ function Links(p) {
       'div.acts',
       null,
       Press([Mark('link'), p.people === 1 ? 'Copy the personal link' : `Copy all ${p.people} links`], () =>
-        copy(all, p.people === 1 ? 'The link is copied.' : `${p.people} links are copied, one line for each person.`),
+        copy(all, p.people === 1 ? 'The link is copied.' : `${p.people} links are copied, one line for each payment.`),
       ),
       p.people === 1
         ? null
@@ -596,7 +597,7 @@ export function Happened(p, paidAt = null) {
       h(
         'div.evs',
         null,
-        row('done', `The list was made, ${some(p.people, 'person', 'people')}`, when(p.createdAt)),
+        row('done', `The list was made, ${some(peopleIn(p.lines), 'person', 'people')}`, when(p.createdAt)),
         given.map((x) => row('done', `${ROLE[x.role]} approved`, when(x.approvedAt))),
         over
           ? row(

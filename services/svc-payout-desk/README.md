@@ -18,6 +18,8 @@ One page for the firm (`/desk`), for whoever approves (`/approve/<code>`) and fo
 
 - **What stands there is what the service says.** The limits come from `/v1/config`, what the wallet holds from `/v1/firm`, and "not known" is never shown as zero. An answer that fails leaves the page as it was.
 - **A row says what arrived.** When USDC refuses somebody, the row in the list says "3 of 4 paid, 1 came back" with the amount that was really paid, so "Paid so far" is the sum of the rows.
+- **A person is an address.** Two lines with one address are two payments to one person. The service's `people` counts lines, so the page calls that number payments and counts the people itself (`peopleIn`).
+- **The list of all payouts says of a draft what the draft says.** When only the second person is missing, its row has the sum and nothing to fix (`asTheyStand`).
 - **What needs somebody stands on top of the list:** to fix, came back, changed since it was read, then to read. Each part keeps the order of the file. While a line is wrong, the sum of what can be read stays, and the page says how many amounts are missing in it.
 - **A personal page leads to one payment.** `proofUrl` is what USDC did with this person's address, on our own practice network a page with this one transfer. The whole transaction is the desk's: in practice its link carries a seal that only this server can make. On a public network anybody can look up all of it, without names. The page says that to the firm before it pays, and to the person.
 - **Whoever has a desk in this browser is greeted by its name.** Only the name and the wallet's address are kept there, never a key of ours.

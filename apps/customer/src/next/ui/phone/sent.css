@@ -1,0 +1,101 @@
+/* What became of the last orders, in a row over the foot of the page. */
+.ph .p-after {
+  flex: none;
+  order: 1;
+  display: grid;
+  gap: 4px;
+  padding: 6px 12px 0;
+}
+.ph .sh-in > .f-go {
+  order: 2;
+}
+/* The bar of a coin floats over its page: the row ends above it. */
+.ph .sh-in:has(> .c-acts) > .p-after {
+  padding-bottom: calc(var(--foot) + 62px);
+}
+.ph .sh-in:not(:has(> :is(.c-acts, .f-go))) > .p-after {
+  padding-bottom: 12px;
+}
+.ph .scene > .p-after {
+  position: absolute;
+  inset-inline: var(--side);
+  bottom: calc(var(--foot) + 110px);
+  z-index: 11;
+  padding: 0;
+}
+.ph[data-small] .scene > .p-after {
+  bottom: calc(var(--foot) + 58px);
+}
+/* Whoever scrolls to the end of a room still sees its last line. */
+.ph:has(.scene > .p-after) .page {
+  padding-bottom: 60px;
+}
+.ph .p-sent {
+  display: flex;
+  align-items: stretch;
+  min-height: 44px;
+  border: var(--hl) solid rgba(var(--t3), 0.24);
+  border-radius: var(--r);
+  background: rgb(var(--g2));
+  color: var(--w1);
+  font-size: 13px;
+  line-height: 17px;
+  & > .p-words {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 6px 4px 6px 12px;
+    text-align: start;
+    & > b {
+      font-weight: 560;
+      overflow-wrap: anywhere;
+    }
+    & > small {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 9px;
+      font-size: 12px;
+      line-height: 15px;
+      color: var(--w2);
+      font-variant-numeric: tabular-nums;
+    }
+    & i {
+      font-style: normal;
+      overflow-wrap: anywhere;
+    }
+    & .warn {
+      color: var(--warn);
+    }
+  }
+  & > .p-do {
+    flex: none;
+    min-width: 44px;
+    padding: 0 10px;
+    font-size: 13px;
+    font-weight: 560;
+    white-space: nowrap;
+    color: var(--w1);
+  }
+  & > .p-x {
+    flex: none;
+    width: 44px;
+    font-size: 17px;
+    color: var(--w2);
+  }
+}
+.ph .p-sent[role='alert'] {
+  border-color: color-mix(in srgb, var(--down) 60%, transparent);
+  background: color-mix(in srgb, var(--down) 10%, rgb(var(--g2)));
+}
+.ph .p-sent[role='alert']:is([data-rank='0'], [data-rank='1']) {
+  border-color: var(--down);
+  background: color-mix(in srgb, var(--down) 20%, rgb(var(--g2)));
+}
+.ph .p-more {
+  text-align: center;
+  font-size: 12px;
+  color: var(--warn);
+}

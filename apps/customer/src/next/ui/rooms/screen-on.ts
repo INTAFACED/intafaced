@@ -1,8 +1,11 @@
 /** Keeps the screen on while something has to be read from it: a till that waits, or a code that is shown to one. */
 import { useEffect } from 'react';
+import { staysFor } from '../../base/renews.ts';
 
 /** A hidden page loses the wake lock. A late grant still belongs to the visit that requested it. */
 export function useScreen(active: boolean): void {
+  // Such a page also holds the sound that a hand once allowed it.
+  useEffect(() => (active ? staysFor(() => true) : undefined), [active]);
   useEffect(() => {
     if (!active || !navigator.wakeLock) return;
     let lock: WakeLockSentinel | undefined,
