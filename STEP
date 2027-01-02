@@ -1,0 +1,5 @@
+await page.setViewportSize({ width: 5120, height: 1440 });
+await t.go('/money');
+await page.waitForTimeout(3000);
+await t.snap('money-5120');
+print(await page.evaluate(() => [...document.querySelectorAll('.money, .money > *, .glass nav.rail')].map((e) => { const r = e.getBoundingClientRect(); return `${e.className} ${r.left} ${r.top} ${r.right} ${r.bottom}`; }).join('\n')));
