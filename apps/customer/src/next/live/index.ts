@@ -147,7 +147,7 @@ import {
   walletNow,
 } from './services';
 import { sharedLater } from './shared-link';
-import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
+import { derive, has, lazyLive, lensNow, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -637,13 +637,18 @@ const walletSends = derive((get): boolean => {
   const held = get(walletNow).connected;
   return !held || !signsOnly(held.provider);
 });
+/** The open wallet, or the one that is looked at for a total over all of theirs: what its orders hold lies in that one alone. */
+const ordersOf = derive((get) => {
+  const [looked, open] = [get(owner).address, get(walletNow).address];
+  return (lensNow() === null ? open : looked)?.toLowerCase() ?? null;
+});
 const fromWallet = fromWalletLater(
   later(() =>
     import('./from-wallet').then(({ createFromWallet }) =>
       createFromWallet({
         api: () => api.read(),
         userId,
-        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        address: ordersOf,
         sign,
         node: nodeFor,
         async reach(address, chainId) {

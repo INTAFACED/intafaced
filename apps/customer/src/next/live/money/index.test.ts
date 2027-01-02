@@ -301,6 +301,60 @@ describe('whose money it is', () => {
       expect(money.ownAccount.read()).toMatchObject({ value: { everything: '10050', free: '10000' } });
     });
 
+    // Catches: $300 behind the orders of one wallet counted with whichever wallet is open, or with none, and its fills gone from Activity.
+    it('counts what a wallet holds for its orders, and what they traded, with that wallet and once', async () => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      const { derive } = await load('../store');
+      const at = Date.now();
+      const holds = (USDC: string, more: Record<string, unknown> = {}) => ({
+        value: { wallet: 'ready', chainId: 9, network: 'our own network', have: { USDC }, fuel: '0', ...more },
+        at,
+      });
+      const fill = (id: string) => ({
+        ...{ id, at: at - 3_600_000, side: 'buy', coin: 'ETH', transaction: id, proof: null },
+        ...{ gives: { asset: 'USDC', amount: '14' }, got: { asset: 'ETH', amount: '0.008' } },
+      });
+      const made = w.store<unknown>(holds('20'));
+      const wallets: Record<string, { now: unknown; list: unknown[] }> = {
+        '0xann': { now: holds('300'), list: [fill('0xf1')] },
+        '0xold': { now: holds('0', { wallet: 'unproven' }), list: [] },
+      };
+      const looked = (get: (one: never) => unknown) => (get(w.owner as never) as { address: string }).address;
+      (await load('./orders-wallet')).asksOrdersWallet({
+        now: derive((get) => (looked(get as never) === '0xmade' ? get(made) : wallets[looked(get as never)]!.now)),
+        aside: w.store({ value: [], at }),
+        runs: w.store({ value: true, at }),
+        fuel: () => w.store({ value: '0', at }),
+        trades: derive((get) => ({
+          value: { list: looked(get as never) === '0xmade' ? [fill('0xf2')] : wallets[looked(get as never)]!.list, more: false },
+          at,
+        })),
+      } as never);
+      const all = await opened();
+      const activity = (await load('./rooms')).moneyWith().activity({ what: 'trades' });
+      onTestFinished(activity.watch(() => undefined));
+      const fills = async (...ids: string[]) =>
+        vi.waitFor(() => {
+          const now = activity.read();
+          expect('value' in now && now.value.lines.map(({ id }) => id.replace(/@.*/, '')).sort()).toEqual(ids);
+        });
+      expect(all.ownAccount.read()).toMatchObject({ value: { everything: '20369', here: '10299' } });
+      expect(all.elsewhere.read()).toMatchObject({ value: [{ address: '0xmade', wallet: '70', coins: [{ amount: '70' }, {}] }] });
+      await fills('ordered:0xf1', 'ordered:0xf2');
+      open('0xmade');
+      expect(all.ownAccount.read()).toMatchObject({ value: { everything: '20369', here: '10070' } });
+      expect(all.elsewhere.read()).toMatchObject({ value: [{ address: '0xann', wallet: '449' }] });
+      await fills('ordered:0xf1', 'ordered:0xf2');
+      open('0xann');
+      made.set({ missing: 'unread', why: '' });
+      const gaps = all.missing.read();
+      expect('value' in gaps && gaps.value.map((one) => one.words)).toEqual(['Your INTAFACED wallet for orders couldn’t be read']);
+    });
+
     // Catches: a wallet that nobody could read counted as an empty one, in a total that calls itself whole.
     it('names a wallet that can’t be read, and then no total calls itself whole', async () => {
       account('0xann', 'ann', '9850');

@@ -79,11 +79,12 @@ function namedFor(words: string, wallet: string): string {
   const whole = wallet[0]!.toUpperCase() + wallet.slice(1);
   if (words.startsWith('Your trading account')) return words.replace('Your trading account', `The trading account of ${wallet}`);
   if (words.startsWith('Your wallet')) return words.replace('Your wallet', whole);
+  if (words.includes('of your wallet')) return words.replace('of your wallet', `of ${wallet}`);
   if (words.includes('in your wallet')) return words.replace('in your wallet', `in ${wallet}`);
   const unread = ' couldn’t be read';
   return words.endsWith(unread) ? `${words.slice(0, -unread.length)} in ${wallet}${unread}` : `${words}, in ${wallet}`;
 }
-const isOwn = ({ where }: Gap): boolean => where === null || where === 'wallet' || where === 'trading';
+const isOwn = ({ where }: Gap): boolean => where === null || where === 'wallet' || where === 'trading' || where === 'orders';
 /** What of the others isn't counted. What belongs to no wallet is named with the open one already, and what may leave another one is no part of a total. */
 const gapsOf = (one: Their, { gaps }: Have): readonly Gap[] =>
   one.open

@@ -581,12 +581,10 @@ function seenNow(get: Get): Answer<Seen> {
   const behind = isWhole ? inProtected(get, (asset) => priced.price(asset, 'protected') !== null) : null;
   const ideas = isWhole ? inIdeas(get) : null;
   const savings = isWhole ? inSavings(get) : null;
-  const orders = isWhole
-    ? inOrders(
-        get,
-        coins.map((one) => one.chainId),
-      )
-    : null;
+  const orders = inOrders(
+    get,
+    coins.map((one) => one.chainId),
+  );
   const last = wholes();
   // Spending that was emptied is no place any more, and still one that money left.
   const left = isWhole ? (bank ?? spendingKept(get)) : null;
@@ -760,11 +758,23 @@ export function elsewhereOf(now: Have | null): LiesElsewhere {
     const place = now?.places.find((one) => one.where === where);
     return place && place.read !== 'unknown' ? dec(place.value) : null;
   };
-  const made = (where: 'wallet' | 'trading') =>
-    (now?.holdings ?? [])
-      .filter((one) => one.where === where && !one.aside && !one.onItsWay && one.value !== null)
-      .map(({ asset, name, amount, value }) => ({ asset, ...(name ? { name } : {}), where, amount, of: dec(value) ?? ZERO }));
-  return { wallet: worth('wallet'), trading: worth('trading'), made: { wallet: made('wallet'), trading: made('trading') } };
+  const made = (where: 'wallet' | 'trading', beside?: Where): LiesElsewhere['made']['wallet'] => {
+    const all = new Map<string, LiesElsewhere['made']['wallet'][number]>();
+    for (const one of now?.holdings ?? []) {
+      if ((one.where !== where && one.where !== beside) || one.aside || one.onItsWay || one.value === null) continue;
+      const [{ asset, name }, was] = [one, all.get(one.asset)];
+      const amount = str(add(dec(was?.amount ?? null) ?? ZERO, dec(one.amount) ?? ZERO));
+      all.set(asset, { ...was, asset, ...(name ? { name } : {}), where, amount, of: add(was?.of ?? ZERO, dec(one.value) ?? ZERO) });
+    }
+    return [...all.values()];
+  };
+  // what its orders hold on a network of their own lies in that wallet too
+  const [wallet, held] = [worth('wallet'), worth('orders') ?? ZERO];
+  return {
+    wallet: wallet === null ? null : add(wallet, held),
+    trading: worth('trading'),
+    made: { wallet: made('wallet', 'orders'), trading: made('trading') },
+  };
 }
 /** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */
 export const flying: Live<Have['flying']> = part((now) => now.flying);

@@ -322,14 +322,15 @@ function handedIn(wallet: readonly Passed[], handed: readonly Handed[], isFree: 
   return found;
 }
 /**
- * Only what they did in one wallet and its trading account, where that one is added to others. What went on to a place that counts with another wallet,
+ * Only what they did in one wallet, with its orders, and in its trading account, where that one is added to others. What went on to a place that counts with another wallet,
  * such as their savings, went over to that one.
  */
 export const aloneIn = perObject((moved: readonly Moved[]): readonly Moved[] => {
-  const isHere = ({ where }: Pick<Leg, 'where'>) => where === 'wallet' || where === 'trading';
+  const isIn = (where: Leg['where'] | null) => where === 'wallet' || where === 'trading' || where === 'orders';
+  const isHere = ({ where }: Pick<Leg, 'where'>) => isIn(where);
   return moved.flatMap((one): Moved[] => {
     // a trade of futures moves no coin, and says only where it was
-    if (one.legs.length === 0 && !one.fee) return one.where === null || one.where === 'wallet' || one.where === 'trading' ? [one] : [];
+    if (one.legs.length === 0 && !one.fee) return one.where === null || isIn(one.where) ? [one] : [];
     if (one.legs.every(isHere) && (!one.fee || isHere(one.fee))) return [one];
     const [legs, fee] = [one.legs.filter(isHere), one.fee && isHere(one.fee) ? one.fee : null];
     return legs.length === 0 && !fee ? [] : [{ ...one, legs, fee, crosses: one.crosses ?? one.id }];

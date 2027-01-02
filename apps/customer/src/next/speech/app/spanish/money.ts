@@ -58,6 +58,12 @@ export default {
   'Not open now': 'No está abierta ahora',
 
   'Your INTAFACED wallet couldn’t be read': 'No se pudo leer tu billetera INTAFACED',
+  'Your INTAFACED wallet for orders couldn’t be read': 'No se pudo leer tu billetera INTAFACED para órdenes',
+  'Your wallet {short} for orders couldn’t be read': 'No se pudo leer tu billetera {short} para órdenes',
+  'The {coin} balance of your INTAFACED wallet for orders couldn’t be read':
+    'No se pudo leer el saldo de {coin} de tu billetera INTAFACED para órdenes',
+  'The {coin} balance of your wallet {short} for orders couldn’t be read':
+    'No se pudo leer el saldo de {coin} de tu billetera {short} para órdenes',
   'Your INTAFACED wallet on {network} couldn’t be read': 'No se pudo leer tu billetera INTAFACED en {network}',
   'Your wallet {short} couldn’t be read': 'No se pudo leer tu billetera {short}',
   'Your wallet {short} on {network} couldn’t be read': 'No se pudo leer tu billetera {short} en {network}',

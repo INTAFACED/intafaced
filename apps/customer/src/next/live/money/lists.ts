@@ -638,7 +638,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
       funding,
       passages: passed,
       gaps: isWhole ? gaps : gaps.filter((one) => one.of === 'trading' || one.of === 'wallet'),
-      ...(isWhole ? ofOrders : {}),
+      ...ofOrders,
       ...(isWhole && unread ? { ideas: unread } : {}),
     },
     at: Number.isFinite(at) ? at : Date.now(),

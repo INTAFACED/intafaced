@@ -33,6 +33,7 @@ const PARTS = {
   '../rest': () => import('../rest'),
   '../rooms/savings': () => import('../rooms/savings'),
   '../say/whole': () => import('../say/whole'),
+  '../store': () => import('../store'),
   '../../base/aside': () => import('../../base/aside'),
   '../../base/bare-trades': () => import('../../base/bare-trades'),
   '../../base/total': () => import('../../base/total'),
