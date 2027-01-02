@@ -1,15 +1,12 @@
 const p = await open('phone');
 for (const [tt, pg, n] of [[t, page, 'laptop'], [p, p.page, 'phone']]) {
-  await pg.keyboard.press('Escape');
-  for (const q of ['How much did I make in the last 7 days', 'How much did I pay in fees in the last 7 days']) {
-    const f = await tt.holdBack('fills', { fail: 503 });
-    await pg.reload(); await pg.waitForTimeout(6000);
-    await tt.ask(q);
-    await pg.waitForTimeout(8000);
-    print(n, q, (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke|paid)|can.t be read|couldn.t be read|can.t tell)[^\n]*/g));
-    if (q.includes('make')) await tt.snap('ask7-nofills');
-    await f.letGo(); await pg.waitForTimeout(20000);
-    print(n, 'let go, same question', (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke|paid)|can.t be read|couldn.t be read|can.t tell)[^\n]*/g));
-    await pg.keyboard.press('Escape');
-  }
+  await pg.keyboard.press('Escape'); await tt.go('/money'); await pg.waitForTimeout(3000);
+  const t0 = Date.now();
+  await pg.context().setOffline(true);
+  const read = async () => (await pg.locator('body').innerText()).match(/(You can spend|You could spend)[\s\S]{0,90}/)?.[0].replace(/\n+/g,' · ');
+  let last='';
+  for (let i=0;i<40;i++) { const s = await read(); if (s!==last) { print(n, Math.round((Date.now()-t0)/1000)+'s', s); last=s; } await pg.waitForTimeout(2000); }
+  await tt.snap('offline');
+  await pg.context().setOffline(false); await pg.waitForTimeout(20000);
+  print(n,'back', await read());
 }
