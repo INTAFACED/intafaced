@@ -11,7 +11,19 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parsePushSubscription, sendEncryptedWebPush } from '../beta/beta-push-gateway.mjs';
 import { answer, tick, unheard } from './bell.mjs';
-import { appDown, backupOld, cannotLook, diskFull, exchangeAway, isNight, moneyOff, orders, refusedByDatabase, shops } from './facts.mjs';
+import {
+  appDown,
+  backupOld,
+  cannotLook,
+  diskFull,
+  exchangeAway,
+  isNight,
+  moneyOff,
+  orders,
+  pageOf,
+  refusedByDatabase,
+  shops,
+} from './facts.mjs';
 import { holds, lock, open, ticket } from './pulse.mjs';
 
 const LOOK_MS = 5_000;
@@ -26,6 +38,7 @@ const {
   WATCH_OTHER_KEY = '',
   WATCH_STATE = '/state',
   WATCH_SYMBOL = 'BTC-PERP',
+  WATCH_CONSOLE = '',
   HTTP_PORT = '8088',
 } = env;
 const log = (what, more = {}) => console.log(JSON.stringify({ at: new Date().toISOString(), what, ...more }));
@@ -206,7 +219,7 @@ async function home() {
     unless('the exchange', () => exchangeAway(env.TRADE_URL, WATCH_SYMBOL)),
     unless('the ledger', () => moneyOff(env.LEDGER_URL, now)),
     unless('the orders', () => (sql ? orders(sql, now) : [])),
-    unless('payments to shops', () => (sql ? shops(sql, now) : [])),
+    unless('payments to shops', () => (sql ? shops(sql, now, WATCH_CONSOLE) : [])),
     unless('the backup', () => backupOld(env.WATCH_BACKUP_FILE, now)),
     unless('the disk', () => diskFull(WATCH_STATE)),
     unless('the phones', readPhones),
@@ -271,7 +284,7 @@ async function other() {
 
 const page = (title, body) =>
   `<!doctype html><meta name=viewport content="width=device-width"><meta name=robots content=noindex><title>${title}</title>` +
-  `<style>body{background:#0b0c0e;color:#e8e8ea;font:17px system-ui;margin:0;padding:12vh 24px;max-width:34em}button{font:inherit;width:100%;padding:18px;border-radius:12px;border:1px solid #555;background:#17191d;color:inherit}p{white-space:pre-line;color:#a9abb2}</style>` +
+  `<style>body{background:#0b0c0e;color:#e8e8ea;font:17px system-ui;margin:0;padding:12vh 24px;max-width:34em}button{font:inherit;width:100%;padding:18px;border-radius:12px;border:1px solid #555;background:#17191d;color:inherit}p{white-space:pre-line;color:#a9abb2}a{display:block;padding:14px 0;color:#e8e8ea}</style>` +
   `<h1>${title}</h1>${body}`;
 const safe = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -307,6 +320,10 @@ const server = http.createServer(async (req, res) => {
     const one = book.get()[id];
     if (!one) return say(200, page('It is over', '<p>This alarm is not on any more.</p>'));
     if (!holds(WATCH_KEY, turn(id, one.since), who, t)) return say(404, page('Nothing here', ''));
+    const there = pageOf(one.page);
+    // It rings once, so there is nothing to answer: the tap opens the alarm itself.
+    if (there && one.once && req.method === 'GET')
+      return res.writeHead(303, { location: there, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }).end();
     if (req.method === 'POST') {
       book.set(answer(book.get(), id, who, Date.now()));
       log('answered', { alarm: id });
@@ -319,7 +336,8 @@ const server = http.createServer(async (req, res) => {
         `<p>${safe(one.cause)}\n\nFirst: ${safe(one.step)}</p>` +
           (taken
             ? `<p>Somebody is on it since ${clock(taken.at)} UTC.${one.once ? '' : ' It rings again if it is still wrong in an hour.'}</p>`
-            : '<form method=post><button>I have it</button></form>'),
+            : '<form method=post><button>I have it</button></form>') +
+          (there ? `<p><a href="${safe(there)}">Open this alarm in the console</a></p>` : ''),
       ),
     );
   }

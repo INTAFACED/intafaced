@@ -11,7 +11,7 @@ mod monthly;
 pub(crate) mod orders;
 mod ours;
 mod rail;
-pub(crate) use rail::switched_off;
+pub(crate) use rail::{rupiah, switched_off};
 mod rate;
 mod refund;
 mod share;

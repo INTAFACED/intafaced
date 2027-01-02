@@ -188,6 +188,8 @@ export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => paym
  * the payment service, even while the till has no receipt or local signature. */
 export const canStopHere = (w: Pick<Whole, 'payments'>): boolean => !isByCard(w) && !w.payments.some((p) => p.wallet_card);
 
+/** Why a refund never went: its seller took it back before anybody was handed it. */
+export const CANCELLED = 'back.cancelled';
 /** Paid by one, and then by nobody else. */
 export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
 /** The name of a buyer who said none. */

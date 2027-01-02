@@ -36,6 +36,35 @@ const bankHealth: ReadSpec = {
   forbiddenText: FORBID_BANK,
 };
 
+export const SHOP_SECTION = 'shops';
+export const SHOP_ALARMS: ReadSpec = {
+  id: 'bank.shop-alarms',
+  title: 'Alarms',
+  note: 'What still holds comes first. Without an end it is still so. Most end by themselves. A partner that wasn’t paid, or a shop that was paid twice, ends when somebody here opens it and says that it is settled.',
+  ...readOf(BANK_OPS_SHOP_ALARMS),
+  shape: 'list',
+  idKey: 'id',
+  page: 50,
+  rowAction: 'bank.shop_alarm.settle',
+  cards: true,
+  columns: [
+    text('says', 'What happened'),
+    text('payment', 'Payment id', { nullable: true, under: 'says' }),
+    text('todo', 'What to do', { nullable: true }),
+    time('at', 'Since'),
+    time('endedAt', 'Over since', { nullable: true }),
+    text('settledWhy', 'Settled because', { nullable: true }),
+    text('settledByName', 'Settled by', { nullable: true, detail: true }),
+    text('settledBy', 'Settled by (account id)', { nullable: true, under: 'settledByName' }),
+    text('againWhy', 'Not settled after all, because', { nullable: true, detail: true }),
+    text('againByName', 'Taken back by', { nullable: true, detail: true }),
+    text('againBy', 'Taken back by (account id)', { nullable: true, under: 'againByName' }),
+    text('ends', 'Who ends it', { unseen: true, words: { settle: 'Somebody here', open: 'Settled by somebody here', none: 'Itself' } }),
+  ],
+  emptyText: 'No alarm about paying shops has been raised.',
+  forbiddenText: FORBID_BANK_OPS,
+};
+
 const bankSections: readonly DeskSection[] = [
   {
     id: 'service',
@@ -53,7 +82,7 @@ const bankSections: readonly DeskSection[] = [
     ],
   },
   {
-    id: 'shops',
+    id: SHOP_SECTION,
     title: 'Paying shops',
     intro: 'The rupiah that lie ready at the partner that pays shops, and everything about it that needs a look.',
     reads: [
@@ -72,35 +101,7 @@ const bankSections: readonly DeskSection[] = [
         emptyText: '',
         forbiddenText: FORBID_BANK_OPS,
       },
-      {
-        id: 'bank.shop-alarms',
-        title: 'Alarms',
-        note: 'What still holds comes first. Without an end it is still so. Most end by themselves. A partner that wasn’t paid, or a shop that was paid twice, ends when somebody here opens it and says that it is settled.',
-        ...readOf(BANK_OPS_SHOP_ALARMS),
-        shape: 'list',
-        idKey: 'id',
-        page: 50,
-        rowAction: 'bank.shop_alarm.settle',
-        columns: [
-          time('at', 'Since'),
-          text('says', 'What'),
-          time('endedAt', 'Over since', { nullable: true }),
-          text('settledWhy', 'Settled because', { nullable: true }),
-          text('settledBy', 'Settled by (account id)', { nullable: true, detail: true }),
-          text('againWhy', 'Not settled after all, because', { nullable: true, detail: true }),
-          text('againBy', 'Said by (account id)', { nullable: true, detail: true }),
-          text('ends', 'Left to do here', {
-            detail: true,
-            words: {
-              settle: 'Settle it once it is sorted out',
-              open: 'Nothing, unless it isn’t settled after all',
-              none: 'Nothing',
-            },
-          }),
-        ],
-        emptyText: 'No alarm about paying shops has been raised.',
-        forbiddenText: FORBID_BANK_OPS,
-      },
+      SHOP_ALARMS,
       {
         id: 'bank.shop-days',
         title: 'Days beside the partner’s statement',

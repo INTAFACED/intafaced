@@ -35,6 +35,7 @@ const TRIES_MS = [800, 2_500];
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'You switched accounts. Nothing was sent.');
 const UNSIGNED = 'Connection lost before your wallet signed. Nothing was paid. Try again once you’re back online.';
+const UNANSWERED = 'Your wallet’s answer never came. Nothing was paid. Try again.';
 const OTHER_WALLET = no('next.other_wallet', 'Another wallet is open now. Nothing was sent. Review it again.');
 const equal = (a: Dec, b: Dec): boolean => {
   const [one, other] = [dec(a), dec(b)];
@@ -106,6 +107,8 @@ export function createSpends({ api, userId, address, brought, connect, sign, alo
         typedData.domain.chainId,
       );
       if (answer.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
+      // Only a signature that was handed in can pay, and this page never had one. Whether the wallet made it doesn't matter to them.
+      if (answer.status === 'failed' && answer.unanswered && !handedIn.has(id)) return no('next.pay_unsigned', UNANSWERED);
       if (answer.status !== 'signed')
         return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign. Nothing was sent.');
       given.push(answer.signature);

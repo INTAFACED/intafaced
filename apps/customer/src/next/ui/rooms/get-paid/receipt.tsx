@@ -1,15 +1,16 @@
 /** One payment that came in: what is certain about it, what can go back, and the way of the money to trading. */
 import { useState, type JSX } from 'react';
 import { cmp } from '../../../base/dec.ts';
+import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
-import { sum } from '../../../get-paid/words.ts';
+import { MAY_BE_UNDONE, sum, sumInCents, waitsSays } from '../../../get-paid/words.ts';
 import type { Came } from '../../../plug/rooms/get-paid.ts';
+import { useKnown } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Sum } from '../family.tsx';
 import { BackByHand } from '../loose.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { No, useGo, useHere } from './kit.tsx';
-import { MAY_BE_UNDONE } from '../../../get-paid/words.ts';
 import { isGone, keepSays, leavesSays, notSentSays, timeOf } from './says.ts';
 
 /** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
@@ -119,14 +120,52 @@ const Fact = ({ name, children }: { name: string; children: React.ReactNode }): 
   </div>
 );
 function GiveBack({ came }: { came: Came }): JSX.Element {
+  return (
+    <>
+      <Waiting came={came} />
+      <Refund came={came} />
+    </>
+  );
+}
+/** Given back while the network could still undo the payment: it leaves after that, and until then they can take it back. */
+function Waiting({ came }: { came: Came }): JSX.Element | null {
+  const { engine, Box } = useHere(),
+    { busy, no, run } = useGo();
+  if (!came.waiting?.length) return null;
+  return (
+    <Box title="Refund">
+      <div className="gr-in">
+        {came.waiting.map(({ back, amount }) => (
+          <div key={back}>
+            <p className="rk-note">{waitsSays({ amount, finalAt: came.finalAt, byItself: engine.leavesByItself?.(came) === true })}</p>
+            <button type="button" className="press quiet" disabled={busy} onClick={() => void run(() => engine.cancelBack(came, back))}>
+              {busy ? 'One moment' : `Cancel the refund of ${sumInCents(amount)}`}
+            </button>
+          </div>
+        ))}
+        <No words={no} />
+      </div>
+    </Box>
+  );
+}
+function Refund({ came }: { came: Came }): JSX.Element {
   const { engine, Box, Hold } = useHere(),
     left = came.left,
+    leaving = useKnown(engine.leaving ?? NOT_YET),
     [on, open] = useState(false),
     [text, type] = useState(left),
     { busy, no, run } = useGo(),
     valid = /^\d{1,12}(\.\d{1,6})?$/.test(text) && !/^0+(\.0+)?$/.test(text) && cmp(text, left) <= 0;
   if (came.toSend) {
-    const { amount, over } = came.toSend;
+    const { amount, over, back } = came.toSend;
+    if (!over && leaving?.includes(back))
+      return (
+        <Box title="Refund">
+          <div className="gr-in">
+            <p className="rk-note">Sending your refund of {sumInCents(amount)}…</p>
+          </div>
+        </Box>
+      );
     return (
       <Box title="Refund">
         <div className="gr-in">
@@ -143,14 +182,6 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
   }
   // While one is on its way from their own wallet, the next waits until our service has seen it.
   if (left === '0' || (came.ownBack && came.backComing !== '0')) return <></>;
-  if (came.ownBack && !came.final)
-    return (
-      <Box title="Refund">
-        <div className="gr-in">
-          <p className="rk-note">You can refund this in a few minutes, once the payment is confirmed for good.</p>
-        </div>
-      </Box>
-    );
   if (!on)
     return (
       <Box title="Refund">

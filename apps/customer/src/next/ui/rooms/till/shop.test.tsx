@@ -216,7 +216,9 @@ it('says what the network says of a code', async () => {
       'Waiting for payment',
     ],
     [{ onWay: 'busy' }, 'Not paid yetSomebody is paying this right now.', 'Cancel this code'],
-    [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Give money back'],
+    [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Waiting for payment'],
+    // Given back at once: on the sale's own page the owner signs it, and it leaves once the sale is final.
+    [{ onWay: 'received' }, 'Give money back', 'Cancel this code'],
     [paid, 'Give money back', 'could still undo'],
     [{ closed: true }, 'Nobody can pay this code any more.', 'Waiting'],
   ] as const) {
@@ -239,6 +241,11 @@ it('calls nothing paid that nobody has paid yet', async () => {
   expect(till.text()).toContain('not confirmed yet');
   expect(till.text()).not.toContain('received');
   await till.close();
+  // The sale itself says "received" from that moment on, and the list beside it has no other word.
+  const there = await draw('', { day: async () => ({ ...day, sales: [sale(2, '450', { onWay: 'received' })] }) });
+  expect(there.text()).toContain('received');
+  expect(there.text()).not.toMatch(/just paid|not confirmed yet/);
+  await there.close();
   const open = { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0' },
     book = await draw('book', { day: day2, book: async () => ({ open, gaps: [], going: '0', days: [] }) });
   expect(book.text()).toContain('Nothing has come in since.');

@@ -708,6 +708,8 @@ export default {
   'The price can’t be read right now. Nothing was paid.': 'Ahora no se puede leer el precio. No se pagó nada.',
   'Connection lost before your wallet signed. Nothing was paid. Try again once you’re back online.':
     'Se perdió la conexión antes de que firmara tu billetera. No se pagó nada. Inténtalo de nuevo cuando vuelvas a tener conexión.',
+  'Your wallet’s answer never came. Nothing was paid. Try again.':
+    'La respuesta de tu billetera no llegó. No se pagó nada. Inténtalo de nuevo.',
   'One payment to a shop can be {dollars} at most.': 'Un pago a una tienda puede ser de {dollars} como máximo.',
   'Your daily limit is used up.': 'Tu límite diario está agotado.',
   'Your wallet is {usd} short.': 'A tu billetera le faltan {usd}.',
