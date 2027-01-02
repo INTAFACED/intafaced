@@ -1,1 +1,2 @@
-return await page.evaluate(() => [...document.querySelectorAll('*')].filter(e=>e.children.length===0 && e.textContent.trim()==='Limit' && e.offsetParent).slice(0,4).map(e=>e.parentElement.outerHTML.slice(0,600)));
+await t.snap('d-04-now');
+return await page.evaluate(() => [...document.querySelectorAll('button,[role=tab],[role=radio],label')].filter(e=>/Limit|Market|Stop Entry|Reduce/.test(e.textContent) && e.textContent.length<30).map(e=>e.tagName+' '+e.getAttribute('role')+' |'+e.textContent+'| vis='+!!e.offsetParent));
