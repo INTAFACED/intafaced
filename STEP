@@ -1,4 +1,4 @@
-const f = mm.page;
-await mm.snap('ask-3');
-print((await f.locator('body').innerText()).replace(/\n+/g,' · ').slice(150,900));
-print((await f.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)+(e.disabled?' (off)':'')))).filter(Boolean).slice(8,18).join(' | '));
+const f = o.page;
+const row = f.getByText('Others can find me by it').first();
+print((await row.evaluate(e=>e.closest('li,div,label,button').outerHTML)).slice(0,500));
+await o.snap('find-toggle');
