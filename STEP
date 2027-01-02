@@ -1,6 +1,5 @@
-const p = globalThis.op; globalThis.n = kit.phone().length;
-await p.goto('/money'); await p.waitForTimeout(5000);
-await p.getByRole('button', { name: /^Pay yourself/ }).first().click(); await p.waitForTimeout(3500);
-print(p.url() + ' H: ' + (await p.locator('h1,h2,h3').allInnerTexts()).join(' | ').slice(0, 400));
-const b = p.getByRole('button', { name: /Set aside a bill/ }); print('set aside: ' + (await b.count()));
-if (await b.count()) { await b.first().click(); await p.waitForTimeout(1500); print((await p.locator('input,select').evaluateAll((a) => a.filter((x) => x.offsetParent).map((x) => `${x.type} ${x.name} ${x.getAttribute('aria-label') ?? x.closest('label')?.innerText ?? ''} ${x.placeholder}`))).join(' | ')); }
+const p = globalThis.op;
+print('url ' + p.url()); print((await p.getByText(/[Bb]ill/).allInnerTexts()).slice(0, 12).join(' | ').slice(0, 900));
+await p.screenshot({ path: 'x.webp' }).catch(() => {});
+await p.keyboard.press('Meta+k').catch(() => {}); const s = p.getByRole('combobox', { name: /Search/ }).first(); await s.click(); await s.fill('set aside a bill'); await p.waitForTimeout(2500);
+print('search: ' + (await p.locator('[role=option], [role=listbox]').allInnerTexts()).join(' | ').slice(0, 900));
