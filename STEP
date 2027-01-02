@@ -1,5 +1,8 @@
 const mm = await kit.metamask();
 await kit.signUp(mm.t, kit.freshTester());
 await mm.t.go('/money');
-await mm.t.snap('24-mm-money');
-return { press: (await kit.pressable(mm.t.page)).slice(0,2500) };
+const p = mm.t.page;
+await p.getByRole('button',{name:'Your wallet Only you have the key'}).click();
+await p.waitForTimeout(2000);
+await mm.t.snap('25-mm-walletcard');
+return { press: (await kit.pressable(p)).slice(0,2500) };
