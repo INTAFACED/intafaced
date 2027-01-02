@@ -13,7 +13,7 @@ export default {
   reads: ['price'],
   changes: ['ticket'],
   on: { desktop: 'apps/customer/src/next/ui/desk/look/Field.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#Amount' },
-  code: ['apps/customer/src/next/base/command/numbers.ts#fieldReads', 'apps/customer/src/next/ui/columns/which-number.tsx#WhichNumber'],
+  code: ['apps/customer/src/next/base/command/field-number.ts#fieldReads', 'apps/customer/src/next/ui/columns/which-number.tsx#WhichNumber'],
   decides: ['fieldReads'],
   marks: ['WhichNumber', 'unsureIn'],
   proof: ['apps/customer/src/next/ui/one-or-a-thousand.test.tsx'],

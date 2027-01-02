@@ -978,12 +978,7 @@ const part_ops_restore_procedures: readonly ProcedureRecord[] = [
 
 const part_protocol_amm_procedures: readonly ProcedureRecord[] = [m_protocol_amm_procedures.PROTOCOL_AMM_PAIRS];
 
-const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
-  m_protocol_chain_procedures.PROTOCOL_ESCROW_STATUS,
-  m_protocol_chain_procedures.PROTOCOL_ESCROW_DEAL,
-  m_protocol_chain_procedures.PROTOCOL_ESCROW_BUILD,
-  m_protocol_chain_procedures.PROTOCOL_PORTFOLIO_READ,
-];
+const part_protocol_chain_procedures: readonly ProcedureRecord[] = [m_protocol_chain_procedures.PROTOCOL_PORTFOLIO_READ];
 
 const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   m_protocol_pq_account_procedures.PROTOCOL_PQ_ACCOUNT_STATUS,

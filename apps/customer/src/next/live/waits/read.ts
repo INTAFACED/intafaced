@@ -4,7 +4,7 @@
  */
 import { WAIT_FRAME_MS, WAIT_LONGEST_MS, type WaitFrame } from '@intafaced/contracts/alert-wait';
 import { hundredths } from '../../base/cents.ts';
-import { plainly } from '../../base/command/numbers';
+import { plainly } from '../../base/command/number-read';
 import type { Dec, Draft, Market, MarketId, Preview, Said, Time } from '../../plug';
 import { readCondition, whenOfWatch, type Found } from '../../base/conditions';
 import type { Away, WaitAsk, WaitLook, When } from '../../plug/waits';

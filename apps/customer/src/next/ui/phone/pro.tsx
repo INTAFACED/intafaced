@@ -3,7 +3,7 @@
  * own ticket (`usePlan`): the same rules, the same words for what is missing and the same order in the end. Here it is only drawn for one thumb.
  */
 import { useLayoutEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import type { Counts } from '../../base/command/numbers.ts';
+import type { Counts } from '../../base/command/field-number.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { noBetter } from '../../base/cents.ts';
 import { div, sub, toPixel } from '../../base/dec.ts';
@@ -18,10 +18,12 @@ import { needsAccount } from '../../base/ticket-terms.ts';
 import { FIRST_TRAIL, trailBehind, TRAILS } from '../../base/trail.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Market, Side } from '../../plug.ts';
-import { youCanUse } from '../columns/can.ts';
+import { youCanUse } from '../columns/can-pay.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { Fresh } from '../columns/fresh.tsx';
-import { Face, cash, many, pct, plain, priced, tone, useAsset, useDoor, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { Face, plain, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { useAsset, useDoor } from '../columns/pieces.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { OrderNote } from '../columns/note.tsx';
 import { SpreadField, useSlips } from '../columns/spread.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';

@@ -1,12 +1,12 @@
 /** Several targets on the phone and on Home: each its price, the percent of the trade it closes there, and what that part makes. */
 import type { JSX } from 'react';
 import type { Dec, Preview } from '../../plug.ts';
-import type { Counts } from '../../base/command/numbers.ts';
+import type { Counts } from '../../base/command/field-number.ts';
 import { cmp, isDec } from '../../base/dec.ts';
 import { holds, leftWords, type TargetField } from '../../base/targets.ts';
 import type { Targets } from '../../base/use-targets.ts';
 import { makes } from './cents.ts';
-import { tone } from './kit.tsx';
+import { tone } from './figure.ts';
 import { useNumber } from './number.ts';
 
 function Typed({

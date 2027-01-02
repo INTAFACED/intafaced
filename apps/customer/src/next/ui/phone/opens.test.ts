@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import type { Draft, Outcome } from '../../plug.ts';
 import type { MoneyDraft, SaleAsk } from '../../plug/money.ts';
-import { about, applyOpen, fills, inSight, keepUnder, keyboardAt, resolveFrom, staysUnder, type Any, type StackSheet } from './opens.ts';
+import { about, applyOpen, fills, keepUnder, resolveFrom, staysUnder, type Any, type StackSheet } from './opens.ts';
+import { inSight, keyboardAt } from './keyboard.ts';
 
 /** What the page lifts for the keyboard: `page` tall, `v` in sight, and drawn `drawn` times as large by itself. */
 const lift = (page: number, v: { height: number; scale: number; offsetTop: number }, drawn: number): number =>

@@ -1,5 +1,5 @@
 import { canGo } from '../../base/can-go.ts';
-import { fieldReads, withoutDoubt, type Counts } from '../../base/command/numbers.ts';
+import { fieldReads, withoutDoubt, type Counts } from '../../base/command/field-number.ts';
 import { WhichNumber } from '../columns/which-number.tsx';
 import { noBetter, noLess } from '../../base/cents.ts';
 import { SpreadField, spreadBudget, useSlips } from '../columns/spread';
@@ -37,7 +37,8 @@ import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { startsAt, stopFor, tradesNow } from '../../base/their-stop.ts';
-import { marginStore, needsAccount, readMargin, STOP_DISTANCE, ticketOptions, ticketStop, ticketTerms } from '../../base/ticket-terms.ts';
+import { marginStore, needsAccount, STOP_DISTANCE, ticketOptions, ticketStop } from '../../base/ticket-terms.ts';
+import { readMargin, ticketTerms } from '../../base/ticket-begins.ts';
 import { when as at_ } from '../../base/locale.ts';
 import { useBackAgain, type BackAgain, type PhoneTyped } from './unsent.ts';
 import {
@@ -70,37 +71,13 @@ import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { buysWith } from '../../base/free-in.ts';
-import { outToAddress, placesOf, sendUnread, shutOut, youCanUse } from '../columns/can.ts';
+import { outToAddress, placesOf, sendUnread, shutOut, youCanUse } from '../columns/can-pay.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
-import {
-  Away,
-  Face,
-  MovedIn,
-  Price,
-  Sign,
-  cash,
-  many,
-  pct,
-  plain,
-  priced,
-  stepOf,
-  useDoor,
-  useStepOf,
-  tone,
-  typedNumber,
-  useAsset,
-  useHeld,
-  useKnown,
-  useMarket,
-  usePlug,
-  useSaleBalance,
-  useStep,
-  type Step,
-  useFreeIn,
-  useSomeRead,
-} from '../columns/kit.tsx';
+import { Away, Face, MovedIn, Price, Sign, plain, useKnown, useMarket, usePlug, type Step, useSomeRead } from '../columns/kit.tsx';
+import { stepOf, useDoor, useStepOf, typedNumber, useAsset, useHeld, useSaleBalance, useStep, useFreeIn } from '../columns/pieces.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly, useWhole } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
@@ -114,7 +91,8 @@ import { Finger } from './finger.tsx';
 import { ProSwitch } from './pro-switch.tsx';
 import { ProForm, usePro, type ProProps } from './pro-way.ts';
 import { Slider } from './slider.tsx';
-import { useOpens, useTyping } from './opens.ts';
+import { useOpens } from './opens.ts';
+import { useTyping } from './keyboard.ts';
 import { placeOf } from './place.ts';
 import { tick } from './touch.ts';
 import { useOften } from './often.ts';
@@ -123,7 +101,8 @@ import { Fresh } from '../columns/fresh.tsx';
 import { useKept } from '../columns/kept.ts';
 import { withoutOne } from '../columns/no-stop.ts';
 import { useMeant } from '../columns/meant.ts';
-import { Why, useNoneInTrading } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { useNoneInTrading } from '../columns/state-move.tsx';
 
 const NO_BILLS_FEED: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
 const NO_SAFE_SETTING_FEED: Live<SafeMoneySetting> = still<SafeMoneySetting>({

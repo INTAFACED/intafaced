@@ -3,6 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
+import { signedCloseBeside } from '@intafaced/contracts/signed-close';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import { add, formatAmount, mul, parseAmount as a, sub } from '@intafaced/ledger-client/money';
@@ -1534,6 +1535,25 @@ describe('the door to strategies that trade by themselves', () => {
       ended: { why: 'account_frozen' },
       signals: [{ target: 'long', outcome: expect.stringContaining('not opened') }],
     });
+  });
+
+  // Catches: what a copy or an idea still holds after a freeze, that nobody can close: our permission has ended, and the wallet doesn't know the order.
+  it('lets its person close what it held while the account is still frozen, with an order the wallet knows as a close', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w));
+    const { runId, account } = run;
+    await w.signal({ userId: w.userId, runId }, 'long');
+    await w.first.runs.tick();
+    w.freeze.frozenUsers.add(w.userId);
+    await w.first.runs.applySelfFreeze(w.userId);
+    expect((await w.look(account)).positions).toHaveLength(1);
+    w.wait(1_000);
+    const { sign } = await caller.bringBack({ runId, closes: true });
+    const typed = sign!.typedData as Parameters<typeof signedCloseBeside>[0];
+    expect(signedCloseBeside(typed, w.owner)).toMatchObject({ symbol: 'BTC-PERP', side: 'sell', reduceOnly: true, subAccount: account });
+    await caller.bringBack({ runId, closes: true, signed: await signed(w, sign!) });
+    expect((await w.look(account)).positions).toEqual([]);
   });
 
   // Catches: a strategy that says for ever that it is closing, and money that never comes home, because a freeze took its permission.

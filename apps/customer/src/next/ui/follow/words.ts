@@ -1,7 +1,7 @@
 /** What the room says. The lower end stands beside the upper one at the same size, and bad news is said in the same words as good news. */
 import { stepsInCents } from '@intafaced/follow-contract/cents';
 import { noBetter, noLess, percentOf, usd } from '../../base/cents.ts';
-import { withoutDoubt } from '../../base/command/numbers.ts';
+import { withoutDoubt } from '../../base/command/field-number.ts';
 import { abs, add, cmp, isDec, isZero, max, min, mul, neg, round, sign, sub, div } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';

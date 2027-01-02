@@ -4,7 +4,7 @@ import { eachAt, usd } from '../../base/cents.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Sum, WalletOrder } from '../../plug/from-wallet.ts';
 import { exact } from '../columns/cents.ts';
-import { many } from '../columns/kit.tsx';
+import { many } from '../columns/figure.ts';
 
 export const EVERY: Record<Every, string> = { day: 'every day', week: 'every week', month: 'every 30 days' };
 export const sum = (x: Sum): string => (x.asset === 'USDC' ? exact(x.amount) : `${many(x.amount, 8)} ${x.asset}`);

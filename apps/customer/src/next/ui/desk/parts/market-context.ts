@@ -1,5 +1,5 @@
 import type { Candle, MarketId } from '../../../plug';
-import { atr, columns, ema, rsi } from '../chart/studies';
+import { atr, columns, ema, rsi } from '@intafaced/conditions/studies';
 import { HOUR } from './scanner-rules';
 
 export const intervals = ['1m', '15m', '4h'] as const;

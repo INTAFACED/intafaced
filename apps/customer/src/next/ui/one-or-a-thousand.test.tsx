@@ -4,7 +4,7 @@ import './desk/no-owner-stacks.testkit.ts';
 import { act, useState, type ContextType, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fieldReads, type Counts } from '../base/command/numbers.ts';
+import { fieldReads, type Counts } from '../base/command/field-number.ts';
 import { NOT_YET, still } from '../base/known.ts';
 import type { Account, Draft, Holding, Market, Plug, Preview, Quote } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';

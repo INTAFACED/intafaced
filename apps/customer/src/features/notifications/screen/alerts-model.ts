@@ -1,5 +1,6 @@
 import type { ApiResult } from '../../../shared/api';
-import { isIntent, type AlertIntent, type PriceAlert } from './notify-api';
+import type { AlertIntent, PriceAlert } from './notify-api';
+import { isIntent } from './alert-calls';
 
 export const findDuplicate = (rows: readonly PriceAlert[], intent: AlertIntent): PriceAlert | null =>
   rows.find((row) => row.status === 'active' && isIntent(row, intent)) ?? null;

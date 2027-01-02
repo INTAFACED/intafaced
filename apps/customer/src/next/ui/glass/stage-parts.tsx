@@ -1,8 +1,9 @@
 /** What the forms at the right of the chart are made of: one amount that leads, a few choices under it, what it would do, and one press. */
 import { useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import type { Counts } from '../../base/command/numbers.ts';
+import type { Counts } from '../../base/command/field-number.ts';
 import { WhichNumber } from '../columns/which-number.tsx';
-import { HouseIs, useCol, type Step } from '../columns/kit.tsx';
+import { HouseIs, type Step } from '../columns/kit.tsx';
+import { useCol } from '../columns/pieces.tsx';
 import { grouped, useNumber, useWhole } from '../columns/number.ts';
 import type { Page } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';

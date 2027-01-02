@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clockTime, dayIn } from '../../../shared/time.ts';
 import { noBetter } from '../../base/cents.ts';
-import { unsureIn } from '../../base/command/numbers.ts';
+import { unsureIn } from '../../base/command/field-number.ts';
 import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { STOPPED } from '../../base/stopped.ts';
@@ -16,7 +16,8 @@ import { useLack } from './acts.ts';
 import { limitWords, overLimit } from './limit-words.ts';
 import { putAs } from './elsewhere.ts';
 import { inWholeCents, sameFor, sharesOf, type Shares } from './shares.ts';
-import { FROZEN, at, dayOf, keyOf, nothingMoved, openSays, short, sum } from './words.ts';
+import { FROZEN, at, short, sum } from './words.ts';
+import { dayOf, keyOf, nothingMoved, openSays } from './more-words.ts';
 
 export interface PayAsked {
   way?: PayWay;

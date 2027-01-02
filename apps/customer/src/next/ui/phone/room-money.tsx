@@ -18,7 +18,8 @@ import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { missingOf } from '../../base/elsewhere.ts';
 import { Beside, linesElsewhere, useElsewhere } from '../columns/beside.tsx';
 import { shareText, useShares } from '../columns/home.tsx';
-import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { HouseIs, Sign, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { cash, tone } from '../columns/figure.ts';
 import { MonthLines } from '../columns/months.tsx';
 import { plainly } from '../columns/number.ts';
 import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
@@ -36,7 +37,8 @@ import {
   useAllLeaves,
   useByName,
 } from '../columns/leaves.ts';
-import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
+import { Unread, Why, useGap, useUnread } from '../columns/state.tsx';
+import { useNoMoves } from '../columns/state-move.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { SIMULATED, useSimulated } from '../columns/simulated.tsx';

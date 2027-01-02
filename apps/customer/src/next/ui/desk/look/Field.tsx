@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Dec } from '../../../plug';
-import { fieldReads, withoutDoubt, type Counts } from '../../../base/command/numbers';
+import { fieldReads, withoutDoubt, type Counts } from '../../../base/command/field-number';
 import { WhichNumber } from '../../columns/which-number';
 import { isDec, max, min } from '../../../base/dec';
 import { pointOf } from '../../../base/size';

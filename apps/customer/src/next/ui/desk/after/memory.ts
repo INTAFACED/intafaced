@@ -4,6 +4,8 @@
  */
 import type { Dec, Known, Live, MarketId, Plug, Time, Who } from '../../../plug';
 
+/** When this page was opened: the desk asks for this file at once. */
+export const opened = Date.now();
 const never: Known<null> = { is: 'known', value: null, at: 0 };
 /** Stands in for a part of the plug that this engine doesn't have. */
 export const nothing: Live<null> = { read: () => never, watch: () => () => {} };

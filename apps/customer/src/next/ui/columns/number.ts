@@ -1,6 +1,7 @@
 /** A number in a field, outside the desk. How it is read stands in base/command/numbers.ts; what is ambiguous stands there as it was understood once the hand leaves the field. */
 import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
-import { fieldReads, plainly, withoutDoubt, type Counts } from '../../base/command/numbers.ts';
+import { fieldReads, withoutDoubt, type Counts } from '../../base/command/field-number.ts';
+import { plainly } from '../../base/command/number-read.ts';
 
 export { plainly };
 export const grouped = (t: string): string =>

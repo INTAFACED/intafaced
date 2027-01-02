@@ -37,7 +37,8 @@ import { Ticket } from './Ticket';
 import { ticket as LinkedTicket } from './Views';
 
 // What stands beside the order: none of it is a figure of the order.
-vi.mock('./Levels', () => ({ AtLevels: () => null, Profile: () => null }));
+vi.mock('./Levels', () => ({ AtLevels: () => null }));
+vi.mock('./PriceCurve', () => ({ Profile: () => null }));
 vi.mock('./DepthCost', () => ({ DepthCost: () => null }));
 vi.mock('./Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null }));
 vi.mock('./PriceStudy', () => ({ StopHistory: () => null }));

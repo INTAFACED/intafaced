@@ -1,6 +1,6 @@
 /** "1.000" in a field: the two amounts it can mean, each one press. Until one of them is pressed or typed, the field holds no amount. */
 import type { JSX } from 'react';
-import { chosenIn, unsureIn } from '../../base/command/numbers.ts';
+import { chosenIn, unsureIn } from '../../base/command/field-number.ts';
 import { grouped } from './number.ts';
 import './which-number.css';
 

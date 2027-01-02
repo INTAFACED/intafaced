@@ -1,6 +1,6 @@
 /** What can be done with a bill that comes every month: leave out one, or end it. Both work while the account is frozen, and neither moves money out. */
 import { useState, type JSX } from 'react';
-import { billGoes } from '../../../base/bill-goes.ts';
+import { billGoes } from '../../../base/bill-due.ts';
 import type { BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
 import { useOne } from '../family.tsx';
 import { countedIn, monthDay } from './monthly.ts';

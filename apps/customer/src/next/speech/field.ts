@@ -3,7 +3,7 @@
  * when it can mean nothing else. In English the app's own fields read it (`base/command/numbers.ts`).
  */
 import { useState } from 'react';
-import { unsureIn } from '../base/command/numbers.ts';
+import { unsureIn } from '../base/command/field-number.ts';
 import { readDollars, typedAs, type Read } from './amount.ts';
 import { useSpeech } from './speech.ts';
 

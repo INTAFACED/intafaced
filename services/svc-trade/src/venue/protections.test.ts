@@ -33,7 +33,7 @@ import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
 import { recoverInThread, type RecoverSigner } from './signer-recovery.js';
 import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
-import { UserVenueDoor } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { requestLane } from './venue-lane.js';
@@ -1994,6 +1994,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         { kind: 'cancel_order', symbol: ETH, clientOrderKey: resting },
       );
       await flat();
+    });
+
+    // Catches: an exit kept and watched for an account whose wallet somebody else holds.
+    it('is kept only for a wallet that is theirs', async () => {
+      const no = new UserVenueDoorError('TEST: not connected', 'trade.wallet_connection_none', 403);
+      const asked = vi.spyOn(door, 'assertOwnerConnected').mockRejectedValue(no);
+      await expect(restWithExits()).rejects.toBe(no);
+      expect(asked.mock.calls[0]?.slice(0, 2)).toEqual([person, owner]);
+      expect(exitStore.rows.size).toBe(0);
     });
 
     it('sets both on the 0.5 that fills with no page open, then on the 0.3 that fills after, and never twice', async () => {

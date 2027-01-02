@@ -4,7 +4,8 @@ import { WhichNumber } from '../columns/which-number.tsx';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft } from '../../plug/pay.ts';
-import { HouseIs, Sign, useOpen, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { HouseIs, Sign, useOpen, usePlug, type Step } from '../columns/kit.tsx';
+import { useStep } from '../columns/pieces.tsx';
 import { useSpokenField } from '../../speech/field.ts';
 import { InShop } from '../../speech/in-shop.tsx';
 import { Meant } from '../../speech/meant.tsx';
@@ -12,7 +13,7 @@ import { useSpeech } from '../../speech/speech.ts';
 import { SpeechSwitch } from '../../speech/switch.tsx';
 import { useOn } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
-import { unsureIn } from '../../base/command/numbers.ts';
+import { unsureIn } from '../../base/command/field-number.ts';
 import { useNumber } from '../columns/number.ts';
 import { Anew } from '../columns/sure.tsx';
 import { broughtFor } from '../columns/trail.ts';
@@ -45,30 +46,8 @@ import { cutNow, LINK_DAYS, MOST_TIMES, usePayForm, type Leads, type PayAsked, t
 import { useTellsRoom } from './here.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
-import {
-  answerOf,
-  at as nameOf,
-  changedOf,
-  dayOf,
-  fullDay,
-  hasPaid,
-  keyOf,
-  lastOf,
-  meansOf,
-  mustSays,
-  NAME_CHANGED,
-  namesNow,
-  needsMe,
-  owedOf,
-  saysOf,
-  stateOf,
-  runsSay,
-  short,
-  spokenThere,
-  sum,
-  whoSees,
-  withOf,
-} from './words.ts';
+import { answerOf, at as nameOf, fullDay, hasPaid, needsMe, owedOf, saysOf, stateOf, short, sum, withOf } from './words.ts';
+import { changedOf, dayOf, keyOf, lastOf, meansOf, mustSays, NAME_CHANGED, namesNow, runsSay, spokenThere, whoSees } from './more-words.ts';
 import { Before } from './before.tsx';
 import { LimitNear } from './limit-near.tsx';
 import { useRaise } from './limit-words.ts';

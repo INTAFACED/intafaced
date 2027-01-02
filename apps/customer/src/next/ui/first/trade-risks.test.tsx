@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { clockTime } from '../../../shared/time.ts';
 import { still } from '../../base/known.ts';
 import type { Account, Danger, Known, Order, Plug, Position } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -122,6 +123,49 @@ it('only an open account with a current missed bill gets a standing link to Acco
       act(() => payPlan.set(fresh({ ...plan, bills: [{ ...bill, stage }] })));
       expect(rows).toEqual([]);
     }
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+// Catches: an owner who signed a refund, opens the app again at Home and reads nowhere that it still waits and when its time is over.
+it('a refund that waits stands on Home with the time it ends, and opens its sale', async () => {
+  const until = '2027-01-02T10:40:00.000Z',
+    one = { back: 'b', payment: 'PAY', code: 'ABC123123123', amount: '12.5', until, final: false, from: '0x1', byItself: true },
+    backsWait = cell(fresh([one])),
+    leave = vi.fn(),
+    plug = partial<Plug>({
+      ...{ positions: still(fresh([])), account: still(fresh(partial<Account>({}))), orders: still(fresh([])), dangers: still(fresh([])) },
+      backsWait,
+    });
+  let rows: Need[] = [];
+  function Probe() {
+    rows = useTradeNeeds([], []).need;
+    return null;
+  }
+  const root = createRoot(document.createElement('div')),
+    ends = clockTime(until);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, leave })}>
+        <Probe />
+      </HouseIs.Provider>,
+    ),
+  );
+  try {
+    expect(rows).toMatchObject([
+      { words: 'Refund of $12.50 not sent yet', says: `Sends while the app is open, until ${ends}`, act: 'Review' },
+    ]);
+    expect(isStanding(rows[0]!)).toBe(true);
+    rows[0]!.press!();
+    expect(leave).toHaveBeenCalledWith({ room: 'more', part: 'get-paid/paid-ABC123123123.PAY' });
+    // A wallet that they brought sends nothing without them.
+    act(() => backsWait.set(fresh([{ ...one, byItself: false }])));
+    expect(rows[0]!.says).toBe(`Send it once the sale is confirmed, until ${ends}`);
+    act(() => backsWait.set(fresh([{ ...one, byItself: false, final: true }])));
+    expect(rows[0]!.says).toBe(`Send it from your wallet until ${ends}`);
+    act(() => backsWait.set(fresh([])));
+    expect(rows).toEqual([]);
   } finally {
     act(() => root.unmount());
   }

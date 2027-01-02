@@ -35,6 +35,8 @@ export default {
     'apps/customer/src/next/ui/desk/chart/tools.ts',
     'apps/customer/src/next/ui/desk/chart/stroke.ts',
     'apps/customer/src/next/ui/desk/chart/shapes.ts',
+    'apps/customer/src/next/ui/desk/chart/shape-ink.ts',
+    'apps/customer/src/next/ui/desk/chart/draw-tool.ts',
     'apps/customer/src/next/ui/desk/chart/use-drawn.ts',
   ],
   proof: [

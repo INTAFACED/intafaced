@@ -5,6 +5,7 @@
  */
 import type { Dec } from '../../plug.ts';
 import { cmp, isDec, mul, plain } from '../dec.ts';
+import { one, plainly } from './number-read.ts';
 
 /** Only a sum limited to cents (a trade cost question) can assume the point groups thousands. */
 export const dottedThousands = (digits: string): string | null => (/^[1-9]\d{0,2}\.\d{3}$/.test(digits) ? digits.replace('.', '') : null);
@@ -81,54 +82,6 @@ export function readsAsDollars(line: string, amounts: (line: string) => readonly
   }
   return null;
 }
-
-function one(typed: string): string {
-  // A point pressed twice is one point, and one at the end has nothing behind it yet.
-  const t = typed.replace(/([.,])\1+/g, '$1').replace(/[.,]$/, ''),
-    signs = t.replace(/\d/g, ''),
-    at = Math.max(t.lastIndexOf('.'), t.lastIndexOf(',')),
-    w = t.slice(0, at),
-    d = t.slice(at + 1),
-    last = t[at];
-  if (!signs) return t;
-  if (signs.length === 1) return last === ',' && /^[1-9]\d{0,2},\d{3}$/.test(t) ? w + d : `${w || '0'}.${d}`;
-  if (/^[1-9]\d{0,2}(?:,\d{3})+$|^[1-9]\d{0,2}(?:\.\d{3})+$/.test(t)) return t.replace(/[.,]/g, '');
-  return (last === '.' ? /^[1-9]\d{0,2}(?:,\d{3})+$/ : /^[1-9]\d{0,2}(?:\.\d{3})+$/).test(w) ? `${w.replace(/[.,]/g, '')}.${d}` : typed;
-}
-/** Every number in it with a point for its decimals and nothing between its thousands. Words beside it ("0,01 btc") stay. */
-export const plainly = (t: string): string => t.replace(/[\d.,]*\d[\d.,]*|[.,]+/g, one);
-/** What a field counts. A number of coins: the most there can be. A price: the one of now. Null: it isn't known. */
-export type Counts = 'dollars' | { readonly most: string | null | undefined } | { readonly near: string | null | undefined };
-/**
- * A number in a field, where one point or comma before three digits has two readings. A price is the reading that lies nearer to the price of now, and of
- * a coin only what is there can be meant. What stays unclear then is handed on as it was typed with a question mark behind it: that is no number, so
- * nothing is worked out from it and nothing can be sent, until one of the two is chosen (`WhichNumber`). "1,000" is a thousand, as the app writes it.
- */
-export function fieldReads(typed: string, counts?: Counts): string {
-  const t = typed.trim(),
-    [, before = '', whole, mark, rest = '', behind = ''] = /^(\$?\s*)([1-9]\d{0,2})([.,])(\d{3})(\s*(?:\$|[a-z]+)?)$/i.exec(t) ?? [];
-  if (!whole || !counts || /^\s*[km]$/i.test(behind)) return plainly(t);
-  const small = `${whole}.${rest}`,
-    large = whole + rest,
-    as = (one: string): string => before + one + behind,
-    unclear = mark === '.' ? `${t}?` : as(large);
-  // "$1.000" counts dollars by itself, also in a field that counts a coin.
-  if (counts === 'dollars' || (!('near' in counts) && /\$|^\s*(?:usdc?|dollars?)$/i.test(before + behind))) return unclear;
-  if ('near' in counts)
-    return counts.near ? as(cmp(mul(counts.near, counts.near, 'floor'), mul(small, large, 'floor')) < 0 ? small : large) : plainly(t);
-  if (!counts.most) return plainly(t);
-  if (cmp(large, counts.most) <= 0) return unclear;
-  return as(mark === ',' && rest === '000' ? large : small);
-}
-/** The two amounts such a field waits between, the smaller one first. */
-export function unsureIn(value: string): readonly [string, string] | null {
-  const small = /([1-9]\d{0,2}\.\d{3})\s*[a-z$]*\?$/i.exec(value)?.[1];
-  return small ? [plain(small), small.replace('.', '')] : null;
-}
-/** What stands in the field: the question mark is for the app alone. */
-export const withoutDoubt = (value: string): string => value.replace(/\?$/, '');
-/** The same with the chosen one in it. A "$" or a word that was typed beside the number stays there, or 1,000 dollars would become 1,000 coins. */
-export const chosenIn = (value: string, one: string): string => withoutDoubt(value).replace(/\d[\d.]*/, one);
 /** Dollars out of a field that takes cents and nothing smaller: "$200", "1,200" and "12,50". A comma is never taken away before it is read: that made 1250 of the last. */
 export function dollarsIn(typed: string): Dec | null {
   const n = plainly(typed.trim().replace(/^\$\s*/, ''));
