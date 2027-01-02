@@ -5,11 +5,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { X509Certificate, createECDH, createHash } from 'node:crypto';
 import { cpSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
-import https from 'node:https';
+import http2 from 'node:http2';
 import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as kit from './kit.mjs';
+import { invited } from './invited.mjs';
+import { pretendTelegram } from './telegram.mjs';
 
 const IDLE_MIN = 15;
 const STEP_MIN = 9;
@@ -40,6 +42,8 @@ async function settings() {
     LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${ROOMS.find((room) => room.service === 'svc-partner-desk').port}`,
     // No message leaves this machine: what a phone would get is written down, and `kit.phone()` reads it.
     NOTIFY_PUSH_TEST_OUTBOX: path.join(process.env.LOCAL_STACK_STATE, 'push-outbox.log'),
+    // And what a Telegram chat would get is on the pretend Telegram's own page (`kit.TELEGRAM`).
+    LOCAL_STACK_TELEGRAM_API: kit.TELEGRAM,
     NOTIFY_PUSH_PUBLIC_KEY: createECDH('prime256v1').generateKeys('base64url'),
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
@@ -91,8 +95,12 @@ async function rooms(state, sha) {
   );
 }
 
+/** An iPhone trusts a server only with this word in its paper. */
+const PHONE_CERT = ['-addext', 'extendedKeyUsage=serverAuth'];
+/** What a server says of its own connection only. HTTP/2 refuses an answer that carries one. */
+const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 /** Stands where the beta's front stands: TLS under the public names, on this machine only. */
-async function door(ports, beside) {
+async function door(ports, beside, phone) {
   const dir = path.join(process.env.RUNNER_TEMP, 'door');
   mkdirSync(dir, { recursive: true });
   const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
@@ -105,8 +113,7 @@ async function door(ports, beside) {
     `/CN=${kit.HOST}`,
     '-addext',
     `subjectAltName=DNS:*.${kit.ZONE}`,
-    '-addext',
-    'extendedKeyUsage=serverAuth',
+    ...(phone ? PHONE_CERT : []),
   ]);
   const { appRequestHeaders } = await app('tooling/beta/beta-front.mjs');
   const site = { upstreamHost: `localhost:${ports.customer}`, upstreamOrigin: `http://localhost:${ports.customer}` };
@@ -122,20 +129,23 @@ async function door(ports, beside) {
       'x-forwarded-proto': 'https',
     };
   };
-  const server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, async (req, res) => {
+  // People reach the beta over HTTP/2, and after a cut of the line a browser behaves otherwise over that than over HTTP/1.1. Sockets still come over 1.1.
+  const server = http2.createSecureServer({ key: readFileSync(key), cert: readFileSync(cert), allowHTTP1: true }, async (asked, res) => {
+    const plain = Object.fromEntries(Object.entries(asked.headers).filter(([name]) => !name.startsWith(':')));
+    const req = { headers: { host: asked.headers[':authority'], ...plain }, socket: asked.socket };
     const page = req.headers.host !== kit.HOST && (beside[req.headers.host] ?? (() => ({ why: 'Nothing stands under this name here.' })));
     const { port, why } = page ? await page() : { port: ports.customer };
     if (why) return void res.writeHead(502, { 'content-type': 'text/plain' }).end(why);
     const up = http.request(
-      { host: '127.0.0.1', port, method: req.method, path: req.url, headers: page ? besideHeaders(req) : headers(req, false) },
+      { host: '127.0.0.1', port, method: asked.method, path: asked.url, headers: page ? besideHeaders(req) : headers(req, false) },
       (from) => {
-        res.writeHead(from.statusCode, from.headers);
+        res.writeHead(from.statusCode, Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name))));
         from.pipe(res);
       },
     );
-    up.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502).end('the app does not answer')));
+    up.on('error', () => (res.headersSent ? (res.stream ?? res).destroy() : res.writeHead(502).end('the app does not answer')));
     res.on('close', () => up.destroy());
-    req.pipe(up);
+    asked.pipe(up);
   });
   server.on('upgrade', (req, socket, head) => {
     const up = net.connect(ports.customer, '127.0.0.1', () => {
@@ -150,9 +160,12 @@ async function door(ports, beside) {
     ])
       a.on('error', () => b.destroy()).on('close', () => b.destroy());
   });
-  await new Promise((up) => server.listen(0, '127.0.0.1', up));
-  const spki = new X509Certificate(readFileSync(cert)).publicKey.export({ type: 'spki', format: 'der' });
-  return { door: `127.0.0.1:${server.address().port}`, spki: createHash('sha256').update(spki).digest('base64') };
+  // Apple's simulator has no list of names and ports of its own: it asks the Mac, and comes to the usual one.
+  if (phone === 'iphone') await new Promise((up) => server.listen(443, up));
+  else await new Promise((up) => server.listen(0, '127.0.0.1', up));
+  const shown = readFileSync(cert, 'utf8');
+  const spki = new X509Certificate(shown).publicKey.export({ type: 'spki', format: 'der' });
+  return { door: `127.0.0.1:${server.address().port}`, cert: shown, spki: createHash('sha256').update(spki).digest('base64') };
 }
 
 /** Sends a folder as an artifact of this run, with the pinned upload action the workflow already brought. */
@@ -230,7 +243,9 @@ async function stand() {
   const send = start.day ? async () => {} : sender(env);
   Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
   kit.here.rooms = await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}));
-  Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms));
+  Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms, start.phone));
+  kit.here.people = await invited(path.join(env.RUNNER_TEMP, 'beta'));
+  await pretendTelegram(Number(new URL(kit.TELEGRAM).port));
   const wallets = new Set();
   const answer = async (name, work) => {
     const dir = path.join(root, name);
@@ -283,7 +298,21 @@ async function stand() {
   };
   // Takes 11 to 14 seconds. Once in 40 it hung, and once the real exchange refused some of our questions, so that the practice exchange had no
   // markets for its first 80 seconds. Somebody new then tries once more, with more time, and the agent reads what stopped the first.
+  let phone = null;
   const ready = await answer('ready', async (print) => {
+    if (start.phone) {
+      const say = (line) => (console.log(line), print(line));
+      try {
+        phone = await (await import('./phone/index.mjs')).phoneOf(start.phone, { say });
+        await phone.go('/');
+        print(phone.snap('ready'));
+        return true;
+      } catch (e) {
+        print(`ERROR ${String(e?.stack ?? e).slice(0, 1500)}`);
+        // With a phone in hand the next step can look at what stopped it.
+        return Boolean(phone);
+      }
+    }
     for (const last of [false, true]) {
       let timer;
       const most = last ? AGAIN_S : IN_S;
@@ -318,14 +347,25 @@ async function stand() {
     const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`step exceeded ${STEP_MIN} min`)), STEP_MIN * 60_000)));
     try {
       await kit.within(20_000, kit.wake(), 'the browser did not wake up');
-      const t = await open();
+      const t = phone ?? (await open());
       const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', `{ ${code}\n}`);
       const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
       if (said !== undefined) print(said);
+      if (kit.wrong.length) throw kit.wrong.shift();
       return true;
     } catch (e) {
       print(`ERROR ${String(e?.message ?? e).slice(0, 1200)}`);
-      await screens(print);
+      // Often the reason for the first.
+      for (const one of kit.wrong.splice(0)) if (one !== e) print(`ERROR ${one.message}`);
+      if (phone)
+        try {
+          print(
+            `the phone then: ${phone.snap(`error-${Date.now()}`)}; to press there: ${await kit.within(8000, phone.names(), 'no answer')}`,
+          );
+        } catch (e2) {
+          print(`and no picture of the phone: ${kit.why(e2)}`);
+        }
+      else await screens(print);
       return false;
     } finally {
       clearTimeout(timer);

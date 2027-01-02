@@ -10,7 +10,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: walk-${{ github.ref }}
@@ -22,8 +21,8 @@ env:
 jobs:
   walk:
     name: Walk
-    runs-on: macos-26
-    timeout-minutes: 300 # healthy: ready in under 2 minutes, ends itself 15 minutes after the last step
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180 # healthy: ready in under 2 minutes, ends itself 15 minutes after the last step
     steps:
       # The commit that starts a walk names the version in its message (tooling/walk/walk.mjs).
       - name: The version it walks
@@ -42,40 +41,38 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - name: What the stack needs on a Mac
-        run: |
-          arch=$(uname -m); [ "$arch" = arm64 ] && a=arm64 || a=amd64
-          {
-            echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state"
-            echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server"
-            echo "LOCAL_STACK_ANVIL_BIN=$RUNNER_TEMP/anvil"
-            echo "LOCAL_STACK_PG_BIN=$(brew --prefix)/opt/postgresql@16/bin"
-            echo "ANDROID_HOME=$RUNNER_TEMP/no-android"
-          } >> "$GITHUB_ENV"
-          [ -e "$(dirname "$(command -v node)")/pnpm" ] || ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install postgresql@16 > brew.log 2>&1 & brewing=$!
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 5 -o nats.tgz "https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-darwin-$a.tar.gz"
-          curl -fsSL --retry 5 -o foundry.tgz "https://github.com/foundry-rs/foundry/releases/download/v1.5.1/foundry_v1.5.1_darwin_$a.tar.gz"
-          if [ $a = arm64 ]; then n=4077bf18b37bb2aa0d15118fec3f9b1218c605ccb130cddff626f4df6726cca9 f=b3bf1752be066e0877911721e0624058171c88fc5616e228937fe4620b41c40d
-          else n=ae706aca6dc5fe643f79aaa4f1589dd4c3856384e49eac585af987abdc4ebc08 f=a416e79c26d32cd37316232f790b3a1bdeae4dfae09d82627d7a1ace4c281848; fi
-          printf '%s  nats.tgz\n%s  foundry.tgz\n' $n $f | shasum -a 256 -c -
-          tar -xzf nats.tgz --strip-components=1 "nats-server-v2.10.24-darwin-$a/nats-server"
-          tar -xzf foundry.tgz anvil
-          wait $brewing || { tail -40 "$GITHUB_WORKSPACE/brew.log"; exit 1; }
-          rm "$GITHUB_WORKSPACE/brew.log"
+      - uses: ./.github/actions/journey-runner
       - name: Install
         run: pnpm install --frozen-lockfile
-      - name: The Rust builds of an earlier run, when they are there
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: The Rust builds' key
+        id: rust
         run: |
-          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | shasum -a 256 | cut -c1-24)
-          name="mac-rust-$(uname -m)-$id"; echo "RUST_NAME=$name" >> "$GITHUB_ENV"
-          at=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=1" -q '.artifacts[0].archive_download_url // empty')
-          [ -z "$at" ] || { gh api "${at#https://api.github.com/}" > "$RUNNER_TEMP/rust.zip" && unzip -q -o "$RUNNER_TEMP/rust.zip" -d crates && chmod +x crates/*/dist/svc-*; ls crates/*/dist; }
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "release=stack-rust-release-$RUNNER_OS-$id"; } >> "$GITHUB_OUTPUT"
+      - name: Main's Rust builds
+        id: bins
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+          restore-keys: stack-bins-${{ runner.os }}-
+      - name: Main's Rust packages, when the Rust code changed
+        if: steps.bins.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: ${{ steps.rust.outputs.release }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
       - name: Install the browser
-        run: node_modules/.bin/playwright install chromium
+        timeout-minutes: 5
+        uses: ./.github/actions/browser
       - name: The beta's settings, under a name that leads nowhere
         run: node .walk/tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
       - name: Build

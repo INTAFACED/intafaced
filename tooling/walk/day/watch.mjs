@@ -14,7 +14,7 @@ export default {
     await part('What they have, to the cent, on both', async () => {
       await lt.long('BTC', 500, { stop: false });
       await ph.long('SOL', 500, { stop: 140 });
-      await both('/home', [dollars(await at.equity())]);
+      await both('/home', async () => [dollars(await at.equity())]);
       await proof(lt);
     });
     await part('What happens by itself next', () => both('/home', ['140.00']));
@@ -178,6 +178,6 @@ export default {
       await proof(lt);
       await proof(ph);
     });
-    await part('What is left, to the cent, on both', async () => both('/home', [dollars(await at.equity())]));
+    await part('What is left, to the cent, on both', () => both('/home', async () => [dollars(await at.equity())]));
   },
 };
