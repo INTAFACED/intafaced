@@ -2,7 +2,7 @@
 import { isRecord } from '@intafaced/contracts/guards';
 import type { Store } from '../boxes/store';
 import { readInterval } from '../chart/steps';
-import { fit, INKS, studyOf, type Ink, type Used } from '../chart/studies';
+import { fit, INKS, studyOf, type Ink, type Used } from '../chart/own-studies';
 
 export interface ScanChart {
   step: string;

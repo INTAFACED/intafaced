@@ -47,13 +47,17 @@ import { useNearLiquidation } from '../protection';
 import { useLook } from '../look-up';
 import { NextFunding } from '../after';
 import { usePrices } from '../../../base/prices';
-import { MarketPeek, useMarketPeek, useChartPriority } from './MarketPeek';
+import { useMarketPeek, useChartPriority } from './MarketPeek';
+import { extra } from '../../columns/later';
 import { GuestAccount, useGuest } from './TakeOver';
 import { useRecorded } from '../recorded/now';
 import { clockTime, dayDate } from '../../../base/shared';
 import { NO_DAYS, Spark, useBox, trendInk } from '../chart';
 import { nextFrame } from '../../../base/windows';
 import { useFigures } from '../../../base/use-live';
+
+const MarketPeek = extra<NonNullable<ReturnType<typeof useMarketPeek>['peek']>>(() => import('./PeekCard').then((it) => it.MarketPeek));
+
 export function Strip({ m }: { m: Market }) {
   const { popup } = useShell(),
     p = usePlug(),

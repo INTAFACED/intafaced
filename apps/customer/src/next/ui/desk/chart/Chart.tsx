@@ -51,7 +51,6 @@ import { isAnchor, valuesAt } from './anchors';
 import { shapeInk } from './shapes';
 import { NONE, type Drawing, type Shape } from './drawings';
 import { Draw, toolKey, useDrawAsked } from './Draw';
-import { Picked } from './Drawn';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
 import { Slot } from './loop';
@@ -62,8 +61,8 @@ import { Stage, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { DEPENDS_ON_START, figure, fit, INKS, nameOf, ownId, ownOf, studyOf, type Used } from './studies';
-import { later } from '../../columns/later';
+import { DEPENDS_ON_START, figure, fit, INKS, nameOf, ownId, ownOf, ownReads, studyOf, type Used } from './studies';
+import { extra, later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
 import { walk } from '../look/walk';
@@ -220,6 +219,20 @@ export const chartPart: Part<ChartChoice> = {
   view: Boxed,
 };
 
+const ASKED_AGAIN_MS = 5_000;
+/** Those the chart can draw by now. What reads a line somebody wrote comes with the first one, and then it stands there; what is kept of it is never touched. */
+function useReadable(all: readonly Used[]): readonly Used[] {
+  const here = useSyncExternalStore(ownReads.watch, ownReads.here),
+    waits = !here && all.some((u) => ownOf(u.id));
+  useEffect(() => {
+    if (!waits) return;
+    const ask = (): void => void import('./own-studies').catch(() => undefined);
+    ask();
+    const again = setInterval(ask, ASKED_AGAIN_MS);
+    return () => clearInterval(again);
+  }, [waits]);
+  return useMemo(() => (waits ? all.filter((u) => !ownOf(u.id)) : all), [all, waits]);
+}
 function View({
   m,
   chosen: raw,
@@ -259,18 +272,19 @@ function View({
   usePlayAsked(m.id, play);
   useDrawAsked(box, stage, hold);
   const iv = played ? fitting(played) : chosen.step;
+  const studies = useReadable(chosen.studies);
   const setup = useMemo<Setup>(
     () => ({
       iv,
       style: chosen.style,
       scale: chosen.vs.length ? 'percent' : chosen.scale,
-      studies: chosen.studies,
+      studies,
       vs: chosen.vs,
       profile: chosen.profile,
       volume: settings.volume,
       mine: settings.levels,
     }),
-    [iv, chosen.style, chosen.scale, chosen.studies, chosen.vs, chosen.profile, settings.volume, settings.levels],
+    [iv, chosen.style, chosen.scale, studies, chosen.vs, chosen.profile, settings.volume, settings.levels],
   );
   useAskAhead(plug.candles(m.id, madeOf(iv), 'chart'));
   const now = useRef({ hands, shell, keep, latest });
@@ -590,6 +604,11 @@ function Intervals({ value, set, small }: { value: Interval; set: (v: Interval) 
     </div>
   );
 }
+/** The bar over a drawing. */
+const Picked = extra<ComponentProps<typeof import('./Drawn').Picked>>(
+  () => import('./Drawn').then((it) => it.Picked),
+  (it) => it.drawings.length > 0,
+);
 const List = later<ListProps>(() => import('./Menus').then((it) => it.IndicatorList));
 const AtPrice = later<AtPriceProps>(
   () => import('./Menus').then((it) => it.AtPrice),

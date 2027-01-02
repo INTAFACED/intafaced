@@ -16,7 +16,7 @@ import {
   withOwn,
   without,
 } from './chart-sets';
-import { type Own, ownLine, type Used } from './studies';
+import { type Own, ownLine, type Used } from './own-studies';
 import './chart-sets.css';
 
 const NONE: readonly unknown[] = [];

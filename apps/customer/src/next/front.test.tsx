@@ -20,6 +20,8 @@ const born = vi.hoisted(() => ({
 vi.mock('./ui/desk', async () => {
   const { useContext, useLayoutEffect, useState } = await import('react');
   born.entry ??= await import('./base/desk-entry');
+  // The desk brings its way back to Home by itself, once it stands.
+  await import('./desk-way');
   return {
     default: ({ at, under, leave }: ProductProps) => {
       const [n] = useState(() => (born.desk += 1)),

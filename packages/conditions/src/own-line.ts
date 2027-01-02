@@ -3,6 +3,7 @@
  * formula of it, and its words are those of Pine. The text is read into a small tree and that tree is worked out here: nothing somebody typed or was sent ever
  * runs as code.
  */
+import { OWN_NAME_LENGTH, ownOf } from './own-id.js';
 import { atr, type Columns, deviation, ema, highest, type Line, lowest, rsi, sma, type Study, supertrend, wilder, wma } from './studies.js';
 
 const PRICES = ['open', 'high', 'low', 'close', 'volume', 'hl2', 'hlc3', 'ohlc4'] as const;
@@ -364,19 +365,6 @@ function needs(e: Formula): number {
   return under + 3 * (long && 'num' in long ? Number(long.num) : 0);
 }
 
-/** How a chart names one: everything a person wrote, so that whatever keeps a study by its `id` keeps this too, and needs no list beside it. */
-const OWN = 'own:';
-export const OWN_NAME_LENGTH = 40;
-export const ownId = (name: string, text: string): string => `${OWN}${name}\n${text}`;
-export interface Own {
-  readonly name: string;
-  readonly text: string;
-}
-/** The name and the formula in it. Null: it is one of ours. */
-export function ownOf(id: string): Own | null {
-  const cut = id.startsWith(OWN) ? id.indexOf('\n') : -1;
-  return cut < 0 ? null : { name: id.slice(OWN.length, cut), text: id.slice(cut + 1) };
-}
 /** A line of somebody's own as a study, drawn like any other. Undefined: it can't be read. */
 export function ownStudy(id: string): (Study & { readonly needs: number }) | undefined {
   const own = ownOf(id);

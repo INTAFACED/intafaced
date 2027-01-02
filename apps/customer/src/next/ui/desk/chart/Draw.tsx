@@ -1,12 +1,15 @@
 /** What stands under "Draw": the tools, the ones used daily at hand beside it, and what undoes them. */
-import { useEffect, type KeyboardEvent } from 'react';
+import { useEffect, type ComponentProps, type KeyboardEvent } from 'react';
 import { keys, MOD_WORDS } from '../../../base/keys';
 import { Icon, useStored } from '../core';
 import { drawAsked } from './draw-asked';
 import { Drop, drawingKey, Glyph, useSlot } from './Chart';
-import { DrawnList, forAll, GLYPHS } from './Drawn';
+import { extra } from '../../columns/later';
+import { forAll, GLYPHS } from './for-all';
 import { SHAPES, toolOf, type Drawing, type Shape, type Tool } from './drawings';
 import type { Stage } from './stage';
+
+const DrawnList = extra<ComponentProps<typeof import('./Drawn').DrawnList>>(() => import('./Drawn').then((it) => it.DrawnList));
 
 export function useDrawAsked(box: string | undefined, stage: Stage | null, hold: (tool: Shape) => void): void {
   const asked = useSlot(drawAsked);

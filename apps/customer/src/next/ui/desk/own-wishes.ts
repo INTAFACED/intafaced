@@ -1,7 +1,7 @@
 /** "ema(close, 20) - ema(close, 50) as EMA gap", "add EMA gap", "take off EMA gap": a line of somebody's own, on the chart (`chart/own-line.feature.ts`). */
 import type { Place } from '../../base/command';
 import { nameOf, ownIn, savedOwn, setsOf, withOwn } from './chart/chart-sets';
-import { type Own, ownId, ownLine, ownOf, type Used } from './chart/studies';
+import { type Own, ownId, ownLine, ownOf, type Used } from './chart/own-studies';
 import { place, type Wishes } from './wishes';
 
 /** What only a formula has. "5 - 3" is a sum, and "high" is a word. */

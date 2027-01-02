@@ -18,7 +18,7 @@ import { NONE, SHAPES, type Drawing, type Drawings, type Shape, type Shelf } fro
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark as Line } from '../desk/chart/marks.ts';
 import type { Ears, Setup } from '../desk/chart/stage.ts';
-import { INKS, nameOf, studyOf, type Ink, type Used } from '../desk/chart/studies.ts';
+import { INKS, nameOf, studyOf, type Ink, type Used } from '../desk/chart/own-studies.ts';
 import { useDrawn } from '../desk/chart/use-drawn.ts';
 import { plotInk } from '../desk/look/chart.ts';
 import type { Held, Hands } from '../desk/parts.ts';

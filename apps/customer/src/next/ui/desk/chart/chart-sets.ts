@@ -4,7 +4,7 @@
  */
 import { isRecord } from '@intafaced/contracts/guards';
 import { chartSettings } from '../parts/scan-charts';
-import { type Own, ownId, ownOf, nameOf as wordsOf, INKS, studyOf, type Used } from './studies';
+import { type Own, ownId, ownOf, nameOf as wordsOf, INKS, studyOf, type Used } from './own-studies';
 
 export const NAME_LENGTH = 40;
 /** As many as somebody can still tell apart. */

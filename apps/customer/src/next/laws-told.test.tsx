@@ -1348,7 +1348,7 @@ async function screens(plug: Plug) {
     import('./ui/desk/waits').then(async (list) => ({ ...list, ...(await import('./ui/desk/waits/cards')) })),
     import('./ui/desk/parts/Snapshot'),
     import('./ui/desk/after/SaidWas'),
-    import('./ui/desk/parts/PriceStudy'),
+    Promise.all([import('./ui/desk/parts/PriceStudy'), import('./ui/desk/parts/PriceCard')]).then(([of, card]) => ({ ...of, ...card })),
     import('./ui/desk/Answer'),
     import('./ui/desk/parts/Shared'),
     import('./ui/desk/FirstTrade'),
@@ -1432,7 +1432,7 @@ async function screens(plug: Plug) {
   const [glassWould, phoneWould] = [new Would(), new Would()];
   const [{ Laddered }, { MarketPeek }, { Door }, { default: Desktop }, review, moved, strip, { DepthCost }] = await Promise.all([
     import('./ui/desk/Laddered'),
-    import('./ui/desk/parts/MarketPeek'),
+    import('./ui/desk/parts/PeekCard'),
     import('./ui/glass/door'),
     import('./ui/desk'),
     import('./ui/desk/Review'),

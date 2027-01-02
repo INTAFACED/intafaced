@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { isOn, pressed, saved, savedOwn, setsOf } from './chart-sets';
-import { columns, figure, nameOf, ownId, ownLine, studyOf, type Used } from './studies';
+import { columns, figure, nameOf, ownId, ownLine, studyOf, type Used } from './own-studies';
 
 const gap = { name: 'EMA gap', text: 'ema(close, 20) - ema(close, 50)' },
   rsi: Used = { key: 'a', id: 'rsi', p: [14] };
