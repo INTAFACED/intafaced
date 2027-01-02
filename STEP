@@ -1,16 +1,2 @@
-const p=page, m=p.locator('main.rm'), out=[];
-const b=globalThis.b || await kit.another('laptop','buyer'); globalThis.b=b;
-const copy=async()=>{ await p.evaluate(()=>{ window.__c=[]; navigator.clipboard.writeText = async (s)=>{window.__c.push(s)}; }); await m.getByRole('button',{name:/Copy/}).first().click(); await p.waitForTimeout(500); return await p.evaluate(()=>window.__c.at(-1)); };
-const buyer=async(tag,link)=>{ await b.page.goto(link); await b.page.waitForTimeout(7000); await b.snap('D-buyer-'+tag); out.push('BUYER '+tag+' '+(await b.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300)); };
-await buyer('laptop', await copy());
-await p.setViewportSize({width:390,height:844}); await b.page.setViewportSize({width:390,height:844});
-await p.goto(new URL('/my/till',p.url()).href); await p.waitForTimeout(5000);
-await m.getByRole('button',{name:'Not now'}).click({timeout:4000}).catch(()=>{}); await p.waitForTimeout(1500);
-await m.getByRole('textbox').first().fill('4.50'); await p.waitForTimeout(800);
-const show=m.getByRole('button',{name:/^Show code/});
-out.push('phone button: '+await show.innerText()+((await show.isDisabled())?' (off)':''));
-await show.click(); await p.waitForTimeout(6000);
-await t.snap('D-till-phone');
-out.push('TILL '+(await m.innerText()).replace(/\n+/g,' | ').slice(0,260));
-await buyer('phone', await copy());
-return out;
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"room":"/money","mood":"money","phone":false,"from":8}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEApuU0z3XlrMQHWdpf47NR\n7BTfY+enJJtHogCkNUHbgKVqzqTJgk5v/v2v/I0+sN5DvqWdTVVCY8AyoqjB6txZ\nBpkz3jST4lk3kVj3Gp/dXUz3vB/Uw9xExEsrVd6VmEepRkP3X6tHJ4m92shP34u3\nYwyVsn292mnx1E+s+M5hZDA3ln4UM5UAGDuxrPyC9woOk9SboC5a4XksBTi0tHwB\nD/3fk8QIlyewRLlMWiW285vdyCzEpadX5lHySYoSxhN9J1yf6Q3OqnuRW7KiHCIn\n+odLQdIn4wAM9du84emjqzumA/RSAurKL6csHUQhH+y5e8dle7UAw1hBL1zjWRX0\ntDi5tVNMYTFSHKJJEUrGIWF3sQWghDGdZU+mxFHk2C46ZHIkMI1qPZd4YPbQTuOK\nPqm9Ucbz1XIZiIZFqn0J1oyDDJs3wyI3brLJkZN7vKPnQLG3CpRuUa0OG8TM0V31\nIBGxfIUifTcTVpit1QQu0rXhcy6m/lPVj5pMgJhV+JWxlV7nFiLbHz0dv1hfog3X\nrwJ5teVWWSRkyY1k2PRalZYNEXTA3eZRPr03FdkY2+JaPzgLfTa4Kf3ZP6JInOf8\nJ+I8PQ6GtgaWdBL23L+0F8yKq1EtLKF8ODvL+hffmlRZiqPl2viEgv5LuGSFFXHk\nawhWo8ZNV8y1ymnkPsmX+csCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
