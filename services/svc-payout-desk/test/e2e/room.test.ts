@@ -237,8 +237,9 @@ it('what was signed before a freeze never goes by itself, not after it has ended
   // One that its owner simply took back looks the same to them, and answers in the same words.
   const other = await asked(one.owner);
   await one.owner.signs(other);
+  const read = await one.second.signature(other);
   await one.owner.does('POST', `/payouts/${other.id}/withdraw`, {});
-  const alike = await one.second.tries(other);
+  const alike = await one.second.tries(other, read);
   expect([alike.status, alike.body]).toEqual([late.status, late.body]);
   const taken = await one.second.payout(other.id);
   expect([taken.stoppedBy, taken.state, taken.noteCode]).toEqual([theirs.stoppedBy, theirs.state, theirs.noteCode]);
