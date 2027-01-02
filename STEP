@@ -1,0 +1,11 @@
+const out=[];
+t = await home('phone'); page = t.page;
+await page.goto(new URL('/my/shop',page.url()).href); await page.waitForTimeout(5000);
+await page.locator('main.rm').getByRole('button',{name:'Bahasa Indonesia'}).click(); await page.waitForTimeout(6000);
+await t.snap('HDR-after-switch');
+const head=async()=>(await page.locator('body').innerText()).split('\n').filter(Boolean).slice(0,5).join(' | ');
+out.push('after switch: '+await head());
+await page.reload(); await page.waitForTimeout(7000);
+await t.snap('HDR-after-reload');
+out.push('after reload: '+await head());
+return out;
