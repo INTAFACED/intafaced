@@ -1,5 +1,0 @@
-await t.ask('what can i spend'); await t.snap('a-laptop-own-spend');
-console.log((await page.locator('body').innerText()).slice(0,1500));
-await page.keyboard.press('Escape');
-await t.ask('copy an account'); await t.snap('a-laptop-copy-search');
-console.log('----'); console.log((await page.locator('body').innerText()).slice(0,1500));
