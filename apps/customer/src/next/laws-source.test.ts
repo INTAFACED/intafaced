@@ -14516,13 +14516,15 @@ ui/rooms/your-ai/idea.tsx
   .says → says
   .until → from
   =begin → value | loses
+  =days → round#0:from
   =done → state.result
   =end → value | max#0:until | max#1:kept.until | closed
   =goes → goes
+  =ideas → ideas ×2
   =kept → value
   =last → last
   =line → toFixed·1 | toFixed·2
-  =of → value | round#0:from
+  =of → value
   =on → value
   =r → state.result
   =rowsOf → value
