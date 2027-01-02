@@ -1,6 +1,7 @@
-const pg = p.page;
-const b = pg.getByRole('button',{name:'Hold to protect'}); await b.scrollIntoViewIfNeeded(); await kit.wait(500);
-await press2(pg, b); await kit.wait(25000);
-await p.snap('b9-protected');
-print((await pg.locator('body').innerText()).slice(-900));
-print(JSON.stringify(await kit.pressable(pg)).slice(0,900));
+await t.page.goto('https://app.local-test.invalid/my/money'); await kit.wait(8000);
+await t.snap('b10-money');
+const x = await t.page.locator('body').innerText();
+print(x.match(/Everything you have\n[^\n]*/)?.[0], x.match(/Trading\nOnly you[\s\S]{0,60}/)?.[0], x.match(/Protected[\s\S]{0,120}/)?.[0]);
+print(JSON.stringify(await kit.pressable(t.page)).match(/button \\"[^\\]*(Protected|Transfer|Add money|Move)[^\\]*/g));
+print(JSON.stringify(await t.page.locator('select, [role=combobox]').allInnerTexts()).slice(0,300));
+print(x.match(/Add money\nFrom[\s\S]{0,300}/)?.[0]);
