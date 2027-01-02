@@ -13,7 +13,7 @@ import { HouseIs, usePlug, when } from './kit.tsx';
 import { cash } from './figure.ts';
 import { known } from './trail.ts';
 
-interface Card {
+export interface Card {
   readonly Pane: ComponentType<{ className?: string; label: string; children: ReactNode }>;
   readonly Title: ComponentType<{ children: ReactNode; more?: ReactNode }>;
 }
