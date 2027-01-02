@@ -64,6 +64,7 @@ const NOT_CREATED = 'No wallet was created.';
 const NO_KEY: Readonly<Record<ClientFailure, string>> = {
   passkey: 'Passkey setup failed. No wallet was created. Try again.',
   unsupported: 'This browser can’t use a passkey here. No wallet was created.',
+  no_passkeys: 'This app can’t use passkeys. Open INTAFACED in your browser to create your wallet. No wallet was created.',
   busy: 'Wallet provider busy. No wallet was created. Try again later.',
   down: PROVIDER_DOWN,
   refused: 'Passkey rejected. No wallet was created.',
@@ -92,6 +93,7 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   passkey:
     'Your passkey didn’t open it. Nothing changed. Use the device you created it on, or a passkey synced with your Apple or Google account.',
   unsupported: 'That can’t be done from this browser. Nothing changed.',
+  no_passkeys: 'This app can’t use passkeys. Open INTAFACED in your browser to do this. Nothing changed.',
   busy: 'Wallet provider busy. Nothing changed. Try again later.',
   down: 'Wallet provider not responding. Nothing changed. Try again in a moment.',
   refused: 'Wallet provider rejected that passkey. Nothing changed.',

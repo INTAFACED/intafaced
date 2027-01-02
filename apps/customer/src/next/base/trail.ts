@@ -3,6 +3,7 @@ import { hundredths } from './cents.ts';
 import type { Dec, Draft, Exit, Live, Preview, Side, Trail } from '../plug.ts';
 import { still } from './still.ts';
 import { cmp, div, isDec, mul, sub, toStep } from './dec.ts';
+import { trailShown } from './trail-same.ts';
 
 /** What a screen offers to choose from, in percent. */
 export const TRAILS = ['1', '2', '3', '5'] as const;
@@ -10,12 +11,6 @@ export const FIRST_TRAIL: Trail = { by: 'percent', away: '2' };
 
 const good = (x: Dec | null | undefined): x is Dec => !!x && isDec(x) && cmp(x, '0') > 0;
 export const validTrail = ({ by, away }: Trail): boolean => good(away) && (by === 'price' || cmp(away, '100') < 0);
-export const sameTrail = (a: Trail | null | undefined, b: Trail | null | undefined): boolean =>
-  !a || !b ? !a && !b : a.by === b.by && isDec(a.away) && isDec(b.away) && cmp(a.away, b.away) === 0;
-
-/** "2%" or "150". While somebody types, it is empty or no amount yet, and then it stands as they wrote it. */
-export const trailShown = ({ by, away }: Trail, money: (x: Dec) => string = (x) => x): string =>
-  by === 'percent' ? `${away}%` : isDec(away) ? money(away) : away || '–';
 /** "2% behind the highest price since", beside "Follows". */
 export const trailBehind = (trail: Trail, side: Side | 'coin' | null | undefined, money?: (x: Dec) => string): string =>
   `${trailShown(trail, money)} ${side === 'short' ? 'above the lowest' : 'below the highest'} price since`;

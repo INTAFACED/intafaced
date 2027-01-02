@@ -278,10 +278,12 @@ fn read_approval(o: &Json) -> Option<Approval> {
 }
 
 impl IdentityClient {
+    /// `s2s`: the service's own key. It is asked for here, because identity refuses a caller without one wherever services sign with their keys.
     pub fn new(
         service: &str,
         base_url: &str,
         secret: &str,
+        s2s: Option<(Arc<ServiceSigner>, Mode)>,
         fetch: Arc<dyn Fetch>,
         now: Seconds,
     ) -> IdentityClient {
@@ -291,19 +293,12 @@ impl IdentityClient {
             secret: secret.to_owned(),
             fetch,
             now,
-            keyed: None,
+            keyed: s2s.map(|key| {
+                let mut signer = CallSigner::new(service, "svc-identity", secret, Some(key));
+                signer.clock = Arc::new(now);
+                signer
+            }),
         }
-    }
-
-    #[must_use]
-    pub fn with_key(mut self, s2s: Option<(Arc<ServiceSigner>, Mode)>) -> IdentityClient {
-        self.keyed = s2s.map(|key| {
-            let mut signer =
-                CallSigner::new(&self.service, "svc-identity", &self.secret, Some(key));
-            signer.clock = Arc::new(self.now);
-            signer
-        });
-        self
     }
 
     fn auth_headers(&self, payload: &str, target: &str) -> Result<s2s::Headers, ConsumeError> {
@@ -567,6 +562,7 @@ mod tests {
                 "svc-academy",
                 "http://identity:4002/",
                 SECRET,
+                None,
                 fake.clone(),
                 || 1_700_000_000,
             ),

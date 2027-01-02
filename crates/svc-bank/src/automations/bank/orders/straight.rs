@@ -4,7 +4,7 @@
 //! `waiting`: offered, and nothing has left or it is on its way. `submitting`: the dollars are at that address, and nobody knows yet. `arrived`: the partner has
 //! proven that the shop has its rupiah. `returning`: the shop has nothing, and the dollars are on their way back until `back_by`. `returned`: the network shows
 //! them in the wallet again. `kept`: the shop has nothing, and its rupiah lie with the partner in the guest's name. `review`: what the partner says can't be.
-//! `cancelled`: they never left.
+//! `cancelled`: they never left, and the partner has closed the address.
 //!
 //! From `submitting` on nothing here stops it: the partner acts on the dollars and not on our word. Silence changes no stage.
 use super::wallet::{Next, inner, named};
@@ -16,10 +16,16 @@ use service_kit::time::Instant;
 
 /// A payment that was paid can still be taken back by the shop's side. For so long the partner is asked about that.
 const TAKES_BACK_MS: i64 = 90 * DAY;
-/// How often the partner is asked whether dollars that are on their way back have left it.
-const ASKS_MS: i64 = 60_000;
+/// How often the partner is asked whether dollars that are on their way back have left it. With the next one it stays under the minute after which the day's
+/// comparison rings (`SETTLES_MS` in `days.rs`).
+const ASKS_MS: i64 = 40_000;
+/// Once it says that they have, the network shows them within seconds. For the first minutes it is looked at that often.
+const SEES_MS: i64 = 5_000;
+const SOON_MS: i64 = 120_000;
 /// So long after the day that the partner named somebody here hears that they aren't back.
 const LATE_MS: i64 = 3_600_000;
+/// An address that the partner won't close for so long: somebody here hears it.
+const CLOSES_MS: i64 = 600_000;
 
 /// Where the guest's dollars go: what the partner said when it set the payment aside. Whether the signature is its own, svc-personal-pay and the page that
 /// signs each look at for themselves.
@@ -109,12 +115,7 @@ impl Order {
         match (self.stage.as_str(), state.as_str()) {
             ("waiting", "to_sign") if self.too_late(d.now().0) => self.off(d),
             (_, "unclear" | "to_sign" | "sending") => Ok(Next::Later),
-            // It never left, and never will.
-            ("waiting", "missed") => {
-                self.give_back(bank);
-                self.save(d, "cancelled")?;
-                Ok(Next::Again)
-            }
+            ("waiting", "missed") => self.closes(bank, d),
             (_, "returned") => self.is_back(d),
             ("waiting", "held") => {
                 self.save(d, "submitting")?;
@@ -123,6 +124,38 @@ impl Order {
             (_, "held" | "paid") => self.hears(bank, d, &offered),
             _ => Err(unavailable()),
         }
+    }
+    /// Nothing left the wallet, and our wallets let nothing go for it any more. But the address still stands at the partner, and dollars that somebody sends
+    /// there by hand would pay the shop. So it is over only once the partner has closed it: what comes then goes back.
+    fn closes(&mut self, bank: &Bank, d: &Deps<'_>) -> Result<Next, Refusal> {
+        let (answer, _) = self.look_up(d, bank)?;
+        let said = match field(&answer, "state")? {
+            "missing" => bank.ask(Json::obj([
+                ("op", Json::str("cancel")),
+                ("ref", Json::str(&self.id)),
+                ("bookId", Json::str(field(&answer, "bookId")?)),
+            ])),
+            _ => Ok(answer),
+        };
+        let is_closed = said.is_ok_and(|said| {
+            field(&said, "ref").ok() == Some(&*self.id)
+                && field(&said, "state").ok() == Some("cancelled")
+        });
+        if !is_closed {
+            let is_long = d.now().0 > self.due.saturating_add(CLOSES_MS);
+            let says = is_long.then(|| {
+                format!(
+                    "Payment {}: nothing left the guest’s wallet through us, and the partner doesn’t close its address. Dollars may have come there another way.",
+                    self.id
+                )
+            });
+            self.unclear(d, says.as_deref())?;
+            return Ok(Next::Later);
+        }
+        self.unclear(d, None)?;
+        self.give_back(bank);
+        self.save(d, "cancelled")?;
+        Ok(Next::Again)
     }
     fn is_back(&mut self, d: &Deps<'_>) -> Result<Next, Refusal> {
         self.unclear(d, None)?;
@@ -169,7 +202,7 @@ impl Order {
                 self.tells(d, told)?;
                 self.back_by = by.or(self.back_by);
                 self.note_ends(d, &answer)?;
-                self.goes_back(d)
+                self.goes_back(d, None)
             }
             "returned" if is_it => {
                 // It was paid first, and that stands in the receipt beside its return.
@@ -185,7 +218,7 @@ impl Order {
                 if field(inner(&said, "spend")?, "state")? == "returned" {
                     return self.is_back(d);
                 }
-                self.goes_back(d)
+                self.goes_back(d, when(&answer, "returned"))
             }
             "kept" if is_it && !was_paid => {
                 self.tells(d, vec![("told", Json::str("kept"))])?;
@@ -220,8 +253,11 @@ impl Order {
         self.save_at(d, stage, now.saturating_add(pause))?;
         Ok(Next::Rests)
     }
-    fn goes_back(&mut self, d: &Deps<'_>) -> Result<Next, Refusal> {
+    /// `left`: when the partner sent them, once it says so.
+    fn goes_back(&mut self, d: &Deps<'_>, left: Option<i64>) -> Result<Next, Refusal> {
         let now = d.now().0;
+        let is_near = left.is_some_and(|at| now < at.saturating_add(SOON_MS));
+        let pause = if is_near { SEES_MS } else { ASKS_MS };
         let is_late = self
             .back_by
             .is_some_and(|by| now > by.saturating_add(LATE_MS));
@@ -232,7 +268,7 @@ impl Order {
             )
         });
         self.unclear(d, says.as_deref())?;
-        self.save_at(d, "returning", now.saturating_add(ASKS_MS))?;
+        self.save_at(d, "returning", now.saturating_add(pause))?;
         Ok(Next::Rests)
     }
     fn unclear(&self, d: &Deps<'_>, says: Option<&str>) -> Result<(), Refusal> {

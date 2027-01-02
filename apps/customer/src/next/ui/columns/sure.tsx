@@ -1,5 +1,6 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
-import { useReviewChanged } from '../account-scope.ts';
+import { useElsewhere, useReviewChanged } from '../account-scope.ts';
+import { scopeOf } from '../sent/sent.ts';
 import { timeWords } from './locale.ts';
 import {
   createContext,
@@ -15,7 +16,8 @@ import {
   type ReactNode,
 } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
-import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewLine, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
+import { aheadAt, endsAt, sinceAt, STOP_SAYS, reviewLine, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
+import { exitsOf } from '../../base/exits-of.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
@@ -30,38 +32,15 @@ import type { Dec, Draft, Market, MarketId, Outcome, Plug, Preview, Refused, Rev
 import type { SaleOutcome } from '../../plug/money.ts';
 import { filteredAnswers } from '../../base/known.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
-import {
-  Face,
-  Fact,
-  Go,
-  Head,
-  Part,
-  Row,
-  Sign,
-  Words,
-  cash,
-  many,
-  pct,
-  plain,
-  priced,
-  tone,
-  useCol,
-  useDoor,
-  useKnown,
-  useDraftMarket,
-  useMarket,
-  useOpen,
-  usePlug,
-  waitsAt,
-  useStep,
-  type Step,
-  useSomeRead,
-} from './kit.tsx';
+import { Face, Sign, plain, useKnown, useMarket, useOpen, usePlug, waitsAt, type Step, useSomeRead } from './kit.tsx';
+import { Fact, Go, Head, Part, Row, Words, useCol, useDoor, useDraftMarket, useStep } from './pieces.tsx';
+import { cash, many, pct, priced, tone } from './figure.ts';
 import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, tellPressed, trades } from './landed.ts';
-import { costs, gets, makes, afterwards } from './cents.ts';
+import { gets, makes } from './cents.ts';
+import { costs, afterwards } from './cents-of.ts';
 import { Others, Soonest, Stops } from './below.tsx';
-import { MadeOf } from './home.tsx';
+import { MadeOf } from './home-rows.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { useSafeNote } from './alone.ts';
@@ -529,7 +508,8 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     turn('checking');
-    const since = Date.now();
+    const since = Date.now(),
+      scope = scopeOf(plug);
     plug
       .send(
         r,
@@ -538,11 +518,11 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
       .then(
         (out) => {
           turn('sent');
-          open('done', { k: 'done', draft: r.draft, out, words: r.words, since, heard: Date.now() }, true);
+          open('done', { k: 'done', draft: r.draft, out, words: r.words, since, heard: Date.now(), scope }, true);
         },
         () => {
           turn('sent');
-          open('done', { k: 'done', draft: r.draft, out: UNANSWERED_ORDER, words: r.words, since }, true);
+          open('done', { k: 'done', draft: r.draft, out: UNANSWERED_ORDER, words: r.words, since, scope }, true);
         },
       );
   };
@@ -866,18 +846,13 @@ function LoadsAgain({ draft }: { draft: Draft }): JSX.Element {
 }
 type DoneAsk = Omit<Extract<Page, { k: 'done' }>, 'k'>;
 export function Done(p: DoneAsk): JSX.Element {
-  // What became of a trade is read from the account that stands here. In another one it would be the trade of that one.
-  const other = useReviewChanged(usePlug(), true) && 'market' in p.draft && p.out.result !== 'refused';
-  if (other)
+  const elsewhere = useElsewhere(usePlug(), p);
+  if (elsewhere)
     return (
       <>
         <Head face={<Sign of="warn" />} name="Receipt" />
         <div className="body">
-          <Words warn>
-            {p.out.result === 'unanswered'
-              ? 'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.'
-              : 'Switch back to the account that placed this order to see its receipt.'}
-          </Words>
+          <Words warn>{elsewhere}</Words>
         </div>
       </>
     );

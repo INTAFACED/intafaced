@@ -46,6 +46,8 @@ export class AppTown {
   silent = false;
   /** Nobody says whether dollars are kept. */
   noMoney = false;
+  /** So many of the next answers about dollars get lost after they were kept. Only these: the desk also tells svc-money every two seconds what is promised. */
+  losesTakes = 0;
   private town!: Town;
   private constructor(readonly world: World) {}
 
@@ -108,6 +110,10 @@ export class AppTown {
       this.takes.push(input);
       try {
         const said = await door.take(input);
+        if (this.losesTakes > 0) {
+          this.losesTakes--;
+          return say(503, { code: 'money.unseen', message: 'the answer got lost' });
+        }
         return said.ok ? say(200, { promises: said.promises }) : say(409, { code: said.code, message: 'no' });
       } catch (err) {
         if (!(err instanceof MoneyUnanswered)) throw err;

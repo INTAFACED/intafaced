@@ -32,6 +32,8 @@ impl Wiring {
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub wiring: &'a Wiring,
+    /// The bank that holds Spending, where there is one.
+    pub partner: Option<&'a crate::partner::TestPartner>,
     pub now: Instant,
 }
 

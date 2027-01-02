@@ -99,11 +99,12 @@ pub fn tier_rank(tier: &str) -> Option<u8> {
 
 pub fn require_tier(p: &Principal, tier: &str) -> Result<(), Refused> {
     match (tier_rank(&p.tier), tier_rank(tier)) {
-        (Some(held), Some(need)) if held < need => Err(Refused {
+        (Some(held), Some(need)) if held >= need => Ok(()),
+        // One that nobody knows is no tier.
+        _ => Err(Refused {
             message: format!("Verification tier \"{tier}\" is required"),
             code: "tier.insufficient".to_owned(),
         }),
-        _ => Ok(()),
     }
 }
 
@@ -601,6 +602,36 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect()
+    }
+
+    // Catches: a tier that nobody knows, a new one or a misspelt one, let through as enough.
+    #[test]
+    fn a_tier_is_enough_only_when_it_is_known_to_be() {
+        let held = |tier: &str| Principal {
+            user_id: "u".to_owned(),
+            scopes: Vec::new(),
+            tier: tier.to_owned(),
+            mfa: false,
+            kid: None,
+            sub_account: None,
+            sid: "s".to_owned(),
+            fam: None,
+            dev: None,
+        };
+        for (has, needs, enough) in [
+            ("full", "full", true),
+            ("institutional", "basic", true),
+            ("basic", "full", false),
+            ("pending", "full", false),
+            ("", "none", false),
+            ("full", "ful", false),
+        ] {
+            assert_eq!(
+                require_tier(&held(has), needs).is_ok(),
+                enough,
+                "{has} for {needs}"
+            );
+        }
     }
 
     #[test]

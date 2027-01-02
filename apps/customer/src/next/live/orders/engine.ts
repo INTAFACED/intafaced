@@ -37,7 +37,7 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient } from '../../../shared/api';
 import { inCompany, untilBeat } from '../../../shared/together';
-import { partsInCents } from '../../base/exits';
+import { partsInCents } from '../../base/exits-of';
 import { goodUntil } from '../../base/good-until';
 import type { OwnSlips } from '../../base/slippage';
 import { stopNoun } from '../../base/stop-words';
@@ -141,6 +141,7 @@ import {
   unheard,
   type Refusal,
 } from './words';
+import { wayOf } from '../our-fee';
 
 /** A review speaks for half a minute, like the desk's own. */
 // Like transfer reviews, keep the page and a page-wide sequence. A second engine can start on the same page.
@@ -245,6 +246,8 @@ const waitsForFee = ({ steps }: Plan, facts: Facts): boolean =>
     (step) => step.do === 'order' && (isCoin(facts) ? step.intent.side === 'sell' && !sellsAtAgreed(facts) : !step.intent.reduceOnly),
   );
 /** The same, before anything was read. False where it isn't sure: its review finds out. */
+/** What a new trade in a future pays us. Everything else says all of it. */
+const futureWay = (draft: Draft) => (draft.do === 'open' && !tradesCoins(draft.market) ? wayOf(draft) : undefined);
 const surelyWaitsForFee = (draft: Draft): boolean =>
   draft.do === 'flip' ||
   draft.do === 'ladder' ||
@@ -1305,7 +1308,7 @@ export function createOrders(deps: OrdersDeps) {
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
     if (await mayNotTrade(asked)) {
       if (await frozenNow?.()) return frozenFirst(draft, status());
-      const first = lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST;
+      const first = lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false, futureWay(draft)) : TRADING_FIRST;
       return offeredWith(first);
     }
     if (isWide(draft)) return reviewWide(draft);

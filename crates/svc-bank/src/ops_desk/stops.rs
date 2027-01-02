@@ -260,10 +260,12 @@ pub fn set(
     }
     let kinds = normal_kinds(change.stopped_kinds);
     let revision = change.expected_revision + 1;
-    if let Some(prior) = with(store, |c| history_at(c, change.partner_id, revision))? {
+    let prior = with(store, |c| history_at(c, change.partner_id, revision))?;
+    let current = with(store, |c| state(c, change.partner_id))?;
+    // An answer is given again only while it is still how things stand.
+    if let Some(prior) = prior.filter(|_| current.revision == revision) {
         return replay(&prior, change, &kinds, reason).map(|s| (s, true));
     }
-    let current = with(store, |c| state(c, change.partner_id))?;
     if current.revision != change.expected_revision {
         return Err(conflict(
             change.partner_id,
@@ -285,7 +287,9 @@ pub fn set(
             None => 0,
         };
         if now != change.expected_revision {
-            if let Some(raced) = history_at(tx, change.partner_id, revision)? {
+            if now == revision
+                && let Some(raced) = history_at(tx, change.partner_id, revision)?
+            {
                 return replay(&raced, change, &kinds, reason).map(|s| (s, true));
             }
             return Err(conflict(change.partner_id, change.expected_revision, now));

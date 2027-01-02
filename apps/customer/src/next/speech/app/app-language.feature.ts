@@ -22,6 +22,7 @@ export default {
     'apps/customer/src/next/speech/app/spanish/index.ts',
     'apps/customer/src/next/speech/app/spanish/ahead.ts',
     'apps/customer/src/next/speech/app/spanish/typed.ts',
+    'apps/customer/src/next/speech/app/spanish/order.ts',
     'apps/customer/src/next/speech/app/spanish/asked.ts',
     'apps/customer/src/next/base/command/heard.ts',
     'apps/customer/src/next/speech/chosen.ts',

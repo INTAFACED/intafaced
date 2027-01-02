@@ -175,7 +175,11 @@ const PAGE_FILES: Readonly<Record<string, readonly [string, string]>> = {
 };
 
 export async function buildApp(ctx: Context): Promise<FastifyInstance> {
-  const app = Fastify({ logger: { level: ctx.env.LOG_LEVEL }, bodyLimit: 32_768 });
+  const app = Fastify({
+    // Which desk, wallet or order somebody asks about is their business: the log has the route only.
+    logger: { level: ctx.env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+    bodyLimit: 32_768,
+  });
   /** Someone who never had a desk or a membership here, so nobody has checked that wallet yet. They have a small room of their own at the venue's limit. */
   const isNew = async (account: string): Promise<boolean> =>
     (

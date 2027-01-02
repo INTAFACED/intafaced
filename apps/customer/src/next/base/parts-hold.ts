@@ -63,6 +63,8 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   cardAsks: null,
   // a cashier asks for a refund: what it moves lies with the shop
   shopAsks: null,
+  // refunds that wait to leave: the dollars still lie in the wallet, which counts them
+  backsWait: null,
   previewBill: null,
   editPayday: null,
   payFills: null,

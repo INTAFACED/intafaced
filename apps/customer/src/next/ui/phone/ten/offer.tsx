@@ -12,8 +12,8 @@ import { WholeWords } from '../../../base/whole-words.tsx';
 import type { Live, Plug } from '../../../plug.ts';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { What } from '../../first/what.tsx';
-import { Face, HouseIs, cash, tone } from '../../columns/kit.tsx';
-import { takeField } from '../../replay/own-trades.ts';
+import { Face, HouseIs } from '../../columns/kit.tsx';
+import { cash, tone } from '../../columns/figure.ts';
 import { Pane } from '../pool.tsx';
 import { carry } from './carry.ts';
 import { later, Waits } from '../../columns/later.tsx';
@@ -46,7 +46,13 @@ const take = (house: { leave?: ((to: { room: 'desk'; part: string }) => void) | 
 };
 
 /** The words, the frame and the button stand from the first moment, and the button works. The chart and the figure come into places kept for them. */
-export function Offer({ ten }: { ten: Ten | null }): JSX.Element {
+export function Offer({
+  ten,
+  own,
+}: {
+  ten: Ten | null;
+  /** To the field for an account they have elsewhere. */ own: () => void;
+}): JSX.Element {
   const house = useContext(HouseIs),
     chart = Chart.useWay(true),
     Hour = chart.is,
@@ -80,7 +86,7 @@ export function Offer({ ten }: { ten: Ten | null }): JSX.Element {
       <button type="button" className="press tn-take" onClick={() => take(house, ten?.hour.id ?? FIRST)}>
         Take over this trade
       </button>
-      <button type="button" className="tn-own" onClick={() => takeField(true, 'smooth')}>
+      <button type="button" className="tn-own" onClick={own}>
         Use my own trades
       </button>
     </Pane>

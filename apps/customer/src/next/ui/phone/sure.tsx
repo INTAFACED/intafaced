@@ -8,11 +8,11 @@ import {
   orderSummary,
   aheadAt,
   endsAt,
-  exitsOf,
   sinceAt,
   reviewStop,
   targetOf,
 } from '../../base/exits.ts';
+import { exitsOf } from '../../base/exits-of.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
@@ -28,26 +28,13 @@ import { ANSWERS_MS, countHand, goesSmall, ON_ITS_WAY, waitsSmall } from '../sen
 import { broughtBy, scopeOf, sentOf, sideOf } from '../sent/sent.ts';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
-import {
-  Face,
-  Sign,
-  cash,
-  many,
-  plain,
-  priced,
-  tone,
-  useAsset,
-  useKnown,
-  useDraftMarket,
-  useMarket,
-  usePlug,
-  useStep,
-  type Step,
-} from '../columns/kit.tsx';
+import { Face, Sign, plain, useKnown, useMarket, usePlug, type Step } from '../columns/kit.tsx';
+import { useAsset, useDraftMarket, useStep } from '../columns/pieces.tsx';
+import { cash, many, priced, tone } from '../columns/figure.ts';
 import { Affords } from '../columns/afford.tsx';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
-import { isOut } from '../columns/can.ts';
+import { isOut } from '../columns/can-pay.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { takesAway } from '../columns/waiting.ts';
@@ -84,6 +71,7 @@ import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { afterLift, useOpens } from './opens.ts';
 import { useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
+import { useRaise } from '../pay/limit-words.ts';
 
 const fact = (name: string, value: JSX.Element | string | null): JSX.Element | null =>
   value === null ? null : (
@@ -175,7 +163,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         brought,
         waits: true,
       });
-      open({ k: 'done', draft: r.draft, out: ON_ITS_WAY, words: title, quiet: true }, at);
+      open({ k: 'done', draft: r.draft, out: ON_ITS_WAY, words: title, scope, quiet: true }, at);
     };
     sendReviewed(
       plug,
@@ -201,7 +189,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         const quiet = moved || (scope !== '' && here && goesSmall(plug, d, out));
         if (here) countHand(plug, d, out);
         if (quiet) sentOf(plug).add({ id: r.id, scope, sealed: r, out, ...times, beforeSide, brought });
-        if (!moved) afterLift(() => open({ k: 'done', draft: d, out, words, ...times, ...(quiet ? { quiet } : {}) }, at));
+        if (!moved) afterLift(() => open({ k: 'done', draft: d, out, words, ...times, scope, ...(quiet ? { quiet } : {}) }, at));
       },
     );
   };
@@ -411,12 +399,13 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         <>
           <div className="facts">
             {v.value ? fact('Order value', cash(v.value)) : null}
-            {v.fee ? fact('Est. fee', costs(v.fee)) : null}
-            {v.worst ? fact('Worst price', [priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')) : null}
+            {v.fee ? fact('Est. fee, ours and the exchange’s', costs(v.fee)) : null}
           </div>
+          <p className="note">A fast market can make it more.</p>
           <AllFigures>
             <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="f-say" />
             {figures}
+            {summary ? <p className="note">{STOP_WARNING}</p> : null}
           </AllFigures>
         </>
       ) : (
@@ -427,7 +416,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           {plain(line)}
         </p>
       ))}
-      {summary && <p className="note">{STOP_WARNING}</p>}
+      {summary && !easy ? <p className="note">{STOP_WARNING}</p> : null}
       <div className="hold-box nodrag">
         {allow ? <p className="first-allow">{plain(allow)}</p> : null}
         {no && step ? (
@@ -523,7 +512,11 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
     once = useRef(false),
     look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
-    step = look.retired ? look.step : wallet,
+    // Refused for their limit: the page of a higher one, where that would let it go.
+    raise = useRaise(
+      no && !r && draft.do === 'send' && draft.asset === 'USDC' && draft.from === 'wallet' && draft.amount !== 'all' ? draft.amount : null,
+    ),
+    step = look.retired ? look.step : (wallet ?? raise),
     speech = useBroughtBy(draft),
     { say, heard } = speech,
     asks = useAsked(money, draft, r);

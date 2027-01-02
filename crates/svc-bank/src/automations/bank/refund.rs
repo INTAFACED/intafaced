@@ -13,9 +13,10 @@ use service_kit::money::Amount;
 /// So long the person gets exactly the dollars they paid, whatever the rate does.
 pub(super) const DAYS: i64 = 7;
 pub(super) const REFUNDS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,ref::text,paid::text,cents,back_ms FROM bank.shop_refunds";
-/// The guest still stands there, so for two minutes it is asked sooner.
-const SOON: &str = "CASE WHEN made_ms>$1::int8-120000 THEN 5000 ELSE 15000 END";
-const OPEN: &str = "refused_ms IS NULL AND back_ms IS NULL";
+/// The guest still stands there, so for two minutes it is asked sooner. Once they have it, only the network's last word is waited for.
+const SOON: &str = "CASE WHEN back_ms IS NOT NULL THEN 60000 WHEN made_ms>$1::int8-120000 THEN 5000 ELSE 15000 END";
+/// Also one that came and could still be lost with its block: then it is made anew.
+const OPEN: &str = "refused_ms IS NULL AND sure_ms IS NULL";
 
 fn no(message: impl Into<String>) -> Refusal {
     refuse("bank.shop_refund_refused", message)
@@ -186,8 +187,12 @@ impl Bank {
                 mark(d, user, id, "gave_ms", gave)?;
             }
             super::rail::gave_back(d, &paid)?;
-            self.credit(d, &paid, &number, cents)?;
-            mark(d, user, id, "back_ms", d.now().0)
+            let sure = self.credit(d, &paid, &number, cents)?;
+            mark(d, user, id, "back_ms", d.now().0)?;
+            if sure {
+                mark(d, user, id, "sure_ms", d.now().0)?;
+            }
+            Ok(())
         })
     }
 
@@ -292,10 +297,10 @@ fn mark(d: &Deps<'_>, user: &str, id: &str, what: &str, at: i64) -> Result<(), R
     })
 }
 impl Bank {
-    /// To where they paid from: Spending, or their own wallet.
-    fn credit(&self, d: &Deps<'_>, paid: &str, number: &str, cents: i64) -> Result<(), Refusal> {
+    /// To where they paid from: Spending, or their own wallet. True once nothing can take it away again.
+    fn credit(&self, d: &Deps<'_>, paid: &str, number: &str, cents: i64) -> Result<bool, Refusal> {
         if cents == 0 {
-            return Ok(());
+            return Ok(true);
         }
         let (buyer, wallet, all_back) = with(d.store(), |c| {
             c.query_one(
@@ -315,12 +320,14 @@ impl Bank {
                 )
                 .map(|_| ())
                 .map_err(|e| pg(&e))
-            });
+            })
+            .and_then(|()| super::rail::dollars_there(d, paid, number))
+            .map(|()| true);
         }
         if wallet {
             self.dollars_back(d, paid, number, cents, false)
         } else {
-            to_spending(d, &buyer, (paid, number), cents)
+            to_spending(d, &buyer, (paid, number), cents).map(|()| true)
         }
     }
 }

@@ -5,6 +5,7 @@ import { ApiVersionDefaults } from '../api-version-default.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { deviceApprovalMessage, WITHDRAW_TOKEN_APPROVAL, type WithdrawTokenApproval } from '@intafaced/contracts/device-signature';
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 import { API_KEY_CAP_WORDS, apiKeyCapRefusal, type ApiKeyCapByTier } from './api-key-cap.js';
 import { verifyHybrid } from './hybrid-signature.js';
 import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
@@ -1440,7 +1441,9 @@ export class AuthService {
     return this.finishRegistration(userId, input);
   }
 
-  private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string): Promise<string> {
+  /** `ours`: a founder's or a colleague's account, made with an invitation from us. Nobody else gets a name that reads as ours. */
+  private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string, ours = false): Promise<string> {
+    if (!ours && readsAsOurs(input.handle)) throw new AuthError('That handle is taken', 'auth.handle_taken');
     const handleLower = input.handle.toLowerCase();
     const emailLower = input.email.toLowerCase();
     const claimKeys = [...new Set([handleLower, emailLower])].sort();
@@ -1488,7 +1491,7 @@ export class AuthService {
     let userId: string;
     try {
       userId = await transaction(this.sql, async (tx) => {
-        const id = await this.insertNewUser(tx, { handle, email: input.email, password: input.password }, passwordHash);
+        const id = await this.insertNewUser(tx, { handle, email: input.email, password: input.password }, passwordHash, true);
         await tx`UPDATE users SET email_verified_at = now() WHERE id = ${id}`;
         await claim(tx, id);
         return id;
@@ -1569,7 +1572,7 @@ export class AuthService {
           await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`founder-invite:${hash}`}, 0))`;
           if (await this.founderPairPinned(tx)) throw closed();
           if (await this.founderInviteSpent(tx, hash)) throw usedError();
-          const id = await this.insertNewUser(tx, input, passwordHash);
+          const id = await this.insertNewUser(tx, input, passwordHash, true);
           const claimed = HashRow.array().parse(
             await tx`INSERT INTO founder_invites_used (hash, user_id) VALUES (${hash}, ${id}) ON CONFLICT (hash) DO NOTHING RETURNING hash`,
           );
@@ -3540,6 +3543,11 @@ export class AuthService {
       `,
       );
       if (!sessions[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
+      const used = await this.sql`
+        UPDATE pay_step_up_proofs SET consumed_at = clock_timestamp()
+        WHERE proof_id = ${proof.proofId} AND consumed_at IS NULL AND expires_at > clock_timestamp()
+      `;
+      if (used.count !== 1) throw new AuthError('A fresh confirmation is required. Confirm again.', 'auth.step_up_required');
       return 'proof';
     }
     const method = await this.verifyFreshFactorOnly(userId, sessionId, proof);

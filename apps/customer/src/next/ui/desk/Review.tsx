@@ -5,7 +5,7 @@ import { aboutSize } from '../../base/about-size.ts';
 import { AGAIN, isNotLoaded, useGoingOn } from '../../base/go-on.ts';
 import { answersTo, answerTo } from '../../base/answer-to.ts';
 import { coverAll, coversRest, currentPosition, heldByUs } from '../../base/cover.ts';
-import { useReviewChanged } from '../account-scope.ts';
+import { elsewhereWords, useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import {
@@ -87,7 +87,7 @@ import { asMeant, stopPrice, valid } from './parts/plan';
 import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { openReview } from '../../base/warm-review.ts';
-import { booked } from '../columns/cents.ts';
+import { booked } from '../columns/cents-of.ts';
 import { marginDone } from '../columns/margin.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/ask-review.ts';
@@ -104,7 +104,8 @@ import { Laddered, placedWords, sizeRead } from './Laddered';
 import { Rungs } from './parts/Ladder';
 
 import { Card, Window } from './card';
-import { begun, NO_TRAILS, sameTrail, trailShown, validTrail } from '../../base/trail.ts';
+import { begun, NO_TRAILS, validTrail } from '../../base/trail.ts';
+import { sameTrail, trailShown } from '../../base/trail-same.ts';
 import { useTrail } from '../../base/use-trail.ts';
 import { useResized } from '../../base/use-resized.ts';
 import { Affords } from '../columns/afford.tsx';
@@ -112,7 +113,9 @@ import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
 import { TrailField, TrailPicks } from './parts/TrailField';
 import { ONE_TARGET, standingAims } from '../../base/targets';
 import { standingFields, useTargets } from '../../base/use-targets';
-import { HoldingCost, memory, PayMyself, TradeReceipt } from './after';
+import { HoldingCost, memory } from './after';
+import { PayMyself } from './after/PayMyself';
+import { TradeReceipt } from './after/SaidWas';
 import './after/receipt.css';
 import { isTrade, type Kept } from './after/receipt';
 import { ENTER } from '../../base/keys.ts';
@@ -169,7 +172,7 @@ function headline(d: Draft, markets?: readonly Market[], shifts?: Preview['shift
   if (d.do === 'ladder') return `${d.side === 'long' ? 'Buy' : 'Sell'} ${base(d.market)} with ${d.count} orders`;
   if (d.do === 'protect all') return `Set ${d.stops.length} stops`;
   if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
-  if (d.do === 'close all' && d.orders) return 'Close all, cancel orders';
+  if (d.do === 'close all' && d.orders) return 'Close and cancel all';
   if (d.do === 'close all') {
     const part =
       d.share && cmp(d.share, '1') < 0
@@ -2129,11 +2132,7 @@ export function Review({
 function OtherAccount({ unanswered = false, close }: { unanswered?: boolean; close: () => void }) {
   return (
     <div className="receipt" role="status">
-      <p>
-        {unanswered
-          ? 'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.'
-          : 'Switch back to the account that placed this order to see its receipt.'}
-      </p>
+      <p>{elsewhereWords(unanswered)}</p>
       <button className="primary" onClick={close}>
         Done
       </button>

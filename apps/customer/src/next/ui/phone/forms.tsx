@@ -16,13 +16,14 @@ import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { LossLine } from '../columns/LossLine.tsx';
-import { WithStop } from '../first/with-stop.tsx';
+import { NotOwned, StartsWith, WithStop } from '../first/with-stop.tsx';
 import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
 import { useSmallerNext } from '../../base/use-smaller-next.ts';
 import { LOSS_EMPTY, LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { firstAmounts, firstQuestion, useBegins } from '../../base/first-order.ts';
+import { useStranger } from '../../base/never-ordered.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { heldByUs, openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
@@ -34,7 +35,8 @@ import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { startsAt, stopFor, tradesNow } from '../../base/their-stop.ts';
-import { marginStore, needsAccount, readMargin, STOP_DISTANCE, ticketOptions, ticketStop, ticketTerms } from '../../base/ticket-terms.ts';
+import { marginStore, needsAccount, STOP_DISTANCE, ticketOptions, ticketStop } from '../../base/ticket-terms.ts';
+import { readMargin, ticketTerms } from '../../base/ticket-begins.ts';
 import { when as at_ } from '../../base/locale.ts';
 import { useBackAgain, type BackAgain, type PhoneTyped } from './unsent.ts';
 import {
@@ -67,37 +69,13 @@ import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { buysWith } from '../../base/free-in.ts';
-import { outToAddress, placesOf, sendUnread, shutOut, youCanUse } from '../columns/can.ts';
+import { outToAddress, placesOf, sendUnread, shutOut, youCanUse } from '../columns/can-pay.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
-import {
-  Away,
-  Face,
-  MovedIn,
-  Price,
-  Sign,
-  cash,
-  many,
-  pct,
-  plain,
-  priced,
-  stepOf,
-  useDoor,
-  useStepOf,
-  tone,
-  typedNumber,
-  useAsset,
-  useHeld,
-  useKnown,
-  useMarket,
-  usePlug,
-  useSaleBalance,
-  useStep,
-  type Step,
-  useFreeIn,
-  useSomeRead,
-} from '../columns/kit.tsx';
+import { Away, Face, MovedIn, Price, Sign, plain, useKnown, useMarket, usePlug, type Step, useSomeRead } from '../columns/kit.tsx';
+import { stepOf, useDoor, useStepOf, typedNumber, useAsset, useHeld, useSaleBalance, useStep, useFreeIn } from '../columns/pieces.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly, useWhole } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
@@ -111,7 +89,8 @@ import { Finger } from './finger.tsx';
 import { ProSwitch } from './pro-switch.tsx';
 import { ProForm, usePro, type ProProps } from './pro-way.ts';
 import { Slider } from './slider.tsx';
-import { useOpens, useTyping } from './opens.ts';
+import { useOpens } from './opens.ts';
+import { useTyping } from './keyboard.ts';
 import { placeOf } from './place.ts';
 import { tick } from './touch.ts';
 import { useOften } from './often.ts';
@@ -120,7 +99,8 @@ import { Fresh } from '../columns/fresh.tsx';
 import { useKept } from '../columns/kept.ts';
 import { withoutOne } from '../columns/no-stop.ts';
 import { useMeant } from '../columns/meant.ts';
-import { Why, useNoneInTrading } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { useNoneInTrading } from '../columns/state-move.tsx';
 
 const NO_BILLS_FEED: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
 const NO_SAFE_SETTING_FEED: Live<SafeMoneySetting> = still<SafeMoneySetting>({
@@ -652,7 +632,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       was ? was.by : page.risk !== undefined ? 'risk' : page.amount !== undefined || page.stop !== undefined ? 'worth' : null,
     ),
     by = chosen === 'risk' && preference.enabled ? 'loss' : (chosen ?? (preference.preferred === 'loss' ? 'loss' : 'worth'));
-  const begins = useBegins(preference.first, chosen !== null);
+  const stranger = useStranger(plug, preference.first),
+    begins = useBegins(preference.first, chosen !== null);
   /** A sentence says dollars, and so does an amount that was kept without a word of what it counts. Null: nobody chose. */
   const [chosenCoins, countCoins] = useState<boolean | null>(
       was && (was.text || was.coins) ? !!was.coins : page.amount === undefined ? null : false,
@@ -866,7 +847,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       const sum = riskOf(account, of);
       return sum && cash(sum);
     };
-  const firsts = asksWorth ? firstAmounts(free) : [];
+  const firsts = asksWorth ? firstAmounts(free, stranger) : [];
   const size: Size | null = byRisk
     ? risk
       ? { in: 'risk', amount: risk }
@@ -912,9 +893,12 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     trouble = useTrouble(v?.problems, !less),
     wallet = useStep('wallet'),
     door = useDoor(),
+    anew = useDoor(true),
+    /** All that holds a stranger back in their first order is that they have no account: it says what the order does, and its button makes one. */
+    signsUp = stranger && asksWorth && access !== null,
     asked = useStepOf(waiting || access ? preview?.problems.find((p) => p.field === 'account' && p.weight === 'stops') : trouble),
     /** Without an amount nothing is previewed, and the sheet still says what is missing: its button does that. */
-    asks = asked ?? (access ? (door ?? wallet) : undefined),
+    asks = signsUp ? anew : (asked ?? (access ? (door ?? wallet) : undefined)),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = waitsFor ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
@@ -931,25 +915,35 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
           })
         : null,
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
-      access ??
+      (signsUp ? null : access) ??
       blocked ??
       // Nothing waits for the exchange while nobody has said an amount.
       (byLoss && text === '' && !share ? (account && free ? `${LOSS_EMPTY} ${youCanUse(account, free)}.` : LOSS_EMPTY) : null) ??
-      waiting ??
+      (signsUp ? null : waiting) ??
       (byLoss && text !== '' && !risk ? 'Enter a loss above zero.' : null) ??
       (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??
       (kind === 'stop entry' && !breaks ? 'Set the price it waits for, above zero.' : null) ??
       (byLoss && risk && stop === null && !stopAt ? NO_RANGE : null) ??
-      (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
-  const loss = reviewStop(proposed, v).makes;
+      (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' && !signsUp ? plain(trouble.words) : null);
+  const loss = reviewStop(proposed, v).makes ?? (signsUp ? (v?.bare?.stop ?? null) : null);
   const lossLine =
-    (byLoss || asksWorth) && !trouble && m && v?.size && loss && stopAt ? (
-      <LossLine side={side} size={many(v.size, 8)} coin={m.base} at={priced(m, stopAt)} cost={cash(noLess(abs(loss)))} edit={changeStop} />
+    (byLoss || asksWorth) && (!trouble || signsUp) && m && v?.size && loss && stopAt ? (
+      <LossLine
+        side={side}
+        size={many(v.size, 8)}
+        coin={m.base}
+        at={priced(m, stopAt)}
+        cost={cash(noLess(abs(loss)))}
+        before={!!v.bare?.stop}
+        edit={changeStop}
+      />
     ) : null;
   const firstLine = !asksWorth
     ? null
     : (lossLine ??
-      (!amount && !share && stopAt && stopAt !== 'none' && m ? (
+      (!stopAt || stopAt === 'none' || !m ? null : signsUp ? (
+        `${stopCap(side)} ${priced(m, stopAt)}. It closes the trade by itself there.`
+      ) : !amount && !share ? (
         <>
           {stopCap(side)} {priced(m, stopAt)}. {youCanUse(account, free)}.
         </>
@@ -1055,7 +1049,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : coins ? 'Size' : 'Worth'}
           unit={coins ? (m?.base ?? '') : '$'}
-          {...(m && !byRisk ? { count: { to: coins ? '$' : m.base, turn: turnCoins } } : {})}
+          {...(m && !byRisk && !(asksWorth && simple) ? { count: { to: coins ? '$' : m.base, turn: turnCoins } } : {})}
           have={coins && free && (waitsFor ?? mark) ? div(mul(free, lever, 'floor'), waitsFor ?? mark!, 'floor') : null}
           text={text}
           set={(value) => {
@@ -1075,7 +1069,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
                 },
               }
             : {})}
-          {...(against ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} coins={coins} /> })}
+          {...(against || (asksWorth && simple) ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} coins={coins} /> })}
           {...(byRisk
             ? {
                 shares: byLoss
@@ -1172,7 +1166,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
                   .filter((x) => x <= most)
                   .sort((a, b) => a - b)
                   .map((x) => [`${x}×`, String(x)] as const)}
-                on={waiting ? '' : lever}
+                on={waiting && !signsUp ? '' : lever}
                 set={pull}
               />
             </div>
@@ -1277,7 +1271,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
                   near
                 />
               )}
-              {often && edit === 'stop' ? <p className="f-say">{often.words}</p> : null}
+              {often && edit === 'stop' && !(asksWorth && simple) ? <p className="f-say">{often.words}</p> : null}
             </>
           </>
         )}
@@ -1326,7 +1320,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             {v?.noLiquidationAfter ? 'No price reaches it' : v?.liquidation.after ? priced(m, v.liquidation.after) : '–'}
           </Fact>
         </div>
-        <Say of={stuck || (less && !limit) ? undefined : trouble} />
+        {asksWorth && simple ? <NotOwned side={side} /> : null}
+        {signsUp ? <StartsWith /> : <Say of={stuck || (less && !limit) ? undefined : trouble} />}
         {breaks && !trouble ? <p className="f-say">{goesItself(up)}</p> : null}
         {limit && !trouble ? <Waiting side={side} limit={limit} quote={known(quote)} /> : null}
         <OrderNote market={market} held={same ?? against} />

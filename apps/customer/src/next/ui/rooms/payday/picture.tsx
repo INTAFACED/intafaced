@@ -5,7 +5,7 @@ import { abs, add, cmp, isZero, max, min, round, toPixel } from '../../../base/d
 import type { Budget, replayPay } from '../../../base/payday.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Dec, Time } from '../../../plug.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import './picture.css';
 
 type Replay = ReturnType<typeof replayPay>;

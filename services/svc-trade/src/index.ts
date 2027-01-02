@@ -137,7 +137,7 @@ import { presentPairRisk } from './spot/pair-rules.js';
 import { writeOperatorAudit } from './admin/common.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
-import { closeWhenAnswered, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, loggedRequest, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { stillWorking } from './venue/still-working.js';
 import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
@@ -205,7 +205,7 @@ const bus = await JetStreamEventBus.connect({
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
   logController: new LogController({ disableRequestLogging: true }),
   maxParamLength: 5_000,
 });

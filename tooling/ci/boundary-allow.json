@@ -89,6 +89,11 @@
     },
     {
       "rule": "R-host",
+      "file": "crates/service-kit/src/mainnet_hosts.rs",
+      "reason": "the same list for the Rust services: the beta refuses to start with one of them"
+    },
+    {
+      "rule": "R-host",
       "file": "tooling/beta/beta-host.test.mjs",
       "reason": "proves that the beta host refuses it"
     },

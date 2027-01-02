@@ -13,6 +13,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import type { CoolDownGuard } from './cool-down.js';
+import type { VenueWalletConnectionGate } from './wallet-connection.js';
 import { MemoryConvertQuoteStore, VenueConverts, cashLegKey } from './venue-convert.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -118,7 +119,7 @@ function partner(opts: { offered?: boolean; loseNext?: number; dropNext?: number
   return { port, legs, asked, held: () => held };
 }
 
-function desk(cashLeg: CashLegPort, opts: { now?: () => Date; coolDown?: CoolDownGuard } = {}) {
+function desk(cashLeg: CashLegPort, opts: { now?: () => Date; coolDown?: CoolDownGuard; connected?: () => Promise<void> } = {}) {
   const now = opts.now ?? (() => new Date(TEST_NOW_MS));
   const door = new UserVenueDoor({
     connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
@@ -132,6 +133,7 @@ function desk(cashLeg: CashLegPort, opts: { now?: () => Date; coolDown?: CoolDow
     now,
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
     ...(opts.coolDown ? { coolDown: opts.coolDown } : {}),
+    ...(opts.connected ? { walletConnection: partial<VenueWalletConnectionGate>({ assertLive: opts.connected }) } : {}),
   });
   const converts = new VenueConverts({
     store: new MemoryConvertQuoteStore(),
@@ -170,6 +172,22 @@ describe('venue Convert: cash through a coin (#11)', () => {
     expect(p.held()).toBe(a('90'));
     expect((await converts.accept(door, principal, input)).cashLeg).toMatchObject({ paid: '10' });
     expect([p.legs.size, p.held()]).toEqual([1, a('90')]);
+  });
+
+  // Catches: cash carried to the trading account of a wallet that isn't theirs, because its connection was asked about only for the order after it.
+  it('asks whether the wallet is theirs before the cash moves', async () => {
+    let theirs = false;
+    const p = partner();
+    const connected = async () => {
+      if (!theirs) throw new UserVenueDoorError('TEST: not connected', 'trade.wallet_connection_none', 403);
+    };
+    const { door, converts } = desk(p.port, { connected });
+    const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('10'), quoteKey: nextKey() });
+    const input = { owner, quoteId: q.quoteId };
+    await expect(converts.accept(door, principal, input)).rejects.toMatchObject({ code: 'trade.wallet_connection_none' });
+    expect([p.asked, p.held()]).toEqual([[], a('100')]);
+    theirs = true;
+    expect((await converts.accept(door, principal, input)).cashLeg).toMatchObject({ paid: '10' });
   });
 
   it('past the window, a carried cash leg is read back, never carried again, and named in the refusal', async () => {

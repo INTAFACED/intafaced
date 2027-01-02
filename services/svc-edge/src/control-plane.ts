@@ -8,7 +8,7 @@ import {
 } from '@intafaced/config';
 import { InvalidControlBodyError, statusForAuthError, type AdminApi } from './admin-api.js';
 import { DualControlError } from './dual-control.js';
-import { ActionApprovalConsumeError, edgeActionPayloadHash, readApprovalIds } from './action-approval-consume.js';
+import { ActionApprovalConsumeError, assertApprovalKind, edgeActionPayloadHash, readApprovalIds } from './action-approval-consume.js';
 import { evaluateGeoBlock, geoBlockHttpStatus, geoBlockPublicBody } from './geo-block.js';
 import { resolveRequestRegion, regionResolutionStatusLine } from './geo-region.js';
 import { isTrustedProxyPeerFromEnv } from './trust-proxy.js';
@@ -17,6 +17,7 @@ import { isS2sPath, resolve } from './routes.js';
 import { userCopy } from './user-copy.js';
 import { ComplianceQueueUnreadableError } from './compliance-honesty.js';
 import { AuthorityUnavailableError, sendAuthorityUnavailable } from './session-live.js';
+import type { RegionRefusals } from './region-refusals.js';
 
 const QUEUE_KINDS = new Set<ComplianceQueueKind>(['screening_hit', 'kyc_review', 'network_flag', 'manual']);
 
@@ -111,8 +112,9 @@ export function registerKillSwitchGuard(app: FastifyInstance, killSwitches: Kill
   });
 }
 
-export function registerGeoBlockGuard(app: FastifyInstance): void {
+export function registerGeoBlockGuard(app: FastifyInstance, kept?: RegionRefusals): void {
   let refusals = 0;
+  app.addHook('onClose', () => kept?.flush('everything'));
   app.addHook('onRequest', async (req, reply) => {
     const pathname = resolvedPathname(req.url);
     if (pathname === null) return;
@@ -127,6 +129,8 @@ export function registerGeoBlockGuard(app: FastifyInstance): void {
     const decision = evaluateGeoBlock({ region: region.region });
     if (!decision.allowed) {
       refusals += 1;
+      if (decision.reason === 'region_listed' || decision.reason === 'region_unknown')
+        kept?.note({ at: new Date(), region: decision.region, code: decision.code, requestId: req.id });
       req.log.warn(
         {
           path: pathname,
@@ -370,6 +374,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void
           },
           auth.principal,
         );
+        assertApprovalKind(consumed, 'edge.compliance_disposition');
         if (!consumed.approverId || consumed.approverId === auth.principal.userId) {
           return reply.code(400).send({
             error: 'The approver must be a different person from the operator who runs the disposition.',

@@ -5,7 +5,8 @@ import { NyMark } from '../../base/day-words.tsx';
 import type { Time } from '../../plug.ts';
 import type { Asset, PathPoint, Paths } from '../../plug/markets.ts';
 import { useKept } from '../columns/kept.ts';
-import { Face, Moved, Price, pct, useSize } from '../columns/kit.tsx';
+import { Face, Moved, Price, useSize } from '../columns/kit.tsx';
+import { pct } from '../columns/figure.ts';
 import { SmallOf } from './small.tsx';
 import { brief } from './stage.tsx';
 

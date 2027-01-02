@@ -18,7 +18,7 @@ const born = vi.hoisted(() => ({
   entry: null as typeof import('./base/desk-entry') | null,
 }));
 vi.mock('./ui/desk', async () => {
-  const { useContext, useLayoutEffect, useState } = await import('react');
+  const { useContext, useEffect, useLayoutEffect, useState } = await import('react');
   born.entry ??= await import('./base/desk-entry');
   return {
     default: ({ at, under, leave }: ProductProps) => {
@@ -27,6 +27,8 @@ vi.mock('./ui/desk', async () => {
         entry = useContext(born.entry!.DeskEntry);
       // what a box of the desk finds when it measures itself
       useLayoutEffect(() => void (born.seen = document.getElementById('film-held') ? 'held' : 'shown'), []);
+      // The desk brings its way back to Home by itself, once it stands.
+      useEffect(() => void import('./desk-way'), []);
       return (
         <main
           data-desk={n}
@@ -144,19 +146,13 @@ it.each(['Go on', 'Close'])('signing in from the desk keeps that desk behind the
   expect(stands()?.dataset).toMatchObject({ desk: '1', market: 'ETH-PERP', under: 'false' });
 });
 
-// Catches: a new account that lands on the full desk and finds no place to begin (2 of 5 newcomers), and an order begun as a visitor that is left behind.
-it.each([
-  [false, '/home'],
-  [true, '/trade/futures'],
-])('a new account from the desk, with an order begun there: %s, goes on at %s', async (begun, there) => {
-  const { begunOrder } = await import('./base/begun-order');
-  await open('/trade/futures?symbol=BTC-PERP');
-  begunOrder.set('desk/1/BTC-PERP', begun);
+// Catches: an account made from the desk that lands on another room than the one they left.
+it('a new account from the desk goes on at that desk', async () => {
+  await open(DESK);
   await press('Sign in');
   await press('Create an account');
   await press('Go on');
-  begunOrder.set('desk/1/BTC-PERP', false);
-  expect(location.pathname).toBe(there);
+  expect(location.pathname + location.search).toBe(DESK);
 });
 
 // Catches: a reload at the form that puts Home behind it, and Home's own form that suddenly stands over the desk.

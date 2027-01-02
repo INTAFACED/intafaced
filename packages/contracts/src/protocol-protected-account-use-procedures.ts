@@ -125,7 +125,19 @@ export const protectedAccountViewSchema = z.object({
   state: protectedAccountStateSchema.nullable(),
   tokens: z.array(protectedAccountTokenSchema),
   /** What was asked for and can still be carried out: the same `call` again once `from` has come. */
-  waiting: z.array(z.object({ id: hash, from: time, until: time, call: hex, asked: protectedAccountAskSchema })),
+  waiting: z.array(
+    z.object({
+      id: hash,
+      from: time,
+      until: time,
+      call: hex,
+      asked: protectedAccountAskSchema,
+      /** When it was asked for. Absent: an older service. */
+      since: time.optional(),
+      /** The guardian who agreed to it, so that it can be done sooner. `from` says so already. */
+      agreedBy: address.optional(),
+    }),
+  ),
   /** The newest first. */
   changes: z.array(protectedAccountChangeSchema),
   /** False: older changes, or caps of single payees, may be missing here. */
