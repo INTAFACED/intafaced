@@ -1,5 +1,8 @@
-await page.getByRole('button',{name:'testrio',exact:true}).click(); await page.waitForTimeout(1500);
-const look=async(amt,shot)=>{ await page.getByRole('textbox',{name:'They get $'}).fill(amt); await page.waitForTimeout(3000); await t.snap(shot);
- const x=(await page.locator('body').innerText()); return amt+': '+x.slice(x.indexOf('You can send now'),x.indexOf('You can send now')+600)+' [Daily limit buttons='+await page.getByRole('button',{name:'Daily limit'}).count()+', .pay-limit='+await page.locator('.pay-limit').allInnerTexts()+']'; };
-const out=[await look('55','sup-55'), await look('56','sup-56'), await look('80','sup-80')];
+const ph=await home('phone'); globalThis.ph=ph; const q=ph.page;
+await q.goto(new URL('/my/till/supplier',q.url()).href); await q.waitForTimeout(8000);
+const out=[];
+out.push((await q.locator('body').innerText()).slice(0,500)); out.push(JSON.stringify(await kit.pressable(q)).slice(-500));
+await q.getByRole('button',{name:'testrio',exact:true}).click().catch(()=>out.push('no testrio')); await q.waitForTimeout(1500);
+await q.getByRole('textbox',{name:'They get $'}).fill('60').catch(()=>out.push('no field')); await q.waitForTimeout(3000); await ph.snap('sup-60');
+out.push((await q.locator('body').innerText()).slice(0,1200));
 return out.join('\n=====\n');
