@@ -1,10 +1,8 @@
 const p = mm.t.page, f = t.page;
-globalThis.usdc = async () => p.evaluate(async (a) => { const c = '0x' + '0'.repeat(0); return ethereum.request({ method: 'eth_chainId' }); }, addr);
-await f.getByRole('button', { name: 'Give money back' }).click(); await kit.wait(2000);
-await t.snap('g36-shop-back'); print('BACK', (await kit.squash(f.locator('body'))).slice(0, 900));
-print(await f.getByRole('button').allInnerTexts().then((x) => x.slice(4, 16)));
-print(await f.getByRole('textbox').evaluateAll((x) => x.map((y) => [y.getAttribute('aria-label') ?? y.labels?.[0]?.innerText, y.placeholder, y.value])));
-await p.getByRole('button', { name: 'Let others find me' }).click().catch((e) => print(kit.why(e))); await kit.wait(1500);
-globalThis.meHandle = (await kit.squash(p.locator('body'))).match(/find @(trader_\w+)/)?.[1] ?? 'trader_b975295ac620';
-const q = await kit.another('laptop', 'seller').catch((e) => (print(kit.why(e)), null));
-globalThis.seller = q; print(q && Object.keys(q));
+await hold(f, /Hold to give back/); await kit.wait(15000);
+await t.snap('g36-shop-gave-back'); print('SHOP', (await kit.squash(f.locator('body'))).slice(90, 900));
+await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000);
+await mm.t.snap('g36-after-back'); print('PAY', (await kit.squash(p.locator('body'))).slice(60, 700));
+await p.getByRole('button', { name: 'Pay an invoice' }).or(p.getByRole('button', { name: /Pay an invoice/ })).first().click(); await kit.wait(1500);
+print('INV', (await kit.squash(p.locator('body'))).slice(60, 900));
+print(await p.getByRole('textbox').evaluateAll((x) => x.map((y) => [y.getAttribute('aria-label') ?? y.labels?.[0]?.innerText, y.placeholder, y.type])), await p.locator('input[type=file]').count());
