@@ -243,6 +243,17 @@ export const SITES = {
   apex: { label: 'apex', origin: APEX_ORIGIN, dist: () => ({ dir: SITE_PATHS.apexDist, error: null }), headers: () => ({}), noApi: true },
 };
 
+/** An address as our own log may show it: whose server, and which part of it. The rest can open what somebody is asked to pay. */
+function loggedAddress(value) {
+  const text = String(value ?? '');
+  const at = URL.parse(text);
+  if (!at?.host) return /^[a-z-]{0,20}:?$/.test(text) ? text : '…'; // "inline", "eval", "data:"
+  const parts = at.pathname.split('/').slice(1);
+  const ours = ['assets', 'brand', 'coins', 'voice'].includes(parts[0]);
+  const path = ours ? parts.join('/') : parts.map((part) => (/^[a-z-]{0,24}$/.test(part) ? part : '…')).join('/');
+  return `${at.origin}/${path}`.slice(0, 300);
+}
+
 export function cspReportRows(body, at = new Date().toISOString()) {
   let parsed;
   try {
@@ -256,13 +267,9 @@ export function cspReportRows(body, at = new Date().toISOString()) {
     .map((r) => ({
       at,
       directive: String(r['effective-directive'] ?? r.effectiveDirective ?? r['violated-directive'] ?? '').slice(0, 80),
-      blocked: String(r['blocked-uri'] ?? r.blockedURL ?? '').slice(0, 300),
-      page: String(r['document-uri'] ?? r.documentURL ?? '')
-        .replace(/[?#].*$/, '')
-        .slice(0, 300),
-      source: String(r['source-file'] ?? r.sourceFile ?? '')
-        .replace(/[?#].*$/, '')
-        .slice(0, 300),
+      blocked: loggedAddress(r['blocked-uri'] ?? r.blockedURL),
+      page: loggedAddress(r['document-uri'] ?? r.documentURL),
+      source: loggedAddress(r['source-file'] ?? r.sourceFile),
       line: Number(r['line-number'] ?? r.lineNumber ?? 0) || 0,
       sample: String(r['script-sample'] ?? r.sample ?? '').slice(0, 80),
     }));
