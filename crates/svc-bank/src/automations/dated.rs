@@ -28,9 +28,10 @@ pub(super) fn may_send(d: &Deps<'_>, user: &str, amount: Amount) -> Result<(), R
 }
 
 /// From when the day runs in which its owner can stop a bill, and whether nobody has said yet that they could hear of it. Both are SQL, of `bank.dated_bills b`.
-pub(crate) const START: &str =
-    "floor(extract(epoch from coalesce(b.wait_from,b.set_up_at))*1000)::int8";
-pub(crate) const UNSURE: &str = "(NOT b.sure AND (b.rang OR NOT b.told))";
+/// An answer that came late doesn't use up the time in which it leaves: the day then ends with that answer.
+pub(crate) const START: &str = "floor(extract(epoch from greatest(coalesce(b.wait_from,b.set_up_at),b.sure_at-interval '24 hours'))*1000)::int8";
+/// One without the key of its notice was told of by the version before this, and goes as it was told.
+pub(crate) const UNSURE: &str = "(NOT b.sure AND (NOT b.told OR b.rang AND b.notice IS NOT NULL))";
 
 /// The day in which its owner can stop a bill, as `START` and `UNSURE` read it.
 pub(crate) struct StopDay {

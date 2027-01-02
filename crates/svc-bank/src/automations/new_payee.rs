@@ -460,13 +460,21 @@ pub(crate) fn hear(d: &Deps<'_>) -> Result<(), Refusal> {
         with(d.store(), |c| {
             c.execute(
                 &format!(
-                    "UPDATE bank.dated_bills SET sure=$3::int8 IS NULL,told=$3::int8 IS NULL,wait_from=coalesce({},wait_from), \
+                    "UPDATE bank.dated_bills SET sure=$3::int8 IS NULL,sure_at=CASE WHEN $3::int8 IS NULL THEN {} END,told=$3::int8 IS NULL,wait_from=coalesce({},wait_from), \
                      heard_at=CASE WHEN $3::int8 IS NULL THEN heard_at ELSE {} END,second=$5 \
                      WHERE user_id=$1 AND notice=$2 AND told AND NOT sure AND sent_at IS NULL AND stage IN ('waiting','reserved')",
+                    at("$6"),
                     at("$3"),
                     at("$4")
                 ),
-                &[&one.user, &one.notice, &from, &since, &second],
+                &[
+                    &one.user,
+                    &one.notice,
+                    &from,
+                    &since,
+                    &second,
+                    &d.now().0,
+                ],
             )
             .map_err(|e| pg(&e))
         })?;
