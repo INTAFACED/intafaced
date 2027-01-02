@@ -1,6 +1,2 @@
-t = await open('phone'); const p = t.page; const found = new Set();
-const on = async r => { if (/trpc|protected/.test(r.url())) { const x = await r.text().catch(()=>''); for (const m of x.match(/0x[0-9a-fA-F]{40}/g) ?? []) if (/^0xe8ad/i.test(m) && m.toLowerCase().endsWith('0a6c')) found.add(m); } };
-p.on('response', on);
-await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(5000);
-await p.getByRole('button', {name:/Protect your money|Protected money/}).first().click(); await p.waitForTimeout(12000); p.off('response', on);
-print('found ' + found.size); globalThis.acct = [...found][0];
+for (const [n, who] of [['heir', H], ['friend', F]]) { const p = who.page; await p.goto(new URL('/uc/account?kept=helped&of=' + acct, p.url()).href); await p.waitForTimeout(9000);
+  await p.screenshot({path:'/tmp/beta-look/g/'+n+'-page.webp', timeout:20000}).catch(()=>print('no shot')); print('== '+n); const x = await p.locator('body').innerText(); print(x.slice(x.indexOf('Desk')+4, x.indexOf('Desk')+1300)); }
