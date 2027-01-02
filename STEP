@@ -1,0 +1,19 @@
+const said = [];
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  await one.go('/money');
+  await one.page.waitForTimeout(3000);
+  await one.snap('1-money');
+  const pay = one.page.getByRole('button', { name: /Pay an invoice/ }).or(one.page.getByRole('link', { name: /Pay an invoice/ })).filter({ visible: true });
+  if (!(await pay.count())) await one.go('/more/pay');
+  await pay.first().click({ timeout: 20000 });
+  await one.page.getByLabel('Original invoice').fill('From: Test Apartment\nAccount: 0000000001\nRouting number: 000000000\nTotal: USD 1200.00\nDue: 2099-01-15\nReference: WATER-' + size);
+  await one.page.waitForTimeout(1000);
+  await one.snap('2-pasted');
+  await one.page.getByRole('button', { name: 'Check account with bank' }).click({ timeout: 20000 });
+  await one.page.locator('.rk-sum').first().waitFor({ timeout: 20000 });
+  await one.page.waitForTimeout(1500);
+  await one.snap('3-checked');
+  said.push(size + ': ' + (await one.page.locator('.inv-block').last().innerText()).replace(/\s+/g, ' '));
+}
+return said.join('\n');
