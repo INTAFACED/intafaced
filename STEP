@@ -1,12 +1,7 @@
-await t.go('/');
-await page.getByLabel(/Back to|Close the desk|Leave the desk|Home/).first().click().catch(()=>{});
-print(JSON.stringify(await t.long('BTC', 1000)).slice(0,600));
-print(JSON.stringify(await t.close('BTC', { half: true })).slice(0,600));
-const p = await open('phone');
-print(JSON.stringify(await p.close('BTC', { hold: true })).slice(0,600));
-await t.go('/activity'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,1800).replace(/\n/g,' · '));
+await t.go('/money'); await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,2500).replace(/\n/g,' · '));
 await t.snap('act');
-await p.go('/activity'); await p.page.waitForTimeout(3000);
+const p = await open('phone');
+await p.page.getByRole('tab',{name:'Activity'}).click(); await p.page.waitForTimeout(3000);
 print((await p.page.locator('body').innerText()).slice(0,1200).replace(/\n/g,' · '));
 await p.snap('act');
