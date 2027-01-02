@@ -78,6 +78,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   // Somebody's own code was opened: the form that pays them stands there, and nothing goes by that.
   useEffect(() => {
     if (kind === 'to' && id) set((was) => ({ n: (was?.n ?? 0) + 1, asked: { names: [id] }, over: null }));
+    if (kind === 'ask') set((was) => ({ n: (was?.n ?? 0) + 1, asked: { way: 'ask' }, over: null }));
   }, [kind, id]);
   const bringToShop = (page: Page | null): void => {
     const next = bringing(page);
