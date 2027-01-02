@@ -33,7 +33,7 @@ export const UPSTREAMS: readonly Upstream[] = [
   { prefix: '/api/people-pay', module: 'personal-pay', envVar: 'PERSONAL_PAY_URL', devUrl: null, room: true },
   { prefix: '/api/get-paid', module: 'get-paid', envVar: 'GET_PAID_URL', devUrl: null, room: true, open: '/v1/open/' },
   { prefix: '/api/savings', module: 'savings', envVar: 'SAVINGS_URL', devUrl: null, room: true },
-  { prefix: '/api/payouts', module: 'payouts', envVar: 'PAYOUTS_URL', devUrl: null, room: true },
+  { prefix: '/api/firm-payouts', module: 'payouts', envVar: 'PAYOUTS_URL', devUrl: null, room: true },
   { prefix: '/api/money', module: 'money', envVar: 'MONEY_URL', devUrl: null, room: true },
   { prefix: '/api/onchain', module: 'onchain-desk', envVar: 'ONCHAIN_DESK_URL', devUrl: null, room: true },
 ] as const;
