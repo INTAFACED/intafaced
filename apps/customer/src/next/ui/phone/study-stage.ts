@@ -12,6 +12,7 @@ import { grips, kindOf, moved, movesBy, spotsOf, type Drawing, type Grip, type S
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark } from '../desk/chart/marks.ts';
 import { pulled, pushed } from '../desk/chart/scale.ts';
+import { placeOf } from '../columns/trail.ts';
 import { WHY_NONE } from '../desk/chart/city-sessions.ts';
 import { pricesOf } from '../desk/chart/profile.ts';
 import { Stage, type Shown } from '../desk/chart/stage.ts';
@@ -93,6 +94,9 @@ export class PhoneStage extends Stage {
     return FIRST;
   }
   protected override get brief(): boolean {
+    return true;
+  }
+  protected override get writes(): boolean {
     return true;
   }
   protected override get top(): number {
@@ -616,6 +620,7 @@ export class PhoneStage extends Stage {
           ? [
               { name: `${session.of.of.name} POC`, values: [{ value: prices.poc, ink: inked }] },
               { name: 'VA', values: [prices.low, prices.high].map((value) => ({ value, ink: inked })) },
+              { name: `${session.its.step}, ${placeOf(this.market.id)}`, values: null },
             ]
           : why
             ? [{ name: WHY_NONE[why], values: null }]

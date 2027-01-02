@@ -971,7 +971,7 @@ export class Stage implements Drawn {
       this.live = false;
       this.paintLive(now);
       // A pointer that rests: what stands beside it and above the chart goes with the price all the same.
-      if (this.pointer) this.over = true;
+      if (this.pointer || this.writes) this.over = true;
       // Nobody points at the chart: the figures above it go with the last price too, not only the candle.
       else if (!this.reading.read().chosen && this.shown.length) this.read(this.shown.length - 1, false);
     }
@@ -980,6 +980,10 @@ export class Stage implements Drawn {
       this.paintOver();
     }
     return more;
+  }
+  /** The figures above the chart stand on its uppermost sheet, and not beside it. Then they are written again whenever what they say may have changed. */
+  protected get writes(): boolean {
+    return false;
   }
   private dx = 0;
   private dy = 0;

@@ -629,6 +629,7 @@ export function StudyMenu({ choice, set }: MenuProps): JSX.Element {
         </button>
         <button
           type="button"
+          className="st-wide"
           aria-pressed={choice.sessions}
           onClick={() => {
             tick(4);

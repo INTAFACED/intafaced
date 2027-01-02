@@ -187,6 +187,9 @@
     background: rgba(var(--t3), 0.14);
     box-shadow: inset 0 0 0 1px rgba(var(--t2), 0.42);
   }
+  & .st-all .st-wide {
+    grid-column: 1 / -1;
+  }
   & .st-hours {
     margin: 9px 4px 1px;
     border-spacing: 0;
