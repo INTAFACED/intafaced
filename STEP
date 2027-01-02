@@ -1,10 +1,5 @@
 t = await open('phone'); const p = t.page ?? page;
-await p.getByRole('button', {name:'Close this page'}).last().click().catch(()=>{}); await p.waitForTimeout(1000);
-await p.getByRole('combobox', {name:'Search or say what to do'}).fill('take 50 margin out of ETH'); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
-const btn = p.getByRole('button', {name:/Hold to take margin out/});
-print('before: off=' + await btn.isDisabled());
-const h = await t.holdBack('positions');
-let off = 0, seen = new Set(), offSaid = new Set();
-for (let i = 0; i < 40; i++) { await p.waitForTimeout(1000); const dis = await btn.isDisabled(); const txt = await p.getByRole('dialog').last().innerText(); const line = txt.split('\n').filter(x => /Checking|can come out|Nothing|wants|kept/.test(x)).join(' / '); seen.add(line.replace(/[\d,.]+/g,'#')); if (dis) { off++; offSaid.add(line); } if (i === 25) await t.snap('m-slow'); }
-print('off ' + off + ' of 40'); print([...seen]); print([...offSaid].slice(0,4));
-await h.letGo(); await p.waitForTimeout(4000); print('after: off=' + await btn.isDisabled()); print((await p.getByRole('dialog').last().innerText()).slice(0,500));
+await p.unrouteAll({behavior:'ignoreErrors'}).catch(()=>{}); await p.context().unrouteAll?.({behavior:'ignoreErrors'}).catch(()=>{});
+await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(4000);
+const urls = new Set(); const on = r => { if (/trpc|\/v1\/|api/.test(r.url())) urls.add(r.method()+' '+new URL(r.url()).pathname.slice(0,140)); };
+p.on('request', on); await p.waitForTimeout(8000); p.off('request', on); print([...urls].slice(0,40).join('\n'));
