@@ -1,0 +1,8 @@
+const mm = await kit.metamask(); globalThis.mm = mm; const p = mm.t.page; globalThis.p = p;
+await kit.signUp(mm.t, kit.freshTester()); await p.waitForTimeout(3000);
+await p.goto('/my/account').catch(() => {}); await p.waitForTimeout(4000);
+print(p.url() + ' ' + (await p.locator('body').innerText()).slice(0, 900).replace(/\n+/g, ' · '));
+await mm.t.snap('account');
+await p.goto('/money'); await p.waitForTimeout(5000);
+print(p.url() + ' ' + (await p.locator('button').allInnerTexts()).join(' | ').replace(/\n/g, ' ').slice(0, 1500));
+await mm.t.snap('money');
