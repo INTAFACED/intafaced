@@ -1,18 +1,7 @@
-const fs = await import('node:fs');
-const age = (pg) => pg.evaluate(() => {
-  Object.defineProperty(performance, 'timeOrigin', { value: Date.now() - 31 * 60_000, configurable: true });
-  const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); if (a === '/') window.__asks = (window.__asks ?? 0) + 1; return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; };
-  window.__old = true;
-});
-const hide = (pg, is) => pg.evaluate((is) => { Object.defineProperty(document, 'hidden', { value: is, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, is);
-const old = (pg) => pg.evaluate(() => !!window.__old).catch(() => 'on its way');
-
-const wait = async (name, prep) => {
-  await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(8000); await age(page);
-  await prep(); await hide(page, true); const t0 = Date.now();
-  while (await old(page) === true && Date.now() - t0 < 115000) await page.waitForTimeout(1000);
-  print(name + ': renewed ' + (await old(page) !== true) + ' after ' + Math.round((Date.now() - t0) / 1000) + ' s, asked ' + await page.evaluate(() => window.__asks).catch(() => '?'));
-};
-await wait('untouched', async () => {});
-await wait('chart moved', async () => { const b = await page.locator('canvas').filter({ visible: true }).first().boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.wheel(0, 400); await page.waitForTimeout(500); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + 120, b.y + b.height / 2, { steps: 8 }); await page.mouse.up(); });
-await t.snap('r2');
+const fs = await import('node:fs'); const A = 'apps/customer/dist/assets/';
+const f = fs.readdirSync(A).filter((x) => x.endsWith('.js') && fs.readFileSync(A + x, 'utf8').includes('intafaced.next.renewed'))[0];
+const s = fs.readFileSync(A + f, 'utf8'); const i = s.indexOf('intafaced.next.renewed');
+print(f + ' ' + s.length);
+const j = s.indexOf('srcObject', i - 3000); print(s.slice(j - 300, j + 2200));
+const g = fs.readdirSync(A).filter((x) => x.endsWith('.js') && /\.size\s*\|\|\s*\w+\.read\(\)\s*\|\|/.test(fs.readFileSync(A + x, 'utf8'))); print(g.join());
+for (const x of g) { const q = fs.readFileSync(A + x, 'utf8'); const k = q.search(/\.size\s*\|\|\s*\w+\.read\(\)\s*\|\|/); print(q.slice(k - 200, k + 700)); }
