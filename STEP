@@ -1,2 +1,3 @@
-await page.goto(new URL('/my/get-paid', page.url()).href); await page.waitForTimeout(6000); await t.snap('g01-getpaid');
-print((await page.locator('body').innerText()).slice(0,1500).replace(/\n+/g,' | '));
+await page.getByRole('button', { name: /^One-time payment|^One hour with me/ }).first().click().catch(async()=>{ await page.getByText('One-time payment').click(); }); await page.waitForTimeout(3000); await t.snap('g02-new');
+print((await page.locator('body').innerText()).slice(0,1200).replace(/\n+/g,' | '));
+print(JSON.stringify(await page.locator('input,textarea').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label'), i.value, i.placeholder]))));
