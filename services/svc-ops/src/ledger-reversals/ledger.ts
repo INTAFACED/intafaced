@@ -16,7 +16,6 @@ export interface ReversalLedger {
 const DOOR_ANSWERS: Readonly<Partial<Record<string, 'refused' | 'retry'>>> = {
   'ledger.tx_not_found': 'refused',
   'ledger.reversal_already_reversed': 'refused',
-  'ledger.reversal_final': 'refused',
   'ledger.frozen': 'retry',
 };
 
