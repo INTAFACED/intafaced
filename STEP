@@ -1,6 +1,3 @@
-await page.goto('about:blank');
-const now = new Date(Date.now()+35*60_000).toISOString();
-await kit.clock(now); 
-await kit.price('BTC', 60650);
-await new Promise(r=>setTimeout(r, 8000));
-print(await kit.venueBook(user));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(12000);
+await t.snap('back');
+const x = await page.locator('body').innerText(); print((x.match(/[^\n]*(min away|away|order refused|order expired|order failed)[^\n]*(\n[^\n]*){0,4}/gi)||['none']).join(' || ').replace(/\n/g,' · ').slice(0,600));
