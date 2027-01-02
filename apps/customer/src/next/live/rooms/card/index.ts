@@ -40,6 +40,8 @@ export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 
       throw new Error('The card service is unavailable. Try again later.');
     return check;
   };
+  /** The asks that a yes was signed to since this page was opened. */
+  const signedAsks = new Set<string>();
   const engine: CardPart = {
     ...trial({ api, userId, moved }),
     ...(sign && {
@@ -55,7 +57,8 @@ export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 
         endLeave: async () => (await import('./more.ts')).endLeave({ ...deps, sign }),
         find: async (name) => (await import('./more.ts')).findSharer(deps, name),
         share: async (card) => (await import('./more.ts')).shareCard({ ...deps, sign }, card),
-        answer: async (ask, yes) => (await import('./more.ts')).answerAsk({ ...deps, sign }, ask, yes),
+        answer: async (ask, yes) => (await import('./more.ts')).answerAsk({ ...deps, sign }, signedAsks, ask, yes),
+        signed: (ask) => signedAsks.has(ask.id),
       },
     }),
     approved: live(

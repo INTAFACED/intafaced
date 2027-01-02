@@ -103,6 +103,8 @@ export interface MoreCards {
   share(card: {slot: string; name: string; limit: string; to: Sharer}): Promise<HeldCards>;
   /** The first answer counts. No answer is a no. */
   answer(ask: CardAsk, yes: boolean): Promise<HeldCards>;
+  /** They signed a yes to it, and no answer came. It counts in their day already, so the limit doesn't stand in its way. */
+  signed(ask: CardAsk): boolean;
 }
 export interface CardPart {
   walletCard?: WalletCard;

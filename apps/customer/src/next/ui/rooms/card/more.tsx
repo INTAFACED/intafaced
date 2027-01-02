@@ -149,7 +149,12 @@ function Yours({
     ) : null;
   return (
     <Pane className="cd-more" label="More cards">
-      <Asks all={view?.asks ?? []} busy={busy} answer={(ask, yes) => void run(ask.id, () => cards.answer(ask, yes))} />
+      <Asks
+        all={view?.asks ?? []}
+        busy={busy}
+        signed={cards.signed}
+        answer={(ask, yes) => void run(ask.id, () => cards.answer(ask, yes))}
+      />
       <h2>More cards</h2>
       {makes === 'once' ? (
         <Once
