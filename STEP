@@ -1,6 +1,6 @@
 const p = await open('phone'); const pg = p.page;
 const cut = async (from) => { const b = await pg.locator('body').innerText(); const i = b.lastIndexOf(from); return b.slice(i, i+900).replace(/\n+/g,' | '); };
-await pg.getByRole('button', { name: 'Close this page' }).click(); await pg.waitForTimeout(1500);
+await pg.getByRole('button', { name: 'Close this page' }).last().click(); await pg.waitForTimeout(1000); await pg.getByRole('button', { name: 'Close this page' }).last().click(); await pg.waitForTimeout(1500);
 await pg.getByText('To an address', { exact: true }).first().click(); await pg.waitForTimeout(1500);
 await pg.getByRole('textbox', { name: 'To' }).last().fill('0x4444444444444444444444444444444444444444');
 await pg.getByRole('button', { name: 'Go on' }).click(); await pg.waitForTimeout(2000);
