@@ -23,6 +23,7 @@ export const defaults: Record<string, string> = {
   Settings: ',',
   Shortcuts: HELD + '/',
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['Size ' + (i + 1) * 10 + '%', String(i + 1)])),
+  'All stops to entry': 'Shift+E',
 };
 /** The person's own keys. One they gave to something else before an action came keeps doing that, and the new action has none until they pick one. */
 export function keysOf(saved: Readonly<Record<string, string>>): Record<string, string> {

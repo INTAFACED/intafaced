@@ -37,6 +37,7 @@ import {
 } from './seen';
 import { ladderLine } from './ladder-line';
 import { onEvery } from './on-every';
+import { toEntry } from '../../base/to-entry.ts';
 import { closesAndCancels, resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { ordinary } from '../../base/command/ordinary';
@@ -1696,12 +1697,13 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       return no('market', lacks(only ? `You have no ${only} open.` : `You have no${kept.length ? ' other' : ''} open position.`));
     const far = `stop on ${only ? `all ${only}s` : 'everything'} 5%`;
     if (aim === null) return no('stop', 'Which market? Or say how far for all of them, such as 5%.', far);
-    if (aim === 'none' || aim === 'entry')
+    if (aim === 'none')
       return no(
         'stop',
-        aim === 'none' ? 'A stop is taken away one trade at a time.' : 'A stop goes to its entry one trade at a time.',
-        ...those.slice(0, 5).map((p) => `${shortName(p.market).toLowerCase()} ${aim === 'none' ? 'no stop' : 'stop to entry'}`),
+        'A stop is taken away one trade at a time.',
+        ...those.slice(0, 5).map((p) => `${shortName(p.market).toLowerCase()} no stop`),
       );
+    if (aim === 'entry') return done(toEntry(those.map((p) => p.market)));
     if (aim.unit !== '%') return no('stop', 'One price can’t fit every trade. Say how far away, such as 5%.', far);
     const away = aim.n / 100n;
     if (away <= 0n) return no('stop', 'Enter a distance above zero.', far);
@@ -1716,6 +1718,14 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     const [one] = stops;
     // One trade has its own review, which also asks before it moves a stop further away.
     return done(stops.length === 1 ? { do: 'protect', ...one!, target: 'keep' } : { do: 'protect all', stops });
+  }
+  // "Move the stop on btc and eth to entry": each goes to its own, so several fit in one line.
+  if (named.length > 1 && !everything && !only && !spared.length && verb === null && stopAim === 'entry' && targetAim === undefined) {
+    if (!spare('stop')) return done(null);
+    const held = named.map((f) => f.ms.find((m) => posOf(s, m.id))),
+      without = held.indexOf(undefined);
+    if (without >= 0) return no('market', lacks(`You hold no ${named[without]!.ms[0]!.base}, so nothing is set.`));
+    return done(toEntry(held.map((m) => m!.id)));
   }
   if (named.length > 1)
     return no(

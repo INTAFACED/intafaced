@@ -849,8 +849,9 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       targets?: readonly Aim[];
       of?: string;
     }
-  /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
-  | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
+  /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away.
+   * `entry`: to where each trade ends without a loss, its fees included, as for one trade. A stop that trails the price stays. */
+  | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec | 'entry' }[] }
   /**
    * "I'm leaving": what waits and could still open something is cancelled, and each trade gets the stop that it lacks. It closes nothing. Each market is judged, sent
    * and answered by itself, its stop first. `market`: the part of it in one market, which only the engine makes.

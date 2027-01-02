@@ -220,6 +220,8 @@ export interface PayNow {
     more: { from: Time; amount: Dec } | null;
     later?: readonly { from: Time; amount: Dec }[];
     raise?: Raise;
+    /** A payment that was signed and never sent still counts in it: this much, until shortly after `until`, or sooner once they leave it. Left out: none does. */
+    unsent?: { amount: Dec; until: Time };
   };
   /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
   stopped?: true;

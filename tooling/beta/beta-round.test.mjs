@@ -163,6 +163,9 @@ test("readied reads the venue's own prices (#11019)", () => {
   // The practice exchange follows the trades of 16 of its 346 markets, and "16 of 346 have a price" read as an outage (1 January 2027).
   const marked = { A: { last: '1', mark: '1' }, B: { last: null, mark: '2' }, C: { last: null, mark: null } };
   assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: marked })).prices, 2);
+  // Seconds after a restart nobody has traded there yet: the door stayed shut its whole 4 seconds "with the prices of 0 markets" while 330 had theirs (2 January 2027).
+  const untraded = venueReadied(JSON.stringify({ venueId: 'x', value: { A: { last: null, mark: '1' }, B: { last: null, mark: '2' } } }));
+  assert.deepEqual([untraded.ok, untraded.prices], [false, 2]);
   assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: { A: { last: null } } })).ok, false);
   assert.equal(venueReadied(JSON.stringify({ code: 'trade.user_venue_off' })).ok, false);
   assert.equal(venueReadied(null).ok, false);

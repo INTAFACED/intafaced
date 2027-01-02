@@ -95,3 +95,18 @@ it('looks once more after the answer (money)', async () => {
   await vi.advanceTimersByTimeAsync(5 * MINUTE);
   expect(load).not.toHaveBeenCalled();
 });
+
+// Catches: a review that closes, or an order without its answer that goes out of sight, because somebody's first dollars came at that moment.
+it('tells whoever wants to load it anew that something is half done (money)', async () => {
+  let quiet = true;
+  await begin(() => quiet);
+  const may = (): boolean => dispatchEvent(new CustomEvent('intafaced:may-load-anew', { cancelable: true }));
+  expect(may()).toBe(true);
+  const back = staysFor(() => true);
+  expect(may()).toBe(false);
+  back();
+  quiet = false;
+  expect(may()).toBe(false);
+  quiet = true;
+  expect(may()).toBe(true);
+});

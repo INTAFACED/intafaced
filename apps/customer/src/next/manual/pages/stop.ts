@@ -86,7 +86,7 @@ export default {
     {
       title: 'Move the stop to your entry',
       has: [
-        `Press ${key(defaults['Stop to entry with fees']!)}, or type \`stop to entry\`. It goes where the trade ends at about zero, fees included, once the price is past that. ${key('Enter')} opens the review. A trade ahead by its risk offers it.`,
+        `Press ${key(defaults['Stop to entry with fees']!)}, or type \`stop to entry\`. It goes where the trade ends at about zero, fees included, once the price is past that. ${key('Enter')} opens the review. A trade ahead by its risk offers it. ${key(defaults['All stops to entry']!)} moves every stop.`,
       ],
     },
     {

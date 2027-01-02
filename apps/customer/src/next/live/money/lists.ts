@@ -51,6 +51,7 @@ import {
 import { names } from './named';
 import { namedBySent, overCircle } from './over-circle';
 import { ideasUnlisted, ideaMoves, readsIdeas } from './ideas';
+import { its } from '../moves/sending/own';
 import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
 import { savingsAt } from './savings';
@@ -378,6 +379,25 @@ export function outOfSpending(get: Get): Answer<readonly Way[]> {
     ];
   });
   return { ...own, value };
+}
+/** Something is leaving Spending for the wallet and the bank hasn't said yet that it sent it. Until then no list can say that it is the person's own. */
+export function leavesSpending(get: Get): boolean {
+  if (spendingKept(get) === null) return false;
+  const own = ownMoves(get);
+  if (!has(own)) return false;
+  const isNew = (at: Time): boolean => Date.now() - at < UNREAD_MS;
+  const isListed = (key: string): boolean => own.value.some((one) => one.id === key);
+  return (
+    own.value.some((one) => one.status === 'opening' && isNew(Date.parse(one.createdAt))) ||
+    (get(its) ?? []).some(
+      (one) =>
+        one.kind === 'payout' &&
+        ['going', 'asking', 'left'].includes(one.is) &&
+        one.sentAt !== null &&
+        isNew(one.sentAt) &&
+        !isListed(one.key),
+    )
+  );
 }
 /** Asks Spending now what lies there and what it paid out, and not at its next turn. */
 export const askSpending = (): void => {

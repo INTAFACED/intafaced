@@ -2036,7 +2036,7 @@ live/money/index.ts
   seenNow() → one ×4
   seenOf() or#0 → behind | ideas | savings
 live/money/lists.ts
-  .amount → fee | decimals ×2 | amount ×2 | token.decimals | row.amount
+  .amount → fee | amount ×2 | row.amount
   .by → from
   .costs → costs
   .credits → value
@@ -2052,6 +2052,7 @@ live/money/lists.ts
   =door → value
   =found → proof.value | value
   =home → value
+  =isListed → value
   =leftWallet → value
   =lies → value
   =newer → value ×2
@@ -2062,6 +2063,7 @@ live/money/lists.ts
   =up → value ×3
   =value → value
   =wholeOf → value
+  leavesSpending() → value
 live/money/loan-sold.ts
   .value → value ×2
 live/money/lots.ts
@@ -2116,7 +2118,9 @@ live/money/months-spending.ts
   =fees → add#0:fees | add#1:fee
   =into → add#0:into | add#1:moves
   =lay → sub#0:came | sub#1:left
-  =left → add#0:left | add#1:left
+  =left → add#0:left | add#1:left | sub#0:left | sub#1:left
+  =legs → moved | from | amount
+  =lies → sub#0:now | sub#0:came | sub#1:left
   =momentsOf → from
   =moves → amount
   =net → sub#0:end | sub#1:start | sub#0:into | sub#1:out
@@ -2129,6 +2133,7 @@ live/money/months-spending.ts
   =there → amount
   =wentOut → add#0:wentOut | add#1:seen
   inSpendingNow() dec#0 → value
+  untoldIn() get#0 → from
 live/money/months-unseen.ts
   .each → value | many
   .price → price | each
@@ -2577,7 +2582,8 @@ live/money/statements.ts
   =everything → value.everything | value
   =gaps → value
   =idle → end
-  =last → one
+  =isUsed → one
+  =last → one ×2
   =left → sub#1:end
   =lies → value ×2 | worth
   =months → apart | rounding | unlisted
@@ -2586,7 +2592,9 @@ live/money/statements.ts
   =rounding → add#0:rounding | add#1:left
   =unlisted → sub#0:end | add#0:unlisted | add#1:left
   =waits → corrected
+  =whose → value
   standingNow() → one ×2 | one.value
+  toldNow() → one ×2 | one.value
   “Came in” has the # that lay in → start
 live/money/tax-file.ts
   .cost → own.cost
@@ -5293,6 +5301,7 @@ live/risk/own.ts
   =owedThere → owed | value
   =ownKeys → data.elsewhere
   =shares → value ×2
+  =value → data.value
   =valueOf → value
   =worth → value
   reading() untold#1 → value
@@ -5653,6 +5662,7 @@ live/say/on-every.ts
   =ONE → raw ×6
   =ONE_THEN → raw ×2
   =OPEN → raw
+  =SOME_TO_ENTRY → raw ×2
   =STOP → raw
   =THEN → raw ×3
 live/say/own-sale.ts
@@ -6892,9 +6902,13 @@ ui/columns/made.ts
   . Final close # after closing fees → alone
   .alone → brings
   .amount → brings
+  .says → value | least
+  =cents → nearest#0:result
   =closed → did ×2
   =closedSince → did ×3 | from
   =ended → did ×2
+  =exact → value
+  =least → result
   =left → many·8 | open
   =main → asked.trigger
   =near → size ×2
@@ -6904,7 +6918,10 @@ ui/columns/made.ts
   =whole → whole
   =worthOf → mul·half-up | mul#0:price | mul#1:size
   Net PnL # after fees and funding → amount
+  Price move .value → sub#0:result | add#0:fees | add#1:funding
   Realized PnL # after closing fees. → net | amount
+  whyOf() map#0 → nearest#0:x
+  whyOf() → costs
 ui/columns/margin.ts
   .after → liquidation.after | liquidation
   .drag → change | amount
@@ -7104,6 +7121,7 @@ ui/columns/record.tsx
   Close PnL after fee → alone
   Closing fee Fee → fee.amount ×2 | fee ×3
   Entry → entry
+  OrderRows() map#0 → says
   Remaining # → sub#0:all | sub#1:size
   Remaining → remaining
   Stop loss covers → stop
@@ -7116,7 +7134,7 @@ ui/columns/record.tsx
   all #, → size
   at # or better → price
   at # → trigger
-  className=<span → amount
+  className=<span → amount | value
   figureOf() arrived#0 → arrives
   figureOf() cash#0 → amount | worth
   figureOf() quantity#0 → size
@@ -9104,6 +9122,7 @@ ui/desk/parts/Ledger.tsx
   =margin → value | margin
   =partial → size
   =pnl → openProfit
+  =severalToEntry → borrowed
   =threat → stop.trigger | stop
   =usual → entry
   Add or remove margin → margin
@@ -9119,9 +9138,9 @@ ui/desk/parts/Ledger.tsx
   Server Unsure trails ## Late / None → against
   Server Unsure → trigger
   Unknown → size
-  Unrealized PnL before fees Walk away Close all → waits
   aria-label=Select → trigger | price
   marketsComing() → add#0:id
+  nrealized PnL before fees Stops to entry Walk away Close all → waits
   of# → size
   onScroll=<div → max#0:n
   rows=<LastOrders → value
@@ -16089,7 +16108,7 @@ ui/sent/line.ts
   .head → out
   : the price went past # → price
   =again → spread
-  =brought → amount ×2
+  =brought → amount ×2 | says
   =did → size | filled
   =left → left.size | left
   =open → sub#0:requested | sub#1:filled | out
@@ -16756,7 +16775,7 @@ live/money/have.ts → 32 | 40
 live/money/ideas-moves.ts → 1 | 0
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
-live/money/lists.ts → 50 | 15
+live/money/lists.ts → 51 | 15
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
@@ -16781,7 +16800,7 @@ live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
-live/money/statements.ts → 23 | 10
+live/money/statements.ts → 24 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
@@ -16881,7 +16900,7 @@ live/risk/draft-impact.ts → 24 | 60
 live/risk/impact-adapter.ts → 16 | 9
 live/risk/index.ts → 21 | 4
 live/risk/margin.ts → 2 | 2
-live/risk/own.ts → 32 | 3
+live/risk/own.ts → 33 | 3
 live/risk/ready.ts → 1 | 0
 live/risk/walk-away.feature.ts → 0 | 3
 live/risk/walk-away.ts → 2 | 0
@@ -17077,7 +17096,7 @@ ui/columns/with-kept.ts → 1 | 0
 ui/desk/Answer.tsx → 11 | 16
 ui/desk/CommandRow.tsx → 12 | 0
 ui/desk/Commands.tsx → 8 | 10
-ui/desk/DeskKeys.tsx → 1 | 0
+ui/desk/DeskKeys.tsx → 1 | 1
 ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 1 | 1
 ui/desk/Leave.tsx → 10 | 7
@@ -17150,7 +17169,7 @@ ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 4 | 4
 ui/desk/parts/KeepReview.tsx → 2 | 2
 ui/desk/parts/LastVisit.tsx → 1 | 3
-ui/desk/parts/Ledger.tsx → 26 | 9
+ui/desk/parts/Ledger.tsx → 27 | 9
 ui/desk/parts/Levels.tsx → 3 | 2
 ui/desk/parts/Lists.tsx → 0 | 1
 ui/desk/parts/LookOnly.tsx → 3 | 3

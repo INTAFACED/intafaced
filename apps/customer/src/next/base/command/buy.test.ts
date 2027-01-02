@@ -263,6 +263,17 @@ it('offers signing in to a visitor who types what only an account can do, and ne
   );
 });
 
+// Catches: "move all stops to breakeven" offered as sending all STOPS to somebody, and "all stops to breakeven" answered with how safe the account is (2 Jan 2027).
+it('takes every stop to its entry for what it says, and for no payment and no question', () => {
+  for (const line of ['all stops to breakeven', 'move all stops to breakeven', 'everything to breakeven']) {
+    const box = new Command(plug, { here: () => null, open: () => undefined, owns: true });
+    box.open();
+    box.type(line);
+    const ids = box.read().rows.map((r) => r.id);
+    expect([line, ids[0], ids.filter((id) => id === 'money' || id === 'question')]).toEqual([line, 'line', []]);
+  }
+});
+
 // Catches: "ETH isolated", the very words our refusal tells people to type, read as a search, so that Enter puts "eth leverage" there instead (daily run 51675835453).
 it('takes a coin with isolated or cross for the change that it is, and either word alone for a search', () => {
   for (const owns of [true, false])

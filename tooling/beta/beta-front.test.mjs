@@ -401,7 +401,7 @@ test("the front names when the viewer's account changed, and an open tab reloads
     front.close();
   }
 
-  const run = (answers, edits = [], sheet = () => null) => {
+  const run = (answers, edits = [], sheet = () => null, may = () => true) => {
     let reloads = 0;
     let tick = null;
     let i = 0;
@@ -417,6 +417,8 @@ test("the front names when the viewer's account changed, and an open tab reloads
       },
       clearInterval: () => (tick = null),
       location: { reload: () => reloads++ },
+      CustomEvent: class {},
+      dispatchEvent: () => may(),
     };
     vm.runInNewContext(WATCH_SCRIPT, sandbox);
     return { tick: async () => tick?.(), reloads: () => reloads, settle: () => new Promise((r) => setImmediate(r)) };
@@ -454,6 +456,23 @@ test("the front names when the viewer's account changed, and an open tab reloads
   fields.length = 0;
   await editing.tick();
   assert.equal(editing.reloads(), 1, 'leaving the editor lets the pending update through');
+  // A review filled with the 50% button has no field that was typed in, and on the desk it is no dialog.
+  let begun = true;
+  const review = run(
+    [
+      { hold: null, changed: null },
+      { hold: null, changed: 'funded' },
+    ],
+    [],
+    () => null,
+    () => !begun,
+  );
+  await review.settle();
+  await review.tick();
+  assert.equal(review.reloads(), 0, 'first dollars never close an open review');
+  begun = false;
+  await review.tick();
+  assert.equal(review.reloads(), 1, 'once it is done the page loads');
   const held = run(
     [
       { hold: null, changed: null },
