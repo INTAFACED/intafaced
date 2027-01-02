@@ -581,8 +581,20 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
 
     // Catches: a copied key with which one of the two gets something out while the other one looks, also with fewer guardians than overrule it. The two
     // are the same to the contract, so this holds for both of them: neither wins.
+    // With a guardian on one side the other one looks every day, so there is less to play in whole days: it is played in half days as well.
     function test_4_a_copied_key_without_enough_guardians() public {
         svm.pauseGasMetering();
+        uint256 whole = _step;
+        _step = whole / 2;
+        _open = 14 days / _step;
+        _copiedKeyWithoutEnough();
+        _step = whole;
+        _open = 14 days / _step;
+        _copiedKeyWithoutEnough();
+        _done(5_000, 0, 0);
+    }
+
+    function _copiedKeyWithoutEnough() private {
         for (uint256 n = 3; n <= _to(); ++n) {
             _playAll(Rules(n, 2, 0, n, true, true, false, 0, 0, true, false), _real());
             for (uint256 q = 2; q < n; ++q) {
@@ -594,6 +606,5 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
                 }
             }
         }
-        _done(1_000, 0, 0);
     }
 }
