@@ -212,6 +212,20 @@ function earlyUntil(
   return !arrival && !far && first !== undefined ? ifBefore(heardAt, first + lags(to)) : null;
 }
 
+/**
+ * Its wallet and that wallet's own list were read up to the same block, and the list has nothing that left: so all of it lies there still. A quiet network
+ * makes no new block, so no answer of it is ever later than the move (`earlyUntil`), and this alone tells.
+ */
+const isStillThere = ({ from, departs, debit, there }: Way, places: readonly Lying[]): boolean =>
+  from === 'wallet' &&
+  !debit &&
+  !there &&
+  !!departs &&
+  places.some(({ id, block, coins }) => {
+    const whole = departs.whole[id];
+    return coins !== null && block !== undefined && typeof whole === 'number' && whole >= block;
+  });
+
 /** Whether its place that isn't the wallet was read before the very block it is in, so that place doesn't have it yet, whatever a list says. */
 const isBehind = ({ read, block }: Way): boolean => read !== undefined && block !== undefined && read.block < block;
 
@@ -453,6 +467,16 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     /** From when on the answers can tell each move that is asked for. Null: nobody knows, so perhaps the next one does. */
     const froms: (Time | null)[] = [];
     const [flying, landed, unknown]: [string[], string[], Way[]] = [[], [], []];
+    /** The wallet still counts it, so it isn't on its way as well. Where its new place has it already, the wallet has to be read again first. */
+    const staysThere = (one: Known): false => {
+      one.landed ||= moved(one, one.way.to, true, dec(one.way.amount) ?? ZERO);
+      if (isApart(one, worth, now) || one.landed || one.way.there) {
+        apart = asks = true;
+        froms.push(null);
+      }
+      if (!one.landed && !one.way.there) flying.push(one.way.id);
+      return false;
+    };
     const counted = [...known.values()].filter((one) => {
       const { from, to, takes, amount } = one.way;
       const told = byBlock(one, places, now);
@@ -480,16 +504,14 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (debit && source?.coins && !source.unread?.includes(one.way.asset) && source.block !== undefined) {
         // The wallet still includes it, even if trading has already credited it. A timeout cannot settle that disagreement.
         if (source.block < debit.block) {
-          one.landed ||= moved(one, to, true, dec(amount) ?? ZERO);
-          if (isApart(one, worth, now) || one.landed || one.way.there) apart = true;
-          if (!one.landed && !one.way.there) flying.push(one.way.id);
-          return false;
+          return staysThere(one);
         }
         if (!over && !one.left) {
           moved(one, from, false, dec(takes) ?? ZERO);
           one.left = true;
         }
       }
+      if (!one.left && isStillThere(one.way, places)) return staysThere(one);
       one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
       const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= againMs(from);
       one.left ||= late;

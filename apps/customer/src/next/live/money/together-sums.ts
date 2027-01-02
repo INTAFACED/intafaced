@@ -5,11 +5,11 @@ import { lacks } from '../../base/total';
 import type { Change, Dec, Live, Point, Range, Time } from '../../plug';
 import type { Elsewhere, ElsewhereCoin, Gap } from '../../plug/money';
 import * as account from '../account';
-import { derive, has, lensOn, live, LOADING, map, perKey, through, type Answer, type Get, type Store } from '../store';
+import { derive, has, lensOn, live, LOADING, map, perKey, reached, through, type Answer, type Get, type Store } from '../store';
 import type { Known } from '../../plug';
 import { crossing, type Crossing } from './crossing';
 import { lacksPlace, type Have } from './have';
-import { asAnswer, elsewhereOf, have, type LiesElsewhere } from './index';
+import { asAnswer, elsewhereOf, have, HOLD_MS, type LiesElsewhere } from './index';
 import { listed } from './lists';
 import type { Moved } from './moved';
 import { holed, within, type Moment } from './past';
@@ -96,6 +96,8 @@ const gapsOf = (one: Their, { gaps }: Have): readonly Gap[] =>
         )
         .map((gap) => ({ ...gap, id: `${gap.id}-at-${one.address}`, words: namedFor(gap.words, called(one)) }));
 
+/** Since when a transfer between two of them lies in both of its places, or in neither. */
+const aparts = { one: null as { readonly whose: string; readonly since: Time } | null };
 const lasts = { one: null as { readonly whose: string; readonly sum: Scaled; readonly at: Time } | null };
 /** Null: `have` is all of it. */
 const total: Live<Total | null> = live(whose, (get): Answer<Total | null> => {
@@ -137,14 +139,31 @@ const total: Live<Total | null> = live(whose, (get): Answer<Total | null> => {
   const key = `${whose(get)} ${gaps.map(({ id }) => id).join()}`;
   const before = lasts.one?.whose === key ? lasts.one : null;
   const isApart = has(ways) && ways.value.apart === true;
+  if (!isApart) aparts.one = null;
+  else if (aparts.one?.whose !== whose(get)) aparts.one = { whose: whose(get), since };
+  /** Nobody waits for it any longer: what each holds is said, and there is no sum of now. */
+  const isLong = aparts.one !== null && get(reached(aparts.one.since + HOLD_MS));
   // a page that has just been opened has no sum from before, and none that is wrong for a moment
-  if (isApart && !before) return LOADING;
-  const silent = read.flatMap(({ is }) => (is.stands ? [is.stands.since] : []));
-  const stands = isApart ? before!.sum : silent.length > 0 ? sumBy((is) => (is.stands ? is.stands.everything : is.everything)) : null;
+  if (isApart && !before && !isLong) return LOADING;
+  if (isLong)
+    gaps.push({
+      id: 'between',
+      where: null,
+      words: 'Pending transfers between your wallets couldn’t be read',
+      asset: null,
+      amount: null,
+      since,
+    });
+  const silent = [...read.flatMap(({ is }) => (is.stands ? [is.stands.since] : [])), ...(isLong && before ? [before.at] : [])];
+  const stands = isApart
+    ? (before?.sum ?? null)
+    : silent.length > 0
+      ? sumBy((is) => (is.stands ? is.stands.everything : is.everything))
+      : null;
   // one that fell silent was in the sum with what it had said; whatever else is missing was missing in it
   const isPart = unread || rows.some(({ is }) => !has(is) || (is.value.stands ? is.value.stands.part : lacksPlace(is.value)));
-  if (exact !== null && stands === null) lasts.one = { whose: key, sum: exact, at: since };
-  const everything = exact === null ? null : (stands ?? exact);
+  if (exact !== null && stands === null && !isApart) lasts.one = { whose: key, sum: exact, at: since };
+  const everything = exact === null || (isApart && !before) ? null : (stands ?? exact);
   return {
     value: {
       everything: everything === null ? null : str(everything),

@@ -137,6 +137,8 @@ export interface Seen {
   readonly name: (asset: string) => string | null;
   /** The trading account is a copy of somebody's, so it is everything by itself (`copied.ts`). */
   readonly copied?: boolean;
+  /** For some time now one of them has a transfer that the other doesn't agree about: each place says what it holds, and nobody knows the sum. */
+  readonly apart?: true;
 }
 export interface Have {
   readonly holdings: readonly Holding[];
@@ -151,6 +153,8 @@ export interface Have {
   /** Out of the savings and in the wallet, which was last read before that: it is among what is on its way, and can be paid with. Left out: nothing is. */
   readonly refill?: Dec;
   readonly copied: boolean;
+  /** Nobody can tell yet where a transfer lies, so there is no sum of now (`Seen.apart`). */
+  readonly apart?: true;
   /** Of the dollars in trading: those that are lent out, less those that are owed. The exchange's own worth of the account has neither. Left out: none. */
   readonly beside?: Dec;
   /** Of the dollars in trading: the interest that no list of moves tells yet (`Trading.interest`). Left out: none. */
@@ -630,7 +634,9 @@ export function haveOf(seen: Seen, now: number): Have {
         seen.between.value.filter((one) => one.to === to).map(({ asset, amount }) => ({ asset, amount, sure: true })),
         true,
       );
-  else if (seen.between.missing === 'unread') gap('between', null, 'Pending transfers between your accounts couldn’t be read');
+  const apart = seen.apart === true && !copied;
+  if (apart || (!has(seen.between) && seen.between.missing === 'unread'))
+    gap('between', null, 'Pending transfers between your accounts couldn’t be read');
   for (const { asset, amount } of seen.between.unknown ?? [])
     gap('between', null, `The arrival of ${amount} ${asset} in your wallet couldn’t be read`, asset, amount);
 
@@ -651,6 +657,7 @@ export function haveOf(seen: Seen, now: number): Have {
     copied,
     ...(beside === ZERO ? {} : { beside: str(beside) }),
     ...(has(seen.trading) && seen.trading.value.interest ? { interest: seen.trading.value.interest } : {}),
-    everything: incomplete || nobody ? null : str(sum),
+    ...(apart ? { apart } : {}),
+    everything: incomplete || nobody || apart ? null : str(sum),
   };
 }

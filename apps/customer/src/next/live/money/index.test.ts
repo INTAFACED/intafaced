@@ -761,6 +761,74 @@ describe('whose money it is', () => {
     }
   });
 
+  // Catches: "Checking your account…" without an end, and $1,000.00 in the wallet for 16 s after $401.50 of it had left (project-state#6190): while two
+  // answers didn't agree about one transfer, every figure of the page waited with the sum.
+  it('lets every place go on after ten seconds in which nobody could tell where a transfer lies, and says no sum of now', async () => {
+    account('0xann', 'ann', '9938');
+    const token = '0xdollar';
+    const deposit = { chainId: 84532, token, asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.answers.set('next-money-venue:ann', ok({ enabled: true, available: true, deposit }));
+    w.answers.set('wallet', ok({ block: '99', rows: [{ symbol: 'USDC', token, amount: '60' }], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const row = { hash: '0xabc', id: 'wallet:0xabc:0', token, asset: 'USDC', amount: '36', at: Date.now(), network: 'Test', block: 100 };
+    const transfer = { ...row, failed: false, link: null, way: 'out', with: '0xdoor', sure: true };
+    const passage = { network: 'Test', chainId: 84532, from: 0, coins: null, costs: [] };
+    const payment = { txHash: '0xABC', amount: '36', asset: 'USDC', depositRef: '1', seenAt: new Date().toISOString() };
+    const isThere = () => {
+      w.answers.set('passage', ok({ ...passage, rows: [transfer] }));
+      w.answers.set('next-deposits:0xann', ok([{ ...payment, status: 'confirming' }]));
+      w.answers.set('b:0xann', ok([{ asset: 'USDC', free: '9974', locked: '0', total: '9974' }]));
+      const worth = { asset: 'USDC', equity: '9974', free: '9974', usedMargin: '0', withdrawable: '9974' };
+      w.answers.set('perps-account-summary:0xann', ok(worth));
+      for (const [key, one] of w.readings) {
+        const now = w.answers.get(key.startsWith('next-passage:') ? 'passage' : key);
+        if (now) one.set(now);
+      }
+    };
+    const inWallet = (money: Awaited<ReturnType<typeof open>>) => {
+      const now = money.places.read();
+      return 'value' in now ? now.value.find((one) => one.where === 'wallet')?.value : now.is;
+    };
+    const open = () => load('./index');
+    const began = Date.now();
+    vi.useFakeTimers({ now: began, toFake: ['Date'] });
+    onTestFinished(() => void vi.useRealTimers());
+
+    w.answers.set('passage', ok({ ...passage, rows: [] }));
+    const money = await open();
+    expect(money.drawnAccount.read()).toMatchObject({ is: 'known', value: { everything: '9998' } });
+    isThere();
+    // trading has it, and the wallet is of the block before: for a moment the picture of before stands
+    expect(money.drawnAccount.read()).toMatchObject({ value: { everything: '9998' } });
+    vi.setSystemTime(began + 11_000);
+    const wallet = [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1];
+    wallet.set(ok({ block: '99', rows: [{ symbol: 'USDC', token, amount: '59' }], unread: [] }));
+    expect(inWallet(money)).toBe('59');
+    expect(money.drawnAccount.read()).toMatchObject({ is: 'old', at: expect.any(Number), value: { everything: '9998' } });
+    const own = money.ownAccount.read();
+    expect('value' in own && 'everything' in own.value).toBe(false);
+    expect(money.gaps.read()).toMatchObject({ value: [{ id: 'between' }] });
+    wallet.set(ok({ block: '100', rows: [{ symbol: 'USDC', token, amount: '24' }], unread: [] }));
+    expect(money.drawnAccount.read()).toMatchObject({ is: 'known', value: { everything: '9998' } });
+
+    // a page just opened has no sum from before: it says none, and what each place holds all the same
+    reload();
+    w.readings.clear();
+    w.answers.set('passage', ok({ ...passage, rows: [] }));
+    w.answers.set('next-deposits:0xann', ok([{ ...payment, seenAt: new Date().toISOString(), status: 'confirming' }]));
+    const fresh = await open();
+    expect(fresh.holdings.read().is).toBe('loading');
+    vi.setSystemTime(began + 22_000);
+    w.listing.set({ data: null, failure: null, at: 1 });
+    [...w.readings]
+      .find(([key]) => key.startsWith('next-wallet:'))![1]
+      .set(ok({ block: '99', rows: [{ symbol: 'USDC', token, amount: '60' }], unread: [] }));
+    expect(fresh.holdings.read().is).toBe('known');
+    expect(fresh.have.read()).toMatchObject({ value: { everything: null, gaps: [{ id: 'between' }] } });
+    expect(inWallet(fresh)).toBe('60');
+  });
+
   // Catches: $11,235.72 for $10,002.16: a page opened just after a withdrawal had arrived counted it in the wallet and once more "on its way",
   // for as long as the exchange hadn't said that it was paid.
   it.each([

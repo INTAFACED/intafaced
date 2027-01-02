@@ -572,6 +572,9 @@ export function asksAgain(get: Get, from?: Time) {
   get(reached(asksNext(last.at, from)));
 }
 const wholes = perLens((): { one: { readonly whose: string; readonly seen: Answer<Seen> } | null } => ({ one: null }));
+/** So long the whole picture of before stands while two answers don't agree about a transfer. Then every place says what it holds now, and only the sum waits. */
+export const HOLD_MS = 10_000;
+const holds = perLens((): { one: { readonly whose: string; readonly since: Time } | null } => ({ one: null }));
 /** While only one of trading's two reads has a move, the sum of the moment before stands: it was right, and in a second or two it is again. */
 function seenNow(get: Get): Answer<Seen> {
   const whose = account.whose(get) ?? '';
@@ -591,7 +594,12 @@ function seenNow(get: Get): Answer<Seen> {
   const moving = onces()(whose, lyingNow(get, coins, left, { behind, ideas, savings }), between(get));
   if (moving.asks) asksAgain(get, moving.asksFrom);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
+  const held = holds();
+  if (!moving.apart) held.one = null;
+  else if (held.one?.whose !== whose) held.one = { whose, since: Date.now() };
   if (moving.apart && has(seen)) {
+    // no other figure may be older than its own answer because of it
+    if (held.one && get(reached(held.one.since + HOLD_MS))) return { ...seen, value: { ...seen.value, apart: true } };
     if (last.one?.whose === whose && has(last.one.seen)) return last.one.seen;
     // A page that has just been opened has no sum from before, and none that is wrong for a moment.
     return LOADING;
