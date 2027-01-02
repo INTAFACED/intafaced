@@ -34,6 +34,7 @@ export const CAN: ReadonlySet<What> = new Set<What>([
   'close account',
   'keep account',
   'make key',
+  'make my link',
   'end key',
   'end all keys',
   'tell me by',

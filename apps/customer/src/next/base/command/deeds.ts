@@ -823,6 +823,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         step: 'stop',
       });
     if (who?.invitedBy?.until) o('invite', 'Say who invited me', 'invite referral friend', { do: 'accept the invite' });
+    if (p.inviting && can('make my link'))
+      one('bring a friend', 'Bring a friend', 'invite referral refer link share sign up join', room(s, 'account', 'invite'));
     // Who I am
     if (who) {
       type('change name', 'name', 'Change my name', 'profile', [field('name', 'Name', who.name ?? '')], (v) => ({

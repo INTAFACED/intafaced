@@ -59,6 +59,7 @@ export function personLater(
     reach: live((now) => now.reach),
     happened: live((now) => now.happened),
     keys: live((now) => now.keys),
+    inviting: live((now) => now.inviting),
     wallets: live((now) => now.wallets),
     traders: live((now) => now.traders),
     telling: createTelling(createTold(own, api), userId),
