@@ -262,7 +262,7 @@
     /* Too low for a line: no name is better than half of one. */
     @container panel (max-height: 13px) {
       & > span {
-        font-size: 0;
+        color: transparent;
       }
     }
     & > span {
