@@ -1,12 +1,7 @@
 const pg = p.page;
-await pg.reload(); await kit.wait(5000);
-await pg.getByRole('tab',{name:'Home'}).or(pg.getByRole('button',{name:'Home',exact:true})).first().click().catch(()=>{}); await kit.wait(1500);
-await pg.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2500);
-print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('input,textarea')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.placeholder))));
 const bill = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 1050.00\nDue: 2027-01-15\nReference: WATER-9';
-const box = pg.getByRole('textbox',{name:'Pay to'});
-if (await box.count()) { await box.click(); await pg.evaluate((x)=>{ const el=document.activeElement; const dt=new DataTransfer(); dt.setData('text/plain',x); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); }, bill); await kit.wait(2000); }
+await pg.getByRole('textbox',{name:'Pay to'}).click(); await pg.evaluate((x)=>{ const el=document.activeElement; const dt=new DataTransfer(); dt.setData('text/plain',x); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); }, bill); await kit.wait(2500);
 const raw = pg.getByRole('textbox',{name:'Original invoice'});
-if (await raw.count()) { await raw.fill(bill); await kit.wait(2000); await pg.getByRole('button',{name:'Check account with bank'}).click(); await kit.wait(6000); }
+await raw.fill(bill); await kit.wait(2000); await pg.getByRole('button',{name:'Check account with bank'}).click(); await kit.wait(6000);
 await p.snap('a14-phone-bill');
 print((await pg.locator('body').innerText()).match(/Due 15[\s\S]{0,600}/)?.[0] ?? (await pg.locator('body').innerText()).slice(0,800));
