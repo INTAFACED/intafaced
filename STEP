@@ -1,8 +1,6 @@
-await me.page.getByRole('textbox', { name: 'Email' }).fill(me.who.email);
+const code = await me.mailedCode(me.who.email, 'signup-code');
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 4000 });
-await me.page.getByRole('button', { name: 'Send code' }).waitFor({ state: 'detached', timeout: 10000 }).catch(()=>{});
-const c = Date.now()-s;
-await me.page.waitForTimeout(700);
-await me.snap('10');
-return c;
+await me.page.keyboard.type(String(code), { delay: 60 });
+await me.page.waitForTimeout(1500);
+await me.snap('11');
+return Date.now()-s;
