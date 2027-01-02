@@ -1,16 +1,5 @@
-await t.go('/money');
-const read = () => page.evaluate(() => (document.querySelector('main') ?? document.body).innerText.replace(/\s+/g, ' ').match(/(You (can|could) spend.{0,170})/)?.[0] ?? 'none');
-for (let i = 0; i < 20 && !/spend \$1,000/.test(await read()); i++) await page.waitForTimeout(1000);
-print('online: ' + (await read()));
-const began = Date.now(); let was = '';
-await page.context().setOffline(true);
-while (Date.now() - began < 75000) {
-  const is = await read();
-  if (is !== was) print(((Date.now() - began) / 1000).toFixed(1) + ' s: ' + is);
-  was = is;
-  await page.waitForTimeout(500);
-}
-await t.snap('offline');
-await page.context().setOffline(false);
-await page.waitForTimeout(12000);
-print('back: ' + (await read()));
+print(page.url());
+await page.goto('/money').catch((e) => print(String(e).slice(0, 200)));
+await page.waitForTimeout(9000);
+await t.snap('money');
+print((await page.evaluate(() => document.body.innerText)).slice(0, 1800));
