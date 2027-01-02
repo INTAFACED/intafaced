@@ -1,11 +1,6 @@
 const r=[];
-await page.bringToFront();
-await page.locator('[role=tab]:visible, button:visible',{hasText:/^Inicio$/}).first().click({timeout:8000}); await page.waitForTimeout(1500);
-await page.locator('button:visible',{hasText:/^Mesa$/}).or(page.locator('button:visible[aria-label="Abrir la mesa"], button:visible[aria-label="Open the desk"]')).first().click({timeout:8000}); await page.waitForTimeout(6000);
-const box = page.locator('input[type=checkbox]:visible').first();
-const label = page.getByText('Repartir en el tiempo').locator('visible=true').first();
-if (await label.count()) await label.click();
-await page.locator('input:visible').first().fill('900'); await page.waitForTimeout(2500);
-await t.snap('43-es-desk-spread');
-const s = (await page.locator('body').innerText()); r.push(s.slice(s.indexOf('Comprar / Long')>0?s.indexOf('Comprar / Long'):s.length-2500).replace(/\n+/g,' | ').slice(0,1500));
+await page.locator('button:visible',{hasText:/^Revisar ·/}).first().click({timeout:8000}); await page.waitForTimeout(5000);
+await t.snap('44-es-desk-review');
+r.push((await page.locator('[role=dialog]:visible').allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,1800));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 return r.join('\n');
