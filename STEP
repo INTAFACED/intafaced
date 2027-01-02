@@ -1,5 +1,7 @@
-await me.page.mouse.click(500 * W(), 1311 * W());
-await me.page.keyboard.type('TEST Walk Person', { delay: 20 });
-await me.page.mouse.click(300 * W(), 1480 * W());
-await me.page.keyboard.type('01051990', { delay: 20 });
-return await watch(at(846, 1480), '10', 4000);
+await me.page.keyboard.press('Escape');
+const sel = me.page.locator('select:visible');
+await sel.nth(0).selectOption({ label: 'Philippines' });
+await me.page.waitForTimeout(700);
+await me.snap('11');
+const o = await sel.evaluateAll((a) => a.map((x) => [x.value, x.options.length, x.options[1]?.text, [...x.options].findIndex((q) => q.text === 'Philippines')]));
+return JSON.stringify(o);
