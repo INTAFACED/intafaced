@@ -1,4 +1,7 @@
-print(await t.long('BTC',1000));
-const base=new URL(page.url()).origin;const urls=new Set();page.on("request",r=>{const u=new URL(r.url());if(["fetch","xhr"].includes(r.resourceType())&&u.pathname.startsWith('/api/'))urls.add(r.method()+" "+u.pathname.replace(/0x[0-9a-f]{40}/ig,"0x")+(u.pathname.endsWith('/info')?' '+(JSON.parse(r.postData()||'{}').type):''))});
-const txt=async(p)=>{await page.goto(base+p,{waitUntil:'commit'});await page.waitForTimeout(6000);return (await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ')};
-print('HOME',(await txt('/home')).slice(50,900));print('MONEY',(await txt('/money')).slice(50,900));print('DESK',(await txt('/trade/futures?symbol=BTC-PERP')).slice(50,1800));print([...urls].sort().join('\n'));
+const base=new URL(page.url()).origin;const c=page.context();const ps=[await c.newPage(),await c.newPage(),await c.newPage()];
+const reads=['^/none','/venue/positions','/venue/balances','/venue/orders','/venue/(spot|session|status)','/onchain/v1/wallets','/onchain/v1/desk'];const paths=['/home','/money','/trade/futures?symbol=BTC-PERP'],len=[260,420,190];
+for(const r of reads){const re=new RegExp(r);let hit=0;
+ const out=await Promise.all(ps.map(async(p,i)=>{await p.unrouteAll({behavior:'ignoreErrors'});await p.route(u=>re.test(u.pathname),x=>{hit++;return x.fulfill({status:503,contentType:'application/json',body:'{"error":"down"}'})});
+  await p.goto(base+paths[i],{waitUntil:'commit'}).catch(()=>{});await p.waitForTimeout(6000);return (await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').replace(/^.*?Desk |^.*?(?=Trading account)/,'').slice(0,len[i])}));
+ print('##',r,'blocked',hit);print('H:',out[0]);print('M:',out[1]);print('D:',out[2])}
+for(const p of ps)await p.close();
