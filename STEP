@@ -1,5 +1,7 @@
-const p = await open('phone');
-await p.page.getByRole('textbox', {name:'Amount'}).last().fill('130'); await p.page.waitForTimeout(4000);
-await p.snap('send-phone-4');
-await p.page.getByRole('textbox', {name:'Amount'}).last().fill('60'); await p.page.waitForTimeout(3000);
-await p.snap('send-phone-5');
+t = await open('laptop');
+await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(8000);
+await page.getByRole('button', {name:'Show all 11'}).click().catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('button', {name:/Hawker Two/}).first().click(); await page.waitForTimeout(5000);
+await t.snap('hawker-1');
+print((await page.locator('input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.closest('label')?.innerText||'')))).join(' | '));
+const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Hawker'), x.indexOf('Hawker')+600));
