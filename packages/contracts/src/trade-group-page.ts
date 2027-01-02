@@ -59,7 +59,7 @@ export type GroupScan = z.infer<typeof groupScanSchema>;
 
 /** Panels of one desk, and how deep they may lie in each other. */
 export const GROUP_DESK_BOXES_MAX = 60;
-const DEEP = 10;
+const LEVELS = 10;
 /** One shared desk, in characters of JSON. */
 export const GROUP_DESK_SIZE_MAX = 60_000;
 export const GROUP_DESK_WIDTHS = ['half', 'laptop', 'wide', 'ultra'] as const;
@@ -107,7 +107,7 @@ const boxSchema = z.strictObject({
   market: marketSymbolSchema.nullable(),
   chosen: settings.optional(),
 });
-const deskAt = z.strictObject({ tree: nodeAt(DEEP), boxes: z.record(id, boxSchema) });
+const deskAt = z.strictObject({ tree: nodeAt(LEVELS), boxes: z.record(id, boxSchema) });
 /** A desk as its leader shared it: a copy, so what they change on theirs afterwards changes nothing here. */
 export const groupDeskSchema = z.strictObject({
   name: line(40),

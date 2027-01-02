@@ -22,10 +22,16 @@ describe('a scan that is copied', () => {
 });
 
 describe('a session', () => {
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => vi.unstubAllGlobals());
+  /** A device eight hours ahead: a time without a zone is its own. Setting TZ does nothing in a worker thread. */
+  class Ahead extends Date {
+    constructor(at: string | number = Date.now()) {
+      super(typeof at === 'string' && !/Z$|[+-]\d\d:\d\d$/.test(at) ? `${at}+08:00` : at);
+    }
+  }
   // Catches: a time that is read as UTC, so that everybody comes at the wrong hour.
   it('is written in the leader’s own time and kept as one moment', () => {
-    vi.stubEnv('TZ', 'Asia/Makassar');
+    vi.stubGlobal('Date', Ahead);
     expect(sessionOf({ title: ' Weekly  review ', at: '2027-01-05T20:30', link: 'example.com/live' })).toMatchObject({
       title: 'Weekly review',
       at: '2027-01-05T12:30:00.000Z',
