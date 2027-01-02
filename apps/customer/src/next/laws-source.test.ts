@@ -13753,7 +13753,6 @@ ui/rooms/group/page.tsx
   # still open, not counted: → open
   # to → from
   .is → value
-  =Signed → of
   =count → max·1
   =high → max·0.8 | abs#0:net
   =left → abs#0:off
@@ -13764,10 +13763,15 @@ ui/rooms/group/page.tsx
   =sure → unknown
   =volume → volume24h
   =zone → abs#0:off
+  Best trade → best
+  Every futures trade closed on #, #.# After fees and funding. → net
+  Last # of ## Each trade → net
+  Lost → losses
   Sessions() listed#0 → sessions
   Sessions() listed#1 → now
+  Won → gains
+  Worst trade → worst
   className=<span → net
-  of=<Signed → net
   unding and part closes on those so far: #. → taken
   useVolume() short#0 → volume
 ui/rooms/group/parts.tsx
@@ -15310,6 +15314,7 @@ live/rooms/payday/plan.ts → 1 | 2
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/rooms/shop/index.ts → 1 | 12
+live/rooms/your-ai/your-ai.feature.ts → 0 | 1
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
 live/say/ladder-line.ts → 0 | 3

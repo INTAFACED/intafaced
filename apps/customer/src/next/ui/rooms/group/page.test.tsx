@@ -164,15 +164,12 @@ it('puts the focus on the next market once one is removed', async () => {
       { shown: false, results: null },
       true,
     ),
-    off = (id: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`[aria-label="Remove ${id}"]`)!,
-    rests = (): Promise<void> => act(async () => void (await new Promise((ok) => setTimeout(ok, 200))));
+    off = (id: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`[aria-label="Remove ${id}"]`)!;
   change.mockImplementation(async (page, next) => (pages.set({ ...page, ...next }), null));
   off('ETH-PERP').focus();
   await act(async () => off('ETH-PERP').click());
-  await rests();
   expect(off('ETH-PERP')).toBeNull();
-  expect(document.activeElement).toBe(off('SOL-PERP'));
+  await vi.waitFor(() => expect(document.activeElement).toBe(off('SOL-PERP')));
   await act(async () => off('SOL-PERP').click());
-  await rests();
-  expect(document.activeElement).toBe(off('BTC-PERP'));
+  await vi.waitFor(() => expect(document.activeElement).toBe(off('BTC-PERP')));
 });

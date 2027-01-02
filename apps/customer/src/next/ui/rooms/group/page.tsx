@@ -496,9 +496,8 @@ export function Sessions({ page, off }: { page: GroupPage; off?: (id: string) =>
 }
 
 // ---- how the leader trades
+/** Where it stands alone it lies in a `bdi`: its sign stays before it, also where the page reads from the right. */
 const signed = (of: string): string => usd(of, { plus: true, places: 2 });
-/** An amount keeps its sign before it, also where the page reads from the right. */
-const Signed = ({ of }: { of: string }): JSX.Element => <bdi>{signed(of)}</bdi>;
 const DAY = 86_400_000;
 /** One bar for each day on which something closed, up or down from the same line and in the same measure. */
 function Days({ of: { days, from, asOf } }: { of: GroupResults }): JSX.Element | null {
@@ -558,7 +557,7 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
       {closed ? (
         <>
           <p className="gi-sum">
-            <b className={sure ? tone(net) : undefined}>{sure ? <Signed of={net} /> : 'Unknown'}</b>
+            <b className={sure ? tone(net) : undefined}>{sure ? <bdi>{signed(net)}</bdi> : 'Unknown'}</b>
             <span>{counted(closed, 'closed trade')}</span>
           </p>
           <Days of={of} />
@@ -567,14 +566,14 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
               <dt>Won</dt>
               <dd>{won}</dd>
               <dd className={tone(gains)}>
-                <Signed of={gains} />
+                <bdi>{signed(gains)}</bdi>
               </dd>
             </div>
             <div>
               <dt>Lost</dt>
               <dd>{lost}</dd>
               <dd className={tone(losses)}>
-                <Signed of={losses} />
+                <bdi>{signed(losses)}</bdi>
               </dd>
             </div>
             {even ? (
@@ -586,11 +585,11 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
             ) : null}
             <div>
               <dt>Best trade</dt>
-              <dd className={tone(best)}>{best === null ? '–' : <Signed of={best} />}</dd>
+              <dd className={tone(best)}>{best === null ? '–' : <bdi>{signed(best)}</bdi>}</dd>
             </div>
             <div>
               <dt>Worst trade</dt>
-              <dd className={tone(worst)}>{worst === null ? '–' : <Signed of={worst} />}</dd>
+              <dd className={tone(worst)}>{worst === null ? '–' : <bdi>{signed(worst)}</bdi>}</dd>
             </div>
           </dl>
         </>
@@ -612,7 +611,7 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
                 <small>
                   {capital(one.side)}, {day(Date.parse(one.closedAt))} {hour(Date.parse(one.closedAt))}
                 </small>
-                <span className={tone(one.net)}>{one.net === null ? 'Unknown' : <Signed of={one.net} />}</span>
+                <span className={tone(one.net)}>{one.net === null ? 'Unknown' : <bdi>{signed(one.net)}</bdi>}</span>
               </li>
             ))}
           </ul>
