@@ -168,6 +168,20 @@ test('with payment links on, what counts the promises of a wallet starts too, an
   assert.equal(both['svc-personal-pay'].PERSONAL_PAY_MONEY_URL, 'http://svc-money:4062');
 });
 
+// Catches: a real server that never comes up, because what refuses real dollars is started with the links.
+test('links with real dollars start without svc-money, which refuses them, and still name where it would stand', () => {
+  const owner = silent({ GET_PAID: 'on' });
+  owner.own['svc-get-paid'] = { GET_PAID_CHAIN_ID: '8453', GET_PAID_RPC_URL: 'https://node', GET_PAID_TOKEN: '0xd0' };
+  const { env, own } = made(owner);
+  assert.equal(env.COMPOSE_PROFILES, 'get-paid');
+  assert.equal(own['svc-get-paid'].GET_PAID_MONEY_URL, 'http://svc-money:4062');
+  assert.equal(own['svc-money']?.MONEY_CHAIN_ID, undefined);
+  assert.equal(own['svc-get-paid'].S2S_AUTH_MODE, 'keypair');
+  assert.equal(env.INTERNAL_SERVICE_SECRET, undefined, 'the service refuses to start in production with a word that all services know');
+  owner.env.ROOMS = 'money';
+  assert.throws(() => made(owner), /svc-money takes no real dollars/);
+});
+
 test("the owner's word wins over what we would take, and a room is told to those who ask it", () => {
   const owner = silent({ ROOMS: 'personal-pay, partner-desk', PUSH: 'on' });
   owner.own['svc-identity'] = { IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '300' };
