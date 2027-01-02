@@ -22,6 +22,7 @@ const N = String.raw`\$?(\d+(?:[.,]\d+)*)(?![\d%])(?!\s*(?:%|x\b|percent|prozent
     String.raw`(?<![\p{L}\d.,])${N}${CASH}\s*(?:of|from|out\s+of|von|aus)\s+(?:my|mir|meine[mnrs]?)(?!\p{L})`,
     'iu',
   ),
+  OWN_AT_ALL = /(?<!\p{L})(?:own|eigen(?!tlich|art)\p{L}*|propi[oa]s?)(?!\p{L})/iu,
   OWN_BEFORE = new RegExp(
     String.raw`(?<!\p{L})(?:my\s+own|eigene[mnrs]?|i(?:['’]?m|\s+am)?\s+(?:bring(?:ing)?|put(?:ting)?\s+(?:in|up))|${OWN_WORDS}(?:\s+(?:is|ist|of|von|sind))?)\s*:?\s+${N}(?!\p{L})`,
     'iu',
@@ -171,7 +172,12 @@ export function meantElse(
     );
   }
 
-  const own = amountIn(OWN_AFTER.exec(low) ?? OWN_BEFORE.exec(low) ?? OWN_FROM.exec(low));
+  const own =
+    amountIn(OWN_AFTER.exec(low) ?? OWN_BEFORE.exec(low) ?? OWN_FROM.exec(low)) ??
+    // Called their own in any other way: the amount is asked about, where the sentence holds it as it is. One the reader has multiplied already isn't in it.
+    (size !== null && OWN_AT_ALL.test(low) && new RegExp(String.raw`(?<![\d.,])${size.replace('.', '\\.')}(?![\d.,]*\d)`).test(low)
+      ? size
+      : null);
   if (sized(own)) {
     const times =
       draft?.do === 'open' ? draft.leverage : said.parts.map((p) => /^(\d+(?:\.\d+)?)× leverage$/.exec(p.means ?? '')?.[1]).find(Boolean);

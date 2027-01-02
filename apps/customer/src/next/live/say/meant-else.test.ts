@@ -32,6 +32,7 @@ it('asks about own money with the size it makes, and never takes it for the trad
   for (const line of [
     'my stake is 70 dollars, leverage ten, eth long, no stop',
     'eigenkapital 65 dollar, hebel acht, eth long, kein stop',
+    'eth long, 75 dollar sind mein eigenanteil, hebel sechs, kein stop',
     'eth long, I’m bringing 55 dollars, leverage 6, no stop',
   ])
     expect(say(line).draft, line).toBeNull();
