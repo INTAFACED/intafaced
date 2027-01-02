@@ -13,7 +13,7 @@ import { useSpeech } from '../../../speech/speech.ts';
 import { Sign, useKnown } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, undoneSays, waitsSays } from '../../../get-paid/words.ts';
+import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, shutSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
 import { thereSays } from '../../../get-paid/there.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
@@ -715,7 +715,8 @@ export type BuyerProps = SaleProps & {
 export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
-    { say, money } = useSpeech(),
+    speech = useSpeech(),
+    { say, money } = speech,
     now = useNow();
   if (!('value' in read)) return <Checking loading={read.is === 'loading'} />;
   const page = read.value;
@@ -773,7 +774,9 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
         <p role="status">
           {page.freeAt
             ? say('Nobody paid this. You can pay it here from {time}.', { time: clock(page.freeAt) })
-            : say('Somebody is paying this right now.')}
+            : page.opensAt
+              ? shutSays({ ...page, shut: page.shut }, speech)[1]
+              : say('Somebody is paying this right now.')}
         </p>
       ) : page.shut === 'overdue' || until <= now ? (
         <h2>{say('Expired')}</h2>

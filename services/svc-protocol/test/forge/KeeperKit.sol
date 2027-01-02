@@ -46,6 +46,8 @@ abstract contract KeeperKit {
     /// What gives more away waits this long, and only a day once a friend agreed.
     uint256 internal constant SLOW = 7 days;
     uint32 internal constant SILENCE = 180 days;
+    /// So long after the owner's key was last used the daily key says that the owner is there.
+    uint256 internal constant YEAR = 365 days;
 
     // Made afresh on every run: no key stands in the source.
     uint256[3] internal friendKey = [_key(), _key(), _key()];
@@ -92,7 +94,17 @@ abstract contract KeeperKit {
     }
 
     function _waits() internal pure returns (AccountKeeper.Waits memory) {
-        return AccountKeeper.Waits({slow: SLOW, agreed: DAY, recovery: 3 days, appeal: 7 days, overrule: 14 days, silence: 90 days, notice: 30 days});
+        return
+            AccountKeeper.Waits({
+                slow: SLOW,
+                agreed: DAY,
+                recovery: 3 days,
+                appeal: 7 days,
+                overrule: 14 days,
+                silence: 90 days,
+                notice: 30 days,
+                key: YEAR
+            });
     }
 
     /// 1,000 a day, 400 of it to any one address. Two friends claim it, and all three together overrule the owner's key.

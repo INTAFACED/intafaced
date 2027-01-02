@@ -70,7 +70,7 @@ node dist/plants.js --of wallet-promises
 
 A mistake that random days hardly ever meet names the scene that shows it.
 
-The nightly on main (`random-stories-nightly.yml`) looks whether every one of them still has its place (`--fits`) and plays a twelfth of them.
+The nightly on main (`random-stories-nightly.yml`) looks whether every one of them still has its place (`--fits`) and plays twelve of them, each until a day goes wrong or half an hour is over.
 
 `src/bank/scenes.ts` plays what once went wrong at the bank, without any dice. They were red on the bank that had those faults.
 

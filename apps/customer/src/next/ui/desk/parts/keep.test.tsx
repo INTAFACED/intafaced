@@ -51,6 +51,8 @@ test.each([
   // 8.75 of it would go, in steps of 0.1: never more than was asked.
   ['12,5%', '0.87'],
   ['1,5,5', undefined],
+  // Twelve hundred of ten is refused, as the app writes thousands: never 1.2, which would close nearly all of it.
+  ['1,200', undefined],
 ])('a size to keep of %s closes %s', async (typed, share) => {
   document.body.innerHTML = '<div id="root"></div>';
   const root = createRoot(document.getElementById('root')!);

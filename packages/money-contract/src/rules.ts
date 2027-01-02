@@ -105,7 +105,11 @@ export interface Said {
   /** The most in 24 hours. Null: nobody has set one. */
   readonly day: bigint | null;
   /** A higher one that they asked for. It counts from then on at the earliest, and only once `ripe` has made it `day`. */
-  readonly next: { readonly day: bigint | null; readonly from: string } | null;
+  readonly next: {
+    readonly day: bigint | null;
+    readonly from: string;
+    /** Left out: a day before `from`. */ readonly asked?: string;
+  } | null;
 }
 export const NOTHING_SAID: Said = { offSince: null, day: null, next: null };
 export const DAY_MS = 86_400_000;
@@ -123,6 +127,8 @@ export const ANY: Most = { day: null, bills: null };
 export interface When {
   readonly now: number;
   readonly most: Most;
+  /** A device or an address on which its owner would have heard of a raise went just before. So it waits two days and not one. */
+  readonly unheard?: boolean;
 }
 const lowest = (a: bigint | null, b: bigint | null): bigint | null => (a === null ? b : b === null || a < b ? a : b);
 /** Nobody gets above this, however long they wait. */
@@ -132,14 +138,17 @@ const comesTo = (day: bigint | null, most: Most): bigint | null => (day === null
 /** The limit that holds now: theirs, or what everybody has. */
 export const dayNow = ({ day }: Said, { most }: Pick<When, 'most'>): bigint | null => comesTo(day, most);
 /** Another limit: less holds at once, and more, or none, has to wait a day. Nobody gets above the app's own. */
-export function withDay(said: Said, asked: bigint | null, { now, most }: When): Said {
+export function withDay(said: Said, asked: bigint | null, { now, most, unheard = false }: When): Said {
   const [will, holds] = [comesTo(asked, most), dayNow(said, { most })];
   const day = will === most.day ? null : will;
   if (will === holds || (will !== null && (holds === null || will < holds))) return { ...said, day, next: null };
   // Asked for again it doesn't begin to wait anew. Another one does, also one that is lower than the one that waits.
   if (said.next !== null && comesTo(said.next.day, most) === will) return said;
-  return { ...said, next: { day, from: new Date(now + DAY_MS).toISOString() } };
+  return { ...said, next: { day, from: new Date(now + (unheard ? 2 : 1) * DAY_MS).toISOString(), asked: new Date(now).toISOString() } };
 }
+/** When a raise that waits was asked for. */
+export const askedAt = ({ from, asked }: NonNullable<Said['next']>): number =>
+  asked === undefined ? Date.parse(from) - DAY_MS : Date.parse(asked);
 /** Whatever stops an account, as svc-identity says it: whether it does now, and when it began or when the last one ended. In milliseconds. */
 export interface Stopped {
   readonly now: boolean;
@@ -153,7 +162,7 @@ export function ripe(said: Said, now: number, stopped: Stopped): Said {
   const { next } = said;
   if (next === null) return said;
   const from = Date.parse(next.from);
-  if (stopped.now || (stopped.changedAt !== null && stopped.changedAt >= from - DAY_MS)) return { ...said, next: null };
+  if (stopped.now || (stopped.changedAt !== null && stopped.changedAt >= askedAt(next))) return { ...said, next: null };
   return from <= now ? { ...said, day: next.day, next: null } : said;
 }
 
