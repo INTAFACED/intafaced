@@ -1,8 +1,6 @@
 const l = await open('laptop');
-await l.page.getByRole('textbox',{name:'You pay $'}).fill('500');
-await l.page.waitForTimeout(2000);
-const names = await kit.pressable(l.page);
-await l.page.getByRole('button',{name:/^Hold to buy|^Buy .*SOL|^Review/i}).last().click({timeout:6000}).catch(()=>{});
-await l.page.waitForTimeout(4000);
-await l.snap('buy-sol-review-laptop');
-return [names, (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700), await kit.pressable(l.page)];
+const b = l.page.getByRole('button',{name:'Hold to buy SOL'});
+await b.hover(); await l.page.mouse.down(); await l.page.waitForTimeout(2800); await l.page.mouse.up();
+await l.page.waitForTimeout(10000);
+await l.snap('bought-sol-laptop');
+return [(await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700), await kit.pressable(l.page)];
