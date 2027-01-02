@@ -1,0 +1,20 @@
+await t.long('BTC', 1000, { stop: 48000, target: 75000 });
+await t.go('/');
+for (const words of ['take profit', 'stop loss', 'target']) {
+  print(words, '=>', (await t.ask(words)).slice(0, 300));
+  await t.snap('home-' + words.replace(' ', '-'));
+  await page.keyboard.press('Escape');
+}
+const phone = await open('phone');
+await phone.go('/');
+for (const words of ['take profit', 'stop loss']) {
+  const box = phone.page.getByRole('combobox').filter({ visible: true });
+  if (!(await box.count())) await phone.page.getByRole('button', { name: /search/i }).filter({ visible: true }).first().tap();
+  print('phone', words, '=>', (await phone.ask(words)).slice(0, 300));
+  await phone.snap('home-' + words.replace(' ', '-'));
+}
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await page.reload();
+await t.go('/');
+print('es =>', (await t.ask('take profit')).slice(0, 300));
+await t.snap('home-es-take-profit');
