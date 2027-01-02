@@ -208,5 +208,5 @@ export async function play({
   if (result.broken.staysSignedIn) globalThis.__ready = null;
   if (plant && !again && !result.broken[PLANTS[plant].rule])
     writeFileSync(`${out}.missed.json`, JSON.stringify(beside(seen, PLANTS[plant].rule)));
-  return { code, out, bin, log: w.log(), said, ...result };
+  return { code, out, bin, start, log: w.log(), said, ...result };
 }

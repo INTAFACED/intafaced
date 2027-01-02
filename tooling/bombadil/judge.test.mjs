@@ -34,11 +34,13 @@ test('a reversal is one yes for the way out and the way in, and a cancel is a ye
     'sentOnlyAfterYes',
   ]);
 });
-test('a ladder is one yes for each of its rungs and no more', () => {
-  const ladder = press('Confirm buy BTC with 3 orders', 'Review · Buy BTC with 3 orders');
-  const rungs = ['r1', 'r2', 'r3', 'r4'].map((name, i) => sent(order(), 1500 + i, name));
-  assert.deepEqual(told({ yes: [ladder], sent: rungs.slice(0, 3) }), []);
-  assert.deepEqual(told({ yes: [ladder], sent: rungs }), ['sentOnlyAfterYes']);
+test('a ladder is one yes for each of its rungs and no more, whichever way it goes', () => {
+  for (const side of ['buy', 'sell']) {
+    const ladder = press(`Confirm ${side} BTC with 3 orders`, `Review · ${side === 'buy' ? 'Buy' : 'Sell'} BTC with 3 orders`);
+    const rungs = ['r1', 'r2', 'r3', 'r4'].map((name, i) => sent(order({ side }), 1500 + i, name));
+    assert.deepEqual(told({ yes: [ladder], sent: rungs.slice(0, 3) }), []);
+    assert.deepEqual(told({ yes: [ladder], sent: rungs }), ['sentOnlyAfterYes']);
+  }
 });
 test('a yes to sell is none to buy', () => {
   const sells = press('Confirm sell BTC futures', 'Review · Sell BTC futures Sell 0.01 BTC');
@@ -73,6 +75,15 @@ test('with one-click on, one press is a yes to one order of that side and coin, 
   const closes = { ...key, words: 'One press: Close 4 SOL', review: 'Close 4 SOL' };
   assert.deepEqual(told({ yes: [closes], sent: [sells('4', { side: 'buy', reduceOnly: true })] }), []);
   assert.deepEqual(told({ yes: [closes], sent: [sells('4', { side: 'buy' })] }), ['sentOnlyAfterYes']);
+});
+test('the price and the stop beside the key are those that leave at one press', () => {
+  const key = { how: 'once', words: 'One press: Sell 5,714 ADA', label: null, at: 1000 };
+  const beside = { ...key, review: 'Sell 5,714 ADA · Sell 5,714 ADA at 0.70001 · SL 0.71401' };
+  const sells = { ...order({ symbol: 'ADA-PERP', side: 'sell', type: 'limit', amount: '5714', price: '0.70001' }), clientOrderKey: 'e' };
+  const stop = (price) => ({ ...sells, side: 'buy', reduceOnly: true, parentClientOrderKey: 'e', trigger: { role: 'stop_loss', price } });
+  const both = (price) => sent({ kind: 'place_orders', orders: [sells, stop(price)] });
+  assert.deepEqual(told({ yes: [beside], sent: [both('0.71401')] }), []);
+  assert.deepEqual(told({ yes: [beside], sent: [both('0.72')] }), ['reviewedIsSent']);
 });
 test('closing all and cancelling in one yes is a yes to every close, and a cancel alone to none', () => {
   const closes = (symbol, name) => ({ ...sent(order({ symbol, side: 'sell', amount: '1', reduceOnly: true })), name });
