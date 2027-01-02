@@ -1,2 +1,5 @@
-print('--ACTIVITY\n' + (await page.locator('body').innerText()).slice(0,900));
-print(await page.evaluate(() => [...document.querySelectorAll('img')].filter(i => i.offsetParent && /coins/.test(i.src)).map(i => i.getAttribute('src') + (i.naturalWidth ? '' : ' BROKEN')).join(' ')));
+await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await page.waitForTimeout(3500); await t.snap('buy-laptop');
+print(page.url().replace(/.*invalid/,'')); print((await page.locator('body').innerText()).slice(0,900));
+const imgs = () => page.evaluate(() => [...document.querySelectorAll('.face, img[src*="/coins/"]')].filter(i => i.offsetParent).map(i => { const m = i.matches('img') ? i : i.querySelector('img'); return m ? (m.getAttribute('src').replace('/coins/','') + (m.complete && !m.naturalWidth ? ' BROKEN' : '')) : 'LETTERS ' + i.textContent; }).join(' '));
+print(await imgs()); print((await kit.pressable(page)).slice(0,1500));
