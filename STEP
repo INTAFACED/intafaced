@@ -1,7 +1,6 @@
 const pg = page;
-await t.go('/money'); await pg.waitForTimeout(1500);
-await pg.getByRole('button', { name: 'Get paid', exact: true }).first().click(); await pg.waitForTimeout(3000);
-await pg.getByRole('button', { name: /^Take a payment/ }).click(); await pg.waitForTimeout(5000);
-await t.snap('till-start');
+await pg.getByRole('button', { name: 'Not now' }).click(); await pg.waitForTimeout(1000);
+await pg.keyboard.type('4.50'); await pg.waitForTimeout(2000);
+await t.snap('till-typed');
 const b = await pg.locator('body').innerText();
-return { url: pg.url().replace(/^https?:\/\/[^/]+/,''), body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+700).replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(200,1500) };
+return { body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+900).replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(200,1500) };
