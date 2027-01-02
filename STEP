@@ -1,12 +1,13 @@
 const close = page.getByRole('button', {name:'Close the manual'}); if (await close.count()) await close.click();
 const box = page.getByRole('textbox', {name:/Your idea/});
 const ideas = {
- bail: 'Buy BTC when it falls 5% in a day, dump it at +4, bail at -5',
- tonight: 'Buy BTC tonight at 8, sell after 1 day',
- berlin: 'Buy BTC every day at 9 Berlin time, sell after 1 day',
- night: 'Buy BTC every night at 2, sell after 1 day',
- midnight: 'Buy BTC on the daily chart when it closes above the 20 SMA, sell at midnight',
- lines: 'Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below'
+ linesStop: 'Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below, stop 5%',
+ berlinTest: 'buy btc at 9 berlin time, sell after 3 hours, stop 4%',
+ berlinDay: 'Buy BTC every day at 9 Berlin time, sell after 3 hours, stop 4%',
+ londonDay: 'Buy BTC every day at 9 London time, sell after 3 hours, stop 4%',
+ tonightNY: 'buy btc tonight at 8 new york time, sell after 3 hours, stop 4%',
+ friday: 'Buy BTC Friday night at 2, sell after 3 hours, stop 4%',
+ span: 'Buy BTC between 1 and 4 at night, sell after 3 hours, stop 4%'
 };
 for (const [k, v] of Object.entries(ideas)) {
   await page.goto(page.url().split('?')[0]); await page.waitForTimeout(2500);
