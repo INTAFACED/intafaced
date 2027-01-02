@@ -1,4 +1,4 @@
-await m.getByRole('button',{name:/^Protected money/}).first().click();
-await m.waitForTimeout(7000);
-await m.screenshot({ path: '/tmp/none.png' }).catch(()=>{});
-return [(await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), (await kit.pressable(m)).slice(-700)];
+await m.getByRole('button',{name:/^Protected money/}).first().click({force:true, timeout:10000}).catch(e=>e.message.slice(0,200));
+await m.waitForTimeout(8000);
+await m.screenshot({ path: '/tmp/w5988v/gh/m-protect.webp', type: 'png' }).catch(()=>{});
+return (await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1000);
