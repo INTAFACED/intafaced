@@ -1,0 +1,6 @@
+globalThis.me = await kit.openTester({ size: 'laptop', shotName: (x) => `me-${x}.webp` });
+me.who = kit.freshTester();
+await me.page.goto('/');
+await me.page.waitForTimeout(1500);
+await me.snap('01');
+return 'ok';
