@@ -1,8 +1,7 @@
-const p = globalThis.ph.page; const rows = async (q) => ((await q.locator('body').innerText()).replace(/\n+/g, ' · ').match(/Test Apartment · (?!•)[^·]+ · [^·]+ · [^·]+/g) ?? ['no row']).join(' || ');
-await p.waitForTimeout(30000); await p.goto('/my/pay'); await p.waitForTimeout(6000); print('phone pay: ' + await rows(p));
-await page.goto('/my/pay/invoice/new'); await page.waitForTimeout(5000); print('last: ' + (await page.locator('.py-invoice').innerText()).replace(/\n+/g, ' · ').slice(0, 420));
-await page.goto('/activity'); await page.waitForTimeout(5000); print('activity: ' + ((await page.locator('body').innerText()).replace(/\n+/g, ' · ').match(/[^·]*(Test Apartment|1,?500)[^·]*·[^·]*·[^·]*/g) ?? []).slice(0, 6).join(' || ')); await t.snap('activity');
-await page.goto('/my/pay/invoice/new'); await page.waitForTimeout(4000);
+await kit.clock('2027-01-04T11:20:00.000Z'); await page.waitForTimeout(10000);
+await page.goto('/my/pay/invoice/new'); await page.waitForTimeout(5000);
 await page.getByLabel('Original invoice').fill('From: Test Apartment\nAccount: 0000000001\nRouting number: 000000000\nTotal: USD 1,600.00\nDue: 2027-02-20\nReference: RENT-FEB'); await page.waitForTimeout(1200);
 await page.getByRole('button', { name: 'Check account with bank' }).click(); await page.waitForTimeout(6000);
-print('next: ' + (await page.locator('.py-invoice').innerText()).replace(/\n+/g, ' · ').slice(0, 700)); await t.snap('next-rent');
+print('next: ' + (await page.locator('.py-invoice').innerText()).replace(/\n+/g, ' · ').slice(0, 600)); await t.snap('next-rent');
+await page.getByRole('button', { name: /Change details/ }).click(); await page.waitForTimeout(1500); const box = page.getByLabel('Original invoice');
+if (await box.count()) { await box.fill('From: Test Apartment\nAccount: 0000000001\nRouting number: 000000000\nTotal: USD 1,700.00\nDue: 2027-02-20\nReference: RENT-FEB'); await page.waitForTimeout(1000); await page.getByRole('button', { name: 'Check account with bank' }).click(); await page.waitForTimeout(6000); print('13% more: ' + (await page.locator('.py-invoice').innerText()).replace(/\n+/g, ' · ').slice(0, 500)); }
