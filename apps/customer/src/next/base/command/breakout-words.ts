@@ -21,7 +21,8 @@ const WAITS = new RegExp(
 export const waitsToBreak = (line: string): boolean => WAITS.test(line);
 
 /** Said where a sale waits for a price in words that no reader takes whole. */
-export const SELL_LATER = 'This waits for a price. Say it as “sell my btc if it drops to 48000”, or “sell stop btc 48000 $1000 stop 2%”.';
+export const SELL_LATER =
+  'This waits for a price. Say “close my btc if it drops to 48000” for a trade, or “sell stop btc 48000 $1000 stop 2%” for a new short.';
 
 /** "Break even at 60": where a stop should go later, and no price to come in at. */
 export const evenLater = (line: string): string | null =>
