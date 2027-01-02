@@ -30,6 +30,15 @@ export function afterQuietPress(rows: Json, press: QuietPress): Json | null {
   return gone.length === press.gone.length && gone.every(isAlone) ? rows.filter((row) => !isGone(row)) : null;
 }
 
+/** A stop or a take profit that only closes reserves no money while it waits, so setting one or taking it back changes none. Any other order may. */
+export function sparesMoneyOf(lists: readonly Json[], press: QuietPress): boolean {
+  const touched =
+    'added' in press
+      ? [press.added]
+      : lists.flatMap((rows) => (Array.isArray(rows) ? rows.filter((row) => holdsAny([row], press.gone)) : []));
+  return touched.length > 0 && touched.every((row) => isObj(row) && row.isTrigger === true && row.reduceOnly === true);
+}
+
 export const holdsAny = (rows: Json, names: readonly string[]): boolean =>
   Array.isArray(rows) && rows.some((row) => isObj(row) && names.some((name) => row.cloid === name || String(row.oid) === name));
 

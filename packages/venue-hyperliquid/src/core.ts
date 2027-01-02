@@ -24,7 +24,7 @@ import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket }
 import { HL_TESTNET, type HlNetwork } from './network.js';
 import { HyperliquidNetworkRefusedError } from './signing.js';
 import { atMarks } from './reprice.js';
-import { afterQuietPress, holdsAny, type QuietPress } from './own-press.js';
+import { afterQuietPress, holdsAny, sparesMoneyOf, type QuietPress } from './own-press.js';
 import { CARRIED_READS, listOf, MONEY_READS, OVER_TIME_READS, StandingAnswers } from './standing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
@@ -78,8 +78,8 @@ const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeA
 /** Changed by an action we send ourselves, which drops them, or on the exchange's own page, where an order then says so. */
 const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents']);
 const MARKET_LISTS = new Set(['meta', 'spotMeta']);
-/** An account's money and what it has waiting: until they were there once, nothing of it can be shown. */
-const SHOWN_FIRST = new Set(['clearinghouseState', 'spotClearinghouseState', 'frontendOpenOrders']);
+/** Money weighs 2 and a list 20, so it goes before whatever hasn't waited so much longer: ten people see theirs for what one list costs. */
+const MONEY_AHEAD_MS = 20_000;
 /** So long a figure that is there, only old, lets go before it what was never there. */
 const NEWCOMERS_MS = 4_000;
 const LACKED_MS = 60_000;
@@ -773,7 +773,10 @@ export abstract class HyperliquidCore {
   protected standsNow(user: string): StandsNow {
     const { standing } = this;
     const answers = [...this.kept].filter(
-      ([key, one]) => one.user === user && CARRIED_READS.has(one.type) && (standing?.trueUntil(key, user) ?? null) !== null,
+      ([key, one]) =>
+        one.user === user &&
+        (CARRIED_READS.has(one.type) || MONEY_READS.has(one.type)) &&
+        (standing?.trueUntil(key, user) ?? null) !== null,
     );
     return { user, atMs: this.clock().getTime(), epoch: this.epochOf(user, 'userFillsByTime'), answers: new Map(answers) };
   }
@@ -784,7 +787,11 @@ export abstract class HyperliquidCore {
     const coin = 'added' in press && isObj(press.added) ? String(press.added.coin) : null;
     // A perp DEX's markets carry its name, as in `xyz:TSLA`.
     const dex = coin === null ? null : coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '';
+    const lists = [...answers.values()].filter(({ type }) => type === 'frontendOpenOrders').map(({ text }) => parseJson(text));
+    const sparesMoney = sparesMoneyOf(lists, press);
     for (const [key, one] of answers) {
+      const isMoney = MONEY_READS.has(one.type);
+      if (isMoney && !sparesMoney) continue;
       const now = this.kept.get(key);
       if (now !== undefined && now.askedMs !== one.askedMs) continue;
       let { text } = one;
@@ -796,7 +803,7 @@ export abstract class HyperliquidCore {
         text = JSON.stringify(patched);
       }
       if (this.standing.carry({ key, user, text, fromMs: atMs }))
-        this.kept.set(key, { ...one, text, atMs: this.clock().getTime(), askedMs: atMs });
+        this.kept.set(key, { ...one, text, atMs: this.clock().getTime(), askedMs: isMoney ? one.askedMs : atMs });
     }
   }
 
@@ -997,7 +1004,8 @@ export abstract class HyperliquidCore {
     for (const [one, { askedMs }] of this.lackingSince) if (now - askedMs >= LACKED_MS) this.lackingSince.delete(one);
     const sinceMs = this.lackingSince.get(key)?.sinceMs ?? now;
     this.lackingSince.set(key, { sinceMs, askedMs: now });
-    const isNew = MODE_READS.has(type) || MARKET_LISTS.has(type) || (SHOWN_FIRST.has(type) && !this.kept.has(key));
+    if (MONEY_READS.has(type)) return { key, sinceMs: sinceMs - MONEY_AHEAD_MS, isLater: false };
+    const isNew = MODE_READS.has(type) || MARKET_LISTS.has(type) || (type === 'frontendOpenOrders' && !this.kept.has(key));
     return { key, sinceMs: isNew ? sinceMs : sinceMs + NEWCOMERS_MS, isLater: !isNew && (RARE_READS.has(type) || isLongList(type)) };
   }
 

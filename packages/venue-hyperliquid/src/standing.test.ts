@@ -330,6 +330,17 @@ describe('an order of ours that traded nothing', () => {
     expect(await list(s)).toEqual({ oids: [], asked: [] });
   });
 
+  // Catches: the money of everybody who moves a stop being read four times over, and a limit order that reserves money nobody sees leave.
+  it.each([
+    ['a stop that only closes', { ...STOP, reduceOnly: true }, []],
+    ['an order that may reserve money', { ...STOP, isTrigger: false }, ['clearinghouseState']],
+  ])('leaves the money as it was only if it is %s', async (_, added, asked) => {
+    const s = setup();
+    await s.settle();
+    s.venue.quiet({ added });
+    expect(await s.look(STATE)).toEqual(asked);
+  });
+
   // Catches: a stop that went off at the same moment and is shown as waiting, and two orders at once of which the list knows one.
   it.each([
     ['a trade was heard of before the answer', (s: ReturnType<typeof setup>) => s.venue.quiet({ added: STOP }, () => s.trade(OTHER, ME))],

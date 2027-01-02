@@ -178,6 +178,8 @@ export class StandingAnswers {
       person.known.set(`${ORDERS}:${listOf(key)}`, { ...said, askedMs: this.now(), knowsMs, sameSinceMs: this.now() });
       for (const coin of said.coins) this.follow(coin);
     }
+    const money = MONEY_READS.has(last.type) ? person.known.get(`${last.type}:${listOf(key)}`) : undefined;
+    if (money !== undefined) person.known.set(`${last.type}:${listOf(key)}`, { ...money, knowsMs });
     person.answers.set(key, { ...last, knowsMs, isNone: text === '[]', isCarried: true });
     return true;
   }
