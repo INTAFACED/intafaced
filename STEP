@@ -1,5 +1,6 @@
 const pg = p.page;
-await press2(pg, pg.getByRole('button',{name:'Hold to protect'})); await kit.wait(20000);
+const b = pg.getByRole('button',{name:'Hold to protect'}); await b.scrollIntoViewIfNeeded(); await kit.wait(500);
+await press2(pg, b); await kit.wait(25000);
 await p.snap('b9-protected');
 print((await pg.locator('body').innerText()).slice(-900));
 print(JSON.stringify(await kit.pressable(pg)).slice(0,900));
