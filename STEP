@@ -1,4 +1,6 @@
-print(await page.evaluate(()=>location.pathname+' '+document.body.innerText.replace(/\n/g,' ').slice(0,1800)));
-await t.snap('now');
-await page.goto('/more/borrow').catch(()=>{}); await page.waitForTimeout(5000); await t.snap('borrow'); 
-print(await page.evaluate(()=>location.pathname+' '+[...document.querySelectorAll('input')].map(e=>e.getAttribute('aria-label')||e.placeholder||e.closest('label')?.innerText).join('|')+ ' '+document.body.innerText.replace(/\n/g,' ').slice(0,900)));
+print(await t.close('BTC'));
+await t.go('/money'); await page.getByText('Coins you can own').first().waitFor();
+await page.getByRole('button',{name:/^Bitcoin.*Buy/}).first().click(); await page.waitForTimeout(1500);
+const i=page.locator('input').last(); print(await i.evaluate(e=>e.closest('section,form,label')?.innerText.slice(0,200))); await i.fill('3000'); await page.waitForTimeout(1500); await t.snap('coinbuy');
+await page.getByRole('button',{name:/^Review/}).last().click();
+const h=page.getByRole('button',{name:/^Hold to/}).last(); await h.waitFor({timeout:15000}); print(await h.innerText()); await h.click({delay:2500}); await page.waitForTimeout(4000); await t.snap('coinbought');
