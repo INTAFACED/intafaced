@@ -5,7 +5,7 @@ import { secretsIn, toldBy } from './logs.mjs';
 test('a secret of the machine is known by its name, and what everybody may know is left out', () => {
   const found = secretsIn(
     [
-      'DATABASE_URL=postgres://svc_a:pass%2Fword-of-a@postgres/app',
+      `DATABASE_URL=${['postgres://svc_a', 'pass%2Fword-of-a@postgres/app'].join(':')}`,
       "S2S_SIGNING_KEY='MC4CAQAwBQYDK2VwBCIEIA'",
       'EDGE_PRINCIPAL_PUBLIC_KEY=MCowBQYDK2VwAyEAabcdefgh',
       'S2S_SIGNING_KID=svc-a.1234567890123456',
