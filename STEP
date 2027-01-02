@@ -1,7 +1,11 @@
-await me.page.getByPlaceholder('Email').fill(me.who.email).catch(() => me.page.getByLabel('Email').fill(me.who.email));
+const code = await me.mailedCode(me.who.email, 'signup-code');
+await me.page.keyboard.type(String(code), { delay: 60 });
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 8000 });
+await me.page.waitForTimeout(400);
+const b = me.page.getByRole('button', { name: 'Verify email' });
+let pressed = false;
+if (await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click({ timeout: 3000 }).then(() => pressed = true).catch(() => {}); }
 await me.page.waitForTimeout(700);
 const d = Date.now() - s;
-await me.snap('05');
-return d;
+await me.snap('06');
+return [d, pressed];
