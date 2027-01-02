@@ -1,7 +1,7 @@
 /** The pretend partner, broken on purpose in one way. Each way has to fail the exam, or the exam proves nothing. */
 import { randomUUID } from 'node:crypto';
 import { TERMS } from '../terms.mjs';
-import { open as openGood } from './pretend.mjs';
+import { ANSWERS, open as openGood } from './pretend.mjs';
 import { NoAnswer } from './wire.mjs';
 
 /** The second time the same order comes, it does it again: under another number the good one can't know that it has. */
@@ -163,14 +163,38 @@ export const WAYS = {
       return said.state === 'returned' ? { ...said, state: 'arrived' } : said;
     },
   },
+  wholeback: {
+    about: 'gets a payment back, and gives back once more what its shop had given back already',
+    breaks(ask) {
+      const [given, back] = [new Map(), new Set()];
+      return async (q) => {
+        const said = await ask(q);
+        if (q.op === 'refund' && said.state === 'done') given.set(q.of, (given.get(q.of) ?? 0n) + BigInt(q.minor));
+        if (q.op === 'lookup' && said.state === 'returned') back.add(q.ref);
+        if (q.op !== 'rupiah') return said;
+        const more = [...back].reduce((all, ref) => all + (given.get(ref) ?? 0n), 0n);
+        return { ...said, balance: String(BigInt(said.balance) + more) };
+      };
+    },
+  },
   unread: {
     about: 'hasn’t said yes to whose loss a late word is',
-    agreed: [TERMS.newNumber],
+    agreed: Object.values(TERMS).filter((one) => one !== TERMS.aDay),
     breaks: (ask) => ask,
   },
   unlooked: {
     about: 'hasn’t said yes to looking before it signs a refund under a new number',
-    agreed: [TERMS.aDay],
+    agreed: Object.values(TERMS).filter((one) => one !== TERMS.newNumber),
+    breaks: (ask) => ask,
+  },
+  unanswered: {
+    about: 'says how a guest gets rupiah that it keeps, and not whom they ask',
+    answers: { ...ANSWERS, kept: { ...ANSWERS.kept, who: ' ' } },
+    breaks: (ask) => ask,
+  },
+  more: {
+    about: 'hasn’t said yes to giving back no more than came',
+    agreed: Object.values(TERMS).filter((one) => one !== TERMS.neverMore),
     breaks: (ask) => ask,
   },
   nameless: {
@@ -186,6 +210,6 @@ export const name = 'the partner that is broken on purpose';
 export async function open(folder, way = 'midnight') {
   if (!Object.hasOwn(WAYS, way)) throw new Error(`One of: ${Object.keys(WAYS).join(', ')}`);
   const good = await openGood(folder);
-  const { about, breaks, agreed = good.agreed } = WAYS[way];
-  return { ...good, agreed, about: `It ${about}.`, ask: breaks(good.ask, good) };
+  const { about, breaks, agreed = good.agreed, answers = good.answers } = WAYS[way];
+  return { ...good, agreed, answers, about: `It ${about}.`, ask: breaks(good.ask, good) };
 }
