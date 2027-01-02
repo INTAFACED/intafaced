@@ -1,16 +1,3 @@
-await me.page.mouse.move(1155, 796);
-const s = Date.now();
-const seen = [];
-await me.page.mouse.down();
-while (Date.now() - s < 5000) {
-  const gone = await me.page.getByText(/^Hold to buy BTC$|^Keep holding until it is full$|^Not sent\. Hold to buy BTC$/).first().innerText({ timeout: 150 }).catch(() => 'button gone');
-  const big = await me.page.getByText(/^\$99\.\d\d$/).first().innerText({ timeout: 150 }).catch(() => '-');
-  const line = gone + ' ' + big;
-  if (!seen.length || seen.at(-1)[1] !== line) seen.push([Date.now() - s, line]);
-  if (gone === 'button gone') break;
-  await me.page.waitForTimeout(60);
-}
-await me.page.mouse.up();
-await me.page.waitForTimeout(700);
-await me.snap('20');
-return JSON.stringify([seen, Date.now() - s]);
+await me.page.mouse.click(1330, 100);
+await me.page.waitForTimeout(900);
+await me.snap('21');
