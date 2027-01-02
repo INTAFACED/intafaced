@@ -1,1 +1,8 @@
-return (await page.locator('body').innerText()).slice(0,1500)
+await o.page.keyboard.press('Escape');
+await o.page.getByRole('button',{name:'Close'}).click().catch(()=>{});
+const out=[];
+await o.go('/money'); await o.snap('o-money');
+out.push((await o.page.locator('body').innerText()).slice(0,1800));
+await o.page.keyboard.press('Control+k'); await o.page.keyboard.type('card'); await o.page.waitForTimeout(1500); await o.snap('o-search-card');
+out.push((await o.page.locator('body').innerText()).slice(-900));
+return out.join('\n=====\n');
