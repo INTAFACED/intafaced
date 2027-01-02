@@ -6230,13 +6230,16 @@ ui/columns/half.ts
 ui/columns/holds.tsx
   =now → value
 ui/columns/home-dollars.ts
-  =free → amount
+  =free → spend | amount
   =loan → borrowed.cents | borrowed
   =preview → cash
+  =value → value
+  =whole → noBetter#0:value
   Borrowed .value → neg#0:value
   Set aside .value → sub#0:total | sub#1:free
   useHomeDollars() spendingRows#0 → value
   useHomeDollars() spendingRows#1 → value
+  useHomeDollars() spendingRows#2 → value
 ui/columns/home.tsx
   # ### take profits from take profit, # of it# .at → trigger
   # ### take profits from take profit, # of it# .near → trigger
@@ -15843,7 +15846,7 @@ ui/columns/doors.tsx → 1 | 1
 ui/columns/ended-idea.tsx → 2 | 6
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
-ui/columns/home-dollars.ts → 3 | 0
+ui/columns/home-dollars.ts → 4 | 0
 ui/columns/home.tsx → 27 | 6
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 17 | 20
