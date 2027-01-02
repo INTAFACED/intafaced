@@ -1,11 +1,9 @@
 const p = globalThis.p, mm = globalThis.mm;
 const body = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' · ');
 await p.goto('/uc/account'); await p.waitForTimeout(4500);
-await p.locator('button:visible').filter({ hasText: /Language|Bahasa|Indonesia/ }).first().click(); await p.waitForTimeout(1500);
-const all = p.locator('button:visible, [role=option]:visible, [role=radio]:visible, label:visible, a:visible').filter({ hasText: /Espa|Spanish|Spanyol/ }); print('es ' + (await all.allInnerTexts()).join('|').slice(0, 200));
-if (await all.count()) await all.last().click(); await p.waitForTimeout(4000); print('lang ' + (await p.locator('html').getAttribute('lang')));
+await p.locator('button:visible').filter({ hasText: /^Language/ }).first().click(); await p.waitForTimeout(4500); print('lang ' + (await p.locator('html').getAttribute('lang')));
 await p.goto('/my/pay'); await p.waitForTimeout(6500);
-if (!(await p.locator('.veil').count())) { await p.locator('button:visible').filter({ hasText: /\$300/ }).filter({ hasText: /agar|paid/ }).first().click(); await p.waitForTimeout(2500); }
-print('ES ITEM ' + (await body()).slice(-470)); await mm.t.snap('spanish-item'); await p.keyboard.press('Escape'); await p.waitForTimeout(1200);
+if (!(await p.locator('.veil').count())) { await p.locator('button:visible').filter({ hasText: /\$300/ }).filter({ hasText: /desconect/ }).first().click(); await p.waitForTimeout(2500); }
+print('ES ITEM ' + (await body()).slice(-420)); await mm.t.snap('spanish-item'); await p.keyboard.press('Escape'); await p.waitForTimeout(1200);
 const f = p.locator('input:visible').last(); await f.click(); await f.fill(globalThis.qname + ' 300'); await p.waitForTimeout(3000); await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
-const c = await body(); const j = c.indexOf('Tu límite'); print('ES REFUSED ' + c.slice(Math.max(0, j - 30), j + 520)); await mm.t.snap('spanish-refused');
+const c = await body(); const j = c.indexOf('Tu límite deja'); print('ES REFUSED ' + c.slice(Math.max(0, j - 30), j + 520)); await mm.t.snap('spanish-refused');
