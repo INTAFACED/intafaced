@@ -1,6 +1,4 @@
-const back = page.getByRole('button', { name: 'Go back' }); if (await back.count()) await back.first().click(); await page.waitForTimeout(1500); await t.go('/money'); const a = await t.long('BTC', 1000, { stop: 45000 });
-await t.snap('long-l');
-const b = await t.close('BTC', { half: true }); const c = await t.close('BTC');
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('after-trade-l');
-const s = await page.locator('body').innerText();
-return JSON.stringify(a).slice(0,500) + '\nHALF ' + JSON.stringify(b).slice(0,250) + '\nCLOSE ' + JSON.stringify(c).slice(0,250) + '\n' + s.split('Everything you have').pop().slice(0,80) + ' | ' + s.split('Month by month').pop().slice(0,400);
+const x = page.getByRole('button', { name: 'Dismiss' }); if (await x.count()) await x.first().click().catch(()=>{});
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(6000); await t.snap('savings-l');
+return (await page.locator('body').innerText()).slice(0,300) + '\n---' + (await page.locator('body').innerText()).split('Savings').slice(1).join('Savings').slice(0,1200) + '\nINPUTS ' + (await page.locator('input:visible').evaluateAll(a=>a.map(i=>(i.getAttribute('aria-label')||i.placeholder)+'='+i.value).join(' | '))) + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<50).slice(-12).join(' | ');
