@@ -382,6 +382,7 @@ export default {
   '≈{cash} loss at the stop loss.': 'Pérdida de ≈{cash} en el stop loss.',
   '≈{cash} gain at the stop loss.': 'Ganancia de ≈{cash} en el stop loss.',
   'Loss at stop unknown': 'No se sabe la pérdida en el stop',
+  'Loss at stop': 'Pérdida en el stop',
   'At the price now: {words}': 'Al precio de ahora: {words}',
   'Your stop at {price} comes first and closes it.': 'Antes llega tu stop en {price}, que la cierra.',
   'Your target at {price} comes first and closes it.': 'Antes llega tu objetivo en {price}, que la cierra.',
