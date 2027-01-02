@@ -536,7 +536,11 @@ test("a room behind the app's front door can check who is asking and never say i
   for (const one of all) {
     const own = told(one);
     assert.ok(!JSON.stringify(own).includes(privateKey), one.name);
-    assert.equal(own.EDGE_PRINCIPAL_PUBLIC_KEY, one.edge ? edgeTrust(privateKey).EDGE_PRINCIPAL_PUBLIC_KEY : undefined, one.name);
+    assert.equal(
+      own.EDGE_PRINCIPAL_PUBLIC_KEY,
+      one.edge || one.name === 'payouts' ? edgeTrust(privateKey).EDGE_PRINCIPAL_PUBLIC_KEY : undefined,
+      one.name,
+    );
     if (!one.edge) continue;
     assert.equal(one.host, undefined);
     assert.equal(edgeRooms('all')[one.edge], `http://${own.HTTP_HOST}:${own.HTTP_PORT}`);
