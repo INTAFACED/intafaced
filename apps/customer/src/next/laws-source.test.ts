@@ -16575,8 +16575,8 @@ live/money/months-savings.ts → 4 | 2
 live/money/months-shared.ts → 1 | 0
 live/money/months-spending.ts → 1 | 0
 live/money/months.ts → 0 | 5
-live/money/moved.ts → 22 | 0
-live/money/moves.ts → 7 | 8
+live/money/moved.ts → 23 | 0
+live/money/moves.ts → 9 | 10
 live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
 live/money/once.ts → 14 | 1
@@ -16659,7 +16659,7 @@ live/pay/may-sign.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
 live/pay/payouts-moved.ts → 3 | 0
 live/pay/spend.ts → 2 | 2
-live/pay/spends-moved.ts → 3 | 0
+live/pay/spends-moved.ts → 4 | 0
 live/pay/words.ts → 0 | 5
 live/protected/check.ts → 0 | 2
 live/protected/index.ts → 68 | 17
