@@ -1,12 +1,8 @@
-const confirm = t.page.getByRole('button', { name: /^Confirm buy BTC futures/ });
-if (!(await confirm.isEnabled().catch(()=>false))) { await t.page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).getByRole('button', { name: /^Review/ }).click(); await t.page.waitForTimeout(2000); }
-await confirm.click();
-await t.page.waitForTimeout(5000);
-await t.page.keyboard.press('Escape');
-const close = t.page.getByRole('button', { name: 'Close', exact: true }); if (await close.count()) await close.last().click().catch(()=>{});
-await t.page.waitForTimeout(65000);
-await t.page.getByRole('button', { name: /^Open orders/ }).first().click().catch(e=>print('tab',e.message.slice(0,80)));
-await t.page.getByRole('tab', { name: /^Open orders/ }).first().click().catch(()=>{});
-await t.page.waitForTimeout(1500);
-await t.snap('l-orders-running');
-print((await t.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Open orders.{0,1200}/)?.[0]);
+const form = t.page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await form.getByRole('checkbox', { name: 'Spread over time' }).setChecked(false).catch(()=>{});
+try { print(await t.long('BTC', 200, { stop: 44000 })); } catch (e) { print('add failed', e.message.slice(0,300)); }
+await t.page.waitForTimeout(1000);
+await t.snap('l-two-stops');
+const body = (await t.page.locator('body').innerText()).replace(/\n+/g,' | ');
+print(body.match(/Open orders.{0,700}/)?.[0]);
+print(JSON.stringify(await t.page.getByRole('button', { name: /Cancel|cancel/ }).evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.textContent)))));
