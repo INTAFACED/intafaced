@@ -1,0 +1,174 @@
+/* The replay on the phone. The chart takes the height that is left, and everything that is pressed lies under the thumb. */
+.ph .ps-room {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 var(--foot);
+  /* The room keeps the notch free, and this fills what is left: nothing scrolls here. */
+  height: calc(100dvh - var(--top));
+  /* It is never taken for the account of now: the line goes all round, as on the desk. */
+  &::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 1px rgba(var(--d), 0.62);
+  }
+  & .ps-top,
+  & .ps-now,
+  & .ps-moves {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  & .back-to {
+    --bh: 44px;
+    --bp: 14px;
+  }
+  & .ps-when {
+    text-align: end;
+    font-size: 12.5px;
+    line-height: 17px;
+    color: var(--w1);
+    & i {
+      display: block;
+      font-style: normal;
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--down);
+    }
+    & b {
+      font-weight: 560;
+    }
+  }
+  & .ps-now {
+    font-size: 13px;
+    color: var(--w3);
+    & b {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--w1);
+    }
+    & b.up {
+      color: var(--up);
+    }
+    & b.down {
+      color: var(--down);
+    }
+    & small {
+      margin-inline-start: 5px;
+      font-size: 11px;
+    }
+  }
+  & .ps-chart {
+    position: relative;
+    flex: 1;
+    min-height: 160px;
+    & > .finger {
+      height: 100%;
+      touch-action: none;
+    }
+    & > .st-none {
+      height: 100%;
+      display: grid;
+      place-items: center;
+      color: var(--w3);
+      font-size: 12.5px;
+    }
+  }
+  & .ps-said {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 18px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--w3);
+    & span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & b.up {
+      color: var(--up);
+    }
+    & b.down {
+      color: var(--down);
+    }
+    & button {
+      position: relative;
+      color: var(--w1);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -13px -6px;
+      }
+    }
+  }
+  & .ps-moves {
+    & .press {
+      flex: 1;
+      --bh: 44px;
+      --bf: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    & .press svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+    & .p-pick {
+      height: 44px;
+      padding-inline: 14px 12px;
+      font-size: 13px;
+    }
+    & .p-pick select {
+      inset: 0;
+      width: 100%;
+    }
+  }
+  /* Every room fades out at its foot, for the dock. There is none here. */
+  & :is(.ps-chart, .ps-moves, .c-bar) {
+    z-index: 6;
+  }
+  & .ps-moves {
+    position: relative;
+  }
+  & .c-bar {
+    flex: none;
+  }
+}
+/* On its side the chart takes the whole height, and what is pressed stands beside it. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .ph .ps-room {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 312px;
+    grid-template-rows: repeat(3, auto) 1fr auto auto;
+    column-gap: 14px;
+    & > * {
+      grid-column: 2;
+    }
+    & > .ps-chart {
+      grid-column: 1;
+      grid-row: 1 / -1;
+      min-height: 0;
+    }
+  }
+}
+/* Every page over it says the same: the line goes round it too, and the word stands in its first lines. */
+.ph[data-past] .sh::after {
+  box-shadow:
+    var(--rim),
+    inset 0 0 0 1px rgba(var(--d), 0.62);
+}

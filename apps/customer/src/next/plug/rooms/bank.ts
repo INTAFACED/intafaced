@@ -68,8 +68,8 @@ export interface WalletRead {
  ours:string;
  /** What the page said comes out of their savings in the same step. Left out: the wallet pays all of it. */
  savings?:string|undefined;
- /** The address of whoever pays the shop, as the price named it. */
- partner:string;
+ /** The address of whoever pays the shop, as the price named it. Left out only where the dollars go straight: that address comes with the payment. */
+ partner?:string|undefined;
  /** The page said that the dollars go straight to that partner. Then it gives an address for this payment alone, and signs it. */
  straight?:true|undefined;
 }
@@ -92,6 +92,8 @@ export interface BankOrder extends BankPrice,Repeat {
  backByMs?:string|undefined;
  /** Cents that came back after it was paid. */
  backCents?:string|undefined;
+ /** Cents that the shop gave back and that aren't with them yet, and since when. */
+ backOnWay?:{cents:string;sinceMs:string}|undefined;
  /** At a till: cents of `debit` that stayed with us. */
  ours?:string|undefined;
  newGuest?:FirstBill|undefined;

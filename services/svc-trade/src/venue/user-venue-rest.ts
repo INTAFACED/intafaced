@@ -23,7 +23,7 @@ import {
   venueWireText,
 } from '@intafaced/venue-contracts';
 import { toCcxtError } from '../ccxt-errors.js';
-import { letsKeys, orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
+import { asksOnly, letsKeys, orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
@@ -1122,7 +1122,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         : { kind: 'direct', symbol: market.symbol, side };
     });
   });
-  app.post('/api/v1/venue/convert/quote', letsKeys('trades', privateWrite), async (req, reply) => {
+  app.post('/api/v1/venue/convert/quote', letsKeys('trades', asksOnly(privateWrite)), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {

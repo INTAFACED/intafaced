@@ -34,6 +34,11 @@
     grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
   }
 }
+/* Without a book the form has the whole width. */
+.ph .p-two.alone {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
 .ph .p-form {
   display: flex;
   flex-direction: column;
@@ -100,7 +105,7 @@
     white-space: nowrap;
   }
 }
-.ph .pro .p-pick {
+.ph :is(.pro, .ps-room) .p-pick {
   position: relative;
   flex: none;
   display: inline-flex;

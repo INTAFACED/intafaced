@@ -1,4 +1,5 @@
 import { ownedOf } from '../../base/owned-of.ts';
+import { useCoinThere } from '../columns/beside.tsx';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
@@ -255,10 +256,12 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     m = useMarket(a.main),
     holdings = useKnown(plug.holdings),
     part = useShares().find((x) => x.id === a.symbol),
+    there = useCoinThere(a.symbol),
     unread = useCoinUnread(a.symbol);
   if (!holdings) return null;
-  const { all: mine, worth: says } = ownedOf(holdings, a.symbol);
-  if (!mine.length) return null;
+  const { all: mine, worth: here } = ownedOf(holdings, a.symbol),
+    says = here && add(here, ...there.map((x) => x.cents));
+  if (!mine.length && !there.length) return null;
   const sum = (of: (h: (typeof mine)[number]) => Dec | null | undefined): Dec | null =>
       mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
     worth = sum((h) => h.value),
@@ -275,7 +278,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     <Group
       name={unread ? SOME : 'You own'}
       more={
-        part?.tenths && worth && part.value && cmp(part.value, worth) === 0 && !mine.some((h) => h.aside)
+        part?.tenths && part.value && cmp(part.value, (there.length ? says : worth) ?? '-1') === 0 && !mine.some((h) => h.aside)
           ? `${shareText(part)} of everything you have`
           : ''
       }
@@ -299,6 +302,11 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
                 bought at {priced(m, h.bought.price)}, <b className={tone(boughtGain(h))}>{cash(boughtGain(h), true)}</b>
               </span>
             ) : null}
+          </button>
+        ))}
+        {there.map((x) => (
+          <button key={x.id} type="button" onClick={() => go({ k: 'worth' })}>
+            <b>{many(x.amount)}</b> {a.symbol} {x.name[0]!.toLowerCase() + x.name.slice(1)}
           </button>
         ))}
       </div>

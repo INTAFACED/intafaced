@@ -1,4 +1,4 @@
-import type { FreezeReader } from '@intafaced/feature-kit';
+import type { FreezeReader, PauseReader } from '@intafaced/feature-kit';
 import type { Room } from '@intafaced/money-contract';
 import type { Most } from '@intafaced/money-contract/rules';
 import type { FastifyBaseLogger } from 'fastify';
@@ -13,7 +13,7 @@ export interface App {
   /** What we let go for anybody in 24 hours. */
   readonly most: Most;
   /** Whether somebody has frozen everything of theirs. Identity alone knows. */
-  readonly freeze: FreezeReader;
+  readonly freeze: FreezeReader & PauseReader;
   readonly log: Pick<FastifyBaseLogger, 'warn' | 'error' | 'info'>;
   /** The newest block of our last whole round, and when that was. */
   head: Head | null;

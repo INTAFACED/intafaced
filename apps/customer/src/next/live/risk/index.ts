@@ -165,6 +165,14 @@ function stopsCheck(
 }
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
+/** Orders in steps take from the bills what the one order takes that they come to once all of them filled: their size together, at their average price. */
+function onceFilled(draft: Draft, { size, price }: Preview): Extract<Draft, { do: 'open' }> | null {
+  if (draft.do === 'open') return draft;
+  if (draft.do !== 'ladder' || !size || !price) return null;
+  const { market, side, leverage, marginMode, stop, target } = draft;
+  return { do: 'open', market, side, kind: 'limit', size: { in: 'base', amount: size }, price, leverage, marginMode, stop, target };
+}
+
 export interface RiskDeps {
   /** Orders that have no answer yet. While nobody can read them, nothing new is proposed. */
   readonly holds: Live<readonly { readonly market: MarketId }[]>;
@@ -243,8 +251,9 @@ export function createRisk({
     const now = valueOf(account.read());
     return made && { account: made, sums: sumsOnce(then, draft.market, now), rates: now };
   };
-  const impactFor = (draft: Draft, then: Preview): DraftImpact | undefined => {
-    if (draft.do !== 'open') return undefined;
+  const impactFor = (asked: Draft, then: Preview): DraftImpact | undefined => {
+    const draft = onceFilled(asked, then);
+    if (!draft) return undefined;
     const own = risked.read();
     if (!has(own)) return undefined;
     const sum = orNull(summary(reading));

@@ -4301,8 +4301,10 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     ['the late first morning in Seoul', '2027-01-04T00:30Z', { SKHX: 'unknown' }],
     ['the first session in Seoul', '2027-01-04T01:01Z', { SKHX: 'open', SMSN: 'open', HYUNDAI: 'open' }],
     ['a trading day in Seoul', '2027-01-05T00:01Z', { SKHX: 'open', SMSN: 'open', HYUNDAI: 'open' }],
-    ['the evening before an unconfirmed Korean holiday', '2027-09-13T11:00Z', { SKHX: 'no time' }],
-    ['an unconfirmed Korean holiday', '2027-09-15T03:00Z', { SKHX: 'unknown', SMSN: 'unknown', HYUNDAI: 'unknown' }],
+    ['a substitute holiday in Seoul', '2027-08-16T03:00Z', { SKHX: '2027-08-17T00:01Z' }],
+    ['an unconfirmed Korean holiday', '2027-05-03T03:00Z', { SKHX: 'unknown', SMSN: 'unknown', HYUNDAI: 'unknown' }],
+    ['the evening before Chuseok', '2027-09-13T11:00Z', { SKHX: '2027-09-17T00:01Z' }],
+    ['Chuseok in Seoul', '2027-09-15T03:00Z', { SKHX: '2027-09-17T00:01Z', SMSN: '2027-09-17T00:01Z', HYUNDAI: '2027-09-17T00:01Z' }],
     ['after the calendars end', '2028-01-04T15:00Z', { NVDA: 'unknown', CL: 'unknown', SKHX: 'unknown' }],
   ])('markets: home-market hours on %s (%s)', async (_name, at, expected) => {
     const coins = [...Object.keys(expected), 'CORN'];

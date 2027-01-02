@@ -5,7 +5,7 @@ import { aboutSize } from '../../base/about-size.ts';
 import { AGAIN, isNotLoaded, useGoingOn } from '../../base/go-on.ts';
 import { answersTo, answerTo } from '../../base/answer-to.ts';
 import { coverAll, coversRest, currentPosition, heldByUs } from '../../base/cover.ts';
-import { useReviewChanged } from '../account-scope.ts';
+import { elsewhereWords, useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import {
@@ -169,7 +169,7 @@ function headline(d: Draft, markets?: readonly Market[], shifts?: Preview['shift
   if (d.do === 'ladder') return `${d.side === 'long' ? 'Buy' : 'Sell'} ${base(d.market)} with ${d.count} orders`;
   if (d.do === 'protect all') return `Set ${d.stops.length} stops`;
   if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
-  if (d.do === 'close all' && d.orders) return 'Close all, cancel orders';
+  if (d.do === 'close all' && d.orders) return 'Close and cancel all';
   if (d.do === 'close all') {
     const part =
       d.share && cmp(d.share, '1') < 0
@@ -1624,10 +1624,10 @@ function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; clos
   // The checking message held focus until it disappeared. Leave Dismiss alone if the person tabbed there.
   const permission = useCallback(
     (button: HTMLButtonElement | null) => {
-      if (button && document.activeElement === document.body) button.focus({ preventScroll: true });
+      if (button && !next?.ends && document.activeElement === document.body) button.focus({ preventScroll: true });
       return ref(button);
     },
-    [ref],
+    [ref, next?.ends],
   );
   return (
     <>
@@ -2129,11 +2129,7 @@ export function Review({
 function OtherAccount({ unanswered = false, close }: { unanswered?: boolean; close: () => void }) {
   return (
     <div className="receipt" role="status">
-      <p>
-        {unanswered
-          ? 'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.'
-          : 'Switch back to the account that placed this order to see its receipt.'}
-      </p>
+      <p>{elsewhereWords(unanswered)}</p>
       <button className="primary" onClick={close}>
         Done
       </button>

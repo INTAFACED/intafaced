@@ -224,7 +224,7 @@ export class Times {
   whole(): number | null {
     const m = this.at;
     if (m.is === 'then') return this.engine.worthAtTime(m.t);
-    if (m.is === 'if') return this.ahead ? this.engine.now.all + this.ahead.change : null;
+    if (m.is === 'if') return this.ahead && !this.engine.now.apart ? this.engine.now.all + this.ahead.change : null;
     return this.engine.now.all;
   }
   /** The price of then against the price of now. */
@@ -363,7 +363,8 @@ export class Times {
       const v = toPixel(value ?? '0');
       if (m.is === 'then') {
         const recorded = this.engine.dollarsAt(where, v, m.t),
-          was = where === 'trading' ? leftFor(this.whole(), this.beside(), recorded) : recorded;
+          // What another wallet held is in the whole and in no place here, so there only the record can say it.
+          was = where === 'trading' && !this.engine.now.apart ? leftFor(this.whole(), this.beside(), recorded) : recorded;
         if (was === null || where !== 'wallet') return was;
         return Math.max(
           0,
@@ -538,12 +539,14 @@ export function useHead(): { word: string; figure: string; tone: string; more: s
     const v = t.whole(),
       all = t.engine.now.all,
       then = t.at.is === 'then',
-      c = v === null ? null : then ? (t.since()?.made ?? all - v) : v - all;
+      /** What the open wallet would make, where the whole isn't known. */
+      lone = t.at.is === 'if' && t.engine.now.apart ? (t.ahead?.change ?? null) : null,
+      c = v === null ? lone : then ? (t.since()?.made ?? all - v) : v - all;
     return [
       t.word(),
-      v === null ? 'Not known' : dollars(v, 0),
+      v !== null ? dollars(v, 0) : lone === null ? 'Not known' : dollars(lone, 0, true),
       tone(c),
-      c === null ? '' : then ? `${gained(c)} since then` : `${dollars(c, 0, true)}  ${all ? pct(c / all, 1) : ''}`,
+      c === null || v === null ? '' : then ? `${gained(c)} since then` : `${dollars(c, 0, true)}  ${all ? pct(c / all, 1) : ''}`,
       then ? '1' : '',
     ].join('|');
   });

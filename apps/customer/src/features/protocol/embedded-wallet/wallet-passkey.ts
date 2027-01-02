@@ -1,5 +1,6 @@
 /** Makes the person's passkey, and asks it to confirm one thing. It comes with what signs, after the page stands. */
 import type { EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
+import { isAppWithoutPasskeys } from '../../../shared/passkeys-here';
 import { base64url } from '../../session/plain';
 import type { ClientResult, WalletAssertion } from './provider-client';
 
@@ -12,9 +13,11 @@ const isTransport = (t: string): t is Transport => TRANSPORTS.includes(t);
 const passkeysWork = () =>
   typeof window !== 'undefined' && window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
 
+const noneHere = () => ({ ok: false, failure: isAppWithoutPasskeys() ? 'no_passkeys' : 'unsupported' }) as const;
+
 /** `but`: the ones that open it already. A device that holds one of them is no second way in. */
 export async function createWalletPasskey(but: readonly string[] = []): Promise<ClientResult<EmbeddedWalletPasskey>> {
-  if (!passkeysWork()) return { ok: false, failure: 'unsupported' };
+  if (!passkeysWork()) return noneHere();
   try {
     const challenge = random(32);
     const credential = await navigator.credentials.create({
@@ -61,7 +64,7 @@ function bytes(value: string): ArrayBuffer {
 }
 
 export async function assertWalletPasskey(challenge: string, allowCredentials: readonly string[]): Promise<ClientResult<WalletAssertion>> {
-  if (!passkeysWork()) return { ok: false, failure: 'unsupported' };
+  if (!passkeysWork()) return noneHere();
   try {
     const credential = await navigator.credentials.get({
       publicKey: {

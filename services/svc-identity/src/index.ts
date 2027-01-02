@@ -1353,7 +1353,7 @@ registerCurrentAuthorityDoor(app, {
 });
 
 await app.register(async (trpcApp) => {
-  const refreshCookieOf = installRefreshCookieHooks(trpcApp);
+  const refreshCookieOf = installRefreshCookieHooks(trpcApp, { localStack: isExplicitDevOrTest(process.env.APP_ENV) });
   trpcApp.addHook('onRequest', (req, _reply, done) => {
     const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
     const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
@@ -1447,6 +1447,24 @@ setInterval(
   closeDueAccounts((limit) => finishGraceClosures(founderControls, limit), app.log),
   60_000,
 ).unref();
+let screeningAgain = false;
+const screenAgain = () => {
+  if (screeningAgain) return;
+  screeningAgain = true;
+  void tradingChecks
+    .screenAgain()
+    .then(({ screened, held, unreadable }) => {
+      if (screened > 0) app.log.info({ screened, held }, 'identity.screened_again');
+      if (unreadable > 0) app.log.error({ unreadable }, 'identity.screening_unreadable');
+    })
+    .catch((err) => app.log.error({ err: err instanceof Error ? err.message : String(err) }, 'identity.screening_again_failed'))
+    .finally(() => {
+      screeningAgain = false;
+    });
+};
+// The list comes with the settings, so a new one begins with a start. The hour is for whoever the first round couldn't reach.
+screenAgain();
+setInterval(screenAgain, 3_600_000).unref();
 let kycCaseRelayRunning = false;
 setInterval(() => {
   if (kycCaseRelayRunning) return;

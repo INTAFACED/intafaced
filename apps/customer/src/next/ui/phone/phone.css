@@ -328,6 +328,11 @@ body {
 .ph .sh {
   box-shadow: 0 14px 40px -6px rgba(0, 0, 0, 0.62);
 }
+.ph .in-replay {
+  margin-inline-end: 6px;
+  font-style: normal;
+  color: var(--down);
+}
 
 /* ---- the first lines */
 .ph .top {

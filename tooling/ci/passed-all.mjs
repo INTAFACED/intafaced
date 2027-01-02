@@ -39,11 +39,13 @@ export async function passedAll(sha, runs, { jobsOf = async () => null, early = 
     const on = newestFirst(runs[judge]).filter((r) => r.head_sha === sha);
     const [run] = on;
     if (!run) return { ok: false, why: `${judge} has not run on ${short}` };
-    if (judge === WALKS) {
-      // The short walks move money, so one that failed stays failed on this version, however often it runs again.
+    // The short walks move money, so one that failed stays failed on this version, however often it runs again. A real server, and from the
+    // launch the beta too, asks that of every job: a name doesn't say which of them tests money, and the next version isn't far.
+    const whole = !early && run.conclusion === 'success';
+    if (judge === WALKS || whole) {
       const tries = await Promise.all(on.map((r) => jobsOf(r, { every: true })));
-      if (tries.includes(null)) return { ok: false, why: `whether a short walk failed on ${short} is unread` };
-      const lost = tries.flat().find((j) => isShortWalk(j) && FAILED.has(j.conclusion));
+      if (tries.includes(null)) return { ok: false, why: `whether anything failed before on ${short} is unread` };
+      const lost = tries.flat().find((j) => (whole || isShortWalk(j)) && FAILED.has(j.conclusion));
       if (lost) return { ok: false, why: `${lost.name} failed on ${short}, and a later pass doesn't clear it` };
     }
     if (run.conclusion === 'success') continue;

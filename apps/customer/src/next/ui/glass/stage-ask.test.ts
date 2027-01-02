@@ -28,6 +28,7 @@ const plug = (positions: readonly Position[]): Plug =>
     mode: 'test',
     who: live(partial<Who>({ as: 'person' })),
     markets: live(TWO.map((one) => market(one.main))),
+    quotes: live({}),
     positions: live(positions),
     holdings: live([]),
     daily: partial<MarketsPart>({
@@ -336,7 +337,9 @@ it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () 
   // Above the price the line asks whether to wait or go in now, and no form stands there without that price.
   expect(formsOf(mine, 'long sol 500 at 61.234')).toEqual([]);
   const worth = { ...mine, preview: () => partial<Preview>({ value: '60' }) };
-  expect(formsOf(worth, 'long 1.000 sol')[0]?.page).toMatchObject({ k: 'trade', amount: '60' });
+  expect(formsOf(worth, 'long 1.00 sol')[0]?.page).toMatchObject({ k: 'trade', amount: '60' });
+  // A thousand of them they could pay for as well, so it is asked.
+  expect(formsOf(worth, 'long 1.000 sol')).toEqual([]);
   expect(formsOf({ ...plug([]), money: mine.money }, 'send $1.000 to Ana')).toEqual([]);
   for (const [size, amount] of [
     ['1', '1'],

@@ -1,6 +1,7 @@
 import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv, natsEnvSchema } from '@intafaced/config';
 import { hexOf } from '@intafaced/feature-kit';
 import { payAmountSchema, ROOMS, toUnits, type Room } from '@intafaced/money-contract';
+import type { Most } from '@intafaced/money-contract/rules';
 import { z } from 'zod';
 
 /** Compose files pass an unset variable as an empty string. */
@@ -36,6 +37,8 @@ const schema = baseEnvSchema
       MONEY_ROOMS: blankable(z.string().optional()),
       /** The most dollars that may leave one person in 24 hours, by the card, the bank, to people and from the wallet together. Blank: no limit of ours. */
       MONEY_DAY_MOST: blankable(payAmountSchema.optional()),
+      /** How far somebody may raise their own, which then counts 24 hours after they ask. Blank: nobody gets above MONEY_DAY_MOST. */
+      MONEY_DAY_RAISED_MOST: blankable(payAmountSchema.optional()),
       /** The same for money that is set aside for bills, which counts for itself. */
       MONEY_BILLS_MOST: blankable(payAmountSchema.optional()),
       /** Where svc-notify hears what people have to know of their money. Blank: nobody is told, and everything else goes on. */
@@ -66,6 +69,13 @@ function roomsOf(text: string | undefined): readonly Room[] {
 
 const unitsOf = (amount: string | undefined): bigint | null => (amount === undefined ? null : toUnits(amount));
 
+function mostOf(env: { MONEY_DAY_MOST?: string; MONEY_DAY_RAISED_MOST?: string; MONEY_BILLS_MOST?: string }): Most {
+  const most = { day: unitsOf(env.MONEY_DAY_MOST), raised: unitsOf(env.MONEY_DAY_RAISED_MOST), bills: unitsOf(env.MONEY_BILLS_MOST) };
+  if (most.raised !== null && (most.day === null || most.raised < most.day))
+    throw new Error('money.raise_refused: MONEY_DAY_RAISED_MOST is what MONEY_DAY_MOST can be raised to, so it is never the lower one');
+  return most;
+}
+
 export function readSettings() {
   const env = loadEnv(schema);
   const { MONEY_RPC_URL: node, MONEY_TOKEN: token, MONEY_CHAIN_ID: chainId } = env;
@@ -80,7 +90,7 @@ export function readSettings() {
     identity: { url: env.IDENTITY_URL, secret: env.INTERNAL_SERVICE_SECRET },
     trust: edgeTrustFromEnv(env),
     rooms: roomsOf(env.MONEY_ROOMS),
-    most: { day: unitsOf(env.MONEY_DAY_MOST), bills: unitsOf(env.MONEY_BILLS_MOST) },
+    most: mostOf(env),
     network: { node, token: hexOf(token.toLowerCase()), chainId, name },
   };
 }

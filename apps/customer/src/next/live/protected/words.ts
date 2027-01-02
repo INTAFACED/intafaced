@@ -74,9 +74,14 @@ const NOT_NOW = no(
   'protected.not_now',
   'Nothing leaves this account for you right now, so nothing was sent. If you froze your own account, open it again first. Otherwise ask whoever gave you the allowance.',
 );
+/** To a friend who agrees: the same, and it is their friend's account that it is about. */
+const NOT_AGREED_NOW = no(
+  'protected.not_now',
+  'Nobody can agree to anything for this account right now, so nothing was sent. If you froze your own account, open it again first. Otherwise ask your friend.',
+);
 /** The same refusal, for whoever asked for it. */
 export const toldTo = (order: Pick<ProtectedOrder, 'do'>, one: Refused): Refused =>
-  order.do === 'draw' && HELD_BACK.has(one.refused) ? NOT_NOW : one;
+  !HELD_BACK.has(one.refused) ? one : order.do === 'draw' ? NOT_NOW : order.do === 'agree' ? NOT_AGREED_NOW : one;
 export const refusalOf = (one: No): Refused =>
   no(one.code ?? `next.${one.reason}`, OWN[one.code ?? ''] ?? said(one.message, 'It didn’t go through. Try again in a moment.'));
 
@@ -153,6 +158,8 @@ export const CLAIMED = no(
   'protected.claimed',
   'Someone else’s claim on this account is active. Only more of your friends can overrule it. Continue under “Somebody else has my main key”.',
 );
+export const NO_FRIEND = no('protected.no_friend', 'The wallet open here isn’t one of this account’s friends. Nothing was sent.');
+export const HEIR_AGREES_NOT = no('protected.heir_agrees_not', 'You are also the heir, so another friend has to agree. Nothing was sent.');
 export const NO_ALLOWANCE = no(
   'protected.no_allowance',
   'The wallet that is open here has no allowance from this account any more. Nothing was sent.',
@@ -208,7 +215,7 @@ export const overruled = (needed: number | null): Refused =>
 /** What a choice of guardians can do for the person and against them. It has to be true for every number of them. */
 export function meaning(
   { guardians, need, overrule }: { readonly guardians: readonly unknown[]; readonly need: number; readonly overrule: number },
-  slow: number,
+  { slow, agreed }: { readonly slow: number; readonly agreed?: number },
 ): string {
   const all = guardians.length,
     stand = all - overrule + 1;
@@ -219,7 +226,7 @@ export function meaning(
   const [who, same_] =
     overrule === all ? [`all ${all} friends`, 'Together they'] : [`${overrule} of ${all} friends`, `The same ${overrule}`];
   const help = stand === 1 ? 'one of your friends' : `${stand} of your friends`;
-  return `Main key lost: ${need} of ${all} friends recover the account. Main key stolen: ${who} recover it, and that key can’t stop them. They have ${long(slow)}. After that, everything can be gone. ${same_} could also take your account. If they were tricked, you and ${help} can stop it. ${apart}`;
+  return `Main key lost: ${need} of ${all} friends recover the account. Main key stolen: ${who} recover it, and that key can’t stop them. They have ${long(slow)}${agreed === undefined ? '' : `, or ${long(agreed)} if one of them agrees to what the thief requests`}. After that, everything can be gone. ${same_} could also take your account. If they were tricked, you and ${help} can stop it. ${apart}`;
 }
 
 export function whyNot(
@@ -234,11 +241,13 @@ export function whyNot(
   if (now.why === 'not yours')
     return no(
       'protected.not_yours',
-      order.do === 'draw'
-        ? NO_ALLOWANCE.words
-        : order.do === 'pay'
-          ? 'The wallet open here is no longer this account’s everyday wallet.'
-          : 'This key no longer controls the account.',
+      order.do === 'agree'
+        ? NO_FRIEND.words
+        : order.do === 'draw'
+          ? NO_ALLOWANCE.words
+          : order.do === 'pay'
+            ? 'The wallet open here is no longer this account’s everyday wallet.'
+            : 'This key no longer controls the account.',
     );
   if (now.why === 'frozen') return toldTo(order, no('protocol.protected_account_frozen', FROZEN));
   if (now.why === 'stopped') return no('protocol.protected_account_stopped', order.do === 'draw' ? STOPPED_FOR_ALL : STOPPED);
@@ -248,5 +257,6 @@ export function whyNot(
   if (now.why === 'wallet unread') return WHOSE_UNREAD;
   if (now.why === 'freeze unread') return toldTo(order, no('protocol.protected_account_freeze_unread', FREEZE_UNREAD));
   if (now.why === 'not paid') return no('protected.not_paid', 'The account holds less than that, or the coin rejected the destination.');
+  if (order.do === 'agree') return no('protected.not_allowed', 'This request was stopped, done or already agreed to. Nothing was sent.');
   return no('protected.not_allowed', 'The account doesn’t allow this now. Nothing was sent.');
 }

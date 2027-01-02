@@ -158,6 +158,11 @@ export const WAYS = {
       return said.state === 'returned' ? { ...said, state: 'arrived' } : said;
     },
   },
+  unread: {
+    about: 'hasn’t said yes to whose loss a late word is',
+    agreed: [],
+    breaks: (ask) => ask,
+  },
   nameless: {
     about: 'keeps a shop’s national number to itself',
     breaks: (ask) => async (q) => {
@@ -171,5 +176,6 @@ export const name = 'the partner that is broken on purpose';
 export async function open(folder, way = 'midnight') {
   if (!Object.hasOwn(WAYS, way)) throw new Error(`One of: ${Object.keys(WAYS).join(', ')}`);
   const good = await openGood(folder);
-  return { ...good, about: `It ${WAYS[way].about}.`, ask: WAYS[way].breaks(good.ask, good) };
+  const { about, breaks, agreed = good.agreed } = WAYS[way];
+  return { ...good, agreed, about: `It ${about}.`, ask: breaks(good.ask, good) };
 }

@@ -1650,7 +1650,8 @@ export function createSending(deps: SendingDeps) {
     else {
       handed.delete(one.id);
       const turned = no(sent.refused, sent.words);
-      const rejected = sent.refused === 'next.wallet_rejected' || sent.refused === 'wallet.passkey' || sent.refused === 'wallet.refused';
+      // One that can't be confirmed in this app is paid in the browser, so none may wait here to be sent once more.
+      const rejected = ['next.wallet_rejected', 'wallet.passkey', 'wallet.refused', 'wallet.no_passkeys'].includes(sent.refused);
       if (rejected && one.passed === null) {
         end(kept, one.id, sent.words, { sentAt: null, count: null });
         return turned;

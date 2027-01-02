@@ -8,6 +8,7 @@ import { usePart } from '../../base/use-live.ts';
 import { onFirstLook } from '../../base/first-look.ts';
 import { leaveReading, showReading, useLeftReading } from '../../base/borrowed.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
+import { hereOf } from '../../base/total.ts';
 import type { Live, Plug } from '../../plug.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { pageAt } from '../columns/trail.ts';
@@ -22,12 +23,12 @@ export function riskDollars(total?: string | null) {
 const example = (amount: string) => `long ETH risk $${amount} stop 2%`;
 export function idea(plug: Plug) {
   const account = plug.account.read();
-  const amount = account.is === 'known' ? riskDollars(account.value.everything) : null;
+  const amount = account.is === 'known' ? riskDollars(hereOf(account.value)) : null;
   return amount && !isZero(amount) ? example(amount) : null;
 }
 export function useExample(plug: Plug) {
   usePart(plug.positions, (p) => p.map((x) => x.market).join());
-  usePart(plug.account, (a) => riskDollars(a.everything));
+  usePart(plug.account, (a) => riskDollars(hereOf(a)));
   const live = plug.positions.read(),
     copy = useKnown(plug.copy?.now),
     hidden = useSyncExternalStore(veil.watch, veil.on),
@@ -145,7 +146,10 @@ export function useFirst() {
   }, [copy, looksAt]);
   const leave = useCallback(() => {
     // Nobody keeps what a visitor read. Closing it ends it, and the way to the next one stands there again.
-    if (visitor) return void copy?.clear();
+    if (visitor) {
+      set('begin');
+      return void copy?.clear();
+    }
     if (looks) {
       void copy?.clear();
       const to = visitAt(new URL(looks.back, location.origin)),
@@ -173,8 +177,8 @@ export function useFirst() {
     else if (plug !== was.plug || (was.as === 'person' && as === 'visitor') || (was.name && name && was.name !== name)) set('begin');
   }, [as, name, plug, carried]);
   useEffect(() => {
-    if (available && copy && !visitor) return onFirstLook(copy, back);
-  }, [available, copy, visitor, back]);
+    if (available && copy) return onFirstLook(copy, back);
+  }, [available, copy, back]);
   return {
     visible: !!visible && !asking,
     previewing: !!visible && !!asking,
@@ -186,6 +190,8 @@ export function useFirst() {
     copied,
     ready,
     visitor,
+    /** A visitor asked for the import, or something of it is still said. Until then the two doors stand there. */ imports:
+      page === 'edit' || (!!now && now.at !== 'none'),
     leave,
     back,
     /** They put the two doors of a first visit away. */ skipped: saved !== undefined && dismissed !== false,

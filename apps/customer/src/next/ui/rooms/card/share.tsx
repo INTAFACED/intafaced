@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import type { MoreCards, Sharer } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
-import { newDay, newSlot } from './more.tsx';
+import { newSlot } from './more.tsx';
 import { goodMost } from './parts.tsx';
 
 export function Share({
@@ -53,7 +53,7 @@ export function Share({
           </div>
           <div>
             <dt>
-              Per day<small>{newDay()}</small>
+              Per day<small>any 24 hours</small>
             </dt>
             <dd>{cash(limit)}</dd>
           </div>

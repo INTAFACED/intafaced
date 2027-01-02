@@ -199,8 +199,9 @@ export function cashRecord(
     entries.push({ id: 'earned', words: earned > ZERO ? 'Savings earned' : 'Savings loss', at: end, amount: str(earned) });
   const change = last - first + wallet - oldWallet + savings - oldSavings;
   if (sumOf(entries.map((line) => dec(line.amount)!)) !== change) return { why: 'The entries don’t explain the change in cash.' };
-  const opening = centsDown(oldWallet) + centsDown(oldSavings) + centsDown(first),
-    closing = centsDown(wallet) + centsDown(savings) + centsDown(last);
+  // All of it together, rounded down once, as "You can spend" is. Place by place, two halves of a cent would be lost.
+  const opening = centsDown(oldWallet + oldSavings + first),
+    closing = centsDown(wallet + savings + last);
   // A saving of 1.96 cents can only pay for one cent, as in Savings. Show a carry
   // from an earlier day's fraction separately. The other lines use the monthly rule.
   const changes = entries
@@ -224,9 +225,9 @@ export function cashRecord(
       changes,
       ...(earned > ZERO && centsDown(earned) === ZERO ? { underCent: true as const } : {}),
       fromAside,
-      walletCash: str(centsDown(wallet)),
-      savingsCash: str(centsDown(savings)),
-      spendingCash: str(centsDown(last)),
+      walletCash: str(wallet),
+      savingsCash: str(savings),
+      spendingCash: str(last),
     },
   };
 }

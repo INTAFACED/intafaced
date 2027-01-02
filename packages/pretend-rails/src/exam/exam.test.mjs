@@ -48,7 +48,8 @@ describe('the exam for payment partners', { concurrency: 4 }, () => {
     fixed: [[8], /Rp 20,000 cost 27\.8% more than at the market’s rate/],
     stranger: [[9, 12], /a stranger said that it is paid, and it believed that/],
     silentback: [[10, 17], /its rupiah are back, and it says “arrived”/],
-    nameless: [ALL, /doesn’t say which national number the shop has/],
+    unread: [[18], /what you paid is your loss/],
+    nameless: [ALL.filter((n) => n !== 18), /doesn’t say which national number the shop has/],
   };
   assert.deepEqual(Object.keys(fails), Object.keys(broken.WAYS));
   for (const [how, [questions, why]] of Object.entries(fails))
@@ -72,7 +73,7 @@ describe('the exam for payment partners', { concurrency: 4 }, () => {
     const ends = (name) => spawnSync(process.execPath, [at('./exam.mjs'), at(name)], { encoding: 'utf8' });
     const [good, bad] = [ends('./pretend.mjs'), ends('./broken.mjs')];
     assert.deepEqual([good.status, bad.status], [0, 1], good.stderr + bad.stderr);
-    assert.match(good.stdout, /\nPassed: 13 of 13 right/);
-    assert.match(bad.stdout, /\nFailed: 11 of 13 right, 2 wrong/);
+    assert.match(good.stdout, /\nPassed: 14 of 14 right/);
+    assert.match(bad.stdout, /\nFailed: 12 of 14 right, 2 wrong/);
   });
 });

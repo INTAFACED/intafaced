@@ -190,7 +190,14 @@ export function accountOf(
           yours: mine.keys.some((one) => same(one, state.next?.owner ?? null)),
         }
       : null,
-    waiting: view.waiting.map((one) => ({ id: one.id, deed: deed(one.asked), from: ms(one.from), until: ms(one.until) })),
+    waiting: view.waiting.map((one) => ({
+      id: one.id,
+      deed: deed(one.asked),
+      from: ms(one.from),
+      until: ms(one.until),
+      ...(one.since === undefined ? {} : { since: ms(one.since) }),
+      ...(one.agreedBy === undefined ? {} : { agreed: who(one.agreedBy) }),
+    })),
     ...(view.came && view.block !== undefined
       ? {
           came: {

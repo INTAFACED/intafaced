@@ -6,6 +6,7 @@ import type {
   Ahead,
   Arrived,
   Back,
+  BackWaits,
   Came,
   Chat,
   Every,
@@ -57,6 +58,8 @@ export type {
   Undone,
 };
 
+/** `byItself`: the wallet that is open here sends it without a press, as soon as the sale is final and for as long as the app is open. */
+export type BackWaiting = BackWaits & { readonly byItself: boolean };
 export type Done<T> = { readonly done: T } | Refused;
 /** `opened`: when the form was opened. The same form sent again, whatever happened to the answer, is the same link. */
 interface Form {
@@ -148,10 +151,19 @@ export interface GetPaidPart {
   hideTrading(): Promise<Done<MyTrading>>;
   /** Lets them choose which of their wallets is open here. */
   otherWallet(): void;
-  /** What they sell is paid into the wallet that is open here. It signs that it is theirs, and older links say that they are old. */
+  /**
+   * What they sell is to be paid into the wallet that is open here, which signs that it is theirs. It counts a day later (`PaidInto.next`), and then older
+   * links say that they are old.
+   */
   payInto(): Promise<Done<PaidInto>>;
   /** Into the wallet that the app gave them again. */
   payIntoOurs(): Promise<Done<PaidInto>>;
+  /** The wallet that they are paid into now signs that it agrees, so this one counts at once. */
+  agreeInto(next: NonNullable<PaidInto['next']>): Promise<Done<PaidInto>>;
+  /** This one never counts. */
+  stopInto(next: NonNullable<PaidInto['next']>): Promise<Done<PaidInto>>;
+  /** None of their links takes a payment until they say so. */
+  pauseLinks(paused: boolean): Promise<Done<PaidInto>>;
   /** Never more than `Came.left`. The same amount of what was left goes back once, on however many devices it is pressed. */
   giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
   /** What dollars were for that came without a link (`Sale.loose`). Saying it again changes nothing. */

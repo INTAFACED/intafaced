@@ -37,9 +37,13 @@ import {
   TRADING_HIDE,
   TRADING_SHOW,
   tradingData,
+  agreeData,
+  LINKS_PAUSE,
   paidIntoData,
+  PAID_INTO_AGREE,
   PAID_INTO_OURS,
   PAID_INTO_SET,
+  PAID_INTO_STOP,
   type Back,
   type Came,
   type Member,
@@ -55,6 +59,7 @@ import { openSchema } from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
+import { CONFIRM_IN_BROWSER } from '../../../../shared/passkeys-here';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
 import { add } from '../../../base/dec';
 import { someRead } from '../../../base/known';
@@ -135,7 +140,7 @@ async function idOf(...of: readonly unknown[]): Promise<string> {
 export function createGetPaid(
   deps: Pick<
     RoomDeps,
-    'api' | 'userId' | 'address' | 'sign' | 'reach' | 'next' | 'pay' | 'quiet' | 'alone' | 'read' | 'again' | 'moved' | 'choose'
+    'api' | 'userId' | 'address' | 'sign' | 'reach' | 'next' | 'pay' | 'quiet' | 'alone' | 'read' | 'again' | 'moved' | 'choose' | 'brought'
   >,
   { origin = () => location.origin, wait = (ms: number) => new Promise<void>((go) => setTimeout(go, ms)) } = {},
 ): GetPaidPart {
@@ -208,7 +213,7 @@ export function createGetPaid(
   );
   const look = (...more: string[]): void => {
     const user = userId.read();
-    if (user !== null) deps.again(keyOf(user, 'morning'), keyOf(user, 'moved'), ...more.map((what) => keyOf(user, what)));
+    if (user !== null) deps.again(...['morning', 'moved', 'waits', 'waits-now', ...more].map((what) => keyOf(user, what)));
   };
   const lookSoon = (...more: string[]): void => {
     look(...more);
@@ -252,6 +257,7 @@ export function createGetPaid(
       );
       if (is.status === 'signed') done.push({ id, signature: is.signature });
       else if (is.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
+      else if (is.status === 'failed' && is.message === CONFIRM_IN_BROWSER) return no('wallet.no_passkeys', CONFIRM_IN_BROWSER);
       else return no('next.wallet_failed', is.status === 'failed' ? is.message : 'Your wallet didn’t sign. Nothing was sent.');
     }
     return userId.read() === user ? done : OTHER;
@@ -280,6 +286,9 @@ export function createGetPaid(
     toSign: readonly ToSign[];
     read: Read;
   }): Promise<Done<Purchase>> => {
+    // It is paid from the wallet of their account, and one that they brought is open. Nothing is asked of that one.
+    if (deps.brought?.read() && toSign.some(({ typedData: { message } }) => message['from']?.toLowerCase() !== wallet.toLowerCase()))
+      return no('next.ours_pays', 'This is paid from your INTAFACED wallet. Open that one, then pay. Nothing was signed.');
     const wrong = await wrongToBuy(toSign, purchase, read);
     if (wrong !== null) return no('next.differs', wrong);
     const [first] = purchase.payments,
@@ -526,7 +535,36 @@ export function createGetPaid(
     );
   const payIntoOurs: GetPaidPart['payIntoOurs'] = () =>
     act('Saving', async () => {
-      const done = await sure(PAID_INTO_OURS, {});
+      // One id for this press, so that one whose answer got lost asks once.
+      const done = await sure(PAID_INTO_OURS, {}, { id: crypto.randomUUID() });
+      look();
+      return done;
+    });
+  const agreeInto: GetPaidPart['agreeInto'] = ({ id, wallet: to }) =>
+    act('Preparing', (user) =>
+      withWallet(async (wallet) => {
+        const now = morning.read(),
+          into = 'value' in now ? now.value.paidInto : null;
+        if (!('value' in now) || !into?.seller) return no('next.unread', AWAY);
+        if (into.wallet?.toLowerCase() !== wallet.toLowerCase())
+          return no('next.differs', 'Open the wallet you’re paid into now. Nothing was signed.');
+        const typedData = agreeData({ ask: id, from: wallet, wallet: to, seller: into.seller, network: now.value.network }),
+          signatures = await signAll([{ id, typedData }], user, wallet);
+        if ('refused' in signatures) return signatures;
+        const done = await sure(PAID_INTO_AGREE, {}, { id, signature: signatures[0]?.signature });
+        look();
+        return done;
+      }),
+    );
+  const stopInto: GetPaidPart['stopInto'] = ({ id }) =>
+    act('Stopping', async () => {
+      const done = await sure(PAID_INTO_STOP, {}, { id });
+      look();
+      return done;
+    });
+  const pauseLinks: GetPaidPart['pauseLinks'] = (paused) =>
+    act('Saving', async () => {
+      const done = await sure(LINKS_PAUSE, {}, { paused });
       look();
       return done;
     });
@@ -744,6 +782,9 @@ export function createGetPaid(
     otherWallet: deps.choose,
     payInto,
     payIntoOurs,
+    agreeInto,
+    stopInto,
+    pauseLinks,
     byHand,
     giveBack,
     sendBack,

@@ -16,7 +16,7 @@ import * as counter from './counter.js';
 import { walletCardSale } from './wallet-card.js';
 import { takeByHand } from './by-hand.js';
 import * as offers from './offers.js';
-import { payInto, payIntoOurs } from './paid-into.js';
+import { agree, pauseLinks, payInto, payIntoOurs, stopNext } from './paid-into.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import { toSend } from './own-send.js';
 import { myReceipt, theirReceipt } from './receipt.js';
@@ -84,7 +84,10 @@ export function registerRoutes(
   serve(call.TRADING_HIDE, ({ req }) => trading().hide(who(req.headers).id));
   serve(call.BY_HAND_TAKE, ({ req, params, input }) => takeByHand(app, who(req.headers), { code: codeOf(params), ...input }));
   serve(call.PAID_INTO_SET, ({ req, input }) => payInto(app, who(req.headers), { ...input, wallet: lowerHex(input.wallet) }));
-  serve(call.PAID_INTO_OURS, ({ req }) => payIntoOurs(app, who(req.headers)));
+  serve(call.PAID_INTO_OURS, ({ req, input }) => payIntoOurs(app, who(req.headers), input));
+  serve(call.PAID_INTO_AGREE, ({ req, input }) => agree(app, who(req.headers), input));
+  serve(call.PAID_INTO_STOP, ({ req, input }) => stopNext(app, who(req.headers), input.id));
+  serve(call.LINKS_PAUSE, ({ req, input }) => pauseLinks(app, who(req.headers), input.paused));
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
   serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), { id: idOf(params), change: input }));
   serve(call.OFFER_SIGN, ({ req, params, input }) => offers.signOffer(app, who(req.headers), { id: idOf(params), ...input }));
@@ -95,6 +98,7 @@ export function registerRoutes(
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
   serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
+  serve(call.BACKS_WAITING, async ({ req }) => ({ waiting: await backs.waitingBacks(app, who(req.headers)) }));
   serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.BACK_CANCEL, ({ req, params }) => backs.cancelBack(app, who(req.headers), idOf(params)));
   serve(call.BACK_SEND, ({ req, params }) => backs.sendBack(app, who(req.headers), idOf(params)));
