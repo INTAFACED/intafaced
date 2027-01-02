@@ -36,7 +36,7 @@ A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) i
 
 1. What the page shows: read it in `look` in [rules.ts](rules.ts), and give the comparison a line in `agrees`: true, false, or null when it can't be seen. Then `export const yourRule = within(12, 'yours')`. What only the exchange and the sent orders can tell goes into [judge.mjs](judge.mjs), with a test.
 2. Its words, and whether it is near money: `RULES` in [tested.mjs](tested.mjs). When it has something to judge: `MET`, in the same file. The promise of a feature that it judges whole: `keeps`, beside its words.
-3. A planted fault it has to catch: [plants.mjs](plants.mjs). **A rule without one isn't finished,** because a blind rule is always green. If its moment is rare, let the plant say where its games begin (`start`) or what comes next for an order that waits (`turn`).
+3. A planted fault it has to catch: [plants.mjs](plants.mjs). **A rule without one isn't finished,** because a blind rule is always green. If its moment is rare, let the plant say where its games begin (`start`), how long they last (`minutes`) or what comes next for an order that waits (`turn`). `plants.test.mjs` fails for a rule without one.
 4. If random presses hardly reach it, a step a person takes: [moves.ts](moves.ts). If it needs a trade or an order to begin with: a line in `STARTS` in [world.mjs](world.mjs).
 
 ## What catches you out
