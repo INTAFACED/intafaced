@@ -34,7 +34,7 @@ import { HyperliquidNetworkRefusedError } from './signing.js';
 import { atMarks } from './reprice.js';
 import { afterQuietPress, holdsAny, sparesMoneyOf, type QuietPress } from './own-press.js';
 import { CARRIED_READS, laterWhenFull, listOf, MONEY_READS, ORDER_LISTS, OVER_TIME_READS, StandingAnswers } from './standing.js';
-import { WaitingOrders } from './waiting-orders.js';
+import { stopsCover, WaitingOrders } from './waiting-orders.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -714,10 +714,10 @@ export abstract class HyperliquidCore {
             return text;
           };
           if (!isOneByOne) return whole();
-          const isWatch = this.laneOf() === 'watch';
-          return this.ordersOneByOne({ key, user }, { ...how, of: (askedMs) => (startedMs = askedMs) }).then((text) =>
-            // Nobody is told that a trade has no stop because they set it at the exchange itself a minute ago.
-            text === null || (isWatch && this.lacksAStop(user, listOf(key), text)) ? whole() : text,
+          const isLeaving = this.laneOf() === 'exit';
+          return this.ordersOneByOne({ key, user }, { ...how, of: (askedMs) => (startedMs = askedMs) }).then(async (text) =>
+            // Nobody hears that a trade has no stop, or too small a one, because they set it at the exchange itself a minute ago.
+            text !== null && (isLeaving || (await this.coversAll(key, user, text))) ? text : whole(),
           );
         }
         if (!sinceOf || typeof body.startTime !== 'number') return this.readOnce(body, how);
@@ -832,16 +832,10 @@ export abstract class HyperliquidCore {
     );
   }
 
-  /** Some trade has nothing waiting that a price sets off, or nobody knows which trades are open. */
-  private lacksAStop(user: string, dex: string, orders: string): boolean {
-    const state = [...this.kept].find(([key, one]) => one.type === 'clearinghouseState' && one.user === user && listOf(key) === dex);
-    const said = state ? parseJson(state[1].text) : null;
-    const rows = parseJson(orders);
-    if (!isObj(said) || !Array.isArray(said.assetPositions) || !Array.isArray(rows)) return true;
-    return said.assetPositions.some((one) => {
-      const coin = isObj(one) && isObj(one.position) ? one.position.coin : null;
-      return !rows.some((row) => isObj(row) && row.isTrigger === true && row.coin === coin);
-    });
+  /** Whether the stops in this list cover every trade. Where they don't, one that was set at the exchange itself could be missing from it. */
+  private async coversAll(key: string, user: string, orders: string): Promise<boolean> {
+    const dex = listOf(key);
+    return stopsCover(await this.info({ type: 'clearinghouseState', user, ...(dex === '' ? {} : { dex }) }), parseJson(orders));
   }
 
   /** `of` hears when the first of the answers was asked for. What the exchange said of one after our last press needn't be asked again. */

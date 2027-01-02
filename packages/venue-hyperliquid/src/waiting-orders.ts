@@ -1,3 +1,4 @@
+import { abs, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import { isObj } from './account-feed.js';
 import type { Json } from './core.js';
 import { waitingRow } from './own-press.js';
@@ -16,6 +17,8 @@ const UNKNOWN_MS = 30_000;
 /** How an order ends. Any other word (a stop that just fired) and the list is read whole. */
 const ENDED = /^(filled|rejected|scheduledCancel|.*[cC]anceled|.*Rejected)$/;
 const MOST_LISTS = 2_000;
+/** External: The venue's types of a trigger order at a better price: "Take Profit Market" and "Take Profit Limit", which its order-types page calls "Take Market" and "Take Limit" (read 22 Dec 2026). */
+export const TAKES = /^take\b/i;
 
 interface List {
   rows: readonly Json[];
@@ -119,6 +122,27 @@ export class WaitingOrders {
     }
     return JSON.stringify(rows);
   }
+}
+
+/**
+ * Whether the stops among these orders close every trade of this account whole. External: a stop for the whole position has the size zero, and
+ * what isn't called a take profit is a stop.
+ */
+export function stopsCover(state: Json, orders: Json): boolean {
+  if (!isObj(state) || !Array.isArray(state.assetPositions) || !Array.isArray(orders)) return false;
+  return state.assetPositions.every((one) => {
+    const position = isObj(one) ? one.position : null;
+    if (!isObj(position) || typeof position.szi !== 'string') return false;
+    const held = parseAmount(position.szi);
+    let left = abs(held);
+    for (const row of orders) {
+      if (!isObj(row) || row.coin !== position.coin || row.side !== (held > ZERO ? 'A' : 'B') || typeof row.sz !== 'string') continue;
+      if (row.isTrigger !== true || row.reduceOnly !== true || TAKES.test(String(row.orderType))) continue;
+      left = row.isPositionTpsl === true ? ZERO : sub(left, parseAmount(row.sz));
+      if (left <= ZERO) return true;
+    }
+    return left <= ZERO;
+  });
 }
 
 /** The row as it is now, `gone`, or null where that can't be told from this answer. */

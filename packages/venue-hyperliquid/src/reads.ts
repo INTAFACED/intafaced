@@ -143,6 +143,7 @@ import {
   PERP_MAX_DECIMALS,
   SPOT_MAX_DECIMALS,
 } from './wire.js';
+import { TAKES } from './waiting-orders.js';
 
 /** External: the coin Hyperliquid's `nativeTokenFee` is in. */
 const NATIVE_TOKEN = 'HYPE';
@@ -3066,8 +3067,6 @@ export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>
 
 const FIRED = 'Triggered';
 
-/** External: The venue's types of a trigger order at a better price: "Take Profit Market" and "Take Profit Limit", which its order-types page calls "Take Market" and "Take Limit" (read 22 Dec 2026). */
-const TAKES = /^take\b/i;
 const TRAILING = /^trailing stop\b/i;
 
 /** External: Hyperliquid's order statuses that say why a triggered order found no fill, in plain words (its order-status table, read 22 Dec 2026). */
