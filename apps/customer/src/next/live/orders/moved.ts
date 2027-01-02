@@ -154,7 +154,7 @@ export function reviewMemory() {
     /** What is different now, in words. It then counts as said. */
     since(draft: Draft, each: readonly Judged[], turned: readonly Turned[] = []): readonly string[] {
       // What is cancelled is named, and nothing about it follows from the account.
-      if (draft.do === 'cancel') return [];
+      if (draft.do === 'cancel' || draft.do === 'leave') return [];
       const at = Date.now();
       for (const [key, one] of seen) if (at - one.at > FORGOTTEN_MS) seen.delete(key);
       const key = accountOf(each[0]!.made) + JSON.stringify(draft);

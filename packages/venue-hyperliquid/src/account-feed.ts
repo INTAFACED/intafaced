@@ -40,7 +40,8 @@ interface HeldFills {
   coveredFromMs: number | null;
 }
 
-const PUSH_FRESH_MS = 10_000;
+/** What was pushed longer ago than this says nothing about now by itself. */
+export const PUSH_FRESH_MS = 10_000;
 const STATE_READ_GAP_MS = 1_000;
 const LIST_READ_GAP_MS = 10_000;
 const HISTORY_READ_GAP_MS = 45_000;
@@ -87,7 +88,14 @@ export class AccountFeed {
   private readonly ended = new Map<string, number>();
   private readonly spotFields = new Map<string, readonly string[]>();
 
-  constructor(private readonly moved: (move: AccountMove) => void) {}
+  /**
+   * `isShared`: several people are told of over one connection. External: an order update names its order and not whose it is, so there a new order
+   * says nothing about the lists of the others. Their own next list does, which comes with every change.
+   */
+  constructor(
+    private readonly moved: (move: AccountMove) => void,
+    private readonly isShared = false,
+  ) {}
 
   asked(body: Fields): AskedAccount | null {
     const type = typeof body.type === 'string' ? CHANNEL_OF[body.type] : undefined;
@@ -118,14 +126,22 @@ export class AccountFeed {
     };
   }
 
-  answer({ own, startTime }: AskedAccount, now: number): string | undefined {
-    if (own.type === 'userFills') return startTime === null ? undefined : this.fillsSince(own.user, startTime);
+  answer(asked: AskedAccount, now: number): string | undefined {
+    const last = this.latest(asked, now);
+    return last === undefined || now - last.atMs >= PUSH_FRESH_MS ? undefined : last.text;
+  }
+
+  /** The last thing that was pushed, however long ago. `heardMs`: fills are whole up to what the connection said last. */
+  latest({ own, startTime }: AskedAccount, heardMs: number): { readonly text: string; readonly atMs: number } | undefined {
+    if (own.type === 'userFills') {
+      const text = startTime === null ? undefined : this.fillsSince(own.user, startTime);
+      return text === undefined ? undefined : { text, atMs: heardMs };
+    }
     const key = accountKey(own);
     const held = this.held.get(key);
-    if (held === undefined || held.mayLack === true || now - held.atMs >= PUSH_FRESH_MS || held.timeMs < (this.shownMs.get(key) ?? 0))
-      return undefined;
+    if (held === undefined || held.mayLack === true || held.timeMs < (this.shownMs.get(key) ?? 0)) return undefined;
     if (own.type === 'spotState' && this.spotFields.get(own.user)?.every((field) => held.fields.includes(field)) !== true) return undefined;
-    return held.text;
+    return { text: held.text, atMs: held.atMs };
   }
 
   seed({ own, startTime }: AskedAccount, text: string, readSinceLive: boolean): void {
@@ -163,9 +179,10 @@ export class AccountFeed {
     }
   }
 
-  forget(user: string): void {
+  /** `isSameKind`: only an order goes out, which changes what is in an answer and not what it is made of. */
+  forget(user: string, { isSameKind = false }: { readonly isSameKind?: boolean } = {}): void {
     for (const key of this.held.keys()) if (key.split(':')[1] === user) this.held.delete(key);
-    this.spotFields.delete(user);
+    if (!isSameKind) this.spotFields.delete(user);
   }
 
   release(key: string): void {
@@ -245,7 +262,7 @@ export class AccountFeed {
       const [type, user = '', dex = ''] = key.split(':');
       if (type !== 'openOrders') continue;
       const known = new Set(held.orders.map((o) => String(o.oid)));
-      const unknown = [...placed].some(([oid, on]) => on === dex && !known.has(oid) && !this.ended.has(oid));
+      const unknown = !this.isShared && [...placed].some(([oid, on]) => on === dex && !known.has(oid) && !this.ended.has(oid));
       const orders = held.orders
         .filter((o) => !this.ended.has(String(o.oid)))
         .map((o) => ({ ...o, sz: remaining.get(String(o.oid)) ?? o.sz ?? null }));
