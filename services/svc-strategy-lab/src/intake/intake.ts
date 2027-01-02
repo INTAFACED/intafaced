@@ -213,12 +213,12 @@ function fromTalk(said: Said, form: Settings, name: string | undefined): Draft {
 export function draftOrOffers(request: DraftRequest, listed: readonly string[]): Draft {
   try {
     const draft = draftFrom(request, listed);
-    const offers = whichLine(request, listed);
-    if (offers.length > 0)
-      throw new Refusal('lab.not_understood', TWO_LINES, { problems: [{ line: null, text: '', why: TWO_LINES }], offers });
+    askWhichLine(request, listed);
     return draft;
   } catch (error) {
     if (error instanceof Refusal && error.message.includes(TWO_LINES)) throw error;
+    // Where the stop is missing too, the line comes first: what is read back beside the question for the stop has to be what they mean.
+    if (error instanceof Refusal && error.code === 'lab.incomplete') askWhichLine(request, listed);
     if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code)) {
       const start = startIn(request.text, new CoinNames(listed));
       const asked = start === null ? request : { ...request, text: start.rest };
@@ -340,7 +340,7 @@ const howOf = (said: string, before: string): string =>
         ? 'is'
         : before;
 /** Where two lines are named in just the same way and the way out names neither, their own words with the one and with the other. */
-export function whichLine(request: DraftRequest, listed: readonly string[]): Offer[] {
+function whichLine(request: DraftRequest, listed: readonly string[]): Offer[] {
   if (request.from !== 'words') return [];
   const { text } = request;
   const out = BARE_WAY_OUT.exec(text);
@@ -366,16 +366,22 @@ export function whichLine(request: DraftRequest, listed: readonly string[]): Off
     const line = lines.find((x) => x.name.toLowerCase() === name)?.name ?? name;
     return near(`${text.slice(0, start)}${way} the ${line}${text.slice(end)}`, `It gets out ${way.toLowerCase()} the ${line}.`);
   });
-  const isRead = ({ text: words }: Offer): boolean => {
+  const isRead = (words: string, settings = request.settings): boolean => {
     try {
-      draftFrom({ ...request, text: words }, listed);
+      draftFrom({ ...request, text: words, ...(settings && { settings }) }, listed);
       return true;
     } catch (error) {
-      if (error instanceof Refusal) return false;
-      throw error;
+      if (!(error instanceof Refusal)) throw error;
+      // A stop that nobody has named yet is asked for afterwards, and doesn't make their words unreadable.
+      return error.code === 'lab.incomplete' && settings?.stopPercent === undefined && isRead(words, { ...settings, stopPercent: '5' });
     }
   };
-  return offers.every(isRead) ? offers : [];
+  return offers.every(({ text: words }) => isRead(words)) ? offers : [];
+}
+function askWhichLine(request: DraftRequest, listed: readonly string[]): void {
+  const offers = whichLine(request, listed);
+  if (offers.length > 0)
+    throw new Refusal('lab.not_understood', TWO_LINES, { problems: [{ line: null, text: '', why: TWO_LINES }], offers });
 }
 const FAR = '10';
 const FAR_ADDED = `Your stop is looked at each time a candle closes. Between two closes the lab needs one in percent as well. Here it is ${FAR}%.`;
