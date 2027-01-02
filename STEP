@@ -1,0 +1,4 @@
+await t.go('/card');
+await page.waitForTimeout(2500);
+await t.snap('card-laptop-0');
+console.log((await page.locator('main').innerText().catch(()=>page.locator('body').innerText())).slice(0,2500));
