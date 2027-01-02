@@ -1,5 +1,5 @@
 const p=o.page;
-await p.getByPlaceholder('Corner Café').fill('Blue Door Stand');
-await p.getByRole('button',{name:'Open the shop'}).click(); await p.waitForTimeout(5000);
-await o.snap('l23-shop');
-return {text:(await p.locator('body').innerText()).slice(0,1800), buttons: await p.getByRole('button').allInnerTexts()};
+await p.getByRole('button',{name:'Book'}).click(); await p.waitForTimeout(3000); await o.snap('l24-book');
+const book=(await p.locator('body').innerText()).slice(0,900);
+await p.getByText('from a wallet').first().click(); await p.waitForTimeout(3500); await o.snap('l25-receipt');
+return {book, receipt:(await p.locator('body').innerText()).slice(0,900), buttons: await p.getByRole('button').allInnerTexts()};
