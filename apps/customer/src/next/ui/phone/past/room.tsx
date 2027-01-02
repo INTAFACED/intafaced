@@ -110,6 +110,7 @@ function Room({ desk, from, back, trade }: { desk: PastDesk; from: FromHere; bac
             step={step as StudyStep}
             studies={choice.studies}
             volume={choice.volume}
+            sessions={choice.sessions}
             own={own}
             spot={spot}
             at={at}

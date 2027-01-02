@@ -64,8 +64,8 @@ export default {
       has: [
         {
           steps: [
-            'On the Desk, right-click a candle and choose **Replay from this candle**.',
-            'The whole desk stands at that moment. What came next shows nowhere.',
+            'On the Desk, right-click a candle and choose **Replay from this candle**. On the phone, press **More** under a coin’s chart, then **Replay**, and tap the candle.',
+            'Everything stands at that moment. What came next shows nowhere.',
             'Step to the next candle, or play them. Trade as always: the $10,000 there aren’t real.',
             'Press **Back to now** when you have seen enough.',
           ],
