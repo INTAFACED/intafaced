@@ -1,6 +1,6 @@
 t = await open('phone');
 const p = t.page;
-await p.getByRole('button',{name:/^Bid /}).nth(5).click();
-await p.getByRole('button',{name:'Size in'}).click();
+await p.getByText('USDC',{exact:true}).last().click();
+await p.waitForTimeout(800);
 await t.snap('09-phone-sizein');
-return { press: (await kit.pressable(p)).slice(0,3000), text: (await p.locator('body').innerText()).slice(-1200) };
+return { press: (await kit.pressable(p)).slice(0,800) };
