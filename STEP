@@ -1,18 +1,17 @@
 const p = await open('phone');
-await p.page.getByRole('button', { name: '×' }).last().click({ timeout: 3000 }).catch(async ()=>{ await p.page.keyboard.press('Escape'); });
-await p.page.waitForTimeout(1500);
 const out = [];
 const grab = async () => { const d = await p.page.waitForEvent('download', { timeout: 30000 }); const s = await d.createReadStream(); let text=''; for await (const c of s) text += c; return { name: d.suggestedFilename(), text }; };
-await p.ask('tax report'); await p.page.waitForTimeout(2000);
+await p.snap('p8-tax');
 let w = grab();
-await p.page.getByRole('button', { name: /^(Do it|Open|Download|Save)/ }).last().click({ timeout: 6000 }).catch(async ()=>{ await p.page.keyboard.press('Enter'); });
-const tax = await w.catch(e=>({ text: String(e) }));
+await p.page.getByRole('button', { name: 'Download tax report', exact: true }).click();
+const tax = await w;
 out.push(tax.name, (tax.text.match(/^(Total|Fees|Net result).*$/gm)||[]));
+await p.page.getByRole('button', { name: 'Close this page' }).click(); await p.page.waitForTimeout(2000);
 await p.page.getByRole('button', { name: 'Your account', exact: true }).first().click(); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button', { name: 'Download my data', exact: true }).first().click(); await p.page.waitForTimeout(5000); await p.snap('p8-mydata');
+await p.page.getByRole('button', { name: 'Download my data', exact: true }).first().click(); await p.page.waitForTimeout(5000); await p.snap('p9-mydata');
 for (const re of [/^Your account\s*sign-in methods/, /^Trades and money/]) {
-  w = grab(); await p.page.getByRole('button', { name: re }).first().click(); const f = await w.catch(e=>({ text: String(e) }));
+  w = grab(); await p.page.getByRole('button', { name: re }).first().click(); const f = await w;
   out.push(f.name, f.text.length); await p.page.waitForTimeout(1500);
 }
-await p.snap('p9-mydata-saved');
+await p.snap('p10-mydata-saved');
 return out;
