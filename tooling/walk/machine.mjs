@@ -10,6 +10,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as kit from './kit.mjs';
+import { invited } from './invited.mjs';
 import { pretendTelegram } from './telegram.mjs';
 
 const IDLE_MIN = 15;
@@ -217,19 +218,29 @@ function strays(since, into) {
 async function walkDay({ app: sha, day: part }, person, out) {
   mkdirSync(out, { recursive: true });
   kit.here.out = out;
+  const leave = ({ rows, tally }) => {
+    const specs = rows.map(({ row, parts }) => {
+      const broken = parts.filter((one) => one.state === 'broken');
+      const message = broken.map((one) => `${one.what}: ${one.why}`).join(' · ');
+      const result = { status: message ? 'failed' : 'passed', ...(message && { error: { message } }) };
+      return { title: row, file: `day-${part}`, tests: [{ status: message ? 'unexpected' : 'expected', results: [result] }] };
+    });
+    writeFileSync(path.join(out, 'rows.json'), JSON.stringify({ sha, part, rows, ...(tally && { tally }) }));
+    writeFileSync(path.join(out, 'report.json'), JSON.stringify({ suites: [{ file: `day-${part}`, specs }] }));
+    return specs.every((one) => one.tests[0].status === 'expected');
+  };
+  const print = (...said) => console.log(...said);
+  const nobody = [
+    { row: 'Sign up', parts: [{ what: 'Somebody new gets in', state: 'broken', why: 'nobody got in, twice' }], pictures: [] },
+  ];
+  // The day where things go wrong has a list of what must be seen, and until it was seen its report says that it wasn't.
+  if (part === 'interrupted') {
+    const { judged, walked } = await import('./interrupted.mjs');
+    leave(judged(person ? [] : nobody));
+    return person ? leave(await walked({ ...person, print })) : false;
+  }
   const { day } = await import('./day.mjs');
-  const rows = person
-    ? await day(part, { ...person, print: (...said) => console.log(...said) })
-    : [{ row: 'Sign up', parts: [{ what: 'Somebody new gets in', state: 'broken', why: 'nobody got in, twice' }], pictures: [] }];
-  const specs = rows.map(({ row, parts }) => {
-    const broken = parts.filter((one) => one.state === 'broken');
-    const message = broken.map((one) => `${one.what}: ${one.why}`).join(' · ');
-    const result = { status: message ? 'failed' : 'passed', ...(message && { error: { message } }) };
-    return { title: row, file: `day-${part}`, tests: [{ status: message ? 'unexpected' : 'expected', results: [result] }] };
-  });
-  writeFileSync(path.join(out, 'rows.json'), JSON.stringify({ sha, part, rows }));
-  writeFileSync(path.join(out, 'report.json'), JSON.stringify({ suites: [{ file: `day-${part}`, specs }] }));
-  return specs.every((one) => one.tests[0].status === 'expected');
+  return leave({ rows: person ? await day(part, { ...person, print }) : nobody });
 }
 
 async function stand() {
@@ -243,6 +254,7 @@ async function stand() {
   Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
   kit.here.rooms = await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}));
   Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms, start.phone));
+  kit.here.people = await invited(path.join(env.RUNNER_TEMP, 'beta'));
   await pretendTelegram(Number(new URL(kit.TELEGRAM).port));
   const wallets = new Set();
   const answer = async (name, work) => {
@@ -333,7 +345,11 @@ async function stand() {
     }
   });
   if (start.day)
-    return (process.exitCode = (await walkDay(start, ready && { home, elsewhere, user: () => user }, path.join(env.RUNNER_TEMP, 'day')))
+    return (process.exitCode = (await walkDay(
+      start,
+      ready && { home, elsewhere, user: () => user, who },
+      path.join(env.RUNNER_TEMP, 'day'),
+    ))
       ? 0
       : 1);
   if (!ready) return (process.exitCode = 1);
