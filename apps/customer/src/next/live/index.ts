@@ -355,7 +355,8 @@ const offer = (what: Offered) => {
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
   const waits = asksThem() ? ASKS_WALLET : signing(what);
-  return { words: waiting ? waits : allowing(what), waits, start: () => take(() => allow(what), what) };
+  const ends = roomSaid(what).read() === '' ? {} : { ends: true as const };
+  return { words: waiting ? waits : allowing(what), waits, ...ends, start: () => take(() => allow(what), what) };
 };
 const {
   coins,

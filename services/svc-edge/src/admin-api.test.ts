@@ -73,12 +73,12 @@ describe('applying a toggle', () => {
 
   it('refuses a halt or resume unless the consumed approver is present and distinct from the operator', async () => {
     const otherRequester = '55555555-5555-4555-8555-555555555555';
-    const consumed = (approverId: string | null, requesterId = otherRequester): ActionApprovalConsumer => ({
+    const consumed = (approverId: string | null, requesterId = otherRequester, actionType = 'edge.kill'): ActionApprovalConsumer => ({
       async consume(input) {
         const parsed = actionApprovalConsumeInputSchema.parse(input);
         return actionApprovalSchema.parse({
           ...parsed,
-          actionType: parsed.targetId,
+          actionType,
           requesterId,
           approverId,
           policyVersion: 'v1',
@@ -107,6 +107,10 @@ describe('applying a toggle', () => {
     expect(blank.state.isKilled('identity')).toBe(false);
 
     const state = new KillSwitchState();
+    const otherKind = createAdminApi(state, { tokens, ledger: null, approvals: consumed(CONFIRM, otherRequester, 'harmless.note') });
+    await expect(otherKind.apply(toggle(), operator)).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
+    expect(state.isKilled('trade')).toBe(false);
+
     const distinct = createAdminApi(state, { tokens, ledger: null, approvals: consumed(CONFIRM) });
     const halted = await distinct.apply(toggle(), operator);
     expect(halted.confirmOperatorId).toBe(CONFIRM);
