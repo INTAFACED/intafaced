@@ -243,7 +243,7 @@
     gap: 0 10px;
     line-height: 1.4;
   }
-  & time {
+  & :is(time, .gp-until) {
     color: var(--w2);
   }
 }
@@ -264,6 +264,9 @@
       & > span {
         color: transparent;
       }
+    }
+    & b {
+      font-weight: inherit;
     }
     & > span {
       display: block;
