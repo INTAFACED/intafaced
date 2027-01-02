@@ -1,2 +1,2 @@
 t = await open('phone'); const p = t.page;
-await p.getByRole('button', {name:'Deposit'}).click(); await p.waitForTimeout(2500); await t.snap('pm-dep'); print((await p.getByRole('dialog').last().innerText()).slice(0,500)); print((await kit.pressable(p)).slice(0,600));
+await p.getByRole('dialog', {name:'Protected money'}).getByRole('button', {name:'Deposit'}).click(); await p.waitForTimeout(2500); await t.snap('pm-dep'); print((await p.getByRole('dialog').last().innerText()).slice(0,500)); print((await kit.pressable(p)).slice(0,600));
