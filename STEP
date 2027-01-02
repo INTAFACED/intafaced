@@ -1,4 +1,3 @@
-const a = f8; const pg = a.page;
-await a.snap('p-now');
-print((await pg.innerText('body')).replace(/\n+/g,' | ').slice(0,600));
-print(await pg.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>/public account|Home|View account/.test(e.innerText||'')).map(e=>e.innerText.replace(/\s+/g,' ')+' vis='+e.checkVisibility()+' '+JSON.stringify(e.getBoundingClientRect().toJSON()))));
+print(f8.page.url().replace(/^https?:\/\/[^/]+/,''));
+const p = await home('phone'); await p.page.getByRole('button',{name:'Home'}).first().click(); await p.settle(); await p.snap('p-home-own');
+print(await p.page.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>e.checkVisibility()).map(e=>(e.innerText||e.ariaLabel||'').replace(/\s+/g,' ').trim()).slice(0,40).join(' / ')));
