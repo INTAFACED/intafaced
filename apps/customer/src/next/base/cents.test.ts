@@ -156,3 +156,11 @@ it('gives a cent to what reads as nothing only where no other part can take it',
   expect(isZero(sub(add(...told), nearest(add(...parts))))).toBe(true);
   expect(told.every((x, i) => cmp(sub(x, parts[i]!), '0.01') < 0)).toBe(true);
 });
+
+// Catches: a page that stands still for ever, because a cent was given and taken back for a part of a cent that no cent can fill.
+it('a whole that is no whole cent is met to its nearest cent', () => {
+  const cents = (whole: bigint) => centsTo([100n * CENT, 50n * CENT], whole);
+  expect(cents(150n * CENT + CENT / 10n)).toEqual([100n * CENT, 50n * CENT]);
+  expect(cents(150n * CENT + CENT / 2n).reduce((a, b) => a + b)).toBe(151n * CENT);
+  expect(cents(150n * CENT - 1n)).toEqual([100n * CENT, 50n * CENT]);
+});
