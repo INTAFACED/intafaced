@@ -1,7 +1,7 @@
 const r=[];
-await page.getByRole('option',{name:/^Solana SOL/}).click({timeout:5000}); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Long',exact:true}).first().click({timeout:5000}); await page.waitForTimeout(2000);
+await page.locator('[role=option]:visible',{hasText:'Solana'}).first().click({timeout:5000}); await page.waitForTimeout(1500);
+await page.locator('button:visible',{hasText:/^Long$/}).first().click({timeout:5000}); await page.waitForTimeout(2000);
 await t.snap('07-sol-long');
 r.push((await page.locator('input:visible').evaluateAll(es=>es.map((e,i)=>i+':'+e.getAttribute('aria-label')+'='+e.value+' '+e.placeholder))).join(' | '));
-r.push((await page.locator('button:visible').allInnerTexts()).filter(x=>/stop|take|review|2%|5%|exit|spread/i.test(x)).join(' | '));
+r.push((await page.locator('button:visible').allInnerTexts()).filter(x=>/stop|take|review|%|exit|spread|\$/i.test(x)).slice(0,30).join(' | '));
 return r.join('\n');
