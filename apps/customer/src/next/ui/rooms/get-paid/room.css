@@ -228,6 +228,11 @@
   justify-items: start;
   padding: 18px 20px;
 }
+/* One with a title is laid out as everywhere else. */
+.gr.one > .gr-hand {
+  display: block;
+  padding: 0;
+}
 .ph .gr .gr-main {
   display: flex;
   flex-direction: column;
