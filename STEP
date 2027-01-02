@@ -1,10 +1,7 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.getByText('Open the desk', { exact: true }).click();
-const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
-await add.waitFor({ timeout: 30000 }); await page.waitForTimeout(3000);
-await page.getByLabel('Size', { exact: true }).first().fill('250');
-const pref = page.locator('.ticketPreferences button').first();
-print('pref', await page.locator('.ticketPreferences').innerText().catch(() => 'none'));
-await pref.click(); await page.waitForTimeout(700);
-print('ask', (await page.locator('dialog[open]').innerText().catch(() => 'no dialog')).slice(0, 700), await page.locator('dialog[open] button').allInnerTexts());
-await t.snap('oneclick-ask');
+await page.getByText('Details', { exact: true }).first().click().catch(() => {}); await page.waitForTimeout(400);
+const oc = page.locator('.summit').getByText(/one-click/i); print('texts', await oc.allInnerTexts());
+let b = page.getByRole('button', { name: /one-click/i }).first();
+if (!(await b.count())) { await page.getByRole('button', { name: 'Desk settings' }).click(); await page.waitForTimeout(600); print('settings', (await page.locator('dialog[open], :popover-open').allInnerTexts()).join('|').slice(0, 800)); b = page.getByRole('button', { name: /one-click/i }).first(); }
+if (await b.count()) { await b.click(); await page.waitForTimeout(700); }
+print('ask', (await page.locator('dialog[open]').allInnerTexts()).join('|').slice(0, 700));
+print(await page.locator('dialog[open] button').allInnerTexts());
