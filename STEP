@@ -1,1 +1,1 @@
-await X.keyboard.press('Escape'); await X.waitForTimeout(500); await GO(X,'/home',/Everything/,8); print('40: '+(await sendTo(SHOP,'40')).slice(0,160)); print(await LIM(X));
+const l=await sell('25','Fruit'); await H.goto(l.replace('/pay/','/my/till/pay/')); await UN(H,/Hold to/,15); await H.waitForTimeout(1500); const g=H.getByRole('radio',{name:/Groceries/}).or(H.getByRole('button',{name:/Groceries/})).first(); await g.click().catch(()=>{}); await H.waitForTimeout(1000); print('25 at the card: '+(await S(H,520,90))); print((await BT(H)).slice(-160));
