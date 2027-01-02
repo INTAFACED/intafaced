@@ -1,0 +1,12 @@
+const one = await kit.here.open('laptop');
+await one.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await one.page.reload();
+for (let go = 1; go <= 6; go++) {
+  await one.go('/home');
+  await one.go('/money');
+  const card = one.page.getByRole('button', { name: /Mesa de pagos/ }).filter({ visible: true }).first();
+  if (await card.waitFor({ timeout: 15000 }).then(() => true, () => false)) { print(`try ${go}: ${await card.innerText()} | ${await card.getAttribute('title')}`); break; }
+  print(`try ${go}: not there yet`);
+  await one.page.reload();
+}
+await one.snap('money-card');
