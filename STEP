@@ -1,8 +1,8 @@
-await me.page.mouse.click(190, 437);
-await me.page.keyboard.type('TEST Walk Person', { delay: 20 });
-await me.page.mouse.click(105, 493);
-await me.page.keyboard.type('01051990', { delay: 30 });
-await me.page.mouse.click(280, 493);
-await me.page.waitForTimeout(900);
-await me.snap('12');
-return await me.page.locator('select').count();
+await me.page.locator('select').nth(0).selectOption({ label: 'Netherlands' });
+await me.page.locator('select').nth(1).selectOption({ label: 'Netherlands' });
+await me.page.mouse.click(276, 605);
+await me.page.mouse.click(150, 661);
+await me.page.keyboard.type(me.who.password, { delay: 20 });
+await me.page.waitForTimeout(400);
+await me.snap('13');
+return 'ok';
