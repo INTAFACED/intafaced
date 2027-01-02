@@ -1,10 +1,8 @@
-await s.page.getByRole('button',{name:'Take another payment'}).click(); await kit.wait(2000);
-await s.page.getByRole('textbox',{name:'Amount in dollars'}).fill('5');
-await s.page.getByRole('textbox',{name:'What for?'}).fill('After stop');
-await s.page.getByRole('button',{name:'Show code'}).click(); await kit.wait(5000);
-await s.page.getByRole('button',{name:'Copy link'}).click(); await kit.wait(1000);
-const link = await s.page.evaluate(()=>window.__copied);
-await f.page.goto(link); await kit.wait(6000);
-await f.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await kit.wait(7000);
-await f.snap('s40-after-stop');
-print((await f.page.locator('body').innerText()).slice(-300));
+await s.go('/home'); await kit.wait(1000);
+await s.ask('invoice'); await kit.wait(1500);
+print(JSON.stringify(await kit.pressable(s.page)).slice(0,300));
+await s.page.keyboard.press('Enter'); await kit.wait(3500);
+print(s.page.url());
+await s.snap('s41-getpaid');
+print((await s.page.locator('body').innerText()).slice(200,1200));
+print(JSON.stringify(await kit.pressable(s.page)).slice(200,1200));
