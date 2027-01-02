@@ -1,2 +1,5 @@
-console.log('url', page.url());
+await t.go('/money');
+await page.getByRole('button',{name:/Savings/}).or(page.getByRole('link',{name:/Savings/})).first().click();
+await page.waitForTimeout(3000);
+await t.snap('l03-savings');
 return (await page.locator('body').innerText()).slice(0,2500);
