@@ -275,7 +275,7 @@ describe('an account that agreed to nothing yet', () => {
     expect((await own())[0]).toBeCloseTo(worth * 0.0001, 6);
     expect(await tab.review(FIRST[1]![1])).toMatchObject({
       refused: 'next.fee_not_allowed',
-      words: expect.stringContaining('takes 0.01% of each order, 0.006% if it is post only and 0.09% when you sell a coin, on top of'),
+      words: expect.stringContaining('takes up to 0.01% of an order or 0.09% when you sell a coin you own.'),
     });
   });
 

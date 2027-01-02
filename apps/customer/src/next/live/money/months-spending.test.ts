@@ -87,6 +87,29 @@ describe('Spending in a month', () => {
     expect(now).toMatchObject({ start: '120', in: '3000', out: '-30', fees: '-1', end: '3089' });
   });
 
+  // Catches: "Went out −$100.00" for what somebody moved from Spending to their other wallet, which is still theirs (#23213).
+  it('tells what went to another wallet of theirs beside what went out, with its fee', () => {
+    const crossed = partial<Moved>({
+      kind: 'out',
+      crosses: 'spending:1',
+      at: day(1),
+      legs: [{ where: 'spending', asset: 'USDC', amount: dec('-100')! }],
+      fee: { where: 'spending', asset: 'USDC', amount: dec('1')! },
+    });
+    const all = { months: [month({ start: '500', end: '500' })], at: [FEB, JAN], moved: [crossed] };
+    const [now] = whole({ ...all, said: said([JAN, '300', '0'], [FEB, '300', '100']), holdings: lies('200') });
+    expect(now).toMatchObject({ start: '800', in: '0', out: '0', apart: '-99', fees: '-1', end: '700' });
+    expect(now).not.toHaveProperty('rounding');
+    // beside a transfer that the month had already, and $30 that really was paid
+    const [both] = whole({
+      ...all,
+      months: [month({ start: '500', apart: '-20', end: '480' })],
+      said: said([JAN, '300', '0'], [FEB, '300', '130']),
+      holdings: lies('170'),
+    });
+    expect(both).toMatchObject({ in: '0', out: '-30', apart: '-119', fees: '-1', end: '650' });
+  });
+
   // Catches: a month that is over ending on what lies in Spending today, or the next one beginning with something else.
   it('ends one month with what the next one begins with', () => {
     const over = month({

@@ -5,7 +5,7 @@
 import { someRead } from '../../base/known.ts';
 import { add, cmp, isDec, sub } from '../../base/dec.ts';
 import { mayHold, unreadOf } from '../../base/total.ts';
-import type { Account, Dec, Holding, Plug } from '../../plug.ts';
+import type { Account, Dec, Holding, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Gap, MoneyDraft, Way, Where } from '../../plug/money.ts';
 import { exact, gets } from './cents.ts';
@@ -161,8 +161,8 @@ export function firstFor(
     : { move: { k: 'shift', from: 'trading', to: 'wallet', amount }, amount };
 }
 /** The same of every place at once, for whoever says how much of a coin somebody has, or that they have none. */
-export function unreadHere(plug: Plug, asset?: string): readonly Gap[] {
-  const gaps = plug.money?.gaps?.read();
+export function unreadHere(plug: Plug, asset?: string, of: Live<readonly Gap[]> | undefined = plug.money?.gaps): readonly Gap[] {
+  const gaps = of?.read();
   const own: readonly Gap[] =
     asset !== undefined && walletHas(plug, asset).is === 'unread'
       ? [

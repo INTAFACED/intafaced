@@ -12,7 +12,8 @@ import type { ForgottenOrder } from '../partner-desk/forgotten-orders.js';
 import { collectBuilderFees, type BuilderFeeClaimReader } from './builder-fee-collect.js';
 import { bringClaimsOver, claimOwnFees, type OwnFundsClaimRun, type OwnFundsMoveRun } from './own-funds-claim.js';
 import { SqlOwnFundsSweepStore } from './own-funds-sweep-store.js';
-import { bookForgottenSweeps, shortAtVenue, sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
+import { bookForgottenSweeps, sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
+import { apartAtVenue, apartInWallet, ownMoneyTroubles, putInOf, saysApart, walletReader, type OwnMoneyTrouble } from './own-money.js';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -101,6 +102,18 @@ export function wireBuilderFees(deps: {
       const check = await checkBuilderModes(builderMode);
       return { ...check, asOf: new Date(), alerts: await builderModeAlerts.recent(BUILDER_MODE_ALERTS_LISTED) };
     },
+  };
+
+  const troubles = ownMoneyTroubles(sql);
+  /** Written down for the founders' bell at every look, and into the log at the first one. `says` null: it is well. */
+  const tell = async (
+    venueId: string,
+    kind: OwnMoneyTrouble,
+    alert: string,
+    says: string | null | undefined,
+    line: object = {},
+  ): Promise<void> => {
+    if (await troubles.note(venueId, kind, says)) log.error({ alert, kind, says, ...line, venueId }, 'our own money does not add up');
   };
 
   /** A practice exchange pays in play money: none of it is ours, so none of it reaches our books. */
@@ -273,30 +286,40 @@ export function wireBuilderFees(deps: {
         });
         const line = { job: 'venue.own_funds_sweep', venueId: venue.venue.id, ...run };
         if (run.status === 'booked') log.warn(line, 'own funds: withdrawals our books had forgotten are booked from the venue’s list');
-        else if (run.status === 'unexplained')
-          log.error(
-            { alert: 'trade.own_funds_withdrawal_unexplained', ...line },
-            'own funds: money left our account and our books do not say where to',
-          );
-        const short = await shortAtVenue({ venue, builder, store, ledger });
-        if (short > 0n)
-          log.error(
-            { alert: 'trade.own_funds_short_at_venue', job: 'venue.own_funds_sweep', venueId: venue.venue.id, short: formatAmount(short) },
-            'own funds: our books say more lies at the venue than there is',
-          );
+        const lost = run.status === 'unexplained' ? run.withdrawals.map(({ nonce, reason }) => `${nonce} ${reason}`).join(', ') : null;
+        await tell(venue.venue.id, 'withdrawal_unexplained', 'trade.own_funds_withdrawal_unexplained', lost, line);
+      };
+      /** Both places against our books. A place that can't be read or compared now ends no trouble: nobody knows whether it is over. */
+      const compareOurs = async (venue: UserVenue): Promise<void> => {
+        const venueId = venue.venue.id;
+        const atVenue = await apartAtVenue({ venue, builder, store, ledger, putIn: sweep.putInVenue });
+        await tell(venueId, 'venue_apart', 'trade.own_funds_apart_at_venue', saysApart(atVenue));
+        const { wallet, holds } = sweep;
+        if (wallet === null) return;
+        const unread = (why: string | null) => tell(venueId, 'wallet_unread', 'trade.own_funds_wallet_unread', why);
+        if (holds === null) return unread('nobody set where our wallet is read');
+        const held = await holds().catch(async (error: unknown) => {
+          await unread(error instanceof Error ? error.message : 'no answer');
+          throw error;
+        });
+        await unread(null);
+        const inWallet = await apartInWallet({ venueId, store, ledger, wallet, there: held, putIn: sweep.putInWallet });
+        await tell(venueId, 'wallet_apart', 'trade.own_funds_apart_in_wallet', saysApart(inWallet));
       };
       /** Answers whether anything stood at the venue for us. What goes wrong here never holds back what can leave already. */
       const bringIn = async (venue: UserVenue): Promise<boolean> => {
         let any = false;
+        const waits: (OwnFundsClaimRun | OwnFundsMoveRun)[] = [];
         for (const step of [claimOwnFees, bringClaimsOver]) {
           const run = await step({ venue, builder, signer: sweep.signer, ledger });
           if (run.status === 'nothing_to_claim' || run.status === 'nothing_to_move') continue;
           any = true;
           const line = { job: 'venue.own_funds_sweep', venueId: venue.venue.id, ...inWords(run) };
           if (run.status === 'claimed' || run.status === 'moved') log.info?.(line, `own funds: ${run.status} at the venue`);
-          else
-            log.error({ alert: 'trade.own_funds_claim_waiting', ...line }, 'own funds: our fees stay at the venue until this is settled');
+          else waits.push(run);
         }
+        const why = waits.map((run) => ('reason' in run ? run.reason : 'code' in run ? run.code : run.status)).join(', ') || null;
+        await tell(venue.venue.id, 'claim_waits', 'trade.own_funds_claim_waiting', why, { runs: waits.map(inWords) });
         return any;
       };
       host.every('venue.own_funds_sweep', sweep.intervalMs, async () => {
@@ -311,14 +334,14 @@ export function wireBuilderFees(deps: {
           try {
             if (!(await paysUs(door))) continue;
             const venue = await door.venue();
-            const came = await bringIn(venue).catch((error: unknown) => {
+            const goOn = (error: unknown) => {
               stopped.push(error);
               return true;
-            });
-            if (came) allZero = false;
-            await findForgotten(door, venue).catch((error: unknown) => {
-              stopped.push(error);
-            });
+            };
+            await findForgotten(door, venue).catch(goOn);
+            // Before new fees are claimed: those stand in our books a little later than at the venue.
+            await compareOurs(venue).catch(goOn);
+            if (await bringIn(venue).catch(goOn)) allZero = false;
             const run = await sweepOwnFunds({
               venue,
               builder,
@@ -329,12 +352,15 @@ export function wireBuilderFees(deps: {
               ledger,
             });
             if (run.status !== 'nothing_above_float' || run.held !== 0n) allZero = false;
-            if (run.status === 'waiting' || run.status === 'held' || run.status === 'refused') {
-              log.error(
-                { alert: 'trade.own_funds_sweep_waiting', job: 'venue.own_funds_sweep', ...run },
-                'own funds: the sweep waits for a person',
-              );
-            }
+            const waits =
+              run.status === 'waiting' || run.status === 'held'
+                ? run.reason
+                : run.status === 'refused'
+                  ? run.code
+                  : run.status === 'pending' || run.status === 'resent'
+                    ? run.status
+                    : null;
+            await tell(venue.venue.id, 'sweep_waits', 'trade.own_funds_sweep_waiting', waits, { job: 'venue.own_funds_sweep' });
           } catch (error) {
             allZero = false;
             stopped.push(error);
@@ -363,7 +389,13 @@ export function wireBuilderFees(deps: {
         for (const v of read.venues) {
           if (v.state === 'unknown') {
             log.warn({ job: 'venue.builder_fee_recon', code: v.code }, 'builder-fee recon: the venue could not be read');
-          } else if (v.verdict === 'break') {
+            continue;
+          }
+          const breaks = v.lines.filter((l) => l.status !== 'matched' && l.status !== 'not_our_order').length;
+          const totals = v.venueTotals.state === 'known' ? v.venueTotals.rows.filter((r) => !r.earnedMatched || !r.owedMatched) : [];
+          const says = v.verdict === 'break' ? `${breaks} fees, ${totals.length} totals` : null;
+          await tell(v.venueId, 'fees_apart', 'trade.builder_fee_recon_break', says, { job: 'venue.builder_fee_recon', breaks, totals });
+          if (v.verdict === 'break') {
             if (env.TRADE_BUILDER_FEE_POSTER === 'on') {
               const tellLeadersDesk = async (lines: readonly BuilderFeeReconLine[]) => {
                 await tellForgotten?.(await userVenue.venue(), forgottenOrders(v.venueId, lines));
@@ -375,12 +407,6 @@ export function wireBuilderFees(deps: {
                   'builder-fee recon: fees the venue charged for us and our books lacked are booked',
                 );
             }
-            const breaks = v.lines.filter((l) => l.status !== 'matched' && l.status !== 'not_our_order').length;
-            const totals = v.venueTotals.state === 'known' ? v.venueTotals.rows.filter((r) => !r.earnedMatched || !r.owedMatched) : [];
-            log.error(
-              { alert: 'trade.builder_fee_recon_break', job: 'venue.builder_fee_recon', venueId: v.venueId, breaks, totals },
-              'builder-fee recon: the venue and the ledger do not agree',
-            );
           } else if (v.verdict === 'totals_unknown') {
             log.warn(
               { job: 'venue.builder_fee_recon', venueId: v.venueId, totals: v.venueTotals },
@@ -405,8 +431,12 @@ function ownFundsSweepSettings(e: {
   TRADE_OWN_FUNDS_FLOAT: string;
   TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: string;
   TRADE_OWN_FUNDS_WALLET: string;
+  TRADE_OWN_FUNDS_WALLET_RPC_URL: string;
+  TRADE_OWN_FUNDS_WALLET_COIN: string;
+  TRADE_OWN_FUNDS_PUT_IN_VENUE: string;
+  TRADE_OWN_FUNDS_PUT_IN_WALLET: string;
   TRADE_BUILDER_KEY_SEED: string;
-}): { float: Amount | null; intervalMs: number | null; wallet: OwnFundsSweepDeps['wallet']; signer: OwnFundsSweepDeps['signer'] } {
+}) {
   const floatText = e.TRADE_OWN_FUNDS_FLOAT.trim();
   const float = /^\d+(\.\d+)?$/.test(floatText) ? parseAmount(floatText) : null;
   const ms = Number(e.TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS.trim());
@@ -422,7 +452,10 @@ function ownFundsSweepSettings(e: {
       sign: (typedData) => account.signTypedData(typedData as Parameters<typeof account.signTypedData>[0]),
     };
   }
-  return { float, intervalMs, wallet, signer };
+  const holds = wallet && walletReader(e.TRADE_OWN_FUNDS_WALLET_RPC_URL, e.TRADE_OWN_FUNDS_WALLET_COIN, wallet.address);
+  const putInVenue = putInOf(e.TRADE_OWN_FUNDS_PUT_IN_VENUE, 'TRADE_OWN_FUNDS_PUT_IN_VENUE');
+  const putInWallet = putInOf(e.TRADE_OWN_FUNDS_PUT_IN_WALLET, 'TRADE_OWN_FUNDS_PUT_IN_WALLET');
+  return { float, intervalMs, wallet, signer, holds, putInVenue, putInWallet };
 }
 
 function builderKeyFor(seed: string) {

@@ -49,7 +49,7 @@ test('onboarding and search are two subjects, and each of their records says whe
   for (const name of ['Search', 'Welcome tour', 'First visit']) assert.ok(both.includes(name), name);
   const said = none(world, 'onboarding and search');
   assert.match(said, /\n {2}Search .*\n {4}start: .*command\/rows\.ts#find\n/);
-  assert.match(said, /\n {2}Welcome tour .*\n {4}start: .*comes-new\.ts#comesNew\n {4}proof: .*base\/around\.test\.ts\n/);
+  assert.match(said, /\n {2}Welcome tour .*\n {4}start: .*asks-around\.ts#asksAround\n {4}proof: .*base\/around\.test\.ts\n/);
   assert.match(said, /\n {2}First visit .*\n {4}start: .*doors\.tsx#useDoorsOn\n {4}proof: .*first\/stays\.test\.tsx\n/);
   assert.deepEqual(names('onboarding').sort(), ['First visit', 'Welcome tour']);
 });

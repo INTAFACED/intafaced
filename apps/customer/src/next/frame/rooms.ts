@@ -4,7 +4,7 @@
  * `rooms.css` say where each thing comes from. Nothing in it is of a person.
  */
 import { roomOf } from '../base/size';
-import { MOVE } from '../ui/first/words';
+import { ONE_ACCOUNT } from '../ui/first/words';
 import { ROOMS } from '../ui/phone/dock-rooms';
 import type { Who } from './frame';
 import sheet from './rooms.css?inline';
@@ -27,8 +27,8 @@ const drawn = (d: string, size = 18): string => `<svg viewBox="0 0 ${size} ${siz
 
 /** The cards of Home that stand there from the first moment to the last: all of a visitor's, and of somebody's own the one with what they have. */
 function cards(phone: boolean, who: Who): string {
-  // What somebody has stands there without a card, and only the practice exchange asks a visitor for an address.
-  if (phone) return who === null && import.meta.env.VITE_MONEY !== 'real' ? `<b><strong>${MOVE}</strong></b>` : '';
+  // What somebody has stands there without a card.
+  if (phone) return who === null ? `<b><strong>${ONE_ACCOUNT}</strong><em>Opening…</em></b>` : '';
   // What a sheet asks of the window it asks of the browser's own pixels, and how high a card is counts in the page's.
   const w = innerWidth,
     { h } = roomOf();

@@ -22,10 +22,22 @@ export interface ActionApprovalConsumer {
 
 export const edgeActionPayloadHash = actionPayloadHash;
 
+/** An approval counts for the action it was asked for under, because that name decided who could give it. */
+export function assertApprovalKind(approval: Pick<ActionApproval, 'actionType'>, actionType: string): void {
+  if (approval.actionType !== actionType) {
+    throw new ActionApprovalConsumeError('the approval is for a different kind of action', ACTION_APPROVAL_CONSUME_FAILED);
+  }
+}
+
 export const unwiredApprovalConsumer = (): ActionApprovalConsumer =>
   sharedUnwiredApprovalConsumer('identity consume-for-edge is unpublished; kill-switch does not invent a second person');
 
-export const stubApprovalConsumer = (approverId: string): ActionApprovalConsumer => sharedStubApprovalConsumer(approverId);
+export const stubApprovalConsumer = (approverId: string): ActionApprovalConsumer => ({
+  async consume(input) {
+    const actionType = input.targetId.startsWith('kill:') ? 'edge.kill' : 'edge.compliance_disposition';
+    return { ...(await sharedStubApprovalConsumer(approverId).consume(input)), actionType };
+  },
+});
 
 export function createHttpEdgeApprovalConsumer(opts: {
   readonly identityUrl: string;

@@ -10,7 +10,7 @@ import { looseFor } from './by-hand.js';
 import { isStillPaid, paidWallet } from './paid-into.js';
 import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
-import { isOnlyOnce, isUnsigned, unfunded, wholes, type GroupRow, type OfferRow } from './rows.js';
+import { isOnlyOnce, isUnsigned, unfunded, wholes, type GroupRow, type OfferRow, notOnlyOpened } from './rows.js';
 import { takenNow } from './taken.js';
 import { cameOf, cameTo, groupOf, memberOf, iso, offerViews, undoneOf } from './views.js';
 
@@ -139,7 +139,7 @@ export async function signOffer(app: App, who: Who, { id, signature }: { id: str
 export async function readSale(app: App, who: Who, code: string): Promise<Sale> {
   const [offer] = await app.sql<OfferRow[]>`SELECT * FROM offers WHERE code = ${code} AND owner = ${who.id}`;
   if (!offer) throw notFound();
-  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)}`, 5_000);
+  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)} AND ${notOnlyOpened(app.sql)}`, 5_000);
   const [view] = await offerViews(app, [offer], all);
   if (!view) throw notFound();
   const { refusedUntil } = await takenNow(app.sql, offer);
@@ -154,7 +154,7 @@ export async function readSale(app: App, who: Who, code: string): Promise<Sale> 
 
 export async function membersOf(app: App, who: Who, id: string): Promise<{ members: Member[] }> {
   const offer = await myOffer(app.sql, who, id);
-  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)}`, 2_000);
+  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)} AND ${notOnlyOpened(app.sql)}`, 2_000);
   // Somebody who only looked at what to sign is nobody's member yet.
   return { members: all.map((w) => memberOf(app, w)).filter((m) => m.brought || m.state !== 'to_sign') };
 }

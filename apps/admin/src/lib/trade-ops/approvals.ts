@@ -18,7 +18,7 @@ const APPROVAL_CODE_WORDS: Record<string, string> = {
   'action_approval.not_pending': 'This approval is no longer waiting for a decision (already approved, rejected, revoked or used).',
   'action_approval.not_found': 'No approval has that id.',
   'action_approval.already_terminal': 'This approval is already finished and cannot be changed.',
-  'action_approval.not_requester': 'Only the person who proposed this can revoke it.',
+  'action_approval.not_requester': 'Only the person who proposed this can revoke or apply it.',
   'action_approval.founder_only': 'This kind of action can only be decided by a founder with a verified second factor.',
   'action_approval.operator_only': 'This kind of action can only be decided by an operator.',
   'action_approval.founders_unavailable': 'Identity could not confirm who the founders are, so it refused. Try again shortly.',

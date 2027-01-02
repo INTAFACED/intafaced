@@ -2778,6 +2778,20 @@ it.each([
 ])('“%s” puts the freeze first', (line) => {
   expect(foundFor(line)[0]).toBe('do:freeze');
 });
+// Catches: a freeze confirmed on the desk without a word about the trade whose stop loss may end with it: only the account's own page names each of them.
+it.each([
+  ['freeze my account', 'do:freeze', 'freeze'],
+  ['take a break', 'do:break', 'break'],
+  ['unauthorized account access', 'do:broken', 'compromised'],
+])('“%s” from a screen without the account’s form opens its page at that step', (line, id, part) => {
+  const visit = vi.fn(),
+    box = new Command(takesAway(TWO), { here: () => null, open: () => undefined, visit });
+  box.open();
+  box.type(line);
+  expect(box.read().rows[0]?.id).toBe(id);
+  box.key({ key: 'Enter' });
+  expect(visit).toHaveBeenCalledWith({ room: 'account', part });
+});
 // Catches: "when did I buy ETH" refused as not understood, or read as an order, while "buy ETH" stops being one (#19850).
 it('leaves a purchase that is asked for to its answer, and never makes an order of it', () => {
   const lines = { on: true, now: live(null) } as never,
