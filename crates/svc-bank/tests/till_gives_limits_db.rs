@@ -201,8 +201,8 @@ fn asking_giving_back_and_a_new_limit_at_once_all_get_an_answer() {
             paid(&k, OTHER, HOLDER)
         };
         let all = Barrier::new(5);
+        let wait = || all.wait();
         let said = std::thread::scope(|s| {
-            let wait = || all.wait();
             let calls = [
                 s.spawn(|| (wait(), wants(&k, Hand(OTHER, &made), &sale, "6000").1).1),
                 s.spawn(|| (wait(), back(&k, Hand(AYU, &ayu), &uuid(), &sale, "6000")).1),
