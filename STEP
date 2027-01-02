@@ -1,4 +1,3 @@
 const { execSync } = await import('node:child_process');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8', shell: '/bin/bash', timeout: 20000 }); } catch (e) { return String(e.stdout ?? '') + String(e.message).slice(0, 200); } };
-const R = '$RUNNER_TEMP/rooms/rooms';
-print(sh(`grep -c . ${R}/money/service.log; id=$(grep '/purse' ${R}/money/service.log | tail -1 | grep -o 'req-[a-z0-9]*"' ); grep "$id" ${R}/money/service.log | tail -3 | cut -c1-400; grep -v '"level":30' ${R}/money/service.log | tail -6 | cut -c1-500; grep -v '"level":30' ${R}/people-pay/service.log | tail -6 | cut -c1-500; tail -5 $LOCAL_STACK_STATE/logs/chain.log | cut -c1-300`));
+print(sh(`cd $RUNNER_TEMP/rooms/rooms; ls; for r in */; do echo $r $(grep -c carry $r/service.log) $(tail -1 $r/service.log | cut -c1-160); done; tail -4 savings/service.log | cut -c1-400; tail -4 firm-payouts/service.log | cut -c1-400`));
