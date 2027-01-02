@@ -1,0 +1,32 @@
+const { open } = kit.here;
+// Ten of the drawn traders as if they had been read: reading them takes minutes and the network's answer. Only this browser sees it.
+const kinds = [...Array(5).fill(['793', '897', null]), ...Array(3).fill(['1324', '1330', '0.0044']), ...Array(2).fill(['1094', '1101', '0.000586'])];
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  await one.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  await one.page.reload();
+  await one.page.route(/\/v1\/drawn(\?|$)/, (r) =>
+    r.fulfill({ json: { from: 885, of: 50, looks: kinds.map(([least, most, worse], n) => ({
+      id: `00000000-0000-4000-8000-00000000000${n}`, address: '0x' + String(n).repeat(40), readAt: '2027-01-01T00:00:00.000Z',
+      verdict: 'unclear', cannot: null, money: '1000', between: { least: '700', most: '1400' }, few: false, later: null, made: '-0.4',
+      atTheirs: { least, most, bears: worse && { worse, more: false } } })) } }));
+  await one.go('/money');
+  await one.page.waitForTimeout(3000);
+  for (const words of ['Mesa de pagos']) {
+    const it = one.page.getByText(words, { exact: true }).filter({ visible: true }).first();
+    if (await it.count()) { await it.scrollIntoViewIfNeeded(); print(`${size} money: ${await it.locator('xpath=ancestor::*[self::button or self::a][1]').innerText().catch(() => '?')}`); }
+    else print(`${size} money: no ${words}`);
+  }
+  print(`${size} english left: ${(await one.page.locator('body').innerText()).match(/Pay a whole[^\n]*/g)}`);
+  await one.snap('money');
+  await one.go('/follow');
+  await one.page.waitForTimeout(3000);
+  const more = one.page.getByRole('button', { name: /método de muestreo/ }).first();
+  if (await more.count()) await more.click();
+  await one.page.waitForTimeout(1500);
+  const it = one.page.getByText(/precios de los traders, |own prices, \d/).filter({ visible: true }).first();
+  await it.waitFor({ timeout: 15000 }).catch(() => undefined);
+  print(`${size} follow: ${(await it.count()) ? await it.innerText() : 'no sample'}`);
+  if (await it.count()) await it.scrollIntoViewIfNeeded();
+  await one.snap('sample');
+}
