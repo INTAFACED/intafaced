@@ -1,2 +1,5 @@
-page.setDefaultTimeout(20000); await page.setViewportSize({ width: 1710, height: 980 });
-print(await t.ask('copy an account')); await page.waitForTimeout(2000); print((await page.locator('[role=dialog], [role=listbox]').last().innerText().catch(() => '')).slice(0, 700)); print(await t.snap('1-copy'));
+page.setDefaultTimeout(20000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+print((await page.locator('[role=dialog], dialog, aside, form').last().innerText().catch(() => '')).slice(0, 900)); print(await t.snap('2-copy-open'));
+print((await page.locator('input:visible').evaluateAll((a) => a.map((x) => x.placeholder + '|' + x.getAttribute('aria-label')))).join('\n'));
+print((await page.getByRole('button').allInnerTexts()).filter((x) => /cop|lend|book|trader|try|use/i.test(x)).slice(0, 20).join(' || '));
