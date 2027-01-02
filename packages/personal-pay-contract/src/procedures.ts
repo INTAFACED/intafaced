@@ -79,7 +79,12 @@ const STOP = { ...NETWORK, 'personal_pay.nothing_to_stop': 'CONFLICT' } as const
  * `from` names a wallet that they brought. It pays only while it is connected here, and never one that is a contract on this network: what a contract signs
  * can't be told from here.
  */
-const BROUGHT = { 'personal_pay.not_your_wallet': 'NOT_FOUND', 'personal_pay.wallet_is_contract': 'CONFLICT' } as const;
+const BROUGHT = {
+  'personal_pay.not_your_wallet': 'NOT_FOUND',
+  'personal_pay.wallet_is_contract': 'CONFLICT',
+  /** It is theirs, and another account here has paid from it: a wallet pays for one account. */
+  'personal_pay.other_account': 'CONFLICT',
+} as const;
 const LINKS_OFF = { 'personal_pay.links_unset': 'SERVICE_UNAVAILABLE' } as const;
 const LEAVES = { ...NETWORK, 'personal_pay.link_not_open': 'CONFLICT' } as const;
 

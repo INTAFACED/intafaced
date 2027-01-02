@@ -3,6 +3,7 @@ import { sameValue } from '../../../base/known.ts';
 import type { Known, Time } from '../../../plug.ts';
 import { isAnchor, lineAt, type Run } from './anchors.ts';
 import { type Profile, pricesOf } from './profile.ts';
+import { strokeIn, strokeOn } from './stroke.ts';
 import { type Added, gripsTool, movedTool, placed } from './tools.ts';
 
 /** What every version of the app can draw. */
@@ -21,6 +22,8 @@ export interface Drawing {
    */
   as?: string;
   at: readonly Spot[];
+  /** A line by hand: its points within the box that `at` holds (`stroke.ts`). */
+  run?: string;
   ink?: string;
   words?: string;
   locked?: boolean;
@@ -59,6 +62,22 @@ export const SHAPES: readonly Tool[] = [
   },
   { shape: 'vertical', name: 'Vertical line', spots: 1, icon: 'M12 2v20M12 9h.01', group: 'Lines', of: 'line', key: 'V' },
   { shape: 'channel', name: 'Channel', spots: 3, icon: 'M3 14 17 4M7 20 21 10', group: 'Lines' },
+  {
+    shape: 'pitchfork',
+    name: 'Pitchfork',
+    spots: 3,
+    icon: 'M3 12h18M8 6h13M8 18h13M8 6v12',
+    group: 'Lines',
+    of: 'line',
+  },
+  {
+    shape: 'brush',
+    name: 'Brush',
+    spots: 2,
+    icon: 'M3 17c3-9 6-9 7-4s3 5 5 0 3-7 6-6',
+    group: 'Lines',
+    of: 'line',
+  },
   { shape: 'box', name: 'Box', spots: 2, icon: 'M4 6h16v12H4z', group: 'Areas' },
   { shape: 'fib', name: 'Fibonacci', spots: 2, icon: 'M3 4h18M3 10h18M3 14h18M3 20h18', group: 'Areas', key: 'F' },
   { shape: 'extension', name: 'Fib extension', spots: 3, icon: 'M3 21l5-9 4 5M12 17h9M12 11h9M12 4h9', group: 'Areas', of: 'line' },
@@ -118,6 +137,7 @@ export function onPaper(d: Drawing, s: Paper): P[] {
   // One press made them, and only that one is an end. What stands behind it is for an older app.
   if (kind === 'hray' || kind === 'vertical')
     return d.at.slice(0, 1).map((a) => [s.x(a.t), kind === 'hray' ? s.y(a.p) : (s.top + s.bottom) / 2]);
+  if (kind === 'brush') return strokeOn(d, s);
   if (d.shape !== 'profile') return d.at.map((a) => [s.x(a.t), s.y(a.p)]);
   // A time and no price: its ends stand on the price at which most was traded.
   const its = s.profile(d);
@@ -151,7 +171,11 @@ export const apart = (c: readonly P[]): number => {
 export type Grip = number | 'body';
 /** What of it lies under the pointer: one of its ends, or its body. Null: nothing. */
 export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): Grip | null {
+  const kind = kindOf(d);
+  if (kind === 'brush' && !strokeIn(d, s, px - near, py - near, px + near, py + near)) return null;
   const c = onPaper(d, s);
+  // A line by hand has no ends to pull: wherever it is taken, all of it comes along.
+  if (kind === 'brush') return c.some((a, i) => i > 0 && fromLine(px, py, c[i - 1] as P, a) < near) ? 'body' : null;
   for (let i = c.length - 1; i >= 0; i--) {
     const [x, y] = c[i] as P;
     if (
@@ -168,7 +192,7 @@ export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): G
     }
   }
   if (isAnchor(d)) return lineAt(d, s, px, py, near) === null ? null : 'body';
-  const added = gripsTool(d, kindOf(d), px, py, c, s, near);
+  const added = gripsTool(d, kind, px, py, c, s, near);
   if (added !== undefined) return added;
   const [a, b] = c as [P, P];
   const inside = (x0: number, y0: number, x1: number, y1: number) =>
@@ -217,7 +241,7 @@ export const movesBy = (d: Drawing, grip: Grip): boolean => !d.locked && (!isAnc
 export function moved(d: Drawing, grip: Grip, from: Spot, to: Spot, snap: (p: number) => number): Drawing {
   const dt = to.t - from.t,
     dp = to.p - from.p;
-  const added = movedTool(d, kindOf(d), grip, dt, to, snap);
+  const added = movedTool(d, kindOf(d), grip, from, to, snap);
   if (added) return added;
   const plan = d.shape === 'long' || d.shape === 'short';
   return {

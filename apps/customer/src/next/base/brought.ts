@@ -9,14 +9,16 @@ import type { SpendNow } from '../plug/spend.ts';
 /** Why a payment can't go while that one is open. */
 export const otherOpen = (name: string): string => `Pay only uses your INTAFACED wallet, and ${name} is open.`;
 /** Why the wallet they brought pays nobody. `other`: our service didn't say that it knows of it, so it pays as before: not at all. */
-export const cantOf = (name: string, why: 'contract' | 'not_connected' | 'unknown' | 'other'): string =>
+export const cantOf = (name: string, why: 'contract' | 'not_connected' | 'other_account' | 'unknown' | 'other'): string =>
   why === 'contract'
     ? `${name} is a smart account, and Pay can’t take its signature. Open your INTAFACED wallet to pay.`
     : why === 'not_connected'
       ? `${name} isn’t connected to your account.`
-      : why === 'unknown'
-        ? `${name} can’t be checked right now, so nothing goes from it. Try again in a moment.`
-        : otherOpen(name);
+      : why === 'other_account'
+        ? `Another account here pays from ${name}. Open your INTAFACED wallet to pay.`
+        : why === 'unknown'
+          ? `${name} can’t be checked right now, so nothing goes from it. Try again in a moment.`
+          : otherOpen(name);
 /** What is signed for later days, or lies in our contract until somebody takes it, leaves only from the wallet we made. */
 export const onlyOurs = (what: 'repeat' | 'link'): string =>
   what === 'repeat'
