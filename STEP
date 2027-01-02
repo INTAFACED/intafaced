@@ -1,14 +1,19 @@
-const m = globalThis.m, p = m.page;
-const kept = () => p.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.endsWith('.desk:boxes')); return k ? localStorage.getItem(k) : null; });
-const before = await kept();
-await p.getByRole('button', { name: 'Copy desk' }).click();
-await p.getByRole('button', { name: /^Open “/ }).waitFor();
-await m.snap('09-copied');
-const after = JSON.parse(await kept());
-print('before', before && Object.keys(JSON.parse(before)), 'after', after.on, after.all.map((x) => x.name).join(', '));
-await p.getByRole('button', { name: /^Open “/ }).click();
-await p.waitForURL(/\/(trade|desk|$)/).catch(() => {});
-await p.waitForTimeout?.(4000);
-await new Promise((ok) => setTimeout(ok, 4000));
-await m.snap('10-desk-opened');
-print(p.url(), (await kept()).slice(0, 200));
+// Their own layout first, then the copy again from the page, and what a market opens.
+const m = globalThis.m, p = m.page, code = globalThis.url.split('/').pop();
+await p.goBack();
+await p.getByText('You trade in').waitFor();
+await p.getByRole('button', { name: /^ETH/ }).first().click();
+await new Promise((ok) => setTimeout(ok, 3000));
+print('market opened', p.url());
+// What the service says to whoever asks for what isn't theirs: with each person's own sign-in, straight at the address.
+const ask = (who, path, body) => who.page.evaluate(async ({ path, body }) => {
+  const token = null;
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', credentials: 'include', headers: body ? { 'content-type': 'application/json' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return r.status + ' ' + (await r.text()).slice(0, 300);
+}, { path, body });
+globalThis.ask = ask;
+const seen = [];
+p.on('request', (r) => { if (r.url().includes('/groups/')) seen.push([r.method(), r.url(), Object.keys(r.headers()).join(',')]); });
+await p.goto('/join/' + code);
+await p.getByText('How @nightdesk trades').waitFor();
+print(JSON.stringify(seen.slice(0, 4)));
