@@ -1,9 +1,4 @@
-const code = await K.one.sells(90000);
-K.old = await kit.another('laptop', 'older', { older: true });
-K.g3 = K.exam.guest({ t: K.old, user: null, partner: {} });
-await K.g3.scan({ code }); print('spending, before:', await K.g3.read());
-await K.g3.page.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 1800 });
-await kit.wait(15000);
-print('guest3:', await K.g3.read()); print('shop1:', await K.one.read());
-await K.one.back(30000); await kit.wait(8000);
-print('shop1 after part:', await K.one.read()); print('guest3:', await K.g3.read(), new Date().toISOString());
+print(new Date().toISOString());
+for (const [n, g, p] of [['straight', K.g, t], ['contract', K.g2, K.p2], ['spending', K.g3, K.old]]) print(n, '|', await g.read());
+await K.two.s.page.goto(`${kit.PUBLIC}/my/shop`); await kit.wait(3000); print('shop straight:', (await K.two.read()).slice(0, 600));
+await K.one.s.page.goto(`${kit.PUBLIC}/my/shop`); await kit.wait(3000); print('shop kembali:', (await K.one.read()).slice(0, 900));
