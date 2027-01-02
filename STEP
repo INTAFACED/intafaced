@@ -1,11 +1,4 @@
-const lt = await home('laptop');
-await lt.go('/money'); await lt.page.waitForTimeout(6000);
-const asksAgain = await lt.page.getByRole('button', { name: 'Yes, use it' }).count();
-const r = await kit.another('phone', 'ref');
-globalThis.rf = r;
+const r = globalThis.rf;
+await r.snap('ref-state');
 const p = r.page;
-await p.goto(new URL(lt.page.url()).origin + '/'); await p.waitForTimeout(5000);
-const skip = p.getByRole('button', { name: 'Skip' }); if (await skip.count()) await skip.first().click().catch(()=>{});
-let n = 0, err = null;
-try { for (let i=0;i<10;i++){ await r.long('SOL', 60, { stop: false }); await r.close('SOL'); n++; } } catch (e) { err = String(e.message).slice(0,600); }
-return { asksAgain, n, err };
+return { worth: await p.getByRole('button', { name: 'Worth' }).evaluateAll(es=>es.map(e=>[e.getAttribute('aria-pressed'), e.getAttribute('aria-disabled'), e.disabled, e.offsetParent!==null, e.className])) };
