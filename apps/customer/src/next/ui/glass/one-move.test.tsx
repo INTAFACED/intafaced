@@ -227,6 +227,31 @@ test.each([
   expect(reply.mock.calls.map(([id]) => id)).toEqual(['deposit:2']);
 });
 
+// Catches: a withdrawal that leaves by a late yes in MetaMask, because its own page took nothing back when they left it.
+test.each([
+  ['the Mac', (id: string) => <MoneyIn trail={[{ k: 'move', id }]} />],
+  ['the phone', (id: string) => <MoveIs id={id} />],
+])('on %s whoever leaves a move that waits takes its press back, and not while the wallet still asks', async (_, page) => {
+  const waits = move('withdraw:1', HERE, {
+      state: 'needs you',
+      endedAt: null,
+      needs: { what: 'signature', words: 'Sign in your wallet.', until: null },
+    }),
+    leaveAsked = vi.fn(),
+    plug = (one: Move): Plug => ({
+      ...plugOf({ is: 'known', value: [one], at: 1 }, []),
+      pay,
+    }),
+    pay = partial<NonNullable<Plug['pay']>>({ leaveAsked, asking: live({ name: 'MetaMask', older: false }) });
+  draw(plug(waits), page(waits.id));
+  // While a press is at work its row says no more that it waits.
+  draw(plug({ ...waits, state: 'moving', needs: null }), page(waits.id));
+  expect(box.textContent).toContain('MetaMask');
+  expect(leaveAsked).not.toHaveBeenCalled();
+  draw(plug(waits), <p>Elsewhere</p>);
+  expect(leaveAsked).toHaveBeenCalledOnce();
+});
+
 // Catches: another figure sent than the one on the button, and a refusal that nobody sees because the button went away with it.
 test.each([
   ['the Mac', () => <MoveCard id="send:1" />],

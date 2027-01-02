@@ -844,6 +844,24 @@ describe('somebody goes back while the wallet they brought still asks', () => {
     expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'accepted' });
     expect(w.paid).toHaveLength(1);
   });
+  // Catches: a withdrawal that leaves by a late yes, because the wallet asked after the code and not in the review.
+  it('the same after the six-digit code, and where it is signed on its own page', async () => {
+    const w = world();
+    w.state.proof = 'code';
+    const tab = w.broughtTab(),
+      begins = async () => {
+        await tab.send(await reviewed(tab));
+        return w.kept().find((one) => one.is === 'confirm')!.id;
+      };
+    const first = await begins();
+    leaves(w);
+    expect(await tab.reply(first, { code: '123456' })).toMatchObject({ refused: 'next.left' });
+    expect([w.state.prompts, w.state.submits, w.paid.length]).toEqual([1, 0, 0]);
+    expect(w.kept().find((one) => one.id === first)!.is).toBe('over');
+    w.state.onWallet = null;
+    expect(await tab.reply(await begins(), { code: '123456' })).toEqual({ ok: true });
+    expect([w.state.submits, w.paid.length]).toEqual([1, 1]);
+  });
   it('over Circle neither the permission nor the payment after it counts', async () => {
     const w = world({ wallet: '100' });
     w.state.circle = '0.2';

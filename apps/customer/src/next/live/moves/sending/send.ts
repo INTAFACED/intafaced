@@ -440,8 +440,9 @@ export function createSending(deps: SendingDeps) {
   const { api, acting, status, account, glance, moved, book, node, now = Date.now, page = PAGE, pause = later } = deps;
   const locks = deps.locks ?? navigator.locks;
   const made = new WeakMap<MoneyReviewed, Made>();
-  /** Of what was pressed in a review that they may still go back from. One that is halfway goes on by itself, and only its own cancel ends it. */
+  /** Of what was pressed, in its review or on its own page, and may still be gone back from. One that is halfway goes on by itself, and only its own cancel ends it. */
   const lefts = new Map<string, AbortSignal>();
+  const press: NonNullable<SendingDeps['press']> = deps.press ?? ((work) => work(undefined));
   const leftOf = (one: Entry): AbortSignal | undefined => (one.passed === null ? lefts.get(one.id) : undefined);
   const lastSeen = new Map<string, MoneyPreview>();
   /** What this page handed to the exchange or the wallet. From then on nobody may say that nothing left, also when it can't be written down. */
@@ -1097,11 +1098,7 @@ export function createSending(deps: SendingDeps) {
     if (mine.sending) return mine.sending;
     const left = undone(reviewed.must, given, mine.entry.to);
     if (left) return Promise.resolve(refusal(left));
-    const press = deps.press ?? ((work) => work(undefined));
-    const run = press((gone) => {
-      if (gone) lefts.set(reviewed.id, gone);
-      return leave(reviewed, mine, gone).finally(() => lefts.delete(reviewed.id));
-    }).catch((error: unknown): MoneyOutcome => {
+    const run = press((gone) => leave(reviewed, mine, gone)).catch((error: unknown): MoneyOutcome => {
       if (handed.has(reviewed.id)) return { result: 'unanswered', move: reviewed.id, words: UNANSWERED };
       if (memoryFails(error)) return refusal(NO_MEMORY);
       throw error;
@@ -1137,7 +1134,7 @@ export function createSending(deps: SendingDeps) {
         kept.put(entry);
         // read back: what can't be found again may not leave
         if (!kept.of(entry.id)) return refusal(NO_MEMORY);
-        const why = await carried(kept, entry.id, { passkey: true });
+        const why = await carried(kept, entry.id, { passkey: true }, gone);
         const current = kept.of(entry.id)!;
         return current.is === 'over' && why ? refusal(why) : outcomeOf(current);
       },
@@ -1189,11 +1186,13 @@ export function createSending(deps: SendingDeps) {
 
   type Proof = { passkey: true } | { totpCode: string };
   /** While a press is at work, no row says that it waits for the person. */
-  async function carried(kept: Book, id: string, proof: Proof): Promise<Refusal | null> {
+  async function carried(kept: Book, id: string, proof: Proof, gone: AbortSignal | undefined): Promise<Refusal | null> {
     deps.works?.(id);
+    if (gone) lefts.set(id, gone);
     try {
       return await carry(kept, id, proof);
     } finally {
+      lefts.delete(id);
       deps.works?.(null);
     }
   }
@@ -1696,7 +1695,8 @@ export function createSending(deps: SendingDeps) {
 
   // ---------------------------------------------------------------- what a move still needs from the person
 
-  async function reply(id: string, answer: Reply): Promise<{ ok: true } | Refused> {
+  const reply = (id: string, answer: Reply): Promise<{ ok: true } | Refused> => press((gone) => replied(id, answer, gone));
+  async function replied(id: string, answer: Reply, left: AbortSignal | undefined): Promise<{ ok: true } | Refused> {
     const { owner } = acting();
     if (!owner) return NO_WALLET;
     try {
@@ -1718,8 +1718,11 @@ export function createSending(deps: SendingDeps) {
           }
           const code = typeof answer === 'object' && 'code' in answer ? answer.code.replace(/\s/g, '') : null;
           if (one.is === 'confirm' && one.code && code === null) return no('next.code_first', 'Type the code from your authenticator app.');
-          const refused = await gateOf(one, null);
-          return refused ?? carried(kept, id, code === null ? { passkey: true } : { totpCode: code });
+          const gone = one.passed === null ? left : undefined,
+            refused = await gateOf(one, null, gone);
+          // Nothing of it was signed by this press, so it stands where it stood.
+          if (gone?.aborted) return LEFT;
+          return refused ?? carried(kept, id, code === null ? { passkey: true } : { totpCode: code }, gone);
         },
         true,
       );
