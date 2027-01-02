@@ -1,4 +1,4 @@
-globalThis.flat = async (p, n = -1500) => (await p.locator('body').innerText()).replace(/\n+/g, ' / ').replace(/0x\w{6,}/g, '0x…').slice(n);
-const kept = await O.keep(); globalThis.L = await kit.openTester({ size: 'laptop', credentials: kept.credentials, shotName: (x) => 'lap-' + x + '.webp' }); L.who = O.who; print('in', await kit.comeIn(L, O.who));
-const p = L.page; await p.goto(U + '/uc/account?kept=protect'); print('there', await till(p, /Daily limit/, 25000)); print('LAPTOP', await flat(p, -900));
-const h = page; await h.goto(U + '/uc/account?kept=helped:' + acct).catch(() => 0); await h.waitForTimeout(3000); print('HEIR', h.url().replace(/0x\w+/g, '0x…'), await flat(h, -900));
+const h = page; await h.goto(U + '/uc/account?kept=helped&of=' + acct); await h.waitForTimeout(3000); const kk = h.getByRole('button',{name:/Keep it here|Add to my list|Save/}).last(); print('HEIR', await flat(h, -1100), 'keep', await kk.count());
+const n = h.getByLabel('What you call them'); if (await n.count()) { await n.fill('Ada'); await tap(kk); await h.waitForTimeout(3000); }
+print('can claim', await till(h, /haven’t used it for/, 130000), await flat(h, -700)); await t.snap('heir-can');
+await hold(h, /Hold to claim account/); print('claimed', await till(h, /can take it|from .* you can|Take over/i, 30000), await flat(h, -500));
