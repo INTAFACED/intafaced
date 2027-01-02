@@ -1,4 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /^Get paid/ }).first().click(); await page.waitForTimeout(4000);
-await t.snap('getpaid');
-return (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 800) + '\n' + JSON.stringify(await kit.pressable(page)).slice(-700);
+await page.getByRole('textbox', { name: 'Product and price' }).fill('Ride 20'); await page.waitForTimeout(3000);
+await t.snap('getpaid-product');
+const a = (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 600);
+return a + '\n' + JSON.stringify(await kit.pressable(page)).slice(-700);
