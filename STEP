@@ -1,0 +1,58 @@
+const { execFileSync } = process.getBuiltinModule('node:child_process');
+const path = process.getBuiltinModule('node:path');
+const fs = process.getBuiltinModule('node:fs');
+const { createRequire } = process.getBuiltinModule('node:module');
+const state = kit.here.state;
+const book = path.join(state, 'data', 'test-transfer-bank.sqlite');
+const bank = (...what) => execFileSync(process.execPath, ['packages/pretend-rails/src/rehearsal.mjs', book, ...what], { stdio: 'pipe' });
+const facts = fs.readFileSync('tooling/scripts/local-test-facts.mjs', 'utf8') && (await import(path.resolve('tooling/scripts/local-test-facts.mjs')));
+const { pgAdmin } = JSON.parse(fs.readFileSync(path.join(state, 'secrets.json'), 'utf8'));
+const postgres = createRequire(path.resolve('packages/db/package.json'))('postgres');
+const sql = postgres({ host: '127.0.0.1', port: facts.STACK_PORTS.postgres, database: 'intafaced_local_test', username: 'local_test_admin', password: pgAdmin, max: 1 });
+const rows = async () => JSON.stringify(await sql`SELECT stage,heard_ms::text,due_ms::text FROM bank.bank_orders`);
+const words = async (p) => (await p.evaluate(() => document.querySelector('.py-invoice')?.innerText ?? document.body.innerText.slice(0, 600))).replace(/\n+/g, ' | ');
+const until = async (p, text, ms = 30000) => p.locator('.py-invoice').getByText(text).first().waitFor({ timeout: ms }).catch(async () => kit.fail(`no "${text}": ${await words(p)} ${await rows()}`));
+
+await kit.go(page, '/my/pay/invoice/new');
+await page.getByRole('textbox', { name: 'Original invoice' }).fill('From: Test Cottage\nAccount: 00000001\nTotal: GBP 10.00\nDue: 2027-06-15\nReference: WATER-9');
+await page.getByRole('button', { name: 'Check account with bank' }).click();
+const hold = page.getByRole('button', { name: /^Hold to pay/ }).last();
+await hold.waitFor();
+print('review: ' + (await words(page)));
+await hold.click({ delay: 1500 });
+await until(page, /Set aside for them|The bank has paid/);
+// The bank takes the payment, and then says nothing any more.
+for (let i = 0; i < 40 && !/"heard_ms":"\d/.test(await rows()); i++) await kit.wait(250);
+bank('silent', '86400');
+print('paid, and the bank is silent: ' + (await rows()));
+
+await kit.go(page, '/home');
+await kit.go(page, '/my/pay/invoice/new');
+await until(page, 'This invoice is being paid. Don’t pay it again.');
+await until(page, 'New bills can’t be paid until the bank answers.');
+print('laptop, opened again: ' + (await words(page)));
+await t.snap('silent-laptop');
+const phone = await kit.sameAt('phone', t, t.who);
+await kit.go(phone.page, '/my/pay/invoice/new');
+await until(phone.page, 'This invoice is being paid. Don’t pay it again.');
+print('phone: ' + (await words(phone.page)));
+await phone.snap('silent-phone');
+
+await sql`UPDATE bank.bank_orders SET due_ms=due_ms-18000000, heard_ms=heard_ms-18000000`;
+for (const [one, name] of [[t, 'laptop'], [phone, 'phone']]) {
+  await one.page.reload();
+  await until(one.page, /This is taking longer than usual/);
+  print(`${name}, five hours later: ` + (await words(one.page)));
+  await one.snap('hours-' + name);
+}
+await phone.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await phone.page.reload();
+await until(phone.page, 'Esta factura se está pagando. No la pagues otra vez.');
+print('Spanish: ' + (await words(phone.page)));
+await phone.snap('hours-spanish');
+
+bank('over');
+await until(page, 'Original invoice', 60000);
+print('the bank answers again: ' + (await words(page)) + ' ' + (await rows()));
+await t.snap('answers-again');
+await sql.end();
