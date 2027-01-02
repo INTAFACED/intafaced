@@ -16,6 +16,12 @@ test('what moves dollars, or adds up what somebody has, is played in the money r
   for (const file of ['apps/customer/src/next/live/moves/sending/book.ts', 'apps/customer/src/next/live/money/have.ts'])
     assert.ok((await at(file)).includes('Money rooms'), file);
 });
+// Catches: a change to which dollars are on their way that went in without a game, because no record names that file (#23608).
+test('a small file that no record names counts as its folder does', async () => {
+  assert.ok((await at('apps/customer/src/next/live/money/once.ts')).includes('Money rooms'));
+  assert.deepEqual((await at('apps/customer/src/next/live/orders/leaves.ts')).slice(0, 2), ['Desk', 'Phone']);
+  assert.deepEqual(await at('apps/customer/src/next/live/money/tax-file.ts'), []);
+});
 // Catches: a robot that stops before its first game and goes in, because nothing played it (#23549).
 test('a change to the robot is played by the robot', async () => {
   for (const file of ['tooling/bombadil/world.mjs', 'tooling/bombadil/rules.ts', 'tooling/bombadil/ears.js'])

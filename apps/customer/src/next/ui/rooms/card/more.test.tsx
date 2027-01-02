@@ -1,14 +1,19 @@
 // @vitest-environment happy-dom
-import { act, type ReactNode } from 'react';
+import { act, type ComponentProps, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { still } from '../../../base/still.ts';
+import type { Plug } from '../../../plug.ts';
+import type { PayNow } from '../../../plug/pay.ts';
 import type { CardPart, HeldCard, HeldCards } from '../../../plug/rooms/card.ts';
 import { SPANISH } from '../../../speech/spanish.ts';
 import { ENGLISH, SpeechIs } from '../../../speech/speech.ts';
+import { HouseIs } from '../../columns/kit.tsx';
 import { afterSays } from '../family.tsx';
 import { OnceSays } from '../till/sale.tsx';
 import { More } from './more.tsx';
 
+const partial = <T,>(one: Partial<T>): T => one as T;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const Pane = ({ label, children }: { className: string; label: string; children: ReactNode }) => (
   <section aria-label={label}>{children}</section>
@@ -44,15 +49,29 @@ const view = (cards: HeldCard[]): HeldCards => ({
 });
 
 const rio = { handle: 'rio', address: '0xa1', changed: null };
-async function show(cards: HeldCard[], once = vi.fn(), more: Partial<HeldCards> = {}, shares = false) {
+async function show(cards: HeldCard[], once = vi.fn(), more: Partial<HeldCards> = {}, shares = false, today?: PayNow['today']) {
   const host = document.createElement('div'),
     root = createRoot(host);
   const moreCards = {
     ...{ read: async () => ({ ...view(cards), ...more }), once, end: vi.fn(async () => view([])), endLeave: vi.fn(async () => view([])) },
-    ...{ find: vi.fn(async () => rio), share: vi.fn(async () => view([])), answer: vi.fn(async () => view([])) },
+    ...{
+      find: vi.fn(async () => rio),
+      share: vi.fn(async () => view([])),
+      answer: vi.fn(async () => view([])),
+      signed: vi.fn(() => false),
+    },
   };
   const engine = { moreCards, finish: async () => null } as Partial<CardPart> as CardPart;
-  await act(async () => root.render(<More engine={engine} Pane={Pane} shares={shares} />));
+  const now = still<PayNow>({ is: 'known', value: partial<PayNow>({ today }), at: 0 }),
+    plug = partial<Plug>({ pay: partial<NonNullable<Plug['pay']>>({ now }) }),
+    house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={house}>
+        <More engine={engine} Pane={Pane} shares={shares} />
+      </HouseIs.Provider>,
+    ),
+  );
   const press = (name: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(name))?.click());
   return { host, press, moreCards, end: () => act(async () => root.unmount()) };
 }
@@ -153,12 +172,36 @@ it('opens on the form for whoever came to share one, and shares nothing by itsel
   expect(host.querySelector('form')).toBeNull();
   await end();
 });
+const ask = {
+  ...{ id: 'a1', card: '0x1', name: 'Groceries', who: 'rio', payee: 'Warung', title: 'Coffee', amount: '50' },
+  ...{ payment: '0x2', to: '0x3', deadline: '1', until: '2027-01-01T10:05:00.000Z', askedAt: '2027-01-01T10:00:00.000Z' },
+};
+// Catches: a yes offered that the owner's own limit refuses, or taken away from somebody whose yes is counted in it already (#23595).
+it('above what their own limit lets go it says so before the yes, and offers only the no', async () => {
+  const today = { left: '45', more: { from: Date.parse('2027-01-03T10:00:00.000Z'), amount: '155' } };
+  const { host, press, moreCards, end } = await show([card('Groceries', shared)], undefined, { asks: [ask] }, false, today);
+  expect(host.textContent).toContain('Your limit lets $45.00 go now.');
+  expect(host.textContent).toMatch(/More from .*: \$155\.00\./);
+  expect(host.textContent).not.toContain('Hold to pay');
+  moreCards.signed.mockReturnValue(true);
+  await press('No');
+  expect(moreCards.answer).toHaveBeenCalledExactlyOnceWith(ask, false);
+  await end();
+  // A yes that went out while the page still knew an older limit comes back with the same sentence.
+  const late = await show([card('Groceries', shared)], undefined, { asks: [ask] }, false, today);
+  late.moreCards.answer.mockRejectedValue(
+    new Error('Your limit lets $45.00 go now. ' + /More from .*?\$155\.00\./.exec(late.host.textContent!)![0]),
+  );
+  await late.press('No');
+  expect(late.host.textContent?.match(/Your limit lets/g)).toHaveLength(1);
+  await late.end();
+  const enough = await show([card('Groceries', shared)], undefined, { asks: [ask] }, false, { ...today, left: '50' });
+  expect(enough.host.textContent).toContain('Hold to pay $50.00');
+  expect(enough.host.textContent).not.toContain('Your limit');
+  await enough.end();
+});
 // Catches: a yes that is given by a brush of the hand, or a no that needs more than one press.
 it('a payment above the limit names who, where and how much, and a no is one press', async () => {
-  const ask = {
-    ...{ id: 'a1', card: '0x1', name: 'Groceries', who: 'rio', payee: 'Warung', title: 'Coffee', amount: '50' },
-    ...{ payment: '0x2', to: '0x3', deadline: '1', until: '2027-01-01T10:05:00.000Z', askedAt: '2027-01-01T10:00:00.000Z' },
-  };
   const { host, press, moreCards, end } = await show([card('Groceries', shared)], undefined, { asks: [ask] });
   expect(host.textContent).toContain('@rio asks for $50.00');
   expect(host.textContent).toContain('Warung · Coffee');

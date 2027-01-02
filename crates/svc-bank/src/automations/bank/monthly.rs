@@ -81,9 +81,9 @@ fn extend(
         "waiting"
     };
     let id = service_kit::approvals::random_uuid().map_err(|_| unavailable())?;
-    let wrote = tx.execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,bank_routed,payee,set_up_at,told)
+    let wrote = tx.execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,bank_routed,payee,set_up_at,told,rang)
         SELECT $1::text::uuid,p.user_id,p.bill_label,p.debit::numeric/100,timestamptz 'epoch'+$3::bigint*interval '1 millisecond',
-            $4,now(),true,b.payee,b.set_up_at,true
+            $4,now(),true,b.payee,b.set_up_at,true,b.rang
         FROM bank.bank_plans p JOIN bank.dated_bills b ON b.id=p.id AND b.user_id=p.user_id
         JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id AND t.token=b.payee
         WHERE p.id=$2::text::uuid AND t.currency='USD' AND b.amount=p.debit::numeric/100",

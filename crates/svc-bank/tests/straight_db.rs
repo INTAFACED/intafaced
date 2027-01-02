@@ -393,7 +393,9 @@ fn dollars_on_their_way_back_say_until_when_and_are_back_only_in_the_wallet() {
     assert_eq!(text(&back, "stage"), "returning");
     let by: i64 = text(&back, "backByMs").parse().unwrap();
     let ahead = by - till.k.door.now().0;
-    assert!((DAY - MINUTE..DAY + MINUTE).contains(&ahead), "{ahead}");
+    // It sends them after a day, and names a time 90 seconds later, by which they are there.
+    let named = DAY + 90_000;
+    assert!((named - MINUTE..named + MINUTE).contains(&ahead), "{ahead}");
     assert_eq!(till.told(&id), ["returning"]);
     assert!(till.rests(&id) > 30_000);
     // The shop has nothing of it by the partner's own word, so its bill can be paid again.

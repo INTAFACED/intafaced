@@ -101,12 +101,12 @@ const PRODUCTS = [
 it.each(PRODUCTS)('names an idea that ended by itself and brings its money back in one press, on %s', async (_, card) => {
   const one = theirs(is([run()]));
   await show(one.plug, card);
-  for (const words of ['An idea stopped trading', '“Buy the dip” on BTC', WHY, '$998.12 is still in its account.'])
+  for (const words of ['An idea stopped trading', '“Buy the dip” on BTC', WHY, '$998.13 is still in its account.'])
     expect(box.textContent).toContain(words);
-  await press('Withdraw its $998.12');
+  await press('Withdraw its $998.13');
   expect(pressed).toEqual(['r1']);
   // The list is still of a moment before, and no second press may stand there.
-  // The button promised no cent that might not be there. What came is a fact, and is written as Home writes it.
+  // The button named exactly what came (#23604).
   expect(box.textContent).toContain('$998.13 is back in your trading account.');
   expect(buttons()).toEqual(['OK']);
   await one.now(is([run({ worth: '0' })]));
@@ -119,9 +119,9 @@ it.each(PRODUCTS)('names an idea that ended by itself and brings its money back 
 it('stays after a wallet that said no, says why, and goes for good once it is put away', async () => {
   const one = theirs(is([run()]), { ok: false, words: 'Your wallet didn’t sign, so its money stays where it is.' });
   await show(one.plug, PRODUCTS[0][1]);
-  await press('Withdraw its $998.12');
+  await press('Withdraw its $998.13');
   expect(box.querySelector('[role="alert"]')?.textContent).toContain('didn’t sign');
-  expect(buttons()).toContain('Withdraw its $998.12');
+  expect(buttons()).toContain('Withdraw its $998.13');
   await press('Dismiss');
   expect(box.textContent).toBe('');
   // A trade that only their wallet can close is news, also after that.

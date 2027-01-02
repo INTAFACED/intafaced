@@ -66,6 +66,12 @@ export const refundIs = ({
   backAt,
 }: Pick<Payment, 'back' | 'backComing' | 'backAt'>): 'none' | 'going' | 'arrived' | 'there' =>
   parseAmount(backComing) > 0n ? 'going' : parseAmount(back) === 0n ? 'none' : backAt === null ? 'arrived' : 'there';
+/**
+ * To the shop, of money that is back and not final yet. Somebody can pay with a card that isn't theirs, and then it went to the card's owner. The shop
+ * isn't told that, so this is true of every way to pay and names nobody. Both tills say it.
+ */
+export const BACK_THERE = '{amount} went back to the card or wallet that paid. For a few more minutes the network could still undo it.';
+export const BACK_THERE_IN_LIST = '{amount} back where it was paid from';
 /** To whoever gives back, while it hasn't left. `byItself`: their own wallet sends it from this page, and nobody has to press again. */
 export const waitsSays = (
   { amount, short }: { readonly amount: string; readonly short?: true | undefined },

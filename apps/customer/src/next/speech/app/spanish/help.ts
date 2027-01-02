@@ -494,6 +494,8 @@ export default {
     'En Dinero, busca **Dinero a salvo**, escribe un importe y pulsa **Mantener separado**. Desde entonces, cada orden te dice cuándo dejaría demasiado poco.',
   'Only money outside Trading is safe, because what is in Trading can be lost. **Move** takes it to your wallet.':
     'Solo está a salvo el dinero fuera de Trading, porque lo que está en Trading se puede perder. **Mover** lo lleva a tu billetera.',
+  'Under it, **+ Add pot** names a part of it: tax, rent, a holiday. It moves no money.':
+    'Debajo, **+ Añadir apartado** da nombre a una parte: impuestos, alquiler, vacaciones. No mueve dinero.',
   'Your whole morning in one line': 'Toda tu mañana en una línea',
   'Type `set up my morning` and say it in one sentence: “ETH and SOL, risk 1% stop 2%, no trades before 9”. You see each part before you set it: charts, watchlist, size, alerts and the pause. No order is sent.':
     'Escribe `set up my morning` y dilo en una frase: “ETH and SOL, risk 1% stop 2%, no trades before 9”. Ves cada parte antes de ponerla: gráficos, seguimiento, tamaño, alertas y la pausa. No se envía ninguna orden.',

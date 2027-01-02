@@ -230,6 +230,8 @@ export const paymentSchema = z.object({
   final: z.boolean(),
   /** It had arrived, and the network took it back. It isn't paid, and `state` says what becomes of it now. */
   undone: z.literal(true).optional(),
+  /** The card said no, so nothing was paid and we never send it. Until `payBefore` the sale is kept all the same. Left out: nobody has said no. */
+  refused: z.literal(true).optional(),
   startsAt: instantSchema,
   /** After this nobody can take it any more. */
   payBefore: instantSchema,

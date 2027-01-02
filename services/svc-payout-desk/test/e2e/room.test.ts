@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { payCall, type PayoutTerms } from '../../src/chain/desk.js';
 import type { ReceivedFromDesk, RoomPayout } from '@intafaced/payout-desk-contract';
+import { Promises } from '../../src/room/promises.js';
+import { localAccount } from '../support/local-chain.js';
 import { AppTown, type Someone } from '../support/town.js';
 import { usdc } from '../support/world.js';
 
@@ -233,8 +236,8 @@ it('what was signed before a freeze never goes by itself, not after it has ended
   town.freeze(one.owner, false);
   const late = await one.second.tries(payout);
   expect([late.status, late.body.error?.code]).toEqual([409, 'payout_desk.not_possible_now']);
-  // The second person hears that it was stopped, and not that somebody froze an account.
-  expect(JSON.stringify(late.body)).not.toMatch(/fro|freez/i);
+  // The second person hears that it was cancelled, and not that somebody froze an account or that it needs them again.
+  expect(late.body.error?.message).toBe('This payout was cancelled. Nothing was sent.');
   const theirs = await one.second.payout(payout.id);
   expect(theirs.stoppedBy).toBe('stopped');
   expect(JSON.stringify(theirs)).not.toMatch(/froz|freez/i);
@@ -321,4 +324,243 @@ it('when the answer about the dollars gets lost, pressing again asks the same qu
   const paid = await owner.until(payout.id, 'paid');
   expect(new Set(keysFor(payout.id))).toEqual(new Set([`payout:${payout.id}:1:1`]));
   expect(await town.world.balance(owner.wallet.address)).toBe(usdc(50_000) - usdc(paid.total!));
+});
+
+// Catches: an amount that the page shows in whole cents and that leaves with parts of one, by any way in.
+it('no way in takes parts of a cent, and a list that was stored with them is not asked for', async () => {
+  const { owner } = await opened();
+  const [one, two] = people(2);
+  const fine = { lines: [one, { ...two!, amount: '0.001' }] };
+  const csv = { csv: `address,amount\n${one!.address},1.11\n${two!.address},0.001` };
+  const wrong = { level: 'error', code: 'amount_too_fine' };
+  for (const [list, line] of [
+    [fine, 2],
+    [csv, 3],
+  ] as const) {
+    const made = await owner.does<RoomPayout>('POST', '/payouts', { id: randomUUID(), title: 'Fine', list });
+    expect(made).toMatchObject({ errors: 1, total: null, problems: [{ ...wrong, line }] });
+    const draft = await owner.makes(people(2));
+    expect(await owner.does('POST', `/payouts/${draft.id}/list`, { version: 1, list })).toMatchObject({
+      errors: 1,
+      total: null,
+      problems: [{ ...wrong, line }],
+    });
+  }
+  // As a desk stored it before this rule.
+  const old = await owner.makes(people(2));
+  await town.world.sql`UPDATE payout_lines SET amount_text = '0.001', amount = '0.001' WHERE payout_id = ${old.id} AND idx = 1`;
+  const no = await owner.call('POST', `/payouts/${old.id}/ask`, { version: 1, acceptWarnings: 0 });
+  expect([no.status, no.body.error?.code]).toEqual([409, 'payout_desk.list_has_errors']);
+  expect(await owner.payout(old.id)).toMatchObject({ state: 'draft', errors: 1, problems: [wrong], lines: [{}, { amount: '0.001' }] });
+});
+
+// Catches: "Line 3 pays the same address" about the second of two lines, because the app had put a heading over them.
+it('a heading that the app added is no line of the person, and one of their own is', async () => {
+  const { owner } = await opened();
+  const { address } = people(1)[0]!;
+  const rows = `${address},5\n${address},6`;
+  const lineIn = async (list: object): Promise<unknown> =>
+    (await owner.does<RoomPayout>('POST', '/payouts', { id: randomUUID(), title: 'Twice', list })).problems.find(
+      ({ code }) => code === 'address_twice',
+    );
+  expect(await lineIn({ csv: rows, heading: 'address,amount' })).toMatchObject({ line: 2, message: 'Line 1 pays the same address.' });
+  expect(await lineIn({ csv: `address,amount\n${rows}` })).toMatchObject({ line: 3, message: 'Line 2 pays the same address.' });
+  const both = await owner.call('POST', '/payouts', {
+    id: randomUUID(),
+    title: 'x',
+    list: { lines: people(1), heading: 'address,amount' },
+  });
+  expect(both.status).toBe(400);
+});
+
+// Catches: a list that was cancelled before anybody approved it, and that still warns "not paid yet and still can be".
+it('a list that was cancelled unsigned warns about nobody, and one that its owner signed still does', async () => {
+  const { owner } = await opened();
+  const list = people(2).map(({ name, address, amount }) => ({ name, address, amount }));
+  const warns = async (): Promise<string[]> => (await owner.makes(list)).problems.map(({ code }) => code);
+  const first = await owner.asks(await owner.makes(list));
+  expect(await warns()).toContain('in_open_payout');
+  await owner.does('POST', `/payouts/${first.id}/withdraw`, {});
+  expect(await warns()).toEqual([]);
+  const signed = await owner.asks(await owner.makes(list));
+  await owner.signs(signed);
+  await owner.does('POST', `/payouts/${signed.id}/withdraw`, {});
+  expect(await warns()).toContain('in_open_payout');
+  // Their signature came here and nobody heard whether its dollars were kept. That is no "never signed".
+  const other = people(2).map(({ name, address, amount }) => ({ name, address, amount }));
+  const lost = await owner.asks(await owner.makes(other));
+  town.losesTakes = 1;
+  expect((await owner.tries(lost)).status).toBe(503);
+  await owner.does('POST', `/payouts/${lost.id}/withdraw`, {});
+  expect((await owner.makes(other)).problems.map(({ code }) => code)).toContain('in_open_payout');
+});
+
+// Catches: a payout that counts as kept after the limit has refused it, one that doesn't after a lost answer, and a second person who learns of either.
+it('what the limit for 24 hours refused is not counted, and what may be kept is, for its owner alone', async () => {
+  const { owner, second } = await opened();
+  await town.money.payer(owner.id).day('5');
+  const elsewhere = { userId: owner.id, asset: 'USDC' as const, key: `card:${owner.id}`, amount: '4' };
+  await town.money.spending().take({ ...elsewhere, counts: 'day', happened: false });
+  const payout = await asked(owner);
+  expect(payout).toMatchObject({ waitsForMe: true, counted: false });
+  const no = await owner.tries(payout);
+  expect([no.status, no.body.error?.code]).toEqual([409, 'payout_desk.over_day']);
+  expect(await owner.payout(payout.id)).toMatchObject({ state: 'awaiting_approval', waitsForMe: true, counted: false });
+  await town.money.spending().back(elsewhere);
+  // An answer that got lost is no refusal: its dollars may be kept.
+  town.losesTakes = 1;
+  expect((await owner.tries(payout)).body.error?.code).toBe('payout_desk.money_unseen');
+  expect(await owner.payout(payout.id)).toMatchObject({ waitsForMe: true, counted: true });
+  expect((await owner.room()).payouts).toMatchObject([{ id: payout.id, counted: true }]);
+  expect(await second.payout(payout.id)).toMatchObject({ waitsForMe: true, counted: false });
+  await owner.signs(payout);
+  expect(await owner.payout(payout.id)).toMatchObject({ waitsForMe: false, counted: true });
+  expect((await second.payout(payout.id)).counted).toBe(false);
+});
+
+const paying = (amount: string) => [{ ...people(1)[0]!, amount }];
+// Catches: dollars that stay promised for a day after a cancel, and dollars given back while what was signed for them could still come.
+it('a cancelled payout gives its dollars back once the network will never take it, and not before', async () => {
+  const { owner, second } = await opened(100);
+  const first = await owner.asks(await owner.makes(paying('60')));
+  await owner.signs(first);
+  const cancelled = await owner.cancels(first);
+  expect(cancelled.held).toMatchObject([{ version: 1, amount: '60', stopping: false }]);
+  // What it is kept until is the end of what was signed.
+  expect(cancelled.held[0]!.until).toBe(
+    (
+      await town.world.sql<{ at: string }[]>`
+    SELECT to_char(to_timestamp(valid_before) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.000"Z"') AS at FROM payout_versions WHERE payout_id = ${first.id}`
+    )[0]!.at,
+  );
+  expect((await second.payout(first.id)).held).toEqual([]);
+  const next = await owner.asks(await owner.makes(paying('70')));
+  const early = await owner.tries(next);
+  expect([early.status, early.body.error?.code]).toEqual([409, 'payout_desk.not_enough']);
+
+  // The answer got lost, and the app hands it in again.
+  const signed = await owner.stop(cancelled);
+  await town.world.chain.client.setAutomine(false);
+  for (const _ of [1, 2]) expect((await owner.call('POST', `/payouts/${first.id}/stop`, signed)).status).toBe(200);
+  // While no block has it, the dollars stay kept, and the page says so.
+  await town.world.until(
+    'it to be handed in',
+    async () => (await town.world.sql`SELECT 1 FROM room_stops WHERE tried_at IS NOT NULL`).length > 0,
+    { mine: false },
+  );
+  expect((await owner.payout(first.id)).held).toMatchObject([{ amount: '60', stopping: true, toStop: null }]);
+  expect((await owner.tries(next)).body.error?.code).toBe('payout_desk.not_enough');
+  await town.world.chain.client.setAutomine(true);
+  const free = await owner.untilFree(first.id);
+  expect(free.state).toBe('withdrawn');
+  expect(await town.world.balance(owner.wallet.address)).toBe(usdc(100));
+  await owner.signs(next);
+  await second.signs(next);
+  await owner.until(next.id, 'paid');
+  expect(await town.world.balance(owner.wallet.address)).toBe(usdc(30));
+  // The list that was stopped warns about nobody any more, and it goes on as a new version alone.
+  expect(
+    (await owner.makes([{ ...first.lines[0]!, name: null, reference: null }].map(({ address, amount }) => ({ address, amount })))).problems,
+  ).toEqual([]);
+});
+
+// Catches: a yes that is still on its way when the payout is cancelled, and that takes the dollars with nobody knowing of it.
+it('when a yes and a cancel come together, no dollar stays kept that the page doesn’t name', async () => {
+  const { owner, second } = await opened(1_000);
+  const ended: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const payout = await owner.asks(await owner.makes(paying('60')));
+    const signed = await owner.signature(payout);
+    const [yes] = await Promise.all([owner.tries(payout, signed), owner.cancels(payout)]);
+    expect([200, 409]).toContain(yes.status);
+    const now = await owner.payout(payout.id);
+    expect(now.state).toMatch(/withdrawn|closed/);
+    expect(now.held.length, `round ${i}`).toBe(keysFor(payout.id).length > 0 ? 1 : 0);
+    if (now.held.length === 0) continue;
+    await owner.stops(now);
+    ended.push(payout.id);
+  }
+  // Nobody heard whether its dollars were kept. They may be, so the page says so.
+  const lost = await owner.asks(await owner.makes(paying('60')));
+  town.losesTakes = 1;
+  expect((await owner.tries(lost)).status).toBe(503);
+  const unheard = await owner.cancels(lost);
+  expect(unheard.held).toMatchObject([{ amount: '60', stopping: false }]);
+  await owner.stops(unheard);
+  for (const id of [...ended, lost.id]) await owner.untilFree(id);
+  // The cancel stands already when the yes, which was found good before it, comes to ask for the dollars.
+  const late = await owner.asks(await owner.makes(paying('60')));
+  await owner.cancels(late);
+  const door = town.money.door('payouts');
+  const promises = new Promises({
+    sql: town.world.sql as never,
+    door,
+    contract: `0x${'de'.repeat(20)}`,
+    log: { info: () => undefined, warn: () => undefined },
+  });
+  promises.told = true;
+  await expect(promises.take(late.id, 1)).rejects.toMatchObject({ code: 'payout_desk.not_possible_now' });
+  expect((await owner.payout(late.id)).held).toEqual([]);
+  // All of it is free again: one payout takes everything there is.
+  const all = await owner.asks(await owner.makes(paying('1000')));
+  await owner.signs(all);
+  await second.signs(all);
+  await owner.until(all.id, 'paid');
+  expect(await town.world.balance(owner.wallet.address)).toBe(0n);
+});
+
+// Catches: somebody else who stops a payout, one that is stopped while it still goes on, and dollars that a freeze keeps for a day.
+it('only its owner stops it, only once it is cancelled, and also while their account is frozen', async () => {
+  const { owner, second } = await opened();
+  const payout = await asked(owner);
+  await owner.signs(payout);
+  expect((await owner.payout(payout.id)).held).toEqual([]);
+  const fake = { version: 1, signature: `0x${'11'.repeat(65)}` };
+  const early = await owner.call('POST', `/payouts/${payout.id}/stop`, fake);
+  expect([early.status, early.body.error?.code]).toEqual([409, 'payout_desk.not_possible_now']);
+  town.freeze(owner, true);
+  await second.tries(payout);
+  const stopped = await owner.payout(payout.id);
+  expect(stopped).toMatchObject({ stoppedBy: 'frozen', held: [{ version: 1, amount: payout.total, stopping: false }] });
+  const other = await owner.call('POST', `/payouts/${payout.id}/stop`, await owner.stop(stopped, second.wallet));
+  expect([other.status, other.body.error?.code]).toEqual([400, 'payout_desk.signature_invalid']);
+  const good = await owner.stop(stopped);
+  const theirs = await second.call('POST', `/payouts/${payout.id}/stop`, good);
+  const nowhere = await second.call('POST', `/payouts/${randomUUID()}/stop`, good);
+  expect([theirs.status, theirs.body]).toEqual([404, nowhere.body]);
+  expect((await owner.payout(payout.id)).held).toMatchObject([{ stopping: false }]);
+  await owner.stops(stopped);
+  await owner.untilFree(payout.id);
+  town.freeze(owner, false);
+});
+
+// Catches: "cancelled, and nothing is kept" about a payout that was paid after all.
+it('one that is paid although it was cancelled is never called cancelled with nothing kept', async () => {
+  const { owner, second } = await opened();
+  const payout = await asked(owner, 1);
+  const [first, last] = [await owner.signature(payout), await second.signature(payout)];
+  await owner.signs(payout);
+  const { chain, sql } = town.world;
+  const [row] = await sql<{ id: string; ends: bigint }[]>`
+    SELECT p.chain_payout_id AS id, v.valid_before AS ends FROM payouts p JOIN payout_versions v ON v.payout_id = p.id WHERE p.id = ${payout.id}`;
+  await owner.cancels(payout);
+  // Somebody else has both signatures and hands them in.
+  const terms: PayoutTerms = {
+    contract: chain.contract,
+    firm: owner.wallet.address,
+    chainPayoutId: row!.id as `0x${string}`,
+    secondApprover: second.wallet.address,
+    validBefore: row!.ends,
+  };
+  const lines = payout.lines.map(({ address, amount }) => ({ address: address as `0x${string}`, units: usdc(amount) }));
+  const data = payCall(terms, { lines, firmSignature: first.signature, secondSignature: last.signature });
+  await chain.client.sendTransaction({ account: localAccount(5), to: chain.contract, data } as never);
+  const said: string[] = [];
+  for (const end = Date.now() + 30_000; Date.now() < end && said.at(-1) !== 'paid 0';) {
+    const now = await owner.payout(payout.id);
+    said.push(`${now.state} ${now.held.length}`);
+  }
+  expect(new Set(said)).toContain('withdrawn 1');
+  expect([...new Set(said)].filter((one) => !['withdrawn 1', 'seen 0', 'paid 0'].includes(one))).toEqual([]);
+  expect(said.at(-1)).toBe('paid 0');
 });

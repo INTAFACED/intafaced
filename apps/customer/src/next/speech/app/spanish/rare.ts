@@ -1414,7 +1414,7 @@ export default {
   'Your last invoice': 'Tu última factura',
   'The bank is unavailable': 'El banco no está disponible',
   'Invoice payments are unavailable': 'El pago de facturas no está disponible',
-  'New recipient, so it can leave': 'Destinatario nuevo, así que puede salir',
+  'New recipient or larger amount, so it can leave': 'Destinatario nuevo o importe mayor, así que puede salir',
   'Don’t pay again.': 'No pagues otra vez.',
   'Don’t pay this again': 'No pagues esto otra vez',
   'Beneficiary name': 'Nombre del beneficiario',

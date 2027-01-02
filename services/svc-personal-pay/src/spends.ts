@@ -826,6 +826,12 @@ async function provenBy(app: App, row: Fixed, proof: Hex) {
   if (confirmation !== '0x' && !(await second())) throw wrongSignature();
   return { pays, signature: its.signature, approval: its.approval, isConfirmed: confirmation !== '0x' };
 }
+/** Called off because its card ended: whoever holds the card hears that, and not that they were too slow. */
+async function notEnded(app: App, { card, held_at }: SpendRow): Promise<void> {
+  if (held_at === null || card === null) return;
+  const [ended] = await app.sql`SELECT 1 FROM held_cards WHERE id = ${card} AND end_asked_at IS NOT NULL`;
+  if (ended) throw cardOver();
+}
 async function writeDown(
   app: App,
   {
@@ -836,6 +842,7 @@ async function writeDown(
     approved,
   }: { row: SpendRow; given: Hex; proof: Hex; from?: { who: Who; savings: Press['savings'] }; approved: boolean },
 ): Promise<bigint | null> {
+  if (!approved) await notEnded(app, row);
   if (!isFixed(row) || row.outcome !== null || row.held_at !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
   if (!(await signedBy(row.from_wallet, words(app, row).typedData, given))) throw wrongSignature();
   if (approved) {
@@ -889,6 +896,7 @@ const MOST_ASKS = 5;
 /** Signed by whoever holds the card, and kept. Without its owner's signature the contract takes nothing of it, and after its time it never does. */
 async function askOwner(app: App, row: SpendRow, { given, proof }: { given: Hex; proof: Hex }): Promise<void> {
   if (row.ask_at !== null) return;
+  await notEnded(app, row);
   if (!isFixed(row) || row.card_owner === null || row.card === null || row.outcome !== null || row.held_at !== null) throw tooLate();
   if (row.put_in_before <= seenNow(app).time) throw tooLate();
   if (!(await signedBy(row.from_wallet, words(app, row).typedData, given))) throw wrongSignature();
