@@ -49,7 +49,7 @@ it('gives each small chart a market of its own, though only the first price of t
       <PastContext.Provider value={partial<PastShown>({ real: desk(markets.length) })}>
         <Engine.Provider value={desk(1)}>
           <Shell.Provider value={{ page: 'desk', market: 'BTC-PERP', popup() {}, go() {}, tell() {} } as never}>
-            <Bench>
+            <Bench bolder>
               <Look />
             </Bench>
           </Shell.Provider>

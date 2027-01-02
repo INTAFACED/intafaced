@@ -566,7 +566,7 @@ export class Stage implements Drawn {
     this.lay('over');
   }
   /** The next press chooses a candle and says when it closed. Moving and zooming go on as always, so that one of long ago can be found. Null: no more. */
-  choose(done: ((closed: Time | null) => void) | null): void {
+  askCandle(done: ((closed: Time | null) => void) | null): void {
     this.choosing = done;
     this.making = null;
     this.hover = null;

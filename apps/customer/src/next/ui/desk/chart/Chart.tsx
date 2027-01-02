@@ -262,11 +262,11 @@ function View({
   const [chooses, choosing] = useState(false);
   useEffect(() => {
     if (!stage || !chooses) return;
-    stage.choose((at) => {
+    stage.askCandle((at) => {
       choosing(false);
       if (at !== null) replayFrom({ market: m.id, iv, at });
     });
-    return () => stage.choose(null);
+    return () => stage.askCandle(null);
   }, [stage, chooses, m.id, iv]);
   const setup = useMemo<Setup>(
     () => ({
