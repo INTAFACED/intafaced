@@ -1,3 +1,1 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-t = await home('phone'); await page.waitForTimeout(4000); await t.snap('home-phone');
-print(page.url().replace(/.*invalid/,'')); print((await page.locator('body').innerText()).slice(0,700)); print((await kit.pressable(page)).slice(0,1500));
+print(Object.keys(t).join(' ')); print(JSON.stringify(page.viewportSize()), t.page ? JSON.stringify(t.page.viewportSize()) : 'no t.page');
