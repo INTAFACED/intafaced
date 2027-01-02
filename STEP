@@ -1,6 +1,9 @@
-const P = t.page; await P.goto(kit.PUBLIC + '/trade/futures'); await t.settle();
-await t.long('SOL', 300, { limit: 101, stop: 90 }).catch((e) => print(String(e).slice(0,200)));
-await P.route('**/api/v1/venue/prepare', () => {});
-const go = t.long('ETH', 300, { limit: 2500, stop: 2000 }).catch((e) => print('ENDED', String(e).slice(0,300)));
-for (let i = 0; i < 16; i++) { await kit.wait(1500); print(i, await P.evaluate(() => { const b = document.body.innerText.replace(/\s+/g,' '); const d = document.querySelector('dialog[open]'); return (d ? d.innerText.replace(/\s+/g,' ').slice(0,260) : 'no dialog') + ' ## ' + (b.match(/[A-Z][^.]{0,50}…/g) ?? []).join(' ; ').slice(0,300); })); }
-await t.snap('held');
+const p = await home('phone'); const P = p.page;
+const see = async (name) => { await p.settle(); print('#### ' + name + ' ' + P.url().replace(/^https:..[^/]*/, '')); print(await P.evaluate(() => { const all = [...document.querySelectorAll('button,input,[role=slider],.sh,h1,h2')].filter((e) => { const r = e.getBoundingClientRect(); const x = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2); return e.checkVisibility() && x && (e === x || e.contains(x)); }); return all.map((e) => `${e.tagName.toLowerCase()}.${(e.className.baseVal ?? e.className).toString().slice(0,40)}|${e.ariaLabel ?? ''}|${(e.innerText ?? '').replace(/\s+/g,' ').slice(0,300)}|${e.inputMode ?? ''}|${e.dataset.goes ?? ''}${e.disabled ? '|DISABLED' : ''}`).join('\n').slice(0,2600); })); await p.snap(name); };
+await P.goto(kit.PUBLIC + '/coin/ETH'); await see('eth');
+const tap = async (re, n = 0) => { const b = P.locator('button:visible', { hasText: re }); print('TAP', String(re), await b.count()); await b.nth(n).click({ timeout: 4000 }).catch((e) => print(String(e).slice(0,160))); };
+await tap(/^(Buy|Long|Trade|Buy \/ Long)/); await see('eth-long');
+const inp = P.locator('.sh input:visible'); print('inputs', await inp.count()); if (await inp.count()) { await inp.first().fill('500'); await see('eth-filled'); }
+await tap(/^(Review|Continue|Next|Long|Buy)/, 0); await see('eth-review');
+await tap(/^Allow/); await see('allowed');
+await P.goto(kit.PUBLIC + '/money'); await see('money'); await P.goto(kit.PUBLIC + '/activity'); await see('activity');
