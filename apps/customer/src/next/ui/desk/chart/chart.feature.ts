@@ -42,6 +42,8 @@ export default {
     'apps/customer/src/next/ui/desk/chart/drawings.ts',
     'apps/customer/src/next/ui/desk/chart/use-drawn.ts',
     'apps/customer/src/next/ui/desk/chart/profile.ts',
+    'apps/customer/src/next/ui/desk/chart/layers.ts',
+    'apps/customer/src/next/ui/desk/chart/traded-layer.ts',
     'apps/customer/src/next/ui/desk/chart/Drops.tsx',
     'apps/customer/src/next/ui/desk/chart/marks.ts',
     'apps/customer/src/next/ui/phone/candles.tsx',

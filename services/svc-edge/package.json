@@ -17,6 +17,7 @@
     "@intafaced/auth": "workspace:*",
     "@intafaced/config": "workspace:*",
     "@intafaced/contracts": "workspace:*",
+    "@intafaced/feature-kit": "workspace:*",
     "@intafaced/i18n": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",

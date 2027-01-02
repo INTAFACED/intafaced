@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { createHash } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
 import type { PayloadOf } from '@intafaced/events';
@@ -425,7 +426,7 @@ export class OwnRuleWatch {
       return true;
     } catch (err) {
       process.stderr.write(
-        `${JSON.stringify({ level: 'warn', msg: 'trade.own_rule_watch.failed', message: err instanceof Error ? err.message : String(err) })}\n`,
+        logLine({ level: 'warn', msg: 'trade.own_rule_watch.failed', message: err instanceof Error ? err.message : String(err) }),
       );
       // A venue that turned one down for now turns the next one down too. What is wrong with one account holds up nobody else.
       return !(err instanceof VenueRefusalError && err.refusal.retryAfterSeconds !== undefined);
@@ -809,7 +810,11 @@ export class OwnRuleWatch {
       standing.toldOn = today.getTime();
     } catch (error) {
       process.stderr.write(
-        `${JSON.stringify({ level: 'warn', msg: 'trade.own_rule_watch.tell_failed', message: error instanceof Error ? error.message : String(error) })}\n`,
+        logLine({
+          level: 'warn',
+          msg: 'trade.own_rule_watch.tell_failed',
+          message: error instanceof Error ? error.message : String(error),
+        }),
       );
     }
   }

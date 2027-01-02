@@ -1,11 +1,11 @@
 /** What an order that waits will do while it is typed, and what can hurt while somebody is away: only the search and the reviews show these. */
 import { toPixel } from '../../../base/dec.ts';
 import { shrinkButton, tightenButton } from '../../../base/command/shared-words.ts';
-import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, reviewStop } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
 import { draftExitSide, stopAction, stopNoun, type ExitSide } from '../../../base/stop-words.ts';
 import { still } from '../../../base/still';
-import { waitScope, whileAway } from '../../../base/waits.ts';
+import { HELD_THERE, waitScope, whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { staysWords } from '../../columns/alone.ts';
 import type { Danger, Draft, Live, Preview, Step } from '../../../plug';
@@ -104,8 +104,20 @@ function Candles({ market, when }: { market: string; when: When }) {
   );
 }
 /** What it does, in figures; the engine worked every one of them out. */
-function Does({ does, market, side }: { does: Preview; market: string; side?: ExitSide | undefined }) {
+function Does({
+  does,
+  draft,
+  market,
+  side,
+}: {
+  does: Preview;
+  draft?: Draft | null | undefined;
+  market: string;
+  side?: ExitSide | undefined;
+}) {
   const m = useMarket(market),
+    /** The loss its review leads with. An addition names its own above. */ loss =
+      does.effect !== 'adds' ? reviewStop(draft, does).makes : atStop(does),
     out = does.effect === 'closes' || does.effect === 'shrinks',
     guard = stopNoun(side),
     stopScope = waitScope(does, base(market), 'stop'),
@@ -133,7 +145,7 @@ function Does({ does, market, side }: { does: Preview; market: string; side?: Ex
       {stopScope && atStop(does) != null && does.exits?.stop && does.exits.stop !== does.ownAt?.stop && (
         <Pair name="First stop loss">{price(does.exits.stop, m)}</Pair>
       )}
-      {!out && atStop(does) != null && (
+      {!out && loss != null && (
         <Pair
           name={
             stopScope
@@ -143,7 +155,7 @@ function Does({ does, market, side }: { does: Preview; market: string; side?: Ex
                 : `At ${guard}`
           }
         >
-          <b className={tone(atStop(does))}>{makes(atStop(does))}</b>
+          <b className={tone(loss)}>{makes(loss)}</b>
         </Pair>
       )}
       {targetScope && does.ownIfTarget != null && (
@@ -171,8 +183,11 @@ function Does({ does, market, side }: { does: Preview; market: string; side?: Ex
     </>
   );
 }
-/** Under the line in ⌘K: before Enter everybody sees what will happen, and where. */
-export function WaitCard({ look }: { look: WaitLook }) {
+/**
+ * Under the line in ⌘K: before Enter everybody sees what will happen, and where. `held`: the line that Enter takes is a stop entry, which the exchange
+ * holds and which goes by itself. What is said of an order that we watch and that asks first would be untrue of it.
+ */
+export function WaitCard({ look, held = false }: { look: WaitLook; held?: boolean }) {
   const positions = useFeed(usePlug().positions);
   useLayoutEffect(() => {
     typedWait.set(look);
@@ -190,11 +205,15 @@ export function WaitCard({ look }: { look: WaitLook }) {
           <b>{base(market)}</b>
           <span>{when.is === 'watch' ? when.says : `${waitsOn(when)} ${price(when.price, undefined)}`}</span>
         </div>
-        {look.does ? <Does does={look.does} market={market} side={waitSide} /> : look.act && look.effect ? <p>{look.effect}</p> : null}
+        {look.does ? (
+          <Does does={look.does} draft={look.ask?.draft} market={market} side={waitSide} />
+        ) : look.act && look.effect ? (
+          <p>{look.effect}</p>
+        ) : null}
         <small>
           {look.closes ? <Closes at={look.closes} wide /> : when.is === 'watch' ? 'As soon as it happens' : 'At the trigger'}
           <br />
-          {whileAway(look)}
+          {held ? HELD_THERE : whileAway(look)}
         </small>
       </div>
       {look.warns && <p className="warn">{look.warns}</p>}

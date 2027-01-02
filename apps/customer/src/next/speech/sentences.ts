@@ -322,6 +322,7 @@ export const SENTENCES = {
     'Your wallet pays the network fee, and has no coins for it. Add a little {coin} on {network}. Nothing was sent.':
       'Tu billetera paga la comisión de la red y no tiene con qué. Agregá un poco de {coin} en {network}. No se envió nada.',
     'Rejected in your wallet. Nothing was sent.': 'Rechazado en tu billetera. No se envió nada.',
+    'Nothing was sent.': 'No se envió nada.',
     '{wallet} gave no clear answer. Look there whether it was sent. However often you send it, it’s paid once.':
       '{wallet} no dio una respuesta clara. Fijate ahí si se envió. Aunque lo envíes varias veces, se paga una sola vez.',
     'Free. INTAFACED pays it': 'Gratis. Lo paga INTAFACED',
@@ -941,6 +942,17 @@ export const SENTENCES = {
       'Devolviendo {amount}. Todavía no hay respuesta, así que no lo devuelvas de otra forma.',
     'Give money back': 'Devolver dinero',
     'Give back': 'Devolver',
+    'You can give back up to {amount} of this sale now. Ask the owner for more.':
+      'De esta venta podés devolver hasta {amount} por ahora. Pedile el resto al dueño.',
+    'Only the owner can give this back.': 'Solo el dueño puede devolver esto.',
+    'This was declined already. Nothing has moved.': 'Esto ya se rechazó. No se movió nada.',
+    'Refunds by managers': 'Reembolsos de encargados',
+    'They give nothing back until you set both amounts.': 'No devuelven nada hasta que fijes los dos montos.',
+    '{used} of {most} given back in the last 24 hours.': '{used} de {most} devueltos en las últimas 24 horas.',
+    'At most for one sale': 'Máximo por venta',
+    'At most in 24 hours': 'Máximo en 24 horas',
+    'One sale can’t be more than the amount for 24 hours.': 'Una venta no puede superar el monto de 24 horas.',
+    'No refunds by managers': 'Sin reembolsos de encargados',
     'Only {amount} of this sale can still go back.': 'De esta venta solo se pueden devolver {amount} más.',
     'Giving back…': 'Devolviendo…',
     'Hold to give back {amount}': 'Mantené apretado para devolver {amount}',
@@ -1069,8 +1081,8 @@ export const SENTENCES = {
     'They take payments and see their own sales. Nothing else in your account opens for them.':
       'Cobran y ven sus propias ventas. No pueden abrir nada más de tu cuenta.',
     Manager: 'Encargado',
-    'A manager also reads every sale, closes the day and removes cashiers.':
-      'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
+    'A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.':
+      'Un encargado además ve todas las ventas, cierra el día, quita cajeros y devuelve lo que vos permitís.',
     'Make {name} a manager': 'Hacer encargado a {name}',
     'Make {name} a cashier': 'Hacer cajero a {name}',
     'Removed, they are out at once. Only the owner can add them again.':
@@ -1507,6 +1519,7 @@ export const REFUSED = {
   ],
   'next.no_refund': ['There is no refund to send here.', 'Acá no hay ningún reembolso para enviar.'],
   'next.gone': ['This isn’t here any more.', 'Esto ya no está acá.'],
+  'next.left': ['You went back before it was signed. Nothing was sent.', 'Volviste atrás antes de firmarlo. No se envió nada.'],
   'next.lost': [
     'We couldn’t reach INTAFACED. Try again in a moment.',
     'No pudimos conectarnos con INTAFACED. Probá de nuevo en un momento.',

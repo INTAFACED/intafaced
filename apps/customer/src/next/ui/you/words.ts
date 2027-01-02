@@ -317,6 +317,12 @@ export function deedOf(
         lead: 'Nothing changes. You can still close it later.',
         asks: true,
       });
+    case 'make key':
+      return one('Make a key for a program', 'Make the key', (v) => ({ do: 'make key', name: v['name'] ?? '' }), {
+        lead: 'The program can read your trades, orders and balances for 90 days. It can’t trade, move money or change anything.',
+        fields: [{ id: 'name', label: 'Which program', hint: 'My spreadsheet' }],
+        next: { words: 'See your keys', to: { do: 'keys' } },
+      });
     case 'end key':
       return one('End this key', 'Hold to end it', () => ({ do: 'end key', id }), {
         grave: true,

@@ -22,6 +22,7 @@ import type { Held } from '../../../plug/more.ts';
 import { cell } from '../../cell';
 import { later } from '../../later';
 import { live, LOADING, map, type Answer, type Get } from '../../store';
+import { press } from '../../pay/asked.ts';
 import type { SpendDeps } from '../../pay/spend.ts';
 import type { RoomDeps } from '../index';
 
@@ -170,18 +171,19 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
   return {
     owner: userId,
     shops: async (): Promise<readonly PassShop[]> => sure(await (await ask())(PASS_SHOPS)).shops,
-    async buy(id, asked) {
-      const { shop, price, face } = asked,
-        { createSpends } = await pays.get(),
-        asks = await ask();
-      sure(
-        await asks(PASS_BUY, {}, { id, shop: shop.id, price, face }),
-        'This can’t be reached right now. Nothing was paid. Try again in a moment.',
-      );
-      const done = await createSpends(deps, asks).sign(id, { amount: face, ours: '0', payee: shop.name, fits: isPass(asked) });
-      if ('refused' in done) throw new PassNo(done.words);
-      reread();
-    },
+    buy: (id, asked) =>
+      press(deps, async (one) => {
+        const { shop, price, face } = asked,
+          { createSpends } = await pays.get(),
+          asks = await ask();
+        sure(
+          await asks(PASS_BUY, {}, { id, shop: shop.id, price, face }),
+          'This can’t be reached right now. Nothing was paid. Try again in a moment.',
+        );
+        const done = await createSpends(deps, asks).sign(id, { amount: face, ours: '0', payee: shop.name, fits: isPass(asked) }, one);
+        if ('refused' in done) throw new PassNo(done.words);
+        reread();
+      }),
     all: live(whose, all),
     look,
     code: (id) =>

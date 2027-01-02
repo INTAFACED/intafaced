@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import type { Principal } from '@intafaced/auth';
 import {
   add,
@@ -219,7 +220,7 @@ const messageOf = (error: unknown): string => {
   const isForThem = [Unreadable, UserVenueDoorError, AgentCapError, DayUnreadError].some((kind) => error instanceof kind);
   if (isForThem && error instanceof Error) return error.message;
   const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.signal_run.failed', message })}\n`);
+  process.stderr.write(logLine({ level: 'warn', msg: 'trade.signal_run.failed', message }));
   return 'something could not be read just now';
 };
 const isGone = (error: unknown): boolean => error instanceof VenueRefusalError && error.refusal.code === 'unknown_sub_account';

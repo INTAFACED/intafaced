@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { SpendDeps } from '../../pay/spend.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { BankPlan } from '../../../plug/rooms/bank.ts';
+import { leaveAsked } from '../../pay/asked.ts';
 import { bankPay, isBill, isInvoice } from './bank.ts';
 
 const partial = <T>(fields: Partial<T>): T => fields as T;
@@ -87,12 +88,39 @@ it('asks the wallet for nothing when the payment is already on its way or over',
     partial<CheckoutDeps & SpendDeps>({
       api: () => partial<ReturnType<CheckoutDeps['api']>>({ call, scopedRest }),
       userId: { read: () => 'u1', watch: () => () => undefined },
+      address: { read: () => null, watch: () => () => undefined },
     }),
   );
   await bank.fromWallet(PLAN, { shop: 'Kopi Satu', ours: '32', partner: `0x${'33'.repeat(20)}` });
   expect(call).toHaveBeenCalledTimes(1);
   expect(call.mock.calls[0]?.[1]).toMatchObject({ id: PLAN.id, from: 'wallet' });
   expect(scopedRest).not.toHaveBeenCalled();
+});
+
+// Catches: a bill that somebody left while the bank still answered, asked for in MetaMask afterwards and paid by a yes there.
+it('asks a wallet they brought for nothing when they left before the bank answered, and frees the bill', async () => {
+  const asked: string[] = [],
+    call = vi.fn(async ({ path }: { path: string }) => {
+      asked.push(path);
+      if (path === 'bankPay.schedule') leaveAsked();
+      return { ok: true, data: { stage: 'waiting' } };
+    }),
+    [scopedRest, sign] = [vi.fn(), vi.fn()],
+    bank = bankPay(
+      partial<CheckoutDeps & SpendDeps>({
+        ...{ api: () => partial<ReturnType<CheckoutDeps['api']>>({ call: call as never, scopedRest }), sign },
+        userId: { read: () => 'u1', watch: () => () => undefined },
+        address: { read: () => `0x${'11'.repeat(20)}`, watch: () => () => undefined },
+        brought: { read: () => 'MetaMask', watch: () => () => undefined },
+        alone: async (_, work) => ({ done: await work() }),
+      }),
+    );
+  await expect(bank.fromWallet(PLAN, { shop: 'Kopi Satu', ours: '32', partner: `0x${'33'.repeat(20)}` })).rejects.toMatchObject({
+    name: 'BankRefusal',
+    message: 'You went back before it was signed. Nothing was sent.',
+  });
+  expect(asked).toEqual(['bankPay.schedule', 'bankPay.cancel']);
+  expect([scopedRest.mock.calls.length, sign.mock.calls.length]).toEqual([0, 0]);
 });
 
 // Catches: "couldn't be reached" over a clear no of the bank (#22936), which the page then offers to send again as the same payment.
@@ -102,6 +130,7 @@ it('tells a refusal of the bank as one, and only silence as silence', async () =
       partial<CheckoutDeps & SpendDeps>({
         api: () => partial<ReturnType<CheckoutDeps['api']>>({ call }),
         userId: { read: () => 'u1', watch: () => () => undefined },
+        address: { read: () => null, watch: () => () => undefined },
       }),
     ),
     bill = { country: 'GB', tail: '0001' } as const,
@@ -161,12 +190,10 @@ it('says that nothing was sent only where nobody was reached before the wallet s
       partial<CheckoutDeps & SpendDeps>({
         api: () => partial<ReturnType<CheckoutDeps['api']>>({ call }),
         userId: { read: () => 'u1', watch: () => () => undefined },
+        address: { read: () => `0x${'11'.repeat(20)}`, watch: () => () => undefined },
         // The wallet was asked, and nobody knows what became of it.
-        address: {
-          read: () => {
-            throw new Error('lost');
-          },
-          watch: () => () => undefined,
+        alone: async () => {
+          throw new Error('lost');
         },
       }),
     ),

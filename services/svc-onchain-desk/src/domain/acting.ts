@@ -2,6 +2,7 @@ import type { ActingView, Step } from '@intafaced/onchain-desk-contract';
 import { getAddress, type Address } from 'viem';
 import type { App } from '../app.js';
 import { opens, type Call } from '../cow/plan.js';
+import { reasonOf } from '../errors.js';
 import { linkedOf } from './owners.js';
 import { accountStep, endOf, endOfOther, readWallet, upToDate, walletOf } from './plans.js';
 import { MOST_RUNNING, ordersOf } from '../store/views.js';
@@ -9,7 +10,7 @@ import { MOST_RUNNING, ordersOf } from '../store/views.js';
 type InOneWallet = ActingView['wallets'][number];
 async function inWallet(app: App, wallet: Address): Promise<InOneWallet> {
   const view = await readWallet(app, wallet).catch((err: unknown) => {
-    app.log.warn({ err }, 'what acts by itself in a wallet could not be read');
+    app.log.warn({ err: reasonOf(err) }, 'what acts by itself in a wallet could not be read');
     return null;
   });
   if (view === null) return { wallet, known: false, runs: [], stays: [], elsewhere: [], settled: false };

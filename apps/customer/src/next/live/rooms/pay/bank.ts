@@ -12,6 +12,7 @@ import {
   BANK_PAY_SHOP_OFFERS,
   BANK_PAY_SHOPS_OPEN,
 } from '@intafaced/contracts/bank-pay-procedures';
+import { press } from '../../pay/asked.ts';
 import { createSpends, type SpendDeps } from '../../pay/spend.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { BankPart, BankPlan, WalletRead } from '../../../plug/rooms/bank.ts';
@@ -145,46 +146,47 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
       return receipt;
     },
-    async fromWallet(plan, { shop, ours, partner, bill, savings, straight }) {
-      // Nothing leaves by this: it is written down, and the wallet signs next. Pressed again it is the same payment.
-      // Where the dollars go straight to the partner, its address is made for one wallet, and for no other one afterwards.
-      const payer = straight ? deps.address.read() : undefined;
-      if (payer === null) throw new BankRefusal('Open your wallet first. Nothing was signed.');
-      if (!straight && !partner) throw new Error('The price named nobody who pays the shop');
-      const goes = () => request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet', ...(payer && { payer }) }));
-      const { stage } = await goes().catch((error: unknown) => {
-        if (error instanceof BankRefusal || signed.has(plan.id)) throw error;
-        // The bank answered, and the wallet signed nothing yet, so this is a sure no. Only its own partner that didn't answer it is no answer.
-        const code = error instanceof Unconfirmed ? error.code : undefined;
-        if (bill && code === 'bank.validation_failed')
-          throw new BankRefusal('Check the account, name, amount and date. No new transfer was started.');
-        if (code?.startsWith('bank.') && code !== 'bank.partner_unavailable')
-          throw new BankRefusal('The bank refused this payment. Nothing was sent.');
-        throw new Unheard('The bank couldn’t be reached. Nothing was sent. Try again.');
-      });
-      if (stage !== 'waiting') return;
-      const read = {
-        amount: dollars(plan.debit),
-        ours: dollars(ours),
-        payee: shop,
-        savings,
-        partner,
-        straight,
-        fits: bill ? isInvoice(plan, { shop, bill }) : isBill(plan, ours),
-      };
-      signed.add(plan.id);
-      const done = await spends.sign(plan.id, read);
-      if ('refused' in done) {
-        signed.delete(plan.id);
-        // Nobody signs this one any more, so the bill is free for another try. Where nobody hears of it, it ends by itself after two minutes.
-        const user = userId.read();
-        if (user) unheard.set(plan.id, user);
-        await free().catch(() => undefined);
-        throw new BankRefusal(done.words);
-      }
-      // Asked again it goes on with it at once, and whoever pays reads how far it is meanwhile. If nobody asks, the bank goes on by itself.
-      void goes().then(moved, () => undefined);
-    },
+    fromWallet: (plan, { shop, ours, partner, bill, savings, straight }) =>
+      press(deps, async (one) => {
+        // Nothing leaves by this: it is written down, and the wallet signs next. Pressed again it is the same payment.
+        // Where the dollars go straight to the partner, its address is made for one wallet, and for no other one afterwards.
+        const payer = straight ? one.from : undefined;
+        if (payer === null) throw new BankRefusal('Open your wallet first. Nothing was signed.');
+        if (!straight && !partner) throw new Error('The price named nobody who pays the shop');
+        const goes = () => request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet', ...(payer && { payer }) }));
+        const { stage } = await goes().catch((error: unknown) => {
+          if (error instanceof BankRefusal || signed.has(plan.id)) throw error;
+          // The bank answered, and the wallet signed nothing yet, so this is a sure no. Only its own partner that didn't answer it is no answer.
+          const code = error instanceof Unconfirmed ? error.code : undefined;
+          if (bill && code === 'bank.validation_failed')
+            throw new BankRefusal('Check the account, name, amount and date. No new transfer was started.');
+          if (code?.startsWith('bank.') && code !== 'bank.partner_unavailable')
+            throw new BankRefusal('The bank refused this payment. Nothing was sent.');
+          throw new Unheard('The bank couldn’t be reached. Nothing was sent. Try again.');
+        });
+        if (stage !== 'waiting') return;
+        const read = {
+          amount: dollars(plan.debit),
+          ours: dollars(ours),
+          payee: shop,
+          savings,
+          partner,
+          straight,
+          fits: bill ? isInvoice(plan, { shop, bill }) : isBill(plan, ours),
+        };
+        signed.add(plan.id);
+        const done = await spends.sign(plan.id, read, one);
+        if ('refused' in done) {
+          signed.delete(plan.id);
+          // Nobody signs this one any more, so the bill is free for another try. Where nobody hears of it, it ends by itself after two minutes.
+          const user = userId.read();
+          if (user) unheard.set(plan.id, user);
+          await free().catch(() => undefined);
+          throw new BankRefusal(done.words);
+        }
+        // Asked again it goes on with it at once, and whoever pays reads how far it is meanwhile. If nobody asks, the bank goes on by itself.
+        void goes().then(moved, () => undefined);
+      }),
     async savedPart(id) {
       const is = await spends.read(id);
       if (!is.ok) throw new Error('Your wallet’s payment couldn’t be read.');

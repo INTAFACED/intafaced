@@ -529,6 +529,32 @@ function Once({ of, words, kept }: { of: readonly Secret[]; words: string; kept(
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       say('Saved');
     };
+  const gone = (): void => {
+    for (const s of of) s.forget();
+    kept();
+  };
+  // A key belongs in the program that asked for it, so it isn't offered as a file that stays among the downloads.
+  if (of[0]!.name === 'API key')
+    return (
+      <div className="y-form">
+        <p className="y-lead" role="status">
+          {words}
+        </p>
+        <code className="y-key">{all[0]}</code>
+        <span className="y-row-acts">
+          <button
+            type="button"
+            className="press quiet small"
+            onClick={() => void of[0]!.copy().then((ok) => say(ok ? 'Copied' : 'Copy it by hand'))}
+          >
+            Copy the key
+          </button>
+          <small role="status">{said}</small>
+        </span>
+        <p className="y-say">Shown only once. Whoever has it can read your account, so give it to that program only.</p>
+        <Press press={gone}>I kept it</Press>
+      </div>
+    );
   return (
     <div className="y-form">
       <p className="y-lead" role="status">
@@ -553,14 +579,7 @@ function Once({ of, words, kept }: { of: readonly Secret[]; words: string; kept(
         <small role="status">{said}</small>
       </span>
       <p className="y-say">Shown only once. Each code works once.</p>
-      <Press
-        press={() => {
-          for (const s of of) s.forget();
-          kept();
-        }}
-      >
-        I kept them
-      </Press>
+      <Press press={gone}>I kept them</Press>
     </div>
   );
 }

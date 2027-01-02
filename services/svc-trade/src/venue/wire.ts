@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { betaShortcuts, isExplicitDevOrTest } from '@intafaced/config';
 import { createPaidSignatureGate } from './paid-signatures.js';
@@ -110,7 +111,11 @@ export function wireUserVenue(deps: {
         now: () => new Date(),
         log: (err) =>
           process.stderr.write(
-            `${JSON.stringify({ level: 'warn', msg: 'trade.venue_listings.test_seed_failed', message: err instanceof Error ? err.message : String(err) })}\n`,
+            logLine({
+              level: 'warn',
+              msg: 'trade.venue_listings.test_seed_failed',
+              message: err instanceof Error ? err.message : String(err),
+            }),
           ),
       }),
   );
@@ -125,7 +130,7 @@ export function wireUserVenue(deps: {
   const tradeLimit = new TradeLimitGuard({ store: tradeLimitStore, now: () => new Date() });
   const readCallers = new VenueReadCallers(
     () => new Date(),
-    (minute) => process.stderr.write(`${JSON.stringify({ level: 'info', msg: 'trade.venue_reads_minute', ...minute })}\n`),
+    (minute) => process.stderr.write(logLine({ level: 'info', msg: 'trade.venue_reads_minute', ...minute })),
     { captureStacks: process.env.TRADE_VENUE_READ_CALLER_STACKS === '1' },
   );
   const tradingRestriction = createIdentityTradingRestrictionRead({
@@ -162,8 +167,7 @@ export function wireUserVenue(deps: {
     userVenueUrls.length > 0
       ? signerRecoveryThreads(SIGNER_RECOVERY_THREADS, {
           warm: process.env.APP_ENV === 'prod' || process.env.APP_ENV === 'staging',
-          late: (afterMs) =>
-            process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.signer_recovery.thread_late', afterMs })}\n`),
+          late: (afterMs) => process.stderr.write(logLine({ level: 'warn', msg: 'trade.signer_recovery.thread_late', afterMs })),
         })
       : null;
   const userVenueDoors = userVenueUrls.map(
@@ -231,9 +235,7 @@ export function wireUserVenue(deps: {
           },
           coupons: null,
           skipped: (what, userId, orderKey) =>
-            process.stderr.write(
-              `${JSON.stringify({ level: 'warn', msg: 'trade.builder_fee_discount_skipped', what, userId, orderKey })}\n`,
-            ),
+            process.stderr.write(logLine({ level: 'warn', msg: 'trade.builder_fee_discount_skipped', what, userId, orderKey })),
         },
       }),
   );
@@ -278,7 +280,7 @@ export function wireUserVenue(deps: {
       lines
         .tick()
         .catch((err: unknown) =>
-          process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.venue_day_lines.read_failed', message: String(err) })}\n`),
+          process.stderr.write(logLine({ level: 'warn', msg: 'trade.venue_day_lines.read_failed', message: String(err) })),
         )
         .finally(() => {
           open -= 1;
@@ -301,9 +303,7 @@ export function wireUserVenue(deps: {
     setInterval(() => {
       for (const seed of testListingSeeds) void seed.retry();
       publishPendingDelistingNotices(venueListings, venueDelistingNotices, () => new Date()).catch((err: unknown) =>
-        process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.venue_delisting.notice_sweep_failed', message: String(err) })}\n`,
-        ),
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.venue_delisting.notice_sweep_failed', message: String(err) })),
       );
     }, 60_000).unref();
     for (const door of userVenueDoors) {
@@ -314,7 +314,11 @@ export function wireUserVenue(deps: {
         if (err instanceof VenueRefusalError && ['test_venue_outside_test', 'real_money_locked'].includes(err.refusal.code)) throw err;
         if (err instanceof UserVenueDoorError && err.code === 'trade.public_agent_key_seed') throw err;
         process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.user_venue.unreachable_at_boot', message: err instanceof Error ? err.message : String(err) })}\n`,
+          logLine({
+            level: 'warn',
+            msg: 'trade.user_venue.unreachable_at_boot',
+            message: err instanceof Error ? err.message : String(err),
+          }),
         );
       }
     }
@@ -412,7 +416,7 @@ async function auditPublicTestAgentKeys(sql: Sql, venue: Awaited<ReturnType<User
       if (live.has(m.agentAddress)) {
         stillLiveOnVenue += 1;
         process.stderr.write(
-          `${JSON.stringify({
+          logLine({
             level: 'warn',
             msg: 'trade.public_agent_key_still_approved',
             venueId: venue.venue.id,
@@ -422,27 +426,27 @@ async function auditPublicTestAgentKeys(sql: Sql, venue: Awaited<ReturnType<User
             agentName: m.agentName,
             kind: m.kind,
             action: 'revoke_agent',
-          })}\n`,
+          }),
         );
       }
     }
     process.stderr.write(
-      `${JSON.stringify({
+      logLine({
         level: 'info',
         msg: 'trade.public_agent_key_audit',
         venueId: venue.venue.id,
         approvedUnderPublicSeed: matched.length,
         stillLiveOnVenue,
-      })}\n`,
+      }),
     );
   } catch (err) {
     process.stderr.write(
-      `${JSON.stringify({
+      logLine({
         level: 'warn',
         msg: 'trade.public_agent_key_audit_failed',
         venueId: venue.venue.id,
         message: err instanceof Error ? err.message : String(err),
-      })}\n`,
+      }),
     );
   }
 }

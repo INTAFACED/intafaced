@@ -1,9 +1,22 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { defineProcedure } from '@intafaced/contracts/procedure';
 import Fastify from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { callerOf, exchangeAddress, exchangeShare, frontDoor, personKey, Refusal, writtenCalls, type Serve } from './index.js';
+import {
+  callerOf,
+  endsPlainly,
+  exchangeAddress,
+  exchangeShare,
+  frontDoor,
+  hostOnly,
+  logged,
+  logLine,
+  personKey,
+  Refusal,
+  writtenCalls,
+  type Serve,
+} from './index.js';
 
 const asked = (from: string, said?: string | string[]) => ({
   headers: said === undefined ? {} : ({ 'x-forwarded-for': said } as Record<string, string>),
@@ -183,5 +196,96 @@ describe('a written call', () => {
   });
   it('a refusal or an answer that its record does not name is our own fault, and says nothing about it', async () => {
     for (const n of [3, 5]) expect(await post({ n })).toEqual([500, refusal('demo.internal', 'Something went wrong on our side.')]);
+  });
+});
+
+// Catches: the whole address of a network's node, which is the key to it, in the log of a service that couldn't read the network.
+describe('what a log keeps of an error', () => {
+  const key = 'made-up-key';
+  const lines = async (error: unknown): Promise<string> => {
+    const all: string[] = [];
+    const server = Fastify({ logger: { level: 'warn', serializers: logged, stream: { write: (line: string) => all.push(line) } } });
+    server.log.warn({ err: error }, 'the network could not be read');
+    await server.close();
+    return all.join('');
+  };
+  it('the host of an address and nothing else of it, wherever the error carries it', async () => {
+    const url = `https://node.example.test/v2/${key}`;
+    const request = Object.assign(new Error(`HTTP request failed.\n\nURL: ${url}\nDetails: 429`), {
+      url,
+      metaMessages: [`URL: ${url}`],
+      code: -32_000,
+    });
+    const log = await lines(new Error('the block could not be read', { cause: request }));
+    expect(log).not.toContain(key);
+    expect(log).toContain('https://node.example.test');
+    expect(log).toContain('the block could not be read: HTTP request failed.');
+    expect(await lines(request)).toContain('"code":-32000');
+    expect(await lines(request)).not.toContain(key);
+  });
+  it('an error that was already cut down to its parts keeps them, and an address in them is its host', async () => {
+    const url = `https://node.example.test/v2/${key}`;
+    const log = await lines({
+      name: 'HttpRequestError',
+      message: `asked ${url}`,
+      stack: `HttpRequestError: asked ${url}\n    at one`,
+      url,
+    });
+    expect(JSON.parse(log).err).toEqual({
+      type: 'HttpRequestError',
+      message: 'asked https://node.example.test',
+      stack: 'HttpRequestError: asked https://node.example.test\n    at one',
+    });
+  });
+  it('a line past the log stays one line of JSON with everything in it, only an address in it is its host', () => {
+    const url = `https://node.example.test/v2/${key}"\n`;
+    const line = logLine({ level: 'warn', message: `asked "${url}"`, runs: [{ why: url }], after: 3, at: null });
+    expect(line.endsWith('}\n')).toBe(true);
+    expect(JSON.parse(line)).toEqual({
+      level: 'warn',
+      message: 'asked "https://node.example.test"\n"',
+      runs: [{ why: 'https://node.example.test"\n' }],
+      after: 3,
+      at: null,
+    });
+  });
+  it('no more than that when an error that nobody caught ends the service, and it still ends with 1', () => {
+    const before = process.listeners('uncaughtException');
+    endsPlainly();
+    endsPlainly();
+    const [mine, ...more] = process.listeners('uncaughtException').filter((one) => !before.includes(one));
+    expect(more).toEqual([]);
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const ended = vi.spyOn(process, 'exit').mockReturnValue(undefined as never);
+    try {
+      const url = `https://node.example.test/v2/${key}`;
+      mine?.(
+        new Error(`the chain could not be read: ${url}`, { cause: Object.assign(new Error(`asked ${url}`), { url }) }),
+        'uncaughtException',
+      );
+      expect(String(said.mock.calls[0]?.[0])).toContain('https://node.example.test: asked https://node.example.test');
+      expect(String(said.mock.calls[0]?.[0])).not.toContain(key);
+      expect(ended).toHaveBeenCalledWith(1);
+    } finally {
+      vi.restoreAllMocks();
+      if (mine) process.off('uncaughtException', mine);
+    }
+  });
+  it.each([
+    [`postgres://pay:${key}@db:5432/pay?x=${key}`, 'postgres://db:5432'],
+    [`postgres://pay:a'b)c]${key}@db:5432/pay`, 'postgres://db:5432'],
+    [`https://node.example.test/v2/a'b)c]${key}, again`, 'https://node.example.test again'],
+    [`postgres://pay:${key}/b@db/pay`, 'postgres://pay'],
+    [`(wss://node.example.test?key=${key})`, '(wss://node.example.test'],
+    [`_https://[::1]:8545/${key}`, '_https://[::1]:8545'],
+    ['it was late', 'it was late'],
+    ['at file:///app/src/watch.js:10:2', 'at file:///app/src/watch.js:10:2'],
+  ])('%s', (text, kept) => expect(hostOnly(text)).toBe(kept));
+  // Catches: a whole service that stands still over one long text. A contract or a server can put any words into an error.
+  it('a very long text costs milliseconds', () => {
+    const long = `${'a.'.repeat(100_000)}${'a'.repeat(100_000)}${'a://'.repeat(25_000)}`;
+    const began = performance.now();
+    hostOnly(long);
+    expect(performance.now() - began).toBeLessThan(1_000);
   });
 });

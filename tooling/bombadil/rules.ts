@@ -58,9 +58,25 @@ const look = extract((state) => {
         worth: number(text(e.querySelector('.ln small'))),
         stop: text(e.querySelector('.track small')),
       }));
-  const sheet = /Position ?(long|short) [\d.]+× Size · Value ([\d.,]+) ([A-Z0-9]+)/.exec(
-    text(sheets.find((e) => /Size · Value/.test(text(e)))),
-  );
+  // Home says what a trade is worth. How large it is stands on three pages: the coin's own, the one to close it, and Pro above its order.
+  const sizes = sheets.flatMap((e) => {
+    const words = text(e);
+    const named = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL' }[text(e.querySelector('.c-name b')).split(' ')[1]];
+    const [all, side, size, coin] =
+      {
+        coin: () => /Position ?(long|short) [\d.]+×.*?Size · Value ?([\d.,]+) ?([A-Z]+)/.exec(words),
+        close: () => {
+          const [found, name, way] = /^Close (\w+) (long|short)/.exec(text(e.querySelector('.c-name b'))) ?? [];
+          const much = found && /^([\d.,]+) \w+ open/.exec(text(e.querySelector('.c-name small')));
+          return much && [found, way, much[1], name];
+        },
+        trade: () => {
+          const open = /^(Long|Short) ([\d.,]+) open/.exec(text(e.querySelector('.c-name small')));
+          return open && named && [open[0], open[1].toLowerCase(), open[2], named];
+        },
+      }[e.dataset.page]?.() ?? [];
+    return all ? [{ market: `${coin}-PERP`, side, size: size.replace(/,/g, '') }] : [];
+  });
   const inTrading = small ? number(text(shown('[data-goes="place trading"] .lb b')[0])) : null;
   const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? shown('.m-form.review')[0] ?? null;
   const body = text(document.body);
@@ -71,7 +87,25 @@ const look = extract((state) => {
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
   const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
-  const free = pair('Available');
+  // The phone says it on each order page, and for what may leave on the page to withdraw. Orders that wait in the same market move the first one, at
+  // another leverage, by what they are worth at most.
+  const top = sheets.at(-1);
+  const coin = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL' }[
+    /^(?:Long|Short) (\w+)$/.exec(text(top?.querySelector('.c-name b')))?.[1]
+  ];
+  const usable =
+    top?.dataset.page === 'trade' && coin
+      ? /You can use (\$[\d.,]+)/
+      : top?.dataset.page === 'shift'
+        ? /(\$[\d.,]+) USDC available in trading/
+        : null;
+  const held =
+    top?.dataset.page === 'trade'
+      ? (truth?.orders ?? [])
+          .filter((o) => o.market === `${coin}-PERP` && !o.reduceOnly && !o.role)
+          .reduce((sum, o) => sum + Number(o.left) * Number(o.price), 0)
+      : 0;
+  const free = small ? number(usable?.exec(text(top.querySelector('.f-note')))?.[1]) : pair('Available');
   const tallies = { positions: count('Positions'), orders: count('Open orders') };
 
   // Each fact the desk shows beside the exchange's: true, false, or null where neither can be seen right now.
@@ -102,6 +136,8 @@ const look = extract((state) => {
           ) ?? [])[1],
         )
       : place('wallet');
+  // The phone's Money room has one line for the wallet, with the coin in it that pays the network.
+  const walletWhole = small && window.location.pathname === '/money' ? place('wallet') : null;
   const everything = figure(small && window.location.pathname === '/home' ? 'strong.total, .total' : '.m-all strong, .hero-sum strong');
   const canSpend = figure('.m-spend strong, .ph-spend strong');
   const equity =
@@ -123,24 +159,22 @@ const look = extract((state) => {
     lines.every((l) =>
       truth.positions.some((p) => p.market === l.market && p.side === l.side && near(l.worth, Number(p.size) * Number(p.mark), 0.02)),
     );
-  const inSheet =
-    sheet && truth?.positions.some((p) => p.market === `${sheet[3]}-PERP`)
-      ? same(
-          [trade({ market: `${sheet[3]}-PERP`, side: sheet[1], size: sheet[2].replace(/,/g, '') })],
-          truth.positions.filter((p) => p.market === `${sheet[3]}-PERP`).map(trade),
-        )
-      : null;
   const resting = small ? shown('[data-goes^="order "]').map((e) => e.dataset.goes.slice(6)) : [];
+  // Home lists the next seven things. Where there are fewer, every order that waits to open something is among them.
+  const unlisted =
+    atHome &&
+    shown('.coming .ln-row').length < 7 &&
+    (truth?.orders ?? []).some((o) => !o.role && !o.reduceOnly && !resting.some((id) => id === o.id || id === o.ref));
   const trades = seen ?? lines;
   const lying = Number(truth?.wallet?.dollars ?? 0);
+  const gas = truth?.wallet ? Number(truth.wallet.eth) * truth.prices.ETH : 0;
   const between = (one, least, most, off) => Number(one) >= least - off && Number(one) <= most + off;
   const whole = !truth?.wallet
     ? 0
     : Number(truth.total) + truth.coins + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
-  const all =
-    !hidden && everything !== null && truth?.wallet
-      ? between(everything, whole - Number(truth.wallet.paying), whole, 1 + whole * 0.0005)
-      : null;
+  /** `less`: what the page hasn't read yet of the wallet. */
+  const adds = (less = 0) => between(everything, whole - less - Number(truth?.wallet?.paying), whole - less, 1 + whole * 0.0005);
+  const all = !hidden && everything !== null && truth?.wallet ? adds() : null;
   const moving = Number(truth?.wallet?.way ?? 0) > 8;
   // What is typed at the door is the name of whoever signs in, and not read here.
   // Two people at one browser: what of the one who is in the page shows, and what of the other. In a text, in a field, or painted on a chart.
@@ -161,16 +195,27 @@ const look = extract((state) => {
   };
   const strangers = heard?.strangers ? shows(heard.strangers, heard.since + 1000) : null;
   const ownThings = heard?.own ? shows(heard.own, Date.now() - 2000) : [];
+  /** What the exchange lets them use now, from and to, and what it lets leave: that is less where open trades still need some of it. */
+  const range = (sum, more = 0) => ({ least: Number(sum) * 0.998 - 1, most: Number(sum) * 1.002 + 1 + more });
+  const lets = truth?.free
+    ? { at: truth.at, ...range(truth.free, worthOf(truth.positions) / 10), leaves: truth.leaves == null ? null : range(truth.leaves) }
+    : null;
+  const leaving = top?.dataset.page === 'shift';
+  const fits = (one) => {
+    const is = leaving ? one.leaves : one;
+    return !!is && Number(free) >= is.least - held && Number(free) <= is.most + held;
+  };
   const agrees = {
     positions: small
-      ? truth && !hidden && (lines || inSheet !== null)
-        ? onPhone !== false && inSheet !== false
+      ? truth && !hidden && lines
+        ? onPhone
         : null
       : seen && truth && [truth, ...(window.__open ?? [])].some((then) => same(seen.map(trade), then.positions.map(trade))),
+    sizes: sizes.length && truth && !hidden ? sizes.every((one) => truth.positions.some((p) => trade(p) === trade(one))) : null,
     tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
     orders: small
-      ? truth && resting.length
-        ? resting.every((id) => truth.orders.some((o) => o.id === id || o.ref === id))
+      ? truth && (resting.length || unlisted)
+        ? !unlisted && resting.every((id) => truth.orders.some((o) => o.id === id || o.ref === id))
         : null
       : listed &&
         truth &&
@@ -192,10 +237,7 @@ const look = extract((state) => {
           })
         : null,
     // The exchange says what may be taken out: of a trade with much leverage it keeps a tenth, though a new order could use that part.
-    free:
-      !hidden && free !== null && truth?.free
-        ? Number(free) >= Number(truth.free) * 0.998 - 1 && Number(free) <= Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10
-        : null,
+    free: !hidden && free !== null && truth?.free && (!leaving || lets.leaves) ? fits(lets) : null,
     // What the account is worth, with what the open trades would make now and the coins that lie there.
     worth:
       !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + (noCoins ? 0 : truth.coins) + profit, 0.002) : null,
@@ -203,10 +245,13 @@ const look = extract((state) => {
     wallet:
       !hidden && walletDollars !== null && truth?.wallet
         ? between(walletDollars, lying - Number(truth.wallet.paying) - Number(truth.wallet.entering), lying, 0.011)
-        : null,
+        : !hidden && walletWhole !== null && truth?.wallet
+          ? between(Number(walletWhole) - gas, lying - Number(truth.wallet.paying) - Number(truth.wallet.entering), lying, 1)
+          : null,
     everything: !moving ? all : null,
-    // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them.
-    way: moving ? all : null,
+    // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them. What somebody else paid
+    // in or took out of the wallet meanwhile is another question, and the wallet has its own limit for it.
+    way: moving && all === false ? (truth?.wallet?.lately ?? []).some((one) => adds(one)) : moving ? all : null,
     spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Number(truth.wallet.dollars) + 0.011 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
@@ -226,28 +271,48 @@ const look = extract((state) => {
     wrongFor[name] = holds === false ? kept[name].ms : 0;
   }
   window.sessionStorage.setItem('bombadil', JSON.stringify(kept));
+  // The phone says what is free for a second or two at a time, so it is never in sight for long enough. But a figure that is only old was right at some
+  // moment: one that fits nothing the exchange said in the last 15 seconds of calm weather is wrong. A page that just opens gets a second.
+  const said = lets
+    ? [...JSON.parse(window.sessionStorage.getItem('bombadil lets') ?? '[]'), lets].filter(
+        (one) => one.at > truth.at - 16_000 && one.at <= truth.at,
+      )
+    : [];
+  window.sessionStorage.setItem('bombadil lets', JSON.stringify(said));
+  // Nor does it say anything where nobody looked for some of those seconds.
+  const isWhole =
+    truth?.calmFor > 16_000 && truth.at - said[0]?.at > 14_000 && said.every((one, i) => !i || one.at - said[i - 1].at < 3000);
+  if (small && isWhole && wrongFor.free > 1000 && !said.some(fits)) wrongFor.free = Math.max(wrongFor.free, 15_001);
+  // Nothing to read is no zero, and that holds at once: a wrong $0.00 frightens in one second. But where nothing really lay until just now, because all of
+  // it was taken out and the next dollars have only come, $0.00 was read and is only old. As with every other figure that ends after 15 seconds.
+  const empty = JSON.parse(window.sessionStorage.getItem('bombadil empty') ?? '{}');
+  const isFalse = ([place, shows, is]) => {
+    const key = `${truth.who} ${place}`;
+    if (Number(is) <= 1) empty[key] = truth.at;
+    return shows !== null && Number(shows) === 0 && Number(is) > 1 && !(truth.at - empty[key] < 15_000);
+  };
+  const falseZeros = truth?.wallet
+    ? [
+        ['the wallet', walletDollars, truth.wallet.dollars],
+        ['trading', equity, truth.total],
+        ['everything', everything, truth.total],
+      ].filter(isFalse)
+    : [];
+  window.sessionStorage.setItem('bombadil empty', JSON.stringify(empty));
   return {
     at: Date.now(),
     path: window.location.pathname,
     truth: heard,
     strangers,
     ownThings,
-    positions: seen ?? (lines ? lines : inSheet !== null ? [sheet[0]] : null),
+    positions: seen ?? lines ?? (sizes.length ? sizes : null),
     orders: listed ?? (resting.length ? resting : null),
     tallies,
     equity,
-    walletDollars,
+    walletDollars: walletDollars ?? walletWhole,
     everything,
     canSpend,
-    // Nothing to read is no zero, and that holds at once: a wrong $0.00 frightens in one second.
-    falseZero:
-      truth?.wallet && !hidden
-        ? ([
-            ['the wallet', walletDollars, truth.wallet.dollars],
-            ['trading', equity, truth.total],
-            ['everything', everything, truth.total],
-          ].find(([, said, is]) => said !== null && Number(said) === 0 && Number(is) > 1)?.[0] ?? null)
-        : null,
+    falseZero: hidden ? null : (falseZeros[0]?.[0] ?? null),
     free,
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
@@ -264,15 +329,15 @@ const look = extract((state) => {
 
 /** In good weather the desk may be behind for so many seconds, and no longer. */
 const within = (seconds, name) => always(() => look.current.wrongFor[name] <= seconds * 1000);
-/** The trades on the desk are the trades at the exchange. */
-export const positionsAreReal = within(12, 'positions');
+/** The trades on the desk are the trades at the exchange, and on the phone so is the size that a page says of one. */
+export const positionsAreReal = always(() => Math.max(look.current.wrongFor.positions, look.current.wrongFor.sizes) <= 12_000);
 /** The number beside "Positions" is how many trades are open, whichever list is in front. */
 export const talliesAreReal = within(12, 'tallies');
 /** The waiting orders on the desk are the ones at the exchange. */
 export const ordersAreReal = within(12, 'orders');
 /** A stop the desk shows stands at the exchange, and a trade shown without one has none. */
 export const stopsAreReal = within(12, 'stops');
-/** "Available" is what the exchange lets them use. */
+/** "Available", and "You can use" on the phone, is what the exchange lets them use. On the page to withdraw it is what it lets leave. */
 export const availableIsReal = within(15, 'free');
 /** What the account is worth, on the desk and on the phone's Home. */
 export const worthIsReal = within(15, 'worth');

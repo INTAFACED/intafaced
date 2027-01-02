@@ -182,11 +182,13 @@ export default {
   'Those who trade such orders turned it down (“{said}”)': 'Quienes operan estas órdenes la rechazaron (“{said}”)',
   'A part of the app didn’t load.': 'Una parte de la app no se cargó.',
   'A part of the app didn’t load, so nothing was sent.': 'Una parte de la app no se cargó, así que no se envió nada.',
-  '{name} is closed, so your balance can’t be read.': '{name} está cerrada, así que no se puede leer tu saldo.',
+  '{name} isn’t connected, so your balance can’t be read.': '{name} no está conectada, así que no se puede leer tu saldo.',
   'Open {name} to see it.': 'Abre {name} para verlo.',
-  '{name} is closed.': '{name} está cerrada.',
+  '{name} isn’t connected.': '{name} no está conectada.',
   '{name} isn’t connected any more.': '{name} ya no está conectada.',
   '{name} isn’t connected any more. Nothing was sent.': '{name} ya no está conectada. No se envió nada.',
+  '{name} still shows a question you went back from. A yes to it now does nothing.':
+    '{name} todavía muestra una solicitud de la que te saliste. Aprobarla ahora no hace nada.',
   '{name} still shows an older question. Reject that one, then confirm this.':
     '{name} todavía muestra una solicitud anterior. Recházala y luego confirma esta.',
   '{name} didn’t answer in time. Nothing was sent. The question may still be open there, and a yes to it now does nothing. Reject it, then try again.':

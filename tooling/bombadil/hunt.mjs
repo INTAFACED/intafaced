@@ -1,7 +1,7 @@
 // A hunt: Bombadil plays, each fault it meets is played again and again with fewer steps until only those are left that it takes, and what comes out is a
 // list a person can follow, with a picture. Runs on a walk's machine, called by bombadil.mjs for an agent and by tooling/walk/day/bombadil.mjs each night.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { play } from './play.mjs';
 import { beganAt, core, likely, pressed, shorten } from './shorten.mjs';
@@ -97,13 +97,14 @@ export async function hunt({
   into,
   minutes = 4,
   within = 8,
-  game = 1,
   print = () => {},
   start = null,
   starts = start ? [start] : startsAfter(null),
   from = 0,
   ...how
 }) {
+  // On the phone one page lies over the other, so a balance is out of sight for most of a game, and its rule needs some 16 seconds of it in calm weather.
+  const game = how.mood === 'money' && how.size?.[0] < 700 ? 2 : 1;
   mkdirSync(into, { recursive: true });
   const ends = Date.now() + within * 60_000;
   const left = () => (ends - Date.now()) / 60_000;
@@ -112,6 +113,8 @@ export async function hunt({
   for (let played = 0; played < minutes && left() > game + 0.3; played += game) {
     const run = await play({ kit, minutes: game, ...how, start: starts[(from + games.length) % starts.length] });
     games.push(run);
+    // Every step of every game: where the time went, and which doors nobody found.
+    appendFileSync(path.join(into, 'steps.txt'), `# game ${games.length}\n${story(statesOf(run)).join('\n')}\n`);
     for (const [rule, { at, times }] of Object.entries(run.broken)) {
       const had = met.get(rule);
       const all = [...(had?.all ?? []), { run, at }];
@@ -206,6 +209,7 @@ export async function hunt({
     transfers: sum(games.map((one) => one.transfers)),
     people: sum(games.map((one) => one.people)),
     weather: sum(games.map((one) => one.weather)),
+    anew: games.filter((one) => one.anew).length,
     held: Object.fromEntries(
       games
         .flatMap((one) => Object.entries(one.log.held))
@@ -225,6 +229,7 @@ export async function hunt({
       .join(', ')}`,
     `Began at ${facts.starts.join(', ')}. ${reached([facts])}`,
     `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
+    ...(facts.anew ? [`Began with new people, as trading was no longer allowed: ${facts.anew} of ${facts.games} games`] : []),
     ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),
     ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
     ...faults.map((f) =>

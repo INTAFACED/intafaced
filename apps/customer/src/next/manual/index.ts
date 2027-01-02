@@ -9,6 +9,7 @@ import chart from './pages/chart.ts';
 import volume from './pages/volume.ts';
 import close from './pages/close.ts';
 import desk from './pages/desk.ts';
+import drawing from './pages/drawing.ts';
 import fees from './pages/fees.ts';
 import find from './pages/find.ts';
 import firstTrade from './pages/first-trade.ts';
@@ -61,6 +62,7 @@ export const PAGES: readonly Page[] = [
   readAMarket,
   ask,
   chart,
+  drawing,
   volume,
   testAnIdea,
   follow,

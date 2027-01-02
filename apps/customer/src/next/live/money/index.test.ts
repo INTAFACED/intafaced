@@ -186,6 +186,8 @@ beforeEach(() => {
   w.owner.set({ address: '0xann', unknown: false });
   w.walletNow.set({ connected: null, address: null, chainId: null });
   w.made.set({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 });
+  // one wallet, and our service says so: a browser that never heard it waits for that
+  w.answers.set('next-money-wallets:ann', ok({ connections: [], made: null }));
   const up = { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null };
   w.venueStatus.set({ up, closed: null });
   w.venueSays.set({ value: up, at: 1 });
@@ -454,6 +456,29 @@ describe('whose money it is', () => {
       expect('value' in own && own.value).toEqual([]);
     });
 
+    /** The practice exchange, where a wallet they bring is connected first. `never`: these aren't. `made`: what our service says of the one we made. */
+    const practising = async (never: readonly string[], listed: readonly string[], made: { address: string; status: string } | null) => {
+      const refused = { data: null, failure: { message: 'This wallet is not connected to your account.', code: UNCONNECTED }, at: 0 };
+      for (const one of never) {
+        for (const key of w.answers.keys()) if (key.includes(one) && key !== `wallet ${one}`) w.answers.set(key, refused);
+        for (const key of [`f:${one}:origins`, `funding:${one}`]) w.answers.set(key, refused);
+      }
+      const up = { venue: { id: 'v', displayName: 'Test', practice: true }, chainId: 84532, deposit };
+      w.venueStatus.set({ up, closed: null });
+      w.venueSays.set({ value: up, at: 2 });
+      const connections = listed.map((address) => ({ address, status: 'live' }));
+      w.answers.set('next-money-wallets:ann', ok({ connections, made }));
+      w.answers.set('next-hands-in:ann', ok(null));
+      w.answers.set('next-next-door', ok([]));
+      for (const address of ['0xann', '0xmade', '0xold'])
+        w.answers.set(`next-money-copy-of:${address}:ann`, lately({ account: address, stands: address, copy: null }));
+      const { derive } = await load('../store');
+      const standing = derive((get) => {
+        const { address } = get(w.owner as never) as { address: string };
+        return { is: 'known', at: 1, value: never.includes(address) ? null : { account: address, copy: false, paidElsewhere: null } };
+      });
+      (await load('./copied')).asksWhich(standing as never);
+    };
     // Catches: a dash for "Everything you have" on Home from the moment they connect MetaMask until they allow trading with it, while $10,050 lies in their
     // other wallet (the beta, 2 Jan 2027).
     it('draws the same total while the open one isn’t connected for trading, and gives it nothing to trade with', async () => {
@@ -462,24 +487,7 @@ describe('whose money it is', () => {
       w.answers.set('wallet 0xann', rows('149'));
       w.answers.set('wallet 0xmade', rows('50'));
       await theirs();
-      const refused = { data: null, failure: { message: 'This wallet is not connected to your account.', code: UNCONNECTED }, at: 0 };
-      for (const key of w.answers.keys()) if (key.includes('0xann') && key !== 'wallet 0xann') w.answers.set(key, refused);
-      for (const key of ['f:0xann:origins', 'funding:0xann']) w.answers.set(key, refused);
-      const { derive } = await load('../store');
-      const up = { venue: { id: 'v', displayName: 'Test', practice: true }, chainId: 84532, deposit };
-      w.venueStatus.set({ up, closed: null });
-      w.venueSays.set({ value: up, at: 2 });
-      const connections = ['0xMADE', '0xOLD'].map((address) => ({ address, status: 'live' }));
-      w.answers.set('next-money-wallets:ann', ok({ connections, made: null }));
-      w.answers.set('next-hands-in:ann', ok(null));
-      w.answers.set('next-next-door', ok([]));
-      const stands = (address: string) => ({ account: address, stands: address, copy: null });
-      for (const address of ['0xmade', '0xold']) w.answers.set(`next-money-copy-of:${address}:ann`, lately(stands(address)));
-      const standing = derive((get) => {
-        const { address } = get(w.owner as never) as { address: string };
-        return { is: 'known', at: 1, value: address === '0xann' ? null : { account: address, copy: false, paidElsewhere: null } };
-      });
-      (await load('./copied')).asksWhich(standing as never);
+      await practising(['0xann'], ['0xMADE', '0xOLD'], null);
       const all = await opened();
       const gaps = all.missing.read();
       expect('value' in gaps && gaps.value).toMatchObject([{ id: 'trading', unconnected: true }]);
@@ -488,6 +496,115 @@ describe('whose money it is', () => {
         value: { everything: '10199', here: '149', equity: null, inTrading: null, free: null },
       });
       expect(all.ownAccount.read()).toMatchObject({ is: 'unknown' });
+    });
+
+    // Catches: $10,000 in the trading account of the wallet we made missing in "Everything you have" with MetaMask open, and nothing that says so. That
+    // wallet trades without a connection, so it is on no list of connected ones (a new person on the beta, 2 Jan 2027).
+    it('counts the trading account of the wallet we made, which needs no connection, and names it where it may not be asked', async () => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      await practising([], ['0xANN', '0xOLD'], { address: '0xMADE', status: 'live' });
+      const all = await opened();
+      const shown = () => {
+        const [now, gaps] = [all.drawnAccount.read(), all.missing.read()];
+        return ['value' in now && now.value.everything, 'value' in gaps && gaps.value.map((one) => one.words)];
+      };
+      expect(shown()).toEqual(['20049', []]);
+      expect(all.elsewhere.read()).toMatchObject({ value: [{ address: '0xmade', wallet: '50', trading: '10000' }] });
+      open('0xmade');
+      expect(shown()).toEqual(['20049', []]);
+      open('0xann');
+
+      // taken off again: the exchange tells nothing of it any more, and what lies there is still theirs
+      const refused = { data: null, failure: { message: '', code: UNCONNECTED }, at: 0 };
+      for (const [key, one] of w.readings) if (key.includes('0xmade') && !key.startsWith('next-')) one.set(refused);
+      reading('next-money-wallets:ann').set(
+        ok({ connections: [{ address: '0xANN', status: 'live' }], made: { address: '0xMADE', status: 'disconnected' } }),
+      );
+      const notCounted = 'The trading account of your INTAFACED wallet isn’t connected, so it isn’t counted';
+      expect(shown()).toEqual(['20049', [notCounted]]);
+      expect(all.drawnAccount.read().is).toBe('old');
+    });
+    it('opens with the trading account of the wallet we made named, where it was taken off before', async () => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      await practising(['0xmade'], ['0xANN', '0xOLD'], { address: '0xMADE', status: 'disconnected' });
+      const all = await opened();
+      const gaps = all.missing.read();
+      expect('value' in gaps && gaps.value.map((one) => one.words)).toEqual([
+        'The trading account of your INTAFACED wallet isn’t connected, so it isn’t counted',
+      ]);
+      expect(all.drawnAccount.read()).toMatchObject({ value: { everything: '10049', part: true } });
+    });
+
+    // Catches: the next cause that nobody thought of. Whatever of the other wallet doesn't answer, the total is either all of it or calls itself a part and
+    // names what is missing.
+    const refused = { data: null, failure: { message: '', code: UNCONNECTED }, at: 0 };
+    const ofMade = [
+      'perps-account-summary:',
+      'b:',
+      'p:',
+      'o:',
+      'next-withdrawals:',
+      'next-deposits:',
+      'next-money-copy-of:',
+      'next-own-moves:',
+    ];
+    it.each(
+      ['0xann', '0xmade'].flatMap((here) =>
+        [...ofMade, 'wallet ', 'list'].flatMap((what) =>
+          [no, refused].map((says) => [here, what, says === no ? 'silent' : 'refused', says] as const),
+        ),
+      ),
+    )('with %s open never shows a smaller sum as all they have: %s of the other is %s', async (here, what, _how, says) => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      await practising([], ['0xANN', '0xOLD'], { address: '0xMADE', status: 'live' });
+      const other = here === '0xann' ? '0xmade' : '0xann';
+      const key = [...w.answers.keys()].filter((one) => one.startsWith(what === 'list' ? 'next-money-wallets:' : `${what}${other}`));
+      expect(key.length).toBeGreaterThan(0);
+      for (const one of key) w.answers.set(one, says);
+      open(here);
+      const all = await load('./together');
+      onTestFinished(all.drawnAccount.watch(() => undefined));
+      await load('./together-sums');
+      await vi.waitFor(() => expect(all.total.read().is).not.toBe('loading'));
+      const [now, gaps] = [all.drawnAccount.read(), all.missing.read()];
+      const everything = 'value' in now ? now.value.everything : null;
+      const words = 'value' in gaps ? gaps.value.map((one) => one.words) : [];
+      const isWhole = everything === '20049';
+      const isSaid = everything === null || ('value' in now && now.value.part === true && words.length > 0);
+      expect({ everything, words, isHonest: isWhole || isSaid }).toMatchObject({ isHonest: true });
+    });
+    it('names a wallet that our service blocked, and waits on a new browser until it is known whether there are more', async () => {
+      const kept = browserKeeps();
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      const blocked = ok({ connections: [{ address: '0xBAD', status: 'blocked' }], made: null });
+      w.answers.set('next-money-wallets:ann', { data: null, failure: null, at: 0 });
+      open('0xmade');
+      const all = await load('./together');
+      onTestFinished(all.drawnAccount.watch(() => undefined));
+      expect(all.total.read().is).toBe('loading');
+      reading('next-money-wallets:ann').set(blocked);
+      await load('./together-sums');
+      const words = () => {
+        const gaps = all.missing.read();
+        return 'value' in gaps && gaps.value.map((one) => one.words);
+      };
+      await vi.waitFor(() => expect(words()).toEqual(['Your wallet 0xbad is blocked, so it isn’t counted']));
+      expect(all.drawnAccount.read()).toMatchObject({ value: { everything: '10050', part: true } });
+      expect(JSON.parse(kept['if.next.wallets-at.ann']!)).toEqual(['0xmade']);
     });
 
     // Catches: a total that jumps by what is under way when they switch, and $499 that read as come in with one wallet open and as gone with the other.

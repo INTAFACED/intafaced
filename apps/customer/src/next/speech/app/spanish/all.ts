@@ -40,6 +40,7 @@ import sent from './sent.ts';
 import shared from './shared.ts';
 import standing from './standing.ts';
 import wallet from './wallet.ts';
+import way from './way.ts';
 
 export const ALL: Readonly<Record<string, string>> = {
   ...account,
@@ -83,4 +84,5 @@ export const ALL: Readonly<Record<string, string>> = {
   ...shared,
   ...standing,
   ...wallet,
+  ...way,
 };

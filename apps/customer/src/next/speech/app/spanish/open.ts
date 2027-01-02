@@ -121,4 +121,10 @@ export default {
     'Escríbenos desde Ayuda en la app. Nunca pedimos una contraseña, un código ni palabras de recuperación.',
   'If something looks wrong': 'Si algo parece ir mal',
   'What a freeze stops, and what it doesn’t': 'Qué para un bloqueo y qué no',
+  'If you find a security hole': 'Si encuentras un fallo de seguridad',
+  'Write to us first, from Help in the app: what you did and what you saw. You need an account for that.':
+    'Escríbenos primero a nosotros, desde Ayuda en la app: qué hiciste y qué viste. Para eso necesitas una cuenta.',
+  'Show it with your own account only. Never open somebody else’s data and never move their money.':
+    'Demuéstralo solo con tu propia cuenta. Nunca abras los datos de otra persona ni muevas su dinero.',
+  'Please tell nobody else until it is repaired.': 'Por favor, no se lo digas a nadie más hasta que esté reparado.',
 } as const;
