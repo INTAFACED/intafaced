@@ -1,4 +1,6 @@
 const out = {};
-const n = globalThis.n; const p = n.page; const txt = async (pg=p) => (await pg.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-await n.go('/money'); await p.waitForTimeout(2000); await p.getByRole('button', { name: 'Let others find me' }).first().click(); await p.waitForTimeout(4000); await n.snap('findme'); out.find = (await txt()).slice(0,900); out.press=(await kit.pressable(p)).toString().slice(0,600);
+const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
+await t.go('/money'); await t.ask('share a card'); await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.draws(20);
+if (!(await page.getByLabel(/Who pays with it/).count())) await page.getByRole('button', { name: 'Share a card' }).first().click(); await page.waitForTimeout(2000);
+await page.getByLabel(/Who pays with it/).fill('@trader_c812cc5c7c44'); await page.getByLabel('Card name').fill('Garden'); await page.getByLabel(/Per day · \$/).last().fill('30'); await page.waitForTimeout(1000); await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForTimeout(6000); await t.draws(20); await t.snap('l-share-review'); out.a = (await txt()).slice(0,1500); out.press=(await kit.pressable(page)).toString().slice(300,1500);
 return JSON.stringify(out);
