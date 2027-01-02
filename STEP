@@ -1,4 +1,6 @@
 const o = globalThis.older, q = o.page;
-await q.getByRole('textbox',{name:'Original invoice'}).fill('Pay to: Example Supplies\nAccount: 12345678\nBank: TEST\nAmount due: USD 12.00\nDue date: 2027-01-20\nReference: INV-7'); await q.waitForTimeout(3000);
-await o.snap('133-older-invoice-typed');
-return { press: (await kit.pressable(q)).slice(-900), text: (await q.locator('body').innerText()).slice(-800) };
+await q.getByRole('textbox',{name:'Original invoice'}).fill('Pay to: Test Apartment\nAccount: 0000000001\nBank code: 000000000\nAmount due: USD 12.00\nDue date: 2027-01-20\nReference: INV-7'); await q.waitForTimeout(3000);
+const c = q.getByRole('button',{name:'Check account with bank'});
+if (await c.isEnabled()) { await c.click(); await q.waitForTimeout(8000); }
+await o.snap('134-older-checked');
+return { press: (await kit.pressable(q)).slice(-700), text: (await q.locator('body').innerText()).slice(-900) };
