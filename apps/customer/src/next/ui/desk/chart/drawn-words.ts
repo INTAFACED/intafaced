@@ -20,7 +20,20 @@ const DASHES = [
   ['dot', 'Dotted', 'M4 12h.01M9.300 12h.01M14.700 12h.01M20 12h.01'],
 ] as const;
 /** What is made of lines. The others say a figure, and that has one look. */
-const LINED: readonly Shape[] = ['line', 'ray', 'extended', 'level', 'hray', 'vertical', 'channel', 'box', 'fib', 'extension'];
+const LINED: readonly Shape[] = [
+  'line',
+  'ray',
+  'extended',
+  'level',
+  'hray',
+  'vertical',
+  'channel',
+  'box',
+  'fib',
+  'extension',
+  'pitchfork',
+  'brush',
+];
 export const lined = (d: Drawing): boolean => LINED.includes(kindOf(d));
 /** The style after this one, and the width after this one. */
 export function restyled(d: Drawing): { name: string; icon: string; wide: 1 | 2 | 3; dash: Partial<Drawing>; width: Partial<Drawing> } {
@@ -48,6 +61,6 @@ export function stands(d: Drawing, stage: Stage): string {
   const kind = kindOf(d),
     [a, b] = d.at;
   if (!a) return '';
-  if (kind === 'vertical' || kind === 'dates' || kind === 'profile' || kind === 'vwap') return fullTime(a.t, false, Date.now());
+  if (['vertical', 'dates', 'profile', 'vwap', 'brush'].includes(kind)) return fullTime(a.t, false, Date.now());
   return toolOf(kind)?.spots === 1 || !b ? stage.words(a.p) : `${stage.words(a.p)} → ${stage.words(b.p)}`;
 }
