@@ -206,24 +206,6 @@ export async function bookForgottenSweeps(
   return booked.length > 0 ? { status: 'booked', nonces: booked } : { status: 'nothing_forgotten' };
 }
 
-/**
- * How much more our books say we hold at the exchange than lies there. Zero while a withdrawal of ours is on its way: until it is booked the
- * books are ahead. Anything else is a wrong book that no check of ours on entries can see, as its entries do balance.
- */
-export async function shortAtVenue(
-  deps: Pick<OwnFundsSweepDeps, 'venue' | 'builder' | 'store'> & { readonly ledger: Pick<LedgerClient, 'balance'> },
-): Promise<Amount> {
-  const builder = deps.builder.trim().toLowerCase();
-  const { venue } = deps.venue;
-  if (!ADDRESS.test(builder)) return ZERO;
-  const book = -(await deps.ledger.balance(venueBuilderAccount(venue.id, OWN_FUNDS_ASSET))).amount;
-  const sides = new Set([OWN_FUNDS_ASSET, withdrawalAssetOf(venue, OWN_FUNDS_ASSET)]);
-  const { value } = await deps.venue.balances({ venueId: venue.id, owner: builder, subAccount: null });
-  const there = value.reduce((sum, one) => (sides.has(one.asset) ? sum + one.free + one.locked : sum), ZERO);
-  if (compare(book, there) <= 0 || (await deps.store.open(venue.id))) return ZERO;
-  return sub(book, there);
-}
-
 function moveOf(
   venue: Pick<UserVenueDescriptor, 'id' | 'withdrawalAssets'>,
   wallet: OwnFundsWallet,
