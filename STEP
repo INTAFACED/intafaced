@@ -1,2 +1,2 @@
-const all = await kit.pressable(page); const s = JSON.stringify(all);
-const i = s.search(/Sell \/ Short/); return s.slice(Math.max(0,i-400), i+1500);
+await page.getByRole('button', { name: /Sell \/ Short/ }).first().click(); await page.waitForTimeout(1000); await t.snap('m-sell');
+const s = JSON.stringify(await kit.pressable(page)); const i = s.search(/Sell \/ Short/); return s.slice(i, i+900);
