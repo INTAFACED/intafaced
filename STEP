@@ -1,0 +1,10 @@
+await t.long('BTC', 500, { stop: 40000, target: 55000 });
+print(await t.long('BTC', 200, { limit: 44000, stop: false }));
+await t.go('/money'); await page.waitForTimeout(2500); await t.snap('01-money-held');
+let s = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+const show = (ws) => { for (const w of ws) { const i = s.indexOf(w); print(w, i < 0 ? 'NO' : '… ' + s.slice(Math.max(0, i - 60), i + 130)); } };
+show(['Held by orders', 'Margin in use', 'Maker', 'referrer', 'can’t be changed']);
+await t.go('/'); await page.waitForTimeout(2000); await t.snap('02-home');
+s = (await page.locator('body').innerText()).replace(/\s+/g, ' '); show(['take profit stay', 'waiting', 'order']);
+print(await t.ask('reverse')); await t.snap('03-search-reverse');
+s = (await page.locator('body').innerText()).replace(/\s+/g, ' '); show(['Reverse', 'Turn it around', 'Turn ']);
