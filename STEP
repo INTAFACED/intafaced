@@ -1,8 +1,4 @@
-await me.page.keyboard.type('TEST Walk Person', { delay: 20 });
-await me.page.mouse.click(628, 413);
-await me.page.keyboard.type('01051990', { delay: 30 });
-await me.page.mouse.click(812, 413);
-const s = Date.now();
-await me.page.waitForTimeout(700);
-await me.snap('06');
-return Date.now() - s;
+await me.page.mouse.click(653, 285);
+await me.page.waitForTimeout(600);
+await me.snap('07');
+return 1;
