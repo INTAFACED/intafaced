@@ -1,2 +1,3 @@
 const tp = await open('phone'); const ph = tp.page;
-print(await ph.getByRole('textbox', { name: 'Trailing stop' }).evaluateAll(x => x.map(i => ({ tag: i.tagName, type: i.type, vis: !!i.offsetParent, ro: i.readOnly, dis: i.disabled, val: i.value, html: i.closest('label')?.outerHTML.slice(0,300) }))));
+await tp.snap('p10-pro-state');
+print(await ph.locator('input').evaluateAll(x => x.filter(i=>i.offsetParent).map(i => [i.getAttribute('aria-label') || i.closest('label')?.textContent || i.placeholder, i.value, i.readOnly, i.disabled])));
