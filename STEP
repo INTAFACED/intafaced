@@ -1,0 +1,5 @@
+const at = Date.now();
+for (let i = 1; i <= 20; i++) print(`${i}: ${await t.long('BTC', 30, { stop: i === 1 ? 58000 : false })} after ${Math.round((Date.now() - at) / 1000)} s`);
+print(`half: ${await t.close('BTC', { half: true })} after ${Math.round((Date.now() - at) / 1000)} s`);
+print(await t.both('/trade/futures'));
+print(await t.both('/trade/futures?market=BTC-PERP', 'btc'));
