@@ -1,0 +1,26 @@
+// Somebody new at one size: an account, a first trade, Home, and what its total says until the wallet's first dollars have come.
+for (const size of ['phone']) {
+  const t = await kit.openTester({ size, shotName: (x) => `new-${size}-${x}.webp` });
+  const p = t.page;
+  await kit.signUp(t, kit.freshTester());
+  const from = Date.now();
+  const hero = () => p.evaluate(() => (document.querySelector('.hero-sum, .hero-head, .scrub, .tot')?.innerText ?? '') + ' ## ' + ([...document.querySelectorAll('h1,h2,h3')].find((e) => /Everything you have|trading account|Checking/.test(e.textContent))?.parentElement?.parentElement?.innerText ?? '').slice(0, 260));
+  const flat = (s) => s.replace(/\s+/g, ' ').slice(0, 300);
+  let last = '';
+  const look = async (ms) => {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 400))) {
+      const now = flat(await hero().catch(() => ''));
+      const key = now.replace(/[\d.,]+/g, (x) => String(Math.round(Number(x.replace(/,/g, '')) / 500)));
+      if (key !== last) { last = key; print(`${size} +${Math.round((Date.now() - from) / 1000)}s ${now}`); await t.snap(`home-${Math.round((Date.now() - from) / 1000)}`); }
+    }
+  };
+  await t.go('/home');
+  await look(6000);
+  try { print(await t.long('BTC', 1000)); } catch (e) { print(`trade: ${String(e.message).slice(0, 300)}`); }
+  await t.go('/home');
+  await look(45000);
+  await t.go('/money/activity');
+  await t.snap('activity');
+  print(flat(await p.locator('main').innerText().catch(() => '')));
+  await t.go('/money'); await t.snap('money');
+}
