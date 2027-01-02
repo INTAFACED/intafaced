@@ -1,6 +1,6 @@
 const p=o.page;
-await p.getByLabel('Amount').fill('9.40');
-await p.getByRole('button',{name:'Show code'}).click(); await p.waitForTimeout(5000);
+await p.getByRole('textbox',{name:'Amount in dollars'}).fill('9.40');
+await p.getByRole('button',{name:'Show code'}).click(); await p.waitForTimeout(6000);
 await o.snap('l15-seller-code');
 const links = await p.locator('a[href], input[readonly]').evaluateAll(e=>e.map(x=>x.href||x.value));
 return {text:(await p.locator('body').innerText()).slice(0,900), links, buttons: await p.getByRole('button').allInnerTexts()};
