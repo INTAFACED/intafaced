@@ -10,6 +10,7 @@ import type { MoneyReviewed } from '../../../plug/money.ts';
 import { paydayLimit, paydayTo, payable } from '../../../base/payday-bills.ts';
 import type { BillEstimate, DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
+import { useAmount } from '../../columns/which-number.tsx';
 import { BankLine, BillAccount, useBankDesk, type BillForm } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
 import { OnItsWay, useFollowed, useUnderWay, useWalletFee } from './on-its-way.tsx';
@@ -67,6 +68,8 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
   const [basis, choose] = useState<'fixed' | 'share'>('share');
   const [name, label] = useState('');
   const [amount, setAmount] = useState('');
+  const friday$ = useAmount(cap, type, basis === 'fixed' ? {} : { counts: null });
+  const bill$ = useAmount(amount, setAmount);
   const [day, date] = useState('');
   const [ask, review] = useState<Asked | null>(null);
   const [estimate, setEstimate] = useState<BillEstimate | null | undefined>();
@@ -464,7 +467,7 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
               </div>
               <label>
                 {basis === 'fixed' ? 'Dollars to receive' : 'Percent of new wins'}
-                <input disabled={!!ask} value={cap} inputMode="decimal" onChange={(e) => type(e.target.value)} />
+                <input disabled={!!ask} {...friday$.field} />
               </label>
               <button
                 type="button"
@@ -475,6 +478,7 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
                 Set my Friday
               </button>
             </div>
+            {friday$.which}
             {asked('friday')}
             {plan.paydayUnread ? null : wallets}
             {rule && rule.earnings !== 'paused' && rule.earnings !== 'legacy' ? (
@@ -570,7 +574,7 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
                   </label>
                   <label>
                     Bill in dollars
-                    <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
+                    <input disabled={!!ask} {...bill$.field} />
                   </label>
                   <label>
                     Due date (UTC)
@@ -594,6 +598,7 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
                     Review bill
                   </button>
                 </div>
+                {bill$.which}
                 {!checkingDay ? (
                   <>
                     <Delay amount={amount} date={day} />

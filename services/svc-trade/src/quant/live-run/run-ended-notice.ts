@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { EventBus, PayloadOf } from '@intafaced/events';
@@ -77,7 +78,12 @@ export async function tellEnded(sql: Sql, tell: (notice: Notice) => Promise<void
 
 const warn = (error: unknown, runId?: string) =>
   process.stderr.write(
-    `${JSON.stringify({ level: 'warn', msg: 'trade.run_ended_notice.failed', runId, message: error instanceof Error ? error.message : String(error) })}\n`,
+    logLine({
+      level: 'warn',
+      msg: 'trade.run_ended_notice.failed',
+      runId,
+      message: error instanceof Error ? error.message : String(error),
+    }),
   );
 
 export function keepTelling(tick: () => Promise<void>): void {

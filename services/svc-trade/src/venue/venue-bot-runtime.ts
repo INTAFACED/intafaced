@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import type { TypedDataDefinition } from 'viem';
@@ -196,7 +197,7 @@ export class VenueBotRuntime {
         });
       } catch (err) {
         process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: spec.logMsg, [spec.logKey]: id, message: err instanceof Error ? err.message : String(err) })}\n`,
+          logLine({ level: 'warn', msg: spec.logMsg, [spec.logKey]: id, message: err instanceof Error ? err.message : String(err) }),
         );
       }
     }

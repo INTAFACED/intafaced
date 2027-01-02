@@ -32,16 +32,19 @@ export interface Wallets {
   readonly all: readonly Their[];
   /** A copied account is a total of its own, so it is in no sum with theirs. */
   readonly copies: readonly Their[];
-  /** Whether they have more wallets couldn't be read. */
-  readonly unread: boolean;
+  /** What nobody reads of their other wallets: that they couldn't be read, or which one is blocked. Whoever adds up says it, and has a part. */
+  readonly unread: readonly Gap[];
 }
+const OTHERS = 'Your other wallets couldn’t be read';
+const gapOf = (id: string, words: string, since = 0): Gap => ({ id, where: 'wallet', words, asset: null, amount: null, since });
 /** The same store, as that wallet sees it. */
 export const seenBy = <T>(one: Their, store: Store<T>): Store<T> => (one.as ? asIn(one.as, store) : store);
 export const called = (one: Their): string => calledWallet(one);
 
 const memory = createPlaceMemory('wallets-at');
 const copies = derive((get) => copyStands(get));
-const unconnected = derive((get) => isUnconnected(get));
+/** As that wallet sees it: our service says that it was never connected for trading. */
+export const unconnected = derive((get) => isUnconnected(get));
 /** Null: the open wallet is all there is, or it stands on a copied account, which is everything by itself. */
 export const wallets: Store<Answer<Wallets | null>> = derive((get): Answer<Wallets | null> => {
   const [{ address: here }, user, copied] = [get(owner), get(userId), get(copies)];
@@ -54,10 +57,12 @@ export const wallets: Store<Answer<Wallets | null>> = derive((get): Answer<Walle
   const home = homeNow(get);
   const ours = { address, ours: address === home, open: true };
   if (!has(read)) {
-    // nearly everybody has one wallet, and doesn't wait for an answer that says so. Whoever had more would see a part of it first
-    const hasMore = (home !== null && home !== address) || memory.last(user)?.some((one) => one !== address) === true;
-    if (!hasMore) return alone;
-    return read.missing === 'loading' ? LOADING : { value: { all: [{ ...ours, as: null }], copies: [], unread: true }, at: Date.now() };
+    // nearly everybody has one wallet, and where this browser knows that, nobody waits for an answer that says so. Whoever had more would see a part first
+    const last = memory.last(user);
+    const hasMore = (home !== null && home !== address) || last?.some((one) => one !== address) === true;
+    if (read.missing === 'loading') return hasMore || last === null ? LOADING : alone;
+    const unread = [gapOf('wallet-others', hasMore ? OTHERS : 'Whether you have other wallets couldn’t be read', Date.now())];
+    return { value: { all: [{ ...ours, as: null }], copies: [], unread }, at: Date.now() };
   }
   const known = read.value.all;
   memory.keep(
@@ -65,7 +70,18 @@ export const wallets: Store<Answer<Wallets | null>> = derive((get): Answer<Walle
     known.map((one) => one.address),
   );
   const named = [...known, ...(known.some((one) => one.address === address) ? [] : [{ address, ours: false }])];
-  if (named.length < 2) return alone;
+  const unread = read.value.blocked.flatMap((one) =>
+    one === address
+      ? []
+      : [
+          gapOf(
+            `wallet-blocked-${one}`,
+            `Y${calledWallet({ address: one, ours: false }).slice(1)} is blocked, so it isn’t counted`,
+            Date.now(),
+          ),
+        ],
+  );
+  if (named.length < 2 && unread.length === 0) return alone;
   const main = read.value.home ?? address;
   const isFirst = (one: { readonly address: string }) => (one.address === main ? 0 : 1);
   const all = named
@@ -79,7 +95,7 @@ export const wallets: Store<Answer<Wallets | null>> = derive((get): Answer<Walle
   if (stand.some(({ is }) => !has(is) && is.missing === 'loading')) return LOADING;
   const isCopy = ({ is }: (typeof stand)[number]) => has(is) && is.value;
   const of = (rows: typeof stand) => rows.map(({ one }) => one);
-  return { value: { all: of(stand.filter((one) => !isCopy(one))), copies: of(stand.filter(isCopy)), unread: false }, at: read.at };
+  return { value: { all: of(stand.filter((one) => !isCopy(one))), copies: of(stand.filter(isCopy)), unread }, at: read.at };
 });
 export const theirs = (get: Get): readonly Their[] | null => {
   const now = get(wallets);
@@ -168,9 +184,7 @@ const drawnTogether = derive((get): Known<Account> => {
 });
 export const drawnAccount: Live<Account> = derive((get) => get(isAlone(get) === true ? open.drawnAccount : drawnTogether));
 const NO_GAPS: readonly Gap[] = [];
-const UNREAD: readonly Gap[] = [
-  { id: 'wallet-others', where: 'wallet', words: 'Your other wallets couldn’t be read', asset: null, amount: null, since: 0 },
-];
+const UNREAD: readonly Gap[] = [gapOf('wallet-others', OTHERS)];
 /** What is missing of the total: of the open wallet, and of the others by their names. */
 export const missing: Live<readonly Gap[]> = derive((get): Known<readonly Gap[]> => {
   const [own, all] = [get(open.gaps), asAnswer(get(total))];

@@ -52,6 +52,8 @@ export interface RoomDeps {
   readonly next: typeof next;
   /** Who answers for that network, after the wallet was asked to go there. */
   readonly reach: (address: string, chainId: number) => Promise<unknown>;
+  /** Whether the network that this wallet has under that number knows this contract. Null: nobody can say. */
+  readonly finds?: (address: string, chainId: number, contract: string) => Promise<boolean | null>;
   /** One thing at a time for this wallet, in every tab of this browser. Null: another one is at it. */
   readonly alone: <T>(address: string, work: () => Promise<T>) => Promise<{ done: T } | null>;
   readonly read: typeof read;

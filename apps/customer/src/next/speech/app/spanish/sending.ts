@@ -823,6 +823,7 @@ export default {
   'SL checking…': 'Comprobando el SL…',
   'SL unconfirmed': 'SL sin confirmar',
   'SL {price} on fill': 'SL {price} al ejecutarse',
+  'No SL on this order': 'Esta orden no lleva SL',
   '{size} long open': '{size} en long abierto',
   '{size} short open': '{size} en short abierto',
   '{size} long left': 'queda un long de {size}',

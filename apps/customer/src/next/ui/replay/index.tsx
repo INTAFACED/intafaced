@@ -5,6 +5,7 @@
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
+import { Feedback } from '../../base/feedback';
 import { foldDesk, RESULT } from '../../base/fold-desk';
 import { still } from '../../base/known';
 import { doneRecorded, outcomeHere, recordedOn, recordedSession, runRecorded, standOn, type Outcome } from '../../base/recorded';
@@ -845,6 +846,7 @@ export function ReplayRoom({
             {phone ? 'Estimates' : 'What is estimated'}
           </button>
         ) : null}
+        {phone ? <Feedback /> : null}
       </div>
 
       {/* Loading / Looking up */}

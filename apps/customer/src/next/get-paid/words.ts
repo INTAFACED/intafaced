@@ -1,5 +1,5 @@
 /** The words of what is sold by a link, the same for whoever sells it and whoever buys it. */
-import type { Every, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
+import type { Came, Every, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
 import { formatAmount, mul, parseAmount, sum as add } from '@intafaced/money-math';
 import { clockTime, dayDate } from '../../shared/time';
 import { ENGLISH, type Plain, type Speech } from '../speech/speech';
@@ -66,30 +66,48 @@ export const refundIs = ({
   backAt,
 }: Pick<Payment, 'back' | 'backComing' | 'backAt'>): 'none' | 'going' | 'arrived' | 'there' =>
   parseAmount(backComing) > 0n ? 'going' : parseAmount(back) === 0n ? 'none' : backAt === null ? 'arrived' : 'there';
-/** To whoever gives back, while it waits for the payment to be final. `byItself`: nobody has to press again. */
+/** To whoever gives back, while it hasn't left. `byItself`: their own wallet sends it from this page, and nobody has to press again. */
 export const waitsSays = (
-  { amount, finalAt, byItself }: { readonly amount: string; readonly finalAt?: string | undefined; readonly byItself: boolean },
+  { amount, short }: { readonly amount: string; readonly short?: true | undefined },
+  {
+    came: { final, finalAt, ownBack },
+    byItself,
+  }: { readonly came: Pick<Came, 'final' | 'finalAt' | 'ownBack'>; readonly byItself: boolean },
   { say, money }: Speech = ENGLISH,
 ): string => {
   const of = { amount: money(sumInCents(amount)) };
-  if (finalAt === undefined)
+  if (short) return say('Your wallet has less than your refund of {amount}. It leaves by itself once the money is there.', of);
+  const at = finalAt === undefined ? null : { ...of, time: clockTime(finalAt) };
+  // We take it to the network, whether or not the app is open then.
+  if (!ownBack)
+    return final
+      ? say('Your refund of {amount} is approved and leaves by itself in a moment.', of)
+      : at
+        ? say('Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the money there until then.', at)
+        : say(
+            'Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the money there until then.',
+            of,
+          );
+  if (at === null)
     return byItself
       ? say('Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the app open.', of)
       : say('Your refund of {amount} is approved. You can send it in a few minutes, once the payment is confirmed.', of);
-  const at = { ...of, time: clockTime(finalAt) };
   return byItself
     ? say('Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the app open.', at)
     : say('Your refund of {amount} is approved. You can send it around {time}, once the payment is confirmed.', at);
 };
 /** To whoever paid: what its seller has agreed to give back and hasn't sent. Never said to be back, or to have left. Null: nothing. */
 export const agreedSays = (
-  { backAgreed, final, finalAt }: Pick<Payment, 'backAgreed' | 'final' | 'finalAt'>,
+  { backAgreed, backByUs, final, finalAt }: Pick<Payment, 'backAgreed' | 'backByUs' | 'final' | 'finalAt'>,
   { say, money }: Speech = ENGLISH,
 ): string | null => {
   if (backAgreed === undefined) return null;
   const of = { amount: money(sumInCents(backAgreed)) };
-  // The seller's side reads the same of it: whose app sends it, so that neither waits for the other.
-  if (final) return say('You get {amount} back. It’s sent from the seller’s app, which has to be open. You have it seconds later.', of);
+  // Where the seller's app sends it, their side reads the same of it, so that neither waits for the other.
+  if (final)
+    return backByUs
+      ? say('You get {amount} back. It leaves by itself in a moment.', of)
+      : say('You get {amount} back. It’s sent from the seller’s app, which has to be open. You have it seconds later.', of);
   return finalAt === undefined
     ? say(
         'You get {amount} back. It leaves in a few minutes, once your payment is confirmed. Until then the seller can still cancel it.',

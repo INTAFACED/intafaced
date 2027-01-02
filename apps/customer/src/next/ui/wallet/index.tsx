@@ -3,6 +3,7 @@
  * own browser has. The desk, Home and the phone open the same card, so that "which wallet is mine" has one place.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Feedback } from '../../base/feedback.tsx';
 import { useLive } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
 import type { Answer, PersonHere, PersonOrder, Secret, Wallets } from '../../plug/person.ts';
@@ -161,6 +162,8 @@ function Card({ person }: { person: Mine }): JSX.Element {
             <Sign of="shut" />
           </button>
         )}
+        {/* Not beside a key: what they tell us brings a picture of the screen along. */}
+        {now.key ? null : <Feedback />}
         <div className="wl-in">
           <h1 id={title}>
             {now.key ? 'Its key' : it && !it.made && !it.used && !('no' in it.make) ? 'Set up your wallet' : 'Your wallet'}

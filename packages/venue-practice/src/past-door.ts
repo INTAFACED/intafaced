@@ -1,5 +1,6 @@
 import type http from 'node:http';
 import type { MarketReader } from '@intafaced/market-reader';
+import { TapeAskError, type TapeAsk, type TapeCandles } from './tape/candles.js';
 
 /**
  * The real market's past, for a service of ours on this machine that keeps it on its own disk (the strategy lab). It only reads, it knows no
@@ -9,6 +10,8 @@ import type { MarketReader } from '@intafaced/market-reader';
  *   GET /past/market?coin=BTC                          { coin, network, nowMs, sizeDecimals, bid, ask }
  *   GET /past/candles?coin=BTC&interval=1h&from=&to=   { rows: [[openMs, open, high, low, close, volume], ...] }  opened in [from, to)
  *                    ...&now=1                       the same, for a strategy that trades and has to decide on the newest candle at once
+ *   GET /past/seconds?coin=BTC&seconds=5&from=&to=     { candles, gaps } of 1, 5, 15 or 30 seconds, from the trades that were written down
+ *                    ...&prices=1                    the same, and in each candle how much was bought and sold at each price (tape/candles.ts)
  *   GET /past/funding?coin=BTC&from=&to=               { rates: [[timeMs, rate], ...], next }                      `next`: where to go on
  */
 export const PAST = '/past/';
@@ -26,6 +29,8 @@ export interface PastDoorOptions {
   /** Where a trade has only its own money behind it: the widest stop, in percent, that is met before the exchange closes it by force. */
   readonly widestStops: () => Readonly<Record<string, string>>;
   readonly market: (coin: string) => Promise<PastMarket>;
+  /** Null: no trade is written down here. */
+  readonly seconds: (ask: TapeAsk) => Promise<TapeCandles | null>;
   /** False: the prices of a test stack are made up, and everybody who gets them hears it. */
   readonly isReal: boolean;
   readonly clock: () => number;
@@ -55,6 +60,7 @@ export function pastDoor({
   coins,
   widestStops,
   market,
+  seconds,
   isReal,
   clock,
 }: PastDoorOptions): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
@@ -80,6 +86,10 @@ export function pastDoor({
       });
       return { rows: rows.map((r) => [r.openMs, r.open, r.high, r.low, r.close, r.volume]) };
     }
+    if (url.pathname === `${PAST}seconds`) {
+      const bar = Number(url.searchParams.get('seconds'));
+      return seconds({ coin, seconds: bar, fromMs: startMs, toMs: endMs + 1, byPrice: url.searchParams.get('prices') === '1' });
+    }
     if (url.pathname !== `${PAST}funding`) return null;
     const { rows, isFull } = await reader.pastFunding({ coin, startMs, endMs, signal });
     const last = rows.at(-1)?.timeMs;
@@ -87,7 +97,7 @@ export function pastDoor({
   };
 
   const statusOf = (error: unknown): number => {
-    if (error instanceof Bad) return 400;
+    if (error instanceof Bad || error instanceof TapeAskError) return 400;
     const code = error instanceof Error && 'code' in error ? error.code : null;
     return code === 'refused' ? 400 : 503;
   };

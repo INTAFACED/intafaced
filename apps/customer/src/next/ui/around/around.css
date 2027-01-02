@@ -465,3 +465,14 @@
 .summit.in-around .deskSaid {
   display: none;
 }
+/* The beta's own button: whoever is stuck here already can say so. */
+.ar .feedback {
+  position: absolute;
+  inset: 14px 16px auto auto;
+  z-index: 3;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(241, 244, 242, 0.24);
+  border-radius: 5px;
+  font-size: 12px;
+}

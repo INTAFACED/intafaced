@@ -10,6 +10,7 @@ import type { Dec } from '../../../plug.ts';
 import type { Pass, PassesPart, PassShop } from '../../../plug/rooms/passes.ts';
 import { Sign, usePlug } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { afterSays, canUse, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
@@ -174,6 +175,10 @@ function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: 
     frozen = useFreeze(usePlug()),
     wallet = useOwnWallet('pass'),
     asks = useAsking(),
+    much = useAmount(typed, (to) => {
+      hush();
+      type(to);
+    }),
     price = localAmount(typed, 'USD'),
     choices = price ? choicesFor(shop, price) : [],
     // What was picked for another price counts only while this one has it, too.
@@ -200,22 +205,11 @@ function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: 
       <Top title={shop.name} press={() => to('')} words="Cancel" />
       <label className="py-much">
         <span>$</span>
-        <input
-          aria-label="Price at the till, in dollars"
-          inputMode="decimal"
-          placeholder="0"
-          autoComplete="off"
-          maxLength={12}
-          disabled={!!busy}
-          value={typed}
-          onChange={(e) => {
-            hush();
-            type(e.target.value);
-          }}
-        />
+        <input aria-label="Price at the till, in dollars" {...much.field} placeholder="0" maxLength={12} disabled={!!busy} />
       </label>
+      {much.which}
       <p className="rk-note">
-        {typed && !price ? 'Enter an amount with at most two decimals.' : `${sellsSays(shop)}. Type the price at the till.`}
+        {typed && !much.asks && !price ? 'Enter an amount with at most two decimals.' : `${sellsSays(shop)}. Type the price at the till.`}
       </p>
       {choices.length && choices[0]!.toPay === null && choices[0]!.stays === null ? null : choices.length ? (
         <div className="ps-none">
@@ -415,6 +409,7 @@ function Ready({ engine, pass, lost, again }: { engine: PassesPart; pass: Pass; 
 /** As the shop's receipt says it. */
 function Change({ pass, off, save, back }: { pass: Pass; off: boolean; save(used: Dec): void; back(): void }): JSX.Element {
   const [typed, type] = useState(''),
+    { field, which } = useAmount(typed, type),
     left = /^0+(?:[.,]0{1,2})?$/.test(typed.trim()) ? '0' : localAmount(typed, 'USD'),
     over = left !== null && cmp(left, pass.face) > 0;
   return (
@@ -427,15 +422,9 @@ function Change({ pass, off, save, back }: { pass: Pass; off: boolean; save(used
     >
       <label className="rk-field">
         <span>Left on it $</span>
-        <input
-          inputMode="decimal"
-          autoComplete="off"
-          maxLength={12}
-          placeholder={usd(pass.left, { bare: true })}
-          value={typed}
-          onChange={(e) => type(e.target.value)}
-        />
+        <input {...field} maxLength={12} placeholder={usd(pass.left, { bare: true })} />
       </label>
+      {which}
       <button type="submit" className="press" disabled={off || left === null || over}>
         {off ? 'Saving…' : 'Save'}
       </button>
