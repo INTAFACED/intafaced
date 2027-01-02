@@ -1,0 +1,27 @@
+// Opens the page on one version, takes that version's files from the server, then halves, cancels, moves a stop and closes.
+const fs = await import('node:fs'), path = await import('node:path'), net = await import('node:net'), cp = await import('node:child_process');
+const D = 'apps/customer/dist';
+const gone = { take() { fs.renameSync(D + '/assets', D + '/assets-gone'); fs.mkdirSync(D + '/assets'); },
+  back() { if (!fs.existsSync(D + '/assets-gone')) return; fs.rmSync(D + '/assets', { recursive: true }); fs.renameSync(D + '/assets-gone', D + '/assets'); } };
+gone.back();
+const clear = async (pg) => { const c = await pg.context().newCDPSession(pg); await c.send('Network.clearBrowserCache'); await c.detach(); };
+async function round(name, t) {
+  const pg = t.page;
+  await clear(pg);
+  print(name + ' opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-110));
+  print(name + ' waits: ' + (await t.short('BTC', 500, { limit: 200000, stop: false })).slice(-150));
+  await clear(pg); await pg.reload(); await pg.waitForTimeout(25000);
+  const late = []; const hear = (r) => { if (r.url().includes('/assets/')) late.push(r.status() + ' ' + r.url().split('/assets/')[1]); };
+  pg.on('response', hear);
+  gone.take();
+  try {
+    const does = [['half', () => t.close('BTC', { half: true })], ['close', () => t.close('BTC')]];
+    for (const [what, go] of does) {
+      const n = late.length, said = await go().catch((e) => 'NO ' + String(e.message).slice(0, 300));
+      print(`${name} ${what}: ${said.slice(-170)} | late: ${late.slice(n).join(', ') || 'nothing'}`);
+      await t.snap(name + '-' + what);
+    }
+  } finally { gone.back(); pg.off('response', hear); }
+}
+await round('laptop', t);
+await round('phone', await home('phone'));
