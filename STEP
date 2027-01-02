@@ -1,15 +1,16 @@
 const p = globalThis.p, pg = p.page;
-await pg.getByRole('button',{name:'Close this page'}).last().click({timeout:3000}).catch(()=>{});
-await pg.waitForTimeout(2500);
 const o=[];
-await pg.getByRole('button',{name:/^BTC\d+× Long/}).first().click(); await pg.waitForTimeout(2500);
 for (let i=0;i<6;i++) {
-  await pg.getByRole('button',{name:'More',exact:true}).last().click(); await pg.waitForTimeout(500);
+  const more = pg.getByRole('button',{name:'More',exact:true}).last();
+  if (!(await more.isVisible().catch(()=>false))) break;
+  await more.click(); await pg.waitForTimeout(500);
   await pg.getByRole('button',{name:'Turn around'}).click(); await pg.waitForTimeout(2500);
   const b = await pg.locator('body').innerText();
   const m = b.match(/Est\. (exit|entry)\s*\n\s*[\d,.]+/g);
-  o.push(m ? m.join(' / ') : 'paragraph: '+b.slice(b.search(/Turn BTC around/),b.search(/Turn BTC around/)+100));
+  o.push(m ? m.join(' / ') : 'paragraph');
   if (/Est\. (exit|entry)\s*\n\s*[\d,]+\.\d{5,}/.test(b)) { await p.snap('ph-reverse-digits'); break; }
-  await pg.getByRole('button',{name:'Close this page'}).last().click({timeout:3000}).catch(()=>{}); await pg.waitForTimeout(6000);
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(700);
+  if (await pg.getByRole('button',{name:/^Hold to turn/}).isVisible().catch(()=>false)) await pg.getByRole('button',{name:'Close this page'}).last().click({timeout:3000}).catch(()=>{});
+  await pg.waitForTimeout(6000);
 }
 return o.join('\n');
