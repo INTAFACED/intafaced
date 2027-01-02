@@ -1,8 +1,8 @@
+await me.page.getByPlaceholder('Email').fill(me.who.email);
 const s = Date.now();
-await me.page.getByText('Create an account', { exact: true }).click({ timeout: 4000 });
-await me.page.waitForTimeout(700);
+await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 4000 });
+await me.page.getByRole('button', { name: 'Send code' }).waitFor({ state: 'detached', timeout: 15000 }).catch(()=>{});
 const c = Date.now()-s;
-await me.snap('09');
-await me.page.waitForTimeout(1500);
-await me.snap('09b');
+await me.page.waitForTimeout(700);
+await me.snap('10');
 return c;
