@@ -45,14 +45,24 @@ export const linesElsewhere = (one: Elsewhere): readonly { readonly id: string; 
     { id: `${one.address}-way`, name: 'On its way between your wallets', amount: one.onItsWay ?? '0' },
   ].filter((line) => has(line.amount));
 };
-/** Beside a copy their own money, and else what of the total lies in a wallet of theirs that isn't open. */
-export function useBeside(plug: Plug): string | null {
+/**
+ * Beside a copy their own money, and else what of the total lies in a wallet of theirs that isn't open. `listed`: a list beside it has a line for each of
+ * those already, so only the one that is in no total is named.
+ */
+export function useBeside(plug: Plug, listed = false): string | null {
   const own = known(usePart(plug.holdings, (h) => besideOf(h))),
-    others = known(usePart(plug.money?.elsewhere ?? NONE, (all) => all.map((one) => elsewhereSays(one, cash)).join('. ')));
+    others = known(
+      usePart(plug.money?.elsewhere ?? NONE, (all) =>
+        all
+          .filter((one) => !listed || one.copy)
+          .map((one) => elsewhereSays(one, cash))
+          .join('. '),
+      ),
+    );
   return own ?? (others || null);
 }
-export function Beside({ press }: { press?: () => void }): JSX.Element | null {
-  const words = useBeside(usePlug());
+export function Beside({ press, listed }: { press?: () => void; listed?: true }): JSX.Element | null {
+  const words = useBeside(usePlug(), listed);
   if (!words) return null;
   return press ? (
     <button type="button" className="beside" onClick={press}>

@@ -2,6 +2,7 @@
  * A wallet of theirs that was never connected for trading has no account at the exchange: nothing lies there and nothing ever happened. Only for a sum over
  * several wallets. Where it is the open one, the screens ask to connect it instead.
  */
+import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { VenueAccountHistory, VenueAccountSummary, VenueHistoryRange, VenuePosition } from '../../../features/trade/venue-api';
 import { lensNow, perKey, type Answer, type Get } from '../store';
 import { isUnconnected } from './copied';
@@ -31,15 +32,15 @@ const empty = perKey((range) => {
     return last.is;
   };
 });
-const NOTHING = {
-  asset: 'USDC',
+const NOTHING: VenueAccountSummary = {
+  asset: 'USDC' as VenueWithdrawalAsset,
   equity: '0',
   free: '0',
   usedMargin: '0',
   maintenanceMargin: '0',
-  marginRatio: { known: false, reason: 'not_connected' },
+  marginRatio: { known: false },
   withdrawable: '0',
-} as unknown as VenueAccountSummary;
+};
 const NONE: VenuePosition[] = [];
 
 /** Null: it has an account there, or it is the open one. */

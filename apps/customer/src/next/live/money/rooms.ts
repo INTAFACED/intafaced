@@ -216,14 +216,17 @@ const toldElsewhere = perObject((now: Told) =>
     const idOf = (id: string) => `${id}@${address}`;
     return {
       ...now,
-      rows: now.rows.map(({ trade: _, ...one }): Row => ({
-        ...one,
-        id: idOf(one.id),
-        more: one.more === null ? name : `${one.more} · ${name}`,
-        ...(one.move === undefined ? {} : { move: idOf(one.move) }),
-        ...(one.order === undefined ? {} : { order: idOf(one.order) }),
-        ...(one.parts === undefined ? {} : { parts: one.parts.map(idOf) }),
-      })),
+      rows: now.rows.map((row): Row => {
+        const { trade: _, ...one } = row;
+        return {
+          ...one,
+          id: idOf(one.id),
+          more: one.more === null ? name : `${one.more} · ${name}`,
+          ...(one.move === undefined ? {} : { move: idOf(one.move) }),
+          ...(one.order === undefined ? {} : { order: idOf(one.order) }),
+          ...(one.parts === undefined ? {} : { parts: one.parts.map(idOf) }),
+        };
+      }),
       trades: now.trades.map((one) => ({ ...one, id: idOf(one.id) })),
     };
   }),

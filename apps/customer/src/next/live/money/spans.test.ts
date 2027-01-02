@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { dec, str, ZERO } from '../../../data/decimal';
 import { NOTHING, type Moment, type Parts } from './past';
-import { changeIn, lineOf, spanOf } from './spans';
+import { changeIn } from './spans';
+import { lineOf, spanOf } from './spans-sum';
 
 const d = (amount: string) => dec(amount)!;
 /** What a moment is worth, and what happened from then until now. */

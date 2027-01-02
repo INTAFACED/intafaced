@@ -596,7 +596,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
   const peak = Math.max(1, ...points.map((p) => Math.abs(toPixel(p ?? '0'))));
   const y = (n: number) => 85 - (74 * n) / peak;
   const path = points.map((p, i) => (i ? 'L' : 'M') + i * 25 + ' ' + y(toPixel(p ?? '0'))).join(' ');
-  const total = hereOf(account);
+  const total = account?.everything;
   const then = total && project && answer?.change ? add(total, answer.change) : total;
   const [whole, cents] = cash(then).split('.');
   const slide = (e: PointerEvent<HTMLDivElement>) => {

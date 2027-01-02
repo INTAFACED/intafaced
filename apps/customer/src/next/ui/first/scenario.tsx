@@ -7,7 +7,7 @@ import { splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
 import { usePart } from '../../base/use-live.ts';
-import { hereOf, inCents, madeInCents } from '../../base/total.ts';
+import { inCents, madeInCents } from '../../base/total.ts';
 import { cash, marketsBy, NEVER, priced, tone, useKnown, usePlug, seenOf, when } from '../columns/kit.tsx';
 import type { Ask, Line } from '../sheet/moment.ts';
 import { countedOf, projectAll, readNow, uncountedWords } from '../sheet/rows.ts';
@@ -73,7 +73,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const there =
     countedOf(plug) === 'all' &&
     'value' in account &&
-    hereOf(account.value) !== null &&
+    account.value.everything != null &&
     parts.every((s) => 'value' in s) &&
     !n.each.some((c) => c.asset !== 'USDC' && c.value === null);
   if (!there) return null;
@@ -84,9 +84,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   if (answer.trades == null || answer.change == null || (only && open === null)) return null;
   const cents = splitCents(answer.trades, answer.coins, answer.byIdeas ?? '0');
   // What moves is one price, so everybody can check it: what stood here, and the change beside it, make the new figure to the cent.
-  // Only the open wallet's trades are in the answer, so what stands here is of that one too.
-  const stands = hereOf(account.value)!;
-  const total = only ? add(nearest(stands), cents.change) : add(stands, answer.change);
+  const total = only ? add(nearest(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
   // A trade that a waiting order opens on the way has a line in this sum like every other one.
   const then = [
     ...answer.ends,
@@ -193,7 +191,7 @@ function missingOf(plug: Plug): Missing {
   const waits =
     counted === 'reading' ||
     parts.some((one) => one.is === 'loading') ||
-    ('value' in account && hereOf(account.value) === null && !(gaps && 'value' in gaps && gaps.value.some((one) => !one.aside)));
+    ('value' in account && account.value.everything == null && !(gaps && 'value' in gaps && gaps.value.some((one) => !one.aside)));
   return waits
     ? { reading: true, words: 'Reading your prices and trades…' }
     : { reading: false, words: 'That can’t be counted right now.' };

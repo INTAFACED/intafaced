@@ -24,6 +24,7 @@ const PARTS = {
   './statements': () => import('./statements'),
   './then': () => import('./then'),
   './together': () => import('./together'),
+  './together-sums': () => import('./together-sums'),
   '../account': () => import('../account'),
   '../copy/words': () => import('../copy/words'),
   '../markets/visit': () => import('../markets/visit'),

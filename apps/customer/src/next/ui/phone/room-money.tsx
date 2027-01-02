@@ -568,7 +568,7 @@ export function MoneyRoom(): JSX.Element {
     passes = useKnown(plug.more?.goes)?.find((one) => one.room.name === 'passes'),
     { places, gaps, byPlace } = usePlaces(),
     elsewhere = useElsewhere(plug),
-    missing = useKnown(missingOf(plug)) ?? [],
+    missing = useKnown(missingOf(plug)),
     on = useCountedOn(),
     people = useKnown(plug.money?.people) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
@@ -606,7 +606,7 @@ export function MoneyRoom(): JSX.Element {
     ),
     silent = useUnread(),
     shut = useShut(plug),
-    /** One calm line for all places that don't answer. */ beyond = missing.filter(
+    /** One calm line for all places that don't answer. */ beyond = (missing ?? gaps).filter(
       (g) => !(shut && g.unconnected) && (silent.length < 2 || (!silent.some((x) => x.id === g.id) && !g.id.startsWith('leaves-'))),
     ),
     hold = plug.holdings.read(),
@@ -804,7 +804,7 @@ export function MoneyRoom(): JSX.Element {
             {gapLine(g)}
           </p>
         ))}
-        <Beside />
+        <Beside listed />
       </Pane>
       {sell ? (
         <Pane label={SELLS}>

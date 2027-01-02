@@ -466,7 +466,7 @@ function Total(): JSX.Element {
     shut = useShut(plug),
     had = useHad(),
     gap = useGap(plug.account),
-    beside = useBeside(plug),
+    beside = useBeside(plug, true),
     unkept = useKeptCount(plug) === 0,
     silentKept = useKeptSilent(plug),
     { leave } = useContext(HouseIs),

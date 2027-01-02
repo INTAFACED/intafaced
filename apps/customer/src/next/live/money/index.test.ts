@@ -268,6 +268,14 @@ describe('whose money it is', () => {
       w.answers.set('wallet 0xold', rows('0'));
       open('0xann');
     };
+    /** As a page that stands open: what adds them up comes once somebody looks. */
+    const opened = async () => {
+      const all = await load('./together');
+      onTestFinished(all.ownAccount.watch(() => undefined));
+      await load('./together-sums');
+      await vi.waitFor(() => expect(all.total.read()).toMatchObject({ value: { others: expect.any(Array) } }));
+      return all;
+    };
     const reading = (of: string) => [...w.readings].find(([key]) => key.startsWith(of))![1];
 
     // Catches: $9,999 for "Everything you have" with MetaMask open and $10,050 with the other, where both are theirs at the same time (the beta, 2 Jan
@@ -278,7 +286,7 @@ describe('whose money it is', () => {
       w.answers.set('wallet 0xann', rows('149'));
       w.answers.set('wallet 0xmade', rows('50'));
       await theirs();
-      const all = await load('./together');
+      const all = await opened();
       const money = await load('./index');
       const has = (here: string) => ({ value: { everything: '20049', here } });
       expect(all.ownAccount.read()).toMatchObject({ is: 'known', ...has('9999') });
@@ -301,7 +309,7 @@ describe('whose money it is', () => {
       w.answers.set('wallet 0xmade', rows('50'));
       await theirs();
       w.answers.set('wallet 0xold', no);
-      const all = await load('./together');
+      const all = await opened();
       const gaps = all.missing.read();
       expect('value' in gaps && gaps.value.map((one) => one.words)).toEqual(['Your wallet 0xold on Base Sepolia couldn’t be read']);
       expect(all.elsewhere.read()).toMatchObject({
@@ -372,7 +380,7 @@ describe('whose money it is', () => {
         w.answers.set('passage 0xann', list([left, paidIn('0xann', '600')]));
         w.answers.set('passage 0xmade', list([paidIn('0xmade', '50')]));
         const rooms = await openStatements();
-        const all = await load('./together');
+        const all = await opened();
         const { statements } = rooms.moneyWith();
         const figures = () => {
           const [account, day, months] = [all.ownAccount.read(), all.change('1D', 'everything').read(), statements.read()];
