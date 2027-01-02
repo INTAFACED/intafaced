@@ -1,5 +1,11 @@
-await t.snap('0');
-print(await page.evaluate(() => location.pathname));
-await t.go('/money');
-await t.snap('money');
-print((await page.locator('button').allInnerTexts()).slice(0,60).join(' | '));
+const field = page.locator('.m-form input[inputmode="decimal"]').first();
+const say = async (raw) => { await field.fill(raw); await page.waitForTimeout(500); print(raw, '→', await field.inputValue(), '|', (await page.locator('.which-number').allInnerTexts()).join(' ').replace(/\n/g,' '), '|', (await page.locator('.m-go').first().innerText()).replace(/\n/g,' ')); };
+for (const raw of ['1.000','58.068','1.000,50','0,5','1000','1,000.00']) await say(raw);
+await say('1.000'); await t.snap('move-1000');
+await page.locator('.which-number button').nth(1).click(); await page.waitForTimeout(500);
+print('picked', await field.inputValue(), (await page.locator('.m-go').first().innerText()));
+await page.getByText('People', { exact: true }).first().click(); await page.waitForTimeout(1200);
+const pay = page.locator('.pay-mac input[inputmode="decimal"]').first();
+await pay.fill('1.000'); await page.waitForTimeout(500);
+print('pay', await pay.inputValue(), (await page.locator('.which-number').allInnerTexts()).join(' ').replace(/\n/g,' '));
+await t.snap('pay-1000');
