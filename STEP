@@ -1,8 +1,6 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(8000);
-print(page.url(), await t.snap('phone-home')); print((await kit.squash(page.locator('body'))).slice(0, 700));
-const wa = page.getByRole('button', { name: /Walk away/ }).filter({ visible: true }).first();
-await wa.tap(); await page.waitForTimeout(3000);
-const s = page.getByRole('dialog').filter({ visible: true }).last(); print('phone review', (await kit.squash(s)).slice(0, 700), await t.snap('phone-walk'));
-const hold = page.getByRole('button', { name: /^Hold to set/ }).last(); await hold.click({ delay: 1400 });
-for (let i = 0; i < 6; i++) { await page.waitForTimeout(1500); print(i, (await kit.squash(page.getByRole('dialog').filter({ visible: true }).last())).slice(0, 400)); }
+page = t.page; page.setDefaultTimeout(8000);
+const allow = page.getByRole('button', { name: 'Allow trading', exact: true }).last(); if (await allow.count()) { await allow.tap(); await page.waitForTimeout(3500); }
+const hold = page.getByRole('button', { name: /^Hold to set/ }).last(); await hold.waitFor(); print('after allow', (await kit.squash(page.getByRole('dialog').filter({ visible: true }).last())).slice(0, 400));
+await hold.click({ delay: 1400 });
+for (let i = 0; i < 5; i++) { await page.waitForTimeout(1500); print(i, (await kit.squash(page.getByRole('dialog').filter({ visible: true }).last())).slice(0, 420)); }
 print(await t.snap('phone-walk-done')); const b = await kit.venueBook(user); print(JSON.stringify(b.orders.map(o => [o.side, o.symbol, o.remaining, o.trigger?.price ?? o.price, o.reduceOnly])), JSON.stringify(b.positions.map(p => [p.side, p.size, p.symbol, p.entryPrice, p.markPrice])));
