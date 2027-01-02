@@ -1,5 +1,1 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(200);
-const big = page.locator('canvas[aria-label^="BTC chart"]').first(); print(await big.getAttribute('aria-label'));
-await page.getByRole('button', { name: 'Replay', exact: true }).first().click(); await page.waitForTimeout(300); await page.getByText('From a candle…').first().click(); await page.waitForTimeout(300); print(await t.snap('j-hint'));
-const c = await big.boundingBox(); await page.mouse.click(c.x + c.width * 0.5, c.y + c.height * 0.4); await page.waitForTimeout(5000); print(await bar(), await t.snap('k-wide'));
-await page.getByRole('button', { name: /^Play/ }).first().click(); await page.waitForTimeout(1500); await page.getByRole('button', { name: /^Pause/ }).first().click(); print(await bar());
+print(await bar(), await t.snap('l-wide'));
