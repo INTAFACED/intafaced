@@ -1,9 +1,4 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const q = ph.page;
-const hold = q.locator('.hold-box button').last();
-print('ticked', await q.locator('.ck input:checked').count(), 'button', await kit.squash(hold));
-const b = await hold.boundingBox(); await q.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await q.mouse.down(); await sleep(2000); await q.mouse.up(); await sleep(4000); await ph.snap('p4');
-print('now', JSON.stringify(await kit.bookLine(await kit.venueBook(t.user ?? t.wallet().address))));
-// glass: the same from Home on the laptop
-const l = await home('laptop'); await l.go('/home'); await sleep(1500); const g = l.page; globalThis.l = l;
-await g.keyboard.press('ControlOrMeta+k'); await sleep(500); await g.keyboard.type('buy $200 of sol'); await sleep(1800); await l.snap('g1'); await g.keyboard.press('Enter'); await sleep(2500); await l.snap('g2');
-print('glass list', await g.locator('.ck').count(), await kit.squash(g.locator('.ck')), 'hold off', await g.getByRole('button', { name: /^Hold to/ }).last().isDisabled().catch((e) => 'none'));
+const sleep = (n) => new Promise((r) => setTimeout(r, n));
+await l.snap('g3');
+const q = ph.page; await q.goto(`${kit.PUBLIC}/home`); await ph.settle(); await sleep(1500);
+await ph.ask('checklist').catch((e) => print('ask', String(e.message).slice(0, 200))); await sleep(800); await ph.snap('p5'); print((await kit.squash(q.locator('[role=dialog], .find').last())).slice(0, 300));
