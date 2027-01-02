@@ -1,7 +1,7 @@
 const r=[];
-await page.reload(); await page.waitForTimeout(6000);
-await t.ask('connect telegram'); await page.waitForTimeout(1000); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-const s = await page.locator('body').innerText(); r.push('APP: '+s.slice(Math.max(0,s.indexOf('Notifications')-100), s.indexOf('In the app')));
-await t.snap('27-telegram-blocked-reload');
-await globalThis.tg.reload(); await globalThis.tg.waitForTimeout(1500); r.push('CHAT: '+(await globalThis.tg.locator('body').innerText()).slice(-400));
+r.push('toggle '+(await page.getByRole('switch').first().getAttribute('aria-checked')));
+const row = page.locator('button:visible',{hasText:/Telegram/}).last(); r.push(await row.evaluate(e=>e.outerHTML.slice(0,400)));
+await row.click(); await page.waitForTimeout(4000);
+const s = await page.locator('body').innerText(); r.push(s.slice(s.indexOf('On Telegram'), s.indexOf('In the app')));
+await t.snap('28-telegram-blocked-open');
 return r.join('\n');
