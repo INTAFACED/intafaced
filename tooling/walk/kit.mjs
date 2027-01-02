@@ -205,6 +205,8 @@ export const teller = (wallets = new Set()) => {
 export const metamask = async () => (await import('./metamask.mjs')).metamask();
 /** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
 export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
+/** The same day with a lost answer, an assistant that is sent away and a fresh device (interrupted.mjs). */
+export const interrupted = async (asked) => (await import('./interrupted.mjs')).interrupted(asked);
 export const why = (e) =>
   unspoken(e?.message ?? e)
     .split('\n')[0]
