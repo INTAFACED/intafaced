@@ -38,7 +38,11 @@ export function Draw({
   drawings,
   w,
   turn,
+  stays,
+  keepTool,
 }: {
+  stays: boolean;
+  keepTool: (is: boolean) => void;
   /** Undo and redo, over everything that was done on this chart. */
   turn: (way: Way) => void;
   tool: Shape | null;
@@ -65,7 +69,20 @@ export function Draw({
         on={!!now && !row.includes(now)}
         face={now && !row.includes(now) ? <Glyph d={now.icon} /> : w < 520 ? <Icon name="edit" size={13} /> : 'Draw'}
       >
-        {(close) => <DrawMenu tool={tool} take={take} mine={mine} pin={pin} stage={stage} drawings={drawings} close={close} turn={turn} />}
+        {(close) => (
+          <DrawMenu
+            tool={tool}
+            take={take}
+            mine={mine}
+            pin={pin}
+            stage={stage}
+            drawings={drawings}
+            close={close}
+            turn={turn}
+            stays={stays}
+            keepTool={keepTool}
+          />
+        )}
       </Drop>
       {stage && hidden > 0 && w >= 440 && (
         <button
