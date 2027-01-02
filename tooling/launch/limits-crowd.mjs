@@ -31,6 +31,9 @@ export const orderName = (key) => `0x${createHash('sha256').update(`${venueId}\0
 const TICK = '0.1';
 
 let refusals = new Map();
+/** At the end nobody presses any more, and whatever is under way gets its answer before it is compared with the exchange. */
+let isOver = false;
+let pressing = 0;
 const count = (words) => refusals.set(words, (refusals.get(words) ?? 0) + 1);
 
 class Somebody extends Person {
@@ -43,6 +46,8 @@ class Somebody extends Person {
     this.old = 0;
     this.looks = 0;
     this.noes = [];
+    /** What the reads of their money answered last, for whoever has to find out why it is old. */
+    this.heard = [];
   }
   async call(method, path, body, again) {
     const answer = await super.call(method, path, body, again);
@@ -55,8 +60,15 @@ class Somebody extends Person {
   }
   hear(path, status, body) {
     const what = path.split('?')[0].replace('/api/v1/venue/', '');
-    if (status !== 200) return count(`${status} ${body?.intafacedCode ?? body?.code ?? ''} ${what}`);
     const figure = FIGURES[what];
+    const no = status === 200 ? null : `${status} ${body?.intafacedCode ?? body?.code ?? ''}`.trim();
+    const now = Date.now();
+    if (figure && what !== 'orders/open')
+      this.heard = [
+        ...this.heard.slice(-11),
+        `${((now - this.cameAt) / 1000).toFixed(0)} s ${what} ${no ?? `of ${((now - Date.parse(body?.asOf)) / 1000).toFixed(0)} s ago`}`,
+      ];
+    if (no !== null) return count(`${no} ${what}`);
     if (figure && body?.asOf) this.of[figure] = Math.max(this.of[figure] ?? 0, Date.parse(body.asOf));
   }
   async alone(path) {
@@ -127,19 +139,27 @@ class Somebody extends Person {
       const ages = Object.values(FIGURES).map((figure) => [figure, now - (this.of[figure] ?? this.cameAt)]);
       for (const [figure, age] of ages) this.worst[figure] = Math.max(this.worst[figure] ?? 0, age);
       if (Math.max(...ages.map(([, age]) => age)) > 10_000) this.old += 1;
+      const money = Math.max(...ages.map(([figure, age]) => (figure === 'orders' ? 0 : age)));
+      if (money > 10_000 && money > (this.oldest?.ms ?? 0)) this.oldest = { ms: money, heard: this.heard };
       await pause(1_000);
     }
   }
 
   async press(what, intent, key) {
+    while (isOver) await pause(60_000);
+    pressing += 1;
+    return await this.presses(what, intent, key).finally(() => (pressing -= 1));
+  }
+  async presses(what, intent, key) {
     this.noes = [];
     this.stopNow = null;
+    this.stopsNow = [];
     const from = Date.now();
     const sends = intent.moves ? this.movesStop(MARKET, orderName(intent.moves), intent.to) : this.byDesk(intent, key);
     const said = await sends.catch((err) => ({ lost: err.message.slice(0, 300) }));
     const ok = said.outcome?.accepted === true;
-    const keys = intent.orders?.map((one) => one.clientOrderKey) ?? (intent.kind === 'place_order' ? [key] : []);
-    const names = [...keys.map(orderName), ...(this.stopNow ? [this.stopNow] : [])];
+    const keys = { place_orders: intent.orders?.map((one) => one.clientOrderKey), place_order: [key] }[intent.kind] ?? [];
+    const names = [...keys.map(orderName), ...this.stopsNow];
     const why = ok ? null : (said.lost ?? JSON.stringify(said.outcome?.refusal ?? said.outcome).slice(0, 300));
     tell({ pressed: what, from, ms: Date.now() - from, ok, noes: this.noes, why, owner: this.owner, orders: names });
     // Recorded at a way in. Only there the app asks the exchange once more for the leverage the order goes out by.
@@ -230,16 +250,30 @@ async function come(i) {
   // Every other one of the rest has a trade open.
   else if (i % 2 === 0) void person.holds().catch((err) => count(`nobody got in: ${err.message.slice(0, 120)}`));
 }
-parentPort.on('message', (ask) => {
+parentPort.on('message', async (ask) => {
+  if (ask === 'stop') {
+    isOver = true;
+    while (pressing > 0) await pause(200);
+    return tell({ stopped: true });
+  }
   if (ask === 'report')
     tell({
       report: {
         people: here.map(({ worst, old, looks }) => ({ worst, old, looks })),
+        oldest: here
+          .filter(({ oldest }) => oldest)
+          .sort((a, b) => b.oldest.ms - a.oldest.ms)
+          .slice(0, 2)
+          .map(({ i, oldest, cameAt }) => ({
+            ...oldest,
+            who: i < traders ? 'trades' : i % 2 === 0 ? 'holds' : 'looks',
+            hereMs: Date.now() - cameAt,
+          })),
         refusals: Object.fromEntries(refusals),
       },
     });
   refusals = new Map();
-  for (const person of here) Object.assign(person, { worst: {}, old: 0, looks: 0 });
+  for (const person of here) Object.assign(person, { worst: {}, old: 0, looks: 0, oldest: null });
 });
 const coming = [];
 for (let i = 0; i < people; i += 1) {
