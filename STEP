@@ -1,3 +1,4 @@
-await page.goto(new URL('/pay', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Close'}).click();
+await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(3000);
 await t.snap('03-payroom');
 return { url: page.url(), press: (await kit.pressable(page)).slice(0,3000) };
