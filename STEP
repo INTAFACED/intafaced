@@ -1,4 +1,5 @@
-const { g } = globalThis; const p = g.page; await p.goto(kit.PUBLIC + '/home'); await g.settle();
-await p.getByRole('button', { name: 'Close all', exact: true }).first().tap(); await kit.wait(1800); const d = p.getByRole('dialog').last(); print('review', (await kit.squash(d)).slice(0, 800));
-const a = await book(); await p.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1400 }); for (let i = 0; i < 40 && (await book()) === a; i++) await kit.wait(250); await kit.wait(2500); print('exchange', await book()); await g.snap('25-all-closed');
-await p.goto(kit.PUBLIC + '/home'); await g.settle(); await kit.wait(1500); print('home', (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 300), 'exchange free', String(await kit.venueMoney(g.user)));
+const { g } = globalThis; const p = g.page; const T = Date.now();
+await p.goto(kit.PUBLIC + '/coin/ETH'); await g.settle(); await kit.wait(2000);
+await p.getByRole('button', { name: 'Make the chart large', exact: true }).tap(); await kit.wait(1500); print('large', (await kit.squash(p.getByRole('dialog').last())).slice(0, 700)); await g.snap('26-large'); print(JSON.stringify(await kit.pressable(p)).slice(0, 900));
+const draw = p.getByRole('button', { name: /draw/i }).filter({ visible: true }).first(); if (await kit.vis(draw)) { await draw.tap(); await kit.wait(900); print('draw', JSON.stringify(await kit.pressable(p)).slice(0, 1200)); await g.snap('27-draw'); }
+print('ms', Date.now() - T);
