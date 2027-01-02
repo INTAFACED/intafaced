@@ -1,4 +1,7 @@
-await t.long('BTC', 1000).catch(e=>print(String(e).slice(0,300)));
-print(await t.long('ETH', 500, { limit: 1000, stop: false }).catch(e=>String(e).slice(0,300)));
-await t.go('/money'); await t.settle(); await t.snap('l-money');
-print((await page.innerText('body')).replace(/\n+/g,' | ').slice(0,2500));
+await t.settle();
+print((await page.innerText('body')).replace(/\n+/g,' | ').match(/You can spend.{0,200}|Can leave now.{0,60}/g));
+const p = await home('phone'); await p.go('/money'); await p.settle(); await p.snap('p-money');
+print((await p.page.innerText('body')).replace(/\n+/g,' | ').slice(0,900));
+t = open('laptop');
+await t.ask('look at a public account'); await t.snap('l-ask');
+print((await t.page.innerText('body')).replace(/\n+/g,' | ').slice(0,900));
