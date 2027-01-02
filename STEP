@@ -1,4 +1,9 @@
-const p=u.page; await u.snap('after-cancel');
-const b=await p.locator('body').innerText();
-const dl=await p.locator('dialog[open]').innerText().catch(()=>'no dialog');
-return dl.slice(0,1200);
+const p=u.page;
+await p.locator('dialog[open] summary',{hasText:'cancelled'}).click(); await p.waitForTimeout(2000); await u.snap('bill-cancelled');
+const a=await p.locator('dialog[open]').innerText();
+await p.locator('dialog[open]').getByRole('button',{name:'Close'}).click().catch(async()=>{await p.keyboard.press('Escape')}); await p.waitForTimeout(1500);
+await p.getByRole('tab',{name:'Activity'}).click(); await p.waitForTimeout(8000); await u.snap('act-cancelled');
+const c=await p.locator('body').innerText();
+await p.getByRole('button',{name:/Rent/}).first().click().catch(()=>{}); await p.waitForTimeout(3000); await u.snap('act-cancelled-open');
+const d=await p.locator('body').innerText();
+return a.slice(a.indexOf('cancelled')-100, a.indexOf('cancelled')+500)+'\n=== ACT\n'+c.slice(c.indexOf('All activity'), c.indexOf('All activity')+500)+'\n=== OPEN\n'+d.slice(-500);
