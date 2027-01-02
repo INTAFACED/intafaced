@@ -1,0 +1,8 @@
+await t.ask('how did I do in the last 30 days'); await page.waitForTimeout(4000)
+const grab = async () => { const x = await page.locator('body').innerText(); const i = x.indexOf('Esc\n'); return x.slice(i, i+400) }
+const out = {none: await grab()}
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+out.a = await t.long('BTC', 1000, { stop: 5 ? undefined : undefined })
+out.b = await t.long('ETH', 800)
+out.c = await t.long('SOL', 600, { stop: false })
+return out
