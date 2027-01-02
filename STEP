@@ -1,4 +1,22 @@
-const { execSync } = await import('node:child_process');
 const B = b.page;
-await B.getByText('Settings', { exact: false }).first().click().catch(() => {}); await B.waitForTimeout(1200);
-print((await B.locator('body').innerText()).slice(0, 1800)); await b.snap('account2');
+const name = /trader_[0-9a-f]{12}/.exec(await B.locator('body').innerText())[0];
+if (!/approves with you[\s\S]*trader_/i.test(await page.locator('.po').first().innerText())) {
+  await page.getByRole('button', { name: 'Somebody else' }).click();
+  await page.getByLabel('Who approves with you').fill('@' + name);
+  await page.getByRole('button', { name: 'Name them' }).click(); await page.waitForTimeout(2000);
+}
+const code = /join\/(\S+)/.exec(await page.locator('.po code').innerText())[1];
+await B.goto(new URL('/my/payouts/join/' + code, page.url()).href); await B.waitForTimeout(3000);
+await b.snap('join'); print('B:', (await B.locator('.po').first().innerText()).slice(0, 400));
+await B.getByRole('button', { name: 'Approve for this firm' }).click(); await B.waitForTimeout(1500);
+print('B:', (await B.locator('.po').first().innerText()).slice(0, 300));
+const hex = (n) => '0x' + (n + 0x1000).toString(16).padStart(40, 'a');
+const names = ['Ada', 'Sam', 'Kim', 'Lee', 'Noa', 'Max', 'Ira', 'Uma', 'Joe'];
+const list = [...names.map((n, i) => `${hex(i)}, ${(90 + i) + '.05'}, ${n}`), `${b.user}, 100.10, Second`].join('\n');
+await page.getByRole('button', { name: 'New payout' }).click();
+await page.getByLabel('For', { exact: true }).fill('January');
+await page.getByLabel(/One person a line/).fill(list);
+await t.snap('new');
+await page.getByRole('button', { name: 'Check the list' }).click(); await page.waitForTimeout(3000);
+await t.snap('draft');
+print(page.url()); print((await page.locator('.po').first().innerText()).slice(0, 2200));
