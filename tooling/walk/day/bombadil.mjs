@@ -17,7 +17,8 @@ const row =
     mkdirSync(kit.here.out, { recursive: true });
     if (found.faults.length) sealed(into, path.join(kit.here.out, `bombadil-${folder}.sealed`));
     // What anybody may read, for tell.mjs: the whole of a fault on the screen, and of one near money only that it is there.
-    const open = found.faults.filter((one) => !one.private);
+    // What the exchange held at that moment (`seen`) stays sealed with both kinds: it also says what the judge thought of the orders.
+    const open = found.faults.filter((one) => !one.private).map(({ seen: _sealed, ...one }) => one);
     for (const one of open)
       for (const name of one.pictures) copyFileSync(path.join(into, name), path.join(kit.here.out, `${folder}-${name}`));
     const ours = found.faults.some((one) => one.private) ? [{ private: true }] : [];

@@ -63,7 +63,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     const error = own[rule] || thrown(states, at);
     const says = (run.wrong[rule]?.[0] ?? error?.split('\n')[0] ?? '').slice(0, 300);
     const time = Math.min(5, left() / (met.size - faults.length) - 0.3);
-    print(`shrinking ${rule}`);
+    print(RULES[rule]?.private === false ? `shrinking ${rule}` : 'shrinking what is near money');
     const short =
       time < 0.7
         ? { failed: 'no time' }
