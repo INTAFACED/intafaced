@@ -15858,7 +15858,8 @@ ui/sent/judged.ts
   .filled → size
   .price → price
   .stop → stop
-  =asked → stop | cover.stop | exits.stop ×2
+  =accepted → result
+  =asked → exits.stop
   =between → result
   =checking → trigger ×2
   =closedByExit → did ×3 | size | preview.size | value | asked.trigger
@@ -15868,6 +15869,7 @@ ui/sent/judged.ts
   =live → value.mark | value
   =mine → value
   =missing → preview.effect
+  =ownStop → stop | cover.stop
   =part → out
   =partial → filled
   =pos → value
@@ -15907,7 +15909,7 @@ ui/sent/line.ts
   =whole → size
   =wrong → whole
   Close Buy Sell → size ×2
-  SL # → trigger | asked ×2
+  SL # → trigger | ownStop | asked
   Set # again → stop
   at # → price ×3
   bareLine() units#0 → size
