@@ -1,5 +1,3 @@
 const { mm } = S; const p = mm.t.page;
-await p.getByRole('button', { name: 'Connect', exact: true }).last().click(); await kit.wait(2500);
-for (let i = 0; i < 6; i++) { let a; try { a = await mm.asks(); } catch (e) { a = String(e).slice(0,200); } print('asks', JSON.stringify(a)?.slice(0, 900)); if (!a) { await kit.wait(1500); if (i > 1) break; continue; } try { await mm.yes(); } catch (e) { print('yes', String(e).slice(0,200)); break; } await kit.wait(2500); }
-await mm.t.snap('14-connected');
-print(p.url()); print((await p.locator('body').innerText()).slice(100, 1500));
+print(p.url()); await mm.t.snap('15-now'); print((await p.locator('body').innerText()).slice(100, 700));
+print((await p.getByRole('button').evaluateAll(b => b.map(x => x.getAttribute('aria-label') || x.textContent).join(' | '))).slice(0,900));
