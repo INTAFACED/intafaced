@@ -1,9 +1,9 @@
-await page.getByRole('button', {name:'Sell', exact:true}).last().click(); await page.waitForTimeout(5000);
-await t.snap('sell-1');
 const d = page.getByRole('dialog').last();
-print((await d.innerText()).slice(-900));
-await d.getByRole('button', {name:'All of it'}).click(); await page.waitForTimeout(3000);
-await t.snap('sell-2');
-print('AFTER', (await d.innerText()).slice(-900));
-print(JSON.stringify(await d.locator('input:visible').evaluateAll(x=>x.map(e=>e.value))));
-print((await d.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ')+(e.disabled||e.getAttribute('aria-disabled')==='true'?' (off)':'')))).join(' | '));
+await d.getByRole('button', {name:/^Review/}).click(); await page.waitForTimeout(4000);
+await t.snap('sell-3');
+print((await d.innerText()).slice(-1100));
+const p = await home('phone');
+await p.go('/money'); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button', {name:/^Bitcoin/}).first().click(); await p.page.waitForTimeout(5000);
+await p.snap('sell-phone-0');
+print((await p.page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,30)))).join(' | ').slice(-500));
