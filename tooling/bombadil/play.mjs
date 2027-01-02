@@ -7,7 +7,7 @@ import path from 'node:path';
 import { PLANTS } from './plants.mjs';
 import { asked } from './shorten.mjs';
 import { beside, told } from './tested.mjs';
-import { world } from './world.mjs';
+import { EMPTY, world } from './world.mjs';
 
 /** One version, checked against the sum GitHub publishes with it. */
 export const BOMBADIL = {
@@ -120,15 +120,15 @@ async function twoPeople(kit, room) {
 }
 
 /**
- * A game can end the permission to trade: somebody signs out, or takes it back. Every game after it needs people who may trade, so it begins with new ones,
- * once. `anew` says so in the report: a permission that goes by itself would show there as a number that is too high.
+ * A game can end the permission to trade: somebody signs out, or takes it back. Another takes every dollar out of trading. The game after it needs people who
+ * can trade, so it begins with new ones, once. `anew` says so in the report: a permission or money that goes by itself would show there as a number that is too high.
  */
-const wasTaken = (why) => /signer_not_authorised/.test(String(why));
+const cannotTrade = (why) => String(why).includes('signer_not_authorised') || String(why).includes(EMPTY);
 export async function play(how) {
   try {
     return await game(how);
   } catch (e) {
-    if (!wasTaken(e?.message)) throw e;
+    if (!cannotTrade(e?.message)) throw e;
     globalThis.__ready = null;
     return { ...(await game(how)), anew: 1 };
   }
@@ -221,7 +221,11 @@ async function game({
   const result = told(seen, w.log());
   // Who was signed out stays it, so the next game begins with a sign-in of its own.
   if (result.broken.staysSignedIn) globalThis.__ready = null;
-  if (plant && !again && !result.broken[PLANTS[plant].rule])
-    writeFileSync(`${out}.missed.json`, JSON.stringify(beside(seen, PLANTS[plant].rule)));
+  // What else turned red beside a planted fault is kept too: it may be a fault of its own.
+  if (plant && !again && (!result.broken[PLANTS[plant].rule] || Object.keys(result.broken).length > 1))
+    writeFileSync(
+      `${out}.missed.json`,
+      JSON.stringify({ looks: beside(seen, PLANTS[plant].rule), judge: w.log().looked, weather: w.log().weather }),
+    );
   return { code, out, bin, start, log: w.log(), said, ...result };
 }

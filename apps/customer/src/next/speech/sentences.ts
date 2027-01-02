@@ -106,6 +106,8 @@ export const SENTENCES = {
     'Checking the refund…': 'Revisando el reembolso…',
     'Your refund of {amount} isn’t sent yet. You can send it until {time}.':
       'Tu reembolso de {amount} todavía no se envió. Podés enviarlo hasta las {time}.',
+    '{wallet} may still ask to send this refund. To stop it, reject it there.':
+      '{wallet} todavía puede pedirte que envíes este reembolso. Para frenarlo, rechazalo ahí.',
     'Your refund of {amount} wasn’t sent. You can start it again in a few minutes.':
       'Tu reembolso de {amount} no se envió. En unos minutos podés empezarlo de nuevo.',
     'Hold to send {amount}': 'Mantené apretado para enviar {amount}',
@@ -211,6 +213,8 @@ export const SENTENCES = {
       'No se paga nada antes de que diga que sí. Si no responde en 5 minutos, es un no.',
     'You can pay another way from {time}.': 'Podés pagar de otra forma desde las {time}.',
     '@{owner} didn’t say yes. Nothing was paid.': '@{owner} no dijo que sí. No se pagó nada.',
+    'This card can’t be used right now. Nothing was paid.': 'Esta tarjeta no se puede usar ahora. No se pagó nada.',
+    'To pay now, ask the shop for a new code.': 'Para pagar ahora, pedile al local un código nuevo.',
     'This costs more than your limit per purchase.': 'El importe supera tu límite por compra.',
     'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',
     'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',
@@ -970,9 +974,9 @@ export const SENTENCES = {
       '{amount} vuelven a tu cliente. Salen en unos minutos, cuando el pago esté confirmado. Hasta entonces el dueño todavía puede cancelarlo.',
     '{amount} goes back to the guest. It’s sent from the owner’s app, which has to be open. The guest has it seconds later.':
       '{amount} vuelven a tu cliente. Salen de la app del dueño, que tiene que estar abierta. Tu cliente los recibe segundos después.',
-    '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.':
-      '{amount} ya están en la billetera de tu cliente. Por unos minutos más, la red todavía podría deshacerlo.',
-    '{amount} in the guest’s wallet': '{amount} en la billetera de tu cliente',
+    '{amount} went back to the card or wallet that paid. For a few more minutes the network could still undo it.':
+      '{amount} volvieron a la tarjeta o billetera que pagó. Por unos minutos más, la red todavía podría deshacerlo.',
+    '{amount} back where it was paid from': '{amount} de vuelta donde se pagó',
     'Refund of {amount} declined.': 'Reembolso de {amount} rechazado.',
     'The refund wasn’t asked for. Nothing has moved.': 'El reembolso no se pidió. No se movió nada.',
     'Not asked yet. Press again: it is asked only once.': 'Todavía no se pidió. Apretá de nuevo: se pide una sola vez.',

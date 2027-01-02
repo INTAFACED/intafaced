@@ -320,7 +320,11 @@ export async function level(app: App, person: PersonRow): Promise<void> {
     // A move that landed since our look is in no list of open ones, and what we saw is from before it.
     if (await landedAfter(tx, person, picture)) return;
     // They asked for money to pay with since our look: the wait began anew, and this would take it from under them.
-    const [now] = await tx<{ over_since: Date | null }[]>`SELECT over_since FROM people WHERE user_id = ${person.user_id}`;
+    const [now] = await tx<
+      Pick<PersonRow, 'over_since' | 'held_at'>[]
+    >`SELECT over_since, held_at FROM people WHERE user_id = ${person.user_id}`;
+    // Another service of ours noticed since our look that their account was frozen. This was decided without the wait that begins with the end of it.
+    if (what.move.because === 'level' && now?.held_at?.getTime() !== picture.person.held_at?.getTime()) return;
     if (what.move.way === 'in' && now?.over_since?.getTime() !== person.over_since?.getTime()) return;
     await write(app, tx, { picture, move: what.move });
   });

@@ -12,6 +12,7 @@ import {
 import { BANK_CARDS_SAMPLE, BANK_CARDS_ISSUE, BANK_CARDS_CHANGE_LIMITS } from '@intafaced/contracts/bank-cards-2-procedures';
 import { cardFinish as finish } from '@intafaced/contracts/bank-cards-procedures';
 import type { CheckoutDeps } from '../checkout-deps.ts';
+import { pressed } from '../../pay/asked.ts';
 import { explainNotices, why } from './notices.ts';
 import type { CardPart, PocketCard, CardSettings } from '../../../plug/rooms/card.ts';
 
@@ -23,7 +24,7 @@ function controls(c: PocketCard | CardSettings) {
     ...(c.onlyCategory ? { onlyCategory: c.onlyCategory } : {}),
   };
 }
-export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 'sign'>>): CardPart {
+export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 'sign' | 'brought'>>): CardPart {
   const { userId, api, again, moved, read, sign } = deps;
   const signed = () => {
     const id = userId.read();
@@ -40,22 +41,29 @@ export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 
       throw new Error('The card service is unavailable. Try again later.');
     return check;
   };
+  /** The asks that a yes was signed to since this page was opened. */
+  const signedAsks = new Set<string>();
   const engine: CardPart = {
     ...trial({ api, userId, moved }),
     ...(sign && {
       walletCard: {
         first: WALLET_FIRST,
         read: async () => (await import('./wallet.ts')).readWalletCard(deps),
-        change: async (view, settings) => (await import('./wallet.ts')).changeWalletCard({ ...deps, sign }, view, settings),
+        // A late yes still freezes it. One to new limits, after they went back, changes nothing.
+        change: async (view, settings) =>
+          settings.frozen
+            ? (await import('./wallet.ts')).changeWalletCard({ ...deps, sign }, view, settings)
+            : pressed({ ...deps, sign }, async (now) => (await import('./wallet.ts')).changeWalletCard(now, view, settings)),
       },
       moreCards: {
         read: async () => (await import('./more.ts')).readCards(deps),
-        once: async (card) => (await import('./more.ts')).makeOnce({ ...deps, sign }, card),
+        once: (card) => pressed({ ...deps, sign }, async (now) => (await import('./more.ts')).makeOnce(now, card)),
         end: async (id) => (await import('./more.ts')).endCard({ ...deps, sign }, id),
         endLeave: async () => (await import('./more.ts')).endLeave({ ...deps, sign }),
         find: async (name) => (await import('./more.ts')).findSharer(deps, name),
-        share: async (card) => (await import('./more.ts')).shareCard({ ...deps, sign }, card),
-        answer: async (ask, yes) => (await import('./more.ts')).answerAsk({ ...deps, sign }, ask, yes),
+        share: (card) => pressed({ ...deps, sign }, async (now) => (await import('./more.ts')).shareCard(now, card)),
+        answer: (ask, yes) => pressed({ ...deps, sign }, async (now) => (await import('./more.ts')).answerAsk(now, ask, yes, signedAsks)),
+        signed: (ask) => signedAsks.has(ask.id),
       },
     }),
     approved: live(

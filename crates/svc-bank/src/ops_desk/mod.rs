@@ -298,6 +298,7 @@ fn call(d: &Deps<'_>, people: &dyn Directory, ctx: &Ctx<'_>) -> Option<Result<Js
                 who: user,
                 why: text(input, "reason"),
                 settled: bool_of(input, "settled"),
+                gave: input.has("gave").then(|| bool_of(input, "gave")),
                 now: d.now.0,
             };
             with(d.store, |c| shops::settle(c, text(input, "id"), &said))

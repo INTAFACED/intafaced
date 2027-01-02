@@ -255,3 +255,14 @@ it('turns down a stop at the liquidation, offers the size that clears it, and wa
   expect(close.problems).toMatchObject([{ code: 'next.stop_close_to_liquidation', weight: 'warns' }]);
   expect(sized('150', near(0.01)).problems).toEqual([]);
 });
+
+it('a letter in the stop is said beside the stop, and no button for a part of the money breaks on it', () => {
+  for (const [side, stop] of [
+    ['long', '96s'],
+    ['short', '104s'],
+  ] as const) {
+    const judged = judgeOpen(open(side, '0.25', { stop }), facts(10));
+    expect(judged.order).toBeNull();
+    expect(judged.problems.map((one) => one.code)).toContain('trade.exit.not_number');
+  }
+});

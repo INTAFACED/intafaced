@@ -1,5 +1,5 @@
 // What one machine does for bombadil.mjs, as a step of a walk.
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from './hunt.mjs';
 import { PLANTS } from './plants.mjs';
@@ -23,6 +23,7 @@ export async function step({ kit, print, job, pub }) {
       games: 0,
       tested: 0,
       longest: {},
+      weather: {},
       also: [],
     }));
     for (let round = 0; round < 4; round++)
@@ -35,14 +36,17 @@ export async function step({ kit, print, job, pub }) {
           minutes,
           mood: 'fair',
           plant: row.plant,
+          ...(PLANTS[row.plant].start && { start: PLANTS[row.plant].start }),
           ...(PLANTS[row.plant].phone && PHONE),
           ...(PLANTS[row.plant].money && MONEY),
           ...(PLANTS[row.plant].two && TWO),
+          ...PLANTS[row.plant].begins,
         });
         row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;
-        if (!row.caught) copyFileSync(`${run.out}.missed.json`, path.join(into, 'missed.json'));
+        if (existsSync(`${run.out}.missed.json`)) copyFileSync(`${run.out}.missed.json`, path.join(into, `missed-${row.games}.json`));
         row.tested += run.tested[row.rule] ?? 0;
+        for (const [what, n] of Object.entries(run.weather)) row.weather[what] = (row.weather[what] ?? 0) + n;
         for (const [what, n] of Object.entries(run.longest)) row.longest[what] = Math.max(row.longest[what] ?? 0, n);
         row.also = Object.keys(run.broken).filter((one) => one !== row.rule);
         row.says = row.also.map((one) => run.wrong[one]?.[0] ?? null);
@@ -59,7 +63,7 @@ export async function step({ kit, print, job, pub }) {
       rows
         .map(
           (one) =>
-            `${one.caught ? 'CAUGHT' : 'MISSED'} ${one.plant} (${one.rule}, game ${one.games}, looked ${one.tested} times, behind for ${JSON.stringify(one.longest)}${one.also.length ? `, also red: ${one.also.join(', ')}` : ''})`,
+            `${one.caught ? 'CAUGHT' : 'MISSED'} ${one.plant} (${one.rule}, game ${one.games}, looked ${one.tested} times, behind for ${JSON.stringify(one.longest)}, weather ${JSON.stringify(one.weather)}${one.also.length ? `, also red: ${one.also.join(', ')}` : ''})`,
         )
         .join('\n'),
     );

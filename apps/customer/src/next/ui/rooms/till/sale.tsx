@@ -13,7 +13,18 @@ import { useSpeech } from '../../../speech/speech.ts';
 import { Sign, useKnown } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, shutSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
+import {
+  agreedSays,
+  BACK_THERE,
+  isAgain,
+  mayAskSays,
+  MAY_BE_UNDONE,
+  REFUSED,
+  refundIs,
+  shutSays,
+  undoneSays,
+  waitsSays,
+} from '../../../get-paid/words.ts';
 import { thereSays } from '../../../get-paid/there.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
@@ -102,12 +113,9 @@ function Receipt({
       ) : null}
       {arrived ? (
         <p>
-          {say(
-            buyer
-              ? '{amount} is in your wallet. For a few more minutes the network could still undo it.'
-              : '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.',
-            { amount: money(cash(line.back)) },
-          )}
+          {say(buyer ? '{amount} is in your wallet. For a few more minutes the network could still undo it.' : BACK_THERE, {
+            amount: money(cash(line.back)),
+          })}
         </p>
       ) : null}
       {agreed ? <p>{agreed}</p> : null}
@@ -168,6 +176,7 @@ function Return({
   const { busy, bad, run } = useOne(),
     doing = useKnown(sales.doing),
     leaving = useKnown(sales.leaving ?? NOT_YET),
+    mayAsk = useKnown(sales.inWallet ?? NOT_YET),
     { say, lang, money, no, heard } = useSpeech(),
     byCard = 'how' in line && line.how === 'card',
     /** What could still go back when one was sent. As soon as that is another sum, the next part can go. */ [sent, send] = useState<
@@ -200,6 +209,7 @@ function Return({
             ? say('Your refund of {amount} wasn’t sent. You can start it again in a few minutes.', { amount: much })
             : say('Your refund of {amount} isn’t sent yet. You can send it until {time}.', { amount: much, time: clock(until) })}
         </p>
+        {!over && mayAsk?.back === line.toSend.back ? <p role="alert">{mayAskSays(mayAsk.name, { say })}</p> : null}
         {over ? null : (
           <div className="till-return">
             <Hold
@@ -454,11 +464,13 @@ function SharedSays({ card, asks }: { card: TillChoice; asks: boolean }): JSX.El
 function Going({
   sales,
   code,
+  until,
   payment,
   by,
 }: {
   sales: TillPart['sales'];
   code: string;
+  /** When the code runs out. */ until: number;
   payment?: Payment;
   /** Whom they have just asked. */ by?: string | undefined;
 }): JSX.Element {
@@ -496,6 +508,17 @@ function Going({
       <div role="status">
         <p>{say('@{owner} didn’t say yes. Nothing was paid.', { owner: heard.by })}</p>
         {payment ? <p className="rk-note">{say('You can pay another way from {time}.', { time: clock(payment.payBefore) })}</p> : null}
+      </div>
+    );
+  // Not of a payment that only hasn't been seen: the service has said that it never sends this one.
+  if (payment?.refused)
+    return (
+      <div role="status">
+        <p>{say('This card can’t be used right now. Nothing was paid.')}</p>
+        {Date.parse(payment.payBefore) < until ? (
+          <p className="rk-note">{say('You can pay another way from {time}.', { time: clock(payment.payBefore) })}</p>
+        ) : null}
+        <p className="rk-note">{say('To pay now, ask the shop for a new code.')}</p>
       </div>
     );
   return <p role="status">{say('Checking payment… Don’t pay again.')}</p>;
@@ -576,7 +599,7 @@ function Pay({
       of[picked].short ||
       (picked === 'card' && (!card || !!card.limit)) ||
       (compares && six.trim().length < 6);
-  if (sent) return <Going sales={sales} code={page.code} by={sent.by} />;
+  if (sent) return <Going sales={sales} code={page.code} until={until} by={sent.by} />;
   return (
     <>
       <div className="rk-pick" role="radiogroup" aria-label={say('Pay with')}>
@@ -782,7 +805,7 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
       ) : gone && (going || !payable) ? (
         <p role="alert">{say(undoneSays(isAgain(gone)))}</p>
       ) : going ? (
-        <Going sales={sales} code={code} payment={going} />
+        <Going sales={sales} code={code} until={until} payment={going} />
       ) : page.shut === 'paid' ? (
         <p>{say('This sale has been paid.')}</p>
       ) : page.shut === 'busy' ? (

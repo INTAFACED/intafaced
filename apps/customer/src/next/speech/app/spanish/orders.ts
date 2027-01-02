@@ -923,14 +923,14 @@ export default {
   'Your account is frozen, so nothing could be cancelled here. Nothing was sent.':
     'Tu cuenta está bloqueada, así que no se pudo cancelar nada aquí. No se envió nada.',
   'Your account is frozen, so this coin can’t be sold here.': 'Tu cuenta está bloqueada, así que esta moneda no se puede vender aquí.',
-  'Every place for a device is taken. {name} has to be allowed again after this.':
-    'Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir {name} de nuevo.',
-  'Every place for a device is taken. {name}, last used {when}, has to be allowed again after this.':
-    'Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir de nuevo {name}, usado por última vez {when}.',
+  'Every place for a device is taken. {device} has to be allowed again after this.':
+    'Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir de nuevo {device}.',
+  'Every place for a device is taken. {device}, last used {when}, has to be allowed again after this.':
+    'Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir de nuevo {device} (último uso: {when}).',
   'Every place for a device is taken. The one you used longest ago has to be allowed again after this.':
     'Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir de nuevo el que usaste hace más tiempo.',
   'Every place for a device is taken. The one you used longest ago, last used {when}, has to be allowed again after this.':
-    'Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir de nuevo el que usaste hace más tiempo, por última vez {when}.',
+    'Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir de nuevo el que usaste hace más tiempo (último uso: {when}).',
   'The exchange has no place left for it, and none of the others is a browser of yours. End one you no longer need first.':
     'El exchange ya no tiene lugar para él, y ninguno de los otros es un navegador tuyo. Termina primero uno que ya no necesites.',
   'What INTAFACED takes of an order can’t be read right now.': 'Ahora no se puede leer lo que INTAFACED cobra de una orden.',

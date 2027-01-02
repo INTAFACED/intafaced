@@ -72,6 +72,8 @@ export default {
     'La cuenta de trading de {whose} no está conectada, así que no se cuenta',
   'Your other wallets couldn’t be read': 'No se pudieron leer tus otras billeteras',
   'Whether you have other wallets couldn’t be read': 'No se pudo leer si tienes otras billeteras',
+  'Your other wallets couldn’t be read.': 'No se pudieron leer tus otras billeteras.',
+  'Whether you have other wallets couldn’t be read.': 'No se pudo leer si tienes otras billeteras.',
   'Your wallet {short} is blocked, so it isn’t counted': 'Tu billetera {short} está bloqueada, así que no se cuenta',
   'Whether {amount} {asset} has arrived in your other wallet is unknown': 'No se sabe si {amount} {asset} llegaron a tu otra billetera',
   '“Came in” has the {cash} that lay in {whose} when its first month began.':
@@ -302,7 +304,7 @@ export default {
   'A payment has no part of a cent.': 'Un pago no tiene fracciones de centavo.',
   'A price gap can push losses past the strategy’s limit. The full {cash} allocation is at risk. Your daily loss limit also applies.':
     'Un salto de precio puede llevar las pérdidas más allá del límite de la estrategia. Los {cash} asignados están en riesgo por completo. Tu límite de pérdida diaria también se aplica.',
-  'A quarter': 'Un trimestre',
+  'A quarter': 'Un cuarto',
   'A separate group where made-up people join and pay. See it from both sides.':
     'Un grupo aparte donde personas inventadas se unen y pagan. Míralo desde los dos lados.',
   'A stolen everyday wallet could take {cash} today.': 'Una billetera diaria robada podría sacar {cash} hoy.',
@@ -1286,8 +1288,8 @@ export default {
   'Set aside until due day': 'Apartado hasta el día de vencimiento',
   'Set aside, so it’s already out of what you can spend. You can cancel until it leaves.':
     'Apartado, así que ya está fuera de lo que puedes gastar. Puedes cancelar hasta que salga.',
-  'Set aside. New recipient, so it can leave from about {day}. Not you? Cancel it.':
-    'Apartado. Destinatario nuevo, así que puede salir desde alrededor del {day}. ¿No fuiste tú? Cancélalo.',
+  'Set aside. New recipient or larger amount, so it can leave from about {day}. Not you? Cancel it.':
+    'Apartado. Destinatario nuevo o importe mayor, así que puede salir desde alrededor del {day}. ¿No fuiste tú? Cancélalo.',
   'Set my Friday': 'Fijar mi viernes',
   'Set up this bill and Friday': 'Preparar esta factura y el viernes',
   'Share (%){a}': 'Parte (%){a}',
@@ -1509,8 +1511,8 @@ export default {
   'This link has ended': 'Este enlace terminó',
   'This link was already used, or the seller made you a new one. Ask them for it. Nothing was charged.':
     'Este enlace ya se usó, o quien vende te creó uno nuevo. Pídeselo. No se cobró nada.',
-  'This may miss its due time because the recipient is new. It could leave from about {day}.':
-    'Puede no salir a tiempo porque el destinatario es nuevo. Podría salir desde alrededor del {day}.',
+  'This may miss its due time because the recipient is new or the amount is larger. It could leave from about {day}.':
+    'Puede no salir a tiempo porque el destinatario es nuevo o el importe es mayor. Podría salir desde alrededor del {day}.',
   'This month isn’t paid: your account was frozen when it was due. It won’t be charged automatically. You have access until {day}.':
     'Este mes no está pagado: tu cuenta estaba congelada cuando vencía. No se cobrará automáticamente. Tienes acceso hasta el {day}.',
   'This much can’t safely leave trading right now. Check your open trades.':
@@ -1778,6 +1780,9 @@ export default {
   'Your phone asks you…': 'Tu teléfono te pregunta…',
   'Your shift has ended': 'Tu turno terminó',
   'Your shop': 'Tu tienda',
+  'Your shop’s till': 'La caja de tu tienda',
+  'Your rupiah till': 'Tu caja en rupias',
+  'Take a payment at your shop.': 'Acepta un pago en tu tienda.',
   'Your transfer from Trading waits for you.': 'Tu transferencia desde Trading te espera.',
   'Your wallet asks a second time, because it pays the network fee.':
     'Tu billetera pregunta una segunda vez, porque paga la comisión de red.',
@@ -1994,6 +1999,8 @@ export default {
     'Se pagó y después se revirtió. {cash} debían estar de vuelta el {billTime}. Estamos preguntando al socio.',
   'It was paid, and then reversed. {cash} is back in your wallet. Check with the shop.':
     'Se pagó y después se revirtió. {cash} están de vuelta en tu billetera. Consulta con la tienda.',
+  'It was paid, and then reversed. {cash} is back in your Spending. Check with the shop.':
+    'Se pagó y después se revirtió. {cash} están de vuelta en tu Spending. Consulta con la tienda.',
   'Not paid. The shop’s money is with the partner in your name.': 'No se pagó. El dinero de la tienda está con el socio a tu nombre.',
   'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.':
     'Enviado directo al socio que paga a la tienda. Aún no ha dicho si la tienda cobró.',

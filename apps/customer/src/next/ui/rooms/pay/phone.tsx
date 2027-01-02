@@ -62,9 +62,10 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     begin.current = begins;
   });
   useEffect(() => {
-    if (kind !== 'to' || !id || !pay || asked.current === id) return;
-    asked.current = id;
-    begin.current.people({ names: [id] });
+    const which = kind === 'to' && id ? id : kind === 'ask' ? '/ask' : null;
+    if (!which || !pay || asked.current === which) return;
+    asked.current = which;
+    begin.current.people(kind === 'ask' ? { way: 'ask' } : { names: [which] });
   }, [kind, id, pay]);
   const prepared = usePrepared(kind === 'ai' && id ? id : null, (page) => open(page, -1));
   if (kind === 'invoice' && id)

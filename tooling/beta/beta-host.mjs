@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { OWN_EMAIL_HEADER, PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import { AGENTS_INVITE_PREFIX, TOKEN_RE, invitedPaths, readInvited, readRevoked, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
+import { chainKeptPath } from '../scripts/local-test-chain-kept.mjs';
+import { chainRecordPath } from '../scripts/local-test-facts.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
 import { ROOMS, partSettings } from './beta-rooms-list.mjs';
 import { roomsOnly } from './beta-rooms-parts.mjs';
@@ -864,6 +866,8 @@ const limitPaths = (paths) => ({
   invited: paths.invited,
   venueLog: path.join(paths.state, 'logs', 'test-venue.log'),
   protocolLog: path.join(paths.state, 'logs', 'protocol.log'),
+  chainKept: chainKeptPath(paths.state),
+  chainRecord: chainRecordPath(paths.state),
   backupRecord: backupPaths(paths.root).record,
   backupOffBox: backupPaths(paths.root).offBox,
 });

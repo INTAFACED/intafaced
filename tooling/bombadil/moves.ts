@@ -173,6 +173,19 @@ export const steps = extract((state) => {
     ),
     review: !!transfer || !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
     mood: window.__truth?.mood ?? '',
+    /** An order waits whose stop waits with it: the moment when it matters that it fills bit by bit, or before its cancel comes. */
+    guarded: window.__truth?.guarded?.does ?? null,
+    seeks: window.__truth?.seeks === true,
+    /** The ticket holds an order of ours that will wait with its stop (`guardedDrafts`): now it has to go out. */
+    willWait:
+      Date.now() < (window.__willWait?.until ?? 0) &&
+      form?.querySelector('.field[data-label="Size"] input')?.value === window.__willWait.size,
+    /** Coins with a trade whose stop works and stands at a fixed price, so that it can be moved. */
+    stands: ['BTC', 'ETH', 'SOL'].filter((coin) =>
+      (window.__truth?.orders ?? []).some(
+        (o) => o.market === `${coin}-PERP` && o.role === 'stop_loss' && o.reduceOnly && !o.waits && !o.trails,
+      ),
+    ),
     second: window.__truth ? ((window.__truth.at - window.__truth.began) / 1000) % 60 : 60,
     // Something on the page has been waiting for a while (ears.js knows since when).
     stuck: Object.values(window.__waits?.() ?? {}).some((since) => Date.now() - since > 5000),
@@ -201,7 +214,7 @@ const fill = ownStep('fill the ticket', async (document, window, label, value) =
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 });
 /** A whole order as a trader types it: the side, market or limit, dollars, and a stop so many percent away. Review and Confirm are pressed by real presses. */
-const draft = ownStep('write an order', async (document, window, side, type, dollars, away) => {
+const draft = ownStep('write an order', async (document, window, side, type, dollars, away, from = 0.3) => {
   const form = document.querySelector('form[aria-label^="Order for"]');
   if (!form) return;
   const frame = () => new Promise((ok) => window.setTimeout(ok, 60));
@@ -242,6 +255,9 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
     if (here() && tick?.checked) tick.click();
     await frame();
   }
+  // Several orders across a price range have no one limit price.
+  button('− Ladder')?.click();
+  await frame();
   // The ticket says the mark only while no whole order stands in it, so what was written before goes first.
   await write('Size', '');
   const told = () => {
@@ -254,13 +270,14 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
   if (!(mark > 0)) return;
   const at = (percent) => String(Number((mark * (1 + percent / 100)).toPrecision(5)));
   const sign = side === 'long' ? 1 : -1;
-  if (type === 'limit') await write('Limit price', at(-0.3 * sign));
+  if (type === 'limit') await write('Limit price', at(-from * sign));
   const stop = form.querySelector('label[title="Stop loss"] input');
   if (!here()) return;
   if (!stop) throw new Error('no box for a stop');
   if (stop.checked !== away > 0) stop.click();
   await frame();
   if (away > 0) await write('Stop loss price', at(-away * sign));
+  if (from > 1) window.__willWait = { size: form.querySelector('.field[data-label="Size"] input')?.value, until: Date.now() + 8000 };
 });
 /**
  * What a step of ours does in the sheet on top on the phone. Bombadil goes on before a slow step has ended, so the newer one ends the older, and somebody
@@ -465,9 +482,14 @@ const signsIn = ownStep('signs in', async (document, window, i) => {
   if (!seen('input[name=username]').length) return;
   if (!seen('input[type=password]').length) button('Password')?.click();
   for (let n = 0; n < 15 && !seen('input[type=password]').length; n++) await frame();
-  const { identifier, password } = await (await window.fetch(`/__world/who?i=${i}`)).json();
+  const { identifier, password, changes } = await (await window.fetch(`/__world/who?i=${i}`)).json();
   // A robot that pressed elsewhere meanwhile is no longer at the door.
-  if (!write('input[name=username]', identifier) || !write('input[type=password]', password)) return;
+  if (!write('input[name=username]', identifier)) return;
+  // The app may say it back at the door ("We sent a code to …"): for as long as nobody came in, and only then, rules.ts lets it.
+  const told = JSON.parse(window.sessionStorage.getItem('typed at the door') ?? 'null');
+  const names = told?.changes === changes ? told.names : [];
+  window.sessionStorage.setItem('typed at the door', JSON.stringify({ changes, names: [...names, identifier] }));
+  if (!write('input[type=password]', password)) return;
   await frame();
   button('Sign in')?.click();
 });
@@ -499,6 +521,53 @@ const [closes, halves, adds, cancels] = ['elsewhere closes', 'elsewhere halves',
 
 const late = sky('late');
 const [arrive, leave, blocks] = ['dollars arrive', 'dollars leave', 'slow chain'].map(sky);
+
+/** What the exchange does by itself (EVENTS in world.mjs): an order fills bit by bit or before its cancel comes, a trade ends while nobody can hear it. */
+const [halfFills, tooLate, stopped, liquidated] = ['fills half', 'cancel too late', 'stopped while away', 'liquidated while away'].map(sky);
+
+/** They cancel an order that waits with its stop, and it fills before the cancel comes. The yes in the review is a real press, as always. */
+const cancelsLate = ownStep('cancel an order that fills first', async (document, window) => {
+  const ref = window.__truth?.guarded?.ref;
+  const row = () => [...document.querySelectorAll('table.openOrders tr[data-order-ref]')].find((tr) => tr.dataset.orderRef === ref);
+  if (ref && !row()) {
+    [...document.querySelectorAll('[role=tab]')].find((e) => /^Open orders/.test(e.textContent))?.click();
+    await new Promise((ok) => window.setTimeout(ok, 150));
+  }
+  if (!ref) return;
+  await window.fetch('/__world/weather', { method: 'POST', body: JSON.stringify({ kind: 'cancel too late', coin: 'BTC', by: 1, ref }) });
+  row()?.querySelector('button[aria-label^="Cancel "]')?.click();
+});
+
+/** They cancel what is left of an order of which a part has filled. */
+const cancelsRest = ownStep('cancel the rest of an order', async (document, window) => {
+  const ref = window.__truth?.guarded?.ref;
+  const row = () => [...document.querySelectorAll('table.openOrders tr[data-order-ref]')].find((tr) => tr.dataset.orderRef === ref);
+  if (ref && !row()) {
+    [...document.querySelectorAll('[role=tab]')].find((e) => /^Open orders/.test(e.textContent))?.click();
+    await new Promise((ok) => window.setTimeout(ok, 150));
+  }
+  if (!ref) return;
+  await window.fetch('/__world/weather', { method: 'POST', body: JSON.stringify({ kind: 'cancels the rest', coin: 'BTC', by: 1, ref }) });
+  row()?.querySelector('button[aria-label^="Cancel "]')?.click();
+});
+
+/** They move the stop of a trade halfway to the price, as somebody does who is ahead. Left to chance it hardly happened. The yes is a real press. */
+const movesStop = ownStep('move a stop', async (document, window, coin) => {
+  const { orders = [], prices = {} } = window.__truth ?? {};
+  const stop = orders.find((o) => o.market === `${coin}-PERP` && o.role === 'stop_loss' && o.reduceOnly && !o.waits && !o.trails);
+  const row = document.querySelector(`table.openPositions button[aria-label^="Edit ${coin} exits"]`);
+  if (!stop || !prices[coin] || !row) return;
+  row.click();
+  await new Promise((ok) => window.setTimeout(ok, 300));
+  const box = document.querySelector('dialog[open] .stopField .field input');
+  if (!box) return;
+  box.focus();
+  const to = String(Number(((Number(stop.price) + prices[coin]) / 2).toPrecision(4)));
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(box, to);
+  box.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await new Promise((ok) => window.setTimeout(ok, 150));
+  [...document.querySelectorAll('dialog[open] button.primary')].find((e) => !e.disabled && /^Review exits/.test(e.innerText))?.click();
+});
 
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
 const PRICE = '(57000|59000|60500|63000|2900|3050|3300|140|149|151|170|0|[1-9][0-9]{1,4}(\\.[0-9]{1,3})?)';
@@ -562,6 +631,32 @@ const rough = () => steps.current.second < 18;
 const storms = offers(() =>
   !mood('storm', 'all') ? [] : [lost, never, ...(rough() ? [slow, down, half, cut] : [])].map((storm) => storm('BTC', 1)),
 );
+const events = offers(() =>
+  mood('money', 'two people')
+    ? []
+    : [
+        ...[halfFills, tooLate].map((does) => does('BTC', 1)),
+        // Not so late in a game that nobody sees any more what the page says afterwards.
+        ...(steps.current.second < 35 ? [stopped('BTC', 1), liquidated('BTC', 1)] : []),
+      ],
+);
+const parts = offers(() =>
+  !steps.current.guarded || steps.current.review || mood('money', 'two people')
+    ? []
+    : [{ late: cancelsLate, rest: cancelsRest }[steps.current.guarded]?.() ?? halfFills('BTC', 1)],
+);
+const stops = offers(() =>
+  steps.current.small || steps.current.review || mood('money', 'two people') ? [] : steps.current.stands.map((coin) => movesStop(coin)),
+);
+/** An order that waits with its stop, so far away that no small jump fills it whole at once. */
+const guardedDrafts = offers(() =>
+  writes() && !mood('two people')
+    ? ['long', 'short'].flatMap((side) => ['1000', '4000'].flatMap((usd) => [4, 8].map((away) => draft(side, 'limit', usd, away, 1.5))))
+    : [],
+);
+/** Left to chance hardly one waits in a game, and then nothing says whether our own service covers what fills. */
+const seeks = (way, sent) =>
+  way.filter(() => steps.current.seeks && !steps.current.guarded && !steps.current.review && steps.current.willWait === sent);
 const others = offers(() =>
   !mood('two devices', 'all') ? [] : COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))),
 );
@@ -699,6 +794,12 @@ export const actions = weighted([
   [2, books],
   [8, storms],
   [5, others],
+  [8, events],
+  // At once, while it waits: a price that jumps soon fills it whole, and then our own service had nothing to do.
+  [500, parts],
+  [14, stops],
+  [400, seeks(guardedDrafts, false)],
+  [400, seeks(press('review'), true)],
   [3, waitOnce],
   [12, offers(() => [settle()])],
 ]);

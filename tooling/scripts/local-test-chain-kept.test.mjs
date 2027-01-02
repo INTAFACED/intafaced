@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { anvilArgs, anvilBin } from './local-test-chain.mjs';
-import { keepChain, keepChainEvery, putChainBack, runFromNow, watchChain } from './local-test-chain-kept.mjs';
+import { chainKeptAt, keepChain, keepChainEvery, putChainBack, runFromNow, watchChain } from './local-test-chain-kept.mjs';
 
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-kept-'));
@@ -35,6 +35,8 @@ test('a chain that starts anew goes on with what every wallet held', async (t) =
   const next = chain();
   assert.deepEqual(await putChainBack({ ask: next.ask, file, say: quiet }), { block: 41, savedAt: 7 });
   assert.deepEqual(next.held, { block: 41, wallets: { ann: '6.00' } });
+  assert.equal(chainKeptAt(file), 7, 'what the warning about an old copy reads');
+  assert.equal(chainKeptAt(`${file}.none`), null);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
 

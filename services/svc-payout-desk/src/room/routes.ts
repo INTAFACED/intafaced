@@ -10,6 +10,7 @@ import { sha256 } from '../ids.js';
 import { approverIsThere, join, nameApprover, openDesk, ownDesk, readInvitation } from './desks.js';
 import { awake, stillGood } from './held.js';
 import type { Me } from './people.js';
+import { stop } from './stops.js';
 import { paidBy, receivedBy, roomPayout, roomView, seenBy } from './views.js';
 
 /** The desk behind the app's front door. Who asks is what that door has signed, and nothing a request says. */
@@ -59,7 +60,7 @@ export function registerRoom(server: FastifyInstance, app: App, room: Room): voi
     const account = who(req).id;
     const payout = await seenBy(app, account, params.id);
     await awake(app, room, account);
-    const signed = { payoutId: payout.id, version: input.version, firmId: payout.firm_id };
+    const signed = { payoutId: payout.id, version: input.version, firmId: payout.firm_id, role: payout.role };
     await stillGood(app, room, signed);
     await approve(app, payout.approval_code, {
       version: input.version,
@@ -76,6 +77,13 @@ export function registerRoom(server: FastifyInstance, app: App, room: Room): voi
     const account = who(req).id;
     const { holder, id } = await ownPayout(account, params.id);
     await withdraw(app, holder, id);
+    return roomPayout(app, account, id);
+  });
+  // Neither a freeze nor a stop for everybody holds it up: it only makes sure that something is never paid.
+  serve(calls.ROOM_PAYOUT_STOP, async ({ input, params, req }) => {
+    const account = who(req).id;
+    const { id } = await ownPayout(account, params.id);
+    await stop(app.sql, app.chain.dollar, { payoutId: id, version: input.version, signature: hexOf(input.signature) });
     return roomPayout(app, account, id);
   });
   serve(calls.ROOM_PAYOUT_GO_ON, async ({ params, req }) => {

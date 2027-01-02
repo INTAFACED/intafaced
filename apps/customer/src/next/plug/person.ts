@@ -102,6 +102,8 @@ export type Field =
 export interface Before {
   /** Why it can't be done now; null when it can. A last way in, for example. */
   refused: string | null;
+  /** What weighs more than all the rest, so it stands first and apart. `first`: what would spare them it, where that can be done now. It is never a condition. */
+  warns?: { words: string; first?: 'add passkey' };
   /** Everything else it does: "Signs out your 2 other devices". */
   takes: readonly string[];
 }
@@ -328,6 +330,8 @@ export interface WayIn {
 export type SignInLock = { is: 'open' | 'loading' | 'unread' } | { is: 'locked'; by: 'you' | 'us' | null; until: Time | null };
 export interface Security {
   ways: readonly WayIn[];
+  /** They could lift a freeze of their own. Without it only Support can. */
+  canUnfreeze: boolean;
   /** Null: no authenticator, so there are none. */
   recoveryCodesLeft: number | null;
   /** In our real mails, so that a false one stands out. Only here, never at the door. */
@@ -420,6 +424,11 @@ export interface Keys {
   list: readonly Key[];
   /** Null: we haven't set one, and then none can be made. */
   most: number | null;
+}
+/** The link they send to a friend. Who came by it is the friend's to tell, so only how many is known. */
+export interface Inviting {
+  /** Null: they have none yet. */ link: string | null;
+  joined: number;
 }
 /** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
 export interface Trader {
@@ -556,6 +565,8 @@ export type PersonOrder =
   | { do: 'appeal'; words: string }
   | { do: 'close account' }
   | { do: 'keep account' }
+  /** Everybody has one: a second press gives the same link. */
+  | { do: 'make my link' }
   // keys
   /** One that only reads, for a program of theirs. It is shown once, and ends by itself. */
   | { do: 'make key'; name: string }
@@ -623,6 +634,7 @@ export interface Person {
   reach: Live<readonly Reach[]>;
   happened: Live<readonly Happened[]>;
   keys: Live<Keys>;
+  inviting: Live<Inviting>;
   keyUse(id: string): Live<readonly KeyUse[]>;
   traders: Live<readonly Trader[]>;
   telling: Live<Telling>;

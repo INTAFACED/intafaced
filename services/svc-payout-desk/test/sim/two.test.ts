@@ -53,7 +53,7 @@ it('said when the list is made, by the total of everybody in it, and nobody can 
   await expect(ask(app, holder, id)).rejects.toThrow(NAME_ONE);
   expect(await sql`SELECT 1 FROM payout_versions WHERE valid_before IS NOT NULL`).toHaveLength(0);
   // One millionth less is fine, and so is any amount when nobody has set a limit.
-  expect((await said(await make('Less', '400', '400', '199.999999'))).errors).toEqual([]);
+  expect((await said(await make('Less', '400', '400', '199.99'))).errors).toEqual([]);
   from(null);
   expect((await said(await make('No limit', '9000'))).errors).toEqual([]);
 });

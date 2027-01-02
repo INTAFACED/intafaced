@@ -179,6 +179,8 @@ export interface GetPaidPart {
   follow?(code: string): void;
   /** The refunds that are being sent from here, by `Came.toSend.back`. Nobody has to press for those, and none is on its way before our network has seen it. */
   readonly leaving?: Live<readonly string[]>;
+  /** The refund that a wallet they brought was asked to send by itself, and its name. Nothing here takes that question back, so only a no in that wallet stops it. */
+  readonly inWallet?: Live<{ readonly back: string; readonly name: string } | null>;
   /** Whether what goes back of it leaves by itself: our service sends it, or this app does (`follow`). Otherwise their own wallet is asked once more when it can go. */
   leavesByItself?(payment: Came): boolean;
 

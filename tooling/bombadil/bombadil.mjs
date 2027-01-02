@@ -6,6 +6,7 @@
  *
  *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on seven machines at once: the desk, the phone, the money rooms, and two people who share one browser, about 9 minutes in all
  *        [--minutes 4] [--mood fair|storm|"two devices"|all|money|"two people"] [--phone] [--room /trade/futures] [--start "ten trades"]   without it the games go round the STARTS in world.mjs
+ *        [--like-beta]    the exchange covers each part that fills by itself, as on the beta. Without it that is left to our own service, as on the real one
  *        [--machines 6]   the same hunt on so many at once: how to meet something again that the night found near money
  *   node tooling/bombadil/bombadil.mjs plants ["a wait, a wallet"] [--branch <b>] puts faults in on purpose, all or those that begin so: each has to be caught by its rule, or it is blind
  *   node tooling/bombadil/bombadil.mjs night [<run>]   on the Linux box: what a night found near money, with its steps, amounts and pictures. Without a number the last one
@@ -136,9 +137,22 @@ const files = jobs.map((job, i) => {
 });
 const walk = path.join(import.meta.dirname, '../walk/walk.mjs');
 const branch = option('branch');
-const ran = spawn(process.execPath, [walk, 'run', ...files, '--own-prices', '--into', dir, ...(branch ? ['--branch', branch] : [])], {
-  stdio: ['ignore', 'pipe', 'inherit'],
-});
+const ran = spawn(
+  process.execPath,
+  [
+    walk,
+    'run',
+    ...files,
+    '--own-prices',
+    ...(args.includes('--like-beta') ? [] : ['--like-real']),
+    '--into',
+    dir,
+    ...(branch ? ['--branch', branch] : []),
+  ],
+  {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  },
+);
 let said = '';
 ran.stdout.on('data', (d) => (said += d));
 await new Promise((end) => ran.on('close', end));

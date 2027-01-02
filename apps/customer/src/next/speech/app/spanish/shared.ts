@@ -320,7 +320,7 @@ export default {
   'You copy {copies} traders.': 'Copias a {copies} traders.',
   'Wallet orders': 'Órdenes de la billetera',
   'Order from your own wallet': 'Orden desde tu propia billetera',
-  'Set a buy price and let the order wait.': 'Pon un precio de compra y deja la orden esperando.',
+  'Set a buy price and let the order wait.': 'Pon un precio de compra y espera.',
   '{orders} open order.': '{orders} orden abierta.',
   '{orders} open orders.': '{orders} órdenes abiertas.',
   'Set a daily withdrawal limit.': 'Pon un límite diario de retiro.',
@@ -1983,6 +1983,11 @@ export default {
   'Your wallet must approve this device before its first order.': 'Tu billetera debe aprobar este dispositivo antes de su primera orden.',
   'Signs out every device and blocks new activity until you unfreeze':
     'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva hasta que descongeles',
+  'Signs out every device and blocks new activity': 'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva',
+  'Signs out every device and blocks new activity. Only Support can unfreeze it':
+    'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva. Solo Soporte puede descongelarla',
+  'Add a passkey first': 'Añade antes una llave de acceso',
+  'Back to the freeze': 'Volver a congelar',
   'Signs them out and checks your account with you step by step': 'Cierra su sesión y revisa tu cuenta contigo paso a paso',
   'View only. Your own account doesn’t change': 'Solo ver. Tu propia cuenta no cambia',
   'read by our team': 'lo lee nuestro equipo',
@@ -2111,7 +2116,7 @@ export default {
     'Nadie te ha nombrado aún. Un amigo que te nombre te envía un enlace, que se abre aquí.',
   'Someone named you for their protected money: as a friend who helps recover the account if they lose their main key, as their heir, or with an allowance. It is free and gives nobody access to your wallet.':
     'Alguien te nombró para su dinero protegido: como amigo que ayuda a recuperar la cuenta si pierde su clave principal, como heredero o con una asignación. Es gratis y no da a nadie acceso a tu billetera.',
-  'Name them': 'Ponle un nombre',
+  'Name them': 'Elegir persona',
   'Copy their recovery link': 'Copiar su enlace de recuperación',
   'Don’t know whose account this is?': '¿No sabes de quién es esta cuenta?',
   'You get no more warnings about it. Your allowance stays, and their link adds it back.':
@@ -3996,6 +4001,7 @@ export default {
   'Names can’t be looked up here. Paste the address.': 'Aquí no se pueden buscar nombres. Pega la dirección.',
   'Not a valid address.': 'No es una dirección válida.',
   'This address has a typo. Copy it again.': 'Esta dirección tiene un error. Cópiala otra vez.',
+  'This isn’t the address of a wallet. Nothing was sent.': 'Esa no es la dirección de una billetera. No se envió nada.',
   'Nobody owns this address. Anything sent there is lost.': 'Esta dirección no es de nadie. Lo que se envíe ahí se pierde.',
   'New address. Type its last four characters.': 'Dirección nueva. Escribe sus últimos cuatro caracteres.',
   'We couldn’t check whether you have sent to this address before. Check every character, then type the last four.':

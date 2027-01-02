@@ -12,12 +12,13 @@ import { wire } from '../money.js';
 import { iso, type Db } from '../store/db.js';
 import { payoutView, summaries } from '../store/views.js';
 import { deskOf, deskView } from './desks.js';
+import { keptFor } from './stops.js';
 
 /** What somebody sees of payouts that are theirs, or that they sign as the second person. Nothing in here changes anything. */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 type Role = RoomSummary['role'];
-type Seen = PayoutRow & { readonly role: Role; readonly firm: string; readonly signed: boolean };
+type Seen = PayoutRow & { readonly role: Role; readonly firm: string; readonly signed: boolean; readonly counted: boolean };
 
 /**
  * Every payout this account has a part in, and no other: what its own desk made, and what was asked for with it as the second person. A list that isn't
@@ -26,7 +27,9 @@ type Seen = PayoutRow & { readonly role: Role; readonly firm: string; readonly s
 const theirs = (db: Db, account: string) => db`
   SELECT p.*, f.name AS firm, CASE WHEN d.account_id = ${account} THEN 'owner' ELSE 'approver' END AS role,
     EXISTS (SELECT 1 FROM approvals s WHERE s.payout_id = p.id AND s.version = p.version
-      AND s.role = CASE WHEN d.account_id = ${account} THEN 'firm' ELSE 'second' END) AS signed
+      AND s.role = CASE WHEN d.account_id = ${account} THEN 'firm' ELSE 'second' END) AS signed,
+    d.account_id = ${account} AND EXISTS (SELECT 1 FROM room_promises r WHERE r.payout_id = p.id AND r.version = p.version
+      AND (r.said IS NULL OR r.said = 'yes')) AS counted
   FROM payouts p JOIN firms f ON f.id = p.firm_id JOIN room_desks d ON d.firm_id = p.firm_id
   LEFT JOIN room_approvers a ON a.firm_id = p.firm_id LEFT JOIN landings g ON g.payout_id = p.id
   JOIN payout_versions v ON v.payout_id = p.id AND v.version = coalesce(g.version, p.version)
@@ -55,7 +58,7 @@ const waitsFor = (p: Seen): boolean => p.state === 'awaiting_approval' && !p.sig
 function summaryOf(p: Seen, s: Awaited<ReturnType<typeof summaries>>[number]): RoomSummary {
   const { id, title, state, final, version, createdAt, people, total, errors, warnings, noteCode, result } = s;
   const shown = { id, title, state, final, version, createdAt, people, total, errors, warnings, noteCode, result };
-  return { ...shown, firm: p.firm, role: p.role, waitsForMe: waitsFor(p) };
+  return { ...shown, firm: p.firm, role: p.role, waitsForMe: waitsFor(p), counted: p.counted };
 }
 
 export async function roomView(app: App, account: string): Promise<DeskRoom> {
@@ -87,6 +90,8 @@ export async function roomView(app: App, account: string): Promise<DeskRoom> {
 
 export async function roomPayout(app: App, account: string, id: string | undefined): Promise<RoomPayout> {
   const row = await seenBy(app, account, id);
+  // Before the state. It can be paid between the two, and then this says more than is kept for a moment, and never less.
+  const held = row.role === 'owner' ? await keptFor(app.sql, app.chain.dollar, row.id) : [];
   const view = await payoutView(app, row);
   const [firm, version, cursor] = await Promise.all([
     firmById(app.sql, row.firm_id),
@@ -109,6 +114,7 @@ export async function roomPayout(app: App, account: string, id: string | undefin
     terms: isOpen && inTime ? { payout: row.chain_payout_id, firm: firm.wallet, second: version.second_approver } : null,
     newer: isOpen ? await alsoInNewer(app.sql, row, version) : [],
     stoppedBy: stoppedFor(row),
+    held: view.state === 'seen' || view.state === 'paid' ? held.filter((one) => one.version !== view.version) : held,
     transaction: view.transaction?.hash ?? null,
   };
 }

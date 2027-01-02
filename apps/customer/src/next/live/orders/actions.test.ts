@@ -967,6 +967,42 @@ describe('closing a part', () => {
     expect(x.resting(BTC)).toMatchObject([{ price: '54000', remaining: '0.2', reduceOnly: true }]);
   });
 
+  // Catches: an order that is cancelled for its new price and never placed again, because the exchange's list still showed the old one. Seen on its test
+  // network on 2 January 2027. One that never shows it as gone still gets no second order beside it.
+  it.each([
+    [10_000, 'accepted'],
+    [60_000, 'refused'],
+  ] as const)('places the new order once the old one is seen to be gone, %i ms after its cancel: %s (money)', async (late, result) => {
+    const x = exchange(),
+      tab = x.tab();
+    await press(tab, {
+      do: 'open',
+      market: BTC,
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'limit',
+      price: '45000',
+      stop: 'none',
+      target: 'none',
+    } as Draft);
+    const old = { ...x.resting(BTC)[0]! },
+      orderId = old.venueClientOrderId!;
+    const made = await reviewed(tab, { do: 'change order', orderId, price: '46000' });
+    const before = x.state.submits;
+    const now = x.orders.get.bind(x.orders);
+    let gone = 0;
+    vi.spyOn(x.orders, 'get').mockImplementation((id) => {
+      const order = now(id);
+      if (id !== orderId || order?.status !== 'canceled') return order;
+      gone ||= Date.now();
+      return Date.now() - gone < late ? old : order;
+    });
+    const answer = await running(tab.send(made));
+    expect(answer).toMatchObject(result === 'accepted' ? { result } : { result, code: 'next.old_order_unsure' });
+    expect(x.state.submits - before).toBe(result === 'accepted' ? 2 : 1);
+    expect(x.resting(BTC)).toMatchObject(result === 'accepted' ? [{ price: '46000', remaining: '0.1' }] : []);
+  });
+
   // Catches: "nothing was sent" over a move whose old order is cancelled already, because the file of the next step was gone.
   it.each(['change order', 'move orders'] as const)(
     'never says that nothing was sent once the old order is cancelled: %s (money)',

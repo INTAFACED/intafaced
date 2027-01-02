@@ -8,6 +8,7 @@ import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import { Command, type Row } from '../base/command/index.ts';
 import type { Known, Live, Plug, Preview, Trade } from '../plug.ts';
+import type { Held } from '../plug/more.ts';
 import type { Noted, Notes, TradeNote } from '../plug/notes.ts';
 import { deps, partial, plug } from './desk/hundred-person.testkit.ts';
 import { HUNDRED } from './desk/hundred.testkit.ts';
@@ -447,6 +448,36 @@ it.each([false, true])('leads to sharing a card, above any market (phone: %s)', 
     expect(visit.mock.calls.at(-1)?.[0], typed).toEqual({ room: 'more', part: 'card/share' });
   }
   c.close();
+});
+// Catches: "pay me" opening a shop's till for somebody who has no shop, only because "payment" begins with it (#23593).
+it.each([
+  ['Home', false],
+  ['the phone', true],
+] as const)('leads “pay me” to their own money, and to a till only where they have a shop, on %s', (_, phone) => {
+  const ids = (typed: string, held: readonly Held[]): string[] => {
+    const who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS), holds: live(held) }) },
+      { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
+    c.open();
+    c.type(typed);
+    const all = c.read().rows.map((r) => r.id);
+    c.close();
+    return all;
+  };
+  const till: Held = {
+      id: 'own-till',
+      title: 'Your shop’s till',
+      called: ['my till'],
+      tells: 'Take a payment at your shop.',
+      part: 'till',
+    },
+    nobody = ['place:money', 'place:my-pay-ask', 'place:my-get-paid'];
+  for (const typed of ['pay me', 'Pay me', 'please pay me']) {
+    expect(ids(typed, []), typed).toEqual(nobody);
+    expect(ids(typed, [till]), typed).toEqual(['place:my-own-till', ...nobody]);
+  }
+  // The till keeps its own words for everybody.
+  expect(ids('take a payment', [])[0]).toBe('place:my-till');
+  expect(ids('payment', [])).toContain('place:my-till');
 });
 // Catches: "Your AI" twice in the list, and the second one opened the account (seen on the beta, 31 Dec 2026).
 it.each([

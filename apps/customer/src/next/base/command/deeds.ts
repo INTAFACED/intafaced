@@ -192,8 +192,9 @@ function person(s: Seen, o: PersonOrder, title: string, grave = false): Do {
     to: 'late',
     make: () => {
       const b = p.before(o),
+        takes = [...(b.warns ? [b.warns.words] : []), ...b.takes],
         go = work(async () => after(s, await p.do(o)));
-      return b.refused ? told(b.refused, false) : b.takes.length || grave ? sure(title, b.takes.join(' '), go) : go;
+      return b.refused ? told(b.refused, false) : takes.length || grave ? sure(title, takes.join(' '), go) : go;
     },
   };
 }
@@ -822,6 +823,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         step: 'stop',
       });
     if (who?.invitedBy?.until) o('invite', 'Say who invited me', 'invite referral friend', { do: 'accept the invite' });
+    if (p.inviting && can('make my link'))
+      one('bring a friend', 'Bring a friend', 'invite referral refer link share sign up join', room(s, 'account', 'invite'));
     // Who I am
     if (who) {
       type('change name', 'name', 'Change my name', 'profile', [field('name', 'Name', who.name ?? '')], (v) => ({

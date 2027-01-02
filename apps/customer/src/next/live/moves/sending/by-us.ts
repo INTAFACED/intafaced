@@ -179,8 +179,9 @@ export const handsIn =
         const { refused, words } = said;
         // Its time is over, or it was taken back: under that id nothing goes any more. One that is halfway to trading still waits for their signature.
         const isHalfway = one.onward && one.passed !== null;
-        if ((refused === 'next.wallet_rejected' && !isHalfway) || refused === 'personal_pay.over')
-          end(kept, one.id, words, { sentAt: null });
+        // No signature makes an address a wallet, so that one waits for nothing.
+        const isNo = refused === 'next.wallet_rejected' || refused === 'personal_pay.address_wrong';
+        if ((isNo && !isHalfway) || refused === 'personal_pay.over') end(kept, one.id, words, { sentAt: null });
         else kept.change(one.id, { is: 'sign', sentAt: null, why: words });
         return { refused, words };
       },
