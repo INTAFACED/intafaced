@@ -1,0 +1,7 @@
+await t.tap('Skip').catch(()=>{}); await kit.wait(2000);
+await t.tap(/^Bitcoin/); await kit.wait(3000);
+await t.tap('Make the chart large'); await kit.wait(1500);
+await t.tap('Indicators'); await kit.wait(800);
+await t.tap('Volume by session'); await kit.wait(1500); await t.snap('10-menu');
+await t.tap('Indicators'); await kit.wait(6000); await t.snap('11-chart');
+print((await t.names()).slice(0,900));
