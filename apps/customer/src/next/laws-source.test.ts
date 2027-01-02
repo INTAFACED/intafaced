@@ -17226,7 +17226,7 @@ ui/follow/copy-words.ts → 0 | 14
 ui/follow/copy.tsx → 17 | 12
 ui/follow/index.tsx → 7 | 5
 ui/follow/parts.tsx → 6 | 16
-ui/follow/phone.tsx → 6 | 5
+ui/follow/phone.tsx → 7 | 6
 ui/follow/state.ts → 3 | 6
 ui/follow/words.ts → 0 | 24
 ui/from-wallet/acts.ts → 0 | 5
@@ -17329,7 +17329,7 @@ ui/phone/real.tsx → 0 | 9
 ui/phone/results.tsx → 2 | 1
 ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 2 | 6
-ui/phone/room-markets.tsx → 0 | 2
+ui/phone/room-markets.tsx → 1 | 3
 ui/phone/room-money.tsx → 20 | 26
 ui/phone/scrub.tsx → 35 | 8
 ui/phone/sent.tsx → 1 | 0
