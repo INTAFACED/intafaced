@@ -28,7 +28,7 @@ export default {
     'It gets and reads only rupiah.',
     'Its national number stays.',
     'A sale takes one payment.',
-    'Only the owner gives back, at most what came.',
+    'Only the owner gives back, at most what came. A cashier can ask, and asking moves nothing.',
     'Cashiers read only their own sales.',
     'Removed: out at once.',
     'Parts are never more than the bill.',
@@ -46,6 +46,8 @@ export default {
     'apps/customer/src/next/ui/rooms/shop/rupiah-words.ts',
     'apps/customer/src/next/ui/rooms/till-sound.tsx',
     'apps/customer/src/next/ui/rooms/shop/back.tsx',
+    'apps/customer/src/next/ui/rooms/shop/ask.tsx',
+    'apps/customer/src/next/live/rooms/shop/asks.ts',
     'apps/customer/src/next/ui/rooms/shop/book.tsx',
     'apps/customer/src/next/ui/rooms/shop/cash.tsx',
     'apps/customer/src/next/ui/rooms/shop/rupiah-in.tsx',
@@ -57,6 +59,7 @@ export default {
     'crates/svc-bank/src/automations/bank/staff.rs',
     'crates/svc-bank/src/automations/bank/book.rs',
     'crates/svc-bank/src/automations/bank/cash.rs',
+    'crates/svc-bank/src/automations/bank/asks.rs',
     'packages/pretend-rails/src/tills.mjs',
   ],
   proof: [
@@ -66,6 +69,7 @@ export default {
     'crates/svc-bank/tests/till_db.rs',
     'crates/svc-bank/tests/till_days_db.rs',
     'crates/svc-bank/tests/till_cash_db.rs',
+    'crates/svc-bank/tests/till_asks_db.rs',
     'packages/pretend-rails/src/tills.test.mjs',
   ],
 } satisfies Feature;
