@@ -71,7 +71,7 @@ export interface Tool<S extends string = string> {
   /** Where its points stand on the screen. Without it: each at its time and its price. */
   readonly points?: (d: Drawing, s: Paper) => P[];
   /** Whether a hand there holds the point `i`. Without it: near it. False: it has none to hold. */
-  readonly end?: false | ((i: number, px: number, py: number, c: readonly P[], near: number) => boolean);
+  readonly end?: false | ((i: number, px: number, py: number, c: readonly P[], near: number, d: Drawing) => boolean);
   /** Whether a hand there holds all of it. */
   readonly body: (px: number, py: number, c: readonly P[], near: number, d: Drawing, s: Paper) => boolean;
   /** Asked before its points are worked out: whether any of it lies in this part of the screen. */

@@ -3099,6 +3099,7 @@ live/moves/sending/index.ts
   =holds → amount | coins.value
   =look → value
   =match → value
+  =nobodysNow → value
   =othersGlance → value
   =outNow → value
   =outOf → value
@@ -3163,7 +3164,6 @@ live/moves/sending/send.ts
   . # charges → exchange
   .amount → amount ×8
   .ceiling → most
-  .decimals → decimals
   .fee → fee
   .gas → amount
   .has → gas.amount
@@ -3178,7 +3178,6 @@ live/moves/sending/send.ts
   .words → takes ×3
   : # before, → was | coin
   =coming → by
-  =elsewhere → decimals
   =facts → data.value ×2
   =fits → to
   =gas → amount ×3
@@ -16182,13 +16181,15 @@ ui/you/form.tsx
   =read → value
   =value → value
   =why → ready
+  Add a passkey first → takes
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Change password Try again One moment… One moment… → takes
 ui/you/in-turn.ts
   =parts → reach | here
   useInTurn() → max#0:now | max#1:most
+ui/you/invite.tsx
+  =shares → share
 ui/you/kept/allow.tsx
   # a day, → aDay
   , # a day → aDay
@@ -16791,7 +16792,7 @@ live/rooms/get-paid/waits.ts → 2 | 0
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
-live/rooms/index.ts → 10 | 5
+live/rooms/index.ts → 11 | 5
 live/rooms/limits/index.ts → 7 | 8
 live/rooms/limits/limits.feature.ts → 0 | 1
 live/rooms/passes/closed.ts → 2 | 0
@@ -16806,6 +16807,7 @@ live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/rooms/shop/asks.ts → 2 | 0
 live/rooms/shop/index.ts → 1 | 12
+live/rooms/shop/own-till.ts → 2 | 0
 live/rooms/your-ai/index.ts → 2 | 3
 live/rooms/your-ai/tools.ts → 0 | 2
 live/rooms/your-ai/your-ai.feature.ts → 0 | 1

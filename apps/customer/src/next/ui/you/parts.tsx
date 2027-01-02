@@ -628,7 +628,13 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
             <Mark of="cold" />
             <span>
               Freeze everything
-              <small>Signs out every device and blocks new activity until you unfreeze</small>
+              <small>
+                {!s
+                  ? 'Signs out every device and blocks new activity'
+                  : s.canUnfreeze
+                    ? 'Signs out every device and blocks new activity until you unfreeze'
+                    : 'Signs out every device and blocks new activity. Only Support can unfreeze it'}
+              </small>
             </span>
           </button>
         )}
@@ -773,6 +779,9 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       {around.offers() ? <Row face="eye" name="Show me around" more="five short pages" press={() => around.show()} /> : null}
       {plug.nextDoor ? <Next of={plug.nextDoor} /> : null}
+      {p?.inviting && p.can('make my link') ? (
+        <Row face="person" name="Bring a friend" more="a link that opens an account" press={() => go({ do: 'invite' })} />
+      ) : null}
       {p?.data ? <Row face="copy" name="Download my data" press={() => go({ do: 'my data' })} /> : null}
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
       {p?.can('close account') ? <Leaving go={go} /> : null}

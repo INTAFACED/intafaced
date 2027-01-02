@@ -4,6 +4,35 @@ import { SESSION_KEY_PATTERN, SHARE_SURFACES } from './identity-call-schemas.js'
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
+/** The link somebody sends to a friend, and how many came by it. Who came is never said: that is the friend's to tell. */
+export const inviteLinkSchema = z.object({ token: z.string().guid().nullable(), joined: z.number().int().nonnegative() });
+export type InviteLink = z.infer<typeof inviteLinkSchema>;
+
+export const IDENTITY_AFFILIATES_SHARE = defineProcedure({
+  ...base,
+  name: 'identity.affiliates.share',
+  kind: 'query',
+  path: 'affiliates.share',
+  access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
+  output: inviteLinkSchema,
+  samples: [{ verdict: 'accept' }],
+});
+
+/** Everybody has one link: asked again, the same one comes back. */
+export const IDENTITY_AFFILIATES_MAKE_SHARE = defineProcedure({
+  ...base,
+  name: 'identity.affiliates.makeShare',
+  kind: 'mutation',
+  path: 'affiliates.makeShare',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: NO_INPUT,
+  output: inviteLinkSchema,
+  samples: [{ verdict: 'accept' }],
+});
+
 export const IDENTITY_AFFILIATES_REVOKE_SHARE = defineProcedure({
   ...base,
   name: 'identity.affiliates.revokeShare',

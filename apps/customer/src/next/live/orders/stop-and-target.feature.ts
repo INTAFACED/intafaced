@@ -43,6 +43,7 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/parts/Ledger.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#ExitForm' },
   decides: ['judgeProtect', 'besideStop'],
   code: [
+    'apps/customer/src/next/ui/desk/chart/money-hand.ts',
     'apps/customer/src/next/live/orders/guards.ts',
     'apps/customer/src/next/live/orders/rules.ts#judgeProtect',
     'apps/customer/src/next/live/orders/still-trades.ts#besideStop',

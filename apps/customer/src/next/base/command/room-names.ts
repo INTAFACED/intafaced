@@ -54,7 +54,9 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     ['place:my-get-paid', 'place:people', 'place:money'],
   ],
   // "Pay yourself" is a part of Money. Pay is for paying others.
-  [/\b(?:salary|allowance|payday|pay (?:myself|yourself)|weekly payout)\b|^pay me$/, ['place:money', 'place:my-pay']],
+  [/\b(?:salary|allowance|payday|pay (?:myself|yourself)|weekly payout)\b/, ['place:money', 'place:my-pay']],
+  // Out of what they won, or from somebody who owes it to them.
+  [/^(?:please )?pay me$/, ['place:pay-myself', 'place:money', 'place:my-pay-ask', 'place:my-get-paid']],
   [/\b(?:repeat payments?|standing order|schedules?)\b/, ['place:my-pay', 'place:people', 'place:money']],
   [
     /\b(?:payroll|mass pay(?:ment|out)|pay (?:my )?(?:team|staff|people))\b/,
@@ -111,6 +113,11 @@ export const lostThing = (text: string): boolean =>
 
 /** "Pay myself", "pay myself 200": out of what they won. It is a payment to nobody else. */
 export const PAYS_SELF = /^(?:please )?pay (?:me|(?:myself|yourself)\b.*)$/i;
+
+/** "Pay me" alone. Its letters also begin "payment", and by that alone it opened a shop's till for whoever has none (#23593). */
+export const PAYS_ME = /^(?:please )?pay me$/;
+/** The till of a shop that they really opened (`live/rooms/shop/own-till.ts`). Only then is "pay me" said to a customer. */
+export const OWN_TILLS: readonly string[] = ['my-own-till', 'my-own-shop'];
 
 /** The places such words lead to, the nearest first. None: nobody calls anything here that. */
 export const placesNamed = (text: string): readonly string[] => {
