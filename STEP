@@ -1,6 +1,9 @@
-const { spawn, execFileSync, spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
-const r = (c, ...a) => { const x = spawnSync(c, a, { encoding: 'utf8', timeout: 20000 }); return [c, ...a].join(' ').slice(0, 60) + ' -> ' + x.status + ' ' + (x.stdout + x.stderr).slice(0, 300); };
-print(r('sudo', '-n', 'safaridriver', '--enable')); print(r('safaridriver', '--version')); print(r('sh', '-c', 'pgrep -lf safaridriver; lsof -nP -iTCP:4555 | head -3'));
-const out = fs.openSync('/tmp/sd.log', 'w'); spawn('safaridriver', ['-p', '4556'], { detached: true, stdio: ['ignore', out, out] }).unref(); await kit.wait(3000);
-for (const h of ['127.0.0.1', 'localhost', '[::1]']) print(h, await fetch(`http://${h}:4556/status`, { signal: AbortSignal.timeout(5000) }).then((x) => x.text(), (e) => String(e.cause ?? e)));
-print(fs.readFileSync('/tmp/sd.log', 'utf8').slice(0, 500));
+const fs = await import('node:fs'); const { spawn, execFileSync } = await import('node:child_process'); const D = globalThis.D = {};
+D.ask = async (m, p, b) => { const r = await fetch('http://127.0.0.1:4556' + p, { method: m, ...(b && { body: JSON.stringify(b), headers: { 'content-type': 'application/json' } }), signal: AbortSignal.timeout(90000) }); const j = await r.json(); if (!r.ok) throw Error(JSON.stringify(j.value).slice(0, 300)); return j.value; };
+try { const s = await D.ask('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari', acceptInsecureCerts: true } } }); D.id = s.sessionId; print('Safari', s.capabilities.browserVersion, s.capabilities['safari:platformVersion']); } catch (e) { print('session', String(e.cause ?? e), fs.readFileSync('/tmp/sd.log', 'utf8').slice(0, 400)); }
+if (D.id) {
+D.s = (m, p, b) => D.ask(m, `/session/${D.id}${p}`, b);
+D.js = (f, ...a) => D.s('POST', '/execute/sync', { script: `return (${f}).apply(null, arguments)`, args: a });
+D.snap = async (n) => { await kit.wait(700); fs.writeFileSync(`${kit.here.out}/macsafari-${n}.png`, Buffer.from(await D.s('GET', '/screenshot'), 'base64')); return n; };
+await D.s('POST', '/window/rect', { x: 0, y: 0, width: 1710, height: 1060 }).catch((e) => print('rect', kit.why(e)));
+await D.s('POST', '/url', { url: kit.PUBLIC + '/' }).catch((e) => print('url', kit.why(e))); await kit.wait(5000); print(await D.js(() => [innerWidth, innerHeight, location.href, document.body.innerText.slice(0, 200)])); print(await D.snap('01-open')); }
