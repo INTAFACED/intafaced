@@ -254,6 +254,24 @@ describe('the box venue weight budget', () => {
     for (let i = 0; i < 10; i += 1) expect(await asks(`here${i}`, 4, true)).toBe(true);
   });
 
+  // Catches: a tenth of every minute lying idle while balances get old, and a job of ours that gets no room once pages have learned to use it.
+  it('pages use what our own jobs left idle for ten minutes, and give it back in the minute in which a job asks for it', async () => {
+    const { b, tick } = setup({ limit: 1_000, background: 300, backgroundFloor: 100, perAccount: 900, waitMs: 0 });
+    const fill = async () => {
+      let got = 0;
+      while ((await b.admit('person', `0x${got}`, { weight: 2 })).ok) got += 2;
+      return got;
+    };
+    expect(await fill()).toBe(900);
+    tick(600_000);
+    expect(await fill()).toBe(980);
+    expect((await b.admit('background', null, { weight: 20 })).ok).toBe(true);
+    expect((await b.admit('background', null, { weight: 60 })).ok).toBe(false);
+    tick(60_000);
+    expect(await fill()).toBe(920);
+    expect((await b.admit('background', null, { weight: 60 })).ok).toBe(true);
+  });
+
   // Catches: the margin watch refused because page reads or other jobs spent its room, so a warning near liquidation comes
   // hours late (#17180), or the watch taking more than its own; types see one more number, and the cases above have no watch.
   it('the margin watch has its own room while everybody else has spent theirs, and no more than that', async () => {
