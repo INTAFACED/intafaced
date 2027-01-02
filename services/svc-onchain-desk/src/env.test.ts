@@ -7,7 +7,7 @@ const SET = {
   EDGE_PRINCIPAL_PUBLIC_KEY: 'A'.repeat(43),
   EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '60',
   EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
-  DATABASE_URL: 'postgres://db.internal:5432/desk',
+  DATABASE_URL: 'postgres://db.internal:5432/desk?sslmode=verify-full',
   IDENTITY_URL: 'http://identity.internal:4002',
   INTERNAL_SERVICE_SECRET: 'x'.repeat(32),
   INTERNAL_SERVICE_BODY_BIND: 'require',

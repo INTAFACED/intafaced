@@ -170,6 +170,8 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
             };
           }
           const ours = input.chainId === deps.chainId;
+          // asked before the rows: what comes in while they are read can only make the list longer than is said here
+          const behind = deps.indexer.behind;
           const head = ours ? await store.head() : null;
           const page = ours
             ? await listAddressTxPage(deps.address.txs, {
@@ -201,6 +203,7 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
             traced,
             asOf: new Date().toISOString(),
             asOfHeight: head?.height ?? null,
+            ...(head && behind ? { behindSince: Math.floor(head.blockTime.getTime() / 1000) } : {}),
           };
         } catch (err) {
           throw toTrpcError(err);
