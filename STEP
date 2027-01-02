@@ -1,4 +1,4 @@
 const t2 = mm.t;
-await t2.page.waitForTimeout(5000);
+await t2.page.goto('https://app.local-test.invalid/'); await t2.page.waitForTimeout(8000);
 await t2.snap('m1-start');
 return [t2.page.url(), (await t2.page.locator('button:visible').allInnerTexts()).slice(0,20), (await t2.page.locator('body').innerText()).slice(0,900)];
