@@ -46,6 +46,8 @@ import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../p
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
+import { isAnchor, MOST_BANDS, valuesAt } from './anchors';
+import { shapeInk } from './shapes';
 import { NONE, kindOf, type Drawing, type Shape } from './drawings';
 import { Draw, toolKey, useDrawAsked } from './Draw';
 import { useDrawn } from './use-drawn.ts';
@@ -435,7 +437,7 @@ function View({
             MA 20
           </button>
         )}
-        <Indicators small={w < 420} chosen={chosen} set={set} m={m} />
+        <Indicators small={w < 420} chosen={chosen} set={set} m={m} since={() => hold('vwap')} />
         <Draw tool={tool} hold={hold} w={w} stage={stage} count={drawings.length} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} />}
@@ -486,7 +488,7 @@ function View({
           <>
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
-            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} />
+            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} drawings={drawings} />
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
             {!menu && <Beside stage={stage} m={m} />}
@@ -494,7 +496,14 @@ function View({
               stage={stage}
               drawings={drawings}
               write={write}
-              asks={asksAlert && ((el, line) => asksAlert(el, { line, log: setup.scale === 'log' }))}
+              asks={
+                asksAlert &&
+                ((el, line) =>
+                  asksAlert(
+                    el,
+                    isAnchor(line) ? { study: { key: line.id, id: 'avwap', p: [line.at[0]!.t, 1] } } : { line, log: setup.scale === 'log' },
+                  ))
+              }
             />
             {asked && <AskAlert {...asked} m={m} close={() => askAlert(null)} />}
             <Normal stage={stage} m={m} />
@@ -592,7 +601,7 @@ export const Menus = {
   },
   prefetch: (): Promise<unknown> => AtPrice.prefetch(),
 };
-function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm'> & { small: boolean }) {
+function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm' | 'since'> & { small: boolean }) {
   const [find, type] = useState(''),
     [lit, light] = useState(0);
   return (
@@ -713,8 +722,10 @@ function Legends({
   set,
   m,
   asks,
+  drawings,
 }: {
   stage: Stage;
+  drawings: readonly Drawing[];
   chosen: ChartChoice;
   set: (p: Partial<ChartChoice>) => void;
   m: Market;
@@ -840,12 +851,43 @@ function Legends({
           .map((u) => (
             <div key={u.key}>{row(u)}</div>
           ))}
+        {drawings.filter(isAnchor).map((d) => (
+          <div key={d.id}>
+            <Since stage={stage} d={d} place={r.place} />
+          </div>
+        ))}
       </div>
       {lanes.map((l) => (
         <div className="legend lane" key={l.used.key} style={{ top: l.top + 5 }}>
           {row(chosen.studies.find((u) => u.key === l.used.key) ?? l.used)}
         </div>
       ))}
+    </>
+  );
+}
+/** A VWAP from a candle, said also where its start lies far off the screen. A press picks it. */
+function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number }) {
+  const picked = useSlot(stage.picked) === d.id,
+    run = stage.vwapOf(d),
+    values = typeof run === 'string' ? [] : valuesAt(d, run, place).filter((v) => v === v);
+  return (
+    <>
+      <button type="button" aria-pressed={picked} onClick={() => stage.choose(picked ? null : d.id)}>
+        VWAP {stage.whenOf(d.at[0]!.t)}{' '}
+        {typeof run === 'string' ? (
+          <span>{run === 'coming' ? 'Loading candles…' : `No ${label(stage.interval)} candles that far back`}</span>
+        ) : (
+          <>
+            {values.map((v, i) => (
+              <span key={i} style={{ color: shapeInk(d), marginInlineEnd: 7 }}>
+                {stage.words(v)}
+              </span>
+            ))}
+            {run.before && <span>first {run.before} candles</span>}
+          </>
+        )}
+      </button>
+      <Tool name="close" size={10} label="Remove the VWAP" click={() => stage.drop(d.id)} />
     </>
   );
 }
@@ -1086,10 +1128,17 @@ function Picked({
   asks?: ((el: Element, d: Drawing) => void) | undefined;
 }) {
   const id = useSlot(stage.picked),
-    d = drawings.find((x) => x.id === id);
+    d = drawings.find((x) => x.id === id),
+    bar = useRef<HTMLDivElement>(null);
+  // Below the names of the chart: a VWAP says its value there, and that is what somebody reads while they set it up.
+  useLayoutEffect(() => {
+    const names = bar.current?.parentElement?.querySelector<HTMLElement>('.legend:not(.lane)');
+    if (bar.current && d) bar.current.style.top = isAnchor(d) && names ? names.offsetTop + names.offsetHeight + 4 + 'px' : '';
+  });
   if (!d) return null;
   return (
     <div
+      ref={bar}
       className="picked"
       role="toolbar"
       aria-label="Drawing"
@@ -1104,14 +1153,14 @@ function Picked({
             type="button"
             key={i}
             aria-label={i}
-            className={(d.ink ?? 'pale') === i ? 'on' : ''}
+            className={(d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')) === i ? 'on' : ''}
             style={{ color: plotInk[i] }}
             onClick={() => stage.alter(d.id, { ink: i })}
           />
         ))}
       </span>
       {['text', 'level', 'hray', 'vertical'].includes(kindOf(d)) && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
-      {asks && ['line', 'ray', 'extended', 'hray', 'channel'].includes(kindOf(d)) && (
+      {asks && ['line', 'ray', 'extended', 'hray', 'channel', 'vwap'].includes(kindOf(d)) && (
         <button
           type="button"
           className="tool"
@@ -1122,7 +1171,17 @@ function Picked({
           <Icon name="clock" size={12} />
         </button>
       )}
-      <Tool name="plus" size={12} label="Copy" click={() => stage.copy(d.id)} />
+      {isAnchor(d) ? (
+        <button
+          type="button"
+          title="Standard deviation bands"
+          onClick={() => stage.alter(d.id, { bands: ((d.bands ?? 0) + 1) % (MOST_BANDS + 1) })}
+        >
+          {d.bands ? `±${d.bands}σ` : 'Bands'}
+        </button>
+      ) : (
+        <Tool name="plus" size={12} label="Copy" click={() => stage.copy(d.id)} />
+      )}
       <Tool
         name="shield"
         size={12}
