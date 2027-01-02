@@ -2,6 +2,7 @@ import type { NoteCode } from '@intafaced/payout-desk-contract';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from '../app.js';
 import { askAgain } from '../domain/approvals.js';
+import { mayGo } from '../room/held.js';
 import { settle } from '../domain/settle.js';
 import { stopPoint } from '../stop-point.js';
 import { one, transact, type Db } from '../store/db.js';
@@ -256,6 +257,10 @@ export class Relayer {
     if (checked === 'signature_no_longer_valid' && (await askAgain(this.app, job.payout_id, job.version))) return;
     if (typeof checked === 'string') return transact(this.app.sql, (tx) => this.later(tx, job, checked));
     const { gas } = checked;
+    const may = await this.mayGo(job);
+    if (may === 'waits') return transact(this.app.sql, (tx) => this.later(tx, job, 'payments_wait'));
+    // Withdrawn by now, so the gate would refuse it as well.
+    if (may === 'frozen') return;
     const signed = await transact(this.app.sql, async (tx) => {
       const answer = await this.gate(tx, { job, cost: gas * fees.maxFee, balance });
       if (answer === 'unwanted') return null;
@@ -274,6 +279,12 @@ export class Relayer {
     if (signed === null) return;
     stopPoint('relay.stored');
     await this.send(signed.hash, signed.raw);
+  }
+
+  /** In the app the accounts of whoever signed have a say until the last moment. At an address of its own there are none. */
+  private async mayGo(job: Job): Promise<'yes' | 'waits' | 'frozen'> {
+    const { app } = this;
+    return app.room === null ? 'yes' : mayGo(app, app.room, { payoutId: job.payout_id, version: job.version, firmId: job.firm_id });
   }
 
   /** Asks the chain what would happen, as this account and with no more gas than we would pay for. */
@@ -316,6 +327,13 @@ export class Relayer {
     // When it asks for ten times what is needed, the network stands still. Raising on would only cost more once it moves again.
     const late = newest.age > this.app.settings.relayBumpSeconds && old.maxFee <= fees.maxFee * 10n;
     const again = newest.since_sent === null || newest.since_sent > RESEND_SECONDS ? { hash: newest.tx_hash, raw: newest.raw } : null;
+    if (!newest.empty && this.app.room !== null) {
+      const [job] = await this.app.sql<Job[]>`
+        SELECT j.* FROM relay_jobs j JOIN payouts p ON p.id = j.payout_id WHERE j.id = ${newest.job_id} AND j.wanted AND p.version = j.version`;
+      // Frozen: it isn't wanted any more, so the gate below gives its number to an empty one. Nobody can say: it isn't sent again now.
+      // What is over already is not asked about: its number has to become free whatever anybody answers.
+      if (job !== undefined && (await this.mayGo(job)) === 'waits') return;
+    }
     const next = await transact(this.app.sql, async (tx) => {
       const job = one(await tx<Job[]>`SELECT * FROM relay_jobs WHERE id = ${newest.job_id}`, 'job');
       const wanted = !newest.empty && (await this.gate(tx, { job, cost: 0n, balance })) === 'yes';

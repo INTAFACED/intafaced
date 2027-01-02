@@ -97,8 +97,22 @@ const past = (payout: PayoutRow): Refusal => {
   return notNow('Everybody who had to approve this payout has done so.');
 };
 
-/** Takes one approval. The one that completes them also stores the job, in the same transaction, so nobody has to press anything after. */
-export async function approve(app: App, code: string, input: { version: number; wallet: Address; signature: Hex }): Promise<PayoutRow> {
+/** What a signature that was found good is for. */
+export interface Checked {
+  readonly payout: PayoutRow;
+  readonly version: VersionRow;
+  readonly firm: FirmRow;
+  readonly role: Role;
+}
+/**
+ * Takes one approval. The one that completes them also stores the job, in the same transaction, so nobody has to press anything after.
+ * `input.may`: asked once the signature is found good and before it is kept. What it throws is the answer, and nothing is kept.
+ */
+export async function approve(
+  app: App,
+  code: string,
+  input: { version: number; wallet: Address; signature: Hex; may?: (checked: Checked) => Promise<void> },
+): Promise<PayoutRow> {
   const none = () => new Refusal('payout_desk.approval_not_found', 'There is nothing to approve behind this link.');
   const [seen] = await app.sql<PayoutRow[]>`SELECT * FROM payouts WHERE approval_code = ${code}`;
   if (!seen) throw none();
@@ -130,6 +144,7 @@ export async function approve(app: App, code: string, input: { version: number; 
     );
   const head = await ownHead(app.sql);
   if (head.time >= sure(version.valid_before)) throw notNow('The time to approve this payout is over. The firm can ask again.');
+  await input.may?.({ payout: seen, version, firm, role: approver.role });
 
   const done = await transact(app.sql, async (tx) => {
     await ownHead(tx);

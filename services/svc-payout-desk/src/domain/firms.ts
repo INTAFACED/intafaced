@@ -6,7 +6,7 @@ import { createSiweMessage } from 'viem/siwe';
 import type { App } from '../app.js';
 import { onChain, ownSignature } from '../chain/chain.js';
 import { NOBODY } from '../chain/desk.js';
-import { CHAIN, TOKEN } from '../chain/network.js';
+import { CHAIN } from '../chain/network.js';
 import { Refusal } from '../errors.js';
 import { useAccount, type Account } from './accounts.js';
 import { countCaller } from './callers.js';
@@ -43,7 +43,8 @@ export const firmView = (f: FirmRow): Firm => ({
 export const firmById = async (db: Db, id: string): Promise<FirmRow> =>
   one(await db<FirmRow[]>`SELECT * FROM firms WHERE id = ${id}`, `firm ${id}`);
 
-const walletAllowed = (app: App, wallet: Address): boolean => ![NOBODY, TOKEN, app.chain.contract].includes(wallet);
+export const walletAllowed = (app: App, wallet: Address): boolean =>
+  ![NOBODY, app.chain.dollar.address, app.chain.contract].includes(wallet);
 
 export interface NewSettings {
   readonly name: string;
@@ -249,11 +250,19 @@ export async function changeSettings(app: App, caller: string, input: { message:
   });
 }
 
-export interface KeyHolder {
-  readonly keyId: string;
+/** Whoever acts for a firm: with a key of it, or as the account that opened it in the app. */
+export interface Holder {
   readonly firmId: string;
+  /** Null: no key, but `account`. */
+  readonly keyId: string | null;
   /** A key that may only add payouts and read those. */
   readonly onlyPrepare: boolean;
+  /** Who is signed in. Null: nobody is asked for it, the key counts. */
+  readonly account: string | null;
+}
+export interface KeyHolder extends Holder {
+  readonly keyId: string;
+  readonly account: null;
   /** Set only by a sign-in with the wallet, for the twelve hours it lasts. */
   readonly signedInBy: Address | null;
   /** The wallet whose sign-in the key goes back to. */
@@ -300,6 +309,7 @@ export async function holderOf(app: App, given: string | undefined): Promise<Key
     keyId: row.id,
     firmId: row.firm_id,
     onlyPrepare: row.scope === 'prepare',
+    account: null,
     signedInBy: row.scope === 'session' ? row.made_by : null,
     madeBy: row.made_by,
     scope: row.scope,
@@ -312,8 +322,13 @@ export async function holderOf(app: App, given: string | undefined): Promise<Key
  * `holderOf` has looked. It changes the firm first and then ends what is there, so whoever holds the firm's row is either before all of that,
  * and what they make is ended with the rest, or after it, and is refused here.
  */
-export async function stillHolds(tx: Db, { firmId, keyId }: KeyHolder): Promise<void> {
+export async function stillHolds(tx: Db, { firmId, keyId, account }: Holder): Promise<void> {
   await tx`SELECT 1 FROM firms WHERE id = ${firmId} FOR NO KEY UPDATE`;
+  if (keyId === null) {
+    const [desk] = await tx`SELECT 1 FROM room_desks WHERE firm_id = ${firmId} AND account_id = ${account}`;
+    if (!desk) throw new Error('somebody acted for a desk that is not theirs');
+    return;
+  }
   const [key] = await tx`SELECT 1 FROM firm_keys WHERE id = ${keyId} AND revoked_at IS NULL AND expires_at > now() FOR SHARE`;
   if (!key) throw keyInvalid();
 }
