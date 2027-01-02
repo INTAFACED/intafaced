@@ -1,7 +1,5 @@
 t = await open('phone'); const p = t.page ?? page;
 const d = p.getByRole('dialog', {name:'Long Ethereum'});
-await d.getByRole('button', {name:/^cross$/i}).click(); await p.waitForTimeout(1200);
-await d.getByRole('button', {name:/^10×/}).or(d.getByRole('radio',{name:/^10×/})).first().click();
-await d.getByRole('button', {name:'Review', exact:true}).click(); await p.waitForTimeout(2000);
-print((await p.getByRole('dialog').last().innerText()).slice(0,900)); await t.snap('m-review');
-print((await kit.pressable(p)).slice(0,600));
+await d.getByRole('switch').click(); await p.waitForTimeout(2000); await t.snap('m-pro');
+print((await p.locator('body').innerText()).slice(-1500));
+print((await kit.pressable(p)).slice(0,2000));
