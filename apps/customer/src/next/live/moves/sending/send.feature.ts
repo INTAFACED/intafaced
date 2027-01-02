@@ -12,7 +12,7 @@ export default {
     'lost wallet answer',
     'wallet never answered after sending',
   ],
-  for: 'Sends a coin from the wallet to an address on a network.',
+  for: 'Sends a coin to an address on a network.',
   never: [
     'The network, the amount and the whole address are shown before the wallet signs exactly that.',
     'What was sent can’t be called back, so an unanswered one is never sent again.',
@@ -21,7 +21,7 @@ export default {
     '“Paid” only once its block is final.',
     'A raised fee keeps the number: one payment goes through.',
   ],
-  note: 'Funding: `can-pay.ts`.',
+  note: 'New entry? Ask `can-pay.ts`.',
   reads: ['balance', 'account', 'price'],
   changes: ['transfer', 'balance'],
   does: ['money:send'],
