@@ -1,3 +1,4 @@
-const b = await page.evaluate(()=>document.body.innerText);
-print((b.match(/.{0,80}(usado|hace \d).{0,80}/gs)||[]).join(' / ').replace(/\n/g,' | '));
-print((b.match(/(Con sesión abierta ahora)[\s\S]{0,400}/)?.[0]||'').replace(/\n/g,' | '));
+globalThis.mm = await kit.metamask();
+const who = kit.freshTester(); await kit.signUp(mm.t, who); globalThis.mmwho = who;
+await mm.t.go('/home'); await mm.t.page.waitForTimeout(4000);
+await mm.t.snap('m-home'); print((await kit.squash(mm.t.page.locator('body'))).slice(0,900)); print((await kit.pressable(mm.t.page)).slice(0,1500));
