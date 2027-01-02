@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:/@testrio you never paid them/}).click().catch(()=>{}); await page.waitForTimeout(1000);
-await page.getByRole('textbox',{name:'They get $'}).fill('20'); await page.waitForTimeout(3000);
-await t.snap('send-1');
-return JSON.stringify(await kit.pressable(page)).slice(-500);
+const s=JSON.stringify(await kit.pressable(page)); await t.snap('send-2');
+return s.slice(s.indexOf('Every week'));
