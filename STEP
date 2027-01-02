@@ -1,3 +1,5 @@
 const pg = mm.t.page;
-await mm.t.snap('mm-11-form');
-return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,900) };
+const r = [];
+for (const n of ['Full legal name','Birth date · DDMMYYYY']) r.push(await pg.getByRole('textbox', { name: n }).inputValue().catch(e=>e.message.slice(0,80)));
+const b = pg.getByRole('button', { name: /Nationality/ });
+return { r, count: await b.count(), html: await pg.locator('text=Nationality').first().evaluate(e=>e.closest('div').outerHTML.slice(0,800)).catch(e=>e.message) };
