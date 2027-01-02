@@ -1,0 +1,43 @@
+const phone = await open('phone');
+const pg = await phone.page.context().newPage();
+await pg.setViewportSize({ width: 390, height: 844 });
+const cdp = await pg.context().newCDPSession(pg);
+await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
+const button = (name) => pg.getByRole('button', { name }).filter({ visible: true }).first();
+await pg.goto(`${kit.PUBLIC}/uc/account?kept=protect`);
+await button('Create main key').click({ timeout: 40000 });
+const box = pg.getByPlaceholder('@name, or 0x…').first();
+await box.waitFor({ timeout: 40000 });
+for (let i = 1; i <= 3; i++) {
+  await box.fill('0x' + String(i).repeat(40));
+  await button('Add').click();
+  await pg.waitForTimeout(1000);
+}
+await button('Review').click({ timeout: 40000 });
+await button(/^Hold/).click({ delay: 2500, timeout: 40000 });
+await button(/^Daily limit/).waitFor({ timeout: 60000 });
+await pg.waitForTimeout(1500);
+await button(/^Daily limit/).press('Enter');
+await pg.getByLabel(/New daily limit/).fill('2000');
+await button('Review').click({ timeout: 40000 });
+await button(/^Hold to request/).click({ delay: 2500, timeout: 40000 });
+await button('Stop it').waitFor({ timeout: 60000 });
+await pg.close();
+const laptop = await open('laptop');
+const p = laptop.page;
+const all = [];
+for (const [width, height] of [[1440, 900], [1710, 980], [5120, 1440]]) {
+  await p.setViewportSize({ width, height });
+  await p.goto(`${kit.PUBLIC}/uc/account?kept=protect`);
+  await p.locator('.k-end').first().waitFor({ timeout: 40000 });
+  await p.getByRole('button', { name: 'Stop it' }).first().waitFor({ timeout: 40000 });
+  await laptop.snap(`waiting-${width}`);
+  all.push({ width, title: await p.locator('.k-say h1').innerText(), rows: await p.locator('.k-end').evaluateAll((rows) => rows.map((row) => {
+    const say = row.querySelector('.name small'), r = document.createRange();
+    r.selectNodeContents(say);
+    const t = r.getBoundingClientRect(), me = row.getBoundingClientRect(), track = row.querySelector('.k-track').getBoundingClientRect();
+    return { says: say.textContent, lines: r.getClientRects().length, clearOfPicture: Math.round(track.left - t.right), insideRow: t.top >= me.top && t.bottom <= me.bottom, cut: say.scrollWidth > say.clientWidth + 1 };
+  })) });
+}
+return all;
