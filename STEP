@@ -1,3 +1,5 @@
 const s = Date.now(); let out="";
-for (const i of [0,1]) { const l=me.page.locator('select:visible').nth(i); const o=(await l.locator('option').allTextContents()); const x=o.filter(z=>/Netherlands/i.test(z)); out+=JSON.stringify(x)+o.slice(0,3)+' '; const y=x.find(z=>!/Carib/.test(z)); if(y) await l.selectOption({index:o.indexOf(y)},{timeout:3000}); }
-const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('17'); return c+' '+out;
+await me.page.getByRole('button',{name:'Create account'}).click({timeout:8000});
+globalThis.paid = kit.getFunded(me).catch((e) => String(e));
+await me.page.waitForFunction(()=>!/About you/.test(document.body.innerText),null,{timeout:30000}).catch(()=>{out='slow'});
+const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('18'); return c+' '+out;
