@@ -124,6 +124,17 @@ export default {
   'Not paid: the wallet was disconnected': 'Sin pagar: la billetera se desconectó',
   'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.':
     'No se envió nada, y este pago ya no sale. Hasta que lo dejes, su importe cuenta en tu límite. Déjalo y haz un pago nuevo.',
+  'Nothing was sent, and this one never goes out. Its amount counts in your limit until you leave it, or until shortly after {clock}. Leave it, then make a new payment.':
+    'No se envió nada, y este pago ya no sale. Su importe cuenta en tu límite hasta que lo dejes, o hasta las {clock} y un poco más. Déjalo y haz un pago nuevo.',
+  'Nothing was sent, and this one never goes out. Its amount counts in your limit until you leave it, or until shortly after {day}. Leave it, then make a new payment.':
+    'No se envió nada, y este pago ya no sale. Su importe cuenta en tu límite hasta que lo dejes, o hasta el {day} y un poco más. Déjalo y haz un pago nuevo.',
+  '{cash} of your limit is held for a payment that wasn’t sent.': '{cash} de tu límite están reservados para un pago que no se envió.',
+  'Leave that payment in Pay to free it sooner, or wait until shortly after {clock}.':
+    'Deja ese pago en Pagar para liberarlo antes, o espera hasta las {clock} y un poco más.',
+  'Leave that payment in Pay to free it sooner, or wait until shortly after tomorrow {clock}.':
+    'Deja ese pago en Pagar para liberarlo antes, o espera hasta mañana a las {clock} y un poco más.',
+  'Leave that payment in Pay to free it sooner, or wait until shortly after {day}, {clock}.':
+    'Deja ese pago en Pagar para liberarlo antes, o espera hasta el {day}, {clock}, y un poco más.',
   'Not paid: the wallet was disconnected. Leave it, or make a new payment. Nothing happens automatically.':
     'Sin pagar: la billetera se desconectó. Déjalo o haz un pago nuevo. No pasa nada automáticamente.',
   'You confirmed this payment before. Look at it in your list. Nothing more was sent.':

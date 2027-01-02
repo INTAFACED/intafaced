@@ -4,6 +4,7 @@ import { clockTime, dayIn } from '../../../shared/time.ts';
 import { noBetter } from '../../base/cents.ts';
 import { cmp } from '../../base/dec.ts';
 import { raiseFor, raiseIt, raiseSays } from '../../base/raise.ts';
+import { unsentSays } from '../../base/unsent.ts';
 import type { Dec } from '../../plug.ts';
 import type { PayNow } from '../../plug/pay.ts';
 import type { Speech } from '../../speech/speech.ts';
@@ -43,5 +44,5 @@ export function limitWords({ today, keeps }: PayNow, speech: Speech, much: Dec |
   ]
     .filter(Boolean)
     .join(' ');
-  return now + raise;
+  return now + unsentSays(today?.unsent, Date.now(), speech) + raise;
 }
