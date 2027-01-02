@@ -1,0 +1,14 @@
+const old = await kit.another('laptop', 'older', { older: true });
+globalThis.old = old;
+const seen = {};
+old.page.on('response', async (r) => {
+  const u = new URL(r.url());
+  const j = await r.json().catch(() => null);
+  if (!j) return;
+  const s = JSON.stringify(j);
+  if (/1000|balance|rpc/i.test(s + u.pathname)) seen[u.pathname + u.search.slice(0, 300)] = s.slice(0, 700);
+});
+await old.page.goto(kit.PUBLIC + '/money');
+await new Promise((r) => setTimeout(r, 6000));
+print(await old.page.locator('main').innerText());
+for (const [k, v] of Object.entries(seen)) print(k + '\n   ' + v.replace(/0x[0-9a-f]{20,}/gi, '0x…'));
