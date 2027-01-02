@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: /^Done/ }).click(); await page.waitForTimeout(800);
-await page.getByRole('button', { name: /^Half/ }).first().click(); await page.waitForTimeout(3000);
+const d0 = page.getByRole('button', { name: /^Done/ }); if (await d0.isVisible().catch(()=>false)) await d0.click(); await page.waitForTimeout(800);
+await page.getByText('Half', { exact: true }).first().click(); await page.waitForTimeout(3000);
 const c = page.getByRole('button', { name: /^Confirm/ }); if (await c.isVisible().catch(()=>false)) { print('review: ' + (await page.locator('dialog, [role=dialog]').last().innerText()).slice(0,400)); await c.click(); await page.waitForTimeout(5000); }
 print(JSON.stringify((await kit.venueBook(user)).positions.map(p => [p.symbol, p.side, p.size])));
 await t.snap('samsung-half-laptop');
