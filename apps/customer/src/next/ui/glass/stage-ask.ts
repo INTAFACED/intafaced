@@ -797,7 +797,13 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       },
       amount ? 'Go on' : 'Say how much',
     );
-    return foreign ? { ...form, note: IN_DOLLARS, asks: true } : form;
+    if (foreign) return { ...form, note: IN_DOLLARS, asks: true };
+    // "Long sol $500 at 61", with the price at 60: the line asks whether to wait or go in now, and a form would leave that price out.
+    const asksWhen = [said, dollars].some((one) => {
+      const read = one ? say(one) : null;
+      return !!read && !read.draft && read.next.some((next) => /^(?:buy|sell) stop /.test(next));
+    });
+    return asksWhen ? { ...form, leaves: 'untold' } : form;
   };
   /** A coin of his own, or one he wants to own: how much, and the price it waits for. */
   const swap = (x: Asset, way: 'buy' | 'sell', note: string): Opens => {
