@@ -453,7 +453,7 @@ it('lets somebody without an answer pay another way, and never shows that paymen
   expect(page.text()).toContain('Pay another way. If this went through, you get it back.');
   await act(async () => page.press('I paid another way'));
   expect(shopElsewhere).toHaveBeenCalledWith('sent');
-  expect(page.text()).toContain('Money back');
+  expect(page.text()).toContain('Refunded');
   expect(page.text()).toContain('$2.43 is back in your Spending');
   expect(page.text()).not.toContain('received');
   page.end();
@@ -961,7 +961,7 @@ it('says every end of dollars that went straight to the partner', async () => {
   expect(await at('returning', { ...part, backByMs: String(soon) })).toContain('$1.62 is on its way back to your wallet, by');
   expect(await at('returning', { ...part, backByMs: String(Date.now() - day) })).toContain('$1.62 should have been back by');
   expect(await at('returned', was)).toMatch(
-    /Money back.*It was paid, and then reversed\. \$2\.43 is back in your wallet\. Check with the shop\./,
+    /Refunded.*It was paid, and then reversed\. \$2\.43 is back in your wallet\. Check with the shop\./,
   );
   expect(await at('cancelled')).toContain('Nothing left your wallet.');
 });

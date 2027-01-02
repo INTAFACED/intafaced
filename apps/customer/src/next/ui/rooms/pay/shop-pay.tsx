@@ -711,9 +711,9 @@ function straightSays(order: BankOrder): { readonly state: string; readonly mean
     case 'returned':
       if (taken(order.theirs))
         return order.arrivedMs
-          ? { state: 'Money back', means: `${why} ${costs} is back in your wallet, the partner’s fee included. Check with the shop.` }
+          ? { state: 'Refunded', means: `${why} ${costs} is back in your wallet, the partner’s fee included. Check with the shop.` }
           : { state: 'Not paid', means: `${why} ${costs} is back in your wallet, the partner’s fee included.` };
-      return order.arrivedMs ? { state: 'Money back', means: `${why} ${costs} is back in your wallet. Check with the shop.` } : null;
+      return order.arrivedMs ? { state: 'Refunded', means: `${why} ${costs} is back in your wallet. Check with the shop.` } : null;
     default:
       return null;
   }
@@ -741,11 +741,11 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
   const coming = order.reversed && order.stage !== 'returned' ? stillComing(order) : null;
   if (order.reversed)
     return coming === null
-      ? { state: 'Money back', means: `It was paid, and then reversed. ${costs} is back in ${into}. Check with the shop.` }
+      ? { state: 'Refunded', means: `It was paid, and then reversed. ${costs} is back in ${into}. Check with the shop.` }
       : { state: 'On its way back', means: `It was paid, and then reversed. ${coming} is on its way back to your wallet.` };
   if (hasIt(order)) {
     if (order.elsewhere && back === null)
-      return { state: 'Money back', means: `This reached the shop after you paid another way. ${costs} is on its way to ${into}.` };
+      return { state: 'On its way back', means: `This reached the shop after you paid another way. ${costs} is on its way to ${into}.` };
     const going = order.backOnWay ? onWayBack(order.backOnWay.cents, order.backOnWay.sinceMs, into) : null;
     if (going !== null)
       return {
@@ -767,7 +767,7 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
             : `${costs} left ${from}, ${fee} of it the partner’s fee. The shop gave back ${back}, its share of the fee included, and it is in ${into}.`,
       };
     return order.elsewhere
-      ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in ${into}.` }
+      ? { state: 'Refunded', means: `This reached the shop after you paid another way. ${back} is back in ${into}.` }
       : { state: 'Paid', means: `${costs} left ${from}. The shop gave back ${back}, and it is in ${into}.` };
   }
   if (order.stage === 'cancelled')
@@ -777,7 +777,7 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
     };
   // The network never took the shop's yes, so the dollars went back after the shop had its rupiah. It was paid all the same.
   if (order.stage === 'returned' && order.fromWallet && order.arrivedMs)
-    return { state: 'Money back', means: `The shop was paid. ${costs} is back in ${into} all the same.` };
+    return { state: 'Refunded', means: `The shop was paid. ${costs} is back in ${into} all the same.` };
   if (order.stage === 'stopped' || order.stage === 'returned')
     return { state: 'Not paid', means: `The shop couldn’t be paid. ${costs} is back in ${into}.` };
   if (order.elsewhere) return { state: 'Checking', means: `If this went through too, you get ${costs} back. You don’t have to stay here.` };

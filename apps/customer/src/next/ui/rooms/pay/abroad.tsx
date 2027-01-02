@@ -345,7 +345,7 @@ export const STATE: Readonly<Record<SpendState, string>> = {
   sending: 'Paying',
   held: 'Paying',
   paid: 'Paid',
-  returned: 'Money back',
+  returned: 'Refunded',
   missed: 'Not paid',
   unclear: 'Checking',
 };

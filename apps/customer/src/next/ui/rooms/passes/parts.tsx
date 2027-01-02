@@ -33,7 +33,7 @@ const STATE: Readonly<Record<SpendState, string>> = {
   sending: 'Paying',
   held: 'Getting the pass',
   paid: 'Ready',
-  returned: 'Money back',
+  returned: 'Refunded',
   missed: 'Not paid',
   unclear: 'Checking',
 };

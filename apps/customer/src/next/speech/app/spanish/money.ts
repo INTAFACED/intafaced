@@ -883,7 +883,6 @@ export default {
   'Membership ended. Nothing more is charged.': 'La membresía terminó. No se cobra nada más.',
   'Membership with access to your Telegram group or Discord server': 'Membresía con acceso a tu grupo de Telegram o servidor de Discord',
   Merchant: 'Comercio',
-  'Money back': 'Dinero de vuelta',
   'Money for you': 'Dinero para ti',
   'Monthly bill{a}': 'Factura mensual{a}',
   'Monthly cost in dollars': 'Costo mensual en dólares',
