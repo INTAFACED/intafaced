@@ -1,6 +1,8 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Review' }).click({ timeout: 8000 });
+await me.page.mouse.click(195, 802);
 await me.page.waitForTimeout(700);
 const a = Date.now() - s;
-await me.snap('18');
-return a;
+await me.snap('19');
+await me.page.waitForTimeout(1500);
+await me.snap('19b');
+return [a, Date.now() - s];
