@@ -212,7 +212,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     entry = entryReview(draft, m, b, cuts),
-    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r), v),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
   const says = easy?.title ?? title;
   const figures = (
