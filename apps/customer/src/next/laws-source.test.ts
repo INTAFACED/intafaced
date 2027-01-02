@@ -8192,7 +8192,6 @@ ui/desk/parts/IfItMoves.tsx
   value=Price change in percent → abs#0:distance
 ui/desk/parts/Keep.tsx
   .raw → target.value | target
-  =all → left
   =close → toStep·floor | toStep#0:mul·floor | mul#0:size | mul#1:div·floor | sub#1:n | toStep#1:step
   =gross → add#0:gross | add#1:value
   =left → raw | size
@@ -8202,14 +8201,7 @@ ui/desk/parts/Keep.tsx
   =share → div·ceil | sub#0:size | sub#1:left | div#1:size
   =size → size
   =step → sizeStep | value
-  Close · Est. fee → preview.size | preview.fee
-  Filled# → filled
-  Result → earns.amount
-  Worst price → preview.worst
   amount() → sub#0:size | sub#1:close
-  at# → price
-  className=<b → earns.amount
-  g also cancels its waiting orders. Waiting orders stay open. → size | preview.worst | changed | x
   onFocus=Keep → target
   useKeep() → value ×2 | add#0:market
   value=Keep → raw | size
@@ -8930,35 +8922,7 @@ ui/desk/slippage.tsx
   set=<Limits → slippage
   · Market closes → most
 ui/desk/waits/index.tsx
-  # with a line at ## → mark | price
   =all → waits
-  =drop → waits ×2
-  =foot → min#0:o | min#1:c
-  =hi0 → max#0:line
-  =line → price
-  =lo0 → min#0:line
-  =now → mark
-  =out → effect ×2 | does.effect ×2
-  =top → max#0:o | max#1:c
-  =unread → does.effect
-  =waitSide → ask
-  At # ## → exits.stop
-  At take profit# → exits.target
-  Change its price → when.price
-  Closes Size → size
-  Does() → size | value | fee
-  Fee → fee
-  Not answered yet, your account is still being read. → share | fixLoss
-  Now it brings → earns.amount
-  Ready → happened.price | does.size
-  Result → earns.amount
-  Tell me → earns.amount
-  Value → value
-  className=<b → earns.amount ×2
-  className=<span → earns.amount
-  height=<rect → max·1
-  with a line at # → price
-  …At the trigger → price | undefined | effect
 ui/desk/waits/row.tsx
   =drop → waits ×2
   =out → does.effect ×2
@@ -15442,7 +15406,7 @@ ui/desk/parts/FlowTools.tsx → 4 | 7
 ui/desk/parts/Glance.tsx → 0 | 1
 ui/desk/parts/History.tsx → 9 | 12
 ui/desk/parts/IfItMoves.tsx → 0 | 1
-ui/desk/parts/Keep.tsx → 6 | 6
+ui/desk/parts/Keep.tsx → 4 | 4
 ui/desk/parts/LastVisit.tsx → 1 | 3
 ui/desk/parts/Ledger.tsx → 26 | 9
 ui/desk/parts/Levels.tsx → 3 | 2
@@ -15474,7 +15438,6 @@ ui/desk/parts/tape-from.ts → 1 | 0
 ui/desk/protection.ts → 4 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/slippage.tsx → 0 | 2
-ui/desk/waits/index.tsx → 11 | 7
 ui/desk/waits/row.tsx → 5 | 4
 ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
