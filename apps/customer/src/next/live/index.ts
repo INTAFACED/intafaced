@@ -606,6 +606,7 @@ const pay = payLater(
         sign,
         asksThem,
         brought: derive(broughtName),
+        connect: (address) => access.acting().connect(address),
         read,
         again: reloadVenueReads,
         moved: askWallet,

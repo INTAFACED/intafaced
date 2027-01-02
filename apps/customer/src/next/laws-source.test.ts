@@ -3917,6 +3917,7 @@ live/pay/index.ts
   =here → waits
   =id → total | from | amount
   =idFor → amount | to
+  =isAbout → wallet
   =isNowhere → made
   =isOver → from
   =joins → value
@@ -3927,6 +3928,7 @@ live/pay/index.ts
   =lookInBrowser → waits | made
   =made → made
   =most → amount
+  =out → from
   =over → sub#0:a | sub#1:b
   =own → need
   =pressed → made
@@ -3943,6 +3945,7 @@ live/pay/index.ts
   =waiting → waits
   =waitingFor → waits
   =who → to
+  =why → wallet
   =withSavingsNow → worth | keep
   A payment to @# → to
   Another payment to @# came up just now. Nothin → to
@@ -3951,11 +3954,11 @@ live/pay/index.ts
   Shared bill .total → total ×2
   This is your own link. Your wallet isn’t ready yet. Once it  .from → from
   You can pay with # now, your savings includ → most
-  Your wallet has #. → most
   alone() request#2 → add#0:name
   ask() → from
   createPay() → made
   go() → add#0:id
+  has #. → most
   intafaced.paying.#.## → to
   lookForCut() valueOf#0 → made
   review() → add#0:id
@@ -3968,6 +3971,7 @@ live/pay/items.ts
   =fromMe → from
   =isBack → goes
   =mine → from
+  =paid → sent | shares
   =parts → shares
   =single → sent
   =times → each
@@ -11759,13 +11763,14 @@ ui/pay/acts.ts
   .cash → saved.cash | saved
   .earning → saved.earning | saved
   .name → to ×2
+  .wallet → from
   .who → to ×3
   =all → add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
   =has → had | sub#0:most | sub#1:had | arrives
   =isBehind → arrives
-  =most → most ×3
+  =most → most ×2
   =theirs → from | to
   =there → noBetter#0:of
   =unsure → result
@@ -11808,13 +11813,14 @@ ui/pay/elsewhere.ts
 ui/pay/form.ts
   # each → same
   # of the bill is nobody’s → left
-  .amount → amount ×2 | each | noBetter#0:most | noBetter#0:left
+  .amount → amount ×2 | each | noBetter#0:most ×2 | noBetter#0:left | noBetter#0:amount
   .toggle → add#0:p
+  .when → from
   .who → to
   =asks → each
   =beginsLike → was
   =hears → to
-  =left → today.left | today
+  =next → from ×2
   =outside → to
   =same → who.other
   =zero → from | amount
@@ -15187,7 +15193,7 @@ live/orders/still-trades.ts → 3 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 6
-live/pay/index.ts → 29 | 15
+live/pay/index.ts → 30 | 15
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
