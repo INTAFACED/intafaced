@@ -1,11 +1,10 @@
-const { mm } = S; const p = mm.t.page, b = S.b, bp = b.page ?? b.t.page;
+const { mm } = S; const p = mm.t.page;
 const text = async (x, n = 600) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(60, 60 + n);
-await p.getByRole('button', { name: /instead/ }).click(); await kit.wait(500);
-await p.getByRole('button', { name: /^Use 0x/ }).click(); await kit.wait(2000);
-print('asks', !!(await mm.asks())); await mm.yes(); await kit.wait(3000);
-print('WAITS', await text(p));
-const at = new Date(Date.now() + 24.2 * 3600e3).toISOString(); print('clock', String(kit.clock).slice(0, 300)); 
-print(JSON.stringify(await kit.clock(at)) ?? 'moved', at);
-await kit.wait(8000);
-await mm.t.go('/my/get-paid/into'); await kit.wait(2500); await mm.t.snap('25-counts'); print('AFTER', await text(p));
-await bp.goto('about:blank'); await bp.goto(S.pay); await kit.wait(2500); await (b.snap ? b : b.t).snap('26-buyer-old'); print('BUYER', (await bp.locator('body').innerText()).replace(/\n+/g, ' · ').slice(0, 600));
+await p.getByRole('button', { name: 'Use my INTAFACED wallet' }).click(); await kit.wait(500);
+await p.getByRole('button', { name: 'Use my INTAFACED wallet' }).click(); await kit.wait(2500);
+if (await mm.asks()) { print('unexpected ask', JSON.stringify(await mm.asks()).slice(0, 400)); }
+await mm.t.snap('27-back'); print('WAITS', await text(p));
+await p.getByRole('button', { name: /use it now/i }).click(); await kit.wait(2000);
+print('asks', JSON.stringify(await mm.asks())?.slice(0, 700)); await mm.yes(); await kit.wait(3000);
+await mm.t.snap('28-agreed'); print('AGREED', await text(p));
+await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500); await mm.t.snap('29-account'); print('ACCOUNT', await text(p, 1500));
