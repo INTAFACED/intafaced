@@ -236,9 +236,21 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
     form.querySelector('[role=option][data-unit="quote"]')?.click();
     await frame();
   }
+  // An unsent order keeps its ticks over a reload. Reduce only has no stop, and a stop that trails has a distance and no price.
+  for (const name of ['Reduce only', 'Trailing']) {
+    const tick = [...form.querySelectorAll('.toggles label')].find((e) => e.textContent.trim() === name)?.querySelector('input');
+    if (here() && tick?.checked) tick.click();
+    await frame();
+  }
+  // The ticket says the mark only while no whole order stands in it, so what was written before goes first.
+  await write('Size', '');
+  const told = () => {
+    const pair = [...form.querySelectorAll('.pair')].find((e) => /^Mark/.test(e.textContent));
+    return Number(pair?.lastElementChild?.textContent.replace(/[^\d.]/g, ''));
+  };
+  for (let i = 0; i < 10 && here() && !(told() > 0); i++) await frame();
+  const mark = told();
   await write('Size', dollars);
-  const pair = [...form.querySelectorAll('.pair')].find((e) => /^Mark/.test(e.textContent));
-  const mark = Number(pair?.lastElementChild?.textContent.replace(/[^\d.]/g, ''));
   if (!(mark > 0)) return;
   const at = (percent) => String(Number((mark * (1 + percent / 100)).toPrecision(5)));
   const sign = side === 'long' ? 1 : -1;
@@ -247,10 +259,6 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
   if (!here()) return;
   if (!stop) throw new Error('no box for a stop');
   if (stop.checked !== away > 0) stop.click();
-  await frame();
-  // An unsent order may still have Trailing ticked from an earlier press. Then the stop is a distance, and its price has no field.
-  const trailing = [...form.querySelectorAll('label')].find((e) => e.textContent.trim() === 'Trailing')?.querySelector('input');
-  if (here() && trailing?.checked) trailing.click();
   await frame();
   if (away > 0) await write('Stop loss price', at(-away * sign));
 });
