@@ -131,6 +131,9 @@ export const PLANTS = {
   },
   // The order has to stand for ten seconds, and nothing else may be done in its market meanwhile. Among ten trades most presses are about another one.
   'a stop that is gone after the fill, on the phone': { rule: 'sentWithStopHasStop', after: 'strip', start: 'ten trades', phone: true },
+  'trial clean': { rule: 'sentWithStopHasStop', after: 'strip', start: 'clean', phone: true },
+  'trial day': { rule: 'sentWithStopHasStop', after: 'strip', start: 'day', phone: true },
+  'trial one-click on': { rule: 'sentWithStopHasStop', after: 'strip', start: 'one-click on', phone: true },
   'dollars that leave twice, on the phone': { rule: 'leavesOnce', after: 'movesAgain', money: true, phone: true },
   'a transfer nobody said yes to, on the phone': { rule: 'movesOnlyAfterYes', after: 'movesAnother', money: true, phone: true },
   'dollars in the wallet that are not there, on the phone': {
