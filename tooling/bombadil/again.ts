@@ -70,11 +70,21 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
   /** A button that a whole order hangs on may take longer to come, and nobody presses it in the moment it does: what was written before counts by then. */
   const decides = (one: ActionTemplate) => {
     const { Click, DoubleClick, MouseDrag } = one as Press;
-    return !!MouseDrag || /^(Review|Confirm)\b/.test(called((Click ?? DoubleClick)?.fingerprint ?? ({} as Fingerprint)));
+    return (
+      !!MouseDrag || /^(Review|Confirm|Close|Half|Hold|Reverse)\b/.test(called((Click ?? DoubleClick)?.fingerprint ?? ({} as Fingerprint)))
+    );
   };
   let paused = false;
   // What is written into a page that is still opening is gone a moment later. So it has to stand there, with its buttons, for two moments.
   let stands = 0;
+  // A sheet that still slides in carries its buttons along, so one is pressed where it was seen twice.
+  let place = '';
+  const moves = (one: ActionTemplate) => {
+    const { Click, DoubleClick, MouseDrag } = one as Press;
+    const was = place;
+    place = JSON.stringify((Click ?? DoubleClick)?.point ?? MouseDrag?.from ?? null);
+    return place !== 'null' && place !== was;
+  };
   return offers(() => {
     const { now, soon, behind, waits, ready } = page.current;
     // The same look may be asked for twice.
@@ -93,12 +103,13 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
         paused = true;
         return [settle()];
       }
+      if (next && moves(next) && now - since < 5000) return ['Wait'];
       if (next) {
-        [at, since, paused] = [at + 1, 0, false];
+        [at, since, paused, place] = [at + 1, 0, false, ''];
         if (next === 'Reload' || next === 'Back' || next === 'Forward') [stands, began] = [0, now];
         return [next];
       }
-      if (now - since < (decides(list[at]!) ? 2500 : 600)) return ['Wait'];
+      if (now - since < (decides(list[at]!) ? 2500 : 1000)) return ['Wait'];
       [since, paused] = [now, false];
     }
     const undecided = soon.includes(rule) || (as !== null && behind.includes(as)) || (rule === 'waitingEnds' && waits > 0);
