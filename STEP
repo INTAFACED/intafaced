@@ -1,6 +1,2 @@
-await t.page.setViewportSize({width:390,height:844}); await kit.wait(2000);
-await t.page.reload(); await kit.wait(12000);
-await t.page.getByRole('tab',{name:'Money',exact:true}).or(t.page.getByRole('button',{name:'Money',exact:true})).first().click().catch(()=>{}); await kit.wait(8000);
-await t.snap('b20-phonesize-pending');
-const x = await t.page.locator('body').innerText();
-print('PHONESIZE', x.match(/Everything you have\n[^\n]*(\n\.\d\d)?/)?.[0], 'held', await t.page.evaluate(()=>window.__held), x.match(/Protected[\s\S]{0,80}/)?.[0]);
+const cp = process.getBuiltinModule('child_process');
+print(cp.execSync("ps -eo pid,cmd | grep -iE 'svc-ledger' | grep -v grep | cut -c1-200 | head -8").toString());
