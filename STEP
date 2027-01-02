@@ -1,7 +1,11 @@
-const p = page;
-await t.snap('referral-ask2');
-await p.getByRole('button', { name: 'Yes, use it' }).first().click();
-await p.waitForTimeout(6000);
-await t.snap('referral-done');
-const l = (await p.locator('body').innerText()).split('\n').filter(x=>/referrer|exchange fees|What changes|network|signed|wallet is|No response/i.test(x));
-return { n: await p.getByRole('button', { name: 'Yes, use it' }).count(), l };
+const lt = await home('laptop');
+await lt.go('/money'); await lt.page.waitForTimeout(6000);
+const asksAgain = await lt.page.getByRole('button', { name: 'Yes, use it' }).count();
+const r = await kit.another('phone', 'ref');
+globalThis.rf = r;
+const p = r.page;
+await p.goto(new URL(lt.page.url()).origin + '/'); await p.waitForTimeout(5000);
+const skip = p.getByRole('button', { name: 'Skip' }); if (await skip.count()) await skip.first().click().catch(()=>{});
+let n = 0, err = null;
+try { for (let i=0;i<10;i++){ await r.long('SOL', 60, { stop: false }); await r.close('SOL'); n++; } } catch (e) { err = String(e.message).slice(0,600); }
+return { asksAgain, n, err };
