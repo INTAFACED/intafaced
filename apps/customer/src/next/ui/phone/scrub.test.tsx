@@ -137,6 +137,8 @@ it('says what came where somebody new has no line yet', () => {
     change: () => live(made('0')),
     money: {
       places: live([]),
+      moves: live([]),
+      gaps: live([]),
       activity: () =>
         live({
           lines: [

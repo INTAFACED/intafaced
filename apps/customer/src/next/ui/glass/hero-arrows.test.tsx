@@ -125,7 +125,7 @@ test.each([
       events: fixed([]),
       fills: fixed([]),
       trades: fixed([]),
-      money: { activity: () => list, places: fixed([]) } as never,
+      money: { activity: () => list, places: fixed([]), moves: fixed([]), gaps: fixed([]) } as never,
     }),
     times = new Times(plug),
     box = document.createElement('div'),
