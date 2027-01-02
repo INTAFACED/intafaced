@@ -1,1 +1,1 @@
-await X.keyboard.press('Escape'); await X.waitForTimeout(700); const r=X.getByRole('button',{name:/every week to/}).first(); if(await r.count()){await r.click({timeout:5000}); await X.waitForTimeout(1800); print('WEEKS',await D(X));} else print('no repeat left',(await S(X,500)).slice(50)); const s=await S(H,9000); print('Y money',s.match(/You can.{0,60}/)?.[0],[...s.matchAll(/Window[^T]{0,40}/g)].map(m=>m[0]));
+print("alive",new Date().toISOString())
