@@ -1,5 +1,7 @@
 const q = mm.t.page;
-await q.getByRole('button', { name: 'Your account', exact: true }).first().click(); await q.waitForTimeout(3000);
-await q.getByRole('button', { name: /^Your wallet/ }).first().click(); await q.waitForTimeout(5000);
-await mm.t.snap('m10-wallet');
-return [(await q.locator('button:visible').allInnerTexts()).slice(-18), (await q.locator('body').innerText()).slice(-900)];
+await q.getByRole('button', { name: /^MetaMask\s*Connect/ }).first().click(); await q.waitForTimeout(5000);
+const out=[];
+for (let i=0;i<4;i++) { const a = await mm.asks().catch(()=>null); if (!a) break; out.push(a.slice(0,200)); await mm.yes(); await q.waitForTimeout(4000); }
+await mm.t.snap('m11-mm');
+out.push((await q.locator('body').innerText()).slice(-700), (await q.locator('button:visible').allInnerTexts()).slice(-8));
+return out;
