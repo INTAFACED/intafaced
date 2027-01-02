@@ -453,7 +453,7 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       ...NOTHING,
       title: row.title,
       ...(row.exact && { exact: row.exact }),
-      lines: [],
+      lines: row.note ? [row.note] : [],
       go: null,
       foot: '',
       ...(row.picture && { picture: row.picture }),

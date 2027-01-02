@@ -43,7 +43,8 @@ function answers(all: BigDates, { kinds, today }: DatesAsked, now: number): read
   if (!today) return next.length ? next.map((one) => told(all, one, now)) : [only('No dates are published yet')];
   const some = all.dates.filter(({ at, gone }) => !gone && dayDate(at) === dayDate(now));
   if (some.length) return some.map((one) => told(all, one, now));
-  const soon = next[0];
+  // The sentence speaks of those, and the weekly oil count is none of them.
+  const soon = next.find(({ kind }) => kind !== 'oil');
   return [
     only(
       'No rate decision, inflation or jobs report today',
