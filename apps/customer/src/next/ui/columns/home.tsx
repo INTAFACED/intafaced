@@ -7,20 +7,22 @@ import { coinAtStops } from '../../base/if-moved.ts';
 import { atStops } from '../../base/at-stops.ts';
 import { coverOf, forAll, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
-import { inPieces, ownSpreads, ownTwaps, spreadsIn, spreadWords, twapsIn, twapWords } from '../../base/spread.ts';
+import { scheduleWords } from '../../base/spread.ts';
+import { scheduledOrders, waitingSchedules } from '../../base/spread-orders.ts';
+import { useScheduledOrders } from '../../base/use-scheduled-orders.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
-import type { Gap, Move } from '../../plug/money.ts';
-import { arrived, listed, makes } from './cents.ts';
+import type { Gap, Line, Move } from '../../plug/money.ts';
+import { arrived, listedLine, makes } from './cents.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, neg, toPixel } from '../../base/dec.ts';
 import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { still, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { orderMarket, waitLines } from '../../base/wait-lines.ts';
-import type { Danger, Dec, Holding, Known, Live, MarketId, OverTime, Owned, Plug, Position, Spread } from '../../plug.ts';
+import type { Danger, Dec, Holding, Known, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
 import {
   Away,
   Face,
@@ -102,8 +104,7 @@ function useOtherLines(plug: Plug): void {
   );
   usePart(plug.waits ?? (NONE as never), waitLines);
   usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
-  usePart(ownSpreads(plug) ?? (NONE as never), (all: readonly Spread[]) => JSON.stringify(all));
-  usePart(ownTwaps(plug) ?? (NONE as never), (all: readonly OverTime[]) => JSON.stringify(all));
+  useScheduledOrders(plug);
   usePart(plug.fromWallet?.items ?? (NONE as never), (all: readonly WalletOrder[]) =>
     JSON.stringify(all.filter((x) => x.stuck || waitsWell(x)).map((x) => [x.id, x.state, x.stuck?.is, x.price, x.times?.next])),
   );
@@ -130,6 +131,7 @@ export function useSoonLines(plug: Plug): void {
         p.target?.trigger,
         p.carry?.next,
         p.fired?.left,
+        p.targetFired?.left,
         p.side,
       ]),
     ),
@@ -150,7 +152,7 @@ export function guardsUnread(plug: Plug): string | null {
   return (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
     positions?.some((p) => p.guardsRead !== 'known') ||
     known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known')
-    ? `Some stop losses and targets aren’t known right now.`
+    ? `Some stop losses and take profits can’t be read right now.`
     : null;
 }
 /** Every source that can put a row here must have answered before the list can say none. */
@@ -159,26 +161,27 @@ export function waitingFor(plug: Plug, timed = false) {
   if (plug.owned) of.push(plug.owned);
   if (plug.daily?.alerts) of.push(plug.daily.alerts);
   if (plug.waits) of.push(plug.waits);
-  // One that can't be read has a line of its own in the list.
-  for (const list of [ownTwaps(plug), ownSpreads(plug)]) if (list && list.read().is !== 'unknown') of.push(list);
+  of.push(...waitingSchedules(plug));
   if (timed && plug.money?.moves) of.push(plug.money.moves);
   if (plug.owned && plug.money?.gaps) of.push(plug.money.gaps);
   if (plug.fromWallet && known(plug.fromWallet.here.read())) of.push(plug.fromWallet.items);
   const positions = known(plug.positions.read()),
-    fired = positions?.find((p) => p.fired),
+    fired = positions?.find((p) => p.fired ?? p.targetFired),
+    goes = fired?.fired ?? fired?.targetFired,
     blind = known(plug.daily?.alerts.read())?.list.find((a) => a.state === 'blind'),
     unread = guardsUnread(plug);
-  const none = fired?.fired
-    ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)
-    : blind
-      ? `${baseOf(plug, blind.market)} alert, ${alertStateLabel(blind)}`
-      : unread
-        ? unread
-        : timed
-          ? known(plug.money?.moves.read())?.some((m) => m.unread)
-            ? 'Reading upcoming activity…'
-            : 'No scheduled activity or pending price triggers.'
-          : `No stop loss, target, order or alert waits for a price.`;
+  const none =
+    fired && goes
+      ? stillGoes({ side: fired.side, fired: goes }, baseOf(plug, fired.market), many)
+      : blind
+        ? `${baseOf(plug, blind.market)} alert, ${alertStateLabel(blind)}`
+        : unread
+          ? unread
+          : timed
+            ? known(plug.money?.moves.read())?.some((m) => m.unread)
+              ? 'Reading upcoming activity…'
+              : 'No scheduled activity or pending price triggers.'
+            : `No stop loss, take profit, order or alert waits for a price.`;
   return { what: 'Upcoming activity', of, none };
 }
 
@@ -208,7 +211,7 @@ export function soon(plug: Plug): Soon[] {
         near: -2e12 + (m.expected ?? 0) / 1e3,
         market: null,
         face: <Sign of="in" />,
-        name: m.kind === 'deposit' || m.to.where === 'wallet' ? 'Money arrives' : 'Money lands',
+        name: m.kind === 'deposit' || m.to.where === 'wallet' ? 'Deposit arrives' : 'Transfer arrives',
         page: { k: 'move', id: m.id },
         ...(m.late ? { late: true as const } : m.expected ? { until: m.expected } : {}),
         brings: m.arrives,
@@ -242,7 +245,7 @@ export function soon(plug: Plug): Soon[] {
           near: far(p.market, e.trigger),
           market: p.market,
           face: face(p.market),
-          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : several(p, 'target') ? 'targets from' : what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
+          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : several(p, 'target') ? 'take profits from' : 'take profit'}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
           brings: read.is === 'known' ? tradeAhead(p, what, dangers) : null,
@@ -276,24 +279,8 @@ export function soon(plug: Plug): Soon[] {
           brings: null,
         });
     }
-  const { rows, prefix, unread, at: readAt } = twapsIn(ownTwaps(plug)?.read());
-  const local = spreadsIn(ownSpreads(plug)?.read());
-  for (const row of local.rows) {
-    const { id, market, ends } = inPieces(row);
-    const { title, progress } = spreadWords(row, baseOf(plug, market));
-    out.push({
-      id: `overtime:${id}`,
-      near: -1e12 + (ends ?? 0) / 1e3,
-      market,
-      face: face(market),
-      name: `${local.prefix}${title} · ${progress}`,
-      page: coinOf(plug, market),
-      ...(local.at !== null && ends ? { until: ends } : {}),
-      brings: null,
-    });
-  }
+  const { groups, unread: unavailable } = scheduledOrders(plug);
   // Where the other orders weren't read either, the list says that of all of them.
-  const unavailable = [unread, local.unread].filter(Boolean).join(' · ');
   if (unavailable && known(plug.orders.read()))
     out.push({
       id: 'overtime:unread',
@@ -304,20 +291,22 @@ export function soon(plug: Plug): Soon[] {
       page: { k: 'next' },
       brings: null,
     });
-  for (const o of rows) {
-    const { besidePrice } = twapWords(o, baseOf(plug, o.market));
-    const at = o.startsAt?.price;
-    out.push({
-      id: `overtime:${o.id}`,
-      near: at ? far(o.market, at) : -1e12 + (o.ends ?? 0) / 1e3,
-      market: o.market,
-      face: face(o.market),
-      name: `${prefix}${besidePrice}`,
-      page: coinOf(plug, o.market),
-      ...(at ? { at } : readAt !== null && o.ends ? { until: o.ends } : {}),
-      brings: null,
-    });
-  }
+  // For equal times keep in-app orders first.
+  for (const { rows, prefix, at: readAt } of groups.toReversed())
+    for (const o of rows) {
+      const { besidePrice } = scheduleWords(o, baseOf(plug, o.market));
+      const at = o.startsAt?.price;
+      out.push({
+        id: `overtime:${o.id}`,
+        near: at ? far(o.market, at) : -1e12 + (o.ends ?? 0) / 1e3,
+        market: o.market,
+        face: face(o.market),
+        name: `${prefix}${besidePrice}`,
+        page: coinOf(plug, o.market),
+        ...(at ? { at } : readAt !== null && o.ends ? { until: o.ends } : {}),
+        brings: null,
+      });
+    }
   for (const a of known(plug.daily?.alerts.read())?.list ?? [])
     if (hasPlace(a))
       out.push({
@@ -343,7 +332,7 @@ export function soon(plug: Plug): Soon[] {
         market: w.market,
         face: face(orderMarket(w)),
         // In a row there is room for what, and its coin's page says how much.
-        name: `Asks you: ${w.act.split(',')[0]}`,
+        name: `Asks for your OK: ${w.act.split(',')[0]}`,
         more: `When ${w.words}`,
         page: coinOf(plug, orderMarket(w)),
         ...(level ? { at: level } : {}),
@@ -667,17 +656,19 @@ export function Made({
   words,
   amount,
   coin,
+  savings,
 }: {
-  what: string;
+  what: Line['what'];
   words: string;
   amount: Dec | null;
   /** `inCoin`: what moved, where it was no dollars. */ coin?: string | null;
+  savings?: true | undefined;
 }): JSX.Element {
   return coin ? (
     <span className="old">{coin}</span>
   ) : amount ? (
     <span className={what === 'transfer' || /opened|increased|bought|sold/.test(words) ? 'old' : tone(amount)}>
-      {listed(what, amount, what !== 'transfer')}
+      {listedLine({ what, ...(savings ? { savings } : {}) }, amount, what !== 'transfer')}
     </span>
   ) : (
     <></>

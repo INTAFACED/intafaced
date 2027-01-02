@@ -17,11 +17,14 @@ import { mine } from './reads';
 import { WITHOUT_SPENDING } from './months-shared';
 
 export { WITHOUT_SPENDING };
-/** The same, as months were kept with it before. */
-const SAID_BEFORE = 'Spending isn’t in here: what you move there counts as gone out.';
+/** The same in the words months were kept with before. A kept note never changes, so these stay letter for letter. */
+const SAID_BEFORE = [
+  'Spending isn’t in here. What you moved there is still yours, though it counts as gone out on this page.',
+  'Spending isn’t in here: what you move there counts as gone out.',
+];
 /** The rest of a note, once Spending is counted. */
 export const withoutThat = (note: string | undefined): string | undefined => {
-  const left = [WITHOUT_SPENDING, SAID_BEFORE].reduce((words, one) => words.replace(one, ''), note ?? '');
+  const left = [WITHOUT_SPENDING, ...SAID_BEFORE].reduce((words, one) => words.replace(one, ''), note ?? '');
   return left.replace(/ {2,}/g, ' ').trim() || undefined;
 };
 

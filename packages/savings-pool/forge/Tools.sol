@@ -2,6 +2,7 @@
 pragma solidity 0.8.28;
 
 import {PracticePool} from "../contracts/PracticePool.sol";
+import {PracticePrice} from "../contracts/PracticePrice.sol";
 import {Savings} from "../contracts/Savings.sol";
 
 interface Vm {
@@ -43,6 +44,7 @@ interface ICircleUsdc {
     function allowance(address, address) external view returns (uint256);
     function nonces(address) external view returns (uint256);
     function DOMAIN_SEPARATOR() external view returns (bytes32);
+    function authorizationState(address, bytes32) external view returns (bool);
 }
 
 /// Circle's own USDC code from Base Sepolia, a pool with a saver of the house and a loan, and one person with a plan.
@@ -59,9 +61,13 @@ abstract contract World {
     bytes32 private constant PLAN = keccak256(
         "SavingsPlan(address person,address runner,address pool,uint256 keep,uint256 most,uint256 number,uint256 endsAt)"
     );
+    bytes32 private constant PAYMENT = keccak256(
+        "TransferWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
+    );
     address internal person;
     PracticePool internal pool;
     Savings internal savings;
+    PracticePrice internal price;
 
     function setUpWorld() internal {
         vm.chainId(84532);
@@ -76,7 +82,9 @@ abstract contract World {
         usdc.configureMinter(address(this), type(uint256).max);
         person = vm.addr(KEY);
         pool = new PracticePool(address(usdc), borrower);
-        savings = new Savings(address(usdc));
+        price = new PracticePrice();
+        price.say(1e8);
+        savings = new Savings(address(usdc), address(price));
         usdc.mint(house, 100_000 * D);
         usdc.mint(borrower, 1_000_000 * D);
         vm.startPrank(house);
@@ -105,6 +113,18 @@ abstract contract World {
     function signed(uint256 key, bytes32 domain, bytes32 what) internal pure returns (bytes memory) {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, keccak256(abi.encodePacked("\x19\x01", domain, what)));
         return abi.encodePacked(r, s, v);
+    }
+
+    function paymentOf(address to, uint256 value, uint256 number) internal view returns (Savings.Payment memory) {
+        return Savings.Payment(to, value, 0, block.timestamp + 1 hours, bytes32(number));
+    }
+
+    function signedPayment(Savings.Payment memory p, uint256 key) internal view returns (bytes memory) {
+        return signed(
+            key,
+            usdc.DOMAIN_SEPARATOR(),
+            keccak256(abi.encode(PAYMENT, person, p.to, p.value, p.validAfter, p.validBefore, p.nonce))
+        );
     }
 
     function permitted(bytes32 domain, uint256 nonce, uint256 deadline) internal view returns (Savings.Permit memory) {

@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 /** What the phone's Money says of what can leave and what is held, beside the laptop's Money over the same account. TEST figures. */
+import { readFileSync } from 'node:fs';
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { preprocessCSS, resolveConfig } from 'vite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
@@ -109,10 +111,10 @@ const TRADING = place('trading', '8765.08', '8069.08', [held('positions', '696')
 test('the phone says what is held behind the trades, in the figures of the laptop', () => {
   const plug = plugOf({ places: [TRADING, WALLET], mayLeave: '9305.64', everything: '10001.64' }),
     parts = laptop(plug);
-  expect(parts.map(([name]) => name)).toEqual(['Free in trading', 'Your wallet', 'Behind your trades']);
+  expect(parts.map(([name]) => name)).toEqual(['Free in trading', 'Your wallet', 'Margin in use']);
   const says = phone(plug);
   expect(says.map((x) => x.split(' ')[0])).toEqual(parts.map(([, figure]) => figure));
-  expect(says).toEqual(['$8,069.08 in trading', '$1,236.56 in wallet', '$696.00 behind your trades']);
+  expect(says).toEqual(['$8,069.08 in trading', '$1,236.56 in wallet', '$696.00 margin in use']);
   // and under the veil none of the three can be read
   for (const x of says) expect(cover(x)).not.toMatch(/\d/);
 });
@@ -144,12 +146,12 @@ test('waiting orders are named as on the laptop, and also where nothing at all c
   });
   expect(laptop(orders).map(([name, figure]) => `${figure} ${name}`)).toEqual([
     '$700.00 Free in trading',
-    '$200.50 Behind your trades',
+    '$200.50 Margin in use',
     '$99.50 Behind your orders',
   ]);
-  expect(phone(orders)).toEqual(['$700.00 in trading', '$200.50 behind your trades', '$99.50 behind your orders']);
+  expect(phone(orders)).toEqual(['$700.00 in trading', '$200.50 margin in use', '$99.50 behind your orders']);
   const all = plugOf({ places: [place('trading', '50', '0', [held('positions', '50')])], mayLeave: '0', everything: '50' });
-  expect(phone(all)).toEqual(['$50.00 behind your trades']);
+  expect(phone(all)).toEqual(['$50.00 margin in use']);
 });
 
 test('without a trade nothing is said to be held, and what isn’t read says so', () => {
@@ -232,7 +234,7 @@ test('a share of more than nothing is never written as 0.0%, on either screen', 
 
 // Catches: $500.00 given to an idea that trades by itself gone from the phone's Money without a word, while the laptop's named it (#20491).
 test('what lies with ideas that trade by themselves is a part of the total on both faces, and is named when it can’t be read', () => {
-  const words = 'What your ideas and copies trade with couldn’t be read',
+  const words = 'The balance of your ideas and copies couldn’t be read',
     mine = plugOf({
       places: [place('trading', '500', '500'), place('ideas', '500', '0', [held('other', '500')])],
       mayLeave: '500',
@@ -264,7 +266,7 @@ const noCoin = (dollars: string, amount = dollars, chainId = 84532): Stuck => ({
     parts: [
       {
         id: `gas-${chainId}`,
-        words: 'You need ETH on TEST net for the network’s fee',
+        words: 'Needs ETH on TEST net for the network fee',
         market: null,
         amount,
         free: null,
@@ -379,6 +381,15 @@ test('"You can spend" is the first figure on both, and only the laptop has all t
       return there;
     };
   expect(both(spends({}))).toEqual(['You can spend', '$1,236.56', 'Everything you have', '$10,001.64']);
+  // Catches: a new person whose $10,000 lies in Trading reading "You can spend $0.00" first. While a place isn't read nobody knows what all of it is.
+  const nothing = { now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet' as const, amount: '0' }] };
+  const none = (more: Partial<Has>): Plug => ({ ...spends(more), spend: { now: live(nothing), trading: loading, mayLeave: () => false } });
+  show(none({}), <LaptopMoney {...partial<RoomProps>({ trail: [] })} />);
+  expect(texts('.m-total h2, .m-total strong')).toEqual(['Everything you have', '$10,001.64', 'You can spend', 'Nothing now']);
+  show(none({}), <PhoneMoney />);
+  expect(texts('.lead-in h1, .lead-in strong')).toEqual(['Everything you have', '$10,001.64']);
+  expect(box.querySelector('.lead-in')?.textContent).toContain('You can spend: nothing now');
+  expect(box.querySelector('.lead-in')?.textContent).not.toContain('$0.00');
   const gap = partial<Gap>({ id: 'trading', where: 'trading', words: 'TEST not read', asset: null, amount: null });
   expect(both(spends({ places: [WALLET], everything: '1236.56', mayLeave: '1236.56', gaps: [gap] }))[2]).toBe('What could be read');
 });
@@ -449,4 +460,74 @@ test('says at their protected money that warnings come only while the app is ope
     [0, 'not set up'],
   ] as const)
     expect(words(many, state)).toEqual([false, false]);
+});
+
+// Catches: "Dollars that wait can e…" under Savings, where the line has to say what that balance is for (#22838).
+test('the line under a balance goes on in a second line and is never cut off', async () => {
+  // happy-dom doesn't read a rule inside a rule, so the sheet is written out for a browser that doesn't either.
+  const file = `${import.meta.dirname}/phone.css`,
+    old = { transformer: 'lightningcss', lightningcss: { targets: { chrome: 100 << 16 } } } as const,
+    config = await resolveConfig({ configFile: false, css: old }, 'build'),
+    sheet = document.head.appendChild(document.createElement('style'));
+  try {
+    sheet.textContent = (await preprocessCSS(readFileSync(file, 'utf8'), file, config)).code;
+    phone(plugOf({ places: [TRADING, place('savings', '0', '0')], mayLeave: '9305.64', everything: '10001.64' }));
+    box.className = 'ph';
+    const line = [...box.querySelectorAll('.places .place .ln small')].find((x) => x.textContent === 'Dollars that wait can earn here')!;
+    expect(getComputedStyle(line).whiteSpace).toBe('normal');
+  } finally {
+    sheet.remove();
+  }
+});
+
+// Catches: "This wallet is not connected to your account. Connect it first." on the laptop and only "Not read" on the phone, with no button, for
+// somebody who came with MetaMask and never allowed trading, while Home and the desk had both ways on (#22992).
+test('a wallet that was never connected for trading has its line and both ways on in Money, on both faces', () => {
+  const pressed: string[] = [],
+    press = (name: string) => async () => void pressed.push(name),
+    plug = plugOf({
+      places: [place('trading', '0', '0', [], 'unknown'), place('wallet', '12', '12')],
+      mayLeave: '12',
+      everything: '12',
+      gaps: [
+        partial<Gap>({
+          id: 'trading',
+          where: 'trading',
+          words: 'This wallet isn’t connected for trading. Its trading account isn’t shown',
+          asset: null,
+          amount: null,
+          unconnected: true,
+        }),
+      ],
+    }),
+    line = 'MetaMask isn’t connected for trading yet.',
+    unread = { is: 'unknown', why: 'This wallet is not connected to your account. Connect it first.' } as const,
+    shutPlug = partial<Plug>({
+      ...plug,
+      account: { read: () => unread, watch: () => () => undefined },
+      who: live(
+        partial<Who>({
+          as: 'person',
+          name: null,
+          blocked: line,
+          next: {
+            words: 'Allow trading',
+            allows: true,
+            start: press('allow'),
+            shut: { words: line, other: { words: 'Use your INTAFACED wallet', start: press('ours') } },
+          },
+        }),
+      ),
+    });
+  for (const room of [<LaptopMoney key="l" {...partial<RoomProps>({ trail: [] })} />, <PhoneMoney key="p" />]) {
+    pressed.length = 0;
+    show(shutPlug, room);
+    expect(texts('.wallet-shut > span:first-child')).toEqual([line]);
+    const ways = [...box.querySelectorAll<HTMLButtonElement>('.wallet-shut button')];
+    expect(ways.map((x) => x.textContent)).toEqual(['Allow trading', 'Use your INTAFACED wallet']);
+    act(() => ways.forEach((x) => x.click()));
+    expect(pressed).toEqual(['allow', 'ours']);
+    // the same fact stands there once
+    expect(box.textContent).not.toMatch(/not connected to your account|trading account isn’t shown/);
+  }
 });

@@ -25,7 +25,7 @@ const TRIES = 5;
 const AGAIN_MS = 15_000;
 /** The program that reads keeps the answers of a reading that was stopped for half an hour (packages/venue-practice/src/reading-file.ts). */
 const GOES_ON_MS = 25 * 60_000;
-const FAILED = 'Their past could not be read just now. Try again in some minutes.';
+const FAILED = 'Their trading history couldn’t be read. Try again in a few minutes.';
 /** So often the exchange is asked for one look in a row. Somebody on many markets needs hundreds, and lets those behind them go in between. */
 const ASKS_IN_A_ROW = 12;
 /** The exchange's books are opened for so many markets at once. */
@@ -68,7 +68,7 @@ export class Looks {
   /** Lines that somebody joined while they were being worked through. */
   private readonly joined = new Set<Line>();
   /** Being read this moment. What has been read is kept by the store. */
-  private readonly firsts = new Map<string, Promise<First>>();
+  private readonly firsts = new Map<string, Promise<First | null>>();
   /** What is asked for a look this moment, and how to stop it when its person deletes it. */
   private readonly asking = new Map<AbortController, string>();
   /** The fee and the gap of a market hold for as long as a reading does, so another question waits for nobody. */
@@ -209,7 +209,9 @@ export class Looks {
       look = await store.untold(this.freshSince())
     ) {
       try {
-        const { now, untilMs, reading } = await this.first(look);
+        const first = await this.first(look);
+        if (first === null) continue;
+        const { now, untilMs, reading } = first;
         const settled = settledAnswer(reading, look.terms, sumTerms(look.terms, { untilMs, appFeeBps }));
         if (settled) await this.done(look, { answer: settled, readAt: new Date(now) });
       } catch (error) {
@@ -224,14 +226,18 @@ export class Looks {
     else await this.comeBack(false);
   }
 
-  /** Asked for once, whoever comes for it first, and kept until the look is answered. What is certain by it is told right away. */
-  private first(look: Waiting): Promise<First> {
+  /**
+   * Asked for once, whoever comes for it first, and kept until the look is answered. What is certain by it is told right away. Null: while this line
+   * was on its way to it, the other one answered it or its person deleted it.
+   */
+  private first(look: Waiting): Promise<First | null> {
     const before = this.firsts.get(look.id);
     if (before) return before;
     const { store, source, appFeeBps, clock = Date.now } = this.options;
-    const read = (async (): Promise<First> => {
+    const read = (async (): Promise<First | null> => {
       const begun = await store.begun(look.id);
       if (begun && clock() - begun.readAt.getTime() < FRESH_MS) return { ...begun, now: begun.readAt.getTime() };
+      if (!begun && !(await store.isWanted(look.id))) return null;
       const now = (await store.beginsAt(look.id, new Date(clock()), GOES_ON_MS)).getTime();
       // The last whole hour whose payments are told already.
       const untilMs = Math.floor((now - PAID_WITHIN_MS) / HOUR_MS) * HOUR_MS;
@@ -370,7 +376,9 @@ export class Looks {
     if (before && clock() - before.readAt.getTime() < FRESH_MS && before.untilMs - before.fromMs >= look.terms.days * DAY_MS) return before;
     if (look.quick) throw new NeedsReading();
     await store.progress(look.id, 5);
-    const { now, fromMs, untilMs, reading } = await this.first(look);
+    const first = await this.first(look);
+    if (first === null) return null;
+    const { now, fromMs, untilMs, reading } = first;
     const settled = settledAnswer(reading, look.terms, sumTerms(look.terms, { untilMs, appFeeBps }));
     if (settled) {
       await this.done(look, { answer: settled, readAt: new Date(now) });

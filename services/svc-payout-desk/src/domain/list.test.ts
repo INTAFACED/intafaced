@@ -9,6 +9,7 @@ const FIRM = `0x${'f1'.repeat(20)}` as const;
 const DESK = `0x${'de'.repeat(20)}` as const;
 const known = (change: Partial<Known> = {}): Known => ({
   firmWallet: FIRM,
+  token: TOKEN,
   contract: DESK,
   maxPeople: 5,
   maxPerPerson: parseAmount('1000'),

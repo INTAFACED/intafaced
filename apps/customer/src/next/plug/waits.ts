@@ -138,4 +138,20 @@ export interface Walk {
   other?: Walk;
   /** `go`: a stop in time closes all of every open trade. */
   covered?: boolean;
+  /**
+   * What one press can do about what is missing (`do: 'leave'`): the orders that can still open something, and the stop for each trade that lacks one. `after`: the same
+   * check on the account as it would be after it, so a screen never promises a yes that wouldn't come. Left out: there is nothing of it to do.
+   */
+  ready?: {
+    readonly orders: readonly string[];
+    readonly stops: readonly { readonly market: MarketId; readonly stop: Dec }[];
+    readonly after: Pick<Walk, 'is' | 'line'>;
+  };
+  /**
+   * A rate decision, inflation or jobs within the day, for a market they hold or have an order in. It stands beside the verdict and never changes it: a stop
+   * holds or it doesn't, whatever is published.
+   */
+  ahead?: string;
+  /** Only because of a read that is asked again within seconds, so whoever keeps this answer asks again soon too. */
+  soon?: true;
 }

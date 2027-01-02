@@ -171,6 +171,8 @@ interface Going {
   readonly owner: string;
   readonly symbol: string;
   readonly clientOrderKey: string;
+  /** It came with a copied account, so nobody signed it here: it goes by the exchange's own name for it. */
+  readonly copied?: string;
   readonly order: UserVenueOrder;
 }
 
@@ -706,9 +708,15 @@ export class OwnRuleWatch {
     const ours = new Map(
       (await this.deps.door.placedOrderKeys(actor, account)).map((one) => [one.venueClientOrderId.toLowerCase(), one.clientOrderKey]),
     );
-    const mine = waiting.flatMap((o) => {
-      const clientOrderKey = ours.get(o.venueClientOrderId?.toLowerCase() ?? '');
-      return clientOrderKey === undefined ? [] : [{ owner: key.owner, symbol: o.symbol, clientOrderKey, order: o }];
+    // On practice there is no other place where an order could have come from. At a real exchange one that wasn't placed here is left alone.
+    const allTheirs = venue.venue.practice === true;
+    const mine = waiting.flatMap((o): Going[] => {
+      const name = o.venueClientOrderId?.toLowerCase();
+      if (name === undefined) return [];
+      const clientOrderKey = ours.get(name);
+      const going = { owner: key.owner, symbol: o.symbol, order: o };
+      if (clientOrderKey !== undefined) return [{ ...going, clientOrderKey }];
+      return allTheirs ? [{ ...going, clientOrderKey: `copied:${name}`, copied: name }] : [];
     });
     if (mine.length === 0) {
       found('nothing');
@@ -808,7 +816,7 @@ export class OwnRuleWatch {
 
   private async cancel(
     actor: Principal,
-    { owner, symbol, clientOrderKey }: { readonly owner: string; readonly symbol: string; readonly clientOrderKey: string },
+    { owner, symbol, clientOrderKey, copied }: Going,
     { signer, key }: NonNullable<Awaited<ReturnType<ServerAgentKeys['signingKeyFor']>>>,
   ): Promise<SubmitAnswer | 'gave up'> {
     const { door } = this.deps;
@@ -824,7 +832,9 @@ export class OwnRuleWatch {
         owner,
         actionKey: `${prefix}${tries.length + 1}`,
         signer: { role: 'agent', address: key.agentAddress },
-        intent: { kind: 'cancel_order', symbol, clientOrderKey },
+        intent: copied
+          ? { kind: 'cancel_orders', orders: [{ symbol, venueClientOrderId: copied }] }
+          : { kind: 'cancel_order', symbol, clientOrderKey },
       },
       { protectionEngine: true },
     );

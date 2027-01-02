@@ -6,3 +6,17 @@
 .ph .pay-my {
   padding: 4px var(--pad) 8px;
 }
+/* Puts the line away. As quiet as the words it stands in. */
+.pay-not {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ph .pay-not {
+  min-height: 44px;
+}

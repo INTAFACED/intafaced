@@ -52,11 +52,11 @@ export function whichWallet({ open = OPEN_NOW, made, all }: WalletDeps) {
   /** The everyday wallet that the call names. Null: it names none. */
   const names = (what: string, args: readonly unknown[]): Address | null => {
     const daily =
-      what === 'make'
+      what === 'make' || what === 'makeWith'
         ? start.parse(args[0]).daily
         : what === 'take'
           ? start.parse(args[1]).daily
-          : what === 'setDaily'
+          : what === 'setDaily' || what === 'setDailyWith'
             ? address.parse(args[1])
             : zeroAddress;
     return daily === zeroAddress ? null : daily;
@@ -68,7 +68,7 @@ export function whichWallet({ open = OPEN_NOW, made, all }: WalletDeps) {
     who: { readonly by: string; readonly from: Address },
   ): Promise<boolean> {
     if (what === 'inherit') return true;
-    if (what === 'make' || what === 'accept') return has(await all(who.by), who.from);
+    if (what === 'make' || what === 'makeWith' || what === 'accept') return has(await all(who.by), who.from);
     if (what !== 'take') return false;
     const [now, said] = await Promise.all([
       client.getBlock(),

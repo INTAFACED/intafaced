@@ -292,6 +292,9 @@ jobs:
         name: Postgres, while the rest gets ready
         run: bash tooling/ci/services.sh start intafaced_test
       - uses: ./.github/actions/node
+      # Its tests start the pretend bank, whose word on a payment is a wallet's signature.
+      - if: startsWith(matrix.part, 'svc-bank')
+        uses: ./.github/actions/node-modules
       - uses: ./.github/actions/rust
       - name: Which crates
         id: scope
@@ -720,7 +723,8 @@ jobs:
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
           if [ -s "$RUNNER_TEMP/only.txt" ]; then read -ra paths < "$RUNNER_TEMP/only.txt"; piece+=("${paths[@]}"); fi
-          pnpm test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
+          # Not through `pnpm test`, for the same reason as the builds in "Typecheck & build" (#21199, #22623).
+          node_modules/.bin/turbo run test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
       - name: Record this job's test results
         id: record
         if: >-

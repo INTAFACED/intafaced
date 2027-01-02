@@ -116,67 +116,6 @@ function checkReading(definition: StatusDefinition, reading: StatusReading, at: 
 
 const sameReading = (a: StatusReading, b: StatusReading): boolean => a.state === b.state && a.source === b.source;
 
-export class MemoryStatusPageBook implements StatusPageBook {
-  private state: StatusDefinition = blank();
-  private readonly byKey = new Map<string, string>();
-  private readonly rows: StatusReading[] = [];
-  readonly log: { key: string; by: string; reason: string; at: string }[] = [];
-
-  async definition(): Promise<StatusDefinition> {
-    return this.state;
-  }
-
-  async configure(change: StatusPageChange): Promise<StatusDefinition> {
-    const key = statusPageConfigureKey(change.input.expectedRevision);
-    const fingerprint = statusFingerprint(change.input);
-    if (change.input.expectedRevision !== this.state.revision) {
-      if (this.byKey.get(key) === fingerprint) return this.state;
-      throw new StatusPageError('status.page_revision_stale');
-    }
-    const next = applyStatusChange(this.state, change.input);
-    if (sameValues(this.state, next)) return this.state;
-    this.state = { ...next, revision: this.state.revision + 1, updatedAt: change.at };
-    this.byKey.set(key, fingerprint);
-    this.log.push({ key, by: change.by, reason: change.input.reason, at: change.at });
-    return this.state;
-  }
-
-  async record(reading: StatusReading, _by: string, at: Date): Promise<StatusReading> {
-    checkReading(this.state, reading, at);
-    const existing = this.rows.find(
-      (row) => row.componentId === reading.componentId && row.observedAt.getTime() === reading.observedAt.getTime(),
-    );
-    if (existing) {
-      if (!sameReading(existing, reading)) throw new StatusPageError('status.reading_conflict');
-      return existing;
-    }
-    this.rows.push(reading);
-    return reading;
-  }
-
-  async latest(): Promise<readonly StatusReading[]> {
-    const newest = new Map<string, StatusReading>();
-    for (const row of this.rows) {
-      const seen = newest.get(row.componentId);
-      if (!seen || row.observedAt.getTime() > seen.observedAt.getTime()) newest.set(row.componentId, row);
-    }
-    return [...newest.values()];
-  }
-
-  async daily(since: Date): Promise<readonly StatusDay[]> {
-    const days = new Map<string, StatusDay & { states: StatusReadingState[] }>();
-    for (const row of this.rows) {
-      if (row.observedAt.getTime() < since.getTime()) continue;
-      const date = row.observedAt.toISOString().slice(0, 10);
-      const key = `${row.componentId} ${date}`;
-      const day = days.get(key) ?? { componentId: row.componentId, date, states: [] };
-      if (!day.states.includes(row.state)) day.states.push(row.state);
-      days.set(key, day);
-    }
-    return [...days.values()];
-  }
-}
-
 type PageRow = {
   components: StatusComponentDefinition[];
   component_cap: number | null;

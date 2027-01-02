@@ -1,4 +1,5 @@
 /** The amounts a person reads on an Activity row, also used when looking for it. */
+import { noBetter } from './cents.ts';
 import { abs, cmp, isDec, isZero, mul, places, round } from './dec.ts';
 import { money } from './format.ts';
 import type { Dec, Trade } from '../plug.ts';
@@ -43,6 +44,12 @@ export const onlyFee = (l: Line, trade: Trade | undefined, part: boolean): boole
 /** To the nearest cent; under a dime to more digits, so that a small fee is neither doubled by rounding nor shown as none. */
 export const cut = (v: Dec, least: number): Dec =>
   round(v, Math.max(least, cmp(abs(v), '0.1') >= 0 ? 2 : cmp(abs(v), '0.001') >= 0 ? 4 : 6), 'half-up');
+
+/** What went into savings or came back, as a list says it: to the cent below, the same as in the Savings room. Less than a cent keeps its digits, never $0.00. */
+export const savingsMoved = (v: Dec): Dec => {
+  const cents = noBetter(v);
+  return isZero(cents) ? v : cents;
+};
 
 /** A day's rounding belongs to its only result. Never replace a transfer, the value of a sale or a multi-day result with one day's earnings. */
 export const dayResult = (sum: Dec | null, day?: Pick<Day, 'booked' | 'cents'>): Dec | null =>

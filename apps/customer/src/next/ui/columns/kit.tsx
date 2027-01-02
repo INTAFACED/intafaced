@@ -142,9 +142,19 @@ export function useFreeIn(
   });
 }
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+/** Whether something of theirs still lies in Spending. New dollars lie in their own wallet, a card's too once they have come over. Null: nobody knows yet. */
+export function useKeepsSpending(): boolean | null {
+  return useKnown(usePlug().money?.places)?.some((one) => one.where === 'spending') ?? null;
+}
 export const useSomeRead = <T,>(live: Live<readonly T[]> | undefined): SomeRead<T> => someRead(useLive<readonly T[]>(live ?? NEVER));
+/** `free` is what a share of a sale is a share of, `all` what lies there. Null: not known, and then no share is offered. */
+export interface SaleBalance {
+  free: Dec | null;
+  all: Dec | null;
+  words: string;
+}
 /** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */
-export function useSaleBalance(plug: Plug, asset: string | undefined): { amount: Dec | null; words: string } {
+export function useSaleBalance(plug: Plug, asset: string | undefined): SaleBalance {
   const holdings = useLive(plug.holdings),
     source = plug.money?.gaps,
     gaps = useLive<readonly Gap[]>(source ?? NEVER);
@@ -154,13 +164,17 @@ export function saleBalance(
   holdings: Known<readonly Holding[]>,
   gaps: Known<readonly Gap[]> | undefined,
   asset: string | undefined,
-): { amount: Dec | null; words: string } {
-  if (!asset || holdings.is === 'loading' || gaps?.is === 'loading') return { amount: null, words: 'Reading your balance' };
-  if (holdings.is === 'old' || gaps?.is === 'old') return { amount: null, words: 'Waiting for a fresh balance' };
+): SaleBalance {
+  const unread = (words: string): SaleBalance => ({ free: null, all: null, words });
+  if (!asset || holdings.is === 'loading' || gaps?.is === 'loading') return unread('Reading your balance');
+  if (holdings.is === 'old' || gaps?.is === 'old') return unread('Waiting for a fresh balance');
   if (holdings.is !== 'known' || (gaps && (gaps.is !== 'known' || gaps.value.some((g) => g.id === 'trading'))))
-    return { amount: null, words: 'Balance unavailable' };
-  const amount = holdings.value.find((h) => h.asset === asset && h.where === 'trading' && !h.aside && !h.onItsWay)?.amount ?? '0';
-  return { amount, words: `You have ${many(amount)} ${asset}` };
+    return unread('Balance unavailable');
+  const mine = holdings.value.find((h) => h.asset === asset && h.where === 'trading' && !h.aside && !h.onItsWay),
+    amount = mine?.amount ?? '0',
+    free = mine ? (mine.free ?? null) : '0';
+  if (free === null || cmp(free, amount) === 0) return { free, all: amount, words: `You have ${many(amount)} ${asset}` };
+  return { free, all: amount, words: `You have ${many(amount)} ${asset}, ${many(free)} free to sell` };
 }
 /** What stands in this market and a stop or a target can end: a trade, or a coin that is owned. */
 export function useHeld(market: MarketId): Held | null {
@@ -270,7 +284,7 @@ export function WaitsAt({ market, at, unread = at }: { market: MarketId; at: Dec
   const m = useMarket(market);
   return <>{m ? waitsAt(m, at) : unread}</>;
 }
-export { day, hour, when } from '../../base/locale.ts';
+export { day, exactHour, hour, when } from '../../base/locale.ts';
 export const long = (ms: number): string => {
   const m = Math.max(0, Math.round(ms / 60_000));
   return m < 1 ? 'under a minute' : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
@@ -483,6 +497,7 @@ export function Part({
   b,
   c,
   tone: t,
+  whole,
 }: {
   name: ReactNode;
   id?: string;
@@ -491,6 +506,7 @@ export function Part({
   b?: ReactNode;
   c?: ReactNode;
   tone?: 'warn' | 'good';
+  /** Its name is a sentence: it goes on in a second line and is never cut. */ whole?: boolean;
 }): JSX.Element {
   const col = useCol(),
     open = useOpen(),
@@ -520,7 +536,7 @@ export function Part({
       {inside}
     </button>
   ) : (
-    <div className="part">{inside}</div>
+    <div className={`part${whole ? ' whole' : ''}`}>{inside}</div>
   );
 }
 export function Head({

@@ -10,7 +10,7 @@ import { keeperClient } from './look.js';
 import { protectedAccountUse } from './use.js';
 import type { SendNotes } from './sends.js';
 import { memorySendNotes } from './sends.testkit.js';
-import { freezeFromSetting, whileFrozen } from './while-frozen.js';
+import { freezeFromSetting, stopFromSetting, whileFrozen } from './while-frozen.js';
 
 /** The real reader asks a small server that stands in for svc-identity, and a pretend network writes down whatever arrives there. */
 const { abi } = loadArtifact('AccountKeeper');
@@ -28,6 +28,8 @@ const [main, daily, thiefs] = [key('1'), key('2'), key('3')];
 let frozen: Set<string>;
 let how: 'answers' | 'fails' | 'hangs' | 'somebody else' | 'nonsense';
 let log: string[];
+/** Payments for everybody: they go, they are stopped, or nobody says. */
+let everybody: 'go' | 'stopped' | 'no answer';
 let sends: SendNotes;
 let known: boolean;
 /** Payments out of the everyday wallet: stopped by its person, or nobody can say it. */
@@ -38,6 +40,11 @@ let identity: Server;
 let url: string;
 beforeAll(async () => {
   identity = createServer((req, res) => {
+    if (req.url === '/health') {
+      if (everybody === 'no answer') return void req.socket.destroy();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return void res.end(JSON.stringify({ postingEnabled: everybody === 'go' }));
+    }
     const userId = decodeURIComponent(String(req.url).split('/').at(-1) ?? '');
     log.push(`asked ${userId}`);
     if (how === 'hangs') return;
@@ -56,12 +63,13 @@ beforeEach(() => {
   sends = memorySendNotes();
   feesGiven = [];
   payments = 'go';
+  everybody = 'go';
   [frozen, how, log, known, limits] = [new Set(), 'answers', [], false, { perDay: 100n, perPayee: 60n, cap: 60n }];
 });
 
 const client = Object.assign(keeperClient('http://127.0.0.1:1'), {
   readContract: async ({ functionName }: { functionName: string }) => {
-    if (functionName === 'accountOf') return { owner: main.address };
+    if (functionName === 'accountOf') return { owner: main.address, daily: daily.address };
     if (!limits) throw new Error('the node is away');
     return functionName === 'limitOf' ? [limits.perDay, limits.perPayee] : [limits.cap, false];
   },
@@ -105,6 +113,7 @@ const use = () =>
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
     whileFrozen: whileFrozen({
       freeze: freezeFromSetting({ needed: true, url, secret: 'a-secret-of-this-test-and-of-nothing-else' }),
+      stop: stopFromSetting({ needed: true, url }),
       // Anna's everyday wallet is one we made with her, and she showed her main key at her account. The thief has a wallet of their own.
       peopleOf: async ({ signer, account }) => [
         ...(signer === daily.address ? [ANNA] : []),
@@ -132,6 +141,7 @@ const use = () =>
 
 const start = { daily: zeroAddress, heir: zeroAddress, silence: 0, guardians: [], threshold: 0, overrule: 0, tokens: [], limits: [] };
 const call = (functionName: string, ...args: unknown[]): Hex => encodeFunctionData({ abi, functionName, args });
+const allowance = (perDay: bigint) => ({ token: COIN, perDay, total: 9n, until: 1_900_000_000, payees: [SHOP] });
 /** What takes money out or loosens something, and what doesn't. Together they are everything the contract lets anybody do. */
 const OUT: Readonly<Record<string, Hex>> = {
   'pays back': call('pay', SAFE, COIN, SHOP, 1n),
@@ -140,6 +150,8 @@ const OUT: Readonly<Record<string, Hex>> = {
   'raises the limit for each address, and lowers the day': call('setLimit', SAFE, COIN, { perDay: 99n, perPayee: 61n }),
   'raises the limit for one address': call('setCap', SAFE, COIN, SHOP, 61n),
   'names an everyday wallet': call('setDaily', SAFE, SHOP),
+  'names an everyday wallet with terms': call('setDailyWith', SAFE, SHOP, allowance(1n)),
+  'gives an allowance': call('allow', SAFE, SHOP, allowance(1n)),
   'names other friends': call('setGuardians', SAFE, [], 0, 0),
   'names an heir': call('setHeir', SAFE, SHOP, 120),
   'names another main key': call('setOwner', SAFE, SHOP),
@@ -148,6 +160,8 @@ const OUT: Readonly<Record<string, Hex>> = {
 };
 const GOES: Readonly<Record<string, Hex>> = {
   'stops what waits': call('stop', SAFE, 0n, [], []),
+  'stops everything': call('stopAll', SAFE),
+  'ends an allowance': call('allow', SAFE, SHOP, allowance(0n)),
   'switches the everyday wallet off': call('setDaily', SAFE, zeroAddress),
   'lowers the limit': call('setLimit', SAFE, COIN, { perDay: 99n, perPayee: 60n }),
   'lowers the limit for one address': call('setCap', SAFE, COIN, SHOP, 59n),
@@ -156,11 +170,14 @@ const GOES: Readonly<Record<string, Hex>> = {
   'asks for it as the heir': call('inherit', SAFE),
   'shows that they are there': call('alive', SAFE),
   'makes one': call('make', start, 1n),
+  'makes one whose everyday wallet has terms': call('makeWith', start, 1n, allowance(1n)),
 };
 
 /** All that takes nothing out and loosens nothing. What else goes at once can name friends, an heir and limits that count from then on. */
 const TIGHTENS = [
   'stops what waits',
+  'stops everything',
+  'ends an allowance',
   'switches the everyday wallet off',
   'lowers the limit',
   'lowers the limit for one address',
@@ -213,6 +230,7 @@ describe('while somebody has frozen their account', () => {
       whilePaused({
         pauses: { paused: async () => (now === null ? Promise.reject(new Error('no answer')) : { now, changedAt: null }) },
         signIns: { signInOf: async () => null },
+        isCoin: () => false,
         keeperOn: () => KEEPER,
         tightens: one.tightens,
         keptBack: one.keptBack,
@@ -307,6 +325,37 @@ describe('when nobody can say whether an account is frozen', () => {
   });
 });
 
+describe.each(['stopped', 'no answer'] as const)('while payments are stopped for everybody: %s', (now) => {
+  const pays = ['pays back', 'asks for a payment, and carries it out after the wait'];
+
+  // Catches: an allowance that is still taken, or a protected account that still pays, after payments were stopped for everybody.
+  it('pays nobody, whoever asks, and everything else goes on', async () => {
+    everybody = now;
+    for (const [name, data] of Object.entries({ ...OUT, ...GOES }))
+      expect([name, await handIn(data)]).toEqual([name, pays.includes(name) ? 'stopped' : 'went']);
+    expect(await handIn(OUT['pays back']!, { by: key('4'), person: HEIR })).toBe('stopped');
+    const check = (data: Hex, by = main) => use().check(ANNA, { chainId: CHAIN, from: by.address, data });
+    expect(await check(OUT['pays back']!)).toEqual({ is: 'refused', why: 'stopped' });
+    expect(await use().keptBack(ANNA, { chainId: CHAIN, from: daily.address, data: OUT['pays back']! })).toBe('stopped');
+    everybody = 'go';
+    expect(await handIn(OUT['pays back']!)).toBe('went');
+  });
+
+  // Catches: people who can't get at their own money, because nobody else can be paid.
+  it('lets it back to their own wallet, and holds what somebody takes with an allowance', async () => {
+    everybody = now;
+    const to = (who: Address, by = main, person = ANNA) => handIn(call('pay', SAFE, COIN, who, 1n), { by, person });
+    expect([await to(daily.address), await to(main.address), await to(daily.address, daily)]).toEqual(['went', 'went', 'went']);
+    // With an allowance somebody takes another person's money, also where it goes to themselves.
+    expect(await to(thiefs.address, thiefs, THIEF)).toBe('stopped');
+  });
+});
+
+it('doesn’t start with protected accounts and nobody who says whether payments are stopped', async () => {
+  expect(() => stopFromSetting({ needed: true, url: undefined })).toThrow('protocol.stop_unset');
+  expect(await stopFromSetting({ needed: false, url: undefined }).stopped()).toBe(true);
+});
+
 describe('a freeze at any moment', () => {
   const data = OUT['pays back']!;
   const look = (person = ANNA, by = main) => use().check(person, { chainId: CHAIN, from: by.address, data });
@@ -360,5 +409,27 @@ describe('a freeze at any moment', () => {
     // Anybody can look with any address, so nobody learns here that Anna's account is frozen.
     expect(await look(THIEF, daily)).toMatchObject({ is: 'good' });
     expect(await use().check(ANNA, { chainId: CHAIN, from: main.address, data: GOES['stops what waits']! })).toMatchObject({ is: 'good' });
+  });
+
+  // Catches: a look that says something else than the hand-in.
+  it('by the owner is said at the look to whoever is known to have the wallet with the allowance', async () => {
+    expect(await look(THIEF, thiefs)).toMatchObject({ is: 'good' });
+    frozen.add(ANNA);
+    expect(await look(THIEF, thiefs)).toEqual({ is: 'refused', why: 'frozen' });
+    how = 'fails';
+    expect(await look(THIEF, thiefs)).toEqual({ is: 'refused', why: 'freeze unread' });
+    [frozen, how] = [new Set([THIEF]), 'answers'];
+    expect(await look(THIEF, thiefs)).toEqual({ is: 'refused', why: 'frozen' });
+  });
+  // Catches: a stranger who learns from that look whether somebody else froze their account.
+  it('by the owner is told to nobody who only names the wallet with the allowance', async () => {
+    const said = [await look(HEIR, thiefs)];
+    frozen.add(ANNA);
+    said.push(await look(HEIR, thiefs));
+    expect(said).toEqual([
+      { is: 'refused', why: 'wallet unread' },
+      { is: 'refused', why: 'wallet unread' },
+    ]);
+    expect(log).not.toContain(`asked ${ANNA}`);
   });
 });

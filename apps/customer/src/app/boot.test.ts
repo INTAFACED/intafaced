@@ -80,6 +80,19 @@ it.each([
   },
 );
 
+// Catches: everybody loading the Spanish file, and somebody whose browser speaks Spanish meeting an English welcome.
+it.each([
+  ['es', ['en-US'], true],
+  [null, ['es-MX', 'en'], true],
+  [null, ['en-US', 'es'], false],
+  ['en', ['es-MX'], false],
+])('asks for Spanish only where the app speaks it: chosen %s in a browser of %j', (kept, languages, asks) => {
+  if (kept) localStorage.setItem('if.speech', kept);
+  vi.stubGlobal('navigator', { languages, locks: { request: () => Promise.resolve() } });
+  new Function(bootScript(FILES, '', [], undefined, undefined, [], undefined, '', ['/es.js', '/list.js']))();
+  expect([...document.head.querySelectorAll('[src="/es.js"], [href="/list.js"]')]).toHaveLength(asks ? 2 : 0);
+});
+
 it('keeps the no-eval setting ahead of the app module', () => {
   expect(readFileSync(join(here, '../../index.html'), 'utf8')).toMatch(
     /<script src="\/assets\/no-eval-v1\.js"><\/script>\s*<script type="module"/,

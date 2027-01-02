@@ -15,6 +15,14 @@ const at = z.string().datetime();
 const countedWith = {
   made: exact,
   prices: z.array(z.object({ asset: z.string().min(1).max(80), price: exact }).strict()).max(400),
+  /**
+   * Coins that lay there and that no list ever saw come: how many, and at what price they counted in that figure. What their price did after it is theirs,
+   * and only more or fewer of them is news of the past. Left out: none, or a figure from before this was kept.
+   */
+  unseen: z
+    .array(z.object({ asset: z.string().min(1).max(80), amount: exact, price: exact }).strict())
+    .max(400)
+    .optional(),
 };
 
 /** With what the first month begins. */

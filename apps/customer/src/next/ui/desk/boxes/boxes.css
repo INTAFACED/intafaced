@@ -47,6 +47,10 @@
   & .box.fills {
     z-index: 4;
   }
+  /* It comes two pictures after the desk (`Boxes.tsx`). What it said last, behind Home, isn't shown. */
+  & .box[data-comes] > .boxHost {
+    opacity: 0;
+  }
   & .boxHost {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);

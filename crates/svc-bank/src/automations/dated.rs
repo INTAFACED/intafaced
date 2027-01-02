@@ -16,7 +16,7 @@ pub(super) enum Decision {
 }
 
 pub(super) fn may_cancel(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
-    let state = d.t.w.lock.read(user)?;
+    let state = d.t.w.lock.holds(user)?;
     if state.locked || !state.self_frozen {
         assert_holds_open(&state, "cancelling a scheduled payment")?;
     }

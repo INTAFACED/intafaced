@@ -104,8 +104,11 @@ services:
       WATCH_KEY: ${WATCH_KEY:?}
       WATCH_RINGS: ${WATCH_RINGS:-on}
       WATCH_PUSHES: ${WATCH_PUSHES:-off}
+      WATCH_NIGHT: ${WATCH_NIGHT:-22-7}
       WATCH_FOUNDERS: ${IDENTITY_FOUNDER_NITRO_USER_ID:-},${IDENTITY_FOUNDER_PHANTOM_USER_ID:-}
       WATCH_SECOND_PERSON: ${WATCH_SECOND_PERSON:-}
+      # A tap on an alarm about shops opens it there. Blank: the phone says what to do, and opens no page of it.
+      WATCH_CONSOLE: ${ADMIN_ORIGIN:-}
       WATCH_OTHER_SITE: ${WATCH_OTHER_SITE:-}
       WATCH_OTHER_KEY: ${WATCH_OTHER_KEY:-}
       WATCH_STATE: /app/.data
@@ -131,8 +134,10 @@ services:
   # The site itself only answers the front, which is the one thing here that listens to the world.
   vendor-shell:
     ports: !override ['127.0.0.1:8090:80']
+    volumes: ['./.env.d/countries:/etc/nginx/countries:ro']
   front:
-    image: caddy:2.11.9-alpine
+    image: intafaced-front:2
+    build: { context: tooling/host, dockerfile: front.Dockerfile }
     container_name: intafaced-front
     restart: unless-stopped
     environment: { SITE: '${SITE:?}', SITE_CERTIFICATE: '${SITE_CERTIFICATE:-}' }

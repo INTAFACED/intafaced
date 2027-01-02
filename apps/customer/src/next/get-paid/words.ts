@@ -10,6 +10,8 @@ export function sum(amount: string): string {
   const cents = rest.replace(/0+$/, '');
   return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${cents === '' ? '' : `.${cents.padEnd(2, '0')}`}`;
 }
+/** The same with its cents always written, as a till does: "$50.00". */
+export const sumInCents = (amount: string): string => (sum(amount).includes('.') ? sum(amount) : `${sum(amount)}.00`);
 /** So many payments of this much, to the last unit. */
 export const times = (amount: string, count: number): string => formatAmount(mul(parseAmount(amount), parseAmount(String(count))));
 /** All of these together. */
@@ -49,6 +51,7 @@ const WHY: Record<NonNullable<Payment['why']>, Plain> = {
   stray: 'Sent without a purchase',
   funds: 'Awaiting funds',
   frozen: 'Not paid: the account was frozen',
+  yours: 'Waiting for the wallet to send it',
 };
 /** Signed for a later day, and nobody has agreed to it yet. */
 const isUnchecked = ({ state, why }: Pick<Payment, 'state' | 'why'>): boolean => state === 'planned' && why === 'paused';
@@ -57,6 +60,48 @@ export const isChecking = ({ state, payments }: Pick<Purchase, 'state' | 'paymen
   state === 'paused' && payments.some(isUnchecked);
 /** It is in a block. Nothing that is built on it goes before the network can't take it back any more, and this is the one line that says so. */
 export const MAY_BE_UNDONE = 'For a few more minutes the network could still undo it.';
+/** Nobody is paying, and nobody can: the refused payment could still be used until then. Both tills say it. */
+export const REFUSED = 'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.';
+/** The two words for money that is there, by name, to an address, by a link and at a till: "Received" at once, "Paid" once nothing can undo it. */
+export const thereSays = (final: boolean) => (final ? 'Paid' : 'Received');
+/** What a list calls money that is there and not final yet. The sale itself says "Received" (`thereSays`), so no list has another word for it. */
+export const THERE_IN_LIST = 'received';
+/** What went back of a payment: it is there only once nothing can undo it, and until then it is on its way. The sale and every list ask here. */
+export const refundIs = ({ back, backComing, backAt }: Pick<Payment, 'back' | 'backComing' | 'backAt'>): 'none' | 'going' | 'there' =>
+  parseAmount(backComing) > 0n || (parseAmount(back) > 0n && backAt === null) ? 'going' : parseAmount(back) > 0n ? 'there' : 'none';
+/** To whoever gives back, while it waits for the payment to be final. `byItself`: nobody has to press again. */
+export const waitsSays = (
+  { amount, finalAt, byItself }: { readonly amount: string; readonly finalAt?: string | undefined; readonly byItself: boolean },
+  { say, money }: Speech = ENGLISH,
+): string => {
+  const of = { amount: money(sumInCents(amount)) };
+  if (finalAt === undefined)
+    return byItself
+      ? say('Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the app open.', of)
+      : say('Your refund of {amount} is approved. You can send it in a few minutes, once the payment is confirmed.', of);
+  const at = { ...of, time: clockTime(finalAt) };
+  return byItself
+    ? say('Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the app open.', at)
+    : say('Your refund of {amount} is approved. You can send it around {time}, once the payment is confirmed.', at);
+};
+/** To whoever paid: what its seller has agreed to give back and hasn't sent. Never said to be back, or to have left. Null: nothing. */
+export const agreedSays = (
+  { backAgreed, final, finalAt }: Pick<Payment, 'backAgreed' | 'final' | 'finalAt'>,
+  { say, money }: Speech = ENGLISH,
+): string | null => {
+  if (backAgreed === undefined) return null;
+  const of = { amount: money(sumInCents(backAgreed)) };
+  if (final) return say('You get {amount} back. The seller still has to send it.', of);
+  return finalAt === undefined
+    ? say(
+        'You get {amount} back. It leaves in a few minutes, once your payment is confirmed. Until then the seller can still cancel it.',
+        of,
+      )
+    : say('You get {amount} back. It leaves around {time}, once your payment is confirmed. Until then the seller can still cancel it.', {
+        ...of,
+        time: clockTime(finalAt),
+      });
+};
 /** They were told that it is paid, and it isn't any more. `again`: it is being sent once more, and whoever pays again would pay twice. */
 export const undoneSays = (again: boolean) =>
   again
@@ -72,7 +117,7 @@ export function paymentSays({ state, why }: Pick<Payment, 'state' | 'why'>, { sa
     held: 'On hold',
     planned: 'Scheduled',
     sending: 'Sending',
-    arrived: 'Paid',
+    arrived: 'Received',
     paid: 'Paid',
     stopping: 'Canceling',
     stopped: 'Canceled, not charged',
@@ -118,6 +163,12 @@ export function boughtBefore({ amount, payments }: Pick<Purchase, 'amount' | 'pa
   const at = payments.find(({ paidAt }) => paidAt !== null)?.paidAt ?? null;
   return at === null ? `Your payment of ${sum(amount)} for this is still open.` : `You already paid for this: ${sum(amount)}, ${when(at)}.`;
 }
+/** It came for a sale that somebody else had paid, for one that was over, or without a yes here: it bought nothing, and its seller can give it back. */
+export const extraOf = ({ state, payments }: Pick<Purchase, 'state' | 'payments'>): Payment | undefined =>
+  state === 'over' || state === 'to_sign' ? payments.find(({ why }) => why === 'stray') : undefined;
+/** All of what they paid once is back in their wallet. */
+export const isAllBack = ({ kind, payments: [one] }: Pick<Purchase, 'kind' | 'payments'>): boolean =>
+  kind !== 'member' && one !== undefined && one.amount === one.back;
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase, speech: Speech = ENGLISH): string {
   const { every, seat } = p,
@@ -125,9 +176,18 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
     sent = outBefore(p, speech),
     group = seat === null ? null : (seat.title ?? 'the group'),
     until = p.paidUntil === null ? '' : when(p.paidUntil, every),
+    agreed = p.payments[0] && p.kind !== 'member' ? agreedSays(p.payments[0], speech) : null,
     undone =
       p.kind !== 'member' && ['going', 'over'].includes(p.state) ? p.payments.find((one) => one.undone && one.state !== 'held') : undefined;
   if (undone) return say(undoneSays(isAgain(undone)));
+  const extra = extraOf(p);
+  if (extra)
+    return extra.back === '0'
+      ? say('{amount} arrived, but it bought nothing. {name} sees it and can send it back to your wallet.', {
+          amount: money(sum(extra.amount)),
+          name: p.leader.handle === null ? say('The seller') : who(p.leader.handle),
+        })
+      : say('{amount} is back in the wallet you paid with.', { amount: money(sum(extra.back)) });
   // Only a membership lasts, so none of its words are said of anything else.
   if (p.kind === 'sale' && ['short', 'ends', 'door', 'to_fund'].includes(p.state)) return say('This payment isn’t paid yet.');
   // What a freeze keeps back isn't on its way.
@@ -149,10 +209,12 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
         return `Membership active. The price dropped to ${sum(p.amount)}. Authorize it before ${when(p.next.at, every)}, or your membership ends after that day.`;
       if (p.kind === 'member' && !hasPaid(p) && p.next !== null)
         return `Membership active. The first payment is on ${when(p.next.at, every)}, and nothing before it.`;
+      if (isAllBack(p))
+        return say('{amount} is back in the wallet you paid with.', { amount: money(sum(p.payments[0]?.back ?? p.amount)) });
       return p.kind === 'member'
         ? `Membership active. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? `. ${MAY_BE_UNDONE}` : '.'}`
         : say('{name} received it.', { name: p.leader.handle === null ? say('The seller') : who(p.leader.handle) }) +
-            (p.payments[0]?.final === false ? ` ${say(MAY_BE_UNDONE)}` : '');
+            (agreed ? ` ${agreed}` : p.payments[0]?.final === false ? ` ${say(MAY_BE_UNDONE)}` : '');
     case 'short': {
       const out = p.outAt === null || (seat !== null && seat.state !== 'in') ? '' : ` You have access until ${when(p.outAt, every)}.`;
       if (p.asks === 'cheaper') return `The price dropped to ${sum(p.amount)}. Nothing is charged until you authorize it.${out}`;
@@ -180,8 +242,6 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
         ? `Canceled. You have access until ${until}. Nothing more is charged.`
         : `Canceled. You have access until ${until}. ${sent} Nothing after it is charged.`;
     case 'over': {
-      if (p.payments.some(({ why }) => why === 'stray'))
-        return say('This payment was sent without a purchase. Ask {name} for a refund.', { name: who(p.leader.handle, speech) });
       if (sent !== null) return `${say('Canceled')}. ${sent} ${say('Nothing after it is charged.')}`;
       if (!hasPaid(p) && p.payments.some(({ why }) => why === 'frozen'))
         return p.address
@@ -233,6 +293,7 @@ export const SHUT: Record<NonNullable<Page['shut']>, readonly [Plain, Plain]> = 
   overdue: ['Payment link expired', 'Ask the sender for a new one.'],
   door: ['The group can’t accept members right now', 'Nobody is charged, and the seller knows. This page reopens automatically.'],
   service: ['Payments are paused right now', 'Nothing is charged. This page resumes automatically.'],
+  moved: ['This link is out of date', 'The seller is paid into another wallet now. Ask them for a new link.'],
 };
 /** The most that can ever be taken by what is signed now. */
 export const most = (page: Pick<Page, 'amount'>, months: number, { say, money }: Speech = ENGLISH): string =>

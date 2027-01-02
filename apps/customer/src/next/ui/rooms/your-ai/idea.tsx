@@ -46,7 +46,7 @@ export type Tests = ReturnType<typeof useTests>;
 export function Path({ at, unkept }: { at: number; unkept: boolean }): JSX.Element {
   return (
     <ol className="ai-path" aria-label="Where this job stands">
-      {STEPS.filter((name) => !unkept || name !== 'Closed days').map((name, i) => (
+      {STEPS.filter((name) => !unkept || name !== 'Hidden days').map((name, i) => (
         <li key={name} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>
           {name}
         </li>
@@ -131,17 +131,11 @@ export function Days({
           <Price key={from} coin={idea.market} step={idea.interval === '1m' ? '5m' : '4h'} from={from} until={from + open * DAY} />
         )}
         <b>The first {dayWords(open)}</b>
-        <span>
-          {from === null ? 'It is tested on these' : `${idea.market} from ${daysWords(from, from + open * DAY)}. It is tested on these`}
-        </span>
+        <span>{from === null ? 'Used for the test' : `${idea.market} from ${daysWords(from, from + open * DAY)}. Used for the test`}</span>
       </div>
       <div className="closed" style={{ flex: closed }}>
         <b>The last {dayWords(closed)}</b>
-        {last ? (
-          <span>
-            {last === 'closed' ? 'Closed until you open them, once' : `No check here: you have seen ${closed === 1 ? 'it' : 'them'} before`}
-          </span>
-        ) : null}
+        {last ? <span>{last === 'closed' ? 'Hidden for a final check, once' : 'No final check: already seen'}</span> : null}
       </div>
     </div>
   );
@@ -215,14 +209,14 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
       ) : !t ? (
         <p className="rk-note" role="status">
           {first.is === 'loading'
-            ? 'Reading its test'
-            : 'Its test can’t be read right now. Nothing is lost: it lies with your ideas in the Lab.'}
+            ? 'Loading the backtest…'
+            : 'The backtest can’t be read right now. It is saved with your ideas in the Lab.'}
         </p>
       ) : t.state.is === 'running' ? (
         <>
           <Days idea={idea} until={t.from + idea.days * DAY} last={kept === undefined ? null : kept === 'closed' ? 'closed' : 'seen'} />
           <p className="rk-note" role="status">
-            The Lab is testing it on the first {dayWords(daysOf(idea).open)}. This page shows the answer by itself.
+            Backtest running on the first {dayWords(daysOf(idea).open)}. The result appears here.
           </p>
         </>
       ) : t.state.is === 'failed' ? (
@@ -252,12 +246,15 @@ function useBegun(engine: Connector, job: AssistantJob, lab: LabPart, idea: Test
       draft && 'value' in ideas
         ? ideas.value.find((one) => {
             // Without closed days it ends where they would begin.
-            const end = Math.max(one.until, one.kept.until) + (one.kept.state === 'none' ? daysOf(idea).closed * DAY : 0);
+            const end = Math.max(one.until, one.kept.until) + (one.kept.state === 'none' ? daysOf(idea).closed * DAY : 0),
+              days = Math.round((end - one.from) / DAY),
+              // Asked for just after midnight UTC, the Lab left out the day that had only just ended.
+              isShort = one.kept.state !== 'none' && days === idea.days - 1;
             return (
               one.name === draft.name &&
               one.coin === draft.coin &&
               one.step === draft.step &&
-              Math.round((end - one.from) / DAY) === idea.days &&
+              (days === idea.days || isShort) &&
               Math.abs(end - draft.until) < 2 * DAY
             );
           })
@@ -330,7 +327,7 @@ function Untested({
           if (!r.ok) throw new Error(r.words);
           set(r.draft);
         },
-        'The Lab doesn’t answer. Nothing was tested.',
+        'The Lab isn’t responding. Nothing was tested.',
       ),
     [engine, lab, idea, one],
   );
@@ -358,21 +355,21 @@ function Untested({
         if (r.seen && !seen) return see(true);
         if (!r.loses?.length) throw new Error(r.words);
       },
-      'No answer from the Lab. Look at your ideas there before you try again: it may have begun.',
+      'Unconfirmed. The test may have started. Check your ideas in the Lab before you try again.',
     );
   return (
     <>
       <Days idea={idea} until={draft?.until ?? null} last={seen ? 'seen' : 'closed'} />
       {draft ? (
         <details className="ai-more">
-          <summary>How the Lab understood it</summary>
+          <summary>Rules used by the Lab</summary>
           {draft.says.map((words, i) => (
             <p key={i}>{words}</p>
           ))}
           {draft.rates ? (
             <p>
-              Costs in hundredths of a percent: exchange {draft.rates.fee}, INTAFACED {draft.rates.app ?? 'not known'}, spread{' '}
-              {draft.rates.spread ?? 'not known'}, a worse price {draft.rates.slips}. Each order arrives {draft.rates.lateMs} ms late.
+              Costs in bps: exchange {draft.rates.fee}, INTAFACED {draft.rates.app ?? 'unknown'}, spread {draft.rates.spread ?? 'unknown'},
+              slippage {draft.rates.slips}. Order delay {draft.rates.lateMs} ms.
             </p>
           ) : null}
         </details>
@@ -384,37 +381,36 @@ function Untested({
       ))}
       {seen ? (
         <p className="rk-warn" role="alert">
-          You have seen {closed === 1 ? 'the last day' : `some of the last ${closed} days`} of {idea.market} before, so{' '}
-          {closed === 1 ? 'it' : 'they'} can’t check this idea any more. You can still test it on the first {dayWords(open)}, without that
-          check. An idea for a coin you haven’t tested can have one: connect your assistant once more and ask it.
+          No final check: you have already seen {closed === 1 ? 'the last day' : `some of the last ${closed} days`} of {idea.market}. You
+          can still test the first {dayWords(open)}. For a final check, ask your assistant for an idea in a market you haven’t tested.
         </p>
       ) : null}
       {loses.length ? (
         <p className="rk-warn" role="alert">
-          {loses.map((x) => x.name).join(', ')} {loses.length === 1 ? 'keeps its' : 'keep their'} own closed days among these. If you test
-          them now, {loses.length === 1 ? 'it loses its' : 'they lose their'} final check for good.
+          These days include the hidden days of {loses.map((x) => x.name).join(', ')}. Testing them now permanently removes{' '}
+          {loses.length === 1 ? 'its' : 'their'} final check.
         </p>
       ) : null}
       {waits && (one.busy === 'begin' || begun.is === 'goes') ? (
         <p className="rk-note" role="status">
           {waits.for === 'past'
-            ? `The Lab is fetching the past prices of ${idea.market}. That happens once and can take minutes. You can look around meanwhile: the test goes on by itself.`
-            : 'The Lab stopped answering. Your test is asked for again until it does, and counts as one try.'}
+            ? `Loading ${idea.market} price history. This happens once and can take minutes. You can leave this page.`
+            : 'The Lab isn’t responding. We keep retrying. It counts as one try.'}
         </p>
       ) : begun.is && !one.busy && !one.bad && !loses.length && !(seen && begun.is !== 'goes') ? (
         <p className="rk-note" role="status">
           {begun.is === 'goes'
-            ? 'The Lab is starting this test. Its answer comes here by itself.'
+            ? 'Starting the backtest. The result appears here.'
             : begun.is === 'looking'
-              ? 'You started this test before. Looking for it in the Lab.'
+              ? 'You started this test before. Checking the Lab…'
               : begun.is === 'lost'
-                ? 'You started this test before, and the Lab can’t be read right now. Nothing is lost.'
+                ? 'You started this test before. The Lab can’t be read right now, but nothing is lost.'
                 : begun.is === 'there'
-                  ? `This test still waits for the Lab where you started it. Keep the app open there: the first past prices of ${idea.market} can take minutes. The answer comes here by itself.`
-                  : 'You started this test before, and the Lab has no answer from it. You can start it again.'}
+                  ? `This test is waiting for the Lab on the device where you started it. Keep the app open there. Loading ${idea.market} price history can take minutes. The result appears here.`
+                  : 'You started this test before, but the Lab has no result. You can start it again.'}
         </p>
       ) : null}
-      {there && draft && sure ? <p className="rk-note">If it still goes on there, starting it here can count as one more try.</p> : null}
+      {there && draft && sure ? <p className="rk-note">If it is still running there, starting it here can count as another try.</p> : null}
       <div className="ai-presses">
         {there && draft ? (
           <>
@@ -430,16 +426,16 @@ function Untested({
         ) : draft ? (
           <button type="button" className="press" disabled={!!one.busy || (held && !loses.length && !seen)} onClick={() => begin(draft)}>
             {one.busy === 'begin'
-              ? 'Starting the test'
+              ? 'Starting…'
               : loses.length
-                ? 'Give that up and test'
+                ? 'Remove final check and test'
                 : seen
                   ? 'Test without a final check'
                   : `Test the first ${dayWords(open)}`}
           </button>
         ) : (
           <button type="button" className="press quiet" disabled={!!one.busy} onClick={() => void read()}>
-            {one.busy ? 'The Lab is reading it' : 'Read it again'}
+            {one.busy ? 'Checking…' : 'Check again'}
           </button>
         )}
         {loses.length ? (
@@ -492,10 +488,8 @@ function Tested({
           {begins} <b className={resultTone(r)}>{made}</b> {of}
         </h2>
         <p className="rk-note">
-          {shown.kind === 'final'
-            ? `On the last ${dayWords(closed)}, which nobody had looked at`
-            : `On the first ${dayWords(daysOf(idea).open)}`}
-          {shown.madeUp ? '. The prices are made up' : ''}
+          {shown.kind === 'final' ? `On the last ${dayWords(closed)}, hidden until now` : `On the first ${dayWords(daysOf(idea).open)}`}
+          {shown.madeUp ? '. Simulated prices' : ''}
         </p>
       </div>
       <div className="ai-line">
@@ -508,7 +502,7 @@ function Tested({
           kept={
             tests.last || never
               ? null
-              : { until: t.from + idea.days * DAY, children: phone ? null : `${closed === 1 ? 'The last day' : `${closed} days`}, closed` }
+              : { until: t.from + idea.days * DAY, children: phone ? null : `${closed === 1 ? 'The last day' : `${closed} days`}, hidden` }
           }
         />
       </div>
@@ -520,15 +514,15 @@ function Tested({
           </dd>
         </div>
         <div>
-          <dt>Fell at most</dt>
+          <dt>Max drawdown</dt>
           <dd>{pct(neg(abs(r.fallPercent)), 1, false)}</dd>
         </div>
         <div>
-          <dt>Costs took</dt>
+          <dt>Total costs</dt>
           <dd>{r.trades ? dollars(costsOf(r)) : dollars('0')}</dd>
         </div>
         <div>
-          <dt>Just holding {shown.coin}</dt>
+          <dt>Buy and hold {shown.coin}</dt>
           <dd>{dollars(r.held, true)}</dd>
         </div>
       </dl>
@@ -536,13 +530,13 @@ function Tested({
       {never && !trust.includes(never) ? <p className="rk-note">{never}</p> : null}
       {end?.state.is === 'running' ? (
         <p className="rk-note" role="status">
-          The Lab is testing it on the last {dayWords(closed)}.
+          Backtest running on the last {dayWords(closed)}.
         </p>
       ) : end?.state.is === 'failed' ? (
         <Bad words={end.state.words} />
       ) : null}
       {sure && !tests.last && !never ? (
-        <p className="rk-note">You can open them once. After that no test of this idea has days left that nobody has looked at.</p>
+        <p className="rk-note">You can reveal them once. After that, this idea has no unseen days left to test.</p>
       ) : null}
       <div className="ai-presses">
         {next ? (
@@ -552,11 +546,11 @@ function Tested({
             disabled={!!one.busy}
             onClick={() =>
               void one.run('share', async () => {
-                if (!(await engine.share(inbox, job.id, next.id))) throw new Error('That didn’t go. Your assistant sees no figures yet.');
+                if (!(await engine.share(inbox, job.id, next.id))) throw new Error('Not shared. Your assistant sees no figures yet.');
               })
             }
           >
-            {one.busy === 'share' ? 'One moment' : next.kind === 'final' ? 'Show it these figures too' : 'Show it these figures'}
+            {one.busy === 'share' ? 'Sharing…' : next.kind === 'final' ? 'Share these figures too' : 'Share these figures'}
           </button>
         ) : (
           <span className="rk-note">Your assistant can read these figures.</span>
@@ -575,11 +569,11 @@ function Tested({
                     if (!a.ok) throw new Error(a.words);
                     tests.opened(a.value.test);
                   },
-                  'No answer from the Lab. Look at your ideas there before you try again: they may be open already.',
+                  'Unconfirmed. They may already be revealed. Check your ideas in the Lab before you try again.',
                 )
               }
             >
-              {one.busy === 'final' ? 'Opening' : 'Open them now'}
+              {one.busy === 'final' ? 'Opening…' : 'Reveal them now'}
             </button>
             <button type="button" className="press quiet" disabled={!!one.busy} onClick={() => ask(false)}>
               Cancel
@@ -587,7 +581,7 @@ function Tested({
           </>
         ) : (
           <button type="button" className="press quiet" disabled={!!one.busy} onClick={() => ask(true)}>
-            Open the last {dayWords(closed)}
+            Reveal the last {dayWords(closed)}
           </button>
         )}
       </div>

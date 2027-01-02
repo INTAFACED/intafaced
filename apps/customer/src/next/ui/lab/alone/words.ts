@@ -33,10 +33,10 @@ export const STEP_MS: Readonly<Record<LabStep, number>> = {
 
 /** Why this test starts nothing, in one line. Null: it may, though perhaps only after a yes of its own (`knowOf`). */
 export function whyNot(test: LabTest, r: LabResult): string | null {
-  if (test.madeUp) return 'These prices are made up, so nothing can trade because of them.';
-  if (r.trust?.realCosts !== true) return 'It wasn’t tested with the costs a real trade pays, so it can’t trade by itself.';
-  if (r.trades === 0) return 'It never traded in its test, so there is nothing that could go on by itself.';
-  if (r.trust.verdict === 'broken') return 'This test can’t be trusted, so nothing can trade because of it.';
+  if (test.madeUp) return 'These prices are simulated, so this can’t start automated trading.';
+  if (r.trust?.realCosts !== true) return 'Its backtest left out real trading costs, so it can’t trade automatically.';
+  if (r.trades === 0) return 'It made no trades in its backtest, so there is nothing to automate.';
+  if (r.trust.verdict === 'broken') return 'This backtest isn’t reliable, so it can’t start automated trading.';
   if (!test.asRun)
     return `Its words name another coin. Say them with ${test.coin} and test that, then it can trade ${test.coin} by itself.`;
   return null;
@@ -50,13 +50,13 @@ export interface Know {
   readonly verdict: string | null;
 }
 const YES: Readonly<Record<string, string>> = {
-  lost_money: 'I know it lost money',
-  failed_held_back: 'I know it failed the final check',
-  fragile: 'I know it falls apart easily',
-  too_little: 'I know that is too little to go by',
-  not_known: 'I know that nobody can say',
+  lost_money: 'I understand it lost money',
+  failed_held_back: 'I understand it failed the final check',
+  fragile: 'I understand it is fragile',
+  too_little: 'I understand there are too few trades to judge',
+  not_known: 'I understand the result is unknown',
 };
-const yesTo = (verdict: string | null): string => YES[verdict ?? ''] ?? 'I know this may be luck';
+const yesTo = (verdict: string | null): string => YES[verdict ?? ''] ?? 'I understand this may be luck';
 /** The same, from the service itself: when it was asked to start, the lab said something else than this page did. */
 export const knowNow = ({ verdict, says }: { readonly verdict: string; readonly says: string }): Know => ({
   heavy: verdict === 'lost_money' || verdict === 'failed_held_back',
@@ -72,7 +72,7 @@ export function knowOf(r: LabResult, rows: readonly LabRow[]): Know | null {
     says = r.trust?.says ?? '';
   if (sign(r.net) <= 0) return { heavy: true, says, yes: yesTo('lost_money'), verdict };
   if (failed) {
-    const held = 'It didn’t hold up on the days nobody had looked at.';
+    const held = 'It failed on days it had never seen.';
     return { heavy: true, says: verdict === 'failed_held_back' && says ? says : held, yes: yesTo('failed_held_back'), verdict };
   }
   return verdict === 'nothing_against_it' ? null : { heavy: false, says, yes: yesTo(verdict), verdict };
@@ -84,8 +84,8 @@ export type Field = 'money' | 'each' | 'day' | 'total';
 export const FIELDS: readonly (readonly [Field, string])[] = [
   ['money', 'It gets'],
   ['each', 'One trade is worth'],
-  ['day', 'Stop after losing in a day'],
-  ['total', 'Stop after losing in all'],
+  ['day', 'Daily loss limit'],
+  ['total', 'Total loss limit'],
 ];
 const MISSING: Readonly<Record<Field, string>> = {
   money: 'what it gets',
@@ -164,14 +164,14 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
   const is = Object.fromEntries((Object.keys(form.typed) as Field[]).map((k) => [k, amountIn(form.typed[k])])) as Record<Field, Dec | null>,
     { money, each, day, total } = is,
     wrong: Partial<Record<Field, string>> = {};
-  for (const k of Object.keys(is) as Field[]) if (form.typed[k].trim() && is[k] === null) wrong[k] = 'An amount in dollars, above zero.';
+  for (const k of Object.keys(is) as Field[]) if (form.typed[k].trim() && is[k] === null) wrong[k] = 'Enter an amount above zero.';
   const short = money && shortOf(money, room);
   if (short) wrong.money = short;
   if (each) {
     if (room.mostEach !== null && cmp(each, room.mostEach) > 0) wrong.each = `One trade can be ${exact(room.mostEach, false)} at most.`;
     // The size is rounded down to what the exchange counts in, so a trade of exactly its smallest order can fall under it.
     else if (room.least !== null && cmp(each, mul(room.least, '1.1', 'ceil')) < 0)
-      wrong.each = `The exchange takes no order that small. Say ${exact(mul(room.least, '1.1', 'ceil'), false)} or more.`;
+      wrong.each = `Below the exchange’s minimum order size. Enter ${exact(mul(room.least, '1.1', 'ceil'), false)} or more.`;
     else if (money && room.times !== null && cmp(each, mul(money, String(room.times), 'floor')) > 0)
       wrong.each = `With ${exact(money, false)} the exchange allows ${exact(mul(money, String(room.times), 'floor'), false)} at most.`;
   }
@@ -299,15 +299,15 @@ export const bigWords = ({ money, each }: Pick<AloneAsk, 'money' | 'each'>, test
 export function missingIn(form: Form, test: LabTest, know: Know | null, room: Room, asksSize = false): string | null {
   // No amount can go in, so nothing else on the page is worth filling in before that.
   if (room.held && room.leaves !== null && isNothing(room.leaves) && leftIn(room.lies) === null) return room.held;
-  if (know && !form.knows) return 'Say yes to what its test found first.';
+  if (know && !form.knows) return 'Accept the backtest’s warnings first.';
   const left = FIELDS.filter(([what]) => !form.typed[what].trim()).map(([what]) => MISSING[what]);
-  if (left.length === FIELDS.length) return 'These four amounts are yours to say. Nothing is filled in for you.';
+  if (left.length === FIELDS.length) return 'Enter all four amounts.';
   if (left.length) return `Still missing: ${left.join(', ')}.`;
   const wrong = wrongIn(form, test, room),
     first = FIELDS.find(([what]) => wrong[what]);
   if (first) return `Change “${first[1]}” first. ${wrong[first[0]]}`;
-  if (test.asRun?.open.includes('candle') && !form.candle) return 'Say how often it looks at the price.';
-  if (asksSize) return 'Say that you want trades that large.';
+  if (test.asRun?.open.includes('candle') && !form.candle) return 'Choose how often it checks the price.';
+  if (asksSize) return 'Confirm trades that large.';
   return null;
 }
 /** What would be signed. Null: something is missing or wrong, or wasn't agreed to yet. */
@@ -434,14 +434,14 @@ const goesWords = (money: string, goes: Goes | null): string =>
         : `${exact(goes.there, false)} is in that account from an earlier idea, and ${exact(goes.more, false)} more goes in`;
 export const signWords = (step: AloneStep, money: string | null, goes?: Goes | null): string =>
   step === 'open_account'
-    ? 'An account of its own, apart from your money'
+    ? 'A separate account, apart from your money'
     : step === 'app_fee'
-      ? 'Our fee on its trades, as on yours'
+      ? 'Our usual fee on its trades'
       : step === 'move_money'
         ? money === null || goes === undefined
           ? `${money ?? 'Its money'} goes into that account`
           : goesWords(money, goes)
-        : 'It may trade there for 90 days at most, and can never take money out';
+        : 'It can trade there for up to 90 days and can never withdraw';
 
 // ---------------------------------------------------------------- how it does
 
@@ -461,9 +461,9 @@ export const testedWon = (r: Pick<LabResult, 'list'>): string => wonOf(testedIn(
 /** What the figures beside its test leave out, because it isn't closed. Null: nothing. The last row counts every trade that was opened. */
 export function openWords(run: Pick<AloneResult, 'trades'>, test: Pick<LabResult, 'list'>): string | null {
   const [now, then] = [run.trades.some((t) => t.outAt === null), test.list.some((t) => t.ended === 'end')];
-  if (now && then) return 'The trade it has open and the one its test left open count only in the last row.';
-  if (now) return 'The trade it has open counts only in the last row.';
-  return then ? 'Its test ended with a trade still open. That one counts only in the last row.' : null;
+  if (now && then) return 'Open trades, here and in the backtest, count only in the last row.';
+  if (now) return 'The open trade counts only in the last row.';
+  return then ? 'The backtest ended with an open trade. It counts only in the last row.' : null;
 }
 const sum = (all: readonly Dec[]): Dec => (all.length ? add(...all) : '0');
 export const meanOf = (all: readonly Dec[]): Dec | null => (all.length ? div(sum(all), String(all.length), 'half-up') : null);
@@ -534,7 +534,7 @@ export function noLane(test: readonly Dec[]): string | null {
     return `Its test closed only ${countOf(test.length, 'trade')}. That is too few to say where a run like this usually ends.`;
   return test.some((one) => sign(one) < 0)
     ? null
-    : `None of the ${test.length} trades in its test lost, so it can’t show what a bad run looks like. One can still come.`;
+    : `None of the ${test.length} trades in its backtest lost, so it doesn’t show a losing streak. One can still come.`;
 }
 /** From this many trades on it is said whether it is ahead or behind. Before that one trade decides it. */
 export const ENOUGH = 5;
@@ -548,7 +548,7 @@ export function besideWords(
 ): { readonly tone: '' | 'up' | 'down'; readonly words: string } {
   const n = run.length,
     [mine, its] = [meanOf(run), meanOf(test)];
-  if (its === null) return { tone: '', words: 'Its test never closed a trade by its rule, so there is nothing to compare it with.' };
+  if (its === null) return { tone: '', words: 'No trade in the backtest closed by its rule, so there is nothing to compare with.' };
   if (n === 0 || mine === null)
     return {
       tone: '',
@@ -572,7 +572,7 @@ export const isDone = (run: Pick<AloneRun, 'state' | 'closing' | 'leaving'>): bo
 /** When it looks at the price for the first time: as the next candle closes after it began. Until then nothing can happen, and the page says so. */
 export const firstLook = (began: Time, candleMs: number): Time => (Math.floor(began / candleMs) + 1) * candleMs;
 /**
- * How the headline of one begins that made or lost something, and its colour. `closed`: how many trades it closed, and null while that isn't read. A gain is
+ * How the headline of one begins that made or lost something, and its colour. `total`: as it is written beside it (`madeCents`). `closed`: how many trades it closed, and null while that isn't read. A gain is
  * green only once there are enough of them, and until then the doubt comes first. A loss is red from its first dollar.
  */
 export function madeOf(total: Dec, closed: number | null, isOver: boolean): { readonly tone: '' | 'up' | 'down'; readonly begins: string } {
@@ -606,10 +606,11 @@ function logWords(of: string, money: Dec | null): string | null {
   if (/^(Candle of|Deployed version|Reconciler read|Restarted )/.test(of)) return null;
   if (of.startsWith('Agent permission signed')) return 'You signed the last step, and it began.';
   if (/^(Nothing of this run is open|The venue shows no position)/.test(of)) return 'It holds nothing any more.';
-  if (of.startsWith('The account freeze ended this run before it started')) return 'Your account was frozen, so it ended before it began.';
-  if (of.startsWith('The account freeze revoked')) return 'Your account was frozen, so it may not trade any more.';
-  if (of.startsWith('Stopped by the account freeze')) return 'Your account was frozen, so it stopped. What it holds stays open.';
-  if (of.startsWith('The venue refused the funding move')) return 'The exchange didn’t take its money, so it never began.';
+  if (of.startsWith('The account freeze ended this run before it started'))
+    return 'Your account was frozen, so it ended before it started.';
+  if (of.startsWith('The account freeze revoked')) return 'Your account was frozen, so it can’t trade any more.';
+  if (of.startsWith('Stopped by the account freeze')) return 'Your account was frozen, so it stopped. Its position stays open.';
+  if (of.startsWith('The venue refused the funding move')) return 'The exchange rejected its deposit, so it never started.';
   const away = /^No heartbeat for (\d+) s/.exec(of);
   if (away) return `It gave no sign for ${away[1]} seconds, so the exchange was asked what stands there.`;
   const moved = MOVED.exec(of)?.[1];
@@ -637,10 +638,10 @@ export function didOf(run: Pick<AloneRun, 'signals' | 'log' | 'began'>, money: D
         return {
           at,
           tone: '',
-          words: wants === 'flat' ? 'Looked, and is still at it.' : `Wants to trade on ${SIDE[wants]}. No answer yet.`,
+          words: wants === 'flat' ? 'Checking now.' : `Wants to trade on ${SIDE[wants]}. No answer yet.`,
         };
       if (became === 'opened') return { at, tone: '', words: `Opened a trade on ${SIDE[wants]}.` };
-      if (became === 'closed') return { at, tone: '', words: 'Closed its trade by its rule.' };
+      if (became === 'closed') return { at, tone: '', words: 'Closed its trade by rule.' };
       if (became === 'held' || became === 'flat') return { at, tone: '', words: '', quiet: true };
       return { at, tone: 'skip', words: `Left out a trade on ${SIDE[wants]}. ${sentence(became)}` };
     }),
@@ -657,7 +658,7 @@ export function didOf(run: Pick<AloneRun, 'signals' | 'log' | 'began'>, money: D
       rows.push({
         at: quiet.at,
         tone: '',
-        words: quiet.n === 1 ? 'Looked once. Nothing to do.' : `Looked ${quiet.n} times. Nothing to do.`,
+        words: quiet.n === 1 ? 'Checked once. No signal.' : `Looked ${quiet.n} times. Nothing to do.`,
       });
     quiet = null;
   };
@@ -676,13 +677,12 @@ export function didOf(run: Pick<AloneRun, 'signals' | 'log' | 'began'>, money: D
 
 const KIND: Readonly<Record<AloneActs['kind'], readonly [one: string, more: string]>> = {
   strategy: ['idea', 'ideas'],
-  recurring_buy: ['repeated buy', 'repeated buys'],
-  order_in_parts: ['order in parts', 'orders in parts'],
+  order_in_parts: ['split order', 'split orders'],
   agent_plan: ['plan of an agent', 'plans of your agents'],
   assistant: ['assistant', 'assistants'],
-  armed_entry: ['coin buy that waits for its price', 'coin buys that wait for their price'],
-  wallet: ['repeated buy from your own wallet', 'repeated buys from your own wallet'],
-  elsewhere: ['order another app made in your wallet', 'orders another app made in your wallet'],
+  armed_entry: ['coin buy waiting for its price', 'coin buys waiting for their price'],
+  wallet: ['recurring buy from your own wallet', 'recurring buys from your own wallet'],
+  elsewhere: ['order from another app in your wallet', 'orders from another app in your wallet'],
 };
 export interface Kind {
   readonly kind: AloneActs['kind'];
@@ -692,16 +692,16 @@ export interface Kind {
   readonly state: string;
 }
 /** Stopped while an order of it was under way. Until that order has an answer it may still open something. */
-const LEAVING = 'stopped, and its last order has no answer yet';
+const LEAVING = 'stopped, last order still unconfirmed';
 /** Taken back before it traded, and what they had signed for it came all the same or still can. Null: nothing like that. `run` is over and holds nothing. */
 export function leftOf(run: Pick<AloneRun, 'left' | 'worth' | 'unread'>): string | null {
   const { left, worth, unread } = run;
   if (!left) return null;
-  if (left.arrives) return 'taken back, and what you signed for it has no answer yet';
+  if (left.arrives) return 'taken back, signature still unconfirmed';
   const lies = worth === null ? null : noBetter(worth),
     has = [
-      lies !== null && sign(lies) > 0 ? `${exact(lies, false)} waits in its account` : '',
-      lies === null && unread ? 'what waits in its account can’t be read' : '',
+      lies !== null && sign(lies) > 0 ? `${exact(lies, false)} is still in its account` : '',
+      lies === null && unread ? 'its balance can’t be read' : '',
       left.permission ? 'the exchange still lists its permission' : left.permission === null ? 'its permission can’t be read' : '',
     ].filter(Boolean);
   return ['never traded', ...has].join(', and ');
@@ -722,12 +722,12 @@ export const kindsOf = (now: AloneNow): readonly Kind[] =>
         words: `${all.length} ${KIND[kind][isOne ? 0 : 1]}`,
         ours: all.every((one) => one.wallet === null),
         state: closing
-          ? `${isOne ? 'closes what it holds' : 'close what they hold'}`
+          ? `${isOne ? 'closing its position' : 'closing their positions'}`
           : leaving
             ? LEAVING
             : unsure
-              ? `nobody can say yet whether ${isOne ? 'it' : 'all of them'} stopped`
-              : `${isOne ? 'trades by itself' : 'trade by themselves'}`,
+              ? `not yet confirmed whether ${isOne ? 'it' : 'all of them'} stopped`
+              : `${isOne ? 'trades automatically' : 'trade automatically'}`,
       },
     ];
   });
@@ -747,7 +747,7 @@ export const keptOf = (runs: readonly AloneRun[]): readonly { id: string; name: 
             {
               id: run.id,
               name: run.name,
-              state: `opens nothing any more, and ${run.needsThem ? 'only your wallet can close' : 'you kept'} ${holdingOf(run.holds)}`,
+              state: `stopped, and ${run.needsThem ? 'only your wallet can close' : 'you kept'} ${holdingOf(run.holds)}`,
             },
           ]
         : [],
@@ -764,18 +764,18 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
         name: one.name ?? 'An idea of yours',
         state:
           one.state === 'closing'
-            ? `opens nothing any more${has ? `, and is closing ${has}` : ', and closes what it holds'}`
+            ? `stopped${has ? `, closing ${has}` : ', closing its position'}`
             : one.state === 'leaving'
               ? ((run && leftOf(run)) ?? LEAVING)
               : one.state === 'needs'
-                ? `opens nothing any more, and still holds ${has || 'its trade'}`
+                ? `stopped, still holds ${has || 'its trade'}`
                 : one.state === 'unsure'
-                  ? 'nobody can say yet whether it stopped'
+                  ? 'not yet confirmed whether it stopped'
                   : one.state === 'unread'
-                    ? 'never traded, and what is left of it can’t be read right now'
+                    ? 'never traded, and its balance can’t be read right now'
                     : waits(runs, one)
-                      ? 'waits for your wallet, and trades nothing before that'
-                      : `${run?.permission?.over ? 'opens nothing until you let it go on' : 'trades by itself'}${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
+                      ? 'waits for your wallet and doesn’t trade until then'
+                      : `${run?.permission?.over ? 'opens nothing until you renew it' : 'trades automatically'}${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
       },
     ];
   });
@@ -787,17 +787,17 @@ export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   const theirs = now.acts.filter((one) => one.state === 'needs').length;
   if (now.tradesNothing && theirs)
     return `${theirs === 1 ? 'One trade is' : `${theirs} trades are`} still open, and only your wallet can close ${theirs === 1 ? 'it' : 'them'}.`;
-  if (now.tradesNothing) return `Nothing trades for you any more${but}.`;
+  if (now.tradesNothing) return `Automated trading is off${but}.`;
   const left = now.acts.filter(({ state }) => !['closing', 'leaving', 'needs', 'unread'].includes(state)),
     on = left.filter((one) => !waits(runs, one)).length;
-  if (on) return on === 1 ? 'One thing still trades by itself.' : `${on} things still trade by themselves.`;
+  if (on) return on === 1 ? 'One automation still active.' : `${on} automations still active.`;
   if (left.length && !now.unread.length)
     return left.length === 1 ? 'One idea waits for your wallet.' : `${left.length} ideas wait for your wallet.`;
   if (now.unread.length || !now.acts.length) return 'Not everything can be checked right now.';
   const leaving = now.acts.filter((one) => one.state === 'leaving');
   if (leaving.length && leaving.every((one) => runs.find((r) => r.id === one.id)?.left))
-    return 'Stopped, and something you signed is still under way.';
-  return leaving.length ? 'Stopped, and one order is still under way.' : 'Stopped, and still closing.';
+    return 'Stopped. Something you signed is still unconfirmed.';
+  return leaving.length ? 'Stopped. One order is still unconfirmed.' : 'Stopped. Still closing its position.';
 }
 /** A press of ours can still end something of it. */
 const isOurs = (one: AloneActs): boolean => one.wallet === null && !['closing', 'needs', 'unread'].includes(one.state);
@@ -821,35 +821,28 @@ export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonl
     all = (closing: boolean): boolean => ideas.every((one) => one?.closing === closing);
   if (ideas.every((one) => one?.left))
     return {
-      says: 'You had signed for it before it was taken back, so it may still arrive. It trades nothing, and this page names it until that is settled.',
+      says: 'You signed it before taking it back, so the deposit may still arrive. It doesn’t trade, and it stays listed here until that is resolved.',
       closes: false,
     };
   return {
     says: all(true)
-      ? 'That order left before it was stopped. Whatever it still opens is closed at once.'
+      ? 'That order was sent before it stopped. Whatever it still opens is closed at once.'
       : all(false)
-        ? 'That order left before it was stopped, so it may still open something, and that would stay open. One press closes it too.'
-        : 'That order left before it was stopped, so it may still go through.',
+        ? 'That order was sent before it stopped, so it may still open something, and that would stay open. One press closes it too.'
+        : 'That order was sent before it stopped, so it may still go through.',
     closes: left.some((one) => one.kind === 'strategy'),
   };
 }
-/**
- * What an idea made, in the whole cents that are written: cut toward less, as the money it brings back is. So a loss never reads smaller than it is, and
- * what it got, what it made and what comes back always add up.
- */
-
-export const madeZero = (of: Dec): boolean => isZero(noBetter(of));
-
 /** The line of a trade that the exchange closed by force. What it covered or kept is in what the trade made, and no price explains it. */
 export const forcedWords = (settled: Dec): string =>
   sign(settled) > 0
-    ? `The exchange closed it by force and covered ${exact(settled, false)} of the loss.`
-    : `The exchange closed it by force and kept the last ${exact(abs(settled), false)} that stood behind it.`;
+    ? `Liquidated. The exchange covered ${exact(settled, false)} of the loss.`
+    : `Liquidated. The exchange kept the remaining margin of ${exact(abs(settled), false)}.`;
 /** Where the trades don't come to what its account made. Null: they do, to the cent. */
 export function unexplainedWords({ unexplained }: Pick<AloneResult, 'unexplained'>): string | null {
   if (unexplained === undefined || isZero(nearest(unexplained))) return null;
   const [way, much] = [sign(unexplained) > 0 ? 'more' : 'less', exact(abs(unexplained), false)];
-  return `Its account made ${much} ${way} than its trades and what is open now come to. The sum above is what the account really made.`;
+  return `Its account made ${much} ${way} than its trades and what is open now come to. The total above is what the account actually made.`;
 }
 
 /** What pays by itself and is no trade: who gets it, when, and where they end it. */
@@ -865,7 +858,7 @@ export const stillPays = (pays: readonly AlonePays[]): string => {
   const [repeats, signed] = [pays.filter((one) => !one.later).length, pays.some((one) => one.later)];
   if (signed)
     return repeats
-      ? 'Payments that repeat go on, and what you signed for later still goes out.'
-      : 'What you signed for later still goes out.';
-  return `${repeats === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`;
+      ? 'Recurring payments continue, and payments you signed for later still go out.'
+      : 'Payments you signed for later still go out.';
+  return repeats === 1 ? 'A recurring payment continues.' : 'Recurring payments continue.';
 };

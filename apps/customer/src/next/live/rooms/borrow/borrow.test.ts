@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { VenueLoan } from '@intafaced/contracts/trade-venue-door';
 import type { VenueIntent } from '../../../../features/trade/venue-api';
 import type { ApiClient } from '../../../../shared/api';
+import type { Known } from '../../../plug';
 import type { Store } from '../../store';
 import { isAsked, openOf, type Asked } from './asked';
 import { createBorrow } from './index';
@@ -113,9 +114,11 @@ function world({ change = {}, box = new Map<string, string>() }: { change?: Para
       userId: always<string | null>('one'),
       address: always<string | null>(ME),
       mayLeave: always<string | null>('500'),
+      apart: () => ({ value: [], at: 0 }),
       read: (() => always({ data: null, failure: null, at: 0 })) as never,
       again: vi.fn(),
       moved: vi.fn(),
+      loanToPay: { ...always<Known<string | null>>({ is: 'known', value: null, at: 0 }), set: () => true },
       alone: async (_, work) => ({ done: await work() }),
       acting,
       box: {

@@ -103,5 +103,7 @@ it('gives one answer about a bill, beside the warning and by itself', async () =
     'Est. loss if stopped out · $100.',
   ]);
   await show(p, draft);
-  expect(box.textContent).toBe('Est. loss if stopped out · $100. With this trade open, $620.13 is missing for Rent, due in 4 days.');
+  expect(box.textContent).toBe(
+    'Est. loss if stopped out · $100. With this trade open, $620.13 is missing for Rent, due in 4 days, even with all that can leave trading.',
+  );
 });

@@ -362,11 +362,24 @@ export async function authorizeVenueAction(
   return { address: row.address, action: input.action, live: true, expiresAt: row.expiresAt.toISOString() };
 }
 
+interface LiveVenueWallet {
+  readonly address: string;
+  readonly live: true;
+  readonly expiresAt: string | null;
+}
 async function checkNormalizedVenueWalletLive(
   deps: VenueConnectionDeps & { embedded?: Pick<EmbeddedWalletStore, 'find'> },
   input: { readonly userId: string; readonly address: Address; readonly lower: string },
   now: Date,
-): Promise<{ address: string; live: true; expiresAt: string | null }> {
+): Promise<LiveVenueWallet> {
+  return (await standingOf(deps, input, now)).live;
+}
+/** `since`: when this very connection was made. Each new one has another, also of the same wallet. Null: the wallet we made for them, which needs none. */
+async function standingOf(
+  deps: VenueConnectionDeps & { embedded?: Pick<EmbeddedWalletStore, 'find'> },
+  input: { readonly userId: string; readonly address: Address; readonly lower: string },
+  now: Date,
+): Promise<{ readonly live: LiveVenueWallet; readonly since: Date | null }> {
   const { userId, address, lower } = input;
   screenWallet(deps.sanctions(), address);
   const chainId = deps.chainId();
@@ -398,7 +411,7 @@ async function checkNormalizedVenueWalletLive(
       throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
     }
     if (connectionStatus(row, now, deps.sanctions()) !== 'expired') {
-      return { address: row.address, live: true, expiresAt: row.expiresAt.toISOString() };
+      return { live: { address: row.address, live: true, expiresAt: row.expiresAt.toISOString() }, since: row.connectedAt };
     }
     throw new VenueConnectionRefusedError(
       VENUE_CONNECTION_EXPIRED,
@@ -406,7 +419,7 @@ async function checkNormalizedVenueWalletLive(
     );
   }
   if (embeddedAddress !== null) {
-    return { address: embeddedAddress, live: true, expiresAt: null };
+    return { live: { address: embeddedAddress, live: true, expiresAt: null }, since: null };
   }
   throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
 }
@@ -419,6 +432,15 @@ export async function checkVenueWalletLive(
   const lower = input.address.toLowerCase();
   const address = toChecksum(lower);
   return checkNormalizedVenueWalletLive(deps, { userId: input.userId, address, lower }, now);
+}
+/** As `checkVenueWalletLive`, and under which connection. Whoever signed under one before it signed for nothing now. */
+export async function venueWalletSince(
+  deps: VenueConnectionDeps & { embedded?: Pick<EmbeddedWalletStore, 'find'> },
+  input: { userId: string; address: string },
+  now: Date = new Date(),
+): Promise<Date | null> {
+  const lower = input.address.toLowerCase();
+  return (await standingOf(deps, { userId: input.userId, address: toChecksum(lower), lower }, now)).since;
 }
 
 export type MadeWalletStatus = 'live' | 'expired' | 'disconnected' | 'blocked';

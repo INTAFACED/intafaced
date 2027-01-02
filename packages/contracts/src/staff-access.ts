@@ -13,6 +13,3 @@ export const staffAccessRowSchema = z.object({
 });
 
 export const staffAccessMineOutputSchema = z.object({ rows: z.array(staffAccessRowSchema) });
-
-export type StaffAccessRow = z.infer<typeof staffAccessRowSchema>;
-export type StaffAccessMineOutput = z.infer<typeof staffAccessMineOutputSchema>;

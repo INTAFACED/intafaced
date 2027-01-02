@@ -9,6 +9,7 @@ import type {
   RealFunding,
   RealLeverage,
   RealList,
+  RealLoan,
   RealMarginMove,
   RealMoney,
   RealMove,
@@ -62,6 +63,10 @@ function positionOf(raw: Answer): RealPosition {
     size,
     value: size < ZERO !== value < ZERO ? -value : value,
     profit: amountOf(position.unrealizedPnl, 'an open profit'),
+    ...(position.entryPx != null && { entry: amountOf(position.entryPx, 'an entry price') }),
+    ...(position.liquidationPx !== undefined && {
+      liquidation: position.liquidationPx === null ? null : amountOf(position.liquidationPx, 'a liquidation price'),
+    }),
     margin: amountOf(position.marginUsed, 'a position’s margin'),
     ...leverageOf(position.leverage),
   };
@@ -129,6 +134,16 @@ const balancesOf = (raw: Answer): RealCoin[] =>
 
 export const coinsOf = (data: Json): RealCoin[] => balancesOf(obj(obj(data, 'the coins').spotState, 'the coins').balances);
 export const spotOf = (data: Json): RealCoin[] => balancesOf(obj(data, 'the coins').balances);
+
+/** External: what an account lent and owes stands in an answer of its own, by the number of the token, both with their interest (`value`). */
+export const loansOf = (data: Json): RealLoan[] =>
+  arr(obj(data, 'the loans').tokenToState, 'the loans').flatMap((row) => {
+    const [token, raw] = arr(row, 'a loan');
+    const loan = obj(raw, 'a loan');
+    const side = (of: 'supply' | 'borrow') => amountOf(obj(loan[of], 'a loan').value, 'what is lent or owed');
+    const total = side('supply') - side('borrow');
+    return total === ZERO ? [] : [{ token: int(token, 'the token of a loan'), total }];
+  });
 
 type Kind = Pick<RealOrder, 'kind' | 'limit'>;
 /** External: the exchange's words for orders that wait for a price. Its page on order types names the last two, its answers the four before. */

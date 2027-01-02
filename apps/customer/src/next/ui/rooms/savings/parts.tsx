@@ -1,12 +1,14 @@
 /** What the Savings room is made of, the same on a laptop and on the phone: what there is, the switch, what moved, and a bad day to try out. */
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
+import { noBetter } from '../../../base/cents.ts';
 import { cmp, isDec } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { Refused } from '../../../plug.ts';
+import type { Dec, Refused } from '../../../plug.ts';
 import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/savings.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, canUse, Sum, useOne } from '../family.tsx';
 import {
+  dollarSays,
   earned,
   elsewhereSays,
   firstMove,
@@ -64,7 +66,7 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
     says = reach(now),
     loss = lossSays(now),
     next = nextSays(now),
-    held = heldSays(now),
+    held = heldSays(now) ?? (plan ? dollarSays(now) : null),
     elsewhere = elsewhereSays(now);
   return (
     <div className="sv-there">
@@ -187,6 +189,8 @@ export const State = ({ now }: { now: SavingsNow }): JSX.Element | null => {
   ) : null;
 };
 
+/** To the cent below, as the wallet says it: rounded up it would name a cent that nobody got. */
+const came = (amount: Dec): string => cash(noBetter(amount));
 export function Moves({ now }: { now: SavingsNow }): JSX.Element {
   if (!now.moves.length) return <p className="rk-note sv-none">No deposits or withdrawals yet.</p>;
   return (
@@ -199,10 +203,10 @@ export function Moves({ now }: { now: SavingsNow }): JSX.Element {
           </span>
           {one.transaction?.url ? (
             <a href={one.transaction.url} target="_blank" rel="noreferrer">
-              {cash(one.amount)}
+              {came(one.amount)}
             </a>
           ) : (
-            <b>{cash(one.amount)}</b>
+            <b>{came(one.amount)}</b>
           )}
         </li>
       ))}

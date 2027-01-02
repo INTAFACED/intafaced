@@ -69,12 +69,12 @@ export function actWords(draft: Draft | null, market: (id: MarketId) => Market |
         `close ${partOf(draft.share)}${coin}`,
         draft.kind === 'limit' && draft.price && `at ${at(draft.price)}`,
         draft.stopTo && `stop to ${at(draft.stopTo)}`,
-        draft.targetTo && `target to ${at(draft.targetTo)}`,
+        draft.targetTo && `take profit to ${at(draft.targetTo)}`,
       );
     case 'protect':
       return `${coin} ${joined(
-        draft.stop === 'none' ? 'take the stop away' : draft.stop !== 'keep' && `stop to ${at(draft.stop)}`,
-        draft.target === 'none' ? 'take the target away' : draft.target !== 'keep' && `target to ${at(draft.target)}`,
+        draft.stop === 'none' ? 'remove stop loss' : draft.stop !== 'keep' && `stop to ${at(draft.stop)}`,
+        draft.target === 'none' ? 'remove take profit' : draft.target !== 'keep' && `take profit to ${at(draft.target)}`,
       )}`;
     case 'flip':
       return `turn ${coin} around`;
@@ -82,6 +82,8 @@ export function actWords(draft: Draft | null, market: (id: MarketId) => Market |
       const part = draft.share ? partOf(draft.share) : '';
       return draft.only || draft.except ? `close ${part}several positions` : `close ${part}everything`;
     }
+    case 'leave':
+      return 'get ready to walk away';
     case 'protect all':
       return 'set a stop on several positions';
     case 'cancel':

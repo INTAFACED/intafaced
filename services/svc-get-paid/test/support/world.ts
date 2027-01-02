@@ -97,6 +97,8 @@ export class World {
   money: Money | null = null;
   private town: ChildProcess | null = null;
   private apart: ChildProcess | null = null;
+  /** What svc-ledger says of payments for everybody. Null: it says nothing. */
+  halted: boolean | null = false;
   /** Everything that the service as a program of its own has written. */
   log = '';
   private constructor(
@@ -157,6 +159,7 @@ export class World {
       GET_PAID_DISCORD_BACK: chat,
       GET_PAID_TOWN_URL: chat,
       IDENTITY_URL: at,
+      LEDGER_URL: at,
       PROTOCOL_URL: at,
       INTERNAL_SERVICE_SECRET: randomBytes(32).toString('hex'),
     });
@@ -168,12 +171,13 @@ export class World {
   }
 
   /** From the next start on it promises what our own people sign at svc-money. */
-  async withMoney(): Promise<Money> {
+  async withMoney(how: { readonly pollMs?: number } = {}): Promise<Money> {
     this.money = await Money.on(await this.postgres.database('money_test'), {
       network: { url: this.chain.url, token: USD },
       identity: this.env.IDENTITY_URL ?? '',
       secret: this.env.INTERNAL_SERVICE_SECRET ?? '',
       front: this.door.settings,
+      ...how,
     });
     Object.assign(this.env, this.money.settings);
     return this.money;
@@ -226,6 +230,7 @@ export class World {
     this.who.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.url === '/health') return void (this.halted === null ? res.destroy() : say(200, { ok: true, postingEnabled: !this.halted }));
       const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '')?.[1];
       if (owned !== undefined) {
         const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);

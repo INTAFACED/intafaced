@@ -6,7 +6,7 @@ import { parseAmount as a } from '@intafaced/ledger-client/money';
 import { seedTestVenue, startTestVenueServer } from '@intafaced/venue-sim';
 import type { OwnerWallet } from './wallet.js';
 import { firstTrade, type FirstTradePlan } from './steps.js';
-import { runningVenue, type RunningVenue } from './venue.js';
+import { runningVenue, VenueSaidNo, type RunningVenue } from './venue.js';
 
 const made = (name: string) => keccak256(toHex(`intafaced TEST first trade ${name}`));
 const key = privateKeyToAccount(made('owner'));
@@ -31,7 +31,11 @@ async function exchange() {
   return { sim: started.sim, venue: { ...over, realMoney: async () => ({ real: false }) as const } satisfies RunningVenue };
 }
 const PLAN: FirstTradePlan = { run: 'test-1', symbol: 'BTC-PERP', usd: a('60'), withdraw: null, deposit: null, fee: null };
-const run = async (venue: RunningVenue, plan: FirstTradePlan = PLAN) => {
+const run = async (
+  venue: RunningVenue,
+  plan: FirstTradePlan = PLAN,
+  time: { readonly clock?: () => Date; readonly wait?: (ms: number) => Promise<void> } = {},
+) => {
   const lines: string[] = [];
   const chain = { holds: async () => 0n, mined: async () => true };
   const ended = await firstTrade({
@@ -41,6 +45,7 @@ const run = async (venue: RunningVenue, plan: FirstTradePlan = PLAN) => {
     plan,
     say: (line) => lines.push(line),
     tradingKey: made(`trader ${plan.run}`),
+    ...time,
   }).then(
     () => null,
     (error: unknown) => (error instanceof Error ? error.message : String(error)),
@@ -91,6 +96,93 @@ describe('the first trade', () => {
     const account = { venueId: sim.venue.id, owner, subAccount: null };
     expect((await sim.positions(account)).value).toEqual([]);
     expect((await sim.openOrders(account)).value).toEqual([]);
+  });
+
+  // Catches: a right account called wrong because Hyperliquid rounds the result it writes on a fill (-0.012775 for -0.01278), and a wrong one passed.
+  it('works out the balance from what was paid and got, never from the result on each fill, and ends on any other figure', async () => {
+    const { venue } = await exchange();
+    const rounded: RunningVenue = {
+      ...venue,
+      fills: async (...asked) => {
+        const seen = await venue.fills(...asked);
+        const off = (made: bigint | null) => (made === null ? null : made + a('0.000005'));
+        return { ...seen, value: seen.value.map((f) => ({ ...f, realisedPnl: f.side === 'sell' ? off(f.realisedPnl) : f.realisedPnl })) };
+      },
+    };
+    expect((await run(rounded, { ...PLAN, run: 'rounded' })).ended).toBeNull();
+
+    let passed = 0;
+    let looks = 0;
+    const time = { clock: () => new Date(Date.now() + passed), wait: async (ms: number) => void (passed += ms) };
+    const less: RunningVenue = {
+      ...venue,
+      balances: async (...asked) => {
+        const seen = await venue.balances(...asked);
+        const gone = (looks += 1) === 1 ? 0n : a('0.00001');
+        return { ...seen, value: seen.value.map((b) => ({ ...b, total: b.total - gone })) };
+      },
+    };
+    expect((await run(less, { ...PLAN, run: 'less' }, time)).ended).toMatch(/^the balance: we have/);
+  });
+
+  // Catches: a trading key that lives on because the minute had no room for its end, and an order or a second signature sent for the same reason.
+  it('sends the same signature for the end of the key again when there was no room for it', async () => {
+    const { venue } = await exchange();
+    const signatures: string[] = [];
+    const full = (kind: string): RunningVenue => ({
+      ...venue,
+      submit: async (prepared, signature) => {
+        if (prepared.intent.kind !== kind) return await venue.submit(prepared, signature);
+        signatures.push(signature.signature);
+        if (signatures.length === 1) throw new VenueSaidNo('spent for 1 s more', 0.001);
+        return await venue.submit(prepared, signature);
+      },
+    });
+    expect((await run(full('revoke_agent'), { ...PLAN, run: 'full-key' })).ended).toBeNull();
+    expect(signatures).toHaveLength(2);
+    expect(signatures[1]).toBe(signatures[0]);
+
+    signatures.length = 0;
+    expect((await run(full('place_orders'), { ...PLAN, run: 'full-order' })).ended).toBe('spent for 1 s more');
+    expect(signatures).toHaveLength(1);
+  });
+
+  // Catches: "nothing is open" about an order that got no answer and fills after it was said.
+  it('closes an order that got no answer and filled late, and says nothing is open only when it can no longer fill', async () => {
+    const { sim, venue } = await exchange();
+    const account = { venueId: sim.venue.id, owner, subAccount: null };
+    for (const lands of [true, false]) {
+      let passed = 0;
+      let late: (() => Promise<unknown>) | null = null;
+      let lasts = 0;
+      // Our clock runs 50 seconds ahead of the exchange's, so ours alone would say too early that it is over.
+      const time = {
+        clock: () => new Date(Date.now() + passed),
+        wait: async (ms: number) => {
+          passed += ms;
+          if (lands && passed > 66_000) await late?.().finally(() => (late = null));
+        },
+      };
+      const held: RunningVenue = {
+        ...venue,
+        positions: async (...asked) => ({ ...(await venue.positions(...asked)), asOf: new Date(Date.now() + passed - 50_000) }),
+        submit: async (prepared, signature) => {
+          if (prepared.intent.kind !== 'place_orders') return await venue.submit(prepared, signature);
+          lasts = (prepared.signedExpiryMs ?? Infinity) - Date.now() - passed;
+          late = () => venue.submit(prepared, signature);
+          return { definite: false, reason: 'timeout' };
+        },
+      };
+      const { lines, ended } = await run(held, { ...PLAN, run: `late-${lands}` }, time);
+      const said = lines.join('\n');
+      expect(ended).toMatch(/the order: the exchange doesn't show it/);
+      expect(lasts).toBeLessThanOrEqual(30_000);
+      expect(said.includes('stopped with 0.001 open: closing it')).toBe(lands);
+      expect(said).toContain('nothing is open any more');
+      if (!lands) expect(passed).toBeGreaterThan(82_000);
+      expect((await sim.positions(account)).value).toEqual([]);
+      expect((await sim.openOrders(account)).value).toEqual([]);
+    }
   });
 
   it('does nothing behind a shut lock, for an account the release does not name, or beside a trade that is already there', async () => {

@@ -1,4 +1,4 @@
-import type { Carry, GivesBack, Leaves, Left, MoneyPromise, Purse, Take } from './schemas.js';
+import type { CameBack, CardAsks, Carry, GivesBack, Leaves, Left, MoneyPromise, Purse, Take } from './schemas.js';
 
 /** A clear no: nothing was taken, and nothing may be sent. */
 export const TAKE_NOS = [
@@ -82,6 +82,10 @@ export interface MoneyDoor {
    * waits for that.
    */
   givesBack(what: GivesBack): Promise<{ readonly ok: true } | { readonly ok: false; readonly code: GivesBackNo }>;
+  /** For what a contract of ours sent back. `sure`: nothing can take it back any more. Until then, and after every other transaction, it is said again. */
+  cameBack(what: CameBack): Promise<{ readonly sure: boolean }>;
+  /** The owner of a shared card is asked for their yes, and hears of it also with the app closed. Said again, it is the same question. */
+  cardAsks(what: CardAsks): Promise<void>;
 }
 /** `unknown`: nothing came with that number, or to another wallet, or this doesn't go to who paid it, or its own number was announced for something else. */
 export type GivesBackNo = 'money.refund_unknown' | 'money.refund_too_much';
@@ -91,6 +95,8 @@ export interface DayLeft {
   readonly limited: boolean;
   /** So much goes through, and not a cent more. Null: there is no limit. */
   readonly left: string | null;
+  /** The whole limit, whatever of it is left. Left out: there is none. */
+  readonly limit?: string | undefined;
   /** When more fits again, the first one first, and how much more than before. With `left` it makes what fits at that moment. */
   readonly frees: { from: string; amount: string }[];
   /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */

@@ -93,6 +93,8 @@ export interface RealBook {
   readonly timeMs: number;
   readonly bids: readonly RealLevel[];
   readonly asks: readonly RealLevel[];
+  /** It has exactly the time of the newest one before it, as the first book after a cut can: the same offers once more, and no new ones. */
+  readonly again?: true;
 }
 
 export interface RealTrade {
@@ -809,7 +811,7 @@ export class PracticeEngine {
     // Without a book no price was judged, so the last one still is.
     const none = m.book === null;
     m.book = bookOf(book, m.sequence);
-    if (book.timeMs > m.newestBook) this.taken.delete(m.symbol);
+    if (book.timeMs > m.newestBook && !book.again) this.taken.delete(m.symbol);
     else this.keepTaken(m.symbol, m.book);
     m.newestBook = Math.min(book.timeMs, this.clock().getTime() + CLOCKS_APART_MS);
     m.fresh.book = true;

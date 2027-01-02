@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dec, str } from '../../../data/decimal';
+import { dec, str, ZERO } from '../../../data/decimal';
 import type { VenueDepositRoute, VenueWithdrawalTerms } from '../../../features/protocol/plain';
 import type { Way } from '../../plug/money';
 import type { Answer } from '../store';
 import { ago, cost, hash, iso, month, moved, none, NOW, passed } from './month.testkit';
-import { movedOf, type Departed, type Landing, type Left, type Lists, type Moved, type Own } from './moved';
+import { handedTo, movedOf, namedIn, type Departed, type Landing, type Left, type Lists, type Moved, type Own } from './moved';
 import { movesOf, peopleOf } from './moves';
+import { partsOf } from './past';
 import { waysOf, type WaysIn } from './ways';
 
 const read = <T>(value: T): Answer<T> => ({ value, at: NOW });
@@ -45,6 +46,37 @@ describe('where money is that moves', () => {
     const deposit = first({ arrivals: [{ ...credit, kind: 'deposit', arrivalId: 'external' }] });
     expect(deposit.steps[0]?.words).toBe('Seen on the network');
     expect(deposit.from).toEqual({ where: 'outside', address: null });
+  });
+
+  // Catches: 0.001 ETH that "0x0000…5170" sent a new person, without a word of what it is for, and a stranger's coins told as ours.
+  it('says of the coin for network fees that it came from us, and of no other, and changes no amount', () => {
+    const came = passed('in', 'ETH', '0.001', 1, hash('e'));
+    const ours = { feesFrom: came.with.toLowerCase(), feesOn: came.network };
+    const told = (row: typeof came, gives = {}) => movedOf({ ...none, passed: [row], ...gives })[0]!;
+    const plain = told(came);
+    expect(told(came, ours)).toEqual({
+      ...plain,
+      words: 'ETH for network fees',
+      more: 'From INTAFACED',
+      name: 'INTAFACED',
+      fromUs: true,
+    });
+    expect(first({ passed: [came], ...ours })).toMatchObject({
+      from: { where: 'outside', name: 'INTAFACED' },
+      amount: '0.001',
+      forFees: true,
+      steps: [{ words: 'ETH for network fees, from INTAFACED' }, { words: 'Reached your wallet' }],
+    });
+    for (const other of [
+      { ...came, with: '0xstranger' },
+      { ...came, token: '0xlookalike' },
+      { ...came, network: 'Another network' },
+      { ...came, way: 'out' as const },
+      { ...came, failed: true },
+    ])
+      expect(told(other, ours)).toEqual(told(other));
+    // what the person calls that address doesn't hide who it is
+    expect(namedIn([told(came, ours)], new Map([[ours.feesFrom, 'Mara']]))[0]!.words).toBe('ETH for network fees');
   });
 
   it('tells what leaves, what it costs and what lands, and those add up', () => {
@@ -97,6 +129,61 @@ describe('where money is that moves', () => {
       arrives: '0.5',
       also: { asset: 'USDC', amount: '1' },
     });
+  });
+
+  // Catches: $149.00 that somebody sent from MetaMask to their INTAFACED wallet told as gone in the one and as income in the other.
+  it('tells a transfer between two of their own wallets as theirs on both sides, and under one name', () => {
+    const [META, OURS] = [`0x${'a1'.repeat(20)}`, `0x${'b2'.repeat(20)}`];
+    const tx = hash('e');
+    const gave = movedOf({
+      ...none,
+      address: META,
+      theirs: new Map([[OURS, 'your INTAFACED wallet']]),
+      passed: [
+        { ...passed('out', 'USDC', '149', 1, tx), with: OURS },
+        { ...passed('out', 'USDC', '5', 2, hash('f')), id: 'mara' },
+      ],
+    });
+    const got = movedOf({
+      ...none,
+      address: OURS,
+      theirs: new Map([[META, 'your wallet 0xa1a1…a1a1']]),
+      passed: [{ ...passed('in', 'USDC', '149', 1, tx), with: META }],
+    });
+    expect(gave[0]).toMatchObject({ what: 'transfer', words: 'USDC moved to your INTAFACED wallet', amount: '149' });
+    expect(got[0]).toMatchObject({ what: 'transfer', words: 'USDC moved from your wallet 0xa1a1…a1a1', amount: '149' });
+    expect(gave[0]!.crosses).toBe(got[0]!.crosses);
+    const sums = (one: Moved) => partsOf(one, () => null)!;
+    expect(sums(gave[0]!)).toMatchObject({ deposits: ZERO, withdrawals: ZERO, apart: dec('-149') });
+    expect(sums(got[0]!)).toMatchObject({ deposits: ZERO, withdrawals: ZERO, apart: dec('149') });
+    // what went to somebody else is still gone
+    expect(sums(gave[1]!)).toMatchObject({ withdrawals: dec('-5'), apart: ZERO });
+    expect(movesOf(gave, NOW)[0]).toMatchObject({ amount: '149', to: { where: 'somebody', name: 'your INTAFACED wallet' } });
+  });
+
+  // Catches: a withdrawal from the other wallet's trading account read as money from a stranger, because this wallet only sees the exchange send it. And
+  // a stranger's payment of another amount taken for it.
+  it('knows what came straight out of the trading account of another wallet of theirs', () => {
+    const [META, OURS] = [`0x${'a1'.repeat(20)}`, `0x${'b2'.repeat(20)}`];
+    const out = left({ destination: OURS.toUpperCase().replace('0X', '0x'), askedAt: iso(ago(1)), status: 'done' });
+    const lands = str(dec(out.amount)! - (out.networkFee.known ? dec(out.networkFee.value)! : ZERO));
+    const handed = handedTo(OURS, META, [out, left({ nonce: '8', status: 'failed', destination: OURS })], []);
+    expect(handed).toHaveLength(1);
+    const theirs = new Map([[META, 'your wallet 0xa1a1…a1a1']]);
+    const got = movedOf({
+      ...none,
+      address: OURS,
+      theirs,
+      handed,
+      passed: [passed('in', 'USDC', '7', 0.95, hash('1')), { ...passed('in', 'USDC', lands, 0.9, hash('2')), id: 'handed' }],
+    });
+    const gave = movedOf({ ...none, address: META, theirs: new Map([[OURS, 'your INTAFACED wallet']]), left: [out] });
+    expect(got.map((one) => [one.words, one.more])).toEqual([
+      ['USDC moved from your wallet 0xa1a1…a1a1', 'From its trading account'],
+      ['USDC received', 'From 0xsomebody'],
+    ]);
+    expect(gave[0]).toMatchObject({ words: 'USDC moved to your INTAFACED wallet', crosses: got[0]!.crosses });
+    expect(partsOf(gave[0]!, () => null)!.withdrawals).toBe(ZERO);
   });
 
   // Catches: "pSAVE sent, it has no price" beside every dollar that goes into savings (test machine, 31 Dec 2026).
@@ -193,7 +280,7 @@ describe('where money is that moves', () => {
       expected: due,
       now: { words: expect.stringMatching(/^Lands in trading on .+, \d\d:\d\d\.$/) },
     });
-    expect(first(coming, due + 3_600_000)).toMatchObject({ late: true, now: { words: expect.stringContaining('longer than usual') } });
+    expect(first(coming, due + 3_600_000)).toMatchObject({ late: true, now: { words: expect.stringContaining('Delayed') } });
   });
 
   // Catches: a deposit that arrived long ago told as still on its way beside its own arrival, and counted twice.
@@ -461,9 +548,9 @@ describe('the ways money can go', () => {
       most: '120',
       least: '5',
       takes: 60,
-      feeWords: 'The network’s fee is paid in ETH',
+      feeWords: 'Network fee paid in ETH',
     });
-    expect(way(all, 'wallet-trading-USDC')!.dangers).toEqual(['Less than 5 USDC is never credited and doesn’t come back.']);
+    expect(way(all, 'wallet-trading-USDC')!.dangers).toEqual(['Less than 5 USDC is never credited and can’t be recovered.']);
     // it credits whoever sent it, so money from outside would be somebody else's there
     expect(way(all, 'in-trading')).toBeUndefined();
   });
@@ -473,19 +560,19 @@ describe('the ways money can go', () => {
     const why = (all: readonly Way[], id: string) => way(all, id)?.off?.words;
     expect(why(ways({ leaves: null }), 'trading-wallet-USDC')).toContain('can’t be read');
     expect(why(ways({ leaves: '0' }), 'trading-wallet-USDC')).toContain('No USDC');
-    expect(why(ways({ leaves: '1' }), 'trading-wallet-USDC')).toContain('at least');
-    expect(why(ways({ stays: true }), 'trading-wallet-USDC')).toContain('isn’t real money');
+    expect(why(ways({ leaves: '1' }), 'trading-wallet-USDC')).toContain('The minimum is');
+    expect(why(ways({ stays: true }), 'trading-wallet-USDC')).toContain('Not real money');
     const net = { chainId: 1, name: 'Arbitrum', unread: [], gas: 'ETH' };
     expect(why(ways({ networks: [{ ...net, coins: read([coin('USDC', '120')]) }] }), 'wallet-trading-USDC')).toContain('You need ETH');
     expect(why(ways({ networks: [{ ...net, coins: read([coin('USDC', '4'), coin('ETH', '1')]) }] }), 'wallet-trading-USDC')).toContain(
-      'at least 5',
+      'The minimum is 5',
     );
   });
 
   // Catches: a fee nobody could read shown as no fee.
   it('gives no figure for a fee that couldn’t be read', () => {
     const all = ways({ terms: { missing: 'unread', why: 'No answer.' } });
-    expect(way(all, 'trading-wallet-USDC')).toMatchObject({ fee: null, least: null, feeWords: 'What it costs isn’t known right now' });
+    expect(way(all, 'trading-wallet-USDC')).toMatchObject({ fee: null, least: null, feeWords: 'Fee unknown right now' });
   });
 
   it('knows the way into Spending, with both fees', () => {

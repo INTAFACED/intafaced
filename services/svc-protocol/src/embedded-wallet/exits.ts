@@ -139,18 +139,21 @@ function endsOrders(chainId: number, data: Hex, wallet: Address): Exit | null {
 }
 
 const Limit = z.object({ perDay: z.bigint(), perPayee: z.bigint() });
-/** Ends what waits or a claim, says that its owner is there, takes a key's or a coin's say away, or hands all of it to this very wallet. */
+/** Ends what waits or a claim, says that its owner is there, takes a key's, an allowance's or a coin's say away, or hands all of it to this very wallet. */
 function stopsAccount(data: Hex, wallet: Address): boolean {
   const call = read(keeperAbi, data);
   const args: readonly unknown[] = call?.args ?? [];
   switch (call?.functionName) {
     case 'stop':
+    case 'stopAll':
     case 'alive':
       return true;
     case 'setDaily':
       return args[1] === zeroAddress;
     case 'setCap':
       return args[3] === 0n;
+    case 'allow':
+      return z.object({ perDay: z.bigint() }).safeParse(args[2]).data?.perDay === 0n;
     case 'setLimit': {
       const limit = Limit.safeParse(args[2]).data;
       return limit?.perDay === 0n && limit.perPayee === 0n;

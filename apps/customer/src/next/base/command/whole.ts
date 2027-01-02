@@ -1,20 +1,22 @@
 /** Everything they have, as Home writes it: the total, what "What you own" lists of it, and what nobody could read. Nothing is worked out anew. */
 import type { Dec, Holding, Known, Live, Plug } from '../../plug.ts';
 import { add } from '../dec.ts';
+import { elsewhereSays } from '../elsewhere.ts';
+import { money } from '../format.ts';
 import { clockTime, dayDate, shownZone } from '../shared.ts';
-import { countedIn, inCents, totalOf, unreadOf } from '../total.ts';
+import { countedIn, liesThere, totalOf, unreadOf } from '../total.ts';
 import type { WholeMoney } from './questions.ts';
 import { current } from './suggestion.ts';
 
 const valueOf = <T>(known: Known<T> | undefined): T | null => (known && 'value' in known ? known.value : null);
 
-/** One line for each place that dollars lie in and for each coin, the largest dollars first and then the largest coin, as in the list on Home. */
+/** One line for each place that dollars lie in and for each coin, the largest dollars first and then the largest coin, as in the list on Home. A loan isn't in them. */
 function linesOf(holdings: readonly Holding[]): WholeMoney['lines'] {
   const lines = new Map<string, WholeMoney['lines'][number]>();
   for (const h of countedIn(holdings)) {
     const dollars = h.asset === 'USDC',
       key = dollars ? (h.onItsWay ? 'on its way' : h.where) : `coin ${h.asset}`,
-      cents = inCents(h),
+      cents = liesThere(h),
       before = lines.get(key);
     lines.set(key, {
       of: dollars ? { dollars: h.onItsWay ? 'on its way' : h.where } : { coin: h.asset },
@@ -22,6 +24,11 @@ function linesOf(holdings: readonly Holding[]): WholeMoney['lines'] {
     });
   }
   return [...lines.values()];
+}
+/** What is borrowed of the dollars in those lines, as Home writes it on a line of its own. Null: nothing is. */
+function owedOf(holdings: readonly Holding[]): Dec | null {
+  const loans = countedIn(holdings).flatMap((h) => (h.borrowed ? [h.borrowed.cents] : []));
+  return loans.length ? add('0', ...loans) : null;
 }
 
 /** Null: nobody can say it now, and what lies in trading is only a part of it. */
@@ -34,7 +41,9 @@ export function wholeOf(p: Plug, now: number): WholeMoney | null {
   const gaps = p.money?.gaps.read(),
     list = valueOf(gaps),
     copy = current(p.copy?.seen ?? p.copy?.now),
-    holdings = current(p.holdings);
+    holdings = current(p.holdings),
+    borrowed = holdings && owedOf(holdings),
+    others = valueOf(p.money?.elsewhere?.read());
   return {
     total,
     // While a place is silent Home shows the last whole total with its time.
@@ -52,6 +61,8 @@ export function wholeOf(p: Plug, now: number): WholeMoney | null {
         ? ['Some balances couldn’t be read']
         : [],
     lines: holdings ? linesOf(holdings) : [],
+    ...(borrowed ? { borrowed } : {}),
+    ...(others ? { beside: others.map((one) => elsewhereSays(one, money)) } : {}),
     copied: copy?.at === 'copied',
   };
 }

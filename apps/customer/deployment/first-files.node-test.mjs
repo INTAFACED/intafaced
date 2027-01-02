@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { building } from '../../../tooling/ci/phase.mjs';
-import { firstFiles, from, grown, LIMITS, lowered, ROOM, tooHeavy } from './first-files.mjs';
+import { firstFiles, firstThatBuilds, from, grown, LIMITS, lowered, ROOM, tooHeavy } from './first-files.mjs';
 
 const limits = JSON.parse(fs.readFileSync(LIMITS, 'utf8'));
 
@@ -88,5 +88,22 @@ test('what grew is told by its page and by its source, the most first', () => {
       { file: 'b', by: 20 },
       { file: 'c', by: 3 },
     ],
+  );
+});
+
+// Catches: a main that doesn't build and can't be repaired, because its repair is weighed against it.
+test('a change is weighed against the newest commit that builds, and nothing passes when none does', async () => {
+  const asked = [];
+  const weighOne = async (commit) => {
+    asked.push(commit);
+    if (commit.startsWith('broken')) throw new Error(commit);
+    return { pages: {}, parts: {} };
+  };
+  await firstThatBuilds('good', weighOne, () => assert.fail('main builds, so nothing older is looked for'));
+  await firstThatBuilds('broken 1', weighOne, () => ['broken 2', 'older', 'oldest']);
+  assert.deepEqual(asked, ['good', 'broken 1', 'broken 2', 'older']);
+  await assert.rejects(
+    firstThatBuilds('broken 1', weighOne, () => ['broken 2']),
+    /broken 1/,
   );
 });

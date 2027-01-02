@@ -297,6 +297,8 @@ export const configSchema = z.object({
   rpcUrl: z.string(),
   explorerUrl: z.string(),
   practice: z.boolean(),
+  /** The USDC that isn't real which a firm is given in practice. Null outside it. */
+  practicePurse: amountOutSchema.nullable(),
   token: addressSchema,
   contract: addressSchema,
   maxPeople: z.number().int(),
@@ -311,7 +313,6 @@ export const configSchema = z.object({
   /** `off`: the firm submits its payouts itself. `account_shared`: another program has used our account, and we send nothing until a person has looked. */
   relayer: z.enum(['on', 'off', 'out_of_gas', 'limit_reached', 'account_shared']),
 });
-export type DeskConfig = z.infer<typeof configSchema>;
 
 export const keySchema = z.object({
   id: idSchema,

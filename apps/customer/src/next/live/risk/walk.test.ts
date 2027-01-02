@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Exchange, NOW, edge, random, type Held, type Stop } from '../../night/storm.testkit';
 import type { Answer } from '../../night/answer';
 import { offeredStop, worstDayStopPrice } from '../../base/worst-day';
+import type { Spread } from '../../plug';
 import type { Store } from '../store';
 import { asksYes, ownOf } from './own.testkit';
 import type { Own } from './walk';
@@ -10,7 +11,7 @@ import type { Own } from './walk';
 // our reading of the account waits for the browser's own sign-in and wallet
 vi.stubGlobal('window', new EventTarget());
 const { goesWithout, testedStopsOf, untold, walkOf } = await import('./walk');
-const { ownKeys, sharedDollars } = await import('./own');
+const { ownKeys, sharedDollars, workedOff } = await import('./own');
 
 const asked = ({ is }: Answer) => (is === 'empty' ? 'go' : is);
 
@@ -437,7 +438,7 @@ describe('can I walk away', () => {
     const own = { ...all, markets: all.markets.map((one) => ({ ...one, marginAccount: { known: false } as const })) };
     const open = [{ symbol: `${id}-PERP`, openInterest: { known: true, value: { size: '1', capSize: null } } }] as const;
     expect(walkOf({ ...own, ...untold(true, open, '0') }).is).toBe('go');
-    expect(walkOf(own)).toMatchObject({ is: 'cant tell', line: expect.stringContaining('isn’t a market I know') });
+    expect(walkOf(own)).toMatchObject({ is: 'cant tell', line: 'I couldn’t read the margin rules of NVDA.' });
   });
 
   // Catches: a losing account on play money judged by its balance, which leaves the loss out there, so it reads as safer than it is. Both are
@@ -464,12 +465,27 @@ describe('can I walk away', () => {
       ends: NOW,
       startsAt: null,
     } as const;
-    const on = (pieces: Parameters<typeof untold>[3]) =>
-      walkOf(ownOf(long([stop(95)]), { sliced: untold(false, null, '0', pieces).sliced }));
+    const on = (pieces: Parameters<typeof workedOff>[0]) =>
+      walkOf(ownOf(long([stop(95)]), { sliced: workedOff(pieces, { is: 'known', value: [], at: NOW }) }));
     expect(on([])).toMatchObject({ is: 'go' });
     expect(on([buys])).toMatchObject({ is: 'not yet', line: expect.stringContaining('still being worked in BTC') });
     expect(on([{ ...buys, closesOnly: true }])).toMatchObject({ is: 'go' });
     expect(on(null)).toMatchObject({ is: 'cant tell' });
+  });
+
+  // Catches: "You can go" on the practice exchange while our own service still buys most of a large order, beside a stop that covers only what filled.
+  it('is no yes while a spread of theirs still buys, and is one again once they paused it', () => {
+    const row = { id: 's', symbol: 'BTC-PERP', side: 'buy', totalQty: '20', filled: '4', status: 'active', paused: false } as Spread;
+    const on = (ours: Parameters<typeof workedOff>[1]) => walkOf(ownOf(long([stop(95)]), { sliced: workedOff([], ours) }));
+    const at = (more: Partial<Spread>) => on({ is: 'known', value: [{ ...row, ...more }], at: NOW });
+    const buys = { is: 'not yet', line: expect.stringContaining('still being worked in BTC') };
+    expect(at({})).toMatchObject(buys);
+    expect(on({ is: 'old', value: [row], at: NOW })).toMatchObject(buys);
+    expect(at({ paused: true })).toMatchObject({ is: 'go' });
+    // A piece that left before the pause can still fill.
+    expect(at({ paused: true, status: 'sending' })).toMatchObject(buys);
+    expect(at({ status: 'completed', filled: '20' })).toMatchObject({ is: 'go' });
+    expect(on({ is: 'unknown', why: '' })).toMatchObject({ is: 'cant tell', line: expect.stringContaining('piece by piece') });
   });
 
   it.each<[string, Partial<Own>, RegExp]>([
@@ -491,7 +507,7 @@ describe('can I walk away', () => {
     ['the full markets weren’t read', { full: null }, /markets are full/],
     ['the orders worked off in pieces weren’t read', { sliced: null }, /piece by piece/],
     ['the last order has no answer', { silent: () => true }, /last BTC order isn’t confirmed/],
-    ['its rules aren’t known', { markets: [] }, /isn’t a market I know/],
+    ['it isn’t listed', { markets: [] }, /isn’t a market I know/],
   ])('can’t tell when %s', (_name, more, words) => {
     const safe = long([stop(95)]);
     expect(walkOf(ownOf(safe)).is).toBe('go');
@@ -501,6 +517,16 @@ describe('can I walk away', () => {
       line: expect.stringMatching(words),
       fix: null,
     });
+  });
+
+  // Catches: "BTC isn’t a market I know" on Home beside an open BTC trade, because the person's own fee hadn't come (issue #22515).
+  it.each([
+    ['takerFeeBps', 'I couldn’t read your fee on BTC.'],
+    ['marginTiers', 'I couldn’t read the margin rules of BTC.'],
+  ] as const)('never calls a market unknown that is listed: %s is unread', (part, line) => {
+    const own = ownOf(long([stop(95)]));
+    const markets = own.markets.map((one) => ({ ...one, [part]: { known: false } as const }));
+    expect(walkOf({ ...own, markets })).toMatchObject({ is: 'cant tell', line, soon: true });
   });
 
   it('knows the programs INTAFACED holds for this person', () => {
@@ -651,6 +677,7 @@ describe.each(['person', 'one for all'] as const)('the same made-up accounts, %s
 // Catches: a list of orders that never came read as "no orders", which would make a yes out of a failure.
 describe('our own reading of it', () => {
   const ME = '0xme';
+  const NO_END = { known: false, none: true };
   it('is none while the orders are missing, and old once their newest read failed', async () => {
     const { read, owner } = await import('../services');
     const { ownListing } = await import('../account');
@@ -693,6 +720,41 @@ describe('our own reading of it', () => {
     }
   });
 
+  // Catches: the trade judged before the person's own fee came, which named BTC as unknown after each reload of Home (issue #22515).
+  it('waits for the person’s own fee where a market they hold hangs on it, and goes on once it can’t be read', async () => {
+    const { read, owner } = await import('../services');
+    const { ownListing } = await import('../account');
+    const { reading } = await import('./own');
+    const { overTime } = await import('../orders/over-time');
+    const none = async () => ({ ok: false, reason: 'error', message: 'TEST' }) as const;
+    const good = (value: unknown) => ({ data: { value }, failure: null, at: NOW });
+    const listed = (known: boolean) => ({ value: [{ symbol: 'BTC-PERP', takerFeeBps: { known, value: '4.5' } }], at: NOW });
+    const says = new Map<Store<unknown>, unknown>([
+      [owner, { address: ME, unknown: false }],
+      [ownListing, listed(false)],
+      [overTime, { is: 'known', value: [], at: NOW }],
+    ]);
+    const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
+    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs', 'next-protections', 'next-sub-accounts-used'])
+      put(`${one}:${ME}`, good([]));
+    put(`risk-mode:${ME}`, good({ mode: 'standard' }));
+    put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
+    put(`p:${ME}:true`, good([{ symbol: 'BTC-PERP', side: 'long', size: '1', liquidationPrice: NO_END }]));
+    put('next-held-book:BTC-PERP', good({ bids: [{ price: '100', amount: '5' }], asks: [] }));
+    const get = (<T>(one: Store<T>) => (says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
+    const now = () => reading(get, { closed: () => null, silent: () => false, now: NOW });
+    const fee = (answer: unknown) => put(`next-fee-tier:${ME}`, answer);
+
+    fee({ data: null, failure: null, at: 0 });
+    expect(now()).toBeNull();
+    // a market that says its fee itself waits for nothing
+    says.set(ownListing, listed(true));
+    expect(now()).not.toBeNull();
+    says.set(ownListing, listed(false));
+    fee({ data: null, failure: { ok: false, reason: 'error', message: 'TEST' }, at: 0 });
+    expect(now()).not.toBeNull();
+  });
+
   // Catches: "I haven’t seen the order book of BTC yet." of a long of 50 BTC with its stop, while the nearest lines held 30 and the market behind them
   // more than a thousand (seen on the beta).
   it('looks behind the nearest lines for a position they don’t hold, and never counts a line twice', async () => {
@@ -709,7 +771,7 @@ describe('our own reading of it', () => {
       [overTime, { is: 'known', value: [], at: NOW }],
     ]);
     const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
-    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs']) put(`${one}:${ME}`, good([]));
+    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs', 'next-protections']) put(`${one}:${ME}`, good([]));
     put(`risk-mode:${ME}`, good({ mode: 'standard' }));
     put(`next-sub-accounts-used:${ME}`, good([]));
     put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
@@ -718,7 +780,7 @@ describe('our own reading of it', () => {
     const asked = new Set<Store<unknown>>();
     const get = (<T>(one: Store<T>) => (asked.add(one), says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
     const bids = (size: string) => {
-      put(`p:${ME}:true`, good([{ symbol: 'BTC-PERP', side: 'long', size }]));
+      put(`p:${ME}:true`, good([{ symbol: 'BTC-PERP', side: 'long', size, liquidationPrice: NO_END }]));
       return reading(get, { closed: () => null, silent: () => false, now: NOW })
         ?.book('BTC-PERP')
         ?.bids.map((one) => [one.price, one.size]);

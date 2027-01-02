@@ -3,7 +3,12 @@ import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { SecurityLockView } from '@intafaced/contracts';
 
-export type SecurityLockCode = 'identity.security_locked' | 'identity.security_lock_unlock_wait_unset' | 'identity.security_lock_not_found';
+export type SecurityLockCode =
+  | 'identity.security_locked'
+  | 'identity.security_lock_by_support'
+  | 'identity.security_lock_nothing_to_prove'
+  | 'identity.security_lock_unlock_wait_unset'
+  | 'identity.security_lock_not_found';
 
 export class SecurityLockError extends Error {
   constructor(
@@ -31,7 +36,7 @@ type LockRow = {
   holds: boolean;
 };
 
-async function openLock(tx: Queryable, userId: string): Promise<(LockRow & { id: string }) | null> {
+export async function openLock(tx: Queryable, userId: string): Promise<(LockRow & { id: string }) | null> {
   const rows = await tx<Array<LockRow & { id: string }>>`
     SELECT id, set_by, locked_at, unlock_requested_at, unlocks_at,
            (unlocks_at IS NULL OR unlocks_at > now()) AS holds
@@ -39,7 +44,7 @@ async function openLock(tx: Queryable, userId: string): Promise<(LockRow & { id:
   return rows[0] ?? null;
 }
 
-function viewOf(userId: string, row: LockRow | null): SecurityLockView {
+export function viewOf(userId: string, row: LockRow | null): SecurityLockView {
   if (!row || !row.holds) {
     return { userId, locked: false, lockedAt: null, setBy: null, unlockRequestedAt: null, unlocksAt: null };
   }
@@ -60,6 +65,11 @@ export async function assertNotSecurityLocked(tx: Queryable, userId: string): Pr
 
 export async function securityLockHolds(tx: Queryable, userId: string): Promise<boolean> {
   return (await openLock(tx, userId))?.holds === true;
+}
+
+/** Whoever is signed in can be the one support locked it against, so only support ends that one. */
+export function assertOwnersToEnd(open: Pick<LockRow, 'set_by' | 'holds'> | null): void {
+  if (open?.holds && open.set_by === 'support') throw new SecurityLockError('identity.security_lock_by_support');
 }
 
 type WarnLog = { warn(obj: Record<string, unknown>, msg: string): void };
@@ -103,12 +113,15 @@ export class SecurityLock {
       let row: LockRow & { id: string };
       let changed: boolean;
       if (open?.holds) {
-        if (!open.unlocks_at) {
+        // Once support has locked it, it stays support's lock, whoever locks it again.
+        const supportTakesOver = by.kind === 'support' && open.set_by === 'self';
+        if (!open.unlocks_at && !supportTakesOver) {
           row = open;
           changed = false;
         } else {
           const kept = await tx<Array<LockRow & { id: string }>>`
             UPDATE account_security_locks SET unlock_requested_at = NULL, unlocks_at = NULL
+                   ${supportTakesOver ? tx`, set_by = 'support', set_by_user_id = ${by.userId}` : tx``}
              WHERE id = ${open.id}
             RETURNING id, set_by, locked_at, unlock_requested_at, unlocks_at, true AS holds`;
           row = kept[0]!;
@@ -130,6 +143,10 @@ export class SecurityLock {
     return { change: { ...result.view, changed: result.changed }, recorded: result.recorded };
   }
 
+  async assertOwnersToEnd(userId: string): Promise<void> {
+    assertOwnersToEnd(await openLock(this.sql, userId));
+  }
+
   assertUnlockConfigured(): void {
     if (this.unlockWaitSeconds === undefined) throw new SecurityLockError('identity.security_lock_unlock_wait_unset');
   }
@@ -141,6 +158,7 @@ export class SecurityLock {
       const user = await tx<Array<{ id: string }>>`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       if (!user[0]) throw new SecurityLockError('identity.security_lock_not_found');
       const open = await openLock(tx, userId);
+      assertOwnersToEnd(open);
       if (!open?.holds || open.unlocks_at) return { view: viewOf(userId, open), changed: false, unlocksAt: open?.unlocks_at ?? null };
       const asked = await tx<LockRow[]>`
         UPDATE account_security_locks

@@ -2,6 +2,7 @@ import type { Pause, PauseReader, SignInReader } from '@intafaced/feature-kit';
 import type { Held } from '../keeper/while-frozen.js';
 import type { NotWith } from '../keeper/which-wallet.js';
 import { closesOrTakesBack, paysLoanBack } from './closes-a-trade.js';
+import type { ClosesFor } from './closing-approval.js';
 import type { Stopped } from './what-leaves.js';
 
 export interface Transaction {
@@ -50,6 +51,8 @@ const TAKES_BACK: Readonly<Record<string, string>> = {
   TakeBack: 'bytes32 link',
   // A savings plan puts nothing in any more.
   StopSavings: 'address person,uint256 number',
+  // A single-use card, or one that somebody else holds, pays nothing any more.
+  EndCard: 'bytes32 cardId',
   // An order that waits.
   OrderCancellations: 'bytes[] orderUids',
 };
@@ -58,12 +61,18 @@ const fieldsOf = (fields: unknown): string | null =>
 
 const isNothing = (value: string): boolean => /^0x0*$/.test(value);
 /** `approve(somebody, 0)`: from then on nobody can fetch that coin with it. */
-const ENDS_A_RIGHT = /^0x095ea7b30{24}[0-9a-f]{40}0{64}$/i;
+const ENDS_A_RIGHT = /^0x095ea7b30{24}([0-9a-f]{40})0{64}$/i;
+/** Of a contract that we don't know, 0 can also be the name of a thing, and then this gives it away. To nobody it takes back in both. */
+function endsRight({ value, data, chainId, to }: Transaction, isCoin: IsCoin): boolean {
+  const who = isNothing(value) ? ENDS_A_RIGHT.exec(data)?.[1] : undefined;
+  return who !== undefined && (/^0+$/.test(who) || isCoin({ chainId, token: to.toLowerCase() }));
+}
+type IsCoin = (coin: { readonly chainId: number; readonly token: string }) => boolean;
 
-function takesBack(act: Act): boolean {
+function takesBack(act: Act, isCoin: IsCoin): boolean {
   if (act.is === 'typed')
     return Object.hasOwn(TAKES_BACK, act.primaryType) && fieldsOf(act.types[act.primaryType]) === TAKES_BACK[act.primaryType];
-  return act.is === 'transaction' && isNothing(act.value) && ENDS_A_RIGHT.test(act.data);
+  return act.is === 'transaction' && endsRight(act, isCoin);
 }
 
 /**
@@ -77,6 +86,8 @@ export function whilePaused(deps: {
   readonly now?: () => number;
   /** Somebody can borrow on their coins at the practice exchange. */
   readonly isLent?: boolean;
+  /** Whether that contract is a coin we know, of which 0 is an amount. */
+  readonly isCoin: IsCoin;
   /** The contract for protected accounts on that network. It has a rule of its own for what goes there. */
   readonly keeperOn: (chainId: number) => string | undefined;
   /** Whether a call to that contract takes nothing out and loosens nothing. */
@@ -84,6 +95,8 @@ export function whilePaused(deps: {
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
   /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. What pays nobody it tells at once. */
   readonly pays: (userId: string, act: Act) => Promise<Stopped | null>;
+  /** Whether it is the permission with which our own service closes for them, for a few minutes (`closing-approval.ts`). Absent: no permission goes. */
+  readonly closesFor?: ClosesFor;
 }): MayLeave {
   const toKeeper = (act: Transaction): boolean =>
     isNothing(act.value) && act.to.toLowerCase() === deps.keeperOn(act.chainId)?.toLowerCase();
@@ -107,9 +120,9 @@ export function whilePaused(deps: {
       return isOpen && known?.now === true ? 'frozen' : 'unanswered';
     if (isKeeper) return (await deps.keptBack(userId, act)) ?? deps.pays(userId, act);
     const now = (deps.now ?? Date.now)();
-    if (takesBack(act) || (deps.isLent === true && paysLoanBack(act, now))) return null;
+    if (takesBack(act, deps.isCoin) || (deps.isLent === true && paysLoanBack(act, now))) return null;
     if (known === null || signIn === 'unanswered') return 'unanswered';
-    if (known.now) return closesOrTakesBack(act, now) ? null : 'frozen';
+    if (known.now) return closesOrTakesBack(act, now) || (act.is === 'typed' && (await deps.closesFor?.(userId, act))) ? null : 'frozen';
     const isFresh = signIn !== null && now - Date.parse(signIn.since) <= FRESH_MS;
     return act.is === 'key' && !isFresh ? 'sign in again' : deps.pays(userId, act);
   };

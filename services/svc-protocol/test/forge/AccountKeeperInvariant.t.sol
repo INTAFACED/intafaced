@@ -29,6 +29,17 @@ contract KeeperCrowd is KeeperKit {
     uint256 public recovered;
 
     Payment[] private _paid;
+    /// An app with an allowance, and what it may take by this book.
+    address private constant APP = address(0xA99);
+    Payment[] private _appPaid;
+    uint256 private _appDay;
+    uint256 private _appMost;
+    uint256 private _appLeft;
+    uint256 private _appUntil;
+    bool private _endsDaily;
+    bytes32 private _wasButDaily;
+    uint256 public allowed;
+    uint256 public stopped;
     /// When the slow call with this number was last asked for. Zero: not, or void since.
     uint256[6] private _asked;
     uint256 private _ownerSeen = T0;
@@ -63,11 +74,13 @@ contract KeeperCrowd is KeeperKit {
     modifier watched() {
         bool before = keeper.disputed(safe);
         bytes32 was = _state();
+        (_wasButDaily, _endsDaily) = (_stateBut(), false);
         if (!before) _disputedSince = 0;
         _;
         bool now_ = keeper.disputed(safe);
         // Naming a new owner, taking it and stopping are what a dispute is made of. Everything else has to wait.
-        if (before && now_ && _state() != was) _wrong("something was set or paid in a dispute");
+        // One call that stops everything ends the daily key too, and changes nothing else.
+        if (before && now_ && _state() != was && !(_endsDaily && _stateBut() == _wasButDaily)) _wrong("something was set or paid in a dispute");
         if (!now_) _disputedSince = 0;
         else if (_disputedSince == 0) (_disputedSince, disputes) = (block.timestamp, disputes + 1);
         else if (block.timestamp - _disputedSince > _words * LONGEST) _wrong("a dispute without an end");
@@ -77,14 +90,22 @@ contract KeeperCrowd is KeeperKit {
     // ── Acts ────────────────────────────────────────────────────────────────
 
     function pay(uint8 who, uint8 to, uint256 amount) external watched {
-        address by = who % 2 == 0 ? _ownerNow() : keeper.accountOf(safe).daily;
+        // The owner, the daily key, and an app with an allowance.
+        address by = who % 3 == 0 ? _ownerNow() : who % 3 == 1 ? keeper.accountOf(safe).daily : APP;
+        // No daily key: nobody can send anything as the zero address.
+        if (by == address(0)) return;
         address payee = _payee(to);
         amount = amount % 1_200;
         bool frozen = keeper.disputed(safe);
-        if (!_as(by, _payCall(payee, amount))) return;
+        uint256 left = keeper.leftFor(safe, by, address(usd), payee);
+        bool went = _as(by, _payCall(payee, amount));
+        if (went != (amount != 0 && amount <= left)) _wrong("it paid something else than it said");
+        if (!went) return;
         ++fast;
         if (frozen) _wrong("paid in a dispute");
-        if (who % 2 == 0) _ownerWasHere();
+        // An app with an allowance goes on paying for somebody who is gone.
+        if (by != APP) _ownerWasHere();
+        if (by == APP) _tookByApp(payee, amount);
         _paid.push(Payment(block.timestamp, payee, amount));
         (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
         (uint128 cap, bool own) = keeper.capOf(safe, address(usd), payee);
@@ -96,6 +117,44 @@ contract KeeperCrowd is KeeperKit {
         if (day > perDay) _wrong("24 hours hold more than the limit");
         if (one > cap || (!own && cap != perPayee)) _wrong("24 hours hold more than the payee's limit");
         if (amount > perPayee && !(payee == thief && _capWaited == keeper.accountOf(safe).era + 1)) _wrong("more than the limit, and nobody waited for it");
+    }
+
+    function _tookByApp(address payee, uint256 amount) private {
+        ++allowed;
+        if (block.timestamp >= _appUntil) _wrong("an allowance paid that nobody gave, or after its end");
+        if (amount > _appLeft) _wrong("an allowance paid more than its total");
+        else _appLeft -= amount;
+        _appPaid.push(Payment(block.timestamp, payee, amount));
+        uint256 sum;
+        for (uint256 i = _appPaid.length; i > 0 && _appPaid[i - 1].at > block.timestamp - 24 hours; --i) sum += _appPaid[i - 1].amount;
+        if (amount > _appDay || sum > _appMost) _wrong("24 hours hold more than an allowance");
+    }
+
+    function allow(uint128 perDay, uint128 total, uint48 time) external watched {
+        AccountKeeper.Terms memory t;
+        (t.token, t.perDay, t.total, t.until) = (address(usd), 1 + perDay % 500, 1 + total % 2_000, uint48(block.timestamp + 1 + time % 20 days));
+        if (!_as(_ownerNow(), abi.encodeCall(AccountKeeper.allow, (safe, APP, t)))) return;
+        _ownerWasHere();
+        (_appDay, _appLeft, _appUntil) = (t.perDay, t.total, t.until);
+        // One given anew for less leaves what was taken before under the one before.
+        if (t.perDay > _appMost || _appPaid.length == 0 || _appPaid[_appPaid.length - 1].at <= block.timestamp - 24 hours) _appMost = t.perDay;
+    }
+
+    /// By the owner or the daily key: whatever else goes on, nobody but the owner pays after it.
+    function stopAll(bool byOwner) external watched {
+        AccountKeeper.Account memory a = keeper.accountOf(safe);
+        if (!byOwner && a.daily == address(0)) return;
+        bool claimed = a.byGuardians && keeper.disputed(safe);
+        if (!_as(byOwner ? a.owner : a.daily, abi.encodeCall(AccountKeeper.stopAll, (safe)))) return _wrong("a stop was held up");
+        _ownerWasHere();
+        _endsDaily = true;
+        ++stopped;
+        _nothingWaits();
+        _appUntil = 0;
+        bool stays = claimed && (a.overrules || !byOwner);
+        if (stays != (keeper.accountOf(safe).next != address(0))) _wrong("a stop did something else to the friends' claim");
+        if (!stays) _namedAt = 0;
+        if (keeper.accountOf(safe).daily != address(0) || keeper.allowancesOf(safe).length != 0) _wrong("somebody still pays");
     }
 
     function lower(uint128 perDay, uint128 perPayee) external watched {
@@ -208,10 +267,18 @@ contract KeeperCrowd is KeeperKit {
             if (perDay != 1_000 || perPayee != 400 || cap || keeper.accountOf(safe).era != was.era + 1) _wrong("something old still counts");
         }
         _namedAt = 0;
+        _appUntil = 0;
         ++moved;
         if (_ownerNow() != by || keeper.accountOf(safe).daily != (own ? address(0) : daily)) _wrong("an old key is still in");
         _ownerWasHere();
         _nothingWaits();
+    }
+
+    function here(bool byOwner) external watched {
+        AccountKeeper.Account memory a = keeper.accountOf(safe);
+        if (!byOwner && a.daily == address(0)) return;
+        if (!_as(byOwner ? a.owner : a.daily, abi.encodeCall(AccountKeeper.alive, (safe)))) return _wrong("nobody hears that the owner is there");
+        _ownerWasHere();
     }
 
     function notice() external watched {
@@ -242,10 +309,15 @@ contract KeeperCrowd is KeeperKit {
 
     /// Everything a slow call can change.
     function _state() private view returns (bytes32) {
+        return keccak256(abi.encode(_stateBut(), keeper.accountOf(safe).daily));
+    }
+
+    /// The same without the daily key.
+    function _stateBut() private view returns (bytes32) {
         AccountKeeper.Account memory a = keeper.accountOf(safe);
         (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
         (uint128 cap, bool own) = keeper.capOf(safe, address(usd), thief);
-        return keccak256(abi.encode(a.owner, a.daily, a.guardians, a.heir, perDay, perPayee, cap, own, usd.balanceOf(safe)));
+        return keccak256(abi.encode(a.owner, a.guardians, a.heir, perDay, perPayee, cap, own, usd.balanceOf(safe)));
     }
 
     function _claimedFor(uint256 time) private {
@@ -282,13 +354,14 @@ contract AccountKeeperInvariantTest {
     }
 
     function targetSelectors() public view returns (KeeperFuzzSelector[] memory all) {
-        bytes4[] memory s = new bytes4[](16);
+        bytes4[] memory s = new bytes4[](19);
         (s[0], s[1], s[2]) = (KeeperCrowd.pay.selector, KeeperCrowd.pay.selector, KeeperCrowd.lower.selector);
         (s[3], s[4], s[5]) = (KeeperCrowd.askSlowly.selector, KeeperCrowd.askSlowly.selector, KeeperCrowd.stop.selector);
         (s[6], s[7], s[8]) = (KeeperCrowd.setDaily.selector, KeeperCrowd.friends2.selector, KeeperCrowd.friendAlone.selector);
         (s[9], s[10], s[11]) = (KeeperCrowd.take.selector, KeeperCrowd.notice.selector, KeeperCrowd.wait_.selector);
         (s[12], s[13], s[14]) = (KeeperCrowd.wait_.selector, KeeperCrowd.friends3.selector, KeeperCrowd.stopWithFriend.selector);
-        s[15] = KeeperCrowd.lowerCap.selector;
+        (s[15], s[16], s[17]) = (KeeperCrowd.lowerCap.selector, KeeperCrowd.allow.selector, KeeperCrowd.stopAll.selector);
+        s[18] = KeeperCrowd.pay.selector;
         all = new KeeperFuzzSelector[](1);
         all[0] = KeeperFuzzSelector(address(_crowd), s);
     }
@@ -327,7 +400,13 @@ contract AccountKeeperInvariantTest {
         _crowd.friends3(0);
         _crowd.stop();
         _crowd.stopWithFriend(1);
-        require(_crowd.fast() == 2 && _crowd.slow() == 1 && _crowd.recovered() == 1 && _crowd.inherited() == 1, "it didn't");
+        _crowd.wait_(8 days - 1 days, 0);
+        _crowd.allow(300, 900, 10 days);
+        _crowd.pay(2, 0, 200);
+        _crowd.stopAll(true);
+        _crowd.pay(2, 0, 50);
+        require(_crowd.allowed() == 1 && _crowd.stopped() == 1, "no allowance, or no stop");
+        require(_crowd.fast() == 3 && _crowd.slow() == 1 && _crowd.recovered() == 1 && _crowd.inherited() == 1, "it didn't");
         require(_crowd.disputes() == 2 && _crowd.moved() == 2, "no disputes");
         require(bytes(_crowd.broken()).length == 0, _crowd.broken());
     }

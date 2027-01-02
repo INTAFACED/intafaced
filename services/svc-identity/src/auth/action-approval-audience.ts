@@ -1,4 +1,4 @@
-import { isSamePersonActionType, PROTECTIVE_OPERATOR_APPROVALS } from '@intafaced/contracts/action-approval';
+import { PROTECTIVE_OPERATOR_APPROVALS } from '@intafaced/contracts/action-approval';
 import { factorActor } from './factor-gate.js';
 
 export type ActionAudience = 'founder' | 'operator' | 'self' | 'trade_ops';
@@ -43,14 +43,6 @@ function isFounderName(name: string): boolean {
 
 export function inFounderNamespace(subject: ApprovalSubject): boolean {
   return isFounderName(subject.actionType) || isFounderName(subject.targetId);
-}
-
-export function audienceOf(actionType: string): ActionAudience {
-  if (isSamePersonActionType(actionType)) return 'self';
-  const type = norm(actionType);
-  if (FOUNDER_LEVEL_ACTION_TYPES.includes(type)) return 'founder';
-  if (type === TRADING_RESTRICT_ACTION_TYPE) return 'trade_ops';
-  return isFounderName(actionType) ? 'founder' : 'operator';
 }
 
 export type ApprovalSubject = {

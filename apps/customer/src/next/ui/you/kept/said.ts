@@ -1,10 +1,13 @@
 /** What a change to protected money is, in words, with whom and how much: what somebody confirms is what these say, for the account that stands beside it. */
 import type { Account, Deed, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many } from '../../columns/kit.tsx';
-import { NAMED_FOR_LATER } from '../../../base/protected-said.ts';
+import { endsClaim, NAMED_FOR_LATER } from '../../../base/protected-said.ts';
+import { dateWords } from '../../columns/locale.ts';
 import { long } from './ends.ts';
 
 export const short = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
+/** The day on which an allowance ends: it lasts that day out. */
+export const dayOf = (ms: number): string => dateWords(ms, { day: 'numeric', month: 'long', year: 'numeric' });
 export const same = (a: string | null | undefined, b: string | null | undefined): boolean =>
   !!a && !!b && a.toLowerCase() === b.toLowerCase();
 /** An inherited one keeps the name of whoever left it. */
@@ -12,6 +15,8 @@ export const calledOf = (account: Pick<Account, 'name'>): string => account.name
 export const named = (one: Someone): string => one.name ?? short(one.address);
 /** With the address, which is what counts. */
 const whole = (one: Someone): string => (one.name ? `${one.name} ${short(one.address)}` : short(one.address));
+/** Whoever gets a right of their own stands there with all of their address, as whoever gets a withdrawal does. */
+const inFull = (one: Someone): string => (one.name ? `${one.name} ${one.address}` : one.address);
 
 export function deedWords(it: Deed): string {
   switch (it.what) {
@@ -22,7 +27,7 @@ export function deedWords(it: Deed): string {
     case 'cap':
       return `Daily limit to ${named(it.payee)}: ${many(it.aDay, 18)} ${it.asset}`;
     case 'guardians':
-      return `New friends: ${it.guardians.map(named).join(', ') || 'none'}${it.overrule ? '' : ', and nobody can overrule a stolen key any more'}`;
+      return `New friends: ${it.guardians.map(named).join(', ') || 'none'}${it.overrule ? '' : ', and nobody can overrule a stolen key'}`;
     case 'heir':
       return it.heir ? `New heir: ${named(it.heir)}` : 'Heir: none';
     case 'main key':
@@ -30,7 +35,7 @@ export function deedWords(it: Deed): string {
     case 'leave':
       return `The whole account goes to ${short(it.to)}`;
     case 'unknown':
-      return 'A change this app doesn’t know';
+      return 'Unknown change';
   }
 }
 const friendsWords = ({
@@ -39,8 +44,8 @@ const friendsWords = ({
   overrule,
 }: Pick<ProtectedOrder & { do: 'guardians' }, 'guardians' | 'need' | 'overrule'>): string =>
   guardians.length
-    ? `Friends: ${guardians.map(whole).join(', ')}. ${need} bring you back, ${overrule ? `${overrule} overrule a stolen key` : 'and nobody can overrule a stolen key any more'}`
-    : 'No friend can bring you back any more';
+    ? `Friends: ${guardians.map(whole).join(', ')}. ${need} recover the account, ${overrule ? `${overrule} overrule a stolen key` : 'and nobody can overrule a stolen key'}`
+    : 'No friends: nobody can recover the account';
 /** What waits, as the order that asked for it: whoever finishes it confirms the same words, with every number that is signed. */
 function askedAs(it: Exclude<Deed, { what: 'unknown' }>, account: string): ProtectedOrder {
   switch (it.what) {
@@ -82,29 +87,42 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
     case 'heir':
       return it.heir
         ? noHeirs
-          ? `Heir: ${whole(it.heir)}, once your main key was silent for ${long(it.silence)}. ${NAMED_FOR_LATER}`
-          : `Heir: ${whole(it.heir)}. They can ask for it once your main key was silent for ${long(it.silence)}`
+          ? `Heir: ${whole(it.heir)}, once your main key and everyday wallet haven’t been used for ${long(it.silence)}. ${NAMED_FOR_LATER}`
+          : `Heir: ${whole(it.heir)}. They can claim the account once your main key and everyday wallet haven’t been used for ${long(it.silence)}`
         : 'Heir: none';
     case 'everyday':
-      return it.wallet ? `Everyday wallet: ${short(it.wallet)}` : 'Everyday wallet: none';
+      return it.wallet
+        ? `Everyday wallet: ${short(it.wallet)}${it.ends ? `, for ${it.ends.asset} alone, until ${dayOf(it.ends.until)}` : ''}`
+        : 'Everyday wallet: none';
+    case 'allow':
+      return `${inFull(it.who)} can withdraw up to ${many(it.aDay, 18)} ${it.asset} a day without asking you, ${many(it.total, 18)} ${it.asset} in total, until ${dayOf(it.until)}. ${it.only.length ? `Only to ${it.only.map(inFull).join(', ')}` : 'To any address'}`;
+    case 'end allowance':
+      return `End the allowance of ${whole(it.who)}`;
+    case 'draw':
+      return `Withdraw ${many(it.amount, 18)} ${it.asset} to ${it.to}`;
     case 'finish': {
       const one = account?.waiting.find(({ id }) => id === it.id);
-      if (!one) return 'What waited is done';
+      if (!one) return 'The request is no longer pending';
       return one.deed.what === 'unknown' ? deedWords(one.deed) : orderWords(askedAs(one.deed, it.account), account, key, noHeirs);
     }
     case 'stop':
-      return 'Cancel everything that is pending';
+      return 'Cancel all pending requests';
+    case 'stop all':
+      return [
+        'End the everyday wallet, all allowances and all pending requests. Then only your main key can withdraw',
+        ...(account && endsClaim(account) ? ['This also ends your friends’ claim'] : []),
+      ].join('. ');
     case 'alive':
-      return 'You are there. Nobody inherits it now';
+      return 'End the heir’s claim. You are still active';
     case 'leave':
       return `The whole account goes to ${short(it.to)}`;
     case 'bring back':
-      return key ? `It goes to your new main key ${short(key)}` : 'It goes to your new main key';
+      return key ? `Move the account to your new main key ${short(key)}` : 'Move the account to your new main key';
     case 'move key':
       return `New main key: ${short(it.to)}`;
     case 'accept':
-      return 'This device holds its main key from now on';
+      return 'The main key on this device takes over the account';
     case 'inherit':
-      return 'You ask for it as the heir';
+      return 'Claim the account as the heir';
   }
 }

@@ -27,7 +27,7 @@ import {
   type VenueSigner,
 } from '@intafaced/venue-contracts';
 import { arrivesOf, CIRCLE_PERMISSION_SECONDS, circleDepositCall, circlePermission, circleRehearsalCall } from '../circle-deposit.js';
-import type { RunningVenue } from './venue.js';
+import { VenueSaidNo, type RunningVenue } from './venue.js';
 import type { Chain, OwnerWallet } from './wallet.js';
 
 export interface FirstTradePlan {
@@ -61,6 +61,10 @@ export class FirstTradeStopped extends Error {}
 
 const KEY_NAME = 'first-trade';
 const KEY_LASTS_MS = 60 * 60_000;
+/** An order the exchange hasn't taken by then, it never takes. */
+const ORDER_LANDS_MS = 30_000;
+/** Its positions are this old at most when it answers, so a look this much later has seen everything that landed in time. */
+const LOOK_BEHIND_MS = 2_000;
 /** How far over the best price the order may fill, and how far under it the stop stands. */
 const CROSSES_BPS = 100;
 const STOP_BPS = 300;
@@ -121,7 +125,14 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   const signer: VenueSigner = { role: 'owner', address: account.owner };
   const byOwner = async (intent: VenueIntent, words: string): Promise<PreparedVenueAction> => {
     const prepared = await venue.prepare(account, signer, intent);
-    await sent(prepared, await owner.signAction(prepared, words), account.owner, words);
+    const signature = await owner.signAction(prepared, words);
+    const send = () => sent(prepared, signature, account.owner, words);
+    // No room this minute is said before anything goes out. The same signature again carries the same number, and the exchange takes a number once.
+    await send().catch(async (error: unknown) => {
+      if (!(error instanceof VenueSaidNo) || error.afterSeconds === null) throw error;
+      await wait((error.afterSeconds + 1) * 1_000);
+      await send();
+    });
     return prepared;
   };
   /** True: taken. False: no answer came. Nothing is sent again; the next look at the exchange says what became of it. */
@@ -177,9 +188,12 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   // 5. A key that can trade and never take money out.
   const trader = privateKeyToAccount(deps.tradingKey ?? generatePrivateKey());
   const traderAddress = trader.address.toLowerCase();
+  let mayLandUntil: number | null = null;
   const byTrader = async (intent: VenueIntent, words: string): Promise<void> => {
-    const prepared = await venue.prepare(account, { role: 'agent', address: traderAddress }, intent);
-    await sent(prepared, await trader.sign({ hash: `0x${prepared.digest.replace(/^0x/, '')}` }), traderAddress, words);
+    const landBy = new Date(now().getTime() + ORDER_LANDS_MS);
+    const prepared = await venue.prepare(account, { role: 'agent', address: traderAddress }, intent, landBy);
+    const answered = await sent(prepared, await trader.sign({ hash: `0x${prepared.digest.replace(/^0x/, '')}` }), traderAddress, words);
+    if (!answered) mayLandUntil = landBy.getTime();
   };
   const keyStands = async () => (await venue.agents(account, true)).value.some((a) => lower(a.address, traderAddress));
   await byOwner(
@@ -326,7 +340,9 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   const paid = (await venue.fundingPayments(account, began)).value
     .filter((f) => f.symbol === plan.symbol)
     .reduce((all, f) => add(all, f.amount), ZERO);
-  const made = sum(trades, (f) => f.settledPnl ?? f.realisedPnl ?? ZERO);
+  // External: the exchange works out each fill's own result from an average price it has rounded, and books what was really paid and got.
+  // Nothing was open before and nothing is now, so that is what the sells brought less what the buys cost.
+  const made = sum(trades, (f) => (f.side === 'sell' ? mul(f.amount, f.price) : -mul(f.amount, f.price)));
   const cost = sum(trades, (f) => add(f.venueFee, f.builderFee));
   const expected = add(sub(add(before.total, made), cost), paid);
   say(`the trade made ${show(made)} and cost ${show(cost)}${paid === ZERO ? '' : `, funding ${show(paid)}`}`);
@@ -360,7 +376,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   /** Something went wrong with a position open: it is closed, and whoever runs this hears either that it is, or that it isn't. */
   async function wayOut(): Promise<void> {
     try {
-      const open = await position();
+      const open = (await position()) ?? (await landedLate());
       if (open !== null) {
         say(`  !!  stopped with ${show(open.size)} open: closing it`);
         const { bid } = await best(market);
@@ -373,8 +389,27 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
       await noOrderLeft();
       say('  ok  nothing is open any more');
     } catch (error) {
-      say(`  !!  STILL OPEN, close it at the exchange now: ${error instanceof Error ? error.message : String(error)}`);
+      say(
+        `  !!  STILL OPEN or not known, look at the exchange now and close it there: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
+  }
+
+  /** An order without an answer may only be late. Nothing is open once the exchange's own clock is past the last moment it could land. */
+  async function landedLate() {
+    if (mayLandUntil === null) return null;
+    const last = mayLandUntil + LOOK_BEHIND_MS;
+    say('  ..  an order got no answer: waiting until it can no longer fill');
+    const { open } = await until(
+      'the order without an answer',
+      async () => {
+        const { value, asOf } = await venue.positions(account, { fresh: true });
+        const late = value.find((p) => p.symbol === plan.symbol) ?? null;
+        return late !== null || asOf.getTime() > last ? { open: late } : null;
+      },
+      120,
+    );
+    return open;
   }
 
   async function deposit(amount: Amount): Promise<void> {
@@ -474,7 +509,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   }
 }
 
-const stepAt = (market: UserVenueMarket, price: Amount): Amount =>
+export const stepAt = (market: UserVenueMarket, price: Amount): Amount =>
   parseAmount(
     priceStepOf(
       { tickSize: formatAmount(market.tickSize), priceSignificantFigures: market.priceSignificantFigures ?? null },
@@ -482,7 +517,7 @@ const stepAt = (market: UserVenueMarket, price: Amount): Amount =>
     ),
   );
 /** That far under a price, on a step the exchange takes. */
-function worse(market: UserVenueMarket, price: Amount, bps: number): Amount {
+export function worse(market: UserVenueMarket, price: Amount, bps: number): Amount {
   const under = sub(price, mulBps(price, bps, 'floor'));
   return down(under, stepAt(market, under));
 }

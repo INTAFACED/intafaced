@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Entry } from '../../base/desk-entry.ts';
-import type { Exit, Known, Market, Plug, Position } from '../../plug.ts';
+import type { Danger, Exit, Known, Market, Order, Plug, Position } from '../../plug.ts';
 import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import type { House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -145,6 +145,22 @@ test('letters typed before the answers are here stay in the field, in their orde
   expect(lines()).toEqual(['BTCX']);
 });
 
+// Catches: the security page's own title answered on Home with what a trade could lose, or with an account that isn't read yet.
+test.each(['what protects my money', 'What protects my money?'])(
+  '"%s" opens the security page, before the account is read',
+  async (words) => {
+    const opens = vi.fn();
+    vi.stubGlobal('open', opens);
+    await comes();
+    type(words);
+    await passes(1000);
+    expect(lines()[0]).toBe('What protects my money');
+    key('Enter');
+    expect(opens).toHaveBeenCalledWith('/security', '_blank', 'noopener');
+    expect(open).not.toHaveBeenCalled();
+  },
+);
+
 // Catches: "$100 ETH" that arrives as "ETH" because it was typed on Home's first picture, a change in the middle of it that is forgotten, and words kept twice.
 test('what was typed before the page stood is in the line, with the place they write at', async () => {
   leaves();
@@ -262,6 +278,30 @@ test('offline the line says that the search didn’t load, keeps the words and a
   expect(box.querySelector('[role=alert]')).toBeNull();
   expect(field().value).toBe('eth');
   expect(lines()).toEqual(['ETH']);
+});
+
+// Catches: what a need costs standing beside its title, which a long one squeezes to one letter a line, so that nobody reads which market it is about.
+test('a need says its title and then its cost in one column, never beside each other', async () => {
+  const when = 'at worst there, without its stop loss';
+  plug.dangers = cell(
+    known([
+      partial<Danger>({
+        kind: 'near liquidation',
+        market: 'ETH-PERP',
+        words: 'ETH is 7% from its liquidation.',
+        title: 'ETH is 7% from liquidation',
+        cost: '1492.5',
+        when,
+        fix: { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
+      }),
+    ]),
+  );
+  key('k', { ctrlKey: true });
+  await comes();
+  const row = box.querySelector('[role=option]')!;
+  expect(row.querySelector('.name')?.firstChild?.textContent).toBe('ETH is 7% from liquidation');
+  expect(row.querySelector('.name > small.warn')?.textContent).toBe(`$1,492.50 ${when}`);
+  expect(row.querySelector('.name')?.nextElementSibling).toBeNull();
 });
 
 const said = (): string => box.querySelector('.found')?.textContent ?? '';
@@ -409,9 +449,143 @@ test('"stop everything" and Enter lead to what stops everything, also beside a t
   type('stop everything');
   await comes();
   await passes(1000);
-  expect(lines()[0]).toContain('Stop what trades by itself');
-  expect(lines().filter((x) => x.includes('Stop what trades by itself'))).toHaveLength(1);
+  expect(lines()[0]).toContain('Stop automated trading');
+  expect(lines().filter((x) => x.includes('Stop automated trading'))).toHaveLength(1);
   const before = aloneAsked.read();
   key('Enter');
   expect(aloneAsked.read()).toBe(before + 1);
 });
+
+// Catches: Home's own list said "BTC stop" for the order that Open orders and Search on the desk call a stop loss.
+test('an exit is called Stop loss or Take profit here too', async () => {
+  const btc = { id: 'BTC', symbol: 'BTC', name: 'Bitcoin', group: 'crypto', main: 'BTC-PERP', future: 'BTC-PERP', markets: ['BTC-PERP'] };
+  const exit = (kind: 'stop' | 'target', trigger: string): Order =>
+    partial<Order>({
+      id: kind,
+      market: 'BTC-PERP',
+      side: 'sell',
+      kind,
+      role: kind,
+      size: '0.01',
+      filled: '0',
+      price: null,
+      trigger,
+      closesOnly: true,
+      at: 1,
+    });
+  Object.assign(plug, {
+    orders: cell(known([exit('stop', '47600'), exit('target', '52000')])),
+    daily: {
+      assets: cell(known([btc])),
+      alerts: { ...cell(known({ list: [] })), ways: cell() },
+      lists: cell(),
+      inbox: cell(),
+      board: cell(),
+      find: () => [],
+      asset: () => cell(known(btc)),
+    },
+  });
+  type('btc');
+  await comes();
+  await passes(1000);
+  expect(lines()).toEqual(['BitcoinBTC', 'BTC stop lossat 47,600.0', 'BTC take profitat 52,000.0']);
+  expect(said()).not.toMatch(/stop order|target/i);
+});
+
+// Catches: Home offering "take profit 2r" for a trade that has one, where "take profit" itself opens the one that stands (#23145).
+test.each([
+  ['take profit', 'Move the take profit of BTC'],
+  ['target', 'Move the take profit of BTC'],
+  ['tp', 'Move the take profit of BTC'],
+  ['stop loss', 'Move the stop loss of BTC'],
+  ['sl', 'Move the stop loss of BTC'],
+])('"%s" offers the exit of the open trade first', async (words, title) => {
+  const { createSay } = await import('../../live/say/index.ts');
+  const btc = { id: 'BTC', symbol: 'BTC', name: 'Bitcoin', group: 'crypto', main: 'BTC-PERP', future: 'BTC-PERP', markets: ['BTC-PERP'] },
+    exit = (trigger: string): Exit => partial<Exit>({ orderId: trigger, trigger, open: null, result: null, covers: '1' }),
+    positions = cell(
+      known([
+        partial<Position>({
+          market: 'BTC-PERP',
+          side: 'long',
+          size: '0.01',
+          entry: '50000',
+          mark: '50000',
+          value: '500',
+          leverage: '2',
+          guardsRead: 'known',
+          stop: exit('48000'),
+          target: exit('52000'),
+        }),
+      ]),
+    );
+  Object.assign(plug, {
+    positions,
+    daily: {
+      assets: cell(known([btc])),
+      alerts: { ...cell(known({ list: [] })), ways: cell() },
+      lists: cell(),
+      inbox: cell(),
+      board: cell(),
+      find: () => [],
+      asset: () => cell(known(btc)),
+    },
+    say: createSay(
+      partial<Parameters<typeof createSay>[0]>({
+        markets: plug.markets,
+        quotes: cell(known({ 'BTC-PERP': { mark: '50000', bid: '50000', ask: '50000' } })),
+        account: cell(known({ equity: '10000', free: '10000' })),
+        positions,
+        orders: plug.orders,
+        holdings: plug.holdings,
+        watchlist: plug.watchlist,
+        setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+        lastRisk: () => null,
+      }),
+    ),
+  });
+  type(words);
+  await comes();
+  await passes(1000);
+  expect(lines()[0]).toContain(title);
+});
+
+// Catches: the room opening at the trader looked at last, and not at the copy they came to stop.
+test('"stop following" and Enter lead to the copy that runs', async () => {
+  const { followLook } = await import('../../base/follow-of.ts'),
+    run = { id: 'run', name: 'Follows 0xabab…abab', what: 'copy', coin: null, state: 'running', holds: [] };
+  Object.assign(plug, {
+    follow: { copies: {} },
+    also: cell(known({ ideas: [{ run, most: null }], ended: [], ideasRead: 'all', orders: [], pays: [], unread: [], coming: false })),
+  });
+  type('stop following');
+  await comes();
+  await passes(1000);
+  expect(lines()[0]).toContain('Follows 0xabab…abab');
+  expect(said()).not.toContain('no open trade');
+  key('Enter');
+  expect(followLook.read()).toBe('copy:run');
+  followLook.set(null);
+});
+
+// Catches: the page that answers for any other account found by the search and left out of the card, where only an empty strip stood.
+test.each([true, false])(
+  '"can I sleep" shows the page for any address, with an answer of its own (%s) above it or not',
+  async (answers) => {
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    plug.lines = partial<NonNullable<Plug['lines']>>({ on: answers, now: cell(known(null)) });
+    type('can i sleep');
+    await comes();
+    await passes(1_000);
+    expect(!!box.querySelector('.a-top[data-question]')).toBe(answers);
+    const any = [...box.querySelectorAll<HTMLButtonElement>('.found button')].find((b) =>
+      b.textContent?.includes('any Hyperliquid address'),
+    );
+    expect(any, said()).toBeTruthy();
+    act(() => any!.click());
+    await passes(1);
+    expect(opened).toHaveBeenCalledExactlyOnceWith('/walk-away', '_blank', 'noopener,noreferrer');
+    expect(open).not.toHaveBeenCalled();
+    opened.mockRestore();
+  },
+);

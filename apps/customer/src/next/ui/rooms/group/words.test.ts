@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { add } from '../../../base/dec';
 import type { Group } from '../../../plug/rooms/group';
-import { costsOf, exactly, earns, percentOf, signs, without } from './parts';
+import { costsOf, exactly, earns, joined, signs, without } from './parts';
+import { percentOf } from '../family';
 
 const group = (leader: string, ours: string, alone: string, most = alone): Group => ({
   code: 'F3VgSKeCTZf1anc5',
@@ -37,7 +38,14 @@ describe('what an invitation says about money', () => {
   it('names the number that is signed', () => {
     expect(signs(group('0.00003', '0.00002', '0.00005'))).toContain('never more than 0.005% on top');
     expect(signs(group('0.0000625', '0.0001875', '0.00025', '0.001'))).toBe(
-      'One signature for the app fee: 0.025% on a trade like this, and never more than 0.1% on any order.',
+      'You agree to the app fee once: 0.025% on a trade like this, and never more than 0.1% on any order.',
     );
+  });
+  // Catches: somebody joins, sees no money anywhere, and doesn't know whether they can trade at all.
+  it('tells whoever joined what they can use, and nothing where nobody knows', () => {
+    expect(joined({ free: '10000', simulated: true })).toBe(
+      'You’re in. You can use $10,000.00 of simulated funds. Your first ticket opens without leverage.',
+    );
+    expect(joined({ free: null, simulated: true })).toBe('You’re in. Your first ticket opens without leverage.');
   });
 });

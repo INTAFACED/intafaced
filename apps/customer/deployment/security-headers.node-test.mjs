@@ -215,6 +215,7 @@ test('nginx accepts the config with the snippets in place', (t) => {
     });
     const source = conf
       .replaceAll('/etc/nginx/snippets/', `${join(temp, 'snippets')}/`)
+      .replace('/etc/nginx/countries/*.conf', fileURLToPath(new URL('../caller-country.conf', import.meta.url)))
       .replace('/usr/share/nginx/html', temp)
       .replaceAll('svc-edge:4000', '127.0.0.1:1')
       .replaceAll('svc-ws:4014', '127.0.0.1:1')

@@ -2,7 +2,7 @@
  * What the screens and the answers say of what the ideas hold, and of what nobody can say. Apart from `also.ts`, which every page starts with: this comes
  * with the page that says it.
  */
-import { noBetter } from './cents.ts';
+import { nearest, noBetter } from './cents.ts';
 import type { Dec } from '../plug.ts';
 import type { AloneRun, PermissionNow } from '../plug/alone.ts';
 import type { Also, AlsoRun, EndedIdea } from '../plug/also.ts';
@@ -26,6 +26,16 @@ export const holdingOf = (holds: AloneRun['holds']): string | null =>
   holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
 /** What lies in the account of one that is over, in the whole cents that come back. Null: nobody can say it right now. */
 export const liesIn = ({ worth }: Pick<EndedIdea, 'worth'>): Dec | null => worth && noBetter(worth);
+/** What really came back, or left for home: that has happened, so it is written as Home and Activity write it. */
+export const cameBack = (amount: Dec | null): Dec | null => amount && nearest(amount);
+type Ends = Pick<AloneRun, 'state' | 'closing' | 'holds'> & Partial<Pick<AloneRun, 'leaving'>>;
+/** It is over, holds nothing and nothing of it is under way: what it made is booked and doesn't change any more. What can't be read isn't that. */
+export const isBooked = (run: Ends): boolean => run.state === 'over' && !run.closing && !run.leaving && run.holds?.length === 0;
+/**
+ * What one of them made or lost, in the cents that are written, for every page that says it. Booked: to the nearest, as Home and Activity say the same
+ * trade. Until then it is cut toward less, so that a loss that still runs never reads smaller than it is.
+ */
+export const madeCents = (run: Ends, of: Dec): Dec => (isBooked(run) ? nearest : noBetter)(of);
 /** What Home remembers once there is nothing more to say about it. One whose trade only their wallet can close is told again: that is news. */
 export const settledAs = (idea: Pick<EndedIdea, 'id' | 'needsThem'>): string => (idea.needsThem ? `${idea.id}:open` : idea.id);
 /** Its account was seen empty, so while it can't be read nobody is told that money may lie there. */
@@ -41,13 +51,13 @@ export const endedNow = ({ ended }: Pick<Also, 'ended'>, settled: readonly strin
 
 /** A start that they took back, while something they had signed for it had no answer yet. */
 export const ARRIVES = {
-  money: 'The money you signed for it has no answer from the exchange yet, so it may still arrive.',
-  permission: 'The permission you signed for it has no answer from the exchange yet, so it may still arrive.',
+  money: 'The deposit you signed is still unconfirmed at the exchange and may still arrive.',
+  permission: 'The permission you signed is still unconfirmed at the exchange and may still take effect.',
 } as const;
 /** What came of bringing it back. `permission`: what became of the one they gave to a start that never traded. `sum`: the amount as it is written. Null: nothing was there. */
 export const backWords = (sum: string | null, permission?: PermissionNow): string =>
   [
-    sum === null ? (permission ? '' : 'Nothing is there any more.') : `${sum} is back with the rest of your money.`,
+    sum === null ? (permission ? '' : 'Its account is empty.') : `${sum} is back in your trading account.`,
     permission ? PERMISSION[permission] : '',
   ]
     .filter(Boolean)
@@ -55,10 +65,10 @@ export const backWords = (sum: string | null, permission?: PermissionNow): strin
 const PERMISSION: Readonly<Record<PermissionNow, string>> = {
   gone: 'The exchange no longer lists its permission to trade.',
   arrives: `${ARRIVES.permission} Nothing here uses it.`,
-  stays: 'The exchange doesn’t take its permission back. Nothing here uses it, and it ends by itself.',
+  stays: 'The exchange can’t revoke its permission. Nothing here uses it, and it expires on its own.',
   unread: 'Whether the exchange still lists its permission can’t be read right now. Nothing here uses it.',
 };
-export const ALONE_LOST = 'That didn’t work. Look at what stands here before you press again.';
+export const ALONE_LOST = 'Something went wrong. Check the status here before you press again.';
 
 /** An idea of theirs that trades one coin, or still ends there: its name, and what it does now. */
 export interface IdeaHere {
@@ -68,13 +78,13 @@ export interface IdeaHere {
 }
 function doesNow(run: AlsoRun): string {
   const has = holdingOf(run.holds),
-    holds = has === null ? 'What it holds can’t be read right now' : has ? `Holds ${has}` : 'Holds nothing now';
+    holds = has === null ? 'Its position can’t be read right now' : has ? `Holds ${has}` : 'No open position';
   if (run.state === 'running')
-    return run.permission?.over
-      ? `Its permission ended, so it opens nothing until you let it go on. ${holds}`
-      : `Trades by itself. ${holds}`;
-  if (run.leaving) return 'Stopped, and its last order has no answer yet';
-  return run.closing ? 'Stopped, and still closing' : `Over. ${holds}${run.needsThem ? ', and only your wallet can close that' : ''}`;
+    return run.permission?.over ? `Its permission ended, so it opens nothing until you renew it. ${holds}` : `Automated. ${holds}`;
+  if (run.leaving) return 'Stopped. Its last order is still unconfirmed';
+  return run.closing
+    ? 'Stopped. Still closing its position'
+    : `Ended. ${holds}${run.needsThem ? ', and only your wallet can close that' : ''}`;
 }
 /** `markets`: every market of that coin. */
 export const ideasAt = ({ ideas }: Pick<Also, 'ideas'>, markets: readonly string[]): readonly IdeaHere[] =>
@@ -106,8 +116,8 @@ export const heldWords = (also: Also, coin?: string): readonly string[] => {
   return all.map(({ run }) => {
     const has = holdingOf(run.holds),
       who = also.ideas.length === 1 ? `your ${kindOf(run)}` : `“${run.name}”`;
-    if (run.leaving) return `The last order of ${who} has no answer yet.`;
-    return has === null ? `What ${who} holds can’t be read right now.` : `${who[0]!.toUpperCase()}${who.slice(1)} holds ${has}.`;
+    if (run.leaving) return `The last order of ${who} is still unconfirmed.`;
+    return has === null ? `The position of ${who} can’t be read right now.` : `${who[0]!.toUpperCase()}${who.slice(1)} holds ${has}.`;
   });
 };
 /** "No trade is open.", as far as it is true of all they have. `none`: said only then. `own`: the same of their account alone, with what is beside it. */

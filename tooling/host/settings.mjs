@@ -19,14 +19,101 @@ const RUNNING = {
   INDEXER_FINALITY_DEPTH: '2',
   INDEXER_START_HEIGHT: '0',
   NOTIFY_MAX_DELIVERY_ATTEMPTS: '3',
+  IDENTITY_MAX_SUB_ACCOUNTS: '100',
   NOTIFY_REQUIRED_CHANNELS: 'none',
   NOTIFY_VERIFY_TTL_MINUTES: '15',
+  OPS_DATABASE_POOL_MAX: '5',
+  // An alarm about our books that nobody has ended rings again every hour.
+  OPS_RECON_ALERT_REPEAT_SECONDS: '3600',
   OTEL_ENABLED: 'false',
   PROTOCOL_ENTRYPOINT_ADDRESS: '0x0000000071727De22E5E9d8BAf0edAc6f37da032',
   RECONCILE_CRON_MINUTES: '1',
   REGISTRATION_OPEN: 'false',
+  // Repeating and spread orders are taken either way, and without this they never run.
+  TRADE_ALGO_JOBS_ENABLED: 'true',
+  // The European Central Bank's public rates: no account, no key.
+  TRADE_DAY_RATES_SOURCE: 'ecb',
+  // The public calendars of the Federal Reserve, the ECB and the US statistics offices: no account, no key.
+  TRADE_BIG_DATES_SOURCE: 'publishers',
   TRANSFER_BATCH_SIZE: '1',
 };
+/**
+ * The same for one service: paces, tries and how long a code works. Blank, the service refuses, so nobody has to be asked about them.
+ * The beta's values, apart from the ones that say why not. The owner's file may say otherwise.
+ */
+const RUNNING_OF = {
+  'svc-edge': {
+    // What one call of a program costs of the allowance below (IDENTITY_API_RATE_LIMITS).
+    EDGE_RATE_ROUTE_COSTS: JSON.stringify([
+      { route: 'GET /api/v1/account/balance', cost: 2 },
+      { route: 'POST /api/v1/orders', cost: 2 },
+      { route: '* /api/v1/**', cost: 1 },
+      { route: '* /api/trade/**', cost: 1 },
+      { route: '* /api/pay/**', cost: 1 },
+    ]),
+  },
+  'svc-identity': {
+    // As long as the code to sign in, and ten minutes are the most NIST allows (SP 800-63B, 5.1.3).
+    IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '600',
+    IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS: '5',
+    IDENTITY_EMAIL_CONFIRM_RESEND_SECONDS: '10',
+    IDENTITY_EMAIL_CONFIRM_RATE_MAX: '5',
+    IDENTITY_EMAIL_CONFIRM_RATE_WINDOW_SECONDS: '3600',
+    IDENTITY_CONTACT_CHANGE_TTL_SECONDS: '600',
+    IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS: '5',
+    IDENTITY_RECEIVE_CONTACT_MAX: '20',
+    IDENTITY_RECEIVE_CONTACT_CODE_TTL_SECONDS: '600',
+    IDENTITY_RECEIVE_CONTACT_CODE_MAX_ATTEMPTS: '5',
+    // One of us asks for somebody's trading to be paused, and a second one agrees.
+    IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL: 'true',
+    IDENTITY_EXTRA_CONTROLS_MIN: '2',
+    IDENTITY_SHARE_TAG_HITS_PER_IP_MINUTE: '600',
+    // Keys for somebody's own programs: how many, how fast, and how long a forgotten one lives (90 days).
+    IDENTITY_API_KEYS_MAX_BY_TIER: 'none=100,basic=100,full=100,institutional=100',
+    IDENTITY_PORTFOLIO_KEYS_MAX: '100',
+    IDENTITY_DEVELOPER_ROLES: 'keys_admin,keys_read',
+    IDENTITY_REQUEST_SIGN_WINDOW_SECONDS: '300',
+    IDENTITY_API_KEY_ROTATE_OVERLAP_MAX_SECONDS: '300',
+    IDENTITY_API_KEY_IDLE_EXPIRY_SECONDS: '7776000',
+    IDENTITY_API_RATE_LIMITS: JSON.stringify({
+      tiers: [
+        { id: 'base', burst: 60, refillPerMinute: 1200 },
+        { id: 'sandbox', burst: 30, refillPerMinute: 600 },
+        { id: 'user', burst: 75, refillPerMinute: 1200 },
+      ],
+      grantCeilingPerMinute: 6000,
+    }),
+  },
+  'svc-notify': {
+    NOTIFY_ALERT_WEBHOOK_PORTS: '443',
+    NOTIFY_ALERT_WEBHOOK_RETRY_SECONDS: '5,5,5',
+  },
+  'svc-support': {
+    // For whoever can't sign in. Five letters an hour from one address; the beta's 1,000 are for our own tests.
+    SUPPORT_GUEST_LINK_TTL_MINUTES: '30',
+    SUPPORT_GUEST_RATE_LIMIT: '5',
+    SUPPORT_GUEST_RATE_WINDOW_SECONDS: '3600',
+    SUPPORT_GUEST_RETENTION_DAYS: '30',
+  },
+  'svc-trade': {
+    TRADE_AGENT_ACCOUNT_ASSET: 'USDC',
+    TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT: '1000',
+    TRADE_CONVERT_ACCEPT_WINDOW_MS: '30000',
+    TRADE_VENUE_DAY_LINES_PACE_MS: '12000',
+  },
+};
+/**
+ * Rooms beside the app that start only when the owner's file names them (ROOMS), and the settings in which the others hear where one
+ * stands. Each refuses a real network by itself, so for now they are for the copy.
+ */
+export const ROOMS = {
+  money: { env: 'MONEY_URL', 'svc-trade': 'TRADE_MONEY_URL' },
+  'partner-desk': { 'svc-trade': 'TRADE_PARTNER_DESK_URL' },
+  'payout-desk': {},
+  'personal-pay': { env: 'PERSONAL_PAY_URL', 'svc-trade': 'TRADE_PERSONAL_PAY_URL', 'svc-identity': 'IDENTITY_PAY_URL' },
+};
+/** Of the 1,200 points a minute that the exchange gives one address; the app keeps 700 (services/svc-partner-desk/README.md). */
+const DESKS_WEIGHT = '500';
 /** Nothing starts, or nobody could ever sign in, without these. */
 export const NEEDED = [
   'SITE',
@@ -96,7 +183,30 @@ function pushSender(kept, site) {
 }
 
 /** The services in compose that call another one and so sign, and the ones that are only asked. */
-const SIGNS = /^svc-(bank|edge|get-paid|identity|ledger|money|notify|ops|partner-desk|protocol|support|tax|trade|ws)$/;
+const SIGNS = /^svc-(bank|edge|get-paid|identity|ledger|money|notify|ops|partner-desk|personal-pay|protocol|support|tax|trade|ws)$/;
+
+/** What the rooms that start need, and what the rest has to know about them: `{ env, own }`. */
+function roomSettings(named, { compose, site, desks }) {
+  const rooms = (named ?? '').split(',').flatMap((one) => one.trim() || []);
+  const env = {};
+  const own = {};
+  for (const room of rooms) {
+    if (!Object.hasOwn(ROOMS, room)) throw new Error(`ROOMS: "${room}" is none of ${Object.keys(ROOMS).join(', ')}`);
+    const port = new RegExp(`\\n      SERVICE_NAME: svc-${room}\\n      HTTP_PORT: '(\\d+)'`).exec(compose)?.[1];
+    if (!port) throw new Error(`ROOMS: docker-compose.apps.yml has no svc-${room}`);
+    const { env: door, ...tells } = ROOMS[room];
+    const at = `http://svc-${room}:${port}`;
+    if (door) env[door] = at;
+    for (const [service, name] of Object.entries(tells)) (own[service] ??= {})[name] = at;
+  }
+  if (rooms.includes('partner-desk')) {
+    const weight = desks?.VENUE_WEIGHT_PER_MINUTE ?? DESKS_WEIGHT;
+    own['svc-partner-desk'] = { VENUE_WEIGHT_PER_MINUTE: weight, PARTNER_DESK_APP_URL: `https://${site}` };
+    // Both ask the exchange from this machine's one address, and what the desks use the app leaves alone.
+    env.HL_OTHERS_WEIGHT_PER_MINUTE = weight;
+  }
+  return { rooms, env, own };
+}
 
 export function makeSettings({ as, owner, compose }) {
   if (!POSTURE[as]) throw new Error(`a machine is one of ${Object.keys(POSTURE).join(', ')}`);
@@ -106,10 +216,25 @@ export function makeSettings({ as, owner, compose }) {
   const kept = (value) => (secrets.push(value), value);
   const secret = () => kept(randomBytes(32).toString('hex'));
   const der = (key) => kept(key.export({ format: 'der', type: 'pkcs8' }).toString('base64url'));
-  const { SITE: site, PUSH, BACKUP_ENDPOINT, BACKUP_REGION, BACKUP_BUCKET, BACKUP_KEY_ID, BACKUP_KEY_SECRET, ...decided } = owner.env;
+  const {
+    SITE: site,
+    PUSH,
+    ROOMS: named,
+    GET_PAID,
+    BACKUP_ENDPOINT,
+    BACKUP_REGION,
+    BACKUP_BUCKET,
+    BACKUP_KEY_ID,
+    BACKUP_KEY_SECRET,
+    ...decided
+  } = owner.env;
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site)) throw new Error('SITE is a name alone, such as app.example.com');
   // No message leaves the real-money application for anybody's phone unless the owner says so. The copy rings the founders for it then.
   const push = as === 'production' ? (PUSH === 'on' ? 'on' : 'off') : 'on';
+  // Payment links stand still too until the owner switches them on and says on which network. The service itself refuses every real one.
+  const getPaid = GET_PAID === 'on';
+  const unsaid = ['GET_PAID_CHAIN_ID', 'GET_PAID_RPC_URL', 'GET_PAID_TOKEN'].filter((name) => !owner.own['svc-get-paid']?.[name]);
+  if (getPaid && unsaid.length) throw new Error(`GET_PAID is on, and under [svc-get-paid] these are blank: ${unsaid.join(', ')}`);
   const edge = generateKeyPairSync('ed25519');
   const pair = { edge: secret(), ws: secret(), pay: secret(), trade: secret() };
   const invites = generateInvites();
@@ -119,8 +244,11 @@ export function makeSettings({ as, owner, compose }) {
     names.filter((name) => SIGNS.test(name)),
     der,
   );
+  const beside = roomSettings(named, { compose, site, desks: owner.own['svc-partner-desk'] });
+  const profiles = [push === 'on' && 'push', getPaid && 'get-paid', ...beside.rooms].filter(Boolean);
   const env = {
     ...RUNNING,
+    ...beside.env,
     VITE_MONEY: as === 'copy' ? 'test' : 'real',
     SITE: site,
     DATABASE_LINE: '?sslmode=verify-full',
@@ -149,9 +277,19 @@ export function makeSettings({ as, owner, compose }) {
     SUPPORT_GUEST_ADDRESS_KEY: secret(),
     NOTIFY_SUPPORT_SERVICE_SECRET: secret(),
     WATCH_PUSHES: push,
-    ...(push === 'on'
-      ? { COMPOSE_PROFILES: 'push', NOTIFY_PUSH_GATEWAY_URL: 'http://push:6295/push', NOTIFY_PUSH_GATEWAY_TOKEN: sender.token }
+    ...(profiles.length > 0 ? { COMPOSE_PROFILES: profiles.join(',') } : {}),
+    ...(push === 'on' ? { NOTIFY_PUSH_GATEWAY_URL: 'http://push:6295/push', NOTIFY_PUSH_GATEWAY_TOKEN: sender.token } : {}),
+    SUPPORT_PUBLIC_ORIGIN: `https://${site}`,
+    // Whoever names the coins to watch for (TRADE_WALLET_WATCH_TOKENS) means the network the wallets live on.
+    ...(decided.TRADE_WALLET_WATCH_TOKENS
+      ? {
+          TRADE_WALLET_WATCH_RPC_URL: decided.PROTOCOL_RPC_URL,
+          TRADE_WALLET_WATCH_CHAIN_ID: decided.PROTOCOL_CHAIN_ID,
+          // A minute of Base's blocks, so that nobody hears of money that was taken back.
+          TRADE_WALLET_WATCH_CONFIRMATIONS: '30',
+        }
       : {}),
+    ...(getPaid ? { GET_PAID_URL: 'http://svc-get-paid:4064' } : {}),
     IDENTITY_MAIL_TRANSPORT: 'http-gateway',
     IDENTITY_MAIL_LINK_BASE: `https://${site}/`,
     WEBAUTHN_RP_ID: site,
@@ -163,7 +301,7 @@ export function makeSettings({ as, owner, compose }) {
     ...POSTURE[as],
   };
   const own = {
-    'svc-edge': { IDENTITY_OWNERSHIP_SECRET: pair.edge },
+    'svc-edge': { IDENTITY_OWNERSHIP_SECRET: pair.edge, EDGE_GEO_COUNTRY_HEADER: 'x-caller-country' },
     'svc-ws': { IDENTITY_OWNERSHIP_SECRET: pair.ws },
     'svc-trade': { IDENTITY_ADMISSION_SECRET: pair.trade, TRADE_AGENT_KEY_SEED: secret(), TRADE_VIP_PROOF_KEY: secret() },
     'svc-identity': {
@@ -177,8 +315,16 @@ export function makeSettings({ as, owner, compose }) {
       IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '3600',
     },
     'svc-protocol': { PROTOCOL_WALLET_SESSION_SECRET: secret(), PROTOCOL_WALLET_SESSION_ORIGINS: `https://${site}` },
-    'svc-notify': push === 'on' ? { NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey } : {},
+    'svc-notify': {
+      NOTIFY_PUBLIC_ORIGIN: `https://${site}`,
+      NOTIFY_VERIFY_CODE_PEPPER: secret(),
+      NOTIFY_STATUS_LINK_SECRET: secret(),
+      ...(push === 'on' ? { NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey } : {}),
+    },
+    // Whoever buys by a link sends it from their own wallet, so no key of ours has to lie here for that.
+    ...(getPaid ? { 'svc-get-paid': { GET_PAID_SENDS: 'buyer' } } : {}),
   };
+  for (const more of [RUNNING_OF, beside.own]) for (const [name, values] of Object.entries(more)) own[name] = { ...own[name], ...values };
   // Every service checks who calls it against the public halves, and no shared secret opens anything any more.
   for (const name of names) (own[name] ??= {}).S2S_KEYRING = keys.keyring;
   for (const [name, mine] of Object.entries(keys.own)) Object.assign(own[name], { S2S_AUTH_MODE: 'keypair', ...mine });

@@ -147,9 +147,16 @@ it.each(['written', 'sent'] as const)('goes on in the same place when the servic
     point === 'written',
     point === 'sent',
   ]);
+  // The first of the two is old by now, and the next try isn't due yet. That is no reason to give its place to nothing.
+  await own(async (sql) => {
+    await sql`UPDATE handed SET asked_at = now() - interval '1 minute' WHERE tx = ${tx}`;
+    await sql`UPDATE payments SET sent_at = now() + interval '2 seconds' WHERE sent_tx IN ${sql(notes.map((one) => one.tx))}`;
+  });
   await w.start();
+  await w.rounds(3);
   await triesAgain(id);
   expect(since(from).map((one) => one.nonce)).toEqual(since(from).map(() => number));
+  expect(since(from).map((one) => one.to)).toEqual(since(from).map(() => w.env.GET_PAID_TOKEN));
   expect([await count('latest'), await count('pending')]).toEqual([number, number + 1]);
   await block();
   await arrives(sam, id);

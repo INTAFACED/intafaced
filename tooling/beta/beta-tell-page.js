@@ -467,7 +467,7 @@ canvas{flex:1;min-width:0;height:26px}
   const button = () =>
     [...document.querySelectorAll(SLOT)].find((one) => {
       const r = one.getBoundingClientRect();
-      if (!r.width || one.closest('[inert]')) return false;
+      if (!r.width || one.closest('[inert],[data-shut]')) return false;
       const on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return !on || on === host || one.contains(on);
     });

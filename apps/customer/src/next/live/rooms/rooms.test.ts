@@ -138,3 +138,30 @@ it('makes one engine for a room, and tries again after a failure', async () => {
   expect(engine).toHaveBeenCalledTimes(2);
   await expect(rooms.part('nobody')).rejects.toThrow('nobody');
 });
+
+// Catches: a pass that only its own room finds, and one that stays in Search for whoever signs in next.
+it('lets Search find single things of theirs, and none once they left', async () => {
+  const one = { id: 'pass-1', title: 'Grocer One pass', called: ['Grocer One'], tells: '$1.53 left.', part: 'passes/1' },
+    quiet = vi.fn(() => Promise.resolve({})),
+    { rooms, signOut } = roomsWith([
+      roomOf({
+        ...words,
+        name: 'passes',
+        title: 'Shop passes',
+        needs: ['bank'],
+        engine: () => Promise.resolve({ held: told(known([one])) }),
+        holds: ({ held }) => held,
+      }),
+      { ...words, name: 'pay', title: 'Pay', needs: ['bank'], engine: quiet },
+    ]),
+    off = rooms.holds.watch(() => undefined),
+    went = vi.fn(),
+    found = () => morePlaces(rooms, went).find(({ title }) => title === one.title);
+  await vi.waitFor(() => expect(found()).toMatchObject({ called: ['Grocer One'] }));
+  found()!.go();
+  expect(went).toHaveBeenCalledWith({ room: 'more', part: 'passes/1' });
+  expect(quiet).not.toHaveBeenCalled();
+  signOut();
+  expect(found()).toBeUndefined();
+  off();
+});

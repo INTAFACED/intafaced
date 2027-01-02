@@ -33,9 +33,12 @@ function typedOf(json: string): { typed: TypedDataDefinition; digest: Hex } {
 
 /**
  * Whoever has such a signature hands it to that contract themselves, past our service and the lock on real money. An exchange that only reads what is signed
- * names no contract of its own.
+ * names no contract of its own: it says in its own words which of its networks it is for, and only the one for tests is free.
  */
-function movesRealMoney({ primaryType, domain: { chainId, verifyingContract } = {} }: TypedDataDefinition): boolean {
+function movesRealMoney({ primaryType, domain: { chainId, verifyingContract } = {}, message }: TypedDataDefinition): boolean {
+  // External: Hyperliquid, as packages/venue-hyperliquid/src/signing.ts has it.
+  if (primaryType.startsWith('HyperliquidTransaction:')) return message['hyperliquidChain'] !== 'Testnet';
+  if (primaryType === 'Agent' && 'connectionId' in message) return message['source'] !== 'b';
   // External: EIP-3009. No coin reads anything else in these words than that one payment is never made.
   if (primaryType === 'CancelAuthorization') return false;
   const isContract = verifyingContract !== undefined && !/^0x0{40}$/.test(verifyingContract);
@@ -130,7 +133,7 @@ export function signatureCounter({
       if (movesRealMoney(typed) && !isExit(input.json, address))
         throw new EmbeddedWalletRefusedError(
           WALLET_SEND_REAL_NETWORK,
-          'A contract on a network where money is real could take money with that. Nothing was signed.',
+          'Where money is real, somebody could take money with that. Nothing was signed.',
         );
       await leaves(staysHere, userId, {
         is: 'typed',

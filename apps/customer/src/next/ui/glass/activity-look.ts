@@ -94,8 +94,8 @@ export const daySpan = (at: number): NonNullable<Look['span']> => ({
 });
 
 export const ENDED: Record<Trade['ended'], string> = {
-  target: 'its target',
-  stop: 'its stop',
+  target: 'take profit',
+  stop: 'stop loss',
   'by hand': 'by hand',
   liquidation: 'liquidated',
   unknown: 'ending not known',

@@ -1,12 +1,16 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { HL_TESTNET, HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import { CIRCLE_DOMAIN_OF } from '@intafaced/venue-hyperliquid/circle-domains';
 import { spotSendAction, sendAssetAction } from '@intafaced/venue-hyperliquid/signing';
 import { parseAmount } from '../../../shared/money';
+import { createVenueActions, type Acting } from '../../trade/venue/send-action';
+import { planMemory } from '../../trade/venue/send-memory';
+import type { VenueIntent as PageIntent } from '../../trade/venue-api';
 import { isOwnWithdrawal, type OwnWithdrawal } from './own-withdrawal';
 import { givesMoneyAway } from './owner-action';
 
+const partial = <T>(x: Partial<T>): T => x as T;
 const OWNER = `0x${'11'.repeat(20)}`;
 const SAFE = `0xAbCd${'22'.repeat(18)}`;
 const THIEF = `0x${'99'.repeat(20)}`;
@@ -62,6 +66,39 @@ it.each(WAYS)('a withdrawal %s is signed for the amount and the address on the p
   }
   expect(isOwnWithdrawal({ ...typed, message: { ...typed.message, more: '1' } }, mine, TEST)).toBe(false);
   expect(isOwnWithdrawal({ ...typed, domain: { ...typed.domain, chainId: 0 } }, mine, TEST)).toBe(false);
+});
+
+// Catches: the wallet asked to sign what our service sent, without anybody holding it against the review first.
+it('the wallet is asked only for the reviewed withdrawal, and for no money that leaves under another name', async () => {
+  const sign = vi.fn(async () => ({ status: 'signed' as const, signature: '0xsig' }));
+  const press = async (intent: PageIntent, typedData: unknown, key: string) => {
+    sign.mockClear();
+    const prepared = { venueId: TEST.venueId, nonce: '7', venueClientOrderId: null, typedData, digest: `0x${'cd'.repeat(32)}` };
+    const outcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: '2027-01-01T00:00:00.000Z' };
+    const acting = partial<Acting>({
+      owner: OWNER,
+      on: TEST,
+      venue: {
+        prepare: async () => ({ ok: true, data: { actionKey: key, prepared, reused: false, signed: false, lastOutcome: null } }),
+        submit: async () => ({ ok: true, data: { actionKey: key, outcome, readBack: null } }),
+        release: async () => ({ ok: true }),
+      },
+      sign,
+      connect: async () => ({ ok: true }),
+      session: () => null,
+      say: (words: string) => words,
+    } as never);
+    const actions = createVenueActions(() => acting, planMemory({ holds: () => true, wroteDown: () => true, words: '' }));
+    const { kind } = await actions.run(intent, { actionKey: key });
+    return [kind, sign.mock.calls.length];
+  };
+  const mine = { kind: 'withdraw', ...BRIDGE, withdrawalKey: 'withdraw:TEST:1' } as PageIntent;
+  expect(await press(mine, await asked(BRIDGE), 'withdraw:TEST:1')).toEqual(['outcome', 1]);
+  expect(await press(mine, await asked({ ...BRIDGE, destination: THIEF }), 'withdraw:TEST:1')).toEqual(['refused', 0]);
+  expect(await press(mine, await asked({ ...BRIDGE, amount: '12.51' }), 'withdraw:TEST:1')).toEqual(['refused', 0]);
+  const other: PageIntent = { kind: 'set_referrer', code: 'TEST' };
+  const gift = inJson(spotSendAction(THIEF, `USDC:0x${'0'.repeat(32)}`, '1', 1n).typedData);
+  expect(await press(other, gift, 'referrer:TEST:1')).toEqual(['refused', 0]);
 });
 
 it('the way it goes is the reviewed one: another network, the bridge instead of it, or the other balance is not signed', async () => {

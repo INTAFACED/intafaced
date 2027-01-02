@@ -22,7 +22,6 @@ export const restoreWatermarkReadSchema = z.object({
 export type RestoreWatermarkRead = z.infer<typeof restoreWatermarkReadSchema>;
 
 export const restoreWatermarkReadInputSchema = z.object({ asOf: z.string().datetime({ offset: true }) }).strict();
-export type RestoreWatermarkReadInput = z.infer<typeof restoreWatermarkReadInputSchema>;
 
 export interface RestoreStampView {
   readonly service: string;

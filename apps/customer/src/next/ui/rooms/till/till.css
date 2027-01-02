@@ -46,6 +46,11 @@
     color: var(--w2);
     font-size: var(--rk-small);
   }
+  & .till-who {
+    color: var(--w1);
+    font-size: 17px;
+    font-weight: 560;
+  }
   & svg[role='img'] {
     display: block;
     align-self: center;
@@ -270,6 +275,33 @@
     inset: -14px -12px;
   }
 }
+/* What came by phone and what lies in the drawer stand beside each other, and are never one figure. */
+.till-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  & .rk-sum {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  & > div + div {
+    border-inline-start: 1px solid rgba(var(--t3), 0.12);
+    padding-inline-start: 12px;
+  }
+}
+/* The change is what whoever stands at the drawer reads next. */
+.rm .till .till-change {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  & strong {
+    font-size: 24px;
+    font-weight: 560;
+    color: var(--w1);
+    font-variant-numeric: tabular-nums;
+  }
+}
 /* A day's book: a word and its rupiah on one line. */
 .rm .till .till-sums {
   display: grid;
@@ -286,6 +318,16 @@
   }
   & dd {
     font-variant-numeric: tabular-nums;
+  }
+  & .all {
+    border-top: 1px solid rgba(var(--t3), 0.12);
+    margin-top: 4px;
+    padding-top: 6px;
+    & dt,
+    & dd {
+      color: var(--w1);
+      font-weight: 560;
+    }
   }
 }
 .rm .till .till-gaps {
@@ -335,6 +377,29 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+/* Each count of the drawer: who and how much at the start, whether it fits at the end, and who had it before under both. */
+.rm .till .till-counts {
+  display: grid;
+  margin-top: 8px;
+  list-style: none;
+  text-align: start;
+  font-size: var(--rk-small);
+  & li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    padding-block: 7px;
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & b {
+    font-weight: 560;
+  }
+  & small {
+    grid-column: 1 / -1;
+    color: var(--w2);
+    font-size: inherit;
+  }
+}
 /* Everybody who works at the till. */
 .rm .till .till-staff {
   display: grid;
@@ -358,6 +423,10 @@
   & span {
     color: var(--w2);
     font-size: var(--rk-small);
+  }
+  & small {
+    display: block;
+    text-align: end;
   }
 }
 /* What was sold lately, one press each: quieter than the price it fills in. */

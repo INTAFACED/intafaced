@@ -1,9 +1,9 @@
 export default {
   name: 'Bank money',
   called: ['spaces', 'pots', 'shared pot', 'bank transfer', 'schedules', 'iban', 'auto invest'],
-  for: 'Holds everyday money: spaces, shared pots, transfers, schedules and money added from a bank.',
+  for: 'Everyday money at a partner bank: spaces, shared pots, transfers, schedules and money from a bank.',
   never: [
-    'Every movement is one booking in the ledger, never a balance of its own.',
+    'We hold none of it: a balance is the sum of its moves at the partner.',
     'A schedule pays once for each date.',
     'Our part of a shop payment goes back with a refund.',
     'Only its owner hears that a bill didn’t go out, once, and never while it may have left.',

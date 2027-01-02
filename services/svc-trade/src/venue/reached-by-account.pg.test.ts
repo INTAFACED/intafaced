@@ -77,7 +77,7 @@ describe('a daily limit that was reached on one practice account', () => {
     await w.signal(run, 'long');
     await w.first.runs.tick();
     expect((await w.look(run.subAccount)).positions).toEqual([]);
-    expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: you reached your own limit of $50 for today');
+    expect((await w.first.store.latestSignal(run))?.outcome).toBe('not opened: you reached your daily loss limit of $50');
 
     // The next day is a new one there too.
     w.wait(24 * 60 * 60 * 1000);

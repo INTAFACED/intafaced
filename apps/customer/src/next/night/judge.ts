@@ -5,4 +5,4 @@ import type { Facts } from './facts';
 
 export { nextAt, type Judged } from '@intafaced/spendable/night/judge';
 const bare: How['bare'] = (trades) => bareTradesLine(trades)?.words ?? null;
-export const judge = (f: Facts, how: Omit<How, 'bare'> = {}): Judged => judged(f, { ...how, bare });
+export const judge = (f: Facts, how: How = {}): Judged => judged(f, { bare, ...how });

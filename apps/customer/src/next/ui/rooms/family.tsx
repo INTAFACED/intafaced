@@ -1,7 +1,8 @@
 /** What Pay, Card, Get paid and Your AI share, so that the four are one family: a figure, a mark with a letter, a choice, and an answer that is read again and again. */
 import { noBetter, noLess } from '../../base/cents.ts';
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { cmp, sub } from '../../base/dec.ts';
+import { cmp, mul, places, sub } from '../../base/dec.ts';
+import { money as plainly } from '../../base/format.ts';
 import { ENGLISH, useSpeech, type Speech } from '../../speech/speech.ts';
 import { cash } from '../columns/kit.tsx';
 import type { Dec } from '../../plug.ts';
@@ -35,9 +36,15 @@ export function afterSays(
 /** 20 stands as $20, and $20.50 stays. */
 export const brief = (of: Dec): string => cash(of).replace(/\.00$/, '');
 
+/** A share of one as a percentage, with every digit it has: a fee is never rounded. */
+export const percentOf = (share: Dec): string => {
+  const a = mul(share, '100', 'half-up');
+  return `${plainly(a, { places: places(a) })}%`;
+};
 /** The one figure of a pane. Its cents stand back. */
 export function Sum({ children }: { children: string }): JSX.Element {
-  const mark = useSpeech().lang === 'es' ? ',' : '.',
+  // "Rp 45.000" is forty-five thousand in Indonesian: the dot there stands before no cents.
+  const mark = useSpeech().lang === 'en' ? '.' : ',',
     [whole, cents] = children.split(mark);
   return (
     <strong className="rk-sum">
@@ -96,21 +103,27 @@ export interface Asked<T> {
   readonly lost: number | null;
   again(): Promise<void>;
 }
+/** After a question nobody answered, so a till says "can't read" no longer than that once its connection is back. */
+const SOON_MS = 3_000;
 /** Asks now, again every so often while the page is seen, and at once when `again` is called. An answer that doesn't come leaves the last one standing, and `lost` says since when. */
 export function useAsked<T>(ask: () => Promise<T>, everyMs: number | null): Asked<T> {
   // Each answer keeps its question, so that the card before this one never answers for it.
   const [got, set] = useState<{ to: unknown; is: T } | null>(null),
     [lost, lose] = useState<{ to: unknown; at: number } | null>(null),
     turn = useRef(0),
+    failed = useRef(false),
     again = useCallback(async (): Promise<void> => {
       const mine = ++turn.current;
       try {
         const next = await ask();
         if (turn.current !== mine) return;
+        failed.current = false;
         set({ to: ask, is: next });
         lose(null);
       } catch {
-        if (turn.current === mine) lose((was) => (was?.to === ask ? was : { to: ask, at: Date.now() }));
+        if (turn.current !== mine) return;
+        failed.current = true;
+        lose((was) => (was?.to === ask ? was : { to: ask, at: Date.now() }));
       }
     }, [ask]);
   useEffect(() => {
@@ -118,18 +131,21 @@ export function useAsked<T>(ask: () => Promise<T>, everyMs: number | null): Aske
       gone = false;
     const next = async (): Promise<void> => {
       if (!document.hidden) await again();
-      if (!gone && everyMs !== null) timer = setTimeout(() => void next(), everyMs);
+      if (!gone && everyMs !== null) timer = setTimeout(() => void next(), failed.current ? Math.min(everyMs, SOON_MS) : everyMs);
     };
     const seen = (): void => {
       if (!document.hidden) void again();
     };
     void next();
     document.addEventListener('visibilitychange', seen);
+    // Back in reach: what couldn't be read is read at once, and not at the next turn.
+    window.addEventListener('online', seen);
     return () => {
       gone = true;
       turn.current += 1;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('online', seen);
     };
   }, [again, everyMs]);
   return { is: got?.to === ask ? got.is : undefined, lost: lost?.to === ask ? lost.at : null, again };

@@ -24,5 +24,3 @@ export const PROTOCOL_AMM_PAIRS = defineProcedure({
   output: protocolSwapPairsOutputSchema,
   samples: [{ verdict: 'accept' }],
 });
-
-export const PROTOCOL_AMM_PROCEDURES = [PROTOCOL_AMM_PAIRS] as const;

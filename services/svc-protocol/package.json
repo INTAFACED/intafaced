@@ -28,6 +28,7 @@
     "@intafaced/money-contract": "workspace:*",
     "@intafaced/money-math": "workspace:*",
     "@intafaced/onchain-desk-contract": "workspace:*",
+    "@intafaced/personal-pay-vault": "workspace:*",
     "@intafaced/real-money-lock": "workspace:*",
     "@intafaced/savings-pool": "workspace:*",
     "@intafaced/telemetry": "workspace:*",

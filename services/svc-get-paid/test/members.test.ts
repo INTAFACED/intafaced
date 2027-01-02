@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { browserOf } from '../src/ids.js';
+import { termsOf, type PaymentRow } from '../src/rows.js';
 import { newKey, signWith } from './practice-town/people.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
@@ -300,6 +301,29 @@ describe('a member', () => {
       expect([await w.balance(maya), await w.balance(sam)]).toEqual([usd(50), usd(50)]);
     },
   );
+
+  // Catches: a signed stop that is thrown away without a word, because the payment still stood there as arrived when they pressed.
+  it('they stop a payment at the very moment the network takes it back: what they signed for it counts', async () => {
+    const [maya, sam] = await Promise.all([w.person('maya'), w.person('sam', 50)]);
+    const offer = await w.offer(maya);
+    const id = await w.buy(sam, offer.code);
+    const { payments } = await w.until('it to arrive', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    const payment = payments[0]?.id ?? '';
+    const rowOf = async () => {
+      const [row] = await w.app.sql<PaymentRow[]>`SELECT * FROM payments WHERE id = ${payment}`;
+      if (row === undefined) throw new Error('no payment');
+      return row;
+    };
+    const there = await rowOf();
+    await w.ok(sam, call.BUY_STOP, { params: { id }, body: {} });
+    await w.chain.replace(Number((await w.chain.read.getBlockNumber()) - (there.seen_block ?? 0n)) + 1);
+    await until('it to be gone', rowOf, { good: (row) => row.seen === null });
+    const toSign = [{ id: payment, typedData: w.app.network.stopData(termsOf(there)) }];
+    await w.ok(sam, call.BUY_STOP_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
+    await until('the token to have heard it', rowOf, { good: (row) => row.seen === 'stopped' });
+    await w.finish();
+    expect([await w.balance(maya), await w.balance(sam)]).toEqual([0n, usd(50)]);
+  });
 
   // Catches: a buyer who is told that nothing was signed, because the answer to a yes that was heard got lost.
   it('the same yes a second time changes nothing, and signs no month that wasn’t in it', async () => {

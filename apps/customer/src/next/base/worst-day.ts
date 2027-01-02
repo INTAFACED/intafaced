@@ -11,7 +11,7 @@ import { noBetter, noLess, usd } from './cents.ts';
 import { NEAR_LIQUIDATION, NO_STOP_FALLBACK_MOVE, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
-import { behindEnd } from './cover.ts';
+import { behindEnd, onOurServer } from './cover.ts';
 import { add, cmp, div, inUnits, isDec, max, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -336,23 +336,33 @@ export function nearLiquidationLine(
   };
 }
 
+/** What is wrong with its protection, without what that could cost. */
+export function protectionLead({
+  coin,
+  side,
+  kind,
+  coveredShare,
+}: Pick<UnprotectedLineInput, 'coin' | 'side' | 'kind' | 'coveredShare'>): string {
+  const guard = stopNoun(side);
+  return kind === 'late-stop'
+    ? `${coin} ${guard} doesn’t clear liquidation.`
+    : kind === 'part-stop'
+      ? `${coin} ${guard} only covers ${coveredShare ?? 'part of it'}.`
+      : kind === 'unsure-stop'
+        ? `${coin} ${guard} may not hold.`
+        : kind === 'server-stop'
+          ? onOurServer(coin)
+          : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
+}
+
 /**
  * Build the single honest sentence + capped dollar cost for an unprotected trade.
  * Shared verbatim by Home, Desk, Search line (⌘K / ASK), Raycast, and REPLAY.
  */
 export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineResult {
-  const { coin, side, bareSize, mark, kind, coveredShare, maxLoss, worstDay } = input;
+  const { coin, side, bareSize, mark, kind, maxLoss, worstDay } = input;
   const guard = stopNoun(side);
-  const lead =
-    kind === 'late-stop'
-      ? `${coin} ${guard} doesn’t clear liquidation.`
-      : kind === 'part-stop'
-        ? `${coin} ${guard} only covers ${coveredShare ?? 'part of it'}.`
-        : kind === 'unsure-stop'
-          ? `${coin} ${guard} may not hold.`
-          : kind === 'server-stop'
-            ? `${coin} ${guard} waits on our server and not at the exchange.`
-            : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
+  const lead = protectionLead(input);
 
   if (!posDec(bareSize) || !posDec(mark) || !posDec(maxLoss)) {
     const unreadTail =

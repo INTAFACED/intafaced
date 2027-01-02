@@ -4,10 +4,10 @@ import { Affords } from '../columns/afford.tsx';
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
-import { add, neg, round, sign, sub } from '../../base/dec.ts';
+import { add, cmp, neg, round, sign, sub } from '../../base/dec.ts';
 import { goesItself } from '../../base/distance.ts';
 import { AHEAD_FOOT, STOP_SAYS, reviewStop, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
-import { draftExitSide } from '../../base/stop-words.ts';
+import { draftExitSide, metNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -41,17 +41,22 @@ const AT: Record<Where, string> = {
   orders: 'in your wallet for orders',
 };
 /**
- * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is
- * still being read, or where it couldn't be: a sum of what nobody read is no zero.
+ * What is left of it once so much has gone. Null: less lies there, so nothing can be said before the rest is. How much savings put in then, only their
+ * service says: with what is missing comes what stays ready in the wallet.
  */
-export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: string; before: Dec; after: Dec } | null {
+export const leftOf = (before: Dec, goes: Dec): Dec | null => (cmp(goes, before) > 0 ? null : sub(before, goes));
+/**
+ * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is
+ * still being read, or where it couldn't be: a sum of what nobody read is no zero. `after` null: more is to leave the wallet than lies there.
+ */
+export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: string; before: Dec; after: Dec | null } | null {
   const read = known(plug.holdings.read());
   if (!read || isUnread(plug, where, asset)) return null;
   const all = read.filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
   if (!all.length && by.startsWith('-')) return null;
   const before = all.reduce<Dec>((n, h) => add(n, h.amount, h.borrowed?.amount ?? '0'), '0'),
-    after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
-  return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
+    left = by.startsWith('-') ? leftOf(before, neg(by)) : add(before, by);
+  return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: left ?? (where === 'wallet' ? null : '0') };
 }
 
 /** The label of a price, until that isn't of now: then it says of when it is, in the words of the room's top line (#20800). `id`: its market, or null for the whole list. */
@@ -164,7 +169,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {v.targets?.map((one) => (
           <Pair
             key={one.at}
-            name={`${many(one.size, 5)} ${b} at target ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}
+            name={`${many(one.size, 5)} ${b} at take profit ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}
             t={tone(one.makes)}
           >
             <Makes of={one.makes} bare={undefined} />
@@ -186,7 +191,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {v.fee ? <Pair name="Fee">{costs(v.fee)}</Pair> : null}
         {v.arrives ? <Pair name="You get">{arrives(v.arrives)}</Pair> : null}
       </dl>
-      {trouble ? null : <Affords plug={plug} draft={draft} v={v} className="a-words" />}
+      {/* What they can allow right here is no reason to keep from them whether they can afford it. */}
+      {v.problems.some((p) => !p.next) ? null : <Affords plug={plug} draft={draft} v={v} className="a-words" />}
     </>
   );
 }
@@ -244,7 +250,7 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
           {sum(v.arrives)}
         </Pair>
         {v.takes ? <Pair name="Takes about">{v.takes < 90 ? `${v.takes} s` : `${Math.round(v.takes / 60)} min`}</Pair> : null}
-        {rest ? <Pair name={`${rest.name} then`}>{sum(rest.after)}</Pair> : null}
+        {rest?.after ? <Pair name={`${rest.name} then`}>{sum(rest.after)}</Pair> : null}
       </dl>
     </>
   );
@@ -305,11 +311,11 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
       ) : null}
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name={stopEndName}>{stops}</Pair> : null}
-      {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
+      {targets ? <Pair name="Reach take profit">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
       {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}
       {gone ? (
-        <Pair name="Closed by force" t="down">
+        <Pair name="Liquidation" t="down">
           {gone}
         </Pair>
       ) : null}
@@ -326,10 +332,12 @@ export const onTheWay = (plug: Plug, { ends, own, opened }: Pick<If, 'ends' | 'o
   const at = (market: string | null, price: Dec): string => priced(market ? (marketsBy(plug).get(market) ?? null) : null, price);
   return [
     ...[...ends, ...opened].flatMap((e) =>
-      (e.met ?? []).flatMap((x) => (x.what !== e.ends ? [`${baseOf(plug, e.market)} ${x.what} at ${at(e.market, x.price)}`] : [])),
+      (e.met ?? []).flatMap((x) => (x.what !== e.ends ? [`${baseOf(plug, e.market)} ${metNoun(x.what)} at ${at(e.market, x.price)}`] : [])),
     ),
     ...own.flatMap((c) =>
-      c.met.flatMap((x) => (x.what === 'buy' || !c.ends ? [`${c.asset} coin, ${x.what} at ${at(c.market, x.price)}`] : [])),
+      c.met.flatMap((x) =>
+        x.what === 'buy' || !c.ends ? [`${c.asset} coin, ${metNoun(x.what, 'coin')} at ${at(c.market, x.price)}`] : [],
+      ),
     ),
   ].join(', ');
 };

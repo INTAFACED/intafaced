@@ -6,18 +6,21 @@ import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import type { MoneyReviewed } from '../../../plug/money.ts';
-import { paydayLimit, payable } from '../../../base/payday-bills.ts';
+import { paydayLimit, paydayTo, payable } from '../../../base/payday-bills.ts';
 import type { BillEstimate, DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, useBankDesk, type BillForm } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
-import { OnItsWay, underWay, useFollowed } from './on-its-way.tsx';
-import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
+import { OnItsWay, useFollowed, useUnderWay, useWalletFee } from './on-its-way.tsx';
+import { ReadyNow, ThisWeek } from './ready.tsx';
+import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf, walletAlone } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Opens, Row, Spread, Three } from './row.tsx';
 import { Dollars, ReviewMoney as Money } from './report.tsx';
 import { aboveBillLimit, Delay, type BillDraft, type Setup } from './setup.tsx';
 
+/** What is asked back before it is saved. */
+type Asked = Exclude<PaydayEdit, { kind: 'skip' | 'early' }>;
 type SetupProps = { setup?: Setup | undefined };
 /** What this sheet can say about the week. `none`: there is no weekly payday for whoever looks. */
 export type Week = { is: 'none' } | { is: 'loading' | 'unread' } | { is: 'known' | 'old'; plan: PaydayPlan };
@@ -38,7 +41,7 @@ const WAITS = {
   loading: 'Reading your Friday and your bills…',
   unread: 'Your Friday and your bills can’t be read right now. What is set aside stays set aside.',
 };
-export function PracticePlan({ setup }: SetupProps): JSX.Element | null {
+export function PracticePlan({ setup, inline = false }: SetupProps & { inline?: boolean }): JSX.Element | null {
   const week = useWeek();
   if (week.is === 'none') return null;
   if (!('plan' in week))
@@ -48,11 +51,11 @@ export function PracticePlan({ setup }: SetupProps): JSX.Element | null {
       </p>
     );
   // The same sheet while the bank is asked again: what somebody has typed or is about to confirm stays where it is.
-  return <Plan plan={week.plan} setup={setup} asking={week.is === 'old'} />;
+  return <Plan plan={week.plan} setup={setup} inline={inline} asking={week.is === 'old'} />;
 }
 
 const sameName = (a: DueBill, b: DueBill) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
-function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & SetupProps): JSX.Element {
+function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boolean; inline: boolean } & SetupProps): JSX.Element {
   const plug = usePlug();
   const halted = useHalted();
   const desk = useBankDesk();
@@ -64,7 +67,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const [name, label] = useState('');
   const [amount, setAmount] = useState('');
   const [day, date] = useState('');
-  const [ask, review] = useState<Exclude<PaydayEdit, { kind: 'skip' }> | null>(null);
+  const [ask, review] = useState<Asked | null>(null);
   const [estimate, setEstimate] = useState<BillEstimate | null | undefined>();
   const estimating = useRef('');
   const [busy, wait] = useState(false);
@@ -99,11 +102,14 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const { move: pending, may: ready } = readyOf(plan);
   const spending = useLive(plug.spend?.now ?? NOT_YET);
   const trading = useLive(plug.spend?.trading ?? NOT_YET);
-  const money = moneyOf(plan, spending, trading, halted);
+  const isWallet = paydayTo(plan) === 'wallet';
+  const money = moneyOf(plan, spending, trading, halted, useWalletFee());
+  // The bank says it where there is one. Where none is connected, their own money does.
+  const onlyWallet = desk.is ? !!desk.is.home.onlyWallet : walletAlone(plan, spending);
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const followed = useFollowed();
-  const going = underWay(followed, pending?.moveKey);
+  const going = useUnderWay(pending?.moveKey);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
   const canReserve =
     name.trim() !== '' &&
@@ -125,10 +131,16 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
       return;
     }
     if (!saved) {
-      tell('The bank didn’t confirm. Check the list, then retry here with the same request.');
+      tell(
+        change.kind === 'early'
+          ? 'Nothing was prepared. Check your Friday, then try again.'
+          : 'The bank didn’t confirm. Check the list, then retry here with the same request.',
+      );
       return;
     }
     review(null);
+    // On the phone the press that moves it stands at the top of Money, above this sheet.
+    if (change.kind === 'early') return tell(inline ? 'Ready. Move it at the top of Money.' : '');
     if (change.kind === 'bill' && change.action === 'cancel') stop(change.id);
     if (typeof saved === 'object' && 'paid' in saved) {
       tell('Already paid to a made-up company. It can’t be cancelled any more. Receipt · ' + saved.paid);
@@ -158,18 +170,14 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
       tell('Cancellation requested. Check Spending again when the bank confirms the release.');
       return;
     }
-    tell(
-      change.kind === 'bill' && change.action === 'cancel'
-        ? 'Cancelled. Checking Spending.'
-        : 'Saved. Checking the bank for the latest amounts.',
-    );
+    tell(change.kind === 'bill' && change.action === 'cancel' ? 'Cancelled. Checking Spending.' : 'Saved. Reading the latest amounts.');
     if (change.kind === 'bill' && change.action === 'reserve') {
       label('');
       setAmount('');
       date('');
     }
   }
-  const start = (change: Exclude<PaydayEdit, { kind: 'skip' }>) => {
+  const start = (change: Asked) => {
     stop(null);
     tell('');
     stand(change.kind === 'wallet' ? 'wallet' : change.kind === 'rule' ? 'friday' : change.action === 'cancel' ? change.id : 'bill');
@@ -201,7 +209,8 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const asked = (here: string): JSX.Element | null => {
     // A line that is gone, or that has its own questions, leaves its answer at the end of the list.
     const gone =
-      !['friday', 'wallet', 'bill'].includes(spot) && !open.some((b) => b.id === spot && !b.bankRouted && billGoes(b).is !== 'asks');
+      !['friday', 'wallet', 'bill', 'early'].includes(spot) &&
+      !open.some((b) => b.id === spot && !b.bankRouted && billGoes(b).is !== 'asks');
     const mine = spot === here || (here === 'end' && gone);
     if (!mine || (!ask && !said)) return null;
     return (
@@ -354,12 +363,21 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
       <Three
         of={[
           ['Comes in', comesIn(plan, money, going)],
-          ['Promised', promised(plan.bills)],
+          ['Promised', promised(plan.bills, reminders?.length)],
           ['Left for you', leftOver(money, plan.bills)],
         ]}
       />
       <Spread of={money} bills={plan.bills} />
-      {spend && plug.money ? (
+      {isWallet ? (
+        // On the phone the press stands at the top of Money already, so only leaving the week out is left here.
+        inline ? (
+          pending && rule && !going ? (
+            <SkipWeek key={'skip:' + pending.moveKey} week={pending} rule={rule} />
+          ) : null
+        ) : (
+          <ReadyNow plan={plan}>{pending && rule ? <SkipWeek week={pending} rule={rule} /> : null}</ReadyNow>
+        )
+      ) : spend && plug.money ? (
         <>
           <OnItsWay of={followed} />
           {pending && rule && halted && !going ? (
@@ -384,6 +402,24 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
           ) : null}
         </>
       ) : null}
+      {isWallet &&
+      !pending &&
+      !halted &&
+      !ask &&
+      plan.early &&
+      !plan.paydayUnread &&
+      (rule?.earnings === 'share' || rule?.earnings === 'fixed') ? (
+        <ThisWeek
+          amount={plan.early.amount}
+          off={busy || asking}
+          press={() => {
+            tell('');
+            stand('early');
+            void save({ kind: 'early', weekday: rule.weekday, cap: rule.cap, earnings: rule.earnings! });
+          }}
+        />
+      ) : null}
+      {asked('early')}
       {plan.paydayUnread && wallets ? <div className="pd-check">{wallets}</div> : null}
       <div className="pd-list">
         {spend && plug.money ? (
@@ -391,11 +427,21 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             box={friday}
             mark={<Sign of="clock" />}
             name={rule ? 'Change my Friday' : 'Choose my Friday'}
-            under={rule ? <Friday rule={rule} /> : 'Each Friday, confirm the transfer from your gains to Spending.'}
+            under={
+              rule ? (
+                <Friday rule={rule} />
+              ) : isWallet ? (
+                'Each Friday, one press brings your share into your wallet.'
+              ) : (
+                'Each Friday, confirm the transfer from your gains to Spending.'
+              )
+            }
           >
             <p>
-              Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
-              fee.
+              Only net wins above the last high count. A loss has to be earned back first.{' '}
+              {isWallet
+                ? 'Nothing moves until you press, and what you don’t press stays ready.'
+                : 'You review each move to Spending, including the fee.'}
               {rule?.rewardedHigh !== undefined && rule.earnings !== 'paused' ? (
                 <>
                   {' '}
@@ -487,70 +533,77 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             Asking the bank again. Nothing can be changed until it answers.
           </p>
         ) : null}
-        <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="Check when it can leave. You can cancel before it goes.">
-          {desk.is?.home.unavailable ? (
-            <p>New bank payments will be available when the bank is back.</p>
-          ) : desk.is?.open ? (
-            <BillAccount
-              key={generation}
-              form={form}
-              desk={desk.is}
-              listed={open}
-              seed={{ label: name, amount, day }}
-              refresh={desk.again}
-              blocked={!!ask || busy || !!desk.lost}
-            />
-          ) : (desk.is === undefined && plug.more) || open.some((b) => b.bankRouted) ? (
-            <p>
-              {desk.is
-                ? 'The bank takes no new bills right now. Those on the list stay as they are.'
-                : desk.lost && money.inHand && isZero(money.inHand)
-                  ? 'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.'
-                  : 'Checking your bank…'}
-            </p>
-          ) : (
-            <>
-              <div className="pd-grid bill">
-                <label>
-                  Bill name
-                  <input disabled={!!ask} value={name} maxLength={60} onChange={(e) => label(e.target.value)} />
-                </label>
-                <label>
-                  Bill in dollars
-                  <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
-                </label>
-                <label>
-                  Due date (UTC)
-                  <input disabled={!!ask} type="date" value={day} onChange={(e) => date(e.target.value)} />
-                </label>
-                <button
-                  type="button"
-                  className="press"
-                  disabled={!!ask || !canReserve}
-                  onClick={() =>
-                    start({
-                      kind: 'bill',
-                      action: 'reserve',
-                      id: crypto.randomUUID(),
-                      name: name.trim(),
-                      amount,
-                      dueAt: day + 'T00:00:00.000Z',
-                    })
-                  }
-                >
-                  Review bill
-                </button>
-              </div>
-              {!checkingDay ? (
-                <>
-                  <Delay amount={amount} date={day} />
-                  <p>No bank is connected here, so it goes to a made-up company. Nobody real is paid.</p>
-                </>
-              ) : null}
-            </>
-          )}
-          {asked('bill')}
-        </Opens>
+        {/* A bill is set aside in Spending. Whoever pays from the wallet alone pays one in Pay, and nothing waits here for it. */}
+        {onlyWallet ? (
+          plan.dollarsIn === 'wallet' ? (
+            <p className="pd-waits">Bills are only set aside from Spending. You spend from your own wallet.</p>
+          ) : null
+        ) : (
+          <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="Check when it can leave. You can cancel before it goes.">
+            {desk.is?.home.unavailable ? (
+              <p>New bank payments will be available when the bank is back.</p>
+            ) : desk.is?.open ? (
+              <BillAccount
+                key={generation}
+                form={form}
+                desk={desk.is}
+                listed={open}
+                seed={{ label: name, amount, day }}
+                refresh={desk.again}
+                blocked={!!ask || busy || !!desk.lost}
+              />
+            ) : (desk.is === undefined && plug.more) || open.some((b) => b.bankRouted) ? (
+              <p>
+                {desk.is
+                  ? 'The bank takes no new bills right now. Those on the list stay as they are.'
+                  : desk.lost && money.inHand && isZero(money.inHand)
+                    ? 'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.'
+                    : 'Checking your bank…'}
+              </p>
+            ) : (
+              <>
+                <div className="pd-grid bill">
+                  <label>
+                    Bill name
+                    <input disabled={!!ask} value={name} maxLength={60} onChange={(e) => label(e.target.value)} />
+                  </label>
+                  <label>
+                    Bill in dollars
+                    <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
+                  </label>
+                  <label>
+                    Due date (UTC)
+                    <input disabled={!!ask} type="date" value={day} onChange={(e) => date(e.target.value)} />
+                  </label>
+                  <button
+                    type="button"
+                    className="press"
+                    disabled={!!ask || !canReserve}
+                    onClick={() =>
+                      start({
+                        kind: 'bill',
+                        action: 'reserve',
+                        id: crypto.randomUUID(),
+                        name: name.trim(),
+                        amount,
+                        dueAt: day + 'T00:00:00.000Z',
+                      })
+                    }
+                  >
+                    Review bill
+                  </button>
+                </div>
+                {!checkingDay ? (
+                  <>
+                    <Delay amount={amount} date={day} />
+                    <p>No bank is connected here, so it goes to a made-up company. Nobody real is paid.</p>
+                  </>
+                ) : null}
+              </>
+            )}
+            {asked('bill')}
+          </Opens>
+        )}
       </div>
     </section>
   );
@@ -583,13 +636,14 @@ const REFUSED = {
   day: 'That’s more than can be set aside for bills in one day. Choose a smaller amount.',
   locked: 'The bank’s security lock is on. Try again when it lifts.',
   frozen: 'Your account is frozen. Try again after you unfreeze it.',
+  spending: 'Bills are paid from Spending, and you have none yet. Nothing was set aside.',
   date: 'Check the bill name and amount. Choose a future date within the next 366 days.',
 };
 // Keep the question and both buttons above the phone’s bottom bar.
 function showBillReview(el: HTMLDivElement | null) {
   el?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
 }
-function question(ask: Exclude<PaydayEdit, { kind: 'skip' }>): JSX.Element {
+function question(ask: Asked): JSX.Element {
   if (ask.kind === 'wallet')
     return (
       <>
@@ -629,7 +683,7 @@ const FROZEN_BILL = 'This bill won’t be paid. The money stays set aside until 
 export const billWords = (b: DueBill, now = Date.now(), frozen = false): string =>
   billSays(b, now, frozen) ??
   (b.stage === 'cancelled'
-    ? 'Cancelled. What was set aside is back in Spending.'
+    ? 'Cancelled. What was set aside is free again.'
     : b.receipt
       ? 'Paid. Receipt ' + b.receipt
       : 'The bank is checking its receipt. Don’t pay it a second time.');

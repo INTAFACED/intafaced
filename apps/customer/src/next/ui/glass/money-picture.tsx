@@ -10,9 +10,9 @@ import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
+import { SPENDING_STAYS, feeCoinWords, isFeeCoin, placesOf } from '../columns/can.ts';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, heldAt, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
+import { EARNS_HERE, heldAt, isWayIn, notSaid, useByName, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
   HouseIs,
@@ -73,7 +73,8 @@ export function Picture({
     people = useKnown(plug.money?.people) ?? [],
     ways = useSomeRead(plug.money?.ways),
     [near, point] = useState<string | null>(null),
-    of = (w: Where): Place | undefined => places.find((p) => p.where === w);
+    of = (w: Where): Place | undefined => places.find((p) => p.where === w),
+    spends = useSpending(of('spending')).stands;
   // Whose trading holds only a line or two sees below it what could stand there.
   const coins = usePart(seenOf(plug).holdings, (h) => [...new Set(h.filter((x) => x.asset !== 'USDC').map((x) => x.asset))].join()),
     own = 'value' in coins ? coins.value : '',
@@ -169,6 +170,7 @@ export function Picture({
         near={!!near}
         pull={pull ? { from: pull.from, to: good ? pull.over : null } : null}
         people={people}
+        spends={spends}
       />
       {pull ? (
         <div className={`f-pull${good ? ' good' : ''}`}>
@@ -313,8 +315,8 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
 });
 
 const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
-  positions: 'Behind trades',
-  orders: 'Behind orders',
+  positions: 'Margin in use',
+  orders: 'Held by orders',
   loan: 'Borrowed',
   lent: 'Lent out',
 };
@@ -354,7 +356,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         may && p?.read !== 'unknown' && (p?.stuck.length || because) ? (
           <button type="button" className="v-may" onClick={() => open('', { k: 'shift', from: 'trading', to: 'wallet' })}>
             <small>{may.label}</small>
-            <b>{may.amount === null ? NOT_SAID : cash(may.amount)}</b>
+            <b>{may.amount === null ? notSaid(p) : cash(may.amount)}</b>
           </button>
         ) : null
       }
@@ -368,7 +370,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             <p className="v-group" title={lies?.words}>
               <span className="name">
                 {coins.length === 1 ? 'One coin' : `${coins.length} coins`}
-                <span className="v-why">. Only dollars can leave</span>
+                <span className="v-why">. Only dollars can be withdrawn</span>
               </span>
               <span className="n">{lies ? cash(lies.amount) : ''}</span>
             </p>
@@ -383,7 +385,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             {held.map((s) => (
               <Held
                 key={s.why + s.words}
-                name={HELD[s.why] ?? s.words.replace(/^The exchange keeps it back$/, 'Kept back')}
+                name={HELD[s.why] ?? s.words.replace(/^Held back (by the exchange|for positions and orders)$/, 'Kept back')}
                 words={s.words}
                 amount={s.amount}
                 parts={s.parts}
@@ -400,9 +402,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
                 ? 'Your account is frozen.'
                 : Number(p.value)
                   ? may?.label === 'Can move now'
-                    ? 'All of it can trade or move to your wallet at once.'
-                    : 'All of it can trade or leave at once.'
-                  : 'Money here can trade at once.'}
+                    ? 'All of it is available to trade or withdraw to your wallet.'
+                    : 'All of it is available to trade or withdraw.'
+                  : 'Deposits are available to trade at once.'}
             </p>
             <nav className="do" aria-label="Your trading account">
               <button type="button" onClick={() => open('', { k: 'markets', buy: true })}>
@@ -414,7 +416,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
                 onClick={() => open('', Number(p.value) ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'add' })}
               >
                 <Sign of={Number(p.value) ? 'out' : 'in'} />
-                {Number(p.value) ? 'Move it to your wallet' : 'Add money'}
+                {Number(p.value) ? 'Withdraw' : 'Add money'}
               </button>
             </nav>
           </div>
@@ -484,6 +486,8 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
     coins = useLying(plug, 'wallet'),
     byName = useByName(p),
     on = useCountedOn();
+  useKnown(plug.money?.ways);
+  useKnown(plug.money?.feeCoinFrom);
   return (
     <Vessel
       where="wallet"
@@ -496,6 +500,13 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
         {coins.map((x) => (
           <Coin key={x.asset} asset={x.asset} where="wallet" size={x.size} />
         ))}
+        {coins
+          .filter((x) => isFeeCoin(plug, x.asset))
+          .map((x) => (
+            <p key={x.asset} className="v-group">
+              <span className="name">{feeCoinWords(plug, x.asset, `${x.asset} pays your wallet’s network fees`)}</span>
+            </p>
+          ))}
         {byName ? (
           <>
             <p className="v-group">
@@ -518,23 +529,33 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
         {!coins.length && p ? (
           <p className="v-none">
             {p.read === 'unknown'
-              ? 'What lies here can’t be read right now. It is still yours: only you hold the key.'
-              : 'Nothing lies here yet. Dollars you add come here, and only you hold the key.'}
+              ? 'Balance unknown right now. Only you hold the key.'
+              : 'No balance yet. Deposits arrive here. Only you hold the key.'}
           </p>
         ) : null}
       </div>
     </Vessel>
   );
 }
-function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element {
+/** Whether Spending has a card, and whether its dollars can't be moved from here. */
+function useSpending(p: Place | undefined): { stands: boolean; stays: boolean } {
   const plug = usePlug(),
+    places = useKnown(plug.money?.places),
     ways = useKnown(plug.money?.ways),
     gaps = useSomeRead(plug.money?.gaps),
+    /** Only once the partner said that nothing leads out of it: while it is silent, nobody knows. */ stays =
+      !placesOf(plug).includes('spending') && ways !== null && !gaps.some((g) => g.where === 'spending' && g.amount === null);
+  // Their dollars lie in their own wallet: nothing lies here, and nothing leads here. While that is still being read it isn't said that there is one.
+  return { stands: !!p || (!stays && !!places && ways !== null), stays };
+}
+function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element | null {
+  const plug = usePlug(),
+    ways = useKnown(plug.money?.ways),
     full = (ways ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
     moves = placesOf(plug).includes('spending'),
     may = useLeaves(p),
-    /** Only once the partner said that nothing leads out of it: while it is silent, nobody knows. */ stays =
-      !moves && ways !== null && !gaps.some((g) => g.where === 'spending' && g.amount === null);
+    { stands, stays } = useSpending(p);
+  if (!stands) return null;
   return (
     <Vessel
       where="spending"
@@ -546,7 +567,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
         moves && may && p?.stuck.length ? (
           <span className="v-may">
             <small>{may.label}</small>
-            <b>{may.amount === null ? NOT_SAID : cash(may.amount)}</b>
+            <b>{may.amount === null ? notSaid(p) : cash(may.amount)}</b>
           </span>
         ) : null
       }

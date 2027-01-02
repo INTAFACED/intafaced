@@ -7,6 +7,13 @@
   grid-template: minmax(0, 1fr) 262px / minmax(0, 1.32fr) minmax(0, 1fr) 404px;
   grid-template-areas: 'flow flow hand' 'lately months hand';
 }
+/* How tall the lower row is in a low window. A long month that has something to explain gets room for its note, so that its last lines stay in sight. */
+.money {
+  --under: 212px;
+  &:has(.mo-foot.low .words:not(:empty)):has(.mo-line:nth-child(9)) {
+    --under: 240px;
+  }
+}
 .money .flow {
   grid-area: flow;
 }
@@ -160,6 +167,8 @@
   container-type: inline-size;
   /* Ten pixels for each part, so that 10em in a question to this box are a hundred pixels for each. Nothing here is written in this size. */
   font-size: calc(var(--parts, 1) * 10px);
+  /* Chrome asks the 10em question again only when the box changes its size, not its letters: without this hair a fourth part that comes later never gets its rows. */
+  padding-inline-end: calc(var(--parts, 1) * 0.05px);
 }
 .money .m-keys em {
   font-style: normal;
@@ -278,29 +287,41 @@
 .money .m-keys:is(.many, .most) button {
   flex: 1 1 auto;
 }
+/* So does any number of them in a narrow box: an equal part is too small there for "Protected money". */
+@container (max-width: 500px) {
+  .money .m-keys button {
+    flex: 1 1 auto;
+  }
+  /* Where even their own widths don't fit, the last one goes under the others. Without this they ran into each other (#22802). */
+  .money .m-keys:not(:has(> :nth-child(4))) {
+    flex-wrap: wrap;
+  }
+}
 /* Four parts or more that have less than a hundred pixels each stand in rows: the name, and under it the sum with what can be done with it. The bar over them shows the shares. */
 @container (max-width: 10em) {
   .money .m-keys:has(> :nth-child(4)) {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+    /* Never one under the other: six of them in one column were 270 px high and pushed the cards below over the months (#22765). */
+    grid-template-columns: repeat(auto-fit, minmax(min(136px, 50% - 2px), 1fr));
     gap: 0 4px;
     & button {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
+      display: flex;
+      flex-wrap: wrap;
       column-gap: 5px;
       align-items: baseline;
+      align-content: start;
       padding-block: 2px 3px;
     }
     & span {
-      grid-column: 1 / -1;
+      flex: 0 0 100%;
     }
     & b {
       font-size: 13px;
       line-height: 17px;
     }
+    /* Beside a long sum there is no room for "not counted", so it goes under it, whole. */
     & small {
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
     }
     & em:is(.whole, .share) {
       display: none;
@@ -694,6 +715,15 @@
   }
   & .n {
     color: var(--w2);
+  }
+}
+/* What can't leave is said over the coins. Without room for it in one line it goes on in a second. */
+.money .v-coins .v-group {
+  height: auto;
+  min-height: 26px;
+  line-height: 15px;
+  & .name {
+    white-space: normal;
   }
 }
 .money .v-held .v-row ~ .v-group {
@@ -2014,6 +2044,34 @@
     display: none;
   }
 }
+/* What it costs to send to an address is read before the press, so the form has the whole hand where it would stand behind its own button. */
+@media (max-height: 1040px) {
+  .money .hand:has([data-to='address']) > .m-hand ~ * {
+    display: none;
+  }
+  .money .hand:has([data-to='address']) > .m-hand.m-hand {
+    flex: 1 1 0;
+  }
+}
+@media (max-height: 800px) {
+  .money [data-to='address'] .m-chips {
+    display: none;
+  }
+}
+.money .m-whom {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  & button {
+    flex: none;
+    font-size: 11.5px;
+    font-weight: 560;
+    white-space: nowrap;
+    color: var(--w1);
+  }
+}
 .money .m-scroll > .review:has(.r-foot) {
   flex: 1 0 auto;
   animation: none;
@@ -2282,6 +2340,37 @@
     & :is(.name, .n) {
       line-height: 12px;
     }
+    /* A row this low is shorter than its letters: cut off a long name at its end, never the tail of a g. */
+    & .name {
+      overflow: clip visible;
+    }
+  }
+}
+/* Lines that don't fit one under the other: two columns, read down and then across, and no bars. A row gives up height only as far as it can still be read. */
+.money .mo-lines.two {
+  flex: 0 1 auto;
+  min-height: calc(var(--rows) * 13px);
+  margin-block: auto;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--rows), minmax(13px, 16px));
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 10px;
+  & .mo-line {
+    gap: 4px;
+    min-height: 0;
+    & > i {
+      display: none;
+    }
+    & .n {
+      width: auto;
+    }
+    & .name {
+      flex: 1 1 0;
+      min-width: 0;
+      overflow: clip visible;
+      text-overflow: ellipsis;
+    }
   }
 }
 /* Under the last line, so the button never lies over a figure. */
@@ -2296,20 +2385,41 @@
     min-width: 0;
     padding: 0;
   }
-  /* Two lines beside the buttons. A longer note is read under the pointer, and in the file. */
+  /* Over the buttons, with the whole width: beside them a note of a few words was cut off. What is longer than five lines scrolls. */
+  &.low {
+    flex-wrap: wrap;
+    justify-content: end;
+    row-gap: 4px;
+  }
   &.low .words {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    flex: 1 0 100%;
+    max-height: 65px;
+    overflow-y: auto;
+    scrollbar-width: thin;
     line-height: 13px;
-    overflow: hidden;
+    &:empty {
+      display: none;
+    }
   }
   & button {
     flex: none;
     --bh: 24px;
     --bp: 10px;
     --bf: 11px;
+  }
+}
+/* Beside the buttons a narrow card leaves its note a strip of few words and many lines. There it stands over them too. */
+@container months (max-width: 400px) {
+  .money .mo-foot:not(.low) {
+    flex-wrap: wrap;
+    justify-content: end;
+    row-gap: 4px;
+    & .words {
+      flex: 1 0 100%;
+      &:empty {
+        display: none;
+      }
+    }
   }
 }
 /* What is left under the form. The box itself is as tall as its lines. */
@@ -2594,7 +2704,7 @@
 }
 @media (max-height: 900px) {
   .money {
-    grid-template-rows: minmax(0, 1fr) 212px;
+    grid-template-rows: minmax(0, 1fr) var(--under);
   }
   .money .v-in .list :is(.v-coin, .v-row) {
     min-height: 21px;
@@ -2728,7 +2838,7 @@
 /* One line of people, whole, and not a second one cut in half. The heading leads to all of them. */
 @media (max-height: 840px) {
   .money {
-    grid-template-rows: minmax(474px, 1fr) minmax(0, 212px);
+    grid-template-rows: minmax(474px, 1fr) minmax(0, var(--under));
   }
   .money .p-one:nth-child(n + 2):not(:last-child) {
     display: none;
@@ -2752,7 +2862,7 @@
 /* A low window, such as a laptop's at 125 or 150 %: the picture keeps the height its roads need, and the lower row takes what is left. */
 @media (max-height: 750px) {
   .money {
-    grid-template-rows: minmax(456px, 1fr) minmax(0, 212px);
+    grid-template-rows: minmax(448px, 1fr) minmax(0, 212px);
   }
   /* Five lines and the file button fit together at 641px. Longer statements scroll above the button. */
   .money .months .mo-in {
@@ -2762,42 +2872,25 @@
     padding-top: 2px;
   }
 }
+/* Here the months need more width than what moved lately: in two columns with their names whole, and the note and the buttons under them. */
+@media (min-width: 1161px) and (max-width: 1660px) and (max-height: 800px), (min-width: 1161px) and (max-width: 1400px) {
+  .money {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr) 372px;
+  }
+}
+/* The heading gives its height to the lines. */
+@media (max-height: 800px) {
+  .money > :is(.lately, .months) > .title {
+    height: 32px;
+    padding-top: 0;
+  }
+}
 @media (max-height: 710px) {
-  /* Every line of the month at once, in two columns, where one below the other would leave the last ones out of sight. */
-  .money .months .mo-lines {
-    display: block;
-    /* As tall as its lines: a limit would put the last ones into a third column, out of sight. */
-    flex: none;
-    margin-block: auto;
-    columns: 2;
-    column-gap: 26px;
-  }
-  .money .months .mo-line {
-    gap: 8px;
-    height: 16px;
-    break-inside: avoid;
-    & > i {
-      display: none;
-    }
-    & .n {
-      width: auto;
-    }
-    & .name {
-      flex: 1 1 0;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-  }
   .money .m-rest {
     display: none;
   }
   .money .m-hand {
     flex: 1;
-  }
-  .money > :is(.lately, .months) > .title {
-    height: 32px;
-    padding-top: 0;
   }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */
@@ -3273,7 +3366,7 @@
     & .flow {
       display: block;
     }
-    & .flow > :not(.m-total) {
+    & .flow > :is(div, section, svg):not(.m-total) {
       display: none;
     }
   }
@@ -3367,6 +3460,17 @@
     .money .f-right :is(.outside, .wallet),
     .money .f-right.pays .people {
       margin-bottom: 22px;
+    }
+  }
+  /* Under a tall sum the wallet keeps its name and its amount, so that no card below is pushed over the months. */
+  @container places (max-height: 272px) {
+    .money .f-right:has(.spending) .vessel.wallet {
+      min-height: 56px;
+    }
+  }
+  @container places (max-height: 215px) {
+    .money .f-right .vessel.wallet {
+      min-height: 56px;
     }
   }
   /* The form beside it takes every amount, these three as well. */

@@ -57,7 +57,7 @@ const schema = serviceEnvSchema
       REFRESH_RECOVERY_SECONDS: z
         .unknown()
         .optional()
-        .transform((raw, ctx): number | undefined => {
+        .transform((raw, ctx): number => {
           try {
             return parseRefreshRecoverySeconds(raw);
           } catch (err) {
@@ -76,6 +76,8 @@ const schema = serviceEnvSchema
       IDENTITY_PAY_ADMISSION_SECRET: z.string().min(32).optional(),
       /** Opens one door and no other: whether an account is frozen. For services of ours that don't hold INTERNAL_SERVICE_SECRET. */
       IDENTITY_FREEZE_READ_SECRET: z.string().min(32).optional(),
+      /** The same for one other door: whether an account is open and what it is called, for payments between people alone. */
+      IDENTITY_OPEN_ACCOUNT_READ_SECRET: z.string().min(32).optional(),
       IDENTITY_WS_AUTHORITY_SECRET: z.string().min(32).optional(),
       IDENTITY_EDGE_AUTHORITY_SECRET: z.string().min(32).optional(),
       /** Registration open? §11 gates this behind the drop sequence.
@@ -597,16 +599,18 @@ const schema = serviceEnvSchema
         }),
       /** LOCAL AND TEST STACKS ONLY: the labelled TEST staff roster (`@intafaced/auth` `parseStaffTestRoster`), one TEST member per role (support, compliance, risk, finance), each role's TEST session scopes and staff permissions. Read raw at boot with the raw `APP_ENV`: a non-blank value refuses boot (`identity.staff_test_roster_refused`) unless APP_ENV is exactly dev or test. NO DEFAULT and never set in production: there the real staff roster and the built-in role mappings stay blank owner settings, every built-in role refuses `identity.role_mapping_unset`, and the console admits founders only. The owner and counsel set the real ones at launch prep (who is staff; what support, compliance and finance may do; whether risk is a built-in role). The TEST value lives in tooling/profiles/test-owner-values/identity.json. */
       IDENTITY_STAFF_TEST_ROSTER: z.string().optional(),
+      /** `off` stops people from closing their account. Blank: they can as soon as the days below are set. */
       IDENTITY_ACCOUNT_CLOSE_ENABLED: z.preprocess((v) => {
-        if (v === undefined || v === null) return false;
+        if (v === undefined || v === null) return undefined;
         if (typeof v === 'boolean') return v;
         if (typeof v === 'string') {
           const text = v.trim().toLowerCase();
-          if (text === '' || text === '0' || text === 'false' || text === 'off' || text === 'no') return false;
+          if (text === '') return undefined;
+          if (text === '0' || text === 'false' || text === 'off' || text === 'no') return false;
           if (text === '1' || text === 'true' || text === 'on' || text === 'yes') return true;
         }
         return v;
-      }, z.boolean().default(false)),
+      }, z.boolean().optional()),
       /** Owner-published cooling-off, in days, from 1 to 90.
        * NO DEFAULT identity.close_cooling_off_unset */
       IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS: z.preprocess((v) => {

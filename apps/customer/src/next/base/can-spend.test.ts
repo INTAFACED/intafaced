@@ -46,6 +46,23 @@ it('says what can be spent now, and no sum that can’t', () => {
   expect(says(known(null))).toBeNull();
 });
 
+// Catches: "No spendable balance outside Trading." to somebody whose $149.00 lies in MetaMask, which is outside Trading.
+it('names the dollars in a wallet they brought, and the next step', () => {
+  const words = (brought: SpendNow['brought'], amount: string | null = '0') =>
+    says(known({ ...HAS, now: '0', parts: [{ pocket: 'wallet', amount }], ...(brought ? { brought } : {}) }))?.words;
+  const MM = { name: 'MetaMask', amount: '149' };
+  expect(words(MM)).toBe('$149 in MetaMask. Pay only uses your INTAFACED wallet.');
+  expect(words({ ...MM, move: '149' })).toBe('$149 in MetaMask. Move it to Spending to pay.');
+  expect(words({ ...MM, home: { to: '0xmade', amount: '149' } })).toBe('$149 in MetaMask. Move it to your INTAFACED wallet to pay.');
+  expect(words({ ...MM, ours: '50' })).toBe('$149 in MetaMask, $50 in your INTAFACED wallet. Open it to pay.');
+  // It pays by itself, so its dollars are in the figure and go by its name.
+  expect(words({ ...MM, pays: true, ours: '50' }, '149')).toBe('$149 in MetaMask. $50 in your INTAFACED wallet. Open it to pay with that.');
+  expect(words({ ...MM, amount: null }, null)).toBe('MetaMask can’t be read right now');
+  // With nothing anywhere, and with Trading alone, it is true.
+  expect(words({ ...MM, amount: '0' })).toBe('No spendable balance outside Trading.');
+  expect(words(undefined)).toBe('No spendable balance outside Trading.');
+});
+
 it('hears only the question about themselves', () => {
   for (const yes of ['what can i spend', 'How much can I spend?', 'how much money can i spend today']) expect(asksSpend(yes)).toBe(true);
   for (const no of ['how much can i spend on btc', 'what did i spend', 'you can spend']) expect(asksSpend(no)).toBe(false);

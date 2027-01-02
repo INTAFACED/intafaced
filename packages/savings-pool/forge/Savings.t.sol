@@ -2,6 +2,7 @@
 pragma solidity 0.8.28;
 
 import {PracticePool} from "../contracts/PracticePool.sol";
+import {PracticePrice} from "../contracts/PracticePrice.sol";
 import {Savings} from "../contracts/Savings.sol";
 import {Vm, World} from "./Tools.sol";
 
@@ -319,8 +320,192 @@ contract SavingsTest is World {
     function test_onlyOnAPracticeNetwork() public {
         vm.chainId(8453);
         vm.expectRevert(abi.encodeWithSelector(Savings.NetworkRefused.selector, 8453));
-        new Savings(address(usdc));
+        new Savings(address(usdc), address(price));
         vm.expectRevert(abi.encodeWithSelector(PracticePool.NetworkRefused.selector, 8453));
         new PracticePool(address(usdc), borrower);
+        vm.expectRevert(abi.encodeWithSelector(PracticePrice.NetworkRefused.selector, 8453));
+        new PracticePrice();
+    }
+
+    // ---------------------------------------------------------------- one number, one plan
+
+    function test_oneNumberIsOnePlan() public {
+        Savings.Plan memory other = planOf(1);
+        other.keep = 0;
+        bytes memory otherYes = signedPlan(other, KEY);
+        putIn(1, 100 * D);
+        vm.startPrank(runner);
+        vm.expectRevert(abi.encodeWithSelector(Savings.NumberTaken.selector, 1));
+        savings.putIn(other, otherYes, bytes32(uint256(2)), 100 * D, soon);
+        // It was signed too, and what comes back only goes to them.
+        savings.bringBack(other, otherYes, bytes32(uint256(3)), 40 * D, soon);
+        vm.stopPrank();
+        putIn(4, 100 * D);
+        same(usdc.balanceOf(person), 1_840 * D);
+    }
+
+    // ---------------------------------------------------------------- only while a dollar is a dollar
+
+    function refusedAt(int256 said) private {
+        price.say(said);
+        vm.prank(runner);
+        vm.expectRevert(abi.encodeWithSelector(Savings.DollarOff.selector, said));
+        savings.putIn(plan, yes, bytes32(uint256(99)), 100 * D, soon);
+    }
+
+    function test_nothingGoesInWhileTheDollarIsOffAndAllComesOut() public {
+        putIn(1, 1_000 * D);
+        refusedAt(90_000_000);
+        refusedAt(98_999_999);
+        refusedAt(101_000_001);
+        refusedAt(0);
+        refusedAt(-1);
+        bring(2, 100 * D);
+        Savings.Payment memory p = paymentOf(address(0x5409), 1_500 * D, 3);
+        savings.payWith(person, address(pool), 400 * D, p, signedPayment(p, KEY));
+        vm.prank(runner);
+        savings.bringAll(plan, yes, bytes32(uint256(4)), 0, soon);
+        nearly(usdc.balanceOf(person), 500 * D);
+        price.say(99_000_000);
+        putIn(5, 100 * D);
+        price.say(101_000_000);
+        putIn(6, 50 * D);
+    }
+
+    function test_anOldPriceSaysNothing() public {
+        uint256 said = block.timestamp;
+        vm.warp(said + 25 hours);
+        vm.startPrank(runner);
+        savings.putIn(plan, yes, bytes32(uint256(1)), 100 * D, block.timestamp + 60);
+        vm.warp(said + 25 hours + 1);
+        vm.expectRevert(abi.encodeWithSelector(Savings.PriceTooOld.selector, said));
+        savings.putIn(plan, yes, bytes32(uint256(2)), 100 * D, block.timestamp + 60);
+        savings.bringBack(plan, yes, bytes32(uint256(2)), 10 * D, block.timestamp + 60);
+        // Of a moment that hasn't come, as little.
+        vm.warp(said - 1);
+        vm.expectRevert(abi.encodeWithSelector(Savings.PriceTooOld.selector, said));
+        savings.putIn(plan, yes, bytes32(uint256(3)), 100 * D, block.timestamp + 60);
+        vm.stopPrank();
+    }
+
+    // ---------------------------------------------------------------- paying out of savings
+
+    address private constant SHOP = address(0x5409);
+    address private constant ANYBODY = address(0xa11b0d1);
+
+    function test_onePaymentFromWalletAndSavings() public {
+        putIn(1, 1_700 * D);
+        Savings.Payment memory p = paymentOf(SHOP, 1_000 * D, 7);
+        bytes memory signature = signedPayment(p, KEY);
+        vm.recordLogs();
+        vm.prank(ANYBODY);
+        savings.payWith(person, address(pool), 700 * D, p, signature);
+        same(usdc.balanceOf(SHOP), 1_000 * D);
+        same(usdc.balanceOf(person), 0);
+        nearly(worth(), 1_000 * D);
+        same(usdc.balanceOf(address(savings)), 0);
+        // Whoever keeps the books of the wallet sees the token's own number with the payment right behind it, as of any other payment.
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 at;
+        while (logs[at].topics[0] != keccak256("AuthorizationUsed(address,bytes32)")) at++;
+        require(logs[at].emitter == address(usdc) && logs[at].topics[2] == bytes32(uint256(7)), "number");
+        require(logs[at + 1].topics[0] == keccak256("Transfer(address,address,uint256)"), "transfer");
+        same(uint256(logs[at + 1].topics[1]), uint160(person));
+        same(uint256(logs[at + 1].topics[2]), uint160(SHOP));
+        same(abi.decode(logs[at + 1].data, (uint256)), 1_000 * D);
+        // Once, by this way and by any other.
+        vm.expectRevert(abi.encodeWithSelector(Savings.RunDone.selector, bytes32(uint256(7))));
+        savings.payWith(person, address(pool), 700 * D, p, signature);
+        require(usdc.authorizationState(person, bytes32(uint256(7))), "used");
+    }
+
+    function test_aPaymentThatWentAlreadyTakesNothingOutOfSavings() public {
+        putIn(1, 1_000 * D);
+        Savings.Payment memory p = paymentOf(SHOP, 900 * D, 7);
+        bytes memory signature = signedPayment(p, KEY);
+        (bool ok,) = address(usdc).call(
+            abi.encodeWithSignature(
+                "transferWithAuthorization(address,address,uint256,uint256,uint256,bytes32,bytes)",
+                person,
+                SHOP,
+                p.value,
+                p.validAfter,
+                p.validBefore,
+                p.nonce,
+                signature
+            )
+        );
+        require(ok, "the token takes it");
+        uint256 shares = pool.balanceOf(person);
+        vm.expectRevert();
+        savings.payWith(person, address(pool), 500 * D, p, signature);
+        same(pool.balanceOf(person), shares);
+        same(usdc.balanceOf(SHOP), 900 * D);
+    }
+
+    /// Nobody can turn it into another payment, and nothing leaves savings for one that doesn't go.
+    function test_onlyThePaymentThatWasSigned() public {
+        putIn(1, 1_700 * D);
+        uint256 shares = pool.balanceOf(person);
+        Savings.Payment memory p = paymentOf(SHOP, 1_000 * D, 7);
+        bytes memory signature = signedPayment(p, KEY);
+        bytes memory notTheirs = signedPayment(p, 0xbad);
+        vm.startPrank(ANYBODY);
+        vm.expectRevert();
+        savings.payWith(person, address(pool), 700 * D, p, notTheirs);
+        p.to = ANYBODY;
+        vm.expectRevert();
+        savings.payWith(person, address(pool), 700 * D, p, signature);
+        p.to = SHOP;
+        p.value = 1_001 * D;
+        vm.expectRevert();
+        savings.payWith(person, address(pool), 701 * D, p, signature);
+        p.value = 1_000 * D;
+        vm.expectRevert(abi.encodeWithSelector(Savings.MoreThanThePayment.selector, 1_000 * D + 1, 1_000 * D));
+        savings.payWith(person, address(pool), 1_000 * D + 1, p, signature);
+        // The wallet has 300, so this is a dollar short.
+        vm.expectRevert();
+        savings.payWith(person, address(pool), 699 * D, p, signature);
+        vm.expectRevert(Savings.NoAmount.selector);
+        savings.payWith(person, address(pool), 0, p, signature);
+        vm.warp(p.validBefore);
+        vm.expectRevert();
+        savings.payWith(person, address(pool), 700 * D, p, signature);
+        vm.stopPrank();
+        same(pool.balanceOf(person), shares);
+        same(usdc.balanceOf(person), 300 * D);
+        same(usdc.balanceOf(SHOP), 0);
+    }
+
+    function test_nobodyPaysOutOfSavingsThatWereNeverAllowed() public {
+        putIn(1, 1_700 * D);
+        vm.prank(person);
+        pool.approve(address(savings), 0);
+        Savings.Payment memory p = paymentOf(SHOP, 1_000 * D, 7);
+        bytes memory signature = signedPayment(p, KEY);
+        vm.expectRevert();
+        savings.payWith(person, address(pool), 700 * D, p, signature);
+        // A pool of somebody else brings their own money at most.
+        LyingPool liar = new LyingPool(address(usdc), 100);
+        vm.expectRevert();
+        savings.payWith(person, address(liar), 700 * D, p, signature);
+        same(usdc.balanceOf(person), 300 * D);
+    }
+
+    /// Whatever somebody has where, a payment takes exactly its amount and no cent more.
+    function testFuzz_aPaymentTakesExactlyItsAmount(uint96 inside, uint96 value, uint96 out) public {
+        uint256 amount = 1 + inside % (1_700 * D);
+        putIn(1, amount);
+        uint256 most = pool.maxWithdraw(person);
+        if (most == 0) return;
+        uint256 bringing = 1 + out % most;
+        uint256 wallet = usdc.balanceOf(person);
+        uint256 pays = bringing + value % (wallet + 1);
+        uint256 before = worth();
+        Savings.Payment memory p = paymentOf(SHOP, pays, 7);
+        savings.payWith(person, address(pool), bringing, p, signedPayment(p, KEY));
+        same(usdc.balanceOf(SHOP), pays);
+        same(usdc.balanceOf(person), wallet + bringing - pays);
+        require(worth() <= before - bringing && worth() + 3 >= before - bringing, "savings");
     }
 }

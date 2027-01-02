@@ -29,6 +29,7 @@ import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../column
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House, useSomeRead } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { Simulated } from '../columns/simulated.tsx';
 import { keyOf, known, paysOf, placePage, type Page } from '../columns/trail.ts';
 import {
@@ -79,6 +80,7 @@ const BESIDE: ReadonlySet<string> = new Set([
     'told',
     'activity',
     'taxes',
+    'months',
     'done',
     'pay',
     'surepay',
@@ -271,9 +273,9 @@ function Doors(): JSX.Element {
   const open = useOpen(),
     plug = usePlug(),
     all: readonly (readonly [string, string, string, Page])[] = [
-      ['in', 'Add money', 'To trade with, or to keep.', { k: 'add' }],
+      ['in', 'Add money', 'Deposit from outside.', { k: 'add' }],
       ['person', 'Send', 'To any address.', { k: 'people' }],
-      ['out', 'Withdraw', 'From trading to your wallet.', { k: 'shift', from: 'trading', to: 'wallet' }],
+      ['out', 'Withdraw', 'From trading to your wallet or an address.', { k: 'shift', from: 'trading', to: 'wallet' }],
     ];
   useKnown(plug.money?.ways);
   return (
@@ -345,7 +347,7 @@ const SHORT: Readonly<Record<string, string>> = {
   'Coins in trading': 'Coins',
   'Coins less your loan': 'Coins less loan',
   'Dollars less your loan': 'Less your loan',
-  'Behind your trades': 'Trades',
+  'Margin in use': 'Trades',
   'Behind your orders': 'Orders',
   'Wallet for orders': 'For orders',
 };
@@ -452,11 +454,14 @@ function Total(): JSX.Element {
       (g) => !unread.some((x) => x.id === g.id) && !(unread.length && g.id.startsWith('leaves-')),
     ),
     why = useWhy('Your account', plug.account, plug.holdings),
+    shut = useShut(plug),
     had = useHad(),
     gap = useGap(plug.account),
     beside = useBeside(plug),
     unkept = useKeptCount(plug) === 0,
     silentKept = useKeptSilent(plug),
+    { leave } = useContext(HouseIs),
+    passes = useKnown(plug.more?.goes)?.find((one) => one.room.name === 'passes'),
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
@@ -489,14 +494,17 @@ function Total(): JSX.Element {
         </strong>
         <Simulated plug={plug} />
         <p>
-          {why ??
+          {shut ? (
+            <ShutWallet next={shut} />
+          ) : (
+            (why ??
             (had
               ? ' '
               : may && !spend
                 ? may.now
                   ? may.kept
                     ? cmp(may.amount, '0') > 0
-                      ? `${cash(may.amount)} of it can move between your own places now`
+                      ? `${cash(may.amount)} of it can move between your own accounts now`
                       : byName && cmp(may.kept.left, '0') > 0
                         ? `${cash(may.kept.left)} of it can be paid by name now`
                         : ' '
@@ -507,10 +515,11 @@ function Total(): JSX.Element {
                       : `${cash(may.amount)} of it can leave now`
                   : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
-                  ? 'The sum can’t be shown here yet.'
-                  : ' ')}
+                  ? 'Total unknown here yet.'
+                  : ' '))
+          )}
         </p>
-        {may?.kept && !spend && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
+        {may?.kept && !spend && !had && !why && !shut ? <p className="m-kept">{may.kept.words}</p> : null}
         {beside ? <p>{beside}</p> : null}
         {unkept ? (
           <button type="button" className="m-kept-row" onClick={() => open('', KEPT_ROW.to)}>
@@ -530,17 +539,27 @@ function Total(): JSX.Element {
             <em>Turn on</em>
           </button>
         ) : null}
+        {passes && leave ? (
+          <button type="button" className="m-kept-row" onClick={() => leave({ room: 'more', part: 'passes' })}>
+            <Sign of="card" />
+            <span>{passes.now}</span>
+            <em data-verb>Open</em>
+          </button>
+        ) : null}
         {unread.length > 1 ? (
           <p>
             <Unread all={unread} />
           </p>
         ) : null}
-        {(unread.length > 1 ? others : [...unread, ...others]).map((g) => (
-          <p key={g.id} className="warn">
-            {gapLine(g)}
-          </p>
-        ))}
+        {(unread.length > 1 ? others : [...unread, ...others])
+          .filter((g) => !(shut && g.unconnected))
+          .map((g) => (
+            <p key={g.id} className="warn">
+              {gapLine(g)}
+            </p>
+          ))}
       </div>
+      {spend?.whole ? <GlassSpend said={spend} /> : null}
       {slices.length ? (
         <div className="m-lies" style={{ '--parts': slices.length } as CSSProperties}>
           <div className="m-tube" aria-hidden>
@@ -579,10 +598,14 @@ function Total(): JSX.Element {
     </>
   );
   return (
-    <Pane className={`m-total${spend ? ' spends' : ''}`} edge={20} label={spend ? 'You can spend' : 'Everything you have'}>
-      {spend ? <GlassSpend said={spend} /> : null}
+    <Pane
+      className={`m-total${!spend ? '' : spend.whole ? ' spends whole' : ' spends'}`}
+      edge={20}
+      label={spend && !spend.whole ? 'You can spend' : 'Everything you have'}
+    >
+      {spend && !spend.whole ? <GlassSpend said={spend} /> : null}
       {/* What everything comes to keeps its own name for whoever listens to the page. */}
-      {spend ? (
+      {spend && !spend.whole ? (
         <section className="m-whole" aria-label="Everything you have">
           {parts}
         </section>

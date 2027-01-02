@@ -103,9 +103,9 @@ describe('what trades by itself, turned off', () => {
     await Promise.all(
       Array.from({ length: 60 }, async (_, at) => {
         const [id, key] = [randomUUID(), `test:race:${randomUUID()}`];
-        const name = `recurring_buy:${id}`;
+        const name = `order_in_parts:${id}`;
         await here.insertOnce(w.userId, key, { ...prepared, nonce: `${prepared.nonce}${at}`, venueClientOrderId: null }, w.now());
-        const by = { sender: 'recurring_buy' as const, id, stops: await here.stopsOf(w.userId, ['everything', name]) };
+        const by = { sender: 'order_in_parts' as const, id, stops: await here.stopsOf(w.userId, ['everything', name]) };
         const signing = here.signOnce(w.userId, key, signature, w.now(), null, by).then(
           () => true,
           (error: unknown) => (error instanceof TurnedOff ? false : Promise.reject(error)),
@@ -142,7 +142,7 @@ describe('what trades by itself, turned off', () => {
     // Catches: a name that "Stop everything" doesn't know, or one that nothing uses any more.
     it('is one that "Stop everything" turns off', () => {
       const some = {} as never;
-      const known = otherSenders({ buys: some, parts: some, plans: some, assistants: some, entries: some }).map(({ kind }) => kind);
+      const known = otherSenders({ parts: some, plans: some, assistants: some, entries: some }).map(({ kind }) => kind);
       expect(new Set(['strategy', ...known])).toEqual(new Set(SENDERS));
       expect(new Set(OTHER_KINDS)).toEqual(new Set(known));
     });

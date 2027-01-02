@@ -1,9 +1,9 @@
 /** Pay on the laptop: the line and the people in it, what is between them and others, and the card for the shops. */
-import { useCallback, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { useCallback, useContext, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import type { Dec } from '../../../plug.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import type { Page } from '../../columns/trail.ts';
-import { useKnown, useOpen, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, useOpen, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
@@ -11,24 +11,30 @@ import { sum } from '../../pay/words.ts';
 import { MyCode } from '../../pay/my-code.tsx';
 import { usePay } from '../../pay/here.ts';
 import type { ScreenProps } from '../screen.ts';
-import { Flowing, type Flow } from './flowing.tsx';
+import { bringing, Flowing, type Flow } from './flowing.tsx';
 import { GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
 import { usePrepared } from './prepared.ts';
+import { useShopsPaid } from './shops-paid.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice, hand } from './invoice.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
+import { PASSES } from './passes-in.ts';
 import './pay.css';
 
 export function Pay(props: ScreenProps<PayPart>): JSX.Element {
   const { owner } = props.engine.card,
-    user = useSyncExternalStore(owner.watch, owner.read, owner.read);
-  return user ? <Yours key={user} {...props} /> : <Outside door={props.door} />;
+    user = useSyncExternalStore(owner.watch, owner.read, owner.read),
+    { leave } = useContext(HouseIs),
+    /** What is paid with a pass lies in the room of passes. */ to = (where: string): void =>
+      where.startsWith(PASSES) && leave ? leave({ room: 'more', part: where }) : props.to(where);
+  return user ? <Yours key={user} {...props} to={to} /> : <Outside door={props.door} />;
 }
 function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
     open = useOpen(),
     between = useOpenOnes(),
+    shops = useShopsPaid(engine),
     due = useDue(between.all ? between.open : null),
     people = useKnown(usePlug().pay?.people),
     [said, say] = useState({ n: 0, text: '' }),
@@ -56,6 +62,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         scan(code);
         to('shop');
       },
+      pass: (where) => to(where),
       invoice(text) {
         end();
         hand(text);
@@ -72,29 +79,23 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     if (kind === 'to' && id) set((was) => ({ n: (was?.n ?? 0) + 1, asked: { names: [id] }, over: null }));
   }, [kind, id]);
   const bringToShop = (page: Page | null): void => {
-    if (page?.k === 'shift' && page.amount)
-      set({
-        n: 0,
-        asked: {},
-        bare: true,
-        bill: true,
-        over: { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to } },
-      });
-    else if (page?.k === 'move') set({ n: 0, asked: {}, bare: true, bill: true, over: page });
+    const next = bringing(page);
+    if (next) set(next);
     else end();
   };
   const prepared = usePrepared(kind === 'ai' && id ? id : null, (page) => {
     if (page.k === 'surepay' || page.k === 'paid') set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: page }));
   });
   /** Nobody paid yet, and nobody paid them: the line in the middle of the room, and beside it what else it can do. */
-  const fresh = !!pay && !!people && !people.length && !!between.all && !between.open.length && !between.all.done.length;
+  const fresh =
+    !!pay && !!people && !people.length && !!between.all && !between.open.length && !between.all.done.length && !shops.all?.length;
   const card = useHasCard(),
     ways = (
       <Pane label="Payment options">
         <Title>Payment options</Title>
         <Ways
           begins={begins}
-          bank={engine.bank}
+          engine={engine}
           invoice={(invoiceId) => {
             end();
             to('invoice/' + invoiceId);
@@ -107,7 +108,12 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
       <div className="py-left">
         <Pane className="py-main" label="Pay">
           {kind === 'invoice' && id ? (
-            <Invoice key={id} engine={engine} id={id} back={() => to('')} />
+            <>
+              <div hidden={!!flow?.bill}>
+                <Invoice key={id} engine={engine} id={id} back={() => to('')} bring={bringToShop} />
+              </div>
+              {flow?.bill ? <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} /> : null}
+            </>
           ) : kind === 'shop' ? (
             <>
               <div hidden={!!flow?.bill}>
@@ -174,7 +180,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         {fresh && card ? ways : null}
       </div>
       {fresh ? null : pay ? (
-        <Lately all={between.all} />
+        <Lately
+          all={between.all}
+          shops={shops}
+          to={(where) => {
+            end();
+            to(where);
+          }}
+        />
       ) : (
         <Pane className="py-off">
           <p className="rk-note">Recent payments unavailable.</p>
@@ -186,7 +199,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <AtShop engine={engine} />
           </Pane>
         ) : null}
-        {pay && people && !people.length ? (
+        {fresh ? (
           <Pane label="Receive money">
             <Title>Receive money</Title>
             <MyCode says="Share your name or QR code." go={(page) => open('me', page)} />
@@ -198,7 +211,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <Title>Payment options</Title>
             <Ways
               begins={begins}
-              bank={engine.bank}
+              engine={engine}
               invoice={(invoiceId) => {
                 end();
                 to('invoice/' + invoiceId);

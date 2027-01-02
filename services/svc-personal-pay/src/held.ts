@@ -22,6 +22,9 @@ interface Whose {
 /** Signed, and the last word on it isn't spoken, or only in a block above this one. */
 const mayBeThere = (db: Db, block: bigint) =>
   db`is_signed AND (outcome IS NULL OR (outcome IN ('paid', 'collected', 'returned') AND seen_block > ${block}))`;
+/** With a shared card somebody else signed, and its owner's dollars pay. */
+const itsPayer = (db: Db, { id, wallet }: Whose) =>
+  db`COALESCE(card_owner, owner) = ${id} AND COALESCE(card_wallet, from_wallet) = ${wallet}`;
 /** What lies there by this block. `time`: what can only be taken later needs no look. */
 export async function lies(
   { sql, network }: App,
@@ -30,10 +33,11 @@ export async function lies(
 ): Promise<At> {
   const has = await network.balance(wallet, hash);
   // Read after the block: whoever signs later can't be in it.
-  const open = await sql<{ id: string; nonce: string }[]>`
-    SELECT id, nonce FROM payments WHERE from_user = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)} AND valid_after < ${time}
-    UNION ALL SELECT id, link_id AS nonce FROM links WHERE owner = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)}`;
-  const unused = await Promise.all(open.map(({ nonce }) => network.isUnused({ from: wallet, nonce: hexOf(nonce) }, hash)));
+  const open = await sql<{ id: string; nonce: string; by: Address }[]>`
+    SELECT id, nonce, from_wallet AS by FROM payments WHERE from_user = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)} AND valid_after < ${time}
+    UNION ALL SELECT id, link_id AS nonce, from_wallet AS by FROM links WHERE owner = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)}
+    UNION ALL SELECT id, spend_id AS nonce, from_wallet AS by FROM spends WHERE ${itsPayer(sql, { id: me, wallet })} AND ${mayBeThere(sql, block)}`;
+  const unused = await Promise.all(open.map(({ nonce, by }) => network.isUnused({ from: by, nonce: hexOf(nonce) }, hash)));
   return { has, block, gone: open.flatMap(({ id }, i) => (unused[i] ? [] : [id])) };
 }
 /** Signed away from this wallet, due, and not gone by that block. One that is being stopped counts until the network shows it: it can still be paid. */
@@ -42,10 +46,12 @@ export async function heldBy(
   { id: me, wallet }: Whose,
   { before, block, gone }: Omit<At, 'has'> & { readonly before: bigint },
 ): Promise<bigint> {
-  const its = db`from_wallet = ${wallet} AND ${mayBeThere(db, block)} AND id <> ALL(${gone}::uuid[])`;
+  const open = db`${mayBeThere(db, block)} AND id <> ALL(${gone}::uuid[])`;
+  const its = db`from_wallet = ${wallet} AND ${open}`;
   const [row] = await db<{ units: string }[]>`
     SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND ${its} AND valid_after < ${before})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND ${its}))::text AS units`;
+      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND ${its})
+      + (SELECT coalesce(sum(units - coalesce(from_savings, 0)), 0) FROM spends WHERE ${itsPayer(db, { id: me, wallet })} AND ${open}))::text AS units`;
   return BigInt(row?.units ?? '0');
 }
 /** What somebody has signed away and our rounds haven't seen leave, for whoever can't look into a wallet. */
@@ -53,6 +59,7 @@ export async function goingFrom(db: Db, me: string, before: bigint | null): Prom
   const [row] = await db<{ units: string }[]>`
     SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL
         ${before === null ? db`` : db`AND valid_after < ${before}`})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL))::text AS units`;
+      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL)
+      + (SELECT coalesce(sum(units - coalesce(from_savings, 0)), 0) FROM spends WHERE COALESCE(card_owner, owner) = ${me} AND is_signed AND outcome IS NULL AND seen IS NULL))::text AS units`;
   return BigInt(row?.units ?? '0');
 }

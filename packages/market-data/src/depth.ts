@@ -28,12 +28,6 @@ export interface DepthDelta {
   readonly asks: readonly WireLevel[];
 }
 
-export type DepthMessage = DepthSnapshot | DepthDelta;
-
-export function emptyBook(marketId: string): DepthBook {
-  return { marketId, sequence: -1, bids: new Map(), asks: new Map() };
-}
-
 function priceKey(wirePrice: string): string {
   return formatAmount(parseAmount(wirePrice));
 }

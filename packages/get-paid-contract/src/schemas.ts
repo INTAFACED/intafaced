@@ -83,6 +83,12 @@ export const offerSchema = z.object({
   dueAt: instantSchema.nullable(),
   /** Of what is paid only once: whether it is. */
   paid: z.boolean(),
+  /** Where its payments go. */
+  wallet: addressSchema.optional(),
+  /** Their wallet has signed it. */
+  signed: z.boolean().optional(),
+  /** Its seller is paid into another wallet by now, so nobody new can pay it. */
+  moved: z.literal(true).optional(),
   /** People who are in now, or who paid once. */
   members: z.number().int(),
   got: sumSchema,
@@ -150,9 +156,17 @@ export const pageSchema = z.object({
   dueAt: instantSchema.nullable(),
   /** Of an order of a web shop: where whoever has paid goes on. It lies at the shop itself. */
   backTo: z.object({ shop: z.string(), url: z.string() }).nullable().optional(),
-  /** Why nothing can be bought now. Null: it can. `busy`: somebody has signed to pay it, and it hasn't come yet. */
-  shut: z.enum(['closed', 'ended', 'paid', 'busy', 'overdue', 'door', 'service']).nullable(),
+  /** Why nothing can be bought now. Null: it can. `busy`: somebody has signed to pay it, and it hasn't come yet. `moved`: its seller is paid into another wallet now. */
+  shut: z.enum(['closed', 'ended', 'paid', 'busy', 'overdue', 'door', 'service', 'moved']).nullable(),
+  /** With `busy`, where the buyer sends it: until then it is kept for whoever signed. Null: nobody can say. */
+  busyUntil: instantSchema.nullable().optional(),
+  /** With `busy`, where nobody is paying any more: a card's payment was refused, and its number can be used until then. Whose no it was isn't said. */
+  freeAt: instantSchema.nullable().optional(),
   network: networkSchema,
+  /** `buyer`: whoever pays without an account sends it from their own wallet, and pays the network's fee. Otherwise we do both. */
+  sends: z.enum(['us', 'buyer']).optional(),
+  /** What the seller's wallet signed about this page (`offerData`). Null: nothing. */
+  signed: signatureSchema.nullable().optional(),
   /** Whoever has no wallet can try it with one that this page makes. Only where the money isn't real. */
   practice: z.boolean(),
 });
@@ -182,7 +196,7 @@ export const paymentStateSchema = z.enum([
   'unclear',
 ]);
 export type PaymentState = z.infer<typeof paymentStateSchema>;
-/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. `paused`: nobody can say right now whether the account of whoever pays is frozen, or whether its wallet can promise it. `sent`: it was on its way when they said stop, so it can still arrive. `ours`: we couldn't take it in time, so that time costs nothing. `stray`: it came without a yes here, so it bought nothing and the seller can give it back. `funds`: it goes once the money has come to its address. `frozen`: it fell due while the account of whoever pays was frozen, so it never goes by itself any more. With `to_sign` they can still pay it by a new yes. */
+/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. `paused`: nobody can say right now whether the account of whoever pays is frozen, or whether its wallet can promise it. `sent`: it was on its way when they said stop, so it can still arrive. `ours`: we couldn't take it in time, so that time costs nothing. `stray`: it came without a yes here, so it bought nothing and the seller can give it back. `funds`: it goes once the money has come to its address. `frozen`: it fell due while the account of whoever pays was frozen, so it never goes by itself any more. With `to_sign` they can still pay it by a new yes. `yours`: signed, and it goes once their own wallet sends it. */
 export const whySchema = z.enum([
   'seat',
   'door',
@@ -197,6 +211,7 @@ export const whySchema = z.enum([
   'stray',
   'funds',
   'frozen',
+  'yours',
 ]);
 export type Why = z.infer<typeof whySchema>;
 /** What it was paid with. A card has no wallet and no transaction: whoever keeps the cards says what became of it. */
@@ -225,6 +240,10 @@ export const paymentSchema = z.object({
   backComing: sumSchema,
   /** When the last part of it was back in their wallet for good. Null: nothing is, yet. */
   backAt: instantSchema.nullable(),
+  /** So much its seller has signed to give back, and it hasn't left. It leaves once this payment is `final`. Left out: nothing. */
+  backAgreed: sumSchema.optional(),
+  /** About when it is final, by how far behind the network is with that now. Left out: it is final, or nobody can say. */
+  finalAt: instantSchema.optional(),
 });
 export type Payment = z.infer<typeof paymentSchema>;
 
@@ -311,8 +330,8 @@ export const purchaseSchema = z.object({
   payments: z.array(paymentSchema),
   /** Null: it is paid from a wallet or by card, or nobody has shown yet that the wallet is theirs. */
   address: ownAddressSchema.nullable(),
-  /** `door`: another account of theirs in the chat gets a new door. */
-  can: z.array(z.enum(['sign', 'stop', 'renew', 'stay', 'door'])),
+  /** `door`: another account of theirs in the chat gets a new door. `send`: their own wallet can send it now. */
+  can: z.array(z.enum(['sign', 'stop', 'renew', 'stay', 'door', 'send'])),
   createdAt: instantSchema,
 });
 export type Purchase = z.infer<typeof purchaseSchema>;
@@ -379,6 +398,83 @@ export const tradingData = (it: { wallet: string; leader: string; at: number; ne
     at: String(it.at),
   },
 });
+/** What a wallet signs to be the one that somebody is paid into. Names them, so that nobody puts a wallet of somebody else's in. It moves nothing. */
+export const paidIntoData = (it: {
+  wallet: string;
+  seller: string;
+  at: number;
+  network: Pick<Page['network'], 'chainId' | 'token'>;
+}): ToSign['typedData'] => ({
+  domain: { name: 'INTAFACED Get paid', version: '1', chainId: it.network.chainId, verifyingContract: it.network.token },
+  types: {
+    EIP712Domain: [
+      { name: 'name', type: 'string' },
+      { name: 'version', type: 'string' },
+      { name: 'chainId', type: 'uint256' },
+      { name: 'verifyingContract', type: 'address' },
+    ],
+    PayInto: [
+      { name: 'what', type: 'string' },
+      { name: 'wallet', type: 'address' },
+      { name: 'seller', type: 'string' },
+      { name: 'at', type: 'uint256' },
+    ],
+  },
+  primaryType: 'PayInto',
+  message: {
+    what: 'Pay what I sell into this wallet. This moves no money.',
+    wallet: it.wallet.toLowerCase(),
+    seller: `@${it.seller}`,
+    at: String(it.at),
+  },
+});
+/**
+ * Where what they sell is paid. `own`: a wallet that they brought, and not the one that the app gave them. Null: they have none yet. `seller`: the name that
+ * a wallet signs for (`paidIntoData`). Null: nobody can look it up now.
+ */
+export const paidIntoSchema = z.object({ wallet: addressSchema.nullable(), own: z.boolean(), seller: z.string().nullable() });
+export type PaidInto = z.infer<typeof paidIntoSchema>;
+/** What a seller's wallet signs about something they sell, so that a page can check where the money goes, how much it is and for what. It moves nothing. */
+export const offerData = (it: {
+  wallet: string;
+  code: string;
+  title: string;
+  amount: string;
+  network: Pick<Page['network'], 'chainId' | 'token'>;
+}): ToSign['typedData'] => ({
+  domain: { name: 'INTAFACED Get paid', version: '1', chainId: it.network.chainId, verifyingContract: it.network.token },
+  types: {
+    EIP712Domain: [
+      { name: 'name', type: 'string' },
+      { name: 'version', type: 'string' },
+      { name: 'chainId', type: 'uint256' },
+      { name: 'verifyingContract', type: 'address' },
+    ],
+    AskForMoney: [
+      { name: 'what', type: 'string' },
+      { name: 'wallet', type: 'address' },
+      { name: 'link', type: 'string' },
+      { name: 'title', type: 'string' },
+      { name: 'amount', type: 'string' },
+    ],
+  },
+  primaryType: 'AskForMoney',
+  message: {
+    what: 'I ask for this amount by this link, to this wallet. This moves no money.',
+    wallet: it.wallet.toLowerCase(),
+    link: it.code,
+    title: it.title,
+    amount: it.amount,
+  },
+});
+/** What a wallet hands to the token itself: the payment that it has signed, and nothing else. */
+export const toSendSchema = z.object({
+  payment: idSchema,
+  chainId: z.number().int(),
+  to: addressSchema,
+  data: z.string().regex(/^0x[0-9a-fA-F]+$/),
+});
+export type ToSend = z.infer<typeof toSendSchema>;
 export const wordsSchema = z.object({ toSign: z.array(toSignSchema) });
 /** Whoever signs the next months before the last ones are over holds both, and takes back or signs anew all of them at once. */
 export const signaturesSchema = z
@@ -431,6 +527,10 @@ export const cameSchema = z.object({
   ref: z.string().nullable(),
   for: z.string(),
   kind: offerSchema.shape.kind,
+  /** An order of a web shop, which the till doesn't offer again. Left out by a service that doesn't know of them. */
+  web: z.boolean().optional(),
+  /** Sold at the till of a shop with cashiers, which has it in a book of its own. Left out by a service that doesn't know of them. */
+  till: z.boolean().optional(),
   code: codeSchema,
   amount: sumSchema,
   back: sumSchema,
@@ -439,11 +539,24 @@ export const cameSchema = z.object({
   backAt: instantSchema.nullable(),
   at: instantSchema,
   final: z.boolean(),
+  /** Whoever paid sent it by themselves, and the seller said what it was for. It may have come from an exchange, which takes nothing back. */
+  byHand: z.literal(true).optional(),
   transaction: transactionSchema.nullable(),
   /** Nobody said yes to it here: somebody sent it by themselves. It bought nothing, and it can go back. */
   stray: z.boolean(),
   /** What can still be given back. */
   left: sumSchema,
+  /** About when it is final, by how far behind the network is with that now. Left out: it is final, or nobody can say. */
+  finalAt: instantSchema.optional(),
+  /** Refunds that the seller has signed before this is final. They leave once it is, and until then each can be cancelled. Left out: none. */
+  waiting: z.array(z.object({ back: idSchema, amount: sumSchema })).optional(),
+  /** What goes back is sent by the seller's own wallet, and only once the payment is final. Left out: we send it. */
+  ownBack: z.literal(true).optional(),
+  /** A refund that the seller has signed and their wallet hasn't sent. `over`: its time is up, and what it was for is free again within minutes. */
+  toSend: z
+    .object({ back: idSchema, amount: sumSchema, until: instantSchema, over: z.boolean(), from: addressSchema.optional() })
+    .nullable()
+    .optional(),
 });
 export type Came = z.infer<typeof cameSchema>;
 /** What had come, and the network took back. It counts nowhere, and whoever sold it was told that it is paid. `again`: it is being sent once more. */
@@ -451,8 +564,29 @@ export const undoneSchema = cameSchema
   .pick({ id: true, for: true, kind: true, code: true, amount: true })
   .extend({ at: instantSchema, again: z.boolean() });
 export type Undone = z.infer<typeof undoneSchema>;
+/** The owner of a shared card said no to it. Before this nobody can pay the same code, because the refused payment could still be used. */
+const refusedUntil = instantSchema.nullish();
+/** Dollars that came to the wallet by themselves. `same`: exactly what this one costs. Which sale it was for only the seller says. */
+export const looseSchema = z.object({
+  tx: z.string().regex(/^0x[0-9a-f]{64}$/),
+  /** Which one of that transaction's payments to this wallet. */
+  log: z.number().int().nonnegative(),
+  from: addressSchema,
+  amount: sumSchema,
+  at: instantSchema,
+  same: z.boolean(),
+  transaction: transactionSchema.nullable(),
+});
+export type Loose = z.infer<typeof looseSchema>;
 /** One sale, or anything else that is sold by a link, with every payment of it, however long ago. */
-export const saleSchema = z.object({ offer: offerSchema, came: z.array(cameSchema), undone: z.array(undoneSchema).optional() });
+export const saleSchema = z.object({
+  offer: offerSchema,
+  came: z.array(cameSchema),
+  undone: z.array(undoneSchema).optional(),
+  /** What came to this wallet since, and may have been meant for it. */
+  loose: z.array(looseSchema).optional(),
+  refusedUntil,
+});
 export type Sale = z.infer<typeof saleSchema>;
 
 /**
@@ -494,7 +628,7 @@ export type Book = z.infer<typeof bookSchema>;
 
 /**
  * What a transaction of theirs was, so that a list of what moved in their wallet says a name and not only an address. `did`: `sold` and `bought` are the
- * payment, `gave_back` and `got_back` what went back of one, each as whoever asks sees it.
+ * payment, `gave_back` and `got_back` what went back of one, each as whoever asks sees it. Paid with a shared card, only the card's owner `got_back`.
  */
 export const movedSchema = z.object({
   hash: z.string(),
@@ -502,6 +636,10 @@ export const movedSchema = z.object({
   /** Who stands at the other end. Null: nobody has said a name. */
   who: z.string().nullable(),
   for: z.string(),
+  /** Only where whoever asks paid it and `got_back`: of which payment, how much as the network showed it, and when. */
+  back: z.object({ of: idSchema, amount: sumSchema, at: instantSchema }).optional(),
+  /** Only where whoever asks `bought` something once, straight from their own wallet. One with a card is kept with the cards, a membership with theirs. */
+  paid: z.object({ id: idSchema, amount: sumSchema, at: instantSchema, final: z.boolean() }).optional(),
 });
 export type MovedFor = z.infer<typeof movedSchema>;
 
@@ -527,12 +665,33 @@ export const cardSaleSchema = z.object({
   seller: z.string(),
 });
 export type CardSale = z.infer<typeof cardSaleSchema>;
+/** One sale of a shop whose cashiers and days `svc-bank` keeps. `received`: it is in a block, and can still be taken back. `paid`: it can't any more. */
+export const counterSaleSchema = z.object({
+  id: idSchema,
+  code: codeSchema,
+  amount: sumSchema,
+  /** `busy`: somebody has signed it. `over`: nobody can pay it any more. */
+  state: z.enum(['open', 'busy', 'received', 'paid', 'over']),
+  /** Only while it is `open`. */
+  refusedUntil,
+  /** `Came.id` of the payment that paid for it. */
+  payment: idSchema.nullable(),
+  how: howSchema.nullable(),
+  at: instantSchema.nullable(),
+  /** What has gone back of it. */
+  backs: z.array(z.object({ id: idSchema, amount: sumSchema, at: instantSchema, final: z.boolean() })),
+  /** Signed to go back, and not seen on the network yet. Until its time is over nobody can say that it never goes. */
+  backOpen: sumSchema,
+});
+export type CounterSale = z.infer<typeof counterSaleSchema>;
 /** One thing that only the leader can settle. `twice`: the same person paid the same thing twice within a day. `stray`: somebody sent money without buying anything. */
 export const needsSchema = z.object({
-  what: z.enum(['twice', 'stray', 'door', 'waiting', 'final', 'back']),
+  what: z.enum(['twice', 'stray', 'door', 'waiting', 'final', 'back', 'by_hand']),
   words: z.string(),
   payment: idSchema.nullable(),
   group: idSchema.nullable(),
+  /** The link that it is about, where it is neither a payment nor a group. */
+  offer: idSchema.optional(),
 });
 export type Needs = z.infer<typeof needsSchema>;
 
@@ -595,8 +754,15 @@ export const morningSchema = z.object({
   example: codeSchema.nullable(),
   /** What this leader shows of their trading. Null: nobody reads the exchange here. */
   trading: myTradingSchema.nullable(),
+  paidInto: paidIntoSchema.optional(),
   network: networkSchema,
 });
 export type Morning = z.infer<typeof morningSchema>;
 
 export { addressSchema, amountSchema, idSchema, instantSchema, signatureSchema, titleSchema };
+
+/** The sale, including where the money goes, stays in the signed payment. */
+export function walletCardSaleWords(sale: Pick<Page, 'code' | 'title' | 'shop' | 'amount'>, partner: string): string {
+  return JSON.stringify({ sale: sale.code, title: sale.title, shop: sale.shop, amount: sale.amount, partner: partner.toLowerCase() });
+}
+export const walletCardSaleSchema = z.object({ id: idSchema, state: z.enum(['ready', 'checking', 'paid']) });

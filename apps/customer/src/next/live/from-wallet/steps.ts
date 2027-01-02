@@ -29,13 +29,12 @@ function approvalIn({ to, data }: Pick<Step, 'to' | 'data'>): Approval | null {
   return m ? { token: to, spender: `0x${m[1]!}`, units: BigInt(`0x${m[2]!}`) } : null;
 }
 const NO = {
-  other: 'This would do something with your wallet that you weren’t shown. Nothing was sent.',
-  changed: 'Something in your wallet changed since you looked. Nothing was sent. Look at it again in a moment.',
+  other: 'This would do something you didn’t review. Nothing was sent.',
+  changed: 'Your wallet changed since you reviewed this. Nothing was sent. Review it again in a moment.',
 } as const;
 /** What was asked for isn't in it, or not all of it. Then nothing goes out, and nobody reads that it was done. */
-const LACKS = 'What came back would leave out a part of it. Nothing was sent. Look here again in a moment.';
-const NOT_STOPPED =
-  'Nothing was stopped. What came back for it wouldn’t have ended this order, so nothing was sent. Look here again in a moment, and stop it then.';
+const LACKS = 'The prepared request would miss a part of it. Nothing was sent. Check again in a moment.';
+const NOT_STOPPED = 'Not cancelled. The prepared request wouldn’t have ended this order, so nothing was sent. Try again in a moment.';
 /** Null: these transactions do what was agreed to, all of it and nothing else. */
 export function refusedSteps(steps: readonly Step[], act: Act, who: { wallet: string; view: WalletView }): Refused | null {
   const wrong = wrongIn(steps, act, { wallet: who.wallet as `0x${string}`, view: who.view });

@@ -10,7 +10,6 @@ export const actionApprovalListInputSchema = z.object({
 });
 
 export const actionApprovalListSchema = z.object({ approvals: z.array(actionApprovalSchema), pageFull: z.boolean() });
-export type ActionApprovalList = z.infer<typeof actionApprovalListSchema>;
 
 export const IDENTITY_ACTION_APPROVAL_LIST = defineProcedure({
   name: 'identity.actionApproval.list',

@@ -2,10 +2,11 @@ import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { pageAway } from '../../../data/page-away';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
-import { clearsWithAccount } from '../../../shared/account-stands';
+import { asksOnceConnected, clearsWithAccount, UNCONNECTED } from '../../../shared/account-stands';
 import { accountMoved, watchAccountMoves, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
+import { standsAside } from '../../../shared/silent-line';
 import { canWaitForPolls, mayWait, untilBeat } from '../../../shared/together';
 import { heldReadSeconds, isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
@@ -671,6 +672,16 @@ export function reloadAccountReads(owner: string) {
   for (const entry of entries.values()) if (entry.key.toLowerCase().split(':').includes(who)) restart(entry);
 }
 
+// What was asked before the wallet was connected is answered as of then, so that answer isn't waited for either.
+asksOnceConnected((who) => {
+  for (const entry of entries.values()) {
+    const wasTold = entry.snapshot.failure?.code === UNCONNECTED;
+    if (!wasTold && !(entry.inFlight && entry.key.toLowerCase().split(':').includes(who))) continue;
+    if (wasTold) publish(entry, newestOf(entry), null);
+    restart(entry);
+  }
+});
+
 /** A possible price alert is a hint only. Leave requests in progress, failed reads on backoff and hidden tabs alone. */
 export const refreshForAlert = (user: string) => askQuietly(...['watched', 'rang', 'inbox'].map((name) => `next-${name}:${user}`));
 export function askQuietly(...keys: string[]) {
@@ -706,8 +717,9 @@ function missed(entry: Entry, failure: NonNullable<Failure>) {
 
 /**
  * The first answer. A call that hangs holds nothing up: the same is asked again beside it, by itself never more than two at a time, and whichever answers first
- * counts. None is ended early, so a service that is only slow still gets its answer in. Only silence waits for the other one, and says meanwhile that
- * nobody answered. When something else has just answered again (`beside`) one more goes, also of what is large or dear.
+ * counts. None is ended early while anything answers, so a service that is only slow still gets its answer in (a dead line: `shared/silent-line.ts`). Only
+ * silence waits for the other one, and says meanwhile that nobody answered. When something else has just answered again (`beside`) one more goes, also of
+ * what is large or dear.
  */
 function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, take: (answer: Answered, second: boolean) => void) {
   const byItself = !entry.live && every(entry, 'retryMs') <= NEEDED_WITHIN_MS;
@@ -743,6 +755,7 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, tak
     };
     const ask = (send: Load<unknown>, second: boolean) => {
       const own = new AbortController();
+      standsAside(own.signal);
       if (second || canWaitForPolls(signal)) mayWait(own.signal);
       open.add(own);
       const from = Date.now();

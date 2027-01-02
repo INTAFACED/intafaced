@@ -1,9 +1,10 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
 import type { Danger, Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
-import { coverOf, unsureSays, type Cover } from './cover.ts';
+import { coverOf, forAll, several, unsureSays, type Cover } from './cover.ts';
 import { add, cmp, mul, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
 import { stopCap, stopNoun } from './stop-words.ts';
+import { trailShown } from './trail.ts';
 
 /** A cached position keeps its last prices but cannot certify today's exits. */
 export const aged = (p: Position): Position => (p.guardsRead === 'known' ? { ...p, guardsRead: 'old' } : p);
@@ -35,6 +36,8 @@ export interface Held {
   readonly guards?: readonly Guard[];
   /** Its stop fired and still has a part to go. */
   readonly fired?: Fired;
+  /** The same of its take profit. */
+  readonly targetFired?: Fired;
   /** `unknown`: nobody may say "no stop". */
   readonly read: 'known' | 'old' | 'unknown';
 }
@@ -57,6 +60,7 @@ export function heldIn(
       target: p.target,
       ...(p.guards ? { guards: p.guards } : {}),
       ...(p.fired ? { fired: p.fired } : {}),
+      ...(p.targetFired ? { targetFired: p.targetFired } : {}),
       read: p.guardsRead ?? 'unknown',
     };
   const o = owned?.find((x) => x.market === market);
@@ -72,8 +76,28 @@ export function currentStop(p: Position | Held): Cover {
   if (p.stop && read !== 'known') return { is: 'unread' };
   return 'read' in p ? coverIn(p) : coverOf(p);
 }
-/** Only a confirmed partial stop, or one that our server holds, makes the same price a change. An older price may still prefill the input. */
-export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec | null) {
+/**
+ * Its stops at the exchange, where they stand at several prices and close all of it together: the one the price meets first comes first. No one price says
+ * what stands then, and what they lose is the sum of each at its own. Null: one price says it, or a part has none.
+ */
+export function splitStops(
+  p: { side?: Side | undefined; stop?: Exit | null | undefined; guards?: readonly Guard[] | undefined } | null,
+): readonly Guard[] | null {
+  if (!p?.stop || !p.guards || !several({ guards: [...p.guards] }) || !forAll(p.stop) || p.stop.unsure === 'server') return null;
+  return p.guards
+    .filter((g) => g.kind === 'stop' && g.state === 'armed' && g.rests !== 'ours')
+    .sort((a, b) => cmp(a.trigger, b.trigger) * (p.side === 'long' ? -1 : 1));
+}
+/** "284 XRP at 2.0000", and how it follows where it does. */
+export const splitSays = (g: Guard, coin: string, size: (x: Dec) => string, price: (x: Dec) => string): string =>
+  `${size(g.covers)} ${coin} at ${price(g.trigger)}${g.trail ? `, follows by ${trailShown(g.trail, price)}` : ''}`;
+/** What the engine is asked about while nothing is changed: every stop counts where it stands. */
+export const asItStands = (market: MarketId): Draft => ({ do: 'protect', market, stop: 'keep', target: 'keep' });
+/**
+ * Only a confirmed partial stop, or one that our server holds, makes the same price a change. An older price may still prefill the input.
+ * `typed`: somebody named this price. Of several stops the form only begins at the first, and that price for all of it is a change once it is named.
+ */
+export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec | null, typed = true) {
   const previous = p?.[what]?.trigger;
   const cover = p && what === 'stop' ? currentStop(p) : null;
   // A coin's target is one of its orders: what is known of its stop says nothing about it.
@@ -81,14 +105,17 @@ export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec |
   const part = cover?.is === 'part' ? cover : null;
   // The same price at the exchange is another stop than the one our server holds.
   const isServer = cover?.is === 'unsure' && cover.why === 'server';
-  const changed = !!price && (!previous || !!part || isServer || cmp(price, previous) !== 0);
+  const split = what === 'stop' ? splitStops(p) : null;
+  const changed = !!price && (split ? typed : !previous || !!part || isServer || cmp(price, previous) !== 0);
   const action =
     changed || !previous
       ? 'Review'
       : stale
         ? `${what === 'stop' ? stopCap(p?.side) : 'Take profit'} not checked`
-        : `Your ${what === 'stop' ? stopNoun(p?.side) : 'target'} stands here`;
-  return { part, changed, action, now: stale ? undefined : previous };
+        : split
+          ? `${split.length} stop losses already set`
+          : `${what === 'stop' ? stopCap(p?.side) : 'Take profit'} already set here`;
+  return { part, split, changed, action, now: stale ? undefined : previous };
 }
 /** Whether its stops can be counted on: the risk reader checks which of them can fill before liquidation. What that costs is said only by `at-stops.ts`. */
 export function stopRisk(p: Position, risks: Known<readonly Danger[]> | undefined) {

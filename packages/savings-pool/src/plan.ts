@@ -138,6 +138,17 @@ export const putInCall = (move: Move): Hex => encodeFunctionData({ abi: SAVINGS_
 export const bringBackCall = (move: Move): Hex => encodeFunctionData({ abi: SAVINGS_ABI, functionName: 'bringBack', args: wordsOf(move) });
 /** All that the pool pays out right now, and at least `amount`. */
 export const bringAllCall = (move: Move): Hex => encodeFunctionData({ abi: SAVINGS_ABI, functionName: 'bringAll', args: wordsOf(move) });
+/** What a person signs at the dollars for anybody they pay, by ERC-3009. Times in unix seconds. */
+export interface SignedPayment {
+  readonly to: Address;
+  readonly value: bigint;
+  readonly validAfter: bigint;
+  readonly validBefore: bigint;
+  readonly nonce: Hex;
+}
+/** Brings `amount` out of savings and pays with it at once: both, or neither. The signature is the payment's own. */
+export const payWithCall = (a: { person: Address; pool: Address; amount: bigint; payment: SignedPayment; signature: Hex }): Hex =>
+  encodeFunctionData({ abi: SAVINGS_ABI, functionName: 'payWith', args: [a.person, a.pool, a.amount, a.payment, a.signature] });
 export const stopCall = (person: Address, number: bigint, signature: Hex): Hex =>
   encodeFunctionData({ abi: SAVINGS_ABI, functionName: 'stopSigned', args: [person, number, signature] });
 /** What a practice pool calls itself in a permit. The network it is on and its address belong to it as well. */

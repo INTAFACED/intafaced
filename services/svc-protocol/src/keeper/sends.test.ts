@@ -17,17 +17,21 @@ const one = (nonce: number): Noted => ({
   tooLow: false,
 });
 /** A network with 100 blocks. `failed`: the block in which the first one was turned down. `other`: a block that no other one lies on. */
-async function overAt({ failed, done, used = 0, other }: { failed?: number; done?: number; used?: number; other?: number }) {
+async function overAt(at: { failed?: number; done?: number; used?: number; other?: number; replaced?: number }) {
+  const { failed, done, used = 0, other, replaced } = at;
   const top = 100;
   const block = (n: number) => ({
     number: `0x${n.toString(16)}`,
     hash: word(n === other ? 9_000 + n : 1_000 + n),
     parentHash: word(999 + n),
   });
+  /** `replaced`: so many were used in a block that this network has replaced since. A node that missed that still answers so for its height. */
+  const usedIn = (at: unknown) =>
+    typeof at === 'object' && at !== null && 'blockHash' in at && at.blockHash === block(97).hash ? used : replaced;
   const answers: Readonly<Record<string, (params: readonly string[]) => unknown>> = {
     eth_chainId: () => '0x14a34',
     eth_getBlockByNumber: ([at]) => (at === 'latest' ? block(top) : Number(at) > top ? null : block(Number(at))),
-    eth_getTransactionCount: () => `0x${used.toString(16)}`,
+    eth_getTransactionCount: ([, at]) => `0x${(usedIn(at) ?? used).toString(16)}`,
     eth_getTransactionReceipt: ([hash]) => {
       const at = hash === word(1) ? (failed ?? done) : undefined;
       if (at === undefined) return null;
@@ -59,4 +63,6 @@ it('one that was turned down can come back until enough blocks lie on it', async
 it('a number that something else used is over only in a block that the newest ones lie on', async () => {
   expect((await overAt({ used: 1 }))(one(0))).toBe(true);
   await expect(overAt({ used: 1, other: 97 })).rejects.toThrow('can’t be read');
+  // Catches: a payment that can still go in and is called over, because a node counts in a block that was replaced.
+  expect((await overAt({ used: 0, replaced: 1 }))(one(0))).toBe(false);
 });

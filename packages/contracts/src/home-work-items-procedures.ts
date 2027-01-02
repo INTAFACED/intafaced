@@ -34,7 +34,3 @@ export const TRADE_WORK_ITEMS = defineProcedure({
   accept: accept('trade'),
   samples: [{ verdict: 'accept' }],
 });
-
-export const WORK_ITEMS_RECORDS = {
-  trade: TRADE_WORK_ITEMS,
-} as const satisfies Record<Exclude<WorkItemSource, 'bank' | 'pay' | 'identity'>, unknown>;

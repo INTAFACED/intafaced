@@ -468,6 +468,12 @@ it('what somebody was collecting goes on once its sender is back', async () => {
   const out = () =>
     w.app.sql<{ sent_tx: Hex | null; problem: string | null }[]>`SELECT sent_tx, problem FROM links WHERE code = ${link.code}`;
   await until('it to be handed in', out, { good: ([l]) => !!l?.sent_tx });
+  // That is written down before the freeze is asked about for the last time. Only once the network has it can nothing keep it back.
+  const isThere = async () => {
+    const [l] = await out();
+    return l?.sent_tx ? w.chain.read.getTransaction({ hash: l.sent_tx }).catch(() => null) : null;
+  };
+  await until('the network to have it', isThere, { good: (tx) => tx !== null });
   w.frozen.add(tia.id);
   await until('it to wait', out, { good: ([l]) => l?.problem === 'frozen' });
   await w.chain.forget();
@@ -521,7 +527,11 @@ it('a link stays where it is, tells nobody why, and its sender can take the mone
   const stays = await until('it to be kept back', () => w.link(kim, held.code), {
     good: (l) => l.state === 'open' && l.collectedBy === null,
   });
-  expect(stays).toMatchObject({ waitsFor: null, can: ['take_back'] });
+  // Its sender reads that nobody can collect it now, alone as among all of theirs.
+  expect(stays).toMatchObject({ waitsFor: 'frozen', can: ['take_back'] });
+  for (const link of [open, held]) expect(await w.link(kim, link.code)).toMatchObject({ state: 'open', waitsFor: 'frozen' });
+  const { links } = await w.ok(kim, call.OVERVIEW_READ);
+  expect(links.filter((l) => l.state === 'open').map((l) => l.waitsFor)).toEqual(['frozen', 'frozen']);
   expect(await w.link(leo, held.code)).toMatchObject({ state: 'open', waitsFor: null, can: ['collect'] });
   w.freezeAsked = null;
   const { status, json } = await w.ask(leo, call.LINK_COLLECT, await claimOf(leo, open));
@@ -552,6 +562,7 @@ it('a link stays where it is, tells nobody why, and its sender can take the mone
   const more = await newLink(kim, '5');
   await w.ok(kim, call.LINK_SIGN, more);
   await w.until('the next one to be open', () => w.link(kim, more.code), 'open');
+  expect(await w.link(kim, more.code)).toMatchObject({ waitsFor: null });
   await w.ok(leo, call.LINK_COLLECT, await claimOf(leo, more));
   await until('it to be collected', () => w.balance(leo), { good: (b) => b === usd(5) });
 });

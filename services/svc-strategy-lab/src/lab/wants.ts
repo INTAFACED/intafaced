@@ -11,7 +11,7 @@ import { Refusal } from '../refusal.js';
 import { TEST_LIMITS, roomForCode } from '../signal/code.js';
 import { decide, type Position } from '../signal/signal.js';
 
-/** A candle that closed just now may still change over there (`SETTLED_MS` in src/market/history.ts), so the newest are read anew each time. */
+/** A candle that closed just now may still change over there (`SETTLED_MS` in the contract), so the newest are read anew each time. */
 const MAY_CHANGE_MS = 15 * 60_000;
 /** Markets whose candles are kept at hand. */
 const MOST_KEPT = 40;
@@ -29,7 +29,6 @@ export const wantsRequestSchema = z.strictObject({
   /** What was held at the closes before, the oldest first: each holds until the next one. */
   before: z.array(z.strictObject({ at: when, is: side })).max(2_000),
 });
-export type WantsRequest = z.input<typeof wantsRequestSchema>;
 export const wantsReplySchema = z.strictObject({
   until: when,
   /** What it wants to hold from here on. */

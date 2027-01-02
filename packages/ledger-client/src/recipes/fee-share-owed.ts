@@ -62,8 +62,6 @@ export interface FeeShareRate {
   readonly bps?: number | null;
 }
 
-export const FEE_SHARE_RATE_UNSET: FeeShareRate = Object.freeze({ bps: null });
-
 export interface FeeShareRecipient {
   readonly kind: 'lead-trader' | 'affiliate';
   readonly userId: string;

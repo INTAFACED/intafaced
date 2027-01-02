@@ -2,7 +2,7 @@
 import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { add, isZero, mul, sub } from '../../base/dec.ts';
 import { centsOf, centsTo, nearest } from '../../base/cents.ts';
-import { stopCap, type ExitSide } from '../../base/stop-words.ts';
+import { metNoun, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import { splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
@@ -250,7 +250,7 @@ function Opened({ result }: { result: NonNullable<View['result']> }): ReactNode 
           `${name}: the waiting order isn’t counted`
         ) : (
           <>
-            {name} {met.map((x) => `${x.what} at ${priced(m, x.price)}`).join(', ')}{' '}
+            {name} {met.map((x) => `${metNoun(x.what)} at ${priced(m, x.price)}`).join(', ')}{' '}
             <b className={tone(result.ends.get(market)?.change)}>{cash(result.ends.get(market)?.change, true)}</b>
           </>
         )}

@@ -46,6 +46,7 @@ export const MODULE_IDS = [
   'get-paid',
   'savings',
   'money',
+  'payouts',
   'onchain-desk',
 ] as const;
 
@@ -91,17 +92,10 @@ export const MODULES: Readonly<Record<ModuleId, ModuleDef>> = {
   'get-paid': { id: 'get-paid', service: 'svc-get-paid', planes: ['protocol'], phase: '5', custodial: false },
   savings: { id: 'savings', service: 'svc-savings', planes: ['protocol'], phase: '5', custodial: false },
   money: { id: 'money', service: 'svc-money', planes: ['protocol'], phase: '5', custodial: false },
+  payouts: { id: 'payouts', service: 'svc-payout-desk', planes: ['protocol'], phase: '5', custodial: false },
   'onchain-desk': { id: 'onchain-desk', service: 'svc-onchain-desk', planes: ['protocol'], phase: '5', custodial: false },
 };
 
 export function isModuleId(value: string): value is ModuleId {
   return (MODULE_IDS as readonly string[]).includes(value);
-}
-
-export function moduleDef(id: ModuleId): ModuleDef {
-  return MODULES[id];
-}
-
-export function protocolPlaneOnlyModules(): ModuleDef[] {
-  return Object.values(MODULES).filter((m) => m.planes.length === 1 && m.planes[0] === 'protocol');
 }

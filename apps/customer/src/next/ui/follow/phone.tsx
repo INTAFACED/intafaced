@@ -90,7 +90,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       </Pane>
       {/* What trades for them now comes before the days that are over. */}
       {c?.view === 'copy' && c.copy ? (
-        <Part name={c.isOn ? 'You follow them' : 'You followed them'}>
+        <Part name={c.isOn ? 'Copying this trader' : 'Copy ended'}>
           <Runs key={c.copy.id} copying={c} copy={c.copy} />
         </Part>
       ) : null}

@@ -41,6 +41,9 @@ export function paydayLimit(
   return plug.spend;
 }
 
+/** Where this person's payday goes. An older bank doesn't say, and means Spending. */
+export const paydayTo = (plan: Pick<PaydayPlan, 'paydayTo'>): 'wallet' | 'spending' => plan.paydayTo ?? 'spending';
+
 export function matchesPayday(plan: PaydayPlan, key: string, owner: string, amount: string): boolean {
   return (
     plan.weekly === true &&
@@ -60,8 +63,10 @@ export function matchesPayday(plan: PaydayPlan, key: string, owner: string, amou
 }
 
 type Limit = Known<{ most: Dec | null; to: 'spending' | 'wallet' | null } | null>;
-export function payable(proposed: Dec, trading: Limit): Dec | null {
-  if (trading.is !== 'known' || trading.value?.to !== 'spending' || trading.value.most === null) return null;
+export function payable(proposed: Dec, trading: Limit, into: 'wallet' | 'spending' = 'spending'): Dec | null {
+  if (trading.is !== 'known' || !trading.value?.to || trading.value.most === null) return null;
+  // Without a way into Spending nothing is offered there. Into the wallet the exchange lets go of the same dollars.
+  if (into === 'spending' && trading.value.to !== 'spending') return null;
   const gross = min(proposed, trading.value.most);
   return cmp(gross, '0') > 0 ? gross : null;
 }

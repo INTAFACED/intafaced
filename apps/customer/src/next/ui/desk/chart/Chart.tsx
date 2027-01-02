@@ -1,8 +1,8 @@
 import { SpreadRows } from '../../columns/spread';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
+import { DateMarks } from '../../columns/dates-way';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
-import { pricesOf } from './profile';
 import { useAskAhead } from '../../../base/ask-ahead';
 import { alertStateShort, isOpen } from '../../../base/alerts';
 import {
@@ -46,9 +46,16 @@ import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../p
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
-import { NONE, SHAPES, type Drawing, type Shape } from './drawings';
+import './replay.css';
+import { isAnchor, valuesAt } from './anchors';
+import { shapeInk } from './shapes';
+import { NONE, type Drawing, type Shape } from './drawings';
+import { Draw, toolKey, useDrawAsked } from './Draw';
+import { Traded } from './Traded';
+import { Picked } from './Drawn';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
+import { goOn, pastAsked, replayFrom } from '../past/now.ts';
 import { Slot } from './loop';
 import { type Mark } from './marks';
 import { normal, WITHIN, type Within } from './noise';
@@ -90,7 +97,7 @@ const SCALES: readonly [Kind, string][] = [
   ['log', 'Logarithmic'],
   ['percent', 'Percent'],
 ];
-export const PROFILES = { screen: 'Visible range', days: 'Daily' } as const;
+export const PROFILES = { screen: 'Visible range', days: 'Daily', sessions: 'Asia, London, New York' } as const;
 export const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
 export const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
 export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
@@ -110,7 +117,7 @@ export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
 );
 
 /** A small panel under its button: above everything, gone on Escape or a press beside it. */
-function Drop({
+export function Drop({
   say,
   face,
   children,
@@ -129,10 +136,12 @@ function Drop({
   const close = () => panel.current?.hidePopover();
   // A hand that opened it types at once: the field, or the first line of the list, has the keys.
   useLayoutEffect(() => {
-    if (open)
-      (panel.current?.querySelector<HTMLElement>('[data-start]') ?? panel.current?.querySelector<HTMLElement>('.on,button'))?.focus({
-        preventScroll: true,
-      });
+    if (!open) return;
+    const el = panel.current!,
+      over = boxOf(el).bottom + 6 - roomOf(el.ownerDocument.defaultView!).h;
+    // A long one under a chart low on the screen stays in the window.
+    if (over > 0) el.style.top = Math.max(4, parseFloat(el.style.top) - over) + 'px';
+    (el.querySelector<HTMLElement>('[data-start]') ?? el.querySelector<HTMLElement>('.on,button'))?.focus({ preventScroll: true });
   }, [open]);
   return (
     <>
@@ -171,7 +180,7 @@ export function Chart({ m, small = false, id = 'main' }: { m: Market; small?: bo
   return <View m={m} chosen={chosen} choose={choose} whole={!small} />;
 }
 /** The chart for the boxes. */
-function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
+function Boxed({ id, market, chosen, choose }: BoxProps<ChartChoice>) {
   const m = useMarket(market),
     markets = useFeed(usePlug().markets);
   const shell = useShell(),
@@ -179,7 +188,7 @@ function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
   const other = market === shell.market && move && market !== move.row.market ? val(markets)?.find((x) => x.id === move.row.market) : null;
   return m ? (
     <>
-      <View key={m.id} m={m} chosen={chosen} choose={choose} />
+      <View key={m.id} box={id} m={m} chosen={chosen} choose={choose} />
       {other && (
         <Shell.Provider value={{ ...shell, market: other.id }}>
           <FrameContext.Provider
@@ -218,7 +227,10 @@ function View({
   chosen: raw,
   choose,
   whole = false,
+  box,
 }: {
+  /** Which box of the desk it stands in: Search speaks to that one. */
+  box?: string;
   m: Market;
   chosen: ChartChoice;
   choose: (c: ChartChoice) => void;
@@ -247,7 +259,17 @@ function View({
   const { drawings, latest, keep } = useDrawn(useShelf('drawings:' + m.id, NONE));
   const [played, play] = useState<Played | null>(null);
   usePlayAsked(m.id, play);
+  useDrawAsked(box, stage, hold);
   const iv = played ? fitting(played) : chosen.step;
+  const [chooses, choosing] = useState(false);
+  useEffect(() => {
+    if (!stage || !chooses) return;
+    stage.askCandle((at) => {
+      choosing(false);
+      if (at !== null) replayFrom({ market: m.id, iv, at });
+    });
+    return () => stage.askCandle(null);
+  }, [stage, chooses, m.id, iv]);
   const setup = useMemo<Setup>(
     () => ({
       iv,
@@ -428,10 +450,10 @@ function View({
             MA 20
           </button>
         )}
-        <Indicators small={w < 420} chosen={chosen} set={set} m={m} />
-        <Draw tool={tool} hold={hold} small={w < 520} stage={stage} count={drawings.length} />
+        <Indicators small={w < 420} chosen={chosen} set={set} m={m} since={() => hold('vwap')} />
+        <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} />
         <i className="grow" />
-        {w >= 440 && <Replays m={m} play={play} />}
+        {w >= 440 && <Replays m={m} play={play} iv={iv} stage={stage} choose={choosing} />}
         {w >= 440 && (
           <>
             <Tool name="minus" label="Zoom out" click={() => stage?.zoom(0.8)} />
@@ -466,7 +488,9 @@ function View({
                 return;
               }
             }
-            if (stage?.key(e)) {
+            const asked = toolKey(e);
+            if (asked) hold(tool === asked ? null : asked);
+            if (asked || stage?.key(e)) {
               e.preventDefault();
               e.stopPropagation();
             }
@@ -477,20 +501,34 @@ function View({
           <>
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
-            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} />
+            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} drawings={drawings} />
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
+            <DateMarks plug={plug} m={m} stage={stage} names={!played && m.id === shell.market} />
             {!menu && <Beside stage={stage} m={m} />}
             <Picked
               stage={stage}
               drawings={drawings}
               write={write}
-              asks={asksAlert && ((el, line) => asksAlert(el, { line, log: setup.scale === 'log' }))}
+              asks={
+                asksAlert &&
+                ((el, line) =>
+                  asksAlert(
+                    el,
+                    isAnchor(line) ? { study: { key: line.id, id: 'avwap', p: [line.at[0]!.t, 1] } } : { line, log: setup.scale === 'log' },
+                  ))
+              }
             />
             {asked && <AskAlert {...asked} m={m} close={() => askAlert(null)} />}
             <Normal stage={stage} m={m} />
             {writing && <Note key={writing.id} stage={stage} d={writing} done={() => write(null)} />}
             {menu && <AtPrice {...menu} m={m} stage={stage} close={() => open(null)} />}
+            {chooses && (
+              <div className="replay" role="status">
+                <span>Press the last candle you want to see</span>
+                <Tool name="close" size={12} label="Cancel" click={() => stage.cancel()} />
+              </div>
+            )}
             {played && <Replay key={played.id} trade={played} stage={stage} m={m} close={() => play(null)} />}
           </>
         ) : (
@@ -581,8 +619,9 @@ export const Menus = {
     AtPrice.near();
     Cards.near();
   },
+  prefetch: (): Promise<unknown> => AtPrice.prefetch(),
 };
-function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm'> & { small: boolean }) {
+function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm' | 'since'> & { small: boolean }) {
   const [find, type] = useState(''),
     [lit, light] = useState(0);
   return (
@@ -597,69 +636,12 @@ function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm'> 
   );
 }
 /** Only the drawing controls share the canvas's history keys. A note still has its own text history. */
-function drawingKey(e: React.KeyboardEvent, stage: Stage | null) {
+export function drawingKey(e: React.KeyboardEvent, stage: Stage | null) {
   if (e.defaultPrevented || composing(e.nativeEvent) || e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
   if (!stage?.key(e)) return;
   e.preventDefault();
   e.stopPropagation();
   return true;
-}
-
-function Draw({
-  tool,
-  hold,
-  stage,
-  count,
-  small,
-}: {
-  tool: Shape | null;
-  hold: (s: Shape | null) => void;
-  stage: Stage | null;
-  count: number;
-  small: boolean;
-}) {
-  const now = SHAPES.find((s) => s.shape === tool);
-  return (
-    <Drop say="Draw" on={!!tool} face={now ? <Glyph d={now.icon} /> : small ? <Icon name="edit" size={13} /> : 'Draw'}>
-      {(close) => (
-        <>
-          {SHAPES.map((s) => (
-            <button
-              type="button"
-              key={s.shape}
-              aria-pressed={tool === s.shape}
-              className={tool === s.shape ? 'on' : ''}
-              onClick={() => {
-                hold(tool === s.shape ? null : s.shape);
-                close();
-              }}
-            >
-              <Glyph d={s.icon} size={14} />
-              {s.name}
-            </button>
-          ))}
-          <hr />
-          <button type="button" onClick={() => stage?.undo()} onKeyDown={(e) => drawingKey(e, stage)}>
-            <Icon name="history" size={14} />
-            Undo<small>{keys('mod Z')}</small>
-          </button>
-          {count > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                stage?.dropAll();
-                close();
-                stage?.focus();
-              }}
-            >
-              <Icon name="close" size={13} />
-              Remove all {count}
-            </button>
-          )}
-        </>
-      )}
-    </Drop>
-  );
 }
 
 /** Heard when the keys walk the candles. */
@@ -760,8 +742,10 @@ function Legends({
   set,
   m,
   asks,
+  drawings,
 }: {
   stage: Stage;
+  drawings: readonly Drawing[];
   chosen: ChartChoice;
   set: (p: Partial<ChartChoice>) => void;
   m: Market;
@@ -879,13 +863,20 @@ function Legends({
         ))}
         {chosen.profile && (
           <div>
-            <Traded stage={stage} how={chosen.profile} set={set} />
+            <Traded stage={stage} how={chosen.profile} set={set} m={m} />
           </div>
         )}
         {chosen.studies
           .filter((u) => u.hidden || studyOf(u.id)?.on === 'price')
           .map((u) => (
             <div key={u.key}>{row(u)}</div>
+          ))}
+        {drawings
+          .filter((d) => isAnchor(d) && !d.hidden)
+          .map((d) => (
+            <div key={d.id}>
+              <Since stage={stage} d={d} place={r.place} />
+            </div>
           ))}
       </div>
       {lanes.map((l) => (
@@ -896,67 +887,29 @@ function Legends({
     </>
   );
 }
-/** What a volume profile says, and how fine the candles are that it is worked out from. */
-function Traded({ stage, how, set }: { stage: Stage; how: NonNullable<Setup['profile']>; set: (p: Partial<ChartChoice>) => void }) {
-  const { place } = useSlot(stage.reading),
-    newest = useSlot(stage.profiled),
-    its = newest && (how === 'days' ? stage.profileAt(place) : newest),
-    at = its && pricesOf(its);
+/** A VWAP from a candle, said also where its start lies far off the screen. A press picks it. */
+function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number }) {
+  const picked = useSlot(stage.picked) === d.id,
+    run = stage.vwapOf(d),
+    values = typeof run === 'string' ? [] : valuesAt(d, run, place).filter((v) => v === v);
   return (
     <>
-      <Drop
-        say="Volume profile settings"
-        face={
-          <span>
-            Volume profile · {PROFILES[how]}{' '}
-            {at && its ? (
-              <>
-                <span style={{ color: plotInk.pale, marginInline: 7 }}>POC {stage.words(at.poc)}</span>{' '}
-                <span style={{ marginInlineEnd: 7 }}>
-                  VA {stage.words(at.low)} – {stage.words(at.high)}
-                </span>{' '}
-                <span>{stage.sourceOf(its)}</span>
-              </>
-            ) : (
-              how === 'days' && <span>Zoom in to see the days</span>
-            )}
-          </span>
-        }
-      >
-        {(close) => (
+      <button type="button" aria-pressed={picked} onClick={() => stage.choose(picked ? null : d.id)}>
+        VWAP {stage.whenOf(d.at[0]!.t)}{' '}
+        {typeof run === 'string' ? (
+          <span>{run === 'coming' ? 'Loading candles…' : `No ${label(stage.interval)} candles that far back`}</span>
+        ) : (
           <>
-            <h4>Volume profile</h4>
-            {(['screen', 'days'] as const).map((one) => (
-              <button
-                type="button"
-                key={one}
-                aria-pressed={one === how}
-                className={one === how ? 'on' : ''}
-                onClick={() => {
-                  set({ profile: one });
-                  close();
-                }}
-              >
-                {PROFILES[one]}
-                {one === how && (
-                  <small>
-                    <Icon name="check" size={12} />
-                  </small>
-                )}
-              </button>
+            {values.map((v, i) => (
+              <span key={i} style={{ color: shapeInk(d), marginInlineEnd: 7 }}>
+                {stage.words(v)}
+              </span>
             ))}
-            <hr />
-            <p className="pad muted">
-              POC is the price with the most volume. 70% of it is in the value area. Each candle’s volume is spread evenly from its low to
-              its high.
-            </p>
-            <button type="button" onClick={() => set({ profile: undefined })}>
-              Remove
-            </button>
+            {run.before && <span>first {run.before} candles</span>}
           </>
         )}
-      </Drop>
-      <Tool name="close" size={10} label="Remove the volume profile" click={() => set({ profile: undefined })} />
+      </button>
+      <Tool name="close" size={10} label="Remove the VWAP" click={() => stage.drop(d.id)} />
     </>
   );
 }
@@ -1121,74 +1074,6 @@ function Band({ stage, m }: { stage: Stage; m: Market }) {
 
 // ---------------------------------------------------------------- on a drawing
 
-function Picked({
-  stage,
-  drawings,
-  write,
-  asks,
-}: {
-  stage: Stage;
-  drawings: readonly Drawing[];
-  write: (d: Drawing) => void;
-  asks?: ((el: Element, d: Drawing) => void) | undefined;
-}) {
-  const id = useSlot(stage.picked),
-    d = drawings.find((x) => x.id === id);
-  if (!d) return null;
-  return (
-    <div
-      className="picked"
-      role="toolbar"
-      aria-label="Drawing"
-      onKeyDown={(e) => {
-        // Undo can take away the selected drawing and its entire toolbar.
-        if (drawingKey(e, stage)) stage.focus();
-      }}
-    >
-      <span className="swatches">
-        {INKS.map((i) => (
-          <button
-            type="button"
-            key={i}
-            aria-label={i}
-            className={(d.ink ?? 'pale') === i ? 'on' : ''}
-            style={{ color: plotInk[i] }}
-            onClick={() => stage.alter(d.id, { ink: i })}
-          />
-        ))}
-      </span>
-      {(d.shape === 'text' || d.shape === 'level') && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
-      {asks && ['line', 'ray', 'channel'].includes(d.shape) && (
-        <button
-          type="button"
-          className="tool"
-          aria-label="Alert me when the price meets it"
-          title="Alert me when the price meets it"
-          onClick={(e) => asks(e.currentTarget, d)}
-        >
-          <Icon name="clock" size={12} />
-        </button>
-      )}
-      <Tool name="plus" size={12} label="Copy" click={() => stage.copy(d.id)} />
-      <Tool
-        name="shield"
-        size={12}
-        active={d.locked}
-        label={d.locked ? 'Unlock' : 'Lock'}
-        click={() => stage.alter(d.id, { locked: !d.locked })}
-      />
-      <Tool
-        name="close"
-        size={12}
-        label="Remove"
-        click={() => {
-          stage.drop(d.id);
-          stage.focus();
-        }}
-      />
-    </div>
-  );
-}
 function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }) {
   const [text, type] = useState(d.words ?? ''),
     spot = d.at[0]!,
@@ -1240,28 +1125,78 @@ function usePlayAsked(market: MarketId, play: (t: Played) => void) {
     play(asked);
   }, [asked, market, play]);
 }
-function Replays({ m, play }: { m: Market; play: (t: Played) => void }) {
-  const list = useTrades().filter((t) => t.market === m.id);
-  if (!list.length) return null;
+function Replays({
+  m,
+  iv,
+  play,
+  stage,
+  choose,
+}: {
+  m: Market;
+  iv: Interval;
+  play: (t: Played) => void;
+  stage: Stage | null;
+  choose: (on: boolean) => void;
+}) {
+  const { longAgo: kept, replayAt } = usePlug(),
+    // What is traded there can be held both ways. A coin that somebody owns can't.
+    longAgo = m.kind === 'perp' && kept,
+    past = useSlot(pastAsked),
+    trades = useTrades().filter((t) => t.market === m.id),
+    // Their own ended trades of now say what comes later. Those of the practice end with it.
+    list = replayAt === undefined ? trades : [];
+  if (!list.length && !longAgo) return null;
   return (
-    <Drop say="Play back a trade" face={<Icon name="history" size={14} />}>
+    <Drop say="Replay" face={<Icon name="history" size={14} />}>
       {(close) => (
         <>
-          <h4>Play back a trade</h4>
-          {list.slice(0, 12).map((t) => (
-            <button
-              type="button"
-              key={t.id}
-              onClick={() => {
-                play(t);
-                close();
-              }}
-            >
-              {t.side === 'long' ? 'Long' : 'Short'} {units(t.size)}
-              <span className="muted">{day(t.closedAt)}</span>
-              <small className={tone(t.result)}>{signed(t.result)}</small>
-            </button>
-          ))}
+          {longAgo && (
+            <>
+              <h4>Replay</h4>
+              {past && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    goOn();
+                  }}
+                >
+                  Go on where you were
+                  <small>{past.from.market.replace(/-PERP$/, '')}</small>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!stage}
+                onClick={() => {
+                  close();
+                  choose(true);
+                }}
+              >
+                From a candle…<small>{label(iv)}</small>
+              </button>
+            </>
+          )}
+          {list.length > 0 && (
+            <>
+              {longAgo && <hr />}
+              <h4>Play back a trade</h4>
+              {list.slice(0, 12).map((t) => (
+                <button
+                  type="button"
+                  key={t.id}
+                  onClick={() => {
+                    play(t);
+                    close();
+                  }}
+                >
+                  {t.side === 'long' ? 'Long' : 'Short'} {units(t.size)}
+                  <span className="muted">{day(t.closedAt)}</span>
+                  <small className={tone(t.result)}>{signed(t.result)}</small>
+                </button>
+              ))}
+            </>
+          )}
         </>
       )}
     </Drop>

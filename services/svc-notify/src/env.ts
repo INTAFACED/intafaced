@@ -81,9 +81,11 @@ const schema = serviceEnvSchema
 
       TRADE_URL: blankAsAbsent(z.string().url().optional()),
 
-      /** The launch desk's read-only Telegram alerts (telegram/desk.ts). The bot token is a secret; blank or unset turns the channel off with `notify.telegram_token_unset`. The webhook secret (32+ characters) is the header the bot API sends with every update; without it the webhook refuses every update. svc-trade's `venue.deskSnapshot` is read at TRADE_URL. */
+      /** The launch desk's read-only Telegram alerts (telegram/desk.ts). The bot token is a secret; blank or unset turns the channel off with `notify.telegram_token_unset`. The webhook secret (32+ characters) is the header the bot API sends with every update to `/telegram/webhook`. Blank, the webhook refuses every update and we ask Telegram for them ourselves, which needs no public address. svc-trade's `venue.deskSnapshot` is read at TRADE_URL. */
       NOTIFY_TELEGRAM_BOT_TOKEN: blankAsAbsent(z.string().min(1).optional()),
       NOTIFY_TELEGRAM_WEBHOOK_SECRET: blankAsAbsent(z.string().min(32).optional()),
+      /** Blank is Telegram's own address. Another one only where APP_ENV is dev or test, for a stand-in. */
+      NOTIFY_TELEGRAM_API: blankAsAbsent(z.string().url().optional()),
       NOTIFY_TELEGRAM_BOT_NAME: blankAsAbsent(z.string().max(64).optional()),
       NOTIFY_TELEGRAM_TEST_OUTBOX: blankAsAbsent(z.string().optional()),
 

@@ -1,7 +1,7 @@
 /** What the screen asks before one press may send an order (`at-once.ts`). Everything else opens its review, as it does while the switch is off. */
 import type { AtOnce, Dec, Draft, Known, Preview, Quote } from '../plug.ts';
 import { REVIEW_FIRST, small } from './at-once.ts';
-import { cmp, mul } from './dec.ts';
+import { cmp, div, mul } from './dec.ts';
 
 /** So old a price may be, as in the review itself. */
 const FRESH_MS = 15_000;
@@ -71,5 +71,7 @@ export function reviewedFirst({ draft: d, preview: v, side, quote, now, sets, ye
   if (told.length > 0 || v.removes?.length || v.effect === 'turns' || v.impact?.status === 'danger' || !v.size || !price || side === null)
     return 'says';
   if (side === 'sell' && value.bid === null) return 'price';
-  return small(side, v.size, price, value.bid, yes.most) ? null : 'worth';
+  // The largest order is dollars. Where the market's list counts in another dollar coin, its price is in that coin.
+  const { rate = '1' } = v;
+  return rate !== null && small(side, v.size, price, value.bid, div(yes.most, rate, 'floor')) ? null : 'worth';
 }

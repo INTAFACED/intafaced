@@ -13,13 +13,16 @@ export interface Sold {
   /** As somebody would type it: whole cents. */
   readonly amount: string;
 }
-/** The newest first, each thing at each price once. What came without a yes was no sale. */
-export function soldBefore(came: readonly Came[]): readonly Sold[] {
+/** What came without a yes was no sale, and an order of a web shop is nothing to sell at a till. */
+export const soldBefore = (came: readonly Came[]): readonly Sold[] =>
+  onceEach(came.filter((one) => one.kind === 'sale' && !one.stray && !one.web).map((one) => ({ what: one.for, amount: one.amount })));
+/** The newest first, each thing at each price once. */
+export function onceEach(lately: readonly Sold[]): readonly Sold[] {
   const seen = new Map<string, Sold>();
-  for (const one of came) {
+  for (const one of lately) {
     const [whole = '0', cents = ''] = plain(one.amount).split('.'),
-      what = one.for.trim();
-    if (one.kind !== 'sale' || one.stray || !what || cents.length > 2) continue;
+      what = one.what.trim();
+    if (!what || cents.length > 2) continue;
     const amount = `${whole}.${cents.padEnd(2, '0')}`,
       key = JSON.stringify([what.toLowerCase(), amount]);
     if (!seen.has(key)) seen.set(key, { what, amount });
@@ -27,22 +30,19 @@ export function soldBefore(came: readonly Came[]): readonly Sold[] {
   }
   return [...seen.values()];
 }
-export function SellAgain({
-  sales,
-  off,
-  on,
-  pick,
-}: {
-  sales: TillPart['sales'];
+interface Picks {
   off: boolean;
   /** What stands in the form now. */ on: { readonly what: string; readonly amount: string | null };
   pick(one: Sold): void;
-}): JSX.Element | null {
+}
+export function SellAgain({ sales, off, on, pick }: Picks & { sales: TillPart['sales'] }): JSX.Element | null {
   const morning = useLive(sales.morning),
-    { say, money } = useSpeech(),
     came = 'value' in morning ? morning.value.came : undefined,
     all = useMemo(() => soldBefore(came ?? []), [came]);
-  if (!all.length) return null;
+  return all.length ? <Chips all={all} off={off} on={on} pick={pick} /> : null;
+}
+export function Chips({ all, off, on, pick }: Picks & { all: readonly Sold[] }): JSX.Element {
+  const { say, money } = useSpeech();
   return (
     <div className="till-again" role="group" aria-label={say('Sell again')}>
       <span>{say('Sell again')}</span>

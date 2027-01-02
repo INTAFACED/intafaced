@@ -26,6 +26,7 @@ import {
   withOf,
 } from '../../pay/words.ts';
 import { Letter } from '../family.tsx';
+import { isShop, together, type ShopsPaid } from './shops-paid.ts';
 
 /** Whom it is with, or what it is where it is with several. */
 const Face = ({ x }: { x: PayItem }): JSX.Element =>
@@ -146,20 +147,35 @@ export function OpenOnes({
   );
 }
 /** What is over, the newest first. That something arrived goes without saying here; whatever else became of it is said. */
-export function Lately({ all }: { all: Between | null }): JSX.Element {
+export function Lately({ all, shops, to }: { all: Between | null; shops: ShopsPaid; to(where: string): void }): JSX.Element {
   const plug = usePlug(),
     said = plug.pay?.items.read(),
     me = useKnown(plug.person?.me),
     open = useOpen(),
-    done = all?.done ?? [];
+    done = all ? together(all.done, shops.all) : [];
   return (
     <Pane className="py-lately" label="Recent payments">
       <Title>Recent payments</Title>
       {me ? <MyName className="rk-note" go={(to) => open('', to)} /> : null}
       {said?.is === 'unknown' ? <p className="rk-note">Recent payments unavailable. You can still pay.</p> : null}
-      {all && !done.length ? <p className="rk-note">No payments yet.</p> : null}
+      {shops.lost ? <p className="rk-note">Shops you paid couldn’t be read. Activity may have them.</p> : null}
+      {all && shops.all && !shops.lost && !done.length ? <p className="rk-note">No payments yet.</p> : null}
       <div className="list">
         {done.map((x) => {
+          if (isShop(x))
+            return (
+              <button key={x.id} type="button" className="py-row" onClick={() => to(x.where)}>
+                <Letter of={x.shop} />
+                <span>
+                  <b>{x.shop}</b>
+                  <small>{x.says}</small>
+                </span>
+                <span className="py-much">
+                  <b className={x.back ? 'none' : ''}>{sum(x.amount)}</b>
+                  <small>{dayOf(x.at)}</small>
+                </span>
+              </button>
+            );
           const says = saysOf(x),
             came = x.way === 'in' && x.state === 'arrived';
           return (
@@ -168,7 +184,7 @@ export function Lately({ all }: { all: Between | null }): JSX.Element {
               <span>
                 <b>{says.title}</b>
                 <small className={x.state === 'arrived' ? '' : says.tone}>
-                  {x.state === 'arrived' && x.kind === 'payment' ? (x.note ?? 'Arrived') : says.under}
+                  {x.state === 'arrived' && x.kind === 'payment' && x.final ? (x.note ?? says.under) : says.under}
                 </small>
               </span>
               <span className="py-much">

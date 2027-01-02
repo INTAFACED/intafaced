@@ -34,7 +34,6 @@ export const setupDesksPreferenceSchema = preferenceOf(SETUP_DESKS_NAMESPACE);
 export const setupChartsPreferenceSchema = preferenceOf(SETUP_CHARTS_NAMESPACE);
 export const setupSettingsPreferenceSchema = preferenceOf(SETUP_SETTINGS_NAMESPACE);
 export const setupPreferenceSchema = z.union([setupDesksPreferenceSchema, setupChartsPreferenceSchema, setupSettingsPreferenceSchema]);
-export type SetupPreference = z.infer<typeof setupPreferenceSchema>;
 
 /** Both, one part at a time: the newest change of each stands. At the same moment the one that is kept already stays. */
 export function mergeSetup(kept: SetupValue, mine: SetupValue): SetupValue {

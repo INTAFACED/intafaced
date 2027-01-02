@@ -15,7 +15,8 @@ import {
   type UserVenueDepositRoute,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
-import { BOX_HISTORY_KEEP_MS, BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
+import { MOST_ACCOUNT_SEATS } from './account-seats.js';
+import { BOX_HISTORY_KEEP_MS, boxBudgetBeside, type VenueLane } from './budget.js';
 import {
   PERP_COLLATERAL_ASSET,
   type FetchLike,
@@ -51,6 +52,8 @@ export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
 };
 
 export interface UserVenueServerInfo {
+  /** What is left of the minute for a page. */
+  readonly weightLeft?: () => number | null;
   readonly chainId: number;
   readonly deposit: UserVenueDepositRoute | null;
   /** The way in over Circle, with what it costs now. Null: nobody can say that now, so it isn't offered. */
@@ -486,6 +489,8 @@ async function answerUserVenueRaw(
       false,
     ];
   }
+  // Our own walks wait for this on the live test network, as a page would.
+  if (method === 'GET' && path === '/weight') return [200, { left: info.weightLeft?.() ?? null }, false];
   // What the founders signed, as it holds this moment: the first thing the first real trade looks at.
   if (method === 'GET' && path === '/real-money') return [200, await realMoney(info.lock ?? null), false];
   if (method === 'GET' && path === '/replay/misses') return [200, { misses: info.source?.misses() ?? [] }, false];
@@ -832,11 +837,12 @@ export async function startHyperliquidVenueServer(
     ...((opts.live ?? !opts.fetch)
       ? {
           shareReads: true,
-          budget: BOX_WEIGHT_BUDGET,
+          budget: boxBudgetBeside(process.env.HL_OTHERS_WEIGHT_PER_MINUTE),
           lane: requestLane,
           caller: requestCaller,
           keepMs: BOX_HISTORY_KEEP_MS,
           ...(opts.marketStream !== undefined ? { marketStream: opts.marketStream } : opts.fetch ? {} : { marketStream: true as const }),
+          accountSeats: MOST_ACCOUNT_SEATS,
           ...(opts.onStreamed ? { onStreamed: opts.onStreamed } : {}),
           onWeightMinute: (spent: VenueWeightMinute) =>
             process.stdout.write(`${JSON.stringify({ msg: 'hl.venue_weight_minute', limit: 1200, ...spent })}\n`),
@@ -855,6 +861,7 @@ export async function startHyperliquidVenueServer(
     userVenueHandler(venue, {
       chainId: network.walletChainId,
       deposit: onTestnet ? HL_TESTNET_DEPOSIT_ROUTE : null,
+      weightLeft: () => venue.weightLeft(),
       ...(opts.circleDeposits || !onTestnet
         ? {
             circleDeposit: circleRoutes(network, {

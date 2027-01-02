@@ -47,14 +47,14 @@ const NO_ANSWER =
 const BUSY = 'Your last press is still on its way.';
 const ELSEWHERE = 'Your account was changed in another window or on another device just before. What stands here now is that one.';
 const HOLDS: Readonly<Record<NonNullable<View['holds']>, string>> = {
-  still_open: 'First close what is open and cancel the orders that wait. This account can’t be put aside before that.',
-  money_on_its_way: 'Money is on its way to this account or from it. Once that has arrived, it can be put aside.',
-  still_owed: 'You still owe dollars you borrowed on this account. Pay them back first, then it can be put aside.',
+  still_open: 'Close open positions and cancel open orders first. Then you can archive this account.',
+  money_on_its_way: 'A transfer to or from this account is pending. Once it arrives, you can archive it.',
+  still_owed: 'This account still has a loan. Repay it first, then archive the account.',
   still_working:
-    'Something still trades for you by itself here: a stop on a coin, an order in parts, a repeated buy or an agent. End it first, then this account can be put aside.',
+    'Automation is still active here: a stop on a coin, a split order, a recurring buy or an agent. End it first, then archive this account.',
 };
 const UNANSWERED_DEPOSIT =
-  'Your wallet hasn’t said yet whether your last deposit went out. Once that is known, this account can be put aside. Nothing has changed.';
+  'Your last deposit is still unconfirmed by your wallet. Once it is, you can archive this account. Nothing has changed.';
 const ADDED_ELSEWHERE =
   'Dollars were added in another window or on another device just before, and this press added none. Press again if you want more.';
 const no = (why: No, { least, most }: { readonly least: Dec; readonly most: Dec }): string =>

@@ -161,7 +161,8 @@ impl Bank {
                 };
                 mark(d, user, id, "gave_ms", gave)?;
             }
-            credit(d, &paid, &number, cents)?;
+            super::rail::gave_back(d, &paid)?;
+            self.credit(d, &paid, &number, cents)?;
             mark(d, user, id, "back_ms", d.now().0)
         })
     }
@@ -267,29 +268,44 @@ fn mark(d: &Deps<'_>, user: &str, id: &str, what: &str, at: i64) -> Result<(), R
         .map_err(|e| pg(&e))
     })
 }
-/// Under the payment's own key, so their statement names the shop and a second try finds the first.
-fn credit(d: &Deps<'_>, paid: &str, number: &str, cents: i64) -> Result<(), Refusal> {
-    if cents == 0 {
-        return Ok(());
+impl Bank {
+    /// To where they paid from: Spending, or their own wallet.
+    fn credit(&self, d: &Deps<'_>, paid: &str, number: &str, cents: i64) -> Result<(), Refusal> {
+        if cents == 0 {
+            return Ok(());
+        }
+        let (buyer, wallet) = with(d.store(), |c| {
+            c.query_one(
+                "SELECT p.user_id,o.wallet FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id=$1::text::uuid",
+                &[&paid],
+            )
+            .map(|r| (r.get::<_, String>(0), r.get::<_, bool>(1)))
+            .map_err(|e| pg(&e))
+        })?;
+        if wallet {
+            self.dollars_back(d, paid, number, cents, false)
+        } else {
+            to_spending(d, &buyer, (paid, number), cents)
+        }
     }
-    let buyer = with(d.store(), |c| {
-        c.query_one(
-            "SELECT p.user_id FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id=$1::text::uuid",
-            &[&paid],
-        )
-        .map(|r| r.get::<_, String>(0))
-        .map_err(|e| pg(&e))
-    })?;
+}
+/// Under the payment's own key, so their statement names the shop and a second try finds the first.
+fn to_spending(
+    d: &Deps<'_>,
+    buyer: &str,
+    (paid, number): (&str, &str),
+    cents: i64,
+) -> Result<(), Refusal> {
     let back = MoveRequest {
         key: format!("dated-bill:{paid}:refund:{number}"),
         from: payouts_account("USDC"),
-        to: AccountRef::main(&buyer, "USDC"),
+        to: AccountRef::main(buyer, "USDC"),
         amount: Amount::from_scaled(i128::from(cents) * orders::CENT),
         payees: None,
     };
-    let observed = d.t.custody.observe(&buyer);
+    let observed = d.t.custody.observe(buyer);
     let custody = d.t.custody.observed(&observed);
-    let held = custody.bank_for(&buyer).ok_or_else(unavailable)?;
+    let held = custody.bank_for(buyer).ok_or_else(unavailable)?;
     d.t.partner
         .partner
         .as_ref()

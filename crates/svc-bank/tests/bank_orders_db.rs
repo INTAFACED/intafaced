@@ -27,11 +27,20 @@ pub struct PretendBank {
 }
 impl PretendBank {
     pub fn start() -> PretendBank {
+        Self::runs("bank.mjs", "")
+    }
+    /// A partner connection in its place, with a stand-in of such a partner behind it.
+    pub fn connected(format: &str) -> PretendBank {
+        Self::runs("connect/start.mjs", format)
+    }
+    fn runs(program: &str, format: &str) -> PretendBank {
         // The child owns its port from the first bind. Only it can announce readiness.
         let addr = SocketAddr::from(([127, 0, 0, 1], 0));
         let (ready, report) = UnixStream::pair().unwrap();
+        // A busy runner can hold every process for longer than 5 seconds (#22835). A bank that dies
+        // closes its end, so that is still seen at once; only one that hangs takes this long.
         ready
-            .set_read_timeout(Some(Duration::from_secs(5)))
+            .set_read_timeout(Some(Duration::from_secs(60)))
             .unwrap();
         let dir = std::env::temp_dir().join(uuid());
         std::fs::create_dir(&dir).unwrap();
@@ -45,10 +54,12 @@ impl PretendBank {
             .envs(settings(&dir, addr))
             .env("APP_ENV", "test")
             .env("TEST_BANK_FILE", dir.join("book.sqlite"))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../packages/pretend-rails/src/bank.mjs"
-            ))
+            .env("PARTNER_FORMAT", format)
+            .arg(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../packages/pretend-rails/src")
+                    .join(program),
+            )
             .spawn()
             .unwrap();
         let mut bank = PretendBank { server, dir, addr };
@@ -115,6 +126,10 @@ fn settings(dir: &Path, addr: SocketAddr) -> BTreeMap<String, String> {
             dir.join("signing").display().to_string(),
         ),
         ("RAIL_BANK_URL".into(), format!("http://{addr}")),
+        ("BANK_SHOP_RATE_SOURCE".into(), "fixed:18522".into()),
+        ("BANK_SHOP_RATE_OLD_SECONDS".into(), "60".into()),
+        ("BANK_SHOP_RATE_APART_BP".into(), "50".into()),
+        ("BANK_SHOP_RATE_JUMP_BP".into(), "200".into()),
     ])
 }
 #[test]
@@ -925,6 +940,22 @@ fn a_scheduled_bank_transfer_checks_the_owner_at_each_step() {
             .unwrap();
         k.door.run_bank_orders().unwrap();
     };
+    tick(&k);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");
+    // Under a stop of ours they can still call a payment off, and nothing new goes.
+    let id = uuid();
+    call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &plan(&id)).ok();
+    let lock = MemoryIdentity::default();
+    let ours = svc_bank::partner::refuse("bank.posting_frozen", "stopped");
+    *lock.lock_failure.lock().unwrap() = Some(ours);
+    let mut stopped = identity(false, false, None);
+    stopped.lock = Box::new(lock);
+    k.door = k.door.with_transfers(stopped);
+    let cancel = Json::obj([("id", Json::str(&id))]);
+    call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &cancel).ok();
+    let refused = call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &plan(&uuid()));
+    assert_eq!(refused.code(), "bank.posting_frozen");
+    k.door = k.door.with_transfers(identity(false, false, None));
     tick(&k);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");
     let id = uuid();

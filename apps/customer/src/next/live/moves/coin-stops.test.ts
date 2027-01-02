@@ -149,7 +149,7 @@ describe('a stop on a coin', () => {
       arrives: { asset: 'USDC', amount: '139.762' },
       ifStop: '-20.238',
     });
-    expect(review.words).toMatch(/70 or lower, 2 SOL is sold at the market, for about 139\.76 USDC after fees of about 0\.24 USDC/);
+    expect(review.words).toMatch(/70 or lower, 2 SOL is sold at market, for about 139\.76 USDC after fees of about 0\.24 USDC/);
     // Giving up after handoff can no longer change the answer.
     const quit = new AbortController();
     expect(await tab.send(review, { stop: quit.signal, left: () => quit.abort() })).toMatchObject({ result: 'accepted', protected: true });
@@ -169,14 +169,18 @@ describe('a stop on a coin', () => {
   });
 
   it.each([
-    ['at or above the price of now', () => stop('100'), /not below the price of now/],
-    ['between two steps', () => stop('70.005'), /steps of 0\.01/],
-    ['under the smallest order', () => stop('4'), /smallest order/],
+    ['at or above the price of now', () => stop('100'), /has to be below the current price/],
+    ['between two steps', () => stop('70.005'), /increments of 0\.01/],
+    ['under the smallest order', () => stop('4'), /minimum order/],
     ['with nothing there', () => ((w.state.has = '0'), stop('70')), /no SOL/],
-    ['without a price', () => ((w.state.bid = null), stop('70')), /no price for SOL/],
+    ['without a price', () => ((w.state.bid = null), stop('70')), /No SOL price/],
     ['while the stops can’t be read', () => ((w.state.readable = false), stop('70')), /can’t be read/],
-    ['when none is there to take away', () => stop('none'), /no stop on your SOL/],
-    ['when today’s desk tied it to a target', () => (w.rows.push(w.row('pair', '60', '2', { kind: 'oco' })), stop('70')), /tied together/],
+    ['when none is there to take away', () => stop('none'), /No stop loss on your SOL/],
+    [
+      'when today’s desk tied it to a target',
+      () => (w.rows.push(w.row('pair', '60', '2', { kind: 'oco' })), stop('70')),
+      /linked stop loss and take profit/,
+    ],
   ] as const)('refuses one %s, and nothing is asked', async (_, make, words) => {
     const review = await w.tab().review(make());
     expect('words' in review && 'refused' in review ? review.words : '').toMatch(words);
@@ -188,7 +192,7 @@ describe('a stop on a coin', () => {
     const review = await w.tab().review(stop('70'));
     expect(review).toMatchObject({ refused: 'next.no_coin_stop', words: 'Allow it first', next: { words: 'Allow stops' } });
     w.state.allowed = null;
-    expect(await w.tab().review(stop('70'))).toMatchObject({ words: expect.stringMatching(/can’t be read/) });
+    expect(await w.tab().review(stop('70'))).toMatchObject({ words: expect.stringMatching(/can’t check/) });
   });
 
   // The sale has our fee: whoever never agreed to it had a stop that the exchange turned down on the day it was needed.
@@ -286,7 +290,7 @@ describe('whatever happens to the answers', () => {
   it('a stop whose answer never came keeps its name, so the next try is the same stop', async () => {
     const tab = w.tab();
     w.state.faults = ['lost before', 'lost before', 'lost before', 'lost before'];
-    expect(await go(stop('70'), tab)).toMatchObject({ result: 'unanswered', words: expect.stringMatching(/may stand already/) });
+    expect(await go(stop('70'), tab)).toMatchObject({ result: 'unanswered', words: expect.stringMatching(/may already be active/) });
     await go(stop('70'), tab);
     expect(new Set(w.asked.map((one) => one.name)).size).toBe(1);
     expect(standsAt()).toEqual([['70', '2']]);
@@ -298,7 +302,7 @@ describe('whatever happens to the answers', () => {
     expect(await go(stop('70'))).toMatchObject({
       result: 'accepted',
       protected: true,
-      parts: [{ state: 'done' }, { state: 'refused', words: expect.stringMatching(/60 may still stand/) }],
+      parts: [{ state: 'done' }, { state: 'refused', words: expect.stringMatching(/60 may still be active/) }],
     });
   });
 
@@ -316,6 +320,6 @@ describe('whatever happens to the answers', () => {
     const tab = w.tab();
     const review = await reviewed(stop('none'), tab);
     w.rows[0]!.status = 'firing';
-    expect(await tab.send(review)).toMatchObject({ result: 'refused', words: expect.stringMatching(/its price was reached/) });
+    expect(await tab.send(review)).toMatchObject({ result: 'refused', words: expect.stringMatching(/already triggered/) });
   });
 });

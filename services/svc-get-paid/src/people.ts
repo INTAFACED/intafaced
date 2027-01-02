@@ -55,6 +55,8 @@ export interface Row {
   readonly user_id: string;
   readonly handle: string | null;
   readonly wallet: Address | null;
+  /** A wallet of their own that they chose to be paid into (`paid-into.ts`). Null: into `wallet`. */
+  readonly paid_into: Address | null;
 }
 const FRESH_MS = 20_000;
 /** What we know of whoever is signed in, asked again now and then. When nobody answers, what we knew stays: who they are is certain already. */
@@ -62,7 +64,7 @@ export class People {
   private readonly at = new Map<string, number>();
   constructor(private readonly app: Pick<App, 'sql' | 'directory' | 'log'>) {}
   /** Somebody made up, whom nobody has to be asked about. */
-  async stand({ user_id, handle, wallet }: Row): Promise<void> {
+  async stand({ user_id, handle, wallet }: Omit<Row, 'paid_into'>): Promise<void> {
     await this.app
       .sql`INSERT INTO people (user_id, handle, wallet) VALUES (${user_id}, ${handle}, ${wallet}) ON CONFLICT (user_id) DO NOTHING`;
     this.at.set(user_id, Infinity);
@@ -70,7 +72,7 @@ export class People {
   /** `now`: nothing but what is true at this moment will do. */
   async me(who: Who, now = false): Promise<Row> {
     const { app, at } = this;
-    const [known] = await app.sql<Row[]>`SELECT user_id, handle, wallet FROM people WHERE user_id = ${who.id}`;
+    const [known] = await app.sql<Row[]>`SELECT user_id, handle, wallet, paid_into FROM people WHERE user_id = ${who.id}`;
     // Somebody made up is never asked about.
     if (known?.wallet && (at.get(who.id) === Infinity || !now) && Date.now() - (at.get(who.id) ?? 0) < FRESH_MS) return known;
     try {
@@ -78,7 +80,7 @@ export class People {
       const [row] = await app.sql<Row[]>`
         INSERT INTO people (user_id, handle, wallet) VALUES (${who.id}, ${handle}, ${wallet})
         ON CONFLICT (user_id) DO UPDATE SET handle = excluded.handle, wallet = coalesce(excluded.wallet, people.wallet), seen_at = now()
-        RETURNING user_id, handle, wallet`;
+        RETURNING user_id, handle, wallet, paid_into`;
       if (at.size > 10_000) at.clear();
       at.set(who.id, Date.now());
       // A wallet that they had before is good enough to show, and never to be paid into.
@@ -133,12 +135,17 @@ export async function inTheirAccount({ sql, promises }: Pick<App, 'sql' | 'promi
       AND signature IS NOT NULL AND outcome IS NULL`;
   promises?.tellSoon();
 }
+/** Payments are stopped for everybody, or nobody can say that they aren't. Whatever is signed waits, and goes or runs out. */
+export async function notStopped({ stop }: Pick<App, 'stop'>): Promise<void> {
+  if (await stop.stopped()) throw new Refusal('get_paid.stopped', 'Payments are paused for everybody right now. Nothing was sent.');
+}
 /** Whoever froze everything of theirs signs nothing new away, so nothing of it goes by itself once they have thawed it. */
-export async function notFrozen({ freeze }: Pick<App, 'freeze'>, accounts: readonly string[]): Promise<void> {
+export async function notFrozen({ freeze, stop }: Pick<App, 'freeze' | 'stop'>, accounts: readonly string[]): Promise<void> {
   const pauses = await Promise.all(accounts.map((id) => freeze.paused(id))).catch(() => {
     throw unseen();
   });
   if (pauses.some(({ now }) => now)) throw new Refusal('get_paid.frozen', 'Your account is frozen, so nothing was sent.');
+  await notStopped({ stop });
 }
 /** What fell due in a freeze, or before one ended, never goes by itself afterwards: whoever got in may have signed it. */
 export const isOverdue = ({ now, changedAt }: Pause, due: Date): boolean => now || (changedAt !== null && changedAt >= due);

@@ -17,6 +17,7 @@ export const CAN: ReadonlySet<What> = new Set<What>([
   'new recovery codes',
   'remove way in',
   'set idle sign-out',
+  'ask to unlock',
   'stop the reset',
   'sign out',
   'sign out device',

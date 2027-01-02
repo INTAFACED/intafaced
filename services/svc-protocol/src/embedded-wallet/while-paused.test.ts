@@ -1,5 +1,5 @@
 import { FreezeUnanswered, SignInUnanswered, type Pause } from '@intafaced/feature-kit';
-import { encodeFunctionData, maxUint256, parseAbi, type Hex } from 'viem';
+import { encodeFunctionData, maxUint256, parseAbi, zeroAddress, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FRESH_MS, whilePaused, type Act, type Transaction } from './while-paused.js';
 
@@ -34,6 +34,7 @@ const deps = {
     },
   },
   now: () => now,
+  isCoin: ({ chainId, token }: { chainId: number; token: string }) => chainId === 84_532 && token === COIN,
   keeperOn: (chainId: number) => (chainId === 84_532 ? KEEPER : undefined),
   tightens,
   keptBack,
@@ -73,7 +74,7 @@ const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>
   message: {},
 });
 const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
-const approve = (units: bigint): Hex => encodeFunctionData({ abi, functionName: 'approve', args: [SHOP, units] });
+const approve = (units: bigint, who: Hex = SHOP): Hex => encodeFunctionData({ abi, functionName: 'approve', args: [who, units] });
 
 /** One for every road on which money, or a right to it, leaves a wallet in the app. */
 const GIVES: Readonly<Record<string, Act>> = {
@@ -180,9 +181,11 @@ describe('a trade that only closes', () => {
 /** These only take back. */
 const BACK: Readonly<Record<string, Act>> = {
   'a right to fetch a coin ends': goes({ data: approve(0n) }),
+  'nobody has a right to a thing any more': goes({ to: SHOP, data: approve(0n, zeroAddress) }),
   'a signed payment': typed('CancelAuthorization', 'address authorizer,bytes32 nonce'),
   'the money in a link': typed('TakeBack', 'bytes32 link'),
   'a savings plan': typed('StopSavings', 'address person,uint256 number'),
+  'a card': typed('EndCard', 'bytes32 cardId'),
   'an order that waits': typed('OrderCancellations', 'bytes[] orderUids'),
 };
 
@@ -262,6 +265,9 @@ it('its key goes only right after signing in, and never while the account is pau
 it.each<[string, Act]>([
   ['with coins beside it', goes({ data: approve(0n), value: '0x1' })],
   ['for a little', goes({ data: approve(1n) })],
+  // There 0 can be the name of a thing that this hands over.
+  ['of something that nobody here knows', goes({ to: SHOP, data: approve(0n) })],
+  ['of the same address on another network', goes({ chainId: 1, data: approve(0n) })],
   ['with more behind it', goes({ data: `${approve(0n)}00` })],
   ['with something in the address', goes({ data: `0x095ea7b3${'1'.repeat(64)}${'0'.repeat(64)}` })],
   ['of another kind', goes({ data: `0xa9059cbb${approve(0n).slice(10)}` })],

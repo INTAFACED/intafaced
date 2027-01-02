@@ -9,6 +9,7 @@ import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { createEdgeContext, generateEdgePrincipalKeyPair, signPrincipalHeaderEd25519 } from '@intafaced/contracts/edge';
 import { currentAuthorityTestReply } from './test-current-authority.js';
 import { bundleEntrypoint } from './test-entrypoint.js';
+import { ANY_PORT, NOBODY, portIn } from './test-ports.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let entrypoint: Awaited<ReturnType<typeof bundleEntrypoint>>;
@@ -65,7 +66,9 @@ async function standIn(answer: (seen: Seen, res: ServerResponse) => void | Promi
         headers: req.headers,
         body: Buffer.concat(chunks).toString('utf8'),
       };
-      seen.push(one);
+      // The edge asks by itself whether each service runs, whenever it likes (`platform-status.ts`). Nobody's call is in that, so it isn't counted here.
+      const ownLook = one.method === 'GET' && ['/ready', '/health'].includes(one.url) && one.headers.authorization === undefined;
+      if (!ownLook) seen.push(one);
       void Promise.resolve(answer(one, res)).catch(() => res.writeHead(500).end());
     });
   });
@@ -78,17 +81,6 @@ const json = (res: ServerResponse, status: number, body: unknown, headers: Recor
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 };
 
-async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
-}
-
 function edgeKeys(): Record<string, string> {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const x = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
@@ -100,14 +92,14 @@ function edgeKeys(): Record<string, string> {
   };
 }
 
-function edgeEnv(port: number, upstreams: Record<string, string | undefined>): Record<string, string | undefined> {
+function edgeEnv(upstreams: Record<string, string | undefined>): Record<string, string | undefined> {
   return {
     ...process.env,
     APP_ENV: 'test',
     NODE_ENV: 'test',
     SERVICE_NAME: 'svc-edge',
     HTTP_HOST: '127.0.0.1',
-    HTTP_PORT: String(port),
+    HTTP_PORT: ANY_PORT,
     LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     JWT_ACCESS_SECRET: JWT_SECRET,
@@ -141,18 +133,18 @@ interface Edge {
 }
 
 async function bootEdge(upstreams: Record<string, string | undefined>): Promise<Edge> {
-  const port = await freePort();
-  const env = edgeEnv(port, upstreams);
+  const env = edgeEnv(upstreams);
   const child = spawn(process.execPath, [entrypoint.file], {
     cwd: join(HERE, '..'),
     env: defined(env),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  await new Promise<void>((resolve, reject) => {
+  const port = await new Promise<number>((resolve, reject) => {
     let output = '';
     const onData = (d: Buffer) => {
       output += d.toString();
-      if (/listening/i.test(output)) resolve();
+      const its = portIn(output);
+      if (its !== null) resolve(its);
     };
     child.stdout?.on('data', onData);
     child.stderr?.on('data', onData);
@@ -294,11 +286,12 @@ beforeAll(async () => {
     LAB_URL: lab.url,
     GET_PAID_URL: lab.url,
     FOLLOW_URL: '',
-    PERSONAL_PAY_URL: `http://127.0.0.1:${await freePort()}`,
+    PERSONAL_PAY_URL: NOBODY,
     ONCHAIN_DESK_URL: undefined,
     MONEY_URL: undefined,
     SAVINGS_URL: undefined,
-    EDGE_PAGE_ROOMS: `record=https://record.test|${lab.url},payouts=https://payouts.test|http://127.0.0.1:${await freePort()}`,
+    PAYOUTS_URL: undefined,
+    EDGE_PAGE_ROOMS: `record=https://record.test|${lab.url},payouts=https://payouts.test|${NOBODY}`,
   });
   children.push(edge.child);
 }, 120_000);

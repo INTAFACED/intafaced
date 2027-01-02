@@ -1,9 +1,13 @@
 // The actions Hyperliquid has the owner sign as a hash, in a domain that names chain 1337. The app signs one only when the
 // hash is of exactly the action the person reads, and leaves every other signature for another network refused.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { preparedAnswerSchema, submitAnswerSchema } from '@intafaced/contracts/trade-venue-door';
 import { subAccountTransferAssetOf } from '@intafaced/venue-contracts';
 import { HL_TESTNET_WALLET_CHAIN_ID, HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
+import { actionHash, l1TypedData, setReferrerAction } from '@intafaced/venue-hyperliquid/signing';
 import { parseAmount } from '../../../shared/money';
+import { createVenueActions, type Acting } from '../../trade/venue/send-action';
+import { planMemory } from '../../trade/venue/send-memory';
 import { walletTypedData } from '../../trade/venue-api';
 import { runSignRequest, type Eip1193Provider, type TypedDataDocument } from './eip1193';
 import type { HashedAction } from './hashed-action';
@@ -35,6 +39,14 @@ async function prepared(intent: Parameters<HyperliquidTestnetUserVenue['prepare'
   const made = await venue.prepare({ venueId: venue.venue.id, owner: OWNER, subAccount: null }, { role: 'owner', address: OWNER }, intent);
   const typedData = walletTypedData(JSON.parse(JSON.stringify(made.typedData)));
   return { typedData, nonce: made.nonce };
+}
+/** An answer of our service, read the way the app reads it. */
+const answer = <T>(schema: { parse(body: unknown): T }, body: unknown) => ({ ok: true as const, data: schema.parse(body) });
+/** The same for naming a referrer, which reads first whether the account has named one. */
+async function hash(code: string) {
+  const nonce = 1_767_225_600_000n;
+  const made = l1TypedData(actionHash(setReferrerAction(code), null, nonce));
+  return { raw: JSON.parse(JSON.stringify(made)), nonce: String(nonce) };
 }
 const opening = (name = NAME) => prepared({ kind: 'create_sub_account', name, subAccountKey: 'agent:account:test:create' });
 const move = (direction: 'into_sub_account' | 'out_of_sub_account', usdc: string) =>
@@ -125,5 +137,50 @@ describe('a signature the exchange takes as a hash', () => {
     walletChain = 1;
     expect(await sign(typedData, named)).toMatchObject(OTHER_NETWORK);
     expect(asked).toEqual([]);
+  });
+
+  // Catches: "Yes, use it" that no wallet could ever sign on the exchange, and a wallet that names somebody else than the person said yes to.
+  it('names the referrer the person said yes to, and nobody else', async () => {
+    const signed: unknown[] = [];
+    const press = async (served: string) => {
+      const acting: Acting = {
+        owner: OWNER,
+        venue: {
+          prepare: async () => {
+            const made = await hash(served);
+            const prepared = {
+              venueId: venue.venue.id,
+              signer: { role: 'owner', address: OWNER },
+              nonce: made.nonce,
+              venueClientOrderId: null,
+            };
+            const typed = { typedData: made.raw, digest: `0x${'cd'.repeat(32)}` };
+            return answer(preparedAnswerSchema, {
+              actionKey: 'referrer:1',
+              prepared: { ...prepared, ...typed },
+              reused: false,
+              signed: false,
+              lastOutcome: null,
+            });
+          },
+          submit: async (actionKey, signature) => {
+            signed.push(signature);
+            const outcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: '2026-12-04T02:00:00.000Z' };
+            return answer(submitAnswerSchema, { actionKey, outcome, readBack: null });
+          },
+          release: vi.fn(),
+        },
+        sign: (request) => runSignRequest(provider, OWNER, request, undefined, HL_TESTNET_WALLET_CHAIN_ID),
+        connect: async () => ({ ok: true }),
+        session: () => null,
+        say: (words) => words,
+      };
+      const actions = createVenueActions(() => acting, planMemory({ holds: () => true, wroteDown: () => true, words: '' }));
+      return actions.run({ kind: 'set_referrer', code: 'OURS' }, { actionKey: 'referrer:1' });
+    };
+    expect(await press('THEIRS')).toMatchObject({ kind: 'wallet_failed', message: expect.stringContaining('not for the action shown') });
+    expect([asked, signed]).toEqual([[], []]);
+    expect(await press('OURS')).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
+    expect([asked.length, signed.length]).toEqual([1, 1]);
   });
 });

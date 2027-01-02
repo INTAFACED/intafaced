@@ -1,6 +1,6 @@
 /** For tests of whoever sends or tells: the one place itself, over the test's own network. A stand-in for its answers would only repeat what a test believes. */
 import type { SendResult } from './provider-client';
-import { canStillLand, fateByHash, fateOf, nextOf, type Asked, type Asks, type Called } from './what-became';
+import { canStillLand, fateByHash, fateOf, nextOf, staysIn, type Asked, type Asks, type Called } from './what-became';
 
 type Node = (method: string, params: unknown[]) => Promise<unknown>;
 /** `ours`: what our service says of a wallet that we made. Left out, it is one that they brought. */
@@ -11,6 +11,7 @@ export function asksOver(node: () => Node | null, ours?: () => ((call: Called & 
     waits: (address: string, _chainId: number, taking: number | null) => canStillLand({ ask, address, handedIn: null }, taking),
     became: (call: Called, address: string, asked: Asked) => fateOf({ ask, address, ours: ours?.() ?? null }, call, asked),
     landed: (_address: string, _chainId: number, hash: string) => fateByHash(ask, hash),
+    stays: (_address: string, _chainId: number, hash: string) => staysIn(ask, hash),
   };
 }
 

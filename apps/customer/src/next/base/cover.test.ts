@@ -23,18 +23,18 @@ it('offers the same price for the rest only while the partial stop is confirmed'
     expect(coverOf(p).is).toBe('part');
     expect(coverAll(p)).toBeNull();
     expect(coversRest(p, coverAll(part)!)).toBe(false);
-    expect(edit(p)).toEqual({ now: undefined, part: null, changed: false, action: 'Stop loss not checked' });
+    expect(edit(p)).toEqual({ now: undefined, part: null, split: null, changed: false, action: 'Stop loss not checked' });
   }
-  expect(edit(short({ stop: exit() }))).toMatchObject({ changed: false, action: 'Your stop loss stands here' });
+  expect(edit(short({ stop: exit() }))).toMatchObject({ changed: false, action: 'Stop loss already set here' });
 });
-// Catches: "Your target stands here" from what was read last. A coin's target is one of its orders, and those are read apart from its stop.
+// Catches: "Take profit already set here" from what was read last. A coin's target is one of its orders, and those are read apart from its stop.
 it('says that a target stands only while it is read', () => {
   const edit = (h: Held) => exitChange(h, 'target', '140').action;
   const trade = (p: Position) => heldIn(part.market, { positions: [p], owned: null })!;
   const aims = short({ target: exit({ trigger: '140' }) });
-  expect(edit(trade(aims))).toBe('Your target stands here');
+  expect(edit(trade(aims))).toBe('Take profit already set here');
   expect(edit(trade(aged(aims)))).toBe('Take profit not checked');
-  expect(edit({ ...trade(aims), coin: true, read: 'unknown' })).toBe('Your target stands here');
+  expect(edit({ ...trade(aims), coin: true, read: 'unknown' })).toBe('Take profit already set here');
 });
 
 it('tells a part as a part, to the last digit', () => {

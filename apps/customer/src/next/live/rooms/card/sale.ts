@@ -12,7 +12,7 @@ function minor(amount: string) {
   return (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
 }
 
-export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'>): TillCards {
+export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'> & Partial<Pick<RoomDeps, 'sign'>>): TillCards {
   const { api, userId } = deps;
   const cards = createCard(deps);
   const open = () => {
@@ -25,7 +25,22 @@ export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'>): TillC
     const answer = await api().call(BANK_CARDS_TILL_READY, undefined);
     return userId.read() === owner && open() && answer.ok && answer.data.ready && answer.data.checkout ? owner : null;
   };
+  const { sign } = deps;
   return {
+    ...(sign && {
+      walletOffer: async (amount: string) => {
+        if (!userId.read() || !deps.address.read()) return [];
+        const [everyday, more] = await Promise.all([
+          import('./checkout.ts').then((m) => m.walletChoice(deps, amount)).catch(() => null),
+          import('./more.ts').then((m) => m.moreChoices(deps, amount)).catch(() => null),
+        ]);
+        // One that can't be read right now can't pay either. The wallet itself stands below them.
+        return [...(everyday ? [everyday] : []), ...(more ?? [])];
+      },
+      payWalletCard: async (page, choice, confirmed) =>
+        (await import('./checkout.ts')).payWithCard({ ...deps, sign }, page, choice, confirmed),
+      heardOwner: async (code, payment) => (await import('./checkout.ts')).heardOwner(deps, code, payment),
+    }),
     async offer(amount, shop) {
       try {
         minor(amount);

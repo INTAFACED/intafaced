@@ -286,6 +286,18 @@ const GROUPS: &[Group] = &[
         "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222",
     ),
     (
+        &["ops.settleShopAlarm"],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"admin:write\" is required"),
+            None,
+            Some(
+                "FORBIDDEN Scope \"admin:write\" requires an interactive session and cannot be used from an API key",
+            ),
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222",
+    ),
+    (
         &[
             "ops.publishTransferTerms",
             "ops.setDestinationFraudListing",
@@ -313,7 +325,7 @@ const GROUPS: &[Group] = &[
 ];
 
 /// Personal bank calls. Service-only reads have a separate admission rule.
-const PERSONAL_BANK_CALLS: [(&str, bool); 120] = [
+const PERSONAL_BANK_CALLS: [(&str, bool); 126] = [
     ("addMoney.methods", true),
     ("addMoney.request", true),
     ("addMoney.requests", true),
@@ -335,9 +347,15 @@ const PERSONAL_BANK_CALLS: [(&str, bool); 120] = [
     ("bankPay.shopOffers", true),
     ("bankPay.shopsOpen", true),
     ("bankPay.till", true),
+    ("bankPay.tillAsk", true),
+    ("bankPay.tillAskNo", true),
+    ("bankPay.tillAsks", true),
     ("bankPay.tillBook", true),
+    ("bankPay.tillCash", true),
     ("bankPay.tillClose", true),
+    ("bankPay.tillCount", true),
     ("bankPay.tillDays", true),
+    ("bankPay.tillDrawer", true),
     ("bankPay.tillEnter", true),
     ("bankPay.tillFire", true),
     ("bankPay.tillGuests", true),

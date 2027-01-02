@@ -47,7 +47,7 @@ export function titleOf(a: WalletAsk): string {
 }
 /** On the page of a coin, where nothing of it lies in trading. */
 export const onlyThere = (amount: Dec, coin: string): string =>
-  `You have ${many(amount, 6)} ${coin} in your own wallet, and none in trading.`;
+  `You have ${many(amount, 6)} ${coin} in your own wallet and none in trading.`;
 /**
  * The same where nothing of it is listed anywhere, for all that their own wallet can answer. `buys`: this coin can be bought here, and the way to show
  * whose wallet it is begins there. Null: there is none in it, or it couldn't be read, which `unreadHere` says with every other place.
@@ -58,16 +58,16 @@ export const walletSays = (own: WalletHas, coin: string, buys = false): string |
     : own.is === 'reading'
       ? `Checking how much ${coin} your own wallet holds…`
       : own.is === 'unproven'
-        ? `How much ${coin} your own wallet holds isn’t known until you show that it’s yours.${buys ? ' Press Buy, then “From my wallet”.' : ''}`
+        ? `How much ${coin} your own wallet holds shows after you verify the wallet.${buys ? ' Press Buy, then “From my wallet”.' : ''}`
         : null;
 /** What there is of it. Dollars in cents, rounded down: never more than there are. */
 export const thereIs = (x: Sum): string => sum(x.asset === 'USDC' ? { ...x, amount: noBetter(x.amount) } : x);
 /** Their money is there, only on a network where nothing can be ordered from the wallet: without this, "no dollars" reads as if it were gone. */
 export const liesOn = (x: Sum & { on: readonly string[] }, network: string): string =>
-  `${thereIs(x)} of yours lies on ${x.on.length > 2 ? `${x.on.length} other networks` : x.on.join(' and ')}. An order from your wallet can use only what is on ${network}.`;
+  `${thereIs(x)} is on ${x.on.length > 2 ? `${x.on.length} other networks` : x.on.join(' and ')}. Orders from your wallet can only use ${network}.`;
 /** Before something to try it with is offered. */
 export const emptyWords = (network: string | null | undefined): string =>
-  `${network ? `On ${network} this` : 'This'} wallet is still empty, and the money here isn’t real.`;
+  `${network ? `On ${network} this` : 'This'} wallet is still empty. The money here isn’t real.`;
 /**
  * What lies in the wallet that trades it, and on which network. What pays the network is said apart: the total counts it, and no order can sell it.
  * Null: nothing lies there, or nobody could read it.
@@ -87,31 +87,29 @@ export function holds(
 /** Somebody who looks into their wallet finds another name there, and the same coin beside it that pays the network. */
 export const calledThere = (coin: string, now: { calls?: Readonly<Record<string, string>> } | null | undefined): string | null => {
   const name = now?.calls?.[coin];
-  return name
-    ? `In a wallet it is called ${name}: ${coin} in the form that can be traded there. The ${coin} that pays the network is counted apart.`
-    : null;
+  return name ? `Wallets show it as ${name}, the tradable form of ${coin}. The ${coin} for network fees is separate.` : null;
 };
 /** What they are about to agree to, in the words they could say themselves. */
 export function agreesTo(r: WalletReviewed): string {
   const gives = short(r.gives),
-    only = `${gives} may leave your wallet, and only if at least ${about(r.least)} comes back for it`;
+    only = `${gives} from your wallet for at least ${about(r.least)}`;
   switch (r.ask.do) {
     case 'now':
       return `You allow one trade: ${only}.`;
     case 'at price':
-      return `You allow one trade: ${only}. Until then the money stays with you.`;
+      return `You allow one trade: ${only}. Until it fills, the money stays in your wallet.`;
     case 'repeat':
-      return `You allow ${r.ask.times} trades, one ${EVERY[r.ask.every]}. Each may take ${short({ ...r.gives, amount: r.ask.give })} from your wallet, and nothing more.`;
+      return `You allow ${r.ask.times} trades, one ${EVERY[r.ask.every]}. Each can take up to ${short({ ...r.gives, amount: r.ask.give })} from your wallet.`;
     case 'stop':
-      return `You allow one sale: ${gives} may leave your wallet once the price has fallen to ${priceWords(r.ask.price)}.`;
+      return `You allow one sale: ${gives} from your wallet once the price falls to ${priceWords(r.ask.price)}.`;
   }
 }
 /** What nobody promises. It stands right under what they agree to. */
 export function warns(r: WalletReviewed): string | null {
   if (r.ask.do === 'stop')
-    return `Our service has to be running at that moment. It sells everything or nothing, and it is no guarantee: nothing is sold if the price falls so fast that nobody pays ${about(r.least)} any more, or while the network has no fresh price.`;
+    return `Not guaranteed. It fills in full or not at all. Nothing sells if the price drops too fast to get ${about(r.least)}, while the network has no fresh price, or while our service is down.`;
   if (r.ask.do === 'repeat' && r.each)
-    return 'A time is left out when nobody trades that close to the market price, when there is too little in your wallet, or when our service isn’t running then.';
+    return 'An order is skipped if nobody fills it that close to the market price, if your wallet holds too little, or if our service is down.';
   return null;
 }
 /** Its transactions are paid beside the trade. Whoever trades it pays the network too, and takes that out of what comes back. */
@@ -119,44 +117,44 @@ function networkTakes(r: WalletReviewed, fuelPrice: Dec | null): readonly (reado
   const inside = r.network ? feeIn({ asset: r.least.asset, amount: r.network }, fuelPrice) : null;
   return r.transactions
     ? [
-        ['The network takes', r.takes ? feeSum(r.takes, fuelPrice) : 'Not known right now'],
-        ['Out of the trade too', inside ?? 'Known when it trades'],
+        ['Network fee', r.takes ? feeSum(r.takes, fuelPrice) : 'Unknown right now'],
+        ['Network fee, from the trade', inside ?? 'Known at the fill'],
       ]
-    : [['The network takes', inside ? `${inside}, already taken off` : 'Taken off when it trades']];
+    : [['Network fee', inside ? `${inside}, included` : 'Deducted at the fill']];
 }
 /** The rows of a review: the same on the phone and on the Mac. */
 export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (readonly [string, string])[] {
   const each = r.each,
     last = each?.times.at(-1);
   return [
-    ...(r.about ? ([['You get about', about(r.about)]] as const) : []),
+    ...(r.about ? ([['Est. received', about(r.about)]] as const) : []),
     ...(each
       ? ([
-          ['Each time', `Market price then, at most ${share(each.within)} worse`],
+          ['Each time', `Market price, at most ${share(each.within)} worse`],
           ['First', each.times[0]! <= Date.now() + 60_000 ? 'Now' : moment(each.times[0]!)],
           ...(last ? ([['Last', fullDay(last)]] as const) : []),
-          ['All of them together', short(r.gives)],
+          ['Total', short(r.gives)],
           // What they sign has a floor too. It stands last and says what it is for: on an ordinary day a time brings far more.
-          ['Floor, if that price is wrong', `${about({ ...r.least, amount: each.least })} each`],
+          ['Minimum if that price is wrong', `${about({ ...r.least, amount: each.least })} each`],
         ] as const)
-      : ([['You get at least', about(r.least)]] as const)),
-    ...(r.price && r.ask.do !== 'stop' && !each ? ([[`At worst, for one ${r.ask.coin}`, priceWords(r.price)]] as const) : []),
-    ['Our fee', cmp(r.fee, '0') === 0 ? 'None' : `${share(r.fee)}, already taken off`],
+      : ([['Minimum received', about(r.least)]] as const)),
+    ...(r.price && r.ask.do !== 'stop' && !each ? ([[`Worst price for 1 ${r.ask.coin}`, priceWords(r.price)]] as const) : []),
+    ['Our fee', cmp(r.fee, '0') === 0 ? 'None' : `${share(r.fee)}, included`],
     ...networkTakes(r, fuelPrice),
-    ['It ends by itself', moment(r.ends)],
+    ['Expires', moment(r.ends)],
   ];
 }
 /** What the wallet is about to ask, one line each, so that nobody meets a window they don't understand. */
 function permission(p: Permit, gives: string): string {
   const coin = p.asset === 'USDC' ? 'dollars' : p.asset,
-    fee = 'Takes a network fee.';
+    fee = 'Costs a network fee.';
   // Not all of it is for orders from here then, so nobody promises that.
   if (p.before !== undefined)
-    return `Your wallet allows ${short({ asset: p.asset, amount: p.before })} of it already, and another app may use that too. ${
-      cmp(p.most, p.before) > 0 ? 'The rest comes on top, for orders you confirmed here. ' : ''
+    return `Your wallet already allows ${short({ asset: p.asset, amount: p.before })}, which another app may use too. ${
+      cmp(p.most, p.before) > 0 ? 'This adds the rest for orders you confirmed here. ' : ''
     }${fee}`;
-  const others = cmp(p.most, gives) > 0 ? 'For this one and your others that still wait. ' : '';
-  return `${others}Up to that much of your ${coin} may be taken, and only for orders you confirmed. ${fee}`;
+  const others = cmp(p.most, gives) > 0 ? 'Covers this order and your other open ones. ' : '';
+  return `${others}Up to that much of your ${coin} can be used, only for orders you confirmed. ${fee}`;
 }
 export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[] {
   const p = r.permits[0],
@@ -164,13 +162,13 @@ export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[
     others = r.transactions - (p ? 1 : 0),
     plan = r.ask.do === 'repeat' || r.ask.do === 'stop';
   return [
-    ...(signs > 0 ? ([['Sign the order', 'Free. It says exactly this trade, and nothing else.']] as const) : []),
+    ...(signs > 0 ? ([['Sign the order', 'Free. Covers exactly this trade.']] as const) : []),
     ...(p ? ([[`Permission for ${short({ asset: p.asset, amount: p.most })}`, permission(p, r.gives.amount)]] as const) : []),
     ...(others > 0
       ? ([
           [
             plan ? 'Start the order' : 'One more step',
-            `${others === 1 ? 'It is' : `${others} times. They are`} written into the network, where only you can end it. Takes a network fee.`,
+            `${others === 1 ? '' : `${others} transactions. `}Recorded on the network. Only you can end it. Costs a network fee.`,
           ],
         ] as const)
       : []),
@@ -179,26 +177,26 @@ export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[
 export const endsHow = (r: Pick<WalletReviewed, 'ask' | 'permits'>): string =>
   `${
     r.ask.do === 'repeat' || r.ask.do === 'stop'
-      ? 'You can stop it at any time, for a network fee.'
+      ? 'Cancel any time for a network fee.'
       : r.ask.do === 'now'
-        ? 'After that it can’t trade any more.'
-        : 'You can stop it for free as long as it hasn’t traded.'
-  }${r.permits.length ? ' You take the permission away in Money, under “From your wallet”.' : ''}`;
+        ? 'After that it can no longer trade.'
+        : 'Cancel free until it fills.'
+  }${r.permits.length ? ' Revoke the permission in Money, under “From your wallet”.' : ''}`;
 
 /** `good`: over and well. `wait`: something is still to come. `doubt`: nobody can be sure, or it needs them. `over`: over, and nothing came of it. */
 export type Tone = 'good' | 'wait' | 'doubt' | 'over';
 const STATE: Record<WalletState, readonly [string, Tone]> = {
   'getting ready': ['Getting ready', 'wait'],
   'half way': ['Not finished', 'doubt'],
-  waits: ['Waits', 'wait'],
-  runs: ['Goes on', 'wait'],
-  traded: ['Traded', 'good'],
-  stopping: ['Stopped, but not for certain', 'doubt'],
-  stopped: ['Stopped', 'over'],
-  ended: ['Its time is over', 'over'],
-  refused: ['Turned down', 'over'],
-  unsure: ['Not certain yet', 'doubt'],
-  'not there': ['Nothing arrived so far', 'doubt'],
+  waits: ['Open', 'wait'],
+  runs: ['Active', 'wait'],
+  traded: ['Filled', 'good'],
+  stopping: ['Cancelled, could still fill', 'doubt'],
+  stopped: ['Cancelled', 'over'],
+  ended: ['Expired', 'over'],
+  refused: ['Rejected', 'over'],
+  unsure: ['Unconfirmed', 'doubt'],
+  'not there': ['Not received yet', 'doubt'],
 };
 export const stateOf = (x: WalletOrder): readonly [string, Tone] =>
   x.stuck
@@ -206,22 +204,22 @@ export const stateOf = (x: WalletOrder): readonly [string, Tone] =>
         x.stuck.is === 'money'
           ? `Not enough ${coins(x)} for it`
           : x.stuck.is === 'permission'
-            ? 'Its permission is missing'
-            : 'Can’t trade now',
+            ? 'Permission missing'
+            : 'Can’t fill right now',
         'doubt',
       ]
     : x.turnedDown
-      ? ['Turned down, but could still trade', 'doubt']
+      ? ['Rejected, could still fill', 'doubt']
       : x.state === 'stopping' && !x.may.includes('rule out')
-        ? ['Stopped, not final yet', 'wait']
+        ? ['Cancelled, not final yet', 'wait']
         : x.state === 'traded' && !x.final
-          ? ['Traded, not final yet', 'wait']
+          ? ['Filled, not final yet', 'wait']
           : x.state === 'runs' && x.times
             ? [`${x.times.done} of ${x.times.all} done`, 'wait']
             : x.state === 'waits' && x.do === 'now'
-              ? ['Looks for the best price', 'wait']
+              ? ['Finding the best price', 'wait']
               : x.state === 'ended' && x.times
-                ? [`${x.times.done} of ${x.times.all} traded`, x.times.done ? 'good' : 'over']
+                ? [`${x.times.done} of ${x.times.all} filled`, x.times.done ? 'good' : 'over']
                 : STATE[x.state];
 const coins = (x: WalletOrder): string => (x.gives.asset === 'USDC' ? 'dollars' : x.gives.asset);
 /** What keeps one that waits from trading, and what helps. Nobody may count on it without having read this. */
@@ -230,7 +228,7 @@ function stuckSays(x: WalletOrder): string | null {
   const [has, needs] = [x.stuck.has, x.stuck.needs].map((amount) => short({ ...x.gives, amount })),
     none = cmp(x.stuck.has, '0') === 0;
   if (x.stuck.is === 'permission')
-    return `${none ? 'Your wallet doesn’t allow its money to be taken any more' : `Your wallet allows only ${has} to be taken`}, and it needs ${needs}. Until you allow it again it can’t trade.`;
+    return `${none ? 'Your wallet no longer allows this order' : `Your wallet allows only ${has}`}. It needs ${needs}. It can’t fill until you allow it again.`;
   // What is left over from selling all of it is no amount that anybody reads.
   const left =
     none || cmp(mul(x.stuck.has, '10000', 'ceil'), x.stuck.needs) < 0
@@ -238,10 +236,10 @@ function stuckSays(x: WalletOrder): string | null {
       : `Your wallet holds only ${has}`;
   if (x.do === 'stop')
     return left.startsWith('There')
-      ? `${left}, so this stop sells nothing. Put ${needs} back, or stop it.`
-      : `${left}, and this stop sells ${needs} or nothing. So now it sells nothing. Put the rest back, or stop it and set one for what is there.`;
-  if (x.times) return `${left}, and each time takes ${needs}. The next one is left out unless enough is there by then.`;
-  return `${left}, and this needs ${needs}. It can trade again as soon as that is there.`;
+      ? `${left}, so this stop sells nothing. Add ${needs} or cancel it.`
+      : `${left}, and this stop needs ${needs}. It sells nothing now. Add the rest, or cancel it and set a smaller one.`;
+  if (x.times) return `${left}. Each order needs ${needs}. The next one is skipped unless you add enough before then.`;
+  return `${left}. This order needs ${needs}. It can fill once you add that.`;
 }
 export function meansOf(x: WalletOrder): string | null {
   const stuck = stuckSays(x);
@@ -250,29 +248,29 @@ export function meansOf(x: WalletOrder): string | null {
   const gives = short(x.gives);
   switch (x.state) {
     case 'getting ready':
-      return 'The network is writing it down. You can leave this page.';
+      return 'Waiting for the network to confirm. You can leave this page.';
     case 'half way':
-      return 'It stopped before the end. Nothing has traded, and your money is still in your wallet. Go on where it stopped, or put it away.';
+      return 'Not placed yet. Nothing filled and your money is still in your wallet. Continue or discard it.';
     case 'waits':
       return x.do === 'stop'
-        ? `Once one ${x.coin} costs ${x.price ? priceWords(x.price) : 'that much'} or less, all of it is sold or nothing is. Until then it stays in your wallet. Our service has to be running at that moment, and the network needs a fresh price.`
-        : `${gives} stays in your wallet until it trades. Keep it there, or it can’t trade.${x.do === 'at price' ? ' It waits even while we are away.' : ''}`;
+        ? `Sells in full or not at all once ${x.coin} is at ${x.price ? priceWords(x.price) : 'that price'} or lower. Until then it stays in your wallet. Our service must be running then, and the network needs a fresh price.`
+        : `${gives} stays in your wallet until it fills. Keep it there, or it can’t fill.${x.do === 'at price' ? ' The order stays open even if our service is down.' : ''}`;
     case 'runs':
-      return 'It takes the money from your wallet each time, so keep enough there. A time with too little is left out.';
+      return 'Each order is paid from your wallet. If it holds too little, that order is skipped.';
     case 'traded':
-      return x.final ? null : 'The network can still take this back for about a quarter of an hour.';
+      return x.final ? null : 'The network can still reverse this for about 15 minutes.';
     case 'stopping':
       return null;
     case 'stopped':
-      return 'It can’t trade any more.';
+      return 'It can no longer fill.';
     case 'ended':
-      return x.got ? null : 'It didn’t trade, and your money never left your wallet.';
+      return x.got ? null : 'Not filled. Your money never left your wallet.';
     case 'refused':
-      return 'It didn’t trade, and your money never left your wallet.';
+      return 'Not filled. Your money never left your wallet.';
     case 'unsure':
-      return 'Nobody can say yet whether it arrived, so don’t order it a second time. This page asks again by itself.';
+      return 'We can’t confirm yet whether it arrived. Don’t place it again. This page keeps checking.';
     case 'not there':
-      return `Nobody has it so far. The first try may still come in until ${moment(x.ends)}. Trying again sends the very same order, so it can’t trade twice.`;
+      return `Not received so far. The first attempt may still arrive until ${moment(x.ends)}. Retrying sends the same order, so it can’t fill twice.`;
   }
 }
 /** What still comes, for a line in a list. */
@@ -280,38 +278,38 @@ export function underOf(x: WalletOrder): string {
   const [state] = stateOf(x);
   if (x.stuck) return state;
   if (x.state === 'runs' && x.times) return x.times.next ? `${state}, next ${moment(x.times.next)}` : state;
-  if (x.state === 'waits') return x.do === 'now' ? state : `Waits until ${fullDay(x.ends)}`;
+  if (x.state === 'waits') return x.do === 'now' ? state : `Open until ${fullDay(x.ends)}`;
   return state;
 }
 export const isOver = (x: WalletOrder): boolean => x.final || ['stopped', 'ended', 'refused'].includes(x.state);
 export const DOES: Record<Exclude<WalletAct, 'go on'>, string> = {
-  stop: 'Stop it',
-  drop: 'Put it away',
-  'rule out': 'Make certain that it can’t trade',
+  stop: 'Cancel order',
+  drop: 'Discard',
+  'rule out': 'Cancel it on the network',
 };
 export const costsOf = (x: WalletOrder): string | null =>
   x.may.includes('stop')
     ? x.stopping === 'signature'
-      ? 'Stopping it is one signature, and free.'
-      : 'Stopping it takes one or two transactions: the second takes its permission away. Each costs a network fee.'
+      ? 'Cancelling takes one signature and is free.'
+      : 'Cancelling takes one or two transactions. The second revokes its permission. Each costs a network fee.'
     : x.may.includes('rule out')
-      ? 'Making certain takes one transaction, for a network fee.'
+      ? 'This takes one transaction and a network fee. After that it can’t fill.'
       : null;
 export const allows = (p: Permit): readonly [string, string] => [
   `Up to ${short({ asset: p.asset, amount: p.most })}`,
-  `${p.for === 'orders' ? 'For orders you signed' : 'For what repeats, and for stops'}${
+  `${p.for === 'orders' ? 'For orders you signed' : 'For repeat orders and stops'}${
     p.needed === null
       ? !p.others
         ? ''
         : p.others.cut === null
           ? '. Another app may use it too'
           : cmp(p.others.cut, '0') === 0
-            ? '. No order here needs it, but another app may'
-            : `. Orders here need ${short({ asset: p.asset, amount: p.others.cut })} of it, and another app may use the rest`
+            ? '. No order here needs it, but another app might'
+            : `. Orders here need ${short({ asset: p.asset, amount: p.others.cut })} of it. Another app may use the rest`
       : cmp(p.needed, '0') === 0
-        ? '. Nothing needs it now'
+        ? '. Not needed right now'
         : cmp(p.needed, p.most) > 0
-          ? `. Orders need ${short({ asset: p.asset, amount: p.needed })}, so not all of them can trade`
+          ? `. Orders need ${short({ asset: p.asset, amount: p.needed })}, so not all of them can fill`
           : `. Orders need ${short({ asset: p.asset, amount: p.needed })} of it`
   }`,
 ];
@@ -321,7 +319,7 @@ export const raises = (x: WalletOrder): { press: string; says: string } | null =
   const [now, to] = [x.raise.now, x.raise.to].map((amount) => short({ ...x.gives, amount }));
   return {
     press: `Allow ${to}`,
-    says: `Your wallet then allows ${to} to be taken instead of ${now}. That is all the ${coins(x)} your ${x.times || x.do === 'stop' ? 'repeated orders and stops' : 'waiting orders'} still need, and no more. It costs a network fee.`,
+    says: `Raises the permission from ${now} to ${to}, exactly what your ${x.times || x.do === 'stop' ? 'repeat orders and stops' : 'open orders'} still need in ${coins(x)}. Costs a network fee.`,
   };
 };
 /** The press that takes back what no order here needs. Whether another app does is known only to whoever uses it. */
@@ -330,21 +328,21 @@ export const cuts = (all: readonly Permit[]) => ({
     const to = p.others?.cut;
     if (to == null) return [];
     const [now, only] = [p.most, to].map((amount) => short({ asset: p.asset, amount }));
-    return [{ p, to, press: cmp(to, '0') === 0 ? `Take back the ${now}` : `Allow only ${only} instead of ${now}` }];
+    return [{ p, to, press: cmp(to, '0') === 0 ? `Revoke ${now}` : `Lower ${now} to ${only}` }];
   }),
-  says: 'You can set it to just what your orders here need. Do that only if no other app of yours still needs the rest: an order there could not trade any more.',
+  says: 'Lowers the permission to what your orders here need. If another app still needs the rest, its orders can no longer fill.',
 });
 /** After a press that ends something, until the list has it. */
-export const WENT = 'It went out. The network is counting it, and this page says so in a moment. No second press needed.';
+export const WENT = 'Sent. Waiting for the network to confirm. This page updates in a moment. Don’t press again.';
 /** Under the ways to take permissions away. */
 export const TAKES_AWAY =
-  'Each costs a network fee. With everything taken away nothing that waits can trade. A signed order can again once you allow it, but what repeats and every stop has to be set anew.';
+  'Each costs a network fee. With every permission revoked, no open order can fill. Signed orders can fill again once you allow them. Repeat orders and stops must be set again.';
 /** The file for the day we are gone. */
 export const GONE =
-  'Your orders wait on the network, not with us. This file has every step that ends them and brings your money home without us. Save it again after a new order.';
+  'Your orders are on the network, not with us. This file lists every step to end them and recover your money without us. Save it again after each new order.';
 /** Money that lies apart. It need not be from an order: anybody can send some there. */
 export const liesApart = (all: readonly Sum[]): string =>
-  `${all.map(sum).join(' and ')} ${all.length === 1 ? 'lies' : 'lie'} in your order account, and nothing that still trades needs it. Only you can take it back, with one transaction for a network fee.`;
+  `${all.map(sum).join(' and ')} in your order account, not needed by any open order. Only you can withdraw it, with one transaction and a network fee.`;
 /** What goes with it. Nobody may find out afterwards that their weekly buy is over. */
 export const endsToo = (all: readonly { ends?: readonly string[] }[], items: readonly WalletOrder[]) => {
   const ids = [...new Set(all.flatMap((x) => x.ends ?? []))],
@@ -352,7 +350,7 @@ export const endsToo = (all: readonly { ends?: readonly string[] }[], items: rea
     lost = ids.length - shown.length;
   return ids.length
     ? {
-        words: `Bringing it back also ends ${ids.length === 1 ? 'this order' : `these ${ids.length} orders`} for good.${
+        words: `Withdrawing it also cancels ${ids.length === 1 ? 'this order' : `these ${ids.length} orders`} for good.${
           lost ? ` ${lost === 1 ? 'One' : lost} of them can’t be shown here.` : ''
         }`,
         shown,
@@ -360,7 +358,7 @@ export const endsToo = (all: readonly { ends?: readonly string[] }[], items: rea
     : null;
 };
 /** Of an order that was put away, or never was. What was allowed for it may still be there, and this is where somebody looks for it. */
-export const GONE_NOW = 'This isn’t here any more. If your wallet still allows money for it, take that back below.';
+export const GONE_NOW = 'This order is no longer here. If your wallet still has a permission for it, revoke it below.';
 
 /** The rows of the page of one order. */
 export function orderFacts(x: WalletOrder): readonly (readonly [string, string])[] {
@@ -371,21 +369,21 @@ export function orderFacts(x: WalletOrder): readonly (readonly [string, string])
     // Of one that repeats and is over, only what went: the rest never left.
     went = x.times && over ? { ...x.gives, amount: mul(x.times.gives, String(x.times.done), 'floor') } : null;
   return [
-    ...(x.got ? ([['You got', sum(x.got)]] as const) : []),
+    ...(x.got ? ([['Received', sum(x.got)]] as const) : []),
     went
-      ? ['It took', `${short(went)}, ${x.times!.done} of ${x.times!.all} times`]
-      : [x.times ? 'All of them together' : nothing ? 'It was for' : traded ? 'It took' : 'It may take', short(x.gives)],
+      ? ['Paid', `${short(went)}, ${x.times!.done} of ${x.times!.all} times`]
+      : [x.times ? 'Total' : nothing ? 'Order size' : traded ? 'Paid' : 'Up to', short(x.gives)],
     ...(x.times?.next && !over ? ([['Next', moment(x.times.next)]] as const) : []),
-    ...(x.least && !over && !x.got ? ([['You get at least', about(x.least)]] as const) : []),
-    ...(x.at ? ([[x.state === 'half way' ? 'Begun' : 'Ordered', moment(x.at)]] as const) : []),
-    ...(over ? [] : ([['It ends by itself', moment(x.ends)]] as const)),
+    ...(x.least && !over && !x.got ? ([['Minimum received', about(x.least)]] as const) : []),
+    ...(x.at ? ([[x.state === 'half way' ? 'Started' : 'Placed', moment(x.at)]] as const) : []),
+    ...(over ? [] : ([['Expires', moment(x.ends)]] as const)),
   ];
 }
 const PART = {
-  comes: ['To come', 'wait'],
+  comes: ['Scheduled', 'wait'],
   open: ['Now', 'wait'],
-  traded: ['Traded', 'good'],
-  missed: ['Left out', 'over'],
+  traded: ['Filled', 'good'],
+  missed: ['Skipped', 'over'],
   stopped: ['Stopped', 'over'],
 } as const satisfies Record<string, readonly [string, Tone]>;
 export const eachWords = (e: NonNullable<WalletOrder['each']>[number], asset: string): readonly [string, Tone] => [
@@ -395,9 +393,9 @@ export const eachWords = (e: NonNullable<WalletOrder['each']>[number], asset: st
 /** What is still open of the same order from before. It stands before the press. */
 export const openSays = (x: WalletOrder): string =>
   x.state === 'unsure'
-    ? `“${nameOf(x)}” from ${moment(x.at ?? x.ends)} has no answer yet. It may still trade until ${moment(x.ends)}.`
+    ? `“${nameOf(x)}” from ${moment(x.at ?? x.ends)} is unconfirmed. It may still fill until ${moment(x.ends)}.`
     : x.state === 'half way'
-      ? `“${nameOf(x)}” from ${moment(x.at ?? x.ends)} isn’t finished. You can go on with it.`
+      ? `“${nameOf(x)}” from ${moment(x.at ?? x.ends)} isn’t finished. You can continue it.`
       : x.state === 'runs' || x.state === 'waits'
-        ? `“${nameOf(x)}” is there already. This would be a second one.`
+        ? `“${nameOf(x)}” is already open. This would be a second one.`
         : `“${nameOf(x)}” from ${moment(x.at ?? x.ends)} is still open.`;

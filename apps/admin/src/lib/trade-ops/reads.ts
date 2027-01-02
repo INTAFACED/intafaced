@@ -1,9 +1,6 @@
 import 'server-only';
-import { readKillSwitches } from '@/lib/control-plane-client';
-import type { KillSwitchSnapshot } from '@/lib/control-plane-contract';
 import { edgeCall, trpcSpec, type TradeCtx } from './edge';
 import { parseEffectiveFees, type EffectiveFees } from './fees-model';
-import { killStateOutcome } from './kill-switch-model';
 import type { Outcome } from './outcome';
 
 const rec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -193,8 +190,4 @@ export function readOpenOrders(ctx: TradeCtx, limit = 200): Promise<Outcome<read
       return rows.every((r): r is AdminOrderRow => r !== null) ? rows : null;
     },
   });
-}
-
-export async function readKillSwitchSnapshot(): Promise<Outcome<KillSwitchSnapshot>> {
-  return killStateOutcome(await readKillSwitches());
 }

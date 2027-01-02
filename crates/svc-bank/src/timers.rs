@@ -59,11 +59,29 @@ pub(crate) fn bank_configured(env: &std::collections::BTreeMap<String, String>) 
                 && raw("RAIL_BANK_STATUS") == Some("unavailable")
                 && !service_kit::posture::is_production_posture(env)))
 }
+/// Nobody set a partner for shops. One that is set and can't be reached, or whose key is missing, is a fault and not this.
+pub(crate) fn shops_off(env: &std::collections::BTreeMap<String, String>) -> bool {
+    ["RAIL_BANK", "RAIL_BANK_STATUS"]
+        .iter()
+        .all(|k| env.get(*k).is_none_or(String::is_empty))
+}
 pub fn weekly_enabled(env: &BankEnv) -> bool {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     matches!(raw("APP_ENV"), Some("dev" | "test"))
         && raw("BANK_TEST_PARTNER") == Some("test")
         && raw("BANK_WEEKLY_PAYDAY") == Some("on")
+}
+/// One press brings a payday into the person's own wallet. Without it, it goes to Spending as before.
+pub fn payday_to_wallet(env: &BankEnv) -> bool {
+    weekly_enabled(env) && env.raw.get("BANK_PAYDAY_TO").is_some_and(|v| v == "wallet")
+}
+/// People's dollars lie in their own wallet, and what still comes into Spending goes there (`own_moves::home`).
+pub fn dollars_at_home(env: &BankEnv) -> bool {
+    payday_to_wallet(env)
+        && env
+            .raw
+            .get("BANK_DOLLARS_IN")
+            .is_some_and(|v| v == "wallet")
 }
 pub fn shared_day_enabled(env: &BankEnv) -> bool {
     env.str("BANK_TEST_PARTNER") == Some("test") && env.str("BANK_MONEY_URL").is_some()
@@ -101,6 +119,13 @@ pub fn timers(env: &BankEnv) -> Vec<Timer> {
             slice: Slice::Automations,
             // Somebody stands at a till and waits for it. Everything else keeps its own, slower pace in its row.
             every: Some(Duration::from_secs(5)),
+        });
+    }
+    if shops_off(&env.raw) {
+        timers.push(Timer {
+            name: "Shops switched off",
+            slice: Slice::Automations,
+            every: Some(Duration::from_secs(30)),
         });
     }
     if weekly_enabled(env) {

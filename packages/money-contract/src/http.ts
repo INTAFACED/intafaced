@@ -6,6 +6,8 @@ import { ShortAway } from '@intafaced/contracts/short-away';
 import type { z } from 'zod';
 import { MoneyUnanswered, TAKE_NOS, type DayDoor, type LeavesDoor, type MoneyDoor, type TakeNo } from './door.js';
 import {
+  MONEY_CAME_BACK,
+  MONEY_CARD_ASKS,
   MONEY_CARRY,
   MONEY_DAY_BACK,
   MONEY_DAY_READ,
@@ -112,6 +114,8 @@ export function moneyDoor(at: MoneyAddress): MoneyDoor {
     read: (whose) => orNull(ask(MONEY_PROMISE_READ, whose)),
     letGo: (whose) => orNull(ask(MONEY_LET_GO, whose)),
     purse: ({ numbers, ...whose }) => ask(MONEY_PURSE, { ...whose, ...(numbers === undefined ? {} : { numbers: [...numbers] }) }),
+    cameBack: (what) => ask(MONEY_CAME_BACK, what),
+    cardAsks: async (what) => void (await ask(MONEY_CARD_ASKS, what)),
     givesBack: async (what) => {
       try {
         return await ask(MONEY_GIVES_BACK, what);

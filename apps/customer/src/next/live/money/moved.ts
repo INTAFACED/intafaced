@@ -73,10 +73,23 @@ export interface Moved {
   readonly name?: string;
   /** A practice credit from us, with no transfer on a network. */
   readonly grant?: true;
+  /** The network's own coin that we put into the wallet, so that it can pay the network's fees. It came over the network, as any other. */
+  readonly fromUs?: true;
   /** A wallet deposit can be known to have landed before the exchange lists the time of credit. */
   readonly creditedAt?: Time | null;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
+  /** What it paid, out of the wallet: `Move.paid`. */
+  readonly paid?: NonNullable<Move['paid']>;
+  /** It went to their own main key, which pays the network's fees with it. Still theirs, and counted in no total, as what is `apart`. */
+  readonly toOwnKey?: true;
+  /**
+   * It went to another wallet of theirs, or came from one: theirs before and after, so it came in or went out in neither. Both wallets' lists have it under
+   * this same name.
+   */
+  readonly crosses?: string;
+  /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
+  readonly opens?: string;
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own } | { readonly spent: Move };
   readonly proof?: NonNullable<Move['proof']>;
@@ -203,6 +216,8 @@ export interface Lists {
   readonly landings: readonly Landing[];
   readonly left: readonly Left[];
   readonly departed: readonly Departed[];
+  /** `departed` is read and has all that ever left the account that stands here, and another one of theirs may have stood here before. */
+  readonly others?: true;
   readonly apart: readonly Apart[];
   readonly passed: readonly Passed[];
   readonly costs?: readonly Cost[];
@@ -214,6 +229,9 @@ export interface Lists {
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
   readonly till?: string | null;
+  /** The address that we put a network's own coin into wallets from, in small letters, and that network by name. Left out: nobody does, or it isn't known. */
+  readonly feesFrom?: string;
+  readonly feesOn?: string;
   /**
    * The wallet's own list says nothing after this moment, and the exchange credits a deposit to the wallet that sent it. So a newer one that the list
    * lacks came out of the wallet, and not from outside.
@@ -231,6 +249,21 @@ export interface Lists {
   readonly ideas?: IdeaMoves;
   /** Where dollars go that go into savings, and come from, in small letters. */
   readonly savings?: readonly string[];
+  /** Their other wallets, by address in small letters, each as a sentence calls it: "your INTAFACED wallet". */
+  readonly theirs?: ReadonlyMap<string, string>;
+  /** What left the trading account of one of those for this wallet. This wallet's own list only says that the exchange sent it. */
+  readonly handed?: readonly Handed[];
+}
+/** Out of the trading account of another wallet of theirs, to this one. */
+export interface Handed {
+  /** As the other wallet's own list has it (`Moved.crosses`). */
+  readonly key: string;
+  readonly from: string;
+  readonly tx: string | null;
+  readonly asset: string;
+  /** What arrives. */
+  readonly lands: Scaled;
+  readonly at: Time;
 }
 
 const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
@@ -238,12 +271,71 @@ const known = (one: Known): Scaled => (one.known ? of(one.value) : ZERO);
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
 const TX = /^0x[0-9a-f]{64}$/;
 const short = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
+/** How a sentence calls a wallet of theirs that isn't the open one. */
+export const calledWallet = ({ address, ours }: { readonly address: string; readonly ours: boolean }): string =>
+  ours ? 'your INTAFACED wallet' : `your wallet ${short(address)}`;
+/** A withdrawal by the wallet whose trading account it left: numbers of two accounts can be the same one. */
+const crossing = (from: string, id: string): string => `${low(from)} ${id}`;
+/** What a trading account of theirs sent to this wallet, as its exchange lists what left it. `address`: in small letters. */
+export function handedTo(address: string, from: string, left: readonly Left[], departed: readonly Departed[]): Handed[] {
+  const signed = new Set(left.map((one) => one.nonce));
+  const here = (to: string | null) => to !== null && low(to) === address;
+  return [
+    ...left
+      .filter((one) => here(one.destination) && one.status !== 'failed' && !one.unanswered)
+      .map((one) => ({
+        key: crossing(from, `withdrawal:${one.nonce}`),
+        from,
+        tx: one.txHash ? low(one.txHash) : null,
+        asset: coinName(one.asset),
+        lands: sub(of(one.amount), known(one.networkFee)),
+        at: Date.parse(one.askedAt),
+      })),
+    ...departed
+      .filter((one) => here(one.destination) && (one.nonce === undefined || !signed.has(one.nonce)))
+      .map((one) => ({
+        key: crossing(from, one.departureId),
+        from,
+        tx: null,
+        asset: coinName(one.asset),
+        lands: of(one.amount),
+        at: Date.parse(one.leftAt),
+      })),
+  ].sort((a, b) => a.at - b.at);
+}
+/** Which line of the wallet each of them is: by its transaction, or else by what arrives and when. */
+function handedIn(wallet: readonly Passed[], handed: readonly Handed[], isFree: (one: Passed) => boolean): ReadonlyMap<string, Handed> {
+  const found = new Map<string, Handed>();
+  if (handed.length === 0) return found;
+  const lines = wallet.filter((one) => one.sure && one.way === 'in' && isFree(one)).sort((a, b) => a.at - b.at);
+  const told = new Set<Handed>();
+  for (const isIt of [
+    (one: Passed, by: Handed) => one.hash === by.tx,
+    (one: Passed, by: Handed) => of(one.amount) === by.lands && one.at >= by.at - HOUR / 12 && one.at <= by.at + 48 * HOUR,
+  ])
+    for (const by of handed) {
+      const line = told.has(by) ? undefined : lines.find((one) => !found.has(one.id) && one.asset === by.asset && isIt(one, by));
+      if (!line) continue;
+      found.set(line.id, by);
+      told.add(by);
+    }
+  return found;
+}
+/** Whether we put it there for the network's fees: the network's own coin, out of the one address we do that from. What anybody else sent never is. */
+export const isFromUs = (one: Passed, { feesFrom, feesOn }: Pick<Lists, 'feesFrom' | 'feesOn'>): boolean =>
+  feesFrom !== undefined &&
+  one.way === 'in' &&
+  one.sure &&
+  !one.failed &&
+  one.token === undefined &&
+  one.network === feesOn &&
+  low(one.with) === feesFrom;
 /** The same moves, each saying the name this person gave to whoever stands at the other end. Its second line keeps the address. */
 export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, string>): readonly Moved[] =>
   names.size === 0
     ? moved
     : moved.map((one) => {
-        const name = one.other === null ? undefined : names.get(low(one.other));
+        const name = one.other === null || one.crosses !== undefined || one.fromUs ? undefined : names.get(low(one.other));
         return one.other === null || name === undefined
           ? one
           : { ...one, name, words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${name}` };
@@ -252,15 +344,26 @@ export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, stri
 export type Between = Readonly<Record<string, string | Sold>>;
 /** What was sold or bought by a link of Get paid, and with whom. Null: they said no name. */
 export interface Sold {
-  readonly did: 'sold' | 'bought' | 'gave_back' | 'got_back';
+  readonly did: 'sold' | 'bought' | 'gave_back' | 'got_back' | 'paid' | 'came_back';
   readonly who: string | null;
   readonly for: string;
+  /** What stands under it instead of who it went to. */
+  readonly under?: string;
+  /** `Moved.opens` */
+  readonly opens?: string;
+  /** The partner paid it as a bill, or a card did. Left out: somebody else was paid. */
+  readonly as?: 'bill' | 'card';
+  /** Whose shared card paid it. Its dollars came through this person's wallet in the same step, so they stand in the list twice: in, and out again. */
+  readonly card?: string;
 }
 const DID: Readonly<Record<Sold['did'], string>> = {
   sold: 'Got paid for',
   bought: 'Paid for',
   gave_back: 'Gave back for',
   got_back: 'Got back for',
+  /** Through a partner who paid them: `for` is whoever was paid. */
+  paid: 'Paid',
+  came_back: 'Came back from',
 };
 /**
  * The same moves, those between people saying who it was: whoever pays by name never saw an address. `between`: by the transaction. A link's money goes
@@ -271,15 +374,20 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
     links = new Set(moved.flatMap((one) => (by(one) === YOUR_LINK ? [low(one.other)] : []))),
     isLinks = (one: Moved): boolean => one.other !== null && (links.has(low(one.other)) || between[low(one.other)] === YOUR_LINK);
   return moved.map((one) => {
+    if (one.crosses !== undefined) return one;
     // What comes from there is theirs again or somebody's gift, and only the transaction says which.
     const name = by(one) ?? (isLinks(one) ? (one.kind === 'in' ? A_LINK : YOUR_LINK) : undefined);
     if (name === undefined) return one;
     if (typeof name === 'object') {
-      const { did, who } = name;
+      const { did, who, card, as = 'name' } = name;
+      if (card !== undefined && one.kind === 'in')
+        return { ...one, name: `@${card}`, more: `For ${name.for}`, between: true, words: `Came from @${card}’s card` };
       return {
         ...one,
-        ...(who === null ? {} : { name: who, more: `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
+        ...(who === null ? {} : { name: who, more: name.under ?? `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
         between: true,
+        ...(one.kind === 'out' && (did === 'paid' || did === 'bought') ? { paid: as } : {}),
+        ...(name.opens === undefined ? {} : { opens: name.opens }),
         words: `${DID[did]} ${name.for}`,
       };
     }
@@ -288,6 +396,8 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
       ...one,
       name,
       between: true,
+      // What lies in a link nobody has yet, and it can come back.
+      ...(one.kind === 'out' && name !== YOUR_LINK ? { paid: 'name' as const } : {}),
       words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${said}`,
       // The line has named them already.
       more: null,
@@ -296,6 +406,8 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
 }
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
+/** By then a withdrawal stands in the exchange's own list too. */
+const LISTED_BY = HOUR / 6;
 const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;
 /**
  * External: where Hyperliquid's coins go on their way to a network ("System addresses" in its docs): `0x20` and the number of the coin, or
@@ -514,7 +626,7 @@ export function movedOf(all: Lists): Moved[] {
       what: own ? 'transfer' : 'deposit',
       state: 'done',
       words: `${asset} ${granted ? 'added' : own ? 'moved to trading' : one.kind === 'deposit' ? 'deposited' : 'received'}`,
-      more: granted ? 'From us. It isn’t real money' : own ? 'From your wallet' : null,
+      more: granted ? 'From us. Not real money' : own ? 'From your wallet' : null,
       asset,
       amount: one.amount,
       where: 'trading',
@@ -566,6 +678,13 @@ export function movedOf(all: Lists): Moved[] {
 
   // ---- out of the trading account. One signed here stands in both lists once the exchange has it.
   const signed = new Map(all.left.map((one) => [one.nonce, one]));
+  const leftHere = new Set(all.departed.map((one) => one.nonce));
+  /**
+   * It left another account of theirs that stood here then, so the one of now never had it. Counted in it, $10 withdrawn the day before an account was
+   * copied said "The exchange's history doesn't match your balance" for good (the beta, 1 Jan 2027).
+   */
+  const fromAnother = ({ nonce, status, askedAt }: Left): boolean =>
+    all.others === true && status === 'done' && !leftHere.has(nonce) && Date.parse(askedAt) < Date.now() - LISTED_BY;
   const both = [
     ...all.left.map((one) => ({
       id: `withdrawal:${one.nonce}`,
@@ -581,6 +700,7 @@ export function movedOf(all: Lists): Moved[] {
       asking: one.unanswered === true && one.status === 'pending',
       ref: one.txHash ?? null,
       exits: false,
+      another: fromAnother(one),
       row: { row: { left: one } },
     })),
     ...all.departed
@@ -604,6 +724,7 @@ export function movedOf(all: Lists): Moved[] {
           asking: false,
           ref: null,
           exits,
+          another: false,
           row: {},
         };
       }),
@@ -685,6 +806,7 @@ export function movedOf(all: Lists): Moved[] {
     const behind = isProtected(one.to);
     const own = spent || behind || came !== undefined || low(one.to) === all.address;
     const end: Where = spent ? 'spending' : behind ? 'protected' : 'wallet';
+    const whose = own ? undefined : all.theirs?.get(low(one.to));
     const never = one.state === 'failed' || one.asking;
     const paid = add(
       add(one.fee.inside, one.fee.beside),
@@ -705,35 +827,43 @@ export function movedOf(all: Lists): Moved[] {
       at: one.at,
       kind: own ? 'own' : 'out',
       to: own ? end : null,
-      what: own ? 'transfer' : 'withdrawal',
+      what: own || whose ? 'transfer' : 'withdrawal',
       state,
       // named after where it went, as every other move between the person's own places is
       words:
         state === 'failed'
           ? `${str(one.gross)} ${one.asset} didn’t leave trading`
-          : `${one.asset} ${own && state === 'done' ? `moved to ${place}` : 'withdrawn'}`,
-      more: own
-        ? state === 'done'
-          ? 'From trading'
-          : state === 'failed'
-            ? `To ${place}`
-            : `From trading to ${place}`
-        : one.to
-          ? `To ${short(one.to)}`
-          : null,
+          : `${one.asset} ${(own || whose) && state === 'done' ? `moved to ${whose ?? place}` : 'withdrawn'}`,
+      more:
+        own || whose
+          ? state === 'done'
+            ? one.another
+              ? 'From the account you had then'
+              : 'From trading'
+            : state === 'failed'
+              ? `To ${whose ?? place}`
+              : `From trading to ${whose ?? place}`
+          : one.to
+            ? `To ${short(one.to)}`
+            : null,
       asset: one.asset,
-      amount: str(own ? lands : -one.cost),
+      amount: str(own || whose ? lands : -one.cost),
       where: 'trading',
       legs: never
         ? []
         : legs(
-            { where: 'trading', asset: one.asset, amount: -one.gross },
-            { where: 'trading', asset: one.fee.asset, amount: -one.fee.beside },
+            ...(one.another
+              ? []
+              : [
+                  { where: 'trading' as const, asset: one.asset, amount: -one.gross },
+                  { where: 'trading' as const, asset: one.fee.asset, amount: -one.fee.beside },
+                ]),
             ...(own ? [{ where: end, asset: one.asset, amount: lands }] : []),
           ),
       ...(one.lands === null && !came && one.state !== 'failed' ? { unsaid: one.asking ? 'never answered' : 'cost' } : {}),
-      fee: never || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
+      fee: never || one.another || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
       other: own ? null : one.to,
+      ...(whose ? { name: whose, crosses: crossing(all.address, one.id) } : {}),
       ...one.row,
       ...net(came?.line),
       ...proof(came?.line, one.ref ?? undefined),
@@ -792,11 +922,7 @@ export function movedOf(all: Lists): Moved[] {
         // dollars that are owed no more.
         kind: isDollars ? 'apart' : 'swap',
         what: isCost ? 'fee' : 'transfer',
-        words: isCost
-          ? 'Interest on what you borrowed'
-          : isDollars
-            ? besideWords('loan', back, asset)
-            : `${asset} sold to pay back your loan`,
+        words: isCost ? 'Borrow interest' : isDollars ? besideWords('loan', back, asset) : `${asset} sold to pay back your loan`,
         more: isCost ? 'Added to what you owe' : isDollars ? null : 'Its price had fallen too far, and the exchange pays less than that',
         legs: isDollars
           ? legs({ where: 'trading', asset, amount: isCost ? owes : add(did, owes) })
@@ -917,6 +1043,7 @@ export function movedOf(all: Lists): Moved[] {
   }
 
   // ---- what is left happened in the wallet alone
+  const handed = handedIn(wallet, all.handed ?? [], (one) => !used.has(one.id));
   const alone = new Map<string, Passed[]>();
   for (const one of all.passed) {
     // what the pool writes down as theirs is no coin that came or went: the dollars that moved for it stand beside it
@@ -926,8 +1053,12 @@ export function movedOf(all: Lists): Moved[] {
     else alone.set(one.hash, [one]);
   }
   for (const rows of alone.values()) {
-    // one coin went and another came in the same transaction: an exchange of one for the other
-    const swap = rows.length > 1 && rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
+    // one coin went and another came in the same transaction: an exchange of one for the other. The same coin both ways isn't: a part out of savings that
+    // paid at once
+    const swap =
+      rows.every((one) => one.sure && !one.failed) &&
+      new Set(rows.map((one) => one.way)).size === 2 &&
+      new Set(rows.map((one) => one.asset)).size > 1;
     for (const one of rows) {
       const [asset, amount] = [calledHere(one.asset, one.sure), one.way === 'in' ? of(one.amount) : -of(one.amount)];
       const leads = (address: string | null | undefined) => one.way === 'out' && !!address && low(one.with) === low(address);
@@ -938,6 +1069,10 @@ export function movedOf(all: Lists): Moved[] {
       const place = NAMED[to ?? 'wallet'];
       const forFees = one.way === 'out' && all.protected?.keys.includes(low(one.with)) === true;
       const elsewhere = to === 'trading' && all.elsewhere?.has(low(one.hash)) === true;
+      const by = handed.get(one.id);
+      /** The wallet of theirs at the other end, as a sentence calls it. */
+      const whose = swap || door || forFees || !one.sure ? undefined : all.theirs?.get(by?.from ?? low(one.with));
+      const ours = !swap && !door && !whose && isFromUs(one, all);
       const flies = to === 'trading' ? !elsewhere && !credited.has(low(one.hash)) : door && waiting.has(one.hash);
       out.push({
         ...plain,
@@ -946,11 +1081,13 @@ export function movedOf(all: Lists): Moved[] {
         ...(to === 'trading' ? { creditedAt: null } : {}),
         kind: swap ? 'swap' : door ? 'own' : one.way,
         to,
-        what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
+        what: swap || door || forFees || whose ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
         state: one.failed ? 'failed' : flies ? 'on its way' : 'done',
         words: one.failed
           ? `${one.amount} ${asset} didn’t leave your wallet`
-          : `${asset} ${flies ? 'on its way' : door ? `moved to ${place}` : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}${forFees ? ' to your main key' : ''}`,
+          : ours
+            ? `${asset} for network fees`
+            : `${asset} ${flies ? 'on its way' : door ? `moved to ${place}` : swap ? (one.way === 'in' ? 'got' : 'given') : whose ? `moved ${one.way === 'in' ? 'from' : 'to'} ${whose}` : one.way === 'in' ? 'received' : 'sent'}${forFees ? ' to your main key' : ''}`,
         more: !one.sure
           ? 'It has no price, so it isn’t in your total'
           : swap
@@ -963,15 +1100,25 @@ export function movedOf(all: Lists): Moved[] {
                   : back
                     ? `From ${NAMED[own ?? 'wallet']}`
                     : 'From your wallet'
-              : forFees
-                ? 'It pays the network’s fees there'
-                : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
+              : whose
+                ? by
+                  ? 'From its trading account'
+                  : one.way === 'in'
+                    ? 'To your wallet'
+                    : 'From your wallet'
+                : forFees
+                  ? 'It pays the network’s fees there'
+                  : ours
+                    ? 'From INTAFACED'
+                    : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset,
         // a move between one's own places takes nothing away, so it has no minus
-        amount: str(door && !swap && amount < ZERO ? -amount : amount),
+        amount: str((whose || (door && !swap)) && amount < ZERO ? -amount : amount),
         where: (back ? own : null) ?? 'wallet',
-        other: door || swap ? null : one.with,
-        ...(forFees ? { name: 'your main key', between: true as const } : {}),
+        other: door || swap ? null : (by?.from ?? one.with),
+        ...(whose ? { name: whose, crosses: by?.key ?? `${one.hash} ${asset} ${one.amount}` } : {}),
+        ...(ours ? { name: 'INTAFACED', fromUs: true as const } : {}),
+        ...(forFees ? { name: 'your main key', between: true as const, toOwnKey: true as const } : {}),
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
         legs:
           one.failed || !one.sure

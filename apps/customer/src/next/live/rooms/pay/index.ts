@@ -1,11 +1,13 @@
 import { payAndFollow } from '../follow-bill.ts';
+import { abroadPay } from './abroad.ts';
 import { bankPay } from './bank.ts';
 import { BANK_CARDS_OPEN_BILL, BANK_CARDS_BILL } from '@intafaced/contracts/bank-cards-2-procedures';
 import { counter, identify } from './identify.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
+import type { SpendDeps } from '../../pay/spend.ts';
 import type { PayPart, TillBill } from '../../../plug/rooms/pay.ts';
 import { createCard } from '../card/index.ts';
-export function createPay(deps: CheckoutDeps): PayPart {
+export function createPay(deps: CheckoutDeps & SpendDeps): PayPart {
   const { api, userId } = deps;
   async function ask(run: () => Promise<{ ok: false } | { ok: true; data: TillBill }>) {
     const user = userId.read();
@@ -14,10 +16,13 @@ export function createPay(deps: CheckoutDeps): PayPart {
     if (!answer.ok || userId.read() !== user) throw new Error('No answer from the till.');
     return answer.data;
   }
-  const card = createCard(deps);
+  const card = createCard(deps),
+    abroad = abroadPay(deps);
   return {
     card,
     bank: bankPay(deps),
+    abroad,
+    underWay: abroad.underWay,
     identify: (text) => identify(text, location.origin),
     tillReady: card.tillReady,
     scan: counter.inspect,

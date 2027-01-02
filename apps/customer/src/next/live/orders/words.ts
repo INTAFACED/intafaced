@@ -6,7 +6,9 @@ import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
 import { when } from '../../base/locale';
 import { moment } from '../../base/reviews';
+import type { Draft } from '../../plug';
 import type { Offered } from '../access';
+import { UNSENT } from '../later';
 import { mostOfOurs, oursOn, type OurWay } from '../our-fee';
 import { nextDay } from '../rest/met';
 import { clock } from './names';
@@ -51,7 +53,12 @@ export function cents(value: string): string {
 }
 
 /** A copy took the place of the account that was reviewed, or it was cleared: in this tab, in another one or on another device. */
-export const ANOTHER_ACCOUNT: Refusal = { refused: 'next.other_account', words: 'Another account stands here now. Review it again.' };
+export const ANOTHER_ACCOUNT: Refusal = { refused: 'next.other_account', words: 'You switched accounts. Review it again.' };
+/** In each browser's own words: a file of the app didn't come, as where a page stood open for longer than an update's files are kept. */
+const NOT_LOADED = /dynamically imported module|importing a module script failed/i;
+/** Something here broke before anything left. Where only a reload helps, it says that: trying again would end the same way. */
+export const brokeUnsent = (why: unknown, what = 'anything'): Refusal =>
+  NOT_LOADED.test(String(why)) ? UNSENT : { refused: 'next.failed', words: `That went wrong before ${what} was sent.` };
 export const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
 /** Check before asking for the last facts and again when they arrive, before the first write. */
 export function staleReview(
@@ -61,7 +68,7 @@ export function staleReview(
   stop: AbortSignal | undefined,
 ): Refusal | null {
   if (stop?.aborted) return STOPPED;
-  if (Date.now() >= until) return { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
+  if (Date.now() >= until) return { refused: 'next.review_old', words: 'Review expired. Nothing was sent. Review it again.' };
   if (current?.toLowerCase() !== owner.toLowerCase())
     return { refused: 'next.other_wallet', words: 'Another wallet is connected now. Nothing was sent. Review it again.' };
   return null;
@@ -69,14 +76,25 @@ export function staleReview(
 /** Asked for before anything is sent, so these words don't say that nothing was. */
 export const TRADING_FIRST: Refusal = {
   refused: 'trade.venue_session_needed',
-  words: 'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.',
+  words: 'First allow this browser to send your orders, only this once. It can never withdraw.',
   allow: 'trading',
 };
-/** Said instead of it in a frozen account, where our service gives no permission to trade. */
-export const NOTHING_NEW: Refusal = {
-  refused: 'next.frozen',
-  words: 'Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.',
-};
+/** Whether a frozen account still gets out of a trade here: by its wallet's own signature, or by our service's. */
+export const closesFrozen = (up: Pick<VenueUp, 'tradesSignedBy' | 'ownerSignsCloses' | 'serviceSignsCloses'> | null): boolean =>
+  up?.tradesSignedBy === 'session_key' && (up.ownerSignsCloses === true || up.serviceSignsCloses === true);
+/** Said instead of it in a frozen account, where our service gives no permission to trade. It names what was refused, and a way out only where there is one. */
+export function frozenFirst(draft: Pick<Draft, 'do'> & { readonly market?: string }, up: Parameters<typeof closesFrozen>[0]): Refusal {
+  const no = (words: string): Refusal => ({ refused: 'next.frozen', words });
+  if (draft.do === 'close')
+    return draft.market !== undefined && tradesCoins(draft.market)
+      ? no('Your account is frozen, so this coin can’t be sold here.')
+      : no('Your account is frozen, so this trade couldn’t be closed here. It stays open.');
+  if (draft.do === 'close all') return no('Your account is frozen, so nothing could be closed here. Your trades stay open.');
+  if (draft.do === 'cancel') return no('Your account is frozen, so nothing could be cancelled here. Nothing was sent.');
+  return closesFrozen(up)
+    ? no('Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.')
+    : no('Your account is frozen, so nothing new starts.');
+}
 
 /** Said with the step that allows trading here, when every place is taken. `name`: as the list of their devices calls it. Null: it isn't read yet. */
 export const roomWords = (name: string | null, used: number | null): string =>
@@ -229,7 +247,7 @@ export function notSent(result: ActionResult): Refusal | null {
     case 'refused':
       return { refused: result.code ?? 'next.refused', words: ownWords(result.code) ?? said(result.message) };
     case 'rejected':
-      return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing was sent.' };
+      return { refused: 'next.wallet_rejected', words: 'Rejected in your wallet. Nothing was sent.' };
     case 'waiting':
       return { refused: 'next.wallet_waiting', words: 'Another request is still open in your wallet. Nothing was sent.' };
     case 'wallet_failed':
@@ -248,7 +266,7 @@ const ENDED_BY: Record<VenueEndReason, string> = {
   self_trade: 'it would have met an order of your own',
   margin: 'there wasn’t enough free money for it',
   reduce_only: 'there was nothing left to close',
-  liquidated: 'the exchange closed a trade by force',
+  liquidated: 'a position was liquidated',
   delisted: 'the exchange took this market away',
   open_interest_cap: 'this market was full',
   no_liquidity: 'nobody traded at that price',

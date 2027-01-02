@@ -79,7 +79,7 @@ export default {
       await visit(ph, '/coin/ETH');
       await ph.page.getByRole('button', { name: /^Move (stop loss|auto-)/i }).tap();
       const sheet = ph.page.getByRole('dialog').last();
-      await sheet.getByRole('button', { name: 'At a price', exact: true }).tap();
+      await sheet.getByRole('button', { name: 'Fixed price', exact: true }).tap();
       await sheet.getByRole('textbox').first().fill('2950');
       await sheet.getByRole('button').last().tap();
       await holds(ph);
@@ -94,7 +94,7 @@ export default {
       const form = lt.page.getByRole('form', { name: /^Order for / });
       await lt.long('LINK', 400, { stop: 19, target: 22, send: false }).catch(() => {});
       await lt.page.keyboard.press('Escape');
-      await form.getByRole('button', { name: '+ Another target', exact: true }).click();
+      await form.getByRole('button', { name: '+ Add take profit', exact: true }).click();
       await form.getByRole('textbox', { name: 'Take profit 2', exact: true }).fill('24');
       await form.locator('button[type="submit"]').click();
       await lt.page

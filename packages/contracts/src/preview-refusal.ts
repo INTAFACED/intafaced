@@ -23,10 +23,6 @@ export const previewRefusalSchema = z
   .strict();
 export type PreviewRefusal = z.infer<typeof previewRefusalSchema>;
 
-export function previewRefusal(engine: string, action: string): PreviewRefusal {
-  return previewRefusalSchema.parse({ kind: 'preview', code: PREVIEW_REFUSAL_CODE, engine, action, label: PREVIEW_LABEL });
-}
-
 export function isPreviewRefusal(value: unknown): value is PreviewRefusal {
   return previewRefusalSchema.safeParse(value).success;
 }

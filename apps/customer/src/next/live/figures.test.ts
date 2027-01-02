@@ -460,9 +460,35 @@ describe('what a finished trade earned', () => {
       ['100', '5', null, false],
       ['100', '6', null, false],
     ]);
-    // the short side's row and a day that came to nothing leave both as they are
-    const notTheirs = [daily('2026-11-10T00:00:00.000Z', '-4', 20, 'short'), daily('2026-11-10T00:00:00.000Z', '0', 20)] as never;
-    expect(tradesOf(sameDay, notTheirs).map((t) => t.result)).toEqual(['6', '5']);
+    // a day that came to nothing leaves both as they are
+    expect(tradesOf(sameDay, [daily('2026-11-10T00:00:00.000Z', '0', 20)] as never).map((t) => t.result)).toEqual(['6', '5']);
+    // External: a market has one row a day, and its side is that of the mean size. One that reads short holds these longs' hours too
+    const readsShort = walked(sameDay, [daily('2026-11-10T00:00:00.000Z', '-4', 21, 'short')] as never);
+    expect([readsShort.ended.length, readsShort.unshared.length]).toEqual([0, 2]);
+    // 2a) A short and a long share the day's one row, whichever came first and whichever side it reads: neither is told without it
+    const short = (from: string, to: string) => [dayFill(from, 'sell', '0', '0'), dayFill(to, 'buy', '-1', '5')];
+    const long = (from: string, to: string) => [dayFill(from, 'buy', '0', '0'), dayFill(to, 'sell', '1', '6')];
+    const [early, late] = [
+      ['2026-11-10T04:30:00.000Z', '2026-11-10T05:30:00.000Z'],
+      ['2026-11-10T08:30:00.000Z', '2026-11-10T10:30:00.000Z'],
+    ] as const;
+    for (const fills of [
+      [...short(...early), ...long(...late)],
+      [...long(...early), ...short(...late)],
+    ])
+      for (const side of ['long', 'short'] as const) {
+        const both = walked(fills as never, [daily('2026-11-10T00:00:00.000Z', '-3', 3, side)] as never);
+        expect([both.ended.length, both.unshared.map((one) => one.funding), both.untold.length]).toEqual([0, [null, null], 2]);
+      }
+    // the same short alone on its day keeps its row, and so does a long of the day before
+    const apart = walked(
+      [...long('2026-11-09T08:30:00.000Z', '2026-11-09T10:30:00.000Z'), ...short(...early)] as never,
+      [daily('2026-11-10T00:00:00.000Z', '0.5', 1, 'short'), daily('2026-11-09T00:00:00.000Z', '-2', 2)] as never,
+    );
+    expect(apart.ended.map((one) => [one.trade.side, one.trade.result])).toEqual([
+      ['short', '5.5'],
+      ['long', '4'],
+    ]);
     // 2b) One trade alone, and the row counts other hours than it was open
     const fewer = walked(
       [dayFill('2026-11-10T00:30:00.000Z', 'buy', '0', '0'), dayFill('2026-11-10T10:30:00.000Z', 'sell', '1', '5')] as never,
@@ -589,4 +615,21 @@ it('knows the remainder of a reduced order even when its trades are unavailable'
   expect(shown.filled).toEqual({ remaining: '0.0089' });
   expect(waitingSize(shown)).toBe('0.0089');
   expect(firedOf({ symbol: stop.symbol, side: 'long', size: '0.02' }, [order])).toMatchObject({ left: '0.0089', done: null });
+});
+
+// Catches: a take profit that fired in a thin book counted neither as an exit that waits nor as one that fired (#22598), or taken for a stop.
+it('tells a take profit that still fills apart from a stop that does', () => {
+  const resting = stopOrder('ETH-PERP', 'sell', '3100', '0.1696');
+  const filling = {
+    ...resting,
+    amount: '0.2',
+    filled: '0.0304',
+    status: 'partially_filled',
+    trigger: { ...resting.trigger!, role: 'take_profit', state: 'triggered' },
+  } as const;
+  const trade = { symbol: 'ETH-PERP', side: 'long', size: '0.5696' } as const;
+  expect(firedOf(trade, [filling], 'target')).toEqual({ trigger: '3100', done: '0.0304', left: '0.1696' });
+  expect(firedOf(trade, [filling])).toBeNull();
+  const waiting = { ...filling, trigger: { ...filling.trigger, state: 'waiting' } } as const;
+  expect(firedOf(trade, [waiting], 'target')).toBeNull();
 });

@@ -1,8 +1,14 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { freezeReader } from '@intafaced/feature-kit';
+import { freezeReader, stopReader, walletStandsReader } from '@intafaced/feature-kit';
 import { overSafeLine } from '@intafaced/db';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { ShopsAbroad } from './abroad/index.js';
+import { PracticePartner, practiceRates } from './abroad/practice-partner.js';
+import { Rates } from './abroad/rates.js';
+import { Box } from './passes/box.js';
+import { ShopPasses } from './passes/index.js';
+import { PracticeSupplier } from './passes/practice-supplier.js';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { openDatabase } from './db.js';
@@ -11,12 +17,18 @@ import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Promises } from './promises.js';
 import { registerRoutes } from './routes.js';
+import { Savings } from './savings.js';
+import { serviceReader } from './services.js';
 import { Watch, type StopPoint } from './watch.js';
 
 export interface Running {
   readonly app: App;
   readonly server: FastifyInstance;
   readonly watch: Watch;
+  /** Null: no partner is set for shops abroad. So far only a made-up one is, in practice. */
+  readonly abroad: ShopsAbroad | null;
+  /** The same for passes of shops. */
+  readonly passes: ShopPasses | null;
   close(): Promise<void>;
 }
 
@@ -32,7 +44,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   // In practice nobody has to keep a key: a new one gets its coins from the network at each start.
   const key = settings.relayerKey ?? (practice ? generatePrivateKey() : null);
   const relayer = key === null ? null : privateKeyToAccount(key);
-  if (practice && relayer !== null) await network.practise(relayer.address);
+  if (practice && relayer !== null) await network.practise(relayer);
   const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
   const { money } = settings;
   const parts = {
@@ -40,20 +52,41 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     promises:
       money === null
         ? null
-        : new Promises({ sql, door: moneyDoor({ ...money, service: 'svc-personal-pay' }), vault: network.vault, log: server.log }),
+        : new Promises({
+            sql,
+            door: moneyDoor({ ...money, service: 'svc-personal-pay' }),
+            vault: network.vault,
+            pay: network.pay,
+            log: server.log,
+          }),
+    savings: settings.savingsUrl === null ? null : new Savings(settings.savingsUrl, { log: server.log }),
     network,
     directory: new Directory(settings),
+    stop: stopReader({ url: settings.ledgerUrl }),
     freeze: freezeReader({ url: settings.identityUrl, service: 'svc-personal-pay', secret: settings.word }),
+    wallets: walletStandsReader({ url: settings.protocolUrl, service: 'svc-personal-pay', secret: settings.word }),
     who: whoReader(settings.trust, env.SERVICE_NAME),
     settings: env,
     log: server.log,
     head: null,
     sawAt: 0,
     sends: relayer === null ? null : ('on' as const),
-    links: await network.hasVault(),
+    links: await network.isThere(network.vault),
+    spends: await network.spendsThere(),
+    cards: await network.isThere(network.card),
+    together: settings.savingsUrl !== null && (await network.isThere(network.together)),
+    moreCards: await network.isThere(network.moreCards),
+    wake: () => undefined,
+    nextRound: async () => undefined,
   };
   const app: App = Object.assign(parts, { people: new People(parts) });
-  registerRoutes(server, app);
+  const abroad = practice
+    ? new ShopsAbroad(app, new PracticePartner(sql, (id) => network.isHeld(id), settings.word), new Rates(app, practiceRates()))
+    : null;
+  const passes = practice
+    ? new ShopPasses(app, new PracticeSupplier(sql, (id) => network.isHeld(id), settings.word), new Box(settings.word))
+    : null;
+  registerRoutes(server, app, serviceReader(env), { abroad, passes });
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
   // The front door asks this one, and offers payments only while it says yes.
@@ -74,7 +107,10 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     app,
     server,
     watch,
+    abroad,
+    passes,
     close: async () => {
+      await Promise.all([abroad?.stop(), passes?.stop()]);
       await watch.stop();
       await server.close();
       await app.sql.end({ timeout: 5 });

@@ -49,6 +49,8 @@ export interface PlanRow {
   readonly wallet: Address;
   readonly pool: Address;
   readonly runner: Address;
+  /** The contract of ours that it was signed for. Null: our first one. */
+  readonly savings: Address | null;
   readonly keep: string;
   readonly most: string;
   readonly number: bigint;
@@ -70,6 +72,8 @@ export interface MoveRow {
   readonly id: string;
   readonly user_id: string;
   readonly plan_id: string;
+  /** The contract of its plan, as in `PlanRow`. */
+  readonly savings: Address | null;
   readonly wallet: Address;
   readonly way: 'in' | 'out';
   readonly everything: boolean;
@@ -119,7 +123,7 @@ export const planOf = (row: PlanRow): Plan => ({
 });
 /** With what became of each. */
 export const movesWhere = (db: Db, where: postgres.PendingQuery<postgres.Row[]>) => db<MoveRow[]>`
-  SELECT m.*, r.units AS run_units, r.tx AS run_tx, r.block AS run_block, (
+  SELECT m.*, (SELECT savings FROM plans WHERE id = m.plan_id) AS savings, r.units AS run_units, r.tx AS run_tx, r.block AS run_block, (
     SELECT o.because FROM moves o WHERE o.user_id = m.user_id AND o.sent_tx = r.tx ORDER BY o.created_at LIMIT 1) AS run_because
   FROM moves m LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way ${where}`;
 /** Whether nothing goes in by the plan `p` any more: it is switched off, or they signed another one since. What it was decided by doesn't hold now. */

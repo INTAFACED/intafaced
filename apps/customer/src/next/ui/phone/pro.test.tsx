@@ -4,6 +4,7 @@ import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mul, toStep } from '../../base/dec.ts';
 import { still } from '../../base/still.ts';
 import type { Account, Draft, Known, Market, Order, Plug, Position, Preview, Quote, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -166,9 +167,9 @@ const check = (words: string) =>
       .click(),
   );
 const row = (price: string) => act(async () => box.querySelector<HTMLElement>(`.p-rows [data-price="${price}"]`)!.click());
-const count = (unit: string) =>
+const count = (unit: string, label = 'Size in') =>
   act(async () => {
-    const list = box.querySelector<HTMLSelectElement>('select[aria-label="Size in"]')!;
+    const list = box.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
     list.value = unit;
     list.dispatchEvent(new Event('change', { bubbles: true }));
   });
@@ -213,29 +214,54 @@ it('takes the amount along to the other side, and no price', async () => {
   expect([field('Size').value, field('Limit price').value]).toEqual(['0.05', '59997']);
   expect(box.textContent).toContain('Unsent order from');
 });
+const HELD: Partial<Position> = {
+  market: 'BTC-PERP',
+  side: 'long',
+  size: '0.1',
+  mark: '60000',
+  value: '6000',
+  entry: '59000',
+  leverage: '5',
+  openedAt: 1,
+  marginMode: 'cross',
+  stop: null,
+  target: null,
+  guards: [],
+  guardsRead: 'known',
+};
 // Catches: a close at a limit that opens a new trade, or closes another share than the one that stands there.
 it('closes a share of the open trade with Reduce only', async () => {
-  await open({ ...LONG, side: 'short' }, [
-    {
-      market: 'BTC-PERP',
-      side: 'long',
-      size: '0.1',
-      mark: '60000',
-      value: '6000',
-      entry: '59000',
-      leverage: '5',
-      openedAt: 1,
-      marginMode: 'cross',
-      stop: null,
-      target: null,
-      guards: [],
-      guardsRead: 'known',
-    },
-  ]);
+  await open({ ...LONG, side: 'short' }, [HELD]);
   await check('Reduce only');
   await row('60003');
   await press('Review');
   expect(asked()).toEqual({ market: 'BTC-PERP', kind: 'limit', price: '60003', do: 'close', share: '0.5' });
+});
+// Catches: a close that was only to wait, sent as one that may trade at once.
+it('closes with an order that only waits: Post only with Reduce only', async () => {
+  await open({ ...LONG, side: 'short' }, [HELD]);
+  await check('Reduce only');
+  await row('60003');
+  await check('Post only');
+  await press('Review');
+  expect(asked()).toMatchObject({ do: 'close', kind: 'limit', price: '60003', lasts: 'maker only' });
+});
+// Catches: 0.02 BTC typed and half of the trade closed, and more than is open made smaller without a word.
+it('closes exactly the coins that were typed before Reduce only', async () => {
+  await open({ ...LONG, side: 'short' }, [HELD]);
+  await count('base');
+  await write('Size', '0.02');
+  await check('Reduce only');
+  await row('60003');
+  await press('Review');
+  const { share } = asked() as { share: string };
+  expect(asked()).toMatchObject({ do: 'close', kind: 'limit', price: '60003' });
+  expect(toStep(mul('0.1', share, 'floor'), '0.001', 'floor')).toBe('0.02');
+  await write('How much to close', '0.11');
+  expect(box.textContent).toContain('Your position is only 0.1 BTC');
+  // Counted in dollars by itself, all of it could read as more than is open, or leave a crumb.
+  await count('quote', 'Close in');
+  expect(field('How much to close').value).toBe('');
 });
 // Catches: somebody who asked Search for one order and finds an older one in its place.
 it('is the order that a sentence said, whatever was left unsent', async () => {
@@ -280,7 +306,7 @@ it('sends a small limit at a hold once that is switched on, and nothing at a tou
   expect(box.querySelector('.f-go .hold')).toBeNull();
   await turnOn();
   expect(box.querySelector('.f-go .hold span')!.textContent).toBe('Hold to buy 0.05 BTC');
-  expect(box.querySelector('.f-note')!.textContent).toContain('At 59,998 · stop 5');
+  expect(box.querySelector('.f-note')!.textContent).toContain('At 59,998 · SL 5');
   await row('59997');
   await holdFor(200);
   expect(send).not.toHaveBeenCalled();
@@ -292,7 +318,7 @@ it('sends a small limit at a hold once that is switched on, and nothing at a tou
   expect(send.mock.calls[0]![0].draft).toMatchObject({ do: 'open', side: 'long', kind: 'limit', price: '59997' });
   expect(send.mock.calls[0]![1].atOnce).toEqual({ market: false, most: '10000' });
   await act(async () => answer({ result: 'accepted', filled: '0', price: null, orders: ['a'], protected: false }));
-  expect(box.querySelector('.p-said')!.textContent).toContain('Placed: buy 0.05 BTC at 59,997 · stop 5');
+  expect(box.querySelector('.p-said')!.textContent).toContain('Placed: buy 0.05 BTC at 59,997 · SL 5');
   // Every other kind still opens its review.
   await press('Market');
   expect(box.querySelector('.f-go .hold')).toBeNull();

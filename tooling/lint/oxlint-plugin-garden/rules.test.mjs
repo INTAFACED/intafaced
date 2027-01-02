@@ -28,6 +28,29 @@ const CASES = [
       'services/svc-trade/src/spot/trade-service/hold-release.ts': "export const call = { recipe: 'orderHoldRelease', input: {} };\n",
     },
   },
+  // Each way to hold an exchange and send to it: by its name, by what gives it, by its type, and with its `submit` taken out of it.
+  ...[
+    'export const go = async (deps, p, s) => deps.venue.submit(p, s);\n',
+    'export const go = async (door, p, s) => (await door.venue()).submit(p, s);\n',
+    'export async function go(door, p, s) {\n  const at = await door.venue();\n  return at.submit(p, s);\n}\n',
+    'export async function go(door, p, s) {\n  const { submit } = await door.venue();\n  return submit(p, s);\n}\n',
+    'export const go = (at: UserVenue, p: never, s: never) => at.submit(p, s);\n',
+    "export const go = (venue, p, s) => venue['submit'](p, s);\n",
+    'export const sender = (venue) => venue.submit.bind(venue);\n',
+  ].map((fault) => ({
+    rule: 'venue-send-door',
+    fault: { [TRADE]: fault },
+    right: { [TRADE]: 'export const go = async (door, who, key, s) => door.submit(who, key, s);\n' },
+  })),
+  {
+    rule: 'venue-send-door',
+    fault: {
+      'services/svc-trade/src/venue/user-venue-door.ts':
+        'export const one = async (venue, p, s) => venue.submit(p, s);\nexport const two = async (venue, p, s) => venue.submit(p, s);\n',
+    },
+    // In a folder of its own: both samples carry the one name the rule knows.
+    right: { 'right/services/svc-trade/src/venue/user-venue-door.ts': 'export const one = async (venue, p, s) => venue.submit(p, s);\n' },
+  },
   {
     rule: 'no-unheard-send',
     fault: { [TRADE]: 'export function go(venue, order) {\n  venue.placeOrder(order);\n}\n' },

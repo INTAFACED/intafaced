@@ -7,11 +7,15 @@ import { usd } from '../../../base/cents.ts';
 import { add, cmp, isZero, mul, places } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
 import { still } from '../../../base/known.ts';
-import { useLive } from '../../../base/use-live.ts';
+import { useLive, usePart } from '../../../base/use-live.ts';
 import type { Dec, Known, Live, Who } from '../../../plug.ts';
-import type { Group, GroupCost, GroupPart } from '../../../plug/rooms/group.ts';
+import type { Group, GroupCost, GroupPart, LedGroup } from '../../../plug/rooms/group.ts';
+import { PickLanguage } from '../../../speech/app/pick.tsx';
+import { gets } from '../../columns/cents.ts';
 import { HouseIs } from '../../columns/kit.tsx';
+import { useSimulated } from '../../columns/simulated.tsx';
 import { known, type Page } from '../../columns/trail.ts';
+import { percentOf } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import './group.css';
 
@@ -19,10 +23,6 @@ const NO_LINK: Live<Group | null> = still<Group | null>({ is: 'known', value: nu
 
 /** Every digit an amount has, and never fewer than two after the point. */
 export const exactly = (a: Dec): string => usd(a, { places: Math.max(2, places(a)) });
-export const percentOf = (share: Dec): string => {
-  const a = mul(share, '100', 'half-up');
-  return `${money(a, { places: places(a) })}%`;
-};
 export interface Costs {
   readonly exchange: Dec;
   readonly leader: Dec;
@@ -44,6 +44,10 @@ const capital = (words: string): string => words.slice(0, 1).toUpperCase() + wor
 
 export interface AtInvite {
   readonly code: string | null;
+  /** The groups they lead. Null: nobody can say yet. */
+  readonly led: readonly LedGroup[] | null;
+  /** They lead this very one. */
+  readonly leads: boolean;
   readonly said: Known<Group | null>;
   /** The group they are in, as far as anybody could say. */
   readonly mine: Known<Group | null>;
@@ -60,8 +64,14 @@ export interface AtInvite {
   /** They left this one just now. */
   readonly left: boolean;
   press(): void;
+  /** What they can trade with now. Null: nothing, or nobody knows yet. */
+  readonly free: Dec | null;
+  /** That money isn't real. */
+  readonly simulated: boolean;
   /** To the first trade. */
   start(): void;
+  /** To every other market. */
+  others(): void;
   /** Out of the group they are in, this one or the other. */
   leave(): void;
   again(): void;
@@ -69,14 +79,20 @@ export interface AtInvite {
 /** The first trade: Bitcoin, without leverage, and nothing filled in. */
 export const FIRST: Page = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long', lever: 1 };
 /** Everything the page knows and does. */
-export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, start: () => void, door: () => void): AtInvite {
+export function useInvite(
+  { engine: part, plug, at, door }: ScreenProps<GroupPart>,
+  { start, others }: { start: () => void; others: () => void },
+): AtInvite {
   const house = useContext(HouseIs),
     theirs = useLive(part.mine),
     mine = known(theirs),
     kept = known(useLive(part.invited)),
-    code = at || mine?.code || kept,
+    led = known(useLive(part.led)),
+    code = at || mine?.code || kept || led?.[0]?.code || null,
     said = useLive<Group | null>(code ? part.invite(code) : NO_LINK),
     who = known(useLive(plug.who)),
+    free = known(usePart(plug.account, (a) => a.free)),
+    simulated = useSimulated(plug),
     [busy, wait] = useState(false),
     [no, refuse] = useState<string | null>(null),
     [left, goes] = useState(false),
@@ -92,6 +108,8 @@ export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, st
   }, [part, at, real, user, isIn]);
   return {
     code,
+    led,
+    leads: led?.some((one) => one.code === code) === true,
     said,
     mine: theirs,
     group,
@@ -102,7 +120,10 @@ export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, st
     busy,
     no,
     left: left && !isIn,
+    free: free !== null && cmp(free, '0') > 0 ? free : null,
+    simulated,
     start,
+    others,
     leave() {
       if (!mine || busy) return;
       wait(true);
@@ -134,6 +155,10 @@ export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, st
   };
 }
 
+/** Whoever has just joined: that there is money to trade with, and how the first order begins. */
+export const joined = ({ free, simulated }: Pick<AtInvite, 'free' | 'simulated'>): string =>
+  `You’re in. ${free === null ? '' : `You can use ${gets(free)}${simulated ? ' of simulated funds' : ''}. `}Your first ticket opens without leverage.`;
+
 const Rows = ({ children }: { children: ReactNode }): JSX.Element => <dl className="gi-rows">{children}</dl>;
 const Line = ({ name, of, note, mark }: { name: ReactNode; of: string; note?: string; mark?: string }): JSX.Element => (
   <div className="gi-line">
@@ -151,12 +176,12 @@ export const earns = (g: Group): string =>
   isZero(g.cost.leader)
     ? `INTAFACED takes no part of a trade now, so ${leaderOf(g)} earns nothing from yours.`
     : `${capital(leaderOf(g))} earns ${exactly(mul(g.cost.leader, '1000', 'half-up'))} each time you buy or sell for $1,000.`;
-/** What the one signature allows: the most of our fee on any order. Selling a coin can cost more than a trade, so both are said where they differ. */
+/** What joining agrees to. A wallet we made signs it without asking, so nobody is told to wait for a signature: the most of our fee on any order. Selling a coin can cost more than a trade, so both are said where they differ. */
 export function signs({ cost }: Group): string {
   const trade = add(cost.leader, cost.ours);
   return cmp(trade, cost.most) === 0
-    ? `One signature: never more than ${percentOf(cost.most)} on top of the exchange’s own fee.`
-    : `One signature for the app fee: ${percentOf(trade)} on a trade like this, and never more than ${percentOf(cost.most)} on any order.`;
+    ? `You agree to the app fee once: never more than ${percentOf(cost.most)} on top of the exchange’s own fee.`
+    : `You agree to the app fee once: ${percentOf(trade)} on a trade like this, and never more than ${percentOf(cost.most)} on any order.`;
 }
 /** What the same trade costs somebody who is in no group. */
 export function without({ cost }: Group, dollars: Dec): string {
@@ -166,12 +191,13 @@ export function without({ cost }: Group, dollars: Dec): string {
 }
 
 const shortened = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
-export function Asks({ group, isIn }: { group: Group; isIn: boolean }): JSX.Element {
+/** `newer`: the leader changed the terms and this member trades on the old ones until they agree, so what stands here is what they are asked. */
+export function Asks({ group, isIn, newer }: { group: Group; isIn: boolean; newer: boolean }): JSX.Element {
   return (
     <header className="gi-asks">
       <p>{isIn ? 'You trade in' : group.ledBy ? `${group.ledBy} invites you to` : 'You are invited to'}</p>
       <h2>{group.name}</h2>
-      <p className="gi-lead">You trade for yourself, from your own wallet. {earns(group)}</p>
+      <p className="gi-lead">You trade for yourself, from your own wallet. {newer ? `New terms: ${earns(group)}` : earns(group)}</p>
       <p className="gi-who">
         Led by wallet <span title={group.leader}>{group.ledBy ? shortened(group.leader) : group.leader}</span>.
         {isIn ? null : ' INTAFACED hasn’t checked the name. Join only if you know who sent you the link.'}
@@ -181,14 +207,14 @@ export function Asks({ group, isIn }: { group: Group; isIn: boolean }): JSX.Elem
 }
 
 const SIZES: readonly Dec[] = ['100', '1000', '10000'];
-export function Costs({ group }: { group: Group }): JSX.Element {
+export function Costs({ group, newer }: { group: Group; newer: boolean }): JSX.Element {
   const [size, pick] = useState<Dec>('1000'),
     c = costsOf(group.cost, size),
     wide = (part: Dec): { flexGrow: number } => ({ flexGrow: Number(part) / Number(c.all) || 0 });
   return (
     <>
       <div className="gi-head">
-        <h2>What a trade costs</h2>
+        <h2>{newer ? 'What a trade costs on the new terms' : 'What a trade costs'}</h2>
         <div className="gi-sizes" role="radiogroup" aria-label="Size of the trade">
           {SIZES.map((s) => (
             <button key={s} type="button" role="radio" aria-checked={s === size} onClick={() => pick(s)}>
@@ -285,7 +311,7 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
     under = newer
       ? 'The leader changed what a trade pays them. Your old terms stay until you agree.'
       : isIn
-        ? 'You’re in. Your first ticket opens without leverage.'
+        ? joined(at)
         : other
           ? `You trade in ${other.name} now. It’s one group at a time: leave that one to join this one.`
           : left
@@ -301,6 +327,11 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
       <p className={no ? 'gi-no' : undefined} role={no ? 'alert' : 'status'}>
         {no ?? under}
       </p>
+      {isIn && !newer ? (
+        <button type="button" className="gi-out" disabled={busy} onClick={at.others}>
+          Choose another market
+        </button>
+      ) : null}
       {newer ? (
         <button type="button" className="gi-out" disabled={busy} onClick={at.start}>
           Trade Bitcoin on the old terms
@@ -311,12 +342,13 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
           Leave {out.name}
         </button>
       ) : null}
+      {who?.as === 'person' ? null : <PickLanguage />}
     </div>
   );
 }
 
 /** While there is no invitation to draw: it loads, it can't be read, the link leads nowhere, or nobody invited them. */
-export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.Element {
+export function NoInvite({ at, home, children }: { at: AtInvite; home: () => void; children?: ReactNode }): JSX.Element {
   const { code } = at,
     said = code ? at.said : at.mine,
     // Whose wallet is closed here can't be told a group, nor that they have none.
@@ -341,24 +373,27 @@ export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.
     );
   const dead = 'value' in said;
   return (
-    <header className="gi-asks" role="status">
-      <h2>
-        {dead
-          ? code
-            ? 'This link leads to no group'
-            : 'You are in no trading group'
-          : code
-            ? 'The invitation can’t be read right now'
-            : 'Your trading group can’t be read right now'}
-      </h2>
-      <p className="gi-lead">
-        {!dead ? said.why : code ? 'Ask whoever sent it for the whole link, and open that one.' : 'A leader’s link leads into one.'}
-      </p>
-      <div className="gi-join">
-        <button type="button" className="press" onClick={dead ? home : at.again}>
-          {dead ? 'Look around' : 'Try again'}
-        </button>
-      </div>
-    </header>
+    <>
+      <header className="gi-asks" role="status">
+        <h2>
+          {dead
+            ? code
+              ? 'This link leads to no group'
+              : 'You are in no trading group'
+            : code
+              ? 'The invitation can’t be read right now'
+              : 'Your trading group can’t be read right now'}
+        </h2>
+        <p className="gi-lead">
+          {!dead ? said.why : code ? 'Ask whoever sent it for the whole link, and open that one.' : 'A leader’s link leads into one.'}
+        </p>
+        <div className="gi-join">
+          <button type="button" className="press" onClick={dead ? home : at.again}>
+            {dead ? 'Look around' : 'Try again'}
+          </button>
+        </div>
+      </header>
+      {dead && !code ? children : null}
+    </>
   );
 }

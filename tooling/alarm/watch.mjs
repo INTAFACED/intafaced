@@ -11,7 +11,19 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parsePushSubscription, sendEncryptedWebPush } from '../beta/beta-push-gateway.mjs';
 import { answer, tick, unheard } from './bell.mjs';
-import { appDown, backupOld, diskFull, exchangeAway, moneyOff, orders } from './facts.mjs';
+import {
+  appDown,
+  backupOld,
+  cannotLook,
+  diskFull,
+  exchangeAway,
+  isNight,
+  moneyOff,
+  orders,
+  pageOf,
+  refusedByDatabase,
+  shops,
+} from './facts.mjs';
 import { holds, lock, open, ticket } from './pulse.mjs';
 
 const LOOK_MS = 5_000;
@@ -26,6 +38,7 @@ const {
   WATCH_OTHER_KEY = '',
   WATCH_STATE = '/state',
   WATCH_SYMBOL = 'BTC-PERP',
+  WATCH_CONSOLE = '',
   HTTP_PORT = '8088',
 } = env;
 const log = (what, more = {}) => console.log(JSON.stringify({ at: new Date().toISOString(), what, ...more }));
@@ -54,6 +67,8 @@ const books = { home: kept('home', {}), other: kept('other', {}) };
 const phones = { home: kept('phones', []), other: kept('phones-of-the-other', []) };
 const vapids = { home: null, other: kept('sender-of-the-other', null) };
 const heard = kept('heard', { byOther: null });
+/** Services that have answered on this machine before. A new machine knows of none, and a watch that was only restarted still knows them. */
+const answered = kept('answered', []);
 /** What the other machine says is wrong with it, when it may not push to a phone itself. */
 const told = kept('told-by-the-other', []);
 /** What is wrong here and has to be rung from over there. */
@@ -97,7 +112,10 @@ async function ring(where, one) {
   const site = where === 'home' ? SITE : WATCH_OTHER_SITE;
   const words =
     one.kind === 'over'
-      ? { title: `Over: ${one.title}`, body: `${site}, ${clock(one.since)} to ${clock(one.until)} UTC.` }
+      ? {
+          title: `Over: ${one.title}`,
+          body: `${site}, ${clock(one.since)} to ${clock(one.until)} UTC.${one.back.length > 0 ? ` Back: ${one.back.join(', ')}.` : ''}`,
+        }
       : { title: `${one.again ? 'STILL: ' : ''}${one.title}`, body: `${one.cause}\nFirst: ${one.step}` };
   const sent = await Promise.all(
     to.map(async ({ person, address }) => {
@@ -124,7 +142,7 @@ async function ring(where, one) {
 }
 async function keepBook(where, wrong) {
   const before = books[where].get();
-  const { book, rings } = tick(before, wrong, Date.now());
+  const { book, rings } = tick(before, wrong, Date.now(), isNight(env.WATCH_NIGHT, Date.now()));
   // Written down before anybody is rung: whoever answers at once has to find it.
   books[where].set(book);
   for (const one of rings)
@@ -140,12 +158,20 @@ const sql = env.DATABASE_URL
     })
   : null;
 const targets = () => JSON.parse(readFileSync(env.WATCH_TARGETS_FILE, 'utf8')).filter((one) => one.labels.service !== 'watch');
+/** What each look said last, and which of them the database refuses. */
+const last = new Map();
+const refused = new Set();
+/** A look that fails says nothing new: what was wrong before is not over because nobody could ask. */
 const unless = async (words, look) => {
   try {
-    return await look();
+    const found = await look();
+    last.set(words, found);
+    refused.delete(words);
+    return found;
   } catch (err) {
     log(`could not look at ${words}`, { why: err instanceof Error ? err.message : String(err) });
-    return [];
+    if (refusedByDatabase(err)) refused.add(words);
+    return last.get(words) ?? [];
   }
 };
 
@@ -184,10 +210,16 @@ async function home() {
   const now = Date.now();
   // A database that is gone is one alarm, and the questions of it say nothing then.
   const [down, ...more] = await Promise.all([
-    unless('the services', () => appDown(targets())),
+    unless('the services', () =>
+      appDown(targets(), {
+        has: (one) => answered.get().includes(one),
+        add: (one) => answered.set([...new Set([...answered.get(), one])].sort()),
+      }),
+    ),
     unless('the exchange', () => exchangeAway(env.TRADE_URL, WATCH_SYMBOL)),
     unless('the ledger', () => moneyOff(env.LEDGER_URL, now)),
     unless('the orders', () => (sql ? orders(sql, now) : [])),
+    unless('payments to shops', () => (sql ? shops(sql, now, WATCH_CONSOLE) : [])),
     unless('the backup', () => backupOld(env.WATCH_BACKUP_FILE, now)),
     unless('the disk', () => diskFull(WATCH_STATE)),
     unless('the phones', readPhones),
@@ -205,7 +237,7 @@ async function home() {
           },
         ]
       : [];
-  const wrong = [...down, ...more.flat()];
+  const wrong = [...down, ...more.flat(), ...cannotLook([...refused])];
   if (WATCH_PUSHES === 'on') await keepBook('home', [...wrong, ...alone, ...deaf()]);
   else passedOn = wrong;
 }
@@ -252,7 +284,7 @@ async function other() {
 
 const page = (title, body) =>
   `<!doctype html><meta name=viewport content="width=device-width"><meta name=robots content=noindex><title>${title}</title>` +
-  `<style>body{background:#0b0c0e;color:#e8e8ea;font:17px system-ui;margin:0;padding:12vh 24px;max-width:34em}button{font:inherit;width:100%;padding:18px;border-radius:12px;border:1px solid #555;background:#17191d;color:inherit}p{white-space:pre-line;color:#a9abb2}</style>` +
+  `<style>body{background:#0b0c0e;color:#e8e8ea;font:17px system-ui;margin:0;padding:12vh 24px;max-width:34em}button{font:inherit;width:100%;padding:18px;border-radius:12px;border:1px solid #555;background:#17191d;color:inherit}p{white-space:pre-line;color:#a9abb2}a{display:block;padding:14px 0;color:#e8e8ea}</style>` +
   `<h1>${title}</h1>${body}`;
 const safe = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -288,6 +320,10 @@ const server = http.createServer(async (req, res) => {
     const one = book.get()[id];
     if (!one) return say(200, page('It is over', '<p>This alarm is not on any more.</p>'));
     if (!holds(WATCH_KEY, turn(id, one.since), who, t)) return say(404, page('Nothing here', ''));
+    const there = pageOf(one.page);
+    // It rings once, so there is nothing to answer: the tap opens the alarm itself.
+    if (there && one.once && req.method === 'GET')
+      return res.writeHead(303, { location: there, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }).end();
     if (req.method === 'POST') {
       book.set(answer(book.get(), id, who, Date.now()));
       log('answered', { alarm: id });
@@ -299,8 +335,9 @@ const server = http.createServer(async (req, res) => {
         safe(one.title),
         `<p>${safe(one.cause)}\n\nFirst: ${safe(one.step)}</p>` +
           (taken
-            ? `<p>Somebody is on it since ${clock(taken.at)} UTC. It rings again if it is still wrong in an hour.</p>`
-            : '<form method=post><button>I have it</button></form>'),
+            ? `<p>Somebody is on it since ${clock(taken.at)} UTC.${one.once ? '' : ' It rings again if it is still wrong in an hour.'}</p>`
+            : '<form method=post><button>I have it</button></form>') +
+          (there ? `<p><a href="${safe(there)}">Open this alarm in the console</a></p>` : ''),
       ),
     );
   }

@@ -70,6 +70,18 @@ it('knows the sale of a stop from every other order', () => {
   expect(isItsSale({ ...stop, status: 'armed' }, { account, intent: sale })).toBe(false);
 });
 
+// Catches: what is left of a stop that a thin book sold only in part turned away in a frozen account, or another key passed off as its sale.
+it('knows a later sale of the same stop, at the market and at its limit', () => {
+  const atMarket = { ...stop, kind: 'stop_market' as const, limitPrice: null };
+  const rest = { ...sale, type: 'market' as const, timeInForce: 'IOC' as const, clientOrderKey: spotKeys.sale(atMarket, 2) };
+  expect(isItsSale(atMarket, { account, intent: rest })).toBe(true);
+  const again = { ...sale, clientOrderKey: spotKeys.sale(stop, 2) };
+  expect(isItsSale(stop, { account, intent: again })).toBe(true);
+  expect(isItsSale(stop, { account, intent: { ...again, price: a('88') } })).toBe(false);
+  for (const end of [':try:', ':try:1', ':try:02', ':try:2x', ':try:2:try:3', ':again'])
+    expect(isItsSale(atMarket, { account, intent: { ...rest, clientOrderKey: spotKeys.fire(atMarket) + end } })).toBe(false);
+});
+
 // Catches: a freeze without its moment, or no answer at all, taken for an open account.
 it('takes only a clear answer about a freeze', async () => {
   const at = '2026-12-31T10:00:00.000Z';

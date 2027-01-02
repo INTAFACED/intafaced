@@ -28,7 +28,6 @@ declare module 'fastify' {
 }
 
 export const publicRead = { config: { inventory: { access: 'public', scopes: ['trade:read'] } } } as const;
-export const publicWrite = { config: { inventory: { access: 'public', scopes: ['trade:write'] } } } as const;
 export const privateRead = { config: { inventory: { access: 'private', scopes: ['trade:read'] } } } as const;
 export const privateWrite = { config: { inventory: { access: 'private', scopes: ['trade:write'] } } } as const;
 export const orderWrite = {
@@ -38,7 +37,6 @@ export const orderWrite = {
 export const letsKeys = <C extends { readonly inventory: OfCallers }>(may: KeysMay, { config }: { readonly config: C }) => ({
   config: { ...config, inventory: { ...config.inventory, keys: may } },
 });
-export const internalRoute = { config: { inventory: { access: 'internal' } } } as const;
 export const privateWith = (...scopes: Scope[]) => ({ config: { inventory: { access: 'private' as const, scopes } } });
 
 const ROUTE_INVENTORY_PATH = '/api/v1/routes';

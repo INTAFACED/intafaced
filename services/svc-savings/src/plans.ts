@@ -21,10 +21,11 @@ const PERMIT_SECONDS = 3_600n;
 /** The words of a plan follow from its row alone, so they are the same whenever they are asked for. */
 function wordsOf(app: App, row: PlanRow): { part: SignPart; typedData: TypedData }[] {
   const { network } = app;
-  const permit = { owner: row.wallet, savings: network.savings, deadline: row.permit_until };
+  const here = network.here(row);
+  const permit = { owner: row.wallet, savings: here.savings, deadline: row.permit_until };
   const shares = { ...network.poolIs, chainId: network.at.chainId, verifyingContract: getAddress(row.pool) };
   return [
-    { part: 'plan', typedData: planTypedData(network.here, planOf(row)) },
+    { part: 'plan', typedData: planTypedData(here, planOf(row)) },
     ...(row.permits
       ? ([
           { part: 'dollars', typedData: permitTypedData(network.dollars, { ...permit, nonce: BigInt(row.dollars_nonce) }) },
@@ -62,6 +63,9 @@ export async function words(
   const nonces = await network.permitNonces(person.pool, person.wallet).catch(() => {
     throw unseen();
   });
+  // What they allowed another contract of ours says nothing for this one.
+  const isAllowed =
+    picture.mayTake && picture.position.allowed && (picture.plan === undefined || network.of(picture.plan) === network.savings);
   // The network's last block can be a while ago, and what is counted from there can be over before it is handed in.
   const now = nowBy(picture.head);
   const row = await transact(sql, async (tx) => {
@@ -72,10 +76,10 @@ export async function words(
     const [last] = await tx<{ number: bigint | null }[]>`SELECT max(number) AS number FROM plans WHERE user_id = ${person.user_id}`;
     const highest = last?.number ?? 0n;
     const [made] = await tx<PlanRow[]>`
-      INSERT INTO plans (id, user_id, wallet, pool, runner, keep, most, number, ends_at, permits, permit_until, dollars_nonce, shares_nonce)
-      VALUES (${input.id}, ${person.user_id}, ${person.wallet}, ${person.pool}, ${app.runner}, ${keep.toString()}, ${most.toString()},
+      INSERT INTO plans (id, user_id, wallet, pool, runner, savings, keep, most, number, ends_at, permits, permit_until, dollars_nonce, shares_nonce)
+      VALUES (${input.id}, ${person.user_id}, ${person.wallet}, ${person.pool}, ${app.runner}, ${network.savings}, ${keep.toString()}, ${most.toString()},
         ${highest >= picture.lowest ? highest + 1n : picture.lowest + 1n}, ${now + BigInt(settings.env.SAVINGS_DAYS) * DAY},
-        ${!(picture.mayTake && picture.position.allowed)}, ${now + PERMIT_SECONDS}, ${nonces.dollars.toString()}, ${nonces.shares.toString()})
+        ${!isAllowed}, ${now + PERMIT_SECONDS}, ${nonces.dollars.toString()}, ${nonces.shares.toString()})
       ON CONFLICT (id) DO NOTHING RETURNING *`;
     return made ?? (await tx<PlanRow[]>`SELECT * FROM plans WHERE id = ${input.id}`)[0];
   });
@@ -122,7 +126,13 @@ export async function sign(
       const now = await planNow(tx, person.user_id);
       // Its words went with the wallet they were for.
       const [still] = await tx`SELECT 1 FROM plans WHERE id = ${row.id}`;
-      if (still === undefined || row.runner !== app.runner || (now !== undefined && now.number > row.number)) throw over();
+      if (
+        still === undefined ||
+        row.runner !== app.runner ||
+        row.savings !== app.network.savings ||
+        (now !== undefined && now.number > row.number)
+      )
+        throw over();
       await tx`UPDATE plans SET signature = ${signature}, signed_at = now(), for_dollars = ${given.get('dollars') ?? null}, for_shares = ${given.get('shares') ?? null}
         WHERE id = ${row.id} AND signature IS NULL`;
       await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
@@ -136,7 +146,7 @@ export async function sign(
 }
 
 const stopWords = (app: App, row: PlanRow): ToSign[] =>
-  row.stop_signature === null ? [{ part: 'stop', typedData: stopTypedData(app.network.here, row.wallet, row.number) }] : [];
+  row.stop_signature === null ? [{ part: 'stop', typedData: stopTypedData(app.network.here(row), row.wallet, row.number) }] : [];
 const notOn = () => new Refusal('savings.not_on', 'Your savings aren’t on.');
 
 /**
@@ -163,7 +173,7 @@ export async function signOff(app: App, who: Who, given: string): Promise<Overvi
   const row = await planNow(app.sql, person.user_id);
   if (row === undefined || row.off_at === null) throw notOn();
   const signature = lowerHex(given);
-  if (!(await signedBy(row.wallet, stopTypedData(app.network.here, row.wallet, row.number), signature))) throw wrong();
+  if (!(await signedBy(row.wallet, stopTypedData(app.network.here(row), row.wallet, row.number), signature))) throw wrong();
   await app.sql`UPDATE plans SET stop_signature = ${signature} WHERE id = ${row.id} AND stop_signature IS NULL`;
   app.hurry();
   return overviewFor(app, holder);

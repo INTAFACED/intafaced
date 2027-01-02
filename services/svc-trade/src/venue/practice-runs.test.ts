@@ -103,7 +103,7 @@ it('hands a fresh start on once, and lets go of what was told about the account 
   expect(told.stands).toHaveBeenCalledOnce();
 });
 
-// Catches: a recurring buy or a stop of ours from the account before that spends the dollars of the fresh one.
+// Catches: a strategy or a stop of ours from the account before that spends the dollars of the fresh one.
 it('leaves no account while something still trades by itself there', async () => {
   const { caller, next, told } = desk({ working: 1 });
   const { turn, holds } = await caller.get({ owner: OWNER });
@@ -192,7 +192,6 @@ it('says and does the same over HTTP with the exchange itself', async () => {
   }
 });
 
-type Rule = Awaited<ReturnType<Working['recurring']['listForUser']>>[number];
 type Run = Awaited<ReturnType<Working['liveRuns']['listForUser']>>[number];
 type Plan = Awaited<ReturnType<Working['plans']['runningFor']>>[number];
 
@@ -203,20 +202,16 @@ it('counts what trades by itself on this wallet, and nothing that ended, only st
     stillWorking({
       uses: [null],
       waitingFor: async () => 0,
-      recurring: { listForUser: async () => [] },
       liveRuns: { listForUser: async () => [] },
       plans: { runningFor: async () => [] },
       ...over,
     })(WHOSE);
-  const rules = (...all: Partial<Rule>[]) => ({ recurring: { listForUser: async () => all.map((one) => partial<Rule>(one)) } });
   const runs = (...all: Partial<Run>[]) => ({ liveRuns: { listForUser: async () => all.map((one) => partial<Run>(one)) } });
   const guards = (owner: string) => ({
     plans: { runningFor: async () => [partial<Plan>({ rules: { kind: 'stop', owner, distancePct: '5' } })] },
   });
   expect(await count({})).toBe(0);
   expect(await count({ uses: [{ uses: async () => 2 }, null], waitingFor: async () => 1 })).toBe(3);
-  expect(await count(rules({ ...mine, status: 'active' }, { ...mine, status: 'suspended_insufficient_funds' }))).toBe(2);
-  expect(await count(rules({ ...mine, status: 'paused' }, { ...mine, status: 'terminated' }, { ...others, status: 'active' }))).toBe(0);
   expect(await count(runs({ ...mine, state: 'running' }, { ...mine, state: 'stopped' }, { ...others, state: 'running' }))).toBe(1);
   expect(await count(guards(OWNER))).toBe(1);
   expect(await count(guards(others.owner))).toBe(0);

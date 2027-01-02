@@ -125,12 +125,3 @@ export function applyComplianceQueueDisposition(
     }
   }
 }
-
-export function filterComplianceQueue(
-  items: readonly ComplianceQueueItem[],
-  kinds: readonly ComplianceQueueKind[],
-): readonly ComplianceQueueItem[] {
-  if (kinds.length === 0) return [];
-  const set = new Set(kinds);
-  return items.filter((i) => set.has(i.kind));
-}

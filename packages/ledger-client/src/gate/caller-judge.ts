@@ -16,11 +16,6 @@ export interface BindingViolation {
   readonly recipe: string | null;
 }
 
-export interface CallerBindingOptions {
-  readonly onViolation?: (violation: BindingViolation) => void;
-  readonly keysConfigured?: boolean;
-}
-
 export type WirePost = {
   module: string;
   reason: string;

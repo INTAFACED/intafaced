@@ -480,6 +480,23 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     expect(await algo.get(person, made.id)).toMatchObject({ status: 'completed', filledQty: '3' });
   });
 
+  // Catches: an order over time that buys everything it missed within seconds, because nothing ran here for a while.
+  it('keeps its slices apart after a time in which nothing ran here', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('6'), price: a('104'), timeInForce: 'GTC' });
+    const made = await algo.create(person, twap({ totalQty: '5', durationMs: 5 * MINUTE }), 'DE');
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    clock += 20 * MINUTE;
+    const sent: number[] = [];
+    for (let second = 0; second <= 200; second += 1) {
+      if ((await algo.tick()).sent > 0) sent.push(second);
+      clock += 1_000;
+    }
+    // Each was written down a moment after it was due.
+    expect(sent).toEqual([0, 61, 122, 183]);
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'completed', filledQty: '5' });
+  });
+
   it('refuses by name what it does not run, what it cannot judge and what the account cannot cover', async () => {
     await approveAgent();
     expect(await refusedWith(algo.create(person, twap({ kind: 'vwap' }), 'DE'))).toEqual({ code: 'trade.algo_kind_not_built' });

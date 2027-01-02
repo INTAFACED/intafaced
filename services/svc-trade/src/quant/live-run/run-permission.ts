@@ -31,7 +31,7 @@ export const isPermissionEnding = (r: Pick<LiveRunRecord, 'permission' | 'permis
 
 const NOT_ITS_ACCOUNT = 'this strategy is over and its account serves something else by now, so nothing was sent and nothing changed';
 export const PERMISSION_RENEWED = 'permission_renewed';
-const NOT_ANSWERED = 'the exchange has not said yet whether it took what you signed. Ask again in a moment, there is nothing new to sign';
+const NOT_ANSWERED = 'the exchange hasn’t confirmed what you signed yet. Try again in a moment. Nothing new to sign';
 
 /**
  * The permissions of a run after its first one. An exchange lets each of them end, and takes the address of an old one never again, so every one has a
@@ -58,7 +58,7 @@ export class RunPermissions {
     const asked = (await this.after(principal, r)).filter((one) => !isPassed(one));
     if (signed) {
       if (!asked.some(({ businessKey }) => businessKey === signed.actionKey))
-        return refuse('quant.live_request_invalid', 'that signature is for something else', 400);
+        return refuse('quant.live_request_invalid', 'that signature belongs to a different request', 400);
       await this.send(principal, signed);
     }
     for (const { businessKey: actionKey, signature, lastOutcome } of asked)
@@ -68,8 +68,7 @@ export class RunPermissions {
     const stand = all.filter((one) => !isPassed(one));
     if (stand.some(({ signature, lastOutcome }) => signature && !(lastOutcome?.definite && !lastOutcome.accepted)))
       return refuse('quant.live_plan_unavailable', NOT_ANSWERED, 503);
-    if (signed)
-      return refuse('quant.live_request_invalid', 'the exchange did not take that signature. Nothing changed. Ask for a new one', 409);
+    if (signed) return refuse('quant.live_request_invalid', 'the exchange rejected that signature. Nothing changed. Sign a new one', 409);
     const same = stand.find(
       ({ signature, lastOutcome, createdAt }) => !signature && lastOutcome === null && now().getTime() - createdAt.getTime() < SAME_FOR_MS,
     );
@@ -115,7 +114,7 @@ export class RunPermissions {
         permissionNo: noOf(businessKey),
         permissionUntil: intent.validUntil,
       });
-      if (moved) await store.log(r.userId, r.runId, now(), PERMISSION_RENEWED, 'You gave it a new permission to trade, and it goes on.');
+      if (moved) await store.log(r.userId, r.runId, now(), PERMISSION_RENEWED, 'You renewed its trading permission. It continues.');
       return run;
     }
     return r;

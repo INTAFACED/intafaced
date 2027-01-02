@@ -6,7 +6,7 @@ import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, startTransition, useEffect, useMemo, useState, type JSX } from 'react';
 import { MADE_BY_TRADING, byForce, dayResult, isBesideCash } from '../../base/activity-amounts.ts';
 import { isZero } from '../../base/dec.ts';
-import { closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
+import { closedByIdeas, closedParts, noneEnded, tradeHistory } from '../../base/ended.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import { noteOf, useNoted } from '../../base/use-note.ts';
@@ -20,7 +20,7 @@ import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePl
 import { SaveList } from '../columns/paper.tsx';
 import { Rest, sinceWhen } from '../columns/rest.tsx';
 import { Did, Why, summed, useGap } from '../columns/state.tsx';
-import { WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, tellsWhole } from '../columns/trade-line.ts';
+import { briefTrade, WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, tellsWhole } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
 import { saidOf } from './add.tsx';
@@ -47,15 +47,7 @@ const KIND: Record<string, string> = {
   liquidation: 'warn',
 };
 /** In a list, the short way to say how a trade ended. */
-const brief = (t: string): string =>
-  saidOf(t)
-    .replace('closed at its target', 'hit its target')
-    .replace('closed by its auto-sell', 'hit its stop loss')
-    .replace('closed by its auto-close', 'hit its stop loss')
-    .replace(/closed by its stop(?: loss)?/, 'hit its stop loss')
-    .replace(/^\$[\d.,]+ in transit to/, 'On its way to')
-    .replace(/ at [\d.,]+$/, '')
-    .replace(/ · \d+ h$/, '');
+const brief = (t: string): string => briefTrade(saidOf(t).replace(/^\$[\d.,]+ in transit to/, 'On its way to'));
 const dayName = (t: number): string => {
   const d = new Date(t),
     y = new Date(Date.now() - 86_400_000);
@@ -129,17 +121,21 @@ export function ActivityRoom(): JSX.Element {
     history = tradeHistory(drawn),
     inView = (at: number) => at >= from && (!one || new Date(at).toDateString() === new Date(one.at).toDateString()),
     missing = !!untold?.some((x) => inView(x.at)),
+    ideas = closedByIdeas(seen),
     flat = !won && !lost && trades?.some((t) => inView(t.closedAt) && isZero(t.result)),
     none =
       won || lost
         ? null
         : !missing && flat
-          ? 'Closed trades broke even'
+          ? ideas
+            ? 'Your own trades broke even'
+            : 'Closed trades broke even'
           : !missing && history === 'checking'
             ? 'Checking your trades…'
             : noneEnded({
                 parts: seen.some(closedParts),
                 untold: missing,
+                ideas,
                 when: one ? 'that day' : history === 'none' ? 'yet' : 'in 30 days',
               });
   return (
@@ -175,6 +171,7 @@ export function ActivityRoom(): JSX.Element {
           </>
         ) : days ? (
           <>
+            {ideas ? <span>Your own trades</span> : null}
             <span>{won} won</span>
             <span>{lost} lost</span>
             <span>{missing ? 'some trades missing' : pending ? pendingNotice(pending) : 'all fees inside'}</span>
@@ -333,7 +330,13 @@ const OneLine = memo(function OneLine({
         ) : l.pending ? (
           <span className="dim">{PENDING}</span>
         ) : (
-          <Made what={l.what} words={l.words} amount={l.what === 'funding' ? dayResult(l.amount, alone) : l.amount} coin={inCoin(l)} />
+          <Made
+            what={l.what}
+            words={l.words}
+            amount={l.what === 'funding' ? dayResult(l.amount, alone) : l.amount}
+            coin={inCoin(l)}
+            savings={l.savings}
+          />
         )
       }
       d={<span className="dim">{hour(l.at)}</span>}

@@ -138,15 +138,6 @@ export function periodStart(period: Period, now: Time, utcDays = false): Time {
     period === 'This year' || period === 'This month' ? 1 : day.getUTCDate() - back,
   );
 }
-/** "in 7 days", "this month": how a sentence names it. */
-export const periodSaid: Readonly<Record<Period, string>> = {
-  Today: 'today',
-  '7d': 'in 7 days',
-  '30d': 'in 30 days',
-  'This month': 'this month',
-  'This year': 'this year',
-  All: 'so far',
-};
 export interface Which {
   readonly from?: Time;
   readonly to?: Time;

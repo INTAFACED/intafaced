@@ -415,7 +415,7 @@ impl Readiness {
 
 pub fn readiness(b: &Book<'_>, user_id: &str, destination_id: &str) -> Result<Readiness, Refusal> {
     let rows = with(b.store, |c| store::list(c, user_id))?;
-    let lock = b.lock.read(user_id)?;
+    let lock = b.lock.holds(user_id)?;
     let row = rows
         .iter()
         .find(|e| e.destination_id == destination_id)

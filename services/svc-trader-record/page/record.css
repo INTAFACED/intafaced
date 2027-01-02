@@ -426,11 +426,6 @@ details.ck:first-child {
   text-align: right;
   flex: none;
 }
-
-.figures .t-of {
-  min-width: 0;
-  overflow: hidden;
-}
 .t-lens {
   padding: 0 18px 8px;
   flex: none;

@@ -531,6 +531,13 @@ export function Scrub(): JSX.Element {
     </div>
   );
 }
+const NOW_ONLY: Moment = { is: 'now' };
+/** The same figure without its line, for somebody who has no past yet. */
+export const TotalAlone = (): JSX.Element => (
+  <div className="total">
+    <Words m={NOW_ONLY} span="day" leave={() => {}} />
+  </div>
+);
 /** What stands over the line. It alone is drawn again with every price, and of the figure only the digits that changed. */
 function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JSX.Element {
   const plug = usePlug(),
@@ -616,6 +623,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
           {((change / total) * 100).toFixed(1).replace('-', '−')}%
         </span>
       ) : null}
+      <span>before fees</span>
     </>
   ) : (
     ''
@@ -680,12 +688,12 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
 
   const guard = 'stop loss';
   if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
-    return `No ${guard} and no target is reached`;
+    return `No ${guard} or take profit hit`;
   return [
-    gone.length ? `${list(gone)} closed by force` : '',
-    i.unsure ? 'a forced close can’t be ruled out' : '',
+    gone.length ? `${list(gone)} would be liquidated` : '',
+    i.unsure ? 'liquidation can’t be ruled out' : '',
     stops.length ? `${stops.length} ${guard}${stops.length === 1 ? '' : 'es'} hit` : '',
-    targets.length ? `${count(targets.length, 'target')} hit` : '',
+    targets.length ? `${count(targets.length, 'take profit')} hit` : '',
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
     opens.length ? `${list(opens.map((q) => `${base(q.market)} ${q.met[0]!.what}`))} filled` : '',
     unsaid.length ? `the waiting order in ${list(unsaid)} isn’t counted` : '',

@@ -12,6 +12,10 @@ import type { Entry } from './moves/sending/book';
 export const STAYS: readonly string[] = [
   // How they set up their screens. Nobody else keeps it, and no balance or amount of money is in it.
   'watchlist',
+  // Cash a cashier took that the shop's book doesn't have yet: without it a customer's money would be missing there. Gone as soon as it is written down.
+  'shop-cash',
+  'shop-cash-usd',
+  'till-shop', // Whether this browser is at a shop's till, no name and no amount. Without it a cashier could take the shop's money into a wallet of their own.
   'till-sound', // Only the on/off switch on this device, never a shop, receipt or amount.
   'desk:desk',
   'desk:boxes',
@@ -40,6 +44,7 @@ export const STAYS: readonly string[] = [
   // What they were told or have read already, as marks and times: without them it is said a second time.
   'tell-asks',
   'referral-no',
+  'till-unnamed', // That they want no name for their shop now. Yes or no, and no name.
   'one-line-noticed',
   'answers-read',
   'ideas-settled',

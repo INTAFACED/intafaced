@@ -53,13 +53,14 @@ fn phone(p: &Principal) -> String {
     sha256_hex(p.fam.as_deref().unwrap_or(&p.sid))
 }
 /// Asked with every call and never kept, so that whoever is let go is out at once.
-pub(super) fn at(d: &Deps<'_>, p: &Principal) -> Result<At, Refusal> {
+/// `dollars`: which of a person's two shops is meant, the one in rupiah or the one in dollars. A shift at the other one says nothing here.
+pub(super) fn at(d: &Deps<'_>, p: &Principal, dollars: bool) -> Result<At, Refusal> {
     let (user, session, now) = (p.user_id.as_str(), phone(p), d.now().0);
     let row = with(d.store(), |c| {
         c.query_opt(
             "SELECT s.user_id,s.id::text,s.name FROM bank.till_shifts x JOIN bank.till_staff s ON s.id=x.staff
-             WHERE x.user_id=$1 AND x.session=$2 AND x.ends_ms>$3 AND s.active",
-            &[&user, &session, &now],
+             WHERE x.user_id=$1 AND x.session=$2 AND x.ends_ms>$3 AND s.active AND starts_with(s.user_id,'usd:')=$4",
+            &[&user, &session, &now, &dollars],
         )
         .map_err(|e| pg(&e))
     })?;
@@ -70,7 +71,11 @@ pub(super) fn at(d: &Deps<'_>, p: &Principal) -> Result<At, Refusal> {
             name: Some(r.get(2)),
         },
         None => At {
-            shop: user.to_owned(),
+            shop: if dollars {
+                super::dollars::shop_of(user)
+            } else {
+                user.to_owned()
+            },
             staff: None,
             name: None,
         },

@@ -3,14 +3,14 @@ import type { Every, WalletWay } from '../../plug/from-wallet.ts';
 
 export const WAYS: Record<'buy' | 'sell', readonly (readonly [WalletWay, string])[]> = {
   buy: [
-    ['now', 'Now'],
-    ['at price', 'At a price'],
-    ['repeat', 'Regularly'],
+    ['now', 'Market'],
+    ['at price', 'Limit'],
+    ['repeat', 'Recurring'],
   ],
   sell: [
-    ['now', 'Now'],
-    ['at price', 'At a price'],
-    ['stop', 'If it falls'],
+    ['now', 'Market'],
+    ['at price', 'Limit'],
+    ['stop', 'Stop loss'],
   ],
 };
 export const EACH: readonly (readonly [Every, string])[] = [
@@ -25,12 +25,11 @@ export const LASTS: readonly (readonly [string, number])[] = [
   ['3 months', 90],
 ];
 export const AT_FIRST = { times: 12, days: 30 } as const;
-export const WHY = 'The money stays in your own wallet until it trades.';
+export const WHY = 'The money stays in your own wallet until it fills.';
 /** Why somebody would pick it, and what they pay for that, before they type anything. */
 export const COSTS: Record<WalletWay, string> = {
-  now: `${WHY} Allowing it takes a small network fee.`,
-  'at price': `${WHY} It waits even while we are away. Allowing it takes a small network fee.`,
-  repeat:
-    'The money stays in your own wallet until each one trades. Our service has to be running then. Setting it up takes a network fee.',
-  stop: 'It sells everything or nothing, and our service has to be running at that moment. Setting it up takes a network fee.',
+  now: `${WHY} The permission costs a small network fee.`,
+  'at price': `${WHY} The order stays open even if our service is down. The permission costs a small network fee.`,
+  repeat: 'The money stays in your own wallet until each order fills. Our service must be running then. Setup costs a network fee.',
+  stop: 'Sells in full or not at all. Our service must be running at that moment. Setup costs a network fee.',
 };

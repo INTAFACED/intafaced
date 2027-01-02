@@ -703,6 +703,40 @@ describe('a book older than the last one', () => {
     expect(heard()).toEqual([QUIET]);
   });
 
+  // Catches: the offers of one book taken for new ones, because the same book came again after a cut. Until then only its time had changed, or our own
+  // clock is so slow that every book is from later than it knows.
+  it.each([1_000, 120_000])('says after a cut that it is the book of before once more: %s ms ahead of our clock', async (ahead) => {
+    const { last, sockets, books } = await following(['BTC']);
+    const at = START + ahead;
+    const again = async () => {
+      last().onclose?.();
+      for (const tried = sockets.length; sockets.length === tried;) await vi.advanceTimersByTimeAsync(500);
+      last().open();
+    };
+    last().say('l2', quiet(at));
+    last().say('l2', quiet(at + 500));
+    await again();
+    last().say('l2', quiet(at + 500));
+    await again();
+    last().say('l2', quiet(at + 501));
+    expect(books.map((one) => one.again === true)).toEqual([false, true, false]);
+  });
+
+  // Catches: a right book turned away for a day, because the one before it was dated that far ahead.
+  it('takes the next book although the last one was dated a day ahead', async () => {
+    const { last, heard } = await following(['BTC', 'ETH']);
+    real(last());
+    last().say('l2', quiet(START + 86_400_000));
+    for (let s = 0; s < 61; s += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      last().say('l2', book('ETH', [['9.0', String(s + 1)]], [['11.0', '1.0']]));
+      last().say('assetCtxs', { dex: '', ctxs: OWN_CTXS.map((one) => ({ ...one, markPx: `10.${s}` })) });
+    }
+    heard();
+    last().say('l2', book('BTC', [['90.0', '1.0']], [['91.0', '1.0']], Date.now()));
+    expect(heard().filter((one) => one.startsWith('book'))).toEqual(['book BTC 90.0x1.0 | 91.0x1.0']);
+  });
+
   // Catches: a late book put in the place of the newer one, and the next change made on it.
   it('leaves the newer one in its place', async () => {
     const { last, heard } = await following(['BTC']);

@@ -307,24 +307,6 @@ export function moneyKillControlFor(module: ModuleId): MoneyKillControl {
   };
 }
 
-export function assertCustodialMoneyKillsComplete(): readonly string[] {
-  const failures: string[] = [];
-  for (const id of MODULE_IDS) {
-    if (!MODULES[id].custodial) continue;
-    const control = moneyKillControlFor(id);
-    if (control.kind === 'edge-module' && control.module !== id) {
-      failures.push(`${id}: edge-module control must name itself`);
-    }
-    if (control.kind === 'ledger-freeze' && id !== 'ledger') {
-      failures.push(`${id}: only ledger may use ledger-freeze`);
-    }
-    if (control.kind === 'not-deployed' && (id === 'trade' || id === 'pay' || id === 'bank' || id === 'p2p')) {
-      failures.push(`${id}: live money module must not be classified not-deployed`);
-    }
-  }
-  return failures;
-}
-
 export function assertMoneyKillResidualsPresent(): readonly string[] {
   const ids = new Set(MONEY_PUBLIC_DOORS.map((d) => d.id));
   const failures: string[] = [];

@@ -24,7 +24,7 @@ export default defineConfig({
     include: [
       'src/**/*.test.ts',
       'page/**/*.test.ts',
-      'test/e2e/{between,break,break-orders,close-today,crash,door,early,elsewhere,fewer,flow,in-app,leader,meanwhile,old-answers,own-service,practice,production,proof,refusals,two-copies,two-copies-share}.test.ts',
+      'test/e2e/{between,break,break-orders,close-today,crash,door,early,elsewhere,fair,fewer,flow,held-lines,hundred-trades,in-app,leader,meanwhile,old-answers,own-service,page,practice,production,proof,refusals,two-copies,two-copies-share}.test.ts',
     ],
     globalSetup: ['test/support/global-setup.ts'],
     // Each file starts servers and a venue of its own, one after the other.

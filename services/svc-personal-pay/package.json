@@ -20,6 +20,8 @@
     "@intafaced/money-contract": "workspace:*",
     "@intafaced/personal-pay-contract": "workspace:*",
     "@intafaced/personal-pay-vault": "workspace:*",
+    "@intafaced/rail-kit": "workspace:*",
+    "@intafaced/savings-contract": "workspace:*",
     "fastify": "^5.12.10",
     "postgres": "^4.4.0",
     "viem": "^2.58.14",

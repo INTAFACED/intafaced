@@ -133,6 +133,7 @@ test.each([
   ['one that takes nobody new', `/pay/${CODE}`, page({ shut: 'closed' }), 'Closed to new members'],
   ['an invoice that is paid', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'paid' }), 'Already paid'],
   ['one that is too late', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'overdue' }), 'Payment link expired'],
+  ['one whose seller is paid into another wallet by now', `/pay/${CODE}`, page({ shut: 'moved' }), 'This link is out of date'],
   ['a service that sends nothing', `/pay/${CODE}`, page({ shut: 'service' }), 'Payments are paused right now'],
   ['a service that is off', `/pay/${CODE}`, null, 'This page can’t be loaded right now'],
 ])('%s says so, offers nothing to pay, and says which money this is', async (_, address, says, title) => {
@@ -484,7 +485,7 @@ test('the wallet made here opens by itself once, and a no is asked again only by
 const once = { kind: 'once', every: null, seat: null, paidUntil: null } as const;
 // Catches: a guest who waits at a counter for money that the shop has already, money that the network took back and still reads "Paid", and "on its way" for money that went somewhere else.
 test.each([
-  ['in a block and not certain', purchase({ ...once, payments: [payment()] }), 'Paid', 'Payment ID', 'the network could still undo it'],
+  ['in a block and not certain', purchase({ ...once, payments: [payment()] }), 'Received', 'Payment ID', 'the network could still undo it'],
   [
     'taken back by the network',
     purchase({ ...once, state: 'going', payments: [payment({ state: 'sending', undone: true, paidAt: null, transaction: null })] }),
@@ -677,7 +678,7 @@ test('what is left goes where they say, and nothing else is signed', async () =>
     await act(async () => button(at, 'Withdraw $8.50')?.click());
   };
   await send();
-  await sees(() => expect(at.textContent).toContain('pays somebody else'));
+  await sees(() => expect(at.textContent).toContain('pays someone else'));
   expect(calls.some((c) => c.path.endsWith('/rest/sign'))).toBe(false);
   to = mine;
   await send();

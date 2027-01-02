@@ -1,6 +1,6 @@
 /** What happened while nobody looked. Its file comes only with an absence to tell of, or with the search that is asked about one. */
 import { useMemo, useRef } from 'react';
-import type { Dec, Past, Trade } from '../../../plug';
+import type { Dec, OrderRecord, Past, Trade } from '../../../plug';
 import type { Activity } from '../../../plug/money';
 import type { Away } from '../../../plug/markets';
 import type { Line } from '../../../plug/lines';
@@ -20,6 +20,7 @@ export function useMissed(from: number, to: number): readonly Missed[] {
     trades: useFeed<readonly Trade[] | null>(p.trades ?? nothing),
     past: useFeed<readonly Past[] | null>(p.past ?? nothing),
     fills: useFeed(p.fills),
+    records: useFeed<readonly OrderRecord[] | null>(p.records ?? nothing),
     orders: useFeed(p.orders),
     positions: useFeed(p.positions),
   };
@@ -45,6 +46,7 @@ export function useMissed(from: number, to: number): readonly Missed[] {
     past: past ?? [],
     events: events ?? [],
     fills: fills ?? [],
+    records: val(feeds.records) ?? [],
     orders: orders ?? [],
     positions: positions ?? [],
     away: away && Math.abs(away.since - from) < 30 * 60_000 ? away : null,

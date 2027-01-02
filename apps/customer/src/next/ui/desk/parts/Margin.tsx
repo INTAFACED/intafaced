@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
+import { keys } from '../../../base/keys';
 import type { Dec, Market } from '../../../plug';
 import { Pop } from '../boxes/Pop';
 import { Icon, useShell } from '../core';
@@ -66,10 +67,28 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
     close();
     review({ do: 'leverage', market: m.id, leverage: shown, marginMode: t.mode });
   };
+  /** C and I choose the margin and a digit begins the leverage, from wherever the cursor is in the panel. Enter then means the field. */
+  const byKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return false;
+    const field = e.currentTarget.querySelector<HTMLInputElement>('[data-label="Leverage"] input'),
+      mode = MODES.find((one) => one[0] === e.key.toLowerCase());
+    if (!mode && (e.target === field || !/^[1-9]$/.test(e.key))) return false;
+    e.preventDefault();
+    if (mode && !pos && !barred(mode)) t.pick({ marginMode: mode });
+    field?.focus();
+    if (mode) field?.select();
+    else type(e.key);
+    return true;
+  };
   return (
     <div
       className="marginChoices"
       onKeyDown={(e) => {
+        if (byKey(e)) return;
+        if (e.key === 'Enter' && e.shiftKey) {
+          e.preventDefault();
+          return ask();
+        }
         if (e.key !== 'Enter' || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return;
         e.preventDefault();
         if (!good) return;
@@ -84,6 +103,7 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
             type="button"
             key={mode}
             aria-pressed={t.mode === mode}
+            title={NAMES[mode][0]}
             aria-describedby={barred(mode) ? why : undefined}
             data-start={(t.mode ?? 'cross') === mode ? '' : undefined}
             className={t.mode === mode ? 'active' : ''}
@@ -139,7 +159,7 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
                   ? ''
                   : 'Goes with your order'}
         </small>
-        <button type="button" disabled={!good || !changed} onClick={ask}>
+        <button type="button" title={keys('shift enter')} disabled={!good || !changed} onClick={ask}>
           {pos ? 'Review leverage' : 'Apply now'}
         </button>
       </div>

@@ -8,7 +8,10 @@ const solc = createRequire(import.meta.url)('solc');
 const path = (name) => fileURLToPath(new URL(`../${name}`, import.meta.url));
 const CONTRACTS = [
   ['LinkVault', 'LINK_VAULT'],
+  ['PayOnce', 'PAY_ONCE'],
   ['WalletCard', 'WALLET_CARD'],
+  ['MoreCards', 'MORE_CARDS'],
+  ['PayTogether', 'PAY_TOGETHER'],
 ];
 
 const input = {

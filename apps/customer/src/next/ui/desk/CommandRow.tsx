@@ -40,7 +40,10 @@ const SIZE = /^[\d.,]+(?= at | · |$)|(?<=\bsize )[\d.,]+/;
 const COUNTED = /^[\d.,]+(?= \S+$)/;
 /** A limit that is offered stands beside "5% of your account", so the two together say what they have. */
 const LIMIT = /(?<=^day limit )[\d.,]+/;
-/** Words with one figure in them that is theirs, which only this row can tell (`base/veil.ts`). */
+/**
+ * Words with one figure in them that is theirs, which only this row can tell (`base/veil.ts`). Without one they are still the child of something: a text
+ * that a part returns bare is never said in another language.
+ */
 function Own({ words, is }: { words: string; is: RegExp }): ReactNode {
   const at = is.exec(words);
   return at ? (
@@ -50,7 +53,7 @@ function Own({ words, is }: { words: string; is: RegExp }): ReactNode {
       {words.slice(at.index + at[0].length)}
     </>
   ) : (
-    words
+    <>{words}</>
   );
 }
 function titleOf(row: Row): ReactNode {
@@ -144,11 +147,11 @@ function End({ row, plug }: { row: Row; plug: Plug }): ReactNode {
     case 'danger':
       return null; // its words have the figure
     case 'place':
-      return KINDS[t.place.kind];
+      return <>{KINDS[t.place.kind]}</>;
     case 'word':
-      return 'Saved command';
+      return <>Saved command</>;
     case 'order':
-      return 'Order';
+      return <>Order</>;
     default:
       return null;
   }

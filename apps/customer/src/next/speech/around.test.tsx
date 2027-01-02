@@ -158,10 +158,10 @@ it.each([
   const nobody = { from: null, item: null, can: false };
   for (const [key, came] of Object.entries<PayCame>({
     door: { ...nobody, words: 'Sign in to collect it. It stays here until then.' },
-    gone: { ...nobody, words: 'This link isn’t there. Ask whoever sent it for a new one.', over: true },
-    away: { ...nobody, words: 'Payments between people can’t be reached right now.' },
+    gone: { ...nobody, words: 'This link doesn’t exist. Ask the sender for a new one.', over: true },
+    away: { ...nobody, words: 'Payments between people aren’t available right now.' },
     wallet: { item: link(), from: shop, words: 'Your wallet isn’t ready yet. Once it is, you can take it here.', can: false },
-    sending: { item: link(), from: shop, words: 'It isn’t ready yet. This page says so once it is.', can: false },
+    sending: { item: link(), from: shop, words: 'Not ready yet. This page updates once it is.', can: false },
     mine: {
       item: link({ state: 'collected', collectedAt: Date.now() }),
       from: shop,
@@ -171,7 +171,7 @@ it.each([
     over: {
       item: link({ state: 'ended' }),
       from: shop,
-      words: 'It can’t be collected any more: somebody has it, or it went back.',
+      words: 'No longer available: it was collected or went back.',
       can: false,
     },
     own: {
@@ -207,12 +207,7 @@ const preview = (some: Partial<MoneyPreview> = {}): MoneyPreview =>
       draft,
       preview: preview(),
       words: 'Take $1,411.50 out of trading. $1,410.50 arrives in your wallet on Base.',
-      steps: [
-        'You confirm that it’s you, if you’re asked to',
-        'Your wallet signs',
-        'It leaves trading',
-        'It arrives in your wallet on Base',
-      ],
+      steps: ['Confirm it’s you, if asked', 'Your wallet signs', 'It leaves trading', 'It arrives in your wallet on Base'],
       must: [],
       until: Date.now() + 6e4,
       ...some,
@@ -252,7 +247,10 @@ it.each([
       });
   await draw('waits', () => new Promise(() => {}));
   isSpanish('waits');
-  await draw('no', async () => ({ refused: 'next.unread', words: 'Your wallet couldn’t be read. Nothing left. Try again in a moment.' }));
+  await draw('no', async () => ({
+    refused: 'next.unread',
+    words: 'Your wallet couldn’t be read. Nothing was sent. Try again in a moment.',
+  }));
   await vi.waitFor(() => expect(box.textContent).toContain('No pudimos leer tu billetera'));
   isSpanish('a no');
   await draw('no words', async () => ({ refused: 'next.brand_new', words: 'Something nobody translated.' }));
@@ -267,7 +265,7 @@ it.each([
           {
             field: 'amount',
             weight: 'warns',
-            words: 'Your open positions keep less money behind them, so the exchange may close them sooner.',
+            words: 'This leaves less margin for your open positions, so they can be liquidated sooner.',
           },
         ],
       }),
@@ -329,24 +327,26 @@ it.each([
   };
   const states: readonly Partial<Move>[] = [
     {},
+    // Begun on an earlier day, so its day stands there and not its hour.
+    { startedAt: 1 },
     { expected: null },
     { expected: 1 },
     { late: true },
     { unread: true },
-    { now: { where: 'trading', words: 'The exchange is being asked to send it.' } },
+    { now: { where: 'trading', words: 'Requested from the exchange.' } },
     { state: 'arrived', endedAt: Date.now(), now: { where: 'wallet', words: 'It is in your wallet.' } },
     { arrives: null, fee: null },
     { state: 'asking', now: { where: 'not known', words: 'We didn’t hear back.' } },
     ...(['code', 'signature', 'go on'] as const).map((what): Partial<Move> => ({
       state: 'needs you',
       canStop: true,
-      now: { where: 'trading', words: '$1,411.50 is in trading. Nothing has left yet.' },
+      now: { where: 'trading', words: '$1,411.50 is in trading. Nothing sent yet.' },
       needs: {
         what,
         words: {
-          code: 'Type the 6 digits from your authenticator app.',
-          signature: 'Your wallet signs it. Nothing has left yet.',
-          'go on': 'Confirm that it’s you. Nothing has left yet.',
+          code: 'Enter the 6-digit code from your authenticator app.',
+          signature: 'Sign in your wallet. Nothing sent yet.',
+          'go on': 'Confirm it’s you. Nothing sent yet.',
         }[what],
         until: null,
       },

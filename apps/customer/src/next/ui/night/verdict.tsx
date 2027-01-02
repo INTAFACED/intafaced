@@ -50,9 +50,34 @@ export function Verdict({ night, answer: a, children, example, complete, old = f
             <Seen night={night} old={old} />
           </span>
         )}
+        {a && !example && (
+          <a className="secondary" href="/">
+            Open INTAFACED <Icon of="right" size={13} />
+          </a>
+        )}
       </div>
-      {a && a.rows.length > 0 && complete && !old && <Worth answer={a} />}
+      {a && a.rows.length > 0 && complete && !old && (
+        <>
+          <Cost answer={a} />
+          <Worth answer={a} />
+        </>
+      )}
     </section>
+  );
+}
+/** The one amount, and what it rests on. Beside the verdict, or a screen reader would hear it again with every price. */
+function Cost({ answer: { badNight, covered } }: { answer: Answer }) {
+  return (
+    <div className="cost">
+      <span>
+        A bad night could cost <b>{badNight?.shown ?? '—'}</b>
+      </span>
+      <small>
+        {badNight
+          ? `${badNight.words}${covered > 0 ? ', with stop losses filled at their price' : ''}. Before fees and funding.`
+          : 'I can’t work it out while I can’t read all of its prices and margin.'}
+      </small>
+    </div>
   );
 }
 function Worth({ answer: { worth, covered, rows } }: { answer: Answer }) {
@@ -67,13 +92,9 @@ function Worth({ answer: { worth, covered, rows } }: { answer: Answer }) {
           {covered} of {rows.length}
         </b>
       </span>
-      {covered < rows.length ? (
+      {covered < rows.length && (
         <span>
           Uncovered <b className="amber">{cash(worth.bare)}</b>
-        </span>
-      ) : (
-        <span>
-          If every stop loss hits <b>{cash(worth.hit, true)}</b>
         </span>
       )}
     </div>

@@ -89,7 +89,7 @@ export function Page({ exchange }: { exchange: Exchange }) {
       ) : (
         <Account key={page.address} {...{ exchange, address: page.address, asked, start, look, change, close }} />
       )}
-      <Foot />
+      <Foot first={page.address === null} />
     </div>
   );
 }
@@ -202,7 +202,7 @@ function Reading({ night, address, asked, start, look, change, close }: AccountP
   return (
     <>
       <NightRoom night={night} change={change} whose={<Whose address={address} />} />
-      {asked !== null && <ChangeAddress key={asked} address={address} filled={asked} look={look} close={close} />}
+      {asked !== null && <ChangeAddress key={asked} filled={asked} look={look} close={close} />}
     </>
   );
 }
@@ -215,15 +215,18 @@ export function Whose({ address }: { address: string }) {
     </>
   );
 }
-export const Foot = () => (
+export const Foot = ({ first = true }: { first?: boolean }) => (
   <footer>
     <span>Read only · Hyperliquid</span>
     <span className="key-hint">
       <kbd>←</kbd>
       <kbd>→</kbd> Nights <kbd>Esc</kbd> Reset <kbd>{keys('mod K')}</kbd> Change address
     </span>
-    <a href="/">
-      Trade with this built in <Icon of="out" size={13} />
-    </a>
+    {/* An open account has the way on beside its answer. */}
+    {first && (
+      <a href="/">
+        Open INTAFACED <Icon of="out" size={13} />
+      </a>
+    )}
   </footer>
 );

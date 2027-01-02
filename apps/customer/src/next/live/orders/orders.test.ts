@@ -36,6 +36,10 @@ function world() {
     submits: 0,
     way: 'open' as 'open' | 'cut before' | 'cut after' | 'exchange silent',
     settle: true,
+    /** Until then the exchange's list of orders lags: it took the order, and asked by its name it knows none. */
+    shownFrom: 0,
+    /** What the exchange's own reply to an order says of it is handed on, also while its list lags. */
+    saysFilled: false,
     /** It went to an exchange that our service no longer has. */
     former: false,
     reads: true,
@@ -65,6 +69,8 @@ function world() {
     holdsMarket: false,
     /** The wallet says no. */
     declines: false,
+    /** What a browser says when the file that signs doesn't come. */
+    gone: null as string | null,
     closed: null as null | { side: 'long' | 'short'; size: string },
     storage: true,
   };
@@ -95,6 +101,10 @@ function world() {
     feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
     initialMarginBps: null,
     maintenanceMarginBps: null,
+    marginTiers: {
+      known: true,
+      value: [{ fromNotional: '0', maxLeverageBps: 500_000, maintenanceRate: '0.01', maintenanceDeduction: '0' }],
+    },
     feed: { known: true, value: { state: 'live', lastOracleUpdateAt: stamp() } },
   };
   const legsOf = (intent: Intent): [Intent, ...Intent[]] => (intent.kind === 'place_orders' ? intent.orders : [intent]);
@@ -147,7 +157,14 @@ function world() {
   });
   const answer = (key: string) => {
     const legs = legsOf(prepared.get(key)!.intent);
-    const taken = (intent: Intent) => ({ definite: true, accepted: true, venueRef: '1', order: orderOf(intent), asOf: stamp() });
+    const shown = (intent: Intent) => Date.now() >= state.shownFrom || (state.saysFilled && !intent.trigger);
+    const taken = (intent: Intent) => ({
+      definite: true,
+      accepted: true,
+      venueRef: '1',
+      order: shown(intent) ? orderOf(intent) : null,
+      asOf: stamp(),
+    });
     const turnedDown = {
       definite: true,
       accepted: false,
@@ -243,6 +260,7 @@ function world() {
     preview: vi.fn(async () => (state.preview ? { ok: false as const, reason: 'refused' as const, ...state.preview } : as({}))),
     orderByClientId: vi.fn(async (_owner: string, id: string) => {
       if (!state.settle) return lost;
+      if (Date.now() < state.shownFrom) return as(null);
       const row = [...held.values()].find((one) => idOf(one.intent.clientOrderKey) === id);
       // It knows the stop and the target it took along with an order by their own names too.
       const along = [...prepared.values()].flatMap((one) => (one.accepted && !state.stopRefused ? legsOf(one.intent).slice(1) : []));
@@ -373,7 +391,10 @@ function world() {
   const acting = () => ({
     owner: OWNER,
     venue,
-    sign: async () => (state.declines ? { status: 'rejected', signature: '' } : { status: 'signed', signature: '0x1' }),
+    sign: async () => {
+      if (state.gone) throw new TypeError(state.gone);
+      return state.declines ? { status: 'rejected', signature: '' } : { status: 'signed', signature: '0x1' };
+    },
     connect: async () => ({ ok: true }),
     session: () => null,
     say: (w: string) => w,
@@ -578,6 +599,35 @@ describe('an answer that is missing', () => {
     stop();
   });
 
+  // Catches: two orders of 2 January 2027 that the exchange had filled at once and showed seconds later. The screen said "no answer yet" of a trade that was
+  // open, and after a minute that its stop was missing, because a list that lagged showed neither.
+  it.each([12_000, 90_000])(
+    'says what filled while the list of the exchange lags %s ms, sends nothing twice and ends with it',
+    async (lag) => {
+      const w = world();
+      const tab = w.tab();
+      const stop = startIn(tab);
+      const made = await reviewed(tab);
+      w.state.shownFrom = Date.now() + lag;
+      w.state.saysFilled = true;
+      const sent = tab.send(made);
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(await sent).toMatchObject({
+        result: 'unanswered',
+        words: "Bought 0.5 ETH at 3,000. The stop loss at 2,900 isn't confirmed yet: we are asking the exchange. Don't send it again.",
+      });
+      for (const one of [tab, w.tab()]) expect(await one.review(buy())).toMatchObject({ refused: 'next.held' });
+      await vi.advanceTimersByTimeAsync(lag - 8_000);
+      expect(tab.told.read()).toMatchObject({ value: [] });
+      expect(tab.holds.read()).toMatchObject({ value: [{ market: 'ETH-PERP' }] });
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(tab.holds.read()).toMatchObject({ value: [] });
+      expect(tab.told.read()).toMatchObject({ value: [{ whole: true, words: expect.stringContaining('bought 0.5 of 0.5 ETH at 3,000') }] });
+      expect(w.state.submits).toBe(1);
+      stop();
+    },
+  );
+
   // Catches: "We are asking the exchange" for days, about an order at an exchange that we took off (#19076).
   it('at an exchange that is gone: says that nobody can find out, and lets the market go without sending anything again', async () => {
     const w = world();
@@ -696,6 +746,31 @@ describe('an answer that is missing', () => {
     expect(await after.send(await reviewed(after))).toMatchObject({ result: 'unanswered' });
     expect(w.state.submits).toBe(1);
   });
+
+  // Catches: a page left open overnight, whose file for signing was gone after the night's updates: five orders in a row "went wrong", and nobody was told
+  // that only a reload helps (the beta, 2 January 2027).
+  it('says to reload when a part of the app is gone, sends nothing, and sends once when it is there again', async () => {
+    for (const why of [
+      'error loading dynamically imported module: https://x.test/assets/accounts-a.js',
+      'Failed to fetch dynamically imported module: https://x.test/assets/accounts-a.js',
+      'Importing a module script failed.',
+    ]) {
+      const w = world();
+      const tab = w.tab();
+      w.state.holdsMarket = true;
+      w.state.gone = why;
+      expect(await tab.send(await reviewed(tab))).toMatchObject({
+        result: 'refused',
+        code: 'next.not_loaded',
+        words: expect.stringMatching(/nothing was sent\. Reload the page/),
+      });
+      expect(w.state.submits).toBe(0);
+      expect(tab.holds.read()).toMatchObject({ value: [] });
+      w.state.gone = null;
+      expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'accepted' });
+      expect(w.state.submits).toBe(1);
+    }
+  });
 });
 
 describe('one person on both fronts', () => {
@@ -801,7 +876,7 @@ describe('what isn’t known', () => {
     const usual = vi.fn(() => ({ leverage: '1', marginMode: 'cross' as const }));
     const tab = w.tab({ usual });
     const made = await reviewed(tab, buy({ wait: 'kept' }));
-    expect(made.words).toContain('Your leverage in ETH becomes 1×, cross margin.');
+    expect(made.words).toContain('ETH leverage changes to 1×, cross margin.');
     expect(made.words).not.toContain('20×');
     expect(tab.preview(buy()).margin).toBe(tab.preview(buy({ leverage: '1' })).margin);
     expect(tab.terms('ETH-PERP', buy())).toMatchObject({ leverageBps: 10_000, marginMode: 'cross' });
@@ -809,9 +884,9 @@ describe('what isn’t known', () => {
     expect(w.state.set).toEqual({ leverageBps: 10_000, marginMode: 'cross' });
     // One that says its own is not touched, and one that adds keeps the leverage of the open trade.
     const other = world();
-    expect((await reviewed(other.tab({ usual }), buy({ leverage: '7' }))).words).toContain('becomes 7×');
+    expect((await reviewed(other.tab({ usual }), buy({ leverage: '7' }))).words).toContain('changes to 7×');
     other.state.position = { side: 'long', size: '1' };
-    expect((await reviewed(other.tab({ usual }), buy())).words).not.toContain('becomes');
+    expect((await reviewed(other.tab({ usual }), buy())).words).not.toContain('changes to');
   });
 
   // Catches: a new order going out at another leverage or in a different margin mode since review.
@@ -1284,7 +1359,7 @@ describe('the stop its owner asked for', () => {
     end('2950');
     expect(await w.tab().review(buy())).toMatchObject({
       refused: 'next.stop_past_liquidation',
-      words: 'The exchange would close this trade near 2,950, before your stop can fill.',
+      words: 'This trade would be liquidated near 2,950, before your stop loss can fill.',
     });
     end('2850');
     expect((await reviewed(w.tab())).preview.liquidation.after).toBe('2850');
@@ -1443,7 +1518,7 @@ it('never calls an order accepted that was refused, and tells what went through 
   const tab = w.tab();
   w.state.noOrders = true;
   const answer = await tab.send(await reviewed(tab, buy({ leverage: '10' })));
-  expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*leverage in ETH to 10×/) });
+  expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*Set ETH leverage to 10×/) });
   expect(w.state.submits).toBe(2);
   expect(w.state.position).toBeNull();
 });
@@ -1456,7 +1531,7 @@ describe('the margin an order names', () => {
     const w = world();
     const tab = w.tab();
     const made = await reviewed(tab, buy({ marginMode: 'isolated', ...(leverage ? { leverage } : {}) }));
-    expect(made.words).toMatch(/^Buy .* Your leverage in ETH becomes 5×, isolated margin\.$/);
+    expect(made.words).toMatch(/^Buy .* ETH leverage changes to 5×, isolated margin\.$/);
     expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
     expect(sent(w).map(({ kind }) => kind)).toEqual(['update_leverage', 'place_orders']);
     expect(sent(w)[0]).toMatchObject({ symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' });
@@ -1466,9 +1541,9 @@ describe('the margin an order names', () => {
     const w = world();
     const tab = w.tab();
     const same = await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }));
-    expect(same.words).toMatch(/^Buy .* Your leverage in ETH stays 5×, cross margin\.$/);
+    expect(same.words).toMatch(/^Buy .* ETH leverage stays at 5×, cross margin\.$/);
     const both = await reviewed(tab, buy({ leverage: '3', marginMode: 'isolated' }));
-    expect(both.words).toMatch(/^Buy .* Your leverage in ETH becomes 3×, isolated margin\.$/);
+    expect(both.words).toMatch(/^Buy .* ETH leverage changes to 3×, isolated margin\.$/);
   });
 
   // Catches: a review that leaves out the leverage or the margin because the order changes neither.
@@ -1477,14 +1552,14 @@ describe('the margin an order names', () => {
     w.state.set = { leverageBps: 200_000, marginMode: 'cross' };
     const tab = w.tab();
     const made = await reviewed(tab);
-    expect(made.words).toMatch(/^Buy .* Your leverage in ETH stays 20×, cross margin\.$/);
+    expect(made.words).toMatch(/^Buy .* ETH leverage stays at 20×, cross margin\.$/);
     expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
     expect(sent(w).map(({ kind }) => kind)).toEqual(['place_orders']);
   });
   it('is said to be unread where the exchange gives none, and never made up', async () => {
     const w = world();
     w.venue.leverage.mockResolvedValue(ok({ venueId: 'sim', value: null, asOf: new Date().toISOString() }) as never);
-    expect((await reviewed(w.tab())).words).toMatch(/ Your leverage in ETH can't be read right now\.$/);
+    expect((await reviewed(w.tab())).words).toMatch(/ ETH leverage can't be read right now\.$/);
   });
 
   // Catches: a review that says "5× cross" and an order that goes out isolated, because another tab changed the market in between.
@@ -1560,9 +1635,7 @@ describe('the margin an order names', () => {
       refused: 'next.margin_mode_open',
       words: 'Isolated or cross can only be changed while you have nothing open in ETH.',
     });
-    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).toMatch(
-      / Your leverage in ETH stays 5×, cross margin\.$/,
-    );
+    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).toMatch(/ ETH leverage stays at 5×, cross margin\.$/);
   });
 
   it('is refused where the market doesn’t take it', async () => {

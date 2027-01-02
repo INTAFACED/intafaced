@@ -10,10 +10,11 @@ import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
+import { asOffered, heard } from '../../base/command/heard.ts';
 import { withSuggested } from '../../base/command/suggested.ts';
-import { STOP_ENTRY } from '../../base/command/typed.ts';
+import { ANY_ACCOUNT, STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
-import { goesItself } from '../../base/distance.ts';
+import { goesItself, orderType } from '../../base/distance.ts';
 import { STOP_SAYS, aheadAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
@@ -63,7 +64,7 @@ import {
 import { idea } from '../first/entry.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import { unreadHere } from '../columns/can.ts';
-import { SOME } from '../columns/state.tsx';
+import { SOME, useOfDays } from '../columns/state.tsx';
 import { TRADING_ASK, tellsTrading } from '../columns/asks-trading.tsx';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
 import { useAskedMove } from './if-asked.ts';
@@ -72,7 +73,7 @@ import { GoIs } from './read-told.tsx';
 import { Dot, Track } from './parts.tsx';
 import { useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
-import { formsOf, namedIn, readsAhead, sense } from './stage-ask.ts';
+import { PRICE_LEFT, formsOf, namedIn, readsAhead, sense } from './stage-ask.ts';
 import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { createRoomCommand } from '../room-command.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
@@ -97,6 +98,7 @@ interface Entry {
   face: ReactNode;
   title: string;
   note?: string;
+  /** What a need costs and in what case: too long to stand beside its title, so it goes on under it. */ cost?: string;
   end?: ReactNode;
   off?: string | null;
   page?: Page | null;
@@ -112,7 +114,7 @@ interface Entry {
 
 const ABOUT: Record<string, readonly [string, string]> = {
   worth: ['wallet', 'Your total, why it changed, and what it is made of.'],
-  next: ['clock', 'Everything that will happen by itself: stops, targets, orders, alerts and money on its way.'],
+  next: ['clock', 'Pending stop losses, take profits, orders, alerts and transfers.'],
   activity: ['clock', 'What happened, newest first, and what it made.'],
   markets: ['chart', 'Every coin, share, index and metal with a price.'],
   add: ['in', 'Bring dollars or coins in.'],
@@ -160,7 +162,7 @@ function starts(plug: Plug): Entry[] {
       group: 'Needs you',
       face: n.market ? <Face of={baseOf(plug, n.market)} /> : <Sign of="between" />,
       title: n.words,
-      ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
+      ...(n.cost ? { cost: costOf(n) } : {}),
       page: pressOf(plug, n),
       look: n.market ? (
         <CoinLook id={idOf(plug, n.market)} />
@@ -239,7 +241,7 @@ function starts(plug: Plug): Entry[] {
       group: 'Say it',
       face: <Sign of="line" />,
       title: say,
-      say,
+      say: asOffered(say),
       look: <Plain sign="find" title={`“${say}”`} words={words} />,
       more: [],
     });
@@ -267,7 +269,10 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
     told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear, allRows[0]),
     // "Buy stop btc 61000" is a new order, and no stop of a trade.
     there = leadsThere(allRows[0]) || allRows[0]?.id === STOP_ENTRY,
-    forms = told || clear || spokenLine || there ? [] : formsOf(plug, text),
+    // "Target" alone: the exit that stands comes first, and the prices the line suggests stay under it.
+    priceLeft = !cmd.c.isSpoken() && allRows.some((r) => r.thing.is === 'line' && PRICE_LEFT.test(r.off ?? '')),
+    forms =
+      told || clear || there || (spokenLine && !priceLeft) ? [] : formsOf(plug, text).filter((f) => !spokenLine || f.page?.k === 'exit'),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
       forms.length && /\d/.test(text)
@@ -300,7 +305,21 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       sum: <ToldSum x={told} />,
       more: told.also ? [chosen(told.also)] : [],
     });
-  if (allRows[0]?.id === 'question') return out;
+  if (allRows[0]?.id === 'question') {
+    const any = allRows.find((r) => r.id === ANY_ACCOUNT);
+    if (any)
+      out.push({
+        key: any.id,
+        group: 'Answer',
+        face: <Sign of="go" />,
+        title: any.title,
+        note: any.note,
+        row: any,
+        look: <Plain sign="go" title={any.title} words={any.note} />,
+        more: [],
+      });
+    return out;
+  }
   // Somebody he knows by that name stands before a company that only sounds like it.
   if (q.length > 1 && !last && !there)
     for (const p of someRead(plug.money?.people.read())
@@ -353,7 +372,7 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
     for (const r of g.rows) {
       if (endsHere(r) || (last && !/^step:(undo|again|none)$/.test(r.id))) continue;
       if (told && r.thing.is === 'line' && r.off && !r.thing.said.next.length) continue;
-      if (forms.length && (r.off || r.thing.is === 'more' || g.title === 'Do' || /^(step|act|topic):/.test(r.id))) continue;
+      if (forms.length && (r.off || (r.thing.is === 'more' && !priceLeft) || g.title === 'Do' || /^(step|act|topic):/.test(r.id))) continue;
       const t = r.thing,
         base = { key: r.id, group: g.title, off: r.gone ? 'It isn’t there any more' : r.off, row: r };
       if (t.is === 'market') {
@@ -410,7 +429,7 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
           title: n.words,
-          ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
+          ...(n.cost ? { cost: costOf(n) } : {}),
           page: pressOf(plug, n),
           look: <CoinLook id={id} />,
           more: [[`See ${m.base}`, { k: 'coin', id }]],
@@ -432,11 +451,12 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       }
       if (t.is === 'order' && m && id) {
         const o = t.order,
-          at = o.trigger ?? o.price;
+          at = o.trigger ?? o.price,
+          type = orderType(o);
         out.push({
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
-          title: o.role === 'stop' || o.role === 'target' ? `${m.base} ${o.role}` : `${waitingOrder(o)} ${m.base}`,
+          title: type === 'Stop loss' || type === 'Take profit' ? `${m.base} ${type.toLowerCase()}` : `${waitingOrder(o)} ${m.base}`,
           note: at ? `at ${priced(m, at)}` : '',
           page: cmd.lead(r),
           look: <CoinLook id={id} />,
@@ -636,7 +656,7 @@ function Answers({
     ]);
   }, [plug, cmd]);
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
-    !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
+    !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, heard(s.text)),
   );
   // What stands at each place of the list, and since when. What was typed may change it at once; what changes by itself under a hand that is about to press sleeps for a moment.
   const stood = useRef<{ text: string; ids: readonly string[]; since: readonly number[] }>({ text: '', ids: [], since: [] });
@@ -697,7 +717,9 @@ function Answers({
     // What one price does is shown on Home itself, however it was said. Away from Home it stays in words, in the card.
     shows = home && !!asks?.only,
     answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
-    others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
+    others = answer
+      ? entries.filter((e, i) => i !== at && (e.row?.thing.is === 'line' || e.key === ANY_ACCOUNT) && !e.off).slice(0, 3)
+      : [],
     both = answer && on?.key === 'told' ? on.more : [],
     move = answer && (shows || !asks?.only) ? asks : null,
     lists = s.open && !answer && entries.length > 0;
@@ -893,7 +915,7 @@ function Answers({
                 {(move === null || (!home && !on!.sum)) && on!.row?.id !== STOP_ENTRY ? <small>{on!.note}</small> : null}
                 {on!.verb === null ? null : (
                   <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
-                    {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
+                    <span data-verb>{move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}</span>
                     <kbd>{ENTER}</kbd>
                   </button>
                 )}
@@ -915,7 +937,12 @@ function Answers({
                     </button>
                   ))}
                   {others.map((e) => (
-                    <button key={e.key} type="button" onPointerDown={(x) => x.preventDefault()} onClick={() => choose(entries.indexOf(e))}>
+                    <button
+                      key={e.key}
+                      type="button"
+                      onPointerDown={(x) => x.preventDefault()}
+                      onClick={() => (e.key === ANY_ACCOUNT ? take(e) : choose(entries.indexOf(e)))}
+                    >
                       {e.title}
                     </button>
                   ))}
@@ -934,7 +961,7 @@ function Answers({
                     type="button"
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={() => {
-                      cmd.c.type(w);
+                      cmd.c.type(asOffered(w));
                       field.current?.focus();
                     }}
                   >
@@ -975,6 +1002,7 @@ function Answers({
                           e.title
                         )}
                         {e.note ? <small>{e.note}</small> : null}
+                        {e.cost ? <small className="warn">{e.cost}</small> : null}
                       </span>
                       {e.end ?? null}
                     </button>
@@ -993,7 +1021,7 @@ function Answers({
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={() => take(on)}
                       >
-                        {on.verb ?? verb(on, plug)}
+                        <span data-verb>{on.verb ?? verb(on, plug)}</span>
                         <kbd>{ENTER}</kbd>
                       </button>
                       {on.more.length ? (
@@ -1113,6 +1141,7 @@ function CoinLook({
     a = useAsset(id),
     path = useKnown(plug.daily?.paths?.('1D'))?.[id],
     f = useKnown(plug.daily?.board)?.rows[id],
+    ofDays = useOfDays(),
     p = someRead(useLive(plug.positions)).find((x) => a?.markets.includes(x.market)),
     has = ownedOf(useSomeRead(plug.holdings), a?.symbol);
   useLive<unknown>(plug.money?.gaps ?? NOT_YET);
@@ -1133,12 +1162,12 @@ function CoinLook({
       <SmallOf id={a.main} path={path} kind="tile" />
       <dl>
         <Pair name="Week" t={tone(f?.week)}>
-          {pct(f?.week)}
+          {ofDays(pct(f?.week))}
         </Pair>
         <Pair name="Month" t={tone(f?.month)}>
-          {pct(f?.month)}
+          {ofDays(pct(f?.month))}
         </Pair>
-        <Pair name="Median daily move">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
+        <Pair name="Median daily move">{ofDays(f?.usual ? `±${pct(f.usual, 1, false)}` : '–')}</Pair>
       </dl>
       {has.all.length ? (
         <dl className="mine">

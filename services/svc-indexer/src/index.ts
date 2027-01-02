@@ -51,7 +51,7 @@ const evmSource = env.INDEXER_RPC_URL
 const source = evmSource ?? new NullChainSource(env.INDEXER_CHAIN_ID);
 const chainSource = evmSource ? 'evm' : 'null';
 
-let ingestEnabled = env.INDEXER_INGEST_ENABLED;
+const ingestEnabled = env.INDEXER_INGEST_ENABLED;
 
 const app = Fastify({
   logger: { level: env.LOG_LEVEL },
@@ -174,10 +174,6 @@ app.log.info(
   },
   'svc-indexer ready — non-custodial, permissionless, read-only',
 );
-
-export function setIngestEnabled(next: boolean): void {
-  ingestEnabled = next;
-}
 
 let shutdownPromise: Promise<void> | undefined;
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

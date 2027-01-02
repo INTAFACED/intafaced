@@ -104,3 +104,7 @@ it('counts them since a moment of the past as well, on both screens', () => {
   });
   expect(home({ day: '0', longer: '0', at, since: 250.99 }).laptop).toBe('+$251 since then');
 });
+// Catches: −$588 over the line beside −$602.00 for the same stop loss in the list under it, and nothing said that the line leaves out the fee (#22978).
+it('says that what a move of every price makes is before fees', () => {
+  expect(home({ day: '0', longer: '0', at: { is: 'if', move: -0.1 } }).phone).toMatch(/before fees$/);
+});

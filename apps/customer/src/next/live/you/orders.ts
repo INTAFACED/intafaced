@@ -2,6 +2,7 @@
  * What a person can do to their own account. Every change goes through the door today's pages use, with the same proof before it. An order that needs one
  * answers `asks`; the proof then belongs to that order alone, is used once and is kept nowhere.
  */
+import type { StopsToo } from './every-stop';
 import {
   IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED,
   IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS,
@@ -28,6 +29,7 @@ import {
   IDENTITY_SELF_FREEZE_MANAGE_ASK,
   IDENTITY_SELF_FREEZE_MANAGE_LIFT,
 } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
+import { IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK } from '@intafaced/contracts/identity-security-lock-procedures';
 import { IDENTITY_SET_IDLE_SIGNOUT } from '@intafaced/contracts/identity-set-idle-signout-procedures';
 import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
 import {
@@ -58,16 +60,25 @@ import { requestOwnerPasskey } from '../../../features/session/plain';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
 import { dayIn, monthLong, weekdayLong } from '../../base/shared';
+import { lockEnds, lockWay, lockWords } from '../../base/sign-in-lock';
 import { PUSH_NEEDS_CODE } from '../../plug/person';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
-import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
+import { canUnfreeze, endedAt, hiddenMail, lockOf, ONLY_SUPPORT, secondStep, type Facts } from './facts';
 import { CAN } from './can';
 import { addPasskey, alone, needsProof, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, mayHaveHappened, notYet, SIGN_IN_COPY, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { leave } from './leave';
-import { disableOtherDevices, disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
+import {
+  disableOtherDevices,
+  disablePushDevice,
+  enablePushDevice,
+  linkTelegram,
+  tellAbout,
+  unlinkTelegram,
+  verifyPushCode,
+} from './telling-sends';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };
@@ -106,9 +117,11 @@ export interface OrdersDeps {
   readonly settings: (change: Partial<Settings>) => Answer;
   /** This tab is where the account is being frozen, so it isn't told so as every other device is. */
   readonly freezesHere: (is: boolean) => void;
+  /** What the same press stops on the network, where a freeze of ours doesn't reach. */
+  readonly stopsToo?: Pick<StopsToo, 'says' | 'run'>;
 }
 
-export function createOrders({ api, userId, reads, standing, changed, settings, freezesHere }: OrdersDeps): Pick<
+export function createOrders({ api, userId, reads, standing, changed, settings, freezesHere, stopsToo }: OrdersDeps): Pick<
   Person,
   'before' | 'do' | 'prove' | 'again' | 'over'
 > & {
@@ -187,8 +200,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           {
             because:
               answer.code === 'auth.mfa_invalid'
-                ? 'That code didn’t match. Show once more that it’s you, then type the newest one.'
-                : 'That took a while. Show once more that it’s you, then type the newest code.',
+                ? 'Wrong code. Confirm it’s you again, then enter the newest code.'
+                : 'Timed out. Confirm it’s you again, then enter the newest code.',
           },
           over,
         );
@@ -215,13 +228,15 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
   const told = <T>(answer: ApiResult<T>, words: string | ((data: T) => string), field?: Parameters<typeof failed>[1]): Answer =>
     answer.ok ? done(typeof words === 'string' ? words : words(answer.data)) : failed(answer, field);
 
+  /** Before the freeze, which signs this device out. It never keeps the freeze from going. */
+  const stopsThere = async (): Promise<string | null> => (stopsToo ? stopsToo.run().catch(() => null) : null);
   /** Whoever holds a phone that was lost shouldn't go on reading on its lock screen what happens in the account. */
   const silenceOthers = async (): Promise<boolean> => {
     const quiet = await disableOtherDevices(api()).catch(() => null);
     reads.told.again();
     return quiet?.result === 'done';
   };
-  const STILL_TOLD = 'Your other devices may still hear our messages: turn that off in What we tell you.';
+  const STILL_TOLD = 'Your other devices may still get our notifications. Turn them off in Notifications.';
 
   // ---------------------------------------------------------------- the ways in
 
@@ -238,7 +253,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     const clientRequestId = id();
     return confirmed(words, request(clientRequestId), async (stepUpApprovalId) => {
       const second = await run({ clientRequestId, stepUpApprovalId });
-      return second === 'proof' ? refused('proof_not_taken', 'That proof wasn’t taken. Start again.') : second;
+      return second === 'proof' ? refused('proof_not_taken', 'Verification wasn’t accepted. Start again.') : second;
     });
   }
   function clean(): void {
@@ -296,7 +311,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
               // The codes are shown even when no answer came: if it did go through, they are the only way back.
               return answer.result === 'done'
                 ? done('Your authenticator is on.', [secret('Recovery codes', codes)])
-                : done('No answer came, so we don’t know yet whether it is on. Keep these codes in any case.', [
+                : done('No response, so we can’t tell yet whether it is on. Keep these codes either way.', [
                     secret('Recovery codes', codes),
                   ]);
             },
@@ -352,10 +367,10 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
   }
   function newCodes(): Answer {
     if (!now('factors')?.authenticator.on)
-      return refused('no_authenticator', 'Recovery codes stand in for an authenticator, and your account has none.');
+      return refused('no_authenticator', 'Recovery codes need an authenticator, and your account has none.');
     const clientRequestId = id();
     return confirmed(
-      'Make new recovery codes',
+      'Create new recovery codes',
       stepUpBeginInput('identity.step_up.recovery_codes_regenerate', clientRequestId),
       async (stepUpApprovalId) => {
         const answer = await api().call(IDENTITY_TOTP_MANAGE_NEW_CODES, { clientRequestId, stepUpApprovalId });
@@ -368,7 +383,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         return mayHaveHappened(answer)
           ? {
               result: 'unanswered',
-              words: 'No answer came, so the codes you have may no longer work. Make new ones again until you see them.',
+              words: 'No response, so your current codes may no longer work. Create new ones until you see them.',
             }
           : failed(answer);
       },
@@ -390,9 +405,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
               { keepSessionFor: ['auth.mfa_invalid'] },
             );
             again('totp', 'factors');
-            return orAgain(told(answer, 'Your authenticator is gone from this account.', 'code'));
+            return orAgain(told(answer, 'Authenticator removed.', 'code'));
           },
-          { next: 'That was right. Now 6 new digits from your authenticator: a code works only once.' },
+          { next: 'Code accepted. Now enter the next 6-digit code. Each works only once.' },
         ),
       )({ clientRequestId, stepUpApprovalId }),
     );
@@ -401,7 +416,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     if (way === 'authenticator') return dropAuthenticator();
     const clientRequestId = id();
     if (!now('passkeys')?.passkeys.some((one) => one.credentialId === way))
-      return refused('no_such_way', 'That way in can’t be taken away here.');
+      return refused('no_such_way', 'This sign-in method can’t be removed here.');
     const words = `Take away ${named(way)}`;
     return confirmed(
       words,
@@ -414,7 +429,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       async (stepUpApprovalId) => {
         const answer = await api().call(IDENTITY_WEBAUTHN_REMOVE, { credentialId: way, clientRequestId, stepUpApprovalId });
         again('passkeys', 'factors', 'methods');
-        return told(answer, ({ removed }) => (removed ? 'That passkey no longer opens your account.' : 'It was gone already.'));
+        return told(answer, ({ removed }) => (removed ? 'That passkey no longer opens your account.' : 'It was already removed.'));
       },
     );
   }
@@ -445,8 +460,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         if (!answer.ok) return failed(answer);
         return done(
           frozen.reason === 'compromise'
-            ? 'Your account is open again. Every device was signed out once more, so sign in with your new password.'
-            : 'Your account is open again. The keys that ended stay ended.',
+            ? 'Account unfrozen. Every device was signed out again, so sign in with your new password.'
+            : 'Account unfrozen. Revoked keys stay revoked.',
         );
       },
     );
@@ -457,7 +472,39 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     if (!answer.ok) return failed(answer);
     opensAt = answer.data.ask ? Date.parse(answer.data.ask.availableAt) : null;
     const wait = opensAt ? opensAt - Date.now() : 0;
-    return done(wait > 0 ? `We told everyone on your account. You can open it in ${waits(wait)}.` : 'You can open it now.');
+    return done(wait > 0 ? `We notified everyone on your account. You can unfreeze it in ${waits(wait)}.` : 'You can unfreeze it now.');
+  }
+
+  /** Why it can't be asked for now. Null: it is their own lock, they can prove themselves, and no wait runs yet. */
+  function noUnlock(): string | null {
+    const lock = lockOf(reads.lock.now.read()),
+      way = lockWay(lock, now('factors') ? factors().length > 0 : null, now('freeze')?.frozen ?? null);
+    if (way === 'unlock') return null;
+    if (way) return lockWords(way, lock.is === 'locked' ? lock.until : null);
+    return lock.is === 'open' ? 'Sign-in changes aren’t locked.' : 'Whether sign-in changes are locked can’t be read right now.';
+  }
+  function unlock(): Answer {
+    const no = noUnlock();
+    if (no) return refused('no_unlock', no);
+    const clientRequestId = id();
+    return confirmed(
+      'Unlock sign-in changes',
+      {
+        scope: 'identity.step_up.security_lock_unlock',
+        purpose: 'account.securityLock.unlock',
+        target: clientRequestId,
+        fields: { clientRequestId },
+      },
+      async (stepUpApprovalId) => {
+        const answer = await api().call(IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK, { clientRequestId, stepUpApprovalId });
+        again('lock');
+        if (!answer.ok) return failed(answer);
+        const { locked, unlocksAt } = answer.data;
+        if (!locked) return done('Sign-in changes are unlocked.');
+        // Only the service says when it ends. A lock that holds without an end is none that was asked for.
+        return unlocksAt ? done(`The waiting period has started. The lock ends ${lockEnds(Date.parse(unlocksAt))}.`) : UNANSWERED;
+      },
+    );
   }
 
   let waitDays: number | null = null;
@@ -476,19 +523,19 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       return told(
         answer,
         ({ effectiveAt }) =>
-          `Your account closes on ${dayOf(effectiveAt)}. Until then everything works, and you can take it back here. If something is open on that day, it stays open.`,
+          `Your account closes on ${dayOf(effectiveAt)}. Until then everything works, and you can cancel here. If something is still open that day, the account stays open.`,
       );
     });
   }
   function keep(): Answer {
     const open = now('closing')?.closure;
-    if (!open) return refused('unread', 'Whether it closes can’t be read right now. Try again in a minute.');
+    if (!open) return refused('unread', 'We can’t read right now whether it is closing. Try again in a minute.');
     if (open.status !== 'requested') return done('It isn’t closing. Your account stays open.');
     return confirmed('Keep your account', closeStepUp('cancel', open.clientRequestId), async (stepUpApprovalId) => {
       const answer = await api().call(IDENTITY_ACCOUNT_CLOSURE_CANCEL, { stepUpApprovalId });
       again('closing');
       return told(answer, ({ status }) =>
-        status === 'cancelled' ? 'Your account stays open.' : 'It is closed already. Support can help.',
+        status === 'cancelled' ? 'Your account stays open.' : 'It is already closed. Support can help.',
       );
     });
   }
@@ -508,10 +555,25 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'be findable': async ({ on }) => {
       const answer = await api().call(IDENTITY_HANDLE_SET_DISCOVERABLE, { discoverable: on });
       again('handle');
-      return told(answer, on ? 'Others can find you by your name.' : 'Nobody finds you by your name now.');
+      return told(answer, on ? 'Others can find you by your name.' : 'Others can no longer find you by your name.');
     },
     'tell me by': async ({ way, to }) => {
-      if (way !== 'push') return refused('not_here', 'This page can’t set that up yet.');
+      if (way === 'telegram') {
+        const who = owner(),
+          was = now('told')?.telegram;
+        const answer = await (to === null
+          ? unlinkTelegram(api())
+          : linkTelegram(api(), () => {
+              if (owner() !== who) return false;
+              const is = now('told')?.telegram;
+              if (is?.state === 'linked' && !(was?.state === 'linked' && was.linkedAt === is.linkedAt)) return false;
+              reads.told.telegram();
+              return true;
+            }));
+        reads.told.telegram();
+        return answer;
+      }
+      if (way !== 'push') return refused('not_here', 'Not available on this page yet.');
       if (to === null) {
         const answer = await disablePushDevice(api());
         reads.told.again();
@@ -540,7 +602,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     },
     'change password': async ({ now: current, next }) => {
       const wrong = passwordIssue(next, next);
-      if (!current) return refused('password', 'Type the password you have now.', { field: 'now' });
+      if (!current) return refused('password', 'Enter your current password.', { field: 'now' });
       if (wrong) return refused('password', PASSWORD[wrong], { field: 'password' });
       // Whoever signed in without their second step shows it here, for this one change.
       return maybeProved(
@@ -565,7 +627,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const wrong = passwordIssue(next, next),
         email = now('methods')?.emailCode.address;
       if (wrong) return refused('password', PASSWORD[wrong], { field: 'password' });
-      if (!email) return refused('no_mail', 'This goes over your mail address, and it can’t be read right now. Try again in a minute.');
+      if (!email) return refused('no_mail', 'This needs your email address, which can’t be read right now. Try again in a minute.');
       const send = async (): Promise<Answer | null> => {
         const sent = await api().call(IDENTITY_AUTH_REQUEST_PASSWORD_RESET, { email });
         return sent.ok ? null : notYet(sent);
@@ -593,7 +655,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           );
         return told(
           answer,
-          'Your new password works. Every device was signed out, this one too. Sign in with it, then open your account again.',
+          'Password changed. Every device was signed out, including this one. Sign in with it, then unfreeze your account.',
           'code',
         );
       };
@@ -603,8 +665,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     },
     'prove email': async () => {
       const mail = now('methods')?.emailCode;
-      if (!mail?.address) return refused('no_mail', 'Your mail address can’t be read right now. Try again in a minute.');
-      if (mail.proved) return done('Your mail address is confirmed already.');
+      if (!mail?.address) return refused('no_mail', 'Your email address can’t be read right now. Try again in a minute.');
+      if (mail.proved) return done('Your email address is already confirmed.');
       const send = async (): Promise<Answer | null> => {
         const sent = await api().call(IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION, undefined);
         return sent.ok ? null : notYet(sent);
@@ -613,15 +675,15 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       // A code that went out a moment ago still counts, so there is something to type.
       if (no && !(no.result === 'refused' && no.code === 'auth.email_confirm_resend_too_soon')) return no;
       const asked = asks(
-        'Confirm your mail address',
+        'Confirm your email',
         ['mailed code'],
         async (proof) => {
           const code = (proof.code ?? '').replace(/\s/g, '');
-          if (!/^\d{6}$/.test(code)) return refused('code', 'It is the 6 digits from the mail.', { field: 'code' });
+          if (!/^\d{6}$/.test(code)) return refused('code', 'Enter the 6 digits from the email.', { field: 'code' });
           const answer = await api().call(IDENTITY_AUTH_CONFIRM_EMAIL_CODE, { code });
           again('methods');
           changed();
-          return told(answer, 'Your mail address is confirmed.', 'code');
+          return told(answer, 'Email address confirmed.', 'code');
         },
         { sentTo: hiddenMail(mail.address), until: Date.now() + MAIL_MS },
       );
@@ -632,7 +694,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'rename passkey': ({ id: credentialId, label }) => {
       const name = cleanName(label),
         clientRequestId = id();
-      if (!name) return refused('name', 'Give it a name of 1 to 64 letters.', { field: 'label' });
+      if (!name) return refused('name', 'Use 1 to 64 characters.', { field: 'label' });
       return confirmed(`Call it ${name}`, renameStepUp(credentialId, name, clientRequestId), async (stepUpApprovalId) => {
         const answer = await api().call(IDENTITY_RENAME_PASSKEY, { credentialId, label: name, clientRequestId, stepUpApprovalId });
         again('passkeys');
@@ -647,16 +709,14 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         async (stepUpApprovalId) => {
           const answer = await api().call(IDENTITY_SET_PASSKEY_SECOND_STEP, { on, clientRequestId, stepUpApprovalId });
           again('passkeys', 'factors');
-          return told(answer, on ? 'Now nobody gets in without your passkey.' : 'A password or a mailed code is enough again.');
+          return told(answer, on ? 'Every sign-in now requires your passkey.' : 'A password or an email code is enough again.');
         },
       );
     },
     'stop the reset': async () => {
       const answer = await api().call(IDENTITY_MFA_RESET_CANCEL, {});
       again('reset', 'factors', 'totp');
-      return told(answer, ({ cancelled }) =>
-        cancelled ? 'Stopped. Your second step stays as it is.' : 'It had ended already, so there was nothing to stop.',
-      );
+      return told(answer, ({ cancelled }) => (cancelled ? 'Stopped. Your authenticator stays.' : 'It had already ended. Nothing to stop.'));
     },
     'add authenticator': newAuthenticator,
     'replace authenticator': otherAuthenticator,
@@ -667,7 +727,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       again('idle');
       return told(
         answer,
-        seconds === null ? 'You stay signed in until you leave.' : `You are signed out after ${waits(seconds * 1000)} without use.`,
+        seconds === null ? 'You stay signed in until you sign out.' : `You are signed out after ${waits(seconds * 1000)} without activity.`,
       );
     },
     'sign out': () => leave(api()),
@@ -679,10 +739,10 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'forget device': ({ id: device }) => {
       const deviceId = device.replace(/^known:/, ''),
         clientRequestId = id();
-      return confirmed('Sign it out and forget it', removeStepUp(deviceId, clientRequestId), async (stepUpApprovalId) => {
+      return confirmed('Sign it out and remove it', removeStepUp(deviceId, clientRequestId), async (stepUpApprovalId) => {
         const answer = await api().call(IDENTITY_TRUSTED_DEVICES_REMOVE, { deviceId, clientRequestId, stepUpApprovalId });
         again('sessions', 'trusted');
-        return told(answer, 'Signed out, and it has to prove itself from now on.');
+        return told(answer, 'Signed out. It must verify at the next sign-in.');
       });
     },
     'sign out the others': async () => {
@@ -696,35 +756,41 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'that was me': async ({ id: device }) => {
       const answer = await api().call(IDENTITY_TRUSTED_DEVICES_CONFIRM_SIGN_IN, { deviceId: device.replace(/^known:/, '') });
       again('trusted');
-      return told(answer, 'Good. It won’t be asked again.');
+      return told(answer, 'Confirmed. We won’t ask again.');
     },
     'let in': ({ id: flowId }) =>
-      confirmed('Let that device in', approveStepUp(flowId), async (stepUpApprovalId) => {
+      confirmed('Approve that device', approveStepUp(flowId), async (stepUpApprovalId) => {
         const answer = await api().call(IDENTITY_TRUSTED_DEVICES_APPROVE, { flowId, stepUpApprovalId });
         again('sessions', 'trusted');
         return told(answer, 'It is in.');
       }),
     freeze: ({ why }) =>
       owned('Freeze everything', async (proof) => {
-        const reason = why === 'someone got in' ? 'compromise' : why === 'a break' ? 'temporary' : 'personal';
+        const reason = why === 'someone got in' ? 'compromise' : why === 'a break' ? 'temporary' : 'personal',
+          also = why === 'a break' ? null : await stopsThere();
         freezesHere(true);
         const answer = await api().call(IDENTITY_AUTH_SELF_FREEZE, { reason, ...proof });
         if (!answer.ok && !mayHaveHappened(answer)) freezesHere(false);
         again('freeze', 'sessions', 'keys');
         return told(
           answer,
-          'Your account is frozen. Every device is signed out, this one too. Sign in again to see what was already on its way.',
+          `Your account is frozen. Every device is signed out, including this one. ${also ? `${also} ` : ''}Sign in again to see what was already sent.`,
         );
       }),
+    'ask to unlock': unlock,
     'ask to unfreeze': askToOpen,
     unfreeze,
     'someone got in': () =>
       owned('Unauthorized account access', async (proof) => {
+        const also = await stopsThere();
         freezesHere(true);
         const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
         if (!answer.ok && !mayHaveHappened(answer)) freezesHere(false);
         again('freeze', 'broken', 'sessions', 'keys');
-        return told(answer, 'Your account is frozen and signed out, this device too. Sign in again: the next steps wait for you here.');
+        return told(
+          answer,
+          `Your account is frozen and signed out, including this device. ${also ? `${also} ` : ''}Sign in again for the next steps.`,
+        );
       }),
     'looked over': async ({ what }) => {
       const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED, { item: what });
@@ -735,13 +801,13 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const body = words.trim();
       if (!body) return refused('words', 'Write what happened first.', { field: 'reason' });
       if (body.length > COMPROMISE_NOTE_MAX)
-        return refused('words', `That is too long. ${COMPROMISE_NOTE_MAX} letters are the most.`, { field: 'reason' });
+        return refused('words', `Too long. ${COMPROMISE_NOTE_MAX} characters maximum.`, { field: 'reason' });
       const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS, {
         body,
         clientRequestId: `stolen-funds:${noteId(body)}`,
       });
       again('broken');
-      return told(answer, 'We have your report.', 'reason');
+      return told(answer, 'Report received.', 'reason');
     },
     'close account': close,
     'keep account': keep,
@@ -754,7 +820,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       // Asked now and not taken from what the page has: a list nobody has read yet would count as "there are none".
       const list = () => readDeveloperKeys(api(), new AbortController().signal);
       const was = await list();
-      if (!was.ok) return refused('unread', 'Your keys can’t be read right now, so none of them was ended. Try again in a minute.');
+      if (!was.ok) return refused('unread', 'Your keys can’t be read right now. None was ended. Try again in a minute.');
       const mine = was.data.keys.filter((one) => !one.revoked);
       await Promise.all(mine.map((one) => revokeDeveloperKey(api(), one.id, '')));
       again('keys', 'broken');
@@ -763,7 +829,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       if (!is.ok) return UNANSWERED;
       const { live } = is.data.cap;
       if (live) return refused('some_left', `${live === 1 ? 'One key still works' : `${live} keys still work`}. Try again.`);
-      return done(mine.length ? 'No key works any more.' : 'There was no key that works.');
+      return done(mine.length ? 'All keys ended.' : 'There was no active key.');
     },
   };
 
@@ -771,6 +837,11 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
   let note: { body: string; id: string } | null = null;
   const noteId = (body: string): string => (note?.body === body ? note : (note = { body, id: id() })).id;
 
+  /** A change that the lock refused says that it holds: whose it is, is read again at once. */
+  const heard = (answer: Answer): Answer => {
+    if (answer.result === 'refused' && answer.code.startsWith('identity.security_lock')) reads.lock.again();
+    return answer;
+  };
   const one = async (order: PersonOrder): Promise<Answer> => {
     // On this device only, so it needs neither a sign-in nor an answer.
     if (order.do === 'set') return settings(order.settings);
@@ -778,7 +849,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     if (!userId()) return refused('visitor', 'Sign in first.');
     if (!work || !CAN.has(order.do)) return refused('not_here', 'This page can’t do that.');
     try {
-      return await work(order);
+      return heard(await work(order));
     } catch {
       return UNANSWERED;
     }
@@ -794,66 +865,70 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       switch (order.do) {
         case 'freeze':
         case 'someone got in':
-          takes.push('Every device is signed out, this one too.');
+          takes.push('Every device is signed out, including this one.');
           takes.push(
-            'Every key ends, and we take no order from any device, except to close a trade or take an order back. What your wallet allowed stands until you end it.',
+            'Every key ends. We accept no orders from any device, except to close a trade or cancel an order. Your wallet’s permissions stay until you revoke them.',
           );
           takes.push(
-            'INTAFACED places no order for you. Only a stop loss on a coin that you set or moved more than a day ago goes on: it sells that coin into your trading account.',
+            'INTAFACED places no orders for you. Only a stop loss on a coin set or moved more than a day ago stays active. It sells that coin into your trading account.',
           );
+          takes.push('Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.');
           takes.push('Your money stays in your own wallet and in your trading account.');
-          if (f && f.passkeys.count === 0 && !f.authenticator.on)
-            takes.push('You have no passkey and no authenticator. Without one you can’t open it again yourself: support has to.');
+          if (order.do !== 'freeze' || order.why !== 'a break') takes.push(...(stopsToo?.says() ?? []));
+          if (f && !canUnfreeze(f)) takes.push(ONLY_SUPPORT);
           break;
         case 'sign out the others':
           if (others === 0) no = 'Nobody else is signed in.';
           break;
         case 'remove way in':
           if (order.id !== 'authenticator' && f?.passkeys.count === 1 && now('passkeys')?.secondStep)
-            takes.push('It is the lock on your sign-in. Without it, your mail or your password is enough.');
+            takes.push('Without it, your email or password alone is enough to sign in.');
           if (order.id === 'authenticator') takes.push('Your recovery codes stop working too.');
           break;
         case 'new recovery codes':
-          takes.push('The codes you have now stop working at once.');
+          takes.push('Your current codes stop working immediately.');
           break;
         case 'change password':
           takes.push('Your other devices are signed out.');
           break;
         case 'end key': {
           const key = now('keys')?.keys.find((one) => one.id === order.id);
-          if (key) takes.push(`“${key.name}”, which starts with ${key.prefix}, stops working at once. It can’t be turned on again.`);
+          if (key) takes.push(`“${key.name}”, which starts with ${key.prefix}, stops working immediately. It can’t be turned on again.`);
           break;
         }
         case 'end all keys': {
           const work = now('keys')?.keys.filter((one) => !endedAt(one, Date.now()));
-          if (work && !work.length) no = 'No program has a key that works.';
+          if (work && !work.length) no = 'No program has an active key.';
           else if (work)
             takes.push(
-              `${work.map((one) => `“${one.name}”`).join(', ')}${work.length > 1 ? ': every one of them' : ''} stops working at once.`,
+              `${work.map((one) => `“${one.name}”`).join(', ')}${work.length > 1 ? ': every one of them' : ''} stops working immediately.`,
             );
           break;
         }
         case 'close account':
-          if (standing()?.is === 'frozen') no = 'It can’t be closed while it is frozen. Open it again first.';
+          if (standing()?.is === 'frozen') no = 'A frozen account can’t be closed. Unfreeze it first.';
           else if (!factors().length) no = 'Closing it needs a passkey or an authenticator, and your account has none. Add one first.';
           takes.push(
             waitDays === null
-              ? 'It doesn’t close at once. Until the day it does everything works, and you can take it back here.'
+              ? 'It doesn’t close immediately. Until then everything works, and you can cancel here.'
               : `It closes in ${waits(waitDays * 86_400_000)}. Until then everything works, and you can keep it with one press.`,
           );
-          takes.push('On that day every device is signed out, every key of a program ends, and nobody signs in here again.');
-          takes.push('Your money is yours before and after: it lies in your own wallet and in your trading account, never with us.');
+          takes.push('On that day every device is signed out, every program key ends, and sign-in stops for good.');
+          takes.push('Your money stays yours. It is in your own wallet and your trading account, never with us.');
           break;
         case 'keep account':
           if (!factors().length) no = 'This needs a passkey or an authenticator, and your account has none. Support can help.';
           break;
+        case 'ask to unlock':
+          no = noUnlock();
+          break;
         case 'unfreeze':
           if (standing()?.is !== 'frozen') no = 'Your account isn’t frozen.';
-          else if (!factors().length) no = 'Opening it needs a passkey or an authenticator, and your account has none. Support can help.';
+          else if (!factors().length) no = 'Unfreezing needs a passkey or an authenticator, and your account has none. Support can help.';
           break;
         case 'ask for my passkey':
           if (order.on && !secondStep({ factors: f!, passkeys: now('passkeys')! }) && f?.passkeys.count === 1)
-            takes.push('If you lose this passkey, getting back in takes a while. A second one on another device saves you that.');
+            takes.push('If you lose this passkey, recovery takes a while. Add a second one on another device.');
           break;
       }
       return { refused: no, takes };
@@ -864,16 +939,16 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       if (!mine || Date.now() > ask.until) {
         mine?.over?.();
         open.delete(ask.id);
-        return refused('too_late', 'That took too long. Start again.');
+        return refused('too_late', 'Timed out. Start again.');
       }
-      if (!ask.good.includes(proof.with)) return refused('wrong_proof', 'That isn’t one of the ways to prove it.');
+      if (!ask.good.includes(proof.with)) return refused('wrong_proof', 'That verification method isn’t available.');
       const wrong =
         badCode(proof) ??
-        (ask.also && (proof.also ?? '').trim().length < 6 ? 'Type the code your old one shows, or a recovery code.' : null);
+        (ask.also && (proof.also ?? '').trim().length < 6 ? 'Enter the code from your old authenticator, or a recovery code.' : null);
       if (wrong) return refused('code', wrong, { field: 'code' });
       let answer: Answer;
       try {
-        answer = await mine.go(proof);
+        answer = heard(await mine.go(proof));
       } catch {
         answer = UNANSWERED;
       }

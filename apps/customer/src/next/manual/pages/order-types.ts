@@ -25,7 +25,16 @@ export default {
     'scale out',
     'reduce only',
   ],
-  about: ['Order ticket', 'Stop entry', 'Several targets', 'Spread orders', 'Ladder of orders', 'Open orders'],
+  about: [
+    'Order ticket',
+    'Stop entry',
+    'Several targets',
+    'Spread orders',
+    'Ladder of orders',
+    'Open orders',
+    'TWAP orders from another app',
+    'Dollars in another dollar coin',
+  ],
   opens:
     'The order type decides when your order fills and at what price. Market fills now, Limit waits for your price or better, and Stop Entry waits for the price to break through a level.',
   parts: [
@@ -76,7 +85,7 @@ export default {
         {
           steps: [
             'Press **+ Take profit** on the ticket and type a price, or press one of the percentages.',
-            'For a second one, press **+ Another target**. Each closes its own share of the trade.',
+            'For a second one, press **+ Add take profit**. Each closes its own share of the trade.',
             'Your [stop loss](stop-loss) guards whatever is left.',
           ],
         },
@@ -100,14 +109,18 @@ export default {
       has: [
         {
           facts: [
-            ['A waiting order isn’t a trade.', 'It stands under **Open orders** until it fills, and you can change or cancel it there.'],
+            ['A waiting order isn’t a trade.', 'It stands under **Open orders** until it fills. Change or cancel it there.'],
             ['A waiting order holds some of your money,', 'so less is free for others.'],
             [
               'A TWAP you started in another app runs on here.',
-              'It stands under **Open orders** with its size, what is done and when it ends. A close or a stop loss doesn’t stop it: stop it in that app.',
+              'It stands under **Open orders** with what is done and when it ends. A close or a stop loss doesn’t stop it: do that in that app.',
             ],
+            ['Some markets count in another dollar coin.', 'USDH, for example. You still type and read dollars.'],
             ['A breakout can turn back.', 'The stop entry has filled by then, so give it a stop loss.'],
-            ['**Reduce only** never opens a trade.', 'Choose it when an order is only meant to make one smaller.'],
+            [
+              '**Reduce only** never opens a trade.',
+              'Choose it when an order is only meant to make one smaller. With **Post only** beside it, a limit close only waits.',
+            ],
           ],
         },
       ],

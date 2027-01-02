@@ -1,10 +1,13 @@
 /** What stands under a form or a review: never decoration, always what helps to decide there. */
 import { type JSX } from 'react';
+import { atStops } from '../../base/at-stops.ts';
 import { noBetter } from '../../base/cents.ts';
 import { add } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
+import { still } from '../../base/known.ts';
 import { stopNoun } from '../../base/stop-words.ts';
-import type { Dec, MarketId } from '../../plug.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Danger, Dec, MarketId } from '../../plug.ts';
 import { listed, makes } from './cents.ts';
 import { SoonRow, useSoon } from './home.tsx';
 import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, Left } from './kit.tsx';
@@ -13,6 +16,7 @@ import { useNoMoves } from './state.tsx';
 import { baseOf, idOf, otherNeeds } from './trail.ts';
 import { useKept } from './kept.ts';
 
+const NONE = still({ is: 'unknown', why: '' });
 /** Every open trade and where it ends by itself, and what all of that comes to. `now`: how one of them stands after this review. */
 export function Stops({
   now,
@@ -22,21 +26,25 @@ export function Stops({
   targets?: boolean;
 }): JSX.Element | null {
   const plug = usePlug(),
+    dangers = useLive<readonly Danger[]>(plug.dangers ?? (NONE as never)),
     all = useKnown(plug.positions) ?? [],
     list = useKept([all], () => [...all].sort((a, b) => Number(b.value) - Number(a.value)));
   if (!all.length) return null;
   /** Nobody can say what stands there. A stop that this review sets anew is known without reading the old one. */
   const unread = (p: (typeof all)[number], what: 'stop' | 'target'): boolean =>
     p.guardsRead !== 'known' && !(what === 'stop' && now?.market === p.market && now.stop && now.stop !== p.stop?.trigger);
+  /** Of a trade with several stops the one nearest to it is only a part. */
+  const makesAt = (p: (typeof all)[number], what: 'stop' | 'target'): Dec | null =>
+    (what === 'stop' ? atStops(p, dangers, null)?.own : null) ?? atExit(p[what]);
   const row =
     (what: 'stop' | 'target') =>
     (p: (typeof all)[number]): JSX.Element => {
       const mine = what === 'stop' && now?.market === p.market,
         e = p[what],
         at = mine ? now!.stop : (e?.trigger ?? null),
-        brings = mine ? now!.brings : atExit(e),
+        brings = mine ? now!.brings : makesAt(p, what),
         blind = unread(p, what),
-        noun = what === 'stop' ? stopNoun(p.side) : 'target',
+        noun = what === 'stop' ? stopNoun(p.side) : 'take profit',
         b = baseOf(plug, p.market),
         m = marketsBy(plug).get(p.market) ?? null;
       return (
@@ -67,7 +75,7 @@ export function Stops({
     if (what === 'stop' && now?.stop && now.brings === null) return null;
     if (list.some((p) => unread(p, what))) return null;
     // Each in the cents of its own row, or the sum would stand a cent beside them.
-    const x = list.map((p) => (what === 'stop' && now?.market === p.market ? now!.brings : atExit(p[what])));
+    const x = list.map((p) => (what === 'stop' && now?.market === p.market ? now!.brings : makesAt(p, what)));
     return x.some((v) => v !== null) ? x.reduce<Dec>((a, v) => (v === null ? a : add(a, noBetter(v))), '0') : null;
   };
   const sg = 'stop loss',
@@ -76,7 +84,7 @@ export function Stops({
     const v = sum(what);
     return v ? (
       <Fact
-        name={what === 'stop' ? `If every ${sg} fires` : 'If every target is reached'}
+        name={what === 'stop' ? `If every ${sg} fires` : 'If every take profit is reached'}
         b={<b className={tone(v)}>{cash(v, true)}</b>}
         c=""
       />
@@ -89,7 +97,7 @@ export function Stops({
       {total('stop')}
       {targets ? (
         <>
-          <Part name="Your targets" a="price" b="change" c="gap / time" />
+          <Part name="Your take profits" a="price" b="change" c="gap / time" />
           {list.map(row('target'))}
           {total('target')}
         </>
@@ -158,6 +166,7 @@ export function Moves({ name = 'Transfers' }: { name?: string }): JSX.Element {
           warn={!!m.needs && !m.endedAt}
           face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
           name={outcomeOf(m).line}
+          more={outcomeOf(m).from}
           c={m.endedAt ? whenEnded(m) : m.expected ? <Left to={m.expected} /> : ''}
         />
       ))}

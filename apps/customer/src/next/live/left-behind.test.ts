@@ -23,6 +23,8 @@ const GOES = [
   'real-trades-address',
   'desk:receipt:*',
   'follow-asks',
+  // The order that their own limit held back: a market, a size and a price.
+  'held-back',
   // That one press may send an order: whoever signs in next is asked anew.
   'desk:one-click*',
   // Which market and side they last looked at their results of.
@@ -38,11 +40,18 @@ const GOES = [
   'last-risk',
   // Which lost trades they played again.
   'lived-again',
+  // Up to what a payment may offer a loan: whoever signs in next hasn't allowed any.
+  'loan-to-pay',
   'pay-links',
   'pay-made',
   'pay-waits',
   'main-key',
   'main-key-shown',
+  // Whom the codes pay that they show as a cashier: the address in the link that the shop's owner gave them, which still has it.
+  'till-pays',
+  // Which sales weren't said aloud yet. Only their numbers, and only on the till that waited for them.
+  'till-unheard',
+  'till-unheard-usd',
   'protected-draft',
   'protected-flights',
   'protected-requests',
@@ -60,10 +69,12 @@ const BUILT: Readonly<Record<string, readonly string[]>> = {
   // These pass a name on. Whoever calls them is asked for it.
   'ui/desk/core.tsx': [],
   'live/copy/look-only.ts': [],
+  'ui/desk/past/past-plug.ts': [],
   'base/ticket-terms.ts': ['desk:order-preferences'],
   'base/use-loss-unit.ts': ['desk:order-unit', 'phone:order-unit'],
   'base/command/mine.ts': ['command'],
   'ui/desk/parts/scans.ts': ['desk:scans'],
+  'ui/rooms/group/page.tsx': ['desk:scans', 'desk:boxes', 'desk:my-layouts'],
 };
 /** Files that write into the browser by themselves, and what becomes of that. */
 const WRITERS: Readonly<Record<string, string>> = {
@@ -103,7 +114,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'live/rooms/borrow/index.ts': 'stays with its wallet until it is answered: a loan or a payment back that was signed can’t be done twice',
   'live/setup/index.ts': 'every name that follows them to another computer, each of which is in STAYS, and `setup`',
   'pay-page/calls.ts': 'stays: whoever pays by a link has no account to sign out of, and without it they couldn’t stop it',
-  'speech/lang.ts': 'nobody’s: which language the shop speaks on this device',
+  'speech/chosen.ts': 'nobody’s: which language the app and the shop speak on this device',
   'ui/columns/left.ts': 'stays under a name that says nobody: which advice was put away',
   'ui/desk/core.tsx': 'only without a plug that keeps',
   'ui/glass/tone.ts': 'nobody’s',

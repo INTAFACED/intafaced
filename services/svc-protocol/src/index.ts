@@ -23,12 +23,18 @@ import { createProtocolRouter } from './router.js';
 import { representationFromSetting } from './representation/representation.js';
 import { PostgresRepresentationStore } from './representation/representation.pg.js';
 import { walletSessionFromSetting } from './address-book/session.js';
-import { checkVenueWalletLive, venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
+import {
+  checkVenueWalletLive,
+  venueConnectionTtlFromSetting,
+  venueWalletSince,
+  walletSanctionsFromSetting,
+} from './venue-wallet/connection.js';
 import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-http.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
 import { registerSigningDoor } from './embedded-wallet/signing-door.js';
-import { leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
+import { closesForThem } from './embedded-wallet/closing-approval.js';
+import { coinsIn, leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
 import { whilePaused } from './embedded-wallet/while-paused.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { nodesBehindLock, walletNodesFromSetting } from './embedded-wallet/node-read.js';
@@ -50,7 +56,8 @@ import { keeperClient } from './keeper/look.js';
 import { ownAccount, postgresOwnAccounts } from './keeper/own-account.js';
 import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
-import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
+import { registerWalletStands } from './keeper/wallet-stands.js';
+import { freezeFromSetting, stopFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { isUrgent, postgresSendNotes } from './keeper/sends.js';
 import { whichWallet } from './keeper/which-wallet.js';
@@ -116,7 +123,7 @@ const registry = new AccountRegistry(new PostgresAccountStore(db.drizzle), { cha
 
 const relay = new SessionRelay();
 
-let relayEnabled = env.PROTOCOL_RELAY_ENABLED;
+const relayEnabled = env.PROTOCOL_RELAY_ENABLED;
 
 const representationSetting = representationFromSetting(
   env.PROTOCOL_REPRESENTATION_VERSION,
@@ -193,6 +200,7 @@ const protectedAccountUses = protectedAccountUse({
   whileFrozen: whileFrozen({
     // Also the security lock, and an account that we froze.
     freeze: { frozen: async (userId) => (await pauses.paused(userId)).now },
+    stop: stopFromSetting({ needed: keepers.size > 0, url: env.LEDGER_URL }),
     peopleOf: postgresPeopleOf(db.sql),
   }),
   whichWallet: whichWallet({ made: (userId) => madeWallets(userId), all: (userId) => heldWallets(userId) }),
@@ -204,9 +212,15 @@ const staysHere = whilePaused({
   pauses,
   signIns: pauses,
   isLent: env.PRACTICE_VENUE_LENDS === 'on',
+  isCoin: coinsIn(leaves),
   keeperOn: (chainId) => keepers.get(chainId),
   tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
   keptBack: protectedAccountUses.keptBack,
+  closesFor: closesForThem({
+    url: env.TRADE_URL,
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+  }),
   pays: whatLeaves({
     ...leaves,
     keeperOn: (chainId) => keepers.get(chainId),
@@ -325,6 +339,7 @@ export const appRouter = createProtocolRouter({
     places: protectedAccountPlaces,
     warnings: protectedAccountWarnings,
     use: protectedAccountUses,
+    stays: leaves.ownAccount,
     ...(keeperPractice
       ? {
           used: (userId) =>
@@ -416,6 +431,13 @@ registerWalletOwners(app, {
   s2s: doorS2s,
   peopleOf: postgresPeopleOf(db.sql),
 });
+registerWalletStands(app, {
+  secret: env.INTERNAL_SERVICE_SECRET,
+  readSecret: env.PROTOCOL_WALLET_STANDS_READ_SECRET,
+  s2s: doorS2s,
+  // On the network that wallets are connected on (`venueWallet.status`), which can be another one than where the wallets we make are.
+  since: (input) => venueWalletSince({ ...venueWalletDeps, embedded: embeddedWalletStore }, input),
+});
 registerSigningDoor(app, {
   secret: env.INTERNAL_SERVICE_SECRET,
   ...(doorS2s ? { s2s: doorS2s } : {}),
@@ -455,10 +477,6 @@ app.log.info(
   },
   'svc-protocol ready — non-custodial, permissionless',
 );
-
-export function setRelayEnabled(next: boolean): void {
-  relayEnabled = next;
-}
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {

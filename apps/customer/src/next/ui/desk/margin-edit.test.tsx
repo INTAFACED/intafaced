@@ -146,6 +146,47 @@ test('the pencil previews the typed transfer before the form opens Review', asyn
   expect(send).not.toHaveBeenCalled();
 });
 
+// Catches: an Enter swallowed while the figures are worked out, and one remembered for another amount or past a refusal.
+test('an Enter before the figures stand opens the review of exactly that amount, once, and a refusal ends it', async () => {
+  let snapshot: Known<number> = { is: 'known', value: 1, at: 1 };
+  const listeners = new Set<() => void>(),
+    says = async (now: Preview) => {
+      preview.mockReturnValue(now);
+      await act(async () => {
+        snapshot = { is: 'known', value: snapshot.is === 'known' ? snapshot.value + 1 : 1, at: 1 };
+        listeners.forEach((f) => f());
+      });
+    },
+    enter = () =>
+      act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))),
+    reading = partial<Preview>({
+      problems: [{ field: 'market', weight: 'stops', reading: true, words: 'Checking.' }],
+      liquidation: answer.liquidation,
+    }),
+    refused = { ...answer, problems: [{ field: 'size' as const, weight: 'stops' as const, words: 'Too much.' }] };
+  await show([row], { previewChanges: { read: () => snapshot, watch: (f) => (listeners.add(f), () => void listeners.delete(f)) } });
+  await open();
+  await says(reading);
+  await type('2');
+  await enter();
+  // Another amount than the one that was asked for never opens by itself.
+  await type('20');
+  await says(answer);
+  expect(review).not.toHaveBeenCalled();
+  await says(reading);
+  await type('3');
+  await enter();
+  await says(refused);
+  await says(answer);
+  expect(review).not.toHaveBeenCalled();
+  await says(reading);
+  await enter();
+  await says(answer);
+  await says({ ...answer });
+  expect(review.mock.calls).toEqual([[{ do: 'margin', market, change: 'add', amount: '3' }]]);
+  expect(send).not.toHaveBeenCalled();
+});
+
 // Catches: a late exchange refusal leaving the earlier projection actionable through Enter, even with the button disabled.
 test('a refusal arriving without a keystroke blocks review and preserves all the exchange messages', async () => {
   let snapshot: Known<number> = { is: 'known', value: 1, at: 1 };
@@ -339,6 +380,20 @@ test('a stop that was offered stands ready: the next Enter reviews it, and the s
   expect(review.mock.calls).toEqual([[{ do: 'protect', market, stop: '1940', target: 'keep' }]]);
   expect(send).not.toHaveBeenCalled();
 });
+
+// Catches: one letter in the stop's field taking the whole desk down ("Not an exact amount"), because the window compared it with the liquidation.
+test.each(['h', '19e', '-', '12,5168.3'])(
+  'a stop that is no price yet (%s) leaves the window standing, and only a price gets a review',
+  async (typed) => {
+    await show();
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Edit ETH exits"]')!.click());
+    await type(typed);
+    expect(field().value).toBe(typed);
+    expect(button('Review exits')?.disabled ?? true).toBe(true);
+    await type('1905');
+    expect(dialog()).toContain('doesn’t clear liquidation');
+  },
+);
 
 // Catches: a trade that was added to has a stop for each part. Its window neither said that they follow the price nor let anybody take that off or on.
 test('several stops that follow the price say so, and one that follows can take their place', async () => {

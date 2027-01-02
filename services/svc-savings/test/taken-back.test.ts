@@ -39,7 +39,9 @@ it('what they sign when they switch it off holds on the network, also against us
   const { toSign } = await w.ok(hal, call.SAVINGS_OFF);
   await w.ok(hal, call.SAVINGS_OFF_SIGN, { body: { signature: (await w.signed(hal, toSign))[0]?.signature } });
   await w.look(hal, 'it to hold', (seen) => seen.state === 'off' && !seen.canSignStop);
-  expect(await w.running?.app.network.lowest(hal.wallet.address)).toBe(BigInt(toSign[0]?.typedData.message.number ?? '0') + 1n);
+  expect(await w.running?.app.network.lowest(w.running.app.network.savings, hal.wallet.address)).toBe(
+    BigInt(toSign[0]?.typedData.message.number ?? '0') + 1n,
+  );
   // And it can be switched on again.
   await w.switchOn(hal, { keep: '100' });
   await w.settled(hal);

@@ -2,21 +2,25 @@
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { NOT_YET, still } from '../../base/known.ts';
+import { hadWords } from '../../base/locale.ts';
 import { gapLine, lacks } from '../../base/total.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
+import type { Board } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
 import { isUnread, unreadHere } from './can.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { listed } from './cents.ts';
-import { day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
+import { seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { countedOf, type Counted } from '../sheet/rows.ts';
 import { useKept } from './kept.ts';
 import { known } from './trail.ts';
 
+export { hadWords };
 type Source = Live<unknown> | undefined;
 const LONG = 9000;
+const NO_BOARD = still<Board>({ is: 'loading' });
 /** The engine's reason where it is a sentence for a person. The name of a call that failed tells nobody anything. */
 export const forPeople = (why: string): boolean =>
   /^[A-Z].*[.!]$/.test(why) &&
@@ -77,19 +81,19 @@ export function Why({
   return w ? <p className={className}>{w}</p> : null;
 }
 /** What stands where no move is listed. That none happened is only said once every list was read: `coming` names the ones that weren't. What went to an idea or a sub-account is no move with a page of its own, and Activity has it. */
-export function useNoMoves(none = 'No money has moved yet.'): string | null {
+export function useNoMoves(none = 'No transfers yet.'): string | null {
   const of = usePlug().money?.activity({ what: 'money' }),
     now = useKnown(of),
     coming = now?.coming ?? [];
   return useWhyOr(
     coming.some((x) => x.includes('couldn’t be read'))
-      ? 'What moved can’t be read right now.'
+      ? 'Transfers can’t be read right now.'
       : coming.length
-        ? 'Still reading what moved…'
+        ? 'Loading transfers…'
         : now?.lines.length
-          ? 'Activity shows what moved.'
+          ? 'See Activity for your transfers.'
           : now?.unconnected
-            ? 'What moved in your trading account can’t be seen here: this wallet isn’t connected for trading.'
+            ? 'This wallet isn’t connected for trading. Its trading transfers aren’t shown.'
             : none,
     'What moved',
     [of],
@@ -102,7 +106,7 @@ export function useNoMoves(none = 'No money has moved yet.'): string | null {
 export function useMove(id: string | undefined): { move: Move | null; why: string | null } {
   const { money } = usePlug(),
     one = id ? money?.move(id) : undefined;
-  return { move: useKnown(one), why: useWhyOr('This move isn’t on your lists. Activity shows what moved.', 'This move', [one]) };
+  return { move: useKnown(one), why: useWhyOr('This transfer isn’t listed here. Check Activity.', 'This move', [one]) };
 }
 const NO_COPY = { at: 'none' } as const satisfies CopyNow;
 const NO_COPIES: Live<CopyNow> = still({ is: 'known', value: NO_COPY, at: 0 });
@@ -110,14 +114,14 @@ const NO_COPIES: Live<CopyNow> = still({ is: 'known', value: NO_COPY, at: 0 });
 const usePastComes = (): boolean =>
   known(usePart(usePlug().copy?.now ?? NO_COPIES, (c) => 'made' in c && c.made?.past?.state === 'coming')) === true;
 /** What stands where the line of everything they have isn't there. */
-export const useNoLine = (none: string): string => (usePastComes() ? 'What it was worth before is still being read' : none);
+export const useNoLine = (none: string): string => (usePastComes() ? 'Loading past values' : none);
 /** Why the sum of a time that began before the copy isn't there. Nothing is wrong: its past is read behind it. */
 export function WhatChanged({ of }: { of: readonly Source[] }): JSX.Element | null {
   const comes = usePastComes(),
     [came, set] = useState(comes);
   // once it is there the page still reads what it shows, and that is the last of the same wait
   if (comes && !came) set(true);
-  return <Why what="What changed" of={of} {...(came ? { long: 'What happened before the copy is still on its way.' } : {})} />;
+  return <Why what="What changed" of={of} {...(came ? { long: 'History from before the copy is still loading.' } : {})} />;
 }
 /** What some lines did together. Null as soon as one of them isn't known: a sum without it would be wrong. */
 export function summed(of: readonly { effect: Dec | null }[]): Dec | null {
@@ -145,6 +149,13 @@ export function useGap(...of: readonly Source[]): '…' | '–' {
   const why = useWhy('It', ...of);
   return why === null || /^(Still r|R)eading /.test(why) ? '…' : '–';
 }
+/** A figure out of the days before this one: dots while those days are being read, and a dash once nobody can say it. */
+export function useOfDays(): (figure: string) => string {
+  const board = usePlug().daily?.board,
+    days = usePart(board ?? NO_BOARD, (b) => b.without === 'reading');
+  const gap = board && (days.is === 'loading' || known(days)) ? '…' : '–';
+  return (figure) => (figure === '–' ? gap : figure);
+}
 
 /**
  * Whether trading has answered and the other places are still being read. What lies in trading never stands as the sum of all until then: on an
@@ -165,8 +176,6 @@ export function useHad(): string | null {
   if (now.is !== 'old' || (out === null && Date.now() - now.at < VISIT_MS)) return null;
   return hadWords(now.at);
 }
-export const hadWords = (at: number, what = 'What you had'): string =>
-  `${what} ${new Date(at).toDateString() === new Date().toDateString() ? `at ${hour(at)}` : `on ${day(at)}`}`;
 /**
  * From when the amounts are that stand in the list of what somebody owns while a place couldn't be read: "as it was at 14:30". Null: all of them are of
  * now. Where the list itself is of now, only what lies in the place that fell silent is from before.
@@ -182,7 +191,7 @@ export function useListedThen(): string | null {
 export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';
 /** Each place that nobody could read, in the engine's own words. */
-export function useUnread(): readonly { id: string; words: string; why?: string }[] {
+export function useUnread(): readonly Pick<Gap, 'id' | 'words' | 'why' | 'unconnected'>[] {
   return useKnown(usePlug().money?.gaps)?.filter((g) => !g.aside && lacks(g.id)) ?? [];
 }
 /** Whether this wallet was never connected for trading, so that nothing its trading account holds can be seen here, however often it is asked. */
@@ -201,7 +210,7 @@ export function Unread({ all }: { all: readonly { id: string; words: string; why
           {all.map((g) => (
             <span key={g.id}>{gapLine(g)}</span>
           ))}
-          {unconnected ? null : <span className="dim">We keep asking. Nothing you have to do.</span>}
+          {unconnected ? null : <span className="dim">Retrying automatically.</span>}
         </span>
       ) : null}
     </span>
@@ -237,14 +246,14 @@ export function useOnce(now: boolean, of: string): boolean {
   return now || was === of;
 }
 /** The same where nothing of it is listed. */
-export const notKnownOf = (unread: string): string => `How much you have of it isn’t known now. ${unread}`;
+export const notKnownOf = (unread: string): string => `Your balance of it is unknown right now. ${unread}`;
 /**
  * What stands where a coin in trading isn't found. The list of what they own is there while trading couldn't be read, with the coins of the other
  * places on it, so finding none in it means none only once trading was read too.
  */
 export function useNoneInTrading(coin: string): string {
   const out = useUnread().find((g) => g.id === 'trading');
-  return out ? notKnownOf(leftOut([out])) : `You have no ${coin} in trading any more.`;
+  return out ? notKnownOf(leftOut([out])) : `No ${coin} left in trading.`;
 }
 /** What the total leaves out because nobody could read it, or null when all of it is in there. */
 export function useLeftOut(): string | null {

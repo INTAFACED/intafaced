@@ -3,16 +3,27 @@ import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
 import { runDeskLinePress } from './one-line.tsx';
 import { inOurWords } from '../../base/command/our-words.ts';
+import { asOffered, heard } from '../../base/command/heard.ts';
 import { suggestionFor } from '../../base/command/suggestion.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { wanted } from '../../base/wanted.ts';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
-import { feesPlace } from '../../base/nowhere';
 import { labPlaces } from '../../base/lab-of.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
 import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
@@ -63,6 +74,7 @@ import { RowView } from './CommandRow';
 import { isOn, ownIn, pressed, setsOf } from './chart/chart-sets';
 import { useBeside, useDeskWords } from './boxes/words';
 import { WaitCard } from './waits/cards';
+import { asksToLeave } from '../../base/leave-words.ts';
 import mark from './mark.svg';
 import { cap } from '../../base/keys.ts';
 
@@ -177,11 +189,9 @@ function Effect({ draft }: { draft: Draft }) {
       )}
       {v.fee != null && <Pair name="Fee">{costs(v.fee)}</Pair>}
       <Pair name="Available after">{cash(shownOpenSums(v).freeAfter)}</Pair>
-      {problem ? (
-        <span className="warn">{dollars(problem.words)}</span>
-      ) : (
-        <Affords plug={p} draft={asMeant(draft)} v={v} className="afford" />
-      )}
+      {problem && <span className="warn">{dollars(problem.words)}</span>}
+      {/* What they can allow right here is no reason to keep from them whether they can afford it. */}
+      {v.problems.some((x) => !x.next) ? null : <Affords plug={p} draft={asMeant(draft)} v={v} className="afford" />}
     </div>
   );
 }
@@ -261,7 +271,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
     alone =
       first &&
       s.at === 0 &&
-      (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(inOurWords(s.text))))
+      (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(inOurWords(heard(s.text)))))
         ? first
         : null,
     ink = useInk(),
@@ -272,7 +282,9 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
     [walk, setWalk] = useState<{ text: string; at: number } | null>(null),
     walked = walks && walk?.text === s.text && walk.at < walks ? walk.at : null;
   const { text } = s,
-    near = useCallback(() => c.near(text), [c, text]);
+    near = useCallback(() => c.near(text), [c, text]),
+    /** Only pages of the manual fit: what the desk can answer itself stands above them. */
+    pages = s.rows.length > 0 && s.rows.every((r) => r.id.startsWith('place:manual-'));
   let i = -1;
   return (
     <>
@@ -325,7 +337,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
             if (!asks || e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
             e.preventDefault();
             e.stopPropagation();
-            c.type(asks);
+            c.type(asOffered(asks));
           }}
         />
         {s.ghost && (
@@ -349,7 +361,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               voice.abort();
-              c.type(asks);
+              c.type(asOffered(asks));
             }}
           >
             Ask
@@ -402,6 +414,11 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
             }}
           />
         )}
+        {pages && !s.loading && (
+          <Near.Provider value={null}>
+            <Answer text={heard(s.text)} clear={() => c.type('')} />
+          </Near.Provider>
+        )}
         {alone ? (
           <div className="inkAnswer" id={box.row(alone, 0).id} role="option" aria-selected="true" aria-live="polite">
             <b data-tone={alone.tone}>{alone.exact ? alone.title : dollars(alone.title)}</b>
@@ -448,11 +465,11 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
           ))
         )}
         {!s.rows.length &&
-          (s.loading && !asksNext(s.text) ? (
+          (s.loading && !asksNext(heard(s.text)) ? (
             <div className="pending">Searching…</div>
           ) : (
             <Near.Provider value={near}>
-              <Answer text={s.text} clear={() => c.type('')} takes={takes} />
+              <Answer text={heard(s.text)} clear={() => c.type('')} takes={takes} />
             </Near.Provider>
           ))}
       </div>
@@ -738,8 +755,10 @@ export function Commands({
         id: 'walk',
         title: 'Can I walk away?',
         kind: 'help',
-        also: 'leave leaving go going to sleep bed the night overnight away from my desk out',
-        go: () => popup('risk'),
+        // Only these words alone: "can I walk away" is a question, and its answer stands first.
+        matches: asksToLeave,
+        also: 'leave leaving go going to sleep bed the night overnight away from my desk out cancel orders set stops',
+        go: () => popup('leave'),
       },
       { id: 'risk', title: 'What can hurt me?', kind: 'help', also: 'risk liquidation', go: () => popup('risk') },
     ];
@@ -853,7 +872,6 @@ export function Commands({
           takeOver(FIRST);
         },
       });
-    list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
   }, [
     shell,
@@ -893,6 +911,13 @@ export function Commands({
     // On the scan's own name, so that a screen reader says which one stands there now.
     if (id) requestAnimationFrame(() => hand.slots.get(id)?.querySelector<HTMLElement>('.scanFace')?.focus({ preventScroll: true }));
   };
+  // Copied from a group's page a moment ago, and the desk opened with it.
+  const brings = useEffectEvent(() => {
+    const id = wanted('scan'),
+      scan = id === null ? undefined : newest().find((one) => one.id === id);
+    if (scan) openScan(scan);
+  });
+  useEffect(() => brings(), []);
   const wishes: Wishes = {
       store,
       chart: () => {

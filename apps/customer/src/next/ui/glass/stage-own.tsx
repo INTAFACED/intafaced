@@ -320,12 +320,14 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   const go = useGo(),
     m = useMarket(h.market),
     c = what === 'stop' ? currentStop(h) : null,
-    e = h.read === 'known' ? h[what] : null,
+    /** Its take profit fired and still fills. What waits behind it is the next one. */
+    filling = what === 'target' ? h.targetFired : undefined,
+    e = h.read === 'known' && !filling ? h[what] : null,
     split = several(h, what),
-    last = h.read === 'old' ? h[what] : null,
+    last = h.read === 'old' && !filling ? h[what] : null,
     brings = split || c?.is === 'late' ? null : (atExit(e) ?? (h.coin ? (e?.open ?? null) : null)),
     bare = !!e && brings === null,
-    none = c ? c.is === 'none' : !e && h.read === 'known',
+    none = c ? c.is === 'none' : !e && !filling && h.read === 'known',
     part = c?.is === 'part' ? shareCovered(c, h.size) : null;
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
@@ -351,6 +353,8 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           </>
         ) : last ? (
           `${priced(m, last.trigger)}, not checked`
+        ) : filling ? (
+          `fired, ${many(filling.left, 8)} ${a.symbol} left`
         ) : c?.is === 'fired' ? (
           'fired, not done yet'
         ) : none ? (
@@ -365,7 +369,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
       </strong>
       <small>
         {c?.is === 'late' ? (
-          <b className="warn">closes by force first</b>
+          <b className="warn">liquidates first</b>
         ) : c?.is === 'unsure' ? (
           <b className="warn">may not hold</b>
         ) : e ? (
@@ -373,6 +377,8 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
             <Off id={h.market} to={e.trigger} />
             {part ? <b className="warn">, for {part} of it</b> : ''}
           </>
+        ) : filling && h.target && h.read === 'known' ? (
+          `next at ${priced(m, h.target.trigger)}`
         ) : none ? (
           what === 'stop' ? (
             'all of it can go'
@@ -654,7 +660,15 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   const what = (t: (typeof trades)[number]): JSX.Element => (
     <>
       {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
-      <small>{t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}</small>
+      <small>
+        {t.ended === 'by hand' || t.ended === 'unknown'
+          ? ''
+          : t.ended === 'liquidation'
+            ? 'liquidated'
+            : t.ended === 'stop'
+              ? 'at stop loss'
+              : 'at take profit'}
+      </small>
     </>
   );
   return (

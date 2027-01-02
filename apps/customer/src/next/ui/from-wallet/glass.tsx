@@ -2,7 +2,7 @@
  * "From my wallet" on the Mac: a choice in the form beside the chart, its review in the place of the form, the page of one order, and what the wallet has
  * allowed. What an order can be and what is said of it are shared with the phone (form.ts, acts.ts, words.ts).
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { buysWith } from '../../base/free-in.ts';
 import { cmp, mul, round, toStep } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
@@ -85,7 +85,7 @@ export function GlassSwap({ id, way: first, amount, at, from }: Swap): JSX.Eleme
   if (!it || !a) return <SwapForm id={id} way={first} {...(amount ? { amount } : {})} {...(at ? { at } : {})} />;
   const pick = (
     <Lens<From>
-      label="Where the money comes from"
+      label="Pay from"
       of={[
         ['trading', 'From trading'],
         ['wallet', 'From my wallet'],
@@ -164,7 +164,7 @@ function WalletForm({
   });
   return (
     <Form asked={!!asked} review={asked ? <SureWallet ask={asked} back={back} /> : null}>
-      <Head more={<small>{buys ? 'It lands in your own wallet' : 'The dollars land in your own wallet'}</small>}>
+      <Head more={<small>{buys ? 'Goes to your own wallet' : 'Dollars go to your own wallet'}</small>}>
         <Lens<Side>
           label="Which way"
           of={[
@@ -177,7 +177,7 @@ function WalletForm({
       </Head>
       {pick}
       <Big
-        label={buys ? (f.way === 'repeat' ? 'You pay each time' : 'You pay') : 'You sell'}
+        label={buys ? (f.way === 'repeat' ? 'Each order' : 'You pay') : 'You sell'}
         dollars={buys}
         {...(buys ? {} : { unit: a.symbol })}
         value={f.text}
@@ -189,14 +189,14 @@ function WalletForm({
             <span>
               {f.together ? (
                 <>
-                  All of them together <b>{short({ asset: unit, amount: f.together })}</b>
+                  Total <b>{short({ asset: unit, amount: f.together })}</b>
                 </>
               ) : f.gets ? (
                 <>
                   You get about <b>{about(f.gets)}</b>
                 </>
               ) : f.reading ? (
-                'Asking for a price'
+                'Getting a price'
               ) : (
                 ' '
               )}
@@ -227,14 +227,8 @@ function WalletForm({
       <Lens label="When" of={f.ways} on={f.way} set={f.turn} />
       {waits ? (
         <>
-          <Small
-            label={f.way === 'stop' ? 'Sells if it falls to' : buys ? 'At or below' : 'At or above'}
-            dollars
-            value={f.price}
-            set={f.setPrice}
-            go={go}
-          />
-          <Picks label="How far from now" of={f.prices} on={f.price} set={f.setPrice} near />
+          <Small label={f.way === 'stop' ? 'Stop price' : 'Limit price'} dollars value={f.price} set={f.setPrice} go={go} />
+          <Picks label="Distance from market" of={f.prices} on={f.price} set={f.setPrice} near />
           <div className="fw-row">
             <span>Until</span>
             <Picks
@@ -262,7 +256,7 @@ function WalletForm({
           <div className="fw-row">
             <span>In all</span>
             <Picks
-              label="How many times"
+              label="Number of orders"
               of={[4, 12, 26, 52].filter((n) => n <= (f.now?.most.times ?? 52)).map((n) => [`${n} times`, String(n)] as const)}
               on={String(f.times)}
               set={(n) => f.setTimes(Number(n))}
@@ -273,12 +267,12 @@ function WalletForm({
       {f.said || f.trouble || f.noQuote ? (
         <Say warn>{f.said ?? f.trouble?.words ?? f.noQuote}</Say>
       ) : (
-        <Say>{f.proves ? 'Your wallet signs once that it is yours. That is free and moves nothing.' : COSTS[f.way]}</Say>
+        <Say>{f.proves ? 'One signature verifies that this wallet is yours. Free, and it moves nothing.' : COSTS[f.way]}</Say>
       )}
       {f.elsewhere && f.now?.network ? <Say>{liesOn(f.elsewhere, f.now.network)}</Say> : null}
       {!buys && calledThere(a.symbol, f.now) ? <Say>{calledThere(a.symbol, f.now)}</Say> : null}
       <Press press={go} off={!f.ready} step={f.step}>
-        {f.give ? 'Review' : 'Type how much'}
+        {f.give ? 'Review' : 'Enter an amount'}
       </Press>
       {f.gift ? (
         <Say>
@@ -305,6 +299,8 @@ export const SureWallet = (p: { ask: WalletAsk; back(): void }): JSX.Element => 
   </Anew>
 );
 function Sure({ ask, back }: { ask: WalletAsk; back(): void }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const after = useAfter(),
     open = useOpen(),
     a = useAsset(ask.coin),
@@ -343,7 +339,7 @@ function Sure({ ask, back }: { ask: WalletAsk; back(): void }): JSX.Element {
               Check it
             </Press>
             <button type="button" className="r-back" onClick={s.goOn}>
-              Order it again anyway
+              Place it again anyway
             </button>
           </>
         ) : s.no && s.step ? (
@@ -351,8 +347,8 @@ function Sure({ ask, back }: { ask: WalletAsk; back(): void }): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!s.ready || s.state !== 'read'} go={s.go}>
-            {s.state !== 'read' ? (s.asks ?? 'Look at your wallet') : ask.side === 'buy' ? 'Hold to buy' : 'Hold to sell'}
+          <Hold off={!s.ready || s.state !== 'read'} unsent={s.state === 'read' ? unsent : undefined} go={s.go}>
+            {s.state !== 'read' ? (s.asks ?? 'Check your wallet') : ask.side === 'buy' ? 'Hold to buy' : 'Hold to sell'}
           </Hold>
         )}
         {first ? null : (
@@ -418,14 +414,14 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
           <Say>{more.says}</Say>
           <div className="fw-acts">
             <button type="button" disabled={!!a.busy} onClick={() => a.raise(x)}>
-              {a.busy === 'raise' ? 'Look at your wallet' : more.press}
+              {a.busy === 'raise' ? 'Check your wallet' : more.press}
             </button>
           </div>
         </>
       ) : null}
       {x.may.includes('go on') ? (
         <Hold off={!!a.busy} go={() => a.act(x, 'go on')}>
-          {a.busy ? 'Look at your wallet' : x.state === 'half way' ? 'Hold to go on' : 'Hold to try it again'}
+          {a.busy ? 'Check your wallet' : x.state === 'half way' ? 'Hold to continue' : 'Hold to retry'}
         </Hold>
       ) : null}
       <div className="fw-acts">
@@ -433,12 +429,12 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
           .filter((k) => x.may.includes(k))
           .map((k) => (
             <button key={k} type="button" disabled={!!a.busy || a.went(x)} onClick={() => a.act(x, k)}>
-              {a.busy === k ? 'Look at your wallet' : DOES[k]}
+              {a.busy === k ? 'Check your wallet' : DOES[k]}
             </button>
           ))}
         {x.proof ? (
           <a href={x.proof} target="_blank" rel="noreferrer">
-            See it on the network
+            View on the network
           </a>
         ) : null}
       </div>
@@ -447,7 +443,7 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
     </div>
   );
 }
-const Allows = (): JSX.Element => <Line to={{ k: 'fromwallet' }} face={<Sign of="wallet" />} name="What your wallet allows" />;
+const Allows = (): JSX.Element => <Line to={{ k: 'fromwallet' }} face={<Sign of="wallet" />} name="Wallet permissions" />;
 
 // ---------------------------------------------------------------- what the wallet has going
 const Orders = ({ of }: { of: readonly WalletOrder[] }): JSX.Element => {
@@ -494,9 +490,9 @@ export function GlassFromWallet(): JSX.Element | null {
         <button type="button" onClick={() => open('allows', { k: 'fromwallet' })}>
           <Sign of="wallet" />
           <span>
-            <b>What it allows</b>
+            <b>Permissions</b>
             <small>
-              {!p.permits ? 'Not read right now' : held ? `${held === 1 ? 'One permission' : `${held} permissions`}` : 'Nothing'}
+              {!p.permits ? 'Can’t be read right now' : held ? `${held === 1 ? 'One permission' : `${held} permissions`}` : 'Nothing'}
             </small>
           </span>
         </button>
@@ -534,7 +530,7 @@ export function GlassWalletPlace(): JSX.Element {
           </div>
         </Group>
       ) : null}
-      <Group name="What it allows">
+      <Group name="Permissions">
         {p.permits?.length ? (
           <div className="fw-list">
             {p.permits.map((x) => {
@@ -552,7 +548,7 @@ export function GlassWalletPlace(): JSX.Element {
             })}
           </div>
         ) : (
-          <Say>{p.permits ? 'Nothing. Nobody may take anything out of it.' : 'Not read right now.'}</Say>
+          <Say>{p.permits ? 'No permissions. Nothing can be taken from it.' : 'Can’t be read right now.'}</Say>
         )}
       </Group>
       {a.bad ? <Say warn>{a.bad}</Say> : null}
@@ -561,11 +557,11 @@ export function GlassWalletPlace(): JSX.Element {
           <div className="fw-acts">
             {spare ? (
               <button type="button" disabled={!!a.busy} onClick={() => a.allow('needed')}>
-                {a.busy === 'needed' ? 'Look at your wallet' : 'Take away what nothing needs'}
+                {a.busy === 'needed' ? 'Check your wallet' : 'Revoke unused permissions'}
               </button>
             ) : null}
             <button type="button" disabled={!!a.busy} onClick={() => a.allow('nothing')}>
-              {a.busy === 'nothing' ? 'Look at your wallet' : 'Take everything away'}
+              {a.busy === 'nothing' ? 'Check your wallet' : 'Revoke all'}
             </button>
           </div>
           <Say>{TAKES_AWAY}</Say>
@@ -575,7 +571,7 @@ export function GlassWalletPlace(): JSX.Element {
               <div className="fw-acts">
                 {others.each.map(({ p: x, to, press }) => (
                   <button key={press} type="button" disabled={!!a.busy} onClick={() => a.cut(x, to)}>
-                    {a.busy === `cut ${x.asset} ${x.for}` ? 'Look at your wallet' : press}
+                    {a.busy === `cut ${x.asset} ${x.for}` ? 'Check your wallet' : press}
                   </button>
                 ))}
               </div>
@@ -584,7 +580,7 @@ export function GlassWalletPlace(): JSX.Element {
         </>
       ) : null}
       {p.aside.length ? (
-        <Group name="Can come back to your wallet">
+        <Group name="Can be withdrawn to your wallet">
           <Say>{liesApart(p.aside)}</Say>
           {too ? (
             <div className="fw-ends">
@@ -596,12 +592,12 @@ export function GlassWalletPlace(): JSX.Element {
           ) : null}
           <div className="fw-acts">
             <button type="button" disabled={!!a.busy} onClick={() => a.bringBack(p.aside)}>
-              {a.busy === 'back' ? 'Look at your wallet' : 'Bring it back to my wallet'}
+              {a.busy === 'back' ? 'Check your wallet' : 'Withdraw to my wallet'}
             </button>
           </div>
         </Group>
       ) : null}
-      <Group name="If we’re ever gone">
+      <Group name="If INTAFACED shuts down">
         <Say>{GONE}</Say>
         <div className="fw-acts">
           <SaveWayHome />

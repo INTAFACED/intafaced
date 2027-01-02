@@ -3,12 +3,23 @@ import { procedureSchemaFiles } from '@intafaced/contracts/procedure';
 import * as examples from './examples.js';
 import { PERSONAL_PAY_PROCEDURES } from './procedure-registry.js';
 import * as procedures from './procedures.js';
+import * as abroad from './abroad.js';
+import * as cards from './cards.js';
+import * as passes from './passes.js';
+import * as spends from './spends.js';
 import { billSchema, linkSchema, lookupSchema, overviewSchema, paymentStateSchema, repeatSchema, toSignSchema } from './schemas.js';
 import { splitBill, splitEqually } from './split.js';
 
 it('every call is on the list, is somebody’s, and can be written down for another language', () => {
-  expect(PERSONAL_PAY_PROCEDURES).toHaveLength(Object.keys(procedures).length);
-  expect(new Set(PERSONAL_PAY_PROCEDURES.map((p) => p.access.caller))).toEqual(new Set(['signedIn']));
+  const ofSpends = [spends, abroad, passes, cards].flatMap((all) =>
+    Object.keys(all).filter((name) =>
+      /^(?:SPENDS?|ABROAD|PASS(?:ES)?|HELD_CARDS?(?=_(?:LIST|MAKE|END|SHARE)$)|SHARED_CARDS|CARD_ASK)_/.test(name),
+    ),
+  );
+  expect(PERSONAL_PAY_PROCEDURES).toHaveLength(Object.keys(procedures).length + ofSpends.length);
+  // What our own services may ask lies apart from what somebody signed in can, and each names who.
+  for (const p of PERSONAL_PAY_PROCEDURES)
+    expect([p.name, p.access.caller]).toEqual([p.name, p.transport === 'http' && p.path.startsWith('/s2s/') ? 'service' : 'signedIn']);
   expect(Object.keys(procedureSchemaFiles(PERSONAL_PAY_PROCEDURES)).length).toBeGreaterThan(0);
 });
 

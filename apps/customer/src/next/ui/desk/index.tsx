@@ -13,7 +13,12 @@ import { Accounts, AccountGlance } from './parts/public-accounts';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
-import { OneClick } from './one-click';
+import { Late as OneClickHere, OneClick } from './one-click';
+import { keepsHere } from './parts/Keep';
+import { TARGETS } from './parts/Targets';
+import { waitsHere } from './waits';
+import { timedHere } from '../columns/spread';
+import { bringWayOut } from '../../base/way-out';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
@@ -77,6 +82,7 @@ import {
 import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
+import { useKeyOf } from './key-of';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { Inside as BoxMenus } from './boxes/BoxMenu';
 import { Menus as ChartMenus } from './chart/Chart';
@@ -93,6 +99,8 @@ import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './LeftToday';
+import { usePast } from './past/now.ts';
+import { PastSwitch } from './past/Switch.tsx';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
@@ -111,6 +119,7 @@ import { useFrozen } from '../../base/frozen';
 import { chosenName } from '../../base/named';
 import { Mark } from '../you/bits.tsx';
 import { usePress } from '../../base/press';
+import { useShutBehind } from '../../base/shut';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
 import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
@@ -147,6 +156,7 @@ const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').Pr
   import('./PriceFrom').then((m) => m.PriceFrom),
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
+const LeaveModal = modalLater<Record<string, never>>(() => import('./Leave').then((m) => m.WalkAway));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
 const MorningModal = modalLater<ComponentProps<typeof import('./Morning').Morning>>(() => import('./Morning').then((m) => m.Morning));
@@ -256,6 +266,23 @@ function SearchModal({
     </Window>
   );
 }
+/** All that closes, turns, cancels and protects here, loaded before anybody presses (`base/way-out.ts`). */
+const WAY_OUT = [
+  ReviewModal.prefetch,
+  LeaveModal.prefetch,
+  PastReceiptModal.prefetch,
+  EditModal.prefetch,
+  EditMarginModal.prefetch,
+  PriceFromModal.prefetch,
+  OneClickModal.prefetch,
+  OneClickHere.prefetch,
+  CommandsModal.prefetch,
+  ChartMenus.prefetch,
+  keepsHere,
+  ...TARGETS,
+  timedHere,
+  waitsHere,
+];
 const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Share>>(() => import('./parts/Shared').then((m) => m.Share));
 const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared').SharedTrade>>(() =>
   import('./parts/Shared').then((m) => m.SharedTrade),
@@ -273,6 +300,7 @@ function AccountBox() {
     { go, popup, connected, out } = useShell(),
     name = val(useFeed(p.who))?.name,
     visits = useVisits(),
+    keyOf = useKeyOf(),
     shut = useShut(p);
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
@@ -312,11 +340,11 @@ function AccountBox() {
             Money and activity
           </button>
           <div className="moneyLines">
-            <button className="spread" onClick={() => go('money', undefined, 'withdraw')}>
+            <button className="spread" title={'Withdraw' + keyOf('Withdraw')} onClick={() => go('money', undefined, 'withdraw')}>
               Withdraw
               <Icon name="arrow" size={13} />
             </button>
-            <button className="spread" onClick={() => go('money', undefined, 'send')}>
+            <button className="spread" title={'Send' + keyOf('Send')} onClick={() => go('money', undefined, 'send')}>
               Send
               <Icon name="arrow" size={13} />
             </button>
@@ -450,7 +478,8 @@ function Top() {
     asked = useSuggestion(p),
     /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null,
     /* a replay has its own way Home above the desk */ says = connected && p.replayAt === undefined,
-    recorded = useRecorded();
+    recorded = useRecorded(),
+    past = usePast();
   return (
     <header className="topbar">
       <button
@@ -464,7 +493,7 @@ function Top() {
         <img src={mark} alt="" />
         {says ? 'Home' : <span role="tooltip">Home</span>}
       </button>
-      <nav>{recorded ? <recorded.Bar now={recorded} /> : <DeskBar />}</nav>
+      <nav>{recorded ? <recorded.Bar now={recorded} /> : past ? <past.Bar now={past} /> : <DeskBar />}</nav>
       <button
         className="search"
         aria-label="Search"
@@ -676,7 +705,7 @@ function ticketOpener(on: Element | null) {
       on.closest<HTMLElement>('[data-label]')?.dataset.label !== label
     )
       return;
-    if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert]')) return;
+    if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert],[data-shut]')) return;
     on.focus({ preventScroll: true });
     if (document.activeElement !== on) return;
     on.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? 'none');
@@ -686,6 +715,7 @@ function ticketOpener(on: Element | null) {
 function purpose(intent: Intent) {
   if (intent.example) return 'for the example order';
   if (intent.action === 'Focus size') return 'to focus Size';
+  if (intent.action === 'Leverage and margin') return 'to set its leverage';
   if (intent.action.startsWith('Size ')) return 'to set Size to ' + intent.action.slice(5);
   return 'for ' + intent.action;
 }
@@ -1009,7 +1039,7 @@ function WorkspaceApp({
     },
     [forgetQuestion],
   );
-  // The work area becomes inert before the native Search dialog can remember its opener.
+  // The work area is shut before the native Search dialog can remember its opener.
   const beforeSearch = useRef<HTMLElement | ReturnType<typeof ticketOpener>>(null);
   const signedIn = val(useFeed(p.who))?.as === 'person';
   useLayoutEffect(() => {
@@ -1059,7 +1089,7 @@ function WorkspaceApp({
     // Left on the page, the next digit of an amount would be a trading key and set another size.
     if (!(to instanceof HTMLElement)) return to();
     if (!chart || !document.contains(to)) return;
-    if (to.closest('[hidden],[inert]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
+    if (to.closest('[hidden],[inert],[data-shut]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
     if (to.closest<HTMLElement>('.chart')?.dataset.market === chart.market) to.focus({ preventScroll: true });
   }, [modal, command.chart, under]);
   const choose = useCallback(
@@ -1300,6 +1330,7 @@ function WorkspaceApp({
     }, 400);
     return () => clearTimeout(t);
   }, []);
+  useEffect(() => bringWayOut(WAY_OUT), []);
   const { reader: reads } = reader;
   useEffect(() => {
     let gone = false,
@@ -1323,6 +1354,7 @@ function WorkspaceApp({
     };
   }, [reads]);
   const shutModal = useCallback(() => show(null), []);
+  useShutBehind(!!modal || under);
   return (
     <Shell.Provider value={shell}>
       <DeskEvents.Provider value={deskEvents}>
@@ -1330,10 +1362,11 @@ function WorkspaceApp({
           <Bolder on={!!bolder} />
           <div
             className="summit"
+            data-covered={modal || under ? '' : undefined}
             data-finish={finish.read()}
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >
-            <div className="workArea" inert={!!modal || under} aria-hidden={modal || under ? true : undefined}>
+            <div className="workArea" data-shut={modal || under ? '' : undefined} aria-hidden={modal || under ? true : undefined}>
               {WORK}
             </div>
             {/* One below the other: what was just pressed never takes the place of an answer nobody has read yet. */}
@@ -1377,6 +1410,7 @@ function WorkspaceApp({
               </Card>
             )}
             {modal === 'risk' && <RiskModal shut={shutModal} props={{}} />}
+            {modal === 'leave' && <LeaveModal shut={shutModal} props={{}} />}
             {modal === 'flow' && <FlowBox />}
             {modal &&
               typeof modal === 'object' &&
@@ -1475,23 +1509,24 @@ function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId;
       <DeskEntrance>{plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}</DeskEntrance>
     </Engine.Provider>
   );
-  return plug.replay && plug.replayAt === undefined && recordedOn() ? (
-    <Times
-      plug={plug}
-      leave={rest.leave}
-      ahead={rest.ahead}
-      recorded={(then, market) => (
-        <Engine.Provider value={then}>
-          <DeskEntrance>
-            <RecordedWorkspace market={market} leave={rest.leave} bolder={rest.bolder} />
-          </DeskEntrance>
-        </Engine.Provider>
+  const then = (past: Plug, market: string) => (
+    <Engine.Provider value={past}>
+      <DeskEntrance>
+        <RecordedWorkspace market={market} leave={rest.leave} bolder={rest.bolder} />
+      </DeskEntrance>
+    </Engine.Provider>
+  );
+  if (plug.replayAt !== undefined) return now;
+  return (
+    <PastSwitch plug={plug} draw={then}>
+      {plug.replay && recordedOn() ? (
+        <Times plug={plug} leave={rest.leave} ahead={rest.ahead} recorded={then}>
+          {now}
+        </Times>
+      ) : (
+        now
       )}
-    >
-      {now}
-    </Times>
-  ) : (
-    now
+    </PastSwitch>
   );
 }
 /** Its market stays its own: the address goes on saying which one the desk of now shows. */

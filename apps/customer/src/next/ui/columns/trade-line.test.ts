@@ -1,7 +1,15 @@
 import { expect, it } from 'vitest';
 import type { Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
-import { lastOf, madeBy, onlyFee, partOf } from './trade-line.ts';
+import { briefTrade, lastOf, madeBy, onlyFee, partOf } from './trade-line.ts';
+
+// Catches an old and a new trade describing the same exit differently in Activity.
+it('uses the same exit name on historic and current trade rows', () => {
+  for (const word of ['target', 'take profit']) {
+    expect(briefTrade(`ETH closed at its ${word} at 3,020`)).toBe('ETH hit its take profit');
+  }
+  expect(briefTrade('ETH closed by its auto-close')).toBe('ETH hit its stop loss');
+});
 
 const line = (id: string, at: number, words: string, amount: string, effect: string, trade?: string): Line => ({
   id,

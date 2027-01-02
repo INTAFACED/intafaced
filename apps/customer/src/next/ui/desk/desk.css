@@ -236,16 +236,16 @@
     font-weight: 440;
   }
   /* An amount keeps its width beside a long name, and goes below it where even that is too narrow. */
-  & .drawer .pair {
+  & :is(.drawer, .resultsSums) .pair {
     flex-wrap: wrap;
     gap: 0 8px;
   }
-  & .drawer .pair > span:first-child {
+  & :is(.drawer, .resultsSums) .pair > span:first-child {
     flex: 1 1 0;
     min-width: min-content;
     white-space: normal;
   }
-  & .drawer .pair > span + span {
+  & :is(.drawer, .resultsSums) .pair > span + span {
     flex: none;
     max-width: 100%;
     margin-inline-start: auto;
@@ -916,16 +916,6 @@
   & .ledger .tool {
     height: 21px;
   }
-  & .firststeps {
-    padding: 15px 8px;
-  }
-  & .firststeps .head {
-    flex-wrap: wrap;
-    height: auto;
-  }
-  & .firststeps button {
-    color: var(--accent);
-  }
   & .hints {
     display: flex;
     gap: 12px;
@@ -1231,13 +1221,14 @@
     background: color-mix(in srgb, var(--act) 12%, var(--panel));
     box-shadow: var(--action-edge);
   }
-  & :is(.orderAction .cta, button.primary):enabled:hover {
+  & :is(.orderAction .cta, button.primary):enabled:not([aria-disabled]):hover {
     background: color-mix(in srgb, var(--act) 18%, var(--panel));
   }
-  & :is(.orderAction .cta, button.primary):enabled:active {
+  & :is(.orderAction .cta, button.primary):enabled:not([aria-disabled]):active {
     background: color-mix(in srgb, var(--act) 24%, var(--panel));
   }
-  & :is(.orderAction .cta, button.primary):disabled {
+  & :is(.orderAction .cta, button.primary):disabled,
+  & .orderAction .cta[type='submit'][aria-disabled] {
     color: var(--dim);
     background: var(--quiet);
     box-shadow: none;
@@ -1283,8 +1274,7 @@
     font-weight: 510;
   }
   @container (max-width:1100px) {
-    & .stripPos small,
-    & .stat5 {
+    & .stripPos small {
       display: none;
     }
   }
@@ -1298,23 +1288,12 @@
       display: none;
     }
   }
-  @container (max-width:760px) {
-    & .stat2 {
-      display: none;
-    }
-  }
-  @container (max-width:650px) {
-    & .stat4 {
-      display: none;
-    }
-  }
   @container (max-width:560px) {
     & .tools {
       gap: 1px;
       padding-inline: 5px;
     }
-    & .tools .ma,
-    & .stat1 {
+    & .tools .ma {
       display: none;
     }
   }
@@ -1403,6 +1382,24 @@
   & .window .spread {
     white-space: nowrap;
   }
+  /* A line of the review that can be taken out: its tick, its words, its figure. */
+  & .window .goes {
+    min-height: 24px;
+    & > input {
+      flex: none;
+      margin: 0;
+    }
+    & > span {
+      flex: 1;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    &[data-off] > :not(input) {
+      color: var(--dim);
+      text-decoration: line-through;
+    }
+  }
   /* A panel can be as narrow as the order box: the words take a second line, the switch keeps its shape. */
   & .window label.spread:has(> input[role='switch']) {
     white-space: normal;
@@ -1419,7 +1416,18 @@
   & .window::backdrop {
     background: var(--veil);
   }
-  & .window > * + * {
+  /* Lies right under a window and over everything else, and takes the presses beside it. */
+  & .windowCover {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+  }
+  /* Never as `* + *`: see `speed/README.md`. */
+  & .window > :where(:not(:first-child)) {
     margin-top: 14px;
   }
   & .title {
@@ -1659,6 +1667,7 @@
   & .resultScale {
     display: flex;
     justify-content: space-between;
+    gap: 12px;
     margin: 3px 0;
     color: var(--dim);
     font-size: var(--sm);
@@ -1673,19 +1682,6 @@
   & .resultScale b {
     font-size: var(--last);
     font-weight: 550;
-  }
-  & .movingProbe {
-    right: 168px;
-    padding: 10px 14px;
-    max-width: 260px;
-    background: var(--glass);
-    backdrop-filter: blur(16px);
-    box-shadow: var(--shadow);
-  }
-  & .movingProbe b {
-    margin-left: 12px;
-    color: var(--warn);
-    font-size: var(--heading);
   }
   & .tag.proposed {
     cursor: ns-resize;
@@ -2628,6 +2624,13 @@
 }
 /* Keep Close visible when the left rail and the entire ledger share a half-screen. */
 .summit {
+  /* Beside an exit for a part of the trade: the whole size has its own column, and "before fees" stands over the table. */
+  @container (max-width:1400px) {
+    & .ledger .ofAll,
+    & .openPositions th > small {
+      display: none;
+    }
+  }
   @container (max-width:1100px) {
     & .ledger :is(th, td):not(:first-child) {
       padding-inline: 5px;
@@ -2935,6 +2938,12 @@
         flex: 1 0 100%;
       }
     }
+  }
+  /* The question of a first order, above its one field. */
+  & .firstQuestion {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--fg);
   }
   & .lossDetails {
     align-self: flex-start;

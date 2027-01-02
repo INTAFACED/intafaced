@@ -3,6 +3,7 @@ import type { TestDatabase } from '@intafaced/db';
 import { formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type UserVenuePosition, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { requestLane } from '../../venue/venue-lane.js';
 import { signalWorld, type SignalWorld, type Steps } from './signal-runs.testkit.js';
 
 const MINUTE = 60_000;
@@ -262,6 +263,165 @@ describe('a strategy while the exchange or the database has a bad moment', () =>
     w.price(57_300);
     await looks(w, 2);
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'daily_loss' });
+  });
+
+  const READS = ['positions', 'openOrders', 'accountSummary', 'fills', 'ownMoves', 'fundingPayments'] as const;
+  type Read = (typeof READS)[number];
+  /** From now on the exchange answers these about this account as it would have until now, and says so. Returns what ends that. */
+  const standsStill = async (w: SignalWorld, run: Run, which: readonly Read[] = READS, value?: unknown) => {
+    const account = { ...w.main, subAccount: run.subAccount };
+    const spies = await Promise.all(
+      which.map(async (name) => {
+        const real = w.venue[name];
+        const ask = async (...args: unknown[]): Promise<unknown> => Reflect.apply(real, w.venue, args);
+        const was = await ask(account, new Date(0));
+        return vi.spyOn(w.venue, name).mockImplementation((async (...args: unknown[]) => {
+          const [of] = args as [{ subAccount: string | null }];
+          if (of.subAccount?.toLowerCase() !== run.subAccount) return ask(...args);
+          return value === undefined ? was : { ...((await ask(...args)) as object), value };
+        }) as never);
+      }),
+    );
+    return () => spies.forEach((spy) => spy.mockRestore());
+  };
+  const opened = (w: SignalWorld) => w.orders('place_orders').different;
+
+  // Catches: a second position for one wish, because every answer of the exchange is from before the first one.
+  it('opens nothing more on answers from before its last order, and goes on once they are newer', async () => {
+    const w = world();
+    const run = await w.start();
+    const moves = await standsStill(w, run);
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    expect(opened(w)).toBe(1);
+    w.wait(1_000);
+    await w.signal(run, 'long', w.now());
+    await looks(w, 3, 1_000);
+    expect(opened(w)).toBe(1);
+    moves();
+    await looks(w, 1);
+    expect(opened(w)).toBe(1);
+    expect((await w.first.store.latestSignal(run))?.outcome).toBe('held');
+  });
+
+  // Catches: a trade that opens although the last one lost what the day had left, because the exchange doesn't list that one yet.
+  it('opens nothing while the exchange does not list its last trade, and then counts it', async () => {
+    const w = world();
+    const run = await holding(w);
+    const lists = await standsStill(w, run, ['fills'], []);
+    w.price(59_000);
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+    w.price(60_000);
+    w.wait(MINUTE);
+    await w.signal(run, 'long');
+    await looks(w, 3);
+    expect(opened(w)).toBe(1);
+    lists();
+    await looks(w, 1);
+    expect(opened(w)).toBe(2);
+  });
+
+  // Catches: money that came in and isn't listed yet, taken for what the idea made, so that its loss of today isn't seen.
+  it('opens nothing while money is on its account that the exchange does not explain', async () => {
+    const w = world();
+    const run = await w.start({ money: '3000' });
+    const lists = await standsStill(w, run, ['ownMoves']);
+    const moved = w.sent.map(({ intent }) => intent).find((intent) => intent.kind === 'sub_account_transfer');
+    if (!moved) throw new Error('no money was moved to it');
+    await w.atTheExchange({ ...moved, amount: a('60'), moveKey: `test:move:${run.runId}` }, null);
+    await w.signal(run, 'long');
+    await looks(w, 3);
+    expect(opened(w)).toBe(0);
+    lists();
+    await looks(w, 1);
+    expect(opened(w)).toBe(1);
+  });
+
+  // Catches: a limit that is reached and closes nothing, or a trade on an old price, because the exchange's clock is not ours.
+  it.each([-16_000, 16_000])('closes at the last price there is and opens nothing while the exchange’s clock is %s ms off', async (off) => {
+    const w = world();
+    const [limited, waits] = [await holding(w, WIDE), await w.start()];
+    await mayLose(w, limited, '30');
+    const ask = w.venue.book.bind(w.venue);
+    const clock = vi.spyOn(w.venue, 'book').mockImplementation(async (...args) => {
+      const told = await ask(...args);
+      const at = new Date(w.now().getTime() + off);
+      return { ...told, asOf: at, reportedAt: at };
+    });
+    w.price(57_500);
+    await w.signal(waits, 'long');
+    await looks(w, 3);
+    expect(await w.state(limited)).toEqual({ state: 'stopped', endReason: 'daily_loss' });
+    expect(await w.look(limited.subAccount)).toMatchObject(FLAT);
+    await exact(w, limited);
+    expect((await w.look(waits.subAccount)).fills).toEqual([]);
+    clock.mockRestore();
+    w.wait(MINUTE);
+    await w.signal(waits, 'long');
+    await looks(w, 1);
+    expect((await w.look(waits.subAccount)).positions).toHaveLength(1);
+  });
+
+  // Catches: an idea that is called over while an order placed by hand on its account can still open something that nobody closes.
+  it.each(['fills', 'is cancelled'] as const)('is over only once an order placed by hand there %s', async (how) => {
+    const w = world();
+    const run = await holding(w);
+    const order = w.byHand('buy', '0.01', { type: 'limit', timeInForce: 'GTC', price: a('50000') });
+    await w.atTheExchange(order, run.subAccount);
+    await stop(w, run);
+    await looks(w, 3);
+    const said = async () => (await w.said(run)).join('\n');
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+    expect(await said()).toContain('is still open on its account');
+    expect(await said()).not.toContain('Nothing of this run is open');
+    if (how === 'fills') w.price(49_900);
+    else await w.atTheExchange({ kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: order.clientOrderKey }, run.subAccount);
+    await looks(w, 3);
+    expect(await w.look(run.subAccount)).toMatchObject({ ...FLAT, fills: { length: how === 'fills' ? 4 : 2 } });
+    expect(await said()).toContain('Nothing of this run is open');
+    await exact(w, run);
+  });
+
+  // Catches: a close that waits behind whatever only looks, or behind a new order, while the exchange has little room for questions.
+  it('asks for a way out before everything else, and opens before whatever only looks', async () => {
+    const w = world();
+    const lanes: (string | null)[] = [];
+    w.wire.submit = async ({ intent }, forward) => {
+      lanes.push(`${intent.kind}: ${requestLane()}`);
+      return forward();
+    };
+    const [out, stopped] = [await holding(w), await holding(w)];
+    w.wait(MINUTE);
+    await w.signal(out, 'flat');
+    await stop(w, stopped);
+    const ask = w.venue.book.bind(w.venue);
+    vi.spyOn(w.venue, 'book').mockImplementation(async (...args) => {
+      lanes.push(`price: ${requestLane()}`);
+      return ask(...args);
+    });
+    lanes.splice(0, lanes.length, ...lanes.filter((one) => one?.startsWith('place_orders')));
+    await looks(w, 2);
+    expect(lanes.slice(0, 2)).toEqual(['place_orders: order', 'place_orders: order']);
+    expect(new Set(lanes.slice(2))).toEqual(new Set(['price: exit', 'place_order: exit']));
+  });
+
+  // Catches: an order as large as an old limit allowed, sent after its person made that limit tighter.
+  it.each(['its own', 'the day of its person'] as const)('sends nothing that was judged by a limit changed since: %s', async (which) => {
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'long');
+    const held = (await w.first.store.limits(run, w.now()))?.limits;
+    if (!held) throw new Error('no limits');
+    const ask = w.venue.prepare.bind(w.venue);
+    vi.spyOn(w.venue, 'prepare').mockImplementation(async (...args) => {
+      if (which === 'its own') await w.first.store.changeLimits(run, { ...held, maxOrder: a('100') }, w.now());
+      else await w.setPersonLimit('5');
+      return ask(...args);
+    });
+    await looks(w, 2);
+    expect(opened(w)).toBe(0);
+    expect((await w.first.store.latestSignal(run))?.outcome).toContain('a limit was changed right before it was sent');
+    expect(await w.first.store.unsettled(run)).toEqual([]);
   });
 
   // Catches: any one question to the database that fails once, and after it a second order, a position without its stop, or one that nobody closes.

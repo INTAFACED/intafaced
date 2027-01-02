@@ -1,7 +1,9 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
-import { dec, str, sub, times, ZERO } from '../../../data/decimal';
+import { venuePublicFeesSchema, type VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
+import { add, dec, str, sub, times, ZERO } from '../../../data/decimal';
 import { begins } from '../../base/begins.ts';
+import { someRead } from '../../base/known';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
@@ -26,10 +28,13 @@ import { later } from '../later';
 import { feesIn } from '../rest/fees';
 import { ourWayOut, type SoFar } from '../orders/so-far';
 import { oursOn } from '../our-fee';
+import { handsIn, isHandedIn, isHandedInHome } from '../moves/sending/hands-in';
+import { ownFee } from '../moves/sending/own-fee';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
-import { keeperOf, stays } from '../moves/sending/ways';
-import { api, owner, venueSays, venueStatus } from '../services';
+import { costOf, keeperOf, stays } from '../moves/sending/ways';
+import { asKnown } from '../market';
+import { answered, api, firstStep, owner, read, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
@@ -48,14 +53,14 @@ import {
 } from './activity';
 import { COPY_UNREAD, copyStands } from './copied';
 import { unexplained } from './coins';
-import { becauseOf, flying, gaps, holdings, mayLeave, places } from './index';
-import { listed, passing, type Listed } from './lists';
+import { becauseOf, elsewhere, flying, gaps, holdings, landed, mayLeave, places } from './index';
+import { feeCoinFrom, listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
 import { cameIn, isDollar, within } from './past';
-import { depositRoute, intoSpending, spending, wallet, summary as paydaySummary } from './reads';
+import { depositRoute, intoSpending, spending, staysHome, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
 import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
 import { unlisted, unlistedInWallet } from './unlisted';
@@ -93,7 +98,7 @@ function missing(get: Get, lists: Listed): string[] {
   const closed = lists.gaps.flatMap((one) => (one.unconnected ? [one.words] : []));
   const beside = lists.orders?.note ? [lists.orders.note] : [];
   const networks = lists.passages.flatMap(({ network, chainId, from, coins }) => [
-    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`What moves in your wallet on ${network} isn’t listed`] : []),
+    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`Your wallet transfers on ${network} aren’t listed`] : []),
     ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
     ...(from !== null && coins ? [`On ${network} only ${coins.join(', ')} is listed`] : []),
   ]);
@@ -114,16 +119,13 @@ const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => 
   };
 });
 /** What their picture of now still counts as on its way. */
-const flies = (get: Get): readonly string[] => {
-  const now = get(flying);
-  return 'value' in now ? now.value : [];
-};
+const flies = (get: Get): readonly string[] => [...someRead(get(flying))];
 /** Their lines say so too, for the few seconds until the wallet shows it. Without one of them the same list goes on. */
 const inFlight = (rows: readonly Row[], ids: readonly string[]): readonly Row[] =>
   rows.some((one) => one.state === 'done' && isFlying(one.id, ids))
     ? rows.map((one) => (one.state === 'done' && isFlying(one.id, ids) ? { ...one, state: 'on its way' as const } : one))
     : rows;
-const OLDER = 'What older trades paid in funding is still being read';
+const OLDER = 'Funding of older trades is still loading';
 type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[]; copied: boolean };
 const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
   const orders = new Map<string, string>();
@@ -193,7 +195,7 @@ const told = derive((get): Answer<Told> => {
       unshared,
       gaps: missing(get, lists.value),
       coming: [
-        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
+        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still loading'] : []),
         ...gaps.flatMap((one) => (one.unconnected ? [] : [one.words])),
       ],
       silent: isCopied ? gaps.filter((one) => one.of === 'trading') : gaps,
@@ -238,7 +240,7 @@ export const weekFees = part((get): Answer<readonly Paid[]> => {
   return out === null ? map(now, ({ rows }) => feesSince({ rows, since: WEEK_AGO })) : unread(out);
 });
 
-const JUST_NOW = 'What came in or went out just now is still being read';
+const JUST_NOW = 'Your latest transfers are still loading';
 /** Money came or went so lately that a list which has to tell of it doesn't yet. Both are always asked: they remember what lay there before. */
 const isJustNow = (get: Get, { likely }: Pick<Told, 'likely'>): boolean => [get(unlisted), get(unlistedInWallet), likely].some(Boolean);
 
@@ -420,7 +422,7 @@ const years = part((get): Answer<readonly Year[]> => {
   if (late) return LOADING;
   if (silent[0]) return unread(silent[0].words);
   if (fills >= MOST_FILLS)
-    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so a year can’t be added up.' };
+    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so yearly totals are unknown.' };
   const why = uncounted(rows);
   if (why !== null) return { missing: 'unread', why };
   return { ...now, value: yearsKept({ rows, trades, today: begins(Date.now(), 'day') }) };
@@ -430,7 +432,9 @@ const years = part((get): Answer<readonly Year[]> => {
 
 export const payPlan = part(paydaySummary);
 export const payFills = part((get) => map(get(listed), ({ fills }) => account.fillsOf(fills)));
-const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
+const moves = part((get): Answer<readonly Move[]> =>
+  map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get), [...someRead(get(landed))])),
+);
 /** Without the trades, which can take a while: those of the exchange's lists that say what came into trading and what left it, or nothing. */
 const crossed = part((get): Answer<readonly Move[]> =>
   map(get(passing), (rows) => movesOf(rows, Date.now()).filter((one) => one.from.where === 'trading' || one.to.where === 'trading')),
@@ -449,6 +453,8 @@ const ways = part((get): Answer<readonly Way[]> => {
   const [networks, route, bank] = [wallet(get), depositRoute(get), spending(get)];
   const terms = has(now) ? account.terms(now.value.asset)(get) : now;
   const into = bank ? intoSpending(get) : null;
+  // Not read yet, or not running: then the wallet pays its network itself, and the review asks once more.
+  const byUs = get(handsIn);
   const parts: readonly Answer<unknown>[] = [
     route,
     terms,
@@ -464,12 +470,19 @@ const ways = part((get): Answer<readonly Way[]> => {
       exchange: keeperOf(up) ?? 'the exchange',
       route,
       networks,
+      ownFee: (chainId) => {
+        const now = answered(get(ownFee(address, chainId)));
+        return has(now) ? now.value : null;
+      },
+      sentByUs: (coin) => has(byUs) && isHandedIn(byUs.value, address, coin),
+      movedByUs: (coin) => has(byUs) && isHandedInHome(byUs.value, address, coin),
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
       because: has(now) ? becauseOf(now.value) : [],
       stays: stays(up),
       dollar: has(now) ? coinName(now.value.asset) : 'USDC',
       terms,
       spending: bank && has(bank) ? { label: bank.value.label, leaves: bank.value.leaves } : null,
+      staysHome: staysHome(get),
       into: into && has(into) && into.value ? { ...into.value, ...soonOf(into.value, get) } : null,
     }),
     at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),
@@ -491,7 +504,7 @@ const said = (one: Bps | undefined) => (one?.known ? share(one.value) : null);
  * (`coins`), which the list of markets doesn't hold, and of a coin we take our part only when it is sold.
  */
 export function ratesOf(
-  markets: readonly Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps' | 'feeTerms'>[],
+  markets: readonly (Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps'> & Partial<Pick<VenueMarket, 'feeTerms'>>)[],
   { trade, sale }: { readonly trade: Dec; readonly sale: Dec | null },
   coins?: { readonly makerFeeBps: Bps; readonly takerFeeBps: Bps },
 ): Fees['trading'] {
@@ -515,40 +528,86 @@ export function ratesOf(
   }
   return [...groups.values()].sort((a, b) => b.markets.length - a.markets.length);
 }
+type Tiers = VenuePublicFees['value']['schedule']['tiers'];
+/** The first step down above this volume, with our part in it. Null: there is none, or the exchange doesn't say what it costs. */
+function nextTier(tiers: Tiers, volume: Dec, ours: Dec): Fees['next'] {
+  const next = (tiers ?? []).find((one) => (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
+  const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];
+  return next && now !== null && waits !== null
+    ? { volume: next.fromVolume, now: { exchange: now, ours }, waits: { exchange: waits, ours } }
+    : null;
+}
+/** How much less of our part an order pays that can only wait. Nothing at all where it pays the same. */
+function postOnly(up: Parameters<typeof oursOn>[0], ours: Dec): Pick<Fees, 'postOnly'> {
+  const less = sub(dec(ours) ?? ZERO, dec(share(oursOn(up, 'waits'))) ?? dec(ours) ?? ZERO);
+  return less > ZERO ? { postOnly: str(less) } : {};
+}
+const OURS_UNKNOWN = { missing: 'unread', why: 'Our trading fee is unknown right now.' } as const;
+
+const publicFees = read(
+  'next-public-fees',
+  (signal) => api.read().rest('/venue/fees', venuePublicFeesSchema, { signal }),
+  600_000,
+  undefined,
+  10_000,
+);
+/** What somebody would pay who has traded nothing yet: for whoever has no account here to ask about. */
+export function feesForAnybody({ schedule, ours, markets, withdrawal }: VenuePublicFees['value']): Fees | null {
+  const up = { builder: ours && { ...ours, address: '' } };
+  const trade = ours ? share(oursOn(up, 'trade')) : '0';
+  if (trade === null) return null;
+  const leaving = withdrawal?.asset === 'USDC' ? costOf({ fees: withdrawal }) : null;
+  return {
+    trading: ratesOf(markets, { trade, sale: ours ? share(oursOn(up, 'sale')) : '0' }),
+    ...postOnly(up, trade),
+    volume: null,
+    next: nextTier(schedule.tiers, '0', trade),
+    agreed: null,
+    ...(leaving === null ? {} : { leaving: str(add(leaving.networkFee, leaving.beside)) }),
+  };
+}
+
 const fees = part((get): Answer<Fees> => {
+  if (get(firstStep)) {
+    const now = answered(get(publicFees));
+    if (!has(now)) return now;
+    const value = feesForAnybody(now.value);
+    return value ? { ...now, value } : OURS_UNKNOWN;
+  }
   const { up } = get(venueStatus);
   const costs = account.tier(get);
   if (!up) return has(costs) ? LOADING : costs;
   // no agreement at all means that we take nothing. One that can't be read is not that
   const ours = up.builder ? share(oursOn(up, 'trade')) : '0';
-  if (ours === null) return { missing: 'unread', why: 'What we take of a trade can’t be read right now.' };
+  if (ours === null) return OURS_UNKNOWN;
   return all([costs, get(account.ownListing), account.feeMost(get)], (tier, markets, most) => {
     const volume = tier.account?.volume.known ? tier.account.volume.value : null;
-    const next = (tier.schedule.tiers ?? []).find((one) => volume !== null && (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
-    const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];
     const limit = dec(most);
     const agreed = limit === null || limit === ZERO ? undefined : most;
     // A coin is sold at no more than they agreed to, as in its review.
     const sale = up.builder ? share(ourWayOut({ status: up, feeAgreed: agreed }, 'sale')) : '0';
-    const less = sub(dec(ours) ?? ZERO, dec(share(oursOn(up, 'waits'))) ?? dec(ours) ?? ZERO);
     return {
       trading: ratesOf(markets, { trade: ours, sale }, tier.account?.spot),
-      ...(less > ZERO ? { postOnly: str(less) } : {}),
+      ...postOnly(up, ours),
       volume,
-      next:
-        next && now !== null && waits !== null
-          ? { volume: next.fromVolume, now: { exchange: now, ours }, waits: { exchange: waits, ours } }
-          : null,
+      next: volume === null ? null : nextTier(tier.schedule.tiers, volume, ours),
       agreed: agreed === undefined ? null : share(agreed),
     };
   });
 });
 
-/** Nobody is asked before there is money to trade with, or once the exchange knows who brought them. */
+/** So many trades they closed before we ask: who never traded can't know what an exchange's fee is, and this answer stands for good. */
+const TRADED = 10;
+/** Nobody is asked before they have traded for a while, without money to trade with, or once the exchange knows who brought them. */
 const referral = part((get): Answer<Referral | null> => {
-  if (!get(venueStatus).up?.referralCode) return { value: null, at: 0 };
-  return all([account.summary(get), account.referral(get)], (now, { referredBy, takesOff, pays }) =>
-    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
+  const none = { value: null, at: 0 };
+  if (!get(venueStatus).up?.referralCode) return none;
+  // Beside a copied account the trades in the lists are somebody else's.
+  const copied = copyStands(get);
+  if (!has(copied)) return copied;
+  if (copied.value) return none;
+  return all([account.summary(get), account.referral(get), asKnown(get(everyTrade))], (now, { referredBy, takesOff, pays }, { length }) =>
+    !referredBy && length >= TRADED && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
   );
 });
 
@@ -556,7 +615,7 @@ const referral = part((get): Answer<Referral | null> => {
 
 type Paper = { name: string; type: string; text: string };
 const CSV = 'text/csv;charset=utf-8';
-const NOT_YET: Refused = { refused: 'money.unread', words: 'It can’t be read right now. Try again in a moment.' };
+const NOT_YET: Refused = { refused: 'money.unread', words: 'This can’t be read right now. Try again in a moment.' };
 const ready = <T>(one: Live<T>): T | null => {
   const now = one.read();
   return 'value' in now ? now.value : null;
@@ -658,7 +717,9 @@ export const moneyWith = (sending: Sending = closed, taxAs?: Money['taxAs']): Mo
   places,
   mayLeave,
   gaps,
+  elsewhere,
   ways,
+  feeCoinFrom,
   moves,
   crossed,
   move: moveOn,

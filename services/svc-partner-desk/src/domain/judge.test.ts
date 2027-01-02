@@ -68,6 +68,21 @@ describe('single histories', () => {
   const ask = (readings: Reading[], trades: Trade[], more: Partial<Question> = {}): Told['verdict'] =>
     judge({ ...day, readings, trades, ...more });
 
+  // Catches: a first reading that is thrown away because the exchange's clock was known only to five minutes, and one that is believed without knowing that
+  // the trade came after it.
+  it('a first reading counts when the terms of the trade are younger than it, and only then', () => {
+    const unsure = (held: Amount): Reading => ({ started: 0, at: 5 * MINUTE, begunNo: 1, endedNo: 2, total: held });
+    const first = (termsNo: number | null) => trade(MINUTE, { seenNo: 5, sentNo: null, termsNo });
+    const end = (held: Amount): Reading => ({ started: 26 * HOUR, at: 26 * HOUR + 5, begunNo: 9, endedNo: 10, total: held });
+    expect(ask([unsure(0n), end(quarter)], [first(3)])).toMatchObject({ result: 'matched', difference: 0n });
+    // What the address had before belongs to nobody's trade here.
+    expect(ask([unsure(quarter), end(quarter + quarter)], [first(3)])).toMatchObject({ result: 'matched', othersPaid: true });
+    for (const unknown of [null, 1]) expect(ask([unsure(0n), end(quarter)], [first(unknown)])).toMatchObject({ result: 'not_checkable' });
+    // The payment never came: that is said, and not that it matched.
+    const late = { ...end(0n), started: 27 * HOUR, at: 27 * HOUR + 5, begunNo: 11, endedNo: 12 };
+    expect(ask([unsure(0n), end(0n), late], [first(3)])).toMatchObject({ result: 'mismatch', difference: -quarter });
+  });
+
   it('the sums agree: matched, and what that proves always stands next to it', () => {
     const v = ask([reading(10, 0n), reading(HOUR, quarter), reading(26 * HOUR, quarter)], [trade(30 * MINUTE)]);
     expect(v).toMatchObject({ result: 'matched', final: true, difference: 0n, othersPaid: false });

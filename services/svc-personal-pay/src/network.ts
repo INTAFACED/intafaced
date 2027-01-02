@@ -3,6 +3,16 @@ import {
   DEPLOYER,
   LINK_VAULT_ABI,
   linkId,
+  PAY_ONCE_ABI,
+  PRACTICE_HOUSE,
+  payOnceAddress,
+  payOnceDeployment,
+  payTogetherAddress,
+  payTogetherDeployment,
+  walletCardAddress,
+  walletCardDeployment,
+  moreCardsAddress,
+  moreCardsDeployment,
   vaultAddress,
   vaultDeployment,
   type LinkTerms,
@@ -20,9 +30,11 @@ import {
   http,
   parseAbi,
   parseEther,
+  parseEventLogs,
   verifyTypedData,
   type Address,
   type Hex,
+  type PrivateKeyAccount,
   type PublicClient,
 } from 'viem';
 import type { Settings } from './env.js';
@@ -41,6 +53,13 @@ export const TOKEN_ABI = parseAbi([
   'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
   'function cancelAuthorization(address authorizer, bytes32 nonce, bytes signature)',
 ]);
+/** What a pool says of its shares (ERC-20 with ERC-2612). */
+const SHARES_ABI = parseAbi([
+  'function allowance(address owner, address spender) view returns (uint256)',
+  'function nonces(address owner) view returns (uint256)',
+]);
+/** An allowance of ours is never used up: it is this or none. */
+const ENOUGH = 2n ** 255n;
 const DOMAIN_TYPES = [
   { name: 'name', type: 'string' },
   { name: 'version', type: 'string' },
@@ -75,9 +94,10 @@ const traceOf = (log: { transactionHash: Hex; blockNumber: bigint; blockHash: He
   block: log.blockNumber,
   blockHash: log.blockHash,
 });
+const SPEND_STATES = ['none', 'held', 'paid', 'returned'] as const;
 const LINK_STATES = ['none', 'open', 'collected', 'returned'] as const;
 
-const PAGE = 5_000n;
+export const PAGE = 5_000n;
 const MOST_PAGES = 400;
 /** Looks for something that the newest block says is there, from the newest blocks backwards: it is nearly always in the first page. */
 async function back<T>(head: Head, look: (range: { fromBlock: bigint; toBlock: bigint }) => Promise<T | undefined>): Promise<T> {
@@ -95,6 +115,13 @@ async function back<T>(head: Head, look: (range: { fromBlock: bigint; toBlock: b
 /** Everything we ask the network, and everything people sign for it. */
 export class Network {
   readonly vault: Address;
+  /** Our contract for payments to a partner. Where nobody said whom our part belongs to, it is never there: `spendsThere`. */
+  readonly pay: Address;
+  readonly card: Address;
+  /** Puts a payment in with a part of it out of savings. */
+  readonly together: Address;
+  /** For one purchase, and shared. */
+  readonly moreCards: Address;
   private readonly blocks = new Blocks({
     byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
     byHash: (blockHash) => this.client.getBlock({ blockHash }),
@@ -105,6 +132,10 @@ export class Network {
     readonly domain: TokenDomain,
   ) {
     this.vault = vaultAddress(at.token, LONGEST_LINK);
+    this.pay = payOnceAddress(at.token, at.house ?? undefined);
+    this.card = walletCardAddress(this.pay);
+    this.together = lowerHex(payTogetherAddress(this.pay));
+    this.moreCards = moreCardsAddress(this.pay);
   }
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
@@ -139,14 +170,33 @@ export class Network {
     return new Network(client, at, domain);
   }
 
-  /** Links need the contract. Only the one address that proves how it was made counts. */
-  async hasVault(): Promise<boolean> {
-    return ((await this.client.getCode({ address: this.vault })) ?? '0x') !== '0x';
+  /** Our contracts, and what makes each. Only the one address that proves how it was made counts. */
+  readonly contracts = (
+    practice = false,
+    together = false,
+  ): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
+    { at: this.vault, making: { to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) } },
+    ...(this.at.house === null
+      ? []
+      : [
+          ...(practice && this.at.house === PRACTICE_HOUSE
+            ? [{ at: this.card, making: { to: DEPLOYER, data: walletCardDeployment(this.pay) } }]
+            : []),
+          { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } },
+          ...(together ? [{ at: this.together, making: { to: DEPLOYER, data: payTogetherDeployment(this.pay) } }] : []),
+          // After the one that it asks for its dollars when it is made.
+          ...(practice && this.at.house === PRACTICE_HOUSE
+            ? [{ at: this.moreCards, making: { to: DEPLOYER, data: moreCardsDeployment(this.pay) } }]
+            : []),
+        ]),
+  ];
+  spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
+  async isThere(address: Address): Promise<boolean> {
+    return ((await this.client.getCode({ address })) ?? '0x') !== '0x';
   }
-  readonly vaultMaking = () => ({ to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) });
 
-  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
-  async practise(relayer: Address): Promise<void> {
+  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It takes a key of ours, never an address. */
+  async practise({ address: relayer }: PrivateKeyAccount): Promise<void> {
     const version = await this.client.request({ method: 'web3_clientVersion' });
     if (!/^anvil\//i.test(version)) throw new Error('personal_pay.practice_refused: that node is no practice network');
     const anvil = createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) });
@@ -172,6 +222,15 @@ export class Network {
   async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint; readonly hash: Hex }> {
     const { number: block, hash } = await this.client.getBlock({ blockTag: 'latest' });
     return { has: await this.balance(of, hash), block, hash };
+  }
+  /** The number of the permit by which our contract may take shares of theirs in this pool. Null: it may already. */
+  async sharesNonce(pool: Address, of: Address): Promise<bigint | null> {
+    const at = { address: pool, abi: SHARES_ABI } as const;
+    const [allowed, nonce] = await Promise.all([
+      this.client.readContract({ ...at, functionName: 'allowance', args: [of, this.together] }),
+      this.client.readContract({ ...at, functionName: 'nonces', args: [of] }),
+    ]);
+    return allowed >= ENOUGH ? null : nonce;
   }
   balance(of: Address, blockHash?: Hex): Promise<bigint> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
@@ -250,6 +309,80 @@ export class Network {
     });
     const to = log.eventName === 'Claimed' ? lowerHex(log.args.to) : null;
     return { is, to, trace: traceOf(log) };
+  }
+
+  /** Where the dollars of a payment to a partner are, as our contract says it at this block. */
+  async spendAt(
+    { payer, id }: { payer: Address; id: Hex },
+    head: Head,
+  ): Promise<{ is: 'held' | 'paid' | 'returned'; trace: Trace } | null> {
+    const pay = { address: this.pay, abi: PAY_ONCE_ABI } as const;
+    const [, , state] = await this.client.readContract({ ...pay, functionName: 'payments', args: [id], blockNumber: head.block });
+    const is = SPEND_STATES[state] ?? 'none';
+    if (is === 'none') {
+      // Its number taken away: it can't go in any more, and nothing left.
+      const log = await this.usedAt({ from: payer, nonce: id }, head);
+      return log === null ? null : { is: 'returned', trace: traceOf(log) };
+    }
+    const eventName = is === 'held' ? 'Held' : is === 'paid' ? 'Paid' : 'Returned';
+    const log = await back(head, async (range) => {
+      const [found] = await this.client.getContractEvents({ ...pay, ...range, args: { id }, strict: true, eventName });
+      return found;
+    });
+    return { is, trace: traceOf(log) };
+  }
+  /** What its partner looks at before they pay: whether the dollars wait in our contract at the newest block. */
+  async isHeld(id: Hex): Promise<boolean> {
+    const [, , state] = await this.client.readContract({ address: this.pay, abi: PAY_ONCE_ABI, functionName: 'payments', args: [id] });
+    return SPEND_STATES[state] === 'held';
+  }
+  /**
+   * Whether this refund has arrived. Only our contract's own word in that transaction counts: whoever has the partner's key can use the number up at the token
+   * for something else. `null`: nobody has used it, so it can still come.
+   */
+  async refundAt(
+    { partner, number, id, back: units, before }: { partner: Address; number: Hex; id: Hex; back: bigint; before: bigint },
+    head: Head,
+  ): Promise<{ arrived: boolean; trace: Trace } | null> {
+    const log = await this.usedAt({ from: partner, nonce: number }, head);
+    if (log === null) return null;
+    const trace = traceOf(log);
+    if (log.eventName === 'AuthorizationCanceled') return { arrived: false, trace };
+    // The receipt has all that the transaction wrote, or isn't there. A list of events can be short of some.
+    const { blockHash, logs } = await this.client.getTransactionReceipt({ hash: log.transactionHash });
+    if (blockHash !== log.blockHash) throw new Error('the refund has moved to another block');
+    const said = parseEventLogs({ abi: PAY_ONCE_ABI, eventName: 'Refunded', logs, args: { id } });
+    const arrived = said.some(
+      (one) => lowerHex(one.address) === lowerHex(this.pay) && one.args.amount === units && one.args.refunded === before + units,
+    );
+    return { arrived, trace };
+  }
+  /** How much of a payment has come back, by the newest block or by this one, as our contract says it. The number of the next refund follows from it. */
+  async refundedOf(id: Hex, blockNumber?: bigint): Promise<bigint> {
+    const pay = { address: this.pay, abi: PAY_ONCE_ABI } as const;
+    const [, , , , , , , refunded] = await this.client.readContract({
+      ...pay,
+      functionName: 'payments',
+      args: [id],
+      ...(blockNumber !== undefined && { blockNumber }),
+    });
+    return refunded;
+  }
+  /** Every refund that our contract made in these blocks, whoever handed it in. */
+  async refundsIn(range: { fromBlock: bigint; toBlock: bigint }) {
+    const logs = await this.client.getContractEvents({
+      address: this.pay,
+      abi: PAY_ONCE_ABI,
+      eventName: 'Refunded',
+      ...range,
+      strict: true,
+    });
+    return logs.map((log) => ({
+      id: log.args.id,
+      back: log.args.amount,
+      before: log.args.refunded - log.args.amount,
+      trace: traceOf(log),
+    }));
   }
 
   readonly linkIdOf = (t: LinkTerms): Hex => linkId({ chainId: this.at.chainId, vault: this.vault }, t);

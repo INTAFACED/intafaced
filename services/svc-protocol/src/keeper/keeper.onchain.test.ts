@@ -8,6 +8,7 @@ import {
   hashTypedData,
   http,
   keccak256,
+  parseAbiItem,
   parseEther,
   zeroAddress,
   type Address,
@@ -115,7 +116,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       since: (chainId, account) => store.since(chainId, account),
       vouches: memoryVouches(),
       mayHandIn: (who) => (counted.push(who), true),
-      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, peopleOf: async () => [] }),
+      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, stop: { stopped: async () => false }, peopleOf: async () => [] }),
       paysNobody: async () => false,
       whichWallet: whichWallet({ made: async () => [daily.address, ...more], all: async () => [daily.address, ...more] }),
       sends,
@@ -467,6 +468,12 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(story.state).toMatchObject({ disputedUntil: null, stand: 1, claim: '4' });
     expect(story.tokens.find((one) => one.token === coin)).toMatchObject({ perDay: '0', perPayee: '0', left: '0' });
     expect(story.waiting).toEqual([]);
+    // The app compares these with the wallet's: of one block that isn't the payment's own, money would count twice or not at all.
+    const { block } = await clients.publicClient
+      .getTransactionReceipt({ hash: story.changes[0]!.tx as Hex })
+      .then((one) => ({ block: one.blockNumber }));
+    expect(story.changes[0]!.block).toBe(Number(block));
+    expect(story.block).toBeGreaterThanOrEqual(Number(block));
     expect(story.changes.map((one) => one.what)).toEqual([
       'paid',
       'asked',
@@ -503,7 +510,19 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await handedIn(owner, call('setDaily', [safe, key.address]))).toBe('not yours');
     expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('done');
     // What the everyday key has left is counted out of the contract's own memory, and what it tells one address is never more.
-    const held0 = (await look()).tokens.find((one) => one.token === coin);
+    const seen = await look();
+    const held0 = seen.tokens.find((one) => one.token === coin);
+    // Catches: a payment that lies there and isn't told, or told with another block. The app would count it twice until the exchange says that it arrived.
+    expect(seen.came).toMatchObject({ tokens: [coin] });
+    const [given] = await clients.publicClient.getLogs({
+      address: coin,
+      event: parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)'),
+      args: { from: zeroAddress, to: safe },
+      fromBlock: BigInt(story.block!) + 1n,
+    });
+    expect(seen.came!.all.at(-1)).toMatchObject({ token: coin, from: zeroAddress, amount: '1000' });
+    expect(seen.came!.all.at(-1)).toMatchObject({ tx: given!.transactionHash, block: Number(given!.blockNumber) });
+    expect(seen.came!.since).toBeLessThanOrEqual(seen.came!.all[0]!.at);
     expect(held0).toMatchObject({ symbol: 'USDT', decimals: 6, holds: '1000', perDay: '100', perPayee: '60', caps: [] });
     await later(27n * 3_600n);
     expect(await handedIn(key, call('pay', [safe, coin, shop, 61n]))).toBe('over limit 60');

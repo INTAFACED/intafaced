@@ -15,7 +15,9 @@ import {
   mergeEdges,
   NEXT_SHARDS,
   onlyNextFront,
+  packagesReached,
   readEdges,
+  readerShards,
   reachesLook,
   runsEverything,
   SHARD_COUNT,
@@ -220,6 +222,17 @@ test("until the launch a change in the app's own folder alone waits for its own 
     NEXT_SHARDS,
     NEXT_SHARDS.map((_, i) => `next ${i + 1}/${NEXT_SHARDS.length}`),
   );
+  // Catches: #20992, #22106 and #22119, each green alone: what they changed is read by tests of another package, which only main ran.
+  const holds = (ids) => ids.flatMap((id) => SHARD_LIST_FOR_TEST[Number(id.split('/')[0]) - 1].names);
+  for (const [file, reader] of [
+    ['apps/customer/src/next/live/protected/index.ts', '@intafaced/svc-protocol'],
+    ['apps/customer/src/next/base/at-stake.ts', 'intafaced-answers'],
+  ]) {
+    const tested = packagesReached([file]);
+    assert(tested.includes(reader), `${file} is read by ${reader}`);
+    assert(holds(readerShards(tested)).includes(reader), `a change of ${file} runs the tests of ${reader}`);
+  }
+  nodeAssert.deepEqual(readerShards(['@intafaced/customer']), [], 'the app itself stays in its own pieces');
   const ci = readFileSync(join(ROOT_FOR_TEST, '.github/workflows/ci.yml'), 'utf8');
   const paths = /echo '([^']+)' > "\$RUNNER_TEMP\/only\.txt"/.exec(ci)[1].split(' ');
   nodeAssert.deepEqual(paths, ['src/next/', 'src/app/next-door.test.ts']);

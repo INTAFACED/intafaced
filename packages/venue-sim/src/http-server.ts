@@ -78,11 +78,6 @@ function testMakerKey(name: string) {
 }
 const makerKeys = new Map<string, ReturnType<typeof privateKeyToAccount>>();
 
-export interface TestVenueHttpOptions {
-  readonly sim: TestVenueSimulator;
-  readonly deposit?: UserVenueDepositRoute | null;
-}
-
 type Answer = readonly [status: number, body: unknown];
 
 function account(body: Record<string, unknown>): UserVenueAccount {
@@ -1225,7 +1220,15 @@ async function route(
     }
     case '/test/settle-withdrawals':
       if (body.nonce !== undefined)
-        return { settled: sim.settleWithdrawal(account(body), str(body, 'nonce'), { outcome: 'done' }) ? 1 : 0, label: 'TEST' };
+        return {
+          settled: sim.settleWithdrawal(account(body), str(body, 'nonce'), {
+            outcome: 'done',
+            ...(body.txHash === undefined ? {} : { txHash: str(body, 'txHash') }),
+          })
+            ? 1
+            : 0,
+          label: 'TEST',
+        };
       return { settled: sim.settleWithdrawals(), label: 'TEST' };
     case '/test/set-mark': {
       const price = body.price;

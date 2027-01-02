@@ -1,13 +1,13 @@
+import { TRADE_BIG_DATES } from '@intafaced/contracts/trade-big-dates-procedures';
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
 import { TRADE_DAY_RATES } from '@intafaced/contracts/trade-day-rates-procedures';
 import { TRADE_DAY_LINES } from '@intafaced/contracts/trade-day-lines-procedures';
 import { TRADE_HOURLY_RSI } from '@intafaced/contracts/trade-hourly-rsi-procedures';
 import { TRADE_MARKET_DAYS } from '@intafaced/contracts/trade-market-days-procedures';
+import { unsetBigDates, type BigDatesReader } from './market-facts/big-dates.js';
 import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
 import { unsetDayRates, type DayRatesReader } from './market-facts/day-rates.js';
 import { asFactsTrpc } from './market-facts/outside-json.js';
-import type { RecurringBuys } from './recurring/recurring-buys.js';
-import { recurringRouter } from './recurring/router.js';
 import { NO_DAY_LINES, type DayLinesReader } from './venue/venue-day-lines.js';
 import type { VenueRiskAlerts } from './venue/risk-alerts.js';
 import { riskAlertsRouter } from './venue/risk-alerts-router.js';
@@ -209,6 +209,7 @@ function toTrpcError(err: unknown): TRPCError {
 export interface DeskFacts {
   readonly coins: CoinFactsReader;
   readonly dayRates: DayRatesReader;
+  readonly bigDates: BigDatesReader;
   readonly dayLines: DayLinesReader;
 }
 
@@ -227,7 +228,6 @@ export function createTradeRouter(
   venueActivity?: OwnVenueActivityDeps,
   agentDesk?: AgentDesk | null,
   quantHalts?: StrategyHaltDesk | null,
-  recurring?: RecurringBuys | null,
   venueAccounts?: VenueAccountReadDeps | null,
   riskAlerts?: VenueRiskAlerts | null,
   journal?: TradeJournalDeps | null,
@@ -298,7 +298,6 @@ export function createTradeRouter(
       ),
     }),
     venue: ownVenueActivityRouter(venueActivity),
-    bots: router({ recurring: recurringRouter(recurring) }),
     riskAlerts: riskAlertsRouter(riskAlerts),
     profitLock: profitLockRouter(profitLocks),
     ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),
@@ -342,6 +341,7 @@ export function createTradeRouter(
         ({ input }) => asFactsTrpc(() => (facts?.dayRates ?? unsetDayRates).year(input.currency, input.year)),
         tradeRefusal,
       ),
+      bigDates: mountRecord(TRADE_BIG_DATES, () => asFactsTrpc(() => (facts?.bigDates ?? unsetBigDates).all()), tradeRefusal),
       dayLines: mountRecord(
         TRADE_DAY_LINES,
         ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).answer(input?.every, input?.compact ? { compact: true } : undefined),

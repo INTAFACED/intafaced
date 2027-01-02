@@ -3,7 +3,7 @@ import type { Someone } from '../../plug/protected';
 import { long } from '../../base/protected-said';
 import { endsOf } from '../../ui/you/kept/ends';
 import { problemOf } from './check';
-import { meaning, resting } from './words';
+import { meaning, refusalOf, resting, toldTo } from './words';
 
 const friends = (many: number): Someone[] =>
   Array.from({ length: many }, (_, i) => ({ address: `0x${String(i + 1).padStart(40, '0')}`, name: null }));
@@ -15,33 +15,42 @@ it('says which time ends what while nothing leaves', () => {
     lapses = Date.UTC(2027, 0, 13, 10, 5),
     next = { key: '0xnew', by: 'guardians' as const, from: at(5), until: lapses, overrules: false, yours: false },
     said = (minute: number) => resting({ now: at(minute), next, restsUntil: lapses }).words;
-  expect(said(3)).toMatch(/Nothing leaves now\. The new key can take the account over from 30 Dec.*:05\./);
-  expect(said(3)).toMatch(/a claim that nobody finishes lapses on 13 Jan/);
+  expect(said(3)).toMatch(/Withdrawals are blocked\. The new key can take over the account from 30 Dec.*:05\./);
+  expect(said(3)).toMatch(/the claim expires on 13 Jan/);
   expect(said(6)).toMatch(/It can now\./);
   expect(said(6)).not.toContain('30 Dec');
   const stopped = resting({ now: at(3), next: null, restsUntil: at(4) }).words;
-  expect(stopped).toMatch(/The claim was stopped\. Nothing leaves until 30 Dec/);
+  expect(stopped).toMatch(/The claim was stopped\. No withdrawals until 30 Dec/);
   expect(stopped).not.toContain('lapses');
   // the network knows of a claim that this page hasn't read yet: then no date is said
-  expect(resting({ now: at(3), next: null, restsUntil: null }).words).toMatch(/^Friends have just claimed this account\D*moment\.$/);
+  expect(resting({ now: at(3), next: null, restsUntil: null }).words).toMatch(/^Friends just claimed this account\D*moment\.$/);
+});
+
+// Catches: whoever has an allowance reading what its owner froze, when our service only says it at the hand-in.
+it('keeps the owner’s freeze from whoever takes an allowance, and says it to the owner', () => {
+  for (const code of ['protocol.protected_account_frozen', 'protocol.protected_account_freeze_unread']) {
+    const refused = refusalOf({ ok: false, code, reason: 'unauthorized', message: '' } as Parameters<typeof refusalOf>[0]);
+    expect(toldTo({ do: 'pay' }, refused)).toBe(refused);
+    expect(toldTo({ do: 'draw' }, refused)).toMatchObject({ refused: 'protected.not_now' });
+  }
 });
 
 describe('what a choice of guardians means', () => {
   it('says how many of how many, for them and against them', () => {
     const said = meaning({ guardians: friends(5), need: 2, overrule: 4 }, 3 * 86_400);
     expect(said).toContain(
-      '4 of your 5 friends together do, and that key can’t stop them. They have 3 days for it: after that everything can be gone.',
+      '4 of 5 friends recover it, and that key can’t stop them. They have 3 days. After that, everything can be gone.',
     );
     expect(said).toContain('The same 4 could also take your account.');
-    expect(said).toContain('you and 2 of your friends stop it');
-    expect(meaning({ guardians: friends(3), need: 2, overrule: 3 }, 86_400)).toContain('you and one of your friends stop it');
+    expect(said).toContain('you and 2 of your friends can stop it');
+    expect(meaning({ guardians: friends(3), need: 2, overrule: 3 }, 86_400)).toContain('you and one of your friends can stop it');
   });
   // Catches: "2 minutes" and "one minute" on one page, for one wait of 90 seconds (31 Dec 2026).
   it('says one wait the same everywhere, and as long as it is', () => {
     const waits = { slow: 90, recovery: 90, appeal: 90, overrule: 90, silence: 90, notice: 90 },
       taken = endsOf({ dollarsADay: '500', friends: 3, need: 2, overrule: 3 }, waits).find((one) => one.id === 'taken')!;
     expect(taken.who).toContain('within 90 seconds');
-    expect(meaning({ guardians: friends(3), need: 2, overrule: 3 }, 90)).toContain('They have 90 seconds for it');
+    expect(meaning({ guardians: friends(3), need: 2, overrule: 3 }, 90)).toContain('They have 90 seconds.');
     const some = [1, 60, 100, 3600, 5400, 86_400, 90_000, 172_800, 100_000];
     expect(some.map(long)).toEqual([
       '1 second',
@@ -56,9 +65,7 @@ describe('what a choice of guardians means', () => {
     ]);
   });
   it('says that nobody gets out of a copied key that has the last word', () => {
-    expect(meaning({ guardians: friends(3), need: 2, overrule: 0 }, 86_400)).toContain(
-      'If somebody copies it, neither of you gets the money out.',
-    );
+    expect(meaning({ guardians: friends(3), need: 2, overrule: 0 }, 86_400)).toContain('Main key copied: neither of you can withdraw.');
   });
   it('takes only a number that two groups can’t both reach, as the contract does', () => {
     for (let many = 3; many <= 10; many += 1)

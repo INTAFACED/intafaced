@@ -10,6 +10,7 @@ import { IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passk
 import { IDENTITY_LIST_SESSIONS } from '@intafaced/contracts/identity-list-sessions-procedures';
 import { IDENTITY_MFA_RESET_STATUS } from '@intafaced/contracts/identity-mfa-reset-procedures';
 import { IDENTITY_SECURITY_LOG } from '@intafaced/contracts/identity-security-log-procedures';
+import { IDENTITY_SECURITY_LOCK_READ } from '@intafaced/contracts/identity-security-lock-procedures';
 import { IDENTITY_SELF_FREEZE_MANAGE_WAIT } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
 import { IDENTITY_SESSION_SETTINGS } from '@intafaced/contracts/identity-session-settings-procedures';
 import { IDENTITY_SIGNIN_METHODS } from '@intafaced/contracts/identity-signin-methods-procedures';
@@ -35,12 +36,18 @@ const LOG = 40;
 export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => string | null) {
   const why = (what: string) => `${what} can’t be read right now.`;
   return {
-    factors: own('factors', (signal) => api().call(IDENTITY_FACTOR_STATUS, undefined, { signal }), SLOW_MS, why('How you get in')),
-    methods: own('methods', (signal) => api().call(IDENTITY_SIGNIN_METHODS, {}, { signal }), SLOW_MS, why('How you get in')),
+    factors: own('factors', (signal) => api().call(IDENTITY_FACTOR_STATUS, undefined, { signal }), SLOW_MS, why('Sign-in methods')),
+    methods: own('methods', (signal) => api().call(IDENTITY_SIGNIN_METHODS, {}, { signal }), SLOW_MS, why('Sign-in methods')),
     passkeys: own('passkeys', (signal) => api().call(IDENTITY_LIST_PASSKEYS, { limit: 200 }, { signal }), SLOW_MS, why('Your passkeys')),
     totp: own('totp', (signal) => api().call(IDENTITY_TOTP_MANAGE_STATUS, undefined, { signal }), SLOW_MS, why('Your authenticator')),
     idle: own('idle', (signal) => api().call(IDENTITY_SESSION_SETTINGS, {}, { signal }), SLOW_MS, why('When you are signed out')),
-    reset: own('reset', (signal) => api().call(IDENTITY_MFA_RESET_STATUS, undefined, { signal }), SLOW_MS, why('Your second step')),
+    reset: own('reset', (signal) => api().call(IDENTITY_MFA_RESET_STATUS, undefined, { signal }), SLOW_MS, why('Your authenticator')),
+    lock: own(
+      'sign-in-lock',
+      (signal) => api().call(IDENTITY_SECURITY_LOCK_READ, undefined, { signal }),
+      SLOW_MS,
+      why('Whether sign-in changes are locked'),
+    ),
     log: own(
       'log',
       (signal) => api().call(IDENTITY_SECURITY_LOG, { limit: LOG }, { signal }),
@@ -74,7 +81,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
       'wallet-kept',
       (signal) => api().call(IDENTITY_EMBEDDED_WALLET_KEPT, undefined, { signal }),
       SLOW_MS,
-      why('Who opens your wallet'),
+      why('Your wallet’s passkeys'),
     ),
     walletBack: own(
       'wallet-back',

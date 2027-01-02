@@ -1,6 +1,13 @@
 import type { RealCoins, RealFill, RealFunding, RealLines } from '@intafaced/address-reader';
 import { abs, div, mul, sum, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { fundingMatchesTrade, type AccountBefore, type AccountClosedTrade, type AccountTradeBefore } from '@intafaced/venue-contracts';
+import {
+  fundingMatchesTrade,
+  fundingUnclear,
+  type AccountBefore,
+  type AccountClosedTrade,
+  type AccountTradeBefore,
+  type FundingPaymentWindow,
+} from '@intafaced/venue-contracts';
 import { coinSymbol } from './coins.js';
 import { ASSET } from './engine.js';
 import { symbolOf } from './market.js';
@@ -115,9 +122,17 @@ export function tripsOf(fills: readonly RealFill[]): { readonly closed: WholeTra
 /** From here on the exchange's list of a trade's funding is asked for: older hours are summed up to a day, and such a row stands at the day's beginning. */
 export const heldFrom = ({ trade }: WholeTrade): number => dayOf(trade.openAt).getTime();
 
+/** A row of the account's own list, as the shared rule about whose funding it is reads it. */
+export const fundingWindow = ({ atMs, size, samples }: Pick<RealFunding, 'atMs' | 'size' | 'samples'>): FundingPaymentWindow => ({
+  periodAtMs: atMs,
+  side: size > ZERO ? 'long' : 'short',
+  ...(samples && { samples }),
+});
+
 /**
  * What holding a trade cost, from the account's own list. It is paid once on every full hour, so their number says whether one is missing. Then nobody
- * is told a sum. `others`: the other closed ones, whose hours may lie in the same day. `lines` null: there are more of them than we ask for.
+ * is told a sum, and neither where a day's row is another trade's too. `others`: the other closed ones, whose hours may lie in the same day.
+ * `lines` null: there are more of them than we ask for.
  */
 export function heldFor(
   one: WholeTrade,
@@ -127,12 +142,9 @@ export function heldFor(
   const span = ({ side, filledAt, trade }: WholeTrade) => ({ side, openedAt: trade.openAt.getTime(), closedAt: filledAt.getTime() });
   const own = span(one);
   const beside = others.filter(({ symbol, side }) => symbol === one.symbol && side === one.side).map(span);
-  const paid = lines?.filter(
-    ({ coin, size, atMs, samples }) =>
-      symbolOf(coin) === one.symbol &&
-      fundingMatchesTrade({ periodAtMs: atMs, side: size > ZERO ? 'long' : 'short', ...(samples && { samples }) }, own, beside),
-  );
-  if (!paid) return null;
+  const rows = lines?.filter(({ coin }) => symbolOf(coin) === one.symbol);
+  if (!rows || rows.some((row) => row.amount !== ZERO && fundingUnclear(fundingWindow(row), own, beside))) return null;
+  const paid = rows.filter((row) => fundingMatchesTrade(fundingWindow(row), own, beside));
   const hours = (a: number, b: number): number => Math.max(0, Math.floor(b / HOUR_MS) - Math.floor(a / HOUR_MS));
   const known = paid.reduce((all, { samples }) => all + (samples ?? 1), 0);
   const [least, most] = [hours(own.openedAt, own.closedAt - ON_THE_HOUR_MS), hours(own.openedAt - ON_THE_HOUR_MS, own.closedAt)];

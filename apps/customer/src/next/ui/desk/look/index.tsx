@@ -1,5 +1,6 @@
 import { useFrame } from '../parts';
 import { useEffect, useRef, type MouseEvent, type ReactNode, type HTMLAttributes } from 'react';
+import { LAYS, layOver } from '../../../base/shut';
 import { boxOf } from '../../../base/size';
 import { paths, type IconName } from './icons';
 
@@ -125,6 +126,8 @@ export function Window({
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
+    cover = useRef<HTMLDivElement>(null),
+    away = useRef<(() => void) | null>(null),
     /** A press counts only where it began beside the window, and when it could already be put away. */ began = useRef(false);
   useEffect(() => {
     const dialog = ref.current!,
@@ -132,7 +135,7 @@ export function Window({
       at = line && ([line.selectionStart, line.selectionEnd, line.selectionDirection ?? undefined] as const);
     // Let the native Search dialog land on the field directly instead of focusing the panel first.
     if (kind === 'ink' && line) line.setAttribute('autofocus', '');
-    dialog.showModal();
+    away.current = layOver(dialog, cover.current);
     // A picture takes the place of the window it was opened in.
     const under = kind === 'picture' ? dialog.parentElement!.closest('.window') : null;
     under?.classList.add('beneath');
@@ -170,47 +173,67 @@ export function Window({
       under?.classList.remove('beneath');
       window.removeEventListener('resize', resized);
       cancelAnimationFrame(drawn);
-      dialog.close();
+      away.current?.();
     };
   }, [kind]);
   return (
-    <dialog
-      aria-label={title}
-      ref={ref}
-      className={'window ' + kind}
-      data-open={typed || undefined}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (performance.now() - escaped < 80) return;
-        escaped = performance.now();
-        if (busy) stop?.();
-        else close();
-      }}
-      // A page may refuse Escape twice; at the third the browser closes the window by itself. While an answer is awaited the window comes
-      // back. Otherwise the desk hears that it is gone: if not, everything behind it would stay locked.
-      onClose={() => {
-        if (!ref.current || ref.current.open) return;
-        if (busy) {
-          ref.current.showModal();
-          stop?.();
-        } else close();
-      }}
-      onPointerDown={(e) => void (began.current = !busy && beside && isBeside(e))}
-      onClick={(e) => {
-        const closes = began.current && !busy && beside && isBeside(e);
-        began.current = false;
-        if (closes) close();
-      }}
-    >
-      {!kind.includes('ink') && (
-        <div className="title">
-          <b>{title}</b>
-          <i className="grow" />
-          {!busy ? <Tool name="close" label="Dismiss" click={close} /> : stop && <Tool name="close" label="Stop" click={stop} />}
-        </div>
+    <>
+      {LAYS && (
+        <div
+          ref={cover}
+          popover="manual"
+          aria-hidden
+          className="windowCover"
+          // Whoever writes in the window goes on writing.
+          onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={() => void (began.current = !busy && beside)}
+          onClick={() => {
+            const closes = began.current && !busy && beside;
+            began.current = false;
+            if (closes) close();
+          }}
+        />
       )}
-      {children}
-    </dialog>
+      <dialog
+        aria-label={title}
+        ref={ref}
+        {...(LAYS ? { popover: 'manual' as const, closedby: 'closerequest', 'aria-modal': true } : {})}
+        className={'window ' + kind}
+        data-open={typed || undefined}
+        onCancel={(e) => {
+          e.preventDefault();
+          if (performance.now() - escaped < 80) return;
+          escaped = performance.now();
+          if (busy) stop?.();
+          else close();
+        }}
+        // A page may refuse Escape twice; at the third the browser closes the window by itself. While an answer is awaited the window comes
+        // back. Otherwise the desk hears that it is gone: if not, everything behind it would stay locked.
+        onClose={() => {
+          if (!ref.current || ref.current.open) return;
+          if (busy) {
+            away.current?.();
+            away.current = layOver(ref.current, cover.current);
+            stop?.();
+          } else close();
+        }}
+        onPointerDown={(e) => void (began.current = !busy && beside && isBeside(e))}
+        onClick={(e) => {
+          const closes = began.current && !busy && beside && isBeside(e);
+          began.current = false;
+          if (closes) close();
+        }}
+      >
+        {!kind.includes('ink') && (
+          <div className="title">
+            <b>{title}</b>
+            <i className="grow" />
+            {!busy ? <Tool name="close" label="Dismiss" click={close} /> : stop && <Tool name="close" label="Stop" click={stop} />}
+          </div>
+        )}
+        {children}
+      </dialog>
+    </>
   );
 }
 export { Field, Leverage } from './Field';

@@ -121,7 +121,7 @@ export class AccountStatusDesk {
         reasonCode: lock.set_by === 'self' ? 'set_by_you' : 'set_by_support',
         since: iso(lock.locked_at),
         blocks: [...BLOCKS.security_lock],
-        lift: { by: 'owner_unlock', endsAt: iso(lock.unlocks_at) },
+        lift: lock.set_by === 'self' ? { by: 'owner_unlock', endsAt: iso(lock.unlocks_at) } : { by: 'staff' },
         capability: null,
         owner: null,
       });

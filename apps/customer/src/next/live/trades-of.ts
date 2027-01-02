@@ -1,5 +1,5 @@
 import { coinName } from '@intafaced/contracts/coin-name';
-import { dailyHourlyMarks, fillChainFrom, type FundingTradeWindow } from '@intafaced/venue-contracts';
+import { dailyHourlyMarks, fillChainFrom, fundingUnclear, type FundingTradeWindow } from '@intafaced/venue-contracts';
 import { add, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../data/decimal';
 import type { VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
 import type { Trade } from '../plug';
@@ -180,9 +180,8 @@ const DAY_MS = 86_400_000;
 /**
  * What one market paid for each trade:
  * - Hourly rows (no `samples`): prefix-sum rule `openedAt < periodAt <= closedAt`.
- * - Daily-aggregated rows (`samples` at `00:00:00 UTC`, one hour's too): attributed only when a single trade on that side
- *   crossed hourly marks on that UTC day and its hourly-mark count equals `samples`. Any other row leaves the funding of
- *   every trade that crossed one of its marks unknown (null): a sum without it would be wrong and look right.
+ * - Daily-aggregated rows (`samples` at `00:00:00 UTC`, one hour's too): `fundingUnclear` is the one judge, as for an open trade. A row is
+ *   one trade's alone, or the funding of every trade that crossed one of its marks is unknown (null), whichever side the row reads.
  */
 function fundingOf(payments: readonly VenueFundingPayment[], windows: readonly Window[]) {
   const rows = payments
@@ -203,19 +202,19 @@ function fundingOf(payments: readonly VenueFundingPayment[], windows: readonly W
   const dailyById = new Map<string, Scaled>();
   const unclear = new Set<string>();
   for (const one of payments) {
-    const samples = one.samples;
-    if (samples === undefined) continue;
+    if (one.samples === undefined) continue;
     const amount = dec(one.amount) ?? ZERO;
     if (amount === ZERO) continue;
     const periodAtMs = Date.parse(one.periodAt);
     const day = periodAtMs - (periodAtMs % DAY_MS);
-    const crossed = windows.flatMap((w) => {
-      const marks = one.side !== undefined && w.side !== one.side ? 0 : dailyHourlyMarks(day, w.openedAt, w.closedAt);
-      return marks === 0 ? [] : [{ id: w.id, marks }];
-    });
-    const only = crossed.length === 1 && crossed[0]!.marks === samples && day === periodAtMs ? crossed[0]!.id : null;
-    if (only !== null) dailyById.set(only, add(dailyById.get(only) ?? ZERO, amount));
-    else for (const { id } of crossed) if (id !== null) unclear.add(id);
+    const row = { periodAtMs, side: one.side, samples: one.samples };
+    const crossed = windows.filter((w) => dailyHourlyMarks(day, w.openedAt, w.closedAt) > 0);
+    for (const own of crossed) {
+      if (own.id === null) continue;
+      const beside = crossed.filter((w) => w !== own && w.side === own.side);
+      if (fundingUnclear(row, own, beside)) unclear.add(own.id);
+      else dailyById.set(own.id, add(dailyById.get(own.id) ?? ZERO, amount));
+    }
   }
   // a payment of the very moment one trade ends and the next begins belongs to the one that was held for it
   return (id: string, from: number, to: number) => (unclear.has(id) ? null : add(sub(by(to), by(from)), dailyById.get(id) ?? ZERO));

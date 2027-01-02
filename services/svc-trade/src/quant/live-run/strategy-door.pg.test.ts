@@ -176,7 +176,7 @@ describe('the door to strategies that trade by themselves', () => {
     const wide = asked(w, { stopPercent: '5' });
     await expect(caller.start(wide)).rejects.toMatchObject({
       message: expect.stringMatching(
-        /^In BTC only the money set aside .* before a stop at 5% is met\. There a stop holds up to 2\.7%\. Nothing was started$/,
+        /^BTC trades on isolated margin, .* before a stop loss at 5%\. A stop loss works there up to 2\.7% away\. Nothing was started$/,
       ),
     });
     expect(await caller.list({})).toEqual({ runs: [], asOf: w.now().toISOString() });
@@ -333,6 +333,9 @@ describe('the door to strategies that trade by themselves', () => {
     const caller = callerOf(w, { lab: ask, review: read });
     await expect(caller.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     tests.pop();
+    // Catches: a question nobody answered told to them as a job that ended.
+    const unheard = callerOf(w, { lab: ask, review: async () => Promise.reject(new Error('no answer')) });
+    await expect(unheard.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     const { assistantJob: _job, endsAt: _end, ...missing } = start;
     await expect(caller.start(missing)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     await expect(callerOf(w, { lab: ask }).start(start)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
@@ -373,7 +376,10 @@ describe('the door to strategies that trade by themselves', () => {
     await expect(next.start(pressed)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect((await next.list({})).runs).toMatchObject([funded]);
     active = 'over';
-    await expect(next.start(pressed)).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/^this job is over/) });
+    await expect(next.start(pressed)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringMatching(/^this proposal has ended/),
+    });
     expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'over', trades: false, worth: '2000' }]);
     const home = await next.bringBack({ runId: id, signed: null, closes: false });
     if (!home.sign) throw new Error('expected its money to come home');
@@ -989,6 +995,22 @@ describe('the door to strategies that trade by themselves', () => {
   };
   const UNREAD = 'quant.live_plan_unavailable';
 
+  // Catches: an idea that is worth 17 cents less than it was given and made, because the price moved between two looks: the month took those cents for
+  // money that had always been there, and began with $28,624.85 on the phone and $28,625.02 on the laptop (the beta, 2 Jan 2027).
+  it('says what its account is worth and what it made by one look, while the price moves between any two', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w));
+    let looks = 0;
+    reads(w, (read) => ({ ...read, value: { ...read.value, equity: add(read.value.equity, a(String((looks += 1)))) } }));
+    for (let i = 0; i < 2; i += 1) {
+      const { made } = await caller.get({ runId: run.runId });
+      expect(made?.total).not.toBe('0');
+      expect(formatAmount(add(a('1000'), a(made?.total ?? '0')))).toBe(made?.worth);
+    }
+    expect(looks).toBeGreaterThan(2);
+  });
+
   // Catches: an answer from before the last move that lets money go where money lies by now, or lets a strategy trade with it.
   it.each([
     { step: 'move_money', of: 'before the money came' },
@@ -1534,7 +1556,10 @@ describe('the door to strategies that trade by themselves', () => {
       const stuck = { isClosing: false, needsThem: true, open: [{ symbol: 'BTC-PERP', side: 'long' }] };
       expect(await caller.get({ runId })).toMatchObject({ state: 'over', trades: false, ...stuck });
       expect((await caller.now({})).runs).toMatchObject([{ runId, trades: false, ...stuck }]);
-      await expect(caller.bringBack({ runId })).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('still open') });
+      await expect(caller.bringBack({ runId })).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: expect.stringContaining('still has an open position'),
+      });
 
       const close = await caller.bringBack({ runId, closes: true });
       expect(close).toMatchObject({
@@ -1645,7 +1670,7 @@ describe('the door to strategies that trade by themselves', () => {
         moveKey: `own:move:${randomUUID()}`,
       } as const;
       await expect(w.press(byHand)).rejects.toThrow('timeout');
-      const waits = { code: 'SERVICE_UNAVAILABLE', message: expect.stringContaining('last move') };
+      const waits = { code: 'SERVICE_UNAVAILABLE', message: expect.stringContaining('last transfer') };
       const { sign, closing } = await caller.bringBack({ runId, closes: true });
       expect(closing).toMatchObject({ symbol: 'BTC-PERP', side: 'long' });
       expect((await caller.bringBack({ runId, closes: true })).sign).toEqual(sign);
@@ -1827,7 +1852,7 @@ describe('the door to strategies that trade by themselves', () => {
     const before = w.sent.length;
     await expect(caller.bringBack({ runId, closes: true, signed: await signed(w, sign!) })).rejects.toMatchObject({
       code: 'CONFLICT',
-      message: expect.stringContaining('not open any more'),
+      message: expect.stringContaining('no longer open'),
     });
     expect(w.sent).toHaveLength(before);
     expect((await caller.bringBack({ runId, closes: true })).sign?.actionKey).toContain('own:move:back:');
@@ -1847,7 +1872,10 @@ describe('the door to strategies that trade by themselves', () => {
     // Stopped, and what it holds stays with its stop: that needs the money there.
     expect((await caller.stop({ runId, positions: 'keep' })).open).toHaveLength(1);
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
-    await expect(caller.bringBack({ runId })).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('still open') });
+    await expect(caller.bringBack({ runId })).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('still has an open position'),
+    });
     await caller.stopEverything({ positions: 'close' });
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
     const [stood, main] = [(await w.look(run.account)).equity, (await w.look(null)).equity];
@@ -1931,7 +1959,7 @@ describe('the door to strategies that trade by themselves', () => {
         await caller.stop({ runId: large.runId, positions: 'keep' });
         await w.first.runs.tick();
       }
-      const over = { code: 'CONFLICT', message: expect.stringContaining('Start it again as a new one') };
+      const over = { code: 'CONFLICT', message: expect.stringContaining('Start again') };
       for (const ask of [opens, small]) await expect(caller.start(ask)).rejects.toMatchObject(over);
       expect((await caller.list({})).runs).toHaveLength(1);
       expect((await w.look(run.account)).equity).toBe(a('1100'));
@@ -1957,7 +1985,7 @@ describe('the door to strategies that trade by themselves', () => {
     let answer = await caller.start(first);
     while (answer.sign!.step !== 'let_it_trade') answer = await caller.start({ ...first, signed: await signed(w, answer.sign!) });
     const { account } = answer.run!;
-    await expect(caller.start({ ...first, signed: await signed(w, answer.sign!) })).rejects.toThrow('has not said yet');
+    await expect(caller.start({ ...first, signed: await signed(w, answer.sign!) })).rejects.toThrow('hasn’t confirmed what you signed yet');
     w.wire.submit = null;
     await caller.stop({ runId: first.runId, positions: 'close' });
     // Its money comes home all the same.
@@ -2120,7 +2148,7 @@ describe('the door to strategies that trade by themselves', () => {
     await expect(caller.start(money)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     w.wire.submit = null;
     expect((await caller.stop({ runId: first.runId, positions: 'close' })).state).toBe('over');
-    const open = { code: 'SERVICE_UNAVAILABLE', message: expect.stringContaining('last move') };
+    const open = { code: 'SERVICE_UNAVAILABLE', message: expect.stringContaining('last transfer') };
     await expect(caller.bringBack({ runId: first.runId })).rejects.toMatchObject(open);
     const next = await begin(w, caller, asked(w));
     expect(next.run.account).not.toBe(account);
@@ -2162,7 +2190,7 @@ describe('the door to strategies that trade by themselves', () => {
     const { run } = await begin(w, caller, next);
     expect(run.account).toBe(account);
     const [stood, main] = [(await w.look(account)).equity, (await w.look(null)).equity];
-    const refused = { code: 'CONFLICT', message: expect.stringContaining('still trades') };
+    const refused = { code: 'CONFLICT', message: expect.stringContaining('is still trading') };
     await expect(caller.bringBack(back)).rejects.toMatchObject(refused);
     // One that waits for its signature has the account as well.
     await caller.stop({ runId: next.runId, positions: 'close' });
@@ -2250,7 +2278,7 @@ describe('the door to strategies that trade by themselves', () => {
       expect((await w.first.runs.start(w.person, {}, w.asked(account), 'DE')).state).toBe('signing');
       return submit(...args);
     };
-    await expect(caller.bringBack(back)).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('still trades') });
+    await expect(caller.bringBack(back)).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('is still trading') });
     expect(formatAmount((await w.look(account)).equity)).toBe('1000');
     expect(w.sent.filter(({ intent }) => intent.kind === 'sub_account_transfer' && intent.direction === 'out_of_sub_account')).toEqual([]);
   });
@@ -2266,7 +2294,7 @@ describe('the door to strategies that trade by themselves', () => {
     await w.first.runs.tick();
     const stood = Number(formatAmount((await w.look(account)).equity));
     w.wire.submit = async () => LOST;
-    const open = { code: 'SERVICE_UNAVAILABLE', message: expect.stringContaining('last move') };
+    const open = { code: 'SERVICE_UNAVAILABLE', message: expect.stringContaining('last transfer') };
     await expect(caller.bringBack(back)).rejects.toMatchObject(open);
     for (const id of [next.runId, runId]) await expect(caller.bringBack({ runId: id })).rejects.toMatchObject(open);
     w.wire.submit = null;
@@ -2327,7 +2355,7 @@ describe('the door to strategies that trade by themselves', () => {
       expect(sign?.step).toBe('let_it_trade');
       await byHand();
       const again = step === 'asks for the last signature' ? next : { ...next, signed: await signed(w, sign!) };
-      await expect(caller.start(again)).rejects.toMatchObject({ message: expect.stringContaining('isn’t what you said any more') });
+      await expect(caller.start(again)).rejects.toMatchObject({ message: expect.stringContaining('no longer matches the amount you set') });
       expect((await caller.get({ runId: next.runId })).state).toBe('over');
       // Nothing holds the account any more: the next start brings the missing dollar.
       const { steps, run } = await begin(w, caller, asked(w));

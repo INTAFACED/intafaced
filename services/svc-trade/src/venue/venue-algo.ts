@@ -1,10 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { compare, formatAmount, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { compare, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { refuseKeys, type Principal } from '@intafaced/auth';
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
 import { stopWorstPrice } from './close-slippage.js';
 import { PRACTICE_VENUE_ID, VENUE_ORDER_FINAL, venueClientOrderId, type UserVenueFill } from '@intafaced/venue-contracts';
-import { bringsItsStop, PIECE_MS, pieceKeys, spreadPlan, spreadProgress, spreadStopKey, takesSpreads, venueAlgoKey } from './spread.js';
+import {
+  bringsItsStop,
+  PIECE_MS,
+  pieceKeys,
+  pieceStops,
+  sharedStopId,
+  spreadPlan,
+  spreadProgress,
+  spreadStopKey,
+  takesSpreads,
+  venueAlgoKey,
+} from './spread.js';
 import type { PlaceUserOrderIntent, PlaceUserOrdersIntent, UserVenueAccount, UserVenueMarket } from '@intafaced/venue-contracts';
 import type { Switch } from './by-itself.js';
 import { planTwapSlices } from '../algo/schedule.js';
@@ -20,6 +31,9 @@ const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const VENUE_ALGO_KINDS = ['twap'] as const;
 const VENUE_ALGO_SLICE_VIEW_CONCURRENCY = 8;
+/** After a close that took nothing the next one waits so long, and after so long without any the exchange or our own rules won't have it. */
+const CLOSE_AGAIN_MS = 15_000;
+const CLOSE_FOR_MS = 10 * 60_000;
 
 async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   if (items.length === 0) return [];
@@ -261,7 +275,7 @@ export class VenueAlgoOrders {
     }
     const pauses = await this.deps.pauses.snapshot();
     return {
-      orders: rows.reverse().map((row) => spreadProgress(row, fills, botOrdersHalted(pauses, row.symbol))),
+      orders: rows.reverse().map((row) => spreadProgress(row, fills, botOrdersHalted(pauses, row.symbol), this.foundNobody)),
       asOf: read.asOf.toISOString(),
     };
   }
@@ -643,15 +657,27 @@ export class VenueAlgoOrders {
     return sent !== null && sent.state !== 'not_sent';
   }
 
+  /**
+   * Nothing of this piece left. It is due again after the usual gap, under the same key, and everything is asked again first: in the meantime the stop
+   * may have got them out, or they closed the trade themselves, and a piece that still goes would buy back in.
+   */
+  private async backInLine(row: VenueAlgoOrder): Promise<void> {
+    await this.deps.store.update(row, { status: 'active' }, this.deps.now());
+  }
+
   // The time a market stood paused doesn't count: the schedule goes on where it stopped, never with the missed slices at once.
   private async sliceDue(row: VenueAlgoOrder, now: Date): Promise<boolean> {
     if (row.paused || row.nextSlice >= row.plan.length) return false;
     // A restart or a pause never bunches overdue pieces together.
-    if (row.spreadBps !== undefined) return row.nextSlice === 0 || now.getTime() - row.updatedAt.getTime() >= PIECE_MS;
+    const apart = (ms: number) => row.nextSlice === 0 || now.getTime() - row.updatedAt.getTime() >= ms;
+    if (row.spreadBps !== undefined) return apart(PIECE_MS);
     const from = row.triggeredAt ?? row.createdAt;
-    const reached = (ms: number) => row.nextSlice <= Math.floor(ms / row.sliceIntervalMs);
+    const due = (ms: number) => Math.floor(ms / row.sliceIntervalMs);
     const passed = now.getTime() - from.getTime();
-    return reached(passed) && reached(passed - (await this.deps.pauses.symbolPausedMs(row.symbol, from, now)));
+    if (row.nextSlice > due(passed)) return false;
+    const reached = due(passed - (await this.deps.pauses.symbolPausedMs(row.symbol, from, now)));
+    // With a later one due as well, this one was missed.
+    return row.nextSlice === reached || (row.nextSlice < reached && apart(row.sliceIntervalMs));
   }
 
   async tick(): Promise<{ readonly sent: number }> {
@@ -660,6 +686,14 @@ export class VenueAlgoOrders {
     for (let row of await this.deps.store.live()) {
       try {
         if (row.status === 'sending' || row.status === 'cancelling') {
+          // Claimed before a restart and never signed: what was asked before the claim may be long over.
+          if (row.status === 'sending' && row.nextSlice > 0 && bringsItsStop(row)) {
+            const sent = await this.deps.agent.orderOf(row, venueAlgoKey(row, row.nextSlice));
+            if (sent === null || sent.state === 'not_sent') {
+              await this.backInLine(row);
+              continue;
+            }
+          }
           if ((await this.claimedSliceMayGoOn(row)) && (await this.sendSlice(row))) sent += 1;
           continue;
         }
@@ -668,7 +702,7 @@ export class VenueAlgoOrders {
         if (row.stop && row.nextSlice > 0 && !bringsItsStop(row)) {
           const venue = await this.spreadVenue();
           const account = await this.deps.door.account(row.owner);
-          const stop = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, spreadStopKey(row)))).value;
+          const stop = (await venue.orderByClientId(account, sharedStopId(row))).value;
           if (!stop || stop.status !== 'open' || stop.trigger?.state !== 'waiting' || stop.trigger.price !== row.stop.trigger) {
             await this.deps.store.update(row, { status: 'cancelled', failure: 'stop-ended' }, now);
             continue;
@@ -709,11 +743,8 @@ export class VenueAlgoOrders {
   private async lastStop(row: VenueAlgoOrder): Promise<'stands' | 'ended' | 'closing'> {
     const venue = await this.spreadVenue();
     const account = await this.deps.door.account(row.owner);
-    for (let slice = row.nextSlice - 1; slice >= 0; slice -= 1) {
-      const keys = pieceKeys(row, slice);
-      const id = venueClientOrderId(row.venueId, keys.entry);
-      if (this.foundNobody.has(id)) continue;
-      const stop = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, keys.stop))).value;
+    for (const { slice, id, stopId } of pieceStops(row, this.foundNobody)) {
+      const stop = (await venue.orderByClientId(account, stopId)).value;
       if (stop?.status === 'open' && stop.trigger?.state === 'waiting')
         return stop.trigger.price === row.stop?.trigger ? 'stands' : 'ended';
       if ((await venue.orderByClientId(account, id)).value?.filled !== ZERO) {
@@ -728,26 +759,72 @@ export class VenueAlgoOrders {
   /**
    * External: Hyperliquid stands the stop as soon as some of the piece filled, and refuses one the price has already passed.
    * What filled without one is closed again, and no other piece follows. Until the exchange says how much that is, the piece isn't settled.
+   * A close that took only a part, or nothing, is followed by one for the rest, each under its own key and only once the last one is settled.
    */
   private async closeBare(row: VenueAlgoOrder, index: number): Promise<boolean> {
     const venue = await this.spreadVenue();
     const account = await this.deps.door.account(row.owner);
-    const entry = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, pieceKeys(row, index).entry))).value;
+    const actor = engineActor(row.userId, 'none');
+    const keys = pieceKeys(row, index);
+    const entry = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, keys.entry))).value;
     if (!entry || !VENUE_ORDER_FINAL[entry.status]) return false;
-    if (entry.filled === ZERO) return true;
-    const closed = await this.deps.agent.sendAsAgent(row, {
-      kind: 'place_order',
-      symbol: row.symbol,
-      side: row.side === 'buy' ? 'sell' : 'buy',
-      type: 'market',
-      amount: entry.filled,
-      price: ZERO,
-      timeInForce: 'IOC',
-      reduceOnly: true,
-      clientOrderKey: pieceKeys(row, index).closed,
-      builderFee: null,
-    });
-    return closed.kind !== 'pending' && closed.kind !== 'not_sent';
+    const held = async () => {
+      const it = (await venue.positions(account)).value.find((one) => one.symbol === row.symbol && one.size !== ZERO);
+      return it !== undefined && (it.side === 'long') === (row.side === 'buy') ? it.size : ZERO;
+    };
+    const now = this.deps.now().getTime();
+    let left = entry.filled;
+    /** Since when nothing was closed any more. */
+    let since = row.updatedAt.getTime();
+    for (let n = 1; left > ZERO; n += 1) {
+      const key = keys.closed(n);
+      const stored = await this.deps.door.stored(actor, key);
+      const before = stored && (await this.deps.agent.orderOf(row, key));
+      if (stored && before) {
+        const sentAt = stored.createdAt.getTime();
+        if (n === 1) since = sentAt;
+        const wait = now - sentAt < CLOSE_AGAIN_MS;
+        let over = before.state === 'refused';
+        let took = ZERO;
+        if (before.state === 'accepted') {
+          if (!before.order || !VENUE_ORDER_FINAL[before.order.status]) return false;
+          over = true;
+          took = before.order.filled;
+        } else if (before.state === 'not_sent' && !wait) {
+          const unsent = await this.deps.door.withdrawUnsent(actor, key);
+          over = unsent === 'withdrawn' || unsent === 'refused';
+        }
+        if (over) {
+          left = sub(left, took);
+          if (took !== ZERO) since = sentAt;
+          else if (sentAt - since >= CLOSE_FOR_MS) return true;
+          else if (wait) return false;
+          continue;
+        }
+      } else if (n > 1) {
+        // Somebody may have closed it, or some of it, themselves in the meantime.
+        const size = await held();
+        if (size === ZERO) return true;
+        if (size < left) left = size;
+      }
+      const closed = await this.deps.agent.sendAsAgent(row, {
+        kind: 'place_order',
+        symbol: row.symbol,
+        side: row.side === 'buy' ? 'sell' : 'buy',
+        type: 'market',
+        amount: left,
+        price: ZERO,
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: key,
+        builderFee: null,
+      });
+      if (closed.kind === 'done') return closed.order !== null && compare(closed.order.filled, left) >= 0;
+      // The exchange's own no is written down and judged at the next look. What was refused before that left nothing to judge.
+      if (closed.kind !== 'refused' || (await this.deps.door.stored(actor, key))) return false;
+      return now - since >= CLOSE_FOR_MS || (await held()) === ZERO;
+    }
+    return true;
   }
 
   private withItsStop(
@@ -780,7 +857,12 @@ export class VenueAlgoOrders {
     };
   }
 
-  private async sendSlice(claimed: VenueAlgoOrder): Promise<boolean> {
+  /** It is an order of theirs like any other: it takes the room kept for orders, not what our own work leaves over. */
+  private sendSlice(claimed: VenueAlgoOrder): Promise<boolean> {
+    return inOrderLane(() => this.sendsSlice(claimed));
+  }
+
+  private async sendsSlice(claimed: VenueAlgoOrder): Promise<boolean> {
     const index = claimed.nextSlice;
     const practice = claimed.venueId === PRACTICE_VENUE_ID;
     const intent: PlaceUserOrderIntent = {
@@ -832,7 +914,11 @@ export class VenueAlgoOrders {
       await this.deps.store.update(claimed, { status: 'cancelled', nextSlice: index + 1 }, at);
       return true;
     }
-    if (result.kind === 'refused' || result.kind === 'not_sent') {
+    if (result.kind === 'not_sent') {
+      await this.backInLine(claimed);
+      return false;
+    }
+    if (result.kind === 'refused') {
       const saved = await this.deps.store.update(claimed, { status: 'failed', nextSlice: index + 1, failure: result.detail }, at);
       if (!saved) await this.finishIfCancelling(claimed, index + 1, at);
       return true;

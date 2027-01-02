@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The merge seal: main's own copy of this file says whether a pull request's newest commit may merge. It passes only when
 //   1. CI ran every job the change needs, and none of its jobs is red;
-//   2. the CI review didn't fail that commit, and passed it where the change needs a PASS;
+//   2. the CI review didn't fail that commit, and passed it where the change needs a PASS (from the launch also for money and sign-in);
 //   3. the browser walks it needs (journey-pick.mjs) are no redder than main's, and every step its title claims passes;
 //   4. main hasn't changed a product file it changes since it was tested, nor, for money, sign-in and permissions, the code around it
 //      (3 and 4 hold nothing until the launch: phase.mjs);
@@ -83,24 +83,40 @@ export function judgeCi({ run, jobs, files }) {
 
 const REVIEW_JOB = 'CI review';
 const TEST_PATH = /(^|\/)tests?\/|\.(test|spec|pw)\.[cm]?[jt]sx?$/;
-export function needsReviewPass(files) {
+// From the launch on these wait for its PASS too: whatever moves or signs money, lets somebody in, gives one of us a right, or
+// puts a version on the real servers (project-state decision PR #5549 is the switch).
+const REAL_MONEY = new RegExp(
+  '^(?:' +
+    [
+      '(?:services|crates)/svc-(?:follow|get-paid|identity|money|onchain-desk|partner-desk|payout-desk|personal-pay|protocol|savings)/',
+      'packages/(?:auth|exchange-contract|money-contract|onchain-desk-solidity|personal-pay-vault|real-money-lock|savings-pool|spendable)/',
+      'packages/(?:get-paid|partner-desk|payout-desk|personal-pay|savings)-contract/',
+      'crates/trade-signer/',
+      'tooling/host/',
+    ].join('|') +
+    ')',
+);
+const needsPassAtLaunch = (f) => !f.endsWith('.md') && (REAL_MONEY.test(f) || needsCare(f));
+export function needsReviewPass(files, early = building) {
   if (!files?.length) return 'its files could not be listed whole';
   const gate = gateFilesTouched(files)[0];
   if (gate) return `it changes ${gate.file}`;
   const journey = files.find((f) => WALK.test(f));
   if (journey) return `it changes the journey test ${journey}`;
   const room = files.find((f) => reachesLook([f]) && !TEST_PATH.test(f));
-  return room ? `it changes the customer screens (${room})` : null;
+  if (room) return `it changes the customer screens (${room})`;
+  const guarded = early ? undefined : files.find(needsPassAtLaunch);
+  return guarded ? `it changes what guards money or sign-in (${guarded})` : null;
 }
 
 // `attempts`: the jobs of every attempt of every review run on this commit. One FAIL stands, whatever a re-run says.
-export function judgeReview({ attempts, files }) {
+export function judgeReview({ attempts, files, early = building }) {
   const jobs = attempts.flat().filter((j) => j?.name === REVIEW_JOB && j.conclusion !== 'skipped');
   const verdictOf = (j) => (j.steps ?? []).find((s) => s?.name === 'Verdict')?.conclusion;
   if (jobs.some((j) => verdictOf(j) === 'failure')) return fail('the CI review found a blocking fault: fix it and push');
   if (jobs.some((j) => verdictOf(j) === 'success')) return pass('the CI review passed this commit');
   if (jobs.some((j) => j.status !== 'completed')) return waiting('the CI review is still running');
-  const why = needsReviewPass(files);
+  const why = needsReviewPass(files, early);
   if (why) return waiting(`this change needs the CI review's PASS (${why}), and it has given no verdict yet`);
   return jobs.length
     ? pass('the CI review gave no verdict, and this change does not need its PASS')

@@ -18,6 +18,7 @@ One page for the firm (`/desk`), for whoever approves (`/approve/<code>`) and fo
 
 - **What stands there is what the service says.** The limits come from `/v1/config`, what the wallet holds from `/v1/firm`, and "not known" is never shown as zero. An answer that fails leaves the page as it was.
 - **A row says what arrived.** When USDC refuses somebody, the row in the list says "3 of 4 paid, 1 came back" with the amount that was really paid, so "Paid so far" is the sum of the rows.
+- **What needs somebody stands on top of the list:** to fix, came back, changed since it was read, then to read. Each part keeps the order of the file. While a line is wrong, the sum of what can be read stays, and the page says how many amounts are missing in it.
 - **A personal page leads to one payment.** `proofUrl` is what USDC did with this person's address, on our own practice network a page with this one transfer. The whole transaction is the desk's: in practice its link carries a seal that only this server can make. On a public network anybody can look up all of it, without names. The page says that to the firm before it pays, and to the person.
 - **Whoever has a desk in this browser is greeted by its name.** Only the name and the wallet's address are kept there, never a key of ours.
 - **Amounts as another country writes them** (`1.250,50`) are read all at once by one press, with the total before it (`page/amounts.js`). A person chooses when both readings make sense, and a list that mixes both is put right line by line. The service itself still refuses every amount with two meanings. The columns may have their names in other languages (`HEADINGS` in `domain/list.ts`); a word that can mean two columns is refused.
@@ -100,6 +101,17 @@ A line: `listed`, `waiting`, `sending`, `seen`, `paid`, `refused` (USDC refused 
 | `PAYOUT_DESK_WEBHOOK_RETRY_SECONDS`                                                            | 5 s to 1 day, 7 retries   |                                                                                                                                                                                                                                                                                                    |
 | `PAYOUT_DESK_TEST_*`, `PAYOUT_DESK_STOP_AT`                                                    | blank                     | local try-out and tests; refused elsewhere                                                                                                                                                                                                                                                         |
 
+## Inside the app
+
+With `PAYOUT_DESK_IN_APP=on` this is a second server on a database of its own, behind the app's front door at `/api/payouts`, and it serves the calls in `packages/payout-desk-contract/src/room.ts` and nothing else: no key, no page, no sign-in with a wallet. The account opens the desk, and the wallet that the app gave it pays. It runs only with a network of ours on this machine, whose dollars `PAYOUT_DESK_TOKEN` names. The service puts its contract there by itself: the same code with that dollar's address in it (`src/chain/place.ts`).
+
+- **Whose it is** stands in `src/room/desks.ts`. One desk for each account. The second person is a name that the owner typed, and nobody looks it up: the answer is the same whether or not somebody is called that. The link opens for whoever is signed in under that name, and for everybody else it leads nowhere. What isn't theirs answers like what isn't there.
+- **The dollars** are promised at svc-money when the owner signs, before the signature is kept (`src/room/promises.ts`), and that is asked again right before each time it is sent. So the same dollar is never in a payout and in another payment. What may leave a wallet in a day holds here too.
+- **A frozen account** can't ask, sign or approve. What somebody signed before a freeze is withdrawn, also when the freeze has ended since (`src/room/held.ts`). The same list goes on only with new signatures. Only the one whose account it is reads that it was frozen. The second person gets the same word, `stopped`, for every payout that was taken back, also when its owner did it.
+- **Not there yet:** putting aside a second person who has joined, paying by name, and a wallet that somebody brought.
+
+It refuses to start without `PAYOUT_DESK_MONEY_URL`, `IDENTITY_URL`, `PROTOCOL_URL`, `LEDGER_URL`, `INTERNAL_SERVICE_SECRET` and the front door's key. Desks that were opened at the address of its own stay there, with their wallet and everything they paid.
+
 ## Who may open a desk
 
 Anybody with a wallet, while `PAYOUT_DESK_ACCOUNTS_ONLY` is off. When it is on, a new desk needs a request that came through `svc-edge` from somebody who is signed in there: `POST /api/payout-desk/v1/sign-in` and then `/v1/firms`, both with their access token. Otherwise the answer is `payout_desk.account_needed`.
@@ -180,7 +192,7 @@ With one node nobody can notice the first two. **Before real money** a second, i
 
 ## Practice
 
-The beta's guests have no wallet and no test money. With `PAYOUT_DESK_PRACTICE=on` they need neither (project-state decision PR #5741, trying it with test money): the page makes the wallet, every firm that signs in with less than 5,000 USDC is filled up to 10,000 that aren't real, and we send the payout. The network is `test/practice-chain`: Anvil with Circle's own code and our real contract, run beside the service by `tooling/beta/beta-rooms.mjs`. It makes a block every two seconds while something happens and one a minute while nothing does, writes itself down after each, and goes on from there after a restart.
+The beta's guests have no wallet and no test money. With `PAYOUT_DESK_PRACTICE=on` they need neither (project-state decision PR #5741, trying it with test money): the page makes the wallet, every firm that signs in with less than the most one payout may cost is filled up to twice that, in USDC that isn't real, and we send the payout. The network is `test/practice-chain`: Anvil with Circle's own code and our real contract, run beside the service by `tooling/beta/beta-rooms.mjs`. It makes a block every two seconds while something happens and one a minute while nothing does, writes itself down after each, and goes on from there after a restart.
 
 - It starts only with `APP_ENV` `dev` or `test`, only with a node on this machine, and only when that node says that it is Anvil. Beside a real network it refuses to start (`src/env.test.ts`).
 - Every block of it is told the real time. By itself Anvil goes on from the last block that was put back, so its clock would fall behind with every restart until the service takes it for a network that stands still.

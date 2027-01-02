@@ -54,6 +54,12 @@ export class Station {
     return this.options.name;
   }
 
+  /** Other settings, from its next start on. */
+  sets(env: Readonly<Record<string, string>>): void {
+    Object.assign(this.more, env);
+  }
+  private readonly more: Record<string, string> = {};
+
   get on(): boolean {
     return this.child !== null;
   }
@@ -81,6 +87,7 @@ export class Station {
         NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE,
         ...storyClock(),
         ...env,
+        ...this.more,
         HTTP_PORT: new URL(this.url).port,
         DATABASE_URL: database,
       },

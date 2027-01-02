@@ -6,6 +6,7 @@ import {
   conditionWords,
   levelWords,
   MOST_CANDLES,
+  mostFor,
   ofFact,
   sideName,
   valueWords,
@@ -65,6 +66,8 @@ type CandleAsk = {
   readonly count: number;
   readonly before: Date;
   readonly look: Date;
+  /** Never more than this. */
+  readonly most?: number;
 };
 
 /** Reads a market's candles once and after that only the newest, for every alert that asks. Another exchange's candles never stand beside these. */
@@ -76,10 +79,10 @@ export class CandleShelf {
   ) {}
 
   /** At least `count` candles that were open before `before`, or as many as the market has. */
-  async read({ symbol, frame, count, before, look }: CandleAsk): Promise<WatchCandles | null> {
+  async read({ symbol, frame, count, before, look, most = MOST_CANDLES }: CandleAsk): Promise<WatchCandles | null> {
     const key = `${symbol}|${frame}`,
       frameMs = WATCH_FRAME_MS[frame],
-      wanted = Math.min(count, MOST_CANDLES),
+      wanted = Math.min(count, most),
       kept = this.held.get(key),
       last = kept?.candles.at(-1);
     if (kept && kept.count >= wanted && kept.look === look.getTime() && kept.before === before.getTime()) return kept;
@@ -151,9 +154,10 @@ export async function judgeWatch(
   }
   if (watch.frame === null) return { kind: 'unread', detail: 'no candles are named' };
   const frameMs = WATCH_FRAME_MS[watch.frame],
-    count = candlesFor(watch, frameMs);
+    count = candlesFor(watch, frameMs, now.getTime()),
+    most = mostFor(watch);
   if (watch.on === 'touch') {
-    const read = await reader.shelf.read({ symbol: marketId, frame: watch.frame, count, before: now, look: now });
+    const read = await reader.shelf.read({ symbol: marketId, frame: watch.frame, count, before: now, look: now, most });
     if (!read || isOther(read)) return { kind: 'unread', detail: 'the candles can’t be read' };
     const last = read.candles.at(-1);
     if (now.getTime() - read.asOf.getTime() > STALE_MS) return { kind: 'unread', detail: 'the candles are old' };
@@ -166,7 +170,7 @@ export async function judgeWatch(
   if (next > last) return { kind: 'hold', where: null, judgedTo: null };
   // After a long silence the closes nobody judged yet have to be there too.
   const missed = Math.round((last.getTime() - next.getTime()) / frameMs);
-  const read = await reader.shelf.read({ symbol: marketId, frame: watch.frame, count: count + 1 + missed, before: last, look: now });
+  const read = await reader.shelf.read({ symbol: marketId, frame: watch.frame, count: count + 1 + missed, before: last, look: now, most });
   if (!read || isOther(read)) return { kind: 'unread', detail: 'the candles can’t be read' };
   if (read.asOf < plus(last, CANDLE_SETTLES_MS)) return { kind: 'unread', detail: 'the candles are older than the close they should tell' };
   const newest = read.candles.at(-1);

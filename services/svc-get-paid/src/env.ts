@@ -33,6 +33,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_KEY_FILE: blankable(z.string().optional()),
     /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
     GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
+    /** `buyer`: whoever pays once without an account sends it from their own wallet, and a seller what they give back: no key of ours is in either. Blank: we send it. Months always need us. */
+    GET_PAID_SENDS: blankable(z.enum(['us', 'buyer']).default('us')),
     GET_PAID_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(1_000)),
     /** After this long without a trace, what we sent goes out again. The token takes it once. */
     GET_PAID_RETRY_SECONDS: blankable(z.coerce.number().int().min(1).max(3_600).default(20)),
@@ -49,9 +51,13 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_HOOK_ORIGINS: blankable(z.string().optional()),
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
+    /** Who knows whether payments are stopped for everybody: svc-ledger. NO DEFAULT get_paid.stop_unset */
+    LEDGER_URL: url,
     PROTOCOL_URL: url,
     /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset */
     GET_PAID_MONEY_URL: url,
+    /** The wallet card uses the shared payment service. Blank keeps this way closed. */
+    GET_PAID_PERSONAL_PAY_URL: url,
     /** Who reads what somebody made on the exchange: svc-trader-record. NO DEFAULT get_paid.trading_unset: blank shows nobody's trading. */
     GET_PAID_RECORD_URL: url,
     /** What svc-identity, svc-bank and svc-money know us by. The one says whether somebody has frozen everything of theirs, the other which sale a card pays. NO DEFAULT get_paid.freeze_unset */
@@ -109,6 +115,8 @@ export function readSettings() {
   if (practice && !isHere(node)) throw new Error('get_paid.practice_refused: practice needs a network of ours on this machine');
   if (env.IDENTITY_URL === undefined || env.PROTOCOL_URL === undefined)
     throw new Error('get_paid.people_unset: IDENTITY_URL and PROTOCOL_URL say who people are');
+  // Without it nobody could be paid, and nobody would know why.
+  if (env.LEDGER_URL === undefined) throw new Error('get_paid.stop_unset: LEDGER_URL says who knows whether payments are stopped');
   // Without it nothing of anybody with an account could go out, and nobody would know why.
   if (env.INTERNAL_SERVICE_SECRET === undefined)
     throw new Error(
@@ -131,6 +139,7 @@ export function readSettings() {
     recordUrl: env.GET_PAID_RECORD_URL ?? null,
     moneyUrl: env.GET_PAID_MONEY_URL ?? null,
     identityUrl: env.IDENTITY_URL,
+    ledgerUrl: env.LEDGER_URL,
     protocolUrl: env.PROTOCOL_URL,
   };
 }

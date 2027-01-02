@@ -143,7 +143,6 @@ export const costsSchema = z.strictObject({
   slippageBps: decimalSchema.optional(),
   delayMs: z.number().int().min(0).max(86_400_000).optional(),
 });
-export type CostsRequest = z.infer<typeof costsSchema>;
 
 export const testRequestSchema = z.strictObject({
   strategyId: id,
@@ -457,6 +456,5 @@ export const refusalSchema = z.strictObject({
   /** With `lab.collecting`: roughly how much longer it takes, measured on what came so far. Missing: not known. */
   waitSeconds: count.optional(),
 });
-export type LabRefusal = z.infer<typeof refusalSchema>;
 
 export const NOT_A_PROMISE = 'This is a calculation over the past. It does not say what will happen, and it is not advice.';

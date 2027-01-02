@@ -5,6 +5,7 @@ import type { Before } from '../../../plug/copy';
 import type { Measure } from '../../../plug/measured';
 import type { Activity as Happened, Results } from '../../../plug/money';
 import { NOT_YET, still } from '../../../base/known';
+import { orderType } from '../../../base/distance';
 import { age, show } from '../../../base/format';
 import { counted, riskSaid } from '../../../base/results-said';
 import {
@@ -557,14 +558,14 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
           above={<SpreadRows plug={p} history />}
           omit={({ order }) => children.has(order.id)}
           empty={children.size ? '' : 'No past orders'}
-          cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Time']}
-          row={({ order: r, ended, words: original, why: words = original, at }) => (
+          cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Placed', 'Ended']}
+          row={({ order: r, ended, words: original, why: words = original, at, endedAt }) => (
             <tr key={r.id + at} data-order-ref={r.venueId ?? r.id}>
               <td>
                 <MarketLink id={r.market} />
               </td>
               <td>{r.side}</td>
-              <td>{r.liquidation ? 'liquidation' : r.kind}</td>
+              <td>{r.liquidation ? 'Liquidation' : orderType(r)}</td>
               <td>
                 {r.trigger === null && r.price === null && r.kind === 'market' ? (
                   <span title="No limit price. See Fills for execution prices.">Market</span>
@@ -581,6 +582,7 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
               <td title={r.venueId ?? r.id}>
                 {day(at)} · {clock(at)}
               </td>
+              <td>{endedAt === undefined ? 'Unknown' : `${day(endedAt)} · ${clock(endedAt)}`}</td>
             </tr>
           )}
         />

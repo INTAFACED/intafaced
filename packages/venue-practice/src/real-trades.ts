@@ -2,12 +2,13 @@ import { AddressReader, AddressReaderError, type RealCoins, type RealFill, type 
 import { sum, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   fundingMatchesTrade,
+  fundingUnclear,
   type AccountTrades,
   type AccountTradesAsk,
   type AccountTradesFailure,
   type AccountWholeTrade,
 } from '@intafaced/venue-contracts';
-import { heldFrom, tripsOf, type WholeTrade } from './before.js';
+import { fundingWindow, heldFrom, tripsOf, type WholeTrade } from './before.js';
 import { ASSET } from './engine.js';
 import { symbolOf } from './market.js';
 import { isCoin } from './past.js';
@@ -127,16 +128,16 @@ export function fundingFor(
       const beside: ReturnType<typeof span>[] = [];
       for (let k = i - 1, near = spans[k]; near && near.closedAt >= from; near = spans[--k]) beside.push(near);
       for (let k = i + 1, near = spans[k]; near && near.from <= own.closedAt; near = spans[++k]) beside.push(near);
-      let [amount, known] = [ZERO, 0];
+      let [amount, known, shared] = [ZERO, 0, false];
       for (let n = begins, row = paid[n]; row && row.atMs <= own.closedAt; row = paid[++n]) {
-        const { atMs, size, samples, amount: more } = row;
-        if (!fundingMatchesTrade({ periodAtMs: atMs, side: size > ZERO ? 'long' : 'short', ...(samples && { samples }) }, own, beside))
-          continue;
-        amount += more;
-        known += samples ?? 1;
+        const window = fundingWindow(row);
+        shared ||= row.amount !== ZERO && fundingUnclear(window, own, beside);
+        if (!fundingMatchesTrade(window, own, beside)) continue;
+        amount += row.amount;
+        known += row.samples ?? 1;
       }
       const [least, most] = [hours(own.openedAt, own.closedAt - ON_THE_HOUR_MS), hours(own.openedAt - ON_THE_HOUR_MS, own.closedAt)];
-      of.set(one, { heldPaid: amount, whole: known >= least && known <= most });
+      of.set(one, { heldPaid: amount, whole: !shared && known >= least && known <= most });
     });
   }
   return { of, apart: sum(rows.map(({ amount }) => amount)) - sum([...of.values()].map(({ heldPaid }) => heldPaid)) };

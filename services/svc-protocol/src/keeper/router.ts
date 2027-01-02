@@ -2,6 +2,7 @@ import {
   PROTOCOL_PROTECTED_ACCOUNT_FILL,
   PROTOCOL_PROTECTED_ACCOUNT_FOLLOW,
   PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED,
+  PROTOCOL_PROTECTED_ACCOUNT_STAYS,
   PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,
   PROTOCOL_PROTECTED_ACCOUNT_WHERE,
   type ProtectedAccountPlace,
@@ -12,6 +13,7 @@ import {
   PROTOCOL_PROTECTED_ACCOUNT_HELD,
   PROTOCOL_PROTECTED_ACCOUNT_LANDED,
   PROTOCOL_PROTECTED_ACCOUNT_LOOK,
+  PROTOCOL_PROTECTED_ACCOUNT_PAID,
   PROTOCOL_PROTECTED_ACCOUNT_SEND,
   PROTOCOL_PROTECTED_ACCOUNT_VOUCH,
   PROTOCOL_PROTECTED_ACCOUNT_VOUCHED,
@@ -19,6 +21,7 @@ import {
 import { router } from '@intafaced/contracts/trpc';
 import { getAddress } from 'viem';
 import { mountProtocolRecord } from '../record-mount.js';
+import type { ownAccount } from './own-account.js';
 import { protectedAccountUse } from './use.js';
 import { FILLS, type practiceDollars } from './practice.js';
 import { ProtectedAccountWarnings, refusal, watchedChain, type FollowStore } from './warnings.js';
@@ -27,6 +30,8 @@ export interface ProtectedAccounts {
   readonly places: () => Promise<ProtectedAccountPlace[]>;
   readonly warnings: ProtectedAccountWarnings;
   readonly use: ReturnType<typeof protectedAccountUse>;
+  /** The one that decides it right before a wallet signs (`what-leaves.ts`). */
+  readonly stays: ReturnType<typeof ownAccount>;
   /** They are using it. Only on a practice network is anything done about that. It never fails. */
   readonly used?: (userId: string) => Promise<void>;
   /** Absent: this service gives nobody dollars. */
@@ -36,7 +41,7 @@ export interface ProtectedAccounts {
 /** So long at most a call waits for the coins that pay its fee: a stop goes on without them. */
 const FEE_WAITS_MS = 1_500;
 
-export function createProtectedAccountRouter({ places, warnings, use, used, fill }: ProtectedAccounts) {
+export function createProtectedAccountRouter({ places, warnings, use, stays, used, fill }: ProtectedAccounts) {
   /** What is asked next can depend on the coins, so it waits for them, and never for long. */
   const withFee = async (userId: string): Promise<void> => {
     if (!used) return;
@@ -65,6 +70,9 @@ export function createProtectedAccountRouter({ places, warnings, use, used, fill
       await warnings.unfollow(ctx.principal.userId, input.chainId, getAddress(input.account));
       return warnings.followed(ctx.principal.userId);
     }),
+    stays: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_STAYS, async ({ ctx, input: { chainId, account } }) => ({
+      stays: await stays(ctx.principal.userId, { chainId, to: account }),
+    })),
     look: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_LOOK, ({ ctx, input }) => {
       void withFee(ctx.principal.userId);
       return use.look(input);
@@ -75,6 +83,7 @@ export function createProtectedAccountRouter({ places, warnings, use, used, fill
       return use.check(ctx.principal.userId, input);
     }),
     send: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_SEND, ({ ctx, input }) => use.send(ctx.principal.userId, input)),
+    paid: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_PAID, ({ input }) => use.paid(input)),
     landed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_LANDED, ({ input }) => use.landed(input)),
     vouched: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_VOUCHED, ({ input }) => use.vouched(input)),
     asking: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_ASKING, ({ ctx, input }) => use.asking(ctx.principal.userId, input)),
@@ -94,6 +103,7 @@ const nobody: FollowStore = {
 /** Switched off: no place, nobody followed, nothing said, nothing handed on. */
 export const NO_PROTECTED_ACCOUNTS: ProtectedAccounts = {
   places: async () => [],
+  stays: async () => false,
   warnings: new ProtectedAccountWarnings({
     places: async () => [],
     store: nobody,
@@ -112,6 +122,7 @@ export const NO_PROTECTED_ACCOUNTS: ProtectedAccounts = {
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
     whileFrozen: {
       heldFor: async () => 'unanswered',
+      heldForTaker: async () => 'unanswered',
       isHeld: async () => true,
       protects: async () => false,
       getsThrough: async () => false,

@@ -3,6 +3,8 @@ import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { person, Refusal, signedInReader, writtenCalls } from '@intafaced/feature-kit';
 import {
+  MONEY_CAME_BACK,
+  MONEY_CARD_ASKS,
   MONEY_CARRY,
   MONEY_DAY,
   MONEY_DAY_BACK,
@@ -23,11 +25,13 @@ import {
   type Room,
 } from '@intafaced/money-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { toUnits } from '@intafaced/money-contract';
 import type { App } from './app.js';
 import type { Settings } from './env.js';
 import * as payers from './payers.js';
 import * as promises from './promises.js';
 import * as refunds from './refunds.js';
+import { notice } from './tell.js';
 
 export function registerRoutes(server: FastifyInstance, app: App, { env, trust }: Pick<Settings, 'env' | 'trust'>): void {
   retainRawBody(server);
@@ -41,6 +45,15 @@ export function registerRoutes(server: FastifyInstance, app: App, { env, trust }
   serve(MONEY_GIVES_BACK, ({ req, input }) => {
     if (room(req) !== 'get-paid') throw new Refusal('money.service_only', 'Only a shop can say that money goes back.');
     return refunds.givesBack(app, input);
+  });
+  serve(MONEY_CAME_BACK, ({ req, input }) => {
+    if (room(req) !== 'people-pay') throw new Refusal('money.service_only', 'Only whoever keeps those payments can say this.');
+    return refunds.cameBack(app, 'people-pay', input);
+  });
+  serve(MONEY_CARD_ASKS, async ({ req, input: { userId, key, amount } }) => {
+    if (room(req) !== 'people-pay') throw new Refusal('money.service_only', 'Only whoever keeps the cards can ask this.');
+    await notice(app.sql, { key: `asks:${key}`, user_id: userId, kind: 'card_asks', units: toUnits(amount) });
+    return { ok: true as const };
   });
   serve(MONEY_PURSE, ({ req, input }) => {
     room(req);

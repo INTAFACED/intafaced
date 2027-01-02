@@ -40,7 +40,9 @@ import {
   type UserVenueAccount,
   type UserVenueFill,
   type UserVenueFundingPayment,
+  type UserVenueMarket,
   type UserVenueOrderRecord,
+  type UserVenuePosition,
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
@@ -154,7 +156,7 @@ function chained(group: readonly UserVenueFill[], from: Amount, into: readonly A
   return [first, ...middle, last].flatMap((r) => (r ?? []).map((l) => l.fill));
 }
 
-interface TradeWindow {
+export interface TradeWindow {
   readonly id: string | null;
   readonly symbol: string;
   readonly side: 'long' | 'short';
@@ -165,7 +167,7 @@ interface TradeWindow {
 function walkRoundTrips(
   fills: readonly UserVenueFill[],
   startPosition: ReadonlyMap<string, Amount>,
-): { readonly done: RoundTrip[]; readonly windows: TradeWindow[] } {
+): { readonly done: RoundTrip[]; readonly windows: TradeWindow[]; readonly rest: readonly TripPart[] } {
   const ordered = executionOrder(fills, startPosition);
   const state = new Map<
     string,
@@ -173,6 +175,8 @@ function walkRoundTrips(
   >();
   const done: RoundTrip[] = [];
   const windows: TradeWindow[] = [];
+  // Every part that was traded, so that what stands in no finished trade can be told too.
+  const all: TripPart[] = [];
   for (const f of ordered) {
     const start = startPosition.get(f.symbol) ?? ZERO;
     let s = state.get(f.symbol);
@@ -205,24 +209,29 @@ function walkRoundTrips(
     const part = (
       { amount, venueFee, builderFee }: { amount: Amount; venueFee: Amount; builderFee: Amount },
       { opening, split }: { opening: boolean; split: boolean },
-    ): TripPart => ({
-      fillId: f.fillId,
-      venueClientOrderId: f.venueClientOrderId,
-      side: f.side,
-      price: f.price,
-      amount,
-      venueFee,
-      builderFee,
-      realisedPnl: opening ? null : f.realisedPnl,
-      ...(!opening && f.settlementAdjustment !== undefined ? { settlementAdjustment: f.settlementAdjustment } : {}),
-      feeAsset: f.feeAsset,
-      filledAt: f.filledAt,
-      opening,
-      split,
-    });
+    ): TripPart => {
+      const one: TripPart = {
+        fillId: f.fillId,
+        venueClientOrderId: f.venueClientOrderId,
+        side: f.side,
+        price: f.price,
+        amount,
+        venueFee,
+        builderFee,
+        realisedPnl: opening ? null : f.realisedPnl,
+        ...(!opening && f.settlementAdjustment !== undefined ? { settlementAdjustment: f.settlementAdjustment } : {}),
+        feeAsset: f.feeAsset,
+        filledAt: f.filledAt,
+        opening,
+        split,
+      };
+      all.push(one);
+      return one;
+    };
     const delta = signed(f.side, f.amount);
     if (isZero(s.position) || sign(delta) === sign(s.position)) {
-      s.parts?.push(part({ amount: f.amount, venueFee: f.venueFee, builderFee: f.builderFee }, { opening: true, split: false }));
+      const more = part({ amount: f.amount, venueFee: f.venueFee, builderFee: f.builderFee }, { opening: true, split: false });
+      s.parts?.push(more);
       s.position = add(s.position, delta);
       s.largest = max(s.largest, abs(s.position));
       continue;
@@ -234,7 +243,8 @@ function walkRoundTrips(
     const share = (fee: Amount) => (flip ? (proRata(fee, [closing, rest])[0] ?? ZERO) : fee);
     const closeVenueFee = share(f.venueFee);
     const closeBuilderFee = share(f.builderFee);
-    s.parts?.push(part({ amount: closing, venueFee: closeVenueFee, builderFee: closeBuilderFee }, { opening: false, split: flip }));
+    const less = part({ amount: closing, venueFee: closeVenueFee, builderFee: closeBuilderFee }, { opening: false, split: flip });
+    s.parts?.push(less);
     const side = sign(s.position) > 0 ? 'long' : 'short';
     s.position = add(s.position, delta);
     if (isZero(s.position) || flip) {
@@ -290,7 +300,22 @@ function walkRoundTrips(
       });
     }
   }
-  return { done, windows };
+  const counted = new Set(done.flatMap((trip) => trip.parts));
+  return { done, windows, rest: all.filter((one) => !counted.has(one)) };
+}
+
+/** An account's futures trades from what the exchange lists of it. `rest`: what was traded in trades that aren't over, or began before the first fill here. */
+export function tradesOfAccount(
+  markets: readonly Pick<UserVenueMarket, 'symbol' | 'kind'>[],
+  fills: readonly UserVenueFill[],
+  positions: readonly Pick<UserVenuePosition, 'symbol' | 'side' | 'size'>[],
+) {
+  const perps = new Set(markets.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
+  const perpFills = fills.filter((f) => perps.has(f.symbol));
+  const start = new Map<string, Amount>();
+  for (const p of positions) if (perps.has(p.symbol)) start.set(p.symbol, p.side === 'long' ? p.size : neg(p.size));
+  for (const f of perpFills) start.set(f.symbol, sub(start.get(f.symbol) ?? ZERO, signed(f.side, f.amount)));
+  return { perps, perpFills, ...walkRoundTrips(perpFills, start) };
 }
 
 export function roundTrips(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): RoundTrip[] {
@@ -530,7 +555,11 @@ function pricesIn(
   return { lowPrice: seen.reduce(min), highPrice: seen.reduce(max) };
 }
 
-function fundingFor(
+/** All of it in dollars, or null where a part was paid in something else. */
+export const fundingInDollars = (funding: readonly UserVenueFundingPayment[]): Amount | null =>
+  funding.every((f) => isZero(f.amount) || isUsdSettlementAsset(f.asset)) ? sum(funding.map((f) => f.amount)) : null;
+
+export function fundingFor(
   trip: RoundTrip,
   funding: readonly UserVenueFundingPayment[] | null,
   otherTrades: readonly Pick<TradeWindow, 'symbol' | 'side' | 'openedAt' | 'closedAt'>[] = [],
@@ -548,6 +577,20 @@ function fundingFor(
     amount: fundingPriced ? sum(paid.map((f) => f.amount)) : null,
     count: funding === null ? null : paid.length,
   };
+}
+
+/** What these parts brought before funding, and what they cost. Null where the exchange didn't say a result, or took a fee in something that isn't a dollar. */
+export function resultOf(parts: readonly TripPart[]) {
+  const closes = parts.filter((p) => !p.opening);
+  const venueFees = sum(parts.map((p) => p.venueFee));
+  const builderFees = sum(parts.map((p) => p.builderFee));
+  const fees = add(venueFees, builderFees);
+  // Perp realisedPnl is in USD; never subtract non-USD fees (such as HYPE) or add non-USD funding into USD totals.
+  const feesPriced = parts.every((p) => isUsdSettlementAsset(p.feeAsset) || isZero(add(p.venueFee, p.builderFee)));
+  const realised = closes.some((p) => p.realisedPnl === null) ? null : sum(closes.map((p) => p.realisedPnl ?? ZERO));
+  const adjustment = sum(closes.map((p) => p.settlementAdjustment ?? ZERO));
+  const beforeFunding = realised === null || !feesPriced ? null : sub(add(realised, adjustment), fees);
+  return { venueFees, builderFees, fees, feesPriced, realised, adjustment, beforeFunding };
 }
 
 export function journalTrade(
@@ -572,16 +615,10 @@ export function journalTrade(
   const exit = averagePrice(closes);
   const size = trip.largest;
   const opened = sum(opens.map((p) => p.amount));
-  const venueFees = sum(trip.parts.map((p) => p.venueFee));
-  const builderFees = sum(trip.parts.map((p) => p.builderFee));
-  const fees = add(venueFees, builderFees);
-  // Perp realisedPnl is in USD; never subtract non-USD fees (such as HYPE) or add non-USD funding into USD totals.
-  const feesPriced = isUsdSettlementAsset(feeAsset) || trip.parts.every((p) => isZero(add(p.venueFee, p.builderFee)));
+  const { venueFees, builderFees, fees, feesPriced, realised, adjustment, beforeFunding } = resultOf(trip.parts);
   const { openedAt, closedAt } = trip;
   const paid = fundingFor(trip, funding, read.otherTrades);
-  const realised = closes.some((p) => p.realisedPnl === null) ? null : sum(closes.map((p) => p.realisedPnl ?? ZERO));
-  const adjustment = sum(closes.map((p) => p.settlementAdjustment ?? ZERO));
-  const net = realised === null || paid.amount === null || !feesPriced ? null : add(sub(add(realised, adjustment), fees), paid.amount);
+  const net = beforeFunding === null || paid.amount === null ? null : add(beforeFunding, paid.amount);
 
   const fromEntry = candles.filter((c) => c.openAt.getTime() >= bucketOf(openedAt)).sort((a, b) => a.openAt.getTime() - b.openAt.getTime());
   const shared = new Set(read.boundary?.shared ?? []);
@@ -794,6 +831,15 @@ const pricesSettled = ({ trade, storedAt }: StoredJournalTrade): boolean => {
   );
 };
 
+/** So long after a close a list of orders, also one that was kept for five minutes, names every stop that the trade had. */
+const STOPS_LISTED_MS = 10 * 60_000;
+const STOPS_KNOWN = 20_000;
+/**
+ * Whether the stop of a closed trade came later than its entry. That never changes again, and the venue tells it only with the whole history of orders:
+ * the dearest read there is, which every open page would ask for every few minutes without one new trade.
+ */
+const stopsKnown = new WeakMap<TradeJournalStore, Map<string, boolean>>();
+
 export async function workTradeJournal(
   deps: TradeJournalDeps,
   input: TradeJournalInput,
@@ -820,11 +866,10 @@ export async function workTradeJournal(
   const account = await deps.account(input.owner, input.subAccount ?? null);
 
   const fundingSince = new Date(Math.floor(since.getTime() / DAY_MS) * DAY_MS);
-  const [markets, fills, positions, orders, funding, warnings, moves, cooled] = await Promise.all([
+  const [markets, fills, positions, funding, warnings, moves, cooled] = await Promise.all([
     venue.markets(null),
     venue.fills(account, since),
     venue.positions(account),
-    historyOf(account),
     fundingOrUnknown(fundingOf, account, fundingSince),
     deps.warned ? deps.warned({ userId, venueId: venue.venue.id, owner: account.owner }) : Promise.resolve([]),
     deps.doorActions ? triggerMovesOf(deps.doorActions, userId, account.owner) : Promise.resolve([]),
@@ -837,13 +882,7 @@ export async function workTradeJournal(
       const w = p.opening && p.venueClientOrderId ? by.get(p.venueClientOrderId.toLowerCase()) : undefined;
       return w ? [w] : [];
     })[0] ?? null;
-  const perps = new Set(markets.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
-  const perpFills = fills.value.filter((f) => perps.has(f.symbol));
-  const start = new Map<string, Amount>();
-  for (const p of positions.value) if (perps.has(p.symbol)) start.set(p.symbol, p.side === 'long' ? p.size : neg(p.size));
-  for (const f of perpFills) start.set(f.symbol, sub(start.get(f.symbol) ?? ZERO, signed(f.side, f.amount)));
-
-  const { done: allTrips, windows } = walkRoundTrips(perpFills, start);
+  const { perpFills, done: allTrips, windows } = tradesOfAccount(markets.value, fills.value, positions.value);
   const trips = allTrips.sort((a, b) => b.closedAt.getTime() - a.closedAt.getTime()).slice(0, input.limit);
 
   const book = { venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
@@ -853,7 +892,24 @@ export async function workTradeJournal(
       .filter((r) => journalTradeComplete(r.trade) || pricesSettled(r))
       .map((r) => [r.trade.tradeId, r.trade] as const),
   );
-  const stopLater = new Set(trips.filter((trip) => stopCameLater(trip, orders.value)).map((trip) => trip.tradeId));
+  const keptOf = (trip: RoundTrip): JournalTradeFigures | null => {
+    const kept = keptComplete.get(trip.tradeId);
+    return kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))]) ? kept : null;
+  };
+  const stops = stopsKnown.get(deps.store) ?? new Map<string, boolean>();
+  stopsKnown.set(deps.store, stops);
+  const knownAs = (trip: RoundTrip) => `${book.venueId}:${book.owner.toLowerCase()}:${book.subAccount ?? ''}:${trip.tradeId}`;
+  const isKnown = (trip: RoundTrip) => keptOf(trip) !== null && stops.has(knownAs(trip));
+  const orders = trips.every(isKnown) ? [] : (await historyOf(account)).value;
+  const stopLater = new Set<string>();
+  for (const trip of trips) {
+    const later = isKnown(trip) ? stops.get(knownAs(trip)) === true : stopCameLater(trip, orders);
+    if (later) stopLater.add(trip.tradeId);
+    if (isKnown(trip) || now.getTime() - trip.closedAt.getTime() < STOPS_LISTED_MS) continue;
+    const [oldest] = stops.keys();
+    if (oldest !== undefined && stops.size >= STOPS_KNOWN) stops.delete(oldest);
+    stops.set(knownAs(trip), later);
+  }
   // Also for a trade that was kept with a risk before this was asked.
   const risked = (trade: JournalTradeFigures) => (stopLater.has(trade.tradeId) ? openedWithoutStop(trade) : trade);
   const candleReads = new Map<string, Promise<readonly VenueCandle[]>>();
@@ -870,10 +926,9 @@ export async function workTradeJournal(
   const replays: KeptReplay[] = [];
   const worked = await Promise.all(
     trips.map(async (trip) => {
-      const kept = keptComplete.get(trip.tradeId);
+      const kept = keptOf(trip);
       const otherTrades = windows.filter((w) => w.symbol === trip.symbol && w.id !== trip.tradeId);
-      if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))]))
-        return settleRecord(kept, byId, fundingFor(trip, funding?.value ?? null, otherTrades));
+      if (kept) return settleRecord(kept, byId, fundingFor(trip, funding?.value ?? null, otherTrades));
       const from = new Date(bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS);
       const key = `${trip.symbol}|${from.getTime()}`;
       let read = candleReads.get(key);
@@ -886,7 +941,7 @@ export async function workTradeJournal(
       const candles = await read;
       const shared = sharedMinutes(trip, perpFills);
       const prints = shared.length === 0 ? null : await printsFor(trip.symbol);
-      const trade = journalTrade(trip, plannedLevels(trip, orders.value, moves), {
+      const trade = journalTrade(trip, plannedLevels(trip, orders, moves), {
         candles,
         boundary: { shared, prints },
         funding: funding?.value ?? null,
@@ -899,7 +954,7 @@ export async function workTradeJournal(
         complete: trade.excursion.complete,
         interval: JOURNAL_CANDLE_INTERVAL,
         bars: replayBarsOf(trip, candles),
-        stops: stopTimeline(trip, orders.value, moves).map((x) => ({ price: formatAmount(x.price), placedAt: x.placedAt.toISOString() })),
+        stops: stopTimeline(trip, orders, moves).map((x) => ({ price: formatAmount(x.price), placedAt: x.placedAt.toISOString() })),
       });
       return risked(trade);
     }),
@@ -949,7 +1004,7 @@ async function printsOrUnknown(tradesOf: NonNullable<UserVenue['trades']>, symbo
   }
 }
 
-async function fundingOrUnknown(
+export async function fundingOrUnknown(
   fundingOf: JournalVenue['fundingPayments'],
   account: UserVenueAccount,
   since: Date,

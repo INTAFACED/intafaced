@@ -22,9 +22,18 @@ export interface EngineProtection {
   readonly region: string;
   readonly status: EngineProtectionStatus;
   readonly failure: string | null;
+  /** How much stood open without it when it gave up. */
+  readonly unprotected?: Amount | null;
   readonly cancelReason: string | null;
   readonly firedAt: Date | null;
   readonly createdAt: Date;
+}
+
+export interface EndedWith {
+  readonly failure?: string;
+  readonly unprotected?: Amount;
+  readonly cancelReason?: string;
+  readonly firedAt?: Date;
 }
 
 export interface EngineProtectionStore {
@@ -35,17 +44,15 @@ export interface EngineProtectionStore {
   live(): Promise<readonly EngineProtection[]>;
   setBest(id: string, best: Amount, at: Date): Promise<void>;
   note(id: string, failure: string | null, at: Date): Promise<void>;
-  move(
-    id: string,
-    from: EngineProtectionStatus,
-    to: EngineProtectionStatus,
-    at: Date,
-    extra?: { failure?: string; cancelReason?: string; firedAt?: Date },
-  ): Promise<boolean>;
+  move(id: string, from: EngineProtectionStatus, to: EngineProtectionStatus, at: Date, extra?: EndedWith): Promise<boolean>;
+  /** Those that gave up and left something open, until their person was told. */
+  untoldFailures(): Promise<readonly EngineProtection[]>;
+  markTold(id: string, at: Date): Promise<void>;
 }
 
 export class InMemoryEngineProtectionStore implements EngineProtectionStore {
   readonly rows = new Map<string, EngineProtection>();
+  private readonly told = new Set<string>();
   async createOnce(p: EngineProtection) {
     for (const r of this.rows.values()) if (r.userId === p.userId && r.clientKey === p.clientKey) return r;
     this.rows.set(p.id, p);
@@ -72,23 +79,24 @@ export class InMemoryEngineProtectionStore implements EngineProtectionStore {
     const r = this.rows.get(id);
     if (r && r.status === 'firing') this.rows.set(id, { ...r, failure });
   }
-  async move(
-    id: string,
-    from: EngineProtectionStatus,
-    to: EngineProtectionStatus,
-    _at: Date,
-    extra: { failure?: string; cancelReason?: string; firedAt?: Date } = {},
-  ) {
+  async move(id: string, from: EngineProtectionStatus, to: EngineProtectionStatus, _at: Date, extra: EndedWith = {}) {
     const r = this.rows.get(id);
     if (!r || r.status !== from) return false;
     this.rows.set(id, {
       ...r,
       status: to,
       failure: extra.failure ?? r.failure,
+      unprotected: extra.unprotected ?? r.unprotected ?? null,
       cancelReason: extra.cancelReason ?? r.cancelReason,
       firedAt: extra.firedAt ?? r.firedAt,
     });
     return true;
+  }
+  async untoldFailures() {
+    return [...this.rows.values()].filter((r) => r.status === 'failed' && r.unprotected && !this.told.has(r.id));
+  }
+  async markTold(id: string) {
+    this.told.add(id);
   }
 }
 
@@ -111,6 +119,7 @@ const ProtectionRow = z.object({
   region: z.string(),
   status: z.enum(['armed', 'firing', 'fired', 'failed', 'cancelled']),
   failure: z.string().nullable(),
+  unprotected: z.string().nullable(),
   cancel_reason: z.string().nullable(),
   fired_at: when.nullable(),
   created_at: when,
@@ -138,6 +147,7 @@ function fromRow(r: Row): EngineProtection {
     region: r.region,
     status: r.status,
     failure: r.failure,
+    unprotected: amountOrNull(r.unprotected),
     cancelReason: r.cancel_reason,
     firedAt: r.fired_at,
     createdAt: r.created_at,
@@ -199,21 +209,27 @@ export class SqlEngineProtectionStore implements EngineProtectionStore {
       WHERE id = ${id} AND status = 'firing'`;
   }
 
-  async move(
-    id: string,
-    from: EngineProtectionStatus,
-    to: EngineProtectionStatus,
-    at: Date,
-    extra: { failure?: string; cancelReason?: string; firedAt?: Date } = {},
-  ) {
+  async move(id: string, from: EngineProtectionStatus, to: EngineProtectionStatus, at: Date, extra: EndedWith = {}) {
     const rows = await this.sql`
       UPDATE trade.user_venue_engine_protections
       SET status = ${to}, updated_at = ${at},
           failure = COALESCE(${extra.failure ?? null}, failure),
+          unprotected = COALESCE(${fmt(extra.unprotected ?? null)}, unprotected),
           cancel_reason = COALESCE(${extra.cancelReason ?? null}, cancel_reason),
           fired_at = COALESCE(${extra.firedAt ?? null}, fired_at)
       WHERE id = ${id} AND status = ${from}
       RETURNING id`;
     return rows.length === 1;
+  }
+
+  async untoldFailures() {
+    const rows = await this.sql<Row[]>`
+      SELECT * FROM trade.user_venue_engine_protections
+      WHERE status = 'failed' AND unprotected IS NOT NULL AND told_at IS NULL ORDER BY updated_at, id LIMIT 100`;
+    return ProtectionRow.array().parse(rows).map(fromRow);
+  }
+
+  async markTold(id: string, at: Date) {
+    await this.sql`UPDATE trade.user_venue_engine_protections SET told_at = ${at} WHERE id = ${id} AND told_at IS NULL`;
   }
 }

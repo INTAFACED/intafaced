@@ -932,6 +932,33 @@ export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}
     hurt,
   };
 }
+/** The desk in front for whoever kept none, in a space so wide. */
+export const beginsOn = (w: number): Ready => (widthOf(w) === 'ultra' ? 'pro' : 'open');
+/**
+ * The desk the way around lays down for an ultrawide (`base/around-desk.ts`), in one number. That file belongs to the app's start, which the picture
+ * before the desk can't wait for. `around-desk.test.ts` holds both together.
+ */
+const LAID = { id: 'first', ultra: -716120704 };
+/** One number for a desk. The service gives the fields of an object back in an order of its own, so they count in order of their names. */
+export function signOf(d: Desk): number {
+  const said = JSON.stringify(d, (_, x: unknown) =>
+    is(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+  );
+  let n = 0;
+  for (let i = 0; i < said.length; i++) n = (n * 31 + said.charCodeAt(i)) | 0;
+  return n;
+}
+/**
+ * Where somebody comes back to. `raw`: what is kept, `desks`: the same as read. The way around lays its desk down for every screen at once, and on an
+ * ultrawide nobody chose that one: it stays in the list, and the Pro desk stands in front. Whoever has used a desk in this browser (`by`), or arranged
+ * that one for a screen so wide, comes back to exactly what they left.
+ */
+export function comesTo(raw: unknown, desks: Desks, w: number): Desks {
+  if (widthOf(w) !== 'ultra' || desks.on !== LAID.id || (is(raw) && raw['by'])) return desks;
+  const ultra = desks.all.find((s) => s.id === LAID.id)?.at.ultra,
+    pro = ultra && signOf(ultra) === LAID.ultra && desks.all.find((s) => s.made === beginsOn(w));
+  return pro ? { ...desks, on: pro.id } : desks;
+}
 function fromBoard(b: Record<string, unknown>, i: number, kinds: Kinds): SetUp {
   const list = (b['charts'] as unknown[]).slice(0, 16),
     letters: Record<string, Link> = { Ticket: 1, A: 2, B: 3, C: 4 },
@@ -984,7 +1011,7 @@ export function freeName(d: Desks, name: string): string {
   for (let n = 2; ; n++) if (!has(`${base} ${n}`)) return `${base} ${n}`;
 }
 /** Never a number that counts on: another tab counts the same, and then two desks have one name in the browser. */
-const ownId = (): string => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+export const ownId = (): string => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 export function keepAs(d: Desks, name: string, width: Width, desk: Desk): Desks {
   const id = ownId();
   return { ...d, on: id, all: [...d.all, { id, name: freeName(d, name), made: null, at: { [width]: asKept(desk) } }] };

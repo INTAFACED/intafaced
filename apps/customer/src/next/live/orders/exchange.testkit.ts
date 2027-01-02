@@ -90,6 +90,8 @@ export function exchange() {
   const box = new Map<string, string>();
   const state = {
     reads: true,
+    /** It says which share of a trade has to stay behind it, as the real one does: where a trade is closed follows from that. */
+    tiers: true,
     coinQuote: null as Pick<VenuePreview, 'venueFee' | 'builderFee' | 'rates' | 'role' | 'fill' | 'builderFeeBps'> | null,
     settle: true,
     /** Whether an order can be looked up by its name. Our service still says whether it arrived. */
@@ -103,6 +105,8 @@ export function exchange() {
     /** It takes a large order over time, each piece with its own stop. */
     spreads: false,
     severalTargets: false,
+    /** A frozen account still closes and cancels there. */
+    closesFrozen: false,
     /** It takes one target with an entry, for all of it, and that one takes its stop along when it fills (Hyperliquid's `normalTpsl`). */
     byPart: false,
     /** It holds an order that opens once a price is reached, and our service sets its stop then. */
@@ -596,7 +600,7 @@ export function exchange() {
         feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
         initialMarginBps: null,
         maintenanceMarginBps: null,
-        ...(margins.has(one.symbol)
+        ...(state.tiers || margins.has(one.symbol)
           ? {
               marginTiers: {
                 known: true,
@@ -858,6 +862,7 @@ export function exchange() {
         venue: { id: 'sim', ...(state.practice ? { practice: true } : {}) },
         chainId: 1,
         tradesSignedBy: 'owner_wallet',
+        ...(state.closesFrozen ? { tradesSignedBy: 'session_key', ownerSignsCloses: true } : {}),
         builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1', ...state.ourOther },
         closeSlippageBps: 1000,
         exitsWithEntry: true,

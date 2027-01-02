@@ -271,7 +271,9 @@ describe('SAFE MONEY — Pillar 2: honest safe accounting across account modes',
     // They chose less than the bills come to, so the figure is the bills' one.
     expect(said({ explicitTarget: '2000' })).toBe('$1,000 for your bills is still in trading. Move it out?');
     expect(said({ explicitTarget: '2500' })).toBe('$1,000 of your safe money is still in trading. Move it out?');
-    expect(safeShortWords(assessSafeStatus({ ...facts, explicitTarget: null, bills: rent }), false)).toBe('Your bills are $1,000 short');
+    expect(safeShortWords(assessSafeStatus({ ...facts, explicitTarget: null, bills: rent }), false)).toBe(
+      'Money outside trading is $1,000 short for your bills',
+    );
     const toTrading = { do: 'move', asset: 'USDC', amount: '500', from: 'wallet', to: 'trading' } as const;
     expect(checkSafeMove({ ...facts, explicitTarget: null, bills: rent }, toTrading).line?.words).toBe(
       'Your bills need this $500. Move it to trading anyway?',
@@ -391,7 +393,7 @@ describe('SAFE MONEY — Pillar 2: honest safe accounting across account modes',
     const line = safeStartLine(baseFacts({ explicitTarget: '2500', gaps: [gap] }));
     expect(line?.unread).toBe(true);
     expect(line?.button).toBeNull();
-    expect(line?.words).toBe('We can’t check how much of your safe money is outside trading right now.');
+    expect(line?.words).toBe('The safe money outside trading is unknown right now.');
   });
 
   it('stays completely quiet once settled cash outside trading covers the safe-money figure', () => {
@@ -860,6 +862,15 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       },
       at: NOW,
     });
+    // Catches: a wallet of $3,676.51 on Home and another cent in "has left the exchange", because safe money rounds it once more (#22952).
+    const before = have.read() as { value: Have };
+    const own = {
+      places: [place('trading', '1000.004'), place('wallet', '3676.504')],
+      holdings: [holding('trading', 'USDC', '1000.004'), holding('wallet', 'USDC', '3676.504')],
+    };
+    have.set({ is: 'known', value: { ...before.value, ...own }, at: NOW });
+    expect(part.status.read()).toMatchObject({ value: { outsideSafe: '3676.504', outsideCents: '3676.51' } });
+    have.set({ is: 'known', value: before.value, at: NOW });
     const firstLine = part.line.read();
     expect(firstLine.is === 'known' && firstLine.value?.moment).toBe('win');
 

@@ -72,7 +72,13 @@ const use = () =>
     open: () => client,
     since: async () => null,
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
-    whileFrozen: { heldFor: async () => null, isHeld: async () => false, protects: async () => false, getsThrough: async () => false },
+    whileFrozen: {
+      heldFor: async () => null,
+      heldForTaker: async () => null,
+      isHeld: async () => false,
+      protects: async () => false,
+      getsThrough: async () => false,
+    },
     paysNobody: async () => false,
     whichWallet: whichWallet({
       open,
@@ -125,15 +131,21 @@ const start = (daily: Address) => ({
   tokens: [],
   limits: [],
 });
+const allowance = (perDay: bigint) => ({ token: COIN, perDay, total: 9n, until: 1_900_000_000, payees: [] });
 /** Everything that names a wallet for every day. */
 const names = (daily: Address): readonly [string, Hex][] => [
   ['a new account', call('make', start(daily), 1n)],
+  ['a new account whose everyday wallet has terms', call('makeWith', start(daily), 1n, allowance(1n))],
+  ['the change of the everyday wallet, with terms', call('setDailyWith', SAFE, daily, allowance(1n))],
   ['the way back with a new main key', call('take', SAFE, start(daily))],
   ['the change of the everyday wallet', call('setDaily', SAFE, daily)],
 ];
 /** Whatever else the contract lets anybody do. */
 const REST: Readonly<Record<string, Hex>> = {
   'a stop': call('stop', SAFE, 0n, [], []),
+  'the stop of everything': call('stopAll', SAFE),
+  'an allowance for somebody else, or for their app': call('allow', SAFE, brought.address, allowance(1n)),
+  'the end of an allowance': call('allow', SAFE, brought.address, allowance(0n)),
   'a sign of life': call('alive', SAFE),
   'switching the everyday wallet off': call('setDaily', SAFE, zeroAddress),
   'what friends signed': call('recover', SAFE, main.address, false, 0n, [], []),

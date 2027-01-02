@@ -24,6 +24,10 @@ export interface PromiseRow {
   readonly user_id: string;
   readonly wallet: Address;
   readonly units: string;
+  /** What of it comes out of savings in the same transaction. Null: nothing does. */
+  readonly beside: string | null;
+  /** Who signed it, where that isn't the wallet: whoever holds a card of its owner. */
+  readonly by: Address | null;
   readonly signed: readonly string[];
   readonly pay_to: Address;
   readonly to_user: string | null;
@@ -47,11 +51,19 @@ export interface PromiseRow {
   readonly other_at: bigint | null;
   readonly ended: Kept['end'];
   readonly let_go_at: Date | null;
+  /** Of `withBack`. */
+  readonly back?:
+    readonly { readonly tx: Hex; readonly log: number; readonly units: string; readonly at: number; readonly sure: boolean }[] | null;
 }
+/** And what came back of each, as a column of its own beside the others. */
+export const withBack = (db: Db) => db`(
+  SELECT json_agg(json_build_object('tx', b.tx, 'log', b.log, 'units', b.units::text, 'at', b.at, 'sure', b.sure) ORDER BY b.at, b.log)
+  FROM came_back b WHERE b.room = promises.room AND b.key = promises.key) AS back`;
 
 export const paymentOf = (row: PromiseRow): Payment => ({
   room: row.room,
   wallet: row.wallet,
+  by: row.by,
   nonce: row.nonce,
   to: row.pay_to,
 });
@@ -73,6 +85,8 @@ export function keptOf(row: PromiseRow, chainId: number): Kept {
       diesAt: toInstant(row.dies_at),
       what: { kind: row.kind, title: row.title, payee: row.payee },
       refunds: row.refunds,
+      ...(row.beside !== null && { beside: toAmount(BigInt(row.beside)) }),
+      ...(row.by !== null && { by: row.by }),
     },
     signed: row.signed.map(BigInt),
     end: row.ended,
@@ -86,6 +100,14 @@ export function keptOf(row: PromiseRow, chainId: number): Kept {
         ? { to: row.other_to, units: BigInt(row.other_units), at: row.other_at }
         : null,
     takenAt: row.taken_at.toISOString(),
+    ...(row.back && {
+      back: row.back.map((one) => ({
+        id: `${chainId}:${one.tx}:${one.log}`,
+        at: BigInt(one.at),
+        units: BigInt(one.units),
+        sure: one.sure,
+      })),
+    }),
   };
 }
 
@@ -99,11 +121,11 @@ interface Fresh {
 }
 /** False: something stands there already. */
 export async function write(db: Db, { room, userId, wallet, terms, signedAt }: Fresh): Promise<boolean> {
-  const { key, amount, to, toUser, nonce, validFrom, diesAt, what, refunds } = terms;
+  const { key, amount, to, toUser, nonce, validFrom, diesAt, what, refunds, beside, by } = terms;
   const units = toUnits(amount).toString();
   const made = await db`
-    INSERT INTO promises (room, key, user_id, wallet, units, signed, pay_to, to_user, nonce, valid_from, dies_at, kind, title, payee, refunds, carried, taken_at)
-    VALUES (${room}, ${key}, ${userId}, ${wallet}, ${units}, ARRAY[${units}::numeric], ${to}, ${toUser}, ${hexOf(nonce)},
+    INSERT INTO promises (room, key, user_id, wallet, units, beside, by, signed, pay_to, to_user, nonce, valid_from, dies_at, kind, title, payee, refunds, carried, taken_at)
+    VALUES (${room}, ${key}, ${userId}, ${wallet}, ${units}, ${beside === undefined ? null : toUnits(beside).toString()}, ${by ?? null}, ARRAY[${units}::numeric], ${to}, ${toUser}, ${hexOf(nonce)},
       ${validFrom === null ? null : toSeconds(validFrom)}, ${toSeconds(diesAt)}, ${what.kind}, ${what.title}, ${what.payee}, ${refunds},
       ${signedAt !== undefined}, ${signedAt === undefined ? db`now()` : signedAt})
     ON CONFLICT DO NOTHING RETURNING id`;

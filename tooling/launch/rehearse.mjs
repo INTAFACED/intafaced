@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|alarms|load>
+// Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|alarms|load|day>
 // It launches nothing, reaches no exchange and no customer, and reads no secret of ours.
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
@@ -19,7 +19,7 @@ const fail = (line) => {
 };
 
 /** An empty machine and its one command, as on the day itself (tooling/host/host.mjs). */
-async function make(posture, change) {
+async function make(posture, change, also = []) {
   worldOutside();
   setDefaultCACertificates([...getCACertificates(), outsideCa()]);
   const { path, undecided } = ownerFile(ROOT, posture, change);
@@ -31,7 +31,7 @@ async function make(posture, change) {
     '--as',
     posture === 'prod' ? 'production' : 'rehearsal',
     '--also',
-    'tooling/launch/stand-in.yml',
+    ['tooling/launch/stand-in.yml', ...also].join(),
     '--certificate',
     `${at('site.pem')},${at('site.key')}`,
     '--store-ca',
@@ -47,17 +47,43 @@ async function make(posture, change) {
 }
 
 /** The whole platform with its public address open. It can't be `prod`: there nobody gets in without the owner's sanctions list. */
-async function open(change) {
+async function open(change, also) {
   const { foundersOpen } = await import('./founders.mjs');
-  const undecided = await make('test', change);
+  const undecided = await make('test', change, also);
   if (!onHost('open').ok) throw new Error('the public door did not open');
+  countriesAreKnown();
   note(`${containers().length} containers; ${undecided} settings are made up, because the owner has not decided them`);
   return foundersOpen({ symbols: ['BTC-PERP', 'ETH-PERP', 'BTC-USDC'], note });
 }
 
+/** As the front asks for somebody from there; who calls from outside can't say where they are, because the front says it anew. */
+function countriesAreKnown() {
+  const from = (address) =>
+    compose(
+      [
+        'exec',
+        '-T',
+        'front',
+        'wget',
+        '-qO-',
+        '--header',
+        `X-Forwarded-For: ${address}`,
+        'http://172.30.0.10/api/v1/venue/public-book?symbol=BTC-PERP',
+      ],
+      { quiet: true, allow: true },
+    );
+  // No market is offered yet, so whoever gets in hears that, and whoever doesn't hears 403.
+  const [tehran, jakarta, nowhere] = ['2.144.0.1', '110.139.0.1', '203.0.113.5'].map((address) => from(address).text.trim());
+  const refused = (text) => /\b403\b/.test(text);
+  if (refused(tehran) && refused(nowhere) && !refused(jakarta) && /\b422\b/.test(jakarta))
+    note('the door knows the country of a caller: a refused one and an unknown one stay out, another gets in');
+  else fail(`the door does not know where somebody comes from: ${[tehran, nowhere, jakarta].join(' / ').slice(0, 600)}`);
+}
+
 async function badDay() {
   const { badDay: play } = await import('./bad-day.mjs');
-  await open();
+  // Our books are compared with the exchange every half minute, and not every five as by default, so that the rehearsal needn't wait.
+  await open(({ own }) => ((own['svc-trade'] ??= {}).TRADE_BUILDER_FEE_RECON_INTERVAL_MS = '30000'));
   await play({ note, fail, ca: outsideCa() });
 }
 
@@ -66,14 +92,28 @@ async function ring() {
   await play({ note, fail, founders: await open() });
 }
 
+/** A whole crowd comes from one address here, so what one address may do is lifted; on the launch day it isn't. */
+function oneAddress({ env, own }) {
+  env.EDGE_RATE_LIMIT_MAX = '10000000';
+  for (const name of ['WS_MAX_CONNECTIONS', 'WS_PER_IP_MAX_CONNECTIONS', 'WS_MUX_MAX_SEATS']) env[name] = '20000';
+  (own['svc-identity'] ??= {}).IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX = '10000';
+}
+
+/** Everything above as one day, with the people, the crash and the same questions at its end: WHICH_DAY, PEOPLE and MINUTES say which. */
+async function whole() {
+  const { day, daySettings, seedOf } = await import('./day.mjs');
+  const seed = seedOf(process.env.WHICH_DAY);
+  const people = Number(process.env.PEOPLE || 100);
+  const minutes = Number(process.env.MINUTES || 30);
+  note(`seed ${seed}: ${people} people come within ${minutes} minutes`);
+  const change = (owner) => (oneAddress(owner), daySettings(owner));
+  const founders = await open(change, ['tooling/launch/day.yml']);
+  await day({ note, fail, founders, ca: outsideCa(), seed, people, minutes, report });
+}
+
 async function load() {
   const { load: play } = await import('./load.mjs');
-  // The whole crowd comes from one address here, so what one address may do is lifted; on the launch day it isn't.
-  await open(({ env, own }) => {
-    env.EDGE_RATE_LIMIT_MAX = '10000000';
-    for (const name of ['WS_MAX_CONNECTIONS', 'WS_PER_IP_MAX_CONNECTIONS', 'WS_MUX_MAX_SEATS']) env[name] = '20000';
-    (own['svc-identity'] ??= {}).IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX = '10000';
-  });
+  await open(oneAddress);
   await play({ note, fail, ca: outsideCa() });
 }
 
@@ -123,6 +163,11 @@ function databaseIsShut() {
   for (const [address, sign, words] of [
     ['postgres://svc_trade:x@postgres/intafaced?sslmode=disable', 'no encryption', 'the database answers nobody without encryption'],
     ['postgres://svc_trade:svc_trade@postgres/intafaced?sslmode=require', 'authentication failed', 'the published password opens nothing'],
+    [
+      'postgres://svc_trade_ideas:svc_trade_ideas@postgres/intafaced?sslmode=require',
+      'authentication failed',
+      'nor what an idea trades with',
+    ],
     ['postgres://svc_launch:svc_launch@postgres/intafaced?sslmode=require', 'authentication failed', 'a role nobody uses signs in nowhere'],
   ]) {
     const { ok, text } = ask(address);
@@ -144,7 +189,7 @@ async function refuses(service, code, words, more = []) {
   console.log(said(service));
 }
 
-const PARTS = { prod, stranger: walk, 'bad-day': badDay, alarms: ring, load };
+const PARTS = { prod, stranger: walk, 'bad-day': badDay, alarms: ring, load, day: whole };
 if (!PARTS[part]) {
   console.error(`usage: rehearse.mjs <${Object.keys(PARTS).join('|')}>`);
   process.exit(2);
@@ -153,6 +198,7 @@ try {
   await PARTS[part]();
 } catch (err) {
   fail(err instanceof Error ? err.message : String(err));
+  console.log(err instanceof Error ? err.stack : '');
 }
 writeFileSync(`${ROOT}/launch-report-${part}.json`, `${JSON.stringify(report, null, 2)}\n`);
 if (process.env.GITHUB_STEP_SUMMARY)

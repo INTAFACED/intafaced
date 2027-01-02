@@ -32,29 +32,6 @@ export interface FeedListView {
   readonly markets: readonly FeedRow[];
 }
 
-export interface FeedGap {
-  readonly from: string;
-  readonly to: string;
-  readonly minutes: number;
-}
-
-export interface FeedEvent {
-  readonly id: string;
-  readonly kind: 'drop' | 'reconnect';
-  readonly at: string;
-  readonly observedAt: string;
-  readonly reason: string;
-  readonly actor: 'system';
-}
-
-export interface FeedMarketView extends FeedListView {
-  readonly market: FeedRow;
-  readonly gapWindowMinutes: number;
-  readonly gaps: readonly FeedGap[];
-  readonly gapsTruncated: boolean;
-  readonly journal: readonly FeedEvent[];
-}
-
 export interface FeedHealthDeps {
   readonly sql: Sql;
   readonly now: () => Date;

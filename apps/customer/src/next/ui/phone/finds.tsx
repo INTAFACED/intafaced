@@ -18,7 +18,7 @@ import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
 import { leadsThere } from '../../base/command/rows.ts';
 import { rehearse } from '../../base/command/rehearse.ts';
-import { STOP_ENTRY } from '../../base/command/typed.ts';
+import { ANY_ACCOUNT, STOP_ENTRY } from '../../base/command/typed.ts';
 import { asksHeld, CHOICES } from '../../base/command/which.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { isZero } from '../../base/dec.ts';
@@ -38,6 +38,7 @@ import { useWinAsked } from '../rooms/payday/win-row.tsx';
 import { Track } from '../glass/parts.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { useSaid } from '../said.ts';
+import { alsoCalled, heard } from '../../base/command/heard.ts';
 import { asksNext, formsOf } from '../glass/stage-ask.ts';
 import { DraftSum, MoneySum, WhatSum } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner-state.ts';
@@ -153,8 +154,13 @@ export function Finds({
     waits = useSyncExternalStore(cmd.late.watch, cmd.late.waits, cmd.late.waits),
     times = useContext(HouseIs).times!;
   // Words that are exactly the name of a page open that page, whatever else they could mean.
-  const said = typed.text.trim().toLowerCase(),
-    exact = said ? typed.rows.findIndex((r) => r.thing.is === 'place' && r.title.toLowerCase() === said) : -1,
+  const inField = typed.text.trim().toLowerCase(),
+    said = heard(inField),
+    exact = said
+      ? typed.rows.findIndex(
+          (r) => r.thing.is === 'place' && (r.title.toLowerCase() === said || alsoCalled(r.title)?.toLowerCase() === inField),
+        )
+      : -1,
     first = typed.rows.findIndex((r) => !endsHere(r)),
     at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];
@@ -184,7 +190,9 @@ export function Finds({
     !understood(typed.rows) &&
     !leadsThere(typed.rows[0]) &&
     typed.rows[0]?.id !== STOP_ENTRY
-      ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
+      ? (formsOf(plug, typed.text).find(
+          (f) => !f.which && !f.leaves && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text)),
+        ) ?? null)
       : null,
   );
   const stays = usePriceCommand(times.line, move, home, () => leave());
@@ -277,7 +285,10 @@ export function Finds({
         : one
           ? typed.rows
               // A move in one market also offers the line for the orders that it leaves in the other.
-              .filter((r, i) => i !== at && !r.off && (r.thing.is === 'line' || (on?.id === 'moves' && r.thing.is === 'more')))
+              .filter(
+                (r, i) =>
+                  i !== at && !r.off && (r.thing.is === 'line' || r.id === ANY_ACCOUNT || (on?.id === 'moves' && r.thing.is === 'more')),
+              )
               .slice(0, 2)
           : onePage(
               typed.rows.filter((r) => !endsHere(r)),

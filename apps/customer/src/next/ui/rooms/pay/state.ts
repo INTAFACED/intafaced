@@ -1,5 +1,6 @@
 /** What the one line of the Pay room understands, and what the room knows of a bill. */
 import { useCallback, useRef, useState } from 'react';
+import { broughtSays, walletOr } from '../../../base/brought.ts';
 import { cmp, isZero, plain } from '../../../base/dec.ts';
 import { readPay, type PayWay } from '../../../base/pay-said.ts';
 import type { CardReport, PocketCard } from '../../../plug/rooms/card.ts';
@@ -10,6 +11,7 @@ import { nameIn } from '../../pay/my-code.tsx';
 import { fullDay } from '../../pay/words.ts';
 import { cash } from '../../columns/kit.tsx';
 import { brief, canUse, fromMinor, useAsked } from '../family.tsx';
+import { passIn, type PassShop } from './passes-in.ts';
 import { invoiceIn } from './received-invoice.ts';
 
 export type Meant =
@@ -24,6 +26,8 @@ export type Meant =
   | { readonly is: 'shop'; readonly code: ShopCode | null }
   /** What somebody sells here, by its link: opened, it says what it is and what it costs. */
   | { readonly is: 'sale'; readonly code: string }
+  /** A shop that takes nothing of ours and has passes, by its name, and the price at its till where the line said it. */
+  | { readonly is: 'pass'; readonly shop: PassShop; readonly amount?: string }
   /** An account at a bank, read whole. */
   | { readonly is: 'bank'; readonly text: string }
   /** An invoice from elsewhere, with its lines. */
@@ -63,7 +67,7 @@ const UNITS = new Set(
   };
 
 const NOT_READ = 'Not recognized. Enter a name, wallet address or payment link.';
-export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant {
+export function meantBy(text: string, engine: Pick<PayPart, 'identify'>, shops: readonly PassShop[] = []): Meant {
   const line = text.trim();
   if (!line) return { is: 'nothing' };
   const origin = typeof location === 'undefined' ? '' : location.origin,
@@ -73,6 +77,8 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant 
   // Somebody's own code or link: it says who they are, and pays nothing.
   const own = nameIn(line, origin);
   if (own) return { is: 'name', name: own };
+  const pass = passIn(line, shops);
+  if (pass) return { is: 'pass', ...pass };
   const sends = (SENDS[0]!.exec(line) ?? SENDS[1]!.exec(line))?.groups;
   if (sends) {
     const to = engine.identify(sends['to']!),
@@ -306,25 +312,35 @@ export function billSays(now: Pick<BillNow, 'bill' | 'card' | 'lost'>): { readon
       };
   }
 }
-export const sumOfBill = (bill: TillBill): string => cash(fromMinor(bill.minor));
 
 const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spending', savings: 'Savings' };
 /** Where it lies. A person is paid from the wallet, a card pays from Spending. What can't be read is named: the figure is without it. */
-export function splitSays({ parts, bills, promised, elsewhere }: Pick<SpendNow, 'parts' | 'bills' | 'promised' | 'elsewhere'>): string {
-  const there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
-    unread = parts.filter((one) => one.amount === null).map((one) => POCKET[one.pocket]),
+export function splitSays({
+  parts,
+  bills,
+  promised,
+  elsewhere,
+  brought,
+}: Pick<SpendNow, 'parts' | 'bills' | 'promised' | 'elsewhere' | 'brought'>): string {
+  const wallet = walletOr(brought, POCKET.wallet),
+    nameOf = (pocket: Pocket): string => (pocket === 'wallet' ? wallet : POCKET[pocket]),
+    there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
+    unread = parts.filter((one) => one.amount === null).map((one) => (one.pocket === 'wallet' && brought?.name) || POCKET[one.pocket]),
+    other = broughtSays(brought, cash).join(', '),
     earns = there.find((one) => one.pocket === 'savings'),
     lies = earns
       ? there.length === 1
         ? 'All in Savings, withdrawn automatically when you pay.'
-        : `${there.map((one) => (one === earns ? `${cash(one.amount)} in Savings, withdrawn automatically when you pay` : `${cash(one.amount)} in ${POCKET[one.pocket]}`)).join(' · ')}.`
+        : `${there.map((one) => (one === earns ? `${cash(one.amount)} in Savings, withdrawn automatically when you pay` : `${cash(one.amount)} in ${nameOf(one.pocket)}`)).join(' · ')}.`
       : there.length === 1
-        ? `All in ${POCKET[there[0]!.pocket]}.`
-        : there.map((one) => `${cash(one.amount)} in ${POCKET[one.pocket]}`).join(' · ') + (there.length ? '.' : ''),
+        ? `All in ${nameOf(there[0]!.pocket)}.`
+        : there.map((one) => `${cash(one.amount)} in ${nameOf(one.pocket)}`).join(' · ') + (there.length ? '.' : ''),
     missing = unread.length ? `Not included: ${unread.join(' and ')}. Balance unavailable.` : '',
     // What is signed away or laid aside for bills is in none of the figures above, and whoever knows of it looks for it.
     signed = promised ? `${cash(promised)} more reserved for links and pending payments.` : '',
-    beside = elsewhere ? `${cash(elsewhere)} more in your wallet is in other coins or on other networks and can’t be sent by name.` : '',
+    beside = elsewhere ? `${cash(elsewhere)} more in ${wallet} is in other coins or on other networks and can’t be sent by name.` : '',
     aside = bills ? `${cash(bills.amount)} more is set aside for ${bills.many === 1 ? bills.name : `${bills.many} bills`}.` : '';
-  return [lies || (missing ? '' : 'No balance yet.'), missing, signed, beside, aside].filter(Boolean).join(' ');
+  return [lies || (missing || other ? '' : 'No balance yet.'), other && `${other}.`, missing, signed, beside, aside]
+    .filter(Boolean)
+    .join(' ');
 }

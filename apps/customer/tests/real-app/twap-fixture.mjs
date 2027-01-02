@@ -32,7 +32,7 @@ export async function twapFixture(page) {
     json = await response.json();
   const status = url.pathname === statusPath ? json : json.answers[pathsOf(url).indexOf(statusPath)]?.body;
   assert.ok(status?.test === true && status.venue?.proofLevel === 'simulator' && !status.walletReads, 'requires a TEST simulator');
-  const state = { position: false, mixed: false, filled: '0.2', writes: 0, schedules: 0 };
+  const state = { position: false, mixed: false, extra: 0, filled: '0.2', reduces: 0, writes: 0, schedules: 0 };
   const startedAt = new Date().toISOString(),
     endsAt = new Date(Date.now() + 1800000).toISOString();
   await page.route('**/api/v1/venue/**', (route) => {
@@ -54,10 +54,16 @@ export async function twapFixture(page) {
       endsAt,
       startsAt: null,
     }));
+    // The same 0.02108 BTC that can only reduce, in one order or in two.
+    if (state.reduces)
+      return sells
+        .slice(0, state.reduces)
+        .map((one) => ({ ...one, amount: state.reduces === 1 ? '0.02108' : '0.01054', filled: null, reduceOnly: true }));
     if (!state.mixed) return sells;
     return [
       { ...sells[0], amount: '0.015', filled: '0.005' },
-      { ...sells[1], amount: '0.012', filled: '0.002', reduceOnly: true },
+      { ...sells[1], amount: state.extra ? '0.123456789' : '0.012', filled: state.extra ? '0.023456781' : '0.002', reduceOnly: true },
+      ...Array.from({ length: state.extra }, (_, i) => ({ ...sells[0], venueOrderId: String(10 + i), amount: '0.004', filled: null })),
       {
         venueOrderId: '9',
         symbol,
@@ -71,7 +77,9 @@ export async function twapFixture(page) {
       },
     ];
   });
-  await page.exposeFunction('testLong', () => (state.position ? [long] : null));
+  await page.exposeFunction('testLong', () =>
+    state.position ? [state.reduces ? { ...long, size: '0.0042', margin: '25.2' } : long] : null,
+  );
   await page.addInitScript(
     ({ origin, venueId }) => {
       if (location.origin !== origin) return;
@@ -154,6 +162,33 @@ async function checkRows(list, home) {
   assert.ok(texts.some((s) => s.includes('0.003 left · 0 of 0.003 filled') && /Starts below\s*45,000/.test(s)));
 }
 
+// Count only complete rows. An order in the DOM below the card is not visible.
+export async function checkUpcoming(page, total) {
+  const card = page.locator('.home .coming:visible');
+  await card
+    .locator('.list > .soon')
+    .nth(total - 1)
+    .waitFor({ state: 'attached' });
+  await card.evaluate(async () => document.fonts.ready.then(() => true));
+  await page.waitForFunction(
+    (n) => {
+      const card = document.querySelector('.home .coming');
+      const list = card?.querySelector('.list');
+      if (!list) return false;
+      const rows = [...list.querySelectorAll(':scope > .soon')].filter((row) => getComputedStyle(row).visibility === 'visible');
+      const edge = list.getBoundingClientRect().bottom;
+      return (
+        rows.length > 0 &&
+        rows.every((row) => row.getBoundingClientRect().bottom <= edge) &&
+        (rows.length === n || card.querySelector('.title').textContent.includes(`the next ${rows.length} of ${n}`))
+      );
+    },
+    total,
+    { timeout: 10000 },
+  );
+  return card.locator('.list > .soon:visible').count();
+}
+
 /** Leaves the half-close review open. Dispose the page after the check. */
 export async function checkTwaps(page, size, seen = () => {}) {
   const state = await twapFixture(page);
@@ -203,6 +238,13 @@ export async function checkTwaps(page, size, seen = () => {}) {
     await checkRows(answer.locator('.a-told'), false);
     await seen('mixed-' + query);
   }
+  if (!phone) {
+    state.extra = 2;
+    await page.goto(origin + '/home');
+    await checkUpcoming(page, 5);
+    await seen('five-upcoming');
+    state.extra = 0;
+  }
   state.mixed = false;
   const reviewStop = async () => {
     if (phone) {
@@ -238,6 +280,16 @@ export async function checkTwaps(page, size, seen = () => {}) {
     await review();
     await visible(page.getByRole('dialog').last(), /position and TWAP fills were read separately.*could leave you short/);
     await seen(name);
+  }
+  // Half of the long stays open, 0.0021, and that is the most that either can still sell.
+  for (const [reduces, words] of [
+    [1, /A TWAP still sells up to 0\.0021 BTC.*makes your long smaller/],
+    [2, /2 TWAPs can sell up to 0\.0021 BTC together.*can make your long smaller/],
+  ]) {
+    state.reduces = reduces;
+    await reviewHalf();
+    await visible(page.getByRole('dialog').last(), words);
+    await seen(`reduce-only-${reduces}`);
   }
   assert.equal(state.writes, 0);
   return { size, ...state };

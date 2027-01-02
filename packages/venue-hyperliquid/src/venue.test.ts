@@ -1650,6 +1650,25 @@ describe('a placed order is read back until the venue record shows what its answ
     expect(reads()).toBe(7);
   });
 
+  // Catches: "placed" about an answer nobody knows, and "refused" about an order that filled while its market left the list.
+  it('an unknown word is no answer, and an order that filled stays taken when its market is gone a moment later', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus('someNewWord'));
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toEqual({ definite: false, reason: 'venue_error_after_send' });
+
+    const filled = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77 } }));
+    const market: unknown = Reflect.get(venue, 'market');
+    if (typeof market !== 'function') throw new Error('the venue looks its markets up elsewhere now');
+    Reflect.set(venue, 'market', async (symbol: string) => {
+      if (fake.exchange.length > 0) return await Reflect.apply(market, venue, [symbol]);
+      throw new VenueRefusalError({ venueId: venue.venue.id, code: 'unknown_market', detail: `${symbol} is not listed on this venue` });
+    });
+    expect(await venue.submit(filled, await sign(ownerKey, filled))).toMatchObject({ definite: true, accepted: true, venueRef: '77' });
+  });
+
   it('a full-size non-reduce-only non-trigger single fill skips orderStatus and returns the filled order directly', async () => {
     for (const [intent, reply, expected] of [
       [
@@ -2282,6 +2301,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       ['2', 'canceled', ZERO, NOW - 2000],
       ['1', 'filled', parseAmount('0.5'), NOW - 3000],
     ]);
+    // An open order has reached no end, whatever time its last entry carries.
+    expect(history.map((r) => r.endedAt?.getTime())).toEqual([undefined, NOW - 1500, NOW - 2000]);
     expect(history[1]!.order.locked).toBe(ZERO);
     expect(history.every((r) => r.order.origin === 'user')).toBe(true);
     expect(Object.isFrozen(history)).toBe(true);
@@ -3485,7 +3506,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       amount: a('13.5'),
       destination: null,
       status: 'done',
-      fee: { known: false },
+      fee: { known: true, value: a('0') },
       networkFee: { known: true, value: a('1') },
       txHash: payout,
       requestedAt: new Date(NOW),
@@ -3954,6 +3975,31 @@ describe("public market data: best prices, prints and candles, no account (the d
   });
 });
 
+// Catches: orders that the exchange counts and we don't, so that on a busy day the pages spend room that is gone, and the exchange refuses the next close.
+it('an order that went out is counted in the minute, and one still goes out when nothing is left of it', async () => {
+  const fake = fakeVenue();
+  const venue = new HyperliquidTestnetUserVenue({
+    appEnv: 'test',
+    fetch: fake.fetch,
+    clock: () => new Date(NOW),
+    readBackGapMs: 0,
+    budget: { limit: 100, background: 1, backgroundFloor: 0, orderFloor: 0, perAccount: 100, waitMs: 0 },
+    lane: () => 'exit',
+  });
+  const orders = [{ symbol: 'ETH-PERP', venueClientOrderId: `0x${'a1'.repeat(16)}` }];
+  const prepared = await venue.prepare(account, ownerSigner, { kind: 'cancel_orders', orders });
+  const signature = await sign(ownerKey, prepared);
+  const left: (number | null)[] = [];
+  for (let i = 0; i < 101; i += 1) {
+    fake.exchange.push(ok({ type: 'cancel', data: { statuses: ['success'] } }));
+    left.push(venue.weightLeft());
+    await venue.submit(prepared, signature);
+  }
+  expect(left[0]! - left[1]!).toBe(1);
+  expect(left.at(-1)).toBe(0);
+  expect(fake.exchangeBodies).toHaveLength(101);
+});
+
 // Catches: a stop that follows the price and goes out as a plain one, in other bytes than were signed, or with a size, side or distance that isn't what was
 // asked; and after a lost answer one that is taken for never sent, so that a second one goes out. The answers are those of Hyperliquid's test network, 1 January 2027.
 describe('a stop that follows the price', () => {
@@ -4246,8 +4292,18 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
       { NVDA: '2027-03-15T00:05Z', SP500: '2027-03-14T22:00Z', CL: '2027-03-14T22:00Z' },
     ],
     ['the weekend clocks go back', '2027-11-06T12:00Z', { NVDA: '2027-11-08T01:05Z', SP500: '2027-11-07T23:00Z' }],
-    ['a holiday with unpublished futures hours', '2027-01-18T15:00Z', { NVDA: '2027-01-19T01:05Z', SP500: 'unknown', SKHX: 'unknown' }],
-    ['after the calendars end', '2028-01-04T15:00Z', { NVDA: 'unknown', CL: 'unknown' }],
+    [
+      'a holiday with unpublished futures hours',
+      '2027-01-18T15:00Z',
+      { NVDA: '2027-01-19T01:05Z', SP500: 'unknown', SKHX: '2027-01-19T00:01Z' },
+    ],
+    ['New Year in Seoul', '2027-01-01T03:00Z', { SKHX: 'no time', SMSN: 'no time', HYUNDAI: 'no time' }],
+    ['the late first morning in Seoul', '2027-01-04T00:30Z', { SKHX: 'unknown' }],
+    ['the first session in Seoul', '2027-01-04T01:01Z', { SKHX: 'open', SMSN: 'open', HYUNDAI: 'open' }],
+    ['a trading day in Seoul', '2027-01-05T00:01Z', { SKHX: 'open', SMSN: 'open', HYUNDAI: 'open' }],
+    ['the evening before an unconfirmed Korean holiday', '2027-09-13T11:00Z', { SKHX: 'no time' }],
+    ['an unconfirmed Korean holiday', '2027-09-15T03:00Z', { SKHX: 'unknown', SMSN: 'unknown', HYUNDAI: 'unknown' }],
+    ['after the calendars end', '2028-01-04T15:00Z', { NVDA: 'unknown', CL: 'unknown', SKHX: 'unknown' }],
   ])('markets: home-market hours on %s (%s)', async (_name, at, expected) => {
     const coins = [...Object.keys(expected), 'CORN'];
     const { fake, venue } = hip3Venue(Date.parse(at));
@@ -5802,6 +5858,23 @@ describe('an entry signed together with its take profit and stop loss: the venue
     for (const [answer, expected] of cases) expect(words((await sent(answer)).outcome), JSON.stringify(answer)).toEqual(expected);
   });
 
+  // Catches: an entry that the exchange's own answer says has filled, handed on as not known because its list shows it seconds later (2 January 2027).
+  it('an entry that filled is known from the answer itself, and its stop only once the exchange shows it', async () => {
+    const fake = fakeVenue();
+    fake.info.orderStatus = () => ({ status: 'unknownOid' });
+    fake.exchange.push(statuses(filled, 'waitingForTrigger'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, agentSigner, group(entry(), stop));
+    const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+    expect(outcome).toMatchObject({
+      accepted: true,
+      legs: [
+        { accepted: true, order: { venueClientOrderId: cloid(entry()), status: 'filled', filled: a('0.02'), averagePrice: a('64010') } },
+        { accepted: true, order: null },
+      ],
+    });
+  });
+
   // Catches: an exit behind a resting entry read as a live stop, so the desk says "protected" for a position nothing closes; the
   // venue reports both as open, and only the entry's own answer tells them apart.
   it('an exit behind an entry that rests waits for it; behind an entry that filled it stands now', async () => {
@@ -5859,6 +5932,21 @@ describe('an entry signed together with its take profit and stop loss: the venue
       ['90', false, null],
       ['91', true, cloid(entry())],
       ['92', false, null],
+    ]);
+  });
+
+  // Catches: what is set aside left unknown for an account with buys of predictions, which the exchange holds at their price.
+  it('a buy of a prediction keeps what it costs, a sale of one no dollars', async () => {
+    const fake = fakeVenue();
+    const row = { coin: '#965531', limitPx: '0.3868', sz: '5.0', origSz: '7.0', timestamp: NOW, reduceOnly: false, orderType: 'Limit' };
+    fake.info.frontendOpenOrders = () => [
+      { ...row, side: 'B', oid: 90 },
+      { ...row, side: 'A', oid: 91 },
+    ];
+    const { value } = await venueWith(fake).openOrders(account);
+    expect(value.map((o) => [o.venueOrderId, o.symbol, o.locked, o.lockedAsset])).toEqual([
+      ['90', '#965531', a('1.934'), 'USDC'],
+      ['91', '#965531', a('0'), 'USDC'],
     ]);
   });
 

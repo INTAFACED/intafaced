@@ -72,10 +72,10 @@ The first chart, the largest chart and the order's market are not substitutes fo
 Its rules run again on fresh data each time. A market matches only when every condition was read; a failed one rules it out; a missing one makes it unknown, which is no match and is counted apart ([matches](../../apps/customer/src/next/ui/desk/parts/scan-matches.ts)). Never drop a condition to get a match.
 
 - **Charts from a scan** fill only visible charts set to **Alone**, in a temporary copy of the desk that Undo takes away. A ranking that changed between preview and Enter asks for a new choice.
-- **A watch** tells of a new match only after a complete miss with a current quote: miss, gap, match is one notice, match, gap, match is none ([test](../../apps/customer/src/next/ui/desk/parts/scan-watch.test.ts)). It ends with a reload, another desk or another account, and it authorizes no trade.
+- **A watch** tells of a new match only after a complete miss with a current quote: miss, gap, match is one notice, match, gap, match is none ([test](../../apps/customer/src/next/ui/desk/parts/scan-watch.test.ts)). Our service keeps it, so it goes on with the app closed ([its look](../../services/svc-notify/src/scans/service.ts)). Only where that service can't be reached does the open desk watch instead, and then it ends with a reload, another desk or another account. Neither authorizes a trade.
 - **A short word** points to one saved row, not to its name. It opens today's preview and never a stored yes.
 
-After a reload the desk, the rules and the word are back. The research copy, the drafts and the watch are not.
+After a reload the desk, the rules and the word are back. The research copy is not, and neither is a watch that only the desk kept. An order they hadn’t sent comes back too, in this browser only and for a day: what a hand typed as it was and every other figure new, never as a review or a yes, and never once it was sent ([unsent orders](../../apps/customer/src/next/plug/unsent.ts)).
 
 ### When you try it
 

@@ -14,8 +14,6 @@ export default {
     'request money',
     'ask for money',
     'split a bill',
-    'pay a shop',
-    'QRIS',
     'payment link',
     'invoice',
     'subscription',
@@ -45,19 +43,6 @@ export default {
       ],
     },
     {
-      title: 'A shop in Indonesia',
-      has: [
-        {
-          steps: [
-            'Open Pay, press **Scan** and point it at the QRIS code at the till, or paste the code.',
-            'Read the price in rupiah and dollars, with any charge or tip. At most 2% of it is ours, nothing on your first $300 a month if you trade here.',
-            'Hold the button. The dollars leave Spending and the shop gets rupiah.',
-          ],
-        },
-        'Only simulated shops can be paid. If a shop you know suddenly has another number, you’re warned first. If it can’t be paid, your dollars come back. Without an answer it never pays twice, and after 20 seconds **I paid another way** gets you the money back.',
-      ],
-    },
-    {
       title: 'Ask somebody for money',
       has: [
         {
@@ -79,7 +64,7 @@ export default {
             'Whoever opens it pays into your wallet, with or without an account here.',
           ],
         },
-        'A monthly price can include a place in your Telegram group or Discord server. Face to face, choose **Take a payment**: you type the sum, they scan it.',
+        'A monthly price can include a place in your Telegram group or Discord server. Face to face, [take a payment](sell): you type the sum, they scan it.',
         'Those dollars stay in your wallet. **Your dollars and suppliers** there pays invoices with them.',
       ],
     },
@@ -105,5 +90,5 @@ export default {
     },
   ],
   act: { words: 'Open Pay', desktop: { room: 'more', part: 'pay' }, phone: { room: 'more', part: 'pay' } },
-  next: ['money', 'protected'],
+  next: ['shop-pass', 'money', 'protected'],
 } satisfies Page;

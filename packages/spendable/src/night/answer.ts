@@ -81,6 +81,17 @@ export interface NightRow {
   hold: Dec;
 }
 
+/** What one bad night could take from every open trade together, from now and before fees and funding. */
+export interface BadNight {
+  /** "$8,240", or "up to $8,771.02" where it is the end of the money. */
+  shown: string;
+  cost: Dec;
+  /** What it rests on: "if each price moves 10% against you tonight". */
+  words: string;
+  /** Of each trade alone. Where they share money, all together can't lose more than that, so these may add up to more. */
+  each: Readonly<Record<MarketId, Dec>>;
+}
+
 export interface Answer {
   is: 'go' | 'empty' | 'not yet' | 'cant tell';
   /** "Not yet." */
@@ -102,6 +113,8 @@ export interface Answer {
     hit: Dec;
   };
   hold: Dec;
+  /** Null: it can't be worked out now. Not there: whoever asked didn't want it. */
+  badNight?: BadNight | null;
   /** What no figure here can say, in plain words. */
   notes: readonly string[];
   /** The oldest price and reading this stands on. */

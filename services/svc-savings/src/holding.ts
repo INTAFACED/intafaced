@@ -4,7 +4,7 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import { countedTo, flowsOf, lostAt, type Flows } from './book.js';
 import { movesWhere, planNow, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
-import { nobodyThere, type Head, type PoolNow, type Position } from './network.js';
+import { nobodyThere, type Dollar, type Head, type PoolNow, type Position } from './network.js';
 import { kept, type Settled } from './spoken.js';
 
 /** All we know about one person's savings. What the network says is of one block, the same that our own books were read up to. */
@@ -20,18 +20,30 @@ export interface Picture {
   readonly going: readonly MoveRow[];
   /** Given up, and the network could still take them: what they hold of the wallet isn't free yet. */
   readonly left: readonly MoveRow[];
+  /** What a payment of theirs takes out of it itself, and hasn't by this block. Nothing of ours takes that. */
+  readonly beside: { readonly pays: Hex; readonly units: bigint } | null;
+  /** The last one that was written down, over or not. */
+  readonly besideLast: Hex | null;
   /** The lowest number of a plan by which money can still go in. */
   readonly lowest: bigint;
   /** Our contract may take dollars out of their wallet. */
   readonly mayTake: boolean;
   /** What lies in the wallet itself. */
   readonly has: bigint;
+  /** What a dollar trades at. */
+  readonly dollar: Dollar;
 }
 export const NOTHING: Position = { shares: 0n, worth: 0n, pays: 0n, allowed: false };
 
 /** Less than a cent that somebody sent by hand changes nothing worth saying, and must not hide what the rest has earned. */
 const CENT = 10_000n;
-export function earned({ position, flows }: Pick<Picture, 'position' | 'flows'>): bigint | null {
+export function earned({
+  position,
+  flows,
+}: {
+  readonly position: Pick<Position, 'shares' | 'worth'>;
+  readonly flows: Flows;
+}): bigint | null {
   // Our own books and the pool don't agree: then nobody can say.
   if (flows.shares !== position.shares) return null;
   const { byHand } = flows;
@@ -49,11 +61,12 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
       if (head === null) return null;
       const { wallet, pool } = person;
       const at = head.newest;
-      const [plan, flows, lost, open, before, there] = await Promise.all([
+      const [plan, flows, lost, open, asked, before, there] = await Promise.all([
         planNow(sql, person.user_id),
         flowsOf(sql, person),
         lostAt(sql, wallet, pool),
         openMoves(sql, person.user_id),
+        besideOf(sql, person.user_id),
         network.newestNumber(),
         app.borrower === null ? true : network.isThere(pool, at),
       ]);
@@ -62,14 +75,17 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
         if (left > 0) continue;
         throw new Error('our own books moved on each time they were read');
       }
+      const savings = plan === undefined ? network.savings : network.of(plan);
       const ask = () =>
         Promise.all([
-          there ? network.position(pool, wallet, at) : NOTHING,
+          there ? network.position({ pool, savings }, wallet, at) : NOTHING,
           // Only our own practice pool says it in these words.
           there && app.borrower !== null ? network.pool(pool, at) : null,
-          network.lowest(wallet, at),
-          network.mayTake(wallet, at),
+          network.lowest(savings, wallet, at),
+          network.mayTake(savings, wallet, at),
           network.has(wallet, at),
+          network.dollar(at),
+          asked !== null && asked.dies_at > at.time ? network.isPaid(wallet, asked.pays, at) : true,
         ]);
       const answers = await network.exactlyAt(at, before, ask).catch((err: unknown) => {
         // A pool that is made in this moment can be there for one question and not yet for the next. Once more, then both are of one moment.
@@ -77,11 +93,13 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
         throw err;
       });
       if (answers === null) continue;
-      const [position, now, lowest, mayTake, has] = answers;
+      const [position, now, lowest, mayTake, has, dollar, isOver] = answers;
       // Our own books moved on while the network was asked. Once more, so that it is as new as it can be. What we have is of one block all the same.
       const after = await countedTo(sql);
       if (after?.newest.hash !== at.hash && left > 0) continue;
-      return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), lowest, mayTake, has };
+      const beside = asked === null || isOver ? null : { pays: asked.pays, units: BigInt(asked.units) };
+      const its = { beside, besideLast: asked?.pays ?? null };
+      return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), ...its, lowest, mayTake, has, dollar };
     }
   } catch (err) {
     app.log.warn({ err }, 'somebody’s savings could not be read');
@@ -125,10 +143,10 @@ export const unpromised = ({ going }: Picture): bigint =>
     going.filter((move) => move.promised_at === null),
     'in',
   );
-/** What can still be asked of the pool this second, without what is on its way out already, nor what these take that were given up and could still come. */
+/** What can still be asked of the pool this second, without what is on its way out already or a payment takes itself, nor what these take that were given up and could still come. */
 export function canLeave(app: App, picture: Picture, late: readonly MoveRow[]): bigint {
   if (!canBring(app, picture)) return 0n;
-  const left = picture.position.pays - comingOut(picture) - sum(late, 'out');
+  const left = picture.position.pays - comingOut(picture) - sum(late, 'out') - (picture.beside?.units ?? 0n);
   return left > 0n ? left : 0n;
 }
 
@@ -199,6 +217,16 @@ export async function countedOnce(app: App, picture: Picture, first: Purse | nul
     app.log.warn({ err }, 'whether money from savings has come could not be asked');
     return { purse, coming: null };
   }
+}
+/** The payment that takes a part out of their savings itself, over or not. */
+export async function besideOf(db: Db, userId: string): Promise<BesideRow | null> {
+  const [row] = await db<BesideRow[]>`SELECT pays, units, dies_at FROM beside WHERE user_id = ${userId}`;
+  return row ?? null;
+}
+interface BesideRow {
+  readonly pays: Hex;
+  readonly units: string;
+  readonly dies_at: bigint;
 }
 export const openMoves = (db: Db, userId: string) =>
   movesWhere(db, db`WHERE m.user_id = ${userId} AND m.over IS NULL AND r.run IS NULL ORDER BY m.created_at`);

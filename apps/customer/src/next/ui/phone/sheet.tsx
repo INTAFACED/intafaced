@@ -23,7 +23,7 @@ import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { usePro } from './pro-way.ts';
-import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
+import { PhoneLeave, PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { InShop } from '../../speech/in-shop.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
 import { PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from '../from-wallet/phone.tsx';
@@ -44,6 +44,7 @@ export interface Sheet {
 /** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
 const FORMS: ReadonlySet<string> = new Set([
   'sure',
+  'leave',
   'suremoney',
   'suresell',
   'sell',
@@ -65,6 +66,7 @@ const TALL = new Set([
   'activity',
   'worth',
   'taxes',
+  'months',
   'place',
   'next',
   'away',
@@ -614,6 +616,12 @@ function body(p: Any, at: number): JSX.Element {
           <PhoneSure draft={p.draft} said={p.said} beside={p.beside} at={at} />
         </div>
       );
+    case 'leave':
+      return (
+        <div className="sh-body">
+          <PhoneLeave at={at} />
+        </div>
+      );
     case 'suremoney':
       return (
         <div className="sh-body">
@@ -672,7 +680,15 @@ function body(p: Any, at: number): JSX.Element {
       return <ShiftForm from={p.from} to={p.to} {...(p.amount ? { amount: p.amount } : {})} at={at} />;
     case 'send':
       return (
-        <SendForm to={p.to} name={p.name} {...(p.asset ? { asset: p.asset } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
+        <SendForm
+          to={p.to}
+          name={p.name}
+          {...(p.asset ? { asset: p.asset } : {})}
+          {...(p.amount ? { amount: p.amount } : {})}
+          {...(p.note ? { said: p.note } : {})}
+          {...(p.from ? { leaves: p.from } : {})}
+          at={at}
+        />
       );
     case 'pay':
       return <PhonePay asked={p} at={at} />;
@@ -719,7 +735,15 @@ function body(p: Any, at: number): JSX.Element {
         </div>
       );
     case 'alert':
-      return <AlertForm id={p.id} market={p.market} {...(p.at ? { first: p.at } : {})} at={at} />;
+      return (
+        <AlertForm
+          id={p.id}
+          market={p.market}
+          {...(p.at ? { first: p.at } : {})}
+          {...(p.since === undefined ? {} : { since: { t: p.since, step: p.step ?? '1h' } })}
+          at={at}
+        />
+      );
     case 'add':
       return (
         <div className="sh-body">

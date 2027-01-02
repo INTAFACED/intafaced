@@ -1,6 +1,7 @@
 /** "How much do I have" gets the total that stands on Home, and never a part of it. */
 import { expect, it, vi } from 'vitest';
-import { haveOf, type Seen } from '../../live/money/have.ts';
+import { written } from '../../live/money/cents.ts';
+import { haveOf, type Seen, type Trading } from '../../live/money/have.ts';
 import type { Account, Holding, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import { cash } from '../../ui/columns/kit.tsx';
@@ -17,12 +18,15 @@ const coin = (asset: string, amount: string) => ({ asset, amount, sure: true }),
   network = (coins: Seen['wallet'][number]['coins']) => ({ chainId: 1, name: 'Arbitrum', coins, unread: [], gas: null });
 
 /** What the app's own engine makes of $6,996.92 in trading, and of $2,999 and 0.001 ETH in the wallet. */
-function plugOf(wallet: Seen['wallet'][number]['coins'], more: Partial<Plug> = {}): Plug {
-  const have = haveOf(
+function plugOf(wallet: Seen['wallet'][number]['coins'], more: Partial<Plug> = {}, trading: Partial<Trading> = {}): Plug {
+  const read = haveOf(
     {
       address: '0x1',
       exchange: 'The exchange',
-      trading: { value: { coins: [coin('USDC', '6996.9183')], leaves: '0', stays: false, apart: [], positions: [], orders: [] }, at: 0 },
+      trading: {
+        value: { coins: [coin('USDC', '6996.9183')], leaves: '0', stays: false, apart: [], positions: [], orders: [], ...trading },
+        at: 0,
+      },
       wallet: [network(wallet)],
       spending: null,
       between: { value: [], at: 0 },
@@ -32,6 +36,7 @@ function plugOf(wallet: Seen['wallet'][number]['coins'], more: Partial<Plug> = {
     },
     0,
   );
+  const have = { ...read, ...written(read) };
   return partial<Plug>({
     mode: 'test',
     lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
@@ -84,6 +89,23 @@ it.each(['how much do I have', 'how much money do I have', 'what am I worth', "w
 it('answers in German too', () => {
   expect(ask(plugOf(both), 'wie viel habe ich')).toBe(
     'Du hast 9.998,92 USD. Das sind 6.996,92 USD als Dollar im Handel, 2.999,00 USD als Dollar in deiner Wallet und 3,00 USD in ETH.',
+  );
+});
+// Catches: "$8,623.81 in dollars in trading" beside $8,644.31 on Home, and no word of the $20.50 that is owed (#22932).
+it('names what is borrowed as a part of its own, so that the parts come to the total', () => {
+  const owing = (lies: string, owed: string) =>
+    plugOf({ value: [], at: 0 }, {}, { coins: [coin('USDC', lies), coin('ETH', '1')], leaves: lies, owed });
+  const plug = owing('8644.31', '20.5');
+  expect(home(plug)).toBe('$11,623.81');
+  expect(ask(plug, 'how much do I have')).toBe(
+    'You have $11,623.81. That is $8,644.31 in dollars in trading and $3,000.00 in ETH, less $20.50 borrowed.',
+  );
+  expect(ask(plug, 'wie viel habe ich')).toBe(
+    'Du hast 11.623,81 USD. Das sind 8.644,31 USD als Dollar im Handel und 3.000,00 USD in ETH, abzüglich 20,50 USD geliehen.',
+  );
+  // As much borrowed as lies there: both are said, though together they are nothing.
+  expect(ask(owing('200', '200'), 'how much do I have')).toBe(
+    'You have $3,000.00. That is $200.00 in dollars in trading and $3,000.00 in ETH, less $200.00 borrowed.',
   );
 });
 it.each(['what is my trading account worth', 'how much is in trading', 'how much money is in trading'])('keeps "%s"', (question) => {

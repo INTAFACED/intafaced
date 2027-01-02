@@ -132,7 +132,12 @@ pub trait SecurityLock: Send + Sync {
     fn pauses(&self, _user: &str, _now: i64) -> Result<Pauses, Refusal> {
         Err(lock_unavailable("Account pause dates are unavailable"))
     }
+    /// Whether money may leave: a stop that is ours is a refusal.
     fn read(&self, user_id: &str) -> Result<LockState, Refusal>;
+    /// Only what they or support set, for what sends nothing. A stop that is ours keeps nobody from calling a payment off or from looking.
+    fn holds(&self, user_id: &str) -> Result<LockState, Refusal> {
+        self.read(user_id)
+    }
 }
 
 pub fn assert_security_lock_open(
@@ -434,6 +439,17 @@ impl SecurityLock for IdentityHttp {
             .ok_or_else(|| lock_unavailable("Account pause dates are unavailable"))
     }
     fn read(&self, user_id: &str) -> Result<LockState, Refusal> {
+        let state = self.holds(user_id)?;
+        // Whoever froze or locked their own account hears that. What is left is a stop that is ours.
+        if !state.locked && !state.self_frozen && self.stopped(user_id.trim())? {
+            return Err(refuse(
+                "bank.posting_frozen",
+                "INTAFACED has paused this account, so no money leaves it right now. Nothing was sent or changed.",
+            ));
+        }
+        Ok(state)
+    }
+    fn holds(&self, user_id: &str) -> Result<LockState, Refusal> {
         let id = user_id.trim();
         if id.is_empty() {
             return Err(lock_unavailable("a security lock check needs a user"));
@@ -494,19 +510,11 @@ impl SecurityLock for IdentityHttp {
                 }
             }
         }
-        let state = LockState {
+        Ok(LockState {
             locked: bool_of(&lock, "locked").unwrap_or(false),
             unlocks_at: datetime_or_null(&lock, "unlocksAt").flatten(),
             self_frozen: bool_of(&freeze, "frozen").unwrap_or(false),
-        };
-        // Whoever froze or locked their own account hears that. What is left is a stop that is ours.
-        if !state.locked && !state.self_frozen && self.stopped(id)? {
-            return Err(refuse(
-                "bank.posting_frozen",
-                "INTAFACED has paused this account, so no money leaves it right now. Nothing was sent or changed.",
-            ));
-        }
-        Ok(state)
+        })
     }
 }
 
@@ -776,6 +784,14 @@ impl SecurityLock for MemoryIdentity {
             .cloned()
             .unwrap_or_default())
     }
+    fn holds(&self, user_id: &str) -> Result<LockState, Refusal> {
+        match SecurityLock::read(self, user_id) {
+            Err(Refusal::Bank(b)) if b.row.code == "bank.posting_frozen" => {
+                Ok(LockState::default())
+            }
+            said => said,
+        }
+    }
 }
 
 impl PartyHandles for MemoryIdentity {
@@ -825,14 +841,16 @@ mod tests {
         reads(rest, &format!(r#""userId":"{ADA}",{OPEN}"#))
     }
     fn reads(freeze: &str, pause: &str) -> Result<bool, Refusal> {
+        SecurityLock::read(&identity(freeze, pause), ADA).map(|state| state.self_frozen)
+    }
+    fn identity(freeze: &str, pause: &str) -> IdentityHttp {
         let says = Says(
             format!(r#"{{"userId":"{ADA}",{freeze}}}"#),
             format!("{{{pause}}}"),
         );
         let word = "a word that only a test knows, long enough";
         let signer = CallSigner::new("svc-bank", "svc-identity", word, None);
-        let identity = IdentityHttp::new("http://identity", signer, Box::new(says));
-        SecurityLock::read(&identity, ADA).map(|state| state.self_frozen)
+        IdentityHttp::new("http://identity", signer, Box::new(says))
     }
 
     // Catches: every payment refused because svc-identity says one thing more about a freeze than the bank asked for.
@@ -877,6 +895,9 @@ mod tests {
         assert_eq!(code(open, &stop), "bank.posting_frozen");
         // Their own freeze is named as theirs.
         assert!(reads(own, &stop).unwrap());
+        // It holds the money and nothing else: what sends nothing goes on, and still sees their own freeze.
+        let frozen = |freeze: &str| identity(freeze, &stop).holds(ADA).unwrap().self_frozen;
+        assert_eq!((frozen(open), frozen(own)), (false, true));
         let other = "0190c0de-0000-7000-8000-000000000002";
         for unclear in [
             format!(r#""userId":"{other}",{OPEN}"#),

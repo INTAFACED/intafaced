@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FIRST_DESK } from '../base/around-desk';
 import { FRAME } from '../base/first-picture';
 import { BEGINS } from '../enter/seat-keys';
 import { type Desks, deskAt, first as desks, kinds, knows, save, type Width } from '../ui/desk/boxes/desks';
@@ -95,7 +96,7 @@ it.each([
   [1263, 842],
   [1821, 807],
   [2242, 1228],
-  [3040, 1200],
+  [2990, 1200],
 ])('every box stands where the desk of %i x %i puts it, to the pixel', (w, h) => {
   // At size 1 of the page a pixel of ours is one of the screen.
   localStorage.setItem('intafaced.next.size.desk.plain', '1');
@@ -115,7 +116,8 @@ it('puts the boxes of the first desk where the desk has them, in windows of ever
   const open = desks().all.find((one) => one.id === 'open')!,
     off: string[] = [];
   let same = 0;
-  for (let w = 1020; w < 4200; w += 29)
+  // From 3000 on everybody begins on another desk, which the next test holds.
+  for (let w = 1020; w < 3000; w += 17)
     for (let h = 420; h < 1700; h += 37) {
       const ours = begins(w, h);
       // Too small for all of its boxes: the desk leaves some out, and the first picture has none.
@@ -132,9 +134,31 @@ it('puts the boxes of the first desk where the desk has them, in windows of ever
     [1821, 807],
     [2242, 1228],
     [2278, 1000],
-    [3040, 1500],
   ] as const)
     expect(begins(w, h).length).toBeGreaterThan(8);
+});
+
+// Catches: an ultrawide whose first picture shows another desk than the one that then stands there, on a first visit, after Skip and in the next one.
+it.each([
+  [6087, 1652],
+  [5112, 1378],
+  [3432, 1378],
+  [3040, 1200],
+])('draws the Pro desk for somebody new at %i × %i, before the desk is here', (w, h) => {
+  area = { w, h };
+  localStorage.setItem('intafaced.next.size.desk.plain', '1');
+  for (const kept of [null, FIRST_DESK]) {
+    if (kept) keep('visitor', kept as never);
+    early();
+    expect(places()).toEqual([]);
+    close();
+    open();
+    expect(boxes()).toEqual(real(null, 'pro'));
+    close();
+    early();
+    expect(places()).toEqual(Object.values(real(null, 'pro')));
+    document.getElementById(FRAME)!.remove();
+  }
 });
 
 // Catches: a second drawing over the words when the desk's files are here before the page's first picture, and an empty desk for whoever has it in the background.

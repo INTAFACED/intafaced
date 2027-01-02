@@ -95,8 +95,8 @@ export function askOf(moment: Moment, { name }: Device, inside = false, too = fa
 export function allowOf({ system, browser }: Device): string {
   if (system === 'iphone' || system === 'ipad') return 'Open Settings, then Notifications, then INTAFACED, and allow them there.';
   if (browser === 'Safari') return 'Open Safari’s Settings, then Websites, then Notifications, and allow this page there.';
-  if (system === 'android') return 'Press the sign beside the address, then Permissions, and allow Notifications.';
-  return 'Press the sign left of the address and turn Notifications on.';
+  if (system === 'android') return 'Select the icon beside the address, then Permissions, and allow notifications.';
+  return 'Select the icon left of the address and allow notifications.';
 }
 /** Our message was taken and yet nobody saw it: then the system keeps it back. */
 export function unseenOf({ system, browser }: Device): string {

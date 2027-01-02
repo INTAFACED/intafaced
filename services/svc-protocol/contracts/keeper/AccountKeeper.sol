@@ -47,9 +47,13 @@ interface ISafe {
  * no approval and no signature by the account, so nothing can be allowed today that takes money tomorrow.
  *
  *   owner     everything below. What gives more away waits `slowWait`, what gives less counts at once.
- *   daily     a key for every day. It only pays, within the limits. It is no sign of life and it stops nothing.
+ *   daily     a key for every day. It only pays, within the limits, and whatever it does says that the owner is there. All it can stop is everything
+ *             (`stopAll`), itself too. In the wrong hands it keeps the heir waiting, until the guardians give the account to somebody else.
+ *   allowed   a person, an app or a card with an allowance: one token, a limit a day, a total, an end and, if wanted, only these payees. Every
+ *             payment counts against the limits of the account as well, so all allowances together never take more than those. It is no sign of
+ *             life: a subscription goes on without anybody.
  *   guardians at least three. Two or more, but never all of them needed, claim the account for a new owner.
- *   heir      after `silence` without the owner, gives notice, and becomes the owner `heirNotice` later.
+ *   heir      after `silence` without the owner and the daily key, gives notice, and becomes the owner `heirNotice` later.
  *
  * A slow call is made twice: the first asks, and the same one again after the wait does it.
  *
@@ -98,6 +102,8 @@ contract AccountKeeper {
         /// Goes up when a claim or an inheritance ends the old settings. Limits and caps belong to one era.
         uint64 era;
         address[] guardians;
+        /// Goes up with `stopAll` and with every new owner. Allowances belong to one of these, and end with it.
+        uint64 gifts;
     }
 
     struct Limit {
@@ -124,6 +130,21 @@ contract AccountKeeper {
         Limit[] limits;
     }
 
+    /// What somebody may take. It is over at `until`, and when `total` is used up the owner has to give it anew.
+    struct Terms {
+        address token;
+        uint128 perDay;
+        uint128 total;
+        uint48 until;
+        /// Only these are paid. None: anybody.
+        address[] payees;
+    }
+
+    struct Allowance {
+        address who;
+        Terms terms;
+    }
+
     struct Waits {
         uint256 slow;
         uint256 recovery;
@@ -141,6 +162,10 @@ contract AccountKeeper {
     /// After a claim that nobody finished, at least so long no quorum can claim it again: time to replace the guardians, and for the heir.
     uint256 private constant PEACE = 30 days;
     uint256 private constant MAX_GUARDIANS = 10;
+    /// So many allowances an account has at most, and so many payees each.
+    uint256 private constant MAX_ALLOWANCES = 20;
+    /// No allowance is given for longer, so that none is forgotten for good.
+    uint256 private constant MAX_ALLOWED = 366 days;
     /// Guardians sign for at most this long ahead, so that two signatures given years apart never add up.
     uint256 private constant MAX_SIGNED = 7 days;
     address private constant SENTINEL = address(1);
@@ -168,6 +193,10 @@ contract AccountKeeper {
     mapping(bytes32 id => uint256) public readyAt;
     /// Every account a key has ever owned. Ask `accountOf` who owns it now.
     mapping(address owner => address[]) private _held;
+    /// Those of one round of gifts, in no order. Each who and token once.
+    mapping(address safe => mapping(uint256 gifts => Allowance[])) private _allowances;
+    /// What each took with its allowance, also with one that ended since.
+    mapping(address safe => mapping(address who => mapping(address token => mapping(uint256 piece => uint256)))) private _took;
 
     event Made(address indexed safe, address indexed owner);
     event Asked(address indexed safe, bytes32 indexed id, uint256 from, bytes call);
@@ -185,6 +214,10 @@ contract AccountKeeper {
     event HeirWaits(address indexed safe, address indexed heir, uint256 from);
     event OwnerChanged(address indexed safe, address indexed from, address indexed to);
     event Left(address indexed safe, address to);
+    /// Nothing a day: it ended.
+    event Allowed(address indexed safe, address indexed who, address indexed token, uint256 perDay, uint256 total, uint256 until, address[] payees);
+    /// Every allowance is over, and so is the daily key.
+    event StoppedAll(address indexed safe, address by);
 
     error NotYours();
     error NotAllowed();
@@ -193,8 +226,11 @@ contract AccountKeeper {
     /// Nobody pays and nobody sets anything while it is disputed whose account it is.
     error Disputed(uint256 until);
     error NotPaid();
+    /// Nobody from outside has checked this contract, so it can't be made where coins are worth something.
+    error OnlyTestNetworks(uint256 chainId);
 
     constructor(address factory_, address singleton_, address fallbackHandler_, Waits memory w) {
+        if (block.chainid != 31337 && block.chainid != 84532 && block.chainid != 421614) revert OnlyTestNetworks(block.chainid);
         // The owner has longer to stop the guardians than the guardians have to stop the key, and longest where the key alone can't.
         if (w.slow == 0 || w.recovery <= w.slow || w.overrule <= w.recovery || w.appeal == 0) revert NotAllowed();
         // In every peace the owner can ask for new guardians, wait, and confirm them with days to spare.
@@ -207,7 +243,7 @@ contract AccountKeeper {
 
     /// Makes a protected account for whoever calls. `number` is any of their own: each makes one account, and its address follows from the two.
     /// The Safe at that address can be there before, made by somebody else with nothing in it that is theirs. Then another number does it.
-    function make(Start calldata s, uint256 number) external returns (address safe) {
+    function make(Start calldata s, uint256 number) public returns (address safe) {
         address[] memory owners = new address[](1);
         owners[0] = address(this);
         bytes memory setup = abi.encodeCall(ISafe.setup, (owners, 1, address(0), "", fallbackHandler, address(0), 0, payable(address(0))));
@@ -224,6 +260,12 @@ contract AccountKeeper {
         _begin(a, safe, s);
     }
 
+    /// The same, and the daily key has terms from its first minute.
+    function makeWith(Start calldata s, uint256 number, Terms calldata daily) external returns (address safe) {
+        safe = make(s, number);
+        _allow(_accounts[safe], safe, s.daily, daily);
+    }
+
     /// Everything at once. It writes over whatever was there, also with nothing.
     function _begin(Account storage a, address safe, Start calldata s) private {
         _setGuardians(a, safe, s.guardians, s.threshold, s.overrule);
@@ -237,12 +279,20 @@ contract AccountKeeper {
 
     // ── Paying ──────────────────────────────────────────────────────────────
 
-    /// Pays at once, within the limits. They count for the owner and the daily key together.
+    /// Pays at once, within the limits. They count for the owner, the daily key and every allowance together.
     function pay(address safe, address token, address to, uint256 amount) external {
         Account storage a = _accounts[safe];
-        if (msg.sender != a.owner && msg.sender != a.daily) revert NotYours();
-        _undisputed(a);
-        if (msg.sender == a.owner) _alive(a);
+        if (msg.sender == a.owner) {
+            _undisputed(a);
+            _alive(a);
+        } else {
+            (bool has, uint256 at) = _find(a, safe, msg.sender, token);
+            // A daily key with terms has them for every token: where it has none for this one it pays nothing of it.
+            if (!has && (msg.sender != a.daily || _isAllowed(a, safe, msg.sender))) revert NotYours();
+            _undisputed(a);
+            if (has) _take(_allowances[safe][a.gifts][at].terms, safe, to, amount);
+            if (msg.sender == a.daily) _alive(a);
+        }
         uint256 left = leftToday(safe, token, to);
         if (amount > left) revert OverLimit(left);
         uint256 piece = block.timestamp / PIECE;
@@ -288,6 +338,19 @@ contract AccountKeeper {
         _setDaily(_owned(safe), safe, daily);
     }
 
+    /// The same with terms of its own.
+    function setDailyWith(address safe, address daily, Terms calldata terms) external {
+        Account storage a = _owned(safe);
+        _setDaily(a, safe, daily);
+        _allow(a, safe, daily, terms);
+    }
+
+    /// Gives an allowance, or writes over the one there is, at once: it shares the limits of the account. What was taken today stays counted.
+    /// Nothing a day ends it.
+    function allow(address safe, address who, Terms calldata terms) external {
+        _allow(_owned(safe), safe, who, terms);
+    }
+
     /// The same ones again count as new: they may claim again, and nothing they signed before counts.
     function setGuardians(address safe, address[] calldata guardians, uint8 threshold, uint8 overrule) external {
         Account storage a = _owned(safe);
@@ -325,9 +388,9 @@ contract AccountKeeper {
         emit Left(safe, to);
     }
 
-    /// "I am here." Everything else the owner does says so too.
+    /// "I am here", by the owner's key or the daily one. Everything else the two do says so too.
     function alive(address safe) external {
-        _alive(_ofOwner(safe));
+        _alive(_ofEither(safe));
     }
 
     /// Voids everything that waits, at once, and stops a claim. One that overrules the key only together with so many guardians, who sign
@@ -344,6 +407,27 @@ contract AccountKeeper {
         ++a.round;
         (a.next, a.nextFrom, a.byGuardians, a.overrules) = (address(0), 0, false, false);
         emit Stopped(safe, block.timestamp < a.frozenUntil ? a.frozenUntil : 0);
+    }
+
+    /// One call, and from then on nobody but the owner's key pays or asks for anything: no daily key, no allowance, and nothing that waited goes
+    /// out. The owner has to name and give all of it again. The daily key may do it too. It ends itself with that, so it can do it once, and it
+    /// says nothing about a claim of the guardians.
+    /// A claim that the owner's key can stop alone is stopped with it. One that overrules the key goes on, and nothing leaves meanwhile.
+    function stopAll(address safe) external {
+        Account storage a = _ofEither(safe);
+        _alive(a);
+        bool claimed = _claimed(a);
+        if (claimed && !a.overrules && msg.sender == a.owner) {
+            a.frozenUntil = a.overrule == 0 ? 0 : uint48(block.timestamp + appealWait);
+            claimed = false;
+        }
+        ++a.round;
+        ++a.gifts;
+        a.daily = address(0);
+        if (!claimed) (a.next, a.nextFrom, a.byGuardians, a.overrules) = (address(0), 0, false, false);
+        emit DailySet(safe, address(0));
+        emit StoppedAll(safe, msg.sender);
+        emit Stopped(safe, !claimed && block.timestamp < a.frozenUntil ? a.frozenUntil : 0);
     }
 
     // ── Guardians ───────────────────────────────────────────────────────────
@@ -431,6 +515,23 @@ contract AccountKeeper {
         return (cap.waited ? cap.perDay : _min(cap.perDay, perPayee), true);
     }
 
+    /// Every allowance there is, also one that ran out. `total` is what is left of it. Who pays nothing today may still have something of it.
+    function allowancesOf(address safe) external view returns (Allowance[] memory) {
+        return _allowances[safe][_accounts[safe].gifts];
+    }
+
+    /// How much this one still pays to this address now, with everything that holds it. Nothing while the account is disputed.
+    function leftFor(address safe, address who, address token, address to) external view returns (uint256) {
+        Account storage a = _accounts[safe];
+        if (block.timestamp < a.frozenUntil || who == address(0)) return 0;
+        uint256 account = leftToday(safe, token, to);
+        if (who == a.owner) return account;
+        (bool has, uint256 at) = _find(a, safe, who, token);
+        if (!has) return who == a.daily && !_isAllowed(a, safe, who) ? account : 0;
+        uint256 own = _leftOf(_allowances[safe][a.gifts][at].terms, safe, who, to);
+        return own < account ? own : account;
+    }
+
     /// Whose account it is, is disputed: nothing leaves and nothing is set.
     function disputed(address safe) external view returns (bool) {
         return block.timestamp < _accounts[safe].frozenUntil;
@@ -450,6 +551,11 @@ contract AccountKeeper {
     function _ofOwner(address safe) private view returns (Account storage a) {
         a = _accounts[safe];
         if (msg.sender != a.owner) revert NotYours();
+    }
+
+    function _ofEither(address safe) private view returns (Account storage a) {
+        a = _accounts[safe];
+        if (msg.sender != a.owner && msg.sender != a.daily) revert NotYours();
     }
 
     function _owned(address safe) private returns (Account storage a) {
@@ -511,6 +617,7 @@ contract AccountKeeper {
     /// What was spent today stays, so that a new key is no way around the limit.
     function _change(Account storage a, address safe, address to) private {
         emit OwnerChanged(safe, a.owner, to);
+        ++a.gifts;
         ++a.round;
         ++a.claims;
         (a.owner, a.daily, a.next, a.nextFrom) = (to, address(0), address(0), 0);
@@ -526,8 +633,82 @@ contract AccountKeeper {
 
     function _setDaily(Account storage a, address safe, address daily) private {
         if (daily != address(0) && (daily == a.owner || daily == a.heir || _guards(a, daily))) revert NotAllowed();
+        // Whoever was it pays nothing any more, and whoever is it now begins without terms.
+        _endAll(a, safe, a.daily);
+        _endAll(a, safe, daily);
         a.daily = daily;
         emit DailySet(safe, daily);
+    }
+
+    // ── Allowances ──────────────────────────────────────────────────────────
+
+    function _allow(Account storage a, address safe, address who, Terms calldata terms) private {
+        if (who == address(0) || who == a.owner || who == safe || who == address(this)) revert NotAllowed();
+        Allowance[] storage all = _allowances[safe][a.gifts];
+        (bool has, uint256 at) = _find(a, safe, who, terms.token);
+        if (terms.perDay == 0) {
+            // The daily key would go on without any terms. It is ended with `setDaily`.
+            if (!has || who == a.daily) revert NotAllowed();
+            _end(all, safe, at);
+            return;
+        }
+        bool never = terms.until <= block.timestamp || terms.until > block.timestamp + MAX_ALLOWED;
+        if (terms.total == 0 || never || terms.payees.length > MAX_ALLOWANCES) revert NotAllowed();
+        if (!has) {
+            if (all.length == MAX_ALLOWANCES) revert NotAllowed();
+            at = all.length;
+            all.push();
+        }
+        (all[at].who, all[at].terms) = (who, terms);
+        emit Allowed(safe, who, terms.token, terms.perDay, terms.total, terms.until, terms.payees);
+    }
+
+    function _end(Allowance[] storage all, address safe, uint256 at) private {
+        emit Allowed(safe, all[at].who, all[at].terms.token, 0, 0, 0, new address[](0));
+        if (at != all.length - 1) all[at] = all[all.length - 1];
+        all.pop();
+    }
+
+    function _endAll(Account storage a, address safe, address who) private {
+        Allowance[] storage all = _allowances[safe][a.gifts];
+        for (uint256 i = all.length; i > 0; --i) {
+            if (all[i - 1].who == who) _end(all, safe, i - 1);
+        }
+    }
+
+    function _find(Account storage a, address safe, address who, address token) private view returns (bool, uint256) {
+        Allowance[] storage all = _allowances[safe][a.gifts];
+        for (uint256 i; i < all.length; ++i) {
+            if (all[i].who == who && all[i].terms.token == token) return (true, i);
+        }
+        return (false, 0);
+    }
+
+    function _isAllowed(Account storage a, address safe, address who) private view returns (bool) {
+        Allowance[] storage all = _allowances[safe][a.gifts];
+        for (uint256 i; i < all.length; ++i) {
+            if (all[i].who == who) return true;
+        }
+        return false;
+    }
+
+    /// Counts it before anything is paid.
+    function _take(Terms storage terms, address safe, address to, uint256 amount) private {
+        uint256 left = _leftOf(terms, safe, msg.sender, to);
+        if (amount > left) revert OverLimit(left);
+        terms.total -= uint128(amount);
+        _took[safe][msg.sender][terms.token][block.timestamp / PIECE] += amount;
+    }
+
+    function _leftOf(Terms storage terms, address safe, address who, address to) private view returns (uint256) {
+        if (block.timestamp >= terms.until) return 0;
+        bool named = terms.payees.length == 0;
+        for (uint256 i; i < terms.payees.length && !named; ++i) {
+            named = terms.payees[i] == to;
+        }
+        if (!named) return 0;
+        uint256 day = _rest(_took[safe][who][terms.token], terms.perDay);
+        return day < terms.total ? day : terms.total;
     }
 
     /// None at all, or three to ten of which two or more are needed and never all: one alone can neither take the account nor block the others.
@@ -566,10 +747,14 @@ contract AccountKeeper {
     }
 
     function _left(address safe, address token, address payee, uint256 most) private view returns (uint256) {
+        return _rest(_spent[safe][token][payee], most);
+    }
+
+    function _rest(mapping(uint256 piece => uint256) storage pieces, uint256 most) private view returns (uint256) {
         uint256 piece = block.timestamp / PIECE;
         uint256 spent;
         for (uint256 i; i < PIECES; ++i) {
-            spent += _spent[safe][token][payee][piece - i];
+            spent += pieces[piece - i];
         }
         return spent < most ? most - spent : 0;
     }

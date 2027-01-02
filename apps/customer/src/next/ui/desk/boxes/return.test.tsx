@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import { DeskSize } from '../../../base/desk-entry.ts';
 import { zoomPage } from '../../../base/page-zoom.ts';
-import { layOutHidden, wake } from '../../../base/rest.ts';
+import { layOutHidden, leaving, wake } from '../../../base/rest.ts';
+import { way } from '../../../base/way.ts';
 import { Engine, Shell } from '../core.tsx';
 import { FrameContext } from '../parts';
 import { Bench, Desk } from './Boxes.tsx';
@@ -37,6 +38,8 @@ const live = <T,>(value: T): Live<T> => {
   const now: Known<T> = { is: 'known', value, at: 0 };
   return { read: () => now, watch: () => () => {} };
 };
+/** Who listens to the watchlist. */
+const heard: string[] = [];
 const markets = ['BTC', 'ETH', 'SOL'].map((coin) =>
     partial<Market>({ id: `${coin}-PERP`, base: coin, open: true, kind: 'perp', group: 'crypto' }),
   ),
@@ -50,6 +53,14 @@ const markets = ['BTC', 'ETH', 'SOL'].map((coin) =>
     positions: live([]),
     orders: live([]),
     candles: () => ({ ...live([]), older: async () => false }),
+    watchlist: {
+      ...live([]),
+      watch: () => {
+        heard.push('watchlist');
+        return () => void heard.pop();
+      },
+      set() {},
+    },
   }),
   shell = { page: 'desk', market: 'BTC-PERP', popup() {}, go() {}, tell() {} } as never;
 
@@ -89,6 +100,8 @@ beforeEach(() => {
   root = createRoot(document.getElementById('root')!);
 });
 afterEach(async () => {
+  way.runs = false;
+  wake('');
   await act(async () => root.unmount());
   vi.restoreAllMocks();
 });
@@ -167,4 +180,38 @@ it('draws no box again when a desk that was built behind Home is opened', async 
   drawn.length = 0;
   await show('visible');
   expect(drawn).toEqual([]);
+});
+
+/** Which boxes that stand are still covered, and which of them show what they hold. */
+const covered = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('.box[data-comes]:not([hidden])')].map((el) => el.dataset.box!.replace(/\d+$/, '')),
+  bare = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('.box:not([data-comes], [hidden])')]
+      .filter((el) => el.querySelector<HTMLElement>('.panel')?.style.display === 'none')
+      .map((el) => el.dataset.box!);
+
+// Catches: every list of the desk was connected to its prices inside the press that opened it. And a list that comes later and is uncovered too early, or never.
+it('opens with the chart and the order, and every list comes covered and right after', async () => {
+  wake('home');
+  await show('hidden');
+  leaving();
+  way.runs = true;
+  await show('visible');
+  wake('desk');
+  expect(covered()).toContain('book');
+  expect(covered().filter((kind) => ['chart', 'ticket', 'strip'].includes(kind))).toEqual([]);
+  expect(bare()).toEqual([]);
+  // Its read starts with the press. Started with the list, its rows came long after all the others.
+  expect(heard).toEqual(['watchlist']);
+  await act(async () => void (await vi.waitFor(() => expect(covered()).toEqual([]))));
+  expect(bare()).toEqual([]);
+});
+
+// Catches: lists that are missing for a moment where nothing moves on the way in, as for whoever asked for less movement.
+it('opens whole when nothing moves on the way in', async () => {
+  wake('home');
+  await show('hidden');
+  leaving();
+  await show('visible');
+  expect([covered(), bare()]).toEqual([[], []]);
 });

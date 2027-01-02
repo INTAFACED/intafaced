@@ -8,6 +8,7 @@ export default {
     'What was signed can still go after “stop”, and stands there until it can’t.',
     'A lower limit holds at once, a higher one after 24 hours.',
     '“Stopped” is said only once the service has it.',
+    'While frozen, “Can still go” lists only what nothing holds.',
     'What a payment was for reads “not known” when it isn’t, and its line stays.',
   ],
   reads: ['spendable', 'transfer'],
@@ -24,6 +25,8 @@ export default {
   ],
   proof: [
     'apps/customer/src/next/live/rooms/limits/limits.test.ts',
+    'apps/customer/src/next/ui/rooms/limits/frozen.test.tsx',
+    'services/svc-protocol/src/embedded-wallet/what-leaves.test.ts',
     'services/svc-money/test/day.test.ts',
     'services/svc-money/test/laws.test.ts',
   ],

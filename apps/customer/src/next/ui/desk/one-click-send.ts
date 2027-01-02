@@ -125,7 +125,7 @@ export const named = ({ draft: d, preview: v }: Ready, m: Market, at = false): s
   m.base +
   (at ? (atMarket(d) ? ' at market' : ' at ' + shown(d.price, m)) : '');
 export const exitsOf = ({ draft: d, stop }: Ready, m: Market): string =>
-  d.do === 'close' ? '' : (stop ? 'stop ' + shown(stop, m) : 'no stop') + (d.target !== 'none' ? ' · target ' + shown(d.target, m) : '');
+  d.do === 'close' ? '' : (stop ? 'SL ' + shown(stop, m) : 'no stop loss') + (d.target !== 'none' ? ' · TP ' + shown(d.target, m) : '');
 /** What goes with it, before the press: at the market also how far it may go. */
 export const withIt = (one: Ready, m: Market): string =>
   [atMarket(one.draft) ? 'worst ' + shown(one.preview.worst, m) : '', exitsOf(one, m)].filter(Boolean).join(' · ');
@@ -299,7 +299,7 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
     if (left) out ??= { result: 'unanswered', words: `${what}: no answer yet.` };
     no(
       left
-        ? `${what}: no answer yet. Don’t send it again. Check Positions and Open orders.`
+        ? `${what}: no response yet. Don’t send it again. Check Positions and Open orders.`
         : `Not sent: something went wrong before ${what} left.`,
     );
   } finally {
@@ -373,7 +373,7 @@ async function takeBack(
     if (answer.result === 'accepted') return say('no', wrong.map((part) => part.words).join(' '));
     say('no', answer.result === 'refused' ? `Not taken back: ${answer.words}` : answer.words, answer.result === 'refused' ? again : {});
   } catch {
-    say('no', `${what} may still be waiting: taking it back had no answer. Check Open orders.`);
+    say('no', `${what} may still be waiting: no response to the cancel. Check Open orders.`);
   }
 }
 

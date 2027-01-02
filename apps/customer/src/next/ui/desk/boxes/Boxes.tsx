@@ -33,12 +33,13 @@ import views from '../parts/index';
 import { useGuest } from '../parts/TakeOver';
 import { Strip } from '../parts/Markets';
 import { madeOf, useBox } from '../chart';
-import { type Box, kinds, type Link } from './desks';
+import { beginsOn, type Box, kinds, type Link } from './desks';
 import { KINDS, marks, sends } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
 import { place } from './place';
 import { Hand } from './hand';
 import { roomOf, sharpOf } from '../../../base/size';
+import { wanted } from '../../../base/wanted';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
 import { type KeysAsk, MainAsks, type OrderAt, useOrderAsk, useUnasked } from './order-ask';
@@ -50,8 +51,11 @@ import './narrow.css';
 import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 import { nextFrame } from '../../../base/windows';
-import { whenLaidOut } from '../../../base/rest';
+import { afterNextPicture } from '../../../base/free';
+import { builtBehind, whenLaidOut } from '../../../base/rest';
+import { way } from '../../../base/way';
 import { useAskAtHand } from '../../../base/ask-ahead';
+import { usePast } from '../past/now';
 
 function MarketBar({ market }: { market: string }) {
   const preview = usePreviewMarket(),
@@ -101,14 +105,17 @@ export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?
     size = useContext(DeskSize),
     seat = p.borrowed ? null : came,
     { market } = useShell(),
+    past = usePast(),
     front = useRef(market);
   front.current = market;
-  const initialOn = useRef(bolder ? 'open' : undefined),
+  const begins = useRef(!!bolder),
     opens = useRef(size);
   const bench = useMemo<Bench>(() => {
     const top = () => {
-      const all = val(p.markets.read()),
-        quotes = val(p.quotes.read());
+      // In a replay the prices come one after another. Lined up by those, each small chart would show the first market again.
+      const lists = past?.real ?? p,
+        all = val(lists.markets.read()),
+        quotes = val(lists.quotes.read());
       // What is open comes first, the largest in front; then what the film showed them; then the most traded.
       const held = [...(val(p.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)).map((x) => x.market),
         traded = (all ?? [])
@@ -152,7 +159,7 @@ export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?
         val(p.kept?.<unknown>('desk:my-layouts', null).read() ?? { is: 'loading' }),
         top,
         undefined,
-        seat?.desk ?? initialOn.current,
+        seat?.desk ?? (begins.current ? beginsOn(initialArea?.w ?? 0) : undefined),
         initialArea,
         seat
           ? {
@@ -167,14 +174,19 @@ export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?
     // A desk that is built behind Home draws its boxes for this market at once, and not all of them again in the press that opens it.
     main.store.face(front.current, !!p.borrowed);
     return main;
-  }, [p, seat]);
+  }, [p, seat, past]);
   // The small charts are drawn one picture after the rest and would ask for their candles only then. They stood last, in a wide window half a second.
   useAskAtHand(p, () =>
     bench.store
       .soon(market)
       .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step), 'chart')),
   );
-  useEffect(() => bench.store.listen(), [bench]);
+  useEffect(() => {
+    const stop = bench.store.listen(),
+      id = p.borrowed ? null : wanted('desk');
+    if (id) bench.store.brings(id);
+    return stop;
+  }, [bench, p]);
   useEffect(() => {
     const meet = () => bench.store.meet(!!val(p.markets.read()) && !!val(p.quotes.read()) && !!val(p.positions.read()));
     const offs = [p.markets.watch(meet), p.quotes.watch(meet), p.positions.watch(meet)];
@@ -453,6 +465,32 @@ function FirstCandles({ market, chosen }: { market: string; chosen: unknown }) {
   return null;
 }
 
+/** What the desk opens with: its bar, its charts and the order. */
+const FIRST: ReadonlySet<string> = new Set(['strip', 'chart', 'ticket']);
+/**
+ * Whether the lists are still to come. A desk that was built behind Home connected all of its boxes to their prices inside the press that opened it, so the
+ * hand waited for every list. Now what it opens with comes first and the lists two pictures later, each in the place it has. That is for the first way in
+ * alone, which draws its lines from box to box meanwhile (`desk-way.ts`). Without those, all of it comes at once.
+ */
+function useListsLater(): boolean {
+  const { watchlist } = usePlug();
+  const [toCome, set] = useState(builtBehind);
+  useLayoutEffect(() => {
+    if (!toCome) return;
+    if (!way.runs) return set(false);
+    let left = false;
+    // Nobody on Home has to have read it, and the list shows nothing before it is read anew. So that read starts with the press, and not with the list.
+    const read = watchlist.watch(() => {});
+    // In one stroke: each list reads what is true now before it is seen.
+    afterNextPicture(() => afterNextPicture(() => left || flushSync(() => set(false))));
+    return () => {
+      left = true;
+      read();
+    };
+  }, [toCome, watchlist]);
+  return toCome;
+}
+
 /** What stands in a box. It never moves in React, so it keeps its state wherever its box goes, also into another window. */
 const Content = memo(function Content({
   id,
@@ -462,6 +500,7 @@ const Content = memo(function Content({
   g,
   rect,
   shown,
+  comes,
   marked,
 }: {
   id: Id;
@@ -471,6 +510,7 @@ const Content = memo(function Content({
   g: Group | null;
   rect: { w: number; h: number };
   shown: boolean;
+  /** It isn't connected yet (`useListsLater`). */ comes: boolean;
   /** Its head says its group. */ marked: boolean;
 }) {
   const bench = useBench(),
@@ -564,7 +604,7 @@ const Content = memo(function Content({
     }
   };
   return (
-    <Activity mode={shown ? 'visible' : 'hidden'}>
+    <Activity mode={shown && !comes ? 'visible' : 'hidden'}>
       <FrameContext.Provider value={frame}>
         <Shell.Provider value={here}>
           <Guard name={name} close={() => store.close([id], name)}>
@@ -633,6 +673,7 @@ function Slot({
   kind,
   rect,
   shown,
+  comes,
   full,
   host,
   goes,
@@ -641,6 +682,7 @@ function Slot({
   kind: string;
   rect: Rect;
   shown: boolean;
+  comes: boolean;
   full: boolean;
   host: HTMLElement;
   /** The whole desk goes, and not only this box. */
@@ -664,7 +706,7 @@ function Slot({
   useLayoutEffect(() => {
     hand.glide.put(id, ref.current!, kind, shown ? { x, y, w, h } : null);
   }, [hand, id, kind, x, y, w, h, shown]);
-  return <div className={'box' + (full ? ' fills' : '')} data-box={id} ref={ref} hidden={!shown} />;
+  return <div className={'box' + (full ? ' fills' : '')} data-box={id} data-comes={comes ? '' : undefined} ref={ref} hidden={!shown} />;
 }
 /** A box in a window of its own. It comes home when that window closes. */
 function Away({ id, host, sized }: { id: Id; host: HTMLElement; sized: (id: Id, w: number, h: number) => void }) {
@@ -755,6 +797,7 @@ export function Desk() {
     hand.layer = layer.current;
   }, [hand]);
   useKeys(bench, ref);
+  const toCome = useListsLater();
   const look = useFinish();
   const { desk, area } = now,
     rects = useMemo(() => standIn(look, store, desk, area), [look, store, desk, area]);
@@ -854,6 +897,7 @@ export function Desk() {
                   goes={goes}
                   full={fills}
                   shown={now.full ? fills : g.on === id}
+                  comes={toCome && !FIRST.has(desk.boxes[id]!.kind)}
                   rect={fills ? { x: 0, y: 0, w: area.w, h: area.h } : rects.groups.get(g.g)!}
                 />
               );
@@ -876,6 +920,7 @@ export function Desk() {
                   g={g}
                   marked={marked(b)}
                   shown={!g || (now.full ? now.full === id : g.on === id)}
+                  comes={toCome && !FIRST.has(b.kind)}
                   rect={g ? (now.full === id ? area : rects.groups.get(g.g)!) : (sizes[id] ?? { w: 600, h: 400 })}
                 />,
                 host(at),

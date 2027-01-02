@@ -8,6 +8,7 @@ import {
   type Boxes,
   bringBack,
   charts,
+  comesTo,
   type Desk,
   type Desks,
   deskAt,
@@ -202,8 +203,10 @@ export class Store {
     this.kinds = kinds;
     this.kept = kept;
     this.topOf = topOf;
-    const raw = kept ? val(kept.read()) : null,
-      { desks: saved, hurt } = read(raw, kinds, { layouts: older }),
+    this.begins = !from && initialOn !== undefined;
+    const area = initialArea && initialArea.w > 0 && initialArea.h > 0 ? initialArea : { w: 1432, h: 838 },
+      raw = kept ? val(kept.read()) : null,
+      { desks: saved, hurt } = this.reads(raw, area.w, older),
       none = raw === null || raw === undefined,
       sits = came?.sits?.() === true,
       desks = from
@@ -220,12 +223,18 @@ export class Store {
     this.seen = from && tabs ? from.opener.seen : desks;
     this.now = this.see({
       desks,
-      area: initialArea && initialArea.w > 0 && initialArea.h > 0 ? initialArea : { w: 1432, h: 838 },
+      area,
       full: null,
       away: {},
       turned: null,
       said: hurt ? { words: hurt, n: ++this.n, back: false } : null,
     });
+  }
+  /** It is somebody's own desk, and says itself where they begin. A replay and a second window are told. */
+  private readonly begins: boolean;
+  private reads(raw: unknown, w: number, older?: unknown): ReturnType<typeof read> {
+    const { desks, hurt } = read(raw, this.kinds, { layouts: older });
+    return { desks: this.begins ? comesTo(raw, desks, w) : desks, hurt };
   }
   read = (): Now => this.now;
   watch = (f: () => void): (() => void) => {
@@ -254,7 +263,7 @@ export class Store {
       const alike = JSON.stringify(raw) === JSON.stringify(this.mine);
       this.mine = raw;
       if (alike) return;
-      const { desks, hurt } = read(raw, this.kinds);
+      const { desks, hurt } = this.reads(raw, this.now.area.w);
       this.seen = desks;
       this.take(desks, raw !== null, hurt);
     };
@@ -436,9 +445,9 @@ export class Store {
       return next;
     }
     this.seen = next;
-    // Which writes of other tabs this one knows goes along (`between-tabs.ts`).
-    const by = (this.mine as { by?: unknown } | null | undefined)?.by;
-    this.mine = { ...(written({ ...next, on: this.front ?? this.left ?? next.on }) as object), ...(by ? { by } : {}) };
+    // Which writes of other tabs this one knows goes along (`between-tabs.ts`). Without one it still says that a hand was here (`comesTo`).
+    const by = (this.mine as { by?: unknown } | null | undefined)?.by ?? {};
+    this.mine = { ...(written({ ...next, on: this.front ?? this.left ?? next.on }) as object), by };
     rooms.at = 'write';
     kept?.set(this.mine);
     rooms.at = null;
@@ -625,6 +634,19 @@ export class Store {
     if (this.came) this.came = { ...this.came, box: null };
     this.gotUp();
     this.set({ desks: this.keep(desks, false), full: null, turned: null, said: null });
+  }
+  /** A layout that was copied into what is kept while this desk was put away: it stands in the list and in front. What is here stays as it is. */
+  brings(id: string): void {
+    this.rooms.at = 'look';
+    this.kept?.look?.();
+    this.rooms.at = null;
+    const { desks } = this.now,
+      there = this.reads(val(this.kept?.read() ?? { is: 'loading' }), this.now.area.w).desks,
+      one = there.all.find((x) => x.id === id);
+    if (!one) return;
+    if (!desks.all.some((x) => x.id === id))
+      this.now = { ...this.now, desks: { ...desks, all: [...desks.all, one], links: { ...there.links, ...desks.links } } };
+    this.open(id);
   }
   /** One press on a position: its market in front, its chart in sight, candles that show the whole trade. Nothing of it is a step to undo. */
   turn(to: MarketId, from: MarketId, step: string | null): void {

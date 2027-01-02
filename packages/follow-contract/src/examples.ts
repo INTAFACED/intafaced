@@ -32,15 +32,15 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       cannot: null,
       unsure: [],
       says: [
-        'Following them 10 seconds later with $1,000 for 90 days would have left you $1,109.29 after costs, and between $1,026.29 and $1,255.42 by the worst and the best price each of your orders can have got.',
-        'At their exact prices your $1,000 would have become $1,107. That gain is gone if your prices, in and out, are 0.09% worse on average.',
+        'Copying them 10 seconds later with $1,000 for 90 days would have left you $1,109.29 after costs. Range with the worst and best possible fills: $1,026.29 to $1,255.42.',
+        'At the trader’s fills, your $1,000 would have become $1,107. The profit disappears with 0.09% worse fills on average across entry and exit.',
         'In their last 30 trades, since 13 Dec 2026, the price about 2 minutes later was 0.02% better for you on average.',
-        'They themselves made 16.1%, which is $161.88 on your money.',
-        'The same money in Bitcoin, bought once and left alone, would have become $1,287.19.',
-        'What took the most on the way to you: the exchange’s fee, $36.11.',
-        'What spared you the most: what they lost on positions they had before you came, $15.10.',
-        'Begun on 12 different days of that time, 12 would surely have left you with more than you had.',
-        'On the way you would have been down 12.4% from the highest point.',
+        'The trader made 16.1%, or $161.88 on your money.',
+        'Buying and holding Bitcoin would have left you $1,287.19.',
+        'Largest cost to you: the exchange’s fee, $36.12.',
+        'Largest loss avoided: their losses on positions opened before you started, $15.10.',
+        'Of 12 other start dates, 12 would have made a profit for certain.',
+        'Max drawdown 12.4%.',
       ],
       money: '1000',
       left: '1109.292679527010692583',
@@ -687,106 +687,104 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         {
           what: 'delay',
           value: '10',
-          words: 'Each of your orders is filled 10 seconds after theirs.',
+          words: 'Your orders fill 10 seconds after theirs.',
         },
         {
           what: 'price_after_delay',
           value: 'between two known prices',
           words:
-            'The price after the delay lies on the line between their price and the next one that is known: a minute later in the last days, up to an hour later for older trades. The two ends take the worst and the best price of that minute or hour for every single order.',
+            'Your fill price is estimated between theirs and the next known price: one minute later for recent days, up to an hour for older trades. The range uses the worst and the best price of that minute or hour for every order.',
         },
         {
           what: 'gap',
           value: '0.001% to 0.007%',
-          words:
-            'You buy and sell at once, so each order costs half the gap between buyers and sellers. It is as wide as when we last looked, at most six hours ago.',
+          words: 'Market orders, so each one costs half the bid-ask spread. The spread is from our last reading, at most six hours old.',
         },
         {
           what: 'exchange_fee',
           value: '0.045%',
-          words: 'You pay the exchange’s fee of somebody who trades at once and has traded little before.',
+          words: 'The exchange’s taker fee at the lowest volume tier.',
         },
         {
           what: 'app_fee',
           value: '0.025%',
-          words: 'Our fee comes on top of it.',
+          words: 'INTAFACED’s fee is added.',
         },
         {
           what: 'smallest_order',
           value: '10',
           words:
-            'The exchange takes no order below $10, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.',
+            'Minimum order $10, except to close a whole position. A long with a stop loss needs slightly more, so that the stop loss still meets the minimum at a lower price. Smaller amounts wait until they reach it.',
         },
         {
           what: 'share',
           value: '1',
-          words:
-            'Each new position gets the same part of your money as of theirs, by the money that stood behind their futures at that time.',
+          words: 'Each new position takes the same share of your money as of their futures account at that time.',
         },
         {
           what: 'limits',
           value: '1 / 3 / 0.5',
-          words: 'At most all your money in one market and 3 times your money in all, and it ends when 50% of your money is lost.',
+          words: 'At most your full amount in one market and 3 times your amount in total. The copy stops at a 50% loss.',
         },
         {
           what: 'at_start',
           value: 'leave',
-          words: 'What they held before you came is left alone until they are out of it.',
+          words: 'Positions they opened before you started aren’t copied until they have closed them.',
         },
         {
           what: 'holding_cost',
           value: 'yes',
           words:
-            'Holding costs you what it cost them in the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.',
+            'Funding at their rate of the same hour, scaled to your size. Where theirs is unknown, the exchange’s public rate of that hour.',
         },
         {
           what: 'closed_at_end',
           value: 'yes',
-          words: 'What is still open at the end is closed at the last price, with its costs.',
+          words: 'Positions still open at the end are closed at the last price, including costs.',
         },
         {
           what: 'by_force',
           value: 'yes',
           words:
-            'Once too little money is left behind your positions, the exchange closes all of them, by its rules of today. All your money there stands behind each of them, but for markets where a position has money of its own: there the lower end counts the least the exchange takes.',
+            'Liquidation follows the exchange’s current rules, with cross margin. For markets with isolated margin, the low end of the range assumes only the minimum margin the exchange takes.',
         },
         {
           what: 'loss_looked_at_hourly',
           value: '3600',
-          words: 'Your loss is looked at once an hour, so a fast fall can go past the limit.',
+          words: 'The loss limit is checked once an hour, so a fast move can exceed it.',
         },
       ],
       unknown: [
         {
           what: 'future',
           count: null,
-          words: 'All of this has already happened. It doesn’t say what comes next.',
+          words: 'Past results. They don’t predict future ones.',
         },
         {
           what: 'other_accounts',
           count: null,
-          words: 'Whether they trade with other accounts or on other exchanges. A trade here can be the other half of one there.',
+          words: 'Whether they trade with other accounts or on other exchanges. A trade here may hedge one there.',
         },
         {
           what: 'reasons',
           count: null,
-          words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.',
+          words: 'Why they trade. They haven’t agreed to be copied and don’t know about it.',
         },
         {
           what: 'depth',
           count: null,
-          words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
+          words: 'Market depth. A large order, or many people copying the same trader at once, gets worse fills than this.',
         },
         {
           what: 'coarse_prices',
           count: 91,
-          words: 'For 91 of 121 trades of theirs only the prices of each quarter of an hour or hour are left.',
+          words: 'Only 15-minute or hourly prices are available for 91 of their 121 trades.',
         },
         {
           what: 'falls_between',
           count: null,
           words:
-            'How deep you were down between two looks. We look every hour, after every order and after every payment. With every price in between at its worst at once it was 12.4%.',
+            'Your drawdown between two checks. We check hourly, after every order and after every payment. With all prices in between at their worst at once, it was 12.4%.',
         },
       ],
     },
@@ -818,14 +816,14 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       cannot: null,
       unsure: [],
       says: [
-        'Following them 10 seconds later with $1,000 for 90 days would have left you $824.85 after costs, and between $629.74 and $985.94 by the worst and the best price each of your orders can have got.',
-        'Already a loss at their exact prices: your $1,000 would have become $827.95. Being quicker wouldn’t have saved it.',
+        'Copying them 10 seconds later with $1,000 for 90 days would have left you $824.85 after costs. Range with the worst and best possible fills: $629.74 to $985.94.',
+        'A loss even at the trader’s fills: your $1,000 would have become $827.95. Faster orders wouldn’t have helped.',
         'In their last 23 trades, since 27 Dec 2026, the price 29 seconds later was 0.02% worse for you on average.',
-        'They themselves made 16%, which is $160.95 on your money.',
-        'The same money in Bitcoin, bought once and left alone, would have become $1,287.19.',
-        'What took the most on the way to you: the exchange’s fee, $149.99.',
-        'Begun on 12 different days of that time, none would surely have left you with more than you had.',
-        'On the way you would have been down 17.6% from the highest point.',
+        'The trader made 16%, or $160.95 on your money.',
+        'Buying and holding Bitcoin would have left you $1,287.19.',
+        'Largest cost to you: the exchange’s fee, $150.',
+        'Of 12 other start dates, none would have made a profit for certain.',
+        'Max drawdown 17.6%.',
       ],
       money: '1000',
       left: '824.855744952120080936',
@@ -1469,106 +1467,104 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         {
           what: 'delay',
           value: '10',
-          words: 'Each of your orders is filled 10 seconds after theirs.',
+          words: 'Your orders fill 10 seconds after theirs.',
         },
         {
           what: 'price_after_delay',
           value: 'between two known prices',
           words:
-            'The price after the delay lies on the line between their price and the next one that is known: a minute later in the last days, up to an hour later for older trades. The two ends take the worst and the best price of that minute or hour for every single order.',
+            'Your fill price is estimated between theirs and the next known price: one minute later for recent days, up to an hour for older trades. The range uses the worst and the best price of that minute or hour for every order.',
         },
         {
           what: 'gap',
           value: '0.009% to 0.016%',
-          words:
-            'You buy and sell at once, so each order costs half the gap between buyers and sellers. It is as wide as when we last looked, at most six hours ago.',
+          words: 'Market orders, so each one costs half the bid-ask spread. The spread is from our last reading, at most six hours old.',
         },
         {
           what: 'exchange_fee',
           value: '0.045%',
-          words: 'You pay the exchange’s fee of somebody who trades at once and has traded little before.',
+          words: 'The exchange’s taker fee at the lowest volume tier.',
         },
         {
           what: 'app_fee',
           value: '0.025%',
-          words: 'Our fee comes on top of it.',
+          words: 'INTAFACED’s fee is added.',
         },
         {
           what: 'smallest_order',
           value: '10',
           words:
-            'The exchange takes no order below $10, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.',
+            'Minimum order $10, except to close a whole position. A long with a stop loss needs slightly more, so that the stop loss still meets the minimum at a lower price. Smaller amounts wait until they reach it.',
         },
         {
           what: 'share',
           value: '1',
-          words:
-            'Each new position gets the same part of your money as of theirs, by the money that stood behind their futures at that time.',
+          words: 'Each new position takes the same share of your money as of their futures account at that time.',
         },
         {
           what: 'limits',
           value: '1 / 3 / 0.5',
-          words: 'At most all your money in one market and 3 times your money in all, and it ends when 50% of your money is lost.',
+          words: 'At most your full amount in one market and 3 times your amount in total. The copy stops at a 50% loss.',
         },
         {
           what: 'at_start',
           value: 'leave',
-          words: 'What they held before you came is left alone until they are out of it.',
+          words: 'Positions they opened before you started aren’t copied until they have closed them.',
         },
         {
           what: 'holding_cost',
           value: 'yes',
           words:
-            'Holding costs you what it cost them in the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.',
+            'Funding at their rate of the same hour, scaled to your size. Where theirs is unknown, the exchange’s public rate of that hour.',
         },
         {
           what: 'closed_at_end',
           value: 'yes',
-          words: 'What is still open at the end is closed at the last price, with its costs.',
+          words: 'Positions still open at the end are closed at the last price, including costs.',
         },
         {
           what: 'by_force',
           value: 'yes',
           words:
-            'Once too little money is left behind your positions, the exchange closes all of them, by its rules of today. All your money there stands behind each of them, but for markets where a position has money of its own: there the lower end counts the least the exchange takes.',
+            'Liquidation follows the exchange’s current rules, with cross margin. For markets with isolated margin, the low end of the range assumes only the minimum margin the exchange takes.',
         },
         {
           what: 'loss_looked_at_hourly',
           value: '3600',
-          words: 'Your loss is looked at once an hour, so a fast fall can go past the limit.',
+          words: 'The loss limit is checked once an hour, so a fast move can exceed it.',
         },
       ],
       unknown: [
         {
           what: 'future',
           count: null,
-          words: 'All of this has already happened. It doesn’t say what comes next.',
+          words: 'Past results. They don’t predict future ones.',
         },
         {
           what: 'other_accounts',
           count: null,
-          words: 'Whether they trade with other accounts or on other exchanges. A trade here can be the other half of one there.',
+          words: 'Whether they trade with other accounts or on other exchanges. A trade here may hedge one there.',
         },
         {
           what: 'reasons',
           count: null,
-          words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.',
+          words: 'Why they trade. They haven’t agreed to be copied and don’t know about it.',
         },
         {
           what: 'depth',
           count: null,
-          words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
+          words: 'Market depth. A large order, or many people copying the same trader at once, gets worse fills than this.',
         },
         {
           what: 'coarse_prices',
           count: 539,
-          words: 'For 539 of 662 trades of theirs only the prices of each quarter of an hour or hour are left.',
+          words: 'Only 15-minute or hourly prices are available for 539 of their 662 trades.',
         },
         {
           what: 'falls_between',
           count: null,
           words:
-            'How deep you were down between two looks. We look every hour, after every order and after every payment. With every price in between at its worst at once it was 17.6%.',
+            'Your drawdown between two checks. We check hourly, after every order and after every payment. With all prices in between at their worst at once, it was 17.6%.',
         },
       ],
     },
@@ -1610,8 +1606,8 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       cannot: 'too_little_known',
       unsure: [],
       says: [
-        'You can’t follow them.',
-        'They trade so often that your orders would always come too late. The exchange itself keeps less than two weeks of what they did.',
+        'This trader can’t be copied.',
+        'They trade too often to copy. Your orders would always be late, and the exchange keeps less than two weeks of their trades.',
       ],
       money: '1000',
       left: null,
@@ -1639,27 +1635,27 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         {
           what: 'future',
           count: null,
-          words: 'All of this has already happened. It doesn’t say what comes next.',
+          words: 'Past results. They don’t predict future ones.',
         },
         {
           what: 'other_accounts',
           count: null,
-          words: 'Whether they trade with other accounts or on other exchanges. A trade here can be the other half of one there.',
+          words: 'Whether they trade with other accounts or on other exchanges. A trade here may hedge one there.',
         },
         {
           what: 'reasons',
           count: null,
-          words: 'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.',
+          words: 'Why they trade. They haven’t agreed to be copied and don’t know about it.',
         },
         {
           what: 'depth',
           count: null,
-          words: 'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.',
+          words: 'Market depth. A large order, or many people copying the same trader at once, gets worse fills than this.',
         },
       ],
     },
     askedAt: '2026-12-30T08:11:00.000Z',
     readAt: '2026-12-30T08:11:00.000Z',
-    notToFollow: 'They trade so often that a copy would always come too late. That can’t be followed.',
+    notToFollow: 'They trade too often to copy. Your orders would always be late.',
   },
 };

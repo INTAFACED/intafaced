@@ -286,6 +286,7 @@ fn crowd() -> Option<Crowd> {
             auto_invest: AutoInvest { enabled: true },
             pay_yourself: pay_yourself::Wiring {
                 realised: Some(Box::new(BillsOn)),
+                to_wallet: false,
             },
             ..AutomationsWiring::none()
         });

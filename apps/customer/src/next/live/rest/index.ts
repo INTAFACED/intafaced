@@ -4,7 +4,7 @@ import type { Known, Live, Plug } from '../../plug';
 import type { Rest } from '../../plug/rest';
 import * as account from '../account';
 import { markets, quote } from '../market';
-import { mayLeave, ownAccount, places } from '../money';
+import { ownAccount } from '../money';
 import { passing } from '../money/lists';
 import { movesOf } from '../money/moves';
 import { weekFees } from '../money/rooms';
@@ -28,7 +28,13 @@ export interface Coming {
 }
 
 /** Its sources are the reads every other screen has. */
-export function createRest(trades: ToldReads['trades'], preview: Plug['preview'], coming: Coming, payable?: ToldReads['payable']) {
+export function createRest(
+  trades: ToldReads['trades'],
+  preview: Plug['preview'],
+  coming: Coming,
+  payable: ToldReads['payable'],
+  { places, mayLeave }: Pick<ToldReads, 'places' | 'mayLeave'>,
+) {
   const { who, positions, orders, past, events } = account;
   const reach = Date.parse(account.since);
   const reads: ToldReads = {

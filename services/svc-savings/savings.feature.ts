@@ -4,11 +4,12 @@ export default {
   for: 'Lets the dollars above a level somebody chose earn, and has them back before a payment.',
   never: [
     'It moves only what the one signed plan allows, until its day.',
-    'The same dollar is never in a payment and on its way into savings.',
-    'A pool that can’t pay out lowers the figure at once.',
-    'Another wallet never gets them.',
+    'No dollar is in a payment and on its way into savings.',
+    'A pool that can’t pay lowers the figure at once.',
+    'Another wallet gets them only by a payment the person signed.',
+    'Nothing goes in while a dollar isn’t one; it still comes out.',
   ],
-  note: 'It goes in by a promise at svc-money, and comes back after the yes to a payment, before anything is signed.',
+  note: 'A promise at svc-money lets it in.',
   reads: ['balance', 'spendable'],
   changes: ['balance', 'transfer'],
   rooms: ['my/savings'],
@@ -26,9 +27,11 @@ export default {
   proof: [
     'services/svc-savings/test/living.test.ts',
     'services/svc-savings/test/asked-twice.test.ts',
+    'services/svc-savings/test/takes-its-part.test.ts',
     'services/svc-savings/test/fee.test.ts',
     'services/svc-savings/test/taken-back.test.ts',
     'services/svc-savings/test/another-wallet.test.ts',
+    'services/svc-savings/test/which-contract.test.ts',
     'apps/customer/src/next/live/rooms/savings/savings.test.ts',
   ],
 };

@@ -583,10 +583,10 @@ test('distinguishes a market order without a limit from a missing price, and kee
   expect(
     [...document.querySelectorAll<HTMLTableRowElement>('tbody tr')].map((row) => [row.cells[2]?.textContent, row.cells[3]?.textContent]),
   ).toEqual([
-    ['market', 'Market'],
-    ['liquidation', 'Market'],
-    ['limit', 'Unknown'],
-    ['stop', '120.00'],
+    ['Market', 'Market'],
+    ['Liquidation', 'Market'],
+    ['Limit', 'Unknown'],
+    ['Stop loss', '120.00'],
   ]);
 });
 

@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, rmSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
+import { ownMoney } from './own-money.mjs';
 import { MARKET, Person, onRecord } from './person.mjs';
 import { OUTSIDE as KEPT } from './settings.mjs';
 import { ROOT, compose, exchange, files, healthy, host, onHost, pause, run, said, services, weight } from './stack.mjs';
@@ -23,8 +24,14 @@ export const sql = (text) =>
     .filter(Boolean)
     .map((line) => line.split('\t'));
 
-/** Everything that doesn't add up between what people asked, what the exchange has, our journal and our ledger. */
-export async function wrongs(people, told) {
+/** Our fees are read three accounts a minute, as the exchange limits what one address may ask. So the last one is in our books after a whole round. */
+const ROUND = 300;
+
+/**
+ * Everything that doesn't add up between what people asked, what the exchange has, our journal and our ledger. `patience`: how many seconds the
+ * last fee may take to reach the ledger. It has to arrive to the last digit, and a look at something else needn't wait for it.
+ */
+export async function wrongs(people, told, patience = 45) {
   const wrong = [];
   const { venue } = await exchange('/venue');
   const idOf = (key) => `0x${createHash('sha256').update(`${venue.id}\0${key}`).digest('hex').slice(0, 32)}`;
@@ -65,7 +72,9 @@ export async function wrongs(people, told) {
         `SELECT e.amount FROM ledger.ledger_entries e JOIN ledger.ledger_tx t ON t.id = e.tx_id WHERE t.reason = 'trade.builder_fee.earned' AND e.direction = 'credit'`,
       ).flat(),
     );
-  for (let tries = 0; tries < 45 && earned() !== fees; tries += 1) await pause(1000);
+  const asked = Date.now();
+  while (earned() !== fees && Date.now() - asked < patience * 1000) await pause(1000);
+  const waited = Math.round((Date.now() - asked) / 1000);
   if (earned() !== fees) wrong.push(`the exchange took ${fees} of 10^-18 for us and the ledger has ${earned()}`);
   for (const [asset, off] of sql(
     `SELECT asset_id, sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) FROM ledger.ledger_entries GROUP BY 1 HAVING sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) <> 0`,
@@ -78,11 +87,11 @@ export async function wrongs(people, told) {
             (SELECT t.hash = (SELECT p.hash FROM posts p ORDER BY p.seq DESC LIMIT 1) FROM ledger.chain_tip t) FROM posts`,
   );
   if (broken !== '0' || whole !== 't') wrong.push(`the ledger's chain is broken: ${broken} of ${count} posts, and its tip fits: ${whole}`);
-  return { wrong, orders: told.length, fees, posts: Number(count) };
+  return { wrong, orders: told.length, fees, waited, posts: Number(count) };
 }
 
 /** Ends the main process of these containers the hard way, as when the power goes; docker's own restart rule brings them back. */
-function kill(names) {
+export function kill(names) {
   const ids = names.map((name) => compose(['ps', '-q', name], { quiet: true }).stdout.trim()).filter(Boolean);
   const pids = run('docker', ['inspect', '--format', '{{.State.Pid}}', ...ids], { quiet: true })
     .stdout.split('\n')
@@ -163,11 +172,11 @@ export async function badDay({ note, fail, ca }) {
 
   work.postMessage('stop');
   await over;
-  const after = await wrongs(people, told);
+  const after = await wrongs(people, told, ROUND);
   for (const words of after.wrong.slice(0, 20)) fail(words);
   if (!after.wrong.length)
     note(
-      `all ${after.orders} orders of the day are at the exchange exactly once or were refused, our journal says the same, and our fee of ${after.fees} of 10^-18 USDC is in the ledger to the last digit (${after.posts} posts)`,
+      `all ${after.orders} orders of the day are at the exchange exactly once or were refused, our journal says the same, and our fee of ${after.fees} of 10^-18 USDC is in the ledger to the last digit ${after.waited} s later (${after.posts} posts)`,
     );
 
   // Planted: an order lost while a service restarts, and one that nobody asked for. A check that can't see them is worth nothing.
@@ -219,6 +228,17 @@ async function offSwitch({ note, fail, told }) {
     );
 }
 
+/** Every container, disk, setting and image of ours is gone at once. Only who is outside goes on, and the founders still hold their sheet. */
+export function takeAway(outside) {
+  copyFileSync(`${ROOT}/.env.d/recovery-sheet.txt`, `${KEPT}/recovery-sheet.txt`);
+  const ours = services().filter((name) => !outside.includes(name));
+  kill(ours);
+  compose(['rm', '-sf', ...ours], { quiet: true });
+  const disks = run('docker', ['volume', 'ls', '-q', '--filter', 'name=intafaced_'], { quiet: true }).stdout.trim().split('\n');
+  run('docker', ['volume', 'rm', ...disks], { quiet: true });
+  for (const path of ['.env', '.env.d']) rmSync(`${ROOT}/${path}`, { recursive: true });
+}
+
 /**
  * The machine is gone: every container, every disk, every setting and every image of ours. What is left is what the founders
  * keep and what lies at the other place. The exchange goes on as if nothing had happened, and knows orders that we have forgotten.
@@ -226,6 +246,8 @@ async function offSwitch({ note, fail, told }) {
 async function lost({ note, fail, people, told }) {
   const me = Object.assign(new Person('me'), people[0]);
   await me.signIn();
+  const own = ownMoney(sql);
+  await own.before();
   const minute = new Date();
   minute.setUTCSeconds(0, 0);
   minute.setUTCMinutes(minute.getUTCMinutes() + 1);
@@ -243,20 +265,11 @@ async function lost({ note, fail, people, told }) {
     forgotten.push({ key, outcome, asked, owner: late.owner, from: Date.now(), ms: 0, forgotten: true });
   }
   if (!forgotten.some((one) => one.outcome.accepted)) return fail('the last orders before the loss were not taken');
+  const { nonces, say } = await own.after();
+  console.log(`  our own money when all is lost: ${say}`);
   await pause(75_000); // a change is at the other place within a minute
-  copyFileSync(`${ROOT}/.env.d/recovery-sheet.txt`, `${KEPT}/recovery-sheet.txt`);
-  const ours = services().filter((name) => !OUTSIDE.includes(name));
-  kill(ours);
   const from = Date.now();
-  compose(['rm', '-sf', ...ours], { quiet: true });
-  run(
-    'docker',
-    ['volume', 'rm', ...run('docker', ['volume', 'ls', '-q', '--filter', 'name=intafaced_'], { quiet: true }).stdout.trim().split('\n')],
-    {
-      quiet: true,
-    },
-  );
-  for (const path of ['.env', '.env.d']) rmSync(`${ROOT}/${path}`, { recursive: true });
+  takeAway(OUTSIDE);
   const to = minute.toISOString().slice(0, 16).replace('T', ' ');
   if (!onHost('back', `${KEPT}/recovery-sheet.txt`, '--to', to, '--store-ca', `${KEPT}/ca.pem`).ok)
     return fail('the lost machine did not come back');
@@ -264,7 +277,7 @@ async function lost({ note, fail, people, told }) {
   const took = Math.round((Date.now() - from) / 1000);
   const [[strangers]] = sql(`SELECT count(*) FROM identity.users WHERE email = '${late.email}'`);
   if (strangers !== '0') fail(`the machine came back to a later minute than ${to}: it knows somebody who came after it`);
-  const after = await wrongs(people, told);
+  const after = await wrongs(people, told, ROUND);
   for (const words of after.wrong.slice(0, 20)) fail(`after the machine came back: ${words}`);
   const back = Object.assign(new Person('back'), people[0]);
   await back.signIn();
@@ -291,6 +304,16 @@ async function lost({ note, fail, people, told }) {
     fail(`an order from after the chosen minute went to the exchange a second time: ${JSON.stringify(answers).slice(0, 600)}`);
   else
     note(`orders from after the chosen minute are shown as the exchange has them, and asked again under the same name none goes out twice`);
+
+  // Our own money that moved after that minute: the exchange has it, and our books find it there.
+  const found = await own.back(nonces).catch((err) => fail(err.message));
+  if (found) {
+    console.log(`  our own money after the comeback: ${found.say}`);
+    note(
+      `our own money that moved after the chosen minute is found at the exchange: fees on orders nobody here remembered, their claim, and ${found.unknown} transfers to our wallet our books had forgotten; each is booked once, none left again, and both sides agree to the last digit`,
+    );
+    note(found.inWallet);
+  }
 
   // Planted: one post of the ledger is gone.
   sql(`SET session_replication_role = replica; DELETE FROM ledger.ledger_tx WHERE seq = (SELECT min(seq) + 1 FROM ledger.ledger_tx);`);

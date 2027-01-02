@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Known } from '../../../plug.ts';
-import { charts as chartsOf, first, type Kinds, READY } from './desks.ts';
+import { FIRST_DESK } from '../../../base/around-desk.ts';
+import { beginsOn, charts as chartsOf, first, type Kinds, kinds as all, READY } from './desks.ts';
 import { groups, ids } from './layout.ts';
 import { besideWords } from './say.ts';
 import { showBeside } from './asked.ts';
@@ -41,6 +42,49 @@ test('an account that answers late brings its own desk, unless somebody already 
   other.open('scalp');
   chosen.set({ ...first(), on: 'majors' });
   expect(other.read().desks.on).toBe('scalp');
+});
+
+// Catches: an ultrawide that opens on the desk of the way around, or on "Open charts", for somebody who never chose one; and a desk of theirs that Pro replaces.
+test.each([
+  [6087, 1652, 'pro', 'pro'],
+  [3432, 1378, 'pro', 'pro'],
+  [1702, 918, 'open', 'first'],
+  [2552, 1378, 'open', 'first'],
+])('a first visit at %i × %i, by every way in', (w, h, plain, around) => {
+  const on = (kept: ReturnType<typeof account>) => new Store(all, kept, undefined, () => [], undefined, beginsOn(w), { w, h }),
+    laid = () => JSON.parse(JSON.stringify(FIRST_DESK)) as typeof FIRST_DESK;
+  // A market's link, and whoever signs in without any desk.
+  expect(on(account(null)).read().desks.on).toBe(plain);
+  // Skip, and the last page of the way around. Their desk from there stays in the list.
+  const kept = account(laid()),
+    store = on(kept);
+  expect(store.read().desks.on).toBe(around);
+  expect(store.read().desks.all.map((s) => s.name)).toContain('Morning');
+  // The account answers only once the desk stands.
+  const late = account(null),
+    waits = on(late);
+  waits.listen();
+  late.set(laid());
+  expect(waits.read().desks.on).toBe(around);
+  // They used the laptop's: on an ultrawide that is new to them nobody has chosen that desk yet.
+  const other = laid(),
+    first = other.all.at(-1)! as { at: Record<string, unknown> };
+  first.at = { ...first.at, laptop: first.at['wide'] };
+  expect(on(account(other)).read().desks.on).toBe(around);
+
+  // Whatever they choose or arrange here, they come back to.
+  for (const id of ['first', 'scalp']) {
+    store.open('focus');
+    store.open(id);
+    expect(on(kept).read().desks.on).toBe(id);
+  }
+  store.open('first');
+  const edited = on(kept);
+  edited.close(['funding1'], 'Funding');
+  const theirs = (kept.read() as { value: { by?: unknown } }).value;
+  expect(on(account(theirs)).read().desks.on).toBe('first');
+  // Also in a browser that is new to them, which doesn't know who wrote it.
+  expect(on(account({ ...theirs, by: undefined })).read().desks.on).toBe('first');
 });
 
 // Catches: a ready desk of ours that comes later moves somebody off the desk they work on, or changes what Alt and a number open.
@@ -176,7 +220,7 @@ test('a desk nobody has seen yet says which coins its small charts will show, an
   expect(store.soon('ANT')).toEqual([]);
 });
 
-test('a chart somebody chose keeps its market, also after a reload, and the other one goes on by itself', () => {
+test('a chart somebody chose keeps its market, also after a reload, and the other one continues', () => {
   const kept = account(null),
     store = charts(kept);
   store.face('ANT');

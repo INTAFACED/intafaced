@@ -5,10 +5,6 @@ export type Drop = (typeof DROPS)[number];
 
 export const DROP_ORDER: Readonly<Record<Drop, number>> = { '0': 0, I: 1, II: 2, III: 3, IV: 4, V: 5 };
 
-export function compareDrops(a: Drop, b: Drop): number {
-  return DROP_ORDER[a] - DROP_ORDER[b];
-}
-
 export const DROP_NAMES: Readonly<Record<Drop, string>> = {
   '0': 'Tease',
   I: 'Blueprint',
@@ -126,24 +122,14 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   def('getPaid.offers', 'get-paid', null, 'Links, memberships and invoices that people are paid by', NOT_ENFORCED),
   def('savings.moves', 'savings', null, 'Dollars that wait earn, and come back before a payment', NOT_ENFORCED),
   def('money.wallet', 'money', null, 'What is promised out of a wallet, and the limit and the off switch of its owner', NOT_ENFORCED),
+  def('payouts.desk', 'payouts', null, 'A desk that pays a list of people from the wallet of its owner', NOT_ENFORCED),
   def('onchainDesk.orders', 'onchain-desk', null, 'On-chain orders that a person signs with their own wallet', NOT_ENFORCED),
 ];
-
-export const FLAG_KEYS = FLAG_REGISTRY.map((f) => f.key);
-export type FlagKey = (typeof FLAG_REGISTRY)[number]['key'];
 
 const BY_KEY = new Map(FLAG_REGISTRY.map((f) => [f.key, f]));
 
 export function enforcementOf(key: string): FlagEnforcement {
   return BY_KEY.get(key)?.enforcement ?? NOT_ENFORCED;
-}
-
-export function isEnforced(key: string): boolean {
-  return enforcementOf(key).kind !== 'none';
-}
-
-export function unenforcedFlags(): FlagDef[] {
-  return FLAG_REGISTRY.filter((f) => f.enforcement.kind === 'none');
 }
 
 export function enforcedFlags(): FlagDef[] {
@@ -292,46 +278,7 @@ export function explain(key: string, ctx: FlagContext): FlagExplanation {
     : { ...base, enabled: false, source: 'drop-pending', reason: `waiting for drop ${flag.drop} (${DROP_NAMES[flag.drop]})` };
 }
 
-export function explainAll(ctx: FlagContext): FlagExplanation[] {
-  return FLAG_REGISTRY.map((f) => explain(f.key, ctx));
-}
-
 export function modulesWithoutKillSwitch(allModules: readonly ModuleId[]): ModuleId[] {
   const covered = new Set(FLAG_REGISTRY.map((f) => f.module));
   return allModules.filter((m) => !covered.has(m));
-}
-
-export function flagsForModule(module: ModuleId): FlagDef[] {
-  return FLAG_REGISTRY.filter((f) => f.module === module);
-}
-
-export function flagDef(key: string): FlagDef | undefined {
-  return BY_KEY.get(key);
-}
-
-export function isCapabilityBuilt(key: string): boolean {
-  return isEnforced(key);
-}
-
-export type OffReadiness = 'unbuilt' | 'drop-pending' | 'overridden' | 'killed' | 'phase-gated';
-
-export function offReadiness(key: string, ctx: FlagContext): OffReadiness | null {
-  const explanation = explain(key, ctx);
-  if (explanation.enabled) return null;
-
-  if (!isCapabilityBuilt(key)) return 'unbuilt';
-
-  switch (explanation.source) {
-    case 'drop-pending':
-      return 'drop-pending';
-    case 'kill-switch':
-      return 'killed';
-    case 'phase-gated':
-      return 'phase-gated';
-    case 'override':
-    case 'env':
-      return 'overridden';
-    case 'drop':
-      return 'drop-pending';
-  }
 }

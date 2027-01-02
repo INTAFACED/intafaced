@@ -37,11 +37,14 @@ const bare = (title: string): string => title.replace(/^(Practice|Test) · /, ''
 const cap = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const coin = (market: string): string => market.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, '');
 const EXIT = { stop_loss: 'stop', take_profit: 'target', liquidation: 'liquidation' } as const;
-const HIT = { stop: 'Stop loss hit', target: 'Take profit hit', liquidation: 'Closed by the exchange' } as const;
+const HIT = { stop: 'Stop loss hit', target: 'Take profit hit', liquidation: 'Liquidated or closed by the exchange' } as const;
 
+/** The notice that asks how a letter to Support went. It opens that letter, where the question stands. */
+const ASKS_HOW = 'support.rate_request';
 function about(kind: string): Message['about'] {
-  if (/^(identity|protocol\.protected_account)\./.test(kind)) return 'security';
-  if (/^(wallet|pay|p2p|bank)\.|deposit|profit_lock/.test(kind)) return 'money';
+  if (kind === ASKS_HOW) return 'support';
+  if (/^(identity|protocol\.protected_account|money\.guard)\./.test(kind)) return 'security';
+  if (/^(money|wallet|pay|p2p|bank)\.|deposit|profit_lock/.test(kind)) return 'money';
   if (/alert/.test(kind)) return 'alert';
   if (/^(trade|quant)\./.test(kind)) return 'order';
   return 'news';
@@ -159,9 +162,19 @@ function warning({ kind, params }: Notification): Own | null {
   if (kind === 'trade.exit_failed.stop_loss' || kind === 'trade.exit_failed.take_profit') {
     const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? stopNoun() : 'take profit'];
     if (!price || !amount) return null;
+    if (params.trying === 'to_close')
+      return {
+        title: `${name}: ${exit} still closing`,
+        words: `${fmtAmount(amount)} ${name} is not closed yet after the ${exit} at ${fmtPrice(price, null)}. We keep trying. Don’t place a second order.`,
+      };
+    if (params.trying === 'to_set')
+      return {
+        title: `${name}: ${exit} not set yet`,
+        words: `${fmtAmount(amount)} ${name} has no ${exit} at ${fmtPrice(price, null)} yet. We keep trying to set it.`,
+      };
     return {
       title: `${name}: ${exit} failed`,
-      words: `${fmtAmount(amount)} ${name} was left without the ${exit} at ${fmtPrice(price, null)}. Check your current exit orders.`,
+      words: `${fmtAmount(amount)} ${name} is no longer covered by the ${exit} at ${fmtPrice(price, null)}. Check your exit orders.`,
     };
   }
   const [level, reached, asked] = [of('level'), of('ratio'), of('asked')];
@@ -169,12 +182,12 @@ function warning({ kind, params }: Notification): Own | null {
   if (kind === 'trade.risk.margin_call')
     return {
       title: `${name}: margin call`,
-      words: `Margin ratio reached ${fmtAmount(reached)}%. Restoring your ${fmtAmount(level)}% threshold would have required ${dollars(asked)} more margin.`,
+      words: `Margin ratio reached ${fmtAmount(reached)}%. Your alert level: ${fmtAmount(level)}%. Margin needed then to return to it: ${dollars(asked)}.`,
     };
   if (kind === 'trade.risk.liquidation')
     return {
       title: `${name}: liquidation risk`,
-      words: `Margin ratio reached ${fmtAmount(reached)}%. Liquidation threshold: ${fmtAmount(level)}%. Reaching that threshold would have required ${dollars(asked)} more margin.`,
+      words: `Margin ratio reached ${fmtAmount(reached)}%. Liquidation at ${fmtAmount(level)}%. Margin needed then to return to that level: ${dollars(asked)}.`,
     };
   return null;
 }
@@ -206,6 +219,11 @@ export function messageOf(one: Notification): Message {
     ...(own?.closes ? { closes: own.closes } : {}),
     ...(own?.fills ? { fills: own.fills } : {}),
     ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
+    ...(one.kind === ASKS_HOW && text(one.params.ticketId) ? { letter: text(one.params.ticketId)! } : {}),
+    ...(one.kind === 'money.card_asks' ? { place: 'card' } : {}),
+    ...(one.kind === 'bank.shop.refund_asked' && text(one.params.saleId)
+      ? { place: `${one.params.dollars === 'yes' ? 'till' : 'shop'}/${text(one.params.saleId)!}` }
+      : {}),
     ...(run ? { [isCopy ? 'copy' : 'idea']: run } : {}),
     market,
     weight: weight(one),
@@ -258,7 +276,7 @@ export function createInbox(deps: {
   own: MakeOwn;
 }): MarketsPart['inbox'] & { anew(): void } {
   const { api, userId } = deps;
-  const first = deps.own<First>('inbox', (signal) => readFirst(api(), signal), EVERY_MS, 'What happened can’t be read right now.');
+  const first = deps.own<First>('inbox', (signal) => readFirst(api(), signal), EVERY_MS, 'Activity can’t be read right now.');
   /** What was fetched beyond the first page, and what was read here before the service has said so. Both belong to one person. */
   const more = cell<{
     of: string | null;

@@ -5,11 +5,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
 import { browserHost } from '../../../features/notifications/screen/push-device.ts';
 import { askPermission } from '../../../features/notifications/screen/push-setup.ts';
+import { newRings, rangSays } from '../../base/alerts.ts';
+import { price } from '../../base/format.ts';
 import { still } from '../../base/known.ts';
+import { timeWords } from '../../base/locale.ts';
 import type { Visit } from '../../base/house.ts';
-import { tellHere, type Moment } from '../../base/tell-here.ts';
+import { inTheirChat, tellHere, type Moment } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known, Live, MarketId, Plug } from '../../plug.ts';
+import type { Alert, Alerts } from '../../plug/markets.ts';
 import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
 import type { Answer, Telling } from '../../plug/person.ts';
 import {
@@ -81,7 +85,8 @@ function Offer({
 }): JSX.Element | null {
   const device = useMemo(() => deviceOf(), []),
     can = useCan(plug, moment),
-    too = hearsElsewhere(useTelling(plug)),
+    reach = useTelling(plug),
+    too = hearsElsewhere(reach) || inTheirChat(reach),
     [phase, go] = useState<Phase>({ is: 'ask' }),
     [code, type] = useState(''),
     here = useRef(true),
@@ -98,9 +103,9 @@ function Offer({
           ? { is: 'sent' }
           : answer.result === 'refused' && answer.code === PUSH_NEEDS_CODE
             ? { is: 'late' }
-            : { is: 'no', words: 'words' in answer ? answer.words : 'No answer. Try again.' },
+            : { is: 'no', words: 'words' in answer ? answer.words : 'No response. Try again.' },
       ),
-    broke = (): void => to({ is: 'no', words: 'No answer. Try again.' });
+    broke = (): void => to({ is: 'no', words: 'No response. Try again.' });
   const send = (): void => {
     go({ is: 'sending' });
     void person?.do({ do: 'tell me by', way: 'push', to: 'this-device' }).then(heard, broke);
@@ -128,7 +133,7 @@ function Offer({
           is: 'no',
           words:
             said === 'denied'
-              ? `Your browser blocks our messages. ${allowOf(device)}`
+              ? `This browser blocks our notifications. ${allowOf(device)}`
               : 'Nothing was allowed yet, so nothing reaches you with the app closed.',
         });
     }, broke);
@@ -150,7 +155,7 @@ function Offer({
     if (can === 'never') return inside ? <Said words={`This browser can’t show messages on ${hereIs} while the app is closed.`} /> : null;
     if (can === 'blocked')
       return (
-        <Said words={`Your browser blocks our messages on ${hereIs}. ${allowOf(device)}`}>
+        <Said words={`This browser blocks our notifications on ${hereIs}. ${allowOf(device)}`}>
           <Go press={press}>Try again</Go>
           {inside ? null : <Quiet press={over}>Close</Quiet>}
         </Said>
@@ -188,6 +193,7 @@ function Offer({
             <Icon of="add" />
             <span>
               Press <b>Add to Home Screen</b>
+              <small>On newer ones it is under View More</small>
               <small>Then open INTAFACED from there and sign in</small>
             </span>
           </li>
@@ -334,8 +340,63 @@ function newIn<T>(
 /** So long an alert's own form has to stand there with the question, before this asks it. */
 const OWN_FORM_MS = 900;
 
-/** One small bar at the foot of whatever page they are on, and nothing at all until one of those moments. It covers no sheet and stops no press. */
-export default function TellHost({ plug, go }: { plug: Plug; go(to: Visit): void }): JSX.Element | null {
+const NO_ALERTS: Live<Pick<Alerts, 'list'>> = still({ is: 'known', value: { list: [] }, at: 0 });
+/** An alert that rings while they are here is said here: they were promised that, and with messages off nothing else says it. */
+function Rang({ plug, go }: { plug: Plug; go(to: Visit): void }): JSX.Element | null {
+  const alerts = useLive<Pick<Alerts, 'list'>>(plug.daily?.alerts ?? NO_ALERTS),
+    [rings] = useState(newRings),
+    [said, say] = useState<readonly Alert[]>([]);
+  useEffect(() => {
+    if (plug.mode === 'watching' || alerts.is !== 'known') return;
+    const fresh = rings(alerts.value.list);
+    if (fresh.length) say((all) => [...all, ...fresh]);
+  }, [alerts, plug.mode, rings]);
+  const one = said[0];
+  if (!one) return null;
+  const m = told(plug.markets.read())?.find((x) => x.id === one.market),
+    name = m?.base ?? one.market.split(':').pop()!.split('-')[0]!,
+    over = (): void => say((all) => all.slice(1));
+  return (
+    <aside className="tellme tellme-bar tellme-rang" role="alert">
+      <div className="tellme-said">
+        <p>
+          <Icon of="bell" />
+          {rangSays(one, name, m ? price(one.price, m.priceStep(one.price)) : one.price)}
+          {one.rang ? ` · ${timeWords(one.rang.at, { hour: '2-digit', minute: '2-digit' })}` : ''}
+        </p>
+        <div className="tellme-do">
+          <button
+            type="button"
+            className="tellme-go"
+            onClick={() => {
+              over();
+              go({ room: 'coin', part: one.market });
+            }}
+          >
+            Show {name}
+          </button>
+          <button type="button" onClick={over}>
+            Close
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * One small bar at the foot of whatever page they are on, and nothing at all until one of those moments. It covers no sheet and stops no press. `desk`:
+ * it says itself what rang, with its sound.
+ */
+export default function TellHost({ desk = false, ...on }: { plug: Plug; desk?: boolean; go(to: Visit): void }): JSX.Element {
+  return (
+    <>
+      <Asks {...on} />
+      {desk ? null : <Rang {...on} />}
+    </>
+  );
+}
+function Asks({ plug, go }: { plug: Plug; go(to: Visit): void }): JSX.Element | null {
   const [now, show] = useState<{ moment: Moment; market: MarketId | null } | null>(null),
     open = useRef(false),
     opened = useRef(location.pathname),

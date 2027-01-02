@@ -1,0 +1,58 @@
+# The WooCommerce plugin in a real WordPress with a real WooCommerce, against a stand-in for our side. Once whole, and once each with one of
+# its protections taken out, where the checks have to fail.
+name: Web shop plugin
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'services/svc-get-paid/woocommerce/**'
+      - '.github/workflows/web-shop.yml'
+permissions:
+  contents: read
+concurrency:
+  group: web-shop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plugin:
+    name: Plugin ${{ matrix.without && format('without its {0}', matrix.without) || 'whole' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - without: ''
+          - without: signature
+            only: messages
+            fails: 'a made-up "paid" changes nothing'
+          - without: version
+            only: messages
+            fails: 'an old one sent again changes nothing'
+          - without: lock
+            only: messages
+            fails: 'the same message three times at once counts once'
+          - without: transaction
+            only: killed
+            fails: 'killed in the middle of a payment'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # The runner's own MySQL program, in a folder of the run instead of the machine's.
+      - run: sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true
+      - name: Every check
+        if: ${{ !matrix.without }}
+        run: node services/svc-get-paid/woocommerce/test/run.mjs
+      - name: The checks notice what is missing
+        if: ${{ matrix.without }}
+        env:
+          WITHOUT: ${{ matrix.without }}
+          ONLY: ${{ matrix.only }}
+          FAILS: ${{ matrix.fails }}
+        run: |
+          node services/svc-get-paid/woocommerce/test/run.mjs --quick "--break=$WITHOUT" "--only=$ONLY" 2>&1 | tee out.txt || true
+          grep -qF "FAIL  $FAILS" out.txt
+          ! grep -qE 'PHP stopped by itself|FAIL  the run itself' out.txt

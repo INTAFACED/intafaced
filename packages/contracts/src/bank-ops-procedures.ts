@@ -241,7 +241,8 @@ export const BANK_OPS_PARTNER_PAY_IN_RECON = defineProcedure({
 });
 
 const rupiahString = z.string().regex(/^\d{1,15}$/);
-/** The rupiah that lie ready for shops at the partner that pays them. Null: it has never said, which isn't none. */
+const rateString = z.string().regex(/^\d{1,9}\.\d\d$/);
+/** The rupiah that lie ready for shops at the partner that pays them, and what a dollar is worth on a market it has no part in. Null: nobody has said, which isn't none. */
 export const BANK_OPS_SHOP_RAIL = defineProcedure({
   ...base,
   name: 'bank.ops.shopRail',
@@ -253,7 +254,31 @@ export const BANK_OPS_SHOP_RAIL = defineProcedure({
     free: rupiahString.nullable(),
     low: z.boolean().nullable(),
     readAt: z.string().nullable(),
+    marketBid: rateString.nullable(),
+    marketAsk: rateString.nullable(),
+    marketAt: z.string().nullable(),
   }),
+});
+/**
+ * `settledBy` and `settledWhy`: who of the staff said that it is sorted out, and why. `againBy` and `againWhy`: who said that an earlier one like it
+ * wasn't, which raised this one; their names are null while identity doesn't answer. `says` names the payment by its shop, its amounts and its time, and
+ * `payment` is its number. `todo`: null once it is over. `ends`: `settle` while somebody has to say so, `open` where they can take it back, `none` where it ends by itself.
+ */
+const shopAlarm = z.object({
+  id: z.string(),
+  kind: z.string(),
+  says: z.string(),
+  payment: z.string().nullable(),
+  todo: z.string().nullable(),
+  at: z.string(),
+  endedAt: z.string().nullable(),
+  settledBy: z.string().nullable(),
+  settledByName: z.string().nullable(),
+  settledWhy: z.string().nullable(),
+  againBy: z.string().nullable(),
+  againByName: z.string().nullable(),
+  againWhy: z.string().nullable(),
+  ends: z.enum(['settle', 'open', 'none']),
 });
 /** Everything about paying shops that somebody has to look at. What still holds comes first. */
 export const BANK_OPS_SHOP_ALARMS = defineProcedure({
@@ -262,7 +287,29 @@ export const BANK_OPS_SHOP_ALARMS = defineProcedure({
   kind: 'query',
   path: 'ops.shopAlarms',
   access: { caller: 'scope', scope: 'admin:read' },
-  output: z.array(z.object({ id: z.string(), kind: z.string(), says: z.string(), at: z.string(), endedAt: z.string().nullable() })),
+  output: z.array(shopAlarm),
+});
+/**
+ * Somebody of the staff has sorted out what no machine sees the end of, or takes that back (`settled: false`), and then it rings again. It moves no
+ * money and changes nothing in the comparison of the books. Gives the alarm as it stands now.
+ */
+export const BANK_OPS_SETTLE_SHOP_ALARM = defineProcedure({
+  ...base,
+  name: 'bank.ops.settleShopAlarm',
+  kind: 'mutation',
+  path: 'ops.settleShopAlarm',
+  access: { caller: 'scope', scope: 'admin:write' },
+  refusals: { 'bank.shop_alarm_not_found': 'NOT_FOUND', 'bank.shop_alarm_ends_itself': 'CONFLICT' },
+  input: z.object({
+    id: z.string().regex(/^\d{1,18}$/),
+    settled: z.boolean(),
+    reason: z.string().trim().min(12).max(500),
+  }),
+  output: shopAlarm,
+  samples: [
+    { verdict: 'accept', input: { id: '7', settled: true, reason: 'The partner has its dollars.' } },
+    { verdict: 'refuse', input: { id: '7', settled: true, reason: 'paid' } },
+  ],
 });
 
 /** The partner's statement beside our book, a day in Jakarta at a time. `closed`: it is over and every rupiah is explained. */

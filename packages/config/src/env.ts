@@ -11,7 +11,6 @@ const bool = z
 const port = z.coerce.number().int().min(1).max(65535);
 
 export const APP_ENVS = ['dev', 'test', 'staging', 'prod'] as const;
-export type AppEnv = (typeof APP_ENVS)[number];
 
 export const baseEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -150,10 +149,6 @@ export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string
   throw new EnvError(`Invalid environment for ${String(source.SERVICE_NAME ?? 'process')}:\n  - ${issues.join('\n  - ')}`, issues);
 }
 
-export function composeEnv<A extends z.ZodObject, B extends z.ZodObject>(a: A, b: B) {
-  return a.merge(b);
-}
-
 export function redactEnv(env: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(env)) {
@@ -179,9 +174,7 @@ export function urlForLog(raw: string | undefined): string | null {
 
 export type BaseEnv = z.infer<typeof baseEnvSchema>;
 export type PostgresEnv = z.infer<typeof postgresEnvSchema>;
-export type RedisEnv = z.infer<typeof redisEnvSchema>;
 export type NatsEnv = z.infer<typeof natsEnvSchema>;
-export type AuthEnv = z.infer<typeof authEnvSchema>;
 
 export const serviceEnvSchema = baseEnvSchema
   .merge(postgresEnvSchema)
@@ -189,5 +182,3 @@ export const serviceEnvSchema = baseEnvSchema
   .merge(natsEnvSchema)
   .merge(otelEnvSchema)
   .merge(httpEnvSchema);
-
-export type ServiceEnv = z.infer<typeof serviceEnvSchema>;

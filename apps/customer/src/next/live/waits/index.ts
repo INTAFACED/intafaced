@@ -111,14 +111,14 @@ const short = (owner: string): string => `${owner.slice(0, 6)}…${owner.slice(-
 const GONE = 'Its position is closed, so there is nothing left to do.';
 const OVER = no(
   'over',
-  'This one is over already: it was sent, or it may have been, or it was taken off the list. Nothing was sent now. Look at your orders and your position before you type it again.',
+  'This one has ended: it was sent, may have been sent, or was removed from the list. Nothing was sent now. Check your orders and your position before you enter it again.',
 );
 const MOVED_WHY =
   'You wrote it when we traded on another exchange. Its prices and your position there don’t count here, so it ended and nothing was sent.';
 const MOVED = no('moved', `${MOVED_WHY} Type it again if you still want it.`);
 const UNHEARD = no(
   'over',
-  'This one left, and no answer came, so it may have gone out. We are finding out. Nothing was sent now: if it never arrived, it asks you again.',
+  'This one was sent without a response, so it may have arrived. We are checking. Nothing was sent now. If it never arrived, you are asked again.',
 );
 const UNSURE = no('unread', 'Our service didn’t confirm that this order may go now, so nothing was sent. It still asks. Review it again.');
 const FIND_OUT_MS = 3_000;
@@ -445,7 +445,7 @@ export function createWaits(deps: WaitsDeps) {
     change: async (_id, to) =>
       to.mode === 'send'
         ? no('mode', 'It always asks you first. Nothing goes out by itself.')
-        : no('price', 'What it waits for can’t be moved. Take it away and type it again with the new price.'),
+        : no('price', 'This condition can’t be changed. Delete it and enter it again with the new price.'),
     drop: (id) => drop(id).catch(() => KEPT),
   };
   return {

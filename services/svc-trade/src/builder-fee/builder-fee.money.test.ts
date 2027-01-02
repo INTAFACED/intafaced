@@ -5,13 +5,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, venueBuilderFeeReceivable } from '@intafaced/ledger-client';
-import { type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import { splitBuilderFee, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from '../venue/user-venue-door.js';
 import { postBuilderFees } from './builder-fee-poster.js';
 import { builderFeeRecon, expectedBuilderFee } from './builder-fee-recon.js';
+import { bookFoundFees, forgottenOrders } from './builder-fee-found.js';
+import { tellDeskOfForgotten } from '../partner-desk/forgotten-orders.js';
+import { DeskUnavailable, type PartnerDesk } from '../partner-desk/desk-terms.js';
+import type { DeskTerms, OrdersPlacedElsewhere } from '@intafaced/partner-desk-contract';
 import { InMemoryBuilderFeeStore, type BuilderFeeAccount } from './builder-fee-store.js';
 import { listedTestStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
@@ -286,7 +290,196 @@ describe('the builder-fee recon (J-derivatives-17 #3 #4 #5)', () => {
   });
 });
 
+const ledgerBefore = (fills: readonly { readonly venueClientOrderId: string | null }[], known: string | null) =>
+  fills.filter((fill) => fill.venueClientOrderId === known).length;
+
 describe('review fixes: what stops a run, what is skipped, and what is a break', () => {
+  // Catches: the fee of an order from another app booked as income of ours.
+  it('a fee on an order that is not ours is written down and never booked', async () => {
+    const fills = await venueFees();
+    const run = await postBuilderFees({ ...deps(), ourOrders: async () => new Map() });
+    expect(run).toMatchObject({ posted: 0, notOurOrder: fills.length });
+    expect(ledger.journal()).toHaveLength(0);
+    expect([...store.rows.values()].map((row) => row.status)).toEqual(fills.map(() => 'not_our_order'));
+  });
+
+  const found = async (over: Partial<Parameters<typeof builderFeeRecon>[0]> = {}, cameBackAt: Date | null = null) => {
+    const [read] = (await builderFeeRecon({ ...deps(), ...over }, ...period())).venues;
+    if (read?.state !== 'read') throw new Error('the venue was not read');
+    return { read, ...(await bookFoundFees({ ledger, store, now: deps().now, cameBackAt }, read)) };
+  };
+
+  // Catches: a fee on an order of ours that the exchange lists after a newer one, which the poster has passed by then, told every day and never booked.
+  it('a fill that is listed late is booked by the comparison with the exchange, once', async () => {
+    const fills = await venueFees();
+    for (const fill of fills.slice(1))
+      await ledger.postRecipe({
+        recipe: 'builderFeeEarn',
+        input: {
+          venueId: sim.venue.id,
+          venueAccount: owner,
+          fillId: fill.fillId,
+          assetId: fill.feeAsset,
+          amount: formatAmount(fill.builderFee),
+          userId: USER,
+        },
+      });
+    expect(await found()).toMatchObject({ late: 1, forgotten: 0, read: { verdict: 'break' } });
+    expect(await found()).toMatchObject({ late: 0, forgotten: 0, read: { matched: true } });
+    await postBuilderFees(deps());
+    expect(ledger.journal()).toHaveLength(fills.length);
+  });
+
+  // Catches: our fees on the last orders before a loss, which the restored database has forgotten, missing from our books for good; and the same
+  // rule booking a fee that another app earned.
+  it('after a comeback the fees on forgotten orders are booked when they are exactly what the exchange owes us more', async () => {
+    const fills = await venueFees();
+    const [first] = fills;
+    const knows = (ids: readonly string[]) => new Map(ids.filter((id) => id === first!.venueClientOrderId).map((id) => [id, []] as const));
+    const over = { ourOrders: async (_venue: string, _account: unknown, ids: readonly string[]) => knows(ids) };
+    await postBuilderFees({ ...deps(), ...over });
+    expect(ledger.journal().length).toBeLessThan(fills.length);
+    const back = new Date(TEST_NOW_MS + 1);
+    // Without a comeback, or with one from before these trades, nobody forgot anything.
+    for (const when of [null, start]) expect(await found(over, when)).toMatchObject({ late: 0, forgotten: 0 });
+
+    // One of them was another app's: the exchange owes us less than all the unknown ones together.
+    const totals = (less: bigint) => async () => {
+      const real = await door.venue();
+      return new Proxy(real, {
+        get: (own, name) => {
+          const value = Reflect.get(own, name, own);
+          if (name !== 'builderTotals') return typeof value === 'function' ? value.bind(own) : value;
+          return async (builder: string) => {
+            const read = await own.builderTotals!(builder);
+            if (!read.value.known) return read;
+            const assets = read.value.value.assets.map((one) => ({ ...one, earned: one.earned - less, unclaimed: one.unclaimed - less }));
+            return { ...read, value: { known: true, value: { ...read.value.value, assets } } };
+          };
+        },
+      });
+    };
+    expect(await found({ ...over, venue: totals(1n) }, back)).toMatchObject({ forgotten: 0, read: { verdict: 'break' } });
+    expect(await found(over, back)).toMatchObject({ late: 0, forgotten: fills.length - ledgerBefore(fills, first!.venueClientOrderId) });
+    expect(ledger.journal()).toHaveLength(fills.length);
+    expect(await found(over, back)).toMatchObject({ forgotten: 0, read: { matched: true } });
+  });
+
+  // Catches: after a comeback nothing of our fee booked at all as soon as one forgotten order was of a leader's group, because the exchange
+  // credited us only our part; or the leader's part booked as ours.
+  it('after a comeback the fee on a forgotten order of a leader’s group is booked without the leader’s part, once', async () => {
+    const fills = await venueFees();
+    const shares = [{ address: '0x00000000000000000000000000000000000000c7', perHundredThousand: 20_000 }];
+    const kept = fills.map((fill) => splitBuilderFee(fill.builderFee, shares).kept);
+    const all = kept.reduce((sum, one) => sum + one, 0n);
+    const credited = async () => {
+      const real = await door.venue();
+      return new Proxy(real, {
+        get: (own, name) => {
+          const value = Reflect.get(own, name, own);
+          if (name !== 'builderTotals') return typeof value === 'function' ? value.bind(own) : value;
+          return async (builder: string) => {
+            const read = await own.builderTotals!(builder);
+            if (!read.value.known) return read;
+            const assets = read.value.value.assets.map((one) => ({ ...one, earned: all, unclaimed: all }));
+            return { ...read, value: { known: true, value: { ...read.value.value, assets } } };
+          };
+        },
+      });
+    };
+    const over = { ourOrders: async () => new Map(), venue: credited };
+    const back = new Date(TEST_NOW_MS + 1);
+    await postBuilderFees({ ...deps(), ...over });
+    expect(await found(over, back)).toMatchObject({ late: 0, forgotten: 0, read: { verdict: 'break' } });
+    const asks = { ...over, forgottenShares: async () => shares };
+    expect(await found(asks, back)).toMatchObject({ late: 0, forgotten: fills.length });
+    const asset = fills[0]!.feeAsset;
+    expect((await ledger.balance(houseFees('builder', asset))).amount).toBe(all);
+    expect([...store.rows.values()].map((row) => row.amount)).toEqual(kept);
+    expect(await found(asks, back)).toMatchObject({ late: 0, forgotten: 0, read: { matched: true } });
+    expect(ledger.journal()).toHaveLength(fills.length);
+  });
+
+  // Catches: a leader paid by the exchange for an order that the lost database took from their desk too, so that their statement never adds up; our
+  // fee booked before the desk knows, after which nobody looks at the order again; and a stop from before the loss that goes off after it, which
+  // kept every other forgotten fee out of our books.
+  it('after a comeback the leaders’ desk hears of a forgotten order before its fee is booked, also of one that fills later', async () => {
+    const fills = await venueFees();
+    const placedAt = new Date(TEST_NOW_MS - 1);
+    const listed = async (id = sim.venue.id) => {
+      const real = await door.venue();
+      const placed = fills.map((fill) => ({
+        placedAt,
+        order: { ...fill, venueOrderId: '7', type: 'limit', timeInForce: 'GTC', reduceOnly: false },
+      }));
+      return new Proxy(real, {
+        get: (own, name) => {
+          const value = Reflect.get(own, name, own);
+          if (name === 'orderHistory') return async () => ({ value: placed, asOf: new Date(TEST_NOW_MS) });
+          if (name === 'venue') return { ...own.venue, id };
+          return typeof value === 'function' ? value.bind(own) : value;
+        },
+      });
+    };
+    const over = { ourOrders: async () => new Map() };
+    const reports: OrdersPlacedElsewhere[] = [];
+    let away = true;
+    const terms: DeskTerms = {
+      deskId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      version: 3,
+      builder: BUILDER.address,
+      agreedMaxTenthsBp: 10,
+      recipients: [{ address: '0x00000000000000000000000000000000000000c7', share: 20_000 }],
+    };
+    const desk: PartnerDesk = {
+      terms: async () => terms,
+      placedElsewhere: async (report) => {
+        if (away) throw new DeskUnavailable('away');
+        expect(ledger.journal()).toHaveLength(0);
+        reports.push(report);
+      },
+    };
+    // The fills themselves are from after the comeback. Only their orders are from before it.
+    const back = fills[0]!.filledAt;
+    const run = async () => {
+      const [read] = (await builderFeeRecon({ ...deps(), ...over, venue: () => listed(), cameBackAt: back }, ...period())).venues;
+      if (read?.state !== 'read') throw new Error('the venue was not read');
+      const tellLeadersDesk = async (lines: Parameters<typeof forgottenOrders>[1]) => {
+        await tellDeskOfForgotten(
+          { desk, venue: await listed('intafaced-practice'), alert: () => undefined },
+          forgottenOrders(read.venueId, lines),
+        );
+      };
+      return bookFoundFees({ ledger, store, now: deps().now, cameBackAt: back, tellLeadersDesk }, read);
+    };
+    await expect(run()).rejects.toThrow(DeskUnavailable);
+    expect(ledger.journal()).toHaveLength(0);
+    away = false;
+    expect(await run()).toMatchObject({ late: 0, forgotten: fills.length });
+    expect(ledger.journal()).toHaveLength(fills.length);
+    expect(reports.map((one) => one.orders[0]!.cloid).toSorted()).toEqual(
+      [...new Set(fills.map((one) => one.venueClientOrderId))].toSorted(),
+    );
+    for (const report of reports) {
+      const fill = fills.find((one) => one.venueClientOrderId === report.orders[0]!.cloid)!;
+      expect(report).toMatchObject({ member: owner, deskId: terms.deskId, termsVersion: 3, feeTenthsBp: 10 });
+      expect(report.orders).toMatchObject([
+        { coin: 'BTC', side: fill.side, size: formatAmount(fill.amount), outcome: 'accepted', tif: 'Gtc' },
+      ]);
+    }
+    expect(await run()).toMatchObject({ late: 0, forgotten: 0 });
+    expect(reports).toHaveLength(new Set(fills.map((one) => one.venueClientOrderId)).size);
+  });
+
+  // Catches: two workers, or one that starts while the old one still runs, that each book the same fee.
+  it('two runs at the same moment book every fill once', async () => {
+    const fills = await venueFees();
+    await Promise.all([1, 2, 3].map(() => postBuilderFees(deps())));
+    expect(ledger.journal()).toHaveLength(fills.length);
+    const asset = fills[0]!.feeAsset;
+    expect((await ledger.balance(houseFees('builder', asset))).amount).toBe(fills.reduce((sum, f) => sum + f.builderFee, 0n));
+  });
+
   it('the posting freeze or an idempotency conflict stops the run; it is never recorded against a fill', async () => {
     for (const code of ['ledger.frozen', 'ledger.idempotency_conflict']) {
       const refusing = { post: async () => Promise.reject(Object.assign(new Error(code), { code })) };

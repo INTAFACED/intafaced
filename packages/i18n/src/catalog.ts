@@ -168,12 +168,12 @@ export const en = {
     'One of your API keys was revoked because a copy of it was reported found where it should not be. Programs using it are now refused. Make a new key in Security and keep it out of code you share.',
   'notify.identity.security.wallet_recovery_started.title': 'Wallet recovery started',
   'notify.identity.security.wallet_recovery_started.body':
-    'Somebody signed in as you asked to open your wallet with a new passkey. If this was not you, open your wallet now and press Stop it, then sign out everywhere.',
+    'A new passkey was requested for your wallet from your account. If this was not you, open your wallet now and press Stop it, then sign out everywhere.',
   'notify.identity.security.wallet_recovery_stopped.title': 'Wallet recovery stopped',
-  'notify.identity.security.wallet_recovery_stopped.body': 'Nobody gets a new passkey for your wallet. It opens as before.',
-  'notify.identity.security.wallet_recovery_done.title': 'The code for your wallet was used',
+  'notify.identity.security.wallet_recovery_stopped.body': 'No new passkey will be added to your wallet. It opens as before.',
+  'notify.identity.security.wallet_recovery_done.title': 'Wallet recovery code used',
   'notify.identity.security.wallet_recovery_done.body':
-    'A new passkey can open your wallet now, and take the earlier ones away. If this was not you, move what is in it to another wallet while yours still opens, and freeze your account.',
+    'A new passkey can now open your wallet and remove the earlier ones. If this was not you, move your funds to another wallet while yours still opens, and freeze your account.',
   'notify.identity.security.factor_changed.body':
     'A way to sign in to your account changed. If this was not you, open Security, sign out everywhere and contact Support.',
   'notify.identity.rank.updated.title': 'Rank updated',
@@ -205,9 +205,9 @@ export const en = {
   'notify.trade.venue_fill.title': 'Order filled, {symbol}',
   'notify.trade.venue_fill.title_test': 'Order filled, {symbol}',
   'notify.trade.venue_fill.body_closed':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
   'notify.trade.spread_fill.title': 'Your spread order started, {symbol}',
   'notify.trade.spread_fill.title_done': 'Your spread order is done, {symbol}',
   'notify.trade.spread_fill.body': '{side} {qty} of {ofTotal} on {marketId} at {price}.',
@@ -224,45 +224,51 @@ export const en = {
   'notify.wallet.received.title': 'Money received',
   'notify.wallet.received.title_test': 'Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
-  'notify.protocol.protected_account.payment_asked.title': 'A payment above an account’s limits is waiting',
+  'notify.protocol.protected_account.payment_asked.title': 'Withdrawal above an account’s limit requested',
   'notify.protocol.protected_account.payment_asked.body':
-    'Somebody holding the main key of protected account {account} asked for a payment above its limits. It can go out from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing leaves.',
-  'notify.protocol.protected_account.leave_asked.title': 'Somebody asked to end the protection of an account',
+    'Protected account {account}. The withdrawal can go out from {from}. Not the owner? Stop it with the main key before then. If someone else has that key, friends must claim the account before then. That blocks all withdrawals.',
+  'notify.protocol.protected_account.leave_asked.title': 'Withdrawal of everything requested',
   'notify.protocol.protected_account.leave_asked.body':
-    'Somebody holding the main key of protected account {account} asked to hand everything in it to another address, without limits, friends or an heir. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing leaves.',
-  'notify.protocol.protected_account.change_asked.title': 'A change to a protected account is waiting',
+    'Protected account {account}. Everything in it can go to another address, without protection, from {from}. Not the owner? Stop it with the main key before then. If someone else has that key, friends must claim the account before then. That blocks all withdrawals.',
+  'notify.protocol.protected_account.change_asked.title': 'Change to a protected account requested',
   'notify.protocol.protected_account.change_asked.body':
-    'Somebody holding the main key of protected account {account} asked to change its limits, friends, heir or main key. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing changes.',
-  'notify.protocol.protected_account.daily_changed.title': 'The everyday wallet of an account was changed',
+    'Protected account {account}. Its limits, friends, heir or main key can change from {from}. Not the owner? Stop it with the main key before then. If someone else has that key, friends must claim the account before then. That blocks all changes.',
+  'notify.protocol.protected_account.daily_changed.title': 'Everyday wallet of a protected account changed',
   'notify.protocol.protected_account.daily_changed.body':
-    'Protected account {account} has another everyday wallet now, or none. An everyday wallet can pay within the account’s limits. If it wasn’t the owner, the main key can take it away and lower the limits, and both count at once.',
-  'notify.protocol.protected_account.owner_named.title': 'Somebody asked to take over an account',
+    'Protected account {account}. Its everyday wallet was replaced or removed. An everyday wallet can pay within the account’s limits. Not the owner? The main key can remove the wallet and lower the limits, effective immediately.',
+  'notify.protocol.protected_account.allowance_given.title': 'Allowance given from a protected account',
+  'notify.protocol.protected_account.allowance_given.body':
+    'Protected account {account}. A person or an app can take money up to a limit, until an end date. It counts toward the account’s daily limit. Not the owner? The main key can end it at once: open the account and press “Stop everything”.',
+  'notify.protocol.protected_account.all_stopped.title': 'Everything stopped in a protected account',
+  'notify.protocol.protected_account.all_stopped.body':
+    'Protected account {account}. The everyday wallet, all allowances and all pending requests are off. Only the main key can pay or allow someone again. Not the owner? Someone else has one of its keys: friends can claim the account for a new main key.',
+  'notify.protocol.protected_account.owner_named.title': 'New main key requested for a protected account',
   'notify.protocol.protected_account.owner_named.body':
-    'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
-  'notify.protocol.protected_account.owner_overruled.title': 'Friends are taking an account over',
+    'Protected account {account}. The new key can take over from {from}. If this is a mistake or a theft, stop it with the current main key before then.',
+  'notify.protocol.protected_account.owner_overruled.title': 'Recovery of a protected account started by friends',
   'notify.protocol.protected_account.owner_overruled.body':
-    'So many friends of protected account {account} named a new main key that the one it has now can’t stop them alone. The new key can take the account from {from}. Until then nothing leaves it. If this is wrong, the main key can stop it before then, but only together with so many friends that the others are too few: open the account to see how many.',
-  'notify.protocol.protected_account.claim_stopped.title': 'The friends were stopped',
+    'Protected account {account}. Friends named a new main key, which can take over from {from}. No withdrawals until then. The current main key can’t stop this alone. If this is wrong, it needs friends to sign with it before then: open the account to see how many.',
+  'notify.protocol.protected_account.claim_stopped.title': 'Recovery of a protected account stopped',
   'notify.protocol.protected_account.claim_stopped.body':
-    'The main key of protected account {account} stopped its friends. Until {from} nothing leaves the account. If the main key is stolen, more friends have to sign for the new key before then: only enough of them together can overrule it. If all is well, there is nothing to do.',
-  'notify.protocol.protected_account.owner_changed.title': 'An account has a new main key',
+    'Protected account {account}. Its main key stopped the friends. No withdrawals until {from}. If the main key is stolen, more friends must sign for the new key before then to overrule it. Otherwise no action is needed.',
+  'notify.protocol.protected_account.owner_changed.title': 'Main key of a protected account changed',
   'notify.protocol.protected_account.owner_changed.body':
-    'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void. If friends or an heir took it over, its limits, friends, heir and everyday wallet from before are gone, and only what the new owner sets counts.',
-  'notify.protocol.protected_account.heir_waits.title': 'The heir has come forward',
+    'Protected account {account}. The old keys no longer work, and earlier requests are cancelled. If friends or an heir took over, its limits, friends, heir and everyday wallet are cleared and have to be set again.',
+  'notify.protocol.protected_account.heir_waits.title': 'Heir requested a protected account',
   'notify.protocol.protected_account.heir_waits.body':
-    'The heir of protected account {account} asked for it after a long silence. They can take it from {from}. Any use of the main key before then stops this.',
-  'notify.protocol.protected_account.silence.title': 'An account hasn’t heard from its owner for a long time',
+    'Protected account {account}. Its owner hasn’t used it for a long time, and the heir requested it. They can take over from {from}. A payment with the everyday wallet or any use of the main key before then stops this.',
+  'notify.protocol.protected_account.silence.title': 'Protected account unused for a long time',
   'notify.protocol.protected_account.silence.body':
-    'The main key of protected account {account} has been silent for a long time. From {from} its heir may come forward. If the owner uses the main key once, the silence starts anew.',
-  'notify.protocol.protected_account.unfollowed.title': 'Warnings about an account are off',
+    'Protected account {account}. Its heir can request it from {from}. A payment with the everyday wallet or any use of the main key restarts the wait.',
+  'notify.protocol.protected_account.unfollowed.title': 'Warnings about a protected account are off',
   'notify.protocol.protected_account.unfollowed.body':
-    'You no longer get warnings about protected account {account}. If you didn’t switch them off, somebody else is in your INTAFACED account: change your password and switch the warnings on again.',
-  'notify.protocol.protected_account.left_out.title': 'An account doesn’t name you any more',
+    'Protected account {account}. If you didn’t turn them off, someone else is in your INTAFACED account: change your password and turn the warnings on again.',
+  'notify.protocol.protected_account.left_out.title': 'A protected account no longer names you',
   'notify.protocol.protected_account.left_out.body':
-    'The protected account {address} names no key and no wallet of yours that we know, so you get no more warnings about it. If it isn’t yours, there is nothing to do. If it is, open “Protect your money” in your account on the device with its main key and press “My main key is on this device”. Without that key, give this address under “I lost my main key”.',
-  'notify.protocol.protected_account.own_account.title': 'A protected account counts as yours',
+    'Protected account {address} names none of your known keys or wallets, so its warnings are off. Not your account? No action is needed. If it is yours, open “Protect your money” on the device with its main key and press “My main key is on this device”. Without that key, enter this address under “I lost my main key”.',
+  'notify.protocol.protected_account.own_account.title': 'Protected account added as yours',
   'notify.protocol.protected_account.own_account.body':
-    'From {from}, money that goes from your wallet to protected account {account} no longer counts toward your limit, because you showed that its main key is yours. If that wasn’t you, somebody else is in your INTAFACED account: change your password, open “Protect your money” in your account and take this one off your list. That ends it at once.',
+    'Protected account {account}. You confirmed its main key as yours. From {from}, transfers to it no longer count toward your limit. If this wasn’t you, someone else is in your INTAFACED account: change your password, open “Protect your money” and remove this account from your list. That ends it at once.',
   // On a phone, to the owner alone. Anybody can read a locked screen, so these name no address, no amount and nobody.
   'notify.protocol.protected_account.payment_asked.phone.title': 'Withdrawal above your limit requested',
   'notify.protocol.protected_account.payment_asked.phone.body':
@@ -276,6 +282,12 @@ export const en = {
   'notify.protocol.protected_account.daily_changed.phone.title': 'Everyday wallet changed',
   'notify.protocol.protected_account.daily_changed.phone.body':
     'Another wallet, or none, can pay from your protected money now. If this was not you, open INTAFACED and remove it.',
+  'notify.protocol.protected_account.allowance_given.phone.title': 'Allowance given from your protected money',
+  'notify.protocol.protected_account.allowance_given.phone.body':
+    'Someone can take money up to a limit now. If this was not you, open INTAFACED and stop everything.',
+  'notify.protocol.protected_account.all_stopped.phone.title': 'Everything stopped',
+  'notify.protocol.protected_account.all_stopped.phone.body':
+    'Only your main key can pay from your protected money now. If this was not you, someone else has one of your keys: open INTAFACED.',
   'notify.protocol.protected_account.owner_named.phone.title': 'New main key requested',
   'notify.protocol.protected_account.owner_named.phone.body':
     'It can take over your protected money from {from}. If this was not you, open INTAFACED and stop it before then.',
@@ -284,122 +296,146 @@ export const en = {
     'A new main key can take over your protected money from {from}. If this was not you, open INTAFACED: you and a friend can stop it together before then.',
   'notify.protocol.protected_account.claim_stopped.phone.title': 'Recovery stopped',
   'notify.protocol.protected_account.claim_stopped.phone.body':
-    'Nothing leaves your protected money until {from}. If this was not you, somebody else has your main key: open INTAFACED and ask more friends to sign before then.',
+    'Nothing leaves your protected money until {from}. If this was not you, someone else has your main key: open INTAFACED and ask more friends to sign before then.',
   'notify.protocol.protected_account.owner_changed.phone.title': 'Main key changed',
   'notify.protocol.protected_account.owner_changed.phone.body':
     'Your protected money has a new main key, and the earlier one no longer works. If this was not you, open INTAFACED and call your friends.',
   'notify.protocol.protected_account.heir_waits.phone.title': 'Your heir asked for your protected money',
   'notify.protocol.protected_account.heir_waits.phone.body':
-    'They can take it over from {from}. Open INTAFACED and use your main key once before then, and it stops.',
+    'They can take it over from {from}. To stop it, open INTAFACED and end the claim before then.',
   'notify.protocol.protected_account.unfollowed.phone.title': 'Warnings about your protected money are off',
   'notify.protocol.protected_account.unfollowed.phone.body':
-    'If this was not you, somebody else is in your account: change your password, then switch the warnings on again.',
+    'If this was not you, someone else is in your account: change your password, then turn the warnings on again.',
   'notify.protocol.protected_account.own_account.phone.title': 'Protected money added to your account',
   'notify.protocol.protected_account.own_account.phone.body':
     'From {from}, what you deposit there no longer counts toward your limit. If this was not you, open INTAFACED and take it off your list.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
+  'notify.trade.exit_open.to_close.title': 'Stop loss still closing: {symbol}',
+  'notify.trade.exit_open.to_close.body':
+    'Your stop loss at {price} triggered, and {amount} of your {symbol} position is not closed yet. We keep trying. Don’t place a second order. We tell you if it fails.',
+  'notify.trade.exit_open.to_set.title': 'Stop loss not set yet: {symbol}',
+  'notify.trade.exit_open.to_set.body':
+    'The exchange hasn’t accepted your stop loss at {price} for {amount} of your {symbol} position. That part has no stop loss yet. We keep trying and tell you if it fails.',
   'notify.trade.exit_failed.stop_loss.title': 'Stop loss not working: {symbol}',
   'notify.trade.exit_failed.stop_loss.body':
-    'Your stop loss at {price} did not go through, so {amount} of your {symbol} position is no longer covered by it. Open the desk to see why, then close the position or set a new one.',
+    'Your stop loss at {price} failed, and it no longer covers {amount} of your {symbol} position. Open the desk to see why, then close the position or set a new stop loss.',
   'notify.trade.exit_failed.take_profit.title': 'Take profit not working: {symbol}',
   'notify.trade.exit_failed.take_profit.body':
-    'Your take profit at {price} did not go through, so {amount} of your {symbol} position has no take profit from that order. Open the desk to see why, then close the position or set a new take profit.',
+    'Your take profit at {price} failed, and it no longer covers {amount} of your {symbol} position. Open the desk to see why, then close the position or set a new take profit.',
   'notify.trade.auto_top_up.ended.title': 'Automatic top-up has ended for {coin}',
   'notify.trade.auto_top_up.ended.body':
-    'Nothing goes into your {coin} trade by itself any more. What was added stays in it, and you can still add margin yourself.',
+    'No more margin is added to your {coin} position automatically. Margin already added stays. You can still add margin yourself.',
   'notify.trade.auto_top_up.ended.body_unanswered':
-    'Nothing goes into your {coin} trade by itself any more. The exchange never confirmed the last top-up, so look at the margin of that trade. You can still add margin yourself.',
+    'No more margin is added to your {coin} position automatically. The exchange never confirmed the last top-up, so check the position’s margin. You can still add margin yourself.',
   'notify.trade.strategy_run.ended.title': '“{name}” has stopped trading',
   // Without an ending nobody could say what is still open, and so it stands in every message from before. `closing`: a trade of it is. `closed`: nothing is.
   'notify.trade.strategy_run.ended.body_daily_loss':
-    'What you let it lose in one day is used up, or its next trade could have lost more than was left. Look at it to see whether anything is still open.',
+    'Its daily loss limit was reached, or its next trade could have exceeded it. Check whether it still has open positions.',
   'notify.trade.strategy_run.ended.body_daily_loss_closing':
-    'What you let it lose in one day is used up, or its next trade could have lost more than was left. What it held is being closed.',
+    'Its daily loss limit was reached, or its next trade could have exceeded it. Its positions are being closed.',
   'notify.trade.strategy_run.ended.body_daily_loss_closed':
-    'What you let it lose in one day is used up, or its next trade could have lost more than was left. Nothing of it is open.',
+    'Its daily loss limit was reached, or its next trade could have exceeded it. It has no open positions.',
   'notify.trade.strategy_run.ended.body_total_loss':
-    'What you let it lose in total is used up, or its next trade could have lost more than was left. Look at it to see whether anything is still open.',
+    'Its total loss limit was reached, or its next trade could have exceeded it. Check whether it still has open positions.',
   'notify.trade.strategy_run.ended.body_total_loss_closing':
-    'What you let it lose in total is used up, or its next trade could have lost more than was left. What it held is being closed.',
+    'Its total loss limit was reached, or its next trade could have exceeded it. Its positions are being closed.',
   'notify.trade.strategy_run.ended.body_total_loss_closed':
-    'What you let it lose in total is used up, or its next trade could have lost more than was left. Nothing of it is open.',
+    'Its total loss limit was reached, or its next trade could have exceeded it. It has no open positions.',
   'notify.trade.strategy_run.ended.body_person_daily_loss':
-    'You reached your own loss limit for the day, so everything that trades for you by itself stopped. Look at this one to see whether anything of it is still open. You can start it again once the new day begins.',
+    'You reached your daily loss limit, so all automated trading stopped. Check whether it still has open positions. You can restart it when the new day begins.',
   'notify.trade.strategy_run.ended.body_person_daily_loss_closing':
-    'You reached your own loss limit for the day, so everything that trades for you by itself stopped. What this one held is being closed. You can start it again once the new day begins.',
+    'You reached your daily loss limit, so all automated trading stopped. Its positions are being closed. You can restart it when the new day begins.',
   'notify.trade.strategy_run.ended.body_person_daily_loss_closed':
-    'You reached your own loss limit for the day, so everything that trades for you by itself stopped. Nothing of this one is open. You can start it again once the new day begins.',
+    'You reached your daily loss limit, so all automated trading stopped. It has no open positions. You can restart it when the new day begins.',
   'notify.trade.strategy_run.ended.body_unprotected':
-    'Its trade stood without a stop, so it has to be closed. Look at it to see whether anything is still open.',
+    'Its position had no stop loss, so it has to be closed. Check whether it still has open positions.',
   'notify.trade.strategy_run.ended.body_unprotected_closing':
-    'Its trade stood without a stop, so it is being closed. Look at it to see what it made.',
-  'notify.trade.strategy_run.ended.body_unprotected_closed':
-    'Its trade stood without a stop, so it was closed. Look at it to see what it made.',
+    'Its position had no stop loss, so it is being closed. Open it to see the result.',
+  'notify.trade.strategy_run.ended.body_unprotected_closed': 'Its position had no stop loss, so it was closed. Open it to see the result.',
   'notify.trade.strategy_run.ended.body_strategy_failed':
-    'It gave no answer for several candles in a row. Look at it to see whether anything is still open. You can start it again when you like.',
+    'It didn’t respond for several candles in a row. Check whether it still has open positions. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_strategy_failed_closing':
-    'It gave no answer for several candles in a row. What it held is being closed. You can start it again when you like.',
+    'It didn’t respond for several candles in a row. Its positions are being closed. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_strategy_failed_closed':
-    'It gave no answer for several candles in a row. Nothing of it is open. You can start it again when you like.',
+    'It didn’t respond for several candles in a row. It has no open positions. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_day_unread':
-    'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. Look at it to see whether anything is still open. You can start it again when you like.',
+    'Today’s result couldn’t be read for several minutes, so we couldn’t check the daily loss limit. Check whether it still has open positions. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_day_unread_closing':
-    'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. What it held is being closed. You can start it again when you like.',
+    'Today’s result couldn’t be read for several minutes, so we couldn’t check the daily loss limit. Its positions are being closed. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_day_unread_closed':
-    'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. Nothing of it is open. You can start it again when you like.',
+    'Today’s result couldn’t be read for several minutes, so we couldn’t check the daily loss limit. It has no open positions. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_end_time':
-    'The time you chose has arrived, so it opens nothing more. Look at it to see whether anything is still open.',
+    'It reached the end time you set. No new trades. Check whether it still has open positions.',
   'notify.trade.strategy_run.ended.body_end_time_closing':
-    'The time you chose has arrived, so it opens nothing more. What it held is being closed.',
-  'notify.trade.strategy_run.ended.body_end_time_closed':
-    'The time you chose has arrived, so it opens nothing more. Nothing of it is open.',
+    'It reached the end time you set. No new trades. Its positions are being closed.',
+  'notify.trade.strategy_run.ended.body_end_time_closed': 'It reached the end time you set. No new trades. It has no open positions.',
   'notify.trade.strategy_run.ended.body_service_away':
-    'We couldn’t run it for a day, so it doesn’t go on by itself. Look at it to see whether anything is still open. We’re sorry. You can start it again when you like.',
+    'We couldn’t run it for a day, and it won’t restart automatically. Check whether it still has open positions. We’re sorry. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_service_away_closing':
-    'We couldn’t run it for a day, so it doesn’t go on by itself. What it held is being closed. We’re sorry. You can start it again when you like.',
+    'We couldn’t run it for a day, and it won’t restart automatically. Its positions are being closed. We’re sorry. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_service_away_closed':
-    'We couldn’t run it for a day, so it doesn’t go on by itself. Nothing of it is open. We’re sorry. You can start it again when you like.',
+    'We couldn’t run it for a day, and it won’t restart automatically. It has no open positions. We’re sorry. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted':
-    'It had to be started again too often. Look at it to see whether anything is still open. You can start it again when you like.',
+    'It stopped after too many restarts. Check whether it still has open positions. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted_closing':
-    'It had to be started again too often. What it held is being closed. You can start it again when you like.',
+    'It stopped after too many restarts. Its positions are being closed. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted_closed':
-    'It had to be started again too often. Nothing of it is open. You can start it again when you like.',
+    'It stopped after too many restarts. It has no open positions. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_trader_over':
-    'The trader it follows can’t be followed any more. Look at it to see whether anything is still open, and what it made.',
+    'This trader can no longer be copied. Check whether it still has open positions, and its result.',
   'notify.trade.strategy_run.ended.body_trader_over_closing':
-    'The trader it follows can’t be followed any more. What it held is being closed. Look at the copy to see what it made.',
+    'This trader can no longer be copied. Its positions are being closed. Open the copy to see the result.',
   'notify.trade.strategy_run.ended.body_trader_over_closed':
-    'The trader it follows can’t be followed any more. Nothing of it is open. Look at the copy to see what it made.',
+    'This trader can no longer be copied. It has no open positions. Open the copy to see the result.',
   'notify.trade.strategy_run.ended.body_trader_unread':
-    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. Look at it to see whether anything is still open. You can start it again when you like.',
+    'We couldn’t read the trader’s account for five minutes, so we didn’t know whether they had closed. Check whether it still has open positions. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_trader_unread_closing':
-    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. What it held is being closed. You can start it again when you like.',
+    'We couldn’t read the trader’s account for five minutes, so we didn’t know whether they had closed. Its positions are being closed. You can restart it at any time.',
   'notify.trade.strategy_run.ended.body_trader_unread_closed':
-    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. Nothing of it is open. You can start it again when you like.',
-  'notify.trade.strategy_run.permission.title_soon': '“{name}” needs your yes to go on',
+    'We couldn’t read the trader’s account for five minutes, so we didn’t know whether they had closed. It has no open positions. You can restart it at any time.',
+  'notify.trade.strategy_run.permission.title_soon': '“{name}” needs your approval to continue',
   'notify.trade.strategy_run.permission.body_soon':
-    'It may trade for you for two more weeks at most. One signature and it goes on. Without it, it opens nothing after that, and an open trade keeps its stop.',
-  'notify.trade.strategy_run.permission.title_last_day': '“{name}” may trade for one more day',
+    'Its trading permission ends within two weeks. Sign once to renew it. Without it, no new trades open, and an open position keeps its stop loss.',
+  'notify.trade.strategy_run.permission.title_last_day': '“{name}”: trading permission ends in a day',
   'notify.trade.strategy_run.permission.body_last_day':
-    'One signature and it goes on. Without it, it opens nothing after that, and an open trade keeps its stop.',
-  'notify.trade.strategy_run.permission.title_over': '“{name}” waits for you',
+    'Sign once to renew it. Without it, no new trades open, and an open position keeps its stop loss.',
+  'notify.trade.strategy_run.permission.title_over': '“{name}”: trading permission expired',
   'notify.trade.strategy_run.permission.body_over':
-    'Its permission to trade has run out, so it opens and closes nothing now. An open trade keeps its stop. One signature and it goes on.',
-  'notify.trade.urgent.unwatched.title': 'We can’t see your open trades',
+    'It can’t open or close anything now. An open position keeps its stop loss. Sign once to renew it.',
+  'notify.trade.urgent.unwatched.title': 'We can’t read your positions',
   'notify.trade.urgent.unwatched.body':
-    'We haven’t been able to read your account for {minutes} minutes, so we can’t warn you. Stops that are at the exchange work without us.',
-  'notify.trade.urgent.order_stays.title': 'Your {coin} order still waits',
+    'We couldn’t read your account for {minutes} minutes, so we can’t warn you. Stop losses held at the exchange still work.',
+  'notify.trade.urgent.unwatched.title_loan': 'We can’t check your loan',
+  'notify.trade.urgent.unwatched.body_loan':
+    'We couldn’t read your loan or the price of its collateral for {minutes} minutes, so we can’t warn you before a liquidation.',
+  'notify.trade.urgent.loan.title': 'Your loan is near liquidation',
+  'notify.trade.urgent.loan.title_nearer': 'Your loan is now even nearer to liquidation',
+  'notify.trade.urgent.loan.body':
+    '{coin} is {distancePct}% from ${price}. Below that, it can be sold to repay your loan. Repaying lowers that price.',
+  'notify.trade.urgent.loan.body_coins':
+    'Your collateral is {distancePct}% from liquidation. Below that, it can be sold to repay your loan. Repaying gives it more room.',
+  'notify.trade.urgent.loan.body_at': 'Your collateral is at its liquidation price and can be sold now to repay your loan.',
+  'notify.trade.urgent.loan_sold.title': 'Collateral sold to repay your loan',
+  'notify.trade.urgent.loan_sold.body':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You still owe ${left}.',
+  'notify.trade.urgent.loan_sold.body_over':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You owe nothing more.',
+  // What was owed before and after, as the app showed both. What came off, rounded by itself, can miss their difference by a cent.
+  'notify.trade.urgent.loan_sold.body_from':
+    'The exchange sold {amount} after the price fell too far. Your loan went from ${before} to ${left}.',
+  'notify.trade.urgent.loan_sold.body_from_over':
+    'The exchange sold {amount} after the price fell too far. That took the last ${before} off your loan. You owe nothing more.',
+  'notify.trade.urgent.order_stays.title': 'Your {coin} order is still open',
   'notify.trade.urgent.order_stays.body_buy':
-    'Your own rule lets nothing new open now, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',
+    'Your own rule blocks new positions, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',
   'notify.trade.urgent.order_stays.body_sell':
-    'Your own rule lets nothing new open now, but we couldn’t cancel this order: sell {amount} {coin} at {price}. It can still fill until you cancel it.',
+    'Your own rule blocks new positions, but we couldn’t cancel this order: sell {amount} {coin} at {price}. It can still fill until you cancel it.',
   'notify.trade.urgent.order_stays.body_buy_more':
-    'Your own rule lets nothing new open now, but we couldn’t cancel {orders} of your orders. One of them: buy {amount} {coin} at {price}. They can still fill until you cancel them.',
+    'Your own rule blocks new positions, but we couldn’t cancel {orders} of your orders. One of them: buy {amount} {coin} at {price}. They can still fill until you cancel them.',
   'notify.trade.urgent.order_stays.body_sell_more':
-    'Your own rule lets nothing new open now, but we couldn’t cancel {orders} of your orders. One of them: sell {amount} {coin} at {price}. They can still fill until you cancel them.',
+    'Your own rule blocks new positions, but we couldn’t cancel {orders} of your orders. One of them: sell {amount} {coin} at {price}. They can still fill until you cancel them.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
   'notify.trade.urgent.forced_close.title_nearer': '{coin} is now even nearer to liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
@@ -495,6 +531,8 @@ export const en = {
   'notify.money.got.body': 'It is in your wallet. Activity says who it came from.',
   'notify.money.came_back.title': '${amount} came back to you',
   'notify.money.came_back.body': 'It is in your wallet. Activity says what it was for.',
+  'notify.money.card_asks.title': '${amount} waits for your yes',
+  'notify.money.card_asks.body': 'Somebody wants to pay with a card you shared. Without an answer within five minutes, nothing is paid.',
   'notify.money.guard.higher_limit.title': 'Your limit for a day goes up',
   'notify.money.guard.higher_limit.body':
     'From {holdsFrom} (UTC) up to ${amount} a day can leave your wallet. If this wasn’t you, keep the old limit and freeze your account.',
@@ -508,6 +546,8 @@ export const en = {
   'notify.bank.shop_other_number.title': 'Look at the code at your till',
   'notify.bank.shop_other_number.body':
     'Somebody scanned a code that says “{name}” and pays a number ending in {number}. Yours ends in {yours}. If it stands at your till, take it away.',
+  'notify.bank.shop_refund_asked.title': 'A cashier asks for a refund',
+  'notify.bank.shop_refund_asked.body': '{cashier} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.',
   'notify.bank.bill_missed.title': 'A scheduled bill didn’t go out',
   'notify.bank.bill_missed.now.title': 'A bank payment didn’t go out',
   'notify.bank.bill_missed.body': 'Check the payment.',

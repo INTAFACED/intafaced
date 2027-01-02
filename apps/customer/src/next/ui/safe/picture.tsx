@@ -23,8 +23,8 @@ const written = (ink: Ink, of: Dec, at: PictureCase): string =>
   at === 'worst day' || at === 'ten' ? ink.cash(of, true).replace(/\.00$/, '') : ink.cash(of, true);
 const at = (share: number): string => `${Math.round(share * 1e4) / 100}%`;
 const ENDS: Record<Exclude<PictureCase, null>, string> = {
-  stop: 'Ends at its stop',
-  target: 'Ends at its target',
+  stop: 'Hits stop loss',
+  target: 'Hits take profit',
   liquidation: 'Is liquidated',
   open: 'Stays open',
   'worst day': '',
@@ -354,7 +354,7 @@ function marksOf(r: PictureRow, end: number, move: boolean, ink: Ink): Mark[] {
   if (!move && r.cover !== 'whole') add(r.at === 'ten' ? '10% away' : 'Worst day', pixel(r.move), r.there);
   if (move && r.at !== 'stop' && r.at !== 'liquidation')
     add(
-      r.at === 'target' ? 'Target' : 'Then',
+      r.at === 'target' ? 'Take profit' : 'Then',
       r.there === null ? null : Math.abs(toPixel(div(sub(r.there, r.now), r.now, 'half-up'))),
       r.there,
     );

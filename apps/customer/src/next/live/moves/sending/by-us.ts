@@ -13,20 +13,25 @@ import type { Refusal } from '../../orders/words';
 import { wrongWith } from '../../pay/may-sign';
 import { refusalOf } from '../../pay/words';
 import type { Book, Entry } from './book';
+import type { Stays } from './send';
 
 export interface Handed {
   /** Of the payment, as People pay knows it. */
   readonly id: string;
   readonly owner: string;
+  /** One that they brought. Left out, it is the one we made. */
+  readonly brought?: true;
   readonly to: string;
   readonly amount: Dec;
   readonly chainId: number;
   readonly token: string;
 }
-/** `there`: the network has it, by that transaction. `goes`: signed, and on its way. `over`: it never left, and nobody can hand it in any more. `open`: our service
+/** `there`: the network has it, by that transaction, and while it isn't `final` it can still take that block back. `goes`: signed, and on its way. `over`: it never left, and nobody can hand it in any more. `open`: our service
  * has no signature for it, and one can still come. */
 export type Standing =
-  { readonly is: 'there'; readonly tx: string } | { readonly is: 'goes' | 'open' } | { readonly is: 'over'; readonly words?: string };
+  | { readonly is: 'there'; readonly tx: string; readonly final: boolean }
+  | { readonly is: 'goes' | 'open' }
+  | { readonly is: 'over'; readonly words?: string };
 /** `lost`: it may be on its way. `no`: nothing left. */
 export type HandedIn = Standing | { readonly is: 'lost' } | ({ readonly is: 'no' } & Pick<Refusal, 'refused' | 'words'>);
 export interface ByUsDeps {
@@ -44,8 +49,8 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const isLost = ({ reason }: Failed): boolean => reason === 'uncertain' || reason === 'unreachable' || reason === 'invalid_response';
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 
-function standing({ state, transaction }: Payment): Standing {
-  if ((state === 'arrived' || state === 'paid') && transaction) return { is: 'there', tx: transaction.hash };
+function standing({ state, transaction, final }: Payment): Standing {
+  if ((state === 'arrived' || state === 'paid') && transaction) return { is: 'there', tx: transaction.hash, final };
   if (state === 'missed' || state === 'stopped') return { is: 'over' };
   return { is: state === 'to_sign' ? 'open' : 'goes' };
 }
@@ -75,12 +80,13 @@ export function byUs({ api, sign, wait = pause }: ByUsDeps) {
   }
 
   async function pay(one: Handed): Promise<HandedIn> {
-    const { id, to, amount } = one;
-    const { answer: made } = await sure(() => ask(paymentToSignSchema, '/v1/sends', { id, to, amount, note: '' }));
+    const { id, to, amount, owner, brought } = one;
+    const asked = { id, to, amount, note: '', ...(brought ? { from: owner } : {}) };
+    const { answer: made } = await sure(() => ask(paymentToSignSchema, '/v1/sends', asked));
     // Nothing is signed yet, so whatever is missing here, nothing left.
     if (!made.ok)
       return isLost(made)
-        ? no('next.pay_away', 'The service that sends it can’t be reached right now. Nothing was sent. Try again in a moment.')
+        ? no('next.pay_away', 'The service that sends it isn’t responding. Nothing was sent. Try again in a moment.')
         : { is: 'no', ...refusalOf(made) };
     const { payment, toSign } = made.data;
     const [first] = toSign;
@@ -92,9 +98,9 @@ export function byUs({ api, sign, wait = pause }: ByUsDeps) {
       { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
       one.chainId,
     );
-    if (signed.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
+    if (signed.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
     if (signed.status !== 'signed')
-      return no('next.wallet_failed', signed.status === 'failed' ? signed.message : 'Your wallet didn’t sign it. Nothing left.');
+      return no('next.wallet_failed', signed.status === 'failed' ? signed.message : 'Your wallet didn’t sign it. Nothing was sent.');
     const signatures = [{ id: first.id, signature: signed.signature }];
     const { answer, isAgain } = await sure(() => ask(paymentSchema, `/v1/payments/${id}/sign`, { signatures }));
     if (answer.ok) return standing(answer.data);
@@ -127,17 +133,29 @@ interface Road {
   readonly end: (kept: Book, id: string, why: string | null, more?: Partial<Entry>, from?: Entry['is']) => void;
   readonly handed: Set<string>;
   readonly moved: () => void;
+  /** By the same rule as one that the wallet hands in itself. */ readonly stays: Stays;
+  readonly ours: (owner: string) => boolean;
 }
 /** The rows that our service hands in. Nobody who only looks at the app loads this. */
 export const handsIn =
   (by: ByUs) =>
-  ({ now, end, handed, moved }: Road) => {
+  ({ now, end, handed, moved, stays, ours }: Road) => {
     /** What our service says of it. Null: it said nothing, so it may be on its way. */
     function stands(kept: Book, one: Entry, fate: Standing | null): void {
       const { is } = one;
-      if (fate?.is === 'there') kept.change(one.id, { is: 'left', tx: fate.tx.toLowerCase(), endedAt: now(), why: null }, is);
-      else if (fate?.is === 'over') end(kept, one.id, fate.words ?? 'It never left. The money is in your wallet.', { ended: 'never' }, is);
-      else if (fate?.is === 'goes' && is !== 'left') kept.change(one.id, { is: 'left', why: null }, is);
+      // Into trading or Spending it is there once those say so, and `passed` is where it came from.
+      const isSend = one.kind === 'send';
+      if (fate?.is === 'there') {
+        const tx = fate.tx.toLowerCase();
+        const ends = fate.final && one.kind !== 'fill';
+        if (!ends && is === 'left' && (isSend ? one.passed?.tx : one.tx) === tx) return;
+        const more = ends ? { endedAt: now() } : isSend ? { passed: { at: now(), tx } } : {};
+        kept.change(one.id, { is: 'left', tx, why: null, ...more }, is);
+      } else if (fate?.is === 'over')
+        end(kept, one.id, fate.words ?? 'It was never sent. The money is in your wallet.', { ended: 'never' }, is);
+      // Also one whose block was taken back: it is on its way again.
+      else if (fate?.is === 'goes' && (is !== 'left' || (isSend && one.passed !== null)))
+        kept.change(one.id, { is: 'left', why: null, ...(isSend ? { passed: null } : {}) }, is);
       else if (is === 'going') kept.change(one.id, { is: 'asking' }, is);
       else return;
       moved();
@@ -151,7 +169,7 @@ export const handsIn =
         handed.add(one.id);
         const { chainId, token, address: to } = door;
         const said = await by
-          .pay({ id, owner: one.owner.toLowerCase(), to, amount, chainId, token })
+          .pay({ id, owner: one.owner.toLowerCase(), to, amount, chainId, token, ...(ours(one.owner) ? {} : { brought: true }) })
           .catch((): HandedIn => ({ is: 'lost' }));
         if (said.is !== 'no') {
           stands(kept, kept.of(one.id)!, said.is === 'lost' ? null : said);
@@ -159,14 +177,18 @@ export const handsIn =
         }
         handed.delete(one.id);
         const { refused, words } = said;
-        // Its time is over, or it was taken back: under that id nothing goes any more.
-        if (refused === 'next.wallet_rejected' || refused === 'personal_pay.over') end(kept, one.id, words, { sentAt: null });
+        // Its time is over, or it was taken back: under that id nothing goes any more. One that is halfway to trading still waits for their signature.
+        const isHalfway = one.onward && one.passed !== null;
+        if ((refused === 'next.wallet_rejected' && !isHalfway) || refused === 'personal_pay.over')
+          end(kept, one.id, words, { sentAt: null });
         else kept.change(one.id, { is: 'sign', sentAt: null, why: words });
         return { refused, words };
       },
       /** What became of one that was handed in. */
       async looks(kept: Book, one: Entry): Promise<void> {
-        stands(kept, one, await by.became(one.by!, one.sentAt ?? one.at).catch(() => null));
+        const fate = await by.became(one.by!, one.sentAt ?? one.at).catch(() => null);
+        const isFinal = fate?.is === 'there' && (fate.final || (await stays(one.owner, one.door!.chainId, fate.tx).catch(() => false)));
+        stands(kept, one, isFinal ? { ...fate, final: true } : fate);
       },
     };
   };

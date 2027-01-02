@@ -37,6 +37,11 @@ export const asksThem = (): boolean => {
   const held = walletNow.read().connected;
   return !!held && !isOurs(held);
 };
+/** Its name. Null: the open one is ours, or none is open. */
+export const broughtName = (get: Get): string | null => {
+  const held = get(walletNow).connected;
+  return held && !isOurs(held) ? walletName(held.info.name) : null;
+};
 const LISTEN_MS = 5_000;
 /** Whether it lets this page in without a question. */
 async function letsIn(one: DiscoveredWallet): Promise<boolean> {
@@ -161,6 +166,8 @@ export function shutNow(get: Get = (one) => one.read()): { name: string; line: s
     other: otherWay(wallets),
   };
 }
+/** The one we made, opened from a press that says so. Where this browser has none of ours, the card has every way on. */
+export const openOurs = (): Promise<void> => otherWay(walletNow.read().wallets).start();
 type OtherWay = { words: string; start(): Promise<void> };
 /** Beside what their open or chosen wallet asks: the one we made opens at once, and where that one is open or there is none the card has every way on. */
 function otherWay(wallets: readonly DiscoveredWallet[]): OtherWay {
@@ -169,11 +176,14 @@ function otherWay(wallets: readonly DiscoveredWallet[]): OtherWay {
     ? { words: `Use your ${OWN}`, start: async () => void (await use(own)) }
     : { words: 'Use another wallet', start: async () => pick(true) };
 }
-/** The open wallet was never connected for trading, so the exchange's answer for it is nobody's to see: said where the balance would stand. */
-export function neverConnected(get: Get): { words: string; other: OtherWay } | null {
+/** The open wallet was never connected for trading, so the exchange's answer for it is nobody's to see: said where the balance would stand. `refused`: why the last press didn't change that. */
+export function neverConnected(get: Get, refused: string | null = null): { words: string; other: OtherWay } | null {
   const { wallets, connected: held } = get(walletNow);
   return held
-    ? { words: `${isOurs(held) ? `Your ${OWN}` : walletName(held.info.name)} isn’t connected for trading yet.`, other: otherWay(wallets) }
+    ? {
+        words: refused ?? `${isOurs(held) ? `Your ${OWN}` : walletName(held.info.name)} isn’t connected for trading yet.`,
+        other: otherWay(wallets),
+      }
     : null;
 }
 

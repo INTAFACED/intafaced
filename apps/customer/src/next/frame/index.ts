@@ -3,7 +3,7 @@
  * shares its sums with it (`ui/desk/boxes/`), so both put every box on the same pixel. It also keeps where the boxes stand, for the first picture of the
  * next visit.
  */
-import { type Desk, type Desks, deskAt, desksOn, kinds, knows, read } from '../ui/desk/boxes/desks';
+import { beginsOn, comesTo, type Desk, type Desks, deskAt, desksOn, kinds, knows, read } from '../ui/desk/boxes/desks';
 import { groups, stand } from '../ui/desk/boxes/layout';
 import type { Frame, Who } from './frame';
 import { h } from './h';
@@ -25,11 +25,14 @@ export default function dress(frame: Frame): void {
       }
     };
   /** The desk this person comes back to, or the one everybody begins on: what `Bench` (`boxes/Boxes.tsx`) and its store open. */
-  const deskOf = (who: Who): Desks => {
-    const { desks } = read(own(who, 'desk:boxes'), kinds, { layouts: own(who, 'desk:my-layouts') }),
+  const deskOf = (who: Who, w: number): Desks => {
+    const raw = own(who, 'desk:boxes'),
+      { desks } = read(raw, kinds, { layouts: own(who, 'desk:my-layouts') }),
       film = frame.film(),
-      on = film ?? 'open';
-    return (frame.own(who, 'desk:boxes') === null || film !== null) && desks.all.some((one) => one.id === on) ? { ...desks, on } : desks;
+      on = film ?? beginsOn(w);
+    return (frame.own(who, 'desk:boxes') === null || film !== null) && desks.all.some((one) => one.id === on)
+      ? { ...desks, on }
+      : comesTo(raw, desks, w);
   };
   const timesOf = (who: Who): readonly string[] => {
     const mine = own(who, 'desk:chart-favourites');
@@ -48,7 +51,7 @@ export default function dress(frame: Frame): void {
       area = measure(),
       film = frame.film();
     if (!area.w || !area.h) return;
-    const desks = deskOf(who),
+    const desks = deskOf(who, area.w),
       desk = deskAt(desksOn(desks), area.w, area.h, kinds),
       all: Known = { desks, desk, who: frame.said ? who : undefined, market: market(), times: timesOf(who), search };
     stands = all;
@@ -80,7 +83,12 @@ export default function dress(frame: Frame): void {
     const { who, area } = frame;
     // The places are those of a window of this size, and nobody's as long as nobody knows whose they are.
     if (who === undefined || !area.w || frame.drawn !== frame.size()) return;
-    const boxes = boxesOf(deskAt(desksOn(deskOf(who)), area.w, area.h, kinds), area.w, area.h).map(([, { x, y, w, h }]) => [x, y, w, h]);
+    const boxes = boxesOf(deskAt(desksOn(deskOf(who, area.w)), area.w, area.h, kinds), area.w, area.h).map(([, { x, y, w, h }]) => [
+      x,
+      y,
+      w,
+      h,
+    ]);
     try {
       localStorage.setItem(
         `intafaced.next.${who ?? 'visitor'}.desk:stood`,

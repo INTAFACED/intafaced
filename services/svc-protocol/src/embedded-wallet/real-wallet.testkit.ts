@@ -56,6 +56,7 @@ export function realWallets(of: RealWallets) {
     pauses: of.pauses,
     signIns: of.signIns,
     now: of.now,
+    isCoin: () => false,
     keeperOn: () => of.keeper,
     tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || ((await of.tightens?.(call)) ?? false),
     keptBack: of.keptBack ?? (async () => null),

@@ -12,10 +12,9 @@ function parts(room: number, sizes: readonly number[]): number[] {
   return out;
 }
 
-/** Each box as `[x, y, w, h]`, for a desk of `w` by `h`. None for a window so small that the desk leaves boxes out. */
+/** Each box as `[x, y, w, h]`, for a desk of `w` by `h`. None for a window so small that the desk leaves boxes out, or so wide that it is another desk. */
 export function begins(w: number, h: number): number[][] {
   const wide = w >= 1850,
-    ultra = w >= 3000,
     many = wide ? 3 : 2,
     fit = (least: number, of: number, most: number): number => Math.round(Math.min(most, Math.max(least, of))),
     rail = wide ? fit(244, (w + 8) * 0.1145, 330) : fit(214, (w + 8) * 0.157, 246),
@@ -34,23 +33,23 @@ export function begins(w: number, h: number): number[][] {
         x += s + 4;
       }
     };
-  if (w < 1250 || foot < 174) return out;
-  if (ultra) lists.push(fit(217, (w + 8) * 0.086, 252));
+  // An ultrawide begins on the Pro desk (`beginsOn`), and the desk's own sums draw that.
+  if (w < 1250 || w >= 3000 || foot < 174) return out;
   row(0, 0, 183, [rail]);
   row(0, 187, high - 187, [rail]);
   row(left, 0, bar, [main - left]);
   // The chart in front, what is open beside it, and the lists.
   const room = main - left - lists.reduce((a, b) => a + b + 4, 4),
-    small = Math.max(ultra ? 524 : 260, parts(room, [1000, ultra ? 980 : wide ? 470 : 380])[1]!),
+    small = Math.max(260, parts(room, [1000, wide ? 470 : 380])[1]!),
     large = room - small;
   row(left, top, high - top, [large]);
   let y = top;
   for (const tall of parts(high - top - 4 * (many - 1), Array<number>(many).fill(1))) {
-    row(left + large + 4, y, tall, ultra ? parts(small - 4, [1, 1]) : [small]);
+    row(left + large + 4, y, tall, [small]);
     y += tall + 4;
   }
   row(left + room + 8, top, high - top, lists);
-  const feet = ultra ? [150, 110, 110] : wide ? [165, 100] : [1];
+  const feet = wide ? [165, 100] : [1];
   row(0, high + 4, foot, parts(main - 4 * (feet.length - 1), feet));
   row(main + 4, 0, h, [ticket]);
   return out;

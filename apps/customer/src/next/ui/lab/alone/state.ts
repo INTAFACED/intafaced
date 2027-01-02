@@ -1,8 +1,7 @@
 /** What somebody does with an idea that trades by itself, the same on the desktop and on the phone. Only a press starts, stops or moves anything. */
-import { noBetter } from '../../../base/cents.ts';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aloneAsked } from '../../../base/alone-of.ts';
-import { ALONE_LOST, backWords } from '../../../base/also-said.ts';
+import { ALONE_LOST, backWords, cameBack } from '../../../base/also-said.ts';
 import { coverOf } from '../../../base/cover.ts';
 import { sub } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
@@ -50,7 +49,7 @@ const ANY: Room = { mostEach: null, least: null, leaves: null, lies: null, times
 const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: string; good: boolean } =>
   a.ok
     ? {
-        words: backWords(a.amount === null ? null : exact(noBetter(a.amount), false), a.permission),
+        words: backWords(a.amount === null ? null : exact(cameBack(a.amount)!, false), a.permission),
         good: true,
       }
     : { words: a.words, good: false };
@@ -81,6 +80,7 @@ export function useAlone(plug: Plug) {
     may = useLive(part?.may ?? NOT_YET),
     now = useLive(part?.now ?? NOT_YET),
     runs = useLive(part?.runs ?? NOT_YET),
+    isVisitor = known(useLive(plug.who ?? NOT_YET))?.as === 'visitor',
     account = known(useLive(plug.account)),
     markets = known(useLive(plug.markets)),
     asked = useSyncExternalStore(aloneAsked.watch, aloneAsked.last, aloneAsked.last);
@@ -189,6 +189,8 @@ export function useAlone(plug: Plug) {
     now,
     runs,
     list,
+    /** Why their list can’t be read. Null: it was, it is on its way, or nobody is signed in who could have one. */
+    unread: runs.is === 'unknown' && !isVisitor ? runs.why : null,
     view,
     look,
     run,
@@ -259,7 +261,7 @@ export function useAlone(plug: Plug) {
         /** What of its money lies in its account, and what goes in. */ goes: means && goes(means),
         /** What would be signed now. */ ready,
         missing: asksMore
-          ? 'One of this idea stands already. Say that you want another one.'
+          ? 'This idea is already running. Confirm that you want another one.'
           : form
             ? missingIn(form, test, know, of, asksSize)
             : null,
@@ -306,7 +308,7 @@ export function useAlone(plug: Plug) {
                   },
                 }));
                 return {
-                  words: `${isKnown ? 'These trades are far larger than those of its test.' : 'The lab says more about this test than this page did.'} Say yes to that first. Nothing more was signed.`,
+                  words: `${isKnown ? 'These trades are far larger than in its backtest.' : 'There is a new warning about this backtest.'} Accept that first. Nothing more was signed.`,
                   good: false,
                 };
               }
@@ -367,10 +369,7 @@ export function useAlone(plug: Plug) {
         void press(
           'wallet',
           () => part.endWallet(elsewhere),
-          (a) =>
-            a.ok
-              ? { words: 'You signed it. The network is writing it down, and this page says so as soon as it did.', good: true }
-              : { words: a.words, good: false },
+          (a) => (a.ok ? { words: 'Signed. Waiting for network confirmation.', good: true } : { words: a.words, good: false }),
         );
     },
     /** `isOver`: its permission had ended already, so it begins again. */
@@ -382,7 +381,7 @@ export function useAlone(plug: Plug) {
           (a) =>
             a.ok
               ? {
-                  words: isOver ? 'It trades again, with the same amounts as before.' : 'It goes on, with the same amounts as before.',
+                  words: isOver ? 'Trading again, with the same amounts as before.' : 'Continues with the same amounts as before.',
                   good: true,
                 }
               : { words: a.words, good: false },

@@ -271,6 +271,88 @@ it('the same title with every amount a cent higher: what each got is said, and o
   expect(page.text('.the-list')).toContain(`got ${people[0]!.amount} today, July 2098`);
 });
 
+// Catches: at 400 lines a fault, a changed line or somebody who wasn't paid stands hundreds of rows below what people see, and the sum is gone
+// because of one line.
+it('400 people: the faults on top with the sum beside them, what changed on top for the second person, and a file with who got what', async ({
+  firm,
+  open,
+}) => {
+  const { page, wallets } = await firm('Four Hundred');
+  const people = w.people(400).map((p) => ({ ...p, amount: '12.5' }));
+  const rows = people.map((p) => [p.name, p.address as string, p.reference, p.amount]);
+  rows[250]![3] = '1,234.56';
+  rows[300]![3] = '1.234,56';
+  rows[349]![1] = '0x12';
+  rows[399]![3] = '';
+  const lines = ['name;address;reference;amount', ...rows.map((r) => r.join(';'))];
+  lines.splice(121, 0, '');
+  await check(page, 'Everybody', lines.join('\r\n'));
+  await page.sees('To fix first', '.now');
+  const rowsNow = page.all('.the-list .row').map((r) => Number(r.dataset.line));
+  expect(rowsNow.slice(0, 5)).toEqual([253, 303, 352, 402, 2]);
+  // 397 times 12.50 can be read, and the page says what is missing in it.
+  expect(amountIn(page.text('.hero .fig'))).toBe(parseAmount('4962.5'));
+  expect(page.text('.hero .read')).toContain('No total yet: 3 amounts');
+  // With both signs in it an amount has one meaning only, and that is one press away.
+  for (const line of [253, 303])
+    page
+      .all(`.the-list .row[data-line="${line}"] .why button`)
+      .find((b) => b.textContent === '1234.56')
+      .click();
+  await page.fill('[aria-label="address, line 352"]', people[349]!.address);
+  await page.fill('[aria-label="amount, line 402"]', '7.25');
+  const all = parseAmount('12.5') * 397n + parseAmount('1234.56') * 2n + parseAmount('7.25');
+  expect(amountIn(page.text('.recheck .then'))).toBe(all);
+  await page.press('Check again');
+  await page.sees('It takes a second person', '.now');
+  expect(amountIn(page.text('.hero .fig'))).toBe(all);
+  await page.press('Take my second practice wallet and go on');
+  await page.press('Open the approval page');
+  await page.press('as the firm’s owner');
+  await page.sees('1 of 2', '.now');
+
+  // The second person has looked at it. Then one amount far down in it is another one.
+  const second = await open(w.server.url, { path: page.path, wallets });
+  await second.sees('Do you approve this list?');
+  const key = JSON.parse(page.window.sessionStorage.getItem('payout-desk:session') ?? 'null');
+  const [payout] = await w.sql<{ id: string }[]>`SELECT id FROM payouts WHERE title = 'Everybody'`;
+  const now = people.map(({ name, address, reference }, i) => ({ name, address, reference, amount: i === 380 ? '13' : '12.5' }));
+  const changed = await w.ok('POST', `/v1/payouts/${payout!.id}/list`, { key, body: { version: 2, list: { lines: now } } });
+  await w.ok('POST', `/v1/payouts/${payout!.id}/request`, { key, body: { version: changed.version, acceptWarnings: changed.warnings } });
+  await second.sees('The firm has changed this list since you opened it');
+  expect(second.all('.the-list .row')[0].textContent).toContain('Person 251');
+  expect(second.signed).toEqual([]);
+  await second.press('I have looked at the new list');
+  await second.press('as the firm’s owner');
+  await second.sees('1 of 2', '.now');
+  const unlucky = people[200]!;
+  await w.chain.block(unlucky.address);
+  await second.press('as the second approver');
+  await second.sees('Came back: ', '.now');
+
+  const received = await w.received();
+  for (const l of now) expect(received.get(l.address), l.name).toEqual(l.address === unlucky.address ? undefined : [usdc(l.amount)]);
+  await page.press('Back to the desk');
+  await page.sees('399 of 400 paid, 1 came back', '.now');
+  expect(page.all('.the-list .row')[0].textContent).toContain(unlucky.name);
+  const file = await (
+    await fetch(`${w.server.url}/v1/payouts/${payout!.id}/statement.csv`, { headers: { authorization: `Bearer ${key}` } })
+  ).text();
+  const got = file
+    .trim()
+    .split('\r\n')
+    .slice(1)
+    .map((r) => r.split(','));
+  expect(got).toHaveLength(400);
+  expect(got.filter((r) => r[6] !== 'paid').map((r) => [r[1], r[5]])).toEqual([[unlucky.name, '0']]);
+});
+
+it('a list that costs more than the wallet holds says so before anybody is asked', async ({ firm }) => {
+  const { page } = await firm('Short');
+  await check(page, 'Too much', csv(w.people(2).map((p) => ({ ...p, amount: '6000' }))));
+  await page.sees('The wallet holds 10,000.00 USDC. 2,000.00 USDC are missing', '.now');
+});
+
 it('something new in the list since it was opened: the answer stays to be read, and a withdrawn payout goes on', async ({ firm }) => {
   const { page } = await firm('Two Tabs');
   const people = w.people(2);
@@ -334,6 +416,39 @@ it('whoever has a desk in this browser is welcomed back by its name after the br
   await elsewhere.fill('.door input', 'Another name');
   await elsewhere.press('Sign in with wallet');
   await elsewhere.sees('This wallet has a desk already: Quiet Works.', 'body');
+});
+
+// Catches: a button that says it ended a key or a webhook and didn't, or that ended another one than the one in its row.
+it('a key that is shut opens nothing from then on, the other one goes on, and a webhook that is removed is gone', async ({ firm }) => {
+  const { page } = await firm('Keyring');
+  await page.press('Settings');
+  const made = async (words: string): Promise<string> => {
+    const before = page.text('.once code');
+    await page.press(words);
+    return page.until('the key', () => page.text('.once code') !== before && page.text('.once code'));
+  };
+  const keys = [await made('New key'), await made('New key that may only add lists')];
+  const rowOf = (words: string) => page.all('.mine .kv').find((row) => row.textContent.includes(words));
+  const endingOf = (key: string) => `…${key.slice(-4)}`;
+  const answers = async () => Promise.all(keys.map(async (key) => (await w.call('GET', '/v1/payouts', { key })).status));
+  expect(await answers()).toEqual([200, 200]);
+  const button = (words: string, which: string) => page.until(`"${which}" at ${words}`, () => rowOf(words)?.querySelector('button'));
+  (await button(endingOf(keys[0]!), 'Shut')).click();
+  await page.until('its row to go', () => !rowOf(endingOf(keys[0]!)));
+  expect(await answers()).toEqual([401, 200]);
+  expect(rowOf(endingOf(keys[1]!))).toBeTruthy();
+
+  const url = `http://${w.firmServer.host}/keyring`;
+  await page.fill('[aria-label="Address of your server"]', url);
+  await page.press('Send messages to my server');
+  const session = JSON.parse(page.window.sessionStorage.getItem('payout-desk:session') ?? 'null');
+  const hooks = async () =>
+    (await w.ok<{ webhooks: { url: string }[] }>('GET', '/v1/webhooks', { key: session })).webhooks.map((x) => x.url);
+  const remove = await button(url, 'Remove');
+  expect(await hooks()).toEqual([url]);
+  remove.click();
+  await page.until('its row to go', () => !rowOf(url));
+  expect(await hooks()).toEqual([]);
 });
 
 it('the list was changed while somebody read it: that page signs nothing', async ({ firm, open }) => {

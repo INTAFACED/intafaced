@@ -1,35 +1,11 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { isExplicitDevOrTest } from '@intafaced/config';
-import { getAddress as toChecksum, verifyMessage, type Address, type Hex } from 'viem';
-import { createSiweMessage, generateSiweNonce } from 'viem/siwe';
 
 export const WALLET_SESSION_UNSET = 'protocol.wallet_session_unset' as const;
 export const WALLET_SESSION_ORIGIN_UNLISTED = 'protocol.wallet_session_origin_unlisted' as const;
 export const WALLET_CHALLENGE_INVALID = 'protocol.wallet_challenge_invalid' as const;
 export const WALLET_SIGNATURE_NOT_OWNER = 'protocol.wallet_signature_not_owner' as const;
-const WALLET_SESSION_INVALID = 'protocol.wallet_session_invalid' as const;
-
-export type WalletSessionRefusalCode =
-  | typeof WALLET_SESSION_UNSET
-  | typeof WALLET_SESSION_ORIGIN_UNLISTED
-  | typeof WALLET_CHALLENGE_INVALID
-  | typeof WALLET_SIGNATURE_NOT_OWNER
-  | typeof WALLET_SESSION_INVALID;
-
-export class WalletSessionRefusedError extends Error {
-  constructor(
-    readonly code: WalletSessionRefusalCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'WalletSessionRefusedError';
-  }
-}
-
-const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const WALLET_SESSION_SECRET_MIN = 32;
-
-const STATEMENT = 'Open your INTAFACED wallet address book. This proves you own this address. It grants no permission and moves no funds.';
 
 export interface WalletSessionSetting {
   readonly secret: string;
@@ -71,15 +47,6 @@ export function walletSessionFromSetting(
   return { secret: s, ttlSeconds, origins: parsed };
 }
 
-function requireSetting(setting: WalletSessionSetting | null): WalletSessionSetting {
-  if (!setting)
-    throw new WalletSessionRefusedError(
-      WALLET_SESSION_UNSET,
-      'Wallet sessions are not configured (secret, lifetime or origins unset), so the address book cannot be opened.',
-    );
-  return setting;
-}
-
 export type SealPurpose = 'challenge' | 'session' | 'venue-challenge';
 type Purpose = SealPurpose;
 function key(secret: string, purpose: Purpose): Buffer {
@@ -105,120 +72,8 @@ export function unseal(secret: string, purpose: Purpose, token: string): Record<
   }
 }
 
-interface ChallengeFields {
-  readonly address: Address;
-  readonly chainId: number;
-  readonly origin: string;
-  readonly nonce: string;
-  readonly issuedAt: number;
-  readonly expiresAt: number;
-}
-
-function walletSessionMessage(fields: ChallengeFields): string {
-  const origin = new URL(fields.origin);
-  return createSiweMessage({
-    domain: origin.host,
-    address: fields.address,
-    statement: STATEMENT,
-    uri: origin.origin,
-    version: '1',
-    chainId: fields.chainId,
-    nonce: fields.nonce,
-    issuedAt: new Date(fields.issuedAt),
-    expirationTime: new Date(fields.expiresAt),
-  });
-}
-
 export interface WalletChallenge {
   readonly message: string;
   readonly challenge: string;
   readonly expiresAt: Date;
-}
-
-export function issueWalletChallenge(
-  setting: WalletSessionSetting | null,
-  chainId: number,
-  input: { address: string; origin: string },
-  now: Date = new Date(),
-): WalletChallenge {
-  const current = requireSetting(setting);
-  let origin: string;
-  try {
-    origin = new URL(input.origin).origin;
-  } catch {
-    origin = '';
-  }
-  if (!origin || !current.origins.includes(origin))
-    throw new WalletSessionRefusedError(WALLET_SESSION_ORIGIN_UNLISTED, 'Wallet messages are not written for this page’s origin.');
-  const fields: ChallengeFields = {
-    address: toChecksum(input.address),
-    chainId,
-    origin,
-    nonce: generateSiweNonce(),
-    issuedAt: now.getTime(),
-    expiresAt: now.getTime() + WALLET_CHALLENGE_TTL_MS,
-  };
-  const challenge = seal(current.secret, 'challenge', {
-    a: fields.address,
-    c: fields.chainId,
-    o: fields.origin,
-    n: fields.nonce,
-    i: fields.issuedAt,
-    e: fields.expiresAt,
-  });
-  return { message: walletSessionMessage(fields), challenge, expiresAt: new Date(fields.expiresAt) };
-}
-
-function readChallenge(secret: string, token: string): ChallengeFields | null {
-  const p = unseal(secret, 'challenge', token);
-  if (!p) return null;
-  const { a, c, o, n, i, e } = p;
-  if (typeof a !== 'string' || typeof c !== 'number' || typeof o !== 'string' || typeof n !== 'string') return null;
-  if (typeof i !== 'number' || typeof e !== 'number') return null;
-  return { address: a as Address, chainId: c, origin: o, nonce: n, issuedAt: i, expiresAt: e };
-}
-
-export interface WalletSession {
-  readonly session: string;
-  readonly address: Address;
-  readonly expiresAt: Date;
-}
-
-export async function openWalletSession(
-  setting: WalletSessionSetting | null,
-  chainId: number,
-  input: { challenge: string; signature: string },
-  now: Date = new Date(),
-): Promise<WalletSession> {
-  const current = requireSetting(setting);
-  const fields = readChallenge(current.secret, input.challenge);
-  if (!fields || fields.chainId !== chainId || now.getTime() >= fields.expiresAt || !current.origins.includes(fields.origin))
-    throw new WalletSessionRefusedError(WALLET_CHALLENGE_INVALID, 'This sign-in message is not valid any more. Ask for a new one.');
-  let verified = false;
-  try {
-    verified = await verifyMessage({
-      address: fields.address,
-      message: walletSessionMessage(fields),
-      signature: input.signature as Hex,
-    });
-  } catch {
-    verified = false;
-  }
-  if (!verified) throw new WalletSessionRefusedError(WALLET_SIGNATURE_NOT_OWNER, 'The signature does not come from this wallet address.');
-  const expiresAt = now.getTime() + current.ttlSeconds * 1000;
-  const session = seal(current.secret, 'session', { a: fields.address, c: chainId, i: now.getTime(), e: expiresAt });
-  return { session, address: fields.address, expiresAt: new Date(expiresAt) };
-}
-
-export function walletSessionOwner(setting: WalletSessionSetting | null, chainId: number, token: string, now: Date = new Date()): Address {
-  const current = requireSetting(setting);
-  const p = unseal(current.secret, 'session', token);
-  const invalid = new WalletSessionRefusedError(WALLET_SESSION_INVALID, 'Your wallet session ended. Sign again to open your address book.');
-  if (!p || typeof p.a !== 'string' || typeof p.e !== 'number' || p.c !== chainId) throw invalid;
-  if (now.getTime() >= p.e) throw invalid;
-  try {
-    return toChecksum(p.a);
-  } catch {
-    throw invalid;
-  }
 }

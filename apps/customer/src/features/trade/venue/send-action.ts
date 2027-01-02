@@ -171,6 +171,8 @@ export interface Acting {
   /** Read again while an action runs: the key may be replaced or dropped in between. */
   readonly session: () => SessionSigning | null;
   readonly say: (words: ActionWords) => string;
+  /** In a frozen account, where our service signs what only closes: the key it does that with, once the wallet has confirmed it. */
+  readonly closing?: () => Promise<DeskSigner | ActionResult>;
   /** Why this action can't go out right now, said before anything is asked or signed. */
   readonly refusal?: (intent: VenueIntent) => ActionResult | null;
 }
@@ -253,6 +255,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
   const signatures = new Map<string, KeptSignature>();
   const refusedBeforeSend = new Set<string>();
   const promptedHere = new Set<string>();
+  /** Keys that our service holds. What they are to sign goes back to it unsigned. */
+  const atService = new Set<string>();
   /** What was sent and has no answer yet. Only the exchange's own answer ends it: whatever goes wrong with a second try says nothing about it. */
   const lost = new Map<string, Extract<ActionResult, { kind: 'unknown' }>>();
 
@@ -291,6 +295,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     expects: ExpectedOwnerAction | undefined = approvalOf(intent),
   ): Promise<KeptSignature | ActionResult> => {
     const { say } = now;
+    if (atService.has(signer.address)) return { digest: p.digest, signature: '0x', signedBy: signer.address };
     if (signer.role === 'agent') {
       const live = now.session()?.live ?? null;
       if (!live || live.address.toLowerCase() !== signer.address.toLowerCase())
@@ -316,6 +321,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       kind: 'typedData',
       typedData: walletTypedData(p.typedData),
       ...(intent?.kind === 'approve_builder_fee' ? { purpose: say('Approve our fee') } : {}),
+      // The exchange takes this one as a hash. A wallet signs a hash only when somebody says what it stands for, and that is worked out again there.
+      ...(intent?.kind === 'set_referrer' ? { hashed: { kind: 'name_referrer', code: intent.code, nonce: p.nonce } } : {}),
     });
     if (signed.status === 'rejected') return { kind: 'rejected' };
     if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
@@ -386,6 +393,10 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     return memory.leaving(leave, proof, () => around(send, proof));
   };
 
+  /** Whoever pressed hears what broke from the press itself. Here it is only written down, as with any fault of the app. */
+  const ended = (key: string, job: Promise<ActionResult>): void =>
+    void job.finally(() => inFlight.delete(key)).catch((why: unknown) => globalThis.reportError?.(why));
+
   const run: RunAction = (intent, opts = {}) => {
     const key = keyOf(intent, opts.actionKey);
     const cancel = isCancel(intent);
@@ -406,8 +417,11 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       const refusal = now.refusal?.(intent);
       if (refusal) return refusal;
       const choice = chooseSigner(signedKindOf(intent), owner, now.session(), signers.get(key), intent);
-      if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: say('Session needed'), beforeWallet: true };
-      const signer = choice.signer;
+      const closing = 'needs' in choice && choice.needs === 'closing' ? await now.closing?.() : undefined;
+      if (closing && 'kind' in closing) return closing;
+      if (closing) atService.add(closing.address);
+      const signer = closing ?? ('signer' in choice ? choice.signer : null);
+      if (!signer) return { kind: 'refused', code: SESSION_NEEDED, message: say('Session needed'), beforeWallet: true };
       const leave = await memory.before({ intent, key, whole: opts.whole, venueId: opts.venueId });
       if (!isLeave(leave)) return leave;
       await freeAgain(intent);
@@ -493,7 +507,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       },
     );
     inFlight.set(key, job);
-    void job.finally(() => inFlight.delete(key));
+    ended(key, job);
     return job;
   };
 
@@ -542,7 +556,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       });
     })();
     inFlight.set(key, job);
-    void job.finally(() => inFlight.delete(key));
+    ended(key, job);
     return job;
   };
 

@@ -188,7 +188,7 @@ describe('the permission under which a strategy trades', () => {
         for (const ask of [mine, { runId }, mine])
           await expect(caller.renew(ask)).rejects.toMatchObject({
             code: 'SERVICE_UNAVAILABLE',
-            message: expect.stringContaining('nothing new to sign'),
+            message: expect.stringContaining('Nothing new to sign'),
           });
         // Until the exchange has the new one, the old one goes on.
         await next('flat');
@@ -231,7 +231,7 @@ describe('the permission under which a strategy trades', () => {
       refusal: { venueId: 'practice', code: 'venue_rejected', detail: 'TEST: not taken' },
       asOf: w.now(),
     });
-    const refused = { code: 'BAD_REQUEST', message: expect.stringContaining('Ask for a new one') };
+    const refused = { code: 'BAD_REQUEST', message: expect.stringContaining('Sign a new one') };
     await expect(caller.renew({ runId, signed: await signed(w, first) })).rejects.toMatchObject(refused);
     w.wire.submit = null;
     const { sign } = await caller.renew({ runId });

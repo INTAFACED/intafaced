@@ -4,7 +4,7 @@
  */
 import type { Dec, Draft, Exit, Known, Position } from '../plug.ts';
 import { cmp, div, isDec, mul, plain, round, sub, toAtoms, toStep } from './dec.ts';
-import { stopCap } from './stop-words.ts';
+import { stopCap, stopNoun } from './stop-words.ts';
 
 type Of = Pick<Position, 'size' | 'stop' | 'fired' | 'guardsRead' | 'guards'>;
 export type Cover =
@@ -96,6 +96,43 @@ export const unsureSays = ({ why }: Extract<Cover, { is: 'unsure' }>, guard: str
     : why === 'limit'
       ? `a fast move can jump over the ${guard}`
       : `the ${guard} may come after the liquidation`;
+/** What its sentence says of a trade that isn't covered (`unprotectedLine`). */
+export const saidAs = (cover: Cover | undefined): 'no-stop' | 'late-stop' | 'part-stop' | 'unsure-stop' | 'server-stop' =>
+  cover?.is === 'late'
+    ? 'late-stop'
+    : cover?.is === 'part'
+      ? 'part-stop'
+      : cover?.is === 'unsure'
+        ? cover.why === 'server'
+          ? 'server-stop'
+          : 'unsure-stop'
+        : 'no-stop';
+/** "BTC stop loss waits on our server and not at the exchange." `names`: one coin, or several in one phrase. */
+export const onOurServer = (names: string, many = false): string =>
+  many
+    ? `${names} ${stopNoun()}es wait on our server and not at the exchange.`
+    : `${names} ${stopNoun()} waits on our server and not at the exchange.`;
+/**
+ * A sentence made from the exchange's list alone: "Your BTC trade has no stop loss, so up to $600.60 stays behind it." Whoever made it knows of no stop that
+ * our server holds, and with one it isn't true. Every amount in it stays, because nobody can count on that stop.
+ */
+export function knowingOurs(words: string, cover: Cover | undefined): string {
+  if (cover?.is === 'unsure' && cover.why === 'server')
+    return words
+      .replace(/^(\S+) has no stop loss\./, (_, coin: string) => onOurServer(coin))
+      .replace(/^The (\S+) stop loss(?:es)? covers? only \S+ of \S+\.(?= |$)/, (_, coin: string) => onOurServer(`Part of the ${coin}`))
+      .replace(/ has no stop loss(?=, so up to )/, ' has its stop loss on our server and not at the exchange')
+      .replace(/ has a stop loss for only a part of it(?=, so up to )/, ' has part of its stop loss on our server and not at the exchange');
+  const has =
+    cover?.is === 'unread'
+      ? 'no stop loss at the exchange'
+      : cover?.is === 'part'
+        ? 'a stop loss for only a part of it'
+        : cover?.is === 'late'
+          ? 'a stop loss that doesn’t clear liquidation'
+          : null;
+  return has === null ? words : words.replace(/ has no stop loss(?=\.|, so up to )/, ` has ${has}`);
+}
 /** "122.39 of 130.34 ANT": what has no stop, out of all of it. `size` writes an amount the way the screen does. */
 export const openPart = ({ bare }: Extract<Cover, { is: 'part' }>, whole: Dec, coin: string, size: (x: Dec) => string): string =>
   `${size(bare)} of ${size(whole)} ${coin}`;

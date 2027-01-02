@@ -144,7 +144,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const restored = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'BTC long', exact: true }) });
   for (const [label, value] of [
     ['Now', '0.01 BTC'],
-    ['SL covers', 'all 0.01 BTC, at 57,000'],
+    ['Stop loss covers', 'all 0.01 BTC, at 57,000'],
     ['Take profit', 'all of it, at 63,000'],
   ]) {
     const line = restored.getByText(label, { exact: true }).locator('..');
@@ -213,12 +213,13 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
         .filter({ has: page.getByRole('textbox', { name: /^Sell (if the mark price falls to|when the mark price reaches)/ }) }),
       edited,
     );
-    const { hold, dialog } = await confirm('set the ' + what, edited);
+    const name = what === 'stop' ? 'Stop loss' : 'Take profit';
+    const { hold, dialog } = await confirm('move ' + name.toLowerCase(), edited);
     await expect(
       dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop loss' : 'Take profit') + ' at ' + BigInt(price).toLocaleString('en-US'))),
     ).toBeVisible();
     await hold.click({ delay: 1200 });
-    await expect(page.getByRole('heading', { name: 'Your ' + what + ' stands', exact: true })).toBeVisible(wait);
+    await expect(page.getByRole('heading', { name: name + ' placed', exact: true })).toBeVisible(wait);
   };
   await move('stop', '58000');
   await state(size, '58000', '63000');
@@ -242,7 +243,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await close(true);
   await state(size / 2n, '58000', '64000');
   const half = page.getByRole('dialog', { name: 'BTC position reduced', exact: true });
-  await expect(half.getByText('SL covers', { exact: true }).locator('..')).toContainText('all 0.005 BTC, at 58,000', wait);
+  await expect(half.getByText('Stop loss covers', { exact: true }).locator('..')).toContainText('all 0.005 BTC, at 58,000', wait);
   await expect(half.getByText('Take profit', { exact: true }).locator('..')).toContainText('all of it, at 64,000', wait);
   await show(page, '58000', '64000', size / 2n);
   await closeSheets();
@@ -250,10 +251,11 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const search = page.getByRole('combobox', { name: 'Search or say what to do' });
     await search.fill('BTC no ' + what);
     await button(page, 'Review').tap(wait);
-    const { hold, dialog } = await confirm('take the ' + what + ' away', edited);
-    await expect(dialog).toContainText('This takes your ' + what + ' away.');
+    const name = what === 'stop' ? 'Stop loss' : 'Take profit';
+    const { hold, dialog } = await confirm('remove ' + name.toLowerCase(), edited);
+    await expect(dialog).toContainText('This removes your ' + name.toLowerCase() + '.');
     await hold.click({ delay: 1200 });
-    await expect(page.getByRole('heading', { name: 'The ' + what + ' is gone', exact: true })).toBeVisible(wait);
+    await expect(page.getByRole('heading', { name: name + ' removed', exact: true })).toBeVisible(wait);
   };
   await remove('target');
   await state(size / 2n, '58000', null);

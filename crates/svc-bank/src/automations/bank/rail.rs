@@ -15,7 +15,7 @@ pub(super) fn whole(said: &Json, name: &str) -> Result<i64, Refusal> {
         .filter(|n: &i64| *n >= 0)
         .ok_or_else(invalid)
 }
-pub(super) fn rupiah(minor: i64) -> String {
+pub(crate) fn rupiah(minor: i64) -> String {
     let digits = minor.to_string();
     let mut out = String::from("Rp ");
     for (n, c) in digits.chars().enumerate() {
@@ -26,7 +26,7 @@ pub(super) fn rupiah(minor: i64) -> String {
     }
     out
 }
-/// One alarm for one thing, until it is over.
+/// One alarm for one thing, until it is over. What somebody here has settled isn't raised anew by the next look at the same thing.
 pub(super) fn alarm(
     d: &Deps<'_>,
     kind: &str,
@@ -37,7 +37,9 @@ pub(super) fn alarm(
     with(d.store(), |c| {
         match says {
             Some(says) => c.execute(
-                "INSERT INTO bank.shop_alarms(kind,ref,says,at_ms) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+                "INSERT INTO bank.shop_alarms(kind,ref,says,at_ms) SELECT $1::text,$2::text,$3::text,$4::int8
+                 WHERE NOT COALESCE((SELECT a.settled_by IS NOT NULL FROM bank.shop_alarms a
+                   WHERE a.kind=$1 AND a.ref=$2 ORDER BY a.id DESC LIMIT 1),false) ON CONFLICT DO NOTHING",
                 &[&kind, &about, &says, &now],
             ),
             None => c.execute(
@@ -72,14 +74,30 @@ const SILENCE: &str = "The partner that pays shops doesn’t answer. New payment
 const UNSURE: &str =
     "SELECT count(*) FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan
     WHERE s.unsure_ms IS NOT NULL AND o.stage NOT IN ('arrived','cancelled','returned','stopped')";
-/// Nobody starts a payment at a till while this is true.
+/// Nobody starts a payment at a till while this is true. Switching shops off ends the alarm and not its reason: once they are on again, a payment
+/// that was open then still has to have its end.
 pub(super) fn stopped(d: &Deps<'_>) -> Result<bool, Refusal> {
     with(d.store(), |c| {
         c.query_one(
-            "SELECT EXISTS(SELECT 1 FROM bank.shop_alarms WHERE kind='silence' AND ended_ms IS NULL)",
+            &format!(
+                "SELECT COALESCE((SELECT a.ended_ms IS NULL OR a.shops_off AND ({UNSURE} AND s.unsure_ms<=a.ended_ms)>0
+                 FROM bank.shop_alarms a WHERE a.kind='silence' ORDER BY a.id DESC LIMIT 1),false)"
+            ),
             &[],
         )
         .map(|r| r.get(0))
+        .map_err(|e| pg(&e))
+    })
+}
+/// Shops are switched off, so nobody waits for their partner. What is about it alone (`ref` empty) is over, and comes back with the first look if
+/// it still holds when they are switched on. What is about a payment stays.
+pub(crate) fn switched_off(d: &Deps<'_>) -> Result<(), Refusal> {
+    with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.shop_alarms SET ended_ms=GREATEST($1,at_ms),shops_off=true WHERE ref='' AND ended_ms IS NULL",
+            &[&d.now().0],
+        )
+        .map(|_| ())
         .map_err(|e| pg(&e))
     })
 }
@@ -94,16 +112,22 @@ pub(super) fn settled_late(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
         .map_err(|e| pg(&e))
     })
 }
+const GAVE_ALL: &str = "SELECT COALESCE(sum(r.minor),0)>=p.minor FROM bank.bank_plans p JOIN bank.bank_orders o ON o.plan=p.id
+    LEFT JOIN bank.shop_refunds r ON r.paid=o.id AND r.gave_ms IS NOT NULL WHERE p.id=$1::text::uuid GROUP BY p.minor";
 /// The shop was paid, and so was it another way: the customer has their dollars back, and somebody here asks the shop for its rupiah.
+/// It is over when the shop has given all of them back. Each look at the payment asks again, so it isn't raised anew after that.
 pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
-    alarm(
-        d,
-        "paid_twice",
-        plan,
-        Some(&format!(
-            "Payment {plan} reached its shop after the customer had paid another way. They have their dollars back; ask the shop for the rupiah."
-        )),
-    )?;
+    let gave_all = with(d.store(), |c| {
+        c.query_opt(GAVE_ALL, &[&plan])
+            .map(|r| r.is_some_and(|r| r.get(0)))
+            .map_err(|e| pg(&e))
+    })?;
+    let says = (!gave_all).then(|| {
+        format!(
+            "Payment {plan} reached its shop after the customer had paid another way. They have their dollars back."
+        )
+    });
+    alarm(d, "paid_twice", plan, says.as_deref())?;
     with(d.store(), |c| {
         c.execute(
             "UPDATE bank.shop_payments SET back_ms=$2 WHERE plan=$1::text::uuid AND back_ms IS NULL",
@@ -113,6 +137,28 @@ pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
         .map_err(|e| pg(&e))
     })
 }
+
+/// A shop gave rupiah back. If that was all of a payment that had been made twice, nobody has to ask it any more.
+pub(super) fn gave_back(d: &Deps<'_>, paid: &str) -> Result<(), Refusal> {
+    let done = with(d.store(), |c| {
+        c.query_opt(
+            "SELECT s.plan::text FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan WHERE o.id=$1::text::uuid",
+            &[&paid],
+        )
+        .and_then(|r| {
+            let Some(plan) = r.map(|r| r.get::<_, String>(0)) else {
+                return Ok(None);
+            };
+            let all = c.query_opt(GAVE_ALL, &[&plan])?;
+            Ok(all.is_some_and(|r| r.get(0)).then_some(plan))
+        })
+        .map_err(|e| pg(&e))
+    })?;
+    done.map_or(Ok(()), |plan| alarm(d, "paid_twice", &plan, None))
+}
+
+/// A doubt that comes sooner makes people pay twice, and nobody waits longer than that at a till.
+const DOUBTS: std::ops::RangeInclusive<i64> = 20_000..=300_000;
 
 impl Bank {
     /// How many payments the partner has and which day it is there, before this one goes there for the first time.
@@ -154,14 +200,15 @@ impl Bank {
         alarm(d, "rupiah_low", "", says.as_deref())
     }
 
-    /// The rupiah for one payment, set aside under its number before any dollars move. Asked again, it stays the same rupiah.
+    /// The rupiah for one payment, set aside under its number before any dollars move. Asked again, it stays the same rupiah. Gives how long
+    /// this partner may take before whoever stands at the till is told to pay another way: its exam measured that.
     pub(super) fn set_aside(
         &self,
         d: &Deps<'_>,
         id: &str,
         code: &str,
         minor: &str,
-    ) -> Result<(), Refusal> {
+    ) -> Result<i64, Refusal> {
         if stopped(d)? {
             return Err(not_now());
         }
@@ -176,7 +223,14 @@ impl Bank {
             .map_err(|_| not_now())?;
         Self::note_rupiah(d, &said)?;
         if field(&said, "state")? == "held" {
-            return Ok(());
+            // One that doesn't say how long it takes isn't paid through: nobody would know when to doubt.
+            return whole(&said, "doubtMs")
+                .ok()
+                .filter(|ms| DOUBTS.contains(ms))
+                .ok_or_else(|| {
+                    self.give_back(&id);
+                    not_now()
+                });
         }
         let says = format!(
             "A payment of {} was refused: the partner has too few rupiah. Nothing left the customer.",
@@ -196,6 +250,7 @@ impl Bank {
 
     /// Twice no answer: phones say that shops can't be paid before anybody scans. It is over once the partner answers and every open payment has its end.
     pub(super) fn watch(&self, d: &Deps<'_>) -> Result<(), Refusal> {
+        self.watch_rate(d)?;
         let ask = || self.ask(Json::obj([("op", Json::str("rupiah"))]));
         let Ok(said) = ask().or_else(|_| ask()) else {
             return alarm(d, "silence", "", Some(SILENCE));
@@ -208,6 +263,8 @@ impl Bank {
         })?;
         if open == 0 {
             alarm(d, "silence", "", None)?;
+        } else if stopped(d)? {
+            alarm(d, "silence", "", Some(SILENCE))?;
         }
         Ok(())
     }

@@ -448,6 +448,86 @@ describe('createLines live engine', () => {
       expect(said(lines)?.id).toBe(ID);
     });
 
+    // Catches: a Later that is forgotten because another order had the account read again.
+    describe('holds while the account is read again after an order', () => {
+      const ETH: Position = { ...BARE_SOL, market: 'ETH-PERP', size: '1', mark: '3000', entry: '3000', value: '3000', liquidation: '2800' };
+      const BAD = { down: '0.2', up: '0.2' };
+      const DAYS = { 'SOL-PERP': BAD, 'ETH-PERP': BAD };
+      /** Both put off, and the line watched as Home does. */
+      const bothPutOff = (first: readonly Position[] = [BARE_SOL, ETH]) => {
+        const made = makeDeps({ positions: first });
+        const worstDay = cell<Readonly<Record<string, WorstDayMove>>>(known(DAYS));
+        let whose = 'one';
+        const { lines } = createLines({ ...made.deps, worstDay, whose: () => whose });
+        const seen: (string | undefined)[] = [];
+        lines.now.watch(() => seen.push(said(lines)?.id));
+        lines.ignore(said(lines)!);
+        lines.ignore(said(lines)!);
+        expect(said(lines)).toBeNull();
+        seen.length = 0;
+        return { ...made, worstDay, lines, seen, other: () => (whose = 'two') };
+      };
+
+      it('while the coins’ year, the account or the dangers are on their way', () => {
+        const { worstDay, dangers, deps, seen, lines } = bothPutOff();
+        worstDay.set(known({}));
+        worstDay.set(known({ 'ETH-PERP': BAD }));
+        worstDay.set(known(DAYS));
+        const before = [deps.account.read(), dangers.read()] as const;
+        deps.account.set({ is: 'loading' });
+        deps.account.set(before[0]);
+        dangers.set({ is: 'loading' });
+        dangers.set(before[1]);
+        expect(said(lines)).toBeNull();
+        expect(seen).toEqual([]);
+      });
+
+      it('while its stops or the time it was opened are read, and when it was added to', () => {
+        const { positions, seen, lines } = bothPutOff();
+        positions.set(known([{ ...BARE_SOL, guardsRead: 'unknown' as const, guardsCome: true as const }, ETH]));
+        positions.set(
+          known([
+            { ...BARE_SOL, size: '0.3', openedAt: null },
+            { ...ETH, openedAt: null },
+          ]),
+        );
+        positions.set(known([{ ...BARE_SOL, size: '0.3' }, ETH]));
+        expect(said(lines)).toBeNull();
+        expect(seen).toEqual([]);
+      });
+
+      it('once it is known when the trade was opened', () => {
+        const { positions, lines } = bothPutOff([{ ...BARE_SOL, openedAt: null }, ETH]);
+        positions.set(known([BARE_SOL, ETH]));
+        expect(said(lines)).toBeNull();
+        positions.set(known([NEXT_SOL, ETH]));
+        expect(said(lines)?.id).toBe(ID);
+      });
+
+      it('but not for the next trade, for a danger that ended, or for somebody else', () => {
+        const next = bothPutOff();
+        next.worstDay.set(known({}));
+        next.positions.set(known([NEXT_SOL, ETH]));
+        next.worstDay.set(known(DAYS));
+        expect(said(next.lines)?.id).toBe(ID);
+
+        const turned = bothPutOff();
+        turned.positions.set(known([{ ...BARE_SOL, side: 'short' as const, liquidation: '95700', openedAt: null }, ETH]));
+        expect(said(turned.lines)?.id).toBe(ID);
+
+        const ended = bothPutOff();
+        ended.worstDay.set(known({ ...DAYS, 'SOL-PERP': { down: '0.01', up: '0.01' } }));
+        expect(said(ended.lines)).toBeNull();
+        ended.worstDay.set(known(DAYS));
+        expect(said(ended.lines)?.id).toBe(ID);
+
+        const other = bothPutOff();
+        other.other();
+        other.positions.set(known([{ ...BARE_SOL, openedAt: null }, ETH]));
+        expect(said(other.lines)?.id).toBe(ID);
+      });
+    });
+
     // Catches: whoever put a trade without a stop off is never told that it is about to be closed by force.
     it('names a trade again under 10% and under 5% from liquidation, once each, and anew only after it was well away', () => {
       const at = (room: string | null, over: Partial<Position> = {}): Position => ({ ...BARE_SOL, room, ...over });

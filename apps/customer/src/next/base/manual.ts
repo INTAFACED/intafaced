@@ -93,12 +93,28 @@ export function pageAsked(text: string): Head | null {
   if (about === said) return null;
   return heads.find(({ title, asked }) => [title, ...asked].some((one) => plain(one) === about)) ?? null;
 }
+/** The page for somebody who asks how to do a thing that Search then offers to do: "how do I close my trade". The thing stands first, this under it. */
+export const pageHow = (text: string): Head | null => pageAsked(text) ?? pageAsked(text.replace(/\b(?:my|the)\b/i, 'a'));
 /** A page is found by one of its words, or by the whole of a longer name: "pay my rent" holds words of several, and asks for none of them. */
 export const manualFits = (id: string, text: string): boolean => {
   const said = plain(text),
     page = heads.find((one) => `manual-${one.id}` === id);
   return !said.includes(' ') || (!!page && [page.title, ...page.asked].some((one) => plain(one).includes(said)));
 };
+/** These words are one of its own, whole: then it stands above the pages that only hold them, "phone" above "lost my phone". */
+export const manualNamed = (id: string, text: string): boolean => {
+  const said = plain(text),
+    page = heads.find((one) => `manual-${one.id}` === id);
+  return !!page && [page.title, ...page.asked].some((one) => plain(one) === said);
+};
+/** The place in Search of the page with this very title. Null: none has it, or people also type it to do that, "follow a trader". */
+export const manualTitled = (text: string): string | null => {
+  const said = plain(text),
+    page = heads.find(({ title, asked }) => plain(title) === said && !asked.some((one) => plain(one) === said));
+  return page ? `manual-${page.id}` : null;
+};
+/** The whole of it is what a page is called or asked by, "sell at a counter": no coin with an unknown name. */
+export const manualSays = (text: string): boolean => heads.some((one) => manualNamed(`manual-${one.id}`, text));
 /** Every page as a line of Search, under whatever else the words find. */
 export const manualPlaces = (): readonly Place[] =>
   heads.map(({ id, title, opens, asked }) => ({

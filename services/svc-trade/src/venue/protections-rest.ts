@@ -53,10 +53,11 @@ export function attachProtectionRoutes(
     return b !== null && typeof b === 'object' && !Array.isArray(b) ? (b as Record<string, unknown>) : {};
   };
 
-  app.get<{ Querystring: { owner?: string } }>(PROTECTIONS_PATH, privateRead, async (req, reply) => {
+  app.get<{ Querystring: { owner?: string; restsOn?: string } }>(PROTECTIONS_PATH, privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
-    return answer(reply, async (p) => ({ protections: await p.list(principal, req.query.owner ?? '') }));
+    const { owner = '', restsOn } = req.query;
+    return answer(reply, async (p) => ({ protections: await p.list(principal, owner, restsOn === 'engine' ? restsOn : undefined) }));
   });
 
   app.post(PROTECTIONS_PATH, letsKeys('trades', orderWrite), async (req, reply) => {

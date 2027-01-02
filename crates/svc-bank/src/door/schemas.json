@@ -2074,7 +2074,8 @@
         ["cap", 27],
         ["earnings", 470],
         ["owner", 504],
-        ["skip", 513]
+        ["skip", 513],
+        ["now", 571]
       ],
       "catchall": "strict"
     },
@@ -4226,7 +4227,8 @@
         ["nextMs", 505],
         ["shopCode", 527],
         ["warned", 549],
-        ["back", 553]
+        ["back", 553],
+        ["from", 561]
       ]
     },
     {
@@ -4425,7 +4427,8 @@
         ["id", 3],
         ["minor", 529],
         ["what", 530],
-        ["split", 541]
+        ["split", 541],
+        ["till", 563]
       ]
     },
     {
@@ -4480,12 +4483,16 @@
       "shape": [
         ["id", 3],
         ["name", 535],
-        ["pin", 536]
+        ["pin", 536],
+        ["till", 563]
       ]
     },
     {
       "t": "object",
-      "shape": [["id", 3]]
+      "shape": [
+        ["id", 3],
+        ["till", 563]
+      ]
     },
     {
       "t": "object",
@@ -4510,25 +4517,71 @@
       "shape": [
         ["id", 3],
         ["sale", 3],
-        ["minor", 529]
+        ["minor", 529],
+        ["till", 563]
       ]
     },
-    { "t": "string", "checks": [{ "k": "regex", "src": "/^[1-9]\\d{0,8}$/" }] },
-    { "t": "optional", "in": 543 },
-    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d{1,15}$/" }] },
-    { "t": "optional", "in": 545 },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[1-9]\\d{0,8}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 543
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{1,15}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 545
+    },
     {
       "t": "object",
       "shape": [
         ["day", 544],
         ["fromMs", 546],
-        ["toMs", 546]
+        ["toMs", 546],
+        ["till", 563]
       ]
     },
-    { "t": "string", "checks": [{ "k": "regex", "src": "/^[0-9A-Z]{4}$/" }] },
-    { "t": "optional", "in": 548 },
-    { "t": "string", "checks": [{ "k": "regex", "src": "/^(?:[01]\\d|2[0-3]):[0-5]\\d$/" }] },
-    { "t": "enum", "values": ["420", "480", "540"] },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[0-9A-Z]{4}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 548
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^(?:[01]\\d|2[0-3]):[0-5]\\d$/"
+        }
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["420", "480", "540"]
+    },
     {
       "t": "object",
       "shape": [
@@ -4539,7 +4592,167 @@
         ["most", 529]
       ]
     },
-    { "t": "optional", "in": 481 }
+    {
+      "t": "optional",
+      "in": 481
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^(?:0|[1-9]\\d{0,11})$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 554
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["counted", 555],
+        ["last", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["counted", 554],
+        ["staff", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529],
+        ["what", 530],
+        ["given", 529],
+        ["split", 541],
+        ["staff", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["counted", 554],
+        ["last", 3],
+        ["sure", 8],
+        ["staff", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["wallet"]
+    },
+    {
+      "t": "optional",
+      "in": 560
+    },
+    {
+      "t": "literal",
+      "values": ["usd"]
+    },
+    {
+      "t": "optional",
+      "in": 562
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["till", 563]]
+    },
+    {
+      "t": "optional",
+      "in": 570
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "trim"
+        },
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 64
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["till", 562],
+        ["name", 567]
+      ]
+    },
+    {
+      "t": "union",
+      "options": [568, 534]
+    },
+    {
+      "t": "nullable",
+      "in": 565
+    },
+    {
+      "t": "optional",
+      "in": 572
+    },
+    {
+      "t": "literal",
+      "values": ["week"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 574],
+        ["settled", 9],
+        ["reason", 575]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{1,18}$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "trim"
+        },
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 500
+        }
+      ]
+    }
   ],
   "inputs": {
     "addMoney.methods": 10,
@@ -4657,14 +4870,22 @@
     "bankPay.till": 531,
     "bankPay.tillRefund": 542,
     "bankPay.tillOffer": 552,
-    "bankPay.tillShop": 534,
+    "bankPay.tillShop": 569,
     "bankPay.tillHire": 537,
-    "bankPay.tillVoid": 538,
-    "bankPay.tillClose": 538,
+    "bankPay.tillVoid": 564,
+    "bankPay.tillAsk": 542,
+    "bankPay.tillAskNo": 564,
+    "bankPay.tillClose": 556,
     "bankPay.tillBook": 547,
     "bankPay.tillFire": 538,
     "bankPay.tillEnter": 539,
     "partnerPast": 517,
-    "cards.sale": 520
+    "cards.sale": 520,
+    "bankPay.tillDrawer": 557,
+    "bankPay.tillCash": 558,
+    "bankPay.tillCount": 559,
+    "bankPay.tillSales": 566,
+    "bankPay.tillDays": 566,
+    "ops.settleShopAlarm": 573
   }
 }

@@ -1,5 +1,5 @@
 /** The account on the phone: one tall sheet from the name, with a sheet above it for every change. */
-import type { JSX } from 'react';
+import { useCallback, useState, type JSX } from 'react';
 import { chosenName } from '../../base/named.ts';
 import { InShop } from '../../speech/in-shop.tsx';
 import { useSpeech } from '../../speech/speech.ts';
@@ -10,8 +10,10 @@ import { Begin } from './begin.tsx';
 import { Press } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
+import { useInTurn } from './in-turn.ts';
 import { isKept, KeptSheet, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
+import { MyData } from './my-data.tsx';
 import { WhatIsLeft } from './left.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
@@ -29,15 +31,90 @@ function NameShop({ act, go, back }: { act: Act; go(act: Act): void; back(): voi
     </>
   );
 }
+const NEWS = 3;
+/** The account itself. Each part comes once everything over it stands still (`in-turn.ts`). */
+function Account({ go, at }: { go(act: Act): void; at: number }): JSX.Element {
+  const open = useOpens(),
+    person = usePlug().person,
+    me = useKnown(person?.me),
+    standing = useKnown(person?.standing),
+    /** Somebody got in: then the steps stand right under how it is. */ broken = midway(standing),
+    [left, read] = useState(false),
+    wasRead = useCallback(() => read(true), []),
+    stands = useInTurn(left, NEWS),
+    trouble = (
+      <section>
+        <header>
+          <h2>{broken ? 'One thing after another' : 'If something is wrong'}</h2>
+        </header>
+        <Trouble go={go} />
+      </section>
+    );
+  return (
+    <div className={`sh-body you phone${stands > 2 ? '' : ' y-comes'}`}>
+      <h2 className="y-name">{chosenName(me?.handle) ?? 'Your account'}</h2>
+      <Safe go={go}>
+        <State go={go} />
+      </Safe>
+      <WhatIsLeft frozen={standing?.is === 'frozen'} phone read={wasRead} />
+      {stands > 0 ? (
+        <>
+          {broken ? trouble : null}
+          <Stranger />
+          <section>
+            <header>
+              <h2>What happened</h2>
+              <Press quiet small press={() => go({ do: 'news' })}>
+                All of it
+              </Press>
+            </header>
+            <News most={NEWS} open={(page) => open(page, at)} />
+          </section>
+        </>
+      ) : null}
+      {stands > 1 ? (
+        <>
+          <section>
+            <header>
+              <h2>Sign-in methods</h2>
+            </header>
+            <Ways go={go} />
+          </section>
+          <section>
+            <header>
+              <h2>Signed in now</h2>
+              <Others go={go} />
+            </header>
+            <In go={go} />
+          </section>
+          {broken ? null : trouble}
+        </>
+      ) : null}
+      {stands > 2 ? (
+        <>
+          <section>
+            <header>
+              <h2>You</h2>
+            </header>
+            <You go={go} />
+          </section>
+          <section>
+            <header>
+              <h2>Sign-ins and changes</h2>
+            </header>
+            <Log most={6} />
+          </section>
+        </>
+      ) : null}
+      <div className="sh-end" />
+    </div>
+  );
+}
 export function AccountSheet({ act, at }: { act: Act | undefined; at: number }): JSX.Element {
   const open = useOpens(),
     person = usePlug().person,
     kept = !!useKnown(usePlug().protected?.accounts)?.length,
-    me = useKnown(person?.me),
     security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
-    standing = useKnown(person?.standing),
-    /** Somebody got in: then the steps stand right under how it is. */ broken = midway(standing),
-    frozen = standing?.is === 'frozen',
     { outside, left } = useOutside(),
     back = (): void => open(null, at - 1),
     go = (to: Act): void => open({ k: 'account', act: to }, at),
@@ -69,6 +146,8 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <Letters phone go={go} />
         ) : act.do === 'letter' ? (
           <Letter phone id={act.id ?? ''} go={on} />
+        ) : act.do === 'my data' ? (
+          <MyData />
         ) : act.do === 'dollars' ? (
           <Begin />
         ) : isKept(act) || act.do === 'help friend' || act.do === 'helped' || act.do === 'hand over' ? (
@@ -89,59 +168,5 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
         <div className="sh-end" />
       </div>
     );
-  const trouble = (
-    <section>
-      <header>
-        <h2>{broken ? 'One thing after another' : 'If something is wrong'}</h2>
-      </header>
-      <Trouble go={go} />
-    </section>
-  );
-  return (
-    <div className="sh-body you phone">
-      <h2 className="y-name">{chosenName(me?.handle) ?? 'Your account'}</h2>
-      <Safe go={go}>
-        <State go={go} />
-      </Safe>
-      <WhatIsLeft frozen={frozen} phone />
-      {broken ? trouble : null}
-      <Stranger />
-      <section>
-        <header>
-          <h2>What happened</h2>
-          <Press quiet small press={() => go({ do: 'news' })}>
-            All of it
-          </Press>
-        </header>
-        <News most={3} open={(page) => open(page, at)} />
-      </section>
-      <section>
-        <header>
-          <h2>How you get in</h2>
-        </header>
-        <Ways go={go} />
-      </section>
-      <section>
-        <header>
-          <h2>Signed in now</h2>
-          <Others go={go} />
-        </header>
-        <In go={go} />
-      </section>
-      {broken ? null : trouble}
-      <section>
-        <header>
-          <h2>You</h2>
-        </header>
-        <You go={go} />
-      </section>
-      <section>
-        <header>
-          <h2>Sign-ins and changes</h2>
-        </header>
-        <Log most={6} />
-      </section>
-      <div className="sh-end" />
-    </div>
-  );
+  return <Account go={go} at={at} />;
 }

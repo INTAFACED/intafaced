@@ -4,6 +4,7 @@ import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { useSpendNow } from '../../../base/spend-now.ts';
 import { letThemGo, STOPPED } from '../../../base/stopped.ts';
+import { scannedWith } from '../../../get-paid/came-with.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -12,14 +13,18 @@ import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { hadWords } from '../../columns/state.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
+import { onTold } from '../../pay/elsewhere.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { canStartInvoice, receiptLine } from './received-invoice.ts';
+import { canStartInvoice, linesOf, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, brief, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
+import { isOpen, opensOnWallet, useCards } from '../card/state.ts';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { shopSays, splitSays, billSays, codeSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
+import { passesLike, placeOfForm, usePassShops, type PassAt } from './passes-in.ts';
+import { FromCode, isPaidHere } from './abroad.tsx';
+import { shopSays, splitSays, billSays, canBePaid, cantPay, isSent, meantBy, opensAs, useBill, type Meant } from './state.ts';
 
 /** What a press in this room can begin. */
 export interface Begins {
@@ -28,6 +33,8 @@ export interface Begins {
   bill(id: string): void;
   /** The code at an Indonesian till, as it was scanned. */
   shop(code: string | null): void;
+  /** A shop that is paid with a pass: its form in the room of passes. */
+  pass(where: string): void;
   /** An invoice from elsewhere, or only the account it is paid to. */
   invoice(text: string): void;
   /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
@@ -40,18 +47,20 @@ export function Can(): JSX.Element {
   const plug = usePlug(),
     now = useSpendNow(plug);
   if (!now || now.is === 'unknown') return <CanSend />;
-  const limit = now.is === 'now' ? now.says(canUse) : null;
+  const limit = now.is === 'reading' ? null : now.says(canUse);
   return (
     <div className="py-can" aria-live="polite">
       <h2>
         {now.is === 'late'
           ? hadWords(now.at, 'You could spend')
-          : limit === null || (now.is === 'now' && now.held === 'frozen')
+          : limit === null || now.is === 'reading' || now.held === 'frozen'
             ? 'You can spend'
             : 'You can spend now'}
       </h2>
-      <Sum>{now.is === 'reading' ? NOTHING_YET : canUse(now.is === 'late' ? now.of.now : now.sum)}</Sum>
-      <p className="rk-note">{now.is === 'reading' ? NOTHING_YET : [limit, splitSays(now.of)].filter(Boolean).join(' ')}</p>
+      <Sum>{now.is === 'reading' ? NOTHING_YET : canUse(now.sum)}</Sum>
+      <p className="rk-note">
+        {now.is === 'reading' ? NOTHING_YET : [limit, splitSays({ ...now.of, parts: now.parts })].filter(Boolean).join(' ')}
+      </p>
     </div>
   );
 }
@@ -100,11 +109,13 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     source = useSource(plug),
     coming = useComing(),
     { leave } = useContext(HouseIs),
+    // What comes out of trading lands in the wallet they brought, which is of no use where that one can't pay.
+    isOther = !!now?.cant,
     none =
       sent || !all
         ? !!now && !now.off && now.most !== null && isZero(now.most)
-        : isZero(all.now) && all.parts.every((one) => one.amount !== null);
-  if (!none) return null;
+        : isZero((all.earlier?.of ?? all).now) && all.parts.every((one) => one.amount !== null);
+  if (!none || isOther) return null;
   return source || coming ? (
     <Bring goes={begins.bring} />
   ) : (
@@ -116,7 +127,7 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
 const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, heard }: Speech = ENGLISH): string =>
   now === null
     ? say('Loading wallet balance')
-    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : null) ??
+    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : now.cant ? heard(now.cant) : null) ??
       (now.most === null
         ? say('Wallet balance unavailable. We’ll keep checking.')
         : now.saved && lang !== 'en'
@@ -129,7 +140,7 @@ const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, hea
                   { pocket: 'savings', amount: now.saved },
                 ],
               })
-            : say('From your wallet.') +
+            : (now.brought ? say('From {wallet}.', { wallet: now.brought }) : say('From your wallet.')) +
               (besides && !isZero(besides) ? ` ${say('{amount} more is in Spending.', { amount: money(cash(besides)) })}` : '')));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
@@ -156,7 +167,7 @@ function useSale(): (code: string) => void {
   return (code) =>
     leave && rooms?.some((one) => one.name === 'till')
       ? leave({ room: 'more', part: `till/pay/${code}` })
-      : location.assign(`/pay/${code}`);
+      : location.assign(`/pay/${code}${scannedWith(code)}`);
 }
 /** The one line: a name, an address, a link or a code. What it understood stands under it, and Enter takes the first of it. */
 export function Line({
@@ -164,20 +175,23 @@ export function Line({
   begins,
   said = '',
   figure = false,
+  phone = false,
   children,
 }: {
   engine: PayPart;
   begins: Begins;
   /** What somebody pressed instead of typing it. */ said?: string;
   /** What they can pay with stands over the line, and follows whom they type. */ figure?: boolean;
+  /** Beside Scan there is room for a shorter hint only. */ phone?: boolean;
   /** What stands there while nothing is typed. */ children: ReactNode;
 }): JSX.Element {
   const [text, put] = useState(said),
+    { has: hasPasses, shops } = usePassShops(text.trim().length > 1),
     /** A bill that came whole needs no second press: opening it pays nothing. */
     type = (next: string): void => {
-      const is = meantBy(next, engine);
+      const is = meantBy(next, engine, shops);
       // So does a shop's code: its price and who it pays are read next.
-      const shop = is.is === 'shop' && is.code?.scheme === 'QRIS';
+      const shop = is.is === 'shop' && isPaidHere(is.code);
       put(is.is === 'bill' || is.is === 'invoice' || shop ? '' : next);
       if (is.is === 'bill') begins.bill(is.id);
       if (is.is === 'invoice') begins.invoice(is.text);
@@ -186,7 +200,8 @@ export function Line({
     [camera, look] = useState(false),
     sale = useSale(),
     people = useKnown(usePlug().pay?.people) ?? [],
-    meant = meantBy(text, engine),
+    meant = meantBy(text, engine, shops),
+    /** Shops whose name begins like this. */ alike = meant.is === 'pass' ? [] : passesLike(text, shops),
     lack = useLack(meant.is === 'people' && isSent(meant) ? (meant.asked.amount ?? null) : null),
     near = meant.is === 'name' ? beginsLike(people, meant.name).slice(0, 5) : [],
     whole =
@@ -201,6 +216,7 @@ export function Line({
       if (one.is === 'people') done(() => begins.people(one.asked));
       else if (one.is === 'address') done(() => begins.address(one.to, one.amount));
       else if (one.is === 'bill') done(() => begins.bill(one.id));
+      else if (one.is === 'pass') done(() => begins.pass(placeOfForm(one)));
       else if (one.is === 'bank') done(() => begins.invoice(one.text));
       else if (one.is === 'name' && near[0]) done(() => begins.people({ who: [near[0]!] }));
       else if (one.is === 'name' && whole) done(() => begins.people({ names: [whole] }));
@@ -216,6 +232,8 @@ export function Line({
   useEffect(() => {
     hear.current = type;
   });
+  // What was put into the field for a name of a form, and is none.
+  useEffect(() => onTold((text) => hear.current(linesOf(text))), []);
   return (
     <>
       {figure ? isSent(meant) || stopped ? <CanSend /> : <Can /> : null}
@@ -229,17 +247,22 @@ export function Line({
           spellCheck={false}
           enterKeyHint="go"
           aria-label="Pay to"
-          placeholder="Name, address or link"
+          placeholder={!hasPasses ? 'Name, address or link' : phone ? 'Name, shop or address' : 'Name, shop, address or link'}
           onChange={(e) => type(e.target.value)}
           onPaste={(e) => {
             // One line would run an invoice's facts into each other.
-            const lines = e.clipboardData.getData('text').trim();
+            const lines = linesOf(e.clipboardData.getData('text'));
             if (!lines.includes('\n') || (meantBy(lines, engine).is === 'unknown' && !/^(?:BCD|SPC)\b/.test(lines))) return;
             e.preventDefault();
             type(lines);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) take(meant);
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              // Some keyboards put in what was copied without a word about it, so an invoice in one line is read here as well.
+              const lines = meant.is === 'unknown' ? linesOf(text) : text;
+              if (lines !== text && meantBy(lines, engine).is === 'invoice') type(lines);
+              else take(meant);
+            }
             if (e.key === 'Escape' && text) {
               e.stopPropagation();
               type('');
@@ -284,6 +307,16 @@ export function Line({
                   'Review the details before you confirm'}
             </Go>
           ) : null}
+          {(meant.is === 'pass' ? [meant] : alike.map((shop) => ({ shop }))).map((one: PassAt) => (
+            <Go
+              key={one.shop.id}
+              press={() => done(() => begins.pass(placeOfForm(one)))}
+              face={<Letter of={one.shop.name} />}
+              title={`${one.shop.name}${one.amount ? ` ${cash(one.amount)}` : ''}`}
+            >
+              Shop pass · {one.shop.about}
+            </Go>
+          ))}
           {near.map((p) => (
             <Go key={keyOf(p)} press={() => done(() => begins.people({ who: [p] }))} face={<Letter of={p.handle} />} title={nameOf(p)}>
               {knownAs(p)}
@@ -294,7 +327,9 @@ export function Line({
               New recipient
             </Go>
           ) : null}
-          {meant.is === 'name' && !near.length && !whole ? <p className="rk-note">Names have at least 3 letters, digits or _.</p> : null}
+          {meant.is === 'name' && !near.length && !whole && !alike.length ? (
+            <p className="rk-note">Names have at least 3 letters, digits or _.</p>
+          ) : null}
           {meant.is === 'address' ? (
             <Go
               press={() => take(meant)}
@@ -304,24 +339,7 @@ export function Line({
               Wallet address. Transfers can’t be reversed.
             </Go>
           ) : null}
-          {meant.is === 'shop' ? (
-            <div className="py-says-code">
-              {meant.code && codeSays(meant.code).length ? (
-                <>
-                  <b>From the code · Not verified</b>
-                  <dl>
-                    {codeSays(meant.code).map(([name, is]) => (
-                      <div key={name}>
-                        <dt>{name}</dt>
-                        <dd>{is}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </>
-              ) : null}
-              <p className="rk-note">We can’t verify this merchant or pay this code yet.</p>
-            </div>
-          ) : null}
+          {meant.is === 'shop' ? <FromCode code={meant.code}>We can’t verify this merchant or pay this code yet.</FromCode> : null}
           {meant.is === 'sale' ? (
             <Go press={() => done(() => sale(meant.code))} face={mark('link')} title="Open checkout">
               See the item and price before you pay
@@ -333,7 +351,7 @@ export function Line({
               Add the name, total and due date
             </Go>
           ) : null}
-          {meant.is === 'unknown' ? <p className="rk-note">{meant.why}</p> : null}
+          {meant.is === 'unknown' && !alike.length ? <p className="rk-note">{meant.why}</p> : null}
         </div>
       )}
       {figure && !camera ? <Empty sent={isSent(meant)} begins={begins} /> : null}
@@ -385,7 +403,18 @@ export const Examples = ({ press }: { press?: (line: string) => void }): JSX.Ele
     })}
   </div>
 );
-export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart['bank']; invoice: (id: string) => void }): JSX.Element {
+export function Ways({
+  begins,
+  engine: {
+    bank,
+    abroad: { codes },
+  },
+  invoice,
+}: {
+  begins: Begins;
+  engine: Pick<PayPart, 'bank' | 'abroad'>;
+  invoice: (id: string) => void;
+}): JSX.Element {
   const invoices = useAsked(
     useCallback(() => bank.home(), [bank]),
     8000,
@@ -396,6 +425,10 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
     useCallback(() => bank.shopsOpen(), [bank]),
     null,
   ).is;
+  const abroad = !!useAsked(
+    useCallback(() => codes(), [codes]),
+    null,
+  ).is?.length;
   const plug = usePlug(),
     frozen = useFrozen(plug),
     links = useKnown(plug.pay?.now)?.links,
@@ -441,12 +474,13 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
         ))}
       {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
-          Pay now or on the due date.
+          {home?.onlyWallet ? 'Pay it from your wallet.' : 'Pay now or on the due date.'}
         </Go>
       ) : null}
-      {shops !== undefined && !home?.unavailable ? (
+      {(shops !== undefined && !home?.unavailable) || abroad ? (
         <Go press={() => begins.shop(null)} face={mark('wallet')} title="Scan a shop’s code">
-          QRIS in Indonesia. You pay in dollars, the shop gets rupiah.
+          {abroad ? 'Indonesia, Singapore, Thailand, Malaysia, Brazil and India. ' : 'QRIS in Indonesia. '}You pay in dollars, the shop gets{' '}
+          {abroad ? 'its own money' : 'rupiah'}.
         </Go>
       ) : null}
       {hasTill && leave ? (
@@ -459,44 +493,56 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
 }
 /** Whether the card for the shops has a place here: not while nobody can get one and this person has none. */
 export const useHasCard = (): boolean => !useKnown(usePlug().more?.rooms)?.find((one) => one.name === 'card')?.closed;
-/** The card they pay shops with: pressed, it opens its own room. */
+const STAYS = (): void => undefined;
+/** The card they pay shops with: pressed, it opens its own room. Which one that is, the room itself says (`opensOnWallet`), so both show the same. */
 export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
   const { leave } = useContext(HouseIs),
-    cards = useAsked(
-      useCallback(() => engine.card.list(), [engine]),
-      30_000,
+    now = useCards(engine.card, '', STAYS),
+    onWallet = now.all ? opensOnWallet(engine.card, '', now) : null,
+    card = onWallet === false && now.card && isOpen(now.card) ? now.card : null,
+    first = onWallet ? engine.card.walletCard : undefined,
+    wallet = useAsked(
+      useCallback(async () => first?.read(), [first]),
+      first ? 15000 : null,
     ),
-    makes = useAsked(
-      useCallback(() => engine.card.tillReady(), [engine]),
-      30_000,
-    ),
-    card = cards.is?.find((x) => x.status !== 'closed') ?? null,
-    id = card?.status === 'active' ? card.id : null,
-    report = useAsked(
-      useCallback(async () => (id ? engine.card.report(id) : undefined), [engine, id]),
-      id ? 3000 : null,
-    );
+    own =
+      first && wallet.is?.current
+        ? {
+            panTail: wallet.is.cardId.slice(-4).toUpperCase(),
+            status: wallet.is.current.frozen ? ('frozen' as const) : ('active' as const),
+          }
+        : undefined;
   return (
     <button type="button" className="py-shop" onClick={() => leave?.({ room: 'more', part: 'card' })}>
-      <Plate engine={engine.card} card={card ?? undefined} name={card ? card.purpose?.trim() || 'Everyday' : undefined} />
+      <Plate engine={engine.card} card={card ?? own} name={card ? card.purpose?.trim() || 'Everyday' : own ? 'Wallet' : undefined} />
       <span>
         <b>Pay by card</b>
         <small>
           {card
-            ? cards.lost !== null || report.lost !== null
+            ? now.lost || now.reportLost
               ? 'Card details unavailable.'
-              : id && !report.is
+              : card.status === 'active' && !now.report
                 ? 'Loading card'
-                : shopSays(card, report.is)
-            : cards.is
-              ? makes.is === true
-                ? 'Create a card to pay from Spending.'
-                : makes.is === false
-                  ? 'Cards are unavailable.'
-                  : 'Loading card'
-              : cards.lost !== null
+                : shopSays(card, now.report)
+            : first
+              ? wallet.lost !== null
                 ? 'Card details unavailable.'
-                : 'Loading card'}
+                : !wallet.is
+                  ? 'Loading card'
+                  : !own
+                    ? 'Create a card to pay from your wallet.'
+                    : own.status === 'frozen'
+                      ? 'Wallet card frozen'
+                      : 'Pay from your wallet.'
+              : onWallet === false
+                ? now.makes === true
+                  ? 'Create a card to pay from Spending.'
+                  : now.makes === false
+                    ? 'Cards are unavailable.'
+                    : 'Loading card'
+                : now.lost
+                  ? 'Card details unavailable.'
+                  : 'Loading card'}
         </small>
       </span>
       <Sign of="go" />

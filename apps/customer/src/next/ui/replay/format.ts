@@ -97,11 +97,11 @@ export function decisionLabel(decision: ReplayDecision, fallback?: string): stri
       return 'Close everything';
     case 'protect': {
       const c = coinOf(decision.symbol);
-      if (decision.stopAction === 'set' && decision.stopPrice) return `${c} stop at ${px(decision.stopPrice)}`;
-      if (decision.stopAction === 'entry') return `${c} stop at entry`;
-      if (decision.stopAction === 'none') return `Remove ${c} stop`;
-      if (decision.targetAction === 'set' && decision.targetPrice) return `${c} target at ${px(decision.targetPrice)}`;
-      if (decision.targetAction === 'none') return `Remove ${c} target`;
+      if (decision.stopAction === 'set' && decision.stopPrice) return `${c} stop loss at ${px(decision.stopPrice)}`;
+      if (decision.stopAction === 'entry') return `${c} stop loss at entry`;
+      if (decision.stopAction === 'none') return `Remove ${c} stop loss`;
+      if (decision.targetAction === 'set' && decision.targetPrice) return `${c} take profit at ${px(decision.targetPrice)}`;
+      if (decision.targetAction === 'none') return `Remove ${c} take profit`;
       return fallback || `Update ${c} exits`;
     }
     case 'close': {
@@ -133,11 +133,11 @@ export function decisionGerund(decision: ReplayDecision, fallback?: string): str
       return 'Closing everything';
     case 'protect': {
       const c = coinOf(decision.symbol);
-      if (decision.stopAction === 'set' && decision.stopPrice) return `Setting a stop on ${c} at ${px(decision.stopPrice)}`;
-      if (decision.stopAction === 'entry') return `Moving the ${c} stop to entry`;
-      if (decision.stopAction === 'none') return `Removing the ${c} stop`;
-      if (decision.targetAction === 'set' && decision.targetPrice) return `Setting a target on ${c} at ${px(decision.targetPrice)}`;
-      if (decision.targetAction === 'none') return `Removing the ${c} target`;
+      if (decision.stopAction === 'set' && decision.stopPrice) return `Setting a stop loss on ${c} at ${px(decision.stopPrice)}`;
+      if (decision.stopAction === 'entry') return `Moving the ${c} stop loss to entry`;
+      if (decision.stopAction === 'none') return `Removing the ${c} stop loss`;
+      if (decision.targetAction === 'set' && decision.targetPrice) return `Setting a take profit on ${c} at ${px(decision.targetPrice)}`;
+      if (decision.targetAction === 'none') return `Removing the ${c} take profit`;
       return fallback || `Updating ${c} exits`;
     }
     case 'close': {

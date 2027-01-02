@@ -61,7 +61,13 @@ function holdingOf(app: App, picture: Picture): Holding {
   const { position, flows, lostAt } = picture;
   const [now, out] = [canLeave(app, picture, []), comingOut(picture)];
   const gains = earned(picture);
-  const why = !canBring(app, picture) ? 'must_sign' : position.pays < position.worth ? 'lent_out' : out > 0n ? 'on_its_way' : null;
+  const why = !canBring(app, picture)
+    ? 'must_sign'
+    : position.pays < position.worth
+      ? 'lent_out'
+      : out > 0n || picture.beside !== null
+        ? 'on_its_way'
+        : null;
   return {
     worth: toAmount(position.worth),
     canLeaveNow: toAmount(now),
@@ -92,6 +98,13 @@ const percent = (millionths: bigint): string => {
   return part === '' ? `${whole}` : `${whole}.${part}`;
 };
 
+/** In dollars, from hundred-millionths, without zeros at the end. */
+const priceText = (price: bigint): string => {
+  const [sign, size] = price < 0n ? ['-', -price] : ['', price];
+  const part = (size % 100_000_000n).toString().padStart(8, '0').replace(/0+$/, '');
+  return `${sign}${size / 100_000_000n}${part === '' ? '' : `.${part}`}`;
+};
+
 const UNSAID = { spokenFor: null, spokenBy: null } as const;
 
 /** As `overviewOf`, for whoever may have another wallet since. What lies in the one before it is no money that the new one could pay with. */
@@ -106,7 +119,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
     coin: settings.env.SAVINGS_COIN,
     network: network.at.name,
     dollars: { chainId: network.at.chainId, token: network.dollars.verifyingContract },
-    at: [network.savings, ...(person === null ? [] : [person.pool])],
+    at: [network.savings, ...(person === null ? [] : [person.pool]), network.first],
     practice: app.borrower !== null,
     offers: { from: null, keep: toAmount(settings.keepFloor), most: toAmount(settings.most), leastMove: toAmount(settings.least) },
     practiceDay: app.borrower === null || person === null ? null : person.day,
@@ -154,7 +167,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
   };
   if (picture === null)
     return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, ...UNSAID, savings: null, rate: null, next: null };
-  const { head, pool } = picture;
+  const { head, pool, dollar } = picture;
   const state = stateOf(app, picture);
   const isOn = state === 'on' || state === 'starting';
   // Their moves were read a moment before or after the rest. One of them that is on its way here is never told as still to come too.
@@ -180,7 +193,8 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       pool === null
         ? null
         : { percent: percent(pool.rate), paidBy: 'practice', poolHas: toAmount(pool.has), poolLent: toAmount(pool.lent) },
-    next: state === 'on' && purse !== null && held === null && !isMoving ? nextOf(app, picture, { purse, last }) : null,
+    dollar: { price: dollar.price === null ? null : priceText(dollar.price), isOne: dollar.isOne },
+    next: state === 'on' && purse !== null && held === null && !isMoving && dollar.isOne ? nextOf(app, picture, { purse, last }) : null,
   };
 }
 /** What goes in by itself next, if nothing changes, and from when on. */

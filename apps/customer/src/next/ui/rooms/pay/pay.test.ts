@@ -72,9 +72,9 @@ describe('what a frozen account says', () => {
   it('says what fell due meanwhile was not paid, and that it goes only when they say so', () => {
     expect(saysOf(pays({}))).toMatchObject({ under: KEPT, tone: 'doubt' });
     expect(meansOf(pays({}))).toBe(
-      'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.',
+      'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, or leave it.',
     );
-    expect(meansOf(pays({ state: 'never left', final: true, may: [] }))).toBe('Nothing was sent, and it can’t go any more.');
+    expect(meansOf(pays({ state: 'never left', final: true, may: [] }))).toBe('Nothing was sent, and it can no longer go out.');
     // What was kept for it: they read that it becomes theirs again, and while they leave it nobody says that it can still be paid.
     expect(meansOf(pays({ setAside: true }))).toContain('or leave it. If you leave it, the $5 is yours to spend again.');
     expect(meansOf(pays({ state: 'stopping', settles: 2, may: [] }))).toBe(
@@ -83,7 +83,7 @@ describe('what a frozen account says', () => {
     // What somebody asked them for says it too, on the side that pays.
     const ask = pays({ kind: 'ask', way: 'in', state: 'asked', may: ['yes', 'no'] });
     expect(saysOf(ask).under).toContain(KEPT);
-    expect(meansOf(ask)).toContain('it never goes by itself');
+    expect(meansOf(ask)).toContain('it won’t go out on its own');
     // Paid since: it is a payment like any other.
     for (const state of ['on its way', 'arrived'] as const) expect(saysOf(pays({ state })).under).not.toContain('frozen');
     const link = pays({ kind: 'link', state: 'never left', final: false, may: [] });
@@ -92,7 +92,7 @@ describe('what a frozen account says', () => {
   });
   it('says of a repeat that it is paused, and which of its times was not paid', () => {
     expect(saysOf(weekly).under).toBe('Paused');
-    expect(meansOf(weekly)).toBe('Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.');
+    expect(meansOf(weekly)).toBe('Paused: you froze your account. Payments due while it is frozen aren’t made up later.');
     const due = {
       ...weekly,
       each: [
@@ -101,9 +101,24 @@ describe('what a frozen account says', () => {
         ...each,
       ],
     };
-    expect(due.each.map((e) => stateOf(e)[0])).toEqual(['Arrived', KEPT, 'Paused']);
+    expect(due.each.map((e) => stateOf(e)[0])).toEqual(['Paid', KEPT, 'Paused']);
     // Before they pay the same person again it is the one that went that counts.
     expect(openSays(due)).toBe('$5.00 reached @wayan just now. It is what you pay them every week.');
+  });
+  // Catches: "whoever has the link can collect it" to somebody whose freeze keeps everybody from it.
+  it('says of a link that waits that nobody can collect it, and when it comes back', () => {
+    const link = {
+        ...pays({ kind: 'link', state: 'waits', final: false, may: ['take back'] }),
+        heldBack: undefined,
+        ends: 1_800_000_000_000,
+      },
+      frozen = { ...link, waits: 'frozen' as const };
+    expect(saysOf(frozen).under).toBe('Paused');
+    expect(meansOf(frozen)).toMatch(
+      /^Nobody can collect it while your account is frozen\. If it isn’t collected by .+, it comes back to you\.$/,
+    );
+    expect(saysOf({ ...link, waits: null }).under).toMatch(/^Not collected yet · until /);
+    expect(meansOf({ ...link, waits: null })).toMatch(/^Whoever has the link can collect it until /);
   });
   it('never says so of what had left before', () => {
     const { heldBack: _, ...left } = pays({ state: 'on its way', waits: 'left_before_freeze', may: ['stop'] });
@@ -428,7 +443,7 @@ describe('a repeat that is stopped, or over', () => {
   });
   it('says that nothing was taken only where nothing was', () => {
     expect(stateOf(weekly('stopped', '20', 'stopped', 'never left', 'said no'))[0]).toBe('Stopped, nothing was taken');
-    expect(meansOf(weekly('ended', '20', 'never left', 'never left'))).toBe('None of it went out, so nothing was taken.');
+    expect(meansOf(weekly('ended', '20', 'never left', 'never left'))).toBe('Nothing went out and nothing was charged.');
     expect(meansOf(weekly('ended', '20', 'arrived', 'never left'))).toBe('1 of 2 went out, $20.00 in all.');
   });
   it('never counts a time as not taken while nobody knows', () => {
@@ -437,7 +452,7 @@ describe('a repeat that is stopped, or over', () => {
         none = weekly('stopped', '20', open, 'stopped');
       for (const x of [some, none]) {
         expect(stateOf(x)).toEqual(['Stopped, not certain yet', 'doubt']);
-        expect(meansOf(x)).toContain('Of 1 nobody can say yet whether it went out.');
+        expect(meansOf(x)).toContain('Of 1 it isn’t confirmed yet whether it went out.');
         expect(`${stateOf(x)[0]} ${meansOf(x)}`).not.toMatch(NOTHING);
       }
       expect(meansOf(some)).toContain('1 of 3 went out, $20.00 in all.');
@@ -445,9 +460,9 @@ describe('a repeat that is stopped, or over', () => {
   });
   it('says what went out while the rest is being stopped', () => {
     expect(meansOf({ ...weekly('stopping', '20', 'arrived', 'stopping', 'stopping'), settles: 15 })).toBe(
-      '1 of 3 went out, $20.00 in all. Usually settled within 15 minutes. Until the network confirms the stop, what hasn’t gone out can still be paid.',
+      '1 of 3 went out, $20.00 in all. Usually settled within 15 minutes. Until the network confirms the stop, the remaining payments can still go out.',
     );
-    expect(meansOf(weekly('stopping', '20', 'stopping', 'stopping'))).toBe('Until the network confirms the stop, it can still be paid.');
+    expect(meansOf(weekly('stopping', '20', 'stopping', 'stopping'))).toBe('Until the network confirms the stop, it can still go out.');
   });
 });
 it('says where the money lies, and names what couldn’t be read', () => {

@@ -89,7 +89,8 @@
 /* Their cards, a line each. */
 .cd-pile {
   padding: 0 8px 8px;
-  & > button {
+  & > button,
+  & > div > button {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -710,6 +711,152 @@
   }
 }
 
+/* The everyday wallet card, its limits, and the cards beside it. */
+.glass .cd.three {
+  grid-template-columns: minmax(0, 620px) minmax(280px, 340px) minmax(300px, 380px);
+  place-content: center;
+}
+.cd-more {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  & h2 {
+    font-size: 17px;
+    font-weight: 580;
+    color: var(--w1);
+  }
+  & h3 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & :is(form, .cd-give) {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  & .cd-give dl,
+  & .cd-new {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  & .cd-give dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  & .cd-give dt {
+    color: var(--w2);
+  }
+  & .cd-give dt small {
+    display: block;
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & .cd-give dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--w1);
+  }
+  & .cd-asks {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-bottom: 16px;
+    border-bottom: var(--hl) solid rgba(var(--t3), 0.12);
+  }
+  & .cd-asks section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    & h3 {
+      font-size: 15px;
+      font-weight: 580;
+      color: var(--w1);
+    }
+    & p {
+      overflow-wrap: anywhere;
+    }
+    & > div {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      & > :last-child {
+        flex: 1;
+      }
+    }
+  }
+  & .cd-pile {
+    margin-inline: -8px;
+    padding: 0;
+    & > div {
+      border-radius: 9px;
+      &.open {
+        background: rgba(var(--t3), 0.06);
+      }
+    }
+    /* A name and what is left: an amount is never cut off. */
+    & small {
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
+}
+.glass .cd-more {
+  padding: 26px 22px;
+  overflow: hidden auto;
+}
+/* Somebody waits for an answer, and has five minutes: that comes first. */
+:is(.ph .cdp, .glass .cd-side) > .cd-more:has(.cd-asks) {
+  order: -1;
+}
+.ph .cd-more {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  & .press {
+    align-self: stretch;
+  }
+  & :is(.m-copy, .cd-act) {
+    min-height: 44px;
+  }
+}
+.cd-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 4px 10px 12px;
+  & dl {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+  & dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  & dt {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--w2);
+  }
+  & dt small {
+    display: block;
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & dd {
+    flex: none;
+    color: var(--w1);
+  }
+}
+
 /* The phone: one page. */
 .ph .cdp {
   display: flex;
@@ -802,5 +949,13 @@
   }
   & > .cd-body {
     padding: 6px 18px 14px;
+  }
+}
+/* With their wallet's cards in it the column can be longer than the room: then all of it moves, and nothing in it is squeezed. */
+.glass .cd .cd-side:has(> .cd-more) {
+  overflow: hidden auto;
+  & > :is(*, :last-child) {
+    flex: none;
+    overflow: visible;
   }
 }

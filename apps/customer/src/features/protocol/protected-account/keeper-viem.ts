@@ -6,7 +6,10 @@ import { privateKeyToAccount } from 'viem/accounts';
 const abi = parseAbi([
   'struct Limit { uint128 perDay; uint128 perPayee; }',
   'struct Start { address daily; address heir; uint32 silence; address[] guardians; uint8 threshold; uint8 overrule; address[] tokens; Limit[] limits; }',
+  'struct Terms { address token; uint128 perDay; uint128 total; uint48 until; address[] payees; }',
   'function make(Start s, uint256 number) returns (address safe)',
+  'function allow(address safe, address who, Terms terms)',
+  'function setDailyWith(address safe, address daily, Terms terms)',
   'function pay(address safe, address token, address to, uint256 amount)',
   'function paySlowly(address safe, address token, address to, uint256 amount)',
   'function setLimit(address safe, address token, Limit wanted)',
@@ -17,6 +20,7 @@ const abi = parseAbi([
   'function setOwner(address safe, address newOwner)',
   'function leave(address safe, address to)',
   'function alive(address safe)',
+  'function stopAll(address safe)',
   'function stop(address safe, uint256 deadline, address[] signers, bytes[] signatures)',
   'function recover(address safe, address newOwner, bool overrules, uint256 deadline, address[] signers, bytes[] signatures)',
   'function take(address safe, Start s)',
@@ -37,6 +41,14 @@ export interface Start {
   readonly silence: number;
   readonly limits: readonly { readonly token: string; readonly perDay: bigint; readonly perPayee: bigint }[];
 }
+/** What somebody may take without asking. `until` in seconds. No `payees`: to any address. */
+export interface Terms {
+  readonly token: string;
+  readonly perDay: bigint;
+  readonly total: bigint;
+  readonly until: number;
+  readonly payees: readonly string[];
+}
 interface Signed {
   readonly signer: string;
   readonly signature: string;
@@ -54,6 +66,10 @@ export type KeeperCall =
   | { readonly do: 'limit'; readonly safe: string; readonly token: string; readonly perDay: bigint; readonly perPayee: bigint }
   | { readonly do: 'cap'; readonly safe: string; readonly token: string; readonly payee: string; readonly perDay: bigint }
   | { readonly do: 'daily'; readonly safe: string; readonly daily: string | null }
+  /** An everyday wallet with terms of its own. It pays nothing of any other coin then. */
+  | { readonly do: 'daily with'; readonly safe: string; readonly daily: string; readonly terms: Terms }
+  /** Gives an allowance, or another one in its place. Nothing a day ends it. */
+  | { readonly do: 'allow'; readonly safe: string; readonly who: string; readonly terms: Terms }
   | {
       readonly do: 'guardians';
       readonly safe: string;
@@ -65,6 +81,8 @@ export type KeeperCall =
   | { readonly do: 'owner'; readonly safe: string; readonly owner: string }
   | { readonly do: 'leave'; readonly safe: string; readonly to: string }
   | { readonly do: 'alive' | 'accept' | 'inherit'; readonly safe: string }
+  /** Ends the everyday wallet, every allowance and all that waits. The owner and the everyday wallet itself can do it. */
+  | { readonly do: 'stop all'; readonly safe: string }
   /** The words of guardians count only against a claim that overrules the main key. Otherwise it takes none, and no deadline. */
   | { readonly do: 'stop'; readonly safe: string; readonly deadline: number; readonly signatures: readonly Signed[] }
   | {
@@ -92,6 +110,11 @@ const startOf = ({ daily, heir, silence, guardians, threshold, overrule, limits 
   tokens: limits.map((one) => getAddress(one.token)),
   limits: limits.map(({ perDay, perPayee }) => ({ perDay, perPayee })),
 });
+const termsOf = ({ token, payees, ...terms }: Terms) => ({
+  ...terms,
+  token: getAddress(token),
+  payees: payees.map((one) => getAddress(one)),
+});
 const signedBy = (all: readonly Signed[]) => {
   const inOrder = [...all].sort((a, b) => (a.signer.toLowerCase() < b.signer.toLowerCase() ? -1 : 1));
   return { signers: inOrder.map((one) => getAddress(one.signer)), signatures: inOrder.map((one) => hexOf(one.signature)) };
@@ -117,6 +140,10 @@ export function callData(call: KeeperCall): `0x${string}` {
       return encodeFunctionData({ abi, functionName: 'setCap', args: [at(call.safe), at(call.token), at(call.payee), call.perDay] });
     case 'daily':
       return encodeFunctionData({ abi, functionName: 'setDaily', args: [at(call.safe), at(call.daily ?? NOBODY)] });
+    case 'daily with':
+      return encodeFunctionData({ abi, functionName: 'setDailyWith', args: [at(call.safe), at(call.daily), termsOf(call.terms)] });
+    case 'allow':
+      return encodeFunctionData({ abi, functionName: 'allow', args: [at(call.safe), at(call.who), termsOf(call.terms)] });
     case 'guardians':
       return encodeFunctionData({
         abi,
@@ -133,6 +160,8 @@ export function callData(call: KeeperCall): `0x${string}` {
     case 'accept':
     case 'inherit':
       return encodeFunctionData({ abi, functionName: call.do, args: [at(call.safe)] });
+    case 'stop all':
+      return encodeFunctionData({ abi, functionName: 'stopAll', args: [at(call.safe)] });
     case 'recover': {
       const { signers, signatures } = signedBy(call.signatures);
       const args = [at(call.safe), at(call.newOwner), call.overrules, BigInt(call.deadline), signers, signatures] as const;

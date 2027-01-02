@@ -1,6 +1,4 @@
 import { z } from 'zod';
-import type { Principal } from '@intafaced/auth';
-import type { Context } from './trpc.js';
 import { accountStateSchema, apiKeyOwnershipSchema, sessionOwnershipSchema, subAccountOwnershipSchema } from './identity.js';
 
 const id = z.string().guid();
@@ -824,10 +822,8 @@ export const controlledOperationSchema = z.discriminatedUnion('service', [
     })
     .strict(),
 ]);
-export type ControlledOperation = z.infer<typeof controlledOperationSchema>;
 
 export const operationAdmissionInputSchema = z.object({ operation: controlledOperationSchema, businessId, payloadHash }).strict();
-export type OperationAdmissionInput = z.infer<typeof operationAdmissionInputSchema>;
 
 export const committedOperationAdmissionSchema = operationAdmissionInputSchema
   .extend({
@@ -850,10 +846,8 @@ export const operationAdmissionResultSchema = z.discriminatedUnion('status', [
     .strict(),
   z.object({ status: z.literal('unavailable'), code: z.literal('authority.unavailable') }).strict(),
 ]);
-export type OperationAdmissionResult = z.infer<typeof operationAdmissionResultSchema>;
 
 export const operationRecoveryInputSchema = operationAdmissionInputSchema.extend({ admissionId: id }).strict();
-export type OperationRecoveryInput = z.infer<typeof operationRecoveryInputSchema>;
 
 export function recoveryMatchesAdmission(input: unknown, stored: unknown): boolean {
   const recovery = operationRecoveryInputSchema.safeParse(input);
@@ -872,20 +866,6 @@ export function recoveryMatchesAdmission(input: unknown, stored: unknown): boole
   );
 }
 
-export interface AccountControlsContract {
-  change(context: Context & { principal: Principal }, input: AccountControlInput): Promise<AccountControlResult>;
-  getState(context: Context & { principal: Principal }, input: { target: AccountControlTarget }): Promise<AccountControlState | null>;
-  history(
-    context: Context & { principal: Principal },
-    input: { target: AccountControlTarget; limit: number },
-  ): Promise<AccountControlResult[]>;
-  operatorEntitlement(context: Context, input: { userId: string }): Promise<AccountOperatorEntitlement>;
-  serviceOperatorEntitlement(context: Context, input: ServiceOperatorEntitlementInput): Promise<AccountOperatorEntitlement>;
-  currentAuthority(context: Context, input: CurrentAuthorityInput): Promise<CurrentAuthorityResult>;
-  admit(context: Context, input: OperationAdmissionInput): Promise<OperationAdmissionResult>;
-  resolveRecovery(context: Context, input: OperationRecoveryInput): Promise<CommittedOperationAdmission>;
-}
-
 export const CUSTOMER_PROTECTED_DETAIL_KEYS = ['legalName', 'dateOfBirth', 'taxNumber'] as const;
 export const CUSTOMER_OPEN_DETAIL_KEYS = [
   'phone',
@@ -900,7 +880,6 @@ export const CUSTOMER_OPEN_DETAIL_KEYS = [
 ] as const;
 export const CUSTOMER_DETAIL_KEYS = [...CUSTOMER_PROTECTED_DETAIL_KEYS, ...CUSTOMER_OPEN_DETAIL_KEYS] as const;
 export type CustomerDetailKey = (typeof CUSTOMER_DETAIL_KEYS)[number];
-export type CustomerProtectedDetailKey = (typeof CUSTOMER_PROTECTED_DETAIL_KEYS)[number];
 export const customerDetailKeySchema = z.enum(CUSTOMER_DETAIL_KEYS);
 
 const detailText = (max: number) => z.string().trim().min(1).max(max);
@@ -948,7 +927,6 @@ export const customerDetailChangesSchema = customerDetailsSchema
   .partial()
   .strict()
   .refine((changes) => Object.keys(changes).length > 0, 'at least one detail');
-export type CustomerDetailChanges = z.infer<typeof customerDetailChangesSchema>;
 
 const detailReason = z.string().trim().min(12).max(255);
 

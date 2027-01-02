@@ -24,6 +24,9 @@ coverage
 **/.env
 **/.env.*
 **/.env.d
+# What the owners of a host have filled in, and what they keep to bring it back (tooling/host).
+**/*.env
+**/*sheet*.txt
 !**/.env.example
 .real-money
 

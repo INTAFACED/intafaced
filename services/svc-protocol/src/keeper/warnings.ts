@@ -73,7 +73,11 @@ const accountState = z.object({
   /** Goes up with every new owner, and never down. */
   claims: z.coerce.string(),
 });
-export type AccountState = Readonly<z.infer<typeof accountState>>;
+export type AccountState = Readonly<z.infer<typeof accountState>> & {
+  /** Who has an allowance. They keep it on their list and hear nothing about it: what its owner does there is none of their business. */
+  readonly allowed?: readonly Address[];
+};
+const allowedSchema = z.array(z.object({ who: address }));
 const args = z.record(z.string(), z.unknown());
 export interface WatchedChain {
   head(): Promise<{ block: bigint; at: number }>;
@@ -90,7 +94,7 @@ const BLOCKS = 2_000n;
 const MADE_READS = 5;
 const MADE = parseAbiItem('event Made(address indexed safe, address indexed owner)');
 const { abi } = loadArtifact('AccountKeeper');
-const TOLD = ['Asked', 'DailySet', 'OwnerNamed', 'Stopped', 'OwnerChanged', 'HeirWaits'];
+const TOLD = ['Asked', 'DailySet', 'Allowed', 'StoppedAll', 'OwnerNamed', 'Stopped', 'OwnerChanged', 'HeirWaits'];
 /** Nothing is said about these, but they begin or end that somebody is in it. */
 const CHANGES_WHO = ['Made', 'GuardiansSet', 'HeirSet', 'Cleared', 'Left'];
 const events = abi.filter((one) => one.type === 'event' && [...TOLD, ...CHANGES_WHO].includes(one.name));
@@ -103,6 +107,10 @@ export function isIn(
   const named = new Set([owner, daily, next, heir, ...guardians].filter((one) => one !== zeroAddress).map((one) => one.toLowerCase()));
   return who.some((one) => named.has(one.toLowerCase()));
 }
+
+/** The same, or it gives one of them an allowance. That keeps it on their list, and is no reason to tell them anything. */
+const namesAny = (state: AccountState, who: readonly string[]): boolean =>
+  isIn(state, who) || (state.allowed ?? []).some((one) => who.some((x) => x.toLowerCase() === one.toLowerCase()));
 
 /**
  * Whether it is their own, by the key that they showed for this very account and by nothing that the account says: its owner can name anybody's wallet as
@@ -142,16 +150,12 @@ export function watchedChain(url: string): WatchedChain {
         key: `${log.transactionHash}:${log.logIndex}`,
       }));
     },
-    account: async (at, account, blockNumber) =>
-      accountState.parse(
-        await client.readContract({
-          address: at,
-          abi,
-          functionName: 'accountOf',
-          args: [account],
-          ...(blockNumber === undefined ? {} : { blockNumber }),
-        }),
-      ),
+    async account(at, account, blockNumber) {
+      const read = (functionName: string) =>
+          client.readContract({ address: at, abi, functionName, args: [account], ...(blockNumber === undefined ? {} : { blockNumber }) }),
+        [state, allowed] = await Promise.all([read('accountOf'), read('allowancesOf')]);
+      return { ...accountState.parse(state), allowed: allowedSchema.parse(allowed).map(({ who }) => who) };
+    },
     async madeIn(at, account) {
       let toBlock = await client.getBlockNumber();
       for (let read = 0; read < MADE_READS; read++) {
@@ -193,6 +197,11 @@ export function warningOf({ name, args: told }: Pick<KeeperLog, 'name' | 'args'>
       return { warning: 'owner_changed', from: null };
     case 'DailySet':
       return { warning: 'daily_changed', from: null };
+    case 'Allowed':
+      // One that ended takes nothing any more.
+      return BigInt(String(told.perDay)) > 0n ? { warning: 'allowance_given', from: null } : null;
+    case 'StoppedAll':
+      return { warning: 'all_stopped', from: null };
     default:
       return null;
   }
@@ -205,26 +214,30 @@ export function warningOf({ name, args: told }: Pick<KeeperLog, 'name' | 'args'>
 export function isMade(log: KeeperLog, all: readonly KeeperLog[]): boolean {
   const of = ({ key, args: { safe } }: KeeperLog): string => `${key.split(':')[0]}:${String(safe).toLowerCase()}`,
     same = all.filter((one) => of(one) === of(log));
-  return same.some((one) => one.name === 'Made') && same.find((one) => one.name === 'DailySet') === log;
+  return same.some((one) => one.name === 'Made') && ['DailySet', 'Allowed'].some((name) => same.find((one) => one.name === name) === log);
 }
 
 /**
  * Whoever takes an account over says all of it again, so the network names an everyday wallet that may be the one of before. That there is none any more
- * the word about the new main key says already. Not known: false, because a word too many is better than none.
+ * the word about the new main key says already, or the one that everything was stopped. Not known: false, because a word too many is better than none.
  */
-async function isSameDaily(
+async function isSaidAlready(
   log: KeeperLog,
   all: readonly KeeperLog[],
   before: () => Promise<AccountState | null | undefined>,
 ): Promise<boolean> {
   const { daily } = log.args;
-  if (log.name !== 'DailySet' || typeof daily !== 'string') return false;
+  if (log.name !== 'Allowed' && (log.name !== 'DailySet' || typeof daily !== 'string')) return false;
   const here = all.filter((one) => one.block === log.block && String(one.args.safe).toLowerCase() === String(log.args.safe).toLowerCase()),
-    tx = log.key.split(':')[0];
-  if (daily === zeroAddress && here.some((one) => one.name === 'OwnerChanged' && one.key.split(':')[0] === tx)) return true;
+    tx = log.key.split(':')[0],
+    beside = (name: string) => here.filter((one) => one.name === name && one.key.split(':')[0] === tx);
+  // The terms of an everyday wallet come with its name, and that one is told.
+  if (log.name === 'Allowed')
+    return beside('DailySet').some((one) => String(one.args.daily).toLowerCase() === String(log.args.who).toLowerCase());
+  if (daily === zeroAddress && (beside('OwnerChanged').length > 0 || beside('StoppedAll').length > 0)) return true;
   const last = here.slice(0, here.indexOf(log)).findLast((one) => one.name === 'DailySet'),
     was = last ? last.args.daily : (await before())?.daily;
-  return typeof was === 'string' && was.toLowerCase() === daily.toLowerCase();
+  return typeof was === 'string' && was.toLowerCase() === String(daily).toLowerCase();
 }
 
 /** How much of the silence has to pass before each word about it, in percent, the last one first. */
@@ -323,6 +336,7 @@ export class ProtectedAccountWarnings {
             if (last - block < KEPT_BLOCKS) throw err;
             return null;
           }),
+        stands: (account) => chain.account(keeper, account),
       },
       // No events now is no reason to keep a word about a silence back.
     ).catch((why: unknown) => ({ why }));
@@ -398,7 +412,7 @@ export class ProtectedAccountWarnings {
   private async without(rows: readonly Followed[], read: () => Promise<AccountState>): Promise<readonly Followed[]> {
     if (rows.length === 0) return rows;
     const state = await read();
-    const inIt = await Promise.all(rows.map(async (row) => isIn(state, await this.held(row))));
+    const inIt = await Promise.all(rows.map(async (row) => namesAny(state, await this.held(row))));
     return rows.filter((_, i) => !inIt[i]);
   }
 
@@ -409,9 +423,11 @@ export class ProtectedAccountWarnings {
     {
       logs,
       stood,
+      stands,
     }: {
       readonly logs: (from: bigint, to: bigint) => Promise<readonly KeeperLog[]>;
       readonly stood: (account: Address, block: bigint) => Promise<AccountState | null>;
+      readonly stands: (account: Address) => Promise<AccountState>;
     },
   ): Promise<{ readonly why: unknown } | null> {
     /** As it was before that block and as it was after it. Somebody whom neither names has nothing to do with what happened in it. */
@@ -421,10 +437,26 @@ export class ProtectedAccountWarnings {
       about.set(`${account}:${block}`, known);
       return known;
     };
+    const nows = new Map<string, Promise<AccountState>>();
+    const standsNow = (account: Address) => {
+      const known = nows.get(account) ?? stands(account);
+      nows.set(account, known);
+      return known;
+    };
+    /**
+     * A node that no longer knows how it was: then a word too many is better than none, but not to whoever only has an allowance there, and never showed
+     * that it is theirs. What its owner does is none of their business.
+     */
+    const onlyAllowed = async (row: Followed, held: readonly string[]): Promise<boolean> => {
+      if (row.own !== null || row.ownWas !== null) return false;
+      const now = await standsNow(row.account);
+      return namesAny(now, held) && !isIn(now, held);
+    };
     /** Null: it was nobody's business of theirs. */
     const wasIn = async (row: Followed, block: bigint): Promise<Pick<Warning, 'own'> | null> => {
       const [states, held] = await Promise.all([around(row.account, block), this.held(row)]);
-      if (!states.some((state) => state === null || isIn(state, held))) return null;
+      if (!states.some((state) => state !== null && isIn(state, held)) && (!states.includes(null) || (await onlyAllowed(row, held))))
+        return null;
       // Whoever owned it until that very block lost it there, and it is their word more than anybody's.
       return states.map((state) => ownedBy(row, state)).find((one) => one.own) ?? {};
     };
@@ -445,7 +477,7 @@ export class ProtectedAccountWarnings {
           if (row.account.toLowerCase() !== safe || row.seenBlock >= log.block || handed.has(key) || handed.has(nobodys)) continue;
           try {
             const theirs = await wasIn(row, log.block);
-            const news = theirs && !(await isSameDaily(log, all, async () => (await around(row.account, log.block))[0]));
+            const news = theirs && !(await isSaidAlready(log, all, async () => (await around(row.account, log.block))[0]));
             if (news) await this.say(row, log.key, { ...word, ...theirs });
             handed.set(theirs ? key : nobodys, log.block);
           } catch (why) {
@@ -488,9 +520,9 @@ export class ProtectedAccountWarnings {
     const known = withAllKeys(await this.deps.store.of(userId)).find((one) => one.chainId === chainId)?.keys ?? [];
     const proven = shown && (await keyOf(shown, { chainId, keeper, person: userId }));
     // Kept only with the account they showed it for, and only if that one names it: anywhere else it would pass for theirs on somebody else's word.
-    const key = proven && isIn(state, [proven]) ? proven : null;
+    const key = proven && namesAny(state, [proven]) ? proven : null;
     // Everybody may read what stands on the chain. Being warned of it, day by day, is for those whose account it is and for those it names.
-    if (!isIn(state, await this.held({ userId, keys: known })) && key === null)
+    if (!namesAny(state, await this.held({ userId, keys: known })) && key === null)
       throw refusal('FORBIDDEN', 'protocol.protected_account_not_in_it', 'this account names no wallet and no key of theirs.');
     // From now on: what happened before is on the account itself. Others can still come in place of the newest blocks, so these are told like any.
     const behind = this.deps.behind ?? 0n;

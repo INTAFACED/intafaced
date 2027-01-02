@@ -84,17 +84,31 @@ it('waits for a checked book with a server clock, then announces a recent receip
   seen.read(day([recent], 159999), say);
   expect(say).toHaveBeenCalledOnce();
 });
-it('leaves arrivals a minute old or older silent on reconnect', () => {
-  for (const age of [60000, 80000]) {
+// Met on a full shift: a phone that slept for 75 seconds showed the payment on waking and stayed silent.
+it('announces on waking what came meanwhile, once, however long the phone slept', () => {
+  for (const age of [60_000, 80_000, 5 * 3_600_000]) {
     const seen = new Arrivals(),
       say = vi.fn();
     seen.issued('first');
     seen.read(day([paid], 1100 + age), say);
     seen.read(day([paid], 1100 + age + 2000), say);
-    expect(say).not.toHaveBeenCalled();
+    expect(say).toHaveBeenCalledOnce();
   }
 });
-it('rings only for the newest arrival in a batch, even when codes were issued in another order', () => {
+it('still announces it where the phone threw the page away, and then never again', () => {
+  let kept: readonly string[] = [];
+  const unheard = { read: () => kept, keep: (ids: readonly string[]) => void (kept = ids) },
+    say = vi.fn();
+  new Arrivals(unheard).issued('first');
+  expect(kept).toEqual(['first']);
+  new Arrivals(unheard).read(day([{ ...paid, id: 'other till', receipt: 'x' }, paid], 900_000), say);
+  expect(say).toHaveBeenCalledOnce();
+  expect(say).toHaveBeenCalledWith('Empat puluh lima ribu rupiah diterima');
+  new Arrivals(unheard).read(day([paid], 910_000), say);
+  expect(say).toHaveBeenCalledOnce();
+  expect(kept).toEqual([]);
+});
+it('says each of several that came together, in the order they were paid, even when codes were issued in another order', () => {
   const seen = new Arrivals(),
     say = vi.fn(),
     sales = [
@@ -106,7 +120,8 @@ it('rings only for the newest arrival in a batch, even when codes were issued in
   seen.read(day(sales, 4100), say);
   seen.read(day(sales, 5100), say);
   expect(say).toHaveBeenCalledOnce();
-  expect(say).toHaveBeenCalledWith('Seribu rupiah diterima');
+  const each = 'Empat puluh lima ribu rupiah diterima';
+  expect(say).toHaveBeenCalledWith(`${each}. ${each}. Seribu rupiah diterima`);
 });
 const plug = { kept: keeper({ read: () => 'shop', watch: () => () => {} }) };
 function Player() {
@@ -130,7 +145,8 @@ async function draw() {
   };
 }
 it('keeps the screen awake, rings without a local voice, and speaks only through a local Indonesian voice', async () => {
-  const start = vi.fn(),
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const rings = vi.fn(),
     speak = vi.fn(),
     release = vi.fn(async () => {}),
     request = vi.fn(async () => ({ release })),
@@ -147,8 +163,12 @@ it('keeps the screen awake, rings without a local voice, and speaks only through
       createGain() {
         return { gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, connect: vi.fn() };
       }
+      createDynamicsCompressor() {
+        rings();
+        return { threshold: {}, ratio: {}, attack: {}, connect: vi.fn() };
+      }
       createOscillator() {
-        return { frequency: { exponentialRampToValueAtTime: vi.fn() }, start, stop: vi.fn(), connect: (gain: unknown) => gain };
+        return { frequency: {}, start: vi.fn(), stop: vi.fn(), connect: (gain: unknown) => gain };
       }
       async close() {}
     },
@@ -163,23 +183,29 @@ it('keeps the screen awake, rings without a local voice, and speaks only through
   const page = await draw();
   expect(request).toHaveBeenCalledWith('screen');
   await page.press('Open');
-  expect(start).not.toHaveBeenCalled();
+  expect(rings).not.toHaveBeenCalled();
   await page.press('Paid');
-  expect(start).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(rings).toHaveBeenCalledTimes(1);
   expect(speak).not.toHaveBeenCalled();
   const voice = { lang: 'id-ID', localService: true };
   voices.push(voice);
   await page.press('Paid');
+  // After the bell, or nobody would understand it.
+  expect(speak).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(5_000);
   expect(speak).toHaveBeenCalledWith(expect.objectContaining({ text: 'Seribu rupiah diterima', voice, lang: 'id-ID' }));
   await page.press('Sound on');
   await page.press('Paid');
-  expect(start).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(rings).toHaveBeenCalledTimes(2);
   expect(speak).toHaveBeenCalledTimes(1);
   await page.close();
   expect(release).toHaveBeenCalledOnce();
   const next = await draw();
   expect(next.host.textContent).toContain('Sound off');
   await next.close();
+  vi.useRealTimers();
 });
 it('tries to resume previously opened audio when a locked phone returns', async () => {
   const resume = vi.fn(async () => {});

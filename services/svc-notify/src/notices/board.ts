@@ -153,8 +153,6 @@ export type NoticeStatusRead = {
   readonly maintenance: readonly NoticeWire[];
 };
 
-export type FundingIncident = { readonly root: NoticeWire; readonly latest: NoticeWire };
-
 export function fourEyesRefused(approval: ActionApproval, publisherId: string): boolean {
   return (
     approval.approverId == null ||

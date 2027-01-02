@@ -104,6 +104,23 @@ it('gives test coins once a day, and goes on with all of it after it was stopped
   expect(await held(USDC)).toBe(10_000_000_000n);
   expect(await ask()).toEqual({ given: false });
   await end();
+
+  // Catches: what somebody got before their coins were written down called a correction for good, though the network's own blocks know when it came (#22593).
+  const file = join(folder, 'kept');
+  const { gifts, ...older } = JSON.parse(readFileSync(file, 'utf8')) as { gifts: unknown[] };
+  expect(gifts).toHaveLength(1);
+  for (const before of [older, { ...older, gifts: [] }]) {
+    writeFileSync(file, JSON.stringify(before));
+    await start();
+    const found = await told();
+    expect(found?.map(({ symbol, amount }) => `${amount} ${symbol}`)).toEqual(['10000 USDC', '5 WETH', '1 ETH']);
+    expect(found!.every(({ at }) => at >= past![0]!.at && at <= past![0]!.at + 30)).toBe(true);
+    await end();
+  }
+  // once it is written down it stays one, however often the network begins again
+  await start();
+  expect(await told()).toHaveLength(3);
+  await end();
 });
 
 // Catches: a stop from before a restart that isn't final for as long after it as if it had just been made, so that on a day with many of them it

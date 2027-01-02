@@ -4,7 +4,9 @@ import type { Address } from 'viem';
 import type { Db, Sql } from './db.js';
 import { frozen } from './freeze.js';
 import { toAmount, toUnits } from './money.js';
+import { otherAccount } from './people.js';
 import type { LinkRow, PaymentRow } from './rows.js';
+import { isFixed, payerOfSpend, type Fixed, type SpendRow } from './spends.js';
 
 const PAGE = 100;
 
@@ -12,6 +14,7 @@ const PAGE = 100;
 type Tried = { readonly id: string; readonly take_no: bigint | null };
 export const paymentKey = ({ id, take_no, kept_no }: Tried & { readonly kept_no: bigint | null }): string =>
   `payment:${id}:${kept_no ?? take_no ?? 0}`;
+const spendKey = ({ id, take_no }: Tried): string => `spend:${id}:${take_no ?? 0}`;
 export const linkKey = ({ id, take_no }: Tried): string => `link:${id}:${take_no ?? 0}`;
 
 /** One line, as it is shown among everything else that somebody paid. */
@@ -44,6 +47,21 @@ const termsOfLink = (l: LinkRow, vault: Address): Terms => ({
   refunds: null,
 });
 
+/** As with a link: what leaves the wallet goes into our contract. Whoever reads it later sees who was paid and for what. */
+const termsOfSpend = (s: Fixed, pay: Address): Terms => ({
+  key: spendKey(s),
+  amount: toAmount(BigInt(s.units)),
+  to: hexOf(pay.toLowerCase()),
+  toUser: null,
+  nonce: s.spend_id,
+  validFrom: null,
+  diesAt: toInstant(s.put_in_before),
+  what: { kind: 'purchase', title: oneLine(s.title), payee: oneLine(s.payee).slice(0, 80) || null },
+  refunds: null,
+  ...(s.card_wallet !== null && { by: s.from_wallet }),
+  ...(s.from_savings !== null && { beside: toAmount(BigInt(s.from_savings)) }),
+});
+
 /** It doesn't say that nothing was sent: the same press on another device, or the one before this, can still be on its way through here. */
 export const unseen = () =>
   new Refusal(
@@ -64,6 +82,8 @@ export const saidNo = (code: TakeNo): Error => {
       return new Refusal('personal_pay.over_day', 'That is more than can leave in 24 hours. Nothing was sent.');
     case 'money.frozen':
       return frozen();
+    case 'money.other_owner':
+      return otherAccount();
     case 'money.wallet_held':
       return unseen();
     default:
@@ -75,6 +95,7 @@ interface Parts {
   readonly sql: Sql;
   readonly door: MoneyDoor;
   readonly vault: Address;
+  readonly pay: Address;
   readonly log: { warn: (what: object, why: string) => void; error: (what: object, why: string) => void };
 }
 interface Whose {
@@ -108,22 +129,29 @@ export class Promises {
 
   /** Asks for everything that was signed in one go. Without an answer it stays as it is, and the next round asks. Throws the no, once nothing is left of it. */
   async take(no: bigint): Promise<void> {
-    const { sql, door, vault } = this.parts;
+    const { sql, door, vault, pay } = this.parts;
     // What is being stopped or taken back needs no yes: it is never sent.
-    const [payments, links] = await Promise.all([
+    const [payments, links, spends] = await Promise.all([
       sql<PaymentRow[]>`
         SELECT * FROM payments WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL ORDER BY place, id`,
       sql<
         LinkRow[]
       >`SELECT * FROM links WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`,
+      sql<SpendRow[]>`SELECT * FROM spends WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`.then((all) =>
+        all.filter(isFixed),
+      ),
     ]);
-    const [payment, link] = [payments[0], links[0]];
+    const [payment, link, spend] = [payments[0], links[0], spends[0]];
+    const payer = spend && payerOfSpend(spend);
     const who = payment
       ? { userId: payment.from_user, wallet: payment.from_wallet }
-      : link && { userId: link.owner, wallet: link.from_wallet };
+      : link
+        ? { userId: link.owner, wallet: link.from_wallet }
+        : payer && { userId: payer.id, wallet: payer.wallet };
     if (!who) {
       // Somebody else has heard the answer. A no takes the number away.
-      const [left] = await sql`SELECT 1 FROM payments WHERE take_no = ${no} UNION ALL SELECT 1 FROM links WHERE take_no = ${no}`;
+      const [left] = await sql`SELECT 1 FROM payments WHERE take_no = ${no} UNION ALL SELECT 1 FROM links WHERE take_no = ${no}
+        UNION ALL SELECT 1 FROM spends WHERE take_no = ${no}`;
       if (!left) throw unseen();
       return;
     }
@@ -133,6 +161,7 @@ export class Promises {
     const takes = [
       ...payments.map((p) => ({ ...termsOfPayment(p), signedAt: signedAt(p) })),
       ...links.map((l) => ({ ...termsOfLink(l, vault), signedAt: signedAt(l) })),
+      ...spends.map((s) => ({ ...termsOfSpend(s, pay), signedAt: signedAt(s) })),
     ];
     const said = await this.sure(() => door.take({ ...who, takes })).catch((err: unknown) => {
       if (err instanceof MoneyUnanswered) return null;
@@ -150,10 +179,12 @@ export class Promises {
           AND stop_asked_at IS NULL AND outcome IS NULL`;
         await tx`UPDATE payments SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
         await tx`UPDATE links SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
+        await tx`UPDATE spends SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
       } else {
         // Whoever signs again asks a new question, also about one that had its yes before a freeze.
         await tx`UPDATE payments SET ${none}, kept_no = NULL, said_no = ${said.code} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL`;
         await tx`UPDATE links SET ${none}, said_no = ${said.code} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`;
+        await tx`UPDATE spends SET ${none}, said_no = ${said.code} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
       }
     });
     if (!said.ok) throw saidNo(said.code);
@@ -177,6 +208,7 @@ export class Promises {
     try {
       return await this.sure(() => this.parts.door.purse({ userId: id, wallet }));
     } catch (err) {
+      if (messageOf(err) === 'money.other_owner') throw otherAccount();
       throw err instanceof MoneyUnanswered ? unseen() : err;
     }
   }
@@ -191,6 +223,8 @@ export class Promises {
     try {
       await this.tell();
       await this.askAgain();
+      await this.tellBack();
+      await this.tellAsks();
     } catch (err) {
       this.told = false;
       this.parts.log.warn({ err: messageOf(err) }, 'what was signed could not be told');
@@ -202,7 +236,7 @@ export class Promises {
    * thinks of it, so it is only told. From the moment the list is read no copy of this service writes a signature down without a yes, so none is missing.
    */
   private async tell(): Promise<void> {
-    const { sql, vault, door, log } = this.parts;
+    const { sql, vault, pay, door, log } = this.parts;
     if (this.told && !this.tellsAgain) {
       // Whether it still answers. Nobody may have asked it for hours, and whoever is sent here wants to pay.
       await door.carry({ rows: [], last: false });
@@ -214,13 +248,22 @@ export class Promises {
       await tx`INSERT INTO handed_over DEFAULT VALUES ON CONFLICT DO NOTHING`;
     });
     const signed = sql`coalesce(signed_at, created_at) AS signed_at`;
-    const [payments, links] = await Promise.all([
+    const [payments, links, spends] = await Promise.all([
       sql<(PaymentRow & Signed)[]>`SELECT *, ${signed} FROM payments WHERE signature IS NOT NULL AND outcome IS NULL ORDER BY created_at`,
       sql<(LinkRow & Signed)[]>`SELECT *, ${signed} FROM links WHERE signature IS NOT NULL AND outcome IS NULL ORDER BY created_at`,
+      sql<(SpendRow & Signed)[]>`SELECT *, ${signed} FROM spends WHERE signature IS NOT NULL AND outcome IS NULL ORDER BY created_at`.then(
+        (all) => all.flatMap((s) => (isFixed(s) ? [s] : [])),
+      ),
     ]);
     const all: Carry['rows'] = [
       ...payments.map((p) => ({ userId: p.from_user, wallet: p.from_wallet, signedAt: p.signed_at.toISOString(), ...termsOfPayment(p) })),
       ...links.map((l) => ({ userId: l.owner, wallet: l.from_wallet, signedAt: l.signed_at.toISOString(), ...termsOfLink(l, vault) })),
+      ...spends.map((s) => ({
+        userId: payerOfSpend(s).id,
+        wallet: payerOfSpend(s).wallet,
+        signedAt: (s.signed_at ?? s.created_at).toISOString(),
+        ...termsOfSpend(s, pay),
+      })),
     ];
     for (let i = 0; i < all.length; i += PAGE)
       // Nothing more is promised from that wallet until it is over. Everybody else goes on.
@@ -228,8 +271,48 @@ export class Promises {
         log.error(held, 'something that was signed contradicts what svc-money knows');
     await sql`UPDATE payments SET promised_at = now() WHERE id IN (SELECT unnest(${payments.map((p) => p.id)}::uuid[])) AND promised_at IS NULL`;
     await sql`UPDATE links SET promised_at = now() WHERE id IN (SELECT unnest(${links.map((l) => l.id)}::uuid[])) AND promised_at IS NULL`;
+    await sql`UPDATE spends SET promised_at = now() WHERE id IN (SELECT unnest(${spends.map((s) => s.id)}::uuid[])) AND promised_at IS NULL`;
     await door.carry({ rows: [], last: true });
     this.told = true;
+  }
+
+  /** What came out of the contract again, as soon as the network shows it and once more when it is for good: then it counts for no limit any more. */
+  private async tellBack(): Promise<void> {
+    const { sql, door, log } = this.parts;
+    const all = await sql<(SpendRow & { txs: string[]; sure: boolean; back_told: string | null })[]>`
+      SELECT * FROM (
+        SELECT s.*, b.txs, b.sure, array_to_string(b.txs, ' ') || CASE WHEN b.sure THEN ' sure' ELSE '' END AS telling
+        FROM spends s CROSS JOIN LATERAL (
+          SELECT array_agg(tx ORDER BY tx) AS txs, bool_and(sure) AS sure FROM (
+            SELECT s.seen_tx AS tx, s.outcome IS NOT NULL AS sure WHERE COALESCE(s.outcome, s.seen) = 'returned' AND s.seen_tx IS NOT NULL
+            UNION SELECT r.seen_tx, r.outcome IS NOT NULL FROM spend_refunds r
+              WHERE r.spend = s.id AND COALESCE(r.outcome, r.seen) = 'arrived' AND r.seen_tx IS NOT NULL) x) b
+        WHERE s.promised_at IS NOT NULL AND s.from_wallet IS NOT NULL AND s.card_owner IS NULL AND b.txs IS NOT NULL) its
+      WHERE telling IS DISTINCT FROM back_told ORDER BY created_at LIMIT ${PAGE}`;
+    for (const s of all)
+      try {
+        const { sure } = await door.cameBack({ userId: s.owner, wallet: s.from_wallet ?? '', key: spendKey(s), transactions: s.txs });
+        // It may not have seen yet that this is for good. Then it is told again.
+        if (s.sure && !sure) continue;
+        await sql`UPDATE spends SET back_told = ${s.txs.join(' ') + (s.sure ? ' sure' : '')} WHERE id = ${s.id}`;
+      } catch (err) {
+        log.warn({ err: messageOf(err) }, 'what came back could not be told');
+      }
+  }
+
+  /** What waits for the yes of a card's owner. They have a few minutes, so their phone hears of it as soon as it is asked. */
+  private async tellAsks(): Promise<void> {
+    const { sql, door, log } = this.parts;
+    const all = await sql<SpendRow[]>`
+      SELECT * FROM spends WHERE ask_at IS NOT NULL AND ask_told_at IS NULL AND NOT is_signed AND held_at IS NULL AND outcome IS NULL AND seen IS NULL
+        AND ask_at > now() - interval '4 minutes' ORDER BY ask_at LIMIT ${PAGE}`;
+    for (const s of all.filter(isFixed))
+      try {
+        await door.cardAsks({ userId: payerOfSpend(s).id, key: spendKey(s), amount: toAmount(BigInt(s.units)) });
+        await sql`UPDATE spends SET ask_told_at = now() WHERE id = ${s.id}`;
+      } catch (err) {
+        log.warn({ err: messageOf(err) }, 'a question to a card’s owner could not be told');
+      }
   }
 
   /** What was signed and got no answer yet. */
@@ -237,7 +320,8 @@ export class Promises {
     const { sql, log } = this.parts;
     const open = await sql<{ no: bigint }[]>`
       SELECT take_no AS no FROM payments WHERE asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL
-      UNION SELECT take_no FROM links WHERE asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL ORDER BY no LIMIT ${PAGE}`;
+      UNION SELECT take_no FROM links WHERE asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL
+      UNION SELECT take_no FROM spends WHERE asked_signature IS NOT NULL AND outcome IS NULL ORDER BY no LIMIT ${PAGE}`;
     // One that never gets an answer keeps none of the others waiting for theirs.
     for (const { no } of open)
       await this.take(no).catch((err: unknown) => log.warn({ err: messageOf(err) }, 'something that was signed got a no'));

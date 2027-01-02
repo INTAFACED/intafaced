@@ -1,3 +1,4 @@
+import { parseAmount } from '@intafaced/money-math';
 import { z } from 'zod';
 
 /**
@@ -36,14 +37,14 @@ export const keySchema = z
  * The parts of the app that take promises. Each speaks only for its own. What `save` promises goes into the person's own savings: it isn't the token that
  * takes its number but our savings contract, which is where the money goes (`to`). It shows a number in the same words and right before the transfer.
  */
-export const ROOMS = ['people-pay', 'get-paid', 'save'] as const;
+export const ROOMS = ['people-pay', 'get-paid', 'save', 'payouts'] as const;
 export const roomSchema = z.enum(ROOMS);
 export type Room = (typeof ROOMS)[number];
 
 const ONE_LINE = new RegExp(String.raw`^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]*$`);
 /** What the payer reads about it later. It holds nothing about anybody that the payer didn't see. */
 export const whatSchema = z.object({
-  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund', 'saving']),
+  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund', 'saving', 'payout']),
   title: z.string().max(200).regex(ONE_LINE, 'one line of plain text'),
   /** What the one who is paid was called then. Null: whoever opens a link. */
   payee: z.string().min(1).max(80).regex(ONE_LINE, 'one line of plain text').nullable(),
@@ -67,6 +68,16 @@ const terms = {
   what: whatSchema,
   /** The key of the payment in the same part of the app that this one gives back. All that is given back of it is never more than it was. */
   refunds: keySchema.nullable(),
+  /**
+   * So much of it comes out of the person's savings, in the same transaction that pays: both happen or neither does. The wallet needs only the rest, and
+   * the day's limit counts all of it. Left out: the wallet pays all of it.
+   */
+  beside: payAmountSchema.optional(),
+  /**
+   * With a card that its owner shared: whoever holds it signed, so the token takes the number of that wallet, and the dollars come out of `wallet` in the same
+   * transaction. Left out: the wallet that pays signed it.
+   */
+  by: walletSchema.optional(),
 };
 export const termsSchema = z.object(terms).strict();
 export type Terms = z.infer<typeof termsSchema>;
@@ -77,13 +88,21 @@ export const MOST_CARRIED_AT_ONCE = 100;
 const payer = { userId: userSchema, wallet: walletSchema };
 const inOrder = (one: { validFrom: string | null; diesAt: string }) =>
   one.validFrom === null || Date.parse(one.validFrom) < Date.parse(one.diesAt);
+const isPartOfIt = ({ amount, beside }: { amount: string; beside?: string | undefined }) =>
+  beside === undefined || parseAmount(beside) <= parseAmount(amount);
 const noTwice = (all: readonly { key: string; nonce: string }[]) =>
   new Set(all.map((one) => one.key)).size === all.length && new Set(all.map((one) => one.nonce)).size === all.length;
 
 /** `signedAt`: when their wallet signed it. Stopped payments that go again are new ones, so what was signed before that gets a no. */
 const askSchema = termsSchema.extend({ signedAt: z.string().datetime().optional() });
 export const takeSchema = z
-  .object({ ...payer, takes: z.array(askSchema.refine(inOrder, 'it ends before it begins')).min(1).max(MOST_AT_ONCE) })
+  .object({
+    ...payer,
+    takes: z
+      .array(askSchema.refine(inOrder, 'it ends before it begins').refine(isPartOfIt, 'more beside it than it is'))
+      .min(1)
+      .max(MOST_AT_ONCE),
+  })
   .strict()
   .refine(({ takes }) => noTwice(takes), 'the same payment twice');
 export type Take = z.infer<typeof takeSchema>;
@@ -99,7 +118,8 @@ export const carrySchema = z
         z
           .object({ ...payer, ...terms, signedAt: z.string().datetime() })
           .strict()
-          .refine(inOrder, 'it ends before it begins'),
+          .refine(inOrder, 'it ends before it begins')
+          .refine(isPartOfIt, 'more beside it than it is'),
       )
       .max(MOST_CARRIED_AT_ONCE),
     last: z.boolean(),
@@ -116,7 +136,6 @@ export type Carry = z.infer<typeof carrySchema>;
  * - `released`: it will never move. `why` says how that is certain.
  */
 export const promiseStateSchema = z.enum(['later', 'taken', 'arrived', 'final', 'released']);
-export type PromiseState = z.infer<typeof promiseStateSchema>;
 /**
  * `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. `let_go`: the savings service gave it up before anybody had it.
  * The network is still looked at, and should it move after all, it reads `arrived`.
@@ -145,6 +164,8 @@ export const dayLeftSchema = z.object({
   limited: z.boolean(),
   /** So much goes through, and not a cent more. Null: there is no limit. */
   left: sumSchema.nullable(),
+  /** The whole limit, whatever of it is left. Left out: there is none. */
+  limit: sumSchema.optional(),
   /** When more fits again, the first one first, and how much more than before. */
   frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
   /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */
@@ -186,6 +207,16 @@ const signatureSchema = z
     amount: payAmountSchema,
     validFrom: secondSchema.nullable(),
     diesAt: secondSchema,
+    /**
+     * It goes into this person's own protected account, as whoever keeps the wallets has looked up. So this payment counts for no limit, also where a part of
+     * the app promises it: no more than this amount, to this address and no longer. Whatever else is signed under its number counts.
+     */
+    staysTheirs: z.literal(true).optional(),
+    /**
+     * It is their yes to a payment that somebody else signs with a card of theirs, and `nonce` is that payment's number. The token knows nothing of it, so
+     * whatever goes under the same number of their own wallet doesn't end it.
+     */
+    yes: z.literal(true).optional(),
   })
   .strict()
   .refine(inOrder, 'it ends before it begins');
@@ -245,6 +276,23 @@ export const givesBackSchema = z
   })
   .strict();
 export type GivesBack = z.infer<typeof givesBackSchema>;
+/** Dollars that a contract of ours sent back to the wallet that had paid into it. */
+export const cameBackSchema = z
+  .object({
+    ...payer,
+    /** The promise they were paid with. */
+    key: keySchema,
+    /** Every transaction that brought something of it back, the earlier ones too. Only the network says how much. */
+    transactions: z
+      .array(z.string().regex(/^0x[0-9a-f]{64}$/))
+      .min(1)
+      .max(50),
+  })
+  .strict();
+export type CameBack = z.infer<typeof cameBackSchema>;
+/** Somebody wants to pay more with a card of theirs than it pays by itself. `key`: the same question always has the same one. */
+export const cardAsksSchema = z.object({ userId: userSchema, key: keySchema, amount: payAmountSchema }).strict();
+export type CardAsks = z.infer<typeof cardAsksSchema>;
 
 /** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
 const transferSchema = promiseSchema.shape.fact.unwrap();

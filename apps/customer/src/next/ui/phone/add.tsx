@@ -66,7 +66,7 @@ export function AddMoney(): JSX.Element {
           </div>
         ))}
         {begin?.first ? null : again}
-        <Part name="You have it already" />
+        <Part name="Already hold dollars?" />
         <Row
           id="wallet"
           to={{ k: 'shift', from: 'wallet', to: 'trading' }}
@@ -86,6 +86,7 @@ export function AddMoney(): JSX.Element {
             warn={!!m.needs && !m.endedAt}
             face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
             name={outcomeOf(m).line}
+            more={outcomeOf(m).from}
             c={m.endedAt ? whenEnded(m) : m.expected ? <Left to={m.expected} /> : ''}
           />
         ))}

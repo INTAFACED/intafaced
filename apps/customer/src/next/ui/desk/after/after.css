@@ -223,7 +223,9 @@
   & .orderNoteWindow {
     display: contents;
   }
+  /* Every button of the desk is a flex box that centres its words: one too long loses both ends there, and no ellipsis appears. */
   & .orderNote {
+    display: inline-block;
     max-width: 14ch;
     overflow: hidden;
     text-overflow: ellipsis;

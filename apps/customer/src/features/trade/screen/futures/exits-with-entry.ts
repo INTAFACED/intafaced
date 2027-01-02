@@ -105,7 +105,9 @@ export function entryAnswer(answer: ActionResult): ActionResult {
 export type ExitsNow =
   | { readonly is: 'standing' | 'waiting'; readonly filled: string; readonly set: ExitKind[] }
   | { readonly is: 'nothing' }
-  | { readonly is: 'unread'; readonly what: 'order' | ExitKind }
+  | { readonly is: 'unread'; readonly what: 'order' }
+  /** `filled`: what the entry did all the same. */
+  | { readonly is: 'unread'; readonly what: ExitKind; readonly filled: string; readonly waits: boolean }
   | {
       readonly is: 'missing';
       readonly missing: ExitKind[];
@@ -152,13 +154,15 @@ export async function readExitsNow(
     else if (typeof at.order !== 'string') {
       if (exitStands(at.order)) set.push(kind);
       else missing.push({ kind, id, refusal: null });
-    } else if (at.order === 'none' && Date.now() - sentAt >= SETTLES_MS) missing.push({ kind, id, refusal: null });
+      // One that the exchange said it took is behind in its list, never missing because that list doesn't show it.
+    } else if (at.order === 'none' && !legs[i + 1]?.accepted && Date.now() - sentAt >= SETTLES_MS)
+      missing.push({ kind, id, refusal: null });
     else unread ??= kind;
   }
   if (missing.length > 0) {
     const refusal = missing.find((one) => one.refusal !== null)?.refusal ?? null;
     return { is: 'missing', missing: missing.map((one) => one.kind), gone: missing.map((one) => one.id), refusal, filled, waits, set };
   }
-  if (unread) return { is: 'unread', what: unread };
+  if (unread) return { is: 'unread', what: unread, filled, waits };
   return { is: waits ? 'waiting' : 'standing', filled, set };
 }

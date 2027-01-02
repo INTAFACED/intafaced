@@ -335,6 +335,21 @@ it('answers "pay myself" with the newest win that still pays', async () => {
   expect(open).toHaveBeenCalledWith({ k: 'suremoney', draft }, 99, undefined, undefined);
 });
 
+// Catches: the security page's own title answered with what a trade could lose, or with an account that isn't read yet.
+it.each(['what protects my money', 'What protects my money?'])(
+  'opens the security page for "%s", before the account is read',
+  async (words) => {
+    const opens = vi.fn();
+    vi.stubGlobal('open', opens);
+    for (const l of words) await letter(l);
+    await passes(1000);
+    expect(box.querySelector('.found [role=option]')?.textContent).toContain('What protects my money');
+    await enter();
+    expect(opens).toHaveBeenCalledWith('/security', '_blank', 'noopener');
+    expect(open).not.toHaveBeenCalled();
+  },
+);
+
 // Catches: "Money" in Search that opens what everything is worth, where "Pay yourself" and moving money aren't, and not the room of its own button.
 it('opens the Money room for "money", as the button in the dock does', async () => {
   for (const l of 'money') await letter(l);
@@ -355,4 +370,22 @@ it('is shut and has let go of the keyboard once a page of the manual comes', asy
   expect(field().getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).not.toBe(field());
   await does(() => manual.close());
+});
+
+// Catches: the page that answers "can I sleep" for any other account found by the search and left out under the answer.
+it.each([true, false])('"can I sleep" shows the page for any address, with an answer of its own (%s) above it or not', async (answers) => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+  own.lines = partial<NonNullable<Plug['lines']>>({ on: answers, now: cell(known(null)) });
+  await ready();
+  for (const l of 'can i sleep') await letter(l);
+  await passes(1000);
+  expect(!!box.querySelector('.ans')).toBe(answers);
+  const any = [...box.querySelectorAll<HTMLElement>('.found [role=option], .found button')].find((b) =>
+    b.textContent?.includes('any Hyperliquid address'),
+  );
+  expect(any, says()).toBeTruthy();
+  await does(() => any!.click());
+  expect(opened).toHaveBeenCalledExactlyOnceWith('/walk-away', '_blank', 'noopener,noreferrer');
+  expect(open).not.toHaveBeenCalled();
+  opened.mockRestore();
 });

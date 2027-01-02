@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Account, Position, Short } from '../plug.ts';
 import { behindEach } from './aside.ts';
-import { bareTradesLine, bareTradesOf } from './bare-trades.ts';
+import { badNightOf, bareTradesLine, bareTradesOf, type HeldTrade } from './bare-trades.ts';
+import { sub } from './dec.ts';
 
 const worth = (equity: string): Account => ({ equity, free: equity, marginUsed: '0', withdrawable: '0', openProfit: '0' });
 /** 200 at $100 is $20,000, so 10% against it is $2,000. */
@@ -131,5 +132,54 @@ describe('trades without a stop on two lists of markets with money of their own'
         words: 'BTC and TSLA have no stop loss. What a bad day would cost can’t be read right now.',
         cost: null,
       });
+  });
+});
+
+/** 200 at $100 with a stop for all of it, and $5,000 that the trades share. Each goes 10% against, which is $2,000 without a stop. */
+const heldTrade = (market: string, over: Partial<HeldTrade> = {}): HeldTrade => ({
+  market,
+  coin: market,
+  side: 'long',
+  bareSize: '200',
+  mark: '100',
+  maxLoss: '5000',
+  worstDay: null,
+  pool: { id: '', money: '5000' },
+  stops: [],
+  ...over,
+});
+const stoppedAt = (price: string, size = '200') => ({ bareSize: sub('200', size), stops: [{ price, size }] });
+
+describe('one bad night, all trades together', () => {
+  it('a stop limits it only where the price gets that far, and a part without one goes on', () => {
+    expect(badNightOf([heldTrade('BTC')], null)).toMatchObject({ cost: '2000', shown: '$2,000', words: 'if BTC falls 10% tonight' });
+    // 200 × (100 − 96)
+    expect(badNightOf([heldTrade('BTC', stoppedAt('96'))], null)?.cost).toBe('800');
+    // the stop is 30 away, the night goes 10
+    expect(badNightOf([heldTrade('BTC', stoppedAt('70'))], null)?.cost).toBe('2000');
+    // 50 × 4 + 150 × 10
+    expect(badNightOf([heldTrade('BTC', stoppedAt('96', '50'))], null)?.cost).toBe('1700');
+    // a short: 200 × (103 − 100)
+    expect(badNightOf([heldTrade('BTC', { side: 'short', ...stoppedAt('103') })], null)?.cost).toBe('600');
+  });
+
+  it('never more than the money there is, and what trades share counts once', () => {
+    const [btc, eth, sol] = ['BTC', 'ETH', 'SOL'].map((one) => heldTrade(one)) as [HeldTrade, HeldTrade, HeldTrade];
+    // 3 × 2,000 on one balance of 5,000
+    expect(badNightOf([btc, eth, sol], null)).toMatchObject({ cost: '5000', shown: 'up to $5,000', each: { BTC: '2000', SOL: '2000' } });
+    // 2,000 + 150 set aside for the other
+    expect(badNightOf([btc, { ...eth, pool: null, maxLoss: '150' }], null)).toMatchObject({ cost: '2150', each: { ETH: '150' } });
+    expect(badNightOf([{ ...btc, maxLoss: '0' }], null)).toBeNull();
+    expect(badNightOf([], null)).toBeNull();
+  });
+
+  it('counts with the worst day of each only when all of them are known', () => {
+    const year = { down: '0.2', up: '0.4' };
+    const two = [heldTrade('BTC'), heldTrade('ETH', { side: 'short', bareSize: '10' })];
+    // 200 × 100 × 0.2 + 10 × 100 × 0.4
+    expect(badNightOf(two, { BTC: year, ETH: year })?.cost).toBe('4400');
+    // 2,000 + 10 × 100 × 0.1
+    expect(badNightOf(two, { BTC: year, ETH: null })).toMatchObject({ cost: '2100', words: 'if each price moves 10% against you tonight' });
+    expect(badNightOf([heldTrade('BTC')], { BTC: year })?.words).toBe('if BTC falls 20% tonight, as on its worst day this year');
   });
 });

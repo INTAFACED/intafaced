@@ -2,8 +2,10 @@ import { messageOf } from '@intafaced/feature-kit';
 import { allowCall, bringAllCall, bringBackCall, putInCall, stopCall } from '@intafaced/savings-pool';
 import type { App } from './app.js';
 import { count, countedTo } from './book.js';
+import { lastBefore } from './days.js';
 import { isOutdated, movesWhere, planOf, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { carry, hold, letGo, level, promise, stillFor } from './moves.js';
+import { Midnights } from './midnights.js';
 import type { Head } from './network.js';
 import type { Practice } from './practice.js';
 import { inTurn, type Sender, type Still } from './sender.js';
@@ -27,13 +29,17 @@ export class Watch {
   private going = true;
   private round: Promise<void> = Promise.resolve();
   private tending: Promise<void> | undefined;
+  private noting: Promise<void> | undefined;
+  private readonly midnights: Midnights;
   private wake: () => void = () => undefined;
   private isAsked = false;
   constructor(
     private readonly app: App,
     private readonly runner: Sender,
     private readonly practice: Practice | null,
-  ) {}
+  ) {
+    this.midnights = new Midnights(app, lastBefore);
+  }
 
   start(): void {
     this.round = this.run();
@@ -43,6 +49,7 @@ export class Watch {
     this.wake();
     await this.round;
     await this.tending;
+    await this.noting;
   }
   /** Somebody waits for it. */
   readonly hurry = (): void => {
@@ -92,6 +99,10 @@ export class Watch {
       }
     });
     await inTurn(app, 'sending', (still) => this.send(head, still));
+    this.noting ??= this.midnights
+      .keep(head)
+      .catch((err: unknown) => app.log.warn({ err: messageOf(err) }, 'the last midnight could not be written down'))
+      .finally(() => (this.noting = undefined));
     if (this.practice !== null) {
       const { practice } = this;
       this.tending ??= inTurn(app, 'practice', () => practice.tend())
@@ -192,14 +203,16 @@ export class Watch {
     const { sql, network } = app;
     const due = sql`now() - ${app.settings.env.SAVINGS_RETRY_SECONDS} * interval '1 second'`;
     await runner.begins(await network.madeBy(app.runner, final).catch(() => null));
-    // Only one address proves how it was made, and anybody may put it there.
-    if (!(await network.isThere(network.savings)))
-      await runner.submit(network.making(network.savingsPlace), {
-        what: 'savings',
-        still,
-        write: async () => true,
-        fail: async () => undefined,
-      });
+    // Only one address proves how it was made, and anybody may put it there. The first one only for those who signed for it.
+    const [before] = await sql`SELECT 1 FROM plans WHERE savings IS NULL AND signature IS NOT NULL LIMIT 1`;
+    for (const [address, place] of network.places)
+      if ((address === network.savings || before !== undefined) && !(await network.isThere(address)))
+        await runner.submit(network.making(place), {
+          what: `savings:${address}`,
+          still,
+          write: async () => true,
+          fail: async () => undefined,
+        });
 
     await this.passOver(still);
     const isDue = (move: MoveRow) =>
@@ -216,15 +229,16 @@ export class Watch {
         (stop_signature IS NOT NULL AND (stop_sent_at IS NULL OR stop_sent_at < ${due}))
         OR (off_at IS NULL AND for_dollars IS NOT NULL AND permit_until > ${newest.time} AND (allow_sent_at IS NULL OR allow_sent_at < ${due})))`;
     for (const plan of plans) {
+      const savings = network.of(plan);
       if (plan.stop_signature !== null) {
-        const holds = async (at: Head['newest']) => (await network.lowest(plan.wallet, at)) > plan.number;
+        const holds = async (at: Head['newest']) => (await network.lowest(savings, plan.wallet, at)) > plan.number;
         if (await holds(newest)) {
           // Only once nothing can take it back. Until then the next rounds look again.
-          if (await network.isThere(network.savings, final).then((there) => there && holds(final)))
+          if (await network.isThere(savings, final).then((there) => there && holds(final)))
             await sql`UPDATE plans SET stop_sent_at = 'infinity' WHERE id = ${plan.id}`;
         } else
           await runner.submit(
-            { to: network.savings, data: stopCall(plan.wallet, plan.number, plan.stop_signature) },
+            { to: savings, data: stopCall(plan.wallet, plan.number, plan.stop_signature) },
             {
               what: `stop:${plan.id}`,
               still,
@@ -238,14 +252,14 @@ export class Watch {
       if (plan.for_dollars === null || plan.for_shares === null || !(await network.isThere(plan.pool))) continue;
       const holds = async (at: Head['newest']) =>
         (await network.isThere(plan.pool, at)) &&
-        (await network.position(plan.pool, plan.wallet, at)).allowed &&
-        (await network.mayTake(plan.wallet, at));
+        (await network.position({ pool: plan.pool, savings }, plan.wallet, at)).allowed &&
+        (await network.mayTake(savings, plan.wallet, at));
       if (await holds(newest)) {
         if (await holds(final)) await sql`UPDATE plans SET allow_sent_at = 'infinity' WHERE id = ${plan.id}`;
       } else if (await this.isOpen(plan.user_id))
         await runner.submit(
           {
-            to: network.savings,
+            to: savings,
             data: allowCall({
               person: plan.wallet,
               pool: plan.pool,
@@ -305,10 +319,12 @@ export class Watch {
     const { sql, network } = this.app;
     const [plan] = await sql<PlanRow[]>`SELECT * FROM plans WHERE id = ${move.plan_id}`;
     if (!plan || plan.signature === null) throw new Error('a move without a signed plan');
+    const savings = network.of(plan);
     const [units, least] = [BigInt(move.units), BigInt(move.least)];
     const words = { plan: planOf(plan), signature: plan.signature, run: move.run, amount: units, before: move.before };
     // What the pool has now can be less than when it was decided. The payment comes first, and what stays ready is what is left of it.
-    const paysNow = async (): Promise<bigint> => (await network.position(plan.pool, plan.wallet, await network.newest())).pays;
+    const paysNow = async (): Promise<bigint> =>
+      (await network.position({ pool: plan.pool, savings }, plan.wallet, await network.newest())).pays;
     const amountNow = async (): Promise<bigint> => {
       const pays = await paysNow();
       return pays < units && pays >= least ? pays : units;
@@ -321,7 +337,7 @@ export class Watch {
           ? bringAllCall({ ...words, amount: least })
           : bringBackCall({ ...words, amount: least < units ? await amountNow() : units });
     await this.runner.submit(
-      { to: network.savings, data },
+      { to: savings, data },
       {
         what: `run:${move.run}`,
         still,

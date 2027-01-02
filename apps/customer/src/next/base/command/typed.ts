@@ -18,6 +18,7 @@ import { madeBy, madeUntil } from '../made.ts';
 import { accountAmount, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { liquidationOf } from '../liquidation.ts';
+import { metNoun } from '../stop-words.ts';
 import { whileOpen } from '../tell-here.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
@@ -46,6 +47,8 @@ import { amountOf, cap, cash } from './words.ts';
 
 /** The row of an order that the exchange holds until the price breaks through. */
 export const STOP_ENTRY = 'stop-entry';
+/** The line under the answer to "can I sleep": the same question for an account that isn't here. Every screen that shows one answer shows this beside it. */
+export const ANY_ACCOUNT = 'step:sleep';
 
 type Tone = 'up' | 'down';
 interface Said {
@@ -258,7 +261,9 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
             ? `Your ${what} can’t be read right now`
             : what === 'stop' && p.fired
               ? `The stop on your ${m.base} ${p.side} fired and isn’t done`
-              : `No ${what} on your ${m.base} ${p.side}`,
+              : what === 'target' && p.targetFired
+                ? `The take profit on your ${m.base} ${p.side} fired and isn’t done`
+                : `No ${what} on your ${m.base} ${p.side}`,
       note: a[2] || what !== 'liquidation' ? '' : 'Try “what if” to see what a fall does',
       of,
       more: [go(s, m)],
@@ -462,16 +467,17 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
   if (moved == null) return { title: 'Your account can’t be read right now', note: words, of };
   const how = [
     ...ends.map(
-      (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
+      (p) =>
+        `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${metNoun(p.ends!)}`}`,
     ),
     ...(w.opened ?? []).map(({ market, met, profit }) => {
       const m = names.by.get(market),
         name = m?.base ?? market;
       return profit === null
         ? `the order that waits in ${name} isn’t counted`
-        : `${name} ${met.map((x) => `${x.what} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
+        : `${name} ${met.map((x) => `${metNoun(x.what)} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
     }),
-    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
+    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${metNoun(what)}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
   ].join(', ');
@@ -674,7 +680,7 @@ const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?]
   [
     /^(withdrawable|can (i )?withdraw|may leave)$/,
     (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => floored(accountAmount(a, 'withdrawable')))),
-    'What may leave now',
+    'Withdrawable now',
   ],
   // Only times that end now and are counted back from it. "This week" is Monday until now, and `rest.told` answers it: another sum under the same
   // words would contradict what the findings and the page around the box say.

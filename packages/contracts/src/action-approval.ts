@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-export const ACTION_APPROVAL_NOT_AUTHORITY = 'action_approval.names_are_not_authority' as const;
-
 export const actionApprovalStatusSchema = z.enum(['PENDING', 'APPROVED', 'CONSUMED', 'REJECTED', 'EXPIRED', 'REVOKED']);
 export type ActionApprovalStatus = z.infer<typeof actionApprovalStatusSchema>;
 
@@ -112,7 +110,6 @@ export const actionApprovalIdInputSchema = z
     approvalId: z.string().min(1).max(128),
   })
   .strict();
-export type ActionApprovalIdInput = z.infer<typeof actionApprovalIdInputSchema>;
 
 export const actionApprovalApproveInputSchema = z
   .object({
@@ -120,7 +117,6 @@ export const actionApprovalApproveInputSchema = z
     expectedPayloadHash: z.string().min(1).max(128),
   })
   .strict();
-export type ActionApprovalApproveInput = z.infer<typeof actionApprovalApproveInputSchema>;
 
 export const actionApprovalConsumeInputSchema = z.object({
   approvalId: z.string().min(1).max(128),
@@ -149,10 +145,6 @@ export function isConsumableApproval(row: ActionApproval): boolean {
   if (row.status !== 'APPROVED' || row.approverId === null) return false;
   if (row.kind === 'same_person') return row.approverId === row.requesterId;
   return row.approverId !== row.requesterId;
-}
-
-export function approvalCannotExecute(row: ActionApproval): boolean {
-  return !isConsumableApproval(row);
 }
 
 export const PROTECTIVE_OPERATOR_APPROVALS: readonly {

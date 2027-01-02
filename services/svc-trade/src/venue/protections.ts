@@ -32,7 +32,8 @@ import {
 } from '@intafaced/venue-contracts';
 import { feeAdjustedBreakeven } from './breakeven.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
-import { venueNotAsked } from './door-refusal.js';
+import type { UncoveredNotices } from './uncovered-notice.js';
+import { passes, passesUnsent, tryAgain, venueNotAsked, type Missed } from './door-refusal.js';
 import type { PartsCover, VenueEntryExits } from './entry-exits.js';
 import { floorTo } from './floor-to.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
@@ -219,10 +220,13 @@ export interface ProtectionsDeps {
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
   readonly freeze: AccountFreezeRead | null;
   readonly now: () => Date;
+  readonly notices?: UncoveredNotices;
   /** How long a freeze waits for the exchange to take the stops over. Then the key ends all the same. */
   readonly handOverMs?: number;
 }
 
+/** A no that passes is mostly over within a second or two. Somebody whose stop still has not closed after this hears it. */
+const TELL_AFTER_MS = 5_000;
 const HAND_OVER_MS = 10_000;
 const HAND_OVER_AGAIN_MS = 400;
 /** Why a stop of ours ended: the exchange holds it now, at the same price. */
@@ -354,6 +358,8 @@ const FINAL_ENGINE_VIEWS_CACHE_MAX = 5_000;
 export class VenueProtections implements AgentUse {
   private readonly rt: VenueBotRuntime;
   private readonly finalEngineViews = new Map<string, ProtectionView>();
+  private readonly firingSince = new Map<string, number>();
+  private readonly toldOpen = new Set<string>();
 
   private cachedFinalEngineView(key: string): ProtectionView | undefined {
     const cached = this.finalEngineViews.get(key);
@@ -469,6 +475,7 @@ export class VenueProtections implements AgentUse {
     const at = this.deps.now();
     for (const row of live) {
       const failure = refused.get(row.id);
+      await this.tellOpen(row, 'ends');
       for (const from of ['armed', 'firing'] as const)
         await this.deps.store.move(row.id, from, 'cancelled', at, { cancelReason: 'account_frozen', ...(failure ? { failure } : {}) });
     }
@@ -1149,10 +1156,11 @@ export class VenueProtections implements AgentUse {
     return keys;
   }
 
-  async list(principal: Principal, owner: string): Promise<readonly ProtectionView[]> {
+  /** `engine`: only what this service holds. A screen asks for that every two seconds, and it costs the exchange nothing. */
+  async list(principal: Principal, owner: string, restsOn?: 'engine'): Promise<readonly ProtectionView[]> {
     const account = await this.deps.door.account(owner);
     const out: ProtectionView[] = [];
-    for (const o of await this.deps.door.venueProtectionOrders(principal, account)) {
+    for (const o of restsOn === 'engine' ? [] : await this.deps.door.venueProtectionOrders(principal, account)) {
       const v = venueView(o);
       if (v) out.push(v);
     }
@@ -1183,13 +1191,29 @@ export class VenueProtections implements AgentUse {
     refuseKeys(principal);
     const row = await this.deps.store.get(principal.userId, id);
     if (!row) throw new ProtectionError('trade.protection_unknown', 'no engine protection with that id on your account', 404);
-    if (row.status === 'armed') await this.assertMayGo(principal.userId);
+    if (row.status === 'armed' || row.status === 'firing') await this.assertMayGo(principal.userId);
+    if (row.status === 'firing') await this.rt.locked(id, () => this.cancelFiring(principal.userId, id));
     if (!(await this.deps.store.move(row.id, 'armed', 'cancelled', this.deps.now()))) {
       const now = await this.deps.store.get(principal.userId, id);
       if (now?.status === 'cancelled') return engineView(now, null);
       throw new ProtectionError('trade.protection_final', `that protection is already ${now?.status ?? 'gone'}`, 409);
     }
     return engineView((await this.deps.store.get(principal.userId, id))!, null);
+  }
+
+  /** One that went off and waits to send again can still be called back. Not while an order of it is on its way: that one may close the trade. */
+  private async cancelFiring(userId: string, id: string): Promise<void> {
+    const row = await this.deps.store.get(userId, id);
+    if (row?.status !== 'firing') return;
+    const reader = engineActor(userId, 'none');
+    const tries = await this.allTries(reader, row);
+    const last = tries.at(-1);
+    if (last && last.stored.signature === null) {
+      const withdrawn = await this.deps.door.withdrawUnsent(reader, last.key);
+      if (withdrawn === 'busy' || withdrawn === 'signed') return;
+    }
+    if ((await this.filledOfTries(reader, tries)) === null) return;
+    await this.deps.store.move(id, 'firing', 'cancelled', this.deps.now());
   }
 
   /** In a frozen account no stop is taken off a trade, whoever asks, and without an answer about that it stays too. */
@@ -1221,7 +1245,12 @@ export class VenueProtections implements AgentUse {
         if (row.status === 'firing') {
           await this.rt.locked(row.id, async () => {
             const now = await this.deps.store.get(row.userId, row.id);
-            if (now?.status === 'firing') await inOrderLane(() => this.send(now));
+            if (now?.status !== 'firing') return;
+            try {
+              await inOrderLane(() => this.send(now));
+            } finally {
+              await this.tellOpen(now);
+            }
           });
           continue;
         }
@@ -1260,6 +1289,7 @@ export class VenueProtections implements AgentUse {
           // A freeze has signed it over to the exchange: that one closes it.
           if (await this.signedOver(row)) return 0;
           if (!(await this.deps.store.move(row.id, 'armed', 'firing', this.deps.now()))) return 0;
+          this.firingSince.set(row.id, this.deps.now().getTime());
           await inOrderLane(() => this.send({ ...row, status: 'firing' }, market));
           return 1;
         });
@@ -1273,7 +1303,70 @@ export class VenueProtections implements AgentUse {
           .catch(() => undefined);
       }
     }
+    const firing = new Set(live.filter(({ status }) => status === 'firing').map(({ id }) => id));
+    for (const kept of [this.firingSince, this.toldOpen]) for (const id of kept.keys()) if (!firing.has(id)) kept.delete(id);
+    await this.tellFailures();
     return { fired };
+  }
+
+  /** What this stop was to close and hasn't, never more than is still open. Null: what became of an order isn't known yet. */
+  private async leftOpen(row: EngineProtection): Promise<Amount | null> {
+    const reader = engineActor(row.userId, 'none');
+    const closed = await this.filledOfTries(reader, await this.allTries(reader, row));
+    if (closed === null) return null;
+    const left = sub(row.quantity, closed.filled);
+    const venue = await this.deps.door.venue();
+    const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
+    const open = await heldPositions(venue, account, row.createdAt).then(
+      (held) => {
+        const size = held.signed.get(row.symbol) ?? ZERO;
+        return positionEnded(row, held) ? ZERO : size < ZERO ? -size : size;
+      },
+      () => left,
+    );
+    return max(min(left, open), ZERO);
+  }
+
+  /** `ends`: nothing of it is sent any more, so the person has to act, also when they heard before that we go on. */
+  private async tellOpen({ userId, id }: EngineProtection, ends?: 'ends'): Promise<void> {
+    const { notices, store, now } = this.deps;
+    if (!notices || (!ends && this.toldOpen.has(id))) return;
+    try {
+      const row = await store.get(userId, id);
+      if (row?.status !== 'firing') return;
+      const since = this.firingSince.get(id) ?? now().getTime();
+      this.firingSince.set(id, since);
+      if (!ends && now().getTime() - since < TELL_AFTER_MS) return;
+      const triggerPrice = triggerNow(row);
+      const amount = await this.leftOpen(row);
+      if (!amount || triggerPrice === null) return;
+      const key = `engine-stop:${id}:${ends ? 'ended' : 'open'}`;
+      await notices.uncovered({ key, userId, symbol: row.symbol, triggerPrice, amount, goesOn: !ends });
+      this.toldOpen.add(id);
+    } catch (err) {
+      this.untold(id, err);
+    }
+  }
+
+  private async tellFailures(): Promise<void> {
+    const { notices, store, now } = this.deps;
+    if (!notices) return;
+    for (const row of await store.untoldFailures()) {
+      try {
+        const { id, userId, symbol, unprotected } = row;
+        const triggerPrice = triggerNow(row);
+        if (triggerPrice !== null && unprotected)
+          await notices.uncovered({ key: `engine-stop:${id}:ended`, userId, symbol, triggerPrice, amount: unprotected, goesOn: false });
+        await store.markTold(id, now());
+      } catch (err) {
+        this.untold(row.id, err);
+      }
+    }
+  }
+
+  private untold(protection: string, err: unknown): void {
+    const message = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.notice_unsent', protection, message })}\n`);
   }
 
   private async send(row: EngineProtection, known?: UserVenueMarket): Promise<void> {
@@ -1384,6 +1477,9 @@ export class VenueProtections implements AgentUse {
     }
 
     if (!ranPast) {
+      const again = judged.passes ? tryAgain(missedOf(tries), now) : 'over';
+      if (again === 'now') return this.sendFresh(row, last.n + 1, { known: market });
+      if (again === 'wait') return this.deps.store.note(row.id, goesOn(judged.detail), now);
       const prior = tries.length > 1 ? await this.filledOfTries(reader, tries.slice(0, -1)) : null;
       const detail =
         prior && prior.filled !== ZERO
@@ -1505,6 +1601,7 @@ export class VenueProtections implements AgentUse {
       return;
     }
     if (judged.kind === 'ended') {
+      if (judged.passes) return this.deps.store.note(row.id, goesOn(judged.detail), this.deps.now());
       const detail =
         priorFilled !== ZERO
           ? `closed ${formatAmount(priorFilled)} of ${formatAmount(row.quantity)} ${row.symbol}; remaining close failed: ${judged.detail}`
@@ -1526,29 +1623,33 @@ export class VenueProtections implements AgentUse {
       if (!outcome.definite) return { pending: true as const };
       return outcome.accepted ? { order: outcome.order } : { refusal: outcome.refusal };
     } catch (err) {
-      if (err instanceof VenueRefusalError && !venueNotAsked(err)) return { refusal: err.refusal };
+      if (err instanceof VenueRefusalError && !venueNotAsked(err)) return { refusal: err.refusal, unsent: true as const };
       throw err;
     }
   }
 
   private judge(
-    answer: { readonly pending: true } | { readonly order: UserVenueOrder | null } | { readonly refusal: VenueRefusal | null },
+    answer:
+      | { readonly pending: true }
+      | { readonly order: UserVenueOrder | null }
+      | { readonly refusal: VenueRefusal | null; readonly unsent?: true },
   ):
     | { kind: 'filled'; order: UserVenueOrder }
     | { kind: 'partial'; order: UserVenueOrder }
     | { kind: 'pending' }
     | { kind: 'feed_stale'; detail: string }
-    | { kind: 'ended'; detail: string } {
+    | { kind: 'ended'; detail: string; passes: boolean } {
     if ('pending' in answer) return { kind: 'pending' };
     if ('refusal' in answer) {
       const detail = answer.refusal?.detail ?? 'the venue refused the order';
       if (answer.refusal?.code === 'feed_stale') return { kind: 'feed_stale', detail };
-      return { kind: 'ended', detail };
+      const { refusal, unsent } = answer;
+      return { kind: 'ended', detail, passes: refusal === null || (unsent ? passesUnsent : passes)(refusal.code) };
     }
     const order = answer.order;
     if (!order || restsStill(order)) return { kind: 'pending' };
     if (order.filled !== ZERO) return compare(order.filled, order.amount) < 0 ? { kind: 'partial', order } : { kind: 'filled', order };
-    return { kind: 'ended', detail: `the venue filled nothing of the order our engine sent (${order.status})` };
+    return { kind: 'ended', detail: `the venue filled nothing of the order our engine sent (${order.status})`, passes: true };
   }
 
   private async act(
@@ -1568,7 +1669,8 @@ export class VenueProtections implements AgentUse {
       return;
     }
     const failure = refusal ?? `the venue filled nothing of the order our engine sent (${order?.status ?? 'no answer'})`;
-    await this.deps.store.move(row.id, 'firing', 'failed', at, { firedAt: at, failure });
+    const unprotected = (await this.leftOpen(row).catch(() => null)) ?? row.quantity;
+    await this.deps.store.move(row.id, 'firing', 'failed', at, { firedAt: at, failure, ...(unprotected ? { unprotected } : {}) });
   }
 
   private async allTries(
@@ -1625,6 +1727,24 @@ export class VenueProtections implements AgentUse {
 }
 
 const PARTIAL_RETRY_MS = 15_000;
+
+const goesOn = (detail: string) => `our engine could not send the closing order (${detail}); it tries again`;
+
+/** The tries in a row, up to the last, that closed nothing for now. By the time we sent them, never by the exchange's clock. */
+function missedOf(tries: readonly { readonly stored: StoredVenueAction }[]): Missed {
+  const closedNothing = ({ stored: { lastOutcome: said } }: { readonly stored: StoredVenueAction }) =>
+    said?.definite === true && (said.accepted ? said.order?.filled === ZERO : passes(said.refusal.code));
+  const from = tries.findLastIndex((one, i) => i < tries.length - 1 && !closedNothing(one)) + 1;
+  const at = (stored: StoredVenueAction | undefined) => stored?.sentAt ?? stored?.createdAt ?? new Date(0);
+  const last = tries.at(-1)?.stored;
+  const said = last?.lastOutcome;
+  return {
+    times: tries.length - from,
+    since: at(tries[from]?.stored),
+    last: at(last),
+    retryAfterSeconds: said?.definite && !said.accepted ? said.refusal.retryAfterSeconds : undefined,
+  };
+}
 
 const clientIdOf = (venueId: string, key: string): string | null => {
   try {

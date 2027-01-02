@@ -7,6 +7,18 @@ export interface CashLine {
   readonly words: string;
   readonly amount: Dec;
 }
+/** A day whose midnight nobody can read any more. Its moves are known, its total and what savings earned aren't, so neither is here. */
+export interface CashMoves {
+  readonly day: string;
+  /** Last block covered by the wallet and savings reading. */
+  readonly through: Time;
+  readonly opening: 'unread';
+  /** Savings held something today, and what they earned is unknown. */
+  readonly interestUnread?: true;
+  readonly changes: readonly CashLine[];
+  /** Already taken out when reserved. */
+  readonly fromAside: readonly CashLine[];
+}
 export interface CashDay {
   readonly day: string;
   /** Last block covered by the wallet and savings reading. */

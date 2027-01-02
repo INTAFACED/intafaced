@@ -65,7 +65,7 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
     await stop.click();
     const at = page.getByRole('textbox', { name: /^Sell if it falls to/ });
     await at.fill('65000');
-    await expect(page.getByText(/not below the price/)).toBeVisible(wait);
+    await expect(page.getByText(/has to be below the current price/)).toBeVisible(wait);
     await expect(button(/^Review\b/)).toBeDisabled();
     await at.fill(price);
     const allow = page.getByRole('button', { name: asksFor('Allow stops') });
@@ -73,15 +73,15 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
     if (!previous) await allow.click(wait);
     await button(/^Review\b/).click();
     await expect(allow).toHaveCount(0);
-    const hold = button(/^Hold to set the stop/i);
+    const hold = button(/^Hold to set stop loss/i);
     await expect(hold).toBeEnabled(wait);
-    const words = page.getByText(/our service watches the price/);
+    const words = page.getByText(/INTAFACED watches the price/);
     await expect(words).toBeVisible(wait);
     const amounts = numbersIn(await words.innerText()).map(toUnits);
     for (const x of [price, amount]) expect(amounts).toContain(toUnits(x));
     expect(await stops()).toEqual(previous ? [previous] : []);
     await hold.click({ delay: 1200 });
-    await expect(page.getByRole('heading', { name: 'Your stop stands' })).toBeVisible(wait);
+    await expect(page.getByRole('heading', { name: 'Stop loss placed' })).toBeVisible(wait);
     await expect.poll(async () => (await stops()).map((o) => o.triggerPrice), wait).toEqual([price]);
     const [one] = await stops();
     expect(one).toMatchObject({ side: 'sell', kind: 'stop_market', triggerSource: 'last', status: 'armed', restsOn: 'engine' });
@@ -117,7 +117,7 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
   const confirm = button(/^Remove BTC stop/);
   await expect(confirm).toBeEnabled(wait);
   expect((await stops())[0].id).toBe(first.id);
-  await expect(page.getByRole('dialog', { name: 'Review · Remove BTC stop' })).toContainText('Take the stop at 55,000 away');
+  await expect(page.getByRole('dialog', { name: 'Review · Remove BTC stop' })).toContainText('Remove the stop loss at 55,000');
   await confirm.dblclick();
   const receipt = page.getByRole('dialog', { name: 'Receipt' });
   await expect(receipt.getByRole('heading', { name: 'Stop removal accepted' })).toBeVisible(wait);

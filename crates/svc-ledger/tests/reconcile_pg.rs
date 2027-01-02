@@ -831,6 +831,25 @@ fn chain(b: &Book) -> Chain {
     reconcile::verify_chain(&mut b.session(), reconcile::CHAIN_BATCH, None).unwrap()
 }
 
+/// Catches: an entry that names another one before it than the one that lies there, while its own hash is still right.
+#[test]
+fn an_entry_that_names_another_one_before_it_breaks_the_chain() {
+    let Some(b) = book() else { return };
+    b.deposit().unwrap();
+    let second = b.deposit().unwrap();
+    assert_eq!(chain(&b), Chain::Ok { length: 2 });
+    b.tamper(&format!(
+        "UPDATE ledger.ledger_tx SET previous_hash = previous_hash || 'x' WHERE id = '{second}'"
+    ));
+    assert_eq!(
+        chain(&b),
+        Chain::Broken {
+            broken_at: second,
+            length: 1
+        }
+    );
+}
+
 #[test]
 fn a_chain_whose_tip_names_another_hash_or_sequence_is_not_ok() {
     let Some(b) = book() else { return };

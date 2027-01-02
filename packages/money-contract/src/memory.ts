@@ -49,7 +49,7 @@ import { toInstant, toSeconds, toUnits } from './units.js';
 const FINAL_AFTER = 64n;
 const CHAIN = 84532;
 /** What a payer signs, and the token checks. */
-type Signed = Pick<Terms, 'amount' | 'to' | 'nonce' | 'validFrom' | 'diesAt'>;
+type Signed = Pick<Terms, 'amount' | 'to' | 'nonce' | 'validFrom' | 'diesAt' | 'beside'>;
 
 interface Used {
   readonly block: bigint;
@@ -127,14 +127,16 @@ export class MemoryMoney {
     this.block += BigInt(Math.max(1, Math.ceil(seconds / 2)));
     this.settle();
   }
-  /** The token takes a signed payment, or says why not. */
+  /** The token takes a signed payment, or says why not. What comes out of savings beside it arrives in the wallet in the same transaction. */
   pay(wallet: string, terms: Signed): 'paid' | 'used' | 'early' | 'late' | 'empty' {
     const [number, units] = [`${wallet} ${terms.nonce}`, toUnits(terms.amount)];
     this.pass(2);
     if (this.used.has(number)) return 'used';
     if (terms.validFrom !== null && this.time <= toSeconds(terms.validFrom)) return 'early';
     if (this.time >= toSeconds(terms.diesAt)) return 'late';
-    if (this.has(wallet) < units) return 'empty';
+    const beside = terms.beside === undefined ? 0n : toUnits(terms.beside);
+    if (this.has(wallet) + beside < units) return 'empty';
+    this.wallets.set(wallet, this.has(wallet) + beside);
     this.move(wallet, terms.to, units);
     const id = `${CHAIN}:0x${(++this.sent).toString(16).padStart(64, '0')}:0`;
     this.used.set(number, { block: this.block, at: this.time, moved: { id, from: wallet, to: terms.to, units } });
@@ -465,6 +467,10 @@ export class MemoryMoney {
           ...(numbers !== undefined && { settled: settledOf(numbers, { gone, kept: mine, now: this.time }) }),
         };
       },
+      // Nothing goes through a contract of ours here, so nothing ever comes back out of one.
+      cameBack: async () => this.answered({ sure: false }),
+      // Nobody here has a phone.
+      cardAsks: async () => undefined,
       givesBack: async (given) => {
         const { userId, wallet, nonce, to, amount, diesAt, came } = givesBackSchema.parse(given);
         if (room !== 'get-paid') throw new Error('money.service_only');

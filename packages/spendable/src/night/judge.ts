@@ -4,7 +4,7 @@
  * price can close it by force: it can still lose all it is worth, and whoever hears "You can go" doesn't look for that.
  */
 import type { PublicOrder } from '@intafaced/account-reader';
-import type { Answer, Missing, NightRow, Reason } from './answer.js';
+import type { Answer, BadNight, Missing, NightRow, Reason } from './answer.js';
 import { inParts, outright, type Facts } from './facts.js';
 import {
   atStops,
@@ -66,6 +66,7 @@ import { later, takes, type Sure } from './worst.js';
 
 /** A trade without a stop, and what a bad day could take from it. */
 export interface BareTrade {
+  readonly market: MarketId;
   readonly coin: string;
   readonly side: 'long' | 'short';
   readonly bareSize: Dec;
@@ -75,11 +76,18 @@ export interface BareTrade {
   /** The money it shares with others. Null: it stands on money of its own. */
   readonly pool: { readonly id: string; readonly money: Dec } | null;
 }
+/** Any open trade, for what one bad night could take from all of them together. `bareSize`: what no stop in time covers. */
+export interface HeldTrade extends BareTrade {
+  /** Its stops in time, the nearest first, and how much of the trade each of them closes. */
+  readonly stops: readonly { readonly price: Dec; readonly size: Dec }[];
+}
 export interface How {
   readonly worstDay?: Readonly<Record<MarketId, WorstDay>> | null;
   readonly first?: Judged['repairs'];
   /** Says the trades without a stop in one sentence. The app has one for every place that says it (`base/bare-trades.ts`). */
   readonly bare?: (trades: readonly BareTrade[]) => string | null;
+  /** What a bad night could take from every open trade together (`badNightOf` there). Nobody is asked while the margin can't be judged. */
+  readonly badNight?: (trades: readonly HeldTrade[]) => BadNight | null;
 }
 
 export interface Judged {
@@ -110,27 +118,35 @@ function rowsOf(f: Facts, places: readonly Place[]): Row[] {
   });
 }
 
+/** A trade as if it had no stop, and the most that it can lose. */
+function bareTradeOf(f: Facts, { open, pos, mark }: Row, worstDay: How['worstDay']): BareTrade {
+  const place = f.places.findIndex(({ pos: all }) => all.some(({ market }) => market === pos.market));
+  const behind = f.money && place >= 0 ? figures(must(f.places[place]), f.look).shared + (f.shares ? f.spare : 0n) : 0n;
+  const money = pos.iso === null ? behind : open.margin;
+  const value = valueAt(pos, mark);
+  return {
+    market: open.market,
+    coin: shortName(open.market),
+    side: pos.dir === 1 ? 'long' : 'short',
+    bareSize: text(open.size),
+    mark: text(mark),
+    maxLoss: text(max(0n, pos.dir === 1 ? min(value, money) : money)),
+    worstDay: worstDayOf(worstDay, open.market),
+    pool: pos.iso === null ? { id: String(place), money: text(behind) } : null,
+  };
+}
 /** The trades without a stop, and what the worst day of each would cost. Null: there are none. */
-function bareLineOf(f: Facts, rows: readonly Row[], { worstDay, bare }: How): string | null {
-  if (bare === undefined) return null;
-  const trades = rows
-    .filter(({ what }) => what === 'no stop')
-    .map(({ open, pos, mark }): BareTrade => {
-      const place = f.places.findIndex(({ pos: all }) => all.some(({ market }) => market === pos.market));
-      const behind = f.money && place >= 0 ? figures(must(f.places[place]), f.look).shared + (f.shares ? f.spare : 0n) : 0n;
-      const money = pos.iso === null ? behind : open.margin;
-      const value = valueAt(pos, mark);
-      return {
-        coin: shortName(open.market),
-        side: pos.dir === 1 ? 'long' : 'short',
-        bareSize: text(open.size),
-        mark: text(mark),
-        maxLoss: text(max(0n, pos.dir === 1 ? min(value, money) : money)),
-        worstDay: worstDayOf(worstDay, open.market),
-        pool: pos.iso === null ? { id: String(place), money: text(behind) } : null,
-      };
-    });
-  return bare(trades);
+const bareLineOf = (f: Facts, rows: readonly Row[], { worstDay, bare }: How): string | null =>
+  bare?.(rows.filter(({ what }) => what === 'no stop').map((r) => bareTradeOf(f, r, worstDay))) ?? null;
+/** A stop that comes too late is none here either: `outs` holds only those in time. */
+function heldTradeOf(f: Facts, r: Row, worstDay: How['worstDay']): HeldTrade {
+  let left = r.open.size;
+  const stops = r.outs.map(({ price, size }) => {
+    const closes = min(left, size);
+    left -= closes;
+    return { price: text(price), size: text(closes) };
+  });
+  return { ...bareTradeOf(f, r, worstDay), bareSize: text(left), stops };
 }
 
 const cantJudge = (f: Facts): boolean => f.blind || f.doubts.some(({ id, what }) => what === 'margin' || id === 'mode');
@@ -354,6 +370,12 @@ export function judge(f: Facts, how: How = {}): Judged {
         hit: text(total(rows, atStops)),
       },
       hold: text(total(rows, (r) => r.hold)),
+      ...(how.badNight && {
+        badNight:
+          rows.length === 0 || rows.length < f.positions.length || cantJudge(f)
+            ? null
+            : how.badNight(rows.map((r) => heldTradeOf(f, r, how.worstDay))),
+      }),
       notes: [...(covered > 0 ? [WORDS.market] : []), ...stockNote(rows)],
       seen: f.seen,
     },

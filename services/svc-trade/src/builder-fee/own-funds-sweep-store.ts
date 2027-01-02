@@ -20,6 +20,12 @@ export class SqlOwnFundsSweepStore implements OwnFundsSweepStore {
     return row?.n ?? 0;
   }
 
+  async signed(venueId: string, nonces: readonly string[]): Promise<ReadonlyMap<string, OwnFundsSweepRow>> {
+    const rows = await this.sql<Record<string, unknown>[]>`
+      SELECT * FROM trade.own_funds_sweeps WHERE venue_id = ${venueId} AND prepared->>'nonce' = ANY(${[...nonces]})`;
+    return new Map(rows.map(fromRow).map((row) => [row.prepared.nonce, row]));
+  }
+
   async insert(r: OwnFundsSweepRow): Promise<void> {
     await this.sql`
       INSERT INTO trade.own_funds_sweeps (key, venue_id, seq, prepared, signature, state, reason, tx_hash, ledger_tx_id)
@@ -47,6 +53,11 @@ export class MemoryOwnFundsSweepStore implements OwnFundsSweepStore {
 
   async count(venueId: string): Promise<number> {
     return Math.max(0, ...[...this.rows.values()].filter((r) => r.venueId === venueId).map((r) => seqOf(r.key)));
+  }
+
+  async signed(venueId: string, nonces: readonly string[]): Promise<ReadonlyMap<string, OwnFundsSweepRow>> {
+    const ours = [...this.rows.values()].filter((r) => r.venueId === venueId && nonces.includes(r.prepared.nonce));
+    return new Map(ours.map((r) => [r.prepared.nonce, r]));
   }
 
   async insert(row: OwnFundsSweepRow): Promise<void> {

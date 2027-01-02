@@ -114,4 +114,3 @@ export interface Deal {
   /** What this page can't tell, in plain words. Empty: it tells all of it. */
   gaps: readonly string[];
 }
-export type DealOf = Pick<OrderRecord, 'market'> & { id: string | null };

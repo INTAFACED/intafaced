@@ -365,14 +365,14 @@ describe('what a ladder comes to', () => {
       ['trade.protection_wrong_side', 'For a long, the stop loss has to be below 49,000.'],
     ]);
     expect(stopsIt(ladder({ target: '49400' }))).toEqual([
-      ['trade.protection_wrong_side', 'For a long, the target has to be above 49,500.'],
+      ['trade.protection_wrong_side', 'For a long, the take profit has to be above 49,500.'],
     ]);
     const short = { side: 'short', from: '50500', to: '51000' } as const;
     expect(stopsIt(ladder({ ...short, stop: '50900' }))).toEqual([
       ['trade.protection_wrong_side', 'For a short, the stop loss has to be above 51,000.'],
     ]);
     expect(stopsIt(ladder({ ...short, target: '50600' }))).toEqual([
-      ['trade.protection_wrong_side', 'For a short, the target has to be below 50,500.'],
+      ['trade.protection_wrong_side', 'For a short, the take profit has to be below 50,500.'],
     ]);
   });
 
@@ -393,7 +393,7 @@ describe('what a ladder comes to', () => {
         code: 'next.stop_past_liquidation',
         field: 'stop',
         words: expect.stringMatching(
-          /^Once only the first of these orders has filled, the exchange would close the trade near 46,9\d\d(\.\d+)?, before your stop can fill\.$/,
+          /^Once only the first of these orders has filled, the trade would be liquidated near 46,9\d\d(\.\d+)?, before your stop loss can fill\.$/,
         ),
       },
     ]);
@@ -473,19 +473,19 @@ describe('the plan of a ladder', () => {
   });
 
   it('says in the review what the one press does, and what becomes of the rest when one of them does not go', () => {
-    const end = 'They are sent one after another; if one is refused or has no answer, the rest are not sent.';
-    const stays = ' Your leverage in BTC stays 5×, cross margin.';
+    const end = 'Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.';
+    const stays = ' BTC leverage stays at 5×, cross margin.';
     const { words } = planned(ladder({ stop: '48000', target: '52000' }));
     expect(words).toBe(
-      `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own stop loss at 48,000 and target at 52,000. ${end}${stays}`,
+      `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own stop loss at 48,000 and take profit at 52,000. ${end}${stays}`,
     );
     expect(words.replace(stays, '').replace('stop loss at 48,000', 'SL at 48,000')).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
     expect(planned(ladder({ size: { in: 'base', amount: '0.004' }, leverage: '3' })).words).toBe(
-      `Set your leverage in BTC to 3×, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no stop loss. ${end}`,
+      `Set BTC leverage to 3×, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no stop loss. ${end}`,
     );
     const sell = ladder({ side: 'short', from: '51000', to: '50500', target: '48000', lasts: 'maker only' });
     expect(planned(sell).words).toBe(
-      `Sell 0.03 BTC with 3 orders between 50,500 and 51,000. Each is post only. Each has its own target at 48,000, with no stop loss. ${end}${stays}`,
+      `Sell 0.03 BTC with 3 orders between 50,500 and 51,000. Each is post only. Each has its own take profit at 48,000, with no stop loss. ${end}${stays}`,
     );
   });
 
@@ -933,12 +933,12 @@ describe('sending a ladder', () => {
 
     // Catches: "Order 2 did reach the exchange" about one that waits there with nothing under it, because the exchange took it and turned its stop down.
     it.each([
-      [{ stop: '48000' }, ['stop'], 'Its stop at 48,000 did not stand there. Check the protection of your BTC.'],
-      [{ target: '52000' }, ['target'], 'Its target at 52,000 did not stand there.'],
+      [{ stop: '48000' }, ['stop'], 'Its stop loss at 48,000 did not stand there. Check the protection of your BTC.'],
+      [{ target: '52000' }, ['target'], 'Its take profit at 52,000 did not stand there.'],
       [
         { stop: '48000', target: '52000' },
         ['stop', 'target'],
-        'Its stop at 48,000 did not stand there. Check the protection of your BTC. Its target at 52,000 did not stand there.',
+        'Its stop loss at 48,000 did not stand there. Check the protection of your BTC. Its take profit at 52,000 did not stand there.',
       ],
     ])('says after a reload that the one it lost stands there without what came with it (%o)', async (over, kinds, says) => {
       const { x, own, seen } = await bare(ladder(over));
@@ -963,10 +963,10 @@ describe('sending a ladder', () => {
       const { x, own } = await bare({ ...single, stop: '47000' } as Draft, 1);
       const next = x.tab({ box: own.box });
       const words =
-        'Your order did reach the exchange and rests there: 0.01 BTC at 48,000. Its stop at 47,000 did not stand there. Check the protection of your BTC.';
+        'Your order did reach the exchange and rests there: 0.01 BTC at 48,000. Its stop loss at 47,000 did not stand there. Check the protection of your BTC.';
       expect(await later(next, 90_000)).toEqual([{ words, reached: true, whole: undefined }]);
       expect(holdBook(OWNER, own.box).told()[0]!.order?.unsent).toBe(
-        'Its stop at 47,000 did not stand there. Check the protection of your BTC.',
+        'Its stop loss at 47,000 did not stand there. Check the protection of your BTC.',
       );
     });
 
@@ -1011,7 +1011,7 @@ describe('sending a ladder', () => {
       other.x.state.named = false;
       const unread = await later(other.x.tab({ box: other.own.box }), 180_000);
       expect(unread[0]!.words).toContain(
-        "did reach the exchange. Its stop at 48,000 can't be read right now. Check the protection of your BTC yourself.",
+        "did reach the exchange. Its stop loss at 48,000 can't be read right now. Check the protection of your BTC yourself.",
       );
       expect(out.left()).toHaveLength(2);
     });
@@ -1086,7 +1086,7 @@ describe('sending a ladder', () => {
       faulty(x, null, 'orders');
       expect(await running(tab.send(other))).toMatchObject({
         result: 'refused',
-        words: `${NAMES[0]} wasn't placed. Not today. ${NAMES[1]} wasn't sent. ${NAMES[2]} wasn't sent. This did go through before it: Set your leverage in BTC to 10×, cross margin.`,
+        words: `${NAMES[0]} wasn't placed. Not today. ${NAMES[1]} wasn't sent. ${NAMES[2]} wasn't sent. This did go through before it: Set BTC leverage to 10×, cross margin.`,
       });
     });
 
@@ -1113,7 +1113,7 @@ describe('sending a ladder', () => {
       const answer = await running(tab.send(made));
       expect(answer.result).toBe('accepted');
       expect(lines(answer)).toEqual([
-        `refused: ${NAMES[0]} was placed. The exchange turned down the target at 52,000.`,
+        `refused: ${NAMES[0]} was placed. The exchange turned down the take profit at 52,000.`,
         `refused: ${NAMES[1]} wasn't sent.`,
         `refused: ${NAMES[2]} wasn't sent.`,
       ]);
@@ -1130,7 +1130,7 @@ describe('sending a ladder', () => {
   };
   const WHO = [
     ['wallet', 'next.other_wallet', 'Another wallet is connected now.'],
-    ['account', 'next.other_account', 'Another account stands here now.'],
+    ['account', 'next.other_account', 'You switched accounts.'],
   ] as const;
   function changing() {
     const x = exchange();
@@ -1555,13 +1555,13 @@ describe('sending a ladder', () => {
         'the first is there without its target',
         ladder({ target: '52000' }),
         ['stops'],
-        '1 of 3 orders is in. The rest were not placed. It didn’t get its stop or target the way you asked: look at it.',
+        '1 of 3 orders is in. The rest were not placed. It didn’t get the stop loss or take profit you asked for. Check it.',
       ],
       [
         'the last is there without its target',
         ladder({ target: '52000' }),
         [null, null, 'stops'],
-        'All 3 orders are in. One of them didn’t get its stop or target the way you asked: look at it.',
+        'All 3 orders are in. One of them didn’t get the stop loss or take profit you asked for. Check it.',
       ],
       [
         'the second was taken back for want of its stop',
@@ -1587,7 +1587,7 @@ describe('sending a ladder', () => {
       expect(answered(ladder(), { ...answer, parts: [part, part, { ...part, state: 'refused', placed: false }] }, btc)).toBe(
         '2 of 3 orders are in, and 0.010 BTC filled at once. The rest was not placed.',
       );
-      expect(answered(ladder(), answer, btc)).toBe('Not every order is known to be there. Look at your orders.');
+      expect(answered(ladder(), answer, btc)).toBe('Not every order is confirmed. Check your orders.');
     });
   });
 
@@ -1605,7 +1605,7 @@ describe('sending a ladder', () => {
       const { x, tab } = await holding();
       const targetOnly = await reviewed(tab, ladder({ target: '52000' }));
       expect(targetOnly.words).toContain(
-        'They bring no stop loss of their own. Once they fill, the stop losses cover 0.1 of 0.13 BTC. The rest has no stop loss. Each has its own target at 52,000.',
+        'No stop loss on these orders. Once they fill, the stop losses cover 0.1 of 0.13 BTC. The rest has no stop loss. Each has its own take profit at 52,000.',
       );
       const made = await reviewed(tab, ladder({ cover: 'as meant' }));
       expect(made.preview).toMatchObject({
@@ -1633,7 +1633,7 @@ describe('sending a ladder', () => {
       const made = await reviewed(tab, ladder({ cover: 'as meant' }));
       expect(made.preview.cover).toMatchObject({ taken: false, why: expect.stringContaining('48,500') });
       expect(made.words).toContain(
-        'They bring no stop loss of their own. Once they fill, the stop losses cover 0.1 of 0.13 BTC. The rest has no stop loss.',
+        'No stop loss on these orders. Once they fill, the stop losses cover 0.1 of 0.13 BTC. The rest has no stop loss.',
       );
       expect(made.words).toContain(made.preview.cover!.why!);
       await running(tab.send(made));

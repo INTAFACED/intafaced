@@ -138,13 +138,7 @@ describe('what was paid from Spending', () => {
         'came back',
         'Free again',
       ],
-      [
-        { stage: 'set_aside', gone: '0', waits: '247' },
-        'Set aside for Kopi Satu',
-        'At the shop by QRIS, it hasn’t left yet',
-        'moving',
-        null,
-      ],
+      [{ stage: 'set_aside', gone: '0', waits: '247' }, 'Set aside for Kopi Satu', 'At the shop by QRIS, not sent yet', 'moving', null],
     ] as const) {
       const { one, move } = line({ ...shop, ...more });
       expect([one.words, one.more, move.state]).toEqual([words, under, stands]);
@@ -202,7 +196,7 @@ describe('what was paid from Spending', () => {
       { kind: 'bill', name: 'Rent', cents: '80000', gone: '0', waits: '80000', stage: 'set_aside' },
       'on its way',
       'Set aside for Rent',
-      'A bill, from Spending, it hasn’t left yet',
+      'A bill, from Spending, not sent yet',
       '-800',
       'moving',
     ],
@@ -218,7 +212,7 @@ describe('what was paid from Spending', () => {
       },
       'on its way',
       `Set aside for Rent, due ${dayDate(DUE)}`,
-      'A bill, from Spending, it hasn’t left yet',
+      'A bill, from Spending, not sent yet',
       '-800',
       'moving',
     ],
@@ -235,7 +229,7 @@ describe('what was paid from Spending', () => {
       { kind: 'arrival', name: null, cents: '700', gone: '-700', stage: 'review' },
       'done',
       'Received by bank',
-      'Into Spending, and the bank it came from asks for it back',
+      'Into Spending. The sending bank has asked for it back',
       '7',
       'arrived',
     ],
@@ -309,7 +303,7 @@ describe('what was paid from Spending', () => {
     };
     expect(page({ stage: 'returned', gone: '0' })).toEqual([
       'Corner Café gave it back',
-      'All of it is back in Spending',
+      'All of it is back',
       '$4.50 back from Corner Café',
     ]);
     expect(page({ stage: 'released', gone: '0' })).toEqual([

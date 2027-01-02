@@ -26,7 +26,7 @@ import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
 import { owedTo } from '../../base/owed-to';
-import { clearOfEnd } from '../../base/cover';
+import { clearOfEnd, onOurServer } from '../../base/cover';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
 import { stopNoun } from '../../base/stop-words';
@@ -475,20 +475,28 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
   const part = open.filter(({ cover, fired }) => !fired && cover.kind === 'part');
   // Until the stops that our server holds are read too, nobody can say that there is none.
   const unread = open.filter(({ cover, fired }) => !fired && cover.kind === 'unread');
-  const none = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part' && cover.kind !== 'unread');
+  const rest = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part' && cover.kind !== 'unread');
+  // It stands, so nobody says that there is none.
+  const [ours, none] = [
+    rest.filter(({ cover }) => cover.not?.worth === 'server'),
+    rest.filter(({ cover }) => cover.not?.worth !== 'server'),
+  ];
   const noneWord = 'stop loss';
   const there = [
     stops && `${stops} ${stops === 1 ? 'stop loss' : 'stop losses'}`,
-    targets && some(targets, 'target'),
+    targets && some(targets, 'take profit'),
     orders && some(orders, 'order'),
   ].filter((one): one is string => Boolean(one));
   const words = [
     there.length > 0
       ? `${joined(there)} ${stops + targets + orders === 1 ? 'stays' : 'stay'} at the exchange.`
-      : 'Nothing of yours waits at the exchange.',
+      : 'No open orders at the exchange.',
     ...fired.flatMap(({ one, fired }) => (fired ? [firedSays(coinOf(one.symbol), one.side, fired).stays] : [])),
     none.length > 0
       ? `${none.length > 2 ? `${none.length} positions` : joined(none.map(({ one }) => coinOf(one.symbol)))} ${none.length === 1 ? 'has' : 'have'} no ${noneWord} you can count on.`
+      : '',
+    ours.length > 0
+      ? onOurServer(ours.length > 2 ? `${ours.length}` : joined(ours.map(({ one }) => coinOf(one.symbol))), ours.length > 1)
       : '',
     unread.length > 0 ? `Not every stop loss on ${joined(unread.map(({ one }) => coinOf(one.symbol)))} is read yet.` : '',
     ...part.map(

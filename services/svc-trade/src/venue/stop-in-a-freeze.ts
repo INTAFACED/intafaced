@@ -26,7 +26,7 @@ export const isItsSale = (row: SpotConditional, { account, intent }: Pick<Prepar
   intent.kind === 'place_order' &&
   intent.side === 'sell' &&
   intent.symbol === row.symbol &&
-  intent.clientOrderKey === spotKeys.fire(row) &&
+  spotKeys.saleNumber(row, intent.clientOrderKey) !== null &&
   intent.amount <= (row.exitQuantity ?? row.quantity) &&
   !intent.trigger &&
   (row.limitPrice === null ? intent.type === 'market' : intent.type === 'limit' && intent.price === row.limitPrice);

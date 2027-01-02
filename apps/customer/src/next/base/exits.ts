@@ -78,6 +78,11 @@ export function wholeAhead(v: Preview | null | undefined, held: Exit | null | un
 export const exitsOf = (v: Preview | null | undefined): { stop: Dec | null; target: Dec | null } | null =>
   v?.exits ?? (v?.effect === 'opens' ? v.ownAt : null) ?? null;
 
+/** A trade that begins with this, also the new one of a reversal: its figures count from the price it gets in at. */
+const opensNew = (v: Preview | null | undefined): boolean => v?.effect === 'opens' || v?.effect === 'turns';
+/** The worst price they count with. A reversal's own `worst` may be that of the order that closes. */
+const worstIn = (v: Preview | null | undefined): Dec | null => v?.worstEntry ?? v?.worst ?? null;
+
 /**
  * What an order loses at its stop. One that adds to a trade speaks for itself first, because "risk $50" is about what is new: what the whole trade
  * makes at its stops is `whole`, and stands beside it under its own name.
@@ -94,7 +99,7 @@ export function stopOf(v: Preview | null | undefined): {
 } {
   const own = v?.effect === 'adds' ? (v.ownIfStop ?? null) : null,
     makes = own ?? atStop(v),
-    at = (v?.effect === 'opens' || own !== null) && makes !== null ? (v?.filled?.ifStop ?? null) : null;
+    at = (opensNew(v) || own !== null) && makes !== null ? (v?.filled?.ifStop ?? null) : null;
   return {
     at: (own === null ? exitsOf(v)?.stop : v?.ownAt?.stop) ?? null,
     makes,
@@ -110,10 +115,11 @@ export function stopOf(v: Preview | null | undefined): {
  */
 export function reviewStop(draft: Draft | null | undefined, v: Preview | null | undefined, itemized = false) {
   const { near, ...stop } = stopOf(v);
-  const market = draft?.do === 'open' && draft.kind === 'market';
-  const byRisk = market && draft.size.in === 'risk' && draft.size.atReach !== false;
-  if (near && v?.worst && ((itemized && v.riskSummary?.market) || (market && !byRisk)))
-    return { ...stop, makes: near, other: { price: v.worst, makes: stop.makes, label: (price: string) => `Loss at worst entry ${price}` } };
+  const market = (draft?.do === 'open' && draft.kind === 'market') || draft?.do === 'flip';
+  const byRisk = draft?.do === 'open' && market && draft.size.in === 'risk';
+  const entry = worstIn(v);
+  if (near && entry && ((itemized && v?.riskSummary?.market) || (market && !byRisk)))
+    return { ...stop, makes: near, other: { price: entry, makes: stop.makes, label: (price: string) => `Loss at worst entry ${price}` } };
   return { ...stop, other: near ? { price: v?.price, makes: near, label: STOP_SAYS.opened } : null };
 }
 
@@ -132,13 +138,14 @@ export function targetOf(v: Preview | null | undefined): {
   const adds = v?.effect === 'adds',
     own = adds ? (v.ownIfTarget ?? null) : null,
     worst = own ?? atTarget(v),
-    near = (v?.effect === 'opens' || own !== null) && worst !== null ? (v?.filled?.ifTarget ?? null) : null,
+    entry = worstIn(v),
+    near = (opensNew(v) || own !== null) && worst !== null ? (v?.filled?.ifTarget ?? null) : null,
     at = (own !== null || (adds && worst === null) ? v?.ownAt?.target : exitsOf(v)?.target) ?? null;
   return {
     at,
     makes: near ?? worst,
     held: at === null && !!v?.exits?.target,
-    limit: near !== null && v?.worst && noBetter(near) !== noBetter(worst!) ? { price: v.worst, makes: worst! } : null,
+    limit: near !== null && entry && noBetter(near) !== noBetter(worst!) ? { price: entry, makes: worst! } : null,
   };
 }
 /** The loss at the stop for a list that has room for one figure: of the whole trade, also where the order adds to one. `filled` is of the new order alone. */
@@ -157,7 +164,7 @@ export const STOP_SAYS = {
     `${what === 'stop' ? (side ? stopCap(side) : 'Stop loss') : 'Take profit'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
-  opened: (price: string): string => `Loss if filled at ${price}`,
+  opened: (price: string): string => `Loss at the stop loss if filled at ${price}`,
   reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string, side?: ExitSide | null): string =>
     forced
       ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`
@@ -174,7 +181,7 @@ const NAME = { stop: 'Stop', target: 'Take profit' } as const;
 /** The name of one that isn't at the exchange yet, so that nobody takes it for one that protects already. `moves`: another one stands there until then. */
 export const notSet = (what: End, moves = false, side?: ExitSide | null): string => {
   if (what === 'stop' && side) return `${moves ? `New ${stopNoun(side)}` : stopCap(side)}, not set yet`;
-  return `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+  return `${moves ? `New ${what === 'target' ? 'take profit' : 'stop'}` : NAME[what]}, not set yet`;
 };
 /** Over the field for its price. `mark`: the exchange fires it by the mark price, not by the last trade. For a coin our own service watches the price. */
 export const endLabel = (what: End, long: boolean, mark: boolean): string => {

@@ -11,6 +11,7 @@ import {
   PROTOCOL_PROTECTED_ACCOUNT_HELD,
   PROTOCOL_PROTECTED_ACCOUNT_LANDED,
   PROTOCOL_PROTECTED_ACCOUNT_LOOK,
+  PROTOCOL_PROTECTED_ACCOUNT_PAID,
   PROTOCOL_PROTECTED_ACCOUNT_SEND,
   PROTOCOL_PROTECTED_ACCOUNT_VOUCH,
   PROTOCOL_PROTECTED_ACCOUNT_VOUCHED,
@@ -45,6 +46,7 @@ export function createProtectedAccountApi(api: Pick<ApiClient, 'call'>) {
     check: (input: { readonly chainId: number; readonly from: string; readonly data: string }) =>
       api.call(PROTOCOL_PROTECTED_ACCOUNT_CHECK, input),
     send: (chainId: number, signed: string) => api.call(PROTOCOL_PROTECTED_ACCOUNT_SEND, { chainId, signed }),
+    paid: (input: Account & Readonly<Record<'by' | 'token' | 'to' | 'amount', string>>) => api.call(PROTOCOL_PROTECTED_ACCOUNT_PAID, input),
     landed: (chainId: number, hash: string) => api.call(PROTOCOL_PROTECTED_ACCOUNT_LANDED, { chainId, hash }),
     vouched: (input: RecoveryAsk, signal?: AbortSignal) => api.call(PROTOCOL_PROTECTED_ACCOUNT_VOUCHED, input, { signal }),
     asking: (chainId: number, shown: KeyShown) => api.call(PROTOCOL_PROTECTED_ACCOUNT_ASKING, { chainId, shown }),
@@ -52,4 +54,3 @@ export function createProtectedAccountApi(api: Pick<ApiClient, 'call'>) {
       api.call(PROTOCOL_PROTECTED_ACCOUNT_VOUCH, input),
   };
 }
-export type ProtectedAccountApi = ReturnType<typeof createProtectedAccountApi>;

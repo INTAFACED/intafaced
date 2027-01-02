@@ -28,6 +28,7 @@
   "devDependencies": {
     "@intafaced/events": "workspace:*",
     "@intafaced/feature-test-kit": "workspace:*",
+    "@intafaced/personal-pay-vault": "workspace:*",
     "@types/node": "^22.20.8",
     "rimraf": "^6.1.5",
     "tsx": "^4.23.15",

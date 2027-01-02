@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
-import { orderSummary } from '../../base/exits';
+import { orderSummary, reviewStop, targetOf } from '../../base/exits';
 import { answersTo } from '../../base/answer-to';
 import type { Orders } from './engine';
 import { exchange } from './exchange.testkit';
+import { cents, shown } from './words';
 
 /** A press without an answer says under which name its answer will come, and the answer comes under exactly that one. Every figure is TEST. */
 const [BTC, ETH, SOL] = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'] as const;
@@ -219,7 +220,7 @@ describe('a press without an answer', () => {
     await vi.advanceTimersByTimeAsync(180_000);
     stop();
     const now = tab.became.read();
-    expect('value' in now && now.value.map((one) => one.words)).toEqual(['The stop in BTC at 49,000 did reach the exchange.']);
+    expect('value' in now && now.value.map((one) => one.words)).toEqual(['The stop loss in BTC at 49,000 did reach the exchange.']);
   });
 
   it('names the part of a press that has no answer, beside the one that is done', async () => {
@@ -277,4 +278,66 @@ it('itemizes routine orders only while the exact reviewed terms match', async ()
     expect.arrayContaining(['Est. exit', 'Worst exit', 'Est. entry', 'Worst entry', 'Stop loss 52,000 · Est. loss']),
   );
   expect(flip.notes.join(' ')).toContain('may fail to open');
+  await press(tab, { do: 'protect', market: BTC, stop: 'keep', target: '53000' });
+  const aims = await summary({ do: 'flip', market: BTC });
+  expect(aims.rows.map(([name]) => name)).toEqual(
+    expect.arrayContaining(['Stop loss 52,000 · Est. loss', 'Loss at worst entry', 'Take profit 47,000 · Est. PnL', 'PnL at worst entry']),
+  );
+  expect(aims.notes.join(' ')).toContain('may fail to open');
+});
+
+// Catches: the worst-entry loss told as the estimate where a reversal brings a take profit (#22451), and a loss named by the price of the half that closes.
+it('leads a reversal with the loss at the price that is shown, and names the worst entry beside the other', async () => {
+  const tab = exchange().tab();
+  await press(tab, {
+    do: 'open',
+    market: BTC,
+    side: 'long',
+    size: { in: 'base', amount: '0.4' },
+    kind: 'market',
+    stop: '48000',
+    target: '53000',
+  });
+  const made = await running(tab.review({ do: 'flip', market: BTC }));
+  if ('refused' in made) throw new Error(made.words);
+  const { filled, ifStop, ifTarget, worstEntry } = made.preview;
+  expect(Number(filled!.ifStop)).toBeGreaterThan(Number(ifStop));
+  expect(reviewStop(made.draft, made.preview)).toMatchObject({ makes: filled!.ifStop, other: { price: worstEntry, makes: ifStop } });
+  expect(targetOf(made.preview)).toMatchObject({ makes: filled!.ifTarget, limit: { price: worstEntry, makes: ifTarget } });
+  const rows = new Map(orderSummary(made)!.rows);
+  expect([rows.get('Stop loss 52,000 · Est. loss'), rows.get('Loss at worst entry')]).toEqual(
+    [filled!.ifStop, ifStop].map((one) => `${cents(one!)} USDC`),
+  );
+  expect(rows.get('Worst entry')).toBe(shown(worstEntry!));
+  // Also where it stays a sentence.
+  expect(made.words).toContain('The new position may fail to open after the close.');
+});
+
+// Catches: an estimate averaged over several levels of the book told with all its eighteen digits (#23105).
+it('shows both estimates of a reversal on the price step, also where the order takes several levels of the book', async () => {
+  const tab = exchange().tab({
+    depth: () => ({
+      bids: [
+        { price: '49999', size: '0.1' },
+        { price: '49990', size: '0.13' },
+        { price: '49981', size: '5' },
+      ],
+      asks: [{ price: '50001', size: '5' }],
+    }),
+  });
+  await press(tab, {
+    do: 'open',
+    market: BTC,
+    side: 'long',
+    size: { in: 'base', amount: '0.37' },
+    kind: 'market',
+    stop: '48000',
+    target: '53000',
+  });
+  const made = await running(tab.review({ do: 'flip', market: BTC }));
+  if ('refused' in made) throw new Error(made.words);
+  // The sums keep the exact average: (0.1 × 49,999 + 0.13 × 49,990 + 0.14 × 49,981) ÷ 0.37.
+  expect(made.preview.price).toMatch(/^49989\.027027/);
+  const rows = new Map(orderSummary(made)!.rows);
+  expect([rows.get('Est. exit'), rows.get('Est. entry')]).toEqual(['49,999', '49,989']);
 });

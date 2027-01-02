@@ -268,7 +268,3 @@ export async function deployPoolFactory(clients: DevChainClients): Promise<{ fac
   }
   return { factory: receipt.contractAddress, tx };
 }
-
-export function poolFactoryAt(clients: DevChainClients, address: Address) {
-  return getContract({ address, abi: loadArtifact('PoolFactory').abi, client: clients.publicClient });
-}

@@ -160,8 +160,8 @@ function wordsOf(nights: readonly OneNight[], noun: Nights['noun']): string[] {
   const words = [stop];
   const first = forced[0]?.events.find(({ what }) => what === 'forced');
   if (first === undefined) return words;
-  const alone = `On one of them the exchange would have closed your ${shortName(first.market)} by force, after ${clockOf(Math.floor(first.at / HOUR) * HOUR)}.`;
-  return [...words, forced.length === 1 ? alone : `On ${forced.length} of them the exchange would have closed something by force.`];
+  const alone = `On one of them your ${shortName(first.market)} would have been liquidated after ${clockOf(Math.floor(first.at / HOUR) * HOUR)}.`;
+  return [...words, forced.length === 1 ? alone : `On ${forced.length} of them a position would have been liquidated.`];
 }
 
 function tonightOf({ now, until }: Facts): Stretch {

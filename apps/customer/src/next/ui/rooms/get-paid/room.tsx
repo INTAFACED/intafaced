@@ -6,6 +6,7 @@ import { freeSaid, type FreeSaid } from '../../../get-paid/free-said.ts';
 import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
+import { Leaves } from '../leaves.tsx';
 import type { Ahead, Arrived as Let, Morning, MyTrading, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
@@ -15,9 +16,12 @@ import { Link, OfferPage } from './offer.tsx';
 import { Receipt } from './receipt.tsx';
 import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
+import { billFor, InvoicePage } from './invoice.tsx';
 import { Month } from './month.tsx';
+import { PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
 import { TheySee } from './they-see.tsx';
 import { TradingPage } from './trading.tsx';
+import { WebPage } from './web.tsx';
 import { arrives, partsSay, byDay, EXAMPLE, isExample, stateOf, timeOf } from './says.ts';
 import './room.css';
 
@@ -30,7 +34,10 @@ export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Eleme
     clearBack(at);
   }, [at]);
   return (
-    <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
+    <HereIs.Provider value={here}>
+      {who === null ? null : <Leaves key={who} sales={here.engine} />}
+      {who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}
+    </HereIs.Provider>
   );
 }
 function Yours({ at }: { at: string }): JSX.Element {
@@ -60,6 +67,9 @@ function Yours({ at }: { at: string }): JSX.Element {
       </div>
     );
   if (kind === 'trading' && morning.trading) return <TradingPage trading={morning.trading} />;
+  if (kind === 'into' && morning.paidInto) return <PaidIntoPage into={morning.paidInto} morning={morning} />;
+  if (kind === 'web') return <WebPage />;
+  if (kind === 'invoice') return <InvoicePage />;
   if (kind === 'discord') return <FromDiscord given={id} />;
   if (kind === 'link') {
     const offer = morning.offers.find((o) => o.id === id);
@@ -123,7 +133,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
     // Nothing came and nobody waits: two panes, as tall as what is in them, instead of an empty third.
     still = came.length === 0 && !calls,
     // The newest that takes anybody. An invoice is one client's own, and a made-up one stands here only while there is no other.
-    open = offers.filter((o) => o.state === 'open' && o.kind !== 'invoice'),
+    open = offers.filter((o) => o.state === 'open' && o.kind !== 'invoice' && !o.moved),
     shown = open.find((o) => !isExample(o)) ?? open[0];
   return (
     <div className={`gr${sells ? (still ? ' calm' : ' full') : ' fresh'}`}>
@@ -147,18 +157,23 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
                   {sum(shown.amount)} {shown.every ? PER[shown.every] : 'one-time'}
                 </span>
               </p>
-              <Link url={engine.urlOf(shown.code)} />
+              <Link url={engine.urlOf(shown)} />
             </div>
           ) : null}
           <Sell first={!sells} text={line} type={type} asks={asks} chosen={reading} choose={read} />
-          {sells && (way.till || way.shop) ? (
+          {sells ? (
             <div className="gr-ways">
               {way.till}
+              {way.invoice}
+              {way.web}
               {way.shop}
+              {way.into}
             </div>
           ) : null}
         </Box>
-        {sells ? null : [way.till, way.shop, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
+        {sells
+          ? null
+          : [way.till, way.invoice, way.web, way.shop, way.into, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
       </div>
       {sells && !still ? (
         <div className="gr-col">
@@ -166,7 +181,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
           <Box title="Recent payments" className="gr-list last">
             {came.length === 0 ? <p className="rk-note">None since yesterday. New ones appear here within seconds.</p> : null}
             {came.map((c) => (
-              <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
+              <CameRow key={c.id} came={c} offers={offers} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
             {morning.more > 0 ? <p className="rk-note">{morning.more} more, included in the total.</p> : null}
           </Box>
@@ -185,7 +200,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
           {sells ? (
             <Box title="Payment links" className={`gr-list${buys.length > 0 ? '' : ' last'}`}>
               {offers.map((o) => (
-                <OfferRow key={o.id} offer={o} press={() => to(`link-${o.id}`)} />
+                <OfferRow key={o.id} offer={o} came={came} press={() => to(`link-${o.id}`)} />
               ))}
               {offers.length < FEW ? (
                 <div className="gr-ideas">
@@ -237,9 +252,15 @@ const WAYS: Record<MyTrading['state'], string> = {
 /** Under so many links there is room for ideas. */
 const FEW = 3;
 /** The other ways in: whoever stands in front of them, and a look at how it goes. */
-function useWays({ offers, practice, trading }: Morning): Record<'till' | 'shop' | 'example' | 'trading', JSX.Element | null> {
+function useWays({
+  offers,
+  practice,
+  trading,
+  paidInto,
+}: Morning): Record<'till' | 'invoice' | 'web' | 'shop' | 'example' | 'trading' | 'into', JSX.Element | null> {
   const { has, go, to } = useHere();
   return {
+    into: paidInto ? <PaidIntoRow into={paidInto} press={() => to('into')} /> : null,
     trading: trading ? (
       <button type="button" className="gr-row gr-way" onClick={() => to('trading')}>
         <i className="rk-dot" aria-hidden>
@@ -264,6 +285,30 @@ function useWays({ offers, practice, trading }: Morning): Record<'till' | 'shop'
         <Sign of="go" />
       </button>
     ) : null,
+    invoice: (
+      <button type="button" className="gr-row gr-way" onClick={() => to('invoice')}>
+        <i className="rk-dot" aria-hidden>
+          <Sign of="link" />
+        </i>
+        <span>
+          <b>Send an invoice</b>
+          <small>For one customer, with its lines and a due date.</small>
+        </span>
+        <Sign of="go" />
+      </button>
+    ),
+    web: (
+      <button type="button" className="gr-row gr-way" onClick={() => to('web')}>
+        <i className="rk-dot" aria-hidden>
+          <Sign of="wallet" />
+        </i>
+        <span>
+          <b>Online shop</b>
+          <small>WooCommerce orders, refunds and a file for your accountant.</small>
+        </span>
+        <Sign of="go" />
+      </button>
+    ),
     shop: has('shop') ? (
       <button type="button" className="gr-row gr-way" onClick={() => go('shop')}>
         <i className="rk-dot" aria-hidden>
@@ -281,6 +326,8 @@ function useWays({ offers, practice, trading }: Morning): Record<'till' | 'shop'
 }
 function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
   const { arrived, parts, coming } = morning,
+    { spends } = useHere(),
+    where = parts !== null && parts.got !== '0' ? partsSay(parts, spends) : '',
     says =
       arrived === null
         ? 'Total unknown. Check again when the network responds.'
@@ -291,7 +338,7 @@ function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.El
     <div className="gr-sum" aria-live="polite">
       <h2>{parts !== null && parts.back !== '0' ? 'Net since yesterday' : 'Received since yesterday'}</h2>
       <Sum>{arrived === null ? '–' : sum(arrived)}</Sum>
-      {parts !== null && parts.got !== '0' ? <p className="rk-note">{partsSay(parts)}</p> : null}
+      {where === '' ? null : <p className="rk-note">{where}</p>}
       {says === '' ? null : <p className="rk-note">{says}</p>}
     </div>
   );
@@ -516,18 +563,18 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
     <Box title="Action needed" className="gr-list">
       {needs.map((n) => {
         const pay = came.find((c) => c.id === n.payment),
-          offer = offers.find((o) => o.group !== null && o.group.id === n.group),
+          offer = offers.find((o) => (n.offer === undefined ? o.group !== null && o.group.id === n.group : o.id === n.offer)),
           press = pay ? () => to(`paid-${pay.code}.${pay.id}`) : offer ? () => to(`link-${offer.id}`) : null;
         return (
           <button
-            key={`${n.what} ${n.payment ?? n.group ?? ''}`}
+            key={`${n.what} ${n.payment ?? n.group ?? n.offer ?? ''}`}
             type="button"
             className="gr-row"
             disabled={press === null}
             onClick={() => press?.()}
           >
             <i className="rk-dot" aria-hidden>
-              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' ? 'in' : 'people'} />
+              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' || n.what === 'by_hand' ? 'in' : 'people'} />
             </i>
             <span>
               <b className="wraps">{n.words}</b>
@@ -555,32 +602,37 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
     </Box>
   );
 }
-function OfferRow({ offer: o, press }: { offer: Offer; press(): void }): JSX.Element {
+function OfferRow({ offer: o, came, press }: { offer: Offer; came: Morning['came']; press(): void }): JSX.Element {
   const off = o.state !== 'open',
     count =
       o.kind === 'member'
         ? `${o.members} ${o.members === 1 ? 'member' : 'members'}`
         : o.members === 0
           ? 'No payments yet'
-          : `${o.members} ${o.members === 1 ? 'payment' : 'payments'}`;
+          : `${o.members} ${o.members === 1 ? 'payment' : 'payments'}`,
+    bill = o.invoice;
   return (
     <button type="button" className="gr-row" onClick={press}>
-      <Letter of={o.title} dim={off} />
+      <Letter of={bill?.to ?? o.title} dim={off} />
       <span>
-        <b>{o.title}</b>
+        <b translate="no">{o.title}</b>
         <small>
           {o.state === 'ended'
             ? 'Ended'
-            : o.state === 'closed'
-              ? `Closed to new members · ${count}`
-              : o.group?.state === 'trouble'
-                ? 'The group’s bot isn’t working'
-                : count}
+            : o.moved && !o.paid
+              ? 'Pays your old wallet. Create a new link'
+              : o.state === 'closed'
+                ? `Closed to new members · ${count}`
+                : o.group?.state === 'trouble'
+                  ? 'The group’s bot isn’t working'
+                  : bill
+                    ? billFor({ ...o, invoice: bill }, came)
+                    : count}
         </small>
       </span>
       <span className="much">
         <b>{sum(o.amount)}</b>
-        <small>{o.every ? PER[o.every] : 'one-time'}</small>
+        <small>{o.every ? PER[o.every] : bill ? bill.number : 'one-time'}</small>
       </span>
     </button>
   );

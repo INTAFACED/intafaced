@@ -117,6 +117,8 @@ it('an order is made once, paid once, and its shop hears “received” first an
   await w.ok(seller, call.BACK_SIGN, { params: { id }, body: await w.signed(seller.wallet, toSign) });
   await until('the shop to hear what went back', () => told('1042').at(-1)?.type, { good: (t) => t === 'order.given_back' });
   expect(told('1042').at(-1)?.order).toMatchObject({ state: 'paid', givenBack: '9.9', payment });
+  // Her till doesn't offer it again as a thing she sells.
+  expect((await w.ok(seller, call.MORNING_READ)).came).toMatchObject([{ for: 'Order 1042', web: true }]);
   const { orders } = await w.ok(seller, call.SHOP_ORDERS_READ);
   expect(orders).toMatchObject([{ order: '1042', givenBack: '9.9', shop: { id: made.id, name: 'Corner Shop' } }]);
 });

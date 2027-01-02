@@ -148,6 +148,14 @@ describe('what holding a closed trade cost', () => {
     expect(heldFor(held, [trade(H + 3 * HOUR - MINUTE, H + 3 * HOUR + MINUTE)], row)).toBeNull();
   });
 
+  // Catches: "nothing was paid" on a trade that ended seconds after the hour, where the hours alone can't tell, and its day's row is a long's too.
+  it('is not told where the day’s one row holds a long and a short', () => {
+    const [short, long] = [trade(H - 20 * MINUTE, H + 5_000, 'short'), trade(H + HOUR + MINUTE, H + 3 * HOUR + MINUTE)];
+    const row = [paid(-9, '-0.9', { samples: 3 })];
+    expect([heldFor(short, [long], row), heldFor(long, [short], row)]).toEqual([null, null]);
+    expect(heldFor(short, [], [paid(-9, '0.3', { samples: 1, size: '-1' })])).toBe(a('0.3'));
+  });
+
   it('is known also when it was opened in the seconds in which an hour is paid', () => {
     const held = trade(H + 1_000, H + HOUR + MINUTE);
     expect(heldFor(held, [], [paid(1, '-0.2')])).toBe(a('-0.2'));

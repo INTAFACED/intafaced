@@ -16,6 +16,11 @@ use svc_bank::errors::Refusal;
 /// What the trading service says about everybody. Nothing: it doesn't answer.
 #[derive(Clone)]
 pub struct Trades(Arc<Mutex<Option<bool>>>);
+impl Trades {
+    pub fn say(trades: bool) -> Trades {
+        Trades(Arc::new(Mutex::new(Some(trades))))
+    }
+}
 impl RealisedSource for Trades {
     fn trades(&self, _user: &str, _since: Instant) -> Option<bool> {
         *self.0.lock().unwrap()
@@ -38,6 +43,7 @@ pub fn says_trades(mut k: Kit, trades: Option<bool>) -> (Kit, Trades) {
     let mut wiring = AutomationsWiring::none();
     wiring.pay_yourself = pay_yourself::Wiring {
         realised: Some(Box::new(says.clone())),
+        to_wallet: false,
     };
     k.door = k.door.with_automations(wiring);
     (k, says)

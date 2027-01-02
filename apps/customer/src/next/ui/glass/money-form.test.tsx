@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The Mac's money room: the review of a withdrawal, the card that follows it, what the form begins with, and a month. TEST figures. */
+import { readFileSync } from 'node:fs';
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
@@ -7,19 +8,21 @@ import { add, cmp, isDec } from '../../base/dec.ts';
 import { activityOf, rowsOf } from '../../live/money/activity.ts';
 import { hash, none, passed, price } from '../../live/money/month.testkit.ts';
 import { movedOf, namedIn } from '../../live/money/moved.ts';
-import type { Known, Live, Plug, Who } from '../../plug.ts';
+import type { Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { MoveIs } from '../columns/money.tsx';
 import { Form, MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
 import { Opens } from '../phone/opens.ts';
+import { SendForm } from '../phone/forms.tsx';
 import { PhoneSureMoney } from '../phone/sure.tsx';
 import { sign } from './signs.ts';
 import { Lately, Months } from './money-lately.tsx';
 import { MoneyRoom } from './money.tsx';
 import { MoneyIn } from './stage-money.tsx';
 import type { RoomProps } from './stage.tsx';
+import type { Page } from '../columns/trail.ts';
 
 // The picture is drawn on a canvas, and nothing here is about it.
 vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: ({ children }: { children?: unknown }) => children }));
@@ -54,7 +57,7 @@ test.each([
         startedAt: 0,
         endedAt: null,
         state: 'moving',
-        now: { where: 'trading', words: 'The exchange is being asked to send it.' },
+        now: { where: 'trading', words: 'Requested from the exchange.' },
         steps: [],
         needs: null,
       }),
@@ -149,7 +152,7 @@ test('adding money distinguishes a slow route list, an unreadable list and no ro
     expect(show({ read: () => unread, watch: () => () => {} })).toMatch(/can’t be read/);
     const old = { is: 'old', value: [], at: 1 } as const;
     expect(show({ read: () => old, watch: () => () => {} })).toMatch(/Checking the ways to add money/);
-    expect(show(live([]))).toMatch(/No way to add money from outside/);
+    expect(show(live([]))).toMatch(/No deposit method is available/);
   } finally {
     act(() => root.unmount());
   }
@@ -254,6 +257,19 @@ test('pasting a complete address moves Send to Amount and the stranger can still
         </HouseIs.Provider>,
       ),
     );
+    // Pasted before a field was touched: a whole address is who gets it, anything else is nothing.
+    const drop = (text: string) =>
+      act(() => {
+        const e = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => text } });
+        (document.activeElement ?? document.body).dispatchEvent(e);
+      });
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    drop(address.slice(0, -1));
+    expect(to()).not.toBeNull();
+    drop(` ${address} `);
+    expect(to()).toBeNull();
+    act(() => box.querySelector<HTMLButtonElement>('.m-whom button')!.click());
+    expect(to()?.value).toBe(address);
     act(() => to()!.focus());
     paste(`${address.slice(0, -1)}g`);
     expect(document.activeElement).toBe(to());
@@ -261,12 +277,201 @@ test('pasting a complete address moves Send to Amount and the stranger can still
     expect(to()).toBeNull();
     await act(() => new Promise<void>((done) => void requestAnimationFrame(() => done())));
     expect(document.activeElement).toBe(box.querySelector('.m-amount input'));
-    act(() => box.querySelector<HTMLButtonElement>('.m-people button[aria-pressed="true"]')!.click());
+    act(() => box.querySelector<HTMLButtonElement>('.m-whom button')!.click());
     expect(to()?.value).toBe(address);
     expect(document.activeElement).toBe(to());
     paste(address.slice(0, -1));
     expect(to()?.value).toBe(address.slice(0, -1));
   } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
+// Catches: ⇧W opening Send with the cursor nowhere, so that typing went nowhere (#22563), also where the people are read only after that.
+test.each([
+  ['the room', () => <MoneyRoom {...partial<RoomProps>({ trail: [{ k: 'people' }] })} />],
+  ['the sheet', () => <MoneyIn trail={[{ k: 'people' }]} />],
+])('Send opens in %s with the cursor in To, and in Amount once saved people stand there', async (_, page) => {
+  type People = ReturnType<Money['people']['read']>;
+  const heard = new Set<() => void>(),
+    frame = () => act(() => new Promise<void>((done) => void requestAnimationFrame(() => done())));
+  let now: People = { is: 'known', value: [], at: 0 };
+  const activity = Object.assign(
+      live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })),
+      {
+        older: async () => false,
+      },
+    ),
+    money = partial<Money>({
+      ways: live([]),
+      moves: live([]),
+      gaps: live([]),
+      places: live([]),
+      statements: live([]),
+      years: live([]),
+      activity: () => activity,
+      people: { read: () => now, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) },
+    }),
+    plug = partial<Plug>({
+      who: signedIn,
+      money,
+      markets: live([]),
+      holdings: live([]),
+      positions: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() => root.render(<HouseIs.Provider value={partial<House>({ plug })}>{page()}</HouseIs.Provider>));
+    await frame();
+    const to = box.querySelector('input[placeholder="0x…"]');
+    expect(to).not.toBeNull();
+    expect(document.activeElement).toBe(to);
+    now = {
+      is: 'known',
+      at: 1,
+      value: [
+        partial<Extract<People, { is: 'known' }>['value'][number]>({ id: 'p', address: `0x${'5'.repeat(40)}`, name: 'Ana', times: 1 }),
+      ],
+    };
+    act(() => heard.forEach((tell) => tell()));
+    await frame();
+    expect(box.querySelector('input[placeholder="0x…"]')).toBeNull();
+    expect(document.activeElement).toBe(box.querySelector('.m-amount input'));
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
+// Catches: a withdrawal that knows only the person's own wallet, so that whoever wants their dollars somewhere else searches for it; and one to an
+// address that leaves from the wallet, or keeps the address when its person goes back to their own wallet.
+test('whoever presses Withdraw finds both ways out, and to an address it leaves trading', async () => {
+  const to = '0x52908400098527886E0F7030069857D2E4169EE7',
+    way = partial<Way>({
+      asset: 'USDC',
+      network: 'Test',
+      off: null,
+      needs: [],
+      dangers: [],
+      feeWords: 'TEST',
+      fee: '1',
+      takes: 10,
+      legs: 1,
+    }),
+    wallet: Way = { ...way, id: 'wallet', from: 'trading', to: 'wallet', most: '100' },
+    straight: Way = { ...way, id: 'straight', from: 'trading', to: 'somebody', most: '99' },
+    own: Way = { ...way, id: 'own', from: 'wallet', to: 'somebody', most: '20', fee: '0' },
+    none = Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
+    opened = vi.fn(),
+    box = document.body.appendChild(document.createElement('div'));
+  /** Opens another page in the form that stands there. */
+  let turn: (page: Page) => void = () => {};
+  const show = (ways: readonly Way[], first: Page = { k: 'shift', from: 'trading', to: 'wallet', amount: '50' }) => {
+    const root = createRoot(box),
+      plug = partial<Plug>({
+        who: signedIn,
+        money: partial<Money>({
+          ways: live(ways),
+          people: live([]),
+          gaps: live([]),
+          places: live([]),
+          moves: live([]),
+          activity: () => none,
+          preview: () => partial<MoneyPreview>({ problems: [] }),
+        }),
+        markets: live([]),
+        holdings: live([]),
+        positions: live([]),
+        account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+      });
+    turn = (page) =>
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug, open: opened })}>
+            <MoneyIn trail={[page]} />
+          </HouseIs.Provider>,
+        ),
+      );
+    turn(first);
+    return root;
+  };
+  const end = (words: string) =>
+      [...box.querySelectorAll('[aria-label="To"] button')].find((b) => b.textContent === words) as HTMLButtonElement | undefined,
+    tab = () => box.querySelector('.lens [aria-pressed="true"], .lens [aria-selected="true"], .lens [aria-checked="true"]')?.textContent,
+    amount = () => box.querySelector<HTMLInputElement>('.m-amount input')?.value;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  let root = show([wallet]);
+  try {
+    // nothing leads from trading to an address for this person, so nothing offers it
+    expect(end('An address')).toBeUndefined();
+    act(() => root.unmount());
+
+    root = show([wallet, straight, own]);
+    expect(end('Your wallet')?.getAttribute('aria-checked')).toBe('true');
+    act(() => end('An address')!.click());
+    expect([tab(), amount(), end('An address')?.getAttribute('aria-checked')]).toEqual(['Withdraw', '50', 'true']);
+    const field = box.querySelector<HTMLInputElement>('input[placeholder="0x…"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, to);
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+    });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
+    act(() => box.querySelector<HTMLButtonElement>('.m-go')!.click());
+    const draft = { do: 'send', asset: 'USDC', amount: '50', from: 'trading', to };
+    expect(opened).toHaveBeenLastCalledWith('stage', 0, 'go', { k: 'suremoney', draft }, true);
+
+    act(() => end('Your wallet')!.click());
+    expect([tab(), amount()]).toEqual(['Withdraw', '50']);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
+    act(() => box.querySelector<HTMLButtonElement>('.m-go')!.click());
+    const home = { do: 'move', asset: 'USDC', amount: '50', from: 'trading', to: 'wallet' };
+    expect(opened).toHaveBeenLastCalledWith('stage', 0, 'go', { k: 'suremoney', draft: home }, true);
+    act(() => end('An address')!.click());
+    expect(box.textContent).not.toContain(to);
+    act(() => root.unmount());
+
+    // Trading can give nothing now and the wallet could: the form stays at trading, says why, and nothing can be reviewed.
+    const why = 'No USDC in your trading account can be withdrawn now.',
+      off = { words: why, until: null };
+    opened.mockClear();
+    root = show([{ ...wallet, most: '0', off }, { ...straight, most: '0', off }, own], {
+      k: 'send',
+      to,
+      name: null,
+      amount: '5',
+      from: 'trading',
+    });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
+    expect(box.textContent).toContain(why);
+    act(() => box.querySelector<HTMLButtonElement>('.m-go')!.click());
+    expect(opened).not.toHaveBeenCalled();
+    // and it is the wallet's money only for who chooses that
+    act(() => box.querySelector<HTMLButtonElement>('[aria-label="From"] [aria-label="Your wallet"]')!.click());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
+    act(() => box.querySelector<HTMLButtonElement>('.m-go')!.click());
+    expect(opened).toHaveBeenLastCalledWith('stage', 0, 'go', { k: 'suremoney', draft: { ...draft, amount: '5', from: 'wallet' } }, true);
+
+    // Nobody knows what lies in trading: that is said, and it is no zero.
+    act(() => root.unmount());
+    root = show([{ ...straight, most: null, fee: null }], { k: 'people', from: 'trading' });
+    expect(box.querySelector('.m-end small')?.textContent).toBe('Not read');
+
+    // The only coin that can be sent isn't the one the form begins with, so it stands there to be chosen.
+    act(() => root.unmount());
+    root = show([{ ...own, asset: 'ETH', most: '0.5' }], { k: 'people' });
+    act(() => box.querySelector<HTMLButtonElement>('.m-coins button[title="ETH"]')!.click());
+    expect(box.querySelector('.m-coins [aria-checked="true"]')?.textContent).toContain('ETH');
+
+    // another page in the same form is no withdrawal any more
+    turn({ k: 'people', from: 'trading' });
+    expect(tab()).toBe('Withdraw');
+    turn({ k: 'shift', from: 'wallet', to: 'trading' });
+    expect(tab()).toBe('Move');
+  } finally {
+    vi.useRealTimers();
     act(() => root.unmount());
     box.remove();
   }
@@ -392,7 +597,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
 
   for (const [amount, how, words] of [
     ['5', { dry: 'ETH' }, 'Your wallet needs $5.00 and a little ETH on Test first.'],
-    ['5', { coming: true }, 'Money is on its way to your wallet.'],
+    ['5', { coming: true }, 'A transfer to your wallet is pending.'],
     ['100', {}, empty],
   ] as const) {
     const held = await show(amount, how);
@@ -404,6 +609,72 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     expect(there.go).toBeUndefined();
   }
   vi.useRealTimers();
+});
+
+// Catches: "Dollars in your wallet $100.00 → −$30.00" before savings put in the rest (the beta, 1 Jan 2027, #22741), and "→ $0.00" there on the phone.
+test('a payment of more than the wallet holds never says that less than nothing, or nothing, is left', async () => {
+  const to = '0x52908400098527886E0F7030069857D2E4169EE7',
+    way = partial<Way>({ asset: 'USDC', network: 'Base', chainId: 8453, off: null, needs: [], dangers: [], feeWords: 'TEST', takes: 10 }),
+    pays: Way = { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: '100', fee: '0' },
+    out: Way = { ...way, id: 'out', from: 'trading', to: 'wallet', most: '0', fee: '1', dry: null },
+    plug = partial<Plug>({
+      money: partial<Money>({
+        ways: live([pays, out]),
+        people: live([]),
+        gaps: live([]),
+        moves: live([]),
+        activity: () =>
+          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })), {
+            older: async () => false,
+          }),
+        preview: (d) =>
+          partial<MoneyPreview>({
+            amount: d.amount,
+            arrives: d.amount,
+            fee: '0',
+            way: pays,
+            problems: cmp(d.amount, '100') > 0 ? [{ field: 'amount', words: 'Only $100.00 can go.', weight: 'stops' }] : [],
+          }),
+      }),
+      spend: partial<NonNullable<Plug['spend']>>({
+        now: live({ now: '500', bills: null, atShop: null, stillComing: '0', parts: [{ pocket: 'savings', amount: '400' }] }),
+        savesOn: () => 8453,
+      }),
+      more: partial<NonNullable<Plug['more']>>({}),
+      who: live(partial<Who>({ as: 'person' })),
+      markets: live([]),
+      holdings: live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: '100' })]),
+      positions: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    });
+  const shows = async (page: JSX.Element): Promise<string> => {
+    const box = document.body.appendChild(document.createElement('div')),
+      root = createRoot(box);
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, open: vi.fn() })}>
+          <Opens.Provider value={vi.fn()}>{page}</Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    const words = box.textContent;
+    act(() => root.unmount());
+    box.remove();
+    return words;
+  };
+  const mac = (amount: string) => shows(<MoneyIn trail={[{ k: 'send', to, name: null, amount }]} />),
+    phone = (amount: string) => shows(<SendForm to={to} name={null} amount={amount} at={2} />);
+  for (const amount of ['130', '150', '100.000001']) {
+    const there = await mac(amount);
+    expect(there).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+    expect(there).toContain('Your savings have the rest.');
+    expect(there).not.toMatch(/[-−]\$/);
+    expect(await phone(amount)).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+  }
+  // what the wallet can pay alone keeps both figures, down to the last cent
+  expect(await mac('60')).toContain('Dollars in your wallet$100.00 $40.00');
+  expect(await mac('100')).toContain('Dollars in your wallet$100.00 $0.00');
+  expect(await phone('60')).toContain('Dollars in your wallet$100.00 → $40.00');
 });
 
 // Catches: preparing a hidden room downloading statements for everyone who only looks at a chart.
@@ -460,11 +731,105 @@ test('the file of a month has a row of its own under the figures', () => {
   );
   expect(box.querySelectorAll('.mo-line')).toHaveLength(9);
   // Catches: a month that doesn't say when it begins, and a correction that is counted and not told.
-  expect(box.querySelector('.mo-line')?.textContent).toBe('It began with1 Dec, 00:00 UTC$100.00');
+  expect(box.querySelector('.mo-line')?.textContent).toBe('Opening balance1 Dec, 00:00 UTC$100.00');
   expect([...box.querySelectorAll('.mo-line')].map((one) => one.textContent)).toContain('Correction+$0.17');
   expect(box.querySelector('.mo-line button')).toBeNull();
-  expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
+  expect(box.querySelector('.mo-foot button')?.textContent).toBe('Export as a file');
   act(() => root.unmount());
+});
+
+// Catches: eleven lines of a month printed over each other, and "You have now" behind the note (#22828). The heights are those of the card at 1440 × 900.
+test.each([
+  ['eleven lines with a note', { savings: '3.2', apart: '-12.5', corrected: '0.17' }, 86, true],
+  ['eight lines', {}, 30, false],
+] as const)('a month whose lines don’t fit one under the other has two columns: %s', (_, more, foot, two) => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      readonly #tell: (told: readonly unknown[]) => void;
+      constructor(tell: (told: readonly unknown[]) => void) {
+        this.#tell = tell;
+      }
+      observe(): void {
+        this.#tell([]);
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  const high = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('mo-in') ? 194 : this.classList.contains('mo-foot') ? foot : 0;
+  });
+  const month = partial<Statement>({
+      id: '2026-12',
+      name: 'December 2026',
+      from: Date.UTC(2026, 11, 1),
+      running: true,
+      start: '100',
+      end: '95.87',
+      in: '10',
+      out: '-2',
+      trading: '-5',
+      coins: '1',
+      funding: '-1',
+      fees: '-1',
+      note: 'TEST',
+      ...more,
+    }),
+    plug = partial<Plug>({ who: signedIn, money: partial<Money>({ statements: live([month]) }) }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Months />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(box.querySelectorAll('.mo-line')).toHaveLength(two ? 11 : 8);
+    expect(box.querySelector('.mo-lines')!.classList.contains('two')).toBe(two);
+  } finally {
+    act(() => root.unmount());
+    high.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+// Catches: "… and was found only…", the note under a month with a correction cut after two lines at 1440 × 900 (#22351).
+test('the note of a month is never cut off in a low box', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  const words = /&\.low \.words \{([^}]*)/.exec(rules)?.[1];
+  expect(words).toContain('flex: 1 0 100%;');
+  expect(words).toContain('overflow-y: auto;');
+  expect(words).not.toMatch(/line-clamp|overflow: hidden/);
+});
+
+// Catches: "$19,554.33 not coun…", the wallet for orders beside a copied account at 1440 × 900 (#22447).
+test('what stands beside a sum in the narrow list is never cut off', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  const narrow = rules.slice(rules.indexOf('@container (max-width: 10em)'), rules.indexOf('/* ---- the places */'));
+  expect(/& button \{([^}]*)/.exec(narrow)?.[1]).toContain('flex-wrap: wrap;');
+  const beside = /& small \{([^}]*)/.exec(narrow)?.[1];
+  expect(beside).toContain('white-space: normal;');
+  expect(beside).not.toMatch(/ellipsis|overflow: hidden/);
+});
+
+// Catches: "Payments use it au…" in the panel of savings at 1440 × 900 (#22625).
+test('why money can’t be withdrawn is never cut off in the panel of its place', () => {
+  const rules = (file: string) => readFileSync(`src/next/ui/${file}`, 'utf8').replace(/\s+/g, ' ');
+  expect(rules('columns/money.tsx')).toContain('<Part whole name={s.words}');
+  expect(/\.columns \.part\.whole \{([^}]*)\}/.exec(rules('columns/columns.css'))?.[1]).toMatch(/height: auto;.*white-space: normal;/);
+  expect(/& \.part\.whole \{([^}]*)\}/.exec(rules('glass/stage.css'))?.[1]).toContain('height: auto;');
+  expect(/& \.part\.whole \.name \{([^}]*)\}/.exec(rules('phone/phone.css'))?.[1]).toContain('white-space: normal;');
+});
+
+// Catches: "One coin. Only dollars can be withd…", over the coins in Trading beside a loan at 1440 × 900 (#22628).
+test('that only dollars can be withdrawn is never cut off over the coins', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  const line = /\.money \.v-coins \.v-group \{(.*?\}) \}/.exec(rules)?.[1];
+  expect(line).toContain('height: auto;');
+  expect(/& \.name \{([^}]*)/.exec(line ?? '')?.[1]).toContain('white-space: normal;');
 });
 
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
@@ -474,7 +839,7 @@ test('does not automatically re-prompt the wallet when a move waits for a signat
     id: 'm',
     endedAt: null,
     state: 'needs you',
-    needs: { what: 'signature', words: 'You turned it down in your wallet. Nothing left.', until: null },
+    needs: { what: 'signature', words: 'Rejected in your wallet. Nothing was sent.', until: null },
   });
   const money = partial<Money>({ moves: live([move]), reply });
   await sign(money, 'm');

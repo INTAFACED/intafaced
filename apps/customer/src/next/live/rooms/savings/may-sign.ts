@@ -57,10 +57,14 @@ function is(kind: keyof typeof KINDS, { domain, types, primaryType, message }: W
     fields.every(([name, type]) => (type === 'uint256' ? WHOLE.test(message[name] ?? '') : /^0x[\da-f]{40}$/i.test(message[name] ?? '')))
   );
 }
-/** Our contract can only be at one address for these dollars, which follows from its code. So nobody has to be asked where it is. */
-async function contractFor({ token }: Overview['dollars']): Promise<string> {
-  const { savingsPlace } = await import('@intafaced/savings-pool');
-  return savingsPlace(token as `0x${string}`).address;
+/**
+ * Our contract can only be at one address for these dollars, which follows from its code. So nobody has to be asked where it is. `first`: the one of ours
+ * before it, where what was signed once can still be switched off and nothing new is signed.
+ */
+async function contractsFor({ token }: Overview['dollars']): Promise<{ now: string; first: string }> {
+  const { firstSavingsPlace, savingsPlace } = await import('@intafaced/savings-pool'),
+    dollars = token as `0x${string}`;
+  return { now: savingsPlace(dollars).address, first: firstSavingsPlace(dollars).address };
 }
 const isOurs = (t: Words, at: string): boolean =>
   t.domain.name === 'INTAFACED Savings' && t.domain.version === '1' && same(t.domain.verifyingContract, at);
@@ -76,7 +80,7 @@ export interface Read {
 export async function wrongPlan(all: readonly ToSign[], plan: SavingsPlan, read: Read): Promise<string | null> {
   const of = (part: SignPart): Words | undefined => all.find((one) => one.part === part)?.typedData;
   const [words, dollars, shares] = [of('plan'), of('dollars'), of('shares')];
-  const at = await contractFor(read.dollars),
+  const { now: at } = await contractsFor(read.dollars),
     now = Math.floor(Date.now() / 1000);
   if (!words || all.length !== (dollars && shares ? 3 : 1) || !is('SavingsPlan', words) || !isOurs(words, at)) return OTHER;
   const m = words.message;
@@ -99,11 +103,12 @@ export async function wrongPlan(all: readonly ToSign[], plan: SavingsPlan, read:
     : OTHER;
 }
 export async function wrongStop(all: readonly ToSign[], read: Pick<Read, 'person' | 'dollars'>): Promise<string | null> {
-  const [one, ...more] = all;
+  const [one, ...more] = all,
+    { now, first } = await contractsFor(read.dollars);
   return one?.part === 'stop' &&
     more.length === 0 &&
     is('StopSavings', one.typedData) &&
-    isOurs(one.typedData, await contractFor(read.dollars)) &&
+    [now, first].some((at) => isOurs(one.typedData, at)) &&
     same(one.typedData.message['person'], read.person)
     ? null
     : OTHER;

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hashTypedData } from 'viem';
 import { expect, it } from 'vitest';
-import { planTypedData, practicePoolPlace, savingsPlace } from './index.js';
+import { firstSavingsPlace, planTypedData, practicePoolPlace, savingsPlace } from './index.js';
 
 const A = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
 const B = '0x000000000000000000000000000000000000dEaD';
@@ -21,6 +21,12 @@ it('an address depends on the dollars, and a pool’s on its borrower and its na
   const all = [...places, practicePoolPlace(A, B, 'another')].map((p) => p.address);
   expect(new Set(all).size).toBe(all.length);
   expect(savingsPlace('0x036cbd53842c5426634e7929541ec2318f3dcf7e').address).toBe(savingsPlace(A).address);
+});
+
+// Catches: everybody's savings out of reach, because the contract they signed for is looked for somewhere else. This is where they have it.
+it('the contract before this one stays where it was', () => {
+  expect(firstSavingsPlace('0x000000000000000000000000000000000000d011').address).toBe('0xF0B9E619DA31F929f770C5e379D75a9165fE4eBA');
+  expect(firstSavingsPlace(A).address).not.toBe(savingsPlace(A).address);
 });
 
 // Catches: a number of the plan that the wallet shows and the signature leaves out.

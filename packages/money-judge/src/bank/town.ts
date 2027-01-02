@@ -3,15 +3,16 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isRecord } from '@intafaced/contracts/guards';
 import { freePort } from '@intafaced/feature-test-kit';
+import type { IncomingMessage } from 'node:http';
 import { z } from 'zod';
 import { Station } from '../power.js';
-import { identity, ledger, network, TOKEN, type Identity, type PretendNetwork } from './around.js';
+import { identity, ledger, network, TOKEN, type Identity, type PretendLedger, type PretendNetwork } from './around.js';
 import { asPerson } from './signer.testkit.js';
 import { Exchange } from './exchange.js';
 import type { Somebody } from './people.js';
 import { StandIn } from './stand-in.js';
-import { Wallets } from './wallets.js';
-import { asBank, asService, asShop, at, door, keys, parsed, type Door, type Keys, type Said } from './wires.js';
+import { Wallets, type WalletsOptions } from './wallets.js';
+import { asBank, asService, asShop, at, door, keys, parsed, yes, type Door, type Keys, type Said } from './wires.js';
 
 export interface TownOptions {
   /** A checkout with the bank already built: the one that is judged, with its own issuer and its own loop. */
@@ -24,7 +25,7 @@ export interface TownOptions {
   /** Of this day alone. */
   readonly folder: string;
   /** Also with their wallets: svc-money, built, and an empty database of its own. */
-  readonly money?: { readonly folder: string; readonly database: string; readonly seed: number } | undefined;
+  readonly money?: WalletsOptions | undefined;
 }
 const NOTICE = z.object({
   id: z.string(),
@@ -64,6 +65,18 @@ export interface Answer {
   readonly code: string | null;
 }
 
+const DELIVERY = z.object({ to: z.string(), asset: z.literal('USDC'), amount: z.string(), key: z.string() });
+/** The beta's own tool that brings somebody's dollars home. */
+interface HomeTool {
+  bringHome(of: {
+    file: string;
+    user: string;
+    wallet: string;
+    free: bigint;
+    ask: (route: string, body: Readonly<Record<string, string>>) => Promise<{ status: number; json: unknown }>;
+    paid: (move: { id: string; wallet: string; amount: string; tx: string }) => Promise<void>;
+  }): Promise<{ id: string; amount: string } | null>;
+}
 interface KeptLoop {
   remember(state: string, wallet: string, of: { user: string; usd: bigint; spending: bigint }): void;
   keepFilled(of: {
@@ -87,6 +100,7 @@ export class BankTown {
   /** Null: this bank knows no transfers to other banks, and no single limit for the day. */
   readonly rail: StandIn | null;
   private kept: KeptLoop | null = null;
+  private mover: HomeTool | null = null;
   readonly said: string[] = [];
 
   private constructor(
@@ -99,9 +113,12 @@ export class BankTown {
       readonly rail: Door;
       readonly rest: readonly Door[];
       readonly chain: PretendNetwork;
+      readonly books: PretendLedger;
       readonly exchange: Exchange;
       /** Null: Spending is all that these people have. */
       readonly wallets: Wallets | null;
+      /** What the bank is told from the day on which dollars lie in people's own wallets. */
+      readonly home: Readonly<Record<string, string>>;
     },
     ports: { readonly hasRail: boolean; readonly bank: number; readonly env: Readonly<Record<string, string>> },
   ) {
@@ -139,7 +156,7 @@ export class BankTown {
     const secrets = keys();
     const has = (name: string): boolean => readdirSync(join(options.root, 'crates/svc-bank/migrations')).some((one) => one.endsWith(name));
     const [bankPort, hasRail] = [await freePort(), has('_bank_bill_receipts.sql')];
-    const [who, books, chain] = await Promise.all([identity(), ledger(), network(listens)]);
+    const [who, books, chain] = await Promise.all([identity(listens.people, options.money?.front), ledger(listens), network(listens)]);
     const { exchange, door: trade } = await Exchange.open(listens.people, chain, listens);
     const secret = join(options.folder, 'issuer.secret');
     writeFileSync(secret, secrets.issuer, { mode: 0o600 });
@@ -185,12 +202,27 @@ export class BankTown {
       if (said?.status !== 200) town?.said.push(`the other bank says ${said === null ? 'nothing' : said.status} at ${town.rail?.url}`);
       return listens.isHeard() ? said : null;
     });
-    const wallets = options.money === undefined ? null : await Wallets.open(options.money, { keys: secrets, identity: who.url });
+    const wallets =
+      options.money === undefined ? null : await Wallets.open(options.money, { keys: secrets, identity: who.url, files: options.folder });
+    const signed = (request: IncomingMessage): Record<string, string> =>
+      Object.fromEntries(
+        Object.entries(request.headers)
+          .filter(([name]) => name.startsWith('x-') || name === 'content-type')
+          .map(([name, value]) => [name, String(value)]),
+      );
     const toMoney = await door(async ({ path, body, request }) => {
-      const names = Object.entries(request.headers).filter(([name]) => name.startsWith('x-') || name === 'content-type');
-      const headers = Object.fromEntries(names.map(([name, value]) => [name, String(value)]));
-      const said = (await wallets?.passes(path, { headers, body })) ?? null;
+      const said = (await wallets?.passes(path, { headers: signed(request), body })) ?? null;
       return listens.isDayHeard() ? said : null;
+    });
+    const toPay = await door(async ({ path, body, request }) => {
+      const said = (await wallets?.passesSpend(path, { headers: signed(request), body })) ?? null;
+      return listens.isHeard() ? said : null;
+    });
+    // Out of Spending to somebody's own wallet.
+    const toHome = await door(async ({ body }) => {
+      const hash = (await wallets?.delivers(DELIVERY.parse(parsed(body)))) ?? null;
+      if (hash === null) return { status: 409, text: JSON.stringify({ error: 'payin.key_conflict' }) };
+      return listens.isHeard() ? yes({ hash }) : null;
     });
     const values = parsed(readFileSync(join(options.root, 'tooling/profiles/test-owner-values/bank.json'), 'utf8'));
     const value = (name: string): Record<string, string> => ({ [name]: String(at(values, 'values', name, 'value') ?? '') });
@@ -232,11 +264,30 @@ export class BankTown {
       RAIL_ISSUER_URL: toIssuer.url,
       RAIL_ISSUER_SECRET_FILE: secret,
       ...(wallets === null ? {} : { BANK_MONEY_URL: toMoney.url }),
+      ...(wallets === null || wallets.pay === null ? {} : { BANK_WALLET_URL: toPay.url }),
+      BANK_SHOP_RATE_SOURCE: 'fixed:18522',
+      BANK_SHOP_RATE_OLD_SECONDS: '60',
+      BANK_SHOP_RATE_APART_BP: '50',
+      BANK_SHOP_RATE_JUMP_BP: '200',
       ...(!hasRail ? {} : { RAIL_BANK: 'stand-in', RAIL_BANK_URL: toRail.url, RAIL_BANK_SECRET_FILE: join(options.folder, 'rail.secret') }),
     };
+    // As the beta sets them: `tooling/scripts/local-stack-services/bank.mjs`.
+    const home = {
+      BANK_PAYDAY_TO: 'wallet',
+      BANK_DOLLARS_IN: 'wallet',
+      BANK_ONRAMP_RATES: 'ramp-sim',
+      ...value('BANK_ONRAMP_SIM_JSON'),
+      BANK_ONRAMP_PARTNER: 'payin-sim',
+      ...value('BANK_PAYIN_SIM_JSON'),
+      BANK_PAYIN_SIM_PAGE_URL: `http://127.0.0.1:${bankPort}`,
+      BANK_PAYIN_SIM_RETURN_URL: `http://127.0.0.1:${bankPort}/back`,
+      BANK_PAYIN_SIM_DELIVER_URL: `${toHome.url}/payin-deliver`,
+      BANK_DESTINATION_SANCTIONS: '*:0x000000000000000000000000000000000000dead',
+    };
+    const rest = [trade, toMoney, toPay, toHome];
     town = new BankTown(
       options,
-      { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest: [books, trade, toMoney], chain, exchange, wallets },
+      { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest, books, chain, exchange, wallets, home },
       { hasRail, bank: bankPort, env },
     );
     return town;
@@ -247,6 +298,10 @@ export class BankTown {
 
   get chain(): PretendNetwork {
     return this.doors.chain;
+  }
+  /** Where our own part of what people pay is booked. */
+  get books(): PretendLedger {
+    return this.doors.books;
   }
   get exchange(): Exchange {
     return this.doors.exchange;
@@ -305,10 +360,11 @@ export class BankTown {
   /** What lies at the partner, as the partner tells it. Null: no answer. */
   async partner(path: '/accounts' | '/moves', owner: string): Promise<readonly Readonly<Record<string, unknown>>[] | null> {
     if (!this.bank.on) return null;
+    const body = JSON.stringify({ account: { venueId: 'test-partner-bank', owner, subAccount: null } });
     const said = await reach(`${this.bank.url}/test-partner${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ account: { venueId: 'test-partner-bank', owner, subAccount: null } }),
+      headers: { 'content-type': 'application/json', ...asService(this.doors.keys, 'svc-ops', body) },
+      body,
     });
     const rows = said?.status === 200 ? at(parsed(said.text), 'value') : null;
     return Array.isArray(rows) ? rows.filter(isRecord) : null;
@@ -328,6 +384,38 @@ export class BankTown {
     const loop: KeptLoop = this.kept ?? (await import(pathToFileURL(join(this.options.root, 'tooling/beta/active-account-kept.mjs')).href));
     this.kept = loop;
     return loop;
+  }
+  /** From its next start on dollars lie in people's own wallets. */
+  livesAtHome(): void {
+    this.bank.sets(this.doors.home);
+  }
+  /**
+   * What lies free in somebody's Spending goes to their own wallet, by the beta's own tool. `asks`: how its question to the bank travels. Throws where
+   * nobody answered, and then it is asked again under the same name.
+   */
+  async bringsHome(
+    who: Somebody,
+    free: bigint,
+    asks: (
+      body: Readonly<Record<string, string>>,
+      ask: () => Promise<{ status: number; json: unknown }>,
+    ) => Promise<{ status: number; json: unknown }>,
+  ): Promise<void> {
+    const mover: HomeTool = this.mover ?? (await import(pathToFileURL(join(this.options.root, 'tooling/beta/beta-home.mjs')).href));
+    this.mover = mover;
+    await mover.bringHome({
+      file: join(this.options.folder, 'home.json'),
+      user: who.id,
+      wallet: who.wallet,
+      free: free * 10_000n,
+      ask: (route, body) => asks(body, () => this.tool(route, body)),
+      paid: ({ id, wallet, tx }) => {
+        const made = this.wallets?.deliveries.get(`bank.transfer.own-move:${id}:1`);
+        if (made === undefined || made.tx !== tx || made.to !== wallet)
+          throw new Error(`the move ${id} isn’t on the network as the bank says`);
+        return Promise.resolve();
+      },
+    });
   }
   /** One of the bank's own rounds, now. Null: no answer. */
   job(path: string, what: unknown): Promise<Said | null> {
@@ -372,8 +460,8 @@ export class BankTown {
     this.rail?.kill();
     await this.bank.stop();
     await this.wallets?.close();
-    const { identity: who, post, issuer, rail, chain, rest } = this.doors;
-    await Promise.all([who, post, issuer, rail, chain, ...rest].map((one) => one.close()));
+    const { identity: who, post, issuer, rail, chain, books, rest } = this.doors;
+    await Promise.all([who, post, issuer, rail, chain, books, ...rest].map((one) => one.close()));
   }
 }
 /** Null: nobody answered in time, or the line broke. */

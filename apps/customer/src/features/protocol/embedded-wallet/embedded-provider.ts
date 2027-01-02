@@ -33,6 +33,7 @@ const CODES: Partial<Record<ClientFailure, number>> = {
   freeze_unread: DISCONNECTED,
   changed: UNAUTHORIZED,
   off: UNAUTHORIZED,
+  stopped: UNAUTHORIZED,
   over_day: UNAUTHORIZED,
   limit_unread: DISCONNECTED,
   spent: LIMIT_EXCEEDED,
@@ -52,7 +53,11 @@ async function failureError(failed: Failed, sends = false): Promise<ProviderRpcE
           ? 'Another transaction went in instead of it.'
           : 'Nothing was signed or sent.',
   );
-  return tellsItself(new ProviderRpcError(CODES[failure] ?? INTERNAL, words), isOpen ? 'not known' : 'nothing sent');
+  const lost = !sends && !nothingSent && failure === 'down';
+  return tellsItself(
+    new ProviderRpcError(CODES[failure] ?? INTERNAL, words),
+    isOpen ? 'not known' : lost ? 'signature lost' : 'nothing sent',
+  );
 }
 
 /** Of these nothing is an answer: the network has no such transaction. */

@@ -1,5 +1,5 @@
-import { add, compare, div, formatAmount, max, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, UserVenueDescriptor, UserVenueOrderTrigger, VenueTrail } from './user-venue.js';
+import { add, compare, div, max, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import type { PlaceUserOrderIntent, UserVenueDescriptor, VenueTrail } from './user-venue.js';
 
 /**
  * External: a trailing stop, as Hyperliquid describes its own (its "Trailing stops" page, read 31 Dec 2026). The exchange holds it and moves it:
@@ -96,10 +96,3 @@ export function trailProblem(order: Pick<PlaceUserOrderIntent, 'trigger' | 'redu
   if (trail.watermark != null) return 'the exchange itself keeps the best price a stop has seen';
   return null;
 }
-
-/** "2%" or "150": the distance, as one text for a refusal or a log. A screen writes its own. */
-export const trailText = ({ by, retracement }: VenueTrail): string => `${formatAmount(retracement)}${by === 'percent' ? '%' : ''}`;
-
-/** The stop still waits, and follows the price. */
-export const isTrailing = (trigger: Pick<UserVenueOrderTrigger, 'trail' | 'state'> | null | undefined): boolean =>
-  trigger?.trail != null && trigger.state === 'waiting';

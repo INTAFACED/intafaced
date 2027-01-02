@@ -31,7 +31,6 @@ export const protocolEscrowStatusOutputSchema = z
 export type ProtocolEscrowStatus = z.infer<typeof protocolEscrowStatusOutputSchema>;
 
 export const protocolEscrowDealStateSchema = z.enum(['open', 'locked', 'paid', 'disputed', 'released', 'refunded']);
-export type ProtocolEscrowDealState = z.infer<typeof protocolEscrowDealStateSchema>;
 
 export const protocolEscrowDealInputSchema = z.object({ dealId }).strict();
 export const protocolEscrowDealOutputSchema = z

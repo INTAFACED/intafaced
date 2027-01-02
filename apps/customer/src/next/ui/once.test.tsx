@@ -75,6 +75,7 @@ const plug = partial<Plug>({
   markets: live([]),
   positions: live([]),
   orders: live([]),
+  fills: live([]),
   holds: live([]),
   told: live([]),
   holdings: live([]),
@@ -197,6 +198,35 @@ test.each<[string, JSX.Element]>([
   await pass(1_000);
   await press();
   await pass(35_000);
+  await press();
+  expect(sent).toHaveLength(1);
+});
+
+// Catches: a review whose time runs out under the thumb, as on a phone that wakes: nothing goes out and nobody is told, or the next hold sends twice.
+test.each<[string, (source: Plug) => JSX.Element]>([
+  ['an order on the Mac', (source) => inHouse(<MacOrder draft={close} />, source)],
+  ['an order on the phone', (source) => inHouse(<PhoneSure draft={close} at={0} />, source)],
+  ['money on the phone', (source) => inHouse(<PhoneSureMoney draft={move} at={0} />, source)],
+  ['a sale on the phone', (source) => inHouse(<PhoneSureSell ask={ask} at={0} />, source)],
+])('%s: a hold that its review ended says that nothing was sent, and the next one sends once', async (_, page) => {
+  await act(async () => root.render(page(plug)));
+  await pass(700);
+  const hold = () => box.querySelector('button.hold')!;
+  // Nobody answers until its time is over, and then the answer is there at once.
+  away = true;
+  await pass(29_000);
+  await hand(hold(), 'pointerdown');
+  await pass(200);
+  await act(async () => vi.setSystemTime(Date.now() + 5_000));
+  away = false;
+  await pass(3_000);
+  await hand(hold(), 'pointerup');
+  await pass(3_000);
+  expect(sent).toHaveLength(0);
+  expect(hold().textContent).toContain('Not sent. Hold to');
+  await press();
+  expect(sent).toHaveLength(1);
+  expect(box.textContent).not.toContain('Not sent.');
   await press();
   expect(sent).toHaveLength(1);
 });
@@ -327,6 +357,46 @@ const PAGES: readonly [string, (draft: Draft, source?: Plug) => JSX.Element][] =
   ['beside another page', (draft, source) => inHouse(<Sure draft={draft} />, source)],
   ['the phone', (draft, source) => inHouse(<PhoneSure draft={draft} at={0} />, source)],
 ];
+// Catches: "Set stop loss" and "Not set yet" over "Move the stop loss from … to …", on a spread that had filled in part.
+test.each<(typeof PAGES)[number]>([
+  ...PAGES,
+  [
+    'the desk',
+    (draft, source) => (
+      <Engine.Provider value={source!}>
+        <Shell.Provider value={{} as never}>
+          <DeskReview draft={draft} close={() => undefined} accepted={() => undefined} />
+        </Shell.Provider>
+      </Engine.Provider>
+    ),
+  ],
+])('%s: a stop that is moved is never called set, before its review and in it', async (where, page) => {
+  const moves = (shifts?: readonly ['stop']) =>
+    ({
+      ...plug,
+      preview: () => ({ ...order, shifts }) as never,
+      review: (async (draft: Draft) => review({ draft, preview: { ...order, shifts } })) as never,
+    }) as Plug;
+  for (const [shifts, does, not] of [
+    [['stop'], 'Move', 'moved'],
+    [undefined, 'Set', 'set'],
+  ] as const) {
+    const title = where === 'the desk' ? `${does} ETH stop to 2,900` : `${does} stop loss`;
+    await act(async () => root.render(<div />));
+    away = true;
+    await act(async () => root.render(page(stop, moves(shifts))));
+    await pass(700);
+    expect(box.textContent).toContain(`Stop loss not ${not} yet. Trying again…`);
+    expect(box.textContent).toContain(title);
+    away = false;
+    await pass(5_000);
+    expect(box.textContent).toContain('TEST');
+    expect(box.textContent).toContain(title);
+    if (where !== 'the Mac') expect(box.textContent).toContain(`Not ${not} yet`);
+    expect(box.textContent).not.toMatch(shifts ? /\bset\b/i : /\bmoved?\b/i);
+  }
+});
+
 // Catches a stop entry presented as a market fill while permission to trade is still pending.
 for (const [terms, title, lead, label] of [
   [
@@ -348,6 +418,12 @@ for (const [terms, title, lead, label] of [
     'Limit price',
   ],
   [{ side: 'long', kind: 'limit', price: '3000' }, 'Buy ETH futures · Limit order', 'Buy at 3,000.0 or lower.', 'Limit price'],
+  [
+    { side: 'long', kind: 'limit', price: '3000', lasts: 'maker only' },
+    'Buy ETH futures · Limit order',
+    'Buy at 3,000.0 or lower.',
+    'Limit price, post only',
+  ],
   [{ side: 'short', kind: 'limit', price: '2950' }, 'Sell ETH futures · Limit order', 'Sell at 2,950.0 or higher.', 'Est. fill'],
   [
     { side: 'long', kind: 'market', spread: { minutes: 30, vary: false } },
@@ -729,7 +805,7 @@ test.each(PAGES)('%s: a review that waits for a permission says so once, beside 
 });
 
 // Catches: confirming a new recipient twice, or no explanation of what still needs confirming (#18114).
-const firstSend: MoneyDraft = { do: 'send', from: 'wallet', to: 'TEST-1234', amount: '25', asset: 'USDC' };
+const firstSend: MoneyDraft = { do: 'send', from: 'wallet', to: `0x${'5'.repeat(36)}1234`, amount: '25', asset: 'USDC' };
 test.each<[string, JSX.Element]>([
   ['the Mac', <MacMoney draft={firstSend} />],
   ['the phone', <PhoneSureMoney draft={firstSend} at={0} />],
@@ -746,7 +822,7 @@ test.each<[string, JSX.Element]>([
     };
   await act(async () => root.render(inHouse(page, { ...plug, money })));
   await pass(200);
-  expect(box.textContent).toContain('You never sent to this address before.');
+  expect(box.textContent).toContain('New address.');
   expect(box.textContent).toContain('It waits for the last four characters.');
   expect(box.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
   await hold();
@@ -754,14 +830,26 @@ test.each<[string, JSX.Element]>([
 
   const four = box.querySelector<HTMLInputElement>('input[maxlength="4"]')!,
     warning = () => box.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(four, '1234');
-    four.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const type = (text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(four, text);
+      four.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  // Catches: a wrong fourth character lights the button up, and holding it does nothing without a word.
+  type('1235');
+  act(() => warning().click());
+  expect(box.textContent).toContain('Those aren’t the last four characters of the address.');
+  expect(button()!.getAttribute('aria-disabled')).toBe('true');
+  await hold();
+  expect(submit).not.toHaveBeenCalled();
+  act(() => warning().click());
+  type('1234');
   expect(box.textContent).toContain('It waits for the tick above.');
   expect(box.textContent).toContain('We couldn’t check whether this address is a contract.');
   act(() => warning().click());
   expect(button()!.hasAttribute('aria-disabled')).toBe(false);
+  // Catches: a hold before everything was done, told as an order that got lost (#23023).
+  expect(button()!.textContent).not.toContain('Not sent.');
 
   // The recipient stays the same. The renewed review has a different warning with the same id.
   contract = true;
@@ -780,9 +868,9 @@ test.each<[string, JSX.Element]>([
 
 // Catches: a confirmation offering to set a target it will remove, or to close a trade that stays (#17519).
 for (const [draft, action] of [
-  [{ do: 'protect', market: 'ETH-PERP', stop: 'keep', target: 'none' }, 'Take the target away'],
-  [{ do: 'protect', market: 'ETH-PERP', stop: 'none', target: 'none' }, 'Take the stop and the target away'],
-  [{ do: 'protect', market: 'ETH-PERP', stop: '2900', target: 'none' }, 'Change the stop and the target'],
+  [{ do: 'protect', market: 'ETH-PERP', stop: 'keep', target: 'none' }, 'Remove take profit'],
+  [{ do: 'protect', market: 'ETH-PERP', stop: 'none', target: 'none' }, 'Remove stop loss and take profit'],
+  [{ do: 'protect', market: 'ETH-PERP', stop: '2900', target: 'none' }, 'Change stop loss and take profit'],
   [{ do: 'close all', except: ['ETH-PERP'] }, 'Close everything except ETH'],
   [{ do: 'close all', only: ['SOL-PERP', 'BTC-PERP'] }, 'Close SOL and BTC'],
 ] as const satisfies readonly (readonly [Draft, string])[]) {
@@ -823,7 +911,7 @@ test.each(PAGES)('%s: away for longer, it says once that the stop isn’t set, s
   await pass(700);
   away = true;
   await pass(31_000);
-  const SAYS = 'The service could not be reached. This stop isn’t set yet. Trying again…';
+  const SAYS = 'The service could not be reached. Stop loss not set yet. Trying again…';
   const still = box.innerHTML;
   expect(box.textContent).toContain(SAYS);
   for (let i = 0; i < 20; i += 1) {
@@ -1012,7 +1100,7 @@ test.each(screens)('%s keeps a late read but never renews an unsent review for a
 });
 
 // Catches: the review of "close everything" on a borrowed account, dead over the new account that was made from it ("The account changed").
-test.each(screens)('%s goes on by itself for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
+test.each(screens)('%s continues for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
   const none = async () => ({ refused: 'next.nothing', words: 'Nothing here yet.' }) as never,
     money = plug.money!,
     empty: Partial<Plug> = { review: none, money: { ...money, review: none, sale: { ...money.sale!, review: none } } };
@@ -1103,5 +1191,77 @@ test.each(['[data-main]', '.f-when input'])('Enter in %s reviews only after comp
   }
   back({});
   expect(form().hidden).toBe(false);
+  expect(sent).toEqual([]);
+});
+
+// Catches: an order sized by its risk whose size became another one while somebody read its review, without a word.
+test.each<(typeof PAGES)[number]>([
+  [
+    'the desk',
+    (draft, source = plug) => (
+      <Engine.Provider value={source}>
+        <Shell.Provider value={{ review: () => undefined, tell: () => undefined, market: 'BTC-PERP' } as never}>
+          <DeskReview draft={draft} close={() => undefined} accepted={() => undefined} />
+        </Shell.Provider>
+      </Engine.Provider>
+    ),
+  ],
+  ...PAGES,
+])('%s: a size that follows the price says what it was when it was read first', async (_, page) => {
+  let size = '0.0393',
+    changed: string[] | undefined;
+  const source: Plug = {
+      ...plug,
+      review: async (draft) => review({ draft, preview: { ...order, effect: 'opens', size }, ...(changed ? { changed } : {}) }) as never,
+    },
+    risk = (stop: string): Draft => ({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'risk', amount: '100' },
+      kind: 'market',
+      stop,
+      target: 'none',
+    }),
+    shows = async (draft: Draft) => {
+      await act(async () => root.render(page(draft, source)));
+      await pass(700);
+    },
+    renewed = async (next: string) => {
+      size = next;
+      await pass(30_000);
+    },
+    lines = () => box.textContent!.match(/The size went from [\d.]+ to [\d.]+ BTC\./g);
+
+  await shows(risk('60000'));
+  expect(lines()).toBeNull();
+  await renewed('0.0393');
+  expect(lines()).toBeNull();
+  await renewed('0.04077');
+  expect(lines()).toEqual(['The size went from 0.0393 to 0.04077 BTC.']);
+  // Held against the first one, not against the one before it.
+  await renewed('0.0389');
+  expect(lines()).toEqual(['The size went from 0.0393 to 0.0389 BTC.']);
+  await renewed('0.0393');
+  expect(lines()).toBeNull();
+  // A larger move is said by the review itself, and once.
+  changed = ['The size went from 0.0393 to 0.05 BTC.'];
+  await renewed('0.05');
+  expect(lines()).toEqual(changed);
+  changed = undefined;
+
+  // Another draft, and the same one opened again, begin with what stands there now.
+  await shows(risk('59000'));
+  expect(lines()).toBeNull();
+  size = '0.0501';
+  await act(async () => root.render(null));
+  await shows(risk('59000'));
+  expect(lines()).toBeNull();
+
+  // A size somebody typed is nobody else's to explain.
+  const typed: Draft = { ...risk('59000'), size: { in: 'base', amount: '0.5' } } as Draft;
+  await shows(typed);
+  await renewed('0.06');
+  expect(lines()).toBeNull();
   expect(sent).toEqual([]);
 });

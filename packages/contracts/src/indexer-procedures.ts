@@ -157,4 +157,3 @@ export const INDEXER_REFUSAL_CODES: readonly string[] = [...new Set(INDEXER_PROC
 
 export type ClobHonesty = z.infer<typeof clobHonestySchema>;
 export type ExplorerAddressTxsPage = ProcedureOutput<typeof INDEXER_EXPLORER_ADDRESS_TXS>;
-export type ExplorerAddressSummary = ProcedureOutput<typeof INDEXER_EXPLORER_ADDRESS_SUMMARY>;

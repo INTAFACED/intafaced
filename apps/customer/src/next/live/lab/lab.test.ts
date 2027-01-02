@@ -224,7 +224,7 @@ it('tests nothing before the yes, and nothing while a cost isn’t known', async
   );
   const known = await unset.lab.read(SAID);
   if (!known.ok) throw new Error(known.words);
-  expect(known.value.cannot).toContain('INTAFACED’s own fee isn’t set');
+  expect(known.value.cannot).toContain('INTAFACED’s fee isn’t set yet');
   expect(await unset.lab.confirm(known.value.id)).toMatchObject({ ok: false });
   expect(unset.sent('/tests')).toEqual([]);
 });
@@ -562,10 +562,10 @@ it('says that the hour is used up, and when it goes on', async () => {
   // 14:32:10, rounded up: at 14:32 it would still be refused.
   expect(await no({ ...full, waitSeconds: 700 } as ApiResult<never>)).toEqual({
     ok: false,
-    words: 'You’ve reached the limit for one hour, so nothing was tested. You can go on at 14:33.',
+    words: 'Hourly limit reached. Nothing was tested. You can continue at 14:33.',
   });
-  expect(await no(full)).toEqual({ ok: false, words: 'You’ve reached the limit for one hour, so nothing was tested. Try again later.' });
-  expect(await no(refused('lab.busy'))).toMatchObject({ words: expect.stringContaining('still running') });
+  expect(await no(full)).toEqual({ ok: false, words: 'Hourly limit reached. Nothing was tested. Try again later.' });
+  expect(await no(refused('lab.busy'))).toMatchObject({ words: expect.stringContaining('already running') });
 });
 
 // Catches: "There is no answer" standing for good over a test that broke on our side, although the lab tested it again under the same number.
@@ -681,6 +681,19 @@ it('tests with the money somebody named, every time', async () => {
   );
   expect(await large.lab.read(SAID)).toMatchObject({ value: { cannot: expect.stringContaining('“start with $10,000”') } });
   expect(await large.lab.read({ ...SAID, by: 'pine' })).toMatchObject({ value: { cannot: expect.stringContaining('initial_capital') } });
+});
+
+// Catches: 89 days instead of 90 just after midnight UTC, which are neither found again nor taken for the test that was asked for (#23045).
+it('asks for all 90 days just after midnight UTC, up to the last day that the lab takes as it is', async () => {
+  vi.useFakeTimers();
+  const { lab } = labOf(({ path }) => (path === '/v1/ideas' ? { ok: true, data: { ideas: [] } } : undefined));
+  for (const [now, until] of [
+    ['2027-01-02T00:10:00Z', '2027-01-01T00:00:00Z'],
+    ['2027-01-02T00:15:00Z', '2027-01-02T00:00:00Z'],
+  ] as const) {
+    vi.setSystemTime(new Date(now));
+    expect(await lab.read({ ...SAID, current: true })).toMatchObject({ value: { until: Date.parse(until) } });
+  }
 });
 
 it('uses the latest complete UTC days for a current request and asks before giving up a protected period', async () => {

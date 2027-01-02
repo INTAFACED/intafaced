@@ -24,6 +24,12 @@ const opens = async (code: string, months = 1): Promise<{ sam: Stranger; id: str
 };
 const morning = (who: Human) => w.ok(who, call.MORNING_READ);
 const elsewhere = () => privateKeyToAccount(generatePrivateKey());
+const changes = async (seller: Human, own: ReturnType<typeof elsewhere>) => {
+  const at = Math.floor(Date.now() / 1000);
+  const typedData = call.paidIntoData({ wallet: own.address, seller: seller.handle, at, network: (await morning(seller)).network });
+  const { signatures } = await w.signed(own, [{ id: randomUUID(), typedData }]);
+  await w.ok(seller, call.PAID_INTO_SET, { body: { wallet: own.address, at, signature: signatures[0]?.signature } });
+};
 const rest = async (sam: Stranger, id: string, to: string, amount: string, one = randomUUID()) => {
   const { toSign } = await w.ok(sam, call.OPEN_REST_CREATE, { params: { id }, body: { id: one, to, amount } });
   return w.ok(sam, call.OPEN_REST_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
@@ -65,6 +71,21 @@ describe('somebody pays from an exchange', () => {
     expect([now.arrived, now.came.map((c) => c.from)]).toEqual(['50', ['@sam']]);
   });
 
+  // Catches: dollars from an exchange that land after the seller has changed wallets, and are then sent on to the one they left.
+  it('whose seller changed wallets meanwhile pays nobody, and sends their dollars on', async () => {
+    const [maya, own] = [await w.person('maya'), elsewhere()];
+    const offer = await w.offer(maya);
+    const { sam, id } = await opens(offer.code);
+    await changes(maya, own);
+    await sends(sam, 50);
+    await w.until('the money to be seen', sam, id, (p) => p.address?.rest === '50');
+    await w.rounds(3);
+    expect([await w.balance(maya), await has(own)]).toEqual([0n, 0n]);
+    const to = elsewhere();
+    await rest(sam, id, to.address, '50');
+    await until('it to go on', () => has(to), { good: (units) => units === usd(50) });
+  });
+
   it('sent too little: says what is missing, takes it once it is there, and what is too much goes where they say', async () => {
     const maya = await w.person('maya');
     const offer = await w.offer(maya);
@@ -85,8 +106,11 @@ describe('somebody pays from an exchange', () => {
       '409 get_paid.not_enough',
     );
     const one = randomUUID();
+    // What is left is theirs: it goes also while payments are stopped for everybody.
+    w.halted = true;
     await rest(sam, id, to.address, '3.5', one);
     await w.until('it to be gone', sam, id, (p) => p.address?.sent[0]?.state === 'arrived');
+    w.halted = false;
     // The same press again says where it stands, and sends nothing.
     expect((await w.ok(sam, call.OPEN_REST_CREATE, { params: { id }, body: { id: one, to: to.address, amount: '3.5' } })).toSign).toEqual(
       [],

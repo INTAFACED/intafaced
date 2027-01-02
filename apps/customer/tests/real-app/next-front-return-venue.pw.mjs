@@ -34,7 +34,7 @@ test('a new browser gets in, and a browser whose sign-in is gone signs in again'
   await page.goto('/');
   await expectFront(page, 'next');
   // An address of the app before this one says that its page isn't part of the app.
-  await page.goto('/status');
+  await page.goto('/p2p');
   await expectFront(page, 'next');
   await expect(page.getByText('The page behind this link isn’t part of the app.')).toBeVisible({ timeout: 30_000 });
   // Help is the letter to Support: whoever isn't signed in stands at the door first, and it leads on to the letter.
@@ -66,7 +66,7 @@ test('a new browser gets in, and a browser whose sign-in is gone signs in again'
   // A link from Support that is over says so, and leaves somebody who is signed in where they were.
   await page.goto('/support/guest/verify');
   await expectFront(page, 'next');
-  await expect(page.getByRole('heading', { name: 'This link doesn’t work any more' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'This link is no longer valid' })).toBeVisible({ timeout: 30_000 });
   await page.goto('/home');
   await expectFront(page, 'next');
   await expectSignedIn(page, other);

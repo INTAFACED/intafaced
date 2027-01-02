@@ -158,6 +158,10 @@
     animation: none;
   }
 }
+/* What rang goes before the question, which comes back once it is closed. */
+.tellme-bar:has(~ .tellme-rang) {
+  visibility: hidden;
+}
 /* On the phone it stands over the search and the bar with the rooms, and the finger that holds the phone reaches it. */
 .ph ~ .tellme-bar {
   left: 12px;
@@ -175,8 +179,8 @@
   }
 }
 /* A sheet, a stage or a card that asks for a yes goes first: it waits until they are back on the page. */
-.ph:has(> .scene.back) ~ .tellme-bar,
+.ph[data-covered] ~ .tellme-bar,
 .glass.staged:not([style*='none']) ~ .tellme-bar,
-.summit:not([style*='none']):has(> .workArea[inert]) ~ .tellme-bar {
+.summit[data-covered]:not([style*='none']) ~ .tellme-bar {
   visibility: hidden;
 }

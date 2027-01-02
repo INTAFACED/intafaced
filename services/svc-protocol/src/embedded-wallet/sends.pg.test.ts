@@ -5,7 +5,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { createDb } from '@intafaced/db/drizzle';
 import { pad, type Address, type Hex } from 'viem';
-import { JUST_AGAIN_MS, MemorySendStore, OPEN_MS, PostgresSendStore, type Over, type Press, type SendStore, type Signed } from './sends.js';
+import {
+  CLAIM_MS,
+  JUST_AGAIN_MS,
+  MemorySendStore,
+  OPEN_MS,
+  PostgresSendStore,
+  type Over,
+  type Press,
+  type SendStore,
+  type Signed,
+} from './sends.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
@@ -46,8 +56,10 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
   const both = (name: string, work: (store: SendStore, later: Later) => Promise<void>) => {
     it(`${name} (Postgres)`, () =>
       work(new PostgresSendStore(db.sql), async (ms) => {
+        // Only for these two: another test can be in the middle of a press in the same table.
         const by = db.sql`${ms} * interval '1 millisecond'`;
-        await db.sql`UPDATE protocol.wallet_sends SET opened_at = opened_at - ${by}, handed_in_at = handed_in_at - ${by}, closed_at = closed_at - ${by}, again_at = again_at - ${by}`;
+        await db.sql`UPDATE protocol.wallet_sends SET opened_at = opened_at - ${by}, handed_in_at = handed_in_at - ${by}, closed_at = closed_at - ${by}, again_at = again_at - ${by}, claimed_at = claimed_at - ${by}
+          WHERE wallet IN (${ALICE.toLowerCase()}, ${BOB.toLowerCase()})`;
       }));
     it(`${name} (memory)`, () => {
       let more = 0;
@@ -200,10 +212,9 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
   });
 
   // Catches: something that is counted and then doesn't go, because the first look says another thing than the one that counts.
-  both('says beforehand what handing in would say, and writes nothing for it', async (store, later) => {
+  both('says beforehand what handing in would say, and hands nothing in', async (store, later) => {
     const [mine, twin, old, shut] = [press(), press({ nonce: 2 }), press({ nonce: 3, call: Y }), press({ nonce: 4, call: Y })];
-    const would = ({ wallet, chainId, id }: Press, one: Signed) =>
-      store.wouldTake({ wallet, chainId, id }, { raw: '0x02', ...one }, pending);
+    const would = ({ wallet, chainId, id }: Press, one: Signed) => store.claim({ wallet, chainId, id }, { raw: '0x02', ...one }, pending);
     await store.open(old);
     await later(OPEN_MS);
     for (const one of [mine, twin, shut]) await store.open(one);
@@ -219,6 +230,25 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     expect(await would(shut, signed(4, { nonce: 4, call: Y }))).toBe('closed');
     expect(await would(press(), signed(5, { nonce: 5, call: Y, urgent: true }))).toBe('handed in');
     expect(await hashes(store)).toEqual([signed(1).hash]);
+  });
+
+  // Catches: a limit for a day that counts one payment twice, because two devices hand it in at the same moment under two numbers.
+  both('of the same thing under two numbers at once only one is counted', async (store, later) => {
+    const [first, second, other] = [press(), press({ nonce: 2 }), press({ nonce: 3, call: Y })];
+    for (const one of [first, second, other]) await store.open(one);
+    const claim = ({ wallet, chainId, id, nonce, call }: Press, over: Over = pending) =>
+      store.claim({ wallet, chainId, id }, { raw: '0x02', ...signed(nonce, { nonce, call: call === Y ? Y : X }) }, over);
+    expect((await Promise.all([claim(first), claim(second)])).sort()).toEqual(['handed in', 'twin']);
+    expect(await claim(other), 'another payment waits for nobody').toBe('handed in');
+    await later(CLAIM_MS);
+    expect(await claim(first), 'whoever was counted never came back').toBe('handed in');
+    expect(await claim(first), 'the same one again').toBe('handed in');
+    expect(await claim(second)).toBe('twin');
+    expect(await claim(second, (nonce) => nonce === 1), 'the first can’t go in any more').toBe('handed in');
+    await later(CLAIM_MS);
+    expect(await claim(first)).toBe('handed in');
+    await store.close({ ...first, call: null });
+    expect(await claim(second), 'the first one heard no').toBe('handed in');
   });
 
   // Catches: the same payment once more under another number while the first can still go in.

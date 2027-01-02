@@ -47,6 +47,8 @@ export type WalletRead =
   | 'feeTier'
   | 'referral'
   | 'agents'
+  | 'arrivals'
+  | 'deposits'
   | 'departures'
   | 'ownMoves'
   | 'loan'
@@ -199,6 +201,8 @@ export function walletReader(
           }
         } else if (read === 'agents') {
           value = await reads.agents(account);
+        } else if (read === 'arrivals' || read === 'deposits') {
+          value = await reads[read](account);
         } else if (read === 'departures') {
           value = await reads.departures(account);
         } else if (read === 'ownMoves') {

@@ -1,26 +1,33 @@
 import {
+  BaseError,
   createPublicClient,
   createTestClient,
   createWalletClient,
+  decodeFunctionData,
   defineChain,
   domainSeparator,
   encodeFunctionData,
+  ExecutionRevertedError,
   getAddress,
   http,
   isAddressEqual,
   parseAbi,
   parseEther,
   parseEventLogs,
+  TransactionReceiptNotFoundError,
   verifyTypedData,
+  zeroAddress,
   type Address,
   type Hex,
   type PrivateKeyAccount,
   type PublicClient,
 } from 'viem';
-import { hexOf } from '@intafaced/feature-kit';
+import { hexOf, lowerHex } from '@intafaced/feature-kit';
+import { MORE_CARDS_ABI, moreCardsAddress, payOnceAddress } from '@intafaced/personal-pay-vault';
 import type { ToSign } from '@intafaced/get-paid-contract';
 import type { Settings } from './env.js';
 import type { Header } from './line.js';
+import { walletCardReceipt } from './wallet-card-receipt.js';
 import { DECIMALS } from './money.js';
 
 export const TOKEN_ABI = parseAbi([
@@ -36,6 +43,8 @@ export const TOKEN_ABI = parseAbi([
   'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
   'function cancelAuthorization(address authorizer, bytes32 nonce, bytes signature)',
 ]);
+/** About what the token needs for one payment. */
+export const FEE_GAS = 100_000n;
 const DOMAIN_TYPES = [
   { name: 'name', type: 'string' },
   { name: 'version', type: 'string' },
@@ -51,6 +60,7 @@ export interface TokenDomain {
   readonly verifyingContract: Address;
 }
 export interface Terms {
+  readonly walletCard?: boolean;
   readonly from: Address;
   readonly to: Address;
   readonly units: bigint;
@@ -144,8 +154,17 @@ export class Network {
   async makeBlock(): Promise<void> {
     await createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) }).mine({ blocks: 1 });
   }
-  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
-  async practise(relayer: Address): Promise<void> {
+  /** Also only there: coins for the network's fee, sent like any other payment. So they add to what lies there, and the network's own record shows who sent them. */
+  async give(giver: PrivateKeyAccount, to: Address, value: bigint): Promise<void> {
+    const wallet = createWalletClient({ account: giver, chain: this.client.chain, transport: http(this.at.node) });
+    const hash = await wallet.sendTransaction({ to, value, chain: null });
+    await this.client.waitForTransactionReceipt({ hash, pollingInterval: 100, timeout: 15_000 });
+  }
+  /**
+   * On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It writes over what lies there, so it
+   * takes the key of an account of ours and never an address: a seller's own wallet once had 100 ETH after a refund of $9.80 (the beta, 1 Jan 2027).
+   */
+  async practise({ address: relayer }: PrivateKeyAccount): Promise<void> {
     const version = await this.client.request({ method: 'web3_clientVersion' });
     if (!/^anvil\//i.test(version)) throw new Error('get_paid.practice_refused: that node is no practice network');
     const anvil = createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) });
@@ -177,6 +196,47 @@ export class Network {
   balance(of: Address, blockHash?: Hex): Promise<bigint> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
     return this.client.readContract(blockHash === undefined ? asked : { ...asked, blockHash });
+  }
+
+  /**
+   * Every transfer of these dollars to one of these wallets, whoever sent it and however. What was made out of nothing is nobody's payment. `log`: which one
+   * of its transaction's payments to that wallet. That stays the same when the transaction lands in another block, and its place in the block doesn't.
+   */
+  async arrived(to: readonly Address[], range: { fromBlock: bigint; toBlock: bigint }) {
+    if (to.length === 0) return [];
+    const ofIt = { address: this.at.token, abi: TOKEN_ABI, eventName: 'Transfer', args: { to: [...to] }, strict: true } as const;
+    const before = new Map<string, number>();
+    return (await this.client.getContractEvents({ ...ofIt, ...range }))
+      .sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex)
+      .flatMap((log) => {
+        const [from, at] = [lowerHex(log.args.from), lowerHex(log.args.to)];
+        const key = `${log.transactionHash} ${at}`;
+        const n = before.get(key) ?? 0;
+        before.set(key, n + 1);
+        return log.args.value === 0n || from === at || from === zeroAddress
+          ? []
+          : [{ ...traceOf(log), log: n, from, to: at, units: log.args.value }];
+      });
+  }
+  timeOf = async (blockHash: Hex): Promise<bigint> => (await this.client.getBlock({ blockHash })).timestamp;
+  /** Where that transfer stands now. Null: this network has no such transaction any more. */
+  async transferAt(
+    tx: Hex,
+    { from, to, units }: { readonly from: Address; readonly to: Address; readonly units: bigint },
+  ): Promise<(Trace & { readonly time: bigint }) | null> {
+    const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+      if (err instanceof TransactionReceiptNotFoundError) return null;
+      throw err;
+    });
+    if (receipt === null) return null;
+    const there = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs, strict: true }).some(
+      (l) =>
+        isAddressEqual(l.address, this.at.token) &&
+        isAddressEqual(l.args.from, from) &&
+        isAddressEqual(l.args.to, to) &&
+        l.args.value === units,
+    );
+    return there ? { tx, block: receipt.blockNumber, blockHash: receipt.blockHash, time: await this.timeOf(receipt.blockHash) } : null;
   }
 
   private readonly known = new Map<Address, { readonly block: Hex; readonly has: Promise<bigint> }>();
@@ -218,7 +278,14 @@ export class Network {
   async paymentAt(
     terms: Terms,
     head: Head,
-  ): Promise<{ readonly is: 'paid' | 'stopped'; readonly units: bigint | null; readonly time: bigint; readonly trace: Trace } | null> {
+  ): Promise<{
+    readonly is: 'paid' | 'stopped';
+    readonly units: bigint | null;
+    readonly time: bigint;
+    readonly trace: Trace;
+    /** Whose dollars it was, where whoever signed only holds the card. */
+    readonly owner?: Address | null;
+  } | null> {
     const { client, at } = this;
     const log = await this.usedAt(terms, head);
     if (log === null) return null;
@@ -239,8 +306,27 @@ export class Network {
       !isAddressEqual(moved.args.from, terms.from)
     )
       throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
+    if (terms.walletCard) {
+      const paid = walletCardReceipt(at.token, terms, logs.slice(used + 1));
+      if (paid === null) return { is: 'stopped', units: null, time, trace };
+      return { is: 'paid', units: moved.args.value, time, trace, owner: await this.ownerOf(paid.cardId, terms.from, blockHash) };
+    }
     const paid = isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
     return { is: paid ? 'paid' : 'stopped', units: paid ? moved.args.value : null, time, trace };
+  }
+
+  /** Somebody else can hold a card, and then the dollars were its owner's. Its contract says whose it is, and that never changes. */
+  private async ownerOf(card: Hex | null, signer: Address, blockHash: Hex): Promise<Address | null> {
+    if (card === null) return null;
+    const { owner } = await this.client.readContract({
+      address: moreCardsAddress(payOnceAddress(this.at.token)),
+      abi: MORE_CARDS_ABI,
+      functionName: 'read',
+      args: [card],
+      blockHash,
+      requireCanonical: true,
+    });
+    return isAddressEqual(owner, signer) ? null : lowerHex(owner);
   }
 
   readonly payData = (t: Terms): TypedData => ({
@@ -284,6 +370,25 @@ export class Network {
       functionName: 'transferWithAuthorization',
       args: [t.from, t.to, t.units, t.validAfter, t.validBefore, t.nonce, signature],
     });
+  /** Only on a practice network: one question of a wallet, as it asks it. */
+  readonly raw = (method: string, params: readonly unknown[]): Promise<unknown> => this.client.transport.request({ method, params });
+  readonly isPayCall = (data: Hex): boolean => {
+    try {
+      return decodeFunctionData({ abi: TOKEN_ABI, data }).functionName === 'transferWithAuthorization';
+    } catch {
+      return false;
+    }
+  };
+  /** Whether the token would take it from this wallet right now, tried without sending anything. */
+  async passes(from: Address, data: Hex): Promise<boolean> {
+    try {
+      await this.client.call({ account: from, to: this.at.token, data });
+      return true;
+    } catch (err) {
+      if (err instanceof BaseError && err.walk((e) => e instanceof ExecutionRevertedError) !== null) return false;
+      throw err;
+    }
+  }
   readonly stopCall = (t: Pick<Terms, 'from' | 'nonce'>, signature: Hex): Hex =>
     encodeFunctionData({ abi: TOKEN_ABI, functionName: 'cancelAuthorization', args: [t.from, t.nonce, signature] });
 }

@@ -1,7 +1,7 @@
 /**
  * The desk that a new person's way around ends at: the one they have just watched being built, with today's prices in it. Bitcoin beside gold, the order book,
  * the order, and what is open under them. It is kept like any desk somebody made (`ui/desk/boxes/desks.ts` reads it), so it is theirs to change from the first
- * press, and the ready ones stand beside it.
+ * press, and the ready ones stand beside it. On an ultrawide it only stands in that list: the Pro desk is in front there (`comesTo` in `desks.ts`).
  */
 const KEY = 'intafaced.next.visitor.desk:boxes';
 const GOLD = 'xyz:GOLD-PERP';

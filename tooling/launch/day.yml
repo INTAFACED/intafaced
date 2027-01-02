@@ -1,0 +1,21 @@
+# On top of stand-in.yml, for the whole day (tooling/launch/day.mjs): outside stands the practice exchange the beta runs, on a market this rehearsal
+# moves, with a chain of its own that pays what people take out. The leaders' desks read that exchange, so they share its network, as svc-trade does.
+services:
+  chain:
+    image: ghcr.io/foundry-rs/foundry:v1.5.1
+    restart: unless-stopped
+    command:
+      [
+        'anvil --host 0.0.0.0 --port 8545 --chain-id 84532 --accounts 1 --block-base-fee-per-gas 0 --silent',
+      ]
+    networks: { default: {} }
+  outside:
+    environment: { LAUNCH_DAY: 'on' }
+    networks: { default: { aliases: [svc-partner-desk] } }
+    # What the rehearsal asks of everybody outside goes through here, and only from this machine.
+    ports: ['127.0.0.1:7571:7571']
+    depends_on: [chain]
+  svc-partner-desk:
+    network_mode: service:outside
+    networks: !reset null
+    expose: !reset []

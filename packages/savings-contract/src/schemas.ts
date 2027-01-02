@@ -136,7 +136,7 @@ export const overviewSchema = z.object({
   network: z.string(),
   /** Which dollars these are. What the wallet signs is held against it. */
   dollars: z.object({ chainId: z.number().int(), token: addressSchema }),
-  /** Our contract and the pool. Dollars that go there from the wallet, or come from there, only change their place. */
+  /** Our contract, the pool, and our contract before this one, where somebody may still save. Dollars that go there from the wallet, or come from there, only change their place. */
   at: z.array(addressSchema),
   /** The money there is worth nothing, and the borrower is a program of ours. */
   practice: z.boolean(),
@@ -164,6 +164,19 @@ export const overviewSchema = z.object({
   /** Null: nobody can say right now. That is never the same as nothing. */
   savings: holdingSchema.nullable(),
   rate: rateSchema.nullable(),
+  /**
+   * What one of these dollars trades at. `isOne` false: nothing new goes in, because it trades below $0.99 or above $1.01, or (`price` null) nobody has said
+   * it lately. What is inside comes out and pays all the same. Left out: nobody can see the network right now, or an older service.
+   */
+  dollar: z
+    .object({
+      price: z
+        .string()
+        .regex(/^-?\d+(\.\d{1,8})?$/)
+        .nullable(),
+      isOne: z.boolean(),
+    })
+    .nullish(),
   /** What goes in next, and from when on. `again`: it should have gone in before, and wasn't taken. It never left the wallet. Null: nothing. */
   next: z.object({ amount: sumSchema, from: instantSchema, again: z.boolean() }).nullable(),
   /** The last time something should have gone in, everything that leaves their wallet was turned off. What is inside comes out all the same. */
@@ -206,6 +219,15 @@ export const fillSchema = z.object({
   move: moveSchema.nullable(),
 });
 export type Fill = z.infer<typeof fillSchema>;
+
+/** Where a part of a payment lies that takes it out of savings itself, and the most shares it may cost. `name` and `version`: what the pool calls itself in a permit. */
+export const fromSavingsSchema = z.object({
+  pool: addressSchema,
+  name: z.string(),
+  version: z.string(),
+  mostShares: z.string().regex(/^[1-9]\d{0,77}$/),
+});
+export type FromSavings = z.infer<typeof fromSavingsSchema>;
 
 /** A day by the clock of UTC. */
 export const dayOnlySchema = z.iso.date();

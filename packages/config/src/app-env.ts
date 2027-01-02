@@ -1,13 +1,7 @@
-export const LOCAL_TEST_ALLOWED_APP_ENVS = ['dev', 'test'] as const;
-
 export const LOCAL_TEST_MARKER_PREFIX = 'local-test:' as const;
 
 export function isExplicitDevOrTest(appEnv: string | null | undefined): boolean {
   return appEnv === 'dev' || appEnv === 'test';
-}
-
-export function isExplicitDevOrTestEnv(env: Record<string, string | undefined> = process.env): boolean {
-  return isExplicitDevOrTest(env.APP_ENV);
 }
 
 export function hasLocalTestMarker(value: unknown): boolean {

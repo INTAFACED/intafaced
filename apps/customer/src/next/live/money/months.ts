@@ -7,13 +7,14 @@
  * listed yet, is told as a correction in the month that runs, and no month that is over changes.
  */
 import type { KeptMonth, KeptMonths, MonthsOpening } from '@intafaced/contracts/trade-kept-months-procedures';
-import { add, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
-import { centsNear } from '../../base/cents.ts';
+import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { CENT, centsNear } from '../../base/cents.ts';
 import { dayDate, utcDay } from '../../../shared/time';
 import { everywhere } from '../../base/locale';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
-import { changeOf, type Moment, type Past } from './past';
+import type { Unseen } from './coins';
+import { changeOf, isDollar, type Moment, type Past } from './past';
 
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MINUTE = 60_000;
@@ -36,6 +37,7 @@ const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'savings', 'funding', '
 const PRICED = ['coins', 'trading'] as const;
 /** More than the rounding of all the lines can come to. */
 const MOST_ROUNDING = dec('0.04')!;
+const ONE = dec('1')!;
 type Lines = Readonly<Record<(typeof LINES)[number], Scaled>>;
 
 /** What happened between two moments, in whole cents that come from `start` to the end in cents. */
@@ -66,7 +68,7 @@ function countedIn(
 }
 
 /** What stands in our service, as the screens read it. It has no line for the rounding, which lies with the coins there: whoever had no coin had only that. */
-function told({ id, note, from, to, apart, savings = '0', corrected, coins, made: _m, prices, ...sums }: KeptMonth): Statement {
+function told({ id, note, from, to, apart, savings = '0', corrected, coins, made: _m, prices, unseen: _u, ...sums }: KeptMonth): Statement {
   const cents = dec(coins)!;
   const rounded = cents !== ZERO && prices.length === 0 && cents <= MOST_ROUNDING && -cents <= MOST_ROUNDING;
   return {
@@ -100,17 +102,58 @@ const NOTHING: Months = { statements: [], next: null, corrected: '0' };
 export function keptAlone({ months }: KeptMonths, why: string): Months {
   const [newest, ...older] = months.map(told).reverse();
   if (!newest) return NOTHING;
-  const words = `What happened since ${everywhere(newest.to)} can’t be told right now. ${why}`;
+  const words = `Activity since ${everywhere(newest.to)} is unknown right now. ${why}`;
   return { statements: [{ ...newest, note: newest.note ? `${newest.note} ${words}` : words }, ...older], next: null, corrected: '0' };
 }
 
 const NONE_KEPT: KeptMonths = { opening: null, months: [] };
 const MISSING = 'Some prices of that time are missing.';
+/** What one of them counts as at a moment. Where nobody knows its price then, it is the one of now. */
+function priceOf({ costs, moments }: Past, { asset, many, value }: Unseen, at: Time): Scaled {
+  if (isDollar(asset)) return ONE;
+  const then = at === moments.at(-1)?.t ? null : costs?.price(asset, at);
+  return then ?? ratio(value, many) ?? ZERO;
+}
+const withUnseen = (all: NonNullable<Moment['unseen']>): Pick<KeptMonth, 'unseen'> =>
+  all.length === 0 ? {} : { unseen: all.map(({ asset, amount, price }) => ({ asset, amount: str(amount), price: str(price) })) };
+
+/** What came after a moment that is kept. `told`: what it was counted as in that moment, where it hadn't come yet. */
+interface Since {
+  readonly told: Scaled;
+  /** What it is worth at the end of the month in which it came. */
+  readonly worth: (at: Time) => Scaled;
+}
+/**
+ * Something lies there that no list saw come, and the count from now back takes it for something that always did. The kept figure knows better: what the
+ * moment would have to hold more than it held then hadn't come yet. So it came since, and is no correction of a month that is over: a wallet that got
+ * 100 ETH at 23:27 told "Correction +$159,902.50" for the time before the 1st (the beta, 1 Jan 2027, #22593).
+ * What the kept figure counted already is no news. An old one doesn't say how much that was, and then a small difference is one of price.
+ * `more` is in whole cents, as the kept figure is, so up to a cent between the two is its rounding and neither a correction nor coins that are missing.
+ */
+function cameSince(past: Past, a: Moment, more: Scaled, counted: KeptMonth['unseen']): Since | null {
+  const fresh = (past.unlisted ?? []).flatMap((one) => {
+    const before = dec(counted?.find(({ asset }) => asset === one.asset)?.amount ?? '0')!;
+    const many = sub(one.many, before);
+    return many > ZERO ? [{ one, many }] : [];
+  });
+  const worth = (at: Time, price: (one: Unseen) => Scaled = (one) => priceOf(past, one, at)): Scaled =>
+    sumOf(fresh.map(({ one, many }) => times(many, price(one))));
+  const told = worth(a.t, (one) => a.unseen?.find(({ asset }) => asset === one.asset)?.price ?? priceOf(past, one, a.t));
+  if (more <= ZERO || told <= ZERO || (counted === undefined && more * 2n < told)) return null;
+  if (more + CENT < told) return { told: more, worth: (at) => (worth(at) * more) / told };
+  return { told: more - told > CENT ? told : more, worth };
+}
 /** What a moment is counted with again later. */
-const countedWith = ({ costs }: Past, { t, made = ZERO }: Moment): Pick<KeptMonth, 'made' | 'prices'> => ({
+const countedWith = (past: Past, { t, made = ZERO, unseen = [] }: Moment): Pick<KeptMonth, 'made' | 'prices' | 'unseen'> => ({
   made: str(made),
-  prices: (costs?.coins ?? []).flatMap((asset) => {
-    const price = costs!.price(asset, t);
+  ...withUnseen([
+    ...unseen,
+    ...(past.unlisted ?? []).flatMap((one) =>
+      unseen.some(({ asset }) => asset === one.asset) ? [] : [{ asset: one.asset, amount: one.many, price: priceOf(past, one, t) }],
+    ),
+  ]),
+  prices: (past.costs?.coins ?? []).flatMap((asset) => {
+    const price = past.costs!.price(asset, t);
     return price === null ? [] : [{ asset, price: str(price) }];
   }),
 });
@@ -126,7 +169,7 @@ function unknownEdges(begins: Edge | null, ends: Edge | null): readonly string[]
   const goes = [begins ? `begins with ${everywhere(begins.is)}` : '', ends ? `ends with ${everywhere(ends.is)}` : '']
     .filter(Boolean)
     .join(' and ');
-  return [`What you had at the first hour of ${unknown} isn’t known, so it ${goes}.`];
+  return [`Your balance at the first hour of ${unknown} is unknown, so it ${goes}.`];
 }
 /**
  * What a month says of the network fees in it that nobody can say. They are missing in its lines, so what lay there when it began is counted too low by
@@ -137,11 +180,22 @@ function unsaidFees(at: readonly Time[], from: Time, corrected: Scaled): readonl
   const one = at.length === 1;
   const days = [...new Set([...at].sort((a, b) => a - b).map((time) => dayDate(time, 'UTC')))];
   const when = days.length > 2 ? `between ${days[0]} and ${days.at(-1)}` : `of ${days.join(' and ')}`;
-  const said = one ? `Fees is without the unknown network fee ${when}.` : `Fees is without ${at.length} unknown network fees ${when}.`;
+  const said = one ? `Fees exclude one unknown network fee ${when}.` : `Fees exclude ${at.length} unknown network fees ${when}.`;
   if (corrected === ZERO) return [said];
   return [
-    `${said} The correction has ${one ? 'it' : 'them'} in it, and whatever else of the time before ${everywhere(from)} was found only later.`,
+    `${said} The correction includes ${one ? 'it' : 'them'} and everything else from before ${everywhere(from)} that was found later.`,
   ];
+}
+const ESTIMATED = {
+  in: 'Came in is an estimate until today’s prices are final.',
+  out: 'Went out is an estimate until today’s prices are final.',
+  both: 'Came in and Went out are estimates until today’s prices are final.',
+} as const;
+/** Which of its two lines a month still counts at a price that moves. */
+function estimates(all: Past['estimated'], from: Time, to: Time): readonly string[] {
+  const ways = new Set((all ?? []).flatMap(({ at, way }) => (at > from && at <= to ? [way] : [])));
+  const [way] = ways;
+  return way === undefined ? [] : [ESTIMATED[ways.size > 1 ? 'both' : way]];
 }
 /** What they had made from the beginning until a moment. */
 export interface Grown {
@@ -196,6 +250,8 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
   let corrected = sub(centsNear(a.worth), start);
   // a place that is silent took its money of that time along, and that is no correction
   if (partial && corrected !== ZERO) return keptAlone(kept, note ?? MISSING);
+  let since = corrected === ZERO ? null : cameSince(past, a, corrected, (last ?? opening).unseen);
+  if (since) corrected = sub(centsNear(sub(a.worth, since.told)), start);
   const late = str(corrected);
   const [found, over]: [Statement[], KeptMonth[]] = [[], []];
   // Moments run from oldest to newest, so each month picks up where the last one closed.
@@ -211,14 +267,17 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
       if (running) break;
       continue;
     }
-    const { end, rounding, ...lines } = countedIn(a, b, { start, corrected });
+    const begun: Moment = since ? { ...a, worth: sub(a.worth, since.told), deposits: add(a.deposits, since.worth(b.t)) } : a;
+    const { end, rounding, ...lines } = countedIn(begun, b, { start, corrected });
     const opens = a.t === Date.parse(opening.at);
     const unsaid = (past.feesUnsaid ?? []).filter((one) => one > a!.t && one <= b.t);
     const words = [
+      ...estimates(past.estimated, a.t, b.t),
       ...unsaidFees(unsaid, a.t, corrected),
       ...(corrected === ZERO || unsaid.length > 0
         ? []
-        : [`The correction is of the time before ${everywhere(a.t)} and was found only later: what is over stays as it was told.`]),
+        : [`The correction is for the time before ${everywhere(a.t)} and was found later. Closed months stay as shown.`]),
+      ...(since ? ['Came in includes funds with an unknown date, at their latest price.'] : []),
       ...(opens && stopped !== null ? [stopped] : []),
       ...unknownEdges(opens || a.t === begins ? null : { of: begins, is: a.t }, running || b.t === ends ? null : { of: ends, is: b.t }),
       ...(note === null ? [] : [note]),
@@ -246,7 +305,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
     found.push({ ...told(one), ...(running ? line : {}), running });
     if (running) break;
     over.push(one);
-    [a, start, corrected] = [b, end, ZERO];
+    [a, start, corrected, since] = [b, end, ZERO, null];
   }
   return {
     statements: [...kept.months.map(told), ...found].reverse(),

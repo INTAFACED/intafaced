@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import { claimTypedData } from '@intafaced/personal-pay-vault';
@@ -63,6 +64,7 @@ export const PEOPLE_PAY: PartKind = {
       PERSONAL_PAY_POLL_MS: '20',
       PERSONAL_PAY_RETRY_SECONDS: '1',
       IDENTITY_URL: people.url,
+      LEDGER_URL: people.url,
       PROTOCOL_URL: people.url,
       INTERNAL_SERVICE_SECRET: betweenServices(seed),
       INTERNAL_SERVICE_BODY_BIND: 'require',
@@ -275,6 +277,14 @@ export class PeoplePay implements Part {
     if (found.changed.what === 'renamed' && now?.names.has(typed) === true && !payees.includes(now)) payees.push(now);
     return found.changed.sawChange;
   }
+  private finished = 0;
+  finishes = async (): Promise<void> => {
+    const today = this.pays
+      .slice(this.finished)
+      .filter(({ deal }) => !deal.yes && !deal.stopping && deal.no === null && deal.over === null);
+    this.finished = this.pays.length;
+    for (const pay of today) if (this.parts.dice.chance(0.8)) await this.goesOn(pay);
+  };
   /** The person goes on with it, from wherever it is: they get its words, look at them and sign. */
   async goesOn(pay: Pay): Promise<void> {
     const { dice, people } = this.parts;
@@ -376,11 +386,11 @@ export class PeoplePay implements Part {
           [d.held, d.agreed] = [null, isKept ? d.agreed : null];
         }
       let press: Press | undefined;
-      const done = (heard: Heard) => {
+      const settle = (heard: Heard, isRefused: boolean) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
         const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
         // Or it has become one since: then it stands there to be signed again, and nothing was agreed to.
-        const isUnsigned = text.includes('"state":"to_sign"');
+        const isUnsigned = isRefused || text.includes('"state":"to_sign"');
         const waits = isUnsigned || text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
         for (const d of deals) {
           d.handing--;
@@ -404,11 +414,26 @@ export class PeoplePay implements Part {
           `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : isUnsigned ? 'to sign again' : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
         );
       };
+      // What somebody was asked for reads asked again after a no. Alone that proves none: only the no that the service names itself does.
+      const done = async (heard: Heard) => {
+        const isAsked = heard.is === 'yes' && JSON.stringify(heard.json).includes('"state":"asked"');
+        settle(heard, isAsked && (await this.wasRefused(who, what.at)));
+      };
       return this.front.ask(who, record, { ...what, goes: () => void (press = this.book.goes(deals)), done });
     };
     const answers = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
     // Nobody answered: now and then they press again at once.
     if (answers.every((a) => a.is === 'nothing') && dice.chance(0.5)) await once();
+  }
+
+  /** Only a no that the service names. A service that is just starting again is asked a few times, and no answer at all is no no. */
+  private async wasRefused(who: Human, at: Record<string, string>): Promise<boolean> {
+    for (let n = 0; n < 10; n++) {
+      const heard = await this.front.ask(who, call.OUTCOME_READ, { at });
+      if (heard.is === 'yes') return Boolean(call.OUTCOME_READ.output.parse(heard.json).refused);
+      await sleep(200);
+    }
+    return false;
   }
 
   ask(who: Human): Promise<unknown> {
@@ -427,7 +452,8 @@ export class PeoplePay implements Part {
   bill(who: Human): Promise<unknown> {
     const { dice } = this.parts;
     const [id, marker] = [randomUUID(), this.marker()];
-    const shares = this.others(who).filter(() => dice.chance(0.7));
+    const others = this.others(who);
+    const shares = others.filter(() => dice.chance(Math.min(0.7, 4 / others.length)));
     const units = shares.map(() => BigInt(dice.whole(1, 20_000_000)));
     const own = BigInt(dice.whole(0, 5_000_000));
     const total = units.reduce((a, b) => a + b, own);

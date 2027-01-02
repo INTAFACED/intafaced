@@ -1,0 +1,142 @@
+// Somebody tries a thing on the beta, and on the real server it is refused because nobody there knew of a setting: that is what this
+// holds off. Every setting the beta gives a service is made for a real server, asked of the owner, or left blank for a reason.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { betaPaths, stackSettings } from '../beta/beta-host.mjs';
+import { ONLY_ON_A_TEST_STACK, reasons } from './left-blank.mjs';
+import { NEEDED, ROOMS, makeSettings, readOwnerFile } from './settings.mjs';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const { parse } = createRequire(import.meta.url)('yaml');
+const composeText = readFileSync(`${ROOT}/docker-compose.apps.yml`, 'utf8');
+const { services } = parse(composeText, { merge: true, maxAliasCount: -1 });
+const ownerText = readFileSync(new URL('owner.env.example', import.meta.url), 'utf8');
+
+/** A file in which the owner has decided nothing but what nothing starts without. */
+const silent = (more = {}) => {
+  const owner = readOwnerFile(ownerText);
+  for (const name of NEEDED) owner.env[name] = name === 'SITE' ? 'app.example.com' : 'x';
+  Object.assign(owner.env, more);
+  return owner;
+};
+const made = (owner = silent(), as = 'production') => makeSettings({ as, owner, compose: composeText });
+
+/** What a service's container is given, as compose fills it in: what it names itself wins over the service's own file, blank too. */
+function givenTo(service, { env, own }) {
+  const filled = (value) =>
+    String(value ?? '').replace(
+      /\$\{([A-Z0-9_]+)(?::?([-?])([^}]*))?\}/g,
+      (_, name, kind, other) => env[name] || (kind === '-' ? other : ''),
+    );
+  const named = Object.entries(services[service].environment ?? {}).map(([name, value]) => [name, filled(value)]);
+  return { ...own[service], ...Object.fromEntries(named) };
+}
+
+/** Under `[svc-…]` only that service gets it, above the first one compose passes it on: `{ name: 'svc-trade' | null }`. */
+function askedFor() {
+  const asked = new Map();
+  let under = null;
+  for (const line of ownerText.split('\n')) {
+    under = /^\[(svc-[a-z-]+)\]$/.exec(line)?.[1] ?? under;
+    const name = /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1];
+    if (name) asked.set(name, under);
+  }
+  return asked;
+}
+
+/** Every name of a setting that stands in the code there, tests aside. */
+const code = (folder) =>
+  execFileSync('git', ['grep', '-ohwE', '[A-Z][A-Z0-9]*(_[A-Z0-9]+)+', '--', `:(glob)${folder}/src/**`, ':!*.test.*'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 64 << 20,
+  }).split('\n');
+const shared = [...code('packages/*'), ...code('crates/service-kit')];
+const readBy = (service) => new Set([...shared, ...code(`*/${service}`)]);
+
+async function theBeta() {
+  const before = { ...process.env };
+  Object.assign(process.env, stackSettings(betaPaths(homedir()), null));
+  try {
+    const { PLAN_SECRETS, localTestServiceEnvs } = await import('../scripts/local-test-stack.mjs');
+    return localTestServiceEnvs(PLAN_SECRETS).map(({ name, env }) => ({ service: `svc-${name}`, env }));
+  } finally {
+    for (const name of Object.keys(process.env)) if (!(name in before)) delete process.env[name];
+    Object.assign(process.env, before);
+  }
+}
+const isOff = (value) => ['', 'false', 'off', 'no', '0'].includes(String(value ?? '').toLowerCase());
+
+test('what the beta gives a service, a real server makes, asks for, or leaves blank for a reason', async (t) => {
+  // Everything switched on at once, so that what follows from a switch counts as made.
+  const all = silent({ ROOMS: Object.keys(ROOMS).join(','), GET_PAID: 'on' });
+  all.own['svc-get-paid'] = { GET_PAID_CHAIN_ID: 'x', GET_PAID_RPC_URL: 'x', GET_PAID_TOKEN: 'x' };
+  const production = made(all);
+  const asked = askedFor();
+  const forgotten = [];
+  const used = new Set();
+  const stacks = await theBeta();
+  assert.ok(stacks.length > 10, 'the beta is read');
+  for (const { service, env } of stacks) {
+    const given = givenTo(service, production);
+    const reads = readBy(service);
+    for (const [name, value] of Object.entries(env)) {
+      if (isOff(value) || !isOff(given[name]) || !reads.has(name)) continue;
+      if (ONLY_ON_A_TEST_STACK.some((one) => one.test(name))) continue;
+      if (reasons.has(name)) used.add(name);
+      else if (!asked.has(name)) forgotten.push(`${service} ${name}`);
+    }
+  }
+  assert.deepEqual(forgotten, [], 'make it in settings.mjs, ask for it in owner.env.example, or say in left-blank.mjs why it stays blank');
+  // A line too many hurts nobody, so it stops nobody who takes a setting away.
+  const spare = [...reasons.keys()].filter((name) => !used.has(name));
+  if (spare.length) t.diagnostic(`left-blank.mjs can lose: ${spare.join(', ')}`);
+});
+
+test('what the owner writes arrives: compose passes on what stands above the first service, and nothing it names stands below', () => {
+  for (const [name, service] of askedFor()) {
+    const passedOn = new RegExp(`\\$\\{${name}[:}?-]`).test(composeText + readFileSync(new URL('host.yml', import.meta.url), 'utf8'));
+    const isOurs = NEEDED.includes(name) || ['PUSH', 'ROOMS', 'GET_PAID'].includes(name);
+    if (service)
+      assert.ok(!(name in (services[service].environment ?? {})), `${name} stands under [${service}], and compose overrides it there`);
+    else assert.ok(passedOn || isOurs, `${name} stands above the first service, and compose passes it to nobody`);
+  }
+});
+
+test('every service in the code stands in compose, or a real server could never run it', () => {
+  const here = Object.values(services).map((one) => one.environment?.SERVICE_NAME);
+  const made = ['services', 'crates'].flatMap((folder) =>
+    readdirSync(`${ROOT}/${folder}`)
+      .filter((name) => name.startsWith('svc-'))
+      .filter((name) => ['package.json', 'Cargo.toml'].some((file) => existsSync(`${ROOT}/${folder}/${name}/${file}`))),
+  );
+  assert.deepEqual(
+    made.filter((name) => !here.includes(name)),
+    [],
+  );
+});
+
+test("the owner's word wins over what we would take, and a room is told to those who ask it", () => {
+  const owner = silent({ ROOMS: 'personal-pay, partner-desk', PUSH: 'on' });
+  owner.own['svc-identity'] = { IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '300' };
+  owner.own['svc-partner-desk'] = { VENUE_WEIGHT_PER_MINUTE: '200' };
+  const { env, own } = made(owner, 'copy');
+  assert.equal(own['svc-identity'].IDENTITY_EMAIL_CONFIRM_TTL_SECONDS, '300');
+  assert.equal(made().own['svc-identity'].IDENTITY_EMAIL_CONFIRM_TTL_SECONDS, '600');
+  assert.equal(env.COMPOSE_PROFILES, 'push,personal-pay,partner-desk');
+  assert.equal(env.PERSONAL_PAY_URL, 'http://svc-personal-pay:4038');
+  assert.equal(own['svc-trade'].TRADE_PERSONAL_PAY_URL, env.PERSONAL_PAY_URL);
+  assert.equal(own['svc-identity'].IDENTITY_PAY_URL, env.PERSONAL_PAY_URL);
+  // Without it a leader's link leads nowhere, although the desks run.
+  assert.equal(own['svc-trade'].TRADE_PARTNER_DESK_URL, 'http://svc-partner-desk:4030');
+  assert.ok(own['svc-personal-pay'].S2S_SIGNING_KEY, 'it shows the others who it is');
+  // The desks and the app share one address at the exchange, so what one takes the other leaves.
+  assert.deepEqual([own['svc-partner-desk'].VENUE_WEIGHT_PER_MINUTE, env.HL_OTHERS_WEIGHT_PER_MINUTE], ['200', '200']);
+  assert.equal(made().env.COMPOSE_PROFILES, undefined, 'nothing extra starts unasked');
+  assert.throws(() => made(silent({ ROOMS: 'savings' })), /ROOMS: "savings" is none of/);
+});

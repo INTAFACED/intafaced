@@ -27,19 +27,26 @@ const reachable = (address) =>
       .once('error', () => end(false));
   });
 
-/** Every service with a health check, asked what docker asks it (.env.d/probe-targets.json). */
-export async function appDown(targets) {
+/**
+ * Every service with a health check, asked what docker asks it (.env.d/probe-targets.json). `heard`: those that have answered on this
+ * machine before. On one that comes back the others still start, and "is down" would send somebody after a service that nothing is wrong with.
+ */
+export async function appDown(targets, heard) {
   const asked = targets.map(async ({ targets: [address], labels: { service } }) => {
     const well = address.startsWith('http') ? (await answers(address)).ok : await reachable(address);
+    if (well) heard.add(service);
     return well ? null : service;
   });
   const down = (await Promise.all(asked)).filter(Boolean);
   if (down.length === 0) return [];
+  const many = down.length > 1;
+  const yet = !down.some((service) => heard.has(service));
+  const what = yet ? `${many ? 'do' : 'does'} not answer yet` : `${many ? 'are' : 'is'} down`;
   return [
     {
       id: 'app-down',
-      title: down.length > 3 ? 'The app is down' : `${down.join(', ')} ${down.length > 1 ? 'are' : 'is'} down`,
-      cause: `No answer from ${down.join(', ')}. Stops that lie at the exchange go on working without us.`,
+      title: down.length > 3 ? `The app ${yet ? 'does not answer yet' : 'is down'}` : `${down.join(', ')} ${what}`,
+      cause: `No answer from ${down.join(', ')}${yet ? ' since this machine was set up: it may still be starting' : ''}. Stops that lie at the exchange go on working without us.`,
       step: `On the machine: ${LOOK}. Docker restarts what crashed; what comes back and falls again says why in docker compose logs.`,
       after: 20_000,
       parts: down,
@@ -94,6 +101,136 @@ export async function orders(sql, now) {
     });
   return found;
 }
+
+/** The founders live in Bali. `hours` is "22-7", by their clock, or "none". */
+export function isNight(hours, now) {
+  const [, from, to] = /^(\d{1,2})-(\d{1,2})$/.exec(hours ?? '') ?? (hours === 'none' ? [null, 0, 0] : [null, 22, 7]);
+  const hour = (new Date(now).getUTCHours() + 8) % 24;
+  return Number(from) <= Number(to) ? hour >= Number(from) && hour < Number(to) : hour >= Number(from) || hour < Number(to);
+}
+
+/** The page of one alarm in the console, or null for anything that isn't one: it may come from the other machine, and a phone is sent there. */
+export const pageOf = (address) => (/^https:\/\/[a-z0-9.-]+(:\d{1,5})?\/bank-ops\?alarm=\d{1,18}$/.test(address ?? '') ? address : null);
+
+/**
+ * What svc-bank writes down about paying shops in rupiah. Somebody is woken only where shops can't be paid until a person acts, and for a kind that
+ * nobody here knows yet. The rest costs the same in the morning: unless three of a kind come within an hour, because then each payment adds one.
+ */
+const WAKES = { once: false, waits: false };
+const MORNING = { once: true, waits: true };
+const SHOPS = {
+  silence: {
+    ...WAKES,
+    title: () => "Shops can't be paid: the partner doesn't answer",
+    cause: () => 'New payments to shops have stopped. Those on their way wait until the partner says what became of them.',
+    step: 'Call the partner. It opens again by itself once the partner answers and every open payment has its end.',
+  },
+  rupiah_short: {
+    ...WAKES,
+    title: () => 'Payments to shops are refused: too few rupiah',
+    cause: () => 'The partner has too few rupiah for them. Nothing left the customers.',
+    step: 'Send rupiah to the partner.',
+  },
+  rupiah_low: {
+    ...MORNING,
+    title: () => 'The rupiah for shops run low',
+    cause: () => 'Shops can still be paid. When they run out, payments are refused.',
+    step: 'Send rupiah to the partner.',
+  },
+  paid_twice: {
+    ...MORNING,
+    title: (many) => `${many} shop ${many > 1 ? 'payments were' : 'payment was'} made twice`,
+    cause: () => 'The shop got our rupiah after its customer had paid another way. The customer has the dollars back, so the loss is ours.',
+    step: 'Ask the shop to refund it at its till. If it is sorted out another way, press Settled in the console: Bank operations, Paying shops, Alarms.',
+  },
+  partner_unpaid: {
+    ...MORNING,
+    title: (many) => `The partner lacks the dollars for ${many} shop ${many > 1 ? 'payments' : 'payment'}`,
+    cause: () => 'It paid the shop after the dollars had gone back to the customer.',
+    step: 'Sort it out with the partner, then press Settled in the console: Bank operations, Paying shops, Alarms. It names the payment.',
+  },
+  difference: {
+    ...MORNING,
+    title: () => "Shop payments don't add up with the partner",
+    cause: (many) => `${many} ${many > 1 ? 'differences' : 'difference'} between our book and the partner's statement.`,
+    step: 'ops.shopAlarms names each one. Ask the partner about those that are still there tomorrow.',
+  },
+  our_part: {
+    ...MORNING,
+    title: () => "Our part of shop payments doesn't add up",
+    cause: () => 'The ledger has another sum than the payments give.',
+    step: 'ops.shopAlarms says both sums. Compare them before anything is paid out of it.',
+  },
+  rate_unknown: {
+    ...WAKES,
+    title: () => "Shops can't be paid: nobody can confirm the rupiah rate",
+    cause: () => 'The source of the market rate gives no fresh one. Nothing left the customers.',
+    step: 'Open the source named in BANK_SHOP_RATE_SOURCE. It opens again by itself once that answers.',
+  },
+  rate_apart: {
+    ...WAKES,
+    title: () => "Shops can't be paid: the partner's rate is too far from the market's",
+    cause: () => 'The partner may hide a margin in it, or one of the two rates is old. Nothing left the customers.',
+    step: 'Compare the two in ops.shopRail, then ask the partner.',
+  },
+  rate_dear: {
+    ...WAKES,
+    title: () => "Shop payments are refused: the partner's price is over our limit",
+    cause: () => "Its rate agrees with the market's, and its fees take the whole price over what a customer may pay.",
+    step: 'Ask the partner about its fee. ops.shopAlarms names the price.',
+  },
+  rate_jumped: {
+    ...MORNING,
+    title: () => 'The rupiah rate jumped, and shops were closed for a while',
+    cause: () => 'They open by themselves once the rate has stood still for ten minutes.',
+    step: 'Look at the rate before you change anything.',
+  },
+  other: {
+    ...WAKES,
+    title: () => 'Something is wrong with paying shops',
+    cause: (many) => `svc-bank wrote down ${many} ${many > 1 ? 'things' : 'thing'} this alarm has no words for.`,
+    step: 'ops.shopAlarms says what it is.',
+  },
+};
+export async function shops(sql, now, console = '') {
+  const rows =
+    await sql`SELECT id::text AS id, kind, at_ms::float8 AS at FROM bank.shop_alarms WHERE ended_ms IS NULL ORDER BY bank.shop_alarms.id LIMIT 200`;
+  return Object.entries(Object.groupBy(rows, ({ kind }) => (Object.hasOwn(SHOPS, kind) ? kind : 'other'))).map(([kind, open]) => {
+    const { title, cause, step, once, waits } = SHOPS[kind];
+    const page = pageOf(`${console}/bank-ops?alarm=${open.at(-1).id}`);
+    const flood = open.filter(({ at }) => at > now - 60 * MINUTE).length >= 3;
+    return {
+      id: `shop-${kind.replace('_', '-')}`,
+      title: title(open.length),
+      cause: cause(open.length),
+      step,
+      // A partner that hiccups is back within one round of svc-bank.
+      after: MINUTE,
+      once: once && !flood,
+      ...(once && !flood ? { parts: open.map(({ id }) => id) } : {}),
+      waits: waits && !flood,
+      // The newest one: that is what rang.
+      ...(page ? { page } : {}),
+    };
+  });
+}
+
+/** The database answers, and not this question: a table or a right is missing, and everything it would tell passes as "all well". */
+export const refusedByDatabase = (err) => /^(?!57P|53|08)(?=.*\d)[0-9A-Z]{5}$/.test(err?.code ?? '');
+export const cannotLook = (what) =>
+  what.length === 0
+    ? []
+    : [
+        {
+          id: 'cannot-look',
+          title: `The alarm can't look at ${what.join(', ')}`,
+          cause: 'The database refuses the question. Whatever is wrong there rings nowhere.',
+          step: 'On the machine: docker compose logs watch says why. host.mjs gives the alarm its rights at every new version: tooling/alarm/role.sql.',
+          // A new version starts the watch first and gives it its rights when everything stands.
+          after: 10 * MINUTE,
+          parts: what,
+        },
+      ];
 
 /** svc-ledger proves its whole book every minute; what matters is when that last came out right. */
 export async function moneyOff(ledgerUrl, now) {

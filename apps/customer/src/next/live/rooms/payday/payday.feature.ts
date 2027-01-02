@@ -17,6 +17,7 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/rooms/payday/index.tsx', phone: 'apps/customer/src/next/ui/rooms/payday/index.tsx' },
   code: [
     'apps/customer/src/next/ui/rooms/payday/paid-for.ts#paidFor',
+    'apps/customer/src/next/ui/rooms/payday/ready.tsx#ReadyNow',
     'apps/customer/src/next/ui/rooms/payday/win-receipt.tsx',
     'apps/customer/src/next/ui/rooms/payday/win-pays.ts#winPays',
     'apps/customer/src/next/ui/desk/after/PayMyself.tsx#PayMyself',
@@ -34,6 +35,7 @@ export default {
     'apps/customer/src/next/plug/payday.ts',
   ],
   proof: [
+    'apps/customer/src/next/ui/rooms/payday/ready.test.tsx',
     'apps/customer/src/next/ui/rooms/payday/paid-for.test.ts',
     'apps/customer/src/next/ui/rooms/payday/named-bill.test.ts',
     'apps/customer/src/next/ui/rooms/payday/monthly.test.ts',

@@ -23,7 +23,7 @@ import { ProtocolChain } from '../chain/client.js';
 import { SessionRelay } from '../session/relay.js';
 import { MemoryEmbeddedWalletStore, type EmbeddedWalletRow } from './embedded.js';
 import { MemoryPaidSignatureStore, monthOf } from './paid-signatures.js';
-import type { Stopped } from './what-leaves.js';
+import { coinsIn, type Stopped } from './what-leaves.js';
 import { whilePaused, type Act } from './while-paused.js';
 
 const CHAIN = 11155111;
@@ -59,7 +59,7 @@ const blockOf = (height: bigint) => {
 };
 const never = () => Promise.reject(new Error('nobody is asked here'));
 /** The service's own rule for what a frozen account may still do for protected money. */
-const { protects } = whileFrozen({ freeze: { frozen: never }, peopleOf: never });
+const { protects } = whileFrozen({ freeze: { frozen: never }, stop: { stopped: never }, peopleOf: never });
 /** As the practice network gives it: Anvil writes one time of it as a plain number. */
 const RECEIPT = { status: '0x1', blockNumber: '0x76', blockTimestamp: 1_798_647_040, logs: [{ data: '0x05f5e100', removed: false }] };
 
@@ -155,6 +155,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
           },
         },
         signIns: { signInOf: async () => ({ userId: ALICE, since: new Date(0).toISOString(), isOpen: frozen.isSignedIn }) },
+        isCoin: coinsIn({ dollars: null, own: { trading: [], spending: null, savings: null } }),
         keeperOn: () => KEEPER,
         tightens: ({ data }) => protects({ client: { readContract: never } as never, keeper: KEEPER }, data as Hex),
         keptBack: async () => null,
@@ -323,6 +324,17 @@ describe('our service hands on what a made wallet signed', () => {
     expect(await said(own.handIn({ id: press.id, chainId: CHAIN, signed: late }))).toBe('wallet.send_closed');
     expect(s.limit.asked).toEqual([]);
     expect(await s.paid.count(month)).toBe(before);
+  });
+
+  // Catches: the same payment from two devices in one moment that takes twice as much of what a day lets go.
+  it('the same thing under two numbers at once is counted once and goes once', async () => {
+    const s = await stand();
+    const both = await Promise.all([0, 1].map((nonce) => alice.signTransaction({ ...FIELDS, nonce })));
+    const answers = await Promise.all(both.map((signed) => said(s.as(ALICE).send({ chainId: CHAIN, signed }))));
+    expect(answers.filter((one) => one === 'wallet.send_twice')).toHaveLength(1);
+    expect(s.limit.asked).toHaveLength(1);
+    expect(await s.paid.count(monthOf(new Date()))).toBe(1);
+    expect(s.node.has.size).toBe(1);
   });
 
   // Catches: a payment that somebody heard no about in a freeze, and that goes later all the same; and "it is out" about one that never went.

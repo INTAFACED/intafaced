@@ -319,7 +319,8 @@ function everywhere(also: Known<Also>, positions: readonly Position[] = []): Rec
 }
 const NONE =
     /Nothing of yours is open|You have no (?:losing|winning) trade(?! of your own)|No trade is open|No open trades$|Nothing is invested|Nothing is open|You have no open trades?(?: or orders)?(?!s| or| of your own)|nothing can be liquidated/i,
-  LEAVE = /You can go|No action pending|No pending tasks|No other tasks|Nothing (?:of yours )?needs you now|Only what your auto|^Yes\b/,
+  LEAVE =
+    /You can go|No action pending|No action needed|No pending tasks|No other tasks|Nothing (?:of yours )?needs you now|Only what your auto|^Yes\b/,
   AMOUNT = /can lose about \$([\d.,]+)(?!.*(?:without (?:your|what)|not counted|isn’t known))/i;
 
 describe.each([

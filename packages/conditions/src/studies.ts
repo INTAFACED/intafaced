@@ -3,6 +3,10 @@
  * NaN where there isn't enough before it yet, so that nothing is drawn that isn't known. The formulas are the ones their authors
  * published.
  */
+import { ANCHORED_VWAP } from './anchored.js';
+
+export * from './anchored.js';
+
 /** One candle as numbers. A chart draws them, and nothing here is money. */
 export interface Candle {
   readonly t: number;
@@ -20,6 +24,8 @@ export interface Input {
   min: number;
   max: number;
   step?: number;
+  /** A moment in time, chosen on the chart, and no number that somebody types. */
+  moment?: true;
 }
 export interface Trace {
   name: string;
@@ -389,7 +395,7 @@ export const STUDIES: readonly Study[] = [
     id: 'vwap',
     name: 'VWAP',
     short: 'VWAP',
-    also: 'volume weighted average price anchored',
+    also: 'volume weighted average price',
     on: 'price',
     inputs: [{ name: 'Days', first: 1, min: 1, max: 30 }],
     traces: [{ name: 'VWAP', ink: LILAC }],
@@ -642,7 +648,7 @@ export const STUDIES: readonly Study[] = [
     },
   },
 ];
-export const studyOf = (id: string): Study | undefined => STUDIES.find((s) => s.id === id);
+export const studyOf = (id: string): Study | undefined => (id === ANCHORED_VWAP.id ? ANCHORED_VWAP : STUDIES.find((s) => s.id === id));
 
 /** One study on one chart, as the person set it. */
 export interface Used {

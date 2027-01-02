@@ -16,7 +16,7 @@ import { DeskRefused, leaderPartSchema, sharesOf, type LeaderPartNote, type Lead
 /** The exchanges that svc-partner-desk can read. It reads one of them at a time, and says no to an order from another. */
 const OUR_PRACTICE = 'intafaced-practice';
 const DESK_VENUES = ['hyperliquid-testnet', OUR_PRACTICE] as const;
-const deskVenueOf = (venueId: string) => DESK_VENUES.find((one) => one === venueId) ?? null;
+export const deskVenueOf = (venueId: string) => DESK_VENUES.find((one) => one === venueId) ?? null;
 /** An order without a clear answer is told as unknown after this long. The desk's service asks the exchange itself then. */
 const UNANSWERED_MS = 2 * 60_000;
 const AT_ONCE = 100;
@@ -93,7 +93,7 @@ export async function missedLeaderParts(sql: Sql, venueId: string, until: Date):
   });
 }
 
-const TIF = { GTC: 'Gtc', IOC: 'Ioc', ALO: 'Alo' } as const;
+export const TIF = { GTC: 'Gtc', IOC: 'Ioc', ALO: 'Alo' } as const;
 const TENTHS_PER_BP = parseAmount('10');
 const ONE = parseAmount('1');
 
@@ -175,7 +175,7 @@ export function reportOf(
   };
 }
 
-type LeaderPartAlert = 'trade.leader_part_missed' | 'trade.leader_part_not_reported' | 'trade.leader_part_refused_by_venue';
+export type LeaderPartAlert = 'trade.leader_part_missed' | 'trade.leader_part_not_reported' | 'trade.leader_part_refused_by_venue';
 
 interface Deps {
   readonly orders: LeaderPartOrders;

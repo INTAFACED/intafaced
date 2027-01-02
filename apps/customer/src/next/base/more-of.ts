@@ -1,4 +1,5 @@
 /** The way to the rooms that came later, and to the page that has all of the app in one list. */
+import { someRead } from './known';
 import type { More } from '../plug/more.ts';
 import type { Place } from './command/rows.ts';
 import type { Visit } from './house.ts';
@@ -8,9 +9,11 @@ const EVERYTHING_CALLED = ['everything', 'all features', 'features', 'what can i
 
 /** What Search offers of them. A room whose service doesn't run isn't there, nor one that is closed. */
 export function morePlaces(more: More, visit: (to: Visit) => void): Place[] {
-  const now = more.rooms.read();
+  const now = more.rooms.read(),
+    holds = more.holds.read(),
+    open = 'value' in now ? now.value.filter((room) => !room.closed) : [];
   return [
-    ...('value' in now ? now.value.filter((room) => !room.closed) : []).map(({ name, title, called, also, tells }) => ({
+    ...open.map(({ name, title, called, also, tells }) => ({
       id: `my-${name}`,
       title,
       called,
@@ -19,6 +22,15 @@ export function morePlaces(more: More, visit: (to: Visit) => void): Place[] {
       now: () => tells,
       kind: 'room' as const,
       go: () => visit({ room: 'more', part: name }),
+    })),
+    ...[...open.flatMap((room) => room.parts ?? []), ...someRead(holds)].map(({ id, title, called, tells, part }) => ({
+      id: `my-${id}`,
+      title,
+      called,
+      whole: called,
+      now: () => tells,
+      kind: 'room' as const,
+      go: () => visit({ room: 'more', part }),
     })),
     {
       id: 'my',

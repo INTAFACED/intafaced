@@ -88,7 +88,7 @@ export function severalTargets(typed: string): Several | null {
   // Whatever stands between two of them would be left out in silence.
   if (parts.some((p, i) => i > 0 && !BETWEEN.test(text.slice(parts[i - 1]!.index + parts[i - 1]![0].length, p.index))))
     return no('I can’t read all of this. Say it like “take half at 60,000 and the rest at 65,000”.');
-  if (parts.some((p) => p[4])) return no('Say each target as a price.');
+  if (parts.some((p) => p[4])) return no('Enter each take profit as a price.');
   let left: Dec = '1';
   const aims: Aim[] = [];
   for (const p of parts) {
@@ -110,7 +110,7 @@ export const newWithTargets = (text: string): Several | null => {
   return all && NEW.test(all.stem) && /\d/.test(all.stem) ? all : null;
 };
 const offered = (s: Seen): boolean => val(s.plug.manyTargets?.read() ?? { is: 'unknown', why: '' }) === true;
-const ONE = 'The exchange here takes one target, for all of a trade.';
+const ONE = 'One take profit per trade here, for the whole size.';
 const nearest = (side: Position['side'], aims: readonly Aim[]): Dec =>
   nearestAt(
     side,
@@ -138,7 +138,7 @@ export function readTargets(s: Seen, line: string, read: (line: string) => Said)
   // What is missing is asked with the targets still in the answer.
   if (!d) return { ...base, next: base.next.map((n) => `${n} take ${all.said}`) };
   if (d.do !== 'open' || d.spread || d.target !== 'none')
-    return no('Several targets stand on one trade, without another target beside them.');
+    return no('Set several take profits together on one trade, with no other take profit.');
   return {
     ...base,
     draft: { ...d, target: nearest(d.side, all.aims), targets: all.aims },
@@ -172,8 +172,7 @@ export function targetsLine(s: Seen, names: Shelf, text: string): Row | null {
     held = m
       ? (open.find((p) => p.market === m.id) ?? open.find((p) => names.by.get(p.market)?.base === m.base))
       : (here ?? (open.length === 1 ? open[0] : undefined));
-  if (!open.length || (m && !held))
-    return off(m ? `You have no ${m.base} trade.` : 'You have no trade open. These targets stand on one that is.');
+  if (!open.length || (m && !held)) return off(m ? `You have no ${m.base} trade.` : 'No open trade for these take profits.');
   if (!held) {
     const which = whichOf(
       'Which trade?',

@@ -10,11 +10,12 @@ import {
   treasuryWallet,
   venueBuilderAccount,
 } from '@intafaced/ledger-client';
-import type { UserVenueAccount } from '@intafaced/venue-contracts';
+import { operatorReverse } from '@intafaced/ledger-client/recipes';
+import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
 import { HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET, type FetchLike } from '@intafaced/venue-hyperliquid';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryOwnFundsSweepStore } from './own-funds-sweep-store.js';
-import { sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
+import { bookForgottenSweeps, shortAtVenue, sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
@@ -124,12 +125,11 @@ describe('sweepOwnFunds', () => {
         delta: { type: 'withdraw', usdc: '7', nonce: Number(open!.prepared.nonce) * 1000, fee: '1' },
       },
     ];
-    expect(await sweepOwnFunds(deps({ venue: hl }))).toEqual({
-      status: 'held',
-      key: `own-funds-sweep:${hl.venue.id}:1`,
-      reason: 'trade.own_funds_sweep_fee_unknown',
-    });
+    expect(await sweepOwnFunds(deps({ venue: hl }))).toMatchObject({ status: 'posted', moved: '8' });
     expect(exchangeBodies).toHaveLength(1);
+    expect(await bal(venueBuilderAccount(hl.venue.id, 'USDC'))).toBe('-2');
+    expect(await bal(treasuryWallet(WALLET.walletId, 'USDC'))).toBe('-7');
+    expect(await bal(ownFundsCostAccount('network-fee', 'test-chain', 'USDC'))).toBe('-1');
   });
 
   it('on Hyperliquid reads only the perp withdrawable balance (USDC-PERP), never spot USDC', async () => {
@@ -232,5 +232,200 @@ describe('sweepOwnFunds', () => {
     expect(await bal(treasuryWallet(WALLET.walletId, 'USDC'))).toBe('-7.75');
     expect(await bal(ownFundsCostAccount('venue-withdrawal-fee', sim.venue.id, 'USDC'))).toBe('-1');
     expect(await bal(ownFundsCostAccount('network-fee', 'test-chain', 'USDC'))).toBe('-0.25');
+  });
+});
+
+/** Every way our fee can go wrong between the exchange and our wallet. What counts after each: it left once, and both sides say the same. */
+describe('our fee on its way to our wallet', () => {
+  const over = (calls: Partial<Record<keyof UserVenue, unknown>>): UserVenue =>
+    new Proxy(sim as UserVenue, {
+      get: (venue, name) => {
+        const own = calls[name as keyof UserVenue] ?? Reflect.get(venue, name, venue);
+        return typeof own === 'function' ? own.bind(venue) : own;
+      },
+    });
+  const forgotten = (more: Partial<Parameters<typeof bookForgottenSweeps>[0]> = {}) =>
+    bookForgottenSweeps({ ...deps(), ledger, settled: new Set(), ...more });
+  const moves = () => ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved');
+  const left = async () => (await sim.departures(builderAccount())).value.length + sim.pendingWithdrawals().length;
+  /** What the exchange holds for us and what our books say it holds, and what our wallet has by the books. */
+  const agree = async () => {
+    const there = (await sim.balances(builderAccount())).value.find((b) => b.asset === 'USDC')!.free;
+    expect(await bal(venueBuilderAccount(sim.venue.id, 'USDC'))).toBe(formatAmount(-there));
+  };
+  const earnAndClaim = async (n: number, amount: string) => {
+    const [venueId, assetId] = [sim.venue.id, 'USDC'];
+    sim.deposit(builderAccount(), assetId, a(amount), `TEST-claim-${n}`);
+    await ledger.post(
+      recipes.builderFeeEarn({ venueId, venueAccount: '0xtrader', fillId: `f-${n}`, assetId, amount: a(amount), userId: USER }),
+    );
+    await ledger.post(recipes.builderFeeReceive({ venueId, claimId: `c-${n}`, assetId, amount: a(amount) }));
+  };
+  const once = async (wallet = '-7.75') => {
+    expect(await left()).toBe(1);
+    expect(moves()).toHaveLength(1);
+    expect(await bal(treasuryWallet(WALLET.walletId, 'USDC'))).toBe(wallet);
+    await agree();
+  };
+  beforeEach(() => earnAndClaim(1, '10'));
+
+  // Catches: a second withdrawal after an answer that got lost, whether the first one arrived or not.
+  it.each([true, false])('a lost answer (it arrived: %s) is settled by looking, and it leaves once', async (arrives) => {
+    const lost = over({
+      submit: async (...sent: Parameters<UserVenue['submit']>) => {
+        if (arrives) await sim.submit(...sent);
+        return { definite: false, reason: 'connection_lost' };
+      },
+    });
+    expect(await sweepOwnFunds(deps({ venue: lost }))).toMatchObject({ status: 'sent' });
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: arrives ? 'pending' : 'resent' });
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'pending' });
+    pay('0xlost');
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'posted' });
+    await once();
+  });
+
+  // Catches: money that left under a name nobody wrote down, or that is sent anew under another one after the restart.
+  it('a crash between writing it down and sending it: after the restart the same one goes out', async () => {
+    const dies = over({ submit: () => Promise.reject(new Error('the service died')) });
+    await expect(sweepOwnFunds(deps({ venue: dies }))).rejects.toThrow('died');
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'resent', key: `own-funds-sweep:${sim.venue.id}:1` });
+    pay('0xcrash');
+    await sweepOwnFunds(deps());
+    await once();
+  });
+
+  // Catches: the move booked twice because its row didn't hear that the books have it, or held for good because the books were shut.
+  it('a crash between booking it and writing that down, and a frozen ledger: booked once, when it can be', async () => {
+    await sweepOwnFunds(deps());
+    pay('0xbooked');
+    const frozen: OwnFundsSweepDeps['ledger'] = {
+      balance: (ref) => ledger.balance(ref),
+      postRecipe: () => Promise.reject(Object.assign(new Error('frozen'), { code: 'ledger.frozen' })),
+    };
+    expect(await sweepOwnFunds(deps({ ledger: frozen }))).toMatchObject({ status: 'held' });
+    const forgets = new Proxy(store, {
+      get: (kept, name) =>
+        name === 'update'
+          ? () => Promise.reject(new Error('the service died'))
+          : (Reflect.get(kept, name, kept) as () => unknown).bind(kept),
+    });
+    await expect(sweepOwnFunds(deps({ store: forgets }))).rejects.toThrow('died');
+    expect(moves()).toHaveLength(1);
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'posted' });
+    await once();
+  });
+
+  // Catches: a withdrawal that failed at the exchange booked as if it had arrived.
+  it('one that the exchange gives back is not booked, and the next one brings all of it', async () => {
+    await sweepOwnFunds(deps());
+    const [pending] = sim.pendingWithdrawals();
+    sim.settleWithdrawal(pending!.account, pending!.nonce, { outcome: 'failed' });
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'failed' });
+    expect(moves()).toHaveLength(0);
+    await agree();
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'sent', key: `own-funds-sweep:${sim.venue.id}:2` });
+    pay('0xsecond');
+    await sweepOwnFunds(deps());
+    await once();
+  });
+
+  // Catches: fees in more decimals than the exchange takes, which it refused on every run, so nothing ever left.
+  it('takes what the exchange can take, and leaves the rest for the next time', async () => {
+    await earnAndClaim(2, '0.00000091');
+    sim.venue = { ...sim.venue, withdrawalDecimals: 6 };
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'sent' });
+    expect(formatAmount(sim.pendingWithdrawals()[0]!.withdrawal.amount)).toBe('8');
+  });
+
+  // Catches: our books saying for good that money lies at the exchange which is in our wallet, because the database came back to a minute before it left.
+  it('a database that came back to before it was sent: found at the exchange, booked once, nothing sent again', async () => {
+    await sweepOwnFunds(deps());
+    pay('0xforgotten');
+    expect(formatAmount(await shortAtVenue(deps()))).toBe('0');
+    store = new MemoryOwnFundsSweepStore();
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'nothing_above_float' });
+    expect(moves()).toHaveLength(0);
+    // Catches: a wrong book that stays green. Every entry balances here, and 9 that left still count as lying at the exchange.
+    expect(formatAmount(await shortAtVenue(deps()))).toBe('9');
+
+    const settled = new Set<string>();
+    expect(await forgotten({ settled })).toMatchObject({ status: 'booked' });
+    expect(await forgotten({ settled })).toEqual({ status: 'nothing_forgotten' });
+    expect(await forgotten()).toEqual({ status: 'nothing_forgotten' });
+    expect(formatAmount(await shortAtVenue(deps()))).toBe('0');
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'nothing_above_float' });
+    await once();
+
+    // And what is earned after the comeback leaves as always.
+    await earnAndClaim(2, '5');
+    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'sent', key: `own-funds-sweep:${sim.venue.id}:1` });
+    pay('0xnext');
+    await sweepOwnFunds(deps());
+    expect(await forgotten()).toEqual({ status: 'nothing_forgotten' });
+    expect(moves()).toHaveLength(2);
+    await agree();
+  });
+
+  // Catches: a transfer taken out of our books by mistake while every check stays green, as its entries do balance.
+  it('one whose booking was reversed is said to be missing at the exchange', async () => {
+    await sweepOwnFunds(deps());
+    pay('0xreversed');
+    await sweepOwnFunds(deps());
+    expect(formatAmount(await shortAtVenue(deps()))).toBe('0');
+    const { id: originalTxId } = moves()[0]!;
+    const { entries } = recipes.ownFundsMove({
+      from: { kind: 'venue-builder-account', venueId: sim.venue.id },
+      to: { kind: 'treasury-wallet', walletId: WALLET.walletId },
+      assetId: 'USDC',
+      amount: a('7.75'),
+      costs: [
+        { kind: 'venue-withdrawal-fee', paidTo: sim.venue.id, amount: a('1') },
+        { kind: 'network-fee', paidTo: 'test-chain', amount: a('0.25') },
+      ],
+      reference: '0xreversed',
+    });
+    await ledger.post(operatorReverse({ originalTxId, entries, ordinal: '1', why: 'TEST mistake', caseRef: 'TEST-1' }));
+    expect(formatAmount(await shortAtVenue(deps()))).toBe('9');
+  });
+
+  // Catches: one that the exchange answered with a no and paid all the same, left out of our books for good.
+  it('one that was refused when it was asked again, and had left the first time, is booked', async () => {
+    await sweepOwnFunds(deps());
+    const unlisted = over({
+      withdrawal: async () => ({ value: null, asOf: new Date(clock) }),
+      submit: async () => ({
+        definite: true,
+        accepted: false,
+        refusal: { venueId: sim.venue.id, code: 'nonce_rejected', detail: 'nonce too low' },
+        asOf: new Date(clock),
+      }),
+    });
+    expect(await sweepOwnFunds(deps({ venue: unlisted }))).toMatchObject({ status: 'refused' });
+    expect(await forgotten()).toEqual({ status: 'nothing_forgotten' });
+    pay('0xrefused');
+    expect(await forgotten()).toMatchObject({ status: 'booked' });
+    expect(await forgotten()).toEqual({ status: 'nothing_forgotten' });
+    await once();
+  });
+
+  // Catches: money booked to our wallet although nobody knows that it went there.
+  it('one that went elsewhere, or nobody knows where, is told and never booked', async () => {
+    await sweepOwnFunds(deps());
+    pay('0xelsewhere');
+    store = new MemoryOwnFundsSweepStore();
+    for (const [destination, reason] of [
+      [null, 'trade.own_funds_destination_unknown'],
+      ['0x00000000000000000000000000000000000bad00', 'trade.own_funds_sweep_destination_mismatch'],
+    ]) {
+      const venue = over({
+        withdrawal: async (...asked: Parameters<UserVenue['withdrawal']>) => {
+          const read = await sim.withdrawal(...asked);
+          return { ...read, value: { ...read.value!, destination } };
+        },
+      });
+      expect(await forgotten({ venue })).toMatchObject({ status: 'unexplained', withdrawals: [{ reason }] });
+    }
+    expect(moves()).toHaveLength(0);
   });
 });

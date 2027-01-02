@@ -3,8 +3,6 @@ import type { AccountControlResult, AccountControlState } from '@intafaced/contr
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
-const HISTORY_LIMIT_MAX = 200;
-
 export type Validated<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly message: string };
 const bad = (code: string, message: string): { ok: false; code: string; message: string } => ({ ok: false, code, message });
@@ -41,13 +39,6 @@ export function validateUserId(raw: unknown): Validated<string> {
   if (!isUuid(v))
     return bad('trade_ops.user_id_invalid', 'That is not a valid user id. It must be a UUID such as 3f2b8c1e-5d4a-4b7e-9c3a-1a2b3c4d5e6f.');
   return { ok: true, value: v.toLowerCase() };
-}
-
-export function validateLimit(raw: unknown): Validated<number> {
-  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : NaN;
-  if (!Number.isInteger(n) || n < 1 || n > HISTORY_LIMIT_MAX)
-    return bad('trade_ops.limit_invalid', `History length must be a whole number from 1 to ${HISTORY_LIMIT_MAX}.`);
-  return { ok: true, value: n };
 }
 
 export const isVersion = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^(?:0|[1-9]\d*)$/.test(v);

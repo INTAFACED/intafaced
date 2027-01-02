@@ -30,6 +30,7 @@ import {
   certainWords,
   clockOf,
   count,
+  costs,
   dollars,
   DRAWN,
   ELSEWHERE,
@@ -210,14 +211,14 @@ function Picks({
 }
 
 const EXAMPLE: Readonly<Record<FollowExample, string>> = {
-  holder: 'One that gained, and so would you',
-  scalper: 'One that gained, and you would have lost',
-  machine: 'One that nobody can follow',
+  holder: 'Profitable trader, profitable copy',
+  scalper: 'Profitable trader, losing copy',
+  machine: 'Too fast to copy',
 };
 const SHORT: Readonly<Record<FollowExample, string>> = {
-  holder: 'You gain too',
-  scalper: 'Only they gain',
-  machine: 'Can’t be followed',
+  holder: 'Copy gains',
+  scalper: 'Copy loses',
+  machine: 'Can’t be copied',
 };
 /** So many of them stand right under the field of a phone. */
 const AT_ONCE = 3;
@@ -245,14 +246,14 @@ export function NoAddress({
           <p>{DRAWN}:</p>
           <DrawnRows follow={f} of={drawn} most={AT_ONCE} />
           <button type="button" className="press quiet" onClick={toAll}>
-            All {drawn.of}, and how they were drawn
+            All {drawn.of} and sampling method
           </button>
         </>
       ) : null}
       {picks ? (
         <>
-          <p>Or see what you get, on traders we made up:</p>
-          <span className="picks" role="group" aria-label="Traders we made up">
+          <p>Or try a fictional trader:</p>
+          <span className="picks" role="group" aria-label="Fictional traders">
             {(Object.keys(SHORT) as FollowExample[]).map((one) => (
               <button key={one} type="button" aria-pressed={f.example === one} aria-label={EXAMPLE[one]} onClick={() => f.show(one)}>
                 {SHORT[one]}
@@ -282,7 +283,7 @@ export function Whose({ follow: f, look }: { follow: Follow; look: FollowLook })
   return (
     <p className="fo-who">
       {f.example ? (
-        <b>A made-up trader, to show what you get</b>
+        <b>Fictional trader</b>
       ) : (
         <b className="n" title={look.address}>
           {shortOf(look.address)}
@@ -313,7 +314,7 @@ export function Acts({ follow: f, look }: { follow: Follow; look: FollowLook }):
     <div className="fo-acts">
       {sure ? (
         <>
-          <em>Delete this trader and all that was read?</em>
+          <em>Delete this trader and all loaded data?</em>
           <button type="button" className="press quiet down" disabled={f.busy !== null} onClick={() => void f.forget()}>
             Delete
           </button>
@@ -369,7 +370,7 @@ function Elsewhere({ follow: f, of }: { follow: Follow; of: FollowAnswer['elsewh
       {of.map(({ address, lastTradeAt }) => (
         <li key={address}>
           <button type="button" className="fo-try" disabled={f.busy !== null || f.away} onClick={() => f.goOn(address)}>
-            Look at <span className="n">{shortOf(address)}</span>
+            View <span className="n">{shortOf(address)}</span>
           </button>{' '}
           <span>last trade {lastWords(lastTradeAt, now)}</span>
         </li>
@@ -387,10 +388,10 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
         ? []
         : [
             ...(look.terms.atStart === 'leave' && why.all.some((one) => one.step === 'start')
-              ? [{ says: 'See it with open positions included', set: { atStart: 'join' } as const }]
+              ? [{ says: 'Include open positions', set: { atStart: 'join' } as const }]
               : []),
             ...(look.terms.size === 'careful' && why.all.some((one) => one.step === 'limits')
-              ? [{ says: 'See it without these limits', set: { size: 'theirs', stop: null } as const }]
+              ? [{ says: 'Remove these limits', set: { size: 'theirs', stop: null } as const }]
               : []),
           ];
   if (a.verdict === 'cannot' || !a.between) {
@@ -432,9 +433,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
           </>
         )}
         {verdictWords(a)} {endedWords(a)}
-        {a.few && !isLuck(a) && a.orders
-          ? ` It rests on only ${many(a.orders.closed, 'finished trade')}, so it may just as well be luck.`
-          : ''}
+        {a.few && !isLuck(a) && a.orders ? ` Based on only ${many(a.orders.closed, 'closed trade')}, so it may be luck.` : ''}
       </p>
       {beside ? <p>{beside}</p> : null}
       <p>
@@ -502,24 +501,17 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
     <div className="fo-answer reading">
       <h2>
         {s.at === 'waits' && s.before > 0
-          ? 'Waiting for a turn'
+          ? 'In the queue'
           : trades
-            ? 'Reading their trades'
+            ? 'Loading trades'
             : sums
-              ? 'Working out what would be left'
-              : 'Reading the prices of that time'}
+              ? 'Calculating your result'
+              : 'Loading historical prices'}
       </h2>
       <p className="fo-lead" role="status">
-        {tookWords(went, s)}You can leave: it goes on without you, and the answer waits here.
+        {tookWords(went, s)}You can leave this page. The result will be here.
       </p>
-      <i
-        className="fo-bar"
-        role="progressbar"
-        aria-label="How much is read"
-        aria-valuenow={s.percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
+      <i className="fo-bar" role="progressbar" aria-label="Progress" aria-valuenow={s.percent} aria-valuemin={0} aria-valuemax={100}>
         <s style={{ width: `${Math.max(2, s.percent)}%` }} />
       </i>
       <ol className="fo-steps">
@@ -529,24 +521,22 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
           s.at === 'waits'
             ? waitsWords(s.before)
             : s.soFar
-              ? `${many(s.soFar.trades, 'trade')}${trades ? ', and now what holding them cost' : ''}`
-              : `${look.terms.days} days of them`,
+              ? `${many(s.soFar.trades, 'trade')}${trades ? ', loading funding' : ''}`
+              : many(look.terms.days, 'day'),
         )}
         {step(
-          'The prices of those moments',
+          'Historical prices',
           trades ? 'next' : sums ? 'done' : 'now',
-          s.at === 'prices'
-            ? 'Market by market, back to the first day'
-            : `Estimated costs ${lateWords(look.terms.delaySeconds).toLowerCase()}`,
+          s.at === 'prices' ? 'Market by market' : `Estimated costs ${lateWords(look.terms.delaySeconds).toLowerCase()}`,
         )}
-        {step('Your result', sums ? 'now' : 'next', 'After every cost, from the worst to the best')}
-        <li className="fo-clock n" aria-label="How much is read, and the time so far">
+        {step('Your result', sums ? 'now' : 'next', 'After costs, worst to best case')}
+        <li className="fo-clock n" aria-label="Progress and elapsed time">
           <b>{s.percent}%</b> {clockOf(went)}
         </li>
       </ol>
       {s.soFar ? (
         <p className="fo-certain">
-          <b>Certain already:</b> {certainWords(s.soFar, now)} How much would have been yours comes next.
+          <b>Known so far:</b> {certainWords(s.soFar, now)} Your result comes next.
         </p>
       ) : null}
     </div>
@@ -567,11 +557,11 @@ export function Ahead({ look }: { look: FollowLook }): JSX.Element {
 export function Failed({ follow: f, why }: { follow: Follow; why: string }): JSX.Element {
   return (
     <div className="fo-answer">
-      <h2>Not read this time</h2>
+      <h2>Couldn’t load</h2>
       <p className="fo-lead">{why}</p>
       <p>
         <button type="button" className="press" disabled={f.busy !== null || f.away} onClick={f.again}>
-          Read them again
+          Try again
         </button>
       </p>
     </div>
@@ -589,13 +579,13 @@ export function Starts({ answer: a }: { answer: FollowAnswer }): JSX.Element {
     [lit, rest] = startsWords(a),
     /** A colour only where it is sure. */ tones = a.starts.map((one, i) => toneIn(a, made[i]!, one.gain)),
     p = on === null ? null : a.starts[on];
-  if (!a.starts.length) return <p className="words">Too few days for another beginning.</p>;
+  if (!a.starts.length) return <p className="words">Too few days to compare start dates.</p>;
   return (
     <div className="fo-starts">
       <p aria-live="polite">
         {p ? (
           <>
-            Begun on <b>{shortDay(p.from)}</b>: likely <b className={`n ${tones[on!]}`}>{dollars(p.left)}</b>, at worst{' '}
+            Started <b>{shortDay(p.from)}</b>: likely <b className={`n ${tones[on!]}`}>{dollars(p.left)}</b>, at worst{' '}
             <b className="n">{dollars(p.least)}</b>
             {startRests(a, p)}
           </>
@@ -648,14 +638,14 @@ export function Costs({ look, answer: a }: { look: FollowLook; answer: FollowAns
 export function Paid({ answer: a }: { answer: FollowAnswer }): JSX.Element | null {
   if (!a.paid || !a.orders) return null;
   const all: readonly (readonly [string, string])[] = [
-    ['Paid to the exchange', dollars(a.paid.exchange)],
-    ['Paid to INTAFACED', dollars(a.paid.app)],
+    ['Paid to the exchange', costs(a.paid.exchange)],
+    ['Paid to INTAFACED', costs(a.paid.app)],
     heldWords(a.paid.funding, !a.unsure.includes('funding')),
     ['Your orders', count(a.orders.sent)],
-    ['Bought and sold in all', dollars(a.orders.dollars)],
-    ['Their trades too small for you', count(a.orders.tooSmall)],
-    ...(a.orders.stopped === undefined ? [] : [['Closed by your stops', count(a.orders.stopped)] as const]),
-    ...(a.enough === null ? [] : [['To copy nine of ten', `from ${dollars(a.enough)}`] as const]),
+    ['Total volume', dollars(a.orders.dollars)],
+    ['Trades below your minimum', count(a.orders.tooSmall)],
+    ...(a.orders.stopped === undefined ? [] : [['Closed by stop loss', count(a.orders.stopped)] as const]),
+    ...(a.enough === null ? [] : [['Amount to copy 9 in 10 trades', `from ${dollars(a.enough)}`] as const]),
   ];
   return (
     <dl className="fo-list">
@@ -713,8 +703,8 @@ export function Looks({ follow: f, copies }: { follow: Follow; copies: FollowCop
   const on = new Set(
     (known(useLive(copies?.all ?? NOT_YET)) ?? []).flatMap((one) => (one.state === 'running' ? [one.address.toLowerCase()] : [])),
   );
-  if (f.isVisitor) return <p className="words">Whom you look at stands here, for you alone.</p>;
-  if (f.looks.is === 'loading') return <p className="words">Reading your list.</p>;
+  if (f.isVisitor) return <p className="words">Traders you view appear here. Only you can see them.</p>;
+  if (f.looks.is === 'loading') return <p className="words">Loading recent traders…</p>;
   if (f.looks.is === 'unknown') return <p className="words">{f.looks.why}</p>;
   if (!f.rows.length) return <p className="words">No recent traders. Only you can see and clear this history.</p>;
   return (
@@ -727,7 +717,7 @@ export function Looks({ follow: f, copies }: { follow: Follow; copies: FollowCop
               <span className="name">
                 <b className="n">{shortOf(r.address)}</b>
                 <small>
-                  {on.has(r.address.toLowerCase()) ? <b>You follow. </b> : null}
+                  {on.has(r.address.toLowerCase()) ? <b>Copying. </b> : null}
                   {rowTerms(r.terms)}
                 </small>
               </span>
@@ -791,7 +781,7 @@ export function Drawn({ follow: f, of }: { follow: Follow; of: FollowDrawn }): J
           {one}
         </p>
       ))}
-      {first ? <h3>$1,000 at their exact prices, which nobody gets. Read {first === last ? first : `${first} to ${last}`}</h3> : null}
+      {first ? <h3>$1,000 at the traders’ own prices, a best case. Updated {first === last ? first : `${first} to ${last}`}</h3> : null}
       <DrawnRows follow={f} of={of} most={all ? undefined : FIRST_DRAWN} />
       {!all && of.lot.length > FIRST_DRAWN ? (
         <button type="button" className="press quiet" onClick={() => show(true)}>

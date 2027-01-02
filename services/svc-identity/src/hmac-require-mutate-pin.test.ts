@@ -23,6 +23,7 @@ const GET_SNAPSHOTS = [
   `/internal/security-lock/${ID}`,
   `/internal/self-freeze/${ID}`,
   `/internal/account-pause/${ID}`,
+  `/internal/open-account/${ID}`,
 ];
 
 const AWARD = JSON.stringify({

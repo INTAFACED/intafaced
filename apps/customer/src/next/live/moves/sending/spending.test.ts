@@ -82,7 +82,7 @@ describe('from the wallet into Spending', () => {
     expect(w.row().move).toMatchObject({
       state: 'asking',
       now: { where: 'not known' },
-      problem: expect.stringContaining('only one of the two can go in'),
+      problem: expect.stringContaining('only one of the two can go through'),
     });
     vi.setSystemTime(until + 2 * 60_000);
     w.became.mockResolvedValue({ is: 'waits', hash, words: null, nonce: count! });
@@ -136,10 +136,10 @@ describe('from trading into Spending', () => {
 
   // Catches: a page that lets somebody go all the way to the wallet, although nothing leaves it while their account is frozen.
   it.each<[MoneyDraft, string]>([
-    [go('wallet', 'spending'), 'Nothing leaves your wallet.'],
-    [go('wallet', 'trading'), 'Nothing leaves your wallet.'],
-    [{ do: 'send', asset: 'USDC', amount: '20', from: 'wallet', to: `0x${'ab'.repeat(20)}` }, 'Nothing leaves your wallet.'],
-    [go('spending', 'wallet'), 'Nothing leaves Spending.'],
+    [go('wallet', 'spending'), 'Nothing can be sent from your wallet.'],
+    [go('wallet', 'trading'), 'Nothing can be sent from your wallet.'],
+    [{ do: 'send', asset: 'USDC', amount: '20', from: 'wallet', to: `0x${'ab'.repeat(20)}` }, 'Nothing can be sent from your wallet.'],
+    [go('spending', 'wallet'), 'Nothing can be sent from Spending.'],
   ])('says before the press that a frozen account pays nothing: %o', async (draft, words) => {
     const w = world({ wallet: '300' });
     const tab = w.tab();
@@ -167,6 +167,24 @@ describe('from trading into Spending', () => {
       expect(await tab.review(draft)).not.toMatchObject({ refused: 'next.limit' });
     w.state.holds = null;
     for (const from of ['wallet', 'trading'] as const) expect(await tab.review(pays(from))).not.toHaveProperty('refused');
+  });
+
+  // Catches: a deposit into their own protected account refused for a limit that doesn't count it, and a payment to somebody else, or while payments are stopped, let through with it.
+  it('lets any amount into their own protected account, and only there', async () => {
+    const w = world({ wallet: '300' });
+    const tab = w.tab();
+    const [mine, other] = [`0x${'5a'.repeat(20)}`, `0x${'ab'.repeat(20)}`];
+    const pays = (to: string, from: 'wallet' | 'trading' = 'wallet') => ({ do: 'send', asset: 'USDC', amount: '20', from, to }) as const;
+    const over = { refused: 'next.limit', words: 'Your limit lets $10.00 go now.' };
+    w.state.holds = over.words;
+    expect(await tab.review(pays(mine))).toEqual(over);
+    w.state.protectedAt = mine;
+    expect(await tab.review(pays(mine))).not.toHaveProperty('refused');
+    expect(await tab.review(pays(other))).toEqual(over);
+    // What the exchange pays out counts wherever it goes.
+    expect(await tab.review(pays(mine, 'trading'))).toEqual(over);
+    w.state.holds = w.state.stopped = 'You stopped payments.';
+    expect(await tab.review(pays(mine))).toEqual({ refused: 'next.limit', words: 'You stopped payments.' });
   });
 
   // Catches: a page that lets somebody go all the way to the wallet with a move that it doesn't sign while payments are stopped.
@@ -209,7 +227,7 @@ describe('from trading into Spending', () => {
 
   it('says where to go instead when the exchange pays out on another network', async () => {
     const w = start();
-    expect(w.tab().preview(draft).problems[0]!.words).toContain('can’t pay into Spending');
+    expect(w.tab().preview(draft).problems[0]!.words).toContain('can’t send to Spending');
     expect(await w.tab().review(draft)).toMatchObject({ refused: 'next.no_route' });
   });
 });
@@ -262,11 +280,11 @@ describe('out of Spending', () => {
     const w = start();
     const tab = w.tab();
     expect(tab.preview(go('spending', 'wallet', '2400.000001')).problems).toMatchObject([
-      { weight: 'stops', words: '2,400 USDC may leave Spending now.' },
+      { weight: 'stops', words: 'Available in Spending now: 2,400 USDC.' },
     ]);
     const made = await reviewed(tab, go('spending', 'wallet', 'all'));
     w.state.spending = dec('2399.999999')!;
-    expect(await tab.send(made)).toMatchObject({ result: 'refused', words: expect.stringContaining('Less than that') });
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', words: expect.stringContaining('lower than that') });
     expect(lies(w)).toEqual(['1000', '300', '2399.999999']);
   });
 
@@ -348,17 +366,17 @@ describe('out of Spending', () => {
     const during: unknown[] = [];
     w.state.onWallet = () => during.push([w.row().move.state, w.row().move.needs, w.row().move.now.words]);
     const answer = await tab.send(await reviewed(tab, go('spending', 'wallet')));
-    expect(during).toEqual([['moving', null, 'Your wallet is asked to sign it.']]);
+    expect(during).toEqual([['moving', null, 'Waiting for your wallet to sign.']]);
     expect(answer).toEqual({
       result: 'refused',
       code: 'next.wallet_rejected',
-      words: 'You turned it down in your wallet. Nothing left.',
+      words: 'Rejected in your wallet. Nothing was sent.',
     });
     expect(w.row().move).toMatchObject({
       state: 'stopped',
       canStop: false,
       needs: null,
-      problem: 'You turned it down in your wallet. Nothing left.',
+      problem: 'Rejected in your wallet. Nothing was sent.',
       now: { where: 'spending', words: '200 USDC is in Spending.' },
     });
     expect([w.bank.asked, w.state.prompts]).toEqual([0, 1]);
@@ -397,7 +415,7 @@ describe('from Spending to trading, by way of the wallet', () => {
     expect(move).toMatchObject({
       state: 'needs you',
       now: { where: 'wallet', words: '200 USDC is in your wallet.' },
-      needs: { what: 'signature', words: 'It is in your wallet. Sign once more, and it goes on to trading.' },
+      needs: { what: 'signature', words: 'It is in your wallet. Sign again to send it on to trading.' },
     });
     expect([w.chain.sent.length, lies(w)]).toEqual([0, ['1000', '500', '2200']]);
     await later.reply(move.id, { signature: 'yes' });
@@ -408,7 +426,7 @@ describe('from Spending to trading, by way of the wallet', () => {
 
   it('takes nothing out when it is less than the exchange credits', async () => {
     const tab = start().tab();
-    expect(await tab.review(go('spending', 'trading', '4.99'))).toMatchObject({ words: expect.stringContaining('The least is 5 USDC') });
+    expect(await tab.review(go('spending', 'trading', '4.99'))).toMatchObject({ words: expect.stringContaining('Minimum 5 USDC') });
   });
 });
 
@@ -468,6 +486,21 @@ describe('a reviewed payday', () => {
     const plain = await reviewed(tab, { do: 'move', from: 'trading', to: 'spending', asset: 'USDC', amount: '30' });
     await tab.send(plain);
     expect(w.kept().filter((one) => rowOf(one, {}, Date.now()).move.payday === undefined)).toHaveLength(1);
+  });
+  // Catches: a payday for the wallet that lands somewhere else, is paid twice, or goes while the bank still sends paydays to Spending.
+  it('goes into the own wallet once where the bank lets paydays go there, and nowhere else under that name', async () => {
+    const w = start();
+    const asked: string[] = [];
+    const tab = w.paydayTab({ allowed: (_key, _owner, _amount, into) => (asked.push(into), into === 'wallet'), recorded: async () => {} });
+    const home: MoneyDraft = { ...bill, to: 'wallet' };
+    const made = await reviewed(tab, home);
+    expect(made.preview.arrives).toBe('199');
+    await Promise.all([tab.send(made), tab.send(made)]);
+    expect(w.paid).toMatchObject([{ amount: '200', destination: OWNER }]);
+    expect(new Set(asked)).toEqual(new Set(['wallet']));
+    expect(w.kept().map((one) => rowOf(one, {}, Date.now()).move)).toMatchObject([{ payday: key, to: { where: 'wallet' } }]);
+    w.state.outOn = 84_532;
+    expect(await tab.review(bill)).toMatchObject({ refused: 'next.payday' });
   });
   it('does not send when trades need more after the review, or without a current limit', async () => {
     const w = start();

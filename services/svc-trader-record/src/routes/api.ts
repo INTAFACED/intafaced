@@ -274,7 +274,7 @@ export function registerApi(server: FastifyInstance, { app, jobs, door }: { app:
     if (needed !== null && (input.deleteKey === undefined || hashOf(input.deleteKey) !== needed))
       throw new Refusal(
         'trader_record.delete_key_wrong',
-        `Only whoever made this record can delete it, in the browser it was made in.${app.settings.keepDays === null ? '' : ` It also goes by itself, once nobody has opened it for ${app.settings.keepDays} days.`}`,
+        `Only whoever made this record can delete it, in the browser it was made in. It also goes by itself, once nobody has opened it for ${app.settings.keepDays} days.`,
       );
     const deleted = await jobs.remove(String(id), String(address));
     if (deleted === null) throw new Refusal('trader_record.record_not_found', 'There is no such record.');

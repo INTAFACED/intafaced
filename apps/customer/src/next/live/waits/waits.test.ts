@@ -497,7 +497,7 @@ describe('what the service is asked to keep', () => {
 
   it.each<[string, (state: ReturnType<typeof world>['state']) => void, RegExp]>([
     ['nobody is signed in', (state) => (state.user = null), /Sign in/],
-    ['no wallet is connected', (state) => (state.owner = null), /Connect the wallet/],
+    ['no wallet is connected', (state) => (state.owner = null), /Connect your trading wallet/],
     ['the positions can’t be read', (state) => (state.held = null), /still being read/],
   ])('keeps nothing when %s', async (_what, change, words) => {
     const { state, page } = world();
@@ -569,7 +569,7 @@ describe('an order that waits for a condition', () => {
       'if eth rsi below 30 on 1h, buy $500 limit 50 below stop 2%',
       'Name the price of the order, or leave it out: then it goes at the market.',
     ],
-    ['if btc rsi goes below 30, btc stop 2%', 'Name the price of the stop. Nobody knows where the price will be then.'],
+    ['if btc rsi goes below 30, btc stop 2%', 'Enter a stop price. The market price at that time isn’t known.'],
     ['if eth rsi goes below 30 on the 2h, buy $500', 'It can follow candles of 1m, 5m, 15m, 1h, 4h or 1d, and not of 2h.'],
   ])('says what is missing in %s', (line, problem) => {
     expect(world().page().waits.look(line, 'BTC-PERP')).toMatchObject({ ask: null, problem });
@@ -1099,7 +1099,7 @@ describe('the list', () => {
     const after = state.rows;
     expect(await page({ kept: { read: () => ({ value: before, at: T0 }), watch: () => () => undefined } }).waits.drop('w1')).toMatchObject({
       refused: 'next.wait_sent',
-      words: expect.stringMatching(/was sent, or it may have been/),
+      words: expect.stringMatching(/was sent, or may have been/),
     });
     expect(state.rows).toEqual(after);
     state.rows = before;
@@ -1228,7 +1228,7 @@ describe('through the engine itself', () => {
     // while it is asked for, nothing goes out a second time
     for (const one of [tab, other])
       expect(await one.review(waited)).toMatchObject({ refused: 'next.held', words: expect.stringMatching(/no answer yet/) });
-    expect(await device.review(waited)).toMatchObject({ refused: 'next.wait_over', words: expect.stringMatching(/or it may have been/) });
+    expect(await device.review(waited)).toMatchObject({ refused: 'next.wait_over', words: expect.stringMatching(/may have been sent/) });
     // the connection is back
     x.faults.clear();
     x.state.settle = true;

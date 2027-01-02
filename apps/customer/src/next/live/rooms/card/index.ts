@@ -1,6 +1,7 @@
 import { live, LOADING } from '../../store';
 import type { RoomDeps } from '../index';
 import { tryPhone, tryTaps } from '@intafaced/rail-kit';
+import { WALLET_FIRST } from './first.ts';
 import { trial, starterId } from './try.ts';
 import {
   BANK_CARDS_LIST,
@@ -22,7 +23,8 @@ function controls(c: PocketCard | CardSettings) {
     ...(c.onlyCategory ? { onlyCategory: c.onlyCategory } : {}),
   };
 }
-export function createCard({ userId, api, again, moved, read }: CheckoutDeps & Partial<Pick<RoomDeps, 'read'>>): CardPart {
+export function createCard(deps: CheckoutDeps & Partial<Pick<RoomDeps, 'read' | 'sign'>>): CardPart {
+  const { userId, api, again, moved, read, sign } = deps;
   const signed = () => {
     const id = userId.read();
     if (!id) throw new Error('Sign in to open your cards.');
@@ -40,6 +42,21 @@ export function createCard({ userId, api, again, moved, read }: CheckoutDeps & P
   };
   const engine: CardPart = {
     ...trial({ api, userId, moved }),
+    ...(sign && {
+      walletCard: {
+        first: WALLET_FIRST,
+        read: async () => (await import('./wallet.ts')).readWalletCard(deps),
+        change: async (view, settings) => (await import('./wallet.ts')).changeWalletCard({ ...deps, sign }, view, settings),
+      },
+      moreCards: {
+        read: async () => (await import('./more.ts')).readCards(deps),
+        once: async (card) => (await import('./more.ts')).makeOnce({ ...deps, sign }, card),
+        end: async (id) => (await import('./more.ts')).endCard({ ...deps, sign }, id),
+        find: async (name) => (await import('./more.ts')).findSharer(deps, name),
+        share: async (card) => (await import('./more.ts')).shareCard({ ...deps, sign }, card),
+        answer: async (ask, yes) => (await import('./more.ts')).answerAsk({ ...deps, sign }, ask, yes),
+      },
+    }),
     approved: live(
       (get) => get(userId) ?? '',
       (get) => {

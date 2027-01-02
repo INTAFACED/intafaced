@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { MemoryLedger, formatAmount, parseAmount, recipes, venueBuilderAccount, venueBuilderFeeReceivable } from '@intafaced/ledger-client';
+import { operatorReverse } from '@intafaced/ledger-client/recipes';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { PlaceUserOrderIntent, UserVenue, UserVenueAccount, VenueIntent } from '@intafaced/venue-contracts';
 import { HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET, type FetchLike } from '@intafaced/venue-hyperliquid';
@@ -132,6 +133,51 @@ describe('claimOwnFees', () => {
     await collect();
     expect(await heldByUs()).toBe(formatAmount(a(first) + a(second)));
     expect((await sim.builderClaims(ours.address)).value).toHaveLength(2);
+  });
+
+  // Catches: a claim of another builder booked as ours, and one whose booking got no answer taken for refused and never booked.
+  it('only our own claims are booked, and one whose booking got no answer is booked by the next run, once', async () => {
+    const fee = await earn(1);
+    await claim();
+    const mine = (await sim.builderClaims(ours.address)).value[0]!;
+    const reader = {
+      venueId: sim.venue.id,
+      claims: async () => [mine, { ...mine, claimId: 'theirs', builder: other.address }].map((one) => ({ ...one, assetId: one.asset })),
+    };
+    for (const arrives of [false, true]) {
+      const answerLost: RecipePoster = {
+        postRecipe: async (call) => {
+          if (arrives) await ledger.postRecipe(call);
+          throw new Error('the answer got lost');
+        },
+      };
+      await expect(collectBuilderFees({ reader, builder: ours.address, ledger: answerLost })).rejects.toThrow('got lost');
+    }
+    expect(await collectBuilderFees({ reader, builder: ours.address, ledger })).toMatchObject({ posted: 1, notOurs: 1, refused: [] });
+    await Promise.all([1, 2].map(() => collectBuilderFees({ reader, builder: ours.address, ledger })));
+    expect([await owedToUs(), await heldByUs()]).toEqual(['0', fee]);
+  });
+
+  // Catches: one booking that was taken back, which keeps every later claim out of our books.
+  it('a claim whose booking was reversed is named on every run, and the ones after it are booked', async () => {
+    await earn(1);
+    await claim();
+    await collect();
+    const booked = ledger.journal().at(-1)!;
+    const first = recipes.builderFeeReceive({
+      venueId: sim.venue.id,
+      claimId: (await sim.builderClaims(ours.address)).value[0]!.claimId,
+      assetId: 'USDC',
+      amount: a(await heldByUs()),
+    });
+    await ledger.post(
+      operatorReverse({ originalTxId: booked.id, entries: first.entries, ordinal: '1', why: 'TEST mistake', caseRef: 'TEST-1' }),
+    );
+    const second = await earn(2, '0.2');
+    await claim();
+    for (let run = 0; run < 2; run += 1)
+      expect(await collect()).toMatchObject({ posted: 1, refused: [{ code: 'ledger.posting_reversed' }] });
+    expect(await heldByUs()).toBe(second);
   });
 
   // Catches: a claim signed by a key that isn't the address's own, or a silence where somebody has to sign.

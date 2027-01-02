@@ -9,7 +9,7 @@ export default {
     'At no known rate a size in dollars is refused, and no figure is shown.',
     'The ticket and its review say the same dollars.',
   ],
-  note: 'Typed dollars become the coin once, in `inCoin`. Adding or taking margin is still typed in the coin.',
+  note: 'Typed dollars become the coin once, in `inCoin`. The largest order of one press is held against dollars too.',
   reads: ['price', 'balance', 'account'],
   changes: ['order'],
   on: { desktop: 'apps/customer/src/next/ui/desk/Review.tsx', phone: 'apps/customer/src/next/ui/phone/sure.tsx' },

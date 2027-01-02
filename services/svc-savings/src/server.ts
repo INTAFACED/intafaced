@@ -29,7 +29,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   const network = await Network.open(settings.network, settings.pool);
   const runner = privateKeyToAccount(settings.runnerKey);
   const borrower = settings.borrowerKey === null ? null : privateKeyToAccount(settings.borrowerKey);
-  if (borrower !== null) await network.practise([runner.address, borrower.address]);
+  if (borrower !== null) await network.practise([runner, borrower]);
   const parts = {
     sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
     network,

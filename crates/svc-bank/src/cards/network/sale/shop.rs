@@ -50,6 +50,27 @@ impl Shop {
                     && v.get("cardCheckout") == Some(&Json::Bool(true))
             })
     }
+    /// One signed call and what it says, with its status. None: nobody knows whether it arrived.
+    pub(crate) fn call(&self, target: &str, body: &Json) -> Option<(u16, Json)> {
+        let body = body.compact();
+        let mut headers = self
+            .sign
+            .sign(&body, "POST", target, "application/json")
+            .ok()?;
+        headers.push(("content-type".into(), "application/json".into()));
+        let response = UreqFetch::new()
+            .fetch(&HttpRequest {
+                method: "POST".into(),
+                url: format!("http://127.0.0.1:{}{target}", self.port),
+                headers,
+                body: Some(body),
+                timeout_ms: Some(2500),
+                refuse_redirect: true,
+            })
+            .ok()?;
+        let said = service_kit::json::parse(&response.body).ok()?;
+        Some((response.status, said))
+    }
     pub(super) fn send(&self, s: &Sale, action: &str) -> Reply {
         let id = Json::str(&s.id);
         let amount = Json::str(format_amount(s.amount()));
@@ -63,8 +84,7 @@ impl Shop {
             "paid" | "declined" => Json::obj([("ref", id), ("outcome", Json::str(action))]),
             "back" => Json::obj([("ref", id), ("id", Json::str(&s.back)), ("amount", amount)]),
             _ => return Reply::Unclear,
-        }
-        .compact();
+        };
         let target = format!(
             "/s2s/v1/sales/{}",
             if matches!(action, "paid" | "declined") {
@@ -73,25 +93,11 @@ impl Shop {
                 action
             }
         );
-        let Ok(mut headers) = self.sign.sign(&body, "POST", &target, "application/json") else {
-            return Reply::Unclear;
-        };
-        headers.push(("content-type".into(), "application/json".into()));
-        let Ok(response) = UreqFetch::new().fetch(&HttpRequest {
-            method: "POST".into(),
-            url: format!("http://127.0.0.1:{}{target}", self.port),
-            headers,
-            body: Some(body),
-            timeout_ms: Some(2500),
-            refuse_redirect: true,
-        }) else {
-            return Reply::Unclear;
-        };
-        let Ok(v) = service_kit::json::parse(&response.body) else {
+        let Some((status, v)) = self.call(&target, &body) else {
             return Reply::Unclear;
         };
         if action == "hold"
-            && matches!(response.status, 400 | 404 | 409)
+            && matches!(status, 400 | 404 | 409)
             && matches!(
                 field(&v, "code"),
                 "get_paid.shut"
@@ -102,7 +108,7 @@ impl Shop {
         {
             return Reply::No;
         }
-        if response.ok()
+        if (200..300).contains(&status)
             && field(&v, "ref") == s.id
             && field(&v, "code") == s.code
             && parse_amount(field(&v, "amount")).ok() == Some(s.amount())

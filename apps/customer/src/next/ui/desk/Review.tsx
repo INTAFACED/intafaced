@@ -10,7 +10,6 @@ import { ifClosed } from '../../base/at-price';
 import {
   aheadAt,
   atStop,
-  atTarget,
   sinceAt,
   STOP_SAYS,
   STOP_WARNING,
@@ -24,6 +23,9 @@ import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
+import { AlsoCancel, GoesLines, WalkedAway } from './Leave';
+import { seenLines, type SeenLines } from '../../base/walked.ts';
+import { leaveTitle } from '../../base/leave-words.ts';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, type Cover, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
@@ -97,16 +99,16 @@ import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
-import { takeReview } from '../../base/warm-review.ts';
+import { openReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents.ts';
 import { marginDone } from '../columns/margin.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/ask-review.ts';
 
-import { notYet } from '../columns/sure.tsx';
+import { notYet, pending, useShifts } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { waitingAfter } from '../columns/waiting.ts';
-import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
+import { becameOf, closed as closes, closedSince, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { GuestDoor, useVisits } from './parts/TakeOver';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
@@ -117,6 +119,7 @@ import { Rungs } from './parts/Ladder';
 import { Card, Window } from './card';
 import { begun, NO_TRAILS, sameTrail, trailShown, validTrail } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
+import { useResized } from '../../base/use-resized.ts';
 import { Affords } from '../columns/afford.tsx';
 import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
 import { TrailField, TrailPicks } from './parts/TrailField';
@@ -137,6 +140,7 @@ const names: Record<Draft['do'], string> = {
   'close all': 'Close all positions',
   protect: 'Edit exits',
   'protect all': 'Set stops',
+  leave: 'Before you walk away',
   'change order': 'Change order',
   'move orders': 'Move orders',
   cancel: 'Cancel order',
@@ -145,28 +149,31 @@ const names: Record<Draft['do'], string> = {
   withdraw: 'Withdraw',
 };
 /** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
-function exitsOf({ market, stop, target, trail, targets }: Extract<Draft, { do: 'protect' }>) {
+function exitsOf(d: Extract<Draft, { do: 'protect' }>, shifts: Preview['shifts']) {
+  const { market, stop, target, trail, targets } = d,
+    yet = pending(d, shifts),
+    puts = yet === 'Not moved yet' ? 'Move' : yet === 'Not changed yet' ? 'Change' : 'Set';
   const coin = base(market);
-  if (targets && stop === 'keep') return `Set ${coin} targets`;
-  if (trail && target === 'keep') return `Let ${coin} stop follow by ${trailShown(trail)}`;
+  if (targets && stop === 'keep') return `${puts} ${coin} take profits`;
+  if (trail && target === 'keep') return `Set ${coin} trailing stop ${trailShown(trail)}`;
   const at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
-    one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `Set ${coin} ${name} to ${at(to)}`);
+    one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `${puts} ${coin} ${name} to ${at(to)}`);
   if (target === 'keep') return one('stop', stop);
-  if (stop === 'keep') return one('target', target);
-  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
-  return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
+  if (stop === 'keep') return one('take profit', target);
+  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : puts} ${coin} stop loss and take profit`;
+  return stop === 'none' ? `Remove ${coin} stop loss, set take profit` : `Remove ${coin} take profit, set stop loss`;
 }
 /** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
 const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
   const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
   return (kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '') + (d.do === 'open' && d.when ? ' stop entry' : '');
 };
-function headline(d: Draft, markets?: readonly Market[]) {
+function headline(d: Draft, markets?: readonly Market[], shifts?: Preview['shifts']) {
   if (d.do === 'move orders' && markets) {
     const m = markets.find((one) => one.id === d.market);
     return moveTitle(d, m?.kind === 'spot' ? `${m.base} coin` : (m?.base ?? d.market));
   }
-  if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
+  if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d, shifts);
   if (d.do === 'close' && d.share === '0.5') return 'Close half';
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
   if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
@@ -175,6 +182,7 @@ function headline(d: Draft, markets?: readonly Market[]) {
   if (d.do === 'ladder') return `${d.side === 'long' ? 'Buy' : 'Sell'} ${base(d.market)} with ${d.count} orders`;
   if (d.do === 'protect all') return `Set ${d.stops.length} stops`;
   if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
+  if (d.do === 'close all' && d.orders) return 'Close all, cancel orders';
   if (d.do === 'close all') {
     const part =
       d.share && cmp(d.share, '1') < 0
@@ -189,7 +197,8 @@ function headline(d: Draft, markets?: readonly Market[]) {
   return names[d.do];
 }
 /** On the button there is room for a number, not for every name: those stand in the title. */
-function pressed(d: Draft) {
+function pressed(d: Draft, shifts?: Preview['shifts']) {
+  if (d.do === 'leave') return leaveTitle(d);
   if (d.do === 'close all') {
     const part =
       d.share && cmp(d.share, '1') < 0
@@ -201,7 +210,7 @@ function pressed(d: Draft) {
     if (d.except?.length)
       return `Close ${part}all but ` + (d.except.length > 1 || base(d.except[0]!).length > 5 ? d.except.length : base(d.except[0]!));
   }
-  return headline(d);
+  return headline(d, undefined, shifts);
 }
 /**
  * "Confirm buy": of an order that opens, the word that says which way it goes stands in the colour of its side. All of it is one line of words beside
@@ -279,6 +288,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
           {v.value && <Pair name="Order value">{cash(v.value)}</Pair>}
         </>
       )}
+      {d.do === 'close' && d.lasts === 'maker only' && <Pair name="Fill">Post only</Pair>}
       {d.do === 'ladder' && (
         <>
           <Pair name="Limit orders">
@@ -323,10 +333,14 @@ const opening = (d: Draft): d is Opens => d.do === 'open' || d.do === 'ladder';
 type Exits = Partial<Pick<Opens, 'stop' | 'cover' | 'size'>>;
 function Confirm({
   sealed,
+  resized,
   send,
   busy,
   says,
   hold,
+  asked,
+  seen,
+  to,
   instead,
   turning,
   no,
@@ -337,8 +351,12 @@ function Confirm({
   /** Where it is, while it is on its way. */
   says: (now: number) => string;
   sealed: Reviewed;
+  /** Its size went with the price since it was read first. Only said: nothing waits for it. */ resized: string | null;
   send: (onStart: () => void) => void;
   busy: boolean;
+  /** Everything that was offered, also what was taken out since. */ asked: Draft;
+  /** The words of each of those lines. */ seen: SeenLines;
+  /** Asks for this one in its place. */ to: (next: Draft) => void;
   /** Asks for the same order with another stop or a smaller size. */ instead: (change: Exits) => void;
   turning: boolean;
   /** Why that can't be. */ no: string | null;
@@ -518,6 +536,7 @@ function Confirm({
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
   const summary = marketReview(sealed);
   const details = orderSummary(sealed);
+  const yet = pending(d, v.shifts);
   const { makes: stopResult, other, reach } = reviewStop(d, v, !!summary);
   const aim = targetOf(v);
   const several = severalOf(current) > 1;
@@ -589,6 +608,7 @@ function Confirm({
           {dollars(change)}
         </p>
       ))}
+      {resized && <p>{resized}</p>}
       <p className="statement" ref={said} tabIndex={-1}>
         {details?.title ?? summary?.title ?? dollars(reviewLine(sealed))}
       </p>
@@ -643,6 +663,8 @@ function Confirm({
         )}
         {summary && <Pair name="Est. fill">{price(v.price)}</Pair>}
         {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
+        {asked.do === 'leave' && <GoesLines asked={asked} sealed={sealed} seen={seen} to={to} still={busy || turning} />}
+        <AlsoCancel draft={d} to={to} still={busy || turning} />
         {(opening(d) || d.do === 'protect') && (
           <>
             {stays && (
@@ -739,13 +761,23 @@ function Confirm({
                   : reviewGuardCap
               }
             >
-              {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">{reviewNoStop}</span>}
+              {left.stop ? <span className={tone(stopResult)}>{makes(stopResult)}</span> : <span className="warn">{reviewNoStop}</span>}
             </Pair>
+            {left.stop && other && (
+              <Pair name={other.label(price(other.price))}>
+                <span className={tone(other.makes)}>{makes(other.makes)}</span>
+              </Pair>
+            )}
             {left.stop && since('stop')}
             {v.targets && <TargetResults list={v.targets} m={m} />}
             {left.target && !v.targets && (
               <Pair name={'Take profit ' + price(left.target) + told('target', ' · est.')}>
-                <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
+                <span className={tone(aim.makes)}>{makes(aim.makes)}</span>
+              </Pair>
+            )}
+            {left.target && !v.targets && aim.limit && (
+              <Pair name={STOP_SAYS.limit(price(aim.limit.price))}>
+                <span className={tone(aim.limit.makes)}>{makes(aim.limit.makes)}</span>
               </Pair>
             )}
           </>
@@ -852,7 +884,7 @@ function Confirm({
             'Checking the order…'
           ) : (
             <>
-              {notYet(d) ? 'Not set yet · ' : ''}
+              {yet ? `${yet} · ` : ''}
               {stale ? (
                 priceBehind && online && val(account) != null && (d.do === 'open' || d.do === 'ladder' || d.do === 'flip') ? (
                   'Waiting for a fresh price. Check your connection and device time.'
@@ -883,8 +915,8 @@ function Confirm({
             'Sending…'
           ) : (
             <>
-              {d.do === 'protect' || d.do === 'protect all' ? (
-                pressed(whatGoes(d, v))
+              {d.do === 'protect' || d.do === 'protect all' || d.do === 'leave' ? (
+                pressed(whatGoes(d, v), v.shifts)
               ) : (
                 <Confirms what={pressed(d) + sortOf(d, val(listed))} side={!!opens} />
               )}{' '}
@@ -1089,7 +1121,8 @@ function Receipt({
     d.do !== 'open' ||
     d.kind !== 'limit' ||
     (answer.result === 'accepted' && sealed.preview.size && cmp(later?.size ?? answer.filled, sealed.preview.size) === 0);
-  if (closedByExit || (fresh && !pos && stood === 'open')) stands('gone');
+  // After a close one look without the position proves nothing: it may be listed again. What is left of it has its own evidence, in `Rest`.
+  if (closedByExit || (fresh && !pos && stood === 'open' && d.do !== 'close')) stands('gone');
   // A reversal closes one position on its way: only the one on the other side is its own.
   else if (complete && pos && stood === null && !(d.do === 'flip' && pos.side === beforeSide)) stands('open');
   const staleSide = val(positions)?.find((r) => r.market === market)?.side;
@@ -1301,6 +1334,7 @@ function Receipt({
     );
   if (d.do === 'ladder') return <Laddered out={out} sealed={sealed} close={close} />;
   if (d.do === 'move orders') return <Moved out={out} close={close} />;
+  if (d.do === 'leave') return <WalkedAway out={out} close={close} />;
   if (d.do === 'protect all')
     return <Guarded out={out} list={sealed.preview.guards ?? []} endOf={endOf} positions={positions} close={close} />;
   // What filled is open, and the stop that came with it isn't there: the next step is that stop, not a list of answers.
@@ -1315,7 +1349,17 @@ function Receipt({
       : null;
   if (lost) return <Bare pos={lost.mine} stop={lost.stop} close={close} filled={lost.words} />;
   if (d.do === 'close all' && out.parts?.length)
-    return <Cleared draft={d} out={out} flat={!!flat} partial={!!d.share && cmp(d.share, '1') < 0} since={since} close={close} />;
+    return (
+      <Cleared
+        draft={d}
+        out={out}
+        shut={sealed.preview.closes?.map((one) => one.market)}
+        flat={!!flat}
+        partial={!!d.share && cmp(d.share, '1') < 0}
+        since={since}
+        close={close}
+      />
+    );
   return (
     <div className="receipt" role="status">
       {plain && !coinStop && <Leaves close={close} />}
@@ -1350,6 +1394,8 @@ function Receipt({
           read={orders.is === 'known' && orders.at >= since}
           made={made}
           records={!!p.records}
+          gone={closedSince(made.record, val(records) ?? null)}
+          early={early && since > 0}
         />
       )}
       {!less && !coinStop && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
@@ -1392,7 +1438,7 @@ function Receipt({
             </p>
           )}
           {pos && d.do === 'open' && d.targets && severalOf(pos, 'target') === d.targets.length && (
-            <Pair name="Targets">
+            <Pair name="Take profits">
               <span className="pos">{d.targets.length} · Active</span>
             </Pair>
           )}
@@ -1486,6 +1532,8 @@ function Rest({
   read,
   made,
   records,
+  gone,
+  early,
 }: {
   b: string;
   left: Extract<Outcome, { result: 'accepted' }>['left'];
@@ -1493,8 +1541,19 @@ function Rest({
   /** The orders were read after it. */ read: boolean;
   made: Made;
   records: boolean;
+  /** The exchange lists the order that closed what was left. */ gone: boolean;
+  /** The answer has only just come, and what it says is left is the newest there is. */ early: boolean;
 }) {
-  const now = pos && left && pos.side === left.side && cmp(pos.size, left.size) === 0 ? pos : null;
+  const same = pos && left && pos.side === left.side && cmp(pos.size, left.size) === 0,
+    // One that began after this fill is another trade, also with exactly this size.
+    another = !!pos?.openedAt && !!made.record && pos.openedAt > made.record.at,
+    now = same && !another && !gone ? pos : null,
+    /** It was seen as it was left. From then on a list without it makes the amount one of the past, and never proves a close. */ [
+      seen,
+      sees,
+    ] = useState(false);
+  if (now && !seen) sees(true);
+  const stands = now || (early && !seen && !another && !gone);
   return (
     <div className="facts">
       {records && (made.reads || (made.record && closes(made.record))) ? (
@@ -1502,9 +1561,19 @@ function Rest({
           {made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : made.reads ? 'Checking' : 'Not known'}
         </Pair>
       ) : null}
-      <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
-      <Pair name={stopCap(left?.side ?? now?.side)}>{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
-      <Pair name="Take profit">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
+      {(left || !gone) && (
+        <Pair name={!left ? 'Still open' : stands ? 'Still ' + left.side : 'Open after fill'}>
+          {left ? units(left.size) + ' ' + b : 'Checking'}
+        </Pair>
+      )}
+      {gone ? (
+        <Pair name="Position">Closed since this order</Pair>
+      ) : (
+        <>
+          <Pair name={stopCap(left?.side ?? now?.side)}>{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
+          <Pair name="Take profit">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
+        </>
+      )}
       {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
     </div>
   );
@@ -1549,6 +1618,7 @@ const NOTRADES: NonNullable<Plug['trades']> = none;
 function Cleared({
   draft,
   out,
+  shut,
   flat,
   partial,
   since,
@@ -1556,6 +1626,8 @@ function Cleared({
 }: {
   draft: Draft;
   out: Extract<Outcome, { result: 'accepted' }>;
+  /** The markets where a trade was to close. In the others of this press only orders were cancelled. */ shut:
+    readonly string[] | undefined;
   flat: boolean;
   partial: boolean;
   since: number;
@@ -1586,11 +1658,13 @@ function Cleared({
       : { ...r, words: end.words, ended: true, gone };
   });
   const open = parts.filter((r) => r.state !== 'done'),
-    earned = out.earned ?? (parts.every((r) => r.result != null) ? add(...parts.map((r) => r.result!)) : null),
-    ended = trades?.filter((t) => t.closedAt >= since && parts.some((r) => r.market === t.market)),
+    closes = parts.filter((r) => !shut || shut.includes(r.market)),
+    only = closes.length < parts.length,
+    earned = out.earned ?? (closes.length && closes.every((r) => r.result != null) ? add(...closes.map((r) => r.result!)) : null),
+    ended = trades?.filter((t) => t.closedAt >= since && closes.some((r) => r.market === t.market)),
     // Only where the trades behind it are read, one for each close, and come to the sum that stands above.
     paid =
-      !partial && !open.length && earned != null && ended?.length === parts.length && cmp(add(...ended.map((t) => t.result)), earned) === 0
+      !partial && !open.length && earned != null && ended?.length === closes.length && cmp(add(...ended.map((t) => t.result)), earned) === 0
         ? ended
         : null;
   return (
@@ -1603,11 +1677,11 @@ function Cleared({
       )}
       <p className={open.length ? 'warn' : ''}>
         {open.length
-          ? open.length + (open.length === 1 ? ' close' : ' closes') + ' to check'
+          ? open.length + (only ? '' : open.length === 1 ? ' close' : ' closes') + ' to check'
           : flat && !partial
             ? 'No open positions or orders'
-            : parts.length +
-              (parts.length === 1
+            : closes.length +
+              (closes.length === 1
                 ? partial
                   ? ' position reduced'
                   : ' position closed'
@@ -1616,17 +1690,25 @@ function Cleared({
                   : ' positions closed')}
       </p>
       <div className="facts">
-        {[...open, ...parts.filter((r) => r.state === 'done')].map((r) => {
+        {[...open, ...parts.filter((r) => r.state === 'done')].map((r, i) => {
           const pos = positions?.find((x) => x.market === r.market);
           return r.state === 'done' ? (
             <Pair
-              key={r.market}
+              key={r.market + i}
               name={(r.result != null && r.words.endsWith(' closed') ? 'Last close · ' : '') + r.words.replace(/ closed$/, '')}
             >
-              {r.result != null ? <b className={tone(r.result)}>{cash(r.result, true)}</b> : partial ? 'Reduced' : 'Closed'}
+              {r.result != null ? (
+                <b className={tone(r.result)}>{cash(r.result, true)}</b>
+              ) : !closes.includes(r) ? (
+                'Done'
+              ) : partial ? (
+                'Reduced'
+              ) : (
+                'Closed'
+              )}
             </Pair>
           ) : (
-            <div key={r.market}>
+            <div key={r.market + i}>
               <Pair name={<b>{base(r.market)}</b>}>
                 {pos ? (
                   <button className="minor" onClick={() => popup({ edit: pos })}>
@@ -1780,6 +1862,7 @@ function Looks({ draft }: { draft: Draft }) {
 }
 /** No review yet. What the person can allow right here is the button, and then the same order is reviewed again: nothing is typed twice. */
 function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; close: () => void; again: () => void }) {
+  const shifts = useShifts(usePlug(), draft);
   const [asking, ask] = useState(false),
     { next } = why,
     { ref, ...permit } = useMeant(
@@ -1803,7 +1886,7 @@ function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; clos
   return (
     <>
       <p className="statement" role="alert">
-        {dollars(why.again ? triesAgain(why.words, notYet(draft) ?? undefined) : why.words)}
+        {dollars(why.again ? triesAgain(why.words, notYet(draft, shifts(null)) ?? undefined) : why.words)}
       </p>
       {why.again ? (
         <button className="primary" onClick={again}>
@@ -1899,11 +1982,18 @@ export function Review({
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, []);
-  const [revision, revise] = useState(0),
-    /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0);
+  const [seen] = useState(seenLines),
+    [revision, revise] = useState(0),
+    /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0),
+    /** Counts what was asked for anew after an answer: nothing of before is compared with it. */ [turn, anew] = useState(0);
   /** How long the last review took, and the one that stood here before it was read again. */
   const lasted = useRef(0),
     was = useRef<{ is: Reviewed; until: number } | null>(null);
+  const sizeMoved = useResized(
+    sealed && !('refused' in sealed) ? sealed : null,
+    'market' in draft && draft.market ? base(draft.market) : '',
+    turn,
+  );
   const activeDraft = sealed && !('refused' in sealed) ? sealed.draft : draft;
   const quoteMarket = 'market' in activeDraft ? activeDraft.market : null;
   const quoteSource = useMemo<Live<Quote>>(() => (quoteMarket ? p.quote(quoteMarket) : NOT_YET), [p, quoteMarket]);
@@ -1939,8 +2029,13 @@ export function Review({
       if (!size) return refuse('The sizes of these orders can’t be kept right now. Try again in a moment.');
       next.size = size;
     }
-    const n = ++wish.current;
     if (change.stop && change.stop !== 'none') offered.current = true;
+    to(next);
+  }
+  /** What somebody takes out of a review, or puts back, is read again as a whole before it can be confirmed. */
+  function to(next: Draft) {
+    if (lock.current || out) return;
+    const n = ++wish.current;
     turns(true);
     refuse(null);
     const answer = (v: Reviewed | Refused) => {
@@ -1962,7 +2057,7 @@ export function Review({
     let alive = true;
     const from = Date.now();
     was.current = null;
-    const pending = (revision === 0 ? takeReview(p, meant.current.is, 'lasts') : null) ?? p.review(meant.current.is, 'lasts');
+    const pending = revision === 0 ? openReview(p, meant.current.is, 'lasts') : p.review(meant.current.is, 'lasts');
     void pending.then(
       (v) => {
         lasted.current = Date.now() - from;
@@ -2045,6 +2140,7 @@ export function Review({
   function again() {
     lock.current = false;
     result(null);
+    anew((i) => i + 1);
     refresh();
   }
   async function send(onStart: () => void) {
@@ -2155,7 +2251,9 @@ export function Review({
     // Only by the names of this press, and only on the account that sent it. An answer for the same market, even of the same moment, is another press's.
     late = out?.result === 'unanswered' && !anotherAccount && !accountUnread ? answersTo(out.presses, told) : undefined;
   // What did reach the exchange can be a step before the order, so this never says that the order went through: the words below do.
-  const goes = sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft,
+  const shifts = useShifts(p, draft);
+  const ready = sealed && !('refused' in sealed) ? sealed : null,
+    goes = ready ? whatGoes(ready.draft, ready.preview) : draft,
     title = late
       ? late.some((one) => one.reached)
         ? 'Exchange answered'
@@ -2169,7 +2267,7 @@ export function Review({
               ? 'Not sent'
               : 'Declined'
             : 'Unconfirmed'
-        : 'Review · ' + headline(goes, listed) + sortOf(goes, listed);
+        : 'Review · ' + headline(goes, listed, shifts(ready)) + sortOf(goes, listed);
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
   const final = late
@@ -2194,7 +2292,9 @@ export function Review({
         <OtherAccount close={close} />
       ) : out ? (
         <Receipt
-          accountUnread={sealed.draft.do === 'open' && accountUnread}
+          accountUnread={
+            (sealed.draft.do === 'open' && accountUnread) || (sealed.draft.do === 'close' && (anotherAccount || accountUnread))
+          }
           brought={brought}
           since={sentAt.current}
           beforeSide={heldSide.current}
@@ -2208,10 +2308,14 @@ export function Review({
           hold={revision === 0 ? hold : undefined}
           key={`${revision}.${other}`}
           tab={!offered.current}
+          asked={draft}
+          seen={seen}
+          to={to}
           instead={instead}
           turning={turning}
           no={no}
           sealed={sealed}
+          resized={sizeMoved}
           send={send}
           busy={busy}
           says={says}
@@ -2225,7 +2329,7 @@ function OtherAccount({ unanswered = false, close }: { unanswered?: boolean; clo
     <div className="receipt" role="status">
       <p>
         {unanswered
-          ? 'This was sent from your other account and has no answer yet. Don’t send it again. Switch back to that account to see what became of it.'
+          ? 'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.'
           : 'Switch back to the account that placed this order to see its receipt.'}
       </p>
       <button className="primary" onClick={close}>
@@ -2256,6 +2360,14 @@ export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) 
     </Window>
   );
 }
+/** An Enter that came before the figures: it opens the review of exactly that amount as soon as they stand, and a refusal ends it. */
+function Early({ answer, open, forget }: { answer: 'stands' | 'refused' | null; open: () => void; forget: () => void }) {
+  const end = useEffectEvent(() => (answer === 'stands' ? open() : forget()));
+  useEffect(() => {
+    if (answer) end();
+  }, [answer]);
+  return null;
+}
 export function EditMargin({ r }: { r: Position }) {
   const p = usePlug(),
     { review } = useShell(),
@@ -2264,7 +2376,9 @@ export function EditMargin({ r }: { r: Position }) {
     current = currentPosition(positions, r.market);
   const [change, setChange] = useState<'add' | 'take'>('add'),
     [amount, write] = useState(''),
-    [max, follow] = useState(false);
+    [max, follow] = useState(false),
+    /** The change and amount that an Enter asked for while its figures were still on their way. */
+    [early, press] = useState<string | null>(null);
   const setAmount = (value: string, useMax = false) => {
     follow(useMax);
     write(value);
@@ -2299,6 +2413,8 @@ export function EditMargin({ r }: { r: Position }) {
     shares = adding ? ['0.25'] : ['0.25', '0.5'],
     maxText = own && usd(noBetter(own.most));
   if (max && own && valid(own.most) && own.most !== amount) write(own.most);
+  const asked = change + ' ' + amount,
+    refused = v.problems.some((problem) => problem.weight === 'stops' && !problem.reading);
   const chip = (label: string, pick: string, title = cash(pick)) => (
     <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick, label === 'Max')}>
       {label}
@@ -2311,11 +2427,24 @@ export function EditMargin({ r }: { r: Position }) {
         className="marginEdit"
         // Even a decimal point that leaves the amount unchanged ends Max.
         onInput={() => follow(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.repeat && !after && !refused && amount && e.target instanceof HTMLInputElement) press(asked);
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           if (after) review(draft);
         }}
       >
+        {early === asked && (
+          <Early
+            answer={after ? 'stands' : refused ? 'refused' : null}
+            open={() => {
+              press(null);
+              review(draft);
+            }}
+            forget={() => press(null)}
+          />
+        )}
         <Tabs
           label="Margin change"
           kind="segment"
@@ -2522,7 +2651,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
               onPointerEnter={TargetRow.near}
               onClick={() => targets.more(target)}
             >
-              + Another target
+              + Add take profit
             </button>
             {targets.fields.length > 0 && <TargetsLeft targets={targets} />}
           </div>
@@ -2554,7 +2683,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           Cover all of it
         </button>
       )}
-      {tooLate(current ?? r, shownStop) && (
+      {valid(shownStop) && tooLate(current ?? r, shownStop) && (
         <p role="status" className="warn">
           This {stopNoun(r.side)} doesn’t clear liquidation at {price((current ?? r).liquidation)}.
         </p>
@@ -2669,7 +2798,7 @@ function EditOrder({ r }: { r: Order }) {
     <Card typed title={'Change ' + base(r.market) + ' ' + r.kind}>
       {r.waitsFor && <p className="warn">This exit waits for an entry fill.</p>}
       {r.stop && <Pair name="Attached stop">{price(r.stop)}</Pair>}
-      {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}
+      {r.target && <Pair name="Attached take profit">{price(r.target)}</Pair>}
       {r.kind === 'limit' && valid(size) && cmp(size, r.size) > 0 && <p className="warn">Use a new order to increase size.</p>}
       {trail && r.role !== 'entry' ? (
         <TrailField m={m} side={side} trail={trail} at={follows.at} away={follows.away} countIn={follows.countIn} />

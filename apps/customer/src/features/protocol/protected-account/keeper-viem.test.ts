@@ -5,6 +5,7 @@ import { callData, recoveryTyped, showKey, signCall, standingTyped, warnTyped, w
 
 const at = (n: number) => `0x${String(n).padStart(40, '0')}`;
 const [SAFE, TOKEN, TO] = [at(1), at(2), at(3)];
+const TERMS = { token: TOKEN, perDay: 2n, total: 3n, until: 9, payees: [at(8)] };
 const START = { daily: at(4), guardians: [], threshold: 0, overrule: 0, heir: null, silence: 0, limits: [] };
 
 describe('what the contract is asked', () => {
@@ -22,6 +23,9 @@ describe('what the contract is asked', () => {
     [{ do: 'leave', safe: SAFE, to: TO }, '0x8ec750bb'],
     [{ do: 'alive', safe: SAFE }, '0xeff08672'],
     [{ do: 'stop', safe: SAFE, deadline: 5, signatures: [{ signer: at(6), signature: '0x01' }] }, '0x9c93f914'],
+    [{ do: 'stop all', safe: SAFE }, '0xfcabadd6'],
+    [{ do: 'allow', safe: SAFE, who: TO, terms: TERMS }, '0x2b35c920'],
+    [{ do: 'daily with', safe: SAFE, daily: TO, terms: TERMS }, '0x25a186eb'],
     [{ do: 'take', safe: SAFE, start: START }, '0x823de05b'],
     [{ do: 'accept', safe: SAFE }, '0x9f005920'],
     [{ do: 'inherit', safe: SAFE }, '0x00cbe563'],

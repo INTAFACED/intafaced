@@ -15,6 +15,8 @@ mod bill_wait;
 mod friday;
 #[path = "automations_pay_yourself_db/monthly.rs"]
 mod monthly;
+#[path = "automations_pay_yourself_db/this_week.rs"]
+mod this_week;
 
 use crate::support;
 
@@ -275,6 +277,7 @@ fn bank_with(db: &TestDb, rail: bool, partner: TestPartner) -> Bank {
     let mut automations = AutomationsWiring::none();
     automations.pay_yourself = pay_yourself::Wiring {
         realised: Some(Box::new(trade.clone())),
+        to_wallet: false,
     };
     let door = BankDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
@@ -1940,6 +1943,58 @@ fn an_answer_lost_with_the_phone_can_finish_only_for_the_proved_withdrawal_and_w
         record(&b, ADA, &first[0].0, OWNER, "197", "51").code(),
         "bank.pay_yourself_conflict"
     );
+}
+
+// Catches: a week that somebody brought into their own wallet offered to them again, or one that went to a stranger counted as theirs.
+#[test]
+fn a_payday_in_the_own_wallet_closes_the_week_once() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    b.trade.answers(realised("200", &[(OWNER, "200")]));
+    set_now("2026-11-20T00:00:01Z");
+    let tick = || {
+        b.door
+            .automations_deps(clock(), pay_yourself::run_weekly)
+            .unwrap();
+    };
+    tick();
+    let first = moves(&db, ADA);
+    assert_eq!(first[0].3, "51.00");
+    // Nobody pressed: it is still there on Monday, and nothing moved.
+    set_now("2026-11-23T09:00:00Z");
+    tick();
+    assert_eq!(moves(&db, ADA), first);
+    let arrives_at = |place: &str| {
+        settled(&b, &first[0].0, "197", "51");
+        b.trade.1.lock().unwrap().as_mut().unwrap().2.destination = place.into();
+        tick();
+    };
+    arrives_at(OTHER_OWNER);
+    assert_eq!(moves(&db, ADA), first);
+    arrives_at(OWNER);
+    arrives_at(OWNER);
+    let sent = moves(&db, ADA);
+    assert_eq!(
+        sent,
+        vec![(
+            first[0].0.clone(),
+            "rule".into(),
+            "sent".into(),
+            "51.00".into()
+        )]
+    );
+    // The same wins bring no second payday a week later.
+    set_now("2026-11-27T00:00:01Z");
+    tick();
+    assert_eq!(moves(&db, ADA), sent);
 }
 
 fn settled(b: &Bank, key: &str, nonce: &str, amount: &str) {

@@ -12,6 +12,7 @@ export default {
     'guardians',
     'heir',
     'inheritance',
+    'allowance',
     'freeze',
     'freeze my account',
     'frozen',
@@ -31,7 +32,8 @@ export default {
           steps: [
             'Type `freeze` in Search, and press Enter. If it asks for your password, type it.',
             'Hold **Hold to freeze**. Every device is signed out, this one too.',
-            'If you think a stranger was in, type `somebody got in` instead. That also goes through what they could have changed.',
+            'With protected money here, your device asks for your face or finger once: that signs the stop on the network.',
+            'If you think a stranger was in, type `somebody got in` instead. It also shows what they could have changed.',
           ],
         },
       ],
@@ -39,7 +41,7 @@ export default {
     {
       title: 'Do this today',
       has: [
-        'Open your account and press **Add a passkey**. You need it, or an authenticator, to open a frozen account again by yourself. Without one, only support can do it.',
+        'Open your account and press **Add a passkey**. It, or an authenticator, opens a frozen account again. Without one, only support can.',
       ],
     },
     {
@@ -47,15 +49,15 @@ export default {
       has: [
         {
           facts: [
-            ['It stops', 'new orders, payments and bills. They aren’t caught up later: you say yes again.'],
+            ['It stops', 'new orders, payments and bills. You say yes again later.'],
+            ['It doesn’t stop', 'your open trades. Their [stop loss](stop-loss) stays at the exchange, and you can still close them.'],
             [
-              'It doesn’t stop',
-              'your open trades. Their [stop loss](stop-loss) stays at the exchange, and you can still close them at the market.',
+              'It stops on the network too',
+              'your protected money: its everyday wallet, every allowance and everything pending, if its main key or that wallet is open here. Only your main key names a wallet again.',
             ],
-            ['It can’t reach', 'what has left already, or a thief who has the key of your wallet itself.'],
+            ['It can’t reach', 'what has left already, or what somebody takes out of a wallet whose key they have.'],
           ],
         },
-        'The page lists what goes on and what doesn’t for your own account.',
       ],
     },
     {
@@ -63,16 +65,17 @@ export default {
       has: [
         {
           facts: [
+            ['Your everyday wallet', 'pays out of it, up to your daily limit. Stolen, it can take no more than that a day.'],
+            ['Your main key', 'does everything else. It is made on your phone, and we don’t have it.'],
+            ['Your friends', 'bring you back. Of four, two are enough if you lose the phone, and three if somebody stole your main key.'],
             [
-              'Your everyday wallet',
-              'pays out of it, up to the limit you chose for a day. If that wallet is stolen, this is the most it can take in a day.',
+              'Allowances',
+              'let a person or an app take money by itself: so much a day and in all, until a day you choose and, if you like, only to named shops. All together stay under your daily limit.',
             ],
-            ['Your main key', 'does everything else. It is made on your phone with your face or finger, and we don’t have it.'],
-            ['Your friends', 'bring you back if you lose the phone. Several of them have to agree.'],
-            ['Your heir', 'can ask for it after a long silence. You can stop that by showing that you are there.'],
+            ['Your heir', 'can ask for it after a long silence. One press of yours stops that.'],
           ],
         },
-        'Larger steps wait before they happen, so that you can stop one that wasn’t yours.',
+        'Anything larger than the limit waits first. If it wasn’t yours, stop it before it goes out.',
       ],
     },
     {
@@ -81,9 +84,9 @@ export default {
         {
           steps: [
             'Open Money and press **Protected money**, or type `protected money` in Search.',
-            'On a laptop, choose the **Daily limit** and how many **Friends**. The table shows what happens on each bad day, and after how long. Then point your phone’s camera at the code.',
+            'On a laptop, choose the **Daily limit** and **Friends**. The table shows how each bad day ends. Then point your phone’s camera at the code.',
             'On the phone, press **Create main key**. It asks for your face or finger twice.',
-            'Name three friends or more, and hold to protect. Of three, two bring you back, so you can lose one.',
+            'Name your friends, and hold to protect. Four are best, three the fewest.',
           ],
         },
       ],
@@ -96,10 +99,10 @@ export default {
             ['It doesn’t cover', 'money in trading, or what lies in the everyday wallet itself.'],
             [
               'With the app closed, we warn only you.',
-              'Turn notifications on at your protected money. Your friends and your heir hear of it only while their app is open.',
+              'Turn notifications on there. Friends and heir hear of it only while their app is open.',
             ],
-            ['No outside expert has checked the contract yet.', 'The page says so too.'],
-            ['While the money isn’t real, the waits are minutes.', 'With real money they will be days.'],
+            ['No outside expert', 'has checked the contract yet.'],
+            ['The waits are minutes', 'while the money isn’t real. With real money, days.'],
           ],
         },
       ],

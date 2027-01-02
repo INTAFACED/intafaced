@@ -113,6 +113,26 @@ describe('every fill stands somewhere', () => {
     ]);
     expect(apart).toBe(a('-7.4'));
   });
+
+  // Catches: a short that ended seconds after the hour called whole with nothing paid, while the day's one row holds it and a long.
+  it('and a day’s row of a long and a short is neither’s', () => {
+    const day = Date.parse('2026-12-01T00:00:00Z');
+    const { whole } = tradesOf(
+      [
+        fill('sell', '1', '0', day + 4.5 * HOUR),
+        fill('buy', '1', '-1', day + 5 * HOUR + 5_000, { made: a('5') }),
+        fill('buy', '1', '0', day + 8.5 * HOUR),
+        fill('sell', '1', '1', day + 10.5 * HOUR, { made: a('5') }),
+      ],
+      NO_COINS,
+    );
+    const { of, apart } = fundingFor(whole, [paid(day, '-3', { samples: 3 })]);
+    expect(whole.map((one) => of.get(one))).toEqual([
+      { heldPaid: ZERO, whole: false },
+      { heldPaid: ZERO, whole: false },
+    ]);
+    expect(apart).toBe(a('-3'));
+  });
 });
 
 describe('reading a public address', () => {

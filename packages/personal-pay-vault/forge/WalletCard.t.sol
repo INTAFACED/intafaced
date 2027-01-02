@@ -64,6 +64,15 @@ contract WalletCardTest is WithUsdc {
         pay(1, DOLLAR, false);
     }
 
+    function testConfirmationCannotInvalidateAnOwnerSignedFreeze() public {
+        terms.frozen = true;
+        terms.version = guard.read(id).version;
+        bytes memory freeze = signed(OWNER, guard.termsDigest(terms));
+        pay(1, 51 * DOLLAR, true);
+        guard.configure(terms, freeze);
+        require(guard.read(id).frozen && guard.read(id).spent == 51 * DOLLAR);
+    }
+
     function testSixthSmallPaymentNeedsOwnerEvenAfterChangeAndMidnight() public {
         for (uint256 i = 1; i <= 5; ++i) pay(i, DOLLAR, false);
         change(true);

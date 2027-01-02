@@ -8,6 +8,7 @@ import { createSay } from '../../live/say/index.ts';
 import { month, none as emptyLists, NOW, passed, hash } from '../../live/money/month.testkit.ts';
 import { movedOf, type Left } from '../../live/money/moved.ts';
 import { movesOf, peopleOf } from '../../live/money/moves.ts';
+import type { Row } from '../../base/command/index.ts';
 import type { AloneRun } from '../../plug/alone.ts';
 import type { Also, AlsoRun } from '../../plug/also.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
@@ -36,7 +37,7 @@ import { Moves } from '../columns/coin.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { ANY_COINS } from '../../base/total.ts';
 import { countedOf, uncountedWords } from '../sheet/rows.ts';
-import { asked } from './asked.tsx';
+import { asked, footOf } from './asked.tsx';
 import { bringManual } from '../../base/manual.ts';
 import { formsOf } from './stage-ask.ts';
 
@@ -202,14 +203,14 @@ describe('a place that couldn’t be read', () => {
     blind = plug({ trading: unread });
 
   it.each([
-    ['how much bitcoin do I have', 'How much Bitcoin you own isn’t known now', 'You own 0.049 BTC, worth $2,450.00'],
+    ['how much bitcoin do I have', 'Your Bitcoin balance is unknown right now', 'You own 0.049 BTC, worth $2,450.00'],
     ['how much ethereum do I have', 'What could be read: 0.00091 ETH, worth $1.82', 'You own 0.92891 ETH, worth $1,857.82'],
     ['how much cash do i have', 'What could be read: $3.00 in dollars', 'You have $43.00 in dollars'],
     ['how much money do i have', 'What could be read: $4.82', 'You have $4,350.82'],
-    ['when did i buy btc', 'How much Bitcoin you own isn’t known now', 'When your BTC was bought isn’t known here'],
+    ['when did i buy btc', 'Your Bitcoin balance is unknown right now', 'When your BTC was bought isn’t known here'],
     [
       'how much did i make on btc',
-      'No BTC trade of yours is booked. How much of it you own isn’t known now',
+      'No BTC trade of yours is booked. Your balance of it is unknown right now',
       'You own 0.049 BTC, and no trade of it is booked',
     ],
     ['what if eth drops 20%', 'What that does to your ETH can’t be counted right now', 'If Ethereum falls 20%, you lose $371.56'],
@@ -242,14 +243,14 @@ describe('a place that couldn’t be read', () => {
     expect(title(one, 'how much eth do i have')).toMatch(/^What could be read: /);
     // the list of its coins didn't come: any coin could lie there
     expect(title(plug({ trading: trading(), wallet: [{ ...wallet[0]!, unread: [ANY_COINS] }] }), 'how much btc do i have')).toBe(
-      'How much Bitcoin you own isn’t known now',
+      'Your Bitcoin balance is unknown right now',
     );
   });
   it('says so where something is sold or ends by itself', () => {
     const forms = (p: Plug, line: string) => formsOf(p, line).map((x) => x.title);
-    expect(forms(blind, 'sell btc')).toEqual(['How much Bitcoin you have isn’t known now']);
-    expect(forms(blind, 'sell eth')).toEqual(['How much Ethereum you have isn’t known now']);
-    expect(forms(blind, 'stop btc 40000')).toEqual(['How much Bitcoin you have isn’t known now']);
+    expect(forms(blind, 'sell btc')).toEqual(['Your Bitcoin balance is unknown right now']);
+    expect(forms(blind, 'sell eth')).toEqual(['Your Ethereum balance is unknown right now']);
+    expect(forms(blind, 'stop btc 40000')).toEqual(['Your Bitcoin balance is unknown right now']);
     expect(forms(plug({ trading: trading() }), 'sell btc')).toEqual(['You have no Bitcoin to sell']);
     const spot = { ...BTC, id: 'BTC-USDC', kind: 'spot' as const, sizeStep: '0.001', minValue: '10' },
       line = ({ holdings, money, positions, account }: Plug) =>
@@ -302,10 +303,22 @@ it('tells the same figures when they are known', () => {
     const said = asked({ ...held, ...part }, falls, false);
     expect(said?.title).toBe('What that does to your BTC can’t be counted right now');
     expect(JSON.stringify(said)).not.toMatch(/\$|ends at its stop/);
-    expect(said?.lines.at(-1)).toMatchObject({ words: 'Closed by force', text: 'can’t be ruled out' });
+    expect(said?.lines.at(-1)).toMatchObject({ words: 'Liquidation', text: 'can’t be ruled out' });
   }
   expect(title({ ...lit, orders: staleRows([]) }, falls)).toBe('If Bitcoin falls 20%, you lose $1,000.00');
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
+  // Catches: that same price in place of the line that says it was given two sides.
+  const words = 'Two sides: long and short. Keep one.',
+    said: Said = { draft: null, parts: [], problems: [{ field: 'market', words, weight: 'stops' }], next: [] },
+    told = (off: string) =>
+      asked(
+        { ...lit, say: () => said },
+        'long btc 1000 and sell half at 70000',
+        false,
+        partial<Row>({ id: 'line', off, thing: { is: 'line', said } as never }),
+      );
+  expect(told('Say how much.')?.title).toBe('Bitcoin is up 1.23% in 24 hours');
+  expect(told(words)).toBeNull();
 });
 
 // Catches: three days of $0.01 each under "made $0.01", where each line was rounded by itself.
@@ -315,7 +328,7 @@ it('writes the days of a coin in cents that come to the sum above them', () => {
       partial<Day>({
         at: new Date(now.getFullYear(), now.getMonth() - 1, n).getTime(),
         booked: '0.005',
-        markets: [{ market: 'BTC-PERP', booked: '0.005' }],
+        markets: [{ market: 'BTC-PERP', booked: '0.005', made: '0.005' }],
       }),
     ),
     plug: Plug = { ...plugWith('5000', {}), money: partial<Money>({ people: live([]), places: live([]), days: () => live(days) }) },
@@ -336,7 +349,7 @@ it('answers for a longer time from everything that was booked, never from the se
       booked: '-20.75',
       won: 0,
       lost: 1,
-      markets: [{ market: 'BTC-PERP', booked: '-20.75' }],
+      markets: [{ market: 'BTC-PERP', booked: '-20.75', made: '-20.75' }],
     }),
     plug: Plug = { ...plugWith('5000', {}), money: partial<Money>({ people: live([]), places: live([]), days: () => live([booked]) }) };
   expect(title(plug, 'how much did i make on btc')).toBe('Your BTC trades lost $20.75 in all');
@@ -395,7 +408,7 @@ it('keeps what a closed part and a sold coin brought apart from the count of tra
       booked: '-132472.68',
       won: 0,
       lost: 0,
-      markets: [{ market: 'BTC-PERP', booked: '-132472.68' }],
+      markets: [{ market: 'BTC-PERP', booked: '-132472.68', made: '-132472.68' }],
     }),
     plug = (one: Day): Plug => ({
       ...plugWith('5000', {}),
@@ -415,10 +428,9 @@ it('keeps what a closed part and a sold coin brought apart from the count of tra
   expect(title(blind, 'how much did i lose on btc today')).toBe('What you made on the BTC you sold isn’t known');
 });
 
-// Catches: "Your AVAX trades lost $0.03 today" over "Your 6.61 AVAX, in 24 hours −$0.05" with nothing said, where the three cents of buying it are in both.
-it('says that the fee of buying a coin still held is in both figures, and only where it is', () => {
+// Catches: "Your AVAX trades lost $0.03 today" over "Your 6.61 AVAX, in 24 hours −$0.05", where the three cents of buying it are in both.
+it('leaves the fee of buying a coin still held to what that coin did', () => {
   const midnight = new Date().setHours(0, 0, 0, 0),
-    DAY = 86_400_000,
     avax = partial<Asset>({
       ...asset,
       id: 'AVAX',
@@ -427,49 +439,42 @@ it('says that the fee of buying a coin still held is in both figures, and only w
       main: 'AVAX-PERP',
       markets: ['AVAX-PERP', 'AVAX-USDC'],
     }),
-    dayAt = (at: number, bought?: number): Day =>
-      partial<Day>({ at, booked: '-0.03', markets: [{ market: 'AVAX-USDC', booked: '-0.03', ...(bought ? { bought } : {}) }] }),
-    foot = (text: string, days: readonly Day[], held: Partial<Holding> | null): string | undefined =>
+    dayOf = (...markets: NonNullable<Day['markets']>): Day => partial<Day>({ at: midnight, markets }),
+    told = (text: string, day: Day) =>
       asked(
         {
           ...plugWith('5000', {}),
           markets: live([{ ...BTC, id: 'AVAX-PERP', base: 'AVAX', name: 'Avalanche' }]),
-          holdings: live(held ? [partial<Holding>({ asset: 'AVAX', where: 'trading', amount: '6.61', value: '37.11', ...held })] : []),
+          holdings: live([
+            partial<Holding>({
+              asset: 'AVAX',
+              where: 'trading',
+              amount: '6.61',
+              value: '37.11',
+              day: '-0.05',
+              bought: { at: Date.now(), price: '5.61', cost: '37.16', gain: '-0.05' },
+            }),
+          ]),
           daily: partial<MarketsPart>({
             find: (w: string) => (/^avax$/i.test(w) ? [partial<Found>({ asset: avax })] : []),
             asset: () => live(avax),
             assets: live([avax]),
           }),
-          money: partial<Money>({ people: live([]), places: live([]), days: () => live(days) }),
+          money: partial<Money>({ people: live([]), places: live([]), days: () => live([day]) }),
         },
         text,
         false,
-      )?.foot,
-    lot = (at: number) => ({ at, price: '5.61', cost: '37.16', gain: '-0.05' }),
-    now = Date.now(),
-    today = 'what did I make on AVAX today',
-    ever = 'how much did i make on avax',
-    plain = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.',
-    apart = 'Fees and funding inside. Coins you own are counted by themselves.';
-  const held = { day: '-0.05', bought: lot(now) };
-  expect(foot(today, [dayAt(midnight, now)], held)).toBe(
-    'What you closed and sold, with funding and fees. The fee of buying your AVAX is in both figures.',
-  );
-  expect(foot(ever, [dayAt(midnight, now)], held)).toBe(
-    'Fees and funding inside. Coins you own stand apart, but the fee of buying them is in both.',
-  );
-  // no figure of the coin stands beside a longer time
-  expect(foot('what did i make on avax this month', [dayAt(midnight, now)], held)).toBe(
-    'What you closed and sold, with funding and fees, also the fee of buying the AVAX you still hold.',
-  );
-  // what was booked is of a trade, of a coin that is gone, or of a purchase before the one that is held
-  expect(foot(today, [dayAt(midnight)], held)).toBe(plain);
-  expect(foot(today, [dayAt(midnight, now)], null)).toBe(plain);
-  const before = midnight - 5 * DAY;
-  expect(foot(ever, [dayAt(before, before)], held)).toBe(apart);
-  // since when it is held isn't known, so its day stands there, which counts nothing that was paid earlier
-  expect(foot(ever, [dayAt(before, before)], { day: '-0.05' })).toBe(apart);
-  expect(foot(ever, [dayAt(midnight, now)], { day: '-0.05' })).toMatch(/in both\.$/);
+      )!;
+  const said = (text: string, day: Day) => [told(text, day).title, ...told(text, day).lines.map((l) => l.text)];
+  const bought = dayOf({ market: 'AVAX-USDC', booked: '-0.03' });
+  expect(said('what did I make on AVAX today', bought)).toEqual(['You bought AVAX today and sold none', '−$0.05']);
+  expect(said('how much did i make on avax', bought)).toEqual(['You bought AVAX and have sold none', '−$0.05']);
+  expect(told('which coin cost me most today', bought).title).toBe('No coin cost you money today');
+  // and where some were sold the same day: what those came to, without the fee of the ones that stayed
+  const both = dayOf({ market: 'AVAX-USDC', booked: '-1.03', made: '-1', sold: true });
+  expect(said('what did I make on AVAX today', both)).toEqual(['Your AVAX trades lost $1.00 today, costs inside', '−$0.05']);
+  expect(said('how much did i make on avax', both)).toEqual(['Your AVAX trades lost $1.00 in all', '−$1.00', '−$0.05']);
+  expect(told('which coin cost me most today', both).title).toBe('AVAX cost you most today: −$1.00');
 });
 
 // Catches: "move everything to wallet" and "sell my best coin" answered with the coin that moved most, first in the list and on Enter, so that the transfer or
@@ -677,7 +682,7 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   expect(noRows?.title).toContain('isn’t known');
   expect(noRows?.foot).toContain('Wallet on Base unread');
   expect(asked(plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0' })), risk, false)?.lines[0]?.text).toBe(
-    'closed by force before its stop loss',
+    'would be liquidated before its stop loss',
   );
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
   expect(title(partly, risk)).toBe('Your BTC long has a stop loss that doesn’t close all of it');
@@ -793,10 +798,10 @@ it('names what really fills, says that fees are not in it, and what can’t be r
     'what if btc falls 10%',
     false,
   );
-  expect(told?.lines.map((l) => l.words)).toContain('Your short 2×, after your buy at 46,860 and your target at 45,410');
+  expect(told?.lines.map((l) => l.words)).toContain('Your short 2×, after your buy at 46,860 and your take profit at 45,410');
   expect(told?.foot).toContain('before fees');
   const unsure = asked(at({ unsure: true, positions: [{ market: 'BTC-PERP', profit: '0', ends: null }] }), 'what if btc rises 30%', false);
-  expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Closed by force', text: 'can’t be ruled out' }));
+  expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Liquidation', text: 'can’t be ruled out' }));
 });
 
 // Catches: "You are up $0.00" and "The same for everybody" under a person's own sum, and "I don't understand that yet" where the reason was known.
@@ -887,6 +892,11 @@ it('says whether the account can be left alone, and what needs the person', () =
     ['BTC has no stop.'],
     'Set a stop loss for BTC',
   ]);
+  // Catches: one wording of the same question sent to a help page, or read as a market.
+  for (const text of ['can i leave?', 'going to bed', 'Going out', '¿puedo irme?'])
+    expect(asks({ leaving: live(leaving), walkAway: live({ ...leaving, walk }) }, text), text).toEqual(
+      asks({ leaving: live(leaving), walkAway: live({ ...leaving, walk }) }),
+    );
   expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'Upcoming']);
   expect(title(plug({ leaving: { read: () => ({ is: 'loading' }), watch: () => () => undefined } }), 'can i walk away')).toBe(
     'Your trades are still being read',
@@ -943,7 +953,7 @@ it('says whether the account can be left alone, and what needs the person', () =
         );
       return [x?.title, x?.topic?.text ?? x?.lines.map((l) => l.words)];
     };
-  const waits = '“Buy the dip” on BTC ended by itself. $999.13 waits in its account.';
+  const waits = '“Buy the dip” on BTC ended. $999.13 is still in its account.';
   expect(nowOf([])).toEqual(['An idea of yours ended', [waits]]);
   expect(nowOf([], bare)).toEqual(['1 item to review', ['BTC has no stop', waits]]);
   // Put away on Home is put away here.
@@ -1104,9 +1114,9 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
   const both = plug('9993', [order('sell', '0.95', '9993')], '0.65');
   it('a stop and a target end it on the way', () => {
     expect(title(both, 'what if xrp falls to 0.50')).toBe('If XRP falls 38%, you lose $1,498.95');
-    expect(words(both, 'what if xrp falls to 0.50')).toContain('Your 9,993 XRP, sold at your stop at 0.6500: −$1,498.95');
+    expect(words(both, 'what if xrp falls to 0.50')).toContain('Your 9,993 XRP, sold at your stop loss at 0.6500: −$1,498.95');
     expect(title(both, 'what if xrp rises to 1')).toBe('If XRP rises 25%, you make $1,498.95');
-    expect(words(both, 'what if xrp rises to 1')).toContain('Your 9,993 XRP, sold at your target at 0.9500: +$1,498.95');
+    expect(words(both, 'what if xrp rises to 1')).toContain('Your 9,993 XRP, sold at your take profit at 0.9500: +$1,498.95');
   });
   it('a buy that waits is told with its condition, and where it isn’t reached that is told', () => {
     const waiting = plug(null, [order('buy', '0.65', '153')]);
@@ -1154,7 +1164,7 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
   });
   it('a move of everything is answered for somebody who only owns coins', () => {
     expect(title(both, 'what if everything falls 30%')).toBe('If everything falls 30%, you lose $1,498.95');
-    expect(words(both, 'what if everything falls 20%')).toContain('End at their stop: XRP you own');
+    expect(words(both, 'what if everything falls 20%')).toContain('Hit their stop loss: XRP you own');
     expect(words(plug(null, [order('buy', '0.65', '153')]), 'what if everything falls 20%')).toContain(
       'Fill on the way: XRP coin, buy at 0.6500',
     );
@@ -1338,7 +1348,7 @@ it('answers about a person from completed payments and opens an unanswered one t
   const both = history(paid, waiting, { ...paid, nonce: '9', status: 'failed' });
   const answer = ask(both);
   expect(answer?.title).toBe('You sent Mara money once');
-  expect(answer?.lines[0]).toMatchObject({ words: 'We are finding out', text: '$24.00' });
+  expect(answer?.lines[0]).toMatchObject({ words: 'Unconfirmed', text: '$24.00' });
   expect(answer?.lines.map((line) => line.text)).toEqual(['$24.00', '$99.005']);
   expect(answer?.page?.[1]).toEqual({ k: 'move', id: 'withdrawal:8' });
   expect(ask(history(waiting))?.title).toContain('No confirmed payments');
@@ -1605,6 +1615,16 @@ it('answers a question about a word with the word, and leads to its page', async
   expect(asked(plug, 'what is a trailing stop', false)).toMatchObject({ manual: 'stop-loss', title: 'Stop loss and trailing stop' });
   expect(asked(plug, 'what is leverage?', false)).toMatchObject({ manual: 'leverage' });
   expect(asked(plug, 'what is my leverage', false)?.manual).toBeUndefined();
+});
+
+// Catches: "No order waits" with "The same for everybody" under it, where it was read from the person's own account.
+it('says that an empty list of theirs is from their own account', () => {
+  const plug: Plug = { ...plugWith(null, {}), daily: partial<MarketsPart>({ alerts: live({ list: [] }) as never }) },
+    foot = (line: string) => footOf(asked(plug, line, false)!);
+  expect(title(plug, 'my orders')).toBe('No order waits');
+  expect(title(plug, 'my alerts')).toBe('No alert waits');
+  for (const line of ['my orders', 'my alerts']) expect(foot(line), line).toBe('From your own account, as it is now.');
+  expect(foot('what is leverage?')).toBe('The same for everybody.');
 });
 
 // Catches: Search denying orders shown on Home, or treating an unread schedule or missing progress as zero.

@@ -79,6 +79,14 @@ const sized = (room: HTMLElement): HTMLElement[] =>
 const isHidden = (el: HTMLElement): boolean => el.style.display === 'none';
 /** Which of the two stands. What it hides of itself, such as the desk of now behind a recorded hour (`ui/desk/recorded/Times.tsx`), doesn't rest. */
 let stands = '';
+/** Somebody is on the way from one to the other. */
+let changes = false;
+/** Whether somebody is on the way from one to the other, in the very press. What the first picture can do without waits for it. */
+export const onTheWay = (): boolean => changes;
+/** Whether what the app draws now is for a room that nobody is on the way to: the desk, built behind Home while nobody needs the page. */
+export const builtBehind = (): boolean => stands === 'home' && !changes;
+/** A box that comes a moment after its room (`Boxes.tsx`). Until then it lies covered where it was laid out, so that it isn't laid out again. */
+const COMES = '.box[data-comes]';
 /** What the app hides of a room as it leaves: the room itself, and in each box that stands what is written there from outside (`Boxes.tsx`). */
 const hiddenIn = (room: HTMLElement): HTMLElement[] =>
   [room, ...room.querySelectorAll<HTMLElement>('.box:not([hidden]) > .boxHost > *')].filter(isHidden);
@@ -88,6 +96,7 @@ const mayRest = (room: HTMLElement): boolean =>
   isHidden(room) && !resting.has(room) && (room.matches('.glass, .pool') ? 'home' : 'desk') !== stands;
 /** The room that goes keeps its size. Call it before the page takes that of the next one. */
 export function leaving(): void {
+  changes = true;
   if (able()) for (const room of roomsHere()) if (!isHidden(room) && !resting.has(room)) for (const el of sized(room)) keepSize(el);
 }
 /** Whatever the app has hidden of the room that doesn't stand rests from now on. Call it before the browser looks at the page again: what it has forgotten by then is gone. */
@@ -142,7 +151,7 @@ function rouse(room: HTMLElement): void {
   resting.get(room)?.disconnect();
   resting.delete(room);
   for (const el of [room, ...room.querySelectorAll<HTMLElement>('.boxHost > *')])
-    if (el.style.display.startsWith('revert')) el.style.setProperty('display', 'none', 'important');
+    if (el.style.display.startsWith('revert') && !el.closest(COMES)) el.style.setProperty('display', 'none', 'important');
   for (const el of sized(room)) {
     el.removeAttribute(RESTS);
     dropSize(el);
@@ -151,5 +160,6 @@ function rouse(room: HTMLElement): void {
 /** The rooms of `is` stand again, the desk or Home. Call it as soon as the app shows it. */
 export function wake(is: string): void {
   stands = is;
+  changes = false;
   for (const room of resting.keys()) rouse(room);
 }

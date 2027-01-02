@@ -1,5 +1,6 @@
 import { trailShown } from '../../base/trail.ts';
 import { madeInCents } from '../../base/total.ts';
+import { DateAhead } from '../columns/dates-way.tsx';
 import { SpreadRows } from '../columns/spread';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
@@ -44,7 +45,7 @@ import { LateHere } from '../columns/late-here.tsx';
 import { ReadyHere } from '../columns/ready-here.tsx';
 import { ScanHere } from '../columns/scan-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
-import { useOnce, useSellUnread, useUnconnected, Why } from '../columns/state.tsx';
+import { useOfDays, useOnce, useSellUnread, useUnconnected, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
 import { Aged } from './aged.tsx';
@@ -90,11 +91,12 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${dayIn(r).closed}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
       : '';
   });
-  const row = known(plug.daily?.board?.read())?.rows[rowId];
+  const row = known(plug.daily?.board?.read())?.rows[rowId],
+    ofDays = useOfDays();
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
       return x
-        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.marginMode}|${x.size}`
+        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.targetFired?.left ?? ''}|${x.marginMode}|${x.size}`
         : null;
     }),
     p = known(mine),
@@ -224,13 +226,17 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       ]
     : [...ends, ...own.slice(unread ? acts.length : PLACES), ...(late ? sell : []), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
   const cells: [string, string, string][] = [
-    ['Week', pct(row?.week, 1), tone(row?.week, 3)],
-    ['Month', pct(row?.month, 1), tone(row?.month, 3)],
-    ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
-    ['Median daily move', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
-    [dayIn(row).closed === null ? 'Last 24h' : NY_CLOSE.replace('s', 'S'), row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
+    ['Week', ofDays(pct(row?.week, 1)), tone(row?.week, 3)],
+    ['Month', ofDays(pct(row?.month, 1)), tone(row?.month, 3)],
+    ['3 months', ofDays(pct(row?.quarter, 1)), tone(row?.quarter, 3)],
+    ['Median daily move', ofDays(row?.usual ? `±${pct(row.usual, 1, false)}` : '–'), ''],
+    [
+      dayIn(row).closed === null ? 'Last 24h' : NY_CLOSE.replace('s', 'S'),
+      ofDays(row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–'),
+      '',
+    ],
     ['24h volume', row?.volume ? `$${short(row.volume)}` : '–', ''],
-    ['From high', row?.top ? pct(row.top.below, 0) : '–', ''],
+    ['From high', ofDays(row?.top ? pct(row.top.below, 0) : '–'), ''],
     ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],
   ];
   return (
@@ -291,10 +297,15 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             draws={draws}
           />
         </div>
+        {m ? <DateAhead plug={plug} m={m} /> : null}
         <There a={a} market={future} spot={spot} />
         <div className="spans">
           {pen && (draws || pen.one || pen.writing) ? (
-            <DrawRow pen={pen} done={() => draw(false)} />
+            <DrawRow
+              pen={pen}
+              done={() => draw(false)}
+              tell={(since) => go({ k: 'alert', id: a.id, market: a.main, since, step: choice.step ?? choice.last })}
+            />
           ) : (
             <Lengths choice={choice} set={(next) => setChoice(plug, next)} />
           )}
@@ -432,6 +443,7 @@ function Picture({
         step={step}
         studies={choice.studies}
         volume={choice.volume}
+        sessions={choice.sessions}
         own={own}
         spot={spot}
         at={at}
@@ -681,6 +693,8 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
         </b>
       ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">{stopCap(p.side)} fired</b>
+      ) : what === 'target' && !e && p.targetFired ? (
+        'Take profit fired'
       ) : p.guardsRead !== 'known' ? (
         p.guardsRead === 'old' && e ? (
           `${name} ${priced(m, e.trigger)}, not checked`

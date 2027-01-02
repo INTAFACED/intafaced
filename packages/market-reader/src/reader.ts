@@ -159,6 +159,8 @@ interface Coin {
   opens: boolean;
   /** The exchange's own time of the newest book, also over a cut: an older one is never passed on. */
   newestMs: number;
+  /** The time of that book as it says itself, however far ahead. */
+  saysMs: number | null;
   renewals: number;
   wholeAtMs: number;
 }
@@ -365,6 +367,7 @@ export class MarketReader {
         askedMs: Number.NEGATIVE_INFINITY,
         opens: false,
         newestMs: Number.NEGATIVE_INFINITY,
+        saysMs: null,
         renewals: 0,
         wholeAtMs: this.clock(),
       });
@@ -1173,7 +1176,8 @@ export class MarketReader {
         return;
       }
     }
-    if (before !== null && book.timeMs < before.timeMs) return;
+    // One that is dated far ahead keeps out no right one after it.
+    if (before !== null && book.timeMs < Math.min(before.timeMs, coin.newestMs)) return;
     const problem = problemOf(book);
     if (problem !== null) {
       this.loseOne(coin, problem);
@@ -1189,6 +1193,8 @@ export class MarketReader {
     if ('whole' in message && !old) coin.awaitsWhole = false;
     if (!coin.awaitsWhole) coin.renewAtMs = now + (behind ? RETRY_MS : QUIET_BOOK_MS);
     if (behind) return;
+    const again = book.timeMs === coin.saysMs;
+    coin.saysMs = book.timeMs;
     coin.newestMs = Math.min(book.timeMs, now + CLOCKS_APART_MS);
     if (!moved) return;
     coin.toldAway = false;
@@ -1196,7 +1202,7 @@ export class MarketReader {
     const side = (at: 0 | 1) => toldSide(book.sides[at], told?.book.sides[at], told?.sides[at]);
     const [bids, asks] = [side(0), side(1)];
     coin.told = { book, sides: [bids, asks] };
-    this.tell('onBook', () => this.events.onBook({ coin: coin.name, timeMs: book.timeMs, bids, asks }));
+    this.tell('onBook', () => this.events.onBook({ coin: coin.name, timeMs: book.timeMs, bids, asks, ...(again && { again }) }));
   }
 
   private onTrades(link: Link, payload: Json): void {

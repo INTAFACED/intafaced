@@ -2,10 +2,14 @@
 import type { Dec, Live, Market, MarketId, Plug } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
+import { daysTo } from '../afford.ts';
 import { coverOf } from '../cover.ts';
+import { leaveTitle } from '../leave-words.ts';
 import { dayDate, shownZone } from '../shared.ts';
-import { urgencyOf } from '../one-line.ts';
-import { safeUnread } from '../safe-short.ts';
+import { isTold, urgencyOf } from '../one-line.ts';
+import { forBills, safeUnread } from '../safe-short.ts';
+import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
+import { stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { alsoNow } from '../also.ts';
@@ -29,6 +33,7 @@ import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 import { wholeComes, wholeOf } from './whole.ts';
 import { asksWord } from '../manual.ts';
+import { asksSafe, asksUp } from '../open-pages.ts';
 import { current, questionsOn } from './suggestion.ts';
 
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
@@ -82,12 +87,15 @@ function billCover(p: Plug, now: number): QuestionFacts['cover'] {
   )
     return null;
   const day = 86_400_000;
-  const due = bills.filter((b) => !b.locked).map((b) => b.dueAt ?? now + b.dueDays * day);
+  const open = bills.filter((b) => !b.locked);
+  const due = open.map((b) => b.dueAt ?? now + b.dueDays * day);
   if (!due.length || due.some((at) => !Number.isFinite(at) || at > now + 45 * day)) return null;
   const last = Math.max(...due);
+  const next = open[due.indexOf(Math.min(...due))]!;
   return {
     short: max('0', sub(saved.billsTotal, saved.outsideSafe)),
     through: last < now ? null : dayDate(last, shownZone(), now, { year: true }),
+    ...(isDec(next.amount) && { next: { name: next.name, amount: next.amount, days: daysTo(next, now) } }),
   };
 }
 
@@ -181,7 +189,7 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
     case 'liquidation':
       return [p.positions];
     case 'orders':
-      return [p.orders];
+      return [p.orders, ...scheduleLists(p)];
     case 'transfers':
       return [p.money?.moves];
     case 'balance':
@@ -214,6 +222,8 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     const a = current(p.account);
     facts.positions = current(p.positions);
     facts.orders = current(p.orders);
+    const { count, doubts } = scheduledOrders(p);
+    facts.running = doubts.length ? null : count;
     if (PICTURED.has(q.intent) && facts.positions?.length) {
       beside = besideOf(p, names, facts.positions);
       facts.owns = besideNames(beside);
@@ -233,6 +243,9 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       from = p.safeMoney?.status;
       reads ||= current(p.safeMoney?.status)?.coming === true;
       facts.cover = billCover(p, now);
+      // Its offer counts what they want kept out of trading. Where that is more than the bills, it is no answer about them.
+      const safe = current(p.safeMoney?.status);
+      if (safe && forBills(safe)) facts.safe = safe;
     }
     if (q.intent === 'balance' && !q.trading) {
       facts.whole = wholeOf(p, now);
@@ -247,8 +260,8 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
     if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
       const shared = p.lines?.now.read();
-      // What a stop sold says nothing about what is open now.
-      line = shared?.is === 'known' && shared.value?.moment !== 'sold' ? shared.value : null;
+      // What a stop sold or a limit held back says nothing about what is open now.
+      line = shared?.is === 'known' && shared.value && !isTold(shared.value) ? shared.value : null;
       facts.line = line;
       facts.worstDay = current(p.lines?.worstDay);
       // A program allowed to trade tomorrow affects the overnight check, not what's open right now.
@@ -258,6 +271,7 @@ function read(s: Seen, names: Shelf, q: Question): Row {
         !!currentBook &&
         facts.positions?.length === 0 &&
         facts.orders?.length === 0 &&
+        facts.running === 0 &&
         facts.dangers?.length === 0 &&
         current(p.holds)?.length === 0;
       if (facts.clearBook) {
@@ -300,12 +314,17 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       };
       unsure = safe?.read().is === 'unknown' || (own !== null && safeUnread(own));
     }
+    // Which trade is offered its stop, and at what price, comes with the dangers.
+    if (q.intent === 'stops') never = first(p.dangers);
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
       const activity = p.money?.activity?.(span(q, now));
       from = activity;
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
-      reads ||= !!value?.coming?.length;
+      // A list that failed stands in `coming` too, and it can stay like that for as long as its service is down.
+      const loads = value?.coming?.some(stillLoading) ?? false;
+      reads ||= loads;
+      facts.pastUnread = !loads && !!value?.coming?.length;
       // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
       if (q.intent === 'result') {
         const open = p.positions.read();
@@ -342,7 +361,7 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     answer.is === 'no' && answer.market && line?.market !== answer.market && !answer.large
       ? stopOf(
           answer.market,
-          answer.why,
+          answer.why || answer.words,
           facts,
           current(p.markets),
           current(p.lines?.stops),
@@ -385,7 +404,9 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       : null;
   const posSide = facts.positions?.find((pos) => pos.market === answer.market)?.side;
   const isTighten = Boolean(facts.walk?.is === 'not yet' && (facts.walk.fixLoss || facts.walk.tighten?.length));
-  const todo = own ? (isTighten ? own.button! : askNoStopButton(posSide, q.de, own.button?.startsWith('Move'))) : answer.todo!;
+  const plainStop = askNoStopButton(posSide, q.de, own?.button?.startsWith('Move'));
+  // Beside several names the answer's own button says whose stop it sets.
+  const todo = !own || (!isTighten && answer.todo?.startsWith(plainStop)) ? answer.todo! : isTighten ? own.button! : plainStop;
   const acts: Act[] = stop ? [{ id: 'stop', title: todo, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
   // When no set of stops can save the pot, offer shrinking the trade that weighs most through the one standard review.
   // Match the exact draft that `answer.todo` was built from so the review never opens a different share than the button named.
@@ -462,6 +483,14 @@ function read(s: Seen, names: Shelf, q: Question): Row {
         beside,
       )
     : null;
+  // What one press can do before they leave, where the answer's own step is only a part of it.
+  const ready =
+    (q.intent === 'sleep' || q.intent === 'safety') && p.mode !== 'watching' && answer.is !== 'yes' ? facts.walk?.ready : undefined;
+  const leaves = ready && (!acts.length || ready.orders.length + ready.stops.length > 1) ? ready : null;
+  if (leaves) {
+    const { orders, stops } = leaves;
+    acts.push({ id: 'leave', title: leaveTitle(leaves), do: { to: 'review', draft: { do: 'leave', orders, stops } } });
+  }
   // Every trade has its stop and nothing is left to do about it: the next thing one asks, with the same picture.
   const asks =
     !acts.length && picture !== null && !picture.reading && picture.change !== null && picture.rows.every((r) => r.cover === 'whole');
@@ -475,8 +504,13 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     id: 'question',
     title,
     ...(q.intent === 'sold' && { exact: true as const }),
-    note: '',
-    means: asks ? `${means}|fall` : means,
+    // What is published in the night they ask about. The answer stays what it is.
+    note: (q.intent === 'sleep' && !q.de && answer === found && facts.walk?.ahead) || '',
+    means: asks
+      ? `${means}|fall`
+      : leaves
+        ? `${means}|leave|${leaves.orders.join()}|${leaves.stops.map((one) => one.market).join()}`
+        : means,
     ...(offers && { offers }),
     ...(costs && { costs }),
     ...(picture && { picture }),
@@ -495,7 +529,7 @@ export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sle
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
   // "What is a trailing stop" is about the word, and how their own trades stand answers something else.
-  if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text)) return null;
+  if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text) || asksUp(text) || asksSafe(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
   // The whole market is no account, and what was really made elsewhere is read from an address: both have an answer of their own.

@@ -2,12 +2,14 @@
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
 import { cmp, isDec, min, sign } from '../../../base/dec.ts';
+import { ManualMark } from '../../../base/manual-mark.tsx';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { cash, when } from '../../columns/kit.tsx';
+import { Hold } from '../../glass/hold.tsx';
 import { brief, Chips, Sum, useOne } from '../family.tsx';
-import { backStops, costSays, many, rateSays, sellsSays, share, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
+import { backStops, costSays, many, rateSays, sellsSays, share, soldSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 import '../savings/savings.css';
 import './borrow.css';
 
@@ -47,7 +49,9 @@ const typedDollars = (typed: string): Dec | null => {
 export function Tells({ children, isSaid = false }: { children?: JSX.Element; isSaid?: boolean }): JSX.Element {
   return (
     <div className="sv-tells">
-      <h2>Borrow against your coins</h2>
+      <h2>
+        Borrow against your coins <ManualMark page="borrow" what="a loan on your coins" />
+      </h2>
       <p>Use BTC or HYPE as collateral for a dollar loan. Its value still changes with the market.</p>
       <p className="rk-note">
         Interest accrues until you repay.
@@ -83,6 +87,11 @@ export function There({ now, old }: { now: BorrowNow; old: number | null }): JSX
     </div>
   );
 }
+/** The newest sale of a week, also once nothing is owed any more. */
+export function Sold({ engine }: { engine: BorrowPart }): JSX.Element | null {
+  const sold = useLive(engine.sold);
+  return 'value' in sold && sold.value ? <p className="rk-note">{soldSays(sold.value, when(sold.value.at))}</p> : null;
+}
 /** What the last press came to. */
 export const Bad = ({ is }: { is: Borrow }): JSX.Element | null =>
   is.bad ? (
@@ -110,11 +119,13 @@ function Dollars({ label, value, type }: { label: string; value: string; type(ne
     </label>
   );
 }
-/** One sum, one coin, one press. */
+/** One sum, one coin, one hold: it makes a debt, so it asks for what a payment asks for. */
 export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now: BorrowNow }): JSX.Element {
   const mine = theirs(now),
     [picked, pick] = useState<string | null>(null),
     [typed, type] = useState(''),
+    // A new button for the next one: this one stays lit after it went.
+    [turn, next] = useState(0),
     coin = mine.find((one) => one.coin === picked) ?? mine[0];
   if (!coin)
     return (
@@ -133,19 +144,23 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
         ? wouldSell(now, coin, now.least)
         : null,
     busy = is.busy !== null,
-    go = (e: FormEvent): void => {
-      e.preventDefault();
+    go = (): void => {
       if (!ready || busy) return;
       void is
         .press(
           'borrow',
           () => engine.borrow({ amount, coin: coin.coin, behind: needs, changes: now.changes }),
-          `${brief(amount)} added to Trading. To spend it, transfer it to your wallet or Spending in Money. You see the fee before you confirm.`,
+          `${brief(amount)} added to Trading. To spend it, transfer it to your wallet in Money. You see the fee before you confirm.`,
         )
-        .then((ok) => ok && type(''));
+        .then((ok) => {
+          if (!ok) return;
+          type('');
+          next((n) => n + 1);
+        });
     };
   return (
-    <form className="sv-level" onSubmit={go}>
+    // Enter in the field does nothing: only the hold borrows.
+    <form className="sv-level" onSubmit={(e) => e.preventDefault()}>
       {mine.length > 1 ? (
         <Chips label="Collateral" of={mine.map((one) => [one.coin, one.coin] as const)} on={coin.coin} set={(next) => pick(next)} />
       ) : null}
@@ -165,9 +180,10 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
       {sells ? <p className="bo-sells">{sells}</p> : null}
       {sign(now.owed) > 0 || now.yearly === null ? null : <p className="rk-note">{rateSays(now)}</p>}
       <div className="sv-do">
-        <button type="submit" className="press" disabled={!ready || busy}>
-          {is.busy === 'borrow' ? 'Borrowing…' : ready ? `Borrow ${brief(amount)}` : 'Borrow'}
-        </button>
+        {/* `thumb`: whoever opens the room types first, so it doesn't take the focus on a laptop either. */}
+        <Hold key={turn} thumb off={!ready || busy} go={go}>
+          {is.busy === 'borrow' ? 'Borrowing…' : ready ? `Hold to borrow ${brief(amount)}` : 'Hold to borrow'}
+        </Hold>
       </div>
     </form>
   );

@@ -211,6 +211,11 @@ export class VenueClient {
     return this.budget.used() + weight <= this.budget.budget.limit * ROOMY;
   }
 
+  /** What new orders can have in a minute, when nobody asks for anything else. */
+  get mostForOrders(): number {
+    return this.budget.budget.limit - this.budget.budget.backgroundFloor;
+  }
+
   /** Whether the service's own work has this much room now. A pass that stops halfway has cost its requests for nothing. */
   hasRoomFor(weight: number): boolean {
     // The same rule as in `WeightBudget`: a floor of its own, and beyond that only what nobody else may still need.

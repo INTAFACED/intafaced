@@ -7,6 +7,8 @@ import {
   backSchema,
   backToSignSchema,
   cardSaleSchema,
+  counterSaleSchema,
+  walletCardSaleSchema,
   centsSchema,
   arrivedSchema,
   chatSchema,
@@ -23,6 +25,7 @@ import {
   MOST_LINES,
   offerSchema,
   pageSchema,
+  paidIntoSchema,
   purchaseSchema,
   purchaseToSignSchema,
   refSchema,
@@ -31,6 +34,7 @@ import {
   signaturesSchema,
   signatureSchema,
   titleSchema,
+  toSendSchema,
   wordsSchema,
 } from './schemas.js';
 
@@ -54,7 +58,12 @@ const NETWORK = { 'get_paid.network_unseen': 'SERVICE_UNAVAILABLE' } as const;
 const MAKE = { 'get_paid.id_used': 'CONFLICT', 'get_paid.amount_zero': 'BAD_REQUEST', 'get_paid.too_many': 'TOO_MANY_REQUESTS' } as const;
 const SIGNATURE = { 'get_paid.signature_wrong': 'BAD_REQUEST', 'get_paid.signatures_missing': 'BAD_REQUEST' } as const;
 const OVER = { 'get_paid.over': 'CONFLICT' } as const;
+/** Their own wallet sends it, and has none of the network's coins for the fee. */
+const FEE = { 'get_paid.no_fee': 'CONFLICT' } as const;
+/** Two founders open real money, and nobody else. */
+const REAL = { 'get_paid.real_money_shut': 'FORBIDDEN' } as const;
 const BUY = {
+  ...REAL,
   ...INPUT,
   ...NOT_FOUND,
   ...NETWORK,
@@ -69,6 +78,7 @@ const BUY = {
   'get_paid.no_exchange': 'CONFLICT',
 } as const;
 const SIGN = {
+  ...REAL,
   ...INPUT,
   ...NOT_FOUND,
   ...NETWORK,
@@ -83,7 +93,12 @@ const SIGN = {
 /** They stopped payments from the wallet that the app gave them, or no more can leave it in a day. */
 const WARD = { 'get_paid.wallet_off': 'CONFLICT', 'get_paid.over_day': 'CONFLICT' } as const;
 /** Whoever froze everything of theirs signs nothing new away. `account_unseen`: nobody can say right now whether they have, so nothing is signed either. */
-const FREEZE = { 'get_paid.frozen': 'CONFLICT', 'get_paid.account_unseen': 'SERVICE_UNAVAILABLE' } as const;
+const FREEZE = {
+  'get_paid.frozen': 'CONFLICT',
+  'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
+  /** Payments are paused for everybody. What is signed waits, and goes or runs out. */
+  'get_paid.stopped': 'SERVICE_UNAVAILABLE',
+} as const;
 /** It fell due while their account was frozen, and this yes is from before. */
 const HELD = { 'get_paid.held_back': 'CONFLICT' } as const;
 /** The wallet that the app gave somebody pays from their account, where they see it and can stop it. */
@@ -144,6 +159,42 @@ export const TRADING_SHOW = defineProcedure({
     { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
   ],
 });
+/** From now on they are paid into this wallet of theirs, which has signed `paidIntoData` less than ten minutes ago. Older links say that they are old. */
+export const PAID_INTO_SET = defineProcedure({
+  ...base,
+  name: 'get_paid.paid_into.set',
+  method: 'POST',
+  path: '/v1/paid-into',
+  access: signedIn,
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...OVER,
+    ...FREEZE,
+    'get_paid.names_unavailable': 'SERVICE_UNAVAILABLE',
+    'get_paid.signature_wrong': 'BAD_REQUEST',
+    /** It is the wallet of another account here, which pays and freezes by itself. */
+    'get_paid.wallet_theirs': 'CONFLICT',
+  },
+  input: z.object({ wallet: addressSchema, at: z.number().int().positive(), signature: signatureSchema }).strict(),
+  output: paidIntoSchema,
+  samples: [
+    { verdict: 'accept', input: { wallet: WALLET, at: 1_798_700_000, signature: SIGNED } },
+    { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
+  ],
+});
+/** Into the wallet that the app gave them again. */
+export const PAID_INTO_OURS = defineProcedure({
+  ...base,
+  name: 'get_paid.paid_into.ours',
+  method: 'POST',
+  path: '/v1/paid-into/ours',
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NAMES, ...FREEZE },
+  input: nothing,
+  output: paidIntoSchema,
+  samples: nothingSamples,
+});
 const offerInput = z
   .object({
     id: idSchema,
@@ -181,6 +232,7 @@ export const OFFERS_CREATE = defineProcedure({
     ...NAMES,
     ...MAKE,
     ...NOT_FOUND,
+    ...OVER,
     'get_paid.lines_do_not_add_up': 'BAD_REQUEST',
     'get_paid.whole_cents': 'BAD_REQUEST',
     'get_paid.practice_only': 'BAD_REQUEST',
@@ -224,6 +276,22 @@ export const OFFER_CHANGE = defineProcedure({
     { verdict: 'refuse', input: { amount: '40', state: 'closed' } },
   ],
 });
+/** The seller's wallet says itself what it asks for (`offerData`). Once: what is signed for stays as it is. */
+export const OFFER_SIGN = defineProcedure({
+  ...base,
+  name: 'get_paid.offers.sign',
+  method: 'POST',
+  path: '/v1/offers/:id/signed',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER, 'get_paid.signature_wrong': 'BAD_REQUEST' },
+  input: z.object({ signature: signatureSchema }).strict(),
+  output: offerSchema,
+  samples: [
+    { verdict: 'accept', input: { signature: SIGNED } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
 /** One thing they sell, by the code of its link, with every payment of it. */
 export const SALE_READ = defineProcedure({
   ...base,
@@ -234,6 +302,25 @@ export const SALE_READ = defineProcedure({
   access: signedIn,
   refusals: { ...WHO, ...NOT_FOUND },
   output: saleSchema,
+});
+/** They say what dollars were for that came to their wallet by themselves (`Sale.loose`). The same call again says the same. */
+export const BY_HAND_TAKE = defineProcedure({
+  ...base,
+  name: 'get_paid.sales.by_hand',
+  method: 'POST',
+  path: '/v1/sales/:code/by-hand',
+  params: byCode,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
+  /** `stray`: for nothing that they sell here. Then it can go back like anything that came without a purchase. */
+  input: z
+    .object({ tx: z.string().regex(/^0x[0-9a-fA-F]{64}$/), log: z.number().int().nonnegative(), as: z.enum(['paid', 'stray']) })
+    .strict(),
+  output: z.object({ payment: idSchema }),
+  samples: [
+    { verdict: 'accept', input: { tx: `0x${'ab'.repeat(32)}`, log: 3, as: 'paid' } },
+    { verdict: 'refuse', input: { tx: '0xab', log: 3, as: 'paid' } },
+  ],
 });
 /** Every payment that came and every refund that went between two moments, in Unix seconds; the second one isn't in it any more. */
 export const BOOK_READ = defineProcedure({
@@ -322,7 +409,10 @@ export const BACKS_CREATE = defineProcedure({
     ...NOT_FOUND,
     ...NETWORK,
     ...OVER,
+    ...REAL,
+    ...FEE,
     'get_paid.more_than_came': 'CONFLICT',
+    'get_paid.back_cents': 'BAD_REQUEST',
     'get_paid.not_enough': 'CONFLICT',
   },
   input: z.object({ id: idSchema, amount: amountSchema, left: amountSchema }).strict(),
@@ -344,6 +434,46 @@ export const BACK_SIGN = defineProcedure({
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,
+});
+/** Takes back a refund that waits for its payment to be final. What was signed is thrown away. Once the payment is final it is too late. */
+export const BACK_CANCEL = defineProcedure({
+  ...base,
+  name: 'get_paid.backs.cancel',
+  method: 'POST',
+  path: '/v1/backs/:id/cancel',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
+  input: nothing,
+  output: backSchema,
+  samples: nothingSamples,
+});
+/** Right before the seller's wallet sends a refund that it signed: one more look, and what it hands to the token. Null: it is there already. */
+export const BACK_SEND = defineProcedure({
+  ...base,
+  name: 'get_paid.backs.send',
+  method: 'POST',
+  path: '/v1/backs/:id/send',
+  params: byId,
+  access: signedIn,
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...NOT_FOUND,
+    ...WARD,
+    'get_paid.refund_waits': 'CONFLICT',
+    'get_paid.more_than_came': 'CONFLICT',
+    ...NETWORK,
+    ...OVER,
+    ...REAL,
+    ...FREEZE,
+    ...FEE,
+    'get_paid.not_enough': 'CONFLICT',
+    'get_paid.wallet_cannot': 'CONFLICT',
+  },
+  input: nothing,
+  output: z.object({ back: backSchema, send: toSendSchema.nullable() }),
+  samples: nothingSamples,
 });
 export const GROUPS_CREATE = defineProcedure({
   ...base,
@@ -495,6 +625,29 @@ const [readMine, readTheirs] = both(
 );
 export const BUY_READ = defineProcedure(readMine);
 export const OPEN_BUY_READ = defineProcedure(readTheirs);
+
+/**
+ * One file for both sides: whoever asks, and whenever, gets the same bytes. Only once the payment is final. What went back of a payment with a shared card is
+ * the card's owner's to know, and isn't in the file of whoever paid.
+ */
+const RECEIPT = { method: 'GET', output: z.object({ name: z.string(), pdf: z.string() }) } as const;
+const [receiptMine, receiptTheirs] = both(
+  { name: 'receipt', path: '/receipt' },
+  { ...RECEIPT, access: signedIn, refusals: { ...WHO, ...NOT_FOUND, ...OVER } },
+  { ...RECEIPT, access: open, refusals: { ...KEY, ...NOT_FOUND, ...OVER } },
+);
+export const BUY_RECEIPT = defineProcedure(receiptMine);
+export const OPEN_BUY_RECEIPT = defineProcedure(receiptTheirs);
+/** The same file for whoever was paid, by the number of the payment. */
+export const CAME_RECEIPT = defineProcedure({
+  ...base,
+  ...RECEIPT,
+  name: 'get_paid.came.receipt',
+  path: '/v1/came/:id/receipt',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...NOT_FOUND, ...OVER },
+});
 
 const SIGNING = { method: 'POST', input: yes, output: purchaseSchema, samples: signaturesSamples } as const;
 const [signMine, signTheirs] = both(
@@ -667,6 +820,82 @@ export const CARD_BACK = defineProcedure({
   ],
 });
 
+// Sales of a shop whose cashiers, drawer and days `svc-bank` keeps. It says whose till it is, and no front door leads here either.
+
+const counter = { ...base, method: 'POST', access: { caller: 'service', callers: ['svc-bank'] } } as const;
+/** The same `id` again is the same sale with the same code. */
+export const COUNTER_SELL = defineProcedure({
+  ...counter,
+  name: 'get_paid.counter.sell',
+  path: '/s2s/v1/counter/sell',
+  refusals: {
+    ...CARDS,
+    'get_paid.amount_zero': 'BAD_REQUEST',
+    'get_paid.id_used': 'CONFLICT',
+    'get_paid.no_wallet': 'PRECONDITION_FAILED',
+    'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
+  },
+  input: z
+    .object({ owner: idSchema, id: idSchema, title: titleSchema, amount: centsSchema, shop: z.string().trim().min(1).max(64) })
+    .strict(),
+  output: counterSaleSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: ID, id: ID, title: 'Flat white', amount: '4.50', shop: 'Corner Café' } },
+    { verdict: 'refuse', input: { owner: ID, id: ID, title: 'Flat white', amount: '4.505', shop: 'Corner Café' } },
+  ],
+});
+/** Calls it off. If somebody was quicker, it says so and stays. */
+export const COUNTER_END = defineProcedure({
+  ...counter,
+  name: 'get_paid.counter.end',
+  path: '/s2s/v1/counter/end',
+  refusals: CARDS,
+  input: z.object({ owner: idSchema, id: idSchema }).strict(),
+  output: counterSaleSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: ID, id: ID } },
+    { verdict: 'refuse', input: { owner: ID } },
+  ],
+});
+/** What isn't this seller's is left out. `backSince`: every other sale of theirs too, of which something has gone back since then or is about to. */
+export const COUNTER_READ = defineProcedure({
+  ...counter,
+  name: 'get_paid.counter.read',
+  path: '/s2s/v1/counter/read',
+  refusals: CARDS,
+  input: z.object({ owner: idSchema, ids: z.array(idSchema).max(200), backSince: instantSchema.optional() }).strict(),
+  output: z.object({ sales: z.array(counterSaleSchema) }),
+  samples: [
+    { verdict: 'accept', input: { owner: ID, ids: [ID] } },
+    { verdict: 'refuse', input: { owner: ID, ids: ['x'] } },
+  ],
+});
+
+/** Right before a wallet sends what it signed: one more look at whether it is still to be paid, and what it hands to the token. Null: it is there. */
+export const OPEN_BUY_SEND = defineProcedure({
+  ...base,
+  name: 'get_paid.open.buys.send',
+  method: 'POST',
+  path: '/v1/open/buys/:id/send',
+  params: byId,
+  access: open,
+  refusals: {
+    ...KEY,
+    ...INPUT,
+    ...NOT_FOUND,
+    ...NETWORK,
+    ...OVER,
+    ...REAL,
+    'get_paid.stopped': 'SERVICE_UNAVAILABLE',
+    'get_paid.not_enough': 'CONFLICT',
+    /** The token refuses it from this wallet, and it would only cost the fee. */
+    'get_paid.wallet_cannot': 'CONFLICT',
+  },
+  input: nothing,
+  output: z.object({ purchase: purchaseSchema, send: toSendSchema.nullable() }),
+  samples: nothingSamples,
+});
+
 // Only on a practice network, where nothing is worth anything.
 
 const PRACTICE = { 'get_paid.practice_only': 'NOT_FOUND' } as const;
@@ -684,6 +913,40 @@ export const PRACTICE_DOLLARS = defineProcedure({
   samples: [
     { verdict: 'accept', input: { wallet: WALLET } },
     { verdict: 'refuse', input: {} },
+  ],
+});
+/** What a wallet that a page made asks the practice network, as any wallet asks its own. It takes nothing but payments of these dollars. */
+export const PRACTICE_NETWORK = defineProcedure({
+  ...base,
+  name: 'get_paid.practice.network',
+  method: 'POST',
+  path: '/v1/open/practice/network',
+  access: open,
+  refusals: { ...INPUT, ...PRACTICE, ...NETWORK, 'get_paid.too_many': 'TOO_MANY_REQUESTS' },
+  input: z
+    .object({
+      method: z.enum([
+        'eth_blockNumber',
+        'eth_call',
+        'eth_chainId',
+        'eth_estimateGas',
+        'eth_gasPrice',
+        'eth_getBalance',
+        'eth_getBlockByNumber',
+        'eth_getCode',
+        'eth_getTransactionCount',
+        'eth_getTransactionReceipt',
+        'eth_maxPriorityFeePerGas',
+        'eth_sendRawTransaction',
+      ]),
+      /** As JSON, like the answer: each question has another shape. */
+      params: z.string().max(8_000).default('[]'),
+    })
+    .strict(),
+  output: z.object({ result: z.string() }),
+  samples: [
+    { verdict: 'accept', input: { method: 'eth_chainId' } },
+    { verdict: 'refuse', input: { method: 'anvil_setBalance', params: '["0x1"]' } },
   ],
 });
 /** Made-up people who buy this offer: one pays, one runs short, one leaves. Their wallets and accounts are practice's own. */
@@ -736,3 +999,34 @@ export const PRACTICE_CHAT = defineProcedure({
 function buyerAccount() {
   return z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'not an account');
 }
+
+/** Reserves the till's one sale for a wallet card. A repeat reads the same reservation. `card`: one of those beside the everyday one. */
+export const WALLET_CARD_BUY = defineProcedure({
+  ...base,
+  name: 'get_paid.cards.buy',
+  method: 'POST',
+  path: '/v1/sales/:code/wallet-card',
+  params: byCode,
+  access: signedIn,
+  refusals: { ...WHO, ...NAMES, ...BUY, ...FREEZE, ...OVER },
+  input: z
+    .object({
+      amount: amountSchema,
+      partner: addressSchema,
+      version: z.string().regex(/^[1-9]\d{0,18}$/),
+      card: z
+        .string()
+        .regex(/^0x[0-9a-f]{64}$/)
+        .optional(),
+      /** With a card that somebody shared with them, and more than it pays by itself: the sale is held for five minutes while its owner is asked. */
+      ask: z.literal(true).optional(),
+    })
+    .strict(),
+  output: walletCardSaleSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '1.23', partner: WALLET, version: '1' } },
+    { verdict: 'accept', input: { amount: '1.23', partner: WALLET, version: '1', card: `0x${'1a'.repeat(32)}` } },
+    { verdict: 'refuse', input: { amount: '1.23', partner: WALLET, version: '0' } },
+    { verdict: 'refuse', input: { amount: '1.23', partner: WALLET, version: '1', card: 'mine' } },
+  ],
+});

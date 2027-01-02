@@ -5,7 +5,7 @@
 //   node tooling/host/host.mjs founders                           names the two founders, once both have opened their accounts
 //   node tooling/host/host.mjs second-person <their e-mail>       whom the alarm asks when neither founder answers for ten minutes
 //   node tooling/host/host.mjs stop-orders "<why>" | allow-orders new orders stop; closing, cancelling and taking money out go on
-//   node tooling/host/host.mjs version <commit>                   a new version, one service after the other
+//   node tooling/host/host.mjs version <commit>                   a new version, one service after the other: one of main that passed everything
 //   node tooling/host/host.mjs look                               what runs, since when, and how old the backup is
 //   node tooling/host/host.mjs back <recovery sheet> [--to "2027-01-01 12:30"]   on an empty machine: the lost one comes back
 // It needs docker, git, curl, openssl and node. What it makes lies in .env and .env.d, and sealed at the other place.
@@ -13,6 +13,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { everybody, nginx } from './countries.mjs';
+import { judged, mustHavePassed, newestPassed } from './passed.mjs';
 import { makeSettings, readOwnerFile, writeSettings } from './settings.mjs';
 import { ROOT, WRITTEN, compose, containers, healthy, host, pause, read, run, said, services, start } from './stack.mjs';
 import { get, pack, put, recoveryCode, seal, unpack, unseal } from './store.mjs';
@@ -23,6 +25,13 @@ const SHEET = join(ROOT, '.env.d', 'recovery-sheet.txt');
 const LATEST = 'settings/latest';
 const DOOR = ['svc-edge', 'vendor-shell', 'front'];
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+
+const onMain = (sha) => run('git', ['-C', ROOT, 'merge-base', '--is-ancestor', sha, 'origin/main'], { quiet: true, allow: true }).ok;
+/** What was judged is what gets built, so nothing in the checkout may differ from it. */
+function untouched() {
+  const changed = git('status', '--porcelain', '--untracked-files=no');
+  if (changed) throw new Error(`files of this checkout were changed by hand, and no check has seen that:\n${changed}`);
+}
 
 const [command, ...given] = process.argv.slice(2);
 const option = (name) => {
@@ -86,10 +95,34 @@ function fitToVersion() {
     `${JSON.stringify({ services: Object.fromEntries(talks.map((name) => [name, line])) })}\n`,
   );
   const here = new Set(services());
-  const targets = JSON.parse(readFileSync(join(ROOT, 'tooling/infra/probe-targets.json'), 'utf8'));
-  writeFileSync(join(ROOT, '.env.d', 'probe-targets.json'), JSON.stringify(targets.filter((one) => here.has(one.labels.service))), {
-    mode: 0o644,
-  });
+  const targets = JSON.parse(readFileSync(join(ROOT, 'tooling/infra/probe-targets.json'), 'utf8')).filter((one) =>
+    here.has(one.labels.service),
+  );
+  // What a switch of the owner's turns on isn't on the list of what always runs, and somebody has to hear when it stops too.
+  for (const name of here) {
+    const port = all[name]?.environment?.HTTP_PORT;
+    if (name.startsWith('svc-') && port && !targets.some((one) => one.labels.service === name))
+      targets.push({ targets: [`http://${name}:${port}/health`], labels: { service: name, __param_module: 'http_2xx' } });
+  }
+  writeFileSync(join(ROOT, '.env.d', 'probe-targets.json'), JSON.stringify(targets), { mode: 0o644 });
+}
+
+/** Who comes from where. Without the list of today the one of last time stays. Without any the public door lets nobody in. */
+async function whereFrom() {
+  const dir = join(ROOT, '.env.d', 'countries');
+  const file = join(dir, 'caller-country.conf');
+  mkdirSync(dir, { recursive: true });
+  let all = null;
+  for (let tries = 1; !all && tries <= 3; tries += 1)
+    all = await everybody().catch((err) => {
+      say(`the list of countries did not come (${err.message})`);
+      return null;
+    });
+  if (!all && !existsSync(file)) throw new Error('no list of countries came, and without one the public door lets nobody in: run it again');
+  // The people of a rehearsal call from the machine itself.
+  const here = host().as === 'rehearsal' ? [['172.16.0.0/12', 'DE']] : [];
+  if (all) writeFileSync(file, nginx([...all, ...here], '172.30.0.11'), { mode: 0o644 });
+  if (all) say(`the front knows the country of ${all.length} blocks of addresses`);
 }
 
 function build() {
@@ -149,6 +182,23 @@ function keepSettings() {
   put(store, `${host().as}/settings/${new Date().toISOString().replace(/[:.]/g, '-')}`, sealed);
 }
 
+/** `COMMIT` names the version, else it is main's newest that may run here. True: that one has made the machine instead of this one. */
+async function otherVersion(as) {
+  untouched();
+  git('fetch', '-q', 'origin');
+  const here = git('rev-parse', 'HEAD');
+  if (process.env.COMMIT) {
+    say(await mustHavePassed(here, { as, onMain }));
+    return false;
+  }
+  const sha = await newestPassed({ as, onMain });
+  say(`main's newest version that may run here is ${sha.slice(0, 9)}`);
+  if (sha === here) return false;
+  git('checkout', '-q', '--detach', sha);
+  execFileSync(process.execPath, process.argv.slice(1), { env: { ...process.env, COMMIT: sha }, stdio: 'inherit' });
+  return true;
+}
+
 async function first() {
   const as = option('as') ?? 'production';
   const also = option('also')?.split(',') ?? [];
@@ -163,6 +213,7 @@ async function first() {
     say('this machine was begun before: its settings stay, and the rest goes on');
     return finish();
   }
+  if (judged(as, also) && (await otherVersion(as))) return;
   const owner = readOwnerFile(readFileSync(need(given[0], 'which file holds what the owner decided?'), 'utf8'));
   await emptyMachine(as);
   const settings = makeSettings({ as, owner, compose: readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8') });
@@ -190,6 +241,7 @@ async function first() {
 }
 
 async function finish() {
+  await whereFrom();
   build();
   await database();
   compose(['run', '--rm', '-T', '--no-deps', 'backup', 'now', 'full'], { quiet: true });
@@ -260,6 +312,7 @@ async function back() {
     git('fetch', '-q', 'origin', commit);
     git('checkout', '-q', '--detach', commit);
   }
+  await whereFrom();
   build();
   compose(['run', '--rm', '-T', '--no-deps', 'backup', 'back', ...(to ? [`${to}${/:\d\d:\d\d/.test(to) ? '' : ':00'}+00`] : [])], {
     quiet: true,
@@ -308,11 +361,15 @@ function newOrders(...words) {
 }
 
 async function version() {
-  const commit = need(given[0], 'which commit?');
-  const { commit: before } = made();
+  const wanted = need(given[0], 'which commit?');
+  const { as, files: fixed, commit: before } = made();
+  untouched();
   git('fetch', '-q', 'origin');
+  const commit = git('rev-parse', '--verify', `${wanted}^{commit}`);
+  if (judged(as, fixed)) say(await mustHavePassed(commit, { as, onMain }));
   git('checkout', '-q', '--detach', commit);
   fitToVersion();
+  await whereFrom();
   build();
   const files = ['docker-compose.apps.yml', ...host().files].flatMap((file) => ['-f', file]);
   const went = run('node', ['tooling/host/new-version.mjs', ...files], { allow: true });
@@ -321,6 +378,7 @@ async function version() {
     fitToVersion();
     throw new Error(`the new version did not go in, and ${before.slice(0, 12)} is what the settings name again`);
   }
+  compose(['exec', '-T', 'vendor-shell', 'nginx', '-s', 'reload'], { quiet: true });
   mayLook();
   remember({ commit: git('rev-parse', 'HEAD') });
   keepSettings();

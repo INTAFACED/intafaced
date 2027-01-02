@@ -149,7 +149,8 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   const equity = await trading();
   const room = page.getByRole('region', { name: 'Trading', exact: true });
   await expect(room.locator('strong')).toHaveText(cash(equity), wait);
-  await expect(room.getByRole('button', { name: /^Can leave now/ })).toContainText(cash(wholeCents(withdrawable)), wait);
+  // This exchange never says whether there is a loan, so the amount ends up under this name. For a moment before that it stands under "Can leave now".
+  await expect(room.getByRole('button', { name: /^Exchange limit/ })).toContainText(cash(wholeCents(withdrawable)), wait);
   await expect(money.getByRole('button', { name: /^Free in trading/ })).toContainText(cash(wholeCents(withdrawable)), wait);
   await expect(money.getByRole('button', { name: /^Kept back/ })).toContainText(
     cash(wholeCents(equity + toUnits('0.005')) - wholeCents(withdrawable)),

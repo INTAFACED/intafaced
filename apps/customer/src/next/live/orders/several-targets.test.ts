@@ -112,7 +112,7 @@ describe('several targets on one entry', () => {
     const { tab, targets } = world();
     const some = buy({ targets: [{ at: '55000', share: '0.25' }] });
     const made = await reviewed(tab, some);
-    expect(made.words).toContain('Take profit: 0.1 BTC at 55,000. The other 0.3 BTC has no target.');
+    expect(made.words).toContain('Take profit: 0.1 BTC at 55,000. The other 0.3 BTC has no take profit.');
     // No one figure says what the whole trade makes when three quarters of it go on.
     expect(made.preview.ifTarget).toBeNull();
     await press(tab, some);
@@ -128,12 +128,12 @@ describe('several targets on one entry', () => {
     const [one, two] = [HALVES[1]!, HALVES[0]!];
     expect(await why(buy({ targets: [one, { ...two, share: '0.6' }] }))).toEqual([
       'next.targets_too_much',
-      'Together your targets close more than the whole trade. Make one of them smaller.',
+      'Your take profits close more than the whole trade. Reduce one.',
     ]);
     expect(await why(buy({ targets: [one, { ...two, at: '55000' }] }))).toMatchObject(['next.targets_same', expect.anything()]);
     expect(await why(buy({ targets: [one, { at: '47000', share: '0.5' }] }))).toEqual([
       'trade.protection_wrong_side',
-      expect.stringContaining('For a long, target 2 has to be above'),
+      expect.stringContaining('For a long, take profit 2 has to be above'),
     ]);
     expect(await why(buy({ targets: [one, { at: '60000', share: '0' }] }))).toMatchObject(['next.target_share', expect.anything()]);
     x.state.severalTargets = false;
@@ -236,7 +236,7 @@ describe('what is left of them', () => {
     x.state.stopsAllowed = false;
     const made = await reviewed(tab, { do: 'cancel', orders: [id], market: BTC });
     expect(made.words).toBe(
-      'Cancel 0.2 BTC at 49,000. Keep the 0.2 that filled. Your stop at 48,000 and target at 55,000 for 0.1 and target at 60,000 for 0.1 are put back on the 0.2.',
+      'Cancel 0.2 BTC at 49,000. Keep the 0.2 that filled. Your stop loss at 48,000 and take profit at 55,000 for 0.1 and take profit at 60,000 for 0.1 are put back on the 0.2.',
     );
     const job = tab.send(made);
     let done = false;
@@ -267,7 +267,7 @@ describe('closing a part of a trade with several targets', () => {
     const { x, tab, targets } = world();
     await press(tab, buy());
     const made = await reviewed(tab, half);
-    expect(made.words).toContain('Your targets keep their shares: 0.1 BTC at 55,000 and 0.1 BTC at 60,000.');
+    expect(made.words).toContain('Your take profits keep their shares: 0.1 BTC at 55,000 and 0.1 BTC at 60,000.');
     expect(made.preview.targets).toMatchObject([
       { at: '55000', size: '0.1' },
       { at: '60000', size: '0.1' },
@@ -302,7 +302,7 @@ describe('closing a part of a trade with several targets', () => {
     x.faults.set(BTC, fault);
     const answer = await press(tab, half);
     expect(answer).toMatchObject({ result: 'refused' });
-    expect(JSON.stringify(answer)).toContain('Your targets from before, at 55,000 and 60,000, stay.');
+    expect(JSON.stringify(answer)).toContain('Your old take profits at 55,000 and 60,000 are still open.');
     expect(targets()).toEqual([
       ['55000', '0.2'],
       ['60000', '0.2'],
@@ -315,7 +315,7 @@ describe('closing a part of a trade with several targets', () => {
     await press(tab, buy());
     x.faults.get = () => (targets().length > 2 ? 'stops' : undefined);
     const second = await press(tab, half);
-    expect(JSON.stringify(second)).toContain('No stop today. Your targets from before, at 55,000 and 60,000, stay.');
+    expect(JSON.stringify(second)).toContain('No stop today. Your old take profits at 55,000 and 60,000 are still open.');
     expect(targets()).toEqual([
       ['55000', '0.2'],
       ['60000', '0.2'],
@@ -324,7 +324,7 @@ describe('closing a part of a trade with several targets', () => {
     const other = world();
     await press(other.tab, buy());
     other.x.faults.set(BTC, 'cancels');
-    expect(JSON.stringify(await press(other.tab, half))).toContain('Your targets from before, at 55,000 and 60,000, stay.');
+    expect(JSON.stringify(await press(other.tab, half))).toContain('Your old take profits at 55,000 and 60,000 are still open.');
     expect(other.targets()).toHaveLength(4);
   });
 
@@ -345,7 +345,7 @@ describe('closing a part of a trade with several targets', () => {
     await press(tab, buy());
     await press(tab, buy({ market: 'ETH-PERP', stop: 'none', target: 'none', targets: undefined }));
     const made = await reviewed(tab, { do: 'close all', share: '0.5' });
-    expect(made.words).toContain('Your targets keep their shares: 0.1 BTC at 55,000 and 0.1 BTC at 60,000.');
+    expect(made.words).toContain('Your take profits keep their shares: 0.1 BTC at 55,000 and 0.1 BTC at 60,000.');
     expect(made.preview.targets).toBeUndefined();
     expect(made.preview.closes).toHaveLength(2);
   });
@@ -404,13 +404,13 @@ describe('several targets where the exchange takes one with an entry', () => {
     const { x, tab, targets } = world({ byPart: true });
     const made = await reviewed(tab, buy());
     expect(made.words).toContain('Buy 0.4 BTC at market');
-    expect(made.words).toContain('The exchange gets 2 orders, each with its own stop loss and target, and holds them all.');
+    expect(made.words).toContain('Placed as 2 orders at the exchange, each with its own stop loss and take profit.');
     expect(made.preview).toMatchObject({ size: '0.4', exits: { stop: '48000', target: '55000' } });
     const answer = await press(tab, buy());
     expect(answer).toMatchObject({ result: 'accepted', filled: '0.4', protected: true });
     expect(answer.result === 'accepted' && answer.parts?.map((one) => one.words)).toEqual([
-      'Order 1 of 2 (buy 0.2 BTC, target 55,000) was placed. 0.2 of it filled at once.',
-      'Order 2 of 2 (buy 0.2 BTC, target 60,000) was placed. 0.2 of it filled at once.',
+      'Order 1 of 2 (buy 0.2 BTC, take profit 55,000) was placed. 0.2 of it filled at once.',
+      'Order 2 of 2 (buy 0.2 BTC, take profit 60,000) was placed. 0.2 of it filled at once.',
     ]);
     expect(targets()).toEqual([
       ['55000', '0.2'],
@@ -467,7 +467,7 @@ describe('several targets where the exchange takes one with an entry', () => {
     void tab.send(made).then((one) => (answer = one));
     while (!answer) await vi.advanceTimersByTimeAsync(100);
     expect(answer).toMatchObject({ result: 'accepted', filled: '0.2', protected: true });
-    expect(JSON.stringify(answer)).toContain("Order 2 of 2 (buy 0.2 BTC, target 60,000) wasn't placed.");
+    expect(JSON.stringify(answer)).toContain("Order 2 of 2 (buy 0.2 BTC, take profit 60,000) wasn't placed.");
     expect([x.held(BTC), stops(x)]).toEqual(['0.2', [['48000', '0.2']]]);
   });
 });

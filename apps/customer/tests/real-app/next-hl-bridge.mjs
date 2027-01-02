@@ -4,6 +4,7 @@ import { HL_TESTNET_WALLET_NODE } from '../../../../tooling/scripts/local-test-v
 import { mineBlocks } from './chain-node.mjs';
 import { fundOnTestChain, testChain } from './dex.mjs';
 import { info } from './exchange-reads.mjs';
+import { BRIDGE_FEE, DAYS_AHEAD, TAKES } from './hl-daily-needs.mjs';
 import { enoughTestEth, testDollarsBack } from './hl-test-purse.mjs';
 import { expect } from './journey.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
@@ -13,13 +14,8 @@ import { signedOnVenue, venueNow } from './venue-door.mjs';
 // The way into trading over the exchange's own bridge, as the chain and the exchange tell it: live asked of Arbitrum Sepolia and of
 // Hyperliquid's test network themselves, past our services and our adapter. In a pull request the same questions go to the stack's TEST chain
 // and to the TEST exchange's own record.
-/** External: Hyperliquid's bridge on Arbitrum Sepolia, and the test USDC it takes in (Hyperliquid docs, for-developers/api/bridge2). */
+/** External: Hyperliquid's bridge on Arbitrum Sepolia (Hyperliquid docs, for-developers/api/bridge2). */
 const BRIDGE = '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89';
-const TAKES = '0x1baabb04529d43a73232b713c0fe471f7c7334d5';
-/** External: the bridge keeps this much of every withdrawal over it. */
-const BRIDGE_FEE = '1';
-/** TEST: for how many days the wallet then holds what the bridge takes in. */
-const DAYS_AHEAD = 2n;
 /** Both tokens have six decimals. */
 const whole = (units) => fromUnits(units * 10n ** 12n);
 
@@ -48,7 +44,7 @@ export async function wayIn(live) {
      * TEST setup, once this walk has read everything: what the next days bring in is on its way already. The bridge usually pays within minutes, and on
      * 30 and 31 December 2026 only the day after.
      */
-    ahead: async (key, amount) => (live ? order(key, toUnits(amount) * DAYS_AHEAD) : undefined),
+    ahead: async (key, amount) => (live ? order(key, toUnits(amount) * BigInt(DAYS_AHEAD)) : undefined),
     /** What a transaction did, by the chain's own receipt: every coin it moved. Null while the chain doesn't know it. */
     async did(hash) {
       try {

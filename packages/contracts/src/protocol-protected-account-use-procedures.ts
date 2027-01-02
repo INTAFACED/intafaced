@@ -41,7 +41,18 @@ export const protectedAccountAskSchema = z.discriminatedUnion('what', [
 ]);
 export type ProtectedAccountAsk = z.infer<typeof protectedAccountAskSchema>;
 
-const happened = { at: time, tx: hash };
+/** What somebody may take: one coin, so much a day and in all, until an end, and only these payees. None named: anybody. */
+const terms = { who: address, token: address, perDay: units, total: units, until: time, payees: z.array(address) };
+export const protectedAccountAllowanceSchema = z.object({
+  /** What is left of `total`. */ ...terms,
+  /** What goes now, with the day's limit of the account and everything else that holds it. To one of several payees it can be less. */
+  left: units,
+});
+export type ProtectedAccountAllowance = z.infer<typeof protectedAccountAllowanceSchema>;
+
+/** `block`: the one it is in. Absent: an older service, which doesn't say it. */
+const block = z.number().int().nonnegative().optional();
+const happened = { at: time, tx: hash, block };
 export const protectedAccountChangeSchema = z.discriminatedUnion('what', [
   act.limit.extend(happened),
   act.cap.extend(happened),
@@ -50,6 +61,10 @@ export const protectedAccountChangeSchema = z.discriminatedUnion('what', [
   act.leave.extend(happened),
   z.object({ what: z.literal('made'), owner: address, ...happened }),
   z.object({ what: z.literal('daily'), daily: address.nullable(), ...happened }),
+  /** An allowance was given, or another one in its place. Nothing a day: it ended. */
+  z.object({ what: z.literal('allowed'), ...terms, ...happened }),
+  /** One call ended the everyday wallet, every allowance and all that waited. */
+  z.object({ what: z.literal('stopped all'), by: address, ...happened }),
   z.object({ what: z.literal('paid'), token: address, to: address, amount: units, by: address, ...happened }),
   z.object({ what: z.literal('asked'), from: time, asked: protectedAccountAskSchema, ...happened }),
   /** `until`: so long nothing leaves, because more guardians may still speak. Null: it is over. */
@@ -83,8 +98,9 @@ export const protectedAccountStateSchema = z.object({
   disputedUntil: time.nullable(),
   /** Goes up with every claim, and with another owner or other guardians. It is part of what guardians sign, so nothing from before counts. */
   claim: units,
+  /** Also those that ran out. Absent: an older service, which knows none. */
+  allowances: z.array(protectedAccountAllowanceSchema).optional(),
 });
-export type ProtectedAccountState = z.infer<typeof protectedAccountStateSchema>;
 
 export const protectedAccountTokenSchema = z.object({
   token: address,
@@ -103,6 +119,8 @@ export type ProtectedAccountToken = z.infer<typeof protectedAccountTokenSchema>;
 
 export const protectedAccountViewSchema = z.object({
   now: time,
+  /** Everything here is of this one block, so it can be compared with what else was read of that network. */
+  block,
   /** Null: no protected account has that address. */
   state: protectedAccountStateSchema.nullable(),
   tokens: z.array(protectedAccountTokenSchema),
@@ -112,12 +130,23 @@ export const protectedAccountViewSchema = z.object({
   changes: z.array(protectedAccountChangeSchema),
   /** False: older changes, or caps of single payees, may be missing here. */
   whole: z.boolean(),
+  /**
+   * What was paid into it lately, as the contracts of these tokens tell it: everything from `since` up to this very block. Absent: an older service, or
+   * nobody could read it.
+   */
+  came: z
+    .object({
+      since: time,
+      tokens: z.array(address),
+      all: z.array(z.object({ token: address, from: address, amount: units, at: time, tx: hash, block: z.number().int().nonnegative() })),
+    })
+    .optional(),
 });
 export type ProtectedAccountView = z.infer<typeof protectedAccountViewSchema>;
 
 /**
  * Why a call can't be made now. `frozen`: whoever asks has frozen their account, and `freeze unread`: nobody could say whether they have. Then our service
- * hands in nothing that takes money out or loosens the account. `brought wallet` and `heir`: it would go with a wallet that can't be that yet (`lets` of the
+ * hands in nothing that takes money out or loosens the account. `stopped`: payments are stopped for everybody, and this one pays somebody. `brought wallet` and `heir`: it would go with a wallet that can't be that yet (`lets` of the
  * place), and `wallet unread`: nobody could say whose wallet it is. The rest is the contract's own answer. `too soon` says from when it won't, `disputed` until when it is open whose account this is, `over limit` how much would still go.
  */
 export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
@@ -146,6 +175,7 @@ export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
         'unknown',
         'frozen',
         'freeze unread',
+        'stopped',
         'still out',
         'brought wallet',
         'heir',
@@ -223,7 +253,7 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
   path: 'protectedAccount.send',
   /**
    * `call_refused`: it surely isn't on its way. `frozen` and `freeze_unread`: this time it wasn't handed in, because the account is frozen or nobody
-   * could say whether it is. `brought_wallet`, `heir_later` and `wallet_unread`: the same for a wallet that can't be the everyday one or the owner yet.
+   * could say whether it is. `stopped`: payments are stopped for everybody, and this one pays somebody. `brought_wallet`, `heir_later` and `wallet_unread`: the same for a wallet that can't be the everyday one or the owner yet.
    * `still_out`: the same thing was handed in before under another number and can still go through. `gave_way`: a stop took its
    * place. `fee_too_low`: a stop needs a higher fee to take the place of what waits there. After any other answer it can be on its way.
    */
@@ -233,6 +263,7 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
     'protocol.protected_account_too_many': 'TOO_MANY_REQUESTS',
     'protocol.protected_account_frozen': 'PRECONDITION_FAILED',
     'protocol.protected_account_freeze_unread': 'PRECONDITION_FAILED',
+    'protocol.protected_account_stopped': 'PRECONDITION_FAILED',
     'protocol.protected_account_brought_wallet': 'PRECONDITION_FAILED',
     'protocol.protected_account_heir_later': 'PRECONDITION_FAILED',
     'protocol.protected_account_wallet_unread': 'PRECONDITION_FAILED',
@@ -245,6 +276,31 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
   samples: [
     { verdict: 'accept', input: { chainId: CHAIN, signed: '0x02' } },
     { verdict: 'refuse', input: { chainId: CHAIN, signed: '' } },
+  ],
+});
+
+/**
+ * Every payment of exactly this kind that one key took out of an account, as the contract itself wrote it down, however long ago. Whoever has no hash of
+ * what they asked for finds out by it whether it went through.
+ */
+export const PROTOCOL_PROTECTED_ACCOUNT_PAID = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.paid',
+  kind: 'query',
+  path: 'protectedAccount.paid',
+  refusals: AWAY,
+  input: z.object({ chainId, account: address, by: address, token: address, to: address, amount: units }),
+  output: z.object({
+    /** Everything up to and with this block was read. */
+    block: z.number().int().nonnegative(),
+    /** False: some of what the account ever did is missing, so what isn't here can still have happened. */
+    whole: z.boolean(),
+    /** The newest first, and no more than the newest fifty. */
+    txs: z.array(hash).max(50),
+  }),
+  samples: [
+    { verdict: 'accept', input: { chainId: CHAIN, account: ACCOUNT, by: KEY, token: KEY, to: KEY, amount: '1' } },
+    { verdict: 'refuse', input: { chainId: CHAIN, account: ACCOUNT, by: SHORT, token: KEY, to: KEY, amount: '1' } },
   ],
 });
 

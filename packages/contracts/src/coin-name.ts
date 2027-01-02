@@ -6,6 +6,3 @@
 const FUTURES_DOLLARS = /^(USDC|USDT|USD)-PERP$/;
 
 export const coinName = (asset: string): string => asset.replace(FUTURES_DOLLARS, '$1');
-
-/** True for the dollars the exchange keeps for futures, which stand beside a spot balance of the same coin. */
-export const isFuturesBalance = (asset: string): boolean => FUTURES_DOLLARS.test(asset);

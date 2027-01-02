@@ -21,6 +21,8 @@ use realised::{Read, RealisedSource};
 #[derive(Default)]
 pub struct Wiring {
     pub realised: Option<Box<dyn RealisedSource>>,
+    /// Where a payday goes from now on: into the person's own wallet, or to Spending.
+    pub to_wallet: bool,
 }
 
 impl Wiring {
@@ -350,8 +352,18 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
                 .as_ref()
                 .is_none_or(|list| r.earning_owner.as_ref().is_some_and(|w| !list.contains(w)))
     });
+    // A week that can't be read right now is no reason to hold back everything else on the page.
+    let early = rule
+        .as_ref()
+        .and_then(|r| weekly::early(d, r).ok().flatten());
     Ok(Json::obj([
         ("paydayUnread", Json::Bool(unread)),
+        (
+            "early",
+            early.map_or(Json::Null, |amount| {
+                Json::obj([("amount", Json::str(format_amount(amount)))])
+            }),
+        ),
         (
             "paydayWallets",
             Json::Array(
@@ -376,6 +388,22 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
                     .as_ref()
                     .is_some_and(|s| s.weekly_enabled()),
             ),
+        ),
+        (
+            "paydayTo",
+            Json::str(if d.w.pay_yourself.to_wallet {
+                "wallet"
+            } else {
+                "spending"
+            }),
+        ),
+        (
+            "dollarsIn",
+            Json::str(if d.w.own_moves.at_home {
+                "wallet"
+            } else {
+                "spending"
+            }),
         ),
         ("rule", rule.as_ref().map_or(Json::Null, Rule::json)),
     ]))
@@ -654,6 +682,27 @@ pub fn set_rule(
     })
 }
 
+/// "Pay yourself for this week now". It names the payday they saw, so an older page never prepares another one.
+fn this_week_now(d: &Deps<'_>, user_id: &str, input: &Value) -> Result<Rule, Refusal> {
+    if d.t.partner.pay_in.is_none() {
+        return Err(unset());
+    }
+    let cap = amount_of(text(input, "cap"))?;
+    let current = with(d.store(), |c| rule(c, user_id))?.ok_or_else(unset)?;
+    if current.earnings != text(input, "earnings")
+        || current.cap != cap
+        || usize::try_from(current.weekday - 1)
+            .ok()
+            .and_then(|i| WEEKDAYS.get(i))
+            != Some(&text(input, "weekday"))
+    {
+        return Err(validation(
+            "Your payday changed. Read it again before you press.",
+        ));
+    }
+    weekly::prepare_early(d, &current)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RunDue {
     pub prepared: i64,
@@ -745,6 +794,9 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         }),
         "payYourself.setRule" if !text(input, "skip").is_empty() => {
             weekly::skip(d, user, text(input, "skip")).map(|r| r.json())
+        }
+        "payYourself.setRule" if text(input, "now") == "week" => {
+            this_week_now(d, user, input).map(|r| r.json())
         }
         "payYourself.setRule" => amount_of(text(input, "cap"))
             .and_then(|cap| {

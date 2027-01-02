@@ -3,6 +3,7 @@
  * what one of our orders really costs; who is in which group, and on which terms, is svc-partner-desk's.
  */
 import { z } from 'zod';
+import { ledGroupSchema } from './trade-group-page.js';
 
 const bps = z.string().regex(/^[0-9]+(\.[0-9]+)?$/);
 export const groupCodeSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
@@ -35,8 +36,16 @@ export type GroupInvite = z.infer<typeof groupInviteSchema>;
 /** `GET /api/v1/groups/invites/:code`, for anybody. Null: the link leads to no group. */
 export const groupInviteAnswerSchema = z.object({ invite: groupInviteSchema.nullable() });
 
-/** `GET /api/v1/groups/mine`: the group this wallet trades in. Null: none. */
-export const groupMembershipSchema = z.object({ group: groupInviteSchema.nullable() });
+/** `GET /api/v1/groups/leaders-part`, for anybody: the part of our fee that a leader gets where nothing else was agreed, as a share of one. Some have another one. Null: it isn't set. */
+export const leadersPartSchema = z.strictObject({
+  usual: z
+    .string()
+    .regex(/^(0|1|0\.[0-9]{1,5})$/)
+    .nullable(),
+});
+
+/** `GET /api/v1/groups/mine`: the group this wallet trades in. Null: none. `led`: the groups it leads, on the answer to a question and not to a change. */
+export const groupMembershipSchema = z.object({ group: groupInviteSchema.nullable(), led: z.array(ledGroupSchema).optional() });
 
 /** `POST /api/v1/groups/mine`. The same words again change nothing, and get the same answer. */
 export const groupJoinSchema = z.strictObject({

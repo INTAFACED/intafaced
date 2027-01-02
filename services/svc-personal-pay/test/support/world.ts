@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
@@ -27,6 +27,7 @@ import { build, type Running } from '../../src/server.js';
 import { TOKEN_ABI } from '../../src/network.js';
 import { startChain, USD, type Chain } from './chain.js';
 import { Money } from './money.js';
+import { Savings } from './savings.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
@@ -63,18 +64,31 @@ export class World {
   /** Whoever has a name now, by the name in small letters. */
   readonly names = new Map<string, Card>();
   running: Running | null = null;
+  /** The wallets that somebody brought and connected, by their id, as svc-protocol knows it. `connectedAt`: of this very connection, and each new one has another. */
+  readonly brought = new Map<
+    string,
+    readonly { readonly address: string; readonly status: 'live' | 'expired'; readonly connectedAt?: string }[]
+  >();
+  /** svc-protocol doesn't say whether a wallet still stands. */
+  walletsSilent = false;
+  /** As `freezeAsked`, for a wallet that somebody brought. */
+  walletAsked: ((id: string) => unknown) | null = null;
   /** Whose account is frozen, by their id, as svc-identity knows it. */
   readonly frozen = new Set<string>();
   /** What it knows our services by. A copy that was started before svc-money stood beside it still has the first one. */
   private readonly secrets: string[] = [];
   /** When they last came back. */
   readonly thawed = new Map<string, Date>();
+  /** What svc-ledger says of payments for everybody. Null: it says nothing. */
+  halted: boolean | null = false;
   /** It doesn't say whether an account is frozen. */
   freezeSilent = false;
   /** Runs once it has made up its mind and before anybody hears it. Nobody hears it before that is done. */
   freezeAsked: ((id: string) => unknown) | null = null;
   /** Null: people-pay is alone, and asks nobody. */
   money: Money | null = null;
+  /** Null: nobody has savings that could pay a part. */
+  savings: Savings | null = null;
   private count = 0;
   private readonly lines: Server[] = [];
   url = '';
@@ -123,6 +137,7 @@ export class World {
       PERSONAL_PAY_POLL_MS: '40',
       PERSONAL_PAY_RETRY_SECONDS: '1',
       IDENTITY_URL: at,
+      LEDGER_URL: at,
       INTERNAL_SERVICE_SECRET: word,
       INTERNAL_SERVICE_BODY_BIND: 'require',
       PROTOCOL_URL: at,
@@ -136,13 +151,20 @@ export class World {
     return world;
   }
   /** From the next start on it promises its payments at svc-money. */
-  async withMoney(): Promise<Money> {
+  async withMoney(more: Readonly<Record<string, string>> = {}): Promise<Money> {
     // Both ask the same svc-identity whether somebody froze their account.
     const front = { ...this.door.settings, IDENTITY_URL: this.env.IDENTITY_URL ?? '' };
-    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, front);
+    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, front, { more });
     this.secrets.push(this.money.secret);
     Object.assign(this.env, this.money.settings);
     return this.money;
+  }
+
+  /** From the next start on what the wallet lacks for a partner can come out of savings. svc-money has to be there. */
+  async withSavings(): Promise<Savings> {
+    this.savings = await Savings.beside(this, await this.postgres.database('savings_test'));
+    this.env.PERSONAL_PAY_SAVINGS_URL = this.savings.url;
+    return this.savings;
   }
 
   /** svc-identity and svc-protocol, as far as this service asks them. */
@@ -159,11 +181,12 @@ export class World {
     this.people.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.url === '/health') return void (this.halted === null ? res.destroy() : say(200, { ok: true, postingEnabled: !this.halted }));
       const [, asks, about] = /^\/internal\/(self-freeze|account-pause)\/([^/]+)$/.exec(req.url ?? '') ?? [];
       if (about !== undefined) {
         const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
         const [service] = this.secrets.flatMap((one) => verifyServiceHeaders(req.headers, one, signed).service ?? []);
-        if (service !== 'svc-personal-pay' && service !== 'svc-money') return void say(401, {});
+        if (service !== 'svc-personal-pay' && service !== 'svc-money' && service !== 'svc-savings') return void say(401, {});
         if (this.freezeSilent) return void res.destroy();
         const frozen = this.frozen.has(about);
         const since = frozen ? '2026-12-31T00:00:00.000Z' : null;
@@ -173,6 +196,25 @@ export class World {
             : say(200, { userId: about, now: frozen, changedAt: since ?? this.thawed.get(about)?.toISOString() ?? null });
         return void Promise.resolve(service === 'svc-personal-pay' && this.freezeAsked?.(about)).then(answer, answer);
       }
+      const [, holder, wallet] = /^\/internal\/wallet-stands\/([^/]+)\/([^/]+)$/.exec(req.url ?? '') ?? [];
+      if (holder !== undefined && wallet !== undefined) {
+        const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
+        if (!this.secrets.some((one) => verifyServiceHeaders(req.headers, one, signed).service === 'svc-personal-pay'))
+          return void say(401, {});
+        if (this.walletsSilent) return void res.destroy();
+        const its = (this.brought.get(holder) ?? []).find((one) => one.address.toLowerCase() === wallet && one.status === 'live');
+        const answer = () =>
+          say(200, { userId: holder, wallet, stands: its !== undefined, since: its === undefined ? null : (its.connectedAt ?? CONNECTED) });
+        return void Promise.resolve(this.walletAsked?.(holder)).then(answer, answer);
+      }
+      const [, account] = /^\/internal\/open-account\/([^/]+)$/.exec(req.url ?? '') ?? [];
+      if (account !== undefined) {
+        const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
+        if (!this.secrets.some((one) => verifyServiceHeaders(req.headers, one, signed).service === 'svc-personal-pay'))
+          return void say(401, {});
+        const theirs = [...this.names.values()].find((c) => c.human.id === account);
+        return void (theirs ? say(200, { userId: account, handle: theirs.handle }) : say(404, {}));
+      }
       const me = read({ headers: req.headers }).principal?.userId;
       const card = [...this.names.values()].find((c) => c.human.id === me);
       if (me === undefined || card === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
@@ -181,6 +223,11 @@ export class World {
       if (url.pathname === '/trpc/me') return void good({ userId: me, handle: card.handle });
       if (url.pathname === '/trpc/embeddedWallet.status')
         return void good({ ...WALLET_STATUS, wallet: card.hasWallet ? { ...WALLET, address: card.human.wallet.address } : null });
+      if (url.pathname === '/trpc/venueWallet.status') {
+        const at = { connectedAt: CONNECTED, expiresAt: '2027-02-01T00:00:00.000Z', revokedAt: null };
+        const connections = (this.brought.get(me) ?? []).map((one) => ({ ...at, chainId: 31_337, holdsKey: false, ...one }));
+        return void good({ connections, made: null });
+      }
       const { handle } = JSON.parse(url.searchParams.get('input') ?? '{}');
       const hit = this.names.get(String(handle).toLowerCase());
       if (!hit || (hit.hidden && hit.human.id !== me)) return void good({ found: false });
@@ -196,6 +243,8 @@ export class World {
     await running.server.listen({ host: '127.0.0.1', port: Number(port) });
     const url = `http://127.0.0.1:${port}`;
     running.watch.start();
+    running.abroad?.start();
+    running.passes?.start();
     await until(
       'the service to see the network',
       () => fetch(`${url}/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status),
@@ -209,11 +258,31 @@ export class World {
     const { running, url } = await this.serve(this.env.HTTP_PORT ?? '');
     [this.running, this.url] = [running, url];
   }
+  /** The service in a process of its own, until it is dead or a test ends it. */
+  process(...words: string[]) {
+    const child = spawn(process.execPath, ['--import', 'tsx', ...words], {
+      cwd: HERE,
+      env: { ...process.env, ...this.env },
+      stdio: 'ignore',
+    });
+    const gone = new Promise<string | null>((resolve) => child.once('exit', (_, signal) => resolve(signal)));
+    const url = `http://127.0.0.1:${this.env.HTTP_PORT}`;
+    const asked = () =>
+      fetch(`${url}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
+        (r) => r.status,
+        () => 0,
+      );
+    return {
+      gone,
+      end: () => child.kill('SIGKILL'),
+      ready: () => until('the service to be ready', asked, { good: (s) => s === 200, seconds: 60 }),
+    };
+  }
   /** One more of the same, on the same database and with the same key. Whoever starts it ends it. */
   another = async () => this.serve(String(await freePort()));
   async stop(): Promise<void> {
     await this.running?.close();
-    await this.money?.kill();
+    await Promise.all([this.money?.kill(), this.savings?.kill()]);
     for (const server of [this.people, ...this.lines]) {
       server.close();
       server.closeAllConnections();
@@ -245,11 +314,11 @@ export class World {
   async ask(
     who: Human | null,
     record: ProcedureRecord,
-    { at = {}, body, by = this.url }: { at?: Record<string, string>; body?: unknown; by?: string } = {},
+    { at = {}, body, by = this.url, query = '' }: { at?: Record<string, string>; body?: unknown; by?: string; query?: string } = {},
   ) {
     if (record.transport !== 'http') throw new Error('not an http call');
     const path = record.path.replace(/:(\w+)/g, (_, name: string) => at[name] ?? '');
-    const answer = await fetch(`${by}${path}`, {
+    const answer = await fetch(`${by}${path}${query}`, {
       method: record.method,
       signal: AbortSignal.timeout(60_000),
       headers: {
@@ -261,11 +330,7 @@ export class World {
     const json: unknown = await answer.json();
     return { status: answer.status, json };
   }
-  async ok<T>(
-    who: Human,
-    record: ProcedureRecord & { readonly output: z.ZodType<T> },
-    more: { at?: Record<string, string>; body?: unknown; by?: string } = {},
-  ): Promise<T> {
+  async ok<T>(who: Human, record: ProcedureRecord & { readonly output: z.ZodType<T> }, more: Parameters<World['ask']>[2] = {}): Promise<T> {
     const { status, json } = await this.ask(who, record, more);
     if (status !== 200) throw new Error(`${record.name} answered ${status}: ${JSON.stringify(json)}`);
     return record.output.parse(json);
@@ -389,6 +454,7 @@ export async function signWith(wallet: PrivateKeyAccount, data: call.ToSign['typ
   const domain = { ...data.domain, verifyingContract: hexOf(data.domain.verifyingContract) };
   return wallet.signTypedData({ domain, types, primaryType: data.primaryType, message: data.message });
 }
+const CONNECTED = '2027-01-01T00:00:00.000Z';
 /** What svc-protocol says besides the address. */
 const TEST_PROVIDER = { id: 'test', displayName: 'TEST', test: true, capabilities: { export: false, recovery: false } };
 const WALLET = {

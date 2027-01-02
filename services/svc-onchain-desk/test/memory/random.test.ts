@@ -162,6 +162,19 @@ class Run {
     this.log.push(`${what}, signs later`);
   }
 
+  /**
+   * What was signed long ago. The page looks only whether CoW may still take what it might then. So a permission can be given again for an order that has
+   * traded meanwhile, and no order says whose that is. One that is given at once is held to what the orders need, as before.
+   */
+  private async sendsLate({ steps, what }: { steps: readonly Step[]; what: string }, when: string): Promise<void> {
+    const before = [await this.forOrders(USDC), await this.forOrders(WETH)];
+    await this.sends(steps, `${what}, ${when}`);
+    for (const [i, token] of [USDC, WETH].entries()) {
+      const may = await this.forOrders(token);
+      if (may > before[i]! && may > (await this.signedNeeds(token))) this.muddled.add(token);
+    }
+  }
+
   private async place(): Promise<void> {
     const { r, chain, desk } = this;
     await desk.settle();
@@ -574,7 +587,7 @@ class Run {
     }
     const old = this.late.shift();
     if (old) {
-      await this.sends(old.steps, `${old.what}, late`);
+      await this.sendsLate(old, 'late');
       this.note(await chain.events(0n, (await chain.latest()).number));
     }
   }
@@ -749,7 +762,7 @@ class Run {
       await this.look();
       if (i % 15 === 14) await this.truth();
     }
-    for (const { steps, what } of this.late) await this.sends(steps, `${what}, last`);
+    for (const old of this.late) await this.sendsLate(old, 'last');
     this.note(await chain.events(0n, (await chain.latest()).number));
     await this.truth();
     await this.offered();

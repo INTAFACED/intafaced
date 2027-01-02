@@ -20,7 +20,6 @@ export const marketMaintenanceWindowSchema = z.object({
   startsAt: z.string().datetime({ offset: true }).nullable(),
   endsAt: z.string().datetime({ offset: true }).nullable(),
 });
-export type MarketMaintenanceWindow = z.infer<typeof marketMaintenanceWindowSchema>;
 
 export const marketMaintenanceReadSchema = z.object({ windows: z.array(marketMaintenanceWindowSchema) });
 export type MarketMaintenanceRead = z.infer<typeof marketMaintenanceReadSchema>;

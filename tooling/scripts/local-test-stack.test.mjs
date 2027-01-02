@@ -396,7 +396,7 @@ console.log('local-test-stack: 6 refusal checks passed');
       }
       if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '1000', 'practice paces day lines');
       if (venue === 'on') {
-        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, 'simulator keeps fast balance watch');
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '1000', 'simulator keeps fast balance watch');
       }
     }
   } finally {
@@ -648,6 +648,12 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
       opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined],
       'on the beta it opens with its room',
     );
+    // A shop is paid from somebody's own wallet only where that wallet's payments run, and only with the count.
+    const { sharedDay } = await import('./local-stack-services/bank.mjs');
+    const pays = 'http://127.0.0.1:4038';
+    assert.equal(localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env.BANK_WALLET_URL, opened ? pays : undefined);
+    assert.deepEqual(sharedDay(PLAN_SECRETS, { PERSONAL_PAY_URL: pays }), {});
+    assert.equal(sharedDay(PLAN_SECRETS, { MONEY_URL: address }).BANK_WALLET_URL, undefined);
     // A test chain runs only beside a started stack, so here the wallet has no dollars to count, and asks nobody.
     const wallet = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'protocol').env;
     assert.equal(wallet.PROTOCOL_MONEY_URL, undefined);
@@ -688,7 +694,9 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
   const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const outside = (env) =>
-    Object.fromEntries(['TRADE_COIN_FACTS_SOURCE', 'TRADE_DAY_RATES_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
+    Object.fromEntries(
+      ['TRADE_COIN_FACTS_SOURCE', 'TRADE_DAY_RATES_SOURCE', 'TRADE_BIG_DATES_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]),
+    );
   const tradeEnvWith = (switches) => {
     for (const k of keys) delete process.env[k];
     Object.assign(process.env, switches);
@@ -807,6 +815,7 @@ await build;
     customerSecurityHeaders,
     forgetOldChain,
     healthAllOk,
+    natsHealthRow,
     portDecision,
     restartReason,
     serviceHealthRow,
@@ -852,6 +861,31 @@ await build;
   assert.equal(down[3], 'DOWN (0)');
   assert.equal(healthAllOk([['svc-ledger', 1, 1, 'ok']]), true);
   for (const state of [down[3], 'HALTED (x)']) assert.equal(healthAllOk([['svc-ledger', 1, 1, state]]), false, state);
+  // Catches: a journey about money failed because a running nats said 503 in the one moment it was asked (#22757).
+  const nats = async (answers, runs = true) => {
+    let at = 0,
+      clock = 0;
+    const row = await natsHealthRow({
+      procs: { nats: { pid: 7 } },
+      alive: () => runs,
+      get: async () => answers[Math.min(at++, answers.length - 1)],
+      now: () => clock,
+      pause: async (ms) => void (clock += ms),
+    });
+    return [row[3], healthAllOk([row])];
+  };
+  const busy = { status: 503, text: '{"status":"unavailable"}' };
+  assert.deepEqual(await nats([busy, { status: 200, text: '' }]), ['ok', true], 'asked again while it runs');
+  assert.deepEqual(
+    await nats([busy]),
+    ['DOWN (503: {"status":"unavailable"})', false],
+    'one that stays so is down, and says what it answered',
+  );
+  assert.deepEqual(
+    await nats([{ status: 0, text: 'fetch failed' }, { status: 200 }], false),
+    ['DOWN (0: fetch failed)', false],
+    'one that ended is down at once',
+  );
   assert.equal(portDecision({ owned: false, healthy: false, portInUse: true }), 'refuse', 'a stranger on the port is never ours');
   assert.equal(bannerSiteDecision({ owned: true, status: 200, text: '<body></body>' }), 'restart', 'a page without the TEST banner');
   const venue = (env) => testVenueEnv({ kind: 'sim', hl: {}, venueId: '', chain: null, env }).TEST_VENUE_STRICT;

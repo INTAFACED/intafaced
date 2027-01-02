@@ -39,7 +39,8 @@ const bookOf = (
   w: World,
   timeMs: number,
   { bid, ask, size = '100' }: { readonly bid: string; readonly ask: string; readonly size?: string },
-) => w.venue.onBook({ coin: TESLA, timeMs, bids: [{ px: bid, sz: size }], asks: [{ px: ask, sz: size }] });
+  again = false,
+) => w.venue.onBook({ coin: TESLA, timeMs, bids: [{ px: bid, sz: size }], asks: [{ px: ask, sz: size }], ...(again && { again: true }) });
 
 // A market is back once its book and its price are both new, and either one can come first.
 describe('the first moment after a cut', () => {
@@ -179,6 +180,23 @@ describe('a book that is not newer than the last one', () => {
       expect(await left(w)).toBe(a('2.2'));
     },
   );
+
+  // Catches: one offer sold to twice. The book came again with a newer time and the same offers, which nobody passes on, and that one comes after the cut.
+  it('counts what was taken on when the reader says that it is the book of before once more', async () => {
+    const w = tesla();
+    await stopped(w);
+    const at = w.now + 100;
+    const offered = { bid: '388.8', ask: '389.1', size: '0.4' };
+    bookOf(w, at, offered);
+    w.prices(TESLA, '389');
+    expect(await left(w)).toBe(a('2.6'));
+    cut(w);
+    bookOf(w, at + 500, offered, true);
+    w.prices(TESLA, '389');
+    expect(await left(w)).toBe(a('2.6'));
+    bookOf(w, at + 501, offered);
+    expect(await left(w)).toBe(a('2.2'));
+  });
 
   // Catches: a stop that waits on for a price it may no longer sell at, because of a step that is gone. A replay tells several books of one moment.
   it('counts a step that is gone from the book of the same moment no longer as used up', async () => {

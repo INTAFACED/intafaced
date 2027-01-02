@@ -41,6 +41,8 @@ services/svc-protocol/cache/
 .env.local
 .env.*.local
 .env.d
+owner.env
+recovery-sheet*.txt
 !.env.example
 
 *.log

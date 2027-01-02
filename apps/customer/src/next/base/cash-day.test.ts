@@ -54,6 +54,8 @@ it('never offers the wallet after payments stop, even if the previous limit is s
   expect(checkCash(day, spend, { ...pay, stopped: true }, false)).toMatchObject({ payable: '134.15', more: null });
   expect(checkCash(day, { ...spend, atShop: null }, { ...pay, stopped: true }, false)).toMatchObject({ payable: '0', more: null });
   expect(checkCash(day, spend, { ...pay, most: null }, false)).toHaveProperty('why');
+  // Nobody stopped them: they can't be reached for a moment, and that is no "You can pay now $0.00".
+  expect(checkCash(day, spend, { ...pay, off: 'Away.', away: true }, false)).toHaveProperty('why');
 });
 
 it('never promises an older, higher limit while a second screen catches up', () => {

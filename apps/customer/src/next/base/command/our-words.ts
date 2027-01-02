@@ -68,6 +68,20 @@ const OTHER = /\b(?:fees?|commissions?|costs?|funding|spreads?|rates?|leverage|m
 const SINCE =
   /^(?:(?:what(?: has|'s| is|s)?|has anything|did anything) changed? (?:today|since yesterday|in (?:the )?(?:last|past) 24 hours)|what(?:'s| is|s) (?:different|new) since yesterday|was hat sich (?:heute|seit gestern) (?:ge|ver)ändert)$/;
 
+/** "Can I leave?", "going to bed", "going out": whether the trades can be left alone, as "Can I walk away?" asks it. */
+const FOR_BED = 'to (?:bed|sleep)',
+  LEAVES = line(
+    '[¿¡]?(?:(?:ok|okay|so|right|well|hey),? )*(?:',
+    [
+      `(?:can|could|may) i (?:just |safely |now )?(?:leave|walk away|step (?:away|out)|head (?:out|off)|log off|be away|go(?: (?:out|away|home|${FOR_BED}))?)`,
+      `is it (?:ok|okay|safe|fine) (?:for me )?to (?:leave|walk away|step (?:away|out)|head out|log off|sleep|go(?: (?:out|away|home|${FOR_BED}))?)`,
+      `(?:i'?m |i am )?(?:just )?(?:(?:going|heading|about to go) (?:out|away|home|${FOR_BED})|off ${FOR_BED}|stepping (?:away|out)|walking away)`,
+      `(?:i'?m |i am )leaving|leaving now|bed ?time|good ?night`,
+      `(?:me )?puedo (?:ir(?:me)?|dormir)(?: a (?:dormir|la cama)| tranquil[oa])?|(?:ya )?me voy(?: a (?:dormir|la cama))?|buenas noches`,
+    ].join('|'),
+    ')(?: (?:now|tonight|for (?:the (?:night|day|weekend)|a (?:while|bit)|now)|ahora|ya))?',
+  );
+
 /** What a trade costs, as the answers know that question. */
 const TRADE_COST = 'what does a trade cost';
 /** What a trade costs, asked with a size or without one. Its answer reads Bitcoin's fee, so a trade in anything else stays as it was typed. */
@@ -161,6 +175,8 @@ const shown = (typed: string): string => {
 
 /** It asks how to do a thing that can be shown. Then the thing answers, and never a sentence about it. */
 export const asksHow = (typed: string): boolean => shown(typed) !== typed;
+/** It asks how to do something, whether or not that can be shown in its place. */
+export const asksToDo = (typed: string): boolean => HOW.test(lowered(typed));
 
 /** The question as the answers know it, or the line as it was typed. */
 export function inOurWords(words: string): string {
@@ -168,6 +184,7 @@ export function inOurWords(words: string): string {
   const text = lowered(typed);
   // Home's own answer to what became of everything in 24 hours, whichever way it went. It says itself which time that is.
   if (SINCE.test(text)) return 'why am i up today';
+  if (LEAVES.test(text)) return 'can i walk away';
   if (asksTradeCost(text)) {
     const size = sizeIn(text);
     return size ? `what does a $${size} trade cost` : TRADE_COST;

@@ -1,6 +1,6 @@
 /**
- * After a closed trade or a night (`sold`): what the person's own stop sold, and how much lower the price is now for exactly that size. A short's
- * stop bought back, so there it is how much higher the price is now.
+ * After a closed trade or a night (`sold`): what the person's own stop sold, the price now, and how much less exactly that size is worth at it. A
+ * short's stop bought back, so there it is how much more that size costs now. The dollars belong to the size, never to the price.
  *
  * It only compares two prices. What would have happened without the stop nobody knows, so it never says that the stop saved anything. The
  * newest stop alone counts, a long's or a short's: when the price hasn't gone on since that one, the app says nothing, and no older one speaks.
@@ -109,10 +109,11 @@ export function soldLine(sold: StopSold, mark: Dec | null, market: Pick<Market, 
   const by = furtherNow(sold, mark);
   if (by === null || mark === null || market === null) return null;
   const { price: at, size } = written(sold, market);
+  const less = sold.side === 'short' ? `costs ${usd(by)} more` : `is worth ${usd(by)} less`;
   return {
     id: `sold:${sold.id}`,
     moment: 'sold',
-    words: `${soldAt(sold, at)} The price is now ${usd(by)} ${WAY[sold.side]} for your ${size}.`,
+    words: `${soldAt(sold, at)} The price is now $${price(mark, market.priceStep(mark))}: ${size} ${less}.`,
     button: 'OK',
     press: { open: 'dismiss' },
     stake: by,
@@ -121,7 +122,7 @@ export function soldLine(sold: StopSold, mark: Dec | null, market: Pick<Market, 
       { name: sold.side === 'short' ? 'bought back at' : 'sold at', amount: sold.price, unit: 'price' },
       { name: 'price now', amount: mark, unit: 'price' },
       { name: 'size', amount: sold.size, unit: 'size' },
-      { name: `${WAY[sold.side]} now`, amount: by, unit: 'USDC' },
+      { name: sold.side === 'short' ? 'costs more now' : 'worth less now', amount: by, unit: 'USDC' },
     ],
     market: sold.market,
     side: sold.side,
@@ -196,7 +197,7 @@ export function createStopSold({ fills, quote, markets, now = Date.now }: SoldDe
     const way = WAY[sold.side];
     const words =
       line?.words ??
-      `${soldAt(sold, at, size)} ${than === 'not further' ? `The price isn’t ${way} now.` : `The price is now less than a cent ${way} for that size.`}`;
+      `${soldAt(sold, at, size)} ${than === 'not further' ? `The price isn’t ${way} now.` : `The price is ${way} now, by less than a cent for that size.`}`;
     return {
       is: 'known',
       value: {
@@ -208,6 +209,7 @@ export function createStopSold({ fills, quote, markets, now = Date.now }: SoldDe
         size,
         than,
         by: line?.stake ?? null,
+        now: price(mark!, market.priceStep(mark!)),
         until: sold.at + TOLD_FOR_MS,
       },
       at: sold.at,

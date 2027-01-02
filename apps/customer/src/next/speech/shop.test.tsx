@@ -105,10 +105,16 @@ function till(path: string, args: Args = {}, more: Partial<TillPart['sales']> = 
       page: () => live(args.page ?? page),
       sale: () => live(args.sale ?? { offer, came: [] }),
       doing: live(null),
-      urlOf: (c) => 'https://shop.test/pay/' + c,
+      wallet: { read: () => null, watch: () => () => {} },
+      receipt: vi.fn(),
+      urlOf: ({ code: c }) => 'https://shop.test/pay/' + c,
       make: vi.fn(),
       buy: vi.fn(),
       giveBack: vi.fn(),
+      sendBack: vi.fn(),
+      cancelBack: vi.fn(),
+      byHand: vi.fn(),
+      change: vi.fn(),
       ...more,
     },
   };
@@ -263,6 +269,77 @@ it('gives back one part after the other, never more than is left, and each once'
   await hold('para devolver US$\u00a030,50', () => expect(giveBack).toHaveBeenCalledTimes(2));
   expect(giveBack.mock.calls[1]![1]).toBe('30.5');
   expect(giveBack.mock.calls[1]![0].left).toBe('530');
+});
+// Catches: “refunded” while the money still lies in the shop's wallet, and a second refund beside the one that waits.
+it('a refund that the wallet didn’t send yet says so, and is sent by one press', async () => {
+  const sendBack = vi.fn<TillPart['sales']['sendBack']>(async () => ({ refused: 'next.refund_lost', words: 'No word.' }) as never),
+    toSend = { back: 'b', amount: '730', until: new Date(Date.now() + 500_000).toISOString(), over: false },
+    at = (some: Partial<Came>) => ({ sale: { offer: { ...offer, paid: true }, came: [came({ left: '0', ownBack: true, ...some })] } });
+  till(`sale/${code}`, at({ toSend }), { sendBack });
+  expect(box.textContent).toContain('todavía no se envió');
+  expect(button('Devolver')).toBeUndefined();
+  await hold('para enviar US$\u00a0730,00', () => expect(sendBack).toHaveBeenCalledTimes(1));
+  expect(box.textContent).toContain('se devuelve una sola vez');
+  isSpanish('not sent');
+  till(`sale/${code}`, at({ toSend: { ...toSend, over: true } }), { sendBack });
+  expect(box.textContent).toContain('En unos minutos podés empezarla de nuevo');
+  expect(button('Mantené')).toBeUndefined();
+  isSpanish('too late');
+});
+// Catches: a cashier who isn't told when it leaves or can't take it back, and a guest who reads that the money is back while it hasn't left.
+it('a refund that waits for the sale says when it leaves to both, and can be cancelled', async () => {
+  const cancelBack = vi.fn<TillPart['sales']['cancelBack']>(async () => ({ refused: 'get_paid.over', words: 'Too late.' }) as never),
+    finalAt = new Date(Date.now() + 600_000).toISOString(),
+    some = { final: false, ownBack: true as const, left: '530', toSend: null, waiting: [{ back: 'b', amount: '200' }], finalAt };
+  for (const byItself of [true, false]) {
+    till(`sale/${code}`, { sale: { offer: { ...offer, paid: true }, came: [came(some)] } }, { cancelBack, leavesByItself: () => byItself });
+    expect(box.textContent).toContain(byItself ? 'sale sola alrededor de las' : 'La podés enviar alrededor de las');
+    expect(box.textContent).not.toContain('Devuelto');
+    expect(box.querySelector('h2')?.textContent).toBe('‹Recibido›');
+    isSpanish('waits');
+  }
+  await act(async () => button('Cancelar la devolución').click());
+  expect(cancelBack.mock.calls.map(([, back]) => back)).toEqual(['b']);
+  const paid = {
+    id,
+    amount: '730',
+    state: 'arrived',
+    final: false,
+    why: null,
+    paidAt: at,
+    back: '0',
+    backComing: '0',
+    backAt: null,
+  } as const;
+  till(`pay/${code}`, {
+    buys: [partial<Purchase>({ code, payments: [partial<Payment>({ ...paid, backAgreed: '200', finalAt })] })],
+  });
+  expect(box.textContent).toContain('Te devuelven US$\u00a0200,00. Salen alrededor de las');
+  expect(box.textContent).not.toContain('Devuelto');
+  isSpanish('the guest');
+});
+// Catches: "given back" in the day's list for money that the network could still take back, while the sale itself says it is on its way.
+it('the list says that a refund is there only once it is there for good', () => {
+  const list = (some: Partial<Came>): string => {
+    const day = dayOf({ came: [came({ left: '0', ...some })], more: 0, since: '2026-01-01T00:00:00Z' }, Date.now());
+    act(() =>
+      root.render(
+        <Speaks>
+          <Today day={day} to={vi.fn()} />
+        </Speaks>,
+      ),
+    );
+    isSpanish('the list');
+    return box.textContent ?? '';
+  };
+  const going = list({ back: '730', backAt: null });
+  expect(going).toContain('en camino de vuelta');
+  expect(going).toContain('devueltos o en camino de vuelta');
+  const there = list({ back: '730', backAt: at });
+  expect(there).toContain('devuelto');
+  expect(there).not.toContain('en camino');
+  list({ final: false, ownBack: true, waiting: [{ back: 'b', amount: '730' }] });
+  expect(box.querySelector('li strong')?.className).toBe('open');
 });
 it('says why a refund didn’t go by its code, and lets it be tried again', async () => {
   const giveBack = vi.fn(async () => ({ refused: 'get_paid.more_than_came', words: 'That is more.' }) as never);

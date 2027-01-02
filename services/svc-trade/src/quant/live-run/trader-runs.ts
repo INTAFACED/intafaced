@@ -71,7 +71,7 @@ export const OPENS_BY_MS = 60_000;
 export const UNREAD_MS = 5 * 60_000;
 
 export const UNREAD_WORDS =
-  'For five minutes nobody could see what they do. They may have closed since then, so what you held was closed and the copy ended.';
+  'We couldn’t read the trader’s account for five minutes. They may have closed since then, so your positions were closed and the copy ended.';
 
 const sizeOf = (amount: Amount): Amount => (isNegative(amount) ? sub(ZERO, amount) : amount);
 const isTurn = (from: Amount, to: Amount): boolean => from !== ZERO && to !== ZERO && isNegative(from) !== isNegative(to);
@@ -115,7 +115,7 @@ export function traderSteps(run: TraderRunNow): readonly TraderStep[] {
     const size = sub(sizeOf(want), sizeOf(has));
     const skip = (why: string): number => more.push({ untilMs: opensUntilMs, step: { does: 'skip', symbol, id, why } });
     if (nowMs >= opensUntilMs) skip('too long after their trade');
-    else if (!run.markets.includes(symbol)) skip(`${symbol} isn't one of the markets you allowed for it`);
+    else if (!run.markets.includes(symbol)) skip(`${symbol} isn’t one of the markets you allowed`);
     else if (isTooSmall(run, symbol, size)) skip('your part of it is less than the smallest order of this market');
     // It isn't answered by this: a newer reading may still come in time.
     else if (nowMs - says.asOfMs <= OPENS_BY_MS)

@@ -136,6 +136,8 @@ export class People {
       const say = (status: number, body: unknown) =>
         void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       const good = (data: unknown) => say(200, { result: { data } });
+      // What svc-ledger says of payments for everybody: they go.
+      if (req.url === '/health') return say(200, { ok: true, postingEnabled: true });
       const [, about, whom] = /^\/internal\/(self-freeze|account-pause)\/([0-9a-f-]{36})$/.exec(req.url ?? '') ?? [];
       if (about !== undefined && whom !== undefined) return this.isFrozen(req, res, { id: whom, about });
       const [, asked] = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '') ?? [];
@@ -145,7 +147,8 @@ export class People {
       if (me === undefined) return say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
       const url = new URL(req.url ?? '/', 'http://people');
       if (url.pathname === '/trpc/me') return good({ userId: me.id, handle: me.handle });
-      if (url.pathname === '/trpc/embeddedWallet.status') return good({ ...STATUS, wallet: { ...WALLET, address: me.wallet.address } });
+      if (url.pathname === '/trpc/embeddedWallet.status')
+        return good({ ...WALLET_STATUS, wallet: { ...WALLET, address: me.wallet.address } });
       const { handle } = JSON.parse(url.searchParams.get('input') ?? '{}');
       const hit = this.named(String(handle));
       return good(hit === undefined ? { found: false } : { found: true, userId: hit.id, handle: hit.handle, self: hit === me });
@@ -163,11 +166,12 @@ export class People {
   }
 }
 
-const STATUS = {
+/** What is said of the wallet that the app made for somebody. */
+export const WALLET_STATUS = {
   provider: { id: 'test', displayName: 'TEST', test: true, capabilities: { export: false, recovery: false } },
   gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
 };
-const WALLET = {
+export const WALLET = {
   providerWalletId: 'w',
   provider: 'test',
   idempotencyKey: 'k',

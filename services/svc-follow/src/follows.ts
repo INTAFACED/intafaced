@@ -38,7 +38,7 @@ const TRADES_TOLD = 200;
 const NEVER: ReadonlySet<string> = new Set(['never_used', 'trading_key', 'vault']);
 
 export const OVER_WORDS = {
-  emptied: 'They took their money out of this account, so there is nothing left to follow.',
+  emptied: 'The trader withdrew their money from this account. Nothing left to copy.',
 } as const;
 
 /** Nobody can say just now what the trader holds. Whoever asked opens nothing. */
@@ -92,8 +92,8 @@ export const TRADERS_MOST = 10;
 const KEEPS_PLACE_MS = 24 * 60 * 60_000;
 /** So long there is one for whoever has said yes and hasn't begun. */
 const WAITS_FOR_MS = 15 * 60_000;
-export const FULL = 'So many traders are followed here right now that a copy of one more would come too late. Try again later.';
-const BORROWS = 'This answer still counts with borrowed money. A copy trades with your own money alone, so ask for it again first.';
+export const FULL = 'Too many traders are being copied right now. One more copy would be late. Try again later.';
+const BORROWS = 'This result includes leverage. A copy trades without leverage, so run it again first.';
 /** Without the zeros the table fills up with. */
 const exact = (text: string): string => formatAmount(parseAmount(text));
 /** What of a finished look somebody follows by. */
@@ -137,23 +137,23 @@ export class Follows {
 
   /** Why nobody can follow this trader, whatever the past says. Null: somebody can. */
   static never({ answer, soFar, readAt }: Look): string | null {
-    if (answer?.cannot === 'not_here') return 'They trade on markets that can’t be traded here, so a copy of them would do nothing.';
-    if (answer?.cannot && NEVER.has(answer.cannot)) return answer.says[0] ?? 'Nobody can follow this address.';
+    if (answer?.cannot === 'not_here') return 'They trade markets that aren’t available here, so nothing could be copied.';
+    if (answer?.cannot && NEVER.has(answer.cannot)) return answer.says[0] ?? 'This address can’t be copied.';
     const daysTo = (from: string, until: string): number => Math.max(1, (Date.parse(until) - Date.parse(from)) / 86_400_000);
     const isTooMany =
       // Of nobody else the exchange tells less than two weeks.
       answer?.cannot === 'too_little_known' ||
       (answer?.orders && answer.orders.sent + answer.orders.tooSmall > TRADES_A_DAY * daysTo(answer.from, answer.until)) ||
       (soFar && readAt && soFar.trades > TRADES_A_DAY * daysTo(soFar.from, readAt));
-    return isTooMany ? 'They trade so often that a copy would always come too late. That can’t be followed.' : null;
+    return isTooMany ? 'They trade too often to copy. Your orders would always be late.' : null;
   }
   /** Why nobody can follow them by this answer. Null: somebody can. */
   static cannot(look: Look): string | null {
     const never = Follows.never(look);
     if (never !== null) return never;
     if (look.terms.atStart === 'join')
-      return 'This answer takes over what they hold already. A copy waits for their next trades, so ask for that first.';
-    if (look.terms.stop === undefined) return 'This answer counts without a stop. A copy always has one, so ask for that first.';
+      return 'This result includes their open positions. A copy starts with their next trades, so run it that way first.';
+    if (look.terms.stop === undefined) return 'This result has no stop loss. A copy always has one, so run it with one first.';
     // Worked out before copies had only their own money.
     const { mostLeverage, mostPerMarket } = withoutBorrowing(look.terms);
     return mostLeverage === look.terms.mostLeverage && mostPerMarket === look.terms.mostPerMarket ? null : BORROWS;

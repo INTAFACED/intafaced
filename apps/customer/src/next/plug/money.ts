@@ -85,6 +85,11 @@ export interface Place {
   /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`). */
   value: Dec;
   mayLeave: Dec;
+  /**
+   * Of trading, where `mayLeave` is only what the exchange lets go. `checking`: what the open trades can spare is being worked out, so no amount is said yet.
+   * `exchange`: nobody can tell it now, and the amount is called what it is. Left out: both limits are in it.
+   */
+  limit?: 'checking' | 'exchange';
   stuck: readonly Stuck[];
   /** Of the trading account: why less may leave than lies free, the largest first. Missing: nothing more is kept back, or its exchange doesn't say. */
   because?: readonly Because[];
@@ -113,6 +118,18 @@ export interface Gap {
   aside?: true;
   /** The wallet was never connected for trading. Asking again changes nothing: only the person can. */
   unconnected?: true;
+}
+
+/**
+ * A wallet of theirs that isn't the open one, with the trading account it has of its own. The total, the lists and the months follow the open wallet, so
+ * nothing of this is in them. Null: that one couldn't be read, which is no zero.
+ */
+export interface Elsewhere {
+  readonly address: string;
+  /** INTAFACED made it. Else they brought it, and its name is known only while it is open. */
+  readonly ours: boolean;
+  readonly wallet: Dec | null;
+  readonly trading: Dec | null;
 }
 
 /**
@@ -146,9 +163,13 @@ export interface Way {
   asset: string;
   /** The most and the least that can be typed now. The fee is inside the amount. */
   most: Dec | null; // null from outside
+  /** Out of trading: what of `most` the open trades can spare, and so what a form offers (`base/can-go.ts`). Missing: all of it, or nobody can tell. */
+  spares?: Dec;
   least: Dec | null;
   /** All fees together, in `asset`. Null: not known, and the screen says so. */
   fee: Dec | null;
+  /** What the network is expected to take now of this very coin, where it takes its fee in it. The form and the review say the most of it. Missing: it takes none, or nobody knows yet. */
+  ownFee?: Dec;
   /** "1 USDC to Hyperliquid", "The network's fee is paid in ETH". */
   feeWords: string;
   /** Out of the wallet, and we pay its network: it costs them nothing. */
@@ -169,6 +190,8 @@ export interface Way {
   /** Only from outside. */
   address?: string;
   network?: string; // "Arbitrum"
+  /** Out of the wallet to somebody: the same network by its number. Two sources can name one network differently. */
+  chainId?: number;
   /**
    * What loses money on this way, worst first. Always on screen beside the address, never behind an "i":
    * "Less than 5 USDC is never credited and doesn't come back."
@@ -304,8 +327,12 @@ export interface Move {
   left?: Dec;
   /** `fee` is only what was kept back for the network, which takes less. So it is a ceiling, and `amount` with it, until the receipt says what it took (`also`). */
   atMost?: true;
+  /** Out of the own wallet, and it paid somebody: a bill, by card, or somebody by name. Left out: it didn't, or nobody can say. */
+  paid?: 'bill' | 'card' | 'name';
   /** Out of the wallet, and we pay its network. */
   weSend?: true;
+  /** Into the wallet: the coin that INTAFACED put there for its network's fees. */
+  forFees?: true;
   from: End;
   to: End;
   startedAt: Time;
@@ -319,6 +346,8 @@ export interface Move {
    */
   state: 'needs you' | 'moving' | 'asking' | 'arrived' | 'came back' | 'stopped' | 'not credited';
   late: boolean;
+  /** `moving`, and its list is behind: one of its two places shows the money already, so nothing waits for it. */
+  landed?: true;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
   /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop ended without one, and the shop gave nothing back. */
@@ -334,6 +363,7 @@ export interface Move {
   steps: readonly MoveStep[];
   /** When it should be there. */
   expected: Time | null;
+  /** It is there, and the network can still take it back: "Received", and not "Paid" yet. */ inBlock?: true;
   needs: { what: 'code' | 'signature' | 'go on'; words: string; until: Time | null; /** Wrong codes left. */ tries?: number } | null;
   /** Why it failed or waits, in plain words. */
   problem: string | null;
@@ -396,6 +426,8 @@ export interface Day {
   /** The same two as in `Sums`. */
   sold?: Dec;
   blind?: readonly string[];
+  /** The part of `closed` that their ideas and copies made. Those trades are in no `won` and `lost`. Absent: they closed nothing. */
+  ideas?: Dec;
   funding: Dec; // below zero is paid
   fees: Dec; // below zero is paid
   /** `closed` + `funding` + `fees`. */
@@ -410,10 +442,11 @@ export interface Day {
   won: number;
   lost: number;
   /**
-   * Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. `bought`: when coins were last
-   * bought there that day for a fee. That fee is in `booked`, and in what a coin still held has gained as well.
+   * Which market it came from. `booked`: the part of the day's `booked` that has one, every fee on the day it was paid. `made`: what came of the trades
+   * and of the coins that were sold, those with the fees of buying and selling them, whenever they were paid. The fee of buying a coin still held isn't
+   * in `made`: what that coin gained has it. Left out: coins were bought there, and nothing else. `sold`: coins themselves were sold there that day.
    */
-  markets?: readonly { market: MarketId; booked: Dec; sold?: true; bought?: Time }[];
+  markets?: readonly { market: MarketId; booked: Dec; made?: Dec; sold?: true }[];
 }
 
 // ---------------------------------------------------------------- what happened
@@ -456,6 +489,8 @@ export interface Line extends Event {
   where: Where | null;
   /** The exchange has booked it and not said yet how much it was: `amount` and `effect` are null until then. Say that, never $0. */
   pending?: true;
+  /** It went into savings or came back. A list says its amount in cents, as the Savings room does, and its own page to the last digit. */
+  savings?: true;
   /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
   aside?: true;
   /** The exchange closed it by force. The same as `Fill.liquidation`: also of a part of a trade, and of one whose trade isn’t read. */
@@ -465,6 +500,8 @@ export interface Line extends Event {
   /** An order that the exchange filled in parts is one line: their ids, the first of them its own. */
   parts?: readonly string[];
   proof?: Move['proof'];
+  /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
+  opens?: string;
 }
 /** The sums of all lines that answer the ask, also of those not read yet. `net` = the sum of every line's `effect`. */
 export interface Sums {
@@ -602,6 +639,8 @@ export interface Fees {
   next: { volume: Dec; now: Rate; waits: Rate } | null;
   /** The most of our part this person agreed to. Null: they haven't agreed yet. */
   agreed: Dec | null;
+  /** What the exchange takes for sending dollars out of trading, for somebody whose own ways of moving money can't be read yet. */
+  leaving?: Dec;
 }
 
 /** What changes for somebody who names us as the one who brought them to the exchange, as shares of the exchange's own fees. */
@@ -654,7 +693,14 @@ export interface Money {
   /** The sum of `Place.mayLeave`, without what lies beside a copied account (`Place.aside`). */
   mayLeave: Live<Dec>;
   gaps: Live<readonly Gap[]>;
+  /** Their other wallets, where something lies in one or it couldn't be read. Left out: nobody asks. */
+  elsewhere?: Live<readonly Elsewhere[]>;
   ways: Live<readonly Way[]>;
+  /**
+   * Who put the coin into the wallet that pays its network's fees. `us`: all of it came from INTAFACED. `unknown`: nobody can say it now. Null: it, or some of
+   * it, came another way. Left out: nobody asks.
+   */
+  feeCoinFrom?: Live<'us' | 'unknown' | null>;
   /** Open ones first, then the newest. */
   moves: Live<readonly Move[]>;
   /** Those of them that came into trading or left it, without waiting for years of trades. Known only while no list behind them is missing. */
@@ -693,7 +739,7 @@ export interface Money {
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   /** Free USDC for the given UTC day. Its balance at midnight is read independently. */
-  cashDay?(day: string): Live<import('./cash-day.ts').CashDay>;
+  cashDay?(day: string): Live<import('./cash-day.ts').CashDay | import('./cash-day.ts').CashMoves>;
   statements: Live<readonly Statement[]>; // newest first
   /** A hidden Money room can draw months already loaded by another view without asking for the statement file. */
   preparedStatements?: Live<readonly Statement[]>;

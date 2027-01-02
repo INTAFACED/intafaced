@@ -20,7 +20,8 @@ const COUNTS = Array.from({ length: RUNGS.most - RUNGS.fewest + 1 }, (_, i) => R
 /** How many orders: one more or one fewer is one press. It stands on the line of the fill, so nothing under it moves. */
 export function Count({ t }: { t: Plan }) {
   return (
-    <span className="rungCount">
+    // A press leaves the cursor in Size, so that Enter reviews the order and never adds another one.
+    <span className="rungCount" onMouseDown={(e) => e.target instanceof HTMLButtonElement && e.preventDefault()}>
       <small>Orders</small>
       <button type="button" aria-label="One order fewer" disabled={t.count <= RUNGS.fewest} onClick={() => t.countTo(t.count - 1)}>
         −

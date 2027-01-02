@@ -181,15 +181,16 @@ import { SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
 import { SubAccountEditService } from './sub-accounts/sub-account-edit.js';
 import { AntiPhishingService, antiPhishingKey } from './profile/anti-phishing.js';
 import { SubAccountFeatureService, parseFeatureEligibility } from './sub-accounts/sub-account-features.js';
-import { closeDueAccounts, registerClosureFinalize, registerGraceClosureFinalize } from './closure/closure-job.js';
+import { closeDueAccounts, finishGraceClosures, registerClosureFinalize, registerGraceClosureFinalize } from './closure/closure-job.js';
 import { createClosureOpsRouter } from './closure/closure-ops-router.js';
-import { AccountClosureService } from './closure/closure-service.js';
+import { AccountClosureService, closingIsOpen } from './closure/closure-service.js';
 import { SqlWaitlistStore } from './waitlist/waitlist-store.js';
 import { parseWaveSize, WaitlistService } from './waitlist/waitlist-service.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
 import { accountPause, bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
+import { openAccount, registerOpenAccountRead } from './open-account-read.js';
 import { registerSelfFreezeRead } from './self-freeze-read.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
@@ -643,6 +644,7 @@ const account = new AccountChange({
   maxAttempts: env.IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS,
   now: () => new Date(),
   log: { warn() {} },
+  mailQueued: () => setImmediate(drainRecoveryMail),
 });
 const closureSecret = env.INTERNAL_SERVICE_SECRET;
 const bankClosureCheck = httpClosureChecker({
@@ -672,7 +674,7 @@ const subAccountFeatures = new SubAccountFeatureService({ sql, eligibility: pars
 const closure = new AccountClosureService({
   sql,
   approvals: actionApprovals,
-  enabled: env.IDENTITY_ACCOUNT_CLOSE_ENABLED,
+  enabled: closingIsOpen(env),
   coolingOffDays: env.IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS,
   founderUserIds: founderPair ?? [],
   doors: closureDoors,
@@ -979,6 +981,10 @@ app.get('/ready', async () => ({
     launchDrop: env.LAUNCH_DROP,
   }),
   argon2: await argon2Available(),
+  database: await sql`SELECT 1`.then(
+    () => true,
+    () => false,
+  ),
   founderControls: founderControls.readiness(),
   signInChallenge: ((unset) => ({ ready: unset.length === 0, unset }))(signInChallenge.unset()),
   operationAdmission: configuredIdentityOperationOwners({
@@ -1263,6 +1269,14 @@ registerBankFreezes(app, {
   read: (userId) => bankFreezes(sql, userId),
 });
 
+registerOpenAccountRead(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  readSecret: env.IDENTITY_OPEN_ACCOUNT_READ_SECRET,
+  s2s: doorS2s,
+  read: (userId) => openAccount(sql, userId),
+});
+
 registerSelfFreezeRead(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
@@ -1423,7 +1437,16 @@ setInterval(() => {
       staffFreezeRelayRunning = false;
     });
 }, 1_000).unref();
-if (env.IDENTITY_ACCOUNT_CLOSE_ENABLED) setInterval(closeDueAccounts(closure, app.log), 60_000).unref();
+if (closingIsOpen(env))
+  setInterval(
+    closeDueAccounts((limit) => closure.finalize(limit), app.log),
+    60_000,
+  ).unref();
+// The day that two founders set for an account comes too, whether or not people may close theirs.
+setInterval(
+  closeDueAccounts((limit) => finishGraceClosures(founderControls, limit), app.log),
+  60_000,
+).unref();
 let kycCaseRelayRunning = false;
 setInterval(() => {
   if (kycCaseRelayRunning) return;

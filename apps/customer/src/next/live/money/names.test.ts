@@ -3,6 +3,7 @@ import { ADDRESS_WATCHES_NAMESPACE, type AddressWatchesValue } from '@intafaced/
 import type { Answer, Store } from '../store';
 import { ago, hash, iso, month, none, NOW, passed } from './month.testkit';
 import { YOUR_LINK } from '../../base/pay-link-names';
+import { spentIn } from '../pay/spends-moved';
 import { soldIn } from '../rooms/get-paid/moved';
 import { betweenIn, movedOf, namedIn, type Left } from './moved';
 import { movesOf, peopleOf } from './moves';
@@ -93,7 +94,7 @@ describe('what a person calls somebody', () => {
     const moved = namedIn(movedOf({ ...none, left: [left] }), names);
     expect(moved).toMatchObject([{ words: 'USDC sent to Anna', more: `To ${ANNA.slice(0, 6)}…${ANNA.slice(-4)}`, other: ANNA }]);
     expect(movesOf(moved, NOW)).toMatchObject([
-      { to: { address: ANNA, name: 'Anna' }, now: { words: 'It arrived at Anna’s address.' }, steps: [{}, { words: 'Reached Anna' }] },
+      { to: { address: ANNA, name: 'Anna' }, now: { words: 'Arrived at Anna’s address.' }, steps: [{}, { words: 'Reached Anna' }] },
     ]);
     expect(peopleOf(moved, names)).toMatchObject([
       { name: 'Anna', address: ANNA, times: 1 },
@@ -165,5 +166,64 @@ describe('what a person calls somebody', () => {
       `USDC received|From ${of}`,
     ]);
     expect(movesOf(moved, NOW).filter((one) => one.kind === 'receive')).toHaveLength(2);
+  });
+
+  // Catches: "USDC sent to 0x…" for a shop they paid, and money that came back from it counted as somebody paying them.
+  it('names a shop that a partner paid, and what came back from it', () => {
+    const moved = betweenIn(
+      movedOf({
+        ...none,
+        passed: [passed('out', 'USDC', '14.95', 4, hash('a'), { with: ANNA }), passed('in', 'USDC', '14.95', 3, hash('b'), { with: ANNA })],
+      }),
+      spentIn([
+        {
+          ...{ id: 'one', way: 'shop-th' as const },
+          payee: 'Ran Song',
+          title: 'THB 462.00',
+          moved: [
+            { hash: hash('a'), way: 'out' },
+            { hash: hash('b'), way: 'back' },
+          ],
+        },
+        { id: 'two', way: 'shop-th', payee: 'Not gone yet', title: 'THB 1.00' },
+      ]),
+    );
+    expect(moved.map((one) => `${one.words}|${one.more}`).sort()).toEqual([
+      'Came back from Ran Song|THB 462.00',
+      'Paid Ran Song|THB 462.00',
+    ]);
+  });
+  // Catches: "USDC sent to 0x…" in the list of whoever shared a card, for dollars that another person spent with it.
+  it('names what somebody else paid with their card, and who did', () => {
+    const moved = betweenIn(
+      movedOf({ ...none, passed: [passed('out', 'USDC', '7.25', 4, hash('a'), { with: ANNA })] }),
+      spentIn([], [{ hash: hash('a'), payee: '@warung', title: 'Vegetables', by: 'rio' }]),
+    );
+    expect(moved.map(({ words, more }) => [words, more])).toEqual([['Paid @warung', 'Vegetables · @rio']]);
+  });
+  // Catches: "Paid @warung +$7.25" for whoever paid with somebody else's card, because those dollars come through their wallet on the way.
+  it('says of dollars that only came through for a shared card where they came from', () => {
+    const through = { with: ANNA },
+      moved = betweenIn(
+        movedOf({
+          ...none,
+          passed: [passed('out', 'USDC', '7.25', 4, hash('a'), through), passed('in', 'USDC', '7.25', 4, hash('a'), through)],
+        }),
+        spentIn([
+          { id: 'one', way: 'card', payee: '@warung', title: 'Vegetables', sharedBy: 'ada', moved: [{ hash: hash('a'), way: 'out' }] },
+        ]),
+      );
+    expect(moved.map(({ kind, words, more }) => [kind, words, more]).sort()).toEqual([
+      ['in', 'Came from @ada’s card', 'For @warung'],
+      ['out', 'Paid @warung', 'Vegetables · @ada’s card'],
+    ]);
+  });
+  // Catches: a pass whose code is found only by whoever remembers the room it lies in.
+  it('leads from what a pass cost to the pass', () => {
+    const moved = betweenIn(
+      movedOf({ ...none, passed: [passed('out', 'USDC', '25', 4, hash('a'), { with: ANNA })] }),
+      spentIn([{ id: 'one', way: 'pass', payee: 'Grocer One', title: 'Shop pass $25.00', moved: [{ hash: hash('a'), way: 'out' }] }]),
+    );
+    expect(moved.map(({ words, more, opens }) => [words, more, opens])).toEqual([['Paid Grocer One', 'Shop pass $25.00', 'passes/one']]);
   });
 });

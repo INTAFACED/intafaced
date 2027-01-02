@@ -18,6 +18,22 @@ export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.rea
 /** Out of trading into the wallet is a withdrawal, on every screen and in every word. Everything else between two places is a move. */
 export const isOut = (d: { readonly from: Where; readonly to: Where | string }): boolean => d.from === 'trading' && d.to === 'wallet';
 
+/** Whether what leaves trading can go straight to an address as well: then whoever takes it out is asked where it goes. */
+export const outToAddress = (plug: Plug, from: Where): boolean =>
+  from === 'trading' && waysOf(plug).some((w) => w.from === 'trading' && w.to === 'somebody' && !w.off?.closed);
+/** The coin in the wallet that its network takes its fees in. It can lie there without anybody having bought it, so a page says what it is for. */
+export const isFeeCoin = (plug: Plug, asset: string): boolean =>
+  waysOf(plug).some((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === asset && w.fee === null && !w.weSend);
+/** What that coin is for, and who put it there where that is known. `other`: what a screen says of one that came another way. */
+export function feeCoinWords(plug: Plug, asset: string, other: string): string {
+  const from = known(plug.money?.feeCoinFrom?.read());
+  return from === 'us'
+    ? `${asset} for network fees, from INTAFACED`
+    : from === 'unknown'
+      ? `${asset} for network fees, origin unknown right now`
+      : other;
+}
+
 /**
  * Whether a press under the total leads somewhere for this person. An empty wallet sends nothing, and out of trading money goes to somebody
  * only once the person is verified: then the press isn't there. While the ways are still being read all of them stand, so that nothing jumps for who has money.
@@ -37,7 +53,7 @@ export const ends = (address: string): string => (address.length > 16 ? `${addre
 
 /** Names that stand for an address. */
 export const looksUpNames = plays;
-export const PASTE = 'A name can’t be looked up here. Paste the address, it begins with 0x.';
+export const PASTE = 'Names can’t be looked up here. Paste an address starting with 0x.';
 
 /** The places money goes between, as the engine lists its ways: where none leads there, the place isn't offered. */
 export const placesOf = (plug: Plug): readonly Where[] => {
@@ -46,7 +62,7 @@ export const placesOf = (plug: Plug): readonly Where[] => {
     (x) => x !== 'spending' || ways.some((w) => w.from === x || (w.to === x && w.from !== 'outside')),
   );
 };
-export const SPENDING_STAYS = 'Money you pay with. It can’t be filled or emptied from here.';
+export const SPENDING_STAYS = 'Money for payments. You can’t deposit or withdraw it here.';
 /** The coins that can go to somebody, dollars first. */
 export const sendable = (plug: Plug): readonly string[] =>
   [
@@ -88,15 +104,24 @@ export const payFrom = (plug: Plug, asset: string, wish: Where = 'wallet'): Wher
   const all = payers(plug, asset);
   return all.includes(wish) ? wish : (all[0] ?? 'wallet');
 };
+/** Whether nobody knows how many dollars can go from there to an address: then a form says so, and never that there are none. */
+export const sendUnread = (plug: Plug, from: Where): boolean =>
+  !known(plug.money?.ways.read()) ||
+  waysOf(plug).some((w) => w.from === from && w.to === 'somebody' && w.asset === 'USDC' && w.most === null) ||
+  isUnread(plug, from, 'USDC');
+/** Why nothing of trading can go to an address now. A withdrawal that began there never takes the money from somewhere else instead. */
+export const shutOut = (plug: Plug): string | undefined =>
+  waysOf(plug).find((w) => w.from === 'trading' && w.to === 'somebody' && w.asset === 'USDC')?.off?.words;
 /**
  * What comes first where money can't go to somebody because the wallet holds too little of it. `move`: out of trading, to the last digit, with
  * what that costs on top. It is offered only where it is all that is missing, and never while money is on its way there already: then `words`
- * say what is. Null: something else holds it up, or nobody knows what lies in the wallet.
+ * say what is. Savings come before trading, where they have all of it: that costs nothing and takes seconds. Null: something else holds it up, or nobody
+ * knows what lies in the wallet.
  */
 export function firstFor(
   plug: Plug,
   d: MoneyDraft | null,
-): { move: Extract<Page, { k: 'shift' }>; amount: Dec } | { move: null; words: string } | null {
+): { move: Extract<Page, { k: 'shift' }>; amount: Dec } | { move: null; words: string; need?: Dec } | null {
   const money = plug.money;
   if (!money || d?.do !== 'send' || d.amount === 'all' || isUnread(plug, 'wallet', d.asset)) return null;
   const stops = money.preview(d).problems.filter((p) => p.weight === 'stops');
@@ -105,13 +130,29 @@ export function firstFor(
     out = ways.find((w) => w.from === 'trading' && w.to === 'wallet' && w.asset === d.asset),
     lies = ways.find((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === d.asset && w.network === out?.network),
     lacks = sub(d.amount, lies?.most ?? '0');
-  if (!out || out.dry === undefined || cmp(lacks, '0') <= 0) return null;
+  if (!out || cmp(lacks, '0') <= 0) return null;
   if (known(money.moves.read())?.some((m) => !m.endedAt && m.to.where === 'wallet' && m.asset === d.asset))
-    return { move: null, words: 'Money is on its way to your wallet. Once it’s there, you can send it.' };
+    return { move: null, words: 'A transfer to your wallet is pending. You can send it once it arrives.' };
+  // Savings come back on a network of their own, which needn't be the one the exchange pays out on. Only what the wallet lacks there can come from them.
+  const saved = known(plug.spend?.now.read())?.parts.find((p) => p.pocket === 'savings')?.amount,
+    home = plug.spend?.savesOn?.() ?? null,
+    there = ways.find((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === d.asset && w.chainId === home),
+    short = sub(d.amount, there?.most ?? '0');
+  if (
+    plug.more &&
+    d.asset === 'USDC' &&
+    home !== null &&
+    (!d.network || d.network === there?.network) &&
+    saved &&
+    cmp(short, '0') > 0 &&
+    cmp(short, saved) <= 0
+  )
+    return { move: null, words: 'Your savings have the rest.', need: d.amount };
+  if (out.dry === undefined) return null;
   if (out.dry)
     return {
       move: null,
-      words: `Your wallet needs ${exact(lacks)}${lies ? ' more' : ''} and a little ${out.dry}${out.network ? ` on ${out.network}` : ''} first. The network takes its fee in ${out.dry}.`,
+      words: `Your wallet needs ${exact(lacks)}${lies ? ' more' : ''} and a little ${out.dry}${out.network ? ` on ${out.network}` : ''} first. The network fee is paid in ${out.dry}.`,
     };
   if (out.off || out.fee === null) return null;
   const amount = add(lacks, out.fee);
@@ -128,7 +169,7 @@ export function unreadHere(plug: Plug, asset?: string): readonly Gap[] {
           {
             id: 'own-wallet',
             where: 'wallet',
-            words: 'What your own wallet holds couldn’t be read',
+            words: 'Your own wallet balance couldn’t be read',
             asset,
             amount: null,
             since: Date.now(),
@@ -186,4 +227,4 @@ export function staysInWallet(plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all:
 
 /** What a new trade may use, in a line of its own, rounded down: a cent that is offered here is never refused. An account that is still being read isn't one whose exchange says too little. */
 export const youCanUse = (a: Account | null | undefined, free: Dec | null | undefined): string =>
-  a && free === null ? 'What you can use isn’t known right now' : `You can use ${gets(free)}`;
+  a && free === null ? 'Available balance unknown right now' : `You can use ${gets(free)}`;

@@ -13,6 +13,7 @@ import { Head } from '../look';
 import type { BoxProps } from '../parts';
 import { AlertSound, useAlertSound } from './AlertSound';
 import { useWatchedScans } from './scan-watch';
+import './condition-desk.css';
 import './alerts-box.css';
 
 /** Those that can ring first, then what waits for somebody, then what is over. */

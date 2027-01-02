@@ -119,6 +119,12 @@ const filled = vi.fn();
 const written: Record<number, string> = {};
 /** Our service knows no wallet of theirs that this very signature doesn't show. */
 let stranger: boolean;
+/** Of an allowance our service says something only to whoever showed that wallet. */
+let unshown: boolean;
+/** What the contract wrote down of the payments that are asked about, and how far our service has read. */
+let paidBy: { block: number; whole: boolean; txs: string[] };
+/** What it answers before that, one after the other. */
+let paidFirst: (typeof paidBy)[];
 
 const good: ProtectedAccountCheck = {
   is: 'good',
@@ -217,6 +223,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       } satisfies ProtectedAccountView;
     case 'protectedAccount.check':
       if (nextCheck === 'away') throw new Error('our service is away');
+      if (unshown && follows.at(-1)?.shown === undefined) return { is: 'refused', why: 'wallet unread' };
       return nextCheck ?? good;
     case 'protectedAccount.send':
       sent.push(String(input?.signed));
@@ -226,6 +233,8 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       }
       turnedAway.clear();
       return { hash: `0x${'ab'.repeat(32)}` };
+    case 'protectedAccount.paid':
+      return paidFirst.shift() ?? paidBy;
     case 'protectedAccount.landed':
       return { state: landed === 'done' && turnedAway.has(String(input?.hash)) ? 'unseen' : landed };
     default:
@@ -310,6 +319,9 @@ beforeEach(() => {
     false,
   ];
   shut = null;
+  unshown = false;
+  paidBy = { block: 99, whole: true, txs: [] };
+  paidFirst = [];
   [left, sent, state, nextCheck, landed, gas, holds] = [[], [], null, null, 'done', 10n ** 18n, null];
   const storage = {
     getItem: () => null,
@@ -355,6 +367,7 @@ beforeEach(() => {
     if (method === 'eth_call' && wallets.elsewhere === null) throw new Error('its node is away');
     if (method === 'eth_call')
       return wallets.elsewhere === true ? '0x' : `0x${(wallets.elsewhere ? 1 : 259_200).toString(16).padStart(64, '0')}`;
+    if (method === 'eth_blockNumber') return '0x9';
     return method === 'eth_getTransactionCount'
       ? `0x${counts[params[1] === 'latest' ? 'latest' : 'pending'].toString(16)}`
       : `0x${gas.toString(16)}`;
@@ -385,8 +398,12 @@ beforeEach(() => {
     next: async (_, __, how) => (how?.urgent ? counts.latest : counts.pending),
     waits: async () => counts.pending > counts.latest,
     // Without a hash its number tells: it is free, a block has it, or nobody can say.
-    became: async (_, __, { hash = null, nonce }) =>
-      hash === null && nonce === counts.pending
+    became: async (_, __, { hash = null, nonce, there }) => {
+      if (there && hash === null && nonce! < counts.latest) {
+        const is = await there();
+        return is === null ? { is: 'waits', hash, words: null } : is ? { is: 'done', hash, block: null } : { is: 'replaced' };
+      }
+      return hash === null && nonce === counts.pending
         ? { is: 'unseen' }
         : landed === 'waiting' || (hash === null && nonce! >= counts.latest)
           ? { is: 'waits', hash, words: null }
@@ -394,7 +411,8 @@ beforeEach(() => {
             ? { is: 'done', hash, block: 1 }
             : landed === 'failed'
               ? { is: 'turned down', hash: hash ?? '' }
-              : { is: 'unseen' },
+              : { is: 'unseen' };
+    },
     reach: async () => node,
     paysAhead: () => paysAhead,
     alone: async (_, work) => (isBusy ? null : { done: await work() }),
@@ -561,7 +579,7 @@ describe('what is signed is what the page said', () => {
     waiting({ ...asks.guardians, overrule: 0 }, callData({ ...calls.guardians, overrule: 0 }));
     await mine();
     expect(await plug.review(finish)).toMatchObject({
-      means: expect.stringContaining('If somebody steals it, they can take everything') as string,
+      means: expect.stringContaining('Main key stolen: the thief can take everything') as string,
     });
     waiting(limit, callData(calls.limit));
     await mine();
@@ -743,7 +761,7 @@ describe('one press is one transaction', () => {
       await alone();
       nextCheck = { is: 'refused', why: 'frozen' };
       const said = await press(slowly);
-      expect(said).toMatchObject({ refused: frozen, words: expect.stringMatching(/^You froze everything\..*Nothing was sent\./) });
+      expect(said).toMatchObject({ refused: frozen, words: expect.stringMatching(/^Your account is frozen\..*Nothing was sent\./) });
       nextCheck = { is: 'refused', why: 'freeze unread' };
       expect(await press(slowly)).toMatchObject({ refused: unread, words: expect.stringContaining('couldn’t check') });
       expect([sent.length, paid().length]).toEqual([0, 0]);
@@ -1006,6 +1024,97 @@ describe('one press is one transaction', () => {
     gas = 10n ** 18n;
     expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
     expect([sent.length, paid().length]).toEqual([2, 1]);
+  });
+
+  // Catches: everything stopped on the page, while the stolen everyday wallet or an allowance pays on through the network.
+  it('ends everything on the network with the main key, and with the everyday wallet where that key isn’t', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    await alone();
+    const order = { do: 'stop all', account: SAFE } satisfies ProtectedOrder,
+      data = callData({ do: 'stop all', safe: SAFE });
+    const reviewed = await plug.review(order);
+    if ('refused' in reviewed) throw new Error(reviewed.words);
+    expect(reviewed).toMatchObject({ signs: 'main key', waits: null });
+    const sending = plug.send(reviewed);
+    expect(await plug.out(reviewed)).toBe(true);
+    expect(await sending).toMatchObject({ result: 'done' });
+    expect(parseTransaction(sent[0] as `0x02${string}`).data).toBe(data);
+    await owns(friends[0]!.address);
+    expect(await press(order)).toMatchObject({ result: 'done' });
+    expect(walletSent.at(-1)).toMatchObject({ data, urgent: true });
+    // One that the network turned away never counts as out.
+    walletSays = { is: 'no', refused: 'x', words: 'TEST' };
+    const again = await plug.review(order);
+    if ('refused' in again) throw new Error(again.words);
+    void plug.send(again);
+    expect(await plug.out(again)).toBe(false);
+  });
+  // Catches: somebody who lives on the everyday wallet, whose heir has asked, and who is sent to look for the main key.
+  it('says with the everyday wallet that they are there, where the main key isn’t', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    await alone();
+    await owns(friends[0]!.address);
+    const reviewed = await plug.review({ do: 'alive', account: SAFE });
+    expect(reviewed).toMatchObject({ signs: 'everyday wallet', waits: null });
+    expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'done' });
+    expect(walletSent.at(-1)).toMatchObject({ data: callData({ do: 'alive', safe: SAFE }), urgent: true });
+    expect(sent).toHaveLength(0);
+  });
+  // Catches: "the network has the stop" when our service never answered, and the freeze behind it signs this device out.
+  it('says that a stop is out only once our service took it', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    await alone();
+    landed = 'unseen';
+    const outOf = async (): Promise<boolean> => {
+      const reviewed = await plug.review({ do: 'stop all', account: SAFE });
+      if ('refused' in reviewed) throw new Error(reviewed.words);
+      void plug.send(reviewed);
+      return plug.out(reviewed);
+    };
+    holds = { from: 1, code: 'protocol.test_no_answer' };
+    expect(await outOf()).toBe(false);
+    holds = null;
+    expect(await outOf()).toBe(true);
+  });
+
+  // Catches: an allowance signed with other terms than the page showed, one for the account's own wallet, and one without an end.
+  it('gives an allowance with the very terms that were shown, and ends it at once', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    await alone();
+    const [now] = await known(plug.accounts),
+      until = now!.now + 86_400_000,
+      order = {
+        do: 'allow',
+        account: SAFE,
+        who: { address: SHOP, name: 'Nora' },
+        asset: 'ETH',
+        aDay: '0.1',
+        total: '0.3',
+        until,
+        only: [friends[1]!],
+      } satisfies ProtectedOrder,
+      token = `0x${'0'.repeat(40)}`,
+      terms = { token, perDay: 10n ** 17n, total: 3n * 10n ** 17n, until: until / 1000, payees: [friends[1]!.address] };
+    expect(await press(order)).toMatchObject({ result: 'done' });
+    expect(parseTransaction(sent[0] as `0x02${string}`).data).toBe(callData({ do: 'allow', safe: SAFE, who: SHOP, terms }));
+    expect(left).toContain(`called ${SHOP} Nora`);
+    for (const [wrong, why] of [
+      [{ who: { address: WALLET, name: null } }, 'protected.own_allowance'],
+      [{ until: now!.now }, 'protected.allowance_end'],
+      [{ until: now!.now + 400 * 86_400_000 }, 'protected.allowance_end'],
+      [{ aDay: '0' }, 'protected.amount'],
+      [{ only: [{ address: '0x12', name: null }] }, 'protected.address'],
+    ] as const)
+      expect(await plug.review({ ...order, ...wrong })).toMatchObject({ refused: why });
+    expect(await press({ do: 'end allowance', account: SAFE, who: order.who, asset: 'ETH' })).toMatchObject({ result: 'done' });
+    const none = { token, perDay: 0n, total: 0n, until: 0, payees: [] };
+    expect(parseTransaction(sent.at(-1) as `0x02${string}`).data).toBe(callData({ do: 'allow', safe: SAFE, who: SHOP, terms: none }));
+    // An everyday wallet with an end: the day's limit still holds it, so its own terms only say until when.
+    expect(await press({ do: 'everyday', account: SAFE, wallet: WALLET, ends: { asset: 'ETH', until } })).toMatchObject({ result: 'done' });
+    const all = { token, perDay: 2n ** 128n - 1n, total: 2n ** 128n - 1n, until: until / 1000, payees: [] };
+    expect(parseTransaction(sent.at(-1) as `0x02${string}`).data).toBe(
+      callData({ do: 'daily with', safe: SAFE, daily: WALLET, terms: all }),
+    );
   });
 
   // Catches: "confirm it with your face" and then "the wallet can't send this", for whoever has a wallet that only signs (31 Dec 2026).
@@ -1377,6 +1486,120 @@ describe('whose account it is', () => {
     expect(await plug.help(SAFE, 'Nora')).toBe(true);
     expect(left).toContain(`called ${SAFE} Nora`);
   });
+  // Catches: somebody with an allowance who finds it nowhere, sees it as money of their own, or is asked to take with a wallet that has none.
+  it('shows an allowance to whoever has it, and takes it with the wallet it names and no other', async () => {
+    await known(plug.offer);
+    const allowed = (who: string) => ({
+      ...stateOf(
+        other,
+        other,
+        friends.map((one) => one.address),
+      )!,
+      allowances: [{ who, token: `0x${'0'.repeat(40)}`, perDay: '2', total: '3', until: NOW + 60, payees: [], left: '1' }],
+    });
+    state = allowed(SHOP);
+    expect(await plug.help(SAFE, 'Nora')).toMatchObject({ refused: 'protected.not_named' });
+    state = allowed(WALLET);
+    expect(await plug.help(SAFE, 'Nora')).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.helps))[0]?.may).toHaveLength(1));
+    expect(await known(plug.accounts)).toEqual([]);
+    const order = { do: 'draw', account: SAFE, asset: 'ETH', amount: '0.000000000000000001', to: WALLET } satisfies ProtectedOrder;
+    expect(await press(order)).toMatchObject({ result: 'done' });
+    expect(walletSent.at(-1)?.data).toBe(callData({ do: 'pay', safe: SAFE, token: `0x${'0'.repeat(40)}`, to: WALLET, amount: 1n }));
+    expect(sent).toEqual([]);
+    expect(await plug.review({ ...order, asset: 'USDC' })).toMatchObject({ refused: 'protected.no_allowance' });
+    nextCheck = { is: 'refused', why: 'over limit', left: '1' };
+    expect(await plug.review(order)).toMatchObject({ words: expect.stringContaining('0.000000000000000001 ETH can still go') });
+    // Catches: "You froze everything" to somebody who froze nothing, and with it what the owner did, or is at odds about.
+    const refusals: readonly Extract<ProtectedAccountCheck, { is: 'refused' }>[] = [
+      { is: 'refused', why: 'frozen' },
+      { is: 'refused', why: 'freeze unread' },
+      { is: 'refused', why: 'disputed', until: NOW + 60 },
+    ];
+    for (nextCheck of refusals) {
+      const { why } = nextCheck;
+      const said = await plug.review(order);
+      expect(said, why).toMatchObject({ refused: 'protected.not_now', words: expect.stringMatching(/ask whoever gave you the allowance/) });
+      expect('words' in said && said.words, why).not.toMatch(/You froze everything|claim|main key/);
+    }
+  });
+  // Catches: somebody who can never take their allowance, because our service doesn't know the wallet that they brought, and who is asked each time.
+  it('lets a wallet that somebody brought say once whose it is before it takes an allowance, and tells them of an open request', async () => {
+    await known(plug.offer);
+    state = {
+      ...stateOf(
+        other,
+        other,
+        friends.map((one) => one.address),
+      )!,
+      allowances: [{ who: WALLET, token: `0x${'0'.repeat(40)}`, perDay: '2', total: '3', until: NOW + 60, payees: [], left: '1' }],
+    };
+    expect(await plug.help(SAFE, 'Nora')).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.helps))[0]?.may).toHaveLength(1));
+    const order = { do: 'draw', account: SAFE, asset: 'ETH', amount: '0.000000000000000001', to: WALLET } satisfies ProtectedOrder;
+    unshown = true;
+    const one = await plug.review(order);
+    expect(one).toMatchObject({ order });
+    expect(one).not.toHaveProperty('open');
+    expect(signs).toEqual([{ primaryType: 'Warn', message: { person: 'somebody' } }]);
+    expect(follows.at(-1)).toMatchObject({ account: SAFE, shown: { key: WALLET } });
+    await plug.review(order);
+    expect(signs).toHaveLength(1);
+    walletSays = { is: 'lost' };
+    expect(await press(order)).toMatchObject({ result: 'unanswered' });
+    // The wallet can still hold that request, and nobody here can close it there.
+    expect(await plug.review(order)).toMatchObject({ open: true });
+    expect(await plug.review({ ...order, amount: '0.000000000000000002' })).not.toHaveProperty('open');
+  });
+  // Catches: a wallet that can never take its allowance again in this browser after one lost answer, and one that takes it twice because of that.
+  it('finds out by the contract what became of one whose answer was lost, and goes on once that is sure', async () => {
+    await known(plug.offer);
+    const allowances = [{ who: WALLET, token: `0x${'0'.repeat(40)}`, perDay: '2', total: '3', until: NOW + 60, payees: [], left: '1' }];
+    state = {
+      ...stateOf(
+        other,
+        other,
+        friends.map((one) => one.address),
+      )!,
+      allowances,
+    };
+    expect(await plug.help(SAFE, 'Nora')).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.helps))[0]?.may).toHaveLength(1));
+    const order = { do: 'draw', account: SAFE, asset: 'ETH', amount: '0.000000000000000001', to: WALLET } satisfies ProtectedOrder,
+      [old, mine] = [`0x${'a1'.repeat(32)}`, `0x${'b2'.repeat(32)}`];
+    paidBy.txs = [old];
+    walletSays = { is: 'lost' };
+    expect(await press(order)).toMatchObject({ result: 'unanswered' });
+    // Something else took its number. The same payment of another day isn't this one, and nobody takes an answer for a no that doesn't reach as far.
+    [walletSays, counts] = [null, { latest: 1, pending: 1 }];
+    for (const now of [
+      { block: 99, whole: false, txs: [old] },
+      { block: 0, whole: true, txs: [old] },
+    ]) {
+      paidBy = now;
+      expect(await press(order)).toMatchObject({ result: 'refused', code: 'protected.not_found_out' });
+    }
+    expect(walletSent).toHaveLength(1);
+    paidBy = { block: 99, whole: true, txs: [mine, old] };
+    expect(await press(order)).toMatchObject({ result: 'done', words: expect.stringMatching(/already went through/) });
+    expect(walletSent).toHaveLength(1);
+    walletSays = { is: 'lost' };
+    expect(await press(order)).toMatchObject({ result: 'unanswered' });
+    [walletSays, counts] = [null, { latest: 2, pending: 2 }];
+    expect(await press(order)).toMatchObject({ result: 'done', words: 'Sent.' });
+    expect(walletSent).toHaveLength(3);
+    // Before that one goes our service has read only a part, so what it finds later on can be from long ago.
+    walletSays = { is: 'lost' };
+    paidFirst = [
+      { block: 99, whole: false, txs: [] },
+      { block: 8, whole: true, txs: [] },
+    ];
+    expect(await press(order)).toMatchObject({ result: 'unanswered' });
+    expect(paidFirst).toEqual([]);
+    [walletSays, counts] = [null, { latest: 3, pending: 3 }];
+    expect(await press(order)).toMatchObject({ result: 'done', words: 'Sent.' });
+    expect(walletSent).toHaveLength(5);
+  });
   // Catches: a friend with a wallet of their own in this browser, whom our service has never seen it with and turns away from an account that names them.
   it('lets a wallet that our service doesn’t know say whose it is, and asks nobody else for that', async () => {
     await known(plug.offer);
@@ -1610,7 +1833,7 @@ describe('whose key and whose claim it is', () => {
     watches = false;
     expect(await plug.send(reviewed)).toMatchObject({
       result: 'done',
-      words: expect.stringContaining('warnings about it aren’t on yet') as string,
+      words: expect.stringContaining('warnings for it aren’t on yet') as string,
     });
     // The page of the account takes the place of whatever said that (#20759), so the account says it too, until it is watched.
     await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'main', unwarned: true }));
@@ -1643,7 +1866,7 @@ describe('whose key and whose claim it is', () => {
     const reviewed = await plug.review({ do: 'protect', ...settings });
     if ('refused' in reviewed) throw new Error(reviewed.words);
     state = stateOf(key.address, WALLET, []);
-    expect(await plug.send(reviewed)).toEqual({ result: 'done', words: 'Your protected account is there.' });
+    expect(await plug.send(reviewed)).toEqual({ result: 'done', words: 'Protected account created.' });
     await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'main' }));
     expect((await known(plug.accounts))[0]).not.toHaveProperty('unwarned');
     watches = false;
@@ -1784,11 +2007,11 @@ describe('whom a name is', () => {
   });
   it('says it first when the name isn’t what it was', async () => {
     expect(await plug.find('lee')).toMatchObject({ who: { name: '@lee_two' }, odd: '@lee is called @lee_two now.' });
-    expect(await plug.find('tom')).toMatchObject({ odd: expect.stringContaining('somebody else') as string });
+    expect(await plug.find('tom')).toMatchObject({ odd: expect.stringContaining('someone else') as string });
   });
   it('says why there is no wallet', async () => {
     expect(await plug.find('joe')).toMatchObject({ words: expect.stringContaining('has no wallet here yet') as string });
-    expect(await plug.find('zoe')).toMatchObject({ words: expect.stringContaining('Nobody here is called @zoe') as string });
+    expect(await plug.find('zoe')).toMatchObject({ words: expect.stringContaining('No one found as @zoe') as string });
     expect(await plug.find('no way')).toHaveProperty('refused', 'protected.name');
   });
 });

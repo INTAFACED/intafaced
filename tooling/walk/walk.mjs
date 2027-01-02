@@ -15,7 +15,12 @@
  *   await t.both('/money')                 the room as a picture on the laptop and on the phone
  *   await t.ask('what needs me')           types it into the search and leaves the answer open; also t.safe(8000) in Money
  *   await kit.price('SOL', 144)            only with --own-prices: moves a price, so that a stop goes off, an alert rings, a gain grows
+ *   const mm = await kit.metamask()        the real MetaMask beside a page of its own: mm.t, mm.asks(), mm.yes(), mm.no(), mm.lock() (metamask.mjs)
  *   kit.phone()                            what the phone got: kind, title, body, and `quiet` for whoever hides amounts
+ *   page.goto(`${kit.TELEGRAM}/practice_bot`)   their chat with our bot, in a pretend Telegram: Start, write, Block. They link it under Notifications
+ *
+ *   walk.mjs start [<folder>] --on iphone | --on android   the same app, and `t` is a phone that is touched on its glass: Apple's simulator with
+ *                                        Safari, Google's emulator with Chrome. Nobody has signed up yet. What `t` can do stands in phone/index.mjs.
  *
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
  *
@@ -24,7 +29,9 @@
  * The pages beside the app (partner desks, payouts, the trader's record) run there as on the beta, on their practice networks. A step opens
  * them under the beta's own addresses, which become names of that machine on the way.
  *
- * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up. Prices are the real
+ * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up. Their first dollars lie
+ * in their own wallet, as the beta gives them to everybody new. Some there still have theirs in Spending:
+ * `const old = await kit.another('laptop', 'older', { older: true })` is one of them. Prices are the real
  * market's; with --own-prices they are made up (BTC 60000, ETH 3000, SOL 150) and stand still until a step moves one.
  *
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
@@ -156,14 +163,14 @@ export function toSend(code) {
 }
 
 /** The tree of a walks/ branch: the walk's own files as `tool` has them, START and the step. */
-async function commit(files, tool, parent, message) {
+async function commit(files, tool, parent, message, flow = 'walk') {
   const blob = (text) => git(['hash-object', '-w', '--stdin'], { input: text });
   const tree = (lines) => git(['mktree', '--missing'], { input: `${lines.join('\n')}\n` });
-  const [walkDir, flow] = await Promise.all([
+  const [walkDir, file] = await Promise.all([
     git(['rev-parse', `${tool}:tooling/walk`]),
-    git(['rev-parse', `${tool}:.github/workflows/walk.yml`]),
+    git(['rev-parse', `${tool}:.github/workflows/${flow}.yml`]),
   ]);
-  const flows = await tree([`100644 blob ${flow}\twalk.yml`]);
+  const flows = await tree([`100644 blob ${file}\t${flow}.yml`]);
   const [github, tooling] = [await tree([`040000 tree ${flows}\tworkflows`]), await tree([`040000 tree ${walkDir}\twalk`])];
   const lines = [`040000 tree ${github}\t.github`, `040000 tree ${tooling}\ttooling`];
   for (const [name, text] of Object.entries(files)) lines.push(`100644 blob ${await blob(text)}\t${name}`);
@@ -190,9 +197,18 @@ export async function claim() {
     } catch {}
     // Held by a tester whose machine has ended, or by a start that never got one.
     const run = readJson(at(n, 'tester.json'))?.run;
-    const old = Date.now() - fs.statSync(held).mtimeMs > 20 * 60_000;
+    const since = fs.statSync(held).mtimeMs;
+    const old = Date.now() - since > 20 * 60_000;
     if (old && (!run || (await patient(() => api(`/actions/runs/${run}`))).status === 'completed')) {
+      // Several starts may see the same old one at once. Only the first gets this file, which stands for that one old hold.
+      const taken = `taken-${Math.round(since)}`;
+      try {
+        fs.writeFileSync(at(n, taken), '', { flag: 'wx' });
+      } catch {
+        continue;
+      }
       fs.writeFileSync(held, `${process.pid}`);
+      for (const f of fs.readdirSync(at(n))) if (/^taken-/.test(f) && f !== taken) fs.rmSync(at(n, f), { force: true });
       return n;
     }
   }
@@ -229,8 +245,9 @@ async function answer(run, name, out, until = Infinity) {
   }
 }
 
-async function start({ out, branch, commit: wanted, untouched, ownPrices, first = null, say = console.log }) {
+async function start({ out, branch, commit: wanted, untouched, ownPrices, on = null, first = null, say = console.log }) {
   await ready();
+  if (on && !['iphone', 'android'].includes(on)) throw new Error('--on is iphone or android');
   const from = wanted ?? branch ?? 'main';
   if (wanted && !isCommit(wanted)) throw new Error('--at needs a whole commit id');
   const { WALK_TOOL: other } = process.env;
@@ -242,28 +259,38 @@ async function start({ out, branch, commit: wanted, untouched, ownPrices, first 
   const n = await claim();
   fs.rmSync(at(n, 'tester.json'), { force: true });
   try {
-    const mine = `walks/${fs.readFileSync(path.join(HOME, 'name'), 'utf8')}-${n.slice(1)}`;
+    const mine = `walks/${fs.readFileSync(path.join(HOME, 'name'), 'utf8')}-${n.slice(1)}${on ? `-${on}` : ''}`;
     const parent = (await has(remote(mine))) ?? (await git(['rev-parse', remote('walks/root')]));
     const files = {
-      START: `${JSON.stringify({ app, first: first !== null, untouched, ownPrices, at: new Date().toISOString() })}\n`,
+      START: `${JSON.stringify({ app, first: first !== null, untouched, ownPrices, ...(on && { phone: on }), at: new Date().toISOString() })}\n`,
       STEP: first ?? '',
     };
-    const sha = await commit(files, tool, parent, app);
+    const flow = on ? 'walk-phone' : 'walk';
+    const sha = await commit(files, tool, parent, app, flow);
     await push(sha, mine);
     let run = null;
     for (let i = 0; !run; i++) {
       if (i > 60) throw new Error('GitHub did not start a machine within a minute');
       await wait(1000);
-      run = (await patient(() => api(`/actions/runs?head_sha=${sha}&event=push&per_page=5`))).workflow_runs?.find((r) => r.name === 'Walk');
+      run = (await patient(() => api(`/actions/runs?head_sha=${sha}&event=push&per_page=5`))).workflow_runs?.find((r) =>
+        /^Walk\b/.test(r.name),
+      );
     }
-    const tester = { n, run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool, files, out };
+    const tester = { n, run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool, flow, files, out };
     fs.writeFileSync(at(n, 'tester.json'), JSON.stringify(tester, null, 2));
     const got = await answer(run.id, 'ready', out, until);
     if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
+    if (on) {
+      say(
+        `READY: tester ${n} on a GitHub machine, ${branch ?? 'commit'} ${app.slice(0, 7)}.\n${got.said}Pictures: ${out}. ${run.html_url}`,
+      );
+      return tester;
+    }
     const said = got.said.trim().split('\n');
     const dollars = said.pop();
     say(
-      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars. ` +
+      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars to trade with and 1,000 in their own wallet. ` +
+        `await kit.another('laptop', 'older', { older: true }) is somebody from before, whose 1,000 lie in Spending. ` +
         `The pages beside the app stand there too: ${BESIDE.map((name) => `https://${name}.intafaced.com`).join(', ')} (payouts needs a minute), and \`await kit.clock('<UTC time>')\` moves the machine's clock forward, to see a day end. ` +
         `Next: do ${n}, with await t.snap('name') for a picture (WebP), await t.go('/money') to walk to a room as a person does, by its button (page.goto loads the whole app anew), await t.draws(30) while you judge a motion, and t = await home('phone') for the phone. ` +
         `Ready steps on the real buttons, print what they answer: t.long('BTC', 1000, { limit, stop, target, leverage }) or t.short, t.close('BTC', { half, hold }), t.out(500) and t.back() for money, const h = await t.holdBack('positions', { fail: 503 }) and h.letGo(), t.both('/money') for a picture at both sizes. ` +
@@ -294,7 +321,7 @@ async function step(n, code) {
   let [sha, tester] = [null, null];
   for (let go = 1; !sha; go++) {
     tester = known();
-    const next = await commit({ ...tester.files, STEP: sending }, tester.tool, tester.tip, 'step');
+    const next = await commit({ ...tester.files, STEP: sending }, tester.tool, tester.tip, 'step', tester.flow);
     try {
       await push(next, tester.branch);
       sha = next;
@@ -328,14 +355,14 @@ export function stopOwn(n) {
   if (fs.existsSync(at(n, 'held')) && fs.readFileSync(at(n, 'held'), 'utf8') === `${process.pid}`) stop(n);
 }
 
-async function runFiles(files, { branch, commit: wanted, untouched, ownPrices, into }) {
+async function runFiles(files, { branch, commit: wanted, untouched, ownPrices, on, into }) {
   const codes = files.map((f) => toSend(fs.readFileSync(f, 'utf8')));
   await ready();
   const all = await Promise.all(
     files.map(async (file, i) => {
       const out = path.join(into, path.basename(file).replace(/\.\w+$/, ''));
       try {
-        const tester = await start({ out, branch, commit: wanted, untouched, ownPrices, first: codes[i], say: () => {} });
+        const tester = await start({ out, branch, commit: wanted, untouched, ownPrices, on, first: codes[i], say: () => {} });
         const got = await answer(tester.run, tester.tip.slice(0, 12), out).finally(() => stopOwn(tester.n));
         return { file, ...got, link: tester.link, out };
       } catch (e) {
@@ -355,12 +382,12 @@ async function main(argv) {
     const i = argv.indexOf(name);
     return i < 0 ? null : argv.splice(i, 2)[1];
   };
-  const [branch, commit, into] = [take('--branch'), take('--at'), take('--into')];
+  const [branch, commit, into, on] = [take('--branch'), take('--at'), take('--into'), take('--on')];
   const flag = (name) => argv.includes(name) && argv.splice(argv.indexOf(name), 1).length > 0;
   const [untouched, ownPrices] = [flag('--untouched'), flag('--own-prices')];
   const [cmd, ...rest] = argv;
   const stamp = () => path.join(HOME, 'pictures', new Date().toISOString().replace(/\W/g, ''));
-  if (cmd === 'start') return void (await start({ out: path.resolve(rest[0] ?? stamp()), branch, commit, untouched, ownPrices }));
+  if (cmd === 'start') return void (await start({ out: path.resolve(rest[0] ?? stamp()), branch, commit, untouched, ownPrices, on }));
   if (cmd === 'do' && rest[0]) {
     const got = await step(rest[0], fs.readFileSync(0, 'utf8'));
     return void process.stdout.write(got.said);
@@ -368,7 +395,7 @@ async function main(argv) {
   if (cmd === 'stop' && rest[0]) return void (stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
   if (cmd === 'run' && rest.length)
     return void (
-      (await runFiles(rest, { branch, commit, untouched, ownPrices, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1)
+      (await runFiles(rest, { branch, commit, untouched, ownPrices, on, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1)
     );
   throw new Error(
     "walk.mjs: start [folder] [--branch b | --at commit] | do g<n> <<'JS' … JS | stop g<n> | run <file.js> … [--branch b] [--into folder] [--own-prices]",
