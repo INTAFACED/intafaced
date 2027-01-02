@@ -1,5 +1,2 @@
-await page.context().grantPermissions(['notifications']);
-await page.getByRole('button', {name: 'Try again'}).click(); await page.waitForTimeout(5000);
-print((await kit.squash(page.locator('body'))).match(/You can go.{0,300}/g));
-print(await t.snap('n2-allowed'));
-print(kit.phone());
+print(await page.evaluate(async () => ({p: Notification.permission, q: (await navigator.permissions.query({name:'notifications'})).state, sw: 'serviceWorker' in navigator, pm: 'PushManager' in window})));
+print(page.url());
