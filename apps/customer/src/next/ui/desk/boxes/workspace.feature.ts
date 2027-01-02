@@ -40,14 +40,16 @@ export default {
   code: [
     'apps/customer/src/next/ui/desk/boxes/store.ts#Store',
     'apps/customer/src/next/ui/desk/boxes/AddPanel.tsx',
-    'apps/customer/src/next/ui/desk/boxes/places.ts',
+    'apps/customer/src/next/ui/desk/boxes/places.ts#places',
+    'apps/customer/src/next/ui/desk/boxes/store.ts#suited',
+    'apps/customer/src/next/ui/desk/boxes/layout.ts#add',
     'apps/customer/src/next/ui/desk/boxes/desks.ts#widthOf',
     'apps/customer/src/next/ui/desk/boxes/desks.ts#beginsOn',
     'apps/customer/src/next/ui/desk/boxes/desks.ts#comesTo',
     'apps/customer/src/next/ui/desk/boxes/window.ts',
     'apps/customer/src/next/ui/desk/boxes/say.ts',
   ],
-  decides: ['widthOf', 'beginsOn', 'comesTo'],
+  decides: ['widthOf', 'beginsOn', 'comesTo', 'places', 'suited', 'add'],
   proof: [
     'apps/customer/src/next/ui/desk/boxes/store.test.ts',
     'apps/customer/src/next/ui/desk/boxes/places.test.ts',
