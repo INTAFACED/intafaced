@@ -1030,7 +1030,7 @@ function walkAway(plug: Plug, t: string): Asked | null {
     fixPos = fix ? positionsWithExits(plug.positions.read())?.find((p) => p.market === fix.market) : undefined;
   return read(
     w.words,
-    [w.line, ...(beside && !beside.includes(w.line) ? [beside] : [])],
+    [w.line, ...(w.ahead ? [w.ahead] : []), ...(beside && !beside.includes(w.line) ? [beside] : [])],
     fix
       ? [
           to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set a ${stopNoun(fixPos?.side)} for ${baseOf(plug, fix.market)}`,
@@ -1817,7 +1817,8 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const CANT = 'Try again in a moment. Nothing happens to your money by asking.';
   if (every) {
     const counted = countedOf(plug);
-    const x = counted === 'all' ? projectAll(plug, readNow(plug), move) : null;
+    const now = readNow(plug),
+      x = counted === 'all' ? projectAll(plug, now, move) : null;
     if (!x || x.trades === null || x.change === null)
       return say(
         counted === 'reading' ? 'Reading your account…' : 'What that does to your trades can’t be counted right now',
@@ -1827,13 +1828,14 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       );
     const unread = unreadHere(plug).filter((g) => !g.aside),
       parts = splitCents(x.trades, x.coins, x.byIdeas ?? '0'),
+      verb = (cmp(parts.change, '0') < 0 ? 'lose' : 'make') + (now.apart ? 's' : ''),
       of = (e: string): string =>
         [...x.ends, ...x.opened]
           .filter((q) => q.ends === e)
           .map((q) => baseOf(plug, q.market))
           .join(', ');
     return say(
-      `If everything ${way}, you ${cmp(parts.change, '0') < 0 ? 'lose' : 'make'} ${usd(abs(parts.change), false)}${unread.length ? ' on what could be read' : ''}`,
+      `If everything ${way}, ${now.apart ? 'the open wallet' : 'you'} ${verb} ${usd(abs(parts.change), false)}${unread.length ? ' on what could be read' : ''}`,
       [
         gain('Your coins', parts.coins),
         ...(known(plug.positions.read())?.length || x.opened.length ? [gain('Your trades', parts.trades)] : []),

@@ -345,6 +345,8 @@ export interface Move {
   paid?: 'bill' | 'card' | 'name';
   /** Out of the wallet, and we pay its network. */
   weSend?: true;
+  /** Into the wallet: the coin that INTAFACED put there for its network's fees. */
+  forFees?: true;
   from: End;
   to: End;
   startedAt: Time;
@@ -711,6 +713,11 @@ export interface Money {
   /** Their other wallets, where something lies in one or it couldn't be read. Left out: nobody asks. */
   elsewhere?: Live<readonly Elsewhere[]>;
   ways: Live<readonly Way[]>;
+  /**
+   * Who put the coin into the wallet that pays its network's fees. `us`: all of it came from INTAFACED. `unknown`: nobody can say it now. Null: it, or some of
+   * it, came another way. Left out: nobody asks.
+   */
+  feeCoinFrom?: Live<'us' | 'unknown' | null>;
   /** Open ones first, then the newest. */
   moves: Live<readonly Move[]>;
   /** Those of them that came into trading or left it, without waiting for years of trades. Known only while no list behind them is missing. */

@@ -86,6 +86,7 @@ import {
   type HeldBack,
   type NoticeMemory,
 } from './lines';
+import { bigDates } from './big-dates';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -119,6 +120,7 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
+import { withDates } from './risk/dates-ahead';
 import { worstDaysOf } from './risk/worst-days';
 import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
@@ -165,6 +167,7 @@ import {
   suggested,
 } from './wallet';
 import { walletFirst } from './wallet-first';
+import { keepWayOut } from './way-out';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
 import { reconcilePushOwner } from './you/telling';
@@ -816,7 +819,13 @@ const settled: NonNullable<AlonePart['settled']> = {
   },
 };
 const also = createAlso({ fromWallet, pay, rooms: nextDoor });
-const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
+const leaving = withAlso(risk.leaving, also),
+  walkAway = withDates(withAlso(risk.walkAway, also), {
+    dates: bigDates,
+    markets: market.markets,
+    positions: account.positions,
+    orders: account.orders,
+  });
 
 const FUEL_MS = 15_000;
 asksOrdersWallet({
@@ -1375,6 +1384,7 @@ const rooms = later(async () => {
     loanToPay: kept<Dec | null>('loan-to-pay', null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
     opens: connect,
+    choose: () => pick(true),
     fee: {
       now() {
         const mine = connected(),
@@ -1421,6 +1431,7 @@ const plug: Plug = {
   lately: market.lately,
   interestSince: market.interestSince,
   hourlyRsi: market.hourlyRsi,
+  dates: bigDates,
   account: together.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: together.change,
@@ -1662,6 +1673,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     oneLine.start(),
     startPushOwnerGuard(),
     lastPicture.follow(),
+    keepWayOut(userId),
   ];
   return {
     plug,

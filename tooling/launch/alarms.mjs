@@ -75,8 +75,9 @@ async function shopAlarms({ ring, answer, heard, note, fail }) {
   watchAt(`${(hour + 22) % 24}-${(hour + 3) % 24}`);
   const payment = `planted-${randomUUID()}`;
   const planted = Date.now();
+  // No partner for shops is set here, so svc-bank itself ends what it would have raised, which has an empty `ref`. This one stays until we end it.
   sql(`INSERT INTO bank.shop_alarms (kind, ref, says, at_ms) VALUES
-         ('silence', '', 'planted', ${planted}), ('paid_twice', '${payment}', 'Payment ${payment}', ${planted})`);
+         ('silence', '${payment}', 'planted', ${planted}), ('paid_twice', '${payment}', 'Payment ${payment}', ${planted})`);
   const silent = await ring('shop-silence', planted, 180_000);
   if (!silent) return fail('the partner of the shops was silent and no phone rang');
   note(`the partner that pays shops is silent at night: a founder's phone rang after ${seconds(silent.at - planted)}, "${silent.title}"`);
@@ -99,6 +100,16 @@ async function shopAlarms({ ring, answer, heard, note, fail }) {
     else fail(`the phones never heard the end of "${began.title}"`);
   }
   if (heard.some((one) => `${one.title} ${one.body}`.includes(payment))) fail('a phone was told which payment it is');
+  // Shops are switched off while their partner is silent: svc-bank ends that within half a minute, and no phone rings for it.
+  const off = Date.now();
+  sql(`INSERT INTO bank.shop_alarms (kind, ref, says, at_ms) VALUES ('silence', '', 'planted', ${off})`);
+  const isOver = () => sql(`SELECT count(*) FROM bank.shop_alarms WHERE ref = '' AND ended_ms IS NOT NULL AND shops_off`)[0][0] === '1';
+  while (!isOver() && Date.now() < off + 60_000) await pause(1_000);
+  if (!isOver()) return fail('shops are switched off, and the silence of their partner still stands');
+  note(`shops are switched off: the silence of their partner was over after ${seconds(Date.now() - off)}`);
+  await pause(90_000);
+  if (heard.some((one) => one.alarm?.id === 'shop-silence' && one.at > off && !one.title.startsWith('Over: ')))
+    fail('a phone rang for the silent partner of shops that are switched off');
 }
 
 export async function alarms({ note, fail, founders }) {

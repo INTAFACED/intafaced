@@ -16,7 +16,8 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients } from '../../scripts/dev-chain.js';
 import { deployedCodeMatches, loadArtifact } from './artifacts.js';
 import { renewKeeper, SAME_STORAGE } from './keeper-in-place.js';
-import before from './account-keeper-first.json' with { type: 'json' };
+import firstOne from './account-keeper-first.json' with { type: 'json' };
+import secondOne from './account-keeper-second.json' with { type: 'json' };
 
 const chainUp = await devChainReachable();
 const safeCode = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Record<
@@ -24,9 +25,12 @@ const safeCode = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.
   { address: Address; code: Hex }
 >;
 const parts = [safeCode.factory, safeCode.singleton, safeCode.fallbackHandler] as const;
-const first = isHex(before.bytecode) ? before.bytecode : '0x';
+const codeOf = ({ bytecode }: { bytecode: string }): Hex => (isHex(bytecode) ? bytecode : '0x');
 
-describe.skipIf(!chainUp && !devChainRequired())('protected accounts on a practice network that were made with an earlier contract', () => {
+describe.skipIf(!chainUp && !devChainRequired()).each([
+  ['the first', codeOf(firstOne), false],
+  ['the second', codeOf(secondOne), true],
+] as const)('protected accounts on a practice network that were made with %s contract', (_, first, hadAllowances) => {
   const now = loadArtifact('AccountKeeper');
   const { abi, bytecode } = now;
   const coin = loadArtifact('TestToken');
@@ -120,7 +124,7 @@ describe.skipIf(!chainUp && !devChainRequired())('protected accounts on a practi
       left: 180n,
       cap: [300n, true],
     });
-    await expect(read('allowancesOf', safe)).rejects.toThrow();
+    if (!hadAllowances) await expect(read('allowancesOf', safe)).rejects.toThrow();
     expect(SAME_STORAGE.has(keccak256(first))).toBe(true);
 
     const at = { address: keeper, madeWith: keccak256(first), args };
@@ -129,6 +133,13 @@ describe.skipIf(!chainUp && !devChainRequired())('protected accounts on a practi
     expect(await everything()).toEqual(was);
     expect(await read('allowancesOf', safe)).toEqual([]);
     expect(await read('accountOf', safe)).toMatchObject({ gifts: 0n });
+
+    // From now on paying says that somebody is there, and so does the everyday wallet by itself.
+    const seen = async () => ((await read('accountOf', safe)) as { lastSeen: number }).lastSeen;
+    await tester().increaseTime({ seconds: 5 });
+    const before = await seen();
+    expect(await send(daily, 'alive', safe)).toBe(true);
+    expect(await seen()).toBeGreaterThan(before);
 
     // What was paid before still counts today, and what was asked for before goes out once, after its wait.
     expect(await send(daily, 'pay', safe, usd, app.address, 181n)).toBe(false);

@@ -73,6 +73,8 @@ export interface Moved {
   readonly name?: string;
   /** A practice credit from us, with no transfer on a network. */
   readonly grant?: true;
+  /** The network's own coin that we put into the wallet, so that it can pay the network's fees. It came over the network, as any other. */
+  readonly fromUs?: true;
   /** A wallet deposit can be known to have landed before the exchange lists the time of credit. */
   readonly creditedAt?: Time | null;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
@@ -227,6 +229,9 @@ export interface Lists {
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
   readonly till?: string | null;
+  /** The address that we put a network's own coin into wallets from, in small letters, and that network by name. Left out: nobody does, or it isn't known. */
+  readonly feesFrom?: string;
+  readonly feesOn?: string;
   /**
    * The wallet's own list says nothing after this moment, and the exchange credits a deposit to the wallet that sent it. So a newer one that the list
    * lacks came out of the wallet, and not from outside.
@@ -330,12 +335,21 @@ export const aloneIn = perObject((moved: readonly Moved[]): readonly Moved[] => 
     return legs.length === 0 && !fee ? [] : [{ ...one, legs, fee, crosses: one.crosses ?? one.id }];
   });
 });
+/** Whether we put it there for the network's fees: the network's own coin, out of the one address we do that from. What anybody else sent never is. */
+export const isFromUs = (one: Passed, { feesFrom, feesOn }: Pick<Lists, 'feesFrom' | 'feesOn'>): boolean =>
+  feesFrom !== undefined &&
+  one.way === 'in' &&
+  one.sure &&
+  !one.failed &&
+  one.token === undefined &&
+  one.network === feesOn &&
+  low(one.with) === feesFrom;
 /** The same moves, each saying the name this person gave to whoever stands at the other end. Its second line keeps the address. */
 export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, string>): readonly Moved[] =>
   names.size === 0
     ? moved
     : moved.map((one) => {
-        const name = one.other === null || one.crosses !== undefined ? undefined : names.get(low(one.other));
+        const name = one.other === null || one.crosses !== undefined || one.fromUs ? undefined : names.get(low(one.other));
         return one.other === null || name === undefined
           ? one
           : { ...one, name, words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${name}` };
@@ -1072,6 +1086,7 @@ export function movedOf(all: Lists): Moved[] {
       const by = handed.get(one.id);
       /** The wallet of theirs at the other end, as a sentence calls it. */
       const whose = swap || door || forFees || !one.sure ? undefined : all.theirs?.get(by?.from ?? low(one.with));
+      const ours = !swap && !door && !whose && isFromUs(one, all);
       const flies = to === 'trading' ? !elsewhere && !credited.has(low(one.hash)) : door && waiting.has(one.hash);
       out.push({
         ...plain,
@@ -1084,7 +1099,9 @@ export function movedOf(all: Lists): Moved[] {
         state: one.failed ? 'failed' : flies ? 'on its way' : 'done',
         words: one.failed
           ? `${one.amount} ${asset} didn’t leave your wallet`
-          : `${asset} ${flies ? 'on its way' : door ? `moved to ${place}` : swap ? (one.way === 'in' ? 'got' : 'given') : whose ? `moved ${one.way === 'in' ? 'from' : 'to'} ${whose}` : one.way === 'in' ? 'received' : 'sent'}${forFees ? ' to your main key' : ''}`,
+          : ours
+            ? `${asset} for network fees`
+            : `${asset} ${flies ? 'on its way' : door ? `moved to ${place}` : swap ? (one.way === 'in' ? 'got' : 'given') : whose ? `moved ${one.way === 'in' ? 'from' : 'to'} ${whose}` : one.way === 'in' ? 'received' : 'sent'}${forFees ? ' to your main key' : ''}`,
         more: !one.sure
           ? 'It has no price, so it isn’t in your total'
           : swap
@@ -1105,13 +1122,16 @@ export function movedOf(all: Lists): Moved[] {
                     : 'From your wallet'
                 : forFees
                   ? 'It pays the network’s fees there'
-                  : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
+                  : ours
+                    ? 'From INTAFACED'
+                    : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset,
         // a move between one's own places takes nothing away, so it has no minus
         amount: str((whose || (door && !swap)) && amount < ZERO ? -amount : amount),
         where: (back ? own : null) ?? 'wallet',
         other: door || swap ? null : (by?.from ?? one.with),
         ...(whose ? { name: whose, crosses: by?.key ?? `${one.hash} ${asset} ${one.amount}` } : {}),
+        ...(ours ? { name: 'INTAFACED', fromUs: true as const } : {}),
         ...(forFees ? { name: 'your main key', between: true as const, toOwnKey: true as const } : {}),
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
         legs:

@@ -363,7 +363,8 @@ export class Times {
       const v = toPixel(value ?? '0');
       if (m.is === 'then') {
         const recorded = this.engine.dollarsAt(where, v, m.t),
-          was = where === 'trading' ? leftFor(this.whole(), this.beside(), recorded) : recorded;
+          // What another wallet held is in the whole and in no place here, so there only the record can say it.
+          was = where === 'trading' && !this.engine.now.apart ? leftFor(this.whole(), this.beside(), recorded) : recorded;
         if (was === null || where !== 'wallet') return was;
         return Math.max(
           0,

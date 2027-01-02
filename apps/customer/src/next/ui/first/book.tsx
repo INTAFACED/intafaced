@@ -665,6 +665,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
               <div className="ft-forecast">
                 <span className="ft-caption">
                   {every ? 'If every price moves, before fees' : 'If only ' + symbol + ' moves, before fees'}
+                  {hasApart(account) ? ' · open wallet only' : null}
                 </span>
                 <div
                   className="ft-bend"
@@ -898,6 +899,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             {!every && end?.ends && end.ends !== 'liquidation'
               ? ' · ' + metNoun(end.ends, focus?.side) + ' at ' + priced(m, end.price)
               : ''}
+            {every && hasApart(account) ? ' · open wallet only' : null}
             {!every && joins ? ` · ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way` : ''}
           </small>
           {held ? (

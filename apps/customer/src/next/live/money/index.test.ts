@@ -5136,6 +5136,31 @@ describe('protected money', () => {
     expect(value(moneyWith().people)).toEqual([]);
   });
 
+  // Catches: coins of a stranger told as ours because ours lie beside them, and a guess where the wallet's list can't be read.
+  it('says who put the coin for network fees there only when all of it is ours, and that nobody knows when its list is silent', async () => {
+    const [door, network] = ['0xD00R', 'Base Sepolia'];
+    const gas = (more: Kept = {}) =>
+      moved({ hash: '0xgas', id: 'wallet:0xgas:native:0', asset: 'ETH', amount: '0.001', way: 'in', ...more });
+    const ours = gas({ with: door.toLowerCase(), network });
+    const from = async (rows: Kept[], { practice = true, whole = 20 as number | null, lies = '0.001' } = {}) => {
+      reload();
+      w.readings.clear();
+      listsOf(...rows);
+      const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: door, credits: 'sender' };
+      w.venueSays.set({ value: { venue: { id: 'v', displayName: 'V', practice }, chainId: 84532, deposit }, at: 2 });
+      w.answers.set('wallet', ok({ rows: [{ symbol: 'ETH', token: null, amount: lies }], unread: [] }));
+      const list = { network, chainId: 84532, from: whole === null ? null : 0, coins: null, rows, costs: [] };
+      w.answers.set('passage', ok(whole === null ? list : { ...list, whole }));
+      return value((await load('./lists')).feeCoinFrom);
+    };
+    expect(await from([ours])).toBe('us');
+    expect(await from([ours, gas({ id: 'b', hash: '0xb', with: '0xstranger', network })])).toBeNull();
+    expect(await from([ours], { lies: '0.5' })).toBeNull();
+    expect(await from([])).toBeNull();
+    expect(await from([ours], { practice: false })).toBeNull();
+    expect(await from([], { whole: null })).toBe('unknown');
+  });
+
   // Catches: "Went out −$56.70" beside payments of $50.14, because $6.56 had gone to their own main key for its fees (the beta, 2 Jan 2027).
   it('never counts what their own main key got for its fees as money that went out', async () => {
     const at = Date.now() - day / 4;

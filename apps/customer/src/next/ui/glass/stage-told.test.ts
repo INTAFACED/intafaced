@@ -1165,6 +1165,9 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
   it('a move of everything is answered for somebody who only owns coins', () => {
     expect(title(both, 'what if everything falls 30%')).toBe('If everything falls 30%, you lose $1,498.95');
     expect(words(both, 'what if everything falls 20%')).toContain('Hit their stop loss: XRP you own');
+    // Another wallet of theirs isn't in the answer, so the answer says whose it is.
+    const beside = { ...both, account: live(partial<Account>({ equity: '0', free: '0', here: '7994.40', everything: '20000.00' })) };
+    expect(title(beside, 'what if everything falls 30%')).toBe('If everything falls 30%, the open wallet loses $1,498.95');
     expect(words(plug(null, [order('buy', '0.65', '153')]), 'what if everything falls 20%')).toContain(
       'Fill on the way: XRP coin, buy at 0.6500',
     );

@@ -2,16 +2,22 @@
 import account from './account.ts';
 import answers from './answers.ts';
 import asked from './asked.ts';
+import between from './between.ts';
 import boxes from './boxes.ts';
+import dates from './dates.ts';
 import desk from './desk.ts';
 import door from './door.ts';
 import drawn from './drawn.ts';
 import follow from './follow.ts';
+import group from './group.ts';
+import handheld from './handheld.ts';
 import ideas from './ideas.ts';
+import kept from './kept.ts';
 import lab from './lab.ts';
 import laptop from './laptop.ts';
 import late from './late.ts';
 import leaving from './leaving.ts';
+import left from './left.ts';
 import manual from './manual.ts';
 import money from './money.ts';
 import names from './names.ts';
@@ -29,22 +35,29 @@ import second from './second.ts';
 import sending from './sending.ts';
 import sent from './sent.ts';
 import shared from './shared.ts';
+import standing from './standing.ts';
 import wallet from './wallet.ts';
 
 export const ALL: Readonly<Record<string, string>> = {
   ...account,
   ...answers,
   ...asked,
+  ...between,
   ...boxes,
+  ...dates,
   ...desk,
   ...door,
   ...drawn,
   ...follow,
+  ...group,
+  ...handheld,
   ...ideas,
+  ...kept,
   ...lab,
   ...laptop,
   ...late,
   ...leaving,
+  ...left,
   ...manual,
   ...money,
   ...names,
@@ -62,5 +75,6 @@ export const ALL: Readonly<Record<string, string>> = {
   ...sending,
   ...sent,
   ...shared,
+  ...standing,
   ...wallet,
 };

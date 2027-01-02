@@ -552,7 +552,11 @@ export class Engine {
           }
         }
       g.fillStyle = C.soft;
-      g.fillText(W2 < 300 ? 'If all prices move' : 'If every price moves, you make', X(-REACH), 29 * k);
+      g.fillText(
+        W2 < 300 ? 'If all prices move' : n.apart ? 'If every price moves, the open wallet makes' : 'If every price moves, you make',
+        X(-REACH),
+        29 * k,
+      );
       const a = dollars(all[0]![1], 0, true),
         b = dollars(all.at(-1)![1], 0, true),
         low = y(all[0]![1]),

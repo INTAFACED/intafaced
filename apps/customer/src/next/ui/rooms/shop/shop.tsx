@@ -653,7 +653,17 @@ function Sale({
           {link ? (
             <HeldOut url={link(code)} />
           ) : (
-            <Code url={code} words={say('Your customer opens Pay and presses Scan. It can be paid once.')} copy={say('Copy code')} />
+            <>
+              {/* Above the code, because the customer looks at it before they try another app. */}
+              <p className="till-who">{say('Pay with the INTAFACED app')}</p>
+              <Code
+                url={code}
+                words={say(
+                  'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.',
+                )}
+                copy={say('Copy code')}
+              />
+            </>
           )}
           <TestMoney />
           {bad ? <p role="alert">{heard(bad)}</p> : null}
