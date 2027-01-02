@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Context } from '@intafaced/contracts';
-import { createIdentityLiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
+import { createIdentityLiveSignInsRead, createIdentityTakenBackRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { verifyAccessToken } from '@intafaced/auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
@@ -69,7 +69,9 @@ describe.skipIf(!available)('svc-notify is told that a sign-in ended, however it
   retainRawBody(app);
   registerLiveSignInsRoute(app, { sql: db.sql, internalSecret: SECRET, bodyBind: 'require' });
   const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
-  const live = createIdentityLiveSignInsRead({ service: 'svc-notify', baseUrl, internalSecret: SECRET, s2s: undefined });
+  const read = { service: 'svc-notify', baseUrl, internalSecret: SECRET, s2s: undefined } as const;
+  const live = createIdentityLiveSignInsRead(read);
+  const takenBackAt = createIdentityTakenBackRead(read);
 
   afterAll(async () => {
     await app.close();
@@ -138,9 +140,17 @@ describe.skipIf(!available)('svc-notify is told that a sign-in ended, however it
     ['support freezes the account', false, (on) => auth.freezeIdentity(on.userId)],
   ];
 
+  /** With these the person takes their account back, so a chat or an address set up before hears nothing more either. */
+  const takesBack = new Set([
+    'change the password',
+    'somebody got in',
+    'a new password from the mail, signed out',
+    'support freezes the account',
+  ]);
+
   let n = 0;
   // Catches: a way to end a sign-in that leaves its device hearing, and one that silences the device the person is on.
-  it.each(ways)('%s', async (_name, staysHere, end) => {
+  it.each(ways)('%s', async (name, staysHere, end) => {
     const handle = `se${process.pid}x${++n}`;
     const email = `${handle}@example.com`;
     const here = await auth.register({ handle, email, password: PASSWORD, region: 'DE' });
@@ -155,5 +165,6 @@ describe.skipIf(!available)('svc-notify is told that a sign-in ended, however it
     expect(await hears()).toEqual({ here: true, other: true });
     await end({ userId: here.userId, email, here, other, otherFamily, ctx });
     expect(await hears()).toEqual({ here: staysHere, other: false });
+    expect(await takenBackAt(here.userId)).toEqual(takesBack.has(name) ? expect.any(Date) : null);
   });
 });
