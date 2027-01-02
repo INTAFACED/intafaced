@@ -1,1 +1,2 @@
-const i=page.locator('input').last(); await i.fill('3000'); await page.waitForTimeout(2500); await t.snap('buy2'); await list();
+await t.snap('buy3'); await list(); 
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>/Review|Hold|Buy/.test(e.innerText)).map(e=>e.innerText+' dis='+e.disabled+' '+e.className).join(' || ').slice(0,900)));
