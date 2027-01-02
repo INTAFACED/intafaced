@@ -1,6 +1,12 @@
-print(new Date().toISOString());
-const s = async (n=1500) => (await kit.squash(page.locator('body'))).slice(0,n);
-const other = await kit.another('laptop','friend').catch(e => print('friend', String(e).slice(0,200)));
-if (other) print('friend handle', other.who.handle);
-await t.go('/money'); await page.waitForTimeout(2000); print('MONEY', await s(2500)); await t.snap('d0-money');
-await page.goto('https://app.local-test.invalid/pay'); await page.waitForTimeout(3000); print('PAY', await s(2500)); await t.snap('d0-pay'); print(await kit.pressable(page));
+const look = async (tag, desk = true) => {
+  const said = async (q, where, room) => { const s = (await kit.squash(q.locator('body'))); print('##', tag, where, room, s.slice(0, 1500)); };
+  const l = await open('laptop'); await l.page.goto('https://app.local-test.invalid/home'); await l.settle?.(); await l.page.waitForTimeout(3500);
+  await said(l.page, 'laptop', 'home'); await l.snap(tag + '-home');
+  if (desk) { await l.page.goto('https://app.local-test.invalid/trade/futures'); await l.page.waitForTimeout(4500); print('## desk', (await kit.squash(l.page.locator('body'))).slice(0, 700)); await l.snap(tag + '-desk'); }
+  const ph = (await open('phone').catch(() => null)) ?? await home('phone'); await ph.page.goto('https://app.local-test.invalid/home'); await ph.page.waitForTimeout(3500);
+  await said(ph.page, 'phone', 'home'); await ph.snap(tag + '-phone');
+};
+const l = t;
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(2500);
+print('PAY', (await kit.squash(page.getByRole('dialog').last())).slice(0,2000)); print(await kit.pressable(page)); await t.snap('d0-pay');
