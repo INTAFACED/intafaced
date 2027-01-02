@@ -1739,6 +1739,40 @@ describe('several accounts', () => {
     // While nothing leaves at all the limit isn't the reason.
     expect((await page(null, '180.01', { restsUntil: 99 })).before).not.toContain('Above today’s limit.');
   });
+  // Catches: a second coin offered for a daily limit, or an older account with two of them that says nothing.
+  it('offers the daily limit for the coin that has it, and says where an older account has two', async () => {
+    const coin = (asset: string, aDay: string) => ({ asset, holds: '9', worth: '9', left: aDay, aDay, perPayee: aDay, caps: [] }),
+      offer = is(partial<Offer>({ waits, dollar: 'USDC', everyday: '0xday', everydayHere: true })),
+      page = async (row: string, ...coins: ReturnType<typeof coin>[]) => {
+        await act(async () => root.render(<i />));
+        const said = await show(
+          { accounts: all({ key: 'main', everyday: '0xday', everydayHere: true, coins }), offer },
+          'kept money',
+          vi.fn(),
+          hers,
+        );
+        await act(async () =>
+          [...document.querySelectorAll<HTMLButtonElement>('.k-list .y-row')].find((x) => x.textContent!.startsWith(row))!.click(),
+        );
+        const choice = [...document.querySelectorAll('.k-in select option')].map((one) => one.textContent);
+        return { said, choice, field: document.querySelector<HTMLInputElement>('.k-in input')!.placeholder };
+      },
+      two = 'coins have a daily limit';
+    expect(await page('Daily limit', coin('USDC', '200'), coin('ETH', '0'))).toMatchObject({
+      choice: [],
+      field: 'New daily limit, now 200',
+    });
+    // Where only another coin has one, that one is shown.
+    expect(await page('Daily limit', coin('USDC', '0'), coin('ETH', '2'))).toMatchObject({ choice: [], field: 'New daily limit, now 2' });
+    expect((await page('Daily limit', coin('USDC', '0'), coin('ETH', '0'))).field).toBe('New daily limit, now 0');
+    const older = await page('Daily limit', coin('USDC', '200'), coin('ETH', '2'));
+    expect(older.choice).toEqual(['USDC', 'ETH']);
+    expect(older.said).toContain(`2 ${two}: USDC, ETH.`);
+    // Whatever is in there can be withdrawn, with a limit or not.
+    const all_ = await page('Withdraw', coin('USDC', '200'), coin('ETH', '0'));
+    expect(all_.choice).toEqual(['USDC', 'ETH']);
+    expect(all_.said).not.toContain(two);
+  });
   it('never answers for one it doesn’t know with another one', async () => {
     const said = await show({ accounts: all() }, 'key lost', vi.fn(), `0x${'c'.repeat(40)}`);
     expect(said).toContain('the account from your link');

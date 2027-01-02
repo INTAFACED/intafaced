@@ -4334,6 +4334,7 @@ live/pay/whose-payment.ts
   betweenOf() put#1 → from ×2
   betweenOf() → sent
 live/protected/check.ts
+  =raises → aDay ×2 | perPayee ×2
   =to → to | wallet
 live/protected/index.ts
   .ahead → max·1 | max#1:nonce | ahead

@@ -50,6 +50,16 @@ export const passkeyReach = (frozen: boolean): string =>
   `A freeze doesn’t lock this wallet: anyone who can use its passkey can still send from it without our app. If someone else might have it, ${frozen ? 'unfreeze your account and send your money to another wallet' : 'send your money to another wallet first'}.`;
 /** At an account that is there, where the wallet that is open here only signs. */
 export const CANT_SEND = 'Your wallet can’t send this yet.';
+/**
+ * The coins that leave at once each day. One coin has a daily limit: a second one would come on top of it, and the number somebody chose would no longer be
+ * what can go in a day. A higher limit that was asked for counts as one.
+ */
+export const limited = ({ coins, waiting }: Pick<Account, 'coins' | 'waiting'>): readonly string[] => [
+  ...new Set([
+    ...coins.filter((one) => cmp(one.aDay, '0') > 0).map((one) => one.asset),
+    ...waiting.flatMap(({ deed }) => (deed.what === 'limit' && cmp(deed.aDay, '0') > 0 ? [deed.asset] : [])),
+  ]),
+];
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
 export const NOT_YET = 'Your wallet can’t send yet. You can set up protected money once it can.';
 /** The same for a wallet they brought, while only the one we make can be the everyday one. */
