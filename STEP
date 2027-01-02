@@ -1,10 +1,9 @@
-const r = await t.long('CRV', 55000, { leverage: 10, stop: false });
-print(r);
-await t.go('/'); await page.waitForTimeout(6000);
-const s = await page.locator('body').innerText();
-print(s.split('\n').filter(l => /stop loss|liquidation|Liquidation|Later|\$1[01],/.test(l)).join('\n'));
-await t.snap('04-crv-open');
-await t.ask('am I safe'); await page.waitForTimeout(2500);
-print((await page.locator('body').innerText()).slice(-700));
-await t.snap('05-crv-safe');
-await page.keyboard.press('Escape');
+const needs = async () => { const s = await page.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
+await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(8000);
+print('after Later at 13.7%:', await needs());
+for (const p of [0.88259, 0.8678]) { await kit.price('CRV', p); await page.waitForTimeout(9000); print(p, await needs()); }
+await t.snap('06-quiet-above-10');
+await kit.price('CRV', 0.8535); await page.waitForTimeout(12000);
+print('0.8535 (9%):', await needs());
+await t.snap('07-under-10');
+print('phone got', JSON.stringify(await kit.phone()));
