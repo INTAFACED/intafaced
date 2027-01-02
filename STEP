@@ -1,7 +1,8 @@
-await kit.depth('SOL', 50);
-await kit.price('SOL', 144);
-print(kit.bookLine(await kit.venueBook(user)));
-const t0=Date.now();
-while (Date.now()-t0 < 420000 && !kit.phone().some(x=>x.kind!=='notify.channel.verify')) await page.waitForTimeout(5000);
-print(Math.round((Date.now()-t0)/1000)+' s', kit.phone().filter(x=>x.kind!=='notify.channel.verify'));
-print(kit.bookLine(await kit.venueBook(user)));
+await kit.depth('SOL', 1000000); await kit.price('SOL', 150);
+const done = page.getByRole('button', {name:'Close', exact:true}); if (await kit.vis(done.first())) await done.first().click().catch(()=>{});
+print(await t.long('SOL', 1000, { stop: 145 }));
+print(await t.long('SOL', 600, { limit: 147, stop: false }));
+await page.getByRole('button', {name: /^Walk away/}).first().click(); await page.waitForTimeout(4000);
+print(await t.snap('n5-leave'));
+print((await kit.squash(page.locator('body'))).match(/Walk away.{0,500}/g)?.at(-1));
+print(await kit.pressable(page));
