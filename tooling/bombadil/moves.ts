@@ -68,6 +68,10 @@ const steps = extract((state) => {
       'market',
       all('button').filter((e) => /^(Bitcoin|Ethereum|Solana)\b/.test(e.innerText)),
     );
+  add(
+    'room',
+    all('button').filter((e) => /^(Home|Money)$/.test(e.innerText.trim())),
+  );
   const box = document.activeElement;
   return {
     found,
@@ -76,6 +80,9 @@ const steps = extract((state) => {
     small: !!inSheet('input[aria-label="Worth"]').length,
     review: !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
     mood: window.__truth?.mood ?? '',
+    second: window.__truth ? ((window.__truth.at - window.__truth.began) / 1000) % 60 : 60,
+    // Something on the page has been waiting for a while (rules.ts writes down since when).
+    stuck: Object.values(window.__waited ?? {}).some((since) => Date.now() - since > 5000),
   };
 });
 const press = (is, as = 'Click') => offers(() => steps.current.found.filter((one) => one.is === is).map((one) => ({ [as]: one.at })));
@@ -161,6 +168,9 @@ const thumbDraft = ownStep('write an order on the phone', async (document, windo
   };
   write(worth, dollars);
   await new Promise((ok) => window.setTimeout(ok, 60));
+  // Against their own trade it only makes that smaller, and then there is nothing to put a stop on. The Pro page is another form, with a distance for it.
+  const isPro = sheet.querySelector('[role=switch].p-switch')?.ariaChecked === 'true';
+  if (isPro || /gets smaller/.test(`${words} ${sheet.innerText}`)) return;
   const stop = sheet.querySelector('input[aria-label="Stop loss, a price"]');
   if (!(price > 0) || !stop) throw new Error('no price, or no box for a stop');
   write(stop, String(Number((price * (1 + (/falls/.test(words) ? away : -away) / 100)).toPrecision(5))));
@@ -185,6 +195,8 @@ const [lost, never, slow, down, half, cut, price, thin] = [
   'thin book',
 ].map(sky);
 const [closes, halves, adds, cancels] = ['elsewhere closes', 'elsewhere halves', 'elsewhere adds', 'elsewhere cancels'].map(sky);
+
+const [arrive, leave] = ['dollars arrive', 'dollars leave'].map(sky);
 
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
 const PRICE = '(57000|59000|60500|63000|2900|3050|3300|140|149|151|170|0|[1-9][0-9]{1,4}(\\.[0-9]{1,3})?)';
@@ -225,9 +237,27 @@ const markets = offers(() => COINS.flatMap((coin) => [0.9, 0.97, 0.995, 1.005, 1
 const books = offers(() => ['ETH', 'SOL'].flatMap((coin) => [50, 1000000].map((dollars) => thin(coin, dollars))));
 /** Each run has a mood (world.mjs): in a storm all the time nobody ever gets a trade, and in fine weather nobody meets a lost answer. */
 const mood = (...some) => some.includes(steps.current.mood);
-const storms = offers(() => (!mood('storm', 'all') ? [] : [lost, never, slow, down, half, cut].map((storm) => storm('BTC', 1))));
+/**
+ * Each minute begins with bad weather and ends with good: what is wrong only counts in good weather, and a fault that a storm leaves behind is one that
+ * is still there long after it.
+ */
+const rough = () => steps.current.second < 18;
+const storms = offers(() =>
+  !mood('storm', 'all') ? [] : [lost, never, ...(rough() ? [slow, down, half, cut] : [])].map((storm) => storm('BTC', 1)),
+);
 const others = offers(() =>
   !mood('two devices', 'all') ? [] : COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))),
+);
+
+/** In the money rooms dollars come and go with odd cents, and the person walks from one room that shows them to the next. */
+const moneys = offers(() => (!mood('money') ? [] : [0.37, 12.345678, 250.005].flatMap((by) => [arrive('USDC', by), leave('USDC', by)])));
+const moneyStorms = offers(() => (!mood('money') || !rough() ? [] : [slow, down, half].map((storm) => storm('BTC', 1))));
+const rooms = offers(() =>
+  !mood('money') ? [] : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
+);
+/** Back to the desk, where trading is. Somebody who looks after their money stays away from it. */
+const toDesk = offers(() =>
+  mood('money') ? [] : steps.current.found.filter((one) => one.is === 'desk').map((one) => ({ Click: one.at })),
 );
 
 const safe = clicks.filter((one) => !(isAction(one, 'Click') && (ENDS.test(called(one.Click.fingerprint)) || steps.current.review)));
@@ -236,6 +266,9 @@ const inReview = clicks.filter(() => steps.current.review);
 const patience = offers(() =>
   steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold') ? [settle()] : [],
 );
+
+/** Somebody who reloads every few seconds never sees a wait without an end, so a page that has waited for a while is left alone until it is done. */
+const leaves = (way) => way.filter(() => !steps.current.stuck);
 
 export const actions = weighted([
   [60, press('confirm')],
@@ -258,15 +291,18 @@ export const actions = weighted([
   [14, press('order')],
   [20, press('list')],
   [5, press('market')],
-  [40, press('desk')],
+  [40, toDesk],
+  [40, rooms],
+  [14, moneys],
+  [8, moneyStorms],
   [50, safe],
   [5, inputs],
   [8, keys],
   [6, scroll],
   [3, hovers],
-  [4, back],
-  [2, forward],
-  [4, reload],
+  [4, leaves(back)],
+  [2, leaves(forward)],
+  [4, leaves(reload)],
   [12, markets],
   [2, books],
   [8, storms],
