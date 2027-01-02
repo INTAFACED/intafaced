@@ -1,4 +1,6 @@
-await t.snap('c6-open-orders');
+await page.getByRole('button', { name: 'Cancel BTC stop loss' }).click();
+await page.waitForTimeout(3000);
+await t.snap('c7-cancel-stop-review');
 const txt = await page.locator('body').innerText();
-const i = txt.indexOf('Open orders');
-return txt.slice(i, i+700) + '\n---\n' + JSON.stringify(await page.getByRole('button', { name: /cancel|stop/i }).evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).trim())));
+const k = txt.search(/spread with|also stops|Cancel stop|Remove stop/i);
+return txt.slice(Math.max(0,k-600), k+600) + '\n' + JSON.stringify(await page.getByRole('button', { name: /hold|keep|confirm|cancel/i }).evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).trim())));
