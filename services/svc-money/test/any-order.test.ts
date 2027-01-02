@@ -236,7 +236,9 @@ it.each(Array.from({ length: 16 }, (_, i) => i + 1))(
           const { sql } = s.running.app;
           const less = (name: string) => sql`${sql(name)} = ${sql(name)} - extract(epoch FROM ${by}::interval)::bigint`;
           await sql`UPDATE promises SET taken_at = taken_at - ${by}::interval, ${less('valid_from')}, ${less('dies_at')}, ${less('seen_at')}, ${less('other_at')} WHERE user_id = ${me}`;
-          await sql`UPDATE signatures SET at = at - ${by}::interval, ${less('valid_from')}, ${less('dies_at')}, ${less('went_at')} WHERE user_id = ${me}`;
+          // The earliest first and one by one: the same word signed twice would else stand for a moment where the other one still is.
+          for (const { id } of await sql`SELECT id FROM signatures WHERE user_id = ${me} ORDER BY dies_at, id`)
+            await sql`UPDATE signatures SET at = at - ${by}::interval, ${less('valid_from')}, ${less('dies_at')}, ${less('went_at')} WHERE id = ${id}`;
           await sql`UPDATE refunds SET at = at - ${by}::interval, ${less('dies_at')}, ${less('went_at')} WHERE user_id = ${me}`;
           await sql`UPDATE card_payments SET ${less('at')} WHERE card IN (SELECT id FROM cards WHERE user_id = ${me})`;
           const slots = cards.map(({ slot }) => slot);

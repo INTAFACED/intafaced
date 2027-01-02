@@ -410,12 +410,13 @@ export function takeChange({
     Number.isFinite,
   );
   const [all, able, could] = [dayOf(after.counted), dayOf(after.able), dayOf(before.able)];
-  const fits = (from: number): boolean =>
-    [from, ...turns.filter((at) => at > from)].every((at) => all.by(at) <= limit || able.by(at) <= could.by(at));
-  const ok = fits(now);
+  const fits = (at: number): boolean => all.by(at) <= limit || able.by(at) <= could.by(at);
+  // After the last moment with no room there is room for good, so that one is looked for once.
+  const over = [now, ...turns.filter((at) => at > now)].reduce((last, at) => (at > last && !fits(at) ? at : last), -Infinity);
+  const ok = over === -Infinity;
   const left = atLeastNone(limit - usedAround((ok ? after : before).counted, now, stays ? Infinity : now));
   // Where it has an end, it counts for a day at least, so up to then only something else can be over.
-  const from = ok ? undefined : oversOf(before.counted).find((at) => (stays || at < now + DAY_MS) && fits(at));
+  const from = ok ? undefined : oversOf(before.counted).find((at) => at > over && (stays || at < now + DAY_MS) && fits(at));
   return { ok, limited: true, left: toAmount(left), again: from === undefined ? null : new Date(from).toISOString() };
 }
 /** What fits now, and how much more later. Whoever used more than their limit, because they lowered it since, waits until enough of it is a day old. */

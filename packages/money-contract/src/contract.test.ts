@@ -124,6 +124,10 @@ it('a word that changes more than itself holds where it adds nothing, at every m
   expect(ok(all(once(60n, now + 5 * day)), all(once(60n, now + 5 * day), stays(50n)))).toBe(false);
   // What was promised and can't go any more doesn't make room for what can.
   expect(ok({ counted: [once(150n)], able: [once(90n)] }, all(once(150n)))).toBe(false);
+  // A no names the moment from which it fits for good, not one before a later day that has no room.
+  const agreed = [once(50n), once(90n, now + 5 * day)];
+  const no = takeChange({ limit: 100n, before: all(...agreed), after: all(...agreed, stays(60n)), now, stays: true });
+  expect(no).toMatchObject({ ok: false, again: new Date(now + 6 * day).toISOString() });
 });
 
 // Holds: what is asked about a day is worked out once, exactly as a count by hand gives it, and at once also for a day with very many payments.
@@ -148,5 +152,8 @@ it('a day with very many small payments is counted exactly, and at once', () => 
   const began = performance.now();
   const counted = [...took, ...cardsPart([{ wallet: 'mine', limit: 100_000_000n, took }], [], now)];
   expect(leftIn(200_000_000n, counted, now)).toMatchObject({ limited: true, left: '100', frees: [] });
+  const more = [...counted, { at: now, last: now, hangs: true, units: 150_000_000n }];
+  const change = { before: { counted, able: counted }, after: { counted: more, able: more }, now, stays: true };
+  expect(takeChange({ limit: 200_000_000n, ...change })).toEqual({ ok: false, limited: true, left: '100', again: null });
   expect(performance.now() - began).toBeLessThan(5_000);
 });
