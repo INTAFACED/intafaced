@@ -1,0 +1,17 @@
+print((await page.evaluate(async () => (await fetch('/api/rooms')).text())).slice(-140));
+const b = await kit.another('laptop', 'second');
+globalThis.b = b;
+await t.go('/money');
+const tile = page.getByRole('button', { name: /Payout desk|Pay a list|Pay your people/i });
+print('way in', await tile.count(), (await tile.allInnerTexts()).join(' | '));
+await tile.first().scrollIntoViewIfNeeded().catch(() => {});
+await t.snap('money');
+if (await tile.count()) await tile.first().click(); else await page.goto(new URL('/my/payouts', page.url()).href);
+await page.waitForTimeout(2500);
+print(page.url()); await t.snap('open-empty');
+await page.getByLabel('Firm').fill('North Studio');
+await page.getByLabel('Who approves with you').fill('@' + b.who.handle);
+await page.getByRole('button', { name: 'Open payout desk' }).click();
+await page.waitForTimeout(3000);
+await t.snap('opened');
+print((await page.locator('.po').first().innerText()).slice(0, 1200));
