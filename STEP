@@ -1,9 +1,11 @@
 
-const SIZE="phone", LIST=["what is this", "where is my money", "apple stock", "add money", "sell everything", "talk to support", "bitcoin kaufen", "ich will 100 euro in bitcoin stecken", "passwort ändern", "comprar bitcoin", "vender todo", "cuanto cuesta", "amazon long 500 dollars", "cancel the waiting DOT order", "funding", "limit buy sol 55 for 300", "pnl today", "4h chart eth", "where do i get liquidated", "close the losing one", "hide the order book", "btc long 500 stop 2%", "dreh meinen btc trade um", "schließ alles", "verkauf mein solana", "zehn prozent vom konto in sol long", "corto en tesla 200 dolares", "como va mi operacion de eth", "send anna 20", "what did i spend on food", "iban", "wem hab ich zuletzt geld geschickt", "bloquear tarjeta"];
+const SIZE="laptop", LIST=["what is this", "where is my money", "apple stock", "add money", "sell everything", "talk to support", "bitcoin kaufen", "ich will 100 euro in bitcoin stecken", "passwort ändern", "comprar bitcoin", "vender todo", "cuanto cuesta", "amazon long 500 dollars", "cancel the waiting DOT order", "funding", "limit buy sol 55 for 300", "pnl today", "4h chart eth", "where do i get liquidated", "close the losing one", "hide the order book", "btc long 500 stop 2%", "dreh meinen btc trade um", "schließ alles", "verkauf mein solana", "zehn prozent vom konto in sol long", "corto en tesla 200 dolares", "como va mi operacion de eth", "send anna 20", "what did i spend on food", "iban", "wem hab ich zuletzt geld geschickt", "bloquear tarjeta"];
 const at = SIZE==='phone' ? await home('phone') : t; const pg = at.page ?? page;
 for (const w of LIST) {
   try {
+    if (SIZE!=='phone') for (let k=0;k<4 && await pg.locator('.cmdPanel').filter({visible:true}).count();k++) { await pg.keyboard.press('Escape'); await pg.waitForTimeout(120); }
     await at.ask(w);
+    const inBox = await pg.getByRole('combobox').filter({ visible: true }).last().inputValue(); if (inBox !== w) throw Error('the box holds: '+inBox);
     const r = await pg.evaluate(() => {
       const vis = e => e.offsetParent !== null || e.getClientRects().length;
       const box = [...document.querySelectorAll('.found, .inkbody')].filter(vis).pop();
