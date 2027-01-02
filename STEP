@@ -1,13 +1,1 @@
-// Once the service has said "still to send", it keeps saying that for 14 seconds, as a slow service would after the wallet has sent.
-const kept = new Map(); let until = 0, replayed = 0; const posts = [];
-const key = (u) => new URL(u).pathname;
-const on = async (res) => { const u = res.url(), m = res.request().method(); if (!/get-paid|together/.test(u)) return; if (m === 'POST' && /get-paid/.test(u)) posts.push(res.status()+' '+key(u).replace(/[0-9a-f-]{30,}/g,'…')); if (m !== 'GET' || kept.has(key(u))) return; const body = await res.body().catch(()=>null); if (body && /toSend\\?":\s*\{/.test(String(body))) { kept.set(key(u), { status: res.status(), headers: res.headers(), body }); until ||= Date.now() + 14000; } };
-page.on('response', on);
-await page.route('**/*', async (route) => { const r = route.request(); if (r.method()==='GET' && Date.now() < until && kept.has(key(r.url()))) { replayed++; return route.fulfill(kept.get(key(r.url()))); } return route.fallback(); });
-const seenPaths = new Set(); const look = async (res) => { if (/get-paid|together/.test(res.url())) { const b = String(await res.body().catch(()=>'')); seenPaths.add(res.request().method()+' '+key(res.url()).replace(/[0-9a-f-]{30,}/g,'…') + (/toSend/.test(b)?' HAS toSend '+(b.match(/toSend[^}]{0,80}/)||[''])[0]:'')); } }; page.on('response', look);
-
-
-const t0 = Date.now(), seen = [];
-for (let i=0;i<45;i++){ const s = await page.locator('body').innerText(); seen.push(Math.round((Date.now()-t0)/1000)+'s: '+s.split('\n').filter(l=>/refund|sent|send|way|going back|keep it|leav/i.test(l)).join(' / ')); if(i===5) await t.snap('49-till-onway'); await page.waitForTimeout(1000); }
-print(seen.join('\n')); print('replayed', replayed, [...kept.keys()], posts, [...seenPaths]); page.off('response', look);
-await t.snap('50-till-after'); page.off('response', on); await page.unroute('**/*');
+await page.unroute('**/*').catch(()=>{}); page.removeAllListeners('response'); const s = await page.locator('body').innerText(); print(s.slice(-900));
