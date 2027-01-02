@@ -1,1 +1,2 @@
-await me.snap('16');
+await me.page.waitForTimeout(3000);
+await me.snap('17');
