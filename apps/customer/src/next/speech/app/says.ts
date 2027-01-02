@@ -13,6 +13,8 @@ const TYPED = 0xf000,
 const LETTERS = /\p{L}{2}/u;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
 const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
+/** The number of an order, "da2d09bc-1-3": no word, whichever letters it begins with. */
+const IS_ID = /^(?=\S*\d)[\da-f]{6,}(?:-\d+)*$/;
 /** A word that stands for something else is no name either: "It has no stop" isn't about a coin called It. */
 const PRONOUN =
   /(?:^|\s)(?:It|They|This|That|These|Those|You|We|One|Both|Each|None|Nothing|Nobody|The|Your|Its|Their|Our)$|^(?:The|Your|Its|Their|Our|This|That|No)\s/;
@@ -283,7 +285,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       const parts = text.split(cut);
       if (parts.length < 2) continue;
       const all = parts.map((part) =>
-        LETTERS.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) || PRONOUN.test(part) ? null : part)) : part,
+        LETTERS.test(part) && !IS_ID.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) || PRONOUN.test(part) ? null : part)) : part,
       );
       if (all.every((part) => part !== null) && all.some((part, i) => part !== parts[i])) return all.join(glue);
     }
