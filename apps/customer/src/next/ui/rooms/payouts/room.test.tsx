@@ -113,6 +113,24 @@ it.each(BOTH)('the owner approves only once the second person is there, on the %
   expect(noted.button('Hold to approve')?.getAttribute('aria-disabled')).toBe('true');
 });
 
+// Catches: a button that the service always refuses, and words that promise one.
+it.each(BOTH)('a list can be used again where the service takes it, and only there, on the %s', async (_, Room) => {
+  for (const [state, again] of [
+    ['withdrawn', true],
+    ['expired', true],
+    ['closed', false],
+  ] as const) {
+    const one = await shown(
+      Room,
+      ID,
+      { look: async () => payout({ role: 'owner', waitsForMe: false, state }) },
+      room({ desk: desk(true) }),
+    );
+    expect(!!one.button('Use this list again'), state).toBe(again);
+    if (!again) expect(one.text()).not.toMatch(/use the list again/i);
+  }
+});
+
 // Catches: the first person of a list without a heading taken for its heading, so that nobody pays them.
 it('puts a heading over a list that has none, and guesses no column', () => {
   expect(withHeading(`${ADA}, 1250, Ada\n${SAM}, 9.5, Sam`)).toBe(`address,amount,name\n${ADA}, 1250, Ada\n${SAM}, 9.5, Sam`);
