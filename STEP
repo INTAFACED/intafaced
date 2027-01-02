@@ -1,7 +1,30 @@
-const s = await kit.another('laptop', 'payw', {})
-await s.page.waitForTimeout(8000)
-const u = s.page.url()
-const here = await s.page.locator('body').innerText()
-await s.page.goto('https://app.local-test.invalid/my/pay'); await s.page.waitForTimeout(9000)
-const room = await s.page.locator('body').innerText()
-return JSON.stringify({u, who: (room.match(/@trader_[a-z0-9]+/g)||[]).slice(0,3), room: room.slice(80,600)}, null, 1)
+const hold = async (pg, loc) => { await loc.scrollIntoViewIfNeeded(); const box = await loc.boundingBox(); await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); await pg.waitForTimeout(2300); await pg.mouse.up() }
+const r = await kit.another('laptop', 'recv', {})
+await r.page.goto('https://app.local-test.invalid/my/pay'); await r.page.waitForTimeout(15000)
+const find = r.page.getByRole('button', { name: 'Let others find me' })
+if (!(await find.count())) return { noFind: (await r.page.locator('body').innerText()).slice(-600) }
+await find.click(); await r.page.waitForTimeout(8000)
+const handle = ((await r.page.locator('body').innerText()).match(/@trader_[a-z0-9]+/)||[])[0]
+if (!handle) return { noHandle: (await r.page.locator('body').innerText()).slice(-600) }
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(10000)
+await page.getByRole('textbox', { name: 'Pay to' }).fill(handle + ' 0.50'); await page.waitForTimeout(2000)
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000)
+await page.getByRole('button', { name: 'Every week' }).click({ timeout: 8000 }); await page.waitForTimeout(1500)
+await page.getByRole('button', { name: /Review/ }).click({ timeout: 8000 }); await page.waitForTimeout(5000)
+const seen = []
+await page.route(/\/sign(\?|$)/, x => { seen.push(x.request().method()); return x.abort('connectionrefused') })
+await hold(page, page.getByRole('button', { name: /Hold to/ }).first()); await page.waitForTimeout(12000)
+await page.unroute(/\/sign(\?|$)/)
+const p = await home('phone')
+await p.page.goto('https://app.local-test.invalid/my/pay'); await p.page.waitForTimeout(12000)
+await p.snap('85-weekly-other-device')
+const room = await p.page.locator('body').innerText()
+await p.page.getByRole('button', { name: /every week/i }).first().click({ timeout: 10000 }); await p.page.waitForTimeout(6000)
+await p.snap('86-weekly-item-phone')
+const item = await p.page.locator('body').innerText()
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(9000)
+await page.getByRole('button', { name: /every week/i }).first().click({ timeout: 10000 }); await page.waitForTimeout(6000)
+await t.snap('87-weekly-item-laptop')
+const mine = await page.locator('body').innerText()
+const cut = (x) => { const i = x.indexOf('every week'); return x.slice(Math.max(0,i-300), i+700) }
+return JSON.stringify({blocked: seen, room: cut(room), item: item.slice(0,700), mine: cut(mine), btns: (await p.page.getByRole('button').allInnerTexts()).filter(x=>/leave|again|hold|stop|finish|pay/i.test(x)).slice(0,8)}, null, 1)
