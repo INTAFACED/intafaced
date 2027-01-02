@@ -1,5 +1,8 @@
 const out={};
 const q=globalThis.pr;
-const add=async(v)=>{ const box=q.page.locator('input:visible[placeholder*="@"], input:visible').filter({hasNot:q.page.locator('xx')}); out.ph=await q.page.locator('input:visible').evaluateAll(e=>e.map(x=>x.placeholder+'|'+(x.getAttribute('aria-label')||'')+'|'+(x.closest('label')?.innerText||''))); };
-await add();
+const box=q.page.getByRole('textbox',{name:/A friend/});
+for(const v of ['trader_67070f9e8df2','0x1111111111111111111111111111111111111111','0x2222222222222222222222222222222222222222']){ await box.fill(v); await q.draws(5); await new Promise(r=>setTimeout(r,800)); await q.page.getByRole('button',{name:'Add',exact:true}).first().click(); await q.draws(5); await new Promise(r=>setTimeout(r,800)); }
+await q.page.getByRole('button',{name:'Review'}).click(); for(let k=0;k<6;k++){await q.draws(5); await new Promise(r=>setTimeout(r,700));}
+let s=await q.page.locator('body').innerText(); out.s=s.slice(s.search(/Friends \d/)).slice(0,900); await q.snap('p-prot-review');
+out.b=(await q.page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-6);
 return out;
