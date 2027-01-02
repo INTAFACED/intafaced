@@ -1,0 +1,46 @@
+// $300 in the wallet, and a daily limit that lets a millionth less go. Only what the payments service says of the limit is changed on its way in.
+const seen = {};
+const limited = (one, size) => {
+  if (!one?.day || one.free === undefined) return one;
+  seen[size] = one.free;
+  const [whole, part = ''] = String(one.free ?? '0').split('.');
+  const less = (BigInt(whole + part.padEnd(6, '0').slice(0, 6)) - 1n).toString().padStart(7, '0');
+  if (BigInt(less) < 1n) return one;
+  return { ...one, day: { limited: true, left: `${less.slice(0, -6)}.${less.slice(-6)}`, limit: '1000', frees: [{ from: new Date(Date.now() + 3600e3).toISOString(), amount: '700.000001' }] } };
+};
+const ours = (u) => /people-pay/.test(u) && /\/v1\/overview/.test(u);
+const limit = async (on, size) => on.page.route('**/api/**', async (route) => {
+  const url = new URL(route.request().url());
+  const bundle = url.pathname.endsWith('/together');
+  const asks = bundle ? url.searchParams.getAll('ask') : [url.pathname];
+  if (!asks.some(ours)) return route.fallback();
+  const whole = await kit.askedFor(route.request()).catch(() => null);
+  if (!whole) return route.abort().catch(() => {});
+  if (whole.status !== 200) return route.fulfill(whole);
+  const json = JSON.parse(whole.body);
+  if (bundle) asks.forEach((a, i) => { if (ours(a) && json.answers[i]?.body) json.answers[i].body = limited(json.answers[i].body, size); });
+  return route.fulfill({ ...whole, body: JSON.stringify(bundle ? json : limited(json, size)) }).catch(() => {});
+});
+const text = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+const about = (s) => (s.match(/You (can|could) (spend|send)[^]{0,240}/gi) ?? ['nothing about spending']).slice(0, 3).join(' || ');
+await limit(t, 'laptop');
+await t.go('/money');
+for (let i = 0; i < 40 && !seen.laptop; i++) await kit.wait(500);
+print('wallet says', seen.laptop);
+const extra = Number(seen.laptop) - 300;
+if (extra > 0) print(await t.back(extra).catch((e) => `not moved: ${e.message}`));
+for (let i = 0; i < 60 && Number(seen.laptop) !== 300; i++) await kit.wait(500);
+for (const size of ['laptop', 'phone']) {
+  const on = size === 'laptop' ? t : await open('phone');
+  if (size === 'phone') await limit(on, size);
+  for (const room of ['/money', '/my/pay']) {
+    await on.page.goto(kit.PUBLIC + room);
+    await on.settle();
+    await kit.wait(3000);
+    print(size, room, 'free', seen[size], '::', about(await text(on.page)));
+    print(await on.snap(room.split('/').pop()));
+  }
+  await on.go('/home');
+  print(size, 'search ::', await on.ask('what can i spend'));
+  print(await on.snap('search'));
+}
