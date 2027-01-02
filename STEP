@@ -1,8 +1,7 @@
-const g = guest.page;
-const hit = []; const on = async (r) => { if (/\/api\//.test(r.url())) { const b = await r.text().catch(() => ''); if (/people-pay|wallet|spendable|have|pay/i.test(r.url())) hit.push(r.status() + ' ' + r.url().replace(kit.PUBLIC, '').slice(0, 110) + ' ' + b.slice(0, 260)); } };
-g.on('response', on);
-await g.reload(); await guest.settle(); await kit.wait(3000);
-g.off('response', on);
-print(hit.slice(0, 25).join('\n'));
-await page.goto(`${kit.PUBLIC}/my/pay`); await t.settle(); await kit.wait(1500);
-print('LAPTOP', (await kit.squash(page.locator('body'))).slice(0, 300));
+const g = guest.page; 
+const seen = []; const f = async (r) => { if (/people-pay\/v1\/overview/.test(r.url()) && !seen.length) seen.push(await r.text()); };
+g.on('response', f);
+await g.goto(`${kit.PUBLIC}/my/pay`); await guest.settle(); await kit.wait(2000); g.off('response', f);
+print(seen[0]?.slice(0, 2200));
+await g.goto(`${kit.PUBLIC}/home`); await guest.settle(); await kit.wait(1500);
+print((await kit.squash(g.locator('body'))).slice(60, 900));
