@@ -30,7 +30,7 @@ export interface Run {
   pace(speed: number): void;
   /** How far one step goes. */
   readonly step: Step;
-  size(step: Step): void;
+  stepTo(step: Step): void;
   /** What just happened, or what is missing. */
   readonly words: string;
 }
@@ -39,7 +39,7 @@ export function useRun(desk: PastDesk, from: FromHere): Run {
     { tape, account } = desk,
     [runs, run] = useState(false),
     [speed, pace] = useState<number>(SPEEDS[0]),
-    [step, size] = useState<Step>(madeOf(from.iv)),
+    [step, goes] = useState<Step>(madeOf(from.iv)),
     [words, say] = useState(''),
     /** One step was asked for whose candles are still on their way. */
     [owes, owe] = useState(false),
@@ -78,13 +78,13 @@ export function useRun(desk: PastDesk, from: FromHere): Run {
     speed,
     pace,
     step,
-    size: (next) => {
+    stepTo: (next) => {
       // The exchange may take its time with the first choice while they make another.
       wished.current = next;
       void tape.by(next).then((fine) => {
         if (wished.current !== next) return;
         say(fine ? '' : `No ${next} candles from then`);
-        if (fine) size(next);
+        if (fine) goes(next);
       });
     },
     words: tape.over

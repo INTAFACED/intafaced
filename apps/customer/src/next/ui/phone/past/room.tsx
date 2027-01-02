@@ -59,7 +59,7 @@ const ICON = {
 function Room({ desk, from, back, trade }: { desk: PastDesk; from: FromHere; back(): void; trade: string | null }): JSX.Element {
   const plug = usePlug(),
     { tape, account } = desk,
-    { runs, run, once, speed, pace, step, size, words } = useRun(desk, from),
+    { runs, run, once, speed, pace, step, stepTo, words } = useRun(desk, from),
     m = useMarket(from.market),
     id = from.market.replace(/-PERP$/, ''),
     a: Asset | null = known(plug.daily!.asset(id).read()),
@@ -149,7 +149,7 @@ function Room({ desk, from, back, trade }: { desk: PastDesk; from: FromHere; bac
         <span>{words}</span>
       </p>
       <div className="spans">
-        <Lens<StudyStep> of={STEPS} on={step as StudyStep} set={size} label="Candles of this length" />
+        <Lens<StudyStep> of={STEPS} on={step as StudyStep} set={stepTo} label="Candles of this length" />
       </div>
       <div className="ps-moves">
         <button

@@ -29,7 +29,7 @@ export function Past({ real, from, children }: { real: Plug; from: FromHere; chi
 /** In place of the names of the desks: which moment this is, the ways to move it, what the practice made, and the one press back. */
 function Bar({ now: { desk, real, from } }: { now: PastShown }) {
   const { tape, account } = desk,
-    { runs, run, once, speed, pace, step, size, words } = useRun(desk, from),
+    { runs, run, once, speed, pace, step, stepTo, words } = useRun(desk, from),
     trade = useRealTrade(real);
   const key = useEffectEvent((e: KeyboardEvent): void => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -77,7 +77,7 @@ function Bar({ now: { desk, real, from } }: { now: PastShown }) {
         <button type="button" className="tool" aria-label="One candle on" title="Shift →" disabled={tape.over} onClick={once}>
           <Glyph size={13} d="M5 4l10 8-10 8zM19 5v14" />
         </button>
-        <select aria-label="How far one step goes" value={step} onChange={(e) => size(e.target.value as Step)}>
+        <select aria-label="How far one step goes" value={step} onChange={(e) => stepTo(e.target.value as Step)}>
           {stepsOf(from.iv).map((one) => (
             <option key={one} value={one}>
               {one === '1d' ? '1D' : one}

@@ -570,8 +570,8 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
     return null;
   }
 
-  /** The account once these parts are closed and `opens` is reserved anew. `net`: what the part brings, its fee taken off. */
-  function once(gone: readonly { readonly pos: ReplayPosition; readonly part: Dec; readonly net: Dec }[], opens: Dec = '0'): Short {
+  /** The account once these parts are closed and `setAside` is reserved anew. `net`: what the part brings, its fee taken off. */
+  function once(gone: readonly { readonly pos: ReplayPosition; readonly part: Dec; readonly net: Dec }[], setAside: Dec = '0'): Short {
     let { startEquity: equity, free, marginUsed } = scenario;
     for (const { pos, part, net } of gone) {
       const share = (all: Dec): Dec => (cmp(part, pos.size) === 0 ? all : div(mul(all, part, 'half-up'), pos.size, 'half-up')),
@@ -582,7 +582,7 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
       // On its own margin a profit comes free with the trade. Shared, it counted all along.
       free = add(free, add(add(margin, more), pos.marginMode === 'isolated' ? profit : '0'));
     }
-    return { equity, free: max('0', sub(free, opens)), marginUsed: add(marginUsed, opens) };
+    return { equity, free: max('0', sub(free, setAside)), marginUsed: add(marginUsed, setAside) };
   }
 
   function preview(draft: Draft): Preview {
