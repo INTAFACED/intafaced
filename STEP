@@ -1,4 +1,11 @@
 const pg = mm.t.page;
-await pg.getByRole('button', { name: /^Review/ }).click(); await pg.waitForTimeout(2500);
-await mm.t.snap('mm-25-review');
-return { dlg: (await pg.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900), press: (await kit.pressable(pg)).slice(-500) };
+const b = pg.getByRole('button', { name: /^Hold to withdraw/ });
+const bb = await b.boundingBox();
+await pg.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
+await pg.waitForTimeout(2000);
+const a = String(await mm.asks().catch(e=>'')).slice(0,400);
+if (a && a!=='null') { await mm.yes(); }
+await pg.waitForTimeout(12000);
+await mm.t.snap('mm-26-withdrawn');
+const body = await pg.locator('body').innerText();
+return { a, y: body.match(/Your wallet[\s\S]{0,200}/)?.[0], rec: body.match(/Recent transfers[\s\S]{0,200}/)?.[0], top: body.slice(0,300), press: (await kit.pressable(pg)).slice(-700) };
