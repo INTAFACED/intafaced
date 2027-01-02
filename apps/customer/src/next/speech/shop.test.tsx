@@ -321,7 +321,14 @@ it('a refund that waits for the sale says when it leaves to both, and can be can
 // Catches: "given back" in the day's list for money that the network could still take back, while the sale itself says it is on its way.
 it('the list says that a refund is there only once it is there for good', () => {
   const list = (some: Partial<Came>): string => {
-    draw(<Today day={dayOf({ came: [came({ left: '0', ...some })], more: 0, since: '2026-01-01T00:00:00Z' }, Date.now())} to={vi.fn()} />);
+    const day = dayOf({ came: [came({ left: '0', ...some })], more: 0, since: '2026-01-01T00:00:00Z' }, Date.now());
+    act(() =>
+      root.render(
+        <Speaks>
+          <Today day={day} to={vi.fn()} />
+        </Speaks>,
+      ),
+    );
     isSpanish('the list');
     return box.textContent ?? '';
   };
@@ -332,7 +339,7 @@ it('the list says that a refund is there only once it is there for good', () => 
   expect(there).toContain('devuelto');
   expect(there).not.toContain('en camino');
   list({ final: false, ownBack: true, waiting: [{ back: 'b', amount: '730' }] });
-  expect(box.querySelector('strong')?.className).toBe('open');
+  expect(box.querySelector('li strong')?.className).toBe('open');
 });
 it('says why a refund didn’t go by its code, and lets it be tried again', async () => {
   const giveBack = vi.fn(async () => ({ refused: 'get_paid.more_than_came', words: 'That is more.' }) as never);
