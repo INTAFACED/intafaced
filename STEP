@@ -1,0 +1,7 @@
+globalThis.old = await kit.another('laptop', 'older', { older: true });
+await old.go('/home'); await old.go('/money');
+await new Promise(r => setTimeout(r, 6000));
+await old.page.getByRole('button', { name: 'Take back', exact: true }).first().click();
+await new Promise(r => setTimeout(r, 2500));
+await old.snap('takeback');
+print(await old.page.evaluate(() => [...document.querySelectorAll('button,input')].filter(e => e.offsetParent).map(e => (e.getAttribute('aria-label') || e.innerText || e.placeholder || e.type).replace(/\s+/g,' ').slice(0,50)).join(' | ')));
