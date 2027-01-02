@@ -837,6 +837,25 @@ describe('a notice about money', () => {
       ['security', 'limits'],
     ]);
   });
+  // Catches: the owner of a bill they never set up, who hears of it and has to look for where to stop it, or reads a time that isn't theirs.
+  it('about a bill to somebody new leads to that bill, in the time of this device', () => {
+    const at = new Date(2027, 0, 3, 10, 5),
+      from = `${at.toISOString().slice(0, 16).replace('T', ' ')} (UTC)`;
+    const message = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind: 'bank.bill.new_payee',
+        title: 'New bill of 5,000.00 USDC',
+        body: `The money leaves on ${from} at the earliest.`,
+        severity: 'action',
+        readAt: null,
+        createdAt: '2027-01-02T10:00:00Z',
+        params: { billId: 'a-bill', from, fromAt: at.toISOString() },
+      }),
+    );
+    expect([message.about, message.weight, message.place]).toEqual(['money', 'act', 'pay/stop/a-bill']);
+    expect(message.words).toBe('The money leaves on 3 Jan, 10:05 at the earliest.');
+  });
   // Catches: a seller who hears that their sales go elsewhere and has to look for where to stop it, or reads a time that isn't theirs.
   it('about another wallet for what they sell leads to where one press stops it, in the time of this device', () => {
     const at = new Date(2027, 0, 3, 10, 5),

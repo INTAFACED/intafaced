@@ -2,7 +2,7 @@ import type { Feature } from '../../../feature';
 
 export default {
   name: 'Payday',
-  called: ['pay myself', 'salary', 'weekly payout', 'allowance', 'set aside a bill', 'monthly rent', 'skip a month'],
+  called: ['pay myself', 'salary', 'weekly payout', 'allowance', 'set aside a bill', 'monthly rent', 'skip a month', 'stop a bill'],
   for: 'Pays a steady income from trading and sets bills aside.',
   never: [
     'Only confirmed paydays cover purchases, oldest dollars first. Shared pictures omit names and balances.',
@@ -11,6 +11,7 @@ export default {
     'Monthly bills keep amount, recipient and local day. Skips leave the next month intact.',
     'Frozen months need fresh consent. Stops work offline at the bank.',
     'Waiting differs from insufficient funds.',
+    'No mute silences larger bills to somebody new.',
   ],
   reads: ['spendable', 'result', 'balance', 'position'],
   changes: ['transfer', 'rule', 'spendable'],
@@ -24,6 +25,8 @@ export default {
     'apps/customer/src/next/ui/rooms/payday/win-picture.ts',
     'apps/customer/src/next/ui/rooms/payday/bill-account.tsx#BillAccount',
     'apps/customer/src/next/ui/rooms/payday/every-month.tsx#EveryMonth',
+    'apps/customer/src/next/ui/rooms/pay/stop-bill.tsx#StopBill',
+    'crates/svc-bank/src/automations/new_payee.rs',
     'apps/customer/src/next/ui/rooms/payday/monthly.ts#monthLater',
     'apps/customer/src/next/ui/rooms/payday/named-bill.ts#prepareBill',
     'crates/svc-bank/src/automations/bank/mod.rs#schedule',
@@ -40,6 +43,8 @@ export default {
     'apps/customer/src/next/ui/rooms/payday/named-bill.test.ts',
     'apps/customer/src/next/ui/rooms/payday/monthly.test.ts',
     'apps/customer/src/next/ui/rooms/payday/every-month.test.tsx',
+    'apps/customer/src/next/ui/rooms/pay/stop-bill.test.tsx',
+    'services/svc-notify/src/money-notice.test.ts',
     'crates/svc-bank/tests/bank_orders_db.rs',
     'crates/svc-bank/tests/automations_pay_yourself_db/monthly.rs',
     'apps/customer/src/next/live/rooms/pay/bank.test.ts',
