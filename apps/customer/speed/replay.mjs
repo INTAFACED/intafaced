@@ -131,8 +131,9 @@ export function fresh(body, then, now) {
 let made;
 function ownKey() {
   if (made) return made;
-  // `-keyout -` is a file by that name to the openssl of a Mac
-  const asked = 'req -x509 -newkey rsa:2048 -nodes -keyout /dev/stdout -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost';
+  // `-keyout -` is a file by that name to the openssl of a Mac, and Linux opens no `/dev/stdout` that leads to another program.
+  const out = process.platform === 'darwin' ? '/dev/stdout' : '-';
+  const asked = `req -x509 -newkey rsa:2048 -nodes -keyout ${out} -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost`;
   const { stdout, stderr } = spawnSync('openssl', asked.split(' '), { encoding: 'utf8' });
   const part = (what) => stdout?.match(new RegExp(`-----BEGIN ${what}-----[^]+?-----END ${what}-----`))?.[0];
   if (!part('CERTIFICATE') || !part('PRIVATE KEY')) throw new Error(`openssl made no key for the ruler's server: ${stderr}`);

@@ -393,7 +393,7 @@ interface Fits {
   selected: boolean;
   prepare: Prepare;
 }
-const FitRow = memo(function FitRow({ around: _, ...of }: Fits & { around: object }) {
+const FitRow = memo(function FitRow(of: Fits & { around: object }) {
   const p = usePlug(),
     row = useRef<HTMLTableRowElement>(null),
     [feed, draws] = useNear(
