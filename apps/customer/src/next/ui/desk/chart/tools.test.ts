@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Candle, Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../../plug.ts';
+import type { Candle, Dec, Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../../plug.ts';
 import type { Hands } from '../parts.ts';
 import { SHAPES, begun, grips, kindOf, moved, openKept, type Drawing, type Drawings, type P, type Paper, type Shape } from './drawings.ts';
 import './counts.ts';
@@ -233,6 +233,27 @@ const CANDLES: Candle[] = Array.from({ length: 300 }, (_, i) => {
   const c = 49_000 + 900 * Math.sin(i / 9);
   return { t: i * HOUR, o: c - 40, h: c + 100, l: c - 100, c, v: 10 };
 });
+/** The trade that stands, and how the chart hears that its stop was placed somewhere else. */
+let trade: Known<Position[]>, heard: () => void;
+const stopAt = (trigger: Dec): void => {
+  trade = {
+    is: 'known',
+    at: 0,
+    value: [
+      partial<Position>({
+        market: 'X-PERP',
+        side: 'long',
+        size: '1',
+        entry: '49200',
+        profit: '0',
+        liquidation: null,
+        target: null,
+        stop: partial<NonNullable<Position['stop']>>({ orderId: 'stop', trigger }),
+        guardsRead: 'known',
+      }),
+    ],
+  };
+};
 let stage: Seen, asked: Draft[], drawn: Drawings, written: string[], t: number;
 const frames = (n: number): void => {
   for (let i = 0; i < n; i++) stage.frame((t += 16));
@@ -251,19 +272,7 @@ const open = (drawings: Drawings = []): void => {
     partial<Plug>({
       candles: () => Object.assign(live<readonly Candle[]>(CANDLES), { older: () => Promise.resolve(false) }) as never,
       quote: () => live(partial<Quote>({ mark: '49000', last: '49000' })),
-      positions: live([
-        partial<Position>({
-          market: 'X-PERP',
-          side: 'long',
-          size: '1',
-          entry: '49200',
-          profit: '0',
-          liquidation: null,
-          target: null,
-          stop: partial<NonNullable<Position['stop']>>({ orderId: 'stop', trigger: '48400' }),
-          guardsRead: 'known',
-        }),
-      ]),
+      positions: { read: () => trade, watch: (f: () => void) => ((heard = f), () => {}) },
       orders: live([]),
       fills: live([]),
       book: () => live({ bids: [], asks: [], spread: '0', mid: '49000' }),
@@ -300,6 +309,7 @@ const pull = (from: readonly [number, number], to: readonly [number, number], he
 };
 beforeEach(() => {
   asked = [];
+  stopAt('48400');
   written = [];
   t = 0;
   vi.stubGlobal(
@@ -370,6 +380,36 @@ it('gives the press to the stop where a drawing lies on it, and asks for nothing
   expect(asked).toHaveLength(1);
 });
 
+// Catches: a stop pulled past the edge of the picture whose label jumps away from where the hand let it go, before the yes or after it, and a no that
+// leaves the prices as the hand had opened them.
+it('keeps a stop where the hand let it go, and the prices around it', () => {
+  open();
+  const y = stage.heightOf('stop'),
+    before = stage.shows(),
+    low = stage.yAt(before[0]);
+  const far = (): void => {
+    pull([200, y], [200, low + 30]);
+    frames(40);
+  };
+  far();
+  expect(stage.shows()[0]).toBeLessThan(before[0]);
+  stage.answered(false);
+  frames(60);
+  expect(stage.shows()[0]).toBeCloseTo(before[0], 0);
+  expect(stage.heightOf('stop')).toBeCloseTo(y, 0);
+
+  far();
+  const opened = stage.shows(),
+    draft = asked.at(-1)!;
+  if (draft.do !== 'protect' || !draft.stop) throw new Error('it asked for no stop');
+  const there = stage.yAt(Number(draft.stop));
+  stage.answered(true);
+  stopAt(draft.stop);
+  heard();
+  frames(60);
+  expect(stage.shows()).toEqual(opened);
+  expect(stage.heightOf('stop')).toBeCloseTo(there, 6);
+});
 // Catches: an end that can't be put beside a candle's high, and a line that was meant level and isn't.
 it('snaps to what the candle did, lets go with Ctrl, and keeps a line level with Shift', () => {
   open();
