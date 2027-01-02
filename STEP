@@ -1,12 +1,8 @@
 const l = await open('laptop');
-await l.go('/money'); await l.page.waitForTimeout(2000);
-await l.page.getByRole('button',{name:'Your account'}).click();
-await l.page.waitForTimeout(2000);
-await l.page.getByRole('button',{name:/^Freeze everything/}).click();
+await kit.signIn(l, t.who).catch(e => e.message.slice(0,300));
+await l.page.waitForTimeout(8000);
+await l.page.getByRole('button',{name:'Your account'}).click().catch(()=>{});
 await l.page.waitForTimeout(6000);
-await l.page.getByRole('textbox',{name:'Your password Show'}).fill(t.who.password);
-const b = l.page.getByRole('button',{name:'Hold to freeze'});
-await b.scrollIntoViewIfNeeded(); await b.hover(); await l.page.mouse.down(); await l.page.waitForTimeout(3000); await l.page.mouse.up();
-await l.page.waitForTimeout(15000);
-await l.snap('frozen-signed-out-laptop');
-return (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').replace(t.who.email,'[email]').slice(0,700);
+await l.snap('frozen-page-laptop');
+const txt = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').replaceAll(t.who.email,'[email]');
+return [txt.slice(0,1500), (await kit.pressable(l.page)).slice(0,1500)];
