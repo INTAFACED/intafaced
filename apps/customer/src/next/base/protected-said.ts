@@ -64,6 +64,11 @@ export const limited = ({ coins, waiting }: Pick<Account, 'coins' | 'waiting'>):
     ...waiting.flatMap(({ deed }) => (deed.what === 'limit' && cmp(deed.aDay, '0') > 0 ? [deed.asset] : [])),
   ]),
 ];
+/** What somebody asks for who types a daily limit. Lowering it lifts nothing, so what one address can get stays where it is lower already. */
+export const limitOf = (now: Pick<Account['coins'][number], 'aDay' | 'perPayee'> | undefined, aDay: Dec): { aDay: Dec; perPayee: Dec } => ({
+  aDay,
+  perPayee: now && cmp(aDay, now.aDay) < 0 && cmp(now.perPayee, aDay) < 0 ? now.perPayee : aDay,
+});
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
 export const NOT_YET = 'Your wallet can’t send yet. You can set up protected money once it can.';
 /** The same for a wallet they brought, while only the one we make can be the everyday one. */
