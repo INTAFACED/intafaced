@@ -142,6 +142,24 @@ describe('one link, once', () => {
     expect((await morning(maya)).came[0]).toMatchObject({ amount: '50', back: '50', left: '0' });
   });
 
+  // Catches: a seller whose sales and sums are gone from their lists, because a link of theirs was opened very often.
+  it('however often a link is only opened, what was paid by it stands in every list and sum', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya, { amount: '20' });
+    const sam = await w.stranger(50);
+    await w.until('it to arrive', sam, await w.buy(sam, offer.code), (p) => p.state === 'on');
+    const before = await morning(maya);
+    await w.app.sql`
+      INSERT INTO members (id, given, offer_id, buyer, wallet, name, door, request_hash, created_at)
+      SELECT gen_random_uuid(), gen_random_uuid(), o.id, 'key:' || n, ${sam.wallet.address.toLowerCase()}, 'Somebody', 'door-' || o.code || n, '', now() + interval '1 second'
+      FROM offers o, generate_series(1, 5001) n WHERE o.code = ${offer.code}`;
+    const after = await morning(maya);
+    expect([after.arrived, after.came.map((c) => c.id)]).toEqual([before.arrived, before.came.map((c) => c.id)]);
+    expect(after.offers.map((o) => [o.members, o.got])).toEqual([[1, '20']]);
+    const sale = await w.ok(maya, call.SALE_READ, { params: { code: offer.code } });
+    expect([sale.offer.got, sale.came.map((c) => c.amount)]).toEqual(['20', ['20']]);
+  });
+
   it('an invoice is paid once, by whoever it is for, and its lines are its amount', async () => {
     const maya = await w.person('maya');
     const bill = {
