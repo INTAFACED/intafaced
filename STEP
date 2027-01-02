@@ -1,0 +1,24 @@
+const phone = await open('phone');
+const pg = await phone.page.context().newPage();
+await pg.setViewportSize({ width: 390, height: 844 });
+const cdp = await pg.context().newCDPSession(pg);
+await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
+const button = (name) => pg.getByRole('button', { name }).filter({ visible: true }).first();
+await pg.goto(`${kit.PUBLIC}/uc/account?kept=protect`);
+await button('Create main key').click({ timeout: 40000 });
+const box = pg.getByPlaceholder('@name, or 0x…').first();
+await box.waitFor({ timeout: 40000 });
+for (let i = 1; i <= 3; i++) {
+  await box.fill('0x' + String(i).repeat(40));
+  await button('Add').click();
+  await pg.waitForTimeout(1000);
+}
+await button('Review').click({ timeout: 40000 });
+await button(/^Hold/).click({ delay: 2500, timeout: 40000 });
+await button(/^Daily limit/).waitFor({ timeout: 40000 });
+await pg.waitForTimeout(2000);
+await pg.goto(kit.PUBLIC + '/uc/account?kept=protect');
+await button(/^Daily limit/).waitFor({ timeout: 40000 });
+await phone.snap.call(null,'x').catch(()=>{});
+return (await pg.locator('body').innerText()).slice(-900);
