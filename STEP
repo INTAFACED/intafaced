@@ -1,4 +1,2 @@
-await t.go('/home'); await page.waitForTimeout(1500);
-const open = page.getByRole('button',{name:/Open the desk/}).first(); if (await open.isVisible().catch(()=>false)) await open.click(); 
-await page.waitForTimeout(6000); await t.snap('tr-desk');
-print((await kit.pressable(page)).split('\n').filter(l=>/Long|Short|Stop|Trail|SOL|BTC|checkbox|combobox|textbox/i.test(l)).slice(0,40).join('\n'));
+await page.getByRole('button',{name:/^SOL 150/}).first().click(); await page.waitForTimeout(2500); await t.snap('tr-sol');
+const all = await kit.pressable(page); print(all.slice(all.indexOf('tab "Order')-100, all.indexOf('tab "Order')+1600));
