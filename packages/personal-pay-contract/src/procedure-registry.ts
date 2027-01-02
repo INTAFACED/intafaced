@@ -68,6 +68,7 @@ const part_spends: readonly ProcedureRecord[] = [
   m_spends.SPEND_OFF,
   m_spends.SPEND_SAID,
   m_spends.SPEND_TOLD,
+  m_spends.SPEND_RETURNS,
   m_spends.SPEND_REFUND,
   m_spends.SPEND_REFUND_SIGNED,
   m_spends.SPENDS_LIST,

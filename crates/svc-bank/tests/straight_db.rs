@@ -393,7 +393,9 @@ fn dollars_on_their_way_back_say_until_when_and_are_back_only_in_the_wallet() {
     assert_eq!(text(&back, "stage"), "returning");
     let by: i64 = text(&back, "backByMs").parse().unwrap();
     let ahead = by - till.k.door.now().0;
-    assert!((DAY - MINUTE..DAY + MINUTE).contains(&ahead), "{ahead}");
+    // It sends them after a day, and names a time 90 seconds later, by which they are there.
+    let named = DAY + 90_000;
+    assert!((named - MINUTE..named + MINUTE).contains(&ahead), "{ahead}");
     assert_eq!(till.told(&id), ["returning"]);
     assert!(till.rests(&id) > 30_000);
     // The shop has nothing of it by the partner's own word, so its bill can be paid again.
@@ -488,6 +490,54 @@ fn a_payment_that_the_partner_reverses_later_is_noticed() {
     assert_eq!(till.told(&id), ["paid", "returned"]);
     assert_eq!(till.has(), had);
     till.is_explained();
+}
+
+// Catches: a sale that the partner reverses after the shop gave a part of it back, with its rest on its way for good or that part back twice.
+#[test]
+fn a_sale_reversed_after_a_part_brings_only_the_rest() {
+    for is_lost in [false, true] {
+        let Some(till) = Till::opens() else { return };
+        joins(&till.k, OTHER, "Kopi Ubud", "Ubud").ok();
+        till.bank.hand("givesBack", &["true"]);
+        let had = till.has();
+        let sale = uuid();
+        let code = text(&opens_code(&till.k, OTHER, &sale, MINOR).ok(), "code");
+        let payee = text(&scan(&till.k, HOLDER, &code), "payee");
+        let debit = text(&till.price(HOLDER, &payee, &code), "debit");
+        let id = till.pays(&Bill { code, payee, debit });
+        till.later(10_000);
+        till.later(0);
+        assert_eq!(till.stage(&id), "arrived");
+        assert!(sales(&till.k, OTHER).0);
+        // The partner sends the part, and perhaps nobody hears of it before all the rest is back.
+        if is_lost {
+            till.bank.hand("lose", &["\"refund\""]);
+        }
+        let part = uuid();
+        let back = || {
+            let fields = [("id", &*part), ("sale", &*sale), ("minor", "15000")];
+            text(
+                &ask(&till.k, OTHER, "bankPay.tillRefund", &fields).ok(),
+                "state",
+            )
+        };
+        assert_eq!(back(), if is_lost { "checking" } else { "done" });
+        assert!(till.has() < had);
+        till.bank.hand("back", &[&format!("\"{id}\"")]);
+        for _ in 0..3 {
+            till.k
+                .db
+                .client()
+                .batch_execute("UPDATE bank.bank_orders SET retry_ms=0; UPDATE bank.shop_refunds SET retry_ms=0")
+                .unwrap();
+            till.later(0);
+        }
+        assert_eq!(till.stage(&id), "returned");
+        assert_eq!(back(), "done");
+        assert_eq!(till.has(), had, "what was paid, and not a cent more");
+        till.is_explained();
+        assert!(kinds(&till.k).is_empty());
+    }
 }
 
 #[test]

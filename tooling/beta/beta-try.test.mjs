@@ -22,6 +22,7 @@ import {
   seedNodeModules,
   shouldRebuildCustomerDeps,
   slotPaths,
+  standsHere,
   viteBinFor,
 } from './beta-try.mjs';
 
@@ -390,6 +391,21 @@ test('assertTestMoneyPage requires both index.html and walk-away.html to exist a
   fs.writeFileSync(path.join(siteDir, 'walk-away.html'), okHtml);
   fs.rmSync(path.join(siteDir, 'index.html'));
   assert.throws(() => assertTestMoneyPage(siteDir), /page \(index\.html\) is missing/);
+});
+
+// Catches: no preview at all after the beta moved to another server, because the copied build space still names the old one (2 January 2027).
+test('standsHere takes a build space only where its repository is there too', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-try-moved-'));
+  try {
+    const at = path.join(dir, 'repo', 'worktrees', 'build-0');
+    assert.equal(standsHere(dir), false);
+    fs.writeFileSync(path.join(dir, '.git'), `gitdir: ${at}\n`);
+    assert.equal(standsHere(dir), false);
+    fs.mkdirSync(at, { recursive: true });
+    assert.equal(standsHere(dir), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('runInBuildSlot picks slot 0 when free, falls through to slot 1 when slot 0 is busy, waits on slot 0 when both busy, and never retries real errors', () => {

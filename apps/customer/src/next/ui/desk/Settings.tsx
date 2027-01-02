@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { keys } from '../../base/keys';
 import { pageSize } from '../../base/size';
 import { Card } from './card';
+import { ChecklistSetting } from './checklist';
 import { Pair, useShell, type DeskOptions } from './core';
 import { Leverage, Switch } from './look';
 import { OneClickSetting } from './one-click-go';
@@ -29,6 +30,7 @@ export function Settings() {
       <TicketOptions />
       <SlippageSetting />
       <OneClickSetting />
+      <ChecklistSetting />
       <div className="facts">
         <Pair name="Search and trade">{keys('mod K')}</Pair>
         <Pair name="Switch market">↑ ↓</Pair>

@@ -325,8 +325,15 @@ export function closesWhat(
         ? 'Close everything, cancel all orders'
         : `Close ${part}everything`;
 }
-/** `spot`: it is bought or sold to own, never a long or a short. */
-export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: MarketId) => string, shifts?: Shifts): string {
+/** `spot`: it is bought or sold to own, never a long or a short. `v`: what it does, so that the free part of a coin isn't called all or half of it. */
+export function draftTitle(
+  d: Draft,
+  b: string,
+  spot: boolean,
+  name: (market: MarketId) => string,
+  shifts?: Shifts,
+  v?: Pick<Preview, 'effect' | 'partHeld'>,
+): string {
   switch (d.do) {
     case 'open':
       return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
@@ -334,7 +341,7 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return `${d.side === 'long' ? 'Long' : 'Short'} ${b} with ${d.count} orders`;
     case 'close':
       return spot
-        ? `Sell ${d.share === '1' ? 'all' : d.share === '0.5' ? 'half' : 'part'} of your ${b}`
+        ? `Sell ${d.share === '1' && v?.effect !== 'shrinks' ? 'all' : d.share === '0.5' && !v?.partHeld ? 'half' : 'part'} of your ${b}`
         : d.share === '1'
           ? `Close ${b}`
           : d.share === '0.5'

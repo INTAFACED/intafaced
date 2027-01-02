@@ -3,9 +3,10 @@ import { useState, type JSX } from 'react';
 import { cmp } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
-import { MAY_BE_UNDONE, sum, sumInCents, waitsSays } from '../../../get-paid/words.ts';
+import { MAY_BE_UNDONE, mayAskSays, sum, sumInCents, waitsSays } from '../../../get-paid/words.ts';
 import type { Came } from '../../../plug/rooms/get-paid.ts';
-import { useKnown } from '../../columns/kit.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { WalletAsking } from '../../pay/wallet-asks.tsx';
 import { known } from '../../columns/trail.ts';
 import { useAmount } from '../../columns/which-number.tsx';
 import { Sum } from '../family.tsx';
@@ -156,6 +157,8 @@ function Refund({ came }: { came: Came }): JSX.Element {
   const { engine, Box, Hold } = useHere(),
     left = came.left,
     leaving = useKnown(engine.leaving ?? NOT_YET),
+    asked = useKnown(engine.inWallet ?? NOT_YET),
+    { pay } = usePlug(),
     [on, open] = useState(false),
     [text, type] = useState(left),
     { field, which, asks } = useAmount(text, type),
@@ -175,6 +178,7 @@ function Refund({ came }: { came: Came }): JSX.Element {
       <Box title="Refund">
         <div className="gr-in">
           <p className="rk-note">{notSentSays(came.toSend)}</p>
+          {!over && asked?.back === back ? <p className="rk-warn">{mayAskSays(asked.name)}</p> : null}
           {over ? null : (
             <Hold off={busy} go={() => void run(() => engine.sendBack(came))}>
               {busy ? 'One moment' : `Hold to send ${sum(amount)}`}
@@ -192,6 +196,7 @@ function Refund({ came }: { came: Came }): JSX.Element {
       <Box title="Refund">
         <div className="gr-in">
           <p className="rk-note">Refund all or part of it. The money goes back only to the wallet that paid.</p>
+          <WalletAsking />
           <button type="button" className="press quiet" onClick={() => (type(left), open(true))}>
             Refund
           </button>
@@ -213,7 +218,8 @@ function Refund({ came }: { came: Came }): JSX.Element {
         <Hold off={!valid || busy} go={() => void run(() => engine.giveBack(came, text)).then((done) => done && open(false))}>
           {busy ? 'One moment' : valid ? `Hold to refund ${sum(text)}` : 'Enter an amount'}
         </Hold>
-        <button type="button" className="press quiet" onClick={() => open(false)}>
+        <WalletAsking />
+        <button type="button" className="press quiet" onClick={() => (pay?.leaveAsked?.(), open(false))}>
           Cancel
         </button>
         <No words={no} />

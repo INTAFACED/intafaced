@@ -2,6 +2,7 @@
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
+import { hasCents } from '../../../base/also-said.ts';
 import type { Plug } from '../../../plug.ts';
 import type { AssistantInbox, AssistantJob } from '../../../plug/person.ts';
 import type { LabPart } from '../../../plug/lab.ts';
@@ -15,7 +16,7 @@ import { Copy } from '../../you/kept/copy.tsx';
 import { Letter, useOne } from '../family.tsx';
 import { whenOf } from './ask.tsx';
 import { Bad } from './idea.tsx';
-import { EXPOSED, STOPPED, firstOf, hasCents, ideaOf, isOn, liesWords, limitsOf, lineOf, mayTrade, paymentOf, seenOf } from './state.ts';
+import { EXPOSED, STOPPED, firstOf, ideaOf, isOn, liesWords, limitsOf, lineOf, mayTrade, paymentOf, seenOf } from './state.ts';
 
 /** A run can't begin before its owner agreed to it, so a job without that has none, also while the list of runs can't be read. */
 export const runNow = (job: AssistantJob, runs: Alone['runs'], now: number): AssistantRunState =>
@@ -139,11 +140,7 @@ export function Accounts({ room }: { room: Room }): JSX.Element | null {
                 : run.state === 'running'
                   ? 'Automated trading active.'
                   : 'Strategy stopped.'}
-              {run.state !== 'waiting'
-                ? run.worth === null
-                  ? ' Balance unknown.'
-                  : ' ' + liesWords(run.worth) + ' in its account.'
-                : null}
+              {run.state !== 'waiting' ? (run.worth === null ? ' Balance unknown.' : ' ' + liesWords(run) + ' in its account.') : null}
             </p>
             {isOld(room.alone.runs, room.now) ? (
               <p className="rk-warn">Current balance unavailable. Showing the last known balance.</p>
@@ -159,7 +156,7 @@ export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }):
   if (entry?.state === 'waiting' && entry.holds?.length === 0 && entry.worth !== null && hasCents(entry.worth)) {
     return (
       <div className="ai-presses">
-        <strong>{liesWords(entry.worth)} in its account</strong>
+        <strong>{liesWords(entry)} in its account</strong>
         <button type="button" className="press" disabled={alone.busy !== null} onClick={() => alone.returnWaiting(entry.id)}>
           {alone.busy === `back:${entry.id}` ? 'Waiting for your wallet' : 'Take it back'}
         </button>
@@ -168,7 +165,7 @@ export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }):
   }
   return entry ? (
     <div className="ai-presses">
-      {entry.state === 'waiting' ? <p>{entry.worth === null ? 'Balance unknown.' : liesWords(entry.worth) + ' in its account'}</p> : null}
+      {entry.state === 'waiting' ? <p>{entry.worth === null ? 'Balance unknown.' : liesWords(entry) + ' in its account'}</p> : null}
       <StopIt alone={alone} run={entry} />
     </div>
   ) : null;

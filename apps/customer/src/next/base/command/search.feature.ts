@@ -3,9 +3,9 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Search',
   called: ['command bar', 'palette', 'find', 'voice', 'spoken orders', 'natural language'],
-  for: 'Finds a market, room, answer or action from a few typed or spoken words, on every screen.',
+  for: 'Finds a market, room, answer or action from typed or spoken words, everywhere.',
   never: [
-    'It never guesses about money: what isn’t understood is said.',
+    'It never guesses about money: what isn’t understood is said, with nothing else ready.',
     'The closest rows never close, send or change a trade.',
     'What is selected stays selected while prices move.',
     'Speech never leaves the device. Unanswered requests are kept on the beta alone, without who, where or how much.',
@@ -32,6 +32,7 @@ export default {
     'apps/customer/src/next/base/command/desk-things.ts',
     'apps/customer/src/next/base/command/unanswered.ts',
     'apps/customer/src/next/live/say/index.ts',
+    'apps/customer/src/next/live/say/meant-else.ts',
     'apps/customer/src/next/ui/desk/wishes.ts',
     'tooling/beta/beta-asked.mjs',
     'apps/customer/src/next/ui/desk/Commands.tsx',
@@ -52,6 +53,7 @@ export default {
     'apps/customer/src/next/base/command/what-is-there.test.ts',
     'apps/customer/src/next/base/command/command.test.ts',
     'apps/customer/src/next/live/say/spoken.test.ts',
+    'apps/customer/src/next/live/say/meant-else.test.ts',
     'apps/customer/src/next/ui/room-command.test.ts',
     'apps/customer/src/next/ui/phone/study-said.test.ts',
     'apps/customer/src/next/ui/desk/search-return.test.tsx',

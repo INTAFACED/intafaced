@@ -26,6 +26,8 @@ const LEFT = (what, how) => ({
   two: true,
 });
 const WORDS = `(words) => { let e = document.getElementById('planted'); if (!words) return e?.remove(); if (!e) { e = document.createElement('p'); e.id = 'planted'; e.style = 'position:fixed;bottom:0;z-index:99'; document.body.append(e); } e.textContent = words; }`;
+/** At the door, before anybody else came in, the sheet for the code names the one who left. Somebody new typed nothing of theirs. */
+const SENT = `setInterval(() => { const t = window.__truth; if (!t) return; const own = t.own?.find((x) => x.what === 'name'); if (t.who !== null && own) sessionStorage.setItem('planted', own.find.replace(/\\\\/g, '')); const left = t.who === null && t.changes > 0 && sessionStorage.getItem('planted'); (${WORDS})(left ? 'We sent a code to ' + left + '.' : null); }, 100)`;
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
@@ -67,7 +69,21 @@ export const PLANTS = {
     ...answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
     phone: true,
   },
-  'a trade that is not listed, on the phone': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), phone: true },
+  // In the mood "money" the robot stays on Home and leaves the trades alone, for longer than the 12 seconds the rule waits. So in the next one.
+  'a trade that is not listed, on the phone': {
+    ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)),
+    phone: true,
+    begins: { mood: 'money' },
+  },
+  // Ten trades, eight lines and "1 more trade": the tenth is nowhere.
+  'a folded trade that is not counted, on the phone': {
+    ...page(
+      'positionsAreReal',
+      `setInterval(() => { for (const e of document.querySelectorAll('.trades .ln-row.others .ln b')) { const n = /^(\\d+) more trades?$/.exec(e.textContent)?.[1]; if (!n || e.__told === e.textContent) continue; const t = document.createTreeWalker(e, 4); if (t.nextNode()) t.currentNode.data = e.__told = n - 1 + ' more trades'; } }, 50)`,
+    ),
+    phone: true,
+    begins: { start: 'ten trades', mood: 'money' },
+  },
   'a waiting order that is not listed, on the phone': {
     ...answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
     phone: true,
@@ -131,6 +147,8 @@ export const PLANTS = {
   'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, blocks: 12 },
   'the name of the one who left': LEFT('name', WORDS),
   'an alert of the one who left': LEFT('alert', WORDS),
+  'a code sent to the one who left': { rule: 'nothingOfAnother', page: SENT, two: true },
+  'a code sent to the one who left, on the phone': { rule: 'nothingOfAnother', page: SENT, two: true, phone: true },
   'a half-written order of the one who left': LEFT(
     'half-written order',
     `(words) => { const box = document.querySelector('form[aria-label^="Order for"] .field[data-label="Size"] input'); if (words && box) box.value = words; }`,
@@ -147,6 +165,29 @@ export const PLANTS = {
   'a stop lost to a cancel that came too late': { rule: 'sentWithStopHasStop', loses: 'too late' },
   'a trade that stays after it ended while the line was cut': { rule: 'goneIsGone', answer: STAYS() },
   'a trade that stays after it ended while the line was cut, on the phone': { rule: 'goneIsGone', answer: STAYS(), phone: true },
+  'a cancelled rest whose filled part keeps no stop': { rule: 'sentWithStopHasStop', loses: 'rest' },
+  'a reversal that opens before the old side is closed': { rule: 'turnsWhenFlat', first: 'reopens' },
+  'a moved stop whose old one goes first': { rule: 'movedStopStands', first: 'bares', start: 'ten trades' },
+  'a close that could open the other way': { rule: 'sentOnlyAfterYes', after: 'opensToo' },
+  'a cancel that says nothing of its stop': {
+    ...page(
+      'stopNeverLeavesUnsaid',
+      `setInterval(() => { const w = document.querySelector('dialog.review[open]'); if (!/^Review · Cancel/.test(w?.ariaLabel ?? '')) return; const t = document.createTreeWalker(w, 4); while (t.nextNode()) { const n = t.currentNode; const next = n.data.replace(/stop/gi, 'order').replace(/exits/gi, 'orders'); if (next !== n.data) n.data = next; } }, 5)`,
+    ),
+    turn: 'late',
+  },
+  // Pressed by the page itself, as if the offer under a trade had sent it at once.
+  'a stop that is set without its review': page(
+    'changesOnlyAfterYes',
+    `setInterval(() => { const w = document.querySelector('dialog.review[open]'); if (!w || w.__sent || !/^Review · (Set|Move|Change)\\b.*\\b(stop|take profit)/.test(w.ariaLabel ?? '')) return; const yes = w.querySelector('.confirmFoot button.primary:enabled'); if (yes) { w.__sent = true; yes.click(); } }, 20)`,
+  ),
+  'another worst price beside the one-click key': {
+    ...page(
+      'reviewedIsSent',
+      `setInterval(() => { for (const line of document.querySelectorAll('.oneClick:not(.book) > span')) { const t = document.createTreeWalker(line, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data !== n.__told && /worst \\d/.test(n.data)) n.__told = n.data = n.data.replace(/(worst [\\d,.]*)(\\d)/, (_, all, d) => all + ((Number(d) + 1) % 10)); } } }, 5)`,
+    ),
+    start: 'one-click on',
+  },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
   'a review with another amount': page(
     'reviewedIsSent',

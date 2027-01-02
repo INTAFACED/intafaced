@@ -31,6 +31,15 @@ class Seen extends Stage {
   tag(kind: string): number {
     return this.labels.find((l) => l.kind === kind)!.at;
   }
+  /** Where the label of that price stands, and how far it is from every other one. */
+  label(value: string): { at: number; room: number } {
+    const one = this.labels.find((l) => l.value === value)!;
+    return { at: one.at, room: Math.min(...this.labels.filter((l) => l !== one).map((l) => Math.abs(l.at - one.at))) };
+  }
+  /** The exchange says what stands there now. */
+  placed(): void {
+    this.remark();
+  }
   get held(): string {
     return this.drag!.to;
   }
@@ -45,7 +54,7 @@ type Side = 'long' | 'short';
 type Exit = 'stop' | 'target';
 /** How far down the page the chart stands. */
 let stands = 0;
-let asked: Draft[], stage: Seen, t: number, touch: (type: string, x: number, y: number) => void;
+let guard: NonNullable<Position['stop']>, asked: Draft[], stage: Seen, t: number, touch: (type: string, x: number, y: number) => void;
 /** A chart of 48,000 to 50,000 with a position whose stop or target stands just outside. */
 const open = (height: number, side: Side, exit: Exit, price: string, setup: Partial<Setup> = {}): void => {
   const host = document.body.appendChild(document.createElement('div')),
@@ -58,7 +67,7 @@ const open = (height: number, side: Side, exit: Exit, price: string, setup: Part
   stands = 0;
   host.getBoundingClientRect = () => new DOMRect(0, stands, W, height);
   host.append(...sheets);
-  const at = partial<NonNullable<Position['stop']>>({ orderId: exit, trigger: price });
+  const at = (guard = partial<NonNullable<Position['stop']>>({ orderId: exit, trigger: price }));
   stage = new Seen(
     host,
     [...sheets],
@@ -205,4 +214,41 @@ it.each([-51, 51])('keeps the price in the hand when the chart itself moves by %
   touch('pointermove', X + 1, y - 10);
   frames(1);
   expect(Number(stage.held)).toBe(held);
+});
+
+// Catches: the label of a stop that jumps up to 20 pixels from where the hand let it go, to make room for the old stop's label or the entry's, and back after
+// the yes. The price was right, and a trader wanted to leave over it.
+it.each([6, -12, 14, -20, 30, -55])(
+  'leaves the label where the hand let it go: %i pixels, through the question and after the yes',
+  (by) => {
+    open(520, 'long', 'stop', '48400');
+    const { price, y } = pull('stop', by),
+      to = String(price),
+      there = (what: string) => {
+        const { at, room } = stage.label(to);
+        expect(Math.abs(at - (y + by)), what).toBeLessThan(1);
+        expect(room, what).toBeGreaterThan(15);
+      };
+    there('in the hand');
+    touch('pointerup', X, y + by);
+    frames(40);
+    expect(asked.at(-1)).toMatchObject({ do: 'protect', stop: to });
+    there('asked');
+    stage.answered(true);
+    guard.trigger = to;
+    stage.placed();
+    frames(40);
+    there('placed');
+  },
+);
+// Catches: a stop that waits below the picture. Its label at the edge pushed the new one up, away from the hand.
+it('leaves the label at the hand also where the old one waits at the edge', () => {
+  open(520, 'long', 'stop', '45000');
+  const { price, y } = pull('stop', -12);
+  touch('pointerup', X, y - 12);
+  frames(40);
+  expect(asked).toHaveLength(1);
+  const { at, room } = stage.label(String(price));
+  expect(Math.abs(at - (y - 12))).toBeLessThan(2);
+  expect(room).toBeGreaterThan(15);
 });

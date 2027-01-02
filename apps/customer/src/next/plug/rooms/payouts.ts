@@ -10,6 +10,8 @@ export interface Problem {
   readonly says: string;
   /** Somebody on it was paid for the same thing before, so whoever approves says what this is for. */
   readonly paidBefore: boolean;
+  /** The amount was read, and has parts of a cent: "58.068" can't be a thousand times as much any more. */
+  readonly isTooFine?: boolean;
 }
 export interface RoomPayout extends Omit<Served, 'problems' | 'newer'> {
   readonly problems: readonly Problem[];
@@ -49,8 +51,10 @@ export interface PayoutsPart {
   change(of: RoomPayout, list: ListText): Promise<Payouts<RoomPayout>>;
   /** Their yes, for the list as it stood in front of them: what the wallet signs is checked against it. `payAgainFor`: what it is for, where somebody on it was paid before. */
   approve(seen: RoomPayout, payAgainFor?: string): Promise<Payouts<RoomPayout>>;
-  /** It goes out no more, as long as it hasn't yet. */
+  /** It goes out no more, as long as it hasn't yet. Where they had signed it, their wallet also gives its dollars free. */
   takeBack(id: string): Promise<Payouts<RoomPayout>>;
+  /** The dollars of a cancelled one that are still kept (`held`), now and not only when what was signed ends. */
+  release(of: RoomPayout): Promise<Payouts<RoomPayout>>;
   /** The same list once more, which nobody has approved. */
   goOn(id: string): Promise<Payouts<RoomPayout>>;
 }

@@ -90,8 +90,8 @@ export class World {
   readonly cleared = new Map<string, number>();
   /** Nobody says whether anybody has. */
   silent = false;
-  /** Wallets that somebody brought and connected to their account: the address, and whose account it is. The app made none of them. */
-  readonly connected = new Map<string, string>();
+  /** Other wallets of theirs, by address in small letters, and whose each is. The app made none of them. */
+  readonly second = new Map<string, string>();
   /** Nobody says whose a wallet is. */
   unowned = false;
   running: Running | null = null;
@@ -242,8 +242,7 @@ export class World {
       if (owned !== undefined) {
         const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);
         const made = req.url?.endsWith('?made=1') ? { made: owners.length > 0 } : {};
-        const brought = this.connected.get(owned);
-        if (brought !== undefined) owners.push(brought);
+        owners.push(...[this.second.get(owned) ?? []].flat());
         return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners, ...made }));
       }
       const [, asked, freeze] = /^\/internal\/(self-freeze|account-pause)\/([^/]+)$/.exec(req.url ?? '') ?? [];

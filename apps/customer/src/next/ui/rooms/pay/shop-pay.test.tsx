@@ -2,6 +2,7 @@
 import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { billTime } from '../../../base/bill-goes.ts';
 import { still } from '../../../base/still.ts';
 import type { Known, Plug } from '../../../plug.ts';
 import type { MoneyProblem, Move } from '../../../plug/money.ts';
@@ -877,6 +878,10 @@ it('says every end of dollars that went straight to the partner', async () => {
   expect(await at('returning', { backByMs: String(Date.now() + day) })).toMatch(
     /Not paid.*The shop couldn’t be paid\. \$2\.43 is on its way back to your wallet, by .* at the latest\./,
   );
+  // Catches: "by 16:54 at the latest" for 16:54:43, and "should have been back" while that minute still runs.
+  const soon = Math.floor(Date.now() / 60_000) * 60_000 + 10 * 60_000;
+  expect(await at('returning', { backByMs: String(soon + 1_000) })).toContain(`by ${billTime(soon + 60_000)} at the latest.`);
+  expect(await at('returning', { backByMs: String(soon) })).toContain(`by ${billTime(soon)} at the latest.`);
   expect(await at('returning')).toContain('$2.43 is on its way back to your wallet.');
   expect(await at('returning', { backByMs: String(Date.now() - day) })).toMatch(
     /\$2\.43 should have been back by .*\. We’re asking the partner\./,
@@ -892,4 +897,23 @@ it('says every end of dollars that went straight to the partner', async () => {
     /Money back.*It was paid, and then reversed\. \$2\.43 is back in your wallet\. Check with the shop\./,
   );
   expect(await at('cancelled')).toContain('Nothing left your wallet.');
+});
+// Catches: a receipt that goes on saying "Paid", or that the shop kept the money, after the partner took the sale back.
+it('says of every way to pay that a sale was paid and then reversed', async () => {
+  const at = async (stage: BankOrder['stage'], more: Partial<BankOrder>) => {
+    const sale = { ...order(stage), arrivedMs: '1798776001000', reversed: true as const, ...more },
+      page = await draw({ orders: async () => [sale] }, 'sent'),
+      text = page.text();
+    page.end();
+    expect(text).not.toMatch(/Rp 45,000Paid|all the same|couldn’t be paid|another way/);
+    return text;
+  };
+  expect(await at('arrived', { fromWallet: true })).toMatch(
+    /On its way back.*It was paid, and then reversed\. \$2\.43 is on its way back to your wallet\./,
+  );
+  for (const [more, where] of [
+    [{ fromWallet: true }, 'your wallet'],
+    [{}, 'your Spending'],
+  ] as const)
+    expect(await at('returned', more)).toContain(`It was paid, and then reversed. $2.43 is back in ${where}. Check with the shop.`);
 });

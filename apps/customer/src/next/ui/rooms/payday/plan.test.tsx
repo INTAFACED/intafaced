@@ -27,7 +27,9 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   expect(billWords(waiting, at - 1)).toContain('Keep it free');
   const held = { ...rent, leavesAt: '2027-01-12T10:00:00.000Z' };
   for (const now of [at - 1, at + 1])
-    expect(billWords(held, now)).toMatch(/New recipient, so it can leave from about .*12 Jan.*, \d\d:00\. Not you\? Cancel it\./);
+    expect(billWords(held, now)).toMatch(
+      /New recipient or larger amount, so it can leave from about .*12 Jan.*, \d\d:00\. Not you\? Cancel it\./,
+    );
   expect(billWords(held, at + 36_000_000)).toContain('Set aside and due now');
   const limited = billWords({ ...waiting, why: 'day' }, at - 1);
   expect(limited).toContain('It goes as soon as there is.');
@@ -83,7 +85,7 @@ it('names no day for a bill to somebody new that a freeze holds back', async () 
         </HouseIs.Provider>,
       ),
     );
-    return el.textContent.split('New recipient, so it can leave').length - 1;
+    return el.textContent.split('New recipient or larger amount, so it can leave').length - 1;
   };
   try {
     expect(await says({})).toBe(2);

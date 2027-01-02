@@ -241,6 +241,8 @@ export default {
     'Sudah dibayar, lalu dibatalkan. {cash} seharusnya sudah kembali pada {day}. Kami sedang bertanya ke mitra.',
   'It was paid, and then reversed. {cash} is back in your wallet. Check with the shop.':
     'Sudah dibayar, lalu dibatalkan. {cash} sudah kembali ke dompet Anda. Tanyakan ke toko.',
+  'It was paid, and then reversed. {cash} is back in your Spending. Check with the shop.':
+    'Sudah dibayar, lalu dibatalkan. {cash} sudah kembali ke Spending Anda. Tanyakan ke toko.',
   'Not paid. The shop’s money is with the partner in your name.': 'Tidak dibayar. Uang untuk toko ada di mitra atas nama Anda.',
   'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.':
     'Dikirim langsung ke mitra yang membayar toko. Mitra belum memberi kabar apakah toko sudah dibayar.',

@@ -56,9 +56,30 @@ const FUNDINGS_LISTED = 100;
 const IDLE_MS = 60_000;
 /** External: "Maximum of 10 unique users across user-specific websocket subscriptions". */
 const MOST_USERS = 10;
+/** External: "Maximum of 10 websocket connections", "Maximum of 30 new websocket connections per minute", "Maximum of 1000 websocket subscriptions". */
+const MOST_LINES = 10;
+const MOST_NEW_LINES = 30;
+const MOST_SUBSCRIPTIONS = 1_000;
+const MINUTE_MS = 60_000;
 const LIQUIDATOR = `0x${'6'.repeat(40)}`;
 
-const OF_USER = new Set(['userFills', 'orderUpdates', 'userEvents', 'userFundings', 'userNonFundingLedgerUpdates']);
+const OF_USER = new Set([
+  'userFills',
+  'orderUpdates',
+  'userEvents',
+  'userFundings',
+  'userNonFundingLedgerUpdates',
+  'clearinghouseState',
+  'openOrders',
+  'spotState',
+  'activeAssetData',
+]);
+/** They name a person and a market. */
+const OF_USER_IN_MARKET = new Set(['activeAssetData']);
+/** They name no market: each tells of all of them. */
+const OF_ALL = new Set(['allMids', 'assetCtxs', 'fastAssetCtxs']);
+/** What an account has comes at every change, and as often as this without one. */
+const STATE_MS = 5_000;
 /** The venue confirms a subscription with these added. */
 const FILLED_IN: Readonly<Record<string, Dict>> = {
   l2Book: { nSigFigs: null, mantissa: null, fast: false },
@@ -80,6 +101,11 @@ export class Stream {
   /** After a full compressed book, also send the change that led to it, as the venue sometimes does. */
   isEchoing = false;
   tradesListed = 30;
+  /** Whether the venue's caps on connections and subscriptions count. Its cap on users always does. */
+  isLimited = false;
+  /** Connections and subscriptions that were turned away because of a cap. */
+  turnedAway = 0;
+  private opened: number[] = [];
   /** Channels that say nothing by themselves, only what `send` gives them. */
   readonly quiet = new Set<string>();
   connectionsMade = 0;
@@ -163,6 +189,16 @@ export class Stream {
 
   // ---- connections ----
 
+  /** Whether a new connection fits under the venue's caps. Asking counts as opening one. */
+  takesAnother(): boolean {
+    const now = Date.now();
+    this.opened = this.opened.filter((at) => at > now - MINUTE_MS);
+    const fits = this.lines.size < MOST_LINES && this.opened.length < MOST_NEW_LINES;
+    if (fits) this.opened.push(now);
+    else this.turnedAway += 1;
+    return fits;
+  }
+
   accept(ws: WebSocket): void {
     const line: Line = { ws, number: this.connectionsMade, subs: new Map(), held: [], isHanging: false, free: 0, told: Date.now() };
     this.connectionsMade += 1;
@@ -213,12 +249,14 @@ export class Stream {
     const feed = Object.hasOwn(this.feeds, type) ? this.feeds[type] : undefined;
     const isOfUser = OF_USER.has(type);
     const isReadable = isOfUser
-      ? /^0x[0-9a-f]{40}$/.test(user)
-      : type === 'allMids' || (coin !== '' && (type !== 'candle' || Object.hasOwn(INTERVALS, interval)));
+      ? /^0x[0-9a-f]{40}$/.test(user) && (!OF_USER_IN_MARKET.has(type) || coin !== '')
+      : OF_ALL.has(type) || (coin !== '' && (type !== 'candle' || Object.hasOwn(INTERVALS, interval)));
     // Rounded books are not made here: better none than one that is not rounded.
-    if (!feed || !isReadable || (wanted.nSigFigs ?? null) !== null) return say('error', `Invalid subscription ${JSON.stringify(wanted)}`);
+    if (!feed || !isReadable || (wanted.nSigFigs ?? null) !== null || word(wanted.dex) !== '')
+      return say('error', `Invalid subscription ${JSON.stringify(wanted)}`);
 
-    const key = [type, isOfUser ? user : type === 'allMids' ? '' : coin, type === 'candle' ? interval : '']
+    const isInMarket = OF_USER_IN_MARKET.has(type);
+    const key = [type, isOfUser ? user : OF_ALL.has(type) ? '' : coin, type === 'candle' ? interval : isInMarket ? coin : '']
       .filter((part) => part !== '')
       .join('|');
     const subscription = { ...FILLED_IN[type], ...wanted };
@@ -227,12 +265,19 @@ export class Stream {
       return say('subscriptionResponse', { method: 'unsubscribe', subscription });
     }
     if (line.subs.has(key)) return say('error', `Already subscribed: ${JSON.stringify(wanted)}`);
-    if (!isOfUser && type !== 'allMids' && !this.hasMarket(coin)) {
+    if ((!isOfUser || isInMarket) && !OF_ALL.has(type) && !this.hasMarket(coin)) {
       if (this.unknownMarket === 'close') return line.ws.terminate();
       return say('error', `Invalid subscription ${coin}`);
     }
     const users = new Set([...this.lines.values()].flatMap((l) => [...l.subs.values()].map((s) => s.user)).filter((u) => u !== null));
-    if (isOfUser && !users.has(user) && users.size >= MOST_USERS) return say('error', `Cannot track more than ${MOST_USERS} total users.`);
+    if (isOfUser && !users.has(user) && users.size >= MOST_USERS) {
+      this.turnedAway += 1;
+      return say('error', `Cannot track more than ${MOST_USERS} total users.`);
+    }
+    if (this.isLimited && [...this.lines.values()].reduce((n, l) => n + l.subs.size, 0) >= MOST_SUBSCRIPTIONS) {
+      this.turnedAway += 1;
+      return say('error', `Cannot have more than ${MOST_SUBSCRIPTIONS} subscriptions.`);
+    }
     say('subscriptionResponse', { method: 'subscribe', subscription });
     if (this.losesAfterConfirming > 0) {
       this.losesAfterConfirming -= 1;
@@ -268,6 +313,26 @@ export class Stream {
   }
   private rowsOf(user: string, list: 'fills' | 'funding' | 'ledger'): () => readonly Row[] {
     return () => this.world.known(user)?.[list] ?? [];
+  }
+
+  /** What one read would answer, now, when the account's own doing changed it, and every so often. */
+  private stateOf(
+    user: string,
+    { type, coin, start }: { type: string; coin?: string; start: View },
+    say: (answer: unknown) => void,
+  ): (view: View) => void {
+    const news = [newRows(this.rowsOf(user, 'fills')), newRows(this.rowsOf(user, 'funding')), newRows(this.rowsOf(user, 'ledger'))];
+    const orders = orderNews(this.world, user, start);
+    for (const one of news) one(start);
+    let toldAt = -Infinity;
+    const look = (view: View): void => {
+      const moved = [...news.map((one) => one(view)), orders(view)].some((rows) => rows.length > 0);
+      if (!moved && view.time - toldAt < STATE_MS) return;
+      toldAt = view.time;
+      say(info(this.world, view, { type, user, ...(coin === undefined ? {} : { coin }) }));
+    };
+    look(start);
+    return look;
   }
 
   private readonly feeds: Readonly<Record<string, Feed>> = {
@@ -334,7 +399,35 @@ export class Stream {
       tell(start);
       return tell;
     },
+    /** Not in the documentation, seen on the test network: what every market of a list is at, in the order of its listing. */
+    assetCtxs: (_asked, start, say) => {
+      const tell = every(CONTEXT_MS, -Infinity, (view) => say({ dex: '', ctxs: assetCtxs(this.world, view) }));
+      tell(start);
+      return tell;
+    },
+    /** Every market first, then the ones that moved. */
+    fastAssetCtxs: (_asked, start, say) => {
+      const told = new Map<string, string>();
+      const tell = every(CONTEXT_MS, -Infinity, (view) => {
+        const moved = this.world.markets.flatMap(({ name }) => {
+          const mark = text(this.world.mark(name, view.change));
+          if (told.get(name) === mark) return [];
+          told.set(name, mark);
+          return [[name, { markPx: mark }] as const];
+        });
+        if (moved.length > 0) say(deflateRawSync(JSON.stringify(Object.fromEntries(moved))).toString('base64'));
+      });
+      tell(start);
+      return tell;
+    },
 
+    clearinghouseState: ({ user }, start, say) =>
+      this.stateOf(user, { type: 'clearinghouseState', start }, (clearinghouseState) => say({ dex: '', user, clearinghouseState })),
+    openOrders: ({ user }, start, say) =>
+      this.stateOf(user, { type: 'frontendOpenOrders', start }, (orders) => say({ dex: '', user, orders })),
+    spotState: ({ user }, start, say) =>
+      this.stateOf(user, { type: 'spotClearinghouseState', start }, (spotState) => say({ user, spotState })),
+    activeAssetData: ({ user, coin }, start, say) => this.stateOf(user, { type: 'activeAssetData', coin, start }, (data) => say(data)),
     userFills: ({ user }, start, say) => {
       const news = newRows(this.rowsOf(user, 'fills'));
       const past = news(start).map((r) => r.row);

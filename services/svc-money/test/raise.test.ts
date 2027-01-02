@@ -301,3 +301,29 @@ it('is told anew when another one takes its place, and asking for the same again
   await shifts(me, DAY);
   expect(await pays('1500')).toBe(true);
 });
+
+// Catches: a raise that counts seconds after its owner hears of it, because what tells them was away all day; and one that nobody was ever told of.
+it('its day runs from when its owner could hear of it, on the second day too', async () => {
+  const [late, never, soon] = [rich(), rich(), rich()];
+  await Promise.all([late, never, soon].map(({ asks }) => asks.day('5000')));
+  await Promise.all([late, never, soon].map(({ me }) => askedAgo(me, DAY)));
+  const since = Date.now() - 19 * 3_600_000;
+  s.ways.hears(late.me, since);
+  s.ways.hears(never.me, null);
+  s.ways.hears(soon.me, Date.now() - DAY + 30_000);
+  expect([await late.pays('1500'), await never.pays('1500'), await soon.pays('1500')]).toEqual([false, false, true]);
+  const from = async (one: typeof late) => Date.parse(sure((await one.ward()).next).from);
+  expect(await from(late)).toBe(since + DAY);
+  expect(Math.abs((await from(never)) - Date.now() - DAY)).toBeLessThan(20_000);
+  // Both are told the later time, and neither counts before that.
+  await tells();
+  for (const one of [late, never])
+    expect(heard.filter(({ userId }) => userId === one.me).at(-1)?.holdsFrom).toBe(new Date(await from(one)).toISOString());
+  await shifts(never.me, 2 * DAY + 30_000);
+  expect(await never.pays('1500')).toBe(false);
+  await tells();
+  s.ways.hears(never.me, Date.now());
+  s.ways.hears(late.me, Date.now());
+  for (const { me } of [late, never]) await s.running.app.sql`UPDATE payers SET next_from = clock_timestamp() WHERE user_id = ${me}`;
+  expect([await late.pays('1500'), await never.pays('1500')]).toEqual([true, true]);
+});

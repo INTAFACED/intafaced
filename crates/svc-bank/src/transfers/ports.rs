@@ -167,6 +167,14 @@ pub trait ExtraControls: Send + Sync {
     fn read(&self, user_id: &str) -> Result<Extras, Refusal>;
 }
 
+/// What svc-notify alone knows of an owner and of what they were told. Fails on anything that isn't a clear answer about this very person.
+pub trait OwnerHears: Send + Sync {
+    /// Since when they could hear of the notice with this key, in milliseconds. None: not yet.
+    fn since(&self, user_id: &str, notice: &str) -> Result<Option<i64>, String>;
+    /// Whether a device, an address or a chat of theirs went in that time.
+    fn gone(&self, user_id: &str, from: i64, to: i64) -> Result<bool, String>;
+}
+
 pub trait Bus: Send + Sync {
     fn publish(&self, subject: &str, msg_id: &str, envelope: &Json) -> Result<(), String>;
 }

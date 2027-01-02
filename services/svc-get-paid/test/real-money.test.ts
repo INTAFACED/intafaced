@@ -144,9 +144,9 @@ const opens = (buyer: Stranger, code: string, id: string = randomUUID()) => ({
   body: { id, wallet: buyer.wallet.address, name: '@sam' },
 });
 /** A sale that is paid for good. */
-const paid = async (seller: Human, amount: string) => {
+const paid = async (seller: Human, amount: string, by?: string) => {
   const buyer = await w.stranger(1_000);
-  const { code } = await sale(seller, amount);
+  const code = by ?? (await sale(seller, amount)).code;
   const id = await w.buy(buyer, code);
   await sends(buyer.wallet, (await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send);
   await until('it to arrive', () => w.read(buyer, id), { good: (p) => p.payments[0]?.state === 'arrived' });
@@ -248,7 +248,7 @@ it('whoever pays from a wallet of their own needs no account and no svc-money, a
   const [seller, lea, buyer] = [await w.seller('host'), await w.person('lea', 50), await w.stranger(50)];
   await aNewDay();
   onBase(await signedBy(releaseFor(seller), one, other));
-  w.connected.set(buyer.wallet.address.toLowerCase(), lea.id);
+  w.second.set(buyer.wallet.address.toLowerCase(), lea.id);
   const id = await w.buy(buyer, (await sale(seller, '10')).code);
   await sends(buyer.wallet, (await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send);
   await until('it to arrive', () => w.read(buyer, id), { good: (p) => p.payments[0]?.state === 'arrived' });
@@ -583,4 +583,69 @@ it('a day goes by the network’s own time, and ends 24 hours after a payment co
   onBase(file);
   await w.wait(before + 86_400n + 1n - now());
   expect((await w.ok(next, call.OPEN_BUYS_CREATE, opens(next, await link(seller, '500')))).toSign).toHaveLength(1);
+});
+
+// The last one here: it moves the network's time on, and the ones above count by it.
+// Catches: a refund that its seller cancelled on the page and confirmed in their wallet all the same, and that goes uncounted, counts twice, or lets a second one of the same sale go out too.
+it('cancelled on the page and confirmed in the wallet later, a refund counts once and no second one of that sale goes out', async () => {
+  const seller = await w.seller('lateyes');
+  await aNewDay();
+  onBase(await signedBy(releaseFor(seller, { largestPerDay: parseAmount('1020') }), one, other));
+  const begin = async (id: string, amount: string, left = '10') => {
+    const given = randomUUID();
+    const { toSign } = await w.ok(seller, call.BACKS_CREATE, { params: { id }, body: { id: given, amount, left } });
+    return { params: { id: given }, body: await w.signed(seller.wallet, toSign) };
+  };
+  const wentTo = (buyer: Stranger) => w.chain.transfers(seller.wallet.address, buyer.wallet.address);
+  const counted = async (payment: string) => {
+    const rows = await w.app.sql<{ usd: string }[]>`
+      SELECT trim_scale(t.usd)::text AS usd FROM real_money_taken t JOIN payments b ON t.key = '8453:' || b.id WHERE b.back_of::text = ${payment}`;
+    return rows.map(({ usd: each }) => each).sort();
+  };
+  const no = (id: string, amount: string, left: string) =>
+    w.no(seller, call.BACKS_CREATE, { params: { id }, body: { id: randomUUID(), amount, left } });
+
+  // The page's Cancel only closes its own box, so what the wallet still asks stays open. First: the question that sends it.
+  const came = await paid(seller, '10', await link(seller, '10'));
+  const back = await begin(came.id, '10');
+  await w.ok(seller, call.BACK_SIGN, back);
+  const open = (await w.ok(seller, call.BACK_SEND, { params: back.params })).send;
+  // Nor does the service take a cancel any more: once the wallet has it, nobody can call it back.
+  expect(await w.no(seller, call.BACK_CANCEL, { params: back.params })).toBe('409 get_paid.over');
+  for (const amount of ['10', '0.01']) expect(await no(came.id, amount, '10')).toBe('409 get_paid.more_than_came');
+  await sends(seller.wallet, open);
+  await until('the late yes to be seen', () => w.ok(seller, call.BACK_SEND, { params: back.params }), { good: (now) => now.send === null });
+  for (const left of ['10', '0']) expect(await no(came.id, '10', left)).toBe('409 get_paid.more_than_came');
+  await w.finish();
+  await w.rounds(4);
+  expect(await no(came.id, '0.01', '0')).toBe('409 get_paid.more_than_came');
+  expect([await wentTo(came.buyer), await counted(came.id)]).toEqual([[usd(10)], ['10']]);
+
+  // The question before it, which only signs: its late yes comes after another refund was signed, and then it is worth nothing, also where both would fit.
+  const parts = await paid(seller, '10', await link(seller, '10'));
+  const late = await begin(parts.id, '4');
+  const second = await begin(parts.id, '5');
+  await w.ok(seller, call.BACK_SIGN, second);
+  expect(await w.no(seller, call.BACK_SIGN, late)).toBe('409 get_paid.over');
+  expect(await w.no(seller, call.BACK_SEND, { params: late.params })).toBe('409 get_paid.over');
+  await sends(seller.wallet, (await w.ok(seller, call.BACK_SEND, { params: second.params })).send);
+  await until('the second', () => wentTo(parts.buyer), { good: (all) => all.length === 1 });
+  expect(await wentTo(parts.buyer)).toEqual([usd(5)]);
+
+  // A yes so late that a new refund may begin: by then the token doesn't take the first one any more.
+  const slow = await paid(seller, '10', await link(seller, '10'));
+  const old = await begin(slow.id, '10');
+  await w.ok(seller, call.BACK_SIGN, old);
+  const lying = (await w.ok(seller, call.BACK_SEND, { params: old.params })).send;
+  await w.wait(601n);
+  await w.finish();
+  const anew = await until('a new one to be allowed', () => begin(slow.id, '10').catch(() => null), { good: (made) => made !== null });
+  if (anew === null) throw new Error('none was begun');
+  await expect(sends(seller.wallet, lying)).rejects.toThrow();
+  await w.ok(seller, call.BACK_SIGN, anew);
+  await sends(seller.wallet, (await w.ok(seller, call.BACK_SEND, { params: anew.params })).send);
+  await until('the new one', () => wentTo(slow.buyer), { good: (all) => all.length === 1 });
+  await w.finish();
+  await w.rounds(4);
+  expect([await wentTo(slow.buyer), await counted(slow.id)]).toEqual([[usd(10)], ['10']]);
 });

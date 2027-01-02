@@ -65,6 +65,7 @@ export default {
     'apps/customer/src/next/live/rooms/get-paid/waits.test.ts',
     'apps/customer/src/next/ui/rooms/leaves.test.tsx',
     'services/svc-get-paid/test/selling.test.ts',
+    'services/svc-get-paid/test/own-money.test.ts',
     'services/svc-get-paid/test/paid-into.test.ts',
     'services/svc-get-paid/test/real-money.test.ts',
     'apps/customer/src/next/get-paid/real-dollars.test.ts',

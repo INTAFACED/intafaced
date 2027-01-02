@@ -1,4 +1,5 @@
 /** Shared room command setup and result-to-page resolver for desktop palette and phone dock. */
+import { CHECKLIST, CHECKLIST_ALSO, CHECKLIST_CALLED } from '../base/checklist.ts';
 import { pageForLine } from './columns/one-line.ts';
 import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
@@ -13,6 +14,7 @@ import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedO
 import { labPlaces } from '../base/lab-places.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
+import { firstSays, payFrom } from './columns/can-pay.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
 
 /** What people who have never seen the desk call it. */
@@ -100,6 +102,7 @@ export function createRoomCommand({
       'came in went out opening balance file csv export',
       { k: 'months' },
     ],
+    ['checklist', CHECKLIST, CHECKLIST_CALLED, CHECKLIST_ALSO, { k: 'checklist' }],
     ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
     ['people', 'Send money', ['transfer', 'pay', 'send to somebody'], '', { k: 'people' }],
     ['withdraw', 'Withdraw to your wallet', ['cash out'], 'take', { k: 'shift', from: 'trading', to: 'wallet' }],
@@ -250,6 +253,8 @@ export function createRoomCommand({
     },
     review: (draft) => to({ k: 'sure', draft }),
     money: (draft) => to({ k: 'suremoney', draft }),
+    before: (draft) => firstSays(plug, draft),
+    pays: (asset) => payFrom(plug, asset),
     sale: (ask) => to({ k: 'suresell', ask }),
     told: (words, good) => to({ k: 'told', words, good }),
     person: (act) => to({ k: 'account', act }),

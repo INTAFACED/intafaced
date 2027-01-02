@@ -14,6 +14,12 @@ const COPY = {
     ask: 'How it was sorted out',
     press: 'Settled',
   },
+  answer: {
+    heading: 'Did the partner give it back?',
+    what: 'Look in the partner’s own statement first. This counts once and can’t be taken back. If it did, the customer gets these dollars now, unless they have them already. If it didn’t, the shop can give it back again.',
+    ask: 'Where you looked, and what stands there',
+    press: 'It gave it back',
+  },
   open: {
     heading: 'Not sorted out after all?',
     what: 'It becomes an alarm again and the phones ring for it. What was said before stays.',
@@ -34,7 +40,7 @@ async function post(body: Record<string, unknown>): Promise<string | null> {
 }
 
 /** Somebody here ends it, or can take that back. Every other alarm ends by itself. */
-export const rowCanBeSettled = (row: Row): boolean => ['settle', 'open'].includes(rowText(row, 'ends') ?? '');
+export const rowCanBeSettled = (row: Row): boolean => ['settle', 'open', 'answer'].includes(rowText(row, 'ends') ?? '');
 
 /** One person says that an alarm is sorted out, or that it isn't after all. Pressed twice, the first word counts. */
 export function ShopAlarmSettle({ row, onChanged }: { row: Row; onChanged: () => void }) {
@@ -43,12 +49,12 @@ export function ShopAlarmSettle({ row, onChanged }: { row: Row; onChanged: () =>
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const ends = rowText(row, 'ends');
-  if (ends !== 'settle' && ends !== 'open') return null;
+  if (ends !== 'settle' && ends !== 'open' && ends !== 'answer') return null;
   const copy = COPY[ends];
   const ready = reason.trim().length >= REASON_MIN;
-  const send = async () => {
+  const send = async (gave = true) => {
     setBusy(true);
-    const wrong = await post({ id: row.id, settled: ends === 'settle', reason: reason.trim() });
+    const wrong = await post({ id: row.id, settled: ends !== 'open', ...(ends === 'answer' ? { gave } : {}), reason: reason.trim() });
     setBusy(false);
     setProblem(wrong);
     if (wrong === null) setReason('');
@@ -84,6 +90,11 @@ export function ShopAlarmSettle({ row, onChanged }: { row: Row; onChanged: () =>
         <button type="submit" className="adm-btn dk-thumb" data-tone="primary" disabled={!ready || busy}>
           {busy ? 'Sending…' : copy.press}
         </button>
+        {ends === 'answer' && (
+          <button type="button" className="adm-btn dk-thumb" disabled={!ready || busy} onClick={() => void send(false)}>
+            It never did
+          </button>
+        )}
       </div>
       {problem && (
         <p className="dk-why" role="alert">

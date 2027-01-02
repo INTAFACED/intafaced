@@ -1881,6 +1881,30 @@ export class Stage implements Drawn {
     }
   }
   private ticking = 0;
+  /** What a hand pulled last, and how far its label stood from its line when it was taken. */
+  private putDown: { kind: Mark['kind']; value: Dec; off: number } | null = null;
+  /**
+   * The label in the hand stays under the hand, and where it was let go it stays too: through the question, after the yes and as long as the price is that one.
+   * The others make room. Without this it jumped aside for the label of the old stop, and back after the yes.
+   */
+  private stays(all: readonly Shown[]): { label: Shown; at: number } | undefined {
+    const d = this.drag,
+      asked = this.money.unanswered;
+    let label: Shown | undefined;
+    if (d?.moved) {
+      const was = d.mark as Partial<Shown>,
+        // One that waited at the edge comes to its line as soon as the scale opens for it.
+        off = was.at === undefined || was.y === undefined || was.y < this.top - 24 || was.y > this.bottom + 8 ? 0 : was.at - was.y;
+      label = all.find((l) => l.key === (d.mark.kind === 'entry' ? 'new' : d.mark.key));
+      this.putDown = label ? { kind: label.kind, value: d.to, off } : null;
+    } else if (asked) label = all.find((l) => l.key === 'asked');
+    else if (this.putDown) {
+      const { kind, value } = this.putDown;
+      label = all.find((l) => l.kind === kind && cmp(l.value, value) === 0);
+    }
+    if (!label || !this.putDown) return undefined;
+    return { label, at: label.y + this.putDown.off };
+  }
   /** The labels beside the chart: each as near to its price as it can stand, with a fine line to it. */
   private beside(c: CanvasRenderingContext2D): void {
     const tiny = this.w < 300,
@@ -1998,8 +2022,10 @@ export class Stage implements Drawn {
       crowd.push(...all.filter((_, i) => faint.has(i)));
       all = all.filter((_, i) => written.has(i));
     }
-    all.sort((a, b) => a.y - b.y || (a.kind === 'last' ? -1 : b.kind === 'last' ? 1 : 0));
-    stack(all, Math.min(GAP, (bottom - top) / Math.max(1, all.length - 1)), top + 4, bottom - 1);
+    const still = this.stays(all),
+      wants = (l: Shown) => (l === still?.label ? still.at : l.y);
+    all.sort((a, b) => wants(a) - wants(b) || (a.kind === 'last' ? -1 : b.kind === 'last' ? 1 : 0));
+    stack(all, Math.min(GAP, (bottom - top) / Math.max(1, all.length - 1)), top + 4, bottom - 1, still);
     // On the way into the desk the chart loads candle by candle (enter/load.ts), in the dots of the window.
     const win = c.canvas.ownerDocument.defaultView ?? window,
       size = sharpOf(win) / win.devicePixelRatio;

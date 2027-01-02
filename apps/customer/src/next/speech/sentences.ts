@@ -106,6 +106,8 @@ export const SENTENCES = {
     'Checking the refund…': 'Revisando el reembolso…',
     'Your refund of {amount} isn’t sent yet. You can send it until {time}.':
       'Tu reembolso de {amount} todavía no se envió. Podés enviarlo hasta las {time}.',
+    '{wallet} may still ask to send this refund. To stop it, reject it there.':
+      '{wallet} todavía puede pedirte que envíes este reembolso. Para frenarlo, rechazalo ahí.',
     'Your refund of {amount} wasn’t sent. You can start it again in a few minutes.':
       'Tu reembolso de {amount} no se envió. En unos minutos podés empezarlo de nuevo.',
     'Hold to send {amount}': 'Mantené apretado para enviar {amount}',
@@ -1541,6 +1543,7 @@ export const REFUSED = {
   'next.no_refund': ['There is no refund to send here.', 'Acá no hay ningún reembolso para enviar.'],
   'next.gone': ['This isn’t here any more.', 'Esto ya no está acá.'],
   'next.left': ['You went back before it was signed. Nothing was sent.', 'Volviste atrás antes de firmarlo. No se envió nada.'],
+  'next.left_late': ['It was sent a moment ago, so it can’t be left any more.', 'Salió hace un momento, así que ya no se puede dejar.'],
   'next.lost': [
     'We couldn’t reach INTAFACED. Try again in a moment.',
     'No pudimos conectarnos con INTAFACED. Probá de nuevo en un momento.',

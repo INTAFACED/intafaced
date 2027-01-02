@@ -43,6 +43,7 @@ import { ordinary } from '../../base/command/ordinary';
 import { wished } from '../../base/command/wished';
 import { ownSale, ownThing } from '../../base/command/own-sale';
 import { CHOICES, whichOf } from '../../base/command/which';
+import { meantElse } from './meant-else';
 import { onlyOwned } from './own-sale';
 import { corrects, eitherIn } from './restate';
 import { MARGIN_SIZE, normalizeSpoken, type SpokenOutcome } from './spoken';
@@ -599,7 +600,7 @@ export function say(s: Mine, look: Look, all: readonly Market[], line: string, h
   const read = (text: string, how: SayOptions): Said => sayAny(s, look, all, text, here0, how),
     book = names(all),
     coin = ownSale(line, (w) => !!called(w, book)?.length),
-    said = read(line, how0);
+    said = meantElse(line, read(line, how0), s, look, (w) => called(w, book), how0.pasted ? null : here0);
   const thing = coin ? null : ownThing(line);
   if (!coin && !thing) return said;
   const again = (text: string): Said => read(text, { pasted: how0.pasted, owns: how0.owns });

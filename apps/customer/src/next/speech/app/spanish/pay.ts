@@ -1,5 +1,9 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  // Lines to try, read as the same payment (`pays.ts`).
+  'maya 40 dinner': 'maya 40 cena',
+  'split 120 with ana and leo': 'divide 120 con ana y leo',
+  'ask tomas for 24': 'pide 24 a tomas',
   'Change due': 'Cambio',
   'At most in seven days in rupiah': 'Máximo en siete días, en rupias',
   'Receipt copied. Paste it into a message.': 'Recibo copiado. Pégalo en un mensaje.',
@@ -440,6 +444,7 @@ export default {
   'No valid date in this line: “{slice}”': 'No hay una fecha válida en esta línea: “{slice}”',
   'Manage link': 'Gestionar enlace',
   'Created {when}': 'Creado el {when}',
+  'Created {clock}': 'Creado a las {clock}',
   'Accept new members': 'Aceptar nuevos miembros',
   'New price': 'Precio nuevo',
   'A lower price applies to everyone, and members are asked to authorize it. A higher price applies only to new members.':
@@ -532,6 +537,7 @@ export default {
   'Estimated confirmation in {about}.': 'Confirmación estimada en {about}.',
   'Paid, {sum} refunded': 'Pagado, {sum} reembolsados',
   'Not paid. Can be paid until {when}': 'No pagado. Se puede pagar hasta el {when}',
+  'Not paid. Can be paid until {clock}': 'No pagado. Se puede pagar hasta las {clock}',
   'Payment on its way': 'Pago en camino',
   'Received, confirming': 'Recibido, confirmando',
   'Expired, not paid': 'Vencido, sin pagar',
@@ -623,8 +629,8 @@ export default {
   'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.':
     'Hasta entonces tus enlaces pagan a la billetera actual. Si no fuiste tú, detenlo y congela tu cuenta.',
   'New bill of {amount} USDC': 'Nueva factura de {amount} USDC',
-  '“{name}” is set up, and you’ve never paid them before. The money leaves on {when} at the earliest. If this wasn’t you, cancel the bill and freeze your account.':
-    '“{name}” está preparada, y nunca le has pagado. El dinero sale el {when} como pronto. Si no fuiste tú, cancela la factura y congela tu cuenta.',
+  '“{name}” is set up, to a new recipient or for a larger amount. The money leaves on {when} at the earliest. If this wasn’t you, cancel the bill and freeze your account.':
+    '“{name}” está preparada, para un destinatario nuevo o por un importe mayor. El dinero sale el {when} como pronto. Si no fuiste tú, cancela la factura y congela tu cuenta.',
   'This bill can’t be read right now.': 'Ahora no se puede leer esta factura.',
   'This bill isn’t on your list any more.': 'Esta factura ya no está en tu lista.',
   'Cancelled. Nothing leaves.': 'Cancelada. No sale nada.',
@@ -1104,10 +1110,10 @@ export default {
     '{onThe}, hasta que la detengas. Puedes saltarte un mes. La primera factura se aparta ahora. Cada factura siguiente se puede apartar cuando haya vencido la anterior.',
   'The bank account changed. Check directly with the supplier.{a} I confirmed the new account.':
     'La cuenta bancaria cambió. Compruébalo directamente con el proveedor.{a} Confirmé la cuenta nueva.',
-  'New recipient. The first one can leave from about {billTime}. You can cancel until it leaves.':
-    'Destinatario nuevo. La primera puede salir desde alrededor del {billTime}. Puedes cancelar hasta que salga.',
-  'New recipient. It can leave from about {billTime}. You can cancel until it leaves.':
-    'Destinatario nuevo. Puede salir desde alrededor del {billTime}. Puedes cancelar hasta que salga.',
+  'New recipient or larger amount. The first one can leave from about {billTime}. You can cancel until it leaves.':
+    'Destinatario nuevo o importe mayor. La primera puede salir desde alrededor del {billTime}. Puedes cancelar hasta que salga.',
+  'New recipient or larger amount. It can leave from about {billTime}. You can cancel until it leaves.':
+    'Destinatario nuevo o importe mayor. Puede salir desde alrededor del {billTime}. Puedes cancelar hasta que salga.',
   'Limit for a day: $1,000, shared with cards and transfers. {cash} left before this one.':
     'Límite por día: $1,000, compartido con tarjetas y transferencias. Quedaban {cash} antes de esta.',
   'Only {cash} can be set aside now. This bill will wait for room.': 'Ahora solo se pueden apartar {cash}. Esta factura esperará espacio.',

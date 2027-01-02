@@ -12,6 +12,7 @@ import { wire } from '../money.js';
 import { iso, type Db } from '../store/db.js';
 import { payoutView, summaries } from '../store/views.js';
 import { deskOf, deskView } from './desks.js';
+import { keptFor } from './stops.js';
 
 /** What somebody sees of payouts that are theirs, or that they sign as the second person. Nothing in here changes anything. */
 
@@ -89,6 +90,8 @@ export async function roomView(app: App, account: string): Promise<DeskRoom> {
 
 export async function roomPayout(app: App, account: string, id: string | undefined): Promise<RoomPayout> {
   const row = await seenBy(app, account, id);
+  // Before the state. It can be paid between the two, and then this says more than is kept for a moment, and never less.
+  const held = row.role === 'owner' ? await keptFor(app.sql, app.chain.dollar, row.id) : [];
   const view = await payoutView(app, row);
   const [firm, version, cursor] = await Promise.all([
     firmById(app.sql, row.firm_id),
@@ -111,6 +114,7 @@ export async function roomPayout(app: App, account: string, id: string | undefin
     terms: isOpen && inTime ? { payout: row.chain_payout_id, firm: firm.wallet, second: version.second_approver } : null,
     newer: isOpen ? await alsoInNewer(app.sql, row, version) : [],
     stoppedBy: stoppedFor(row),
+    held: view.state === 'seen' || view.state === 'paid' ? held.filter((one) => one.version !== view.version) : held,
     transaction: view.transaction?.hash ?? null,
   };
 }

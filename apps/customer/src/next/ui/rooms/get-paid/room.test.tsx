@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { act } from 'react';
+import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
@@ -21,6 +21,8 @@ import type {
   Purchase,
   Sale,
 } from '../../../plug/rooms/get-paid.ts';
+import { HouseIs } from '../../columns/kit.tsx';
+import type { Plug } from '../../../plug.ts';
 import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
 import { standing, waitsSays } from '../../../get-paid/words.ts';
@@ -55,6 +57,8 @@ function draw(
   opens: Page = page,
   spends: boolean | null = true,
   sale: Partial<Sale> = {},
+  also: Partial<GetPaidPart> = {},
+  pay: Partial<Plug['pay']> = {},
 ) {
   const host = document.createElement('div'),
     root = createRoot(host),
@@ -111,31 +115,36 @@ function draw(
       change,
       arrive,
       practice: partial<GetPaidPart['practice']>({ chat }),
+      ...also,
     });
   act(() =>
     root.render(
-      <Room
-        engine={engine}
-        spends={spends}
-        at={at}
-        to={to}
-        door={vi.fn()}
-        Box={({ title, more: beside, children }) => (
-          <section>
-            {title} {beside}
-            {children}
-          </section>
-        )}
-        Hold={({ go, children }) => (
-          <button type="button" className="hold" onClick={go}>
-            {children}
-          </button>
-        )}
-        trade={vi.fn()}
-        money={vi.fn()}
-        has={() => false}
-        go={vi.fn()}
-      />,
+      <HouseIs.Provider
+        value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug: partial<Plug>({ pay: partial<Plug['pay']>(pay) }) })}
+      >
+        <Room
+          engine={engine}
+          spends={spends}
+          at={at}
+          to={to}
+          door={vi.fn()}
+          Box={({ title, more: beside, children }) => (
+            <section>
+              {title} {beside}
+              {children}
+            </section>
+          )}
+          Hold={({ go, children }) => (
+            <button type="button" className="hold" onClick={go}>
+              {children}
+            </button>
+          )}
+          trade={vi.fn()}
+          money={vi.fn()}
+          has={() => false}
+          go={vi.fn()}
+        />
+      </HouseIs.Provider>,
     ),
   );
   return {
@@ -457,6 +466,33 @@ it('says that a refund our network has is on its way, and asks for nothing more'
   expect(host.textContent).not.toMatch(/Keep \$|sent yet|all or part/);
   expect(host.querySelector('.hold')).toBeNull();
   close();
+});
+// Catches: a refund believed to be cancelled while MetaMask still asks for it.
+it('Cancel takes the press back, and what MetaMask can still send by itself is said until it was rejected there', async () => {
+  const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '20', left: '20', back: '0', wallet: '0x42' });
+  const sold = { ...came, backComing: '0', final: true, stray: false, at: '2026-12-31T05:00:00.000Z', toSend: null };
+  const shows = (one: Came, also: Partial<GetPaidPart>, pay: Partial<Plug['pay']>) =>
+    draw(`paid-${CODE}.c1`, 'sam', {}, [], page, true, { came: [one], offer: partial<Offer>({ invoice: null }) }, also, pay);
+  const leaveAsked = vi.fn(),
+    open = shows(sold, {}, { leaveAsked, asking: live({ name: 'MetaMask', older: false, left: true }) }),
+    press = (words: string) => act(() => [...open.host.querySelectorAll('button')].find((one) => one.textContent === words)?.click());
+  press('Refund');
+  expect(leaveAsked).not.toHaveBeenCalled();
+  press('Cancel');
+  expect(leaveAsked).toHaveBeenCalledOnce();
+  expect(open.host.textContent).toContain('MetaMask still shows a question you went back from. A yes to it now does nothing.');
+  open.close();
+  const until = new Date(Date.now() + 600_000).toISOString(),
+    waiting = { ...sold, left: '0', ownBack: true as const, toSend: { back: 'b', amount: '20', until, over: false } },
+    words = 'MetaMask may still ask to send this refund. To stop it, reject it there.';
+  for (const [back, says] of [
+    ['b', true],
+    ['another', false],
+  ] as const) {
+    const { host, close } = shows(waiting, { inWallet: live({ back, name: 'MetaMask' }) }, {});
+    expect(host.textContent?.includes(words)).toBe(says);
+    close();
+  }
 });
 // Catches: the one sentence that says when money can go back, written past the edge of its box.
 it.each([
