@@ -7442,7 +7442,6 @@ ui/desk/chart/Chart.tsx
   .lo → down
   .volume → volume
   =away → away
-  =id → picked
   =left → max·4 | min#0:x
   =mark → mark
   =proposed → price
@@ -7471,6 +7470,15 @@ ui/desk/chart/Chart.tsx
   onChange=Your own interval → target.value | target
   onClick=<button → style.left
   onKeyDown=<input → toFixed·3 ×2
+ui/desk/chart/Draw.tsx
+  =row → max·0
+  useDrawAsked() forAll#1 → ask
+  useDrawAsked() hold#0 → ask
+ui/desk/chart/Drawn.tsx
+  =i → max·0
+  =id → picked
+  d=# ## Unlock Lock → open
+  d=Unlock Lock → open
 ui/desk/chart/Lines.tsx
   =observer → round#0:width | round#0:height
   =path → toFixed·3 | max·1 | toFixed·2
@@ -7670,7 +7678,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → fonts.ready | anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | to | plug.waits ×2
+  () → fonts.ready | anchor ×8 | picked ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | moved | free ×2 | drag.moved | drag.to | to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -7678,7 +7686,9 @@ ui/desk/chart/stage.ts
   .exact → p
   .from → value ×2 | from
   .h → max#0:h ×2 | max#1:p ×2
+  .hi → max#0:hi | max#1:hi
   .l → min#0:l ×2 | min#1:p ×2
+  .lo → min#0:lo | min#1:lo
   .move → held.move ×2 | move
   .p → price
   .picked → picked
@@ -7701,6 +7711,7 @@ ui/desk/chart/stage.ts
   =busy → moved
   =by → used | max#0:step
   =color → used | fall | up
+  =copied → picked
   =count → max·24
   =draft → quote.mark
   =dx → round#0:left | left
@@ -7732,6 +7743,7 @@ ui/desk/chart/stage.ts
   =name → market.sizeStep
   =now → stands ×2 | quote.mark | drag.to | pencil.from | v
   =off → abs#0:value
+  =on → picked
   =other → to
   =own → needs
   =ox → left

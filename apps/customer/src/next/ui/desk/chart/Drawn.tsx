@@ -161,7 +161,7 @@ export function DrawnList({ stage, drawings, close }: { stage: Stage; drawings: 
   return (
     <div role="group" aria-label="Drawn here" className="drawn">
       <div className="head">
-        <h4>Drawn here · {n}</h4>
+        <h4>Drawn here</h4>
         <button type="button" onClick={() => forAll(stage, hidden ? 'show' : 'hide')}>
           {hidden ? 'Show all' : 'Hide all'}
         </button>
@@ -177,7 +177,7 @@ export function DrawnList({ stage, drawings, close }: { stage: Stage; drawings: 
             stage.focus();
           }}
         >
-          Remove all
+          Remove all {n}
         </button>
       </div>
       {[...drawings].reverse().map((d) => {
