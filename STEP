@@ -1,3 +1,5 @@
 const s = Date.now(); let out="";
-await me.page.mouse.click(195,802);
-const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('15'); return c+' '+out;
+for (const i of [0,1]) { const l=me.page.locator('select:visible').nth(i); const o=(await l.locator('option').allTextContents()); const x=o.find(z=>/Netherlands|Dutch/i.test(z)); out+=o.length+':'+x+' '; await l.selectOption({label:x},{timeout:3000}); }
+await me.page.getByText('No',{exact:true}).click({timeout:5000});
+await me.page.mouse.click(150,661); await me.page.keyboard.type(me.who.password);
+const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('16'); return c+' '+out;
