@@ -172,3 +172,16 @@ export function withSpendingOf(all: {
   const [past, now] = [pastOf(all.said, all.at), inSpendingNow(all.holdings)];
   return past === null || now === null ? all.months : withSpending(all.months, { past, moved: all.moved, now });
 }
+/**
+ * What left or came into Spending in the month that runs and no list tells yet: by what it has paid out, and by what lies there. The bank's balance, its
+ * record of the past and its list of moves are each read by themselves, so for some seconds money is gone in one of them and no other says where it went.
+ */
+export function untoldIn(all: Parameters<typeof withSpendingOf>[0]): string {
+  const [past, now, newest] = [pastOf(all.said, all.at), inSpendingNow(all.holdings), all.months[0]];
+  const [a, b] = newest?.running ? [past?.get(newest.from), past?.get(endOf(newest))] : [];
+  if (!newest || !a || !b || now === null) return '';
+  const legs = all.moved.filter((one) => one.at > newest.from).flatMap((one) => one.legs.filter(inSpending).map((leg) => leg.amount));
+  const left = add(sub(b.left, a.left), sumOf(legs.filter((one) => one < ZERO)));
+  const lies = sub(sub(now, sub(a.came, a.left)), sumOf(legs));
+  return [left, lies].map((one) => str(centsNear(one))).join(' ');
+}

@@ -2036,7 +2036,7 @@ live/money/index.ts
   seenNow() → one ×4
   seenOf() or#0 → behind | ideas | savings
 live/money/lists.ts
-  .amount → fee | decimals ×2 | amount ×2 | token.decimals | row.amount
+  .amount → fee | amount ×2 | row.amount
   .by → from
   .costs → costs
   .credits → value
@@ -2052,6 +2052,7 @@ live/money/lists.ts
   =door → value
   =found → proof.value | value
   =home → value
+  =isListed → value
   =leftWallet → value
   =lies → value
   =newer → value ×2
@@ -2062,6 +2063,7 @@ live/money/lists.ts
   =up → value ×3
   =value → value
   =wholeOf → value
+  leavesSpending() → value
 live/money/loan-sold.ts
   .value → value ×2
 live/money/lots.ts
@@ -2116,7 +2118,9 @@ live/money/months-spending.ts
   =fees → add#0:fees | add#1:fee
   =into → add#0:into | add#1:moves
   =lay → sub#0:came | sub#1:left
-  =left → add#0:left | add#1:left
+  =left → add#0:left | add#1:left | sub#0:left | sub#1:left
+  =legs → moved | from | amount
+  =lies → sub#0:now | sub#0:came | sub#1:left
   =momentsOf → from
   =moves → amount
   =net → sub#0:end | sub#1:start | sub#0:into | sub#1:out
@@ -2129,6 +2133,7 @@ live/money/months-spending.ts
   =there → amount
   =wentOut → add#0:wentOut | add#1:seen
   inSpendingNow() dec#0 → value
+  untoldIn() get#0 → from
 live/money/months-unseen.ts
   .each → value | many
   .price → price | each
@@ -2576,7 +2581,8 @@ live/money/statements.ts
   =everything → value.everything | value
   =gaps → value
   =idle → end
-  =last → one
+  =isUsed → one
+  =last → one ×2
   =left → sub#1:end
   =lies → value ×2 | worth
   =months → apart | rounding | unlisted
@@ -2585,7 +2591,9 @@ live/money/statements.ts
   =rounding → add#0:rounding | add#1:left
   =unlisted → sub#0:end | add#0:unlisted | add#1:left
   =waits → corrected
+  =whose → value
   standingNow() → one ×2 | one.value
+  toldNow() → one ×2 | one.value
   “Came in” has the # that lay in → start
 live/money/tax-file.ts
   .cost → own.cost
@@ -16755,7 +16763,7 @@ live/money/have.ts → 32 | 40
 live/money/ideas-moves.ts → 1 | 0
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
-live/money/lists.ts → 50 | 15
+live/money/lists.ts → 51 | 15
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
@@ -16780,7 +16788,7 @@ live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
-live/money/statements.ts → 23 | 10
+live/money/statements.ts → 24 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
