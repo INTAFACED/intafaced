@@ -1321,3 +1321,92 @@ test.each(['Ann', 'May'])('whoever sends to %s sees what went between the two of
   expect(said).not.toContain('$45.00');
   act(() => root.unmount());
 });
+
+// Catches: the form for an address giving way to the one for names, with all that was typed in it, once "can be paid by name" is read (#23765).
+test('an address and an amount that were typed stay when paying by name is read a moment later, and an untouched form gives way', () => {
+  const address = '0x52908400098527886E0F7030069857D2E4169EE7';
+  const shows = (type: (put: (at: string, value: string) => void, box: HTMLElement) => void): HTMLElement => {
+    const heard = new Set<() => void>();
+    let here: Known<boolean> = { is: 'known', value: true, at: 0 };
+    const says = (now: Known<boolean>): void =>
+        act(() => {
+          here = now;
+          heard.forEach((tell) => tell());
+        }),
+      activity = Object.assign(
+        live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0', lines: 0 }) })),
+        { older: async () => false },
+      ),
+      plug = partial<Plug>({
+        who: signedIn,
+        money: partial<Money>({
+          ways: live([]),
+          moves: live([]),
+          gaps: live([]),
+          places: live(wallet('known', '1000')),
+          statements: live([]),
+          years: live([]),
+          people: live([]),
+          preview: () => partial<MoneyPreview>({ problems: [], risk: null }),
+          activity: () => activity,
+        }),
+        pay: partial<NonNullable<Plug['pay']>>({
+          here: { read: () => here, watch: (tell: () => void) => (heard.add(tell), () => void heard.delete(tell)) },
+          items: live([]),
+          people: live([]),
+          now: live({ most: '1000', off: null, links: false }),
+          elsewhere: live([]),
+          find: async () => null,
+        }),
+        markets: live([]),
+        holdings: live([]),
+        positions: live([]),
+        account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+      }),
+      box = document.body.appendChild(document.createElement('div')),
+      root = createRoot(box);
+    try {
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <MoneyRoom {...partial<RoomProps>({ trail: [{ k: 'pay' }] })} />
+          </HouseIs.Provider>,
+        ),
+      );
+      // The connection goes, so the form for an address stands there, and comes back.
+      says({ is: 'loading' });
+      type((at, value) => {
+        const input = box.querySelector<HTMLInputElement>(at)!;
+        act(() => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+          input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        });
+      }, box);
+      says({ is: 'known', value: true, at: 1 });
+      return box.cloneNode(true) as HTMLElement;
+    } finally {
+      act(() => root.unmount());
+      box.remove();
+    }
+  };
+  const to = '.m-line input[placeholder="0x…"]',
+    amount = '.m-amount input',
+    byName = 'input[placeholder="Their @handle"]';
+
+  const whole = shows((put) => {
+    put(to, address);
+    put(amount, '25');
+  });
+  expect(whole.querySelector('.m-whom')?.textContent).toContain(address);
+  expect(whole.querySelector<HTMLInputElement>(amount)?.value).toBe('25');
+  expect(whole.querySelector(byName)).toBeNull();
+
+  // Half an address is theirs as well, and so is an amount alone.
+  expect(shows((put) => put(to, address.slice(0, 12))).querySelector<HTMLInputElement>(to)?.value).toBe(address.slice(0, 12));
+  expect(shows((put) => put(amount, '25')).querySelector<HTMLInputElement>(amount)?.value).toBe('25');
+
+  // Nothing was written: paying by name takes its place.
+  const untouched = shows(() => {});
+  expect(untouched.querySelector(byName)).not.toBeNull();
+  expect(untouched.querySelector(to)).toBeNull();
+});

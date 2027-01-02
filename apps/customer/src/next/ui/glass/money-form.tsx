@@ -757,7 +757,9 @@ function Costs({ way: listed, v }: { way: Way | undefined; v: MoneyPreview | nul
   );
 }
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-function SendForm({ t, set, go }: Forms): JSX.Element {
+function SendForm({ t, set: put, go }: Forms): JSX.Element {
+  /** Whoever wrote or chose something here keeps this form, also when paying by name is read only afterwards. */
+  const set: Set = (x) => put({ outside: true, ...x });
   const plug = usePlug(),
     open = useOpen(),
     step = useStep('wallet'),
@@ -920,6 +922,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
             onChange={(e) => {
               const raw = e.target.value;
               type(raw);
+              set({});
               const trimmed = raw.trim();
               if (ADDRESS.test(trimmed)) accept(trimmed);
             }}
