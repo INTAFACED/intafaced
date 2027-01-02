@@ -1,3 +1,11 @@
+const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,900)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,1200)}`); } };
 t = await open('phone');
-await t.snap('p-3-failed');
-return { keys: Object.keys(t).join(','), url: t.page?.url() };
+await s('x', async () => { await t.page.getByRole('dialog').last().getByRole('button', { name: /close/i }).first().click(); });
+await s('close', () => t.close('BTC'));
+await t.snap('p-4-closed');
+await s('limit', () => t.long('BTC', 500, { limit: 40000, stop: false }));
+await t.snap('p-5-limit');
+await s('goOrders', async () => { await t.go('/trade'); });
+await t.snap('p-6-orders');
+await s('cancelButtons', async () => t.page.getByRole('button', { name: /cancel/i }).evaluateAll((els) => els.filter((e) => e.offsetParent).map((e) => (e.getAttribute('aria-label') || e.textContent).trim())));
+return log;
