@@ -1,7 +1,8 @@
-await page.getByRole('textbox',{name:/last four/}).fill('dEaD'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Hold to send $250.00'}).click({delay:2500});
-await page.waitForTimeout(25000);
-await t.go('/money'); await page.waitForTimeout(8000);
-await t.snap('94-after-250');
-const s = (await page.locator('body').innerText());
-return { wallet: s.match(/Dollars\n\$[\d,.]+/g), spend: s.slice(60,300) };
+await page.goto(new URL('/my/till/sale/zxbU_qmrOJG3wZao', page.url()).href); await page.waitForTimeout(12000);
+await t.snap('95-refund-over');
+const p1 = (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,600);
+const text1 = (await page.locator('body').innerText()).slice(60,700);
+const h = page.getByRole('button',{name:'Hold to refund $18.50'});
+if (await h.count() && await h.isEnabled()) { await h.click({delay:2500}); await page.waitForTimeout(12000); }
+await t.snap('96-refund-over-pressed');
+return { p1, text1, after: (await page.locator('body').innerText()).slice(60,800) };
