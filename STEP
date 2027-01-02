@@ -1,1 +1,3 @@
-print(await toW(/^MetaMask/)); try{print('long MM',JSON.stringify(await mm.t.long('BTC',1000)).slice(0,400));}catch(e){print('E',String(e).slice(0,300)); print(await S(M,900)); print(await BT(M));} const q=await mm.asks(); print('asks',q?.slice(0,80)??'nothing');
+globalThis.act=async()=>{await M.goto('https://app.local-test.invalid/home'); await M.waitForTimeout(1500); await M.getByRole('tab',{name:/^Activity/}).first().click(); await M.waitForTimeout(2500); return M.url().slice(27)+' '+(await S(M,1200)).slice(50);};
+const A=await M.evaluate(()=>globalThis.ethereum?.request({method:'eth_accounts'})).catch(e=>String(e).slice(0,80)); globalThis.AMM=A?.[0]; print(String(A?.[0]).slice(0,8)); await mm.ready(AMM); print('MM',await act());
+try{print('long MM',JSON.stringify(await mm.t.long('BTC',1000)).slice(0,500));}catch(e){print('E',String(e).slice(0,300)); print(await S(M,900)); print(await BT(M));} const q=await mm.asks(); print('asks',q?.slice(0,80)??'nothing');
