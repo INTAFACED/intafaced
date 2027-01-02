@@ -327,7 +327,7 @@ export async function saves({ lt, ph, part, user, print }) {
     // The network can still take the last payments back, so they are held now and not at the end of the day.
     print(`held then: ${await nothingElseHeld(ph, whose(user(), overview), overview)}`);
     spendable = units(KEEP) + centsDown(savedNow(overview.savings));
-    await canSpend(spendable, ph, lt);
+    await canSpendWithSavings(ph, lt);
   });
 }
 /** Every place by itself on devices they never used, `on(size)`: what lies there, what moved, what is held and the stop. */
