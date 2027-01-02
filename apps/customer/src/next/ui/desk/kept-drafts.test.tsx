@@ -36,7 +36,7 @@ vi.mock('./parts/Exposure', () => ({ Exposure: ({ draft }: { draft: Draft | null
 vi.mock('./boxes/Boxes', async () => {
   const { ticket: Ticket } = await import('./parts/Views');
   const box = { show: () => {}, w: 300, h: 700, chosen: {}, choose: () => {} };
-  const store = { read: () => ({ setUp: { id: 'main' } }), watch: desk.watch };
+  const store = { read: () => ({ setUp: { id: 'main' }, desk: { boxes: {} } }), watch: desk.watch };
   return {
     useBench: () => ({ store }),
     Bench: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -1324,8 +1324,9 @@ describe('an order that went out without an answer, and then another one', () =>
     await turn();
     expect(says).toEqual([]);
     await meanwhile?.();
-    // Not by Escape: two within 80 ms are one press to the window.
-    await click(at('dialog [aria-label="Dismiss"]'));
+    // What went wrong stands at the foot of the desk, and only a first receipt is still a window. Not by Escape: two within 80 ms are one press to it.
+    const receipt = at('dialog [aria-label="Dismiss"]');
+    if (receipt) await click(receipt);
     expect(at('dialog')).toBeNull();
   };
   const submit = (where: () => HTMLElement) => () => act(async () => where().querySelector('form')!.requestSubmit());

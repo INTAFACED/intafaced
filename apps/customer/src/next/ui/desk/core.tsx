@@ -35,6 +35,7 @@ export type Popup =
   | { margin: Position }
   | { morning: import('../columns/morning').MorningOpen }
   | { receipt: import('./after/receipt').Kept }
+  | { sent: import('../sent/sent').Sent }
   /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
   | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined; breaks?: boolean | undefined }; from: MarketId };
 export type Intent = {

@@ -19,6 +19,7 @@ import { Note } from './Note';
 import { Picture } from './Picture';
 import { Ready, useReady } from '../waits';
 import { later } from '../../columns/later.tsx';
+import { NO_STOP, useSent } from '../../sent/sent.ts';
 
 /** A closed trade is news for this long; after that it is history. */
 const NEWS = 15 * 60_000;
@@ -150,7 +151,12 @@ function useBare() {
   useEffect(() => {
     if (solved) m.bare.set(null);
   }, [solved, m]);
-  return bare && !solved ? bare : null;
+  // The line at the foot of the desk says it already, for as long as this page stands.
+  const said = useSent(p).bad.some(
+    ({ line }) =>
+      line.rank === NO_STOP && line.next && 'draft' in line.next && 'market' in line.next.draft && line.next.draft.market === bare?.market,
+  );
+  return bare && !solved && !said ? bare : null;
 }
 function NoStop({ market, stop }: Bare) {
   const p = usePlug(),

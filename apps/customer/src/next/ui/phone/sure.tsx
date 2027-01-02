@@ -24,6 +24,8 @@ import { sentBeside } from '../../base/use-smaller-next.ts';
 import { useResized } from '../../base/use-resized.ts';
 import { openReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
+import { countHand, goesSmall } from '../sent/by-hand.ts';
+import { broughtBy, scopeOf, sentOf, sideOf } from '../sent/sent.ts';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import {
@@ -144,6 +146,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     sent.current = r.id;
     put('checking');
     navigator.vibrate?.(12);
+    const scope = scopeOf(plug),
+      beforeSide = sideOf(plug, r.draft),
+      brought = broughtBy(plug, r.draft);
     sendReviewed(
       plug,
       r,
@@ -154,7 +159,11 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       (out, words, d, times) => {
         put('sent');
         if (beside && out.result === 'accepted') sentBeside(plug, beside, d, r.preview.value);
-        afterLift(() => open({ k: 'done', draft: d, out, words, ...times }, at));
+        // Only to the account that sent it: in another one its page says so.
+        const quiet = scope !== '' && scope === scopeOf(plug) && goesSmall(plug, d, out);
+        countHand(plug, d, out);
+        if (quiet) sentOf(plug).add({ id: r.id, scope, sealed: r, out, ...times, beforeSide, brought });
+        afterLift(() => open({ k: 'done', draft: d, out, words, ...times, ...(quiet ? { quiet } : {}) }, at));
       },
     );
   };

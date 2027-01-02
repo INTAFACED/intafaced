@@ -12,8 +12,7 @@ import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { Accounts, AccountGlance } from './parts/public-accounts';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
-import { LateNews } from './LateNews';
-import { OneClick } from './one-click';
+import { isSent, sentOf } from '../sent/sent.ts';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
@@ -137,6 +136,16 @@ const ReviewModal = later<ComponentProps<typeof import('./Review').Review>>(
   () => import('./Review').then((m) => m.Review),
   (p) => p.close,
 );
+const SentReceiptModal = later<ComponentProps<typeof import('./Review').SentReceipt>>(
+  () => import('./Review').then((m) => m.SentReceipt),
+  (p) => p.close,
+);
+/** What became of the orders just sent: fetched as soon as the desk stands. Until it is here every receipt opens in full. */
+const SentAtFoot = later<object>(() => import('./SentLine').then((m) => m.SentLine));
+function SentFoot() {
+  const It = SentAtFoot.useWay(true).is;
+  return It && <It />;
+}
 const PastReceiptModal = later<ComponentProps<typeof import('./Review').PastReceipt>>(
   () => import('./Review').then((m) => m.PastReceipt),
   (p) => p.close,
@@ -587,6 +596,7 @@ function Footer() {
         ))
       )}
       <i className="grow" />
+      {p.mode !== 'watching' && p.replayAt === undefined && <SentFoot />}
       {compared && (
         <button data-goes="comparison" onClick={recompare}>
           Back to {compared.names} <kbd>Esc</kbd>
@@ -919,8 +929,12 @@ function WorkspaceApp({
     if (heard.current.account !== noticeAccount) heard.current = { account: noticeAccount, at: Date.now() };
     if (!told || told.at <= heard.current.at) return;
     heard.current.at = told.at;
-    if (!reviewing) tell(told.words, told.reached);
-  }, [told, reviewing, tell, noticeAccount]);
+    // The line at the foot says it of an order that stands there.
+    const there = sentOf(p)
+      .read()
+      .all.some((one) => isSent(one) && one.out.result === 'unanswered' && !!told.review && !!one.out.presses?.includes(told.review));
+    if (!reviewing && !there) tell(told.words, told.reached);
+  }, [told, reviewing, tell, noticeAccount, p]);
   const drafts = useMemo(() => makeDrafts(p.mode === 'watching' ? undefined : p.unsent), [p]);
   // A new choice, account, copy or run ends any question about a ticket.
   const forgetQuestion = useCallback(() => say((now) => (now.asks ? { account: now.account, words: '', good: false } : now)), []);
@@ -1356,8 +1370,6 @@ function WorkspaceApp({
                   <Tool name="close" label="Dismiss notification" click={() => tell('')} />
                 </div>
               )}
-              <LateNews quiet={reviewing} />
-              <OneClick part="said" />
             </div>
             {modal === 'signIn' && (
               <Card title="Sign in">
@@ -1414,6 +1426,8 @@ function WorkspaceApp({
                 />
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
+              ) : 'sent' in modal ? (
+                <SentReceiptModal sent={modal.sent} close={shutModal} />
               ) : (
                 <ReviewModal
                   key={modal.draft.do}
@@ -1429,6 +1443,11 @@ function WorkspaceApp({
                   }}
                   refused={(draft, press) => {
                     if ('market' in draft && draft.market) drafts.refused(draft.market, press, modal.draft);
+                  }}
+                  settles={(draft, press, went) => {
+                    if (!('market' in draft) || !draft.market) return;
+                    if (!went) return drafts.refused(draft.market, press, modal.draft);
+                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close') drafts.went(draft.market, press, draft);
                   }}
                   draft={modal.draft}
                   close={shutModal}
