@@ -1,0 +1,3 @@
+await t.go('/money'); await t.snap('l-money'); console.log((await page.locator('main').innerText()).slice(0,2500));
+await t.go('/card'); await t.snap('l-card'); console.log((await page.locator('main').innerText()).slice(0,2000));
+await t.go('/pay'); await t.snap('l-pay'); console.log((await page.locator('main').innerText()).slice(0,2000));
