@@ -184,13 +184,18 @@ const nearer =
   };
 
 // ---------------------------------------------------------------- the pieces
+/** Over an order that reaches nobody's account. */
+export const InReplay = (): JSX.Element | null => (usePlug().replayAt === undefined ? null : <i className="in-replay">Replay</i>);
 export function Top({ face, name, sub, market }: { face: ReactNode; name: string; sub: string; market?: MarketId | null }): JSX.Element {
   return (
     <div className="c-head f-head">
       <span className="c-face">{face}</span>
       <span className="c-name">
         <b>{name}</b>
-        <small>{sub}</small>
+        <small>
+          <InReplay />
+          {sub}
+        </small>
       </span>
       {market ? (
         <span className="c-price">

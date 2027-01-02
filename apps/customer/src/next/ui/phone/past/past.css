@@ -161,3 +161,9 @@
     }
   }
 }
+/* Every page over it says the same: the line goes round it too, and the word stands in its first lines. */
+.ph[data-past] .sh::after {
+  box-shadow:
+    var(--rim),
+    inset 0 0 0 1px rgba(var(--d), 0.62);
+}

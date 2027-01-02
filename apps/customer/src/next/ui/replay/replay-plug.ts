@@ -824,6 +824,7 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
               bothFees(draft.target),
             )
           : null;
+      const own = { stop: draft.stop === 'none' ? null : draft.stop, target: draft.target === 'none' ? null : draft.target };
       return {
         ...baseEmpty,
         effect,
@@ -835,11 +836,12 @@ export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPl
         fee,
         ifStop: effect === 'adds' ? null : ifStop,
         ifTarget: effect === 'adds' ? null : ifTarget,
+        ...(effect === 'opens' && draft.kind === 'limit' ? { ownAt: own } : effect === 'opens' || effect === 'turns' ? { exits: own } : {}),
         ...(pos && effect === 'adds'
           ? {
               ownIfStop: ifStop,
               ownIfTarget: ifTarget,
-              ownAt: { stop: draft.stop === 'none' ? null : draft.stop, target: draft.target === 'none' ? null : draft.target },
+              ownAt: own,
               stops: {
                 covers: add(closingTriggerCover(pos, 'stop'), draft.stop === 'none' ? '0' : size),
                 of: add(pos.size, size),

@@ -626,6 +626,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
             inert={under}
             data-covered={back ? '' : undefined}
             data-tunes={tuner ? '' : undefined}
+            data-past={room === 'past' ? '' : undefined}
           >
             <div
               className={`scene${back ? ' back' : ''}`}

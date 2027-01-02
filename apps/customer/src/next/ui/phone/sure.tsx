@@ -77,6 +77,7 @@ import { feeSays, lasts, NOT_NOW, reviewSays, riskSays, stepSays, useBroughtBy }
 import { carried } from '../../base/carried.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
+import { InReplay } from './forms.tsx';
 import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { afterLift, useOpens } from './opens.ts';
 import { useStill } from '../columns/kept.ts';
@@ -323,7 +324,10 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{easy?.title ?? entry?.title ?? title}</b>
-          <small>{state === 'read' ? `${yet ? `${yet}. ` : ''}Review order` : SAYS[state]}</small>
+          <small>
+            <InReplay />
+            {state === 'read' ? `${yet ? `${yet}. ` : ''}Review order` : SAYS[state]}
+          </small>
         </span>
       </div>
       {entry?.lead ? <p className="lead">{entry.lead}</p> : null}
