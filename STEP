@@ -1,5 +1,5 @@
 const out={};
-await t.draws(6); await t.snap('l-weekly-filled');
-let a=(await page.locator('body').innerText()); let j=a.indexOf('Pay\nAsk\nSplit'); out.form=a.slice(j,j+420);
-const btns=await page.getByRole('button').allInnerTexts(); out.btns=btns.filter(x=>/review|pay|send|week|sign/i.test(x));
+await page.getByRole('button',{name:/^Review/}).first().click(); await t.draws(8); await t.snap('l-weekly-review');
+const d=page.getByRole('dialog'); out.d=(await d.count())? (await d.first().innerText()).slice(0,900) : (await page.locator('body').innerText()).slice(0,900);
+out.btns=(await d.getByRole('button').allInnerTexts()).slice(0,10);
 return out;
