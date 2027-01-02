@@ -124,6 +124,8 @@ export interface Gap {
 export interface ElsewhereCoin {
   readonly asset: string;
   readonly name?: string;
+  readonly where: 'wallet' | 'trading';
+  readonly amount: Dec;
   readonly value: Dec;
   readonly cents: Dec;
 }

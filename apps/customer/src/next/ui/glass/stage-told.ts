@@ -67,7 +67,7 @@ import { unreadHere, walletHas } from '../columns/can.ts';
 import { nameOf as walletOrder, underOf, walletSays } from '../from-wallet/words.ts';
 import { EVERY, fullDay, withOf } from '../pay/words.ts';
 import { linesElsewhere } from '../columns/beside.tsx';
-import { missingOf } from '../../base/elsewhere.ts';
+import { coinThere, elsewhereNow, missingOf } from '../../base/elsewhere.ts';
 import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
 import { NO_TAX_SUM } from '../../base/tax-words.ts';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
@@ -351,7 +351,17 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     if (!asks && !/^(show )?(me )?my (\S+|\S+ \S+)$/.test(t)) return null;
     const no = noCoins(plug) ?? noTrades(plug) ?? notSure('trades', plug.positions);
     if (no) return no;
-    const x = mineOf(plug, a),
+    const open = mineOf(plug, a),
+      there = coinThere(elsewhereNow(plug), a.symbol),
+      // theirs wherever it lies: what may be sold of it is asked of the open wallet elsewhere
+      x = {
+        ...open,
+        unread: unreadHere(plug, a.symbol, missingOf(plug)),
+        own: open.own || there.length > 0,
+        amount: add(open.amount, ...there.map((one) => one.amount)),
+        value: open.value === null ? null : add(open.value, ...there.map((one) => one.cents)),
+        day: there.length ? null : open.day,
+      },
       account = plug.account.read(),
       share =
         account.is === 'known' && account.value.everything && !x.all.some((h) => h.aside) && seenOf(plug).holdings.read().is === 'known'
@@ -363,6 +373,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           `${x.unread.length ? `${SOME}:` : 'You own'} ${many(x.amount, 5)} ${a.symbol}${x.value === null ? '. What it is worth isn’t known now' : `, worth ${usd(x.value, false)}`}`,
           [
             ...x.all.map((h) => says(h.onItsWay ? 'On its way' : WHERE[h.where], `${many(h.amount, 5)} ${a.symbol}`)),
+            ...there.map((one) => says(one.name, `${many(one.amount, 5)} ${a.symbol}`)),
             ...(share?.tenths != null && x.value !== null && share.value !== null && cmp(share.value, x.value) === 0
               ? [says('Of everything you have', shareText(share))]
               : []),
@@ -471,7 +482,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     equity = accountAmount(account, 'equity'),
     total = account.everything && !isOld(plug.account) ? account.everything : null,
     unread = total ? unreadHere(plug, undefined, missingOf(plug)).filter((g) => !g.aside) : [],
-    others = total ? (known(plug.money?.elsewhere?.read()) ?? []).flatMap(linesElsewhere) : [],
+    others = total ? elsewhereNow(plug).flatMap(linesElsewhere) : [],
     // the last total stands with its time, and never as what there is now
     no = last ? null : notSure('balances', plug.account);
   if (no) return no;
@@ -594,7 +605,7 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
             ? `No ${a.symbol} trade of yours is booked. Your balance of it is unknown right now`
             : x.own
               ? `You own ${many(x.amount, 5)} ${a.symbol}, and no trade of it is booked`
-              : `No ${a.symbol} trade of yours is booked${x.inOwn ? '' : ', and you own none'}`,
+              : `No ${a.symbol} trade of yours is booked${x.inOwn || coinThere(elsewhereNow(plug), a.symbol).length ? '' : ', and you own none'}`,
         bought.length ? bought : own,
         coin(a),
         notAll(x.unread) ?? x.inOwn ?? undefined,
@@ -1862,6 +1873,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     );
   }
   const x = mineOf(plug, a!),
+    there = coinThere(elsewhereNow(plug), a!.symbol),
     owned = known(plug.owned?.read())?.find((c) => c.asset === a!.symbol),
     at: Dec | null = zero ? '0' : mark ? (target ?? mul(mark, add('1', move), 'half-up')) : null,
     traded = x.ps.length > 0,
@@ -1937,9 +1949,11 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     );
   if (!x.own && !traded && !buys.length && !held)
     return say(
-      `If ${nameOf(a!)} ${way}, nothing changes for you`,
+      `If ${nameOf(a!)} ${way}, nothing changes ${there.length ? 'in the open wallet' : 'for you'}`,
       [
-        says('You own', `no ${a!.symbol}`),
+        ...(there.length
+          ? there.map((one) => says(one.name, `${many(one.amount, 5)} ${a!.symbol}`))
+          : [says('You own', `no ${a!.symbol}`)]),
         says('Its price would stand', p),
         ...far.slice(0, 3).map((o) => says(`Your buy at ${said(o)}`, 'isn’t reached')),
       ],
@@ -2031,7 +2045,8 @@ function comes(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     );
   const x = facts(plug, a),
     u = known(plug.daily?.facts?.(a.id).read())?.usual.find((y) => y.days === 1),
-    own = mineOf(plug, a);
+    own = mineOf(plug, a),
+    there = coinThere(elsewhereNow(plug), a.symbol);
   return say(
     `Nobody knows what ${nameOf(a)} will do`,
     [
@@ -2042,6 +2057,7 @@ function comes(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         : x.f?.top
           ? [says('Under its highest price', pct(`-${x.f.top.below.replace('-', '')}`, 0))]
           : []),
+      ...there.map((one) => says(one.name, usd(one.cents, false))),
     ],
     coin(a),
     T,

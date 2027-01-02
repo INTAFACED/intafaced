@@ -7,11 +7,38 @@ const some = (one: Dec | null | undefined): one is Dec => one != null && cmp(one
 /** What a list calls it. */
 export const walletName = ({ address, ours }: Pick<Elsewhere, 'address' | 'ours'>): string =>
   ours ? 'INTAFACED wallet' : `Wallet ${address.slice(0, 6)}…${address.slice(-4)}`;
+const shortOf = ({ address, ours }: Pick<Elsewhere, 'address' | 'ours'>): string =>
+  ours ? 'INTAFACED wallet' : `wallet ${address.slice(0, 6)}…${address.slice(-4)}`;
+export interface CoinThere {
+  readonly id: string;
+  readonly name: string;
+  readonly amount: Dec;
+  readonly cents: Dec;
+}
+/** What of one coin lies in their wallets that aren't open. It is theirs like the rest, and nothing of it can be sold or sent from the open one. */
+export const coinThere = (all: readonly Elsewhere[], asset: string | undefined): readonly CoinThere[] =>
+  all.flatMap((one) =>
+    one.copy || !one.coins
+      ? []
+      : one.coins
+          .filter((coin) => coin.asset === asset && cmp(coin.amount, '0') > 0)
+          .map(({ where, amount, cents }) => ({
+            id: `${one.address}-${where}`,
+            name: where === 'wallet' ? `In your ${shortOf(one)}` : `In the trading account of your ${shortOf(one)}`,
+            amount,
+            cents,
+          })),
+  );
+const NO_ROWS: readonly Elsewhere[] = [];
+export function elsewhereNow(plug: Pick<Plug, 'money'>): readonly Elsewhere[] {
+  const now = plug.money?.elsewhere?.read();
+  return now && 'value' in now ? now.value : NO_ROWS;
+}
 /** `shown`: an amount as the screen writes it. `de`: somebody asked in German. */
 export function elsewhereSays(one: Elsewhere, shown: (amount: Dec) => string, de = false): string {
   if (de) return inGerman(one, shown);
-  const { address, ours, wallet, trading, onItsWay, copy } = one;
-  const it = ours ? 'INTAFACED wallet' : `wallet ${address.slice(0, 6)}…${address.slice(-4)}`;
+  const { wallet, trading, onItsWay, copy } = one;
+  const it = shortOf(one);
   if (copy) return `Your ${it} trades with a copied account, so nothing of it is counted here`;
   const silent =
     wallet === null && trading === null

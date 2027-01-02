@@ -172,6 +172,22 @@ it('tells what lies in their other wallets, and never calls it all while one of 
       elsewhere: live([{ address: '0x9', ours: true, wallet, trading: '12' }]),
     }),
   });
+  // Catches: "You own no Bitcoin" while the wallet that isn't open holds some, which the total counts.
+  const held = { asset: 'BTC', name: 'Bitcoin', where: 'wallet', amount: '0.25', value: '12500', cents: '12500' } as const;
+  const coins = (holdings: readonly Holding[]) => ({
+    ...at([], '12500'),
+    holdings: live(holdings),
+    money: partial<Money>({
+      ...at([], '0').money,
+      elsewhere: live([{ address: '0x9', ours: true, wallet: '12500', trading: '0', coins: [held] }]),
+    }),
+  });
+  const asks = (holdings: readonly Holding[]) => asked(coins(holdings), 'how much btc do i have', false)!;
+  expect(asks([]).title).toBe('You own 0.25 BTC, worth $12,500.00');
+  expect(asks([]).lines).toContainEqual(expect.objectContaining({ words: 'In your INTAFACED wallet', text: '0.25 BTC' }));
+  expect(asks([partial<Holding>({ asset: 'BTC', where: 'wallet', amount: '0.5', value: '25000', day: null })]).title).toBe(
+    'You own 0.75 BTC, worth $37,500.00',
+  );
   const answer = (plug: Plug) => asked(plug, 'how much money do i have', false)!;
   expect(answer(at([], '0')).title).toBe('You have $20.00');
   expect(answer(at([], '0')).lines).toContainEqual(expect.objectContaining({ words: 'Trading of your INTAFACED wallet', text: '$12.00' }));

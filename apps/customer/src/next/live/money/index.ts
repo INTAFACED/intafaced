@@ -6,7 +6,7 @@ import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { VenueAccountSummary, VenueBalance, VenueLending, VenuePosition } from '../../../features/trade/venue-api';
 import { coinFullName } from '../../../shared/coin-names';
 import type { Account, Dec, Holding, Known, Live, Quote, Time } from '../../plug';
-import type { Because, Gap, Place, Where } from '../../plug/money';
+import type { Because, ElsewhereCoin, Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import { quotes } from '../market';
@@ -735,17 +735,17 @@ export interface LiesElsewhere {
   readonly wallet: Scaled | null;
   readonly trading: Scaled | null;
   /** What each of the two is made of, by its exact worth. */
-  readonly made: Readonly<Record<'wallet' | 'trading', readonly { readonly asset: string; readonly name?: string; readonly of: Scaled }[]>>;
+  readonly made: Readonly<Record<'wallet' | 'trading', readonly (Omit<ElsewhereCoin, 'value' | 'cents'> & { readonly of: Scaled })[]>>;
 }
 export function elsewhereOf(now: Have | null): LiesElsewhere {
   const worth = (where: Where): Scaled | null => {
     const place = now?.places.find((one) => one.where === where);
     return place && place.read !== 'unknown' ? dec(place.value) : null;
   };
-  const made = (where: Where) =>
+  const made = (where: 'wallet' | 'trading') =>
     (now?.holdings ?? [])
       .filter((one) => one.where === where && !one.aside && !one.onItsWay && one.value !== null)
-      .map(({ asset, name, value }) => ({ asset, ...(name ? { name } : {}), of: dec(value) ?? ZERO }));
+      .map(({ asset, name, amount, value }) => ({ asset, ...(name ? { name } : {}), where, amount, of: dec(value) ?? ZERO }));
   return { wallet: worth('wallet'), trading: worth('trading'), made: { wallet: made('wallet'), trading: made('trading') } };
 }
 /** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */

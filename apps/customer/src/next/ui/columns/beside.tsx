@@ -4,7 +4,7 @@
  */
 import type { JSX } from 'react';
 import { add, isZero } from '../../base/dec.ts';
-import { elsewhereSays, walletName } from '../../base/elsewhere.ts';
+import { coinThere, elsewhereSays, walletName, type CoinThere } from '../../base/elsewhere.ts';
 import { inCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, Plug } from '../../plug.ts';
@@ -35,6 +35,8 @@ const NO_ROWS: readonly Elsewhere[] = [];
 /** Their other wallets, for a list of where everything lies. One that stands on a copied account isn't in the total, and so in no such list. */
 export const useElsewhere = (plug: Plug): readonly Elsewhere[] =>
   (known(useLive(plug.money?.elsewhere ?? NONE)) ?? NO_ROWS).filter((one) => !one.copy);
+/** What of one coin lies there. */
+export const useCoinThere = (asset: string | undefined): readonly CoinThere[] => coinThere(useElsewhere(usePlug()), asset);
 /** The amounts of such a wallet, one line for each, in the cents that come to the total. Null: that one couldn't be read. */
 export const linesElsewhere = (one: Elsewhere): readonly { readonly id: string; readonly name: string; readonly amount: Dec | null }[] => {
   const name = walletName(one),

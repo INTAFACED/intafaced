@@ -675,6 +675,7 @@ export default {
   'What that does to your {symbol} can’t be counted right now': 'Ahora mismo no se puede calcular qué hace eso con tu {symbol}',
   'Its price would stand': 'Su precio estaría en',
   'If {nameOf} {way}, nothing changes for you': 'Si {nameOf} {way}, para ti no cambia nada',
+  'If {nameOf} {way}, nothing changes in the open wallet': 'Si {nameOf} {way}, en la billetera abierta no cambia nada',
   'You own': 'Tienes',
   'Your buy at {said}': 'Tu compra a {said}',
   'isn’t reached': 'no se alcanza',

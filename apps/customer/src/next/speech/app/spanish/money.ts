@@ -23,6 +23,11 @@ export default {
     'Todo en Spending. {cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar.',
   'Move {cash}': 'Mover {cash}',
   'Open your INTAFACED wallet': 'Abrir tu billetera de INTAFACED',
+  'In your INTAFACED wallet': 'En tu billetera de INTAFACED',
+  'In your INTAFACED wallet: {many}': 'En tu billetera de INTAFACED: {many}',
+  'In the trading account of your INTAFACED wallet': 'En la cuenta de trading de tu billetera de INTAFACED',
+  'In the trading account of your INTAFACED wallet: {many}': 'En la cuenta de trading de tu billetera de INTAFACED: {many}',
+  'In the trading account of your wallet {address}': 'En la cuenta de trading de tu billetera {address}',
   // what of the total lies in a wallet that isn't open
   '{cash} of it is in {whose} and {cash2} in its trading account': '{cash} están en {whose} y {cash2} en su cuenta de trading',
   '{cash} of it is in {whose}': '{cash} están en {whose}',
