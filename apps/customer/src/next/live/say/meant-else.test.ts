@@ -32,10 +32,19 @@ it('asks about own money with the size it makes, and never takes it for the trad
   for (const line of [
     'my stake is 70 dollars, leverage ten, eth long, no stop',
     'eigenkapital 65 dollar, hebel acht, eth long, kein stop',
-    'eth long, 75 dollar sind mein eigenanteil, hebel sechs, kein stop',
     'eth long, I’m bringing 55 dollars, leverage 6, no stop',
   ])
     expect(say(line).draft, line).toBeNull();
+});
+
+// Catches: "on my own" taken for own money, with a trade of several times the amount put forward for it.
+it('asks which of the two is meant where “own” may be about something else, the typed size first', () => {
+  for (const line of ['mein eigenanteil sind 75 dollar, hebel sechs, eth long, no stop', 'on my own now: long eth $75 at 6x no stop']) {
+    const said = say(line);
+    expect(said.draft, line).toBeNull();
+    expect(said.problems[0]?.words, line).toBe('Is $75 your own money, or the size of the trade?');
+    expect(said.next, line).toEqual(['long eth $75 6x no stop', 'long eth $450 6x no stop']);
+  }
 });
 
 // Catches: what somebody is ready to lose became the size of the trade.
