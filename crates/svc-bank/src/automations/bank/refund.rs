@@ -117,11 +117,13 @@ impl Bank {
                 &[&paid],
             )
             .map_err(|e| pg(&e))?;
-            // Dollars that came back already, because they paid another way too, don't come back a second time.
+            // Dollars that came back already, because they paid another way too, don't come back a second time. From a wallet the shop has its rupiah before the
+            // network has the last step: it is written down now, and the dollars leave as soon as they can.
             let paid_with = tx
                 .query_opt(
                     "SELECT CASE WHEN s.elsewhere_ms IS NOT NULL THEN 0 ELSE p.debit END,s.ours FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
-                     JOIN bank.shop_payments s ON s.plan=p.id WHERE o.id::text=$1 AND p.minor=$2 AND o.stage='arrived'",
+                     JOIN bank.shop_payments s ON s.plan=p.id WHERE o.id::text=$1 AND p.minor=$2
+                     AND (o.stage='arrived' OR o.wallet AND o.stage='on_way')",
                     &[&paid, &whole],
                 )
                 .map_err(|e| pg(&e))?
@@ -282,14 +284,26 @@ impl Bank {
         if cents == 0 {
             return Ok(());
         }
-        let (buyer, wallet) = with(d.store(), |c| {
+        let (buyer, wallet, all_back) = with(d.store(), |c| {
             c.query_one(
-                "SELECT p.user_id,o.wallet FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id=$1::text::uuid",
+                "SELECT p.user_id,o.wallet,o.wallet AND o.stage='returned' FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id=$1::text::uuid",
                 &[&paid],
             )
-            .map(|r| (r.get::<_, String>(0), r.get::<_, bool>(1)))
+            .map(|r| (r.get::<_, String>(0), r.get::<_, bool>(1), r.get::<_, bool>(2)))
             .map_err(|e| pg(&e))
         })?;
+        // The network never took the shop's word, so every dollar of it is back in their wallet already, this part too.
+        // So this refund moves none, and the books count none for it.
+        if all_back {
+            return with(d.store(), |c| {
+                c.execute(
+                    "UPDATE bank.shop_refunds SET cents=0,ours=0 WHERE ref=$1::text::uuid AND back_ms IS NULL",
+                    &[&number],
+                )
+                .map(|_| ())
+                .map_err(|e| pg(&e))
+            });
+        }
         if wallet {
             self.dollars_back(d, paid, number, cents, false)
         } else {

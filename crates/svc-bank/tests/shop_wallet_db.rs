@@ -868,6 +868,10 @@ fn a_refund_of_dollars_that_all_came_back_moves_nothing_more() {
             .back
             .is_empty()
     );
+    // Nor do the books count that part twice.
+    let left =
+        "SELECT (abs(sum(guest))+abs(sum(partner))+abs(sum(ours)))::int8 FROM bank.shop_parts";
+    assert_eq!(count(&k, left), 0);
 }
 
 /// Catches: a partner without its dollars that rings for ever, or one that is called settled and no longer stands in the day's differences.
