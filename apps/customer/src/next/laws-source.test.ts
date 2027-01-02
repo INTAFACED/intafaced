@@ -6383,9 +6383,11 @@ ui/columns/half.ts
 ui/columns/holds.tsx
   =now → value
 ui/columns/home-dollars.ts
+  =dollars → onItsWay
   =free → spend | amount
-  =loan → borrowed.cents | borrowed
+  =loan → borrowed.cents | borrowed | onItsWay
   =preview → cash
+  =spending → onItsWay
   =value → value
   =whole → noBetter#0:value
   Borrowed .value → neg#0:value
