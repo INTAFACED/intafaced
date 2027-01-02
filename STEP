@@ -1,11 +1,15 @@
-const h = page.getByRole('button', { name: /^Hold to/ }).filter({visible:true});
-for (const [w, done] of [['buy $300 of ETH coin', 'bought'], ['stop ETH-USDC 2800', 'placed']]) {
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-  await t.ask(w);
-  await page.keyboard.press('Enter');
-  await h.first().waitFor({timeout:8000}).catch(()=>{});
-  print(w, JSON.stringify(await h.allInnerTexts()));
-  if (await h.count()) await h.last().click({ delay: 1500 });
-  await page.waitForTimeout(3500);
-  await t.snap('2-' + done);
-}
+await kit.clock(new Date(Date.now() + 26 * 3600e3).toISOString());
+await page.goto(`${kit.PUBLIC}/uc/account`);
+const fr = page.getByRole('button', { name: /^Freeze everything/ }).first();
+await fr.waitFor({timeout:15000}).catch(()=>{});
+if (!(await kit.vis(fr))) { print(page.url()); await kit.signIn(t, user); await page.goto(`${kit.PUBLIC}/uc/account`); await fr.waitFor({timeout:15000}); }
+await fr.click();
+const hf = page.getByRole('button', { name: /^Hold to freeze/ }).last();
+await hf.waitFor({timeout:10000});
+const pw = page.getByLabel(/^Your password/);
+if (await kit.vis(pw)) await pw.fill(user.password);
+await t.snap('3-freeze');
+await hf.click({ delay: 1500 });
+await page.waitForTimeout(3000);
+print(page.url(), (await kit.squash(page.locator('body'))).slice(0, 300));
+await t.snap('3-frozen');
