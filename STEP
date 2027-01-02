@@ -1,1 +1,10 @@
-print(typeof user, Object.keys(Object(user)).join(), Object.keys(t).join(), Object.keys(kit.here).join());
+await page.getByLabel(/^Your password/).last().fill(t.who.password);
+await page.getByRole('button', { name: /^Hold to freeze/ }).last().click({ delay: 1500 });
+await page.waitForURL(/login/, {timeout:15000}).catch(()=>{});
+print(page.url());
+await kit.signIn(t, t.who);
+await page.goto(`${kit.PUBLIC}/uc/account`);
+const l = page.getByRole('button', { name: /Your stop loss on/ });
+await l.first().waitFor({timeout:12000}).catch(()=>{});
+print(page.url(), JSON.stringify(await l.allInnerTexts()));
+await t.snap('4-frozen');
