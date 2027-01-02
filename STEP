@@ -1,4 +1,8 @@
 const r = globalThis.rf;
-await r.snap('ref-state');
 const p = r.page;
-return { worth: await p.getByRole('button', { name: 'Worth' }).evaluateAll(es=>es.map(e=>[e.getAttribute('aria-pressed'), e.getAttribute('aria-disabled'), e.disabled, e.offsetParent!==null, e.className])) };
+const sw = p.getByRole('switch', { name: /Pro/ }); if (await sw.count()) await sw.last().click().catch(()=>{});
+await p.waitForTimeout(800);
+for (let i=0;i<5;i++){ const c = p.getByRole('button', { name: 'Close this page' }); if (await c.count()) { await c.last().click({timeout:3000}).catch(()=>{}); await p.waitForTimeout(600);} }
+let n = 0, err = null;
+try { for (let i=0;i<10;i++){ await r.long('SOL', 60, { stop: false }); await r.close('SOL'); n++; } } catch (e) { err = String(e.message).slice(0,600); }
+return { n, err };
