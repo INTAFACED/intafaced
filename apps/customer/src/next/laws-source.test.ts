@@ -8202,10 +8202,12 @@ ui/desk/chart/Chart.tsx
   =quoteStatus → waits
   =set → price ×2
   =setup → volume
+  =share → toFixed·4
+  =shown → value ×4
   =signed → v
   =top → max·4
   =volume → toFixed·4
-  =waits → waits
+  =waits → waits ×2
   Alert at # is set → price
   Alert at # → price
   Go on where you were → from
@@ -8217,7 +8219,6 @@ ui/desk/chart/Chart.tsx
   VWAP → before
   aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
   className=<small → result
-  face=<Drop → value ×4
   first → before
   key=<div → used
   onChange=Words on the chart → target.value | target
@@ -8449,7 +8450,7 @@ ui/desk/chart/stage.ts
   () fillRect#2 → max·1 | max·0
   () fillRect#3 → max#0:one
   () fillText#1 → left
-  () floor#0 → min·104 | min#2:max·44
+  () floor#0 → min·104 | min#2:max·44 | min#1:prev
   () follow#1 → add#0:id
   () lineTo#0 → left ×2
   () menu#2 → value
@@ -8461,7 +8462,7 @@ ui/desk/chart/stage.ts
   () read#0 → max·0
   () rect#3 → max#0:one ×3
   () roundRect#0 → left
-  () set#0 → value
+  () set#0 → value ×2
   () show#0 → from
   () show#1 → to
   () stack#1 → min#0:GAP | min#1:max·1
@@ -8470,10 +8471,10 @@ ui/desk/chart/stage.ts
   () toFixed#0 → max·0 | max#1:min·10
   () toPixel#0 → price
   () value#0 → min#1:y
-  () yAt#0 → price
   () zoom#1 → min#0:x | min#1:X
-  () → traded | fonts.ready | others ×6 | anchor ×8 | picked ×9 | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | moved ×2 | feed.waits | quote.last | max·1 | round#0:dpr | max·0 ×3 | was | add#0:what | here | left ×3 | fall | min#0:X | min#1:x | min#1:y | free ×2
+  () → traded | fonts.ready | others ×6 | anchor ×8 | picked ×9 | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | moved ×2 | feed.waits | quote.last | max·1 | round#0:dpr | max·0 ×4 | was | add#0:what | here | quote.low24h | quote.high24h | value | left ×4 | fall | min#0:X | min#1:x | min#1:y | free ×2
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v | p
+  .bracketOpen → left ×2
   .exact → v | p
   .h → max#0:h ×2 | max#1:p ×2
   .hi → max#0:hi | max#1:hi
@@ -8498,13 +8499,16 @@ ui/desk/chart/stage.ts
   =as → quote.mark | position.mark
   =at → stands | min#1:x | max·0
   =away → toFixed·1 | abs#0:value
+  =bandBot → min#0:h | max#0:pillBot | max#1:newPillBot
+  =bandTop → max·0 | min#0:pillTop | min#1:newPillTop
   =bar → min·7 | min#0:bar | max#0:THIN | min#0:WIDE
   =barTo → min·18 | max#0:THIN ×4 | min#0:WIDE ×3 | min#1:bar | min#1:max·20 | max#1:apart
   =base → max·0
   =busy → drag.moved
   =by → max#0:step
   =c → max·0
-  =cached → value
+  =cached → value ×2
+  =clearHalf → max·2
   =color → fall | up
   =copied → picked
   =count → max·24
@@ -8528,7 +8532,9 @@ ui/desk/chart/stage.ts
   =key → feed.whole
   =label → mark | value
   =last → stands ×2
+  =lastY → price | value
   =layers → traded
+  =left → left
   =lo → min#0:lo ×4 | min#1:p ×2 | quote.low24h
   =loose → drag.mark
   =m → drag.mark
@@ -8553,22 +8559,23 @@ ui/desk/chart/stage.ts
   =share → size
   =stale → moved
   =stands → stands
+  =staticMarks → value
   =step → p
   =strokeStyle → last ×2
   =t → max·0 | max#1:min·1
   =tall → max#0:one | max·1 | max#1:min·7
-  =text → toFixed·12 | value ×4
+  =text → toFixed·12 | value ×6
   =thick → max·1 | round#0:dpr
   =throwing → max#1:min·4 | min#1:speed
   =to → min#0:X | min#1:ahead | max#0:top | min#0:bottom | min#1:y
   =top → min#0:yo | min#1:yc
   =v → max·1e-9 | max#0:value
-  =value → drag.to | value
+  =value → value ×2 | drag.to
   =w → max·1
   =want → max#1:finest
   =was → mark
   =x0 → max#0:PAD
-  =y → drag.to ×2 | value | price ×2
+  =y → drag.to ×2 | value | price ×3
   =zero → entry
   Last .at → last | c
   Mark .at → mark

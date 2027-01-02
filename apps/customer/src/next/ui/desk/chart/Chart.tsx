@@ -8,6 +8,7 @@ import { useAskAhead } from '../../../base/ask-ahead';
 import { alertStateShort, isOpen } from '../../../base/alerts';
 import {
   createElement,
+  memo,
   useEffect,
   useEffectEvent,
   useId,
@@ -657,10 +658,10 @@ function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm' |
 }
 /** Heard when the keys walk the candles. */
 function Said({ stage }: { stage: Stage }) {
-  const r = useSlot(stage.reading);
+  const words = useSyncExternalStore(stage.reading.watch, () => (stage.reading.read().chosen ? stage.spoken() : ''));
   return (
     <span className="screenOnly" role="status">
-      {r.chosen ? stage.spoken() : ''}
+      {words}
     </span>
   );
 }
@@ -681,7 +682,21 @@ function useLate(waits: boolean): boolean {
 // A new timestamp on a current feed changes no labels. The candle itself arrives through stage.reading.
 const CURRENT = { is: 'known' } as const;
 function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
-  const r = useSlot(stage.reading),
+  // Only re-render when the formatted OHLC line actually changes (skipping sub-step ease frames).
+  useSyncExternalStore(stage.reading.watch, () => {
+    const r = stage.reading.read(),
+      c = r.candle;
+    if (!c) return '';
+    const waits = stage.waits && !r.chosen;
+    if (c.c !== c.c) return 'hole';
+    const up = c.c >= c.o ? 1 : 0,
+      close = stage.words(c.c);
+    if (w < 430 || waits) return `${r.chosen ? 1 : 0}|${waits ? 1 : 0}|${up}|${close}`;
+    const share = c.o ? (c.c / c.o - 1).toFixed(4) : '',
+      vol = w >= 640 ? volume(c.v) : '';
+    return `${r.chosen ? 1 : 0}|${up}|${stage.words(c.o)}|${stage.words(c.h)}|${stage.words(c.l)}|${close}|${w >= 560 ? share : ''}|${vol}`;
+  });
+  const r = stage.reading.read(),
     c = r.candle,
     s = useSyncExternalStore(stage.state.watch, () => {
       const state = stage.state.read();
@@ -749,6 +764,31 @@ function Today({ m }: { m: Market }) {
 }
 const AskAlert = later<AskedAlert & { m: Market; close: () => void }>(() => import('./AskAlert').then((x) => x.AskAlert));
 type Asks = (el: Element, on: AskedAlert['on']) => void;
+const StudyNumbers = memo(function StudyNumbers({ stage, u }: { stage: Stage; u: Used }) {
+  const s = studyOf(u.id);
+  const shown = useSyncExternalStore(stage.reading.watch, () => {
+    if (!s || u.hidden) return '';
+    const place = stage.reading.read().place;
+    return stage
+      .values(u, place)
+      .filter((v) => v.value === v.value)
+      .map((v) => `${v.name}\0${v.ink}\0${s.on === 'price' ? stage.words(v.value) : figure(s, v.value)}`)
+      .join('\n');
+  });
+  if (!shown) return null;
+  return (
+    <>
+      {shown.split('\n').map((entry) => {
+        const [name, color, words] = entry.split('\0');
+        return (
+          <span key={name} style={{ color, marginRight: 7 }}>
+            {words}
+          </span>
+        );
+      })}
+    </>
+  );
+});
 function Legends({
   stage,
   chosen,
@@ -764,14 +804,12 @@ function Legends({
   m: Market;
   asks?: Asks | undefined;
 }) {
-  const r = useSlot(stage.reading),
-    lanes = useSlot(stage.lanes);
+  const lanes = useSlot(stage.lanes);
   const change = (u: Used, p: Partial<Used>) => set({ studies: chosen.studies.map((x) => (x === u ? { ...x, ...p } : x)) });
   const row = (u: Used) => {
     const s = studyOf(u.id);
     if (!s) return null;
-    const values = u.hidden ? [] : stage.values(u, r.place),
-      alert = DEPENDS_ON_START.has(u.id) ? undefined : asks;
+    const alert = DEPENDS_ON_START.has(u.id) ? undefined : asks;
     return (
       <>
         <Drop
@@ -779,13 +817,7 @@ function Legends({
           face={
             <span className={u.hidden ? 'off' : ''}>
               {nameOf(u) + ' '}
-              {values
-                .filter((v) => v.value === v.value)
-                .map((v) => (
-                  <span key={v.name} style={{ color: v.ink, marginRight: 7 }}>
-                    {s.on === 'price' ? stage.words(v.value) : figure(s, v.value)}
-                  </span>
-                ))}
+              <StudyNumbers stage={stage} u={u} />
             </span>
           }
         >
@@ -834,7 +866,7 @@ function Legends({
           .filter((d) => isAnchor(d) && !d.hidden)
           .map((d) => (
             <div key={d.id}>
-              <Since stage={stage} d={d} place={r.place} />
+              <Since stage={stage} d={d} />
             </div>
           ))}
       </div>
@@ -847,8 +879,9 @@ function Legends({
   );
 }
 /** A VWAP from a candle, said also where its start lies far off the screen. A press picks it. */
-function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number }) {
-  const picked = useSlot(stage.picked) === d.id,
+function Since({ stage, d }: { stage: Stage; d: Drawing }) {
+  const place = useSyncExternalStore(stage.reading.watch, () => stage.reading.read().place),
+    picked = useSlot(stage.picked) === d.id,
     run = stage.vwapOf(d),
     values =
       typeof run === 'string'
