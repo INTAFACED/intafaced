@@ -1,7 +1,9 @@
-const pg = page;
-await pg.reload(); await pg.waitForTimeout(4000);
-await t.go('/money'); await pg.waitForTimeout(3000);
-await pg.getByRole('button', { name: 'Set up' }).first().click(); await pg.waitForTimeout(8000);
-await t.snap('protect');
+const mm = await kit.metamask();
+const m = mm.t; const pg = m.page;
+await m.go('/money'); await pg.waitForTimeout(3000);
+await pg.getByRole('button', { name: 'Set up' }).first().click(); await pg.waitForTimeout(6000);
+await pg.getByRole('button', { name: 'Connect main key' }).click(); await pg.waitForTimeout(5000);
+await mm.yes().catch(()=>{}); await pg.waitForTimeout(5000);
 const b = await pg.locator('body').innerText();
-return { url: pg.url().replace(/^https?:\/\/[^/]+/,''), body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+1200).replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(200,1200) };
+await m.snap('protect-mm');
+return { body: b.slice(-900).replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(-700), asks: await mm.asks().catch(e=>e.message) };
