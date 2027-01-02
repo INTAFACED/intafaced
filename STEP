@@ -1,5 +1,10 @@
 const pp = ph.page;
-await ph.snap('esm-10-markets');
-await pp.getByRole('button', { name: /^Bitcoin BTC/ }).first().click({timeout:8000}); await pp.waitForTimeout(3000);
-await ph.snap('esm-11-coin');
-return (await kit.pressable(pp)).slice(-700);
+await pp.getByRole('textbox', { name: 'Pagas' }).fill('100'); await pp.waitForTimeout(1200);
+await pp.getByRole('button', { name: 'Revisar' }).click(); await pp.waitForTimeout(2500);
+await ph.snap('esm-12-review');
+const b = pp.getByRole('button', { name: /^Mantén/ });
+const name = await b.innerText().catch(()=>null);
+if (name) { await b.hover(); await pp.mouse.down(); await pp.waitForTimeout(3200); await pp.mouse.up(); }
+await pp.waitForTimeout(6000);
+await ph.snap('esm-13-bought');
+return { name, press: (await kit.pressable(pp)).slice(-700), t: (await pp.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,500) };
