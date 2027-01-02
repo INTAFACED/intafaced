@@ -1,0 +1,2 @@
+await t.snap('00');
+print(await t.text());
