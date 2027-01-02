@@ -923,11 +923,11 @@ test('a typed percentage follows the chosen basis and Max always freezes the sam
 test('the ticket asks for exactly what was typed, and Max and a risk are never rounded up', async () => {
   await showTicket();
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '500.557');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '500.5571');
     box().dispatchEvent(new Event('input', { bubbles: true }));
   });
   await send();
-  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '500.557' });
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '500.5571' });
   await press('Max');
   expect(asked.some((one) => one.do === 'open' && one.size.in === 'free' && one.size.amount === '1')).toBe(true);
   // Of 497.2485
