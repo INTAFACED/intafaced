@@ -1,7 +1,17 @@
 const fs = await import('node:fs'), path = await import('node:path');
-S.state = process.env.LOCAL_STACK_STATE ?? null; print('state', S.state, process.cwd());
 const { mm } = S, p = mm.t.page;
+await mm.t.ctx.grantPermissions(['notifications']);
+await p.addInitScript(() => {
+  const b = (n) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+  const j = { endpoint: 'https://fcm.googleapis.com/fcm/send/walk-' + b(12), keys: { p256dh: 'B' + b(64).slice(0, 86), auth: b(16) } };
+  let on = null; const sub = { endpoint: j.endpoint, toJSON: () => j, options: {}, unsubscribe: async () => true };
+  PushManager.prototype.getSubscription = async () => on; PushManager.prototype.subscribe = async () => (on = sub);
+});
 await mm.t.go('/home'); await kit.wait(800);
-await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
-print((await p.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,50)).join(' | '))).slice(0,2500));
-if (S.state) { const f = path.join(S.state, 'email-outbox.log'); const l = fs.readFileSync(f, 'utf8').split('\n').filter(x => x.includes('purpose":"notification')); print(l.length, l.slice(-4).join('\n').slice(0, 2500)); }
+await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200);
+await p.getByRole('button', { name: /^Notifications/ }).first().click(); await kit.wait(1500);
+await p.getByRole('button', { name: /Alerts on this device/ }).first().click(); await kit.wait(4000);
+print(JSON.stringify(kit.phone()).slice(0, 500));
+const code = JSON.stringify(kit.phone()).match(/\b\d{6}\b/)?.[0];
+const box = p.getByLabel('6-digit verification code'); if (code && await box.isVisible().catch(() => false)) { await box.fill(code); await p.getByRole('button', { name: 'Confirm this device' }).click(); await kit.wait(2500); }
+await mm.t.snap('32-telling'); print((await p.locator('body').innerText()).replace(/\n+/g, ' · ').slice(1000, 3000));
