@@ -458,6 +458,77 @@ export function checkRecorder(text, rel) {
   return out;
 }
 
+function* namedFiles(dir) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (NAMED_SKIP.has(e.name)) continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) yield* namedFiles(p);
+    else if (e.isFile() && NAMED.test(e.name)) yield p;
+  }
+}
+
+function realExchange(root) {
+  const out = [];
+  const files = NAMED_ROOTS.filter((dir) => existsSync(join(root, dir))).flatMap((dir) => [...namedFiles(join(root, dir))]);
+  for (const e of readdirSync(root, { withFileTypes: true })) if (e.isFile() && NAMED.test(e.name)) files.push(join(root, e.name));
+  for (const file of files) {
+    const rel = file
+      .slice(root.length + 1)
+      .split('\\')
+      .join('/');
+    const text = readFileSync(file, 'utf8');
+    if (!READERS.some(({ door }) => rel === door) && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text))
+      out.push(...namesRealExchange(text).map((detail) => ({ rule: 'R-host', file: rel, detail })));
+    const reader = readerOf(rel);
+    if (reader && rel === `${reader.root}package.json`)
+      out.push(...checkReaderPackage(JSON.parse(text)).map((detail) => ({ rule: 'R-deps', file: rel, detail })));
+    if (rel.startsWith(`${ASKER}src/`) && SOURCE.test(rel) && !TEST.test(rel))
+      out.push(...checkAsker(text, rel).map((detail) => ({ rule: 'R-asker', file: rel, detail })));
+    if (rel.startsWith(`${RECORDER}src/`) && SOURCE.test(rel) && !TEST.test(rel))
+      out.push(...checkRecorder(text, rel).map((detail) => ({ rule: 'R-recorder', file: rel, detail })));
+    // Not only code: a page and a settings file can lead to a file too.
+    if (!reader) out.push(...checkReaderUse(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
+    else if (SOURCE.test(rel) && !TEST.test(rel) && rel !== `${reader.root}vitest.config.ts`)
+      out.push(...checkReader(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
+    if (rel === REAL_DOLLARS) out.push(...checkRealDollars(text).map((detail) => ({ rule: 'R-dollars', file: rel, detail })));
+    out.push(...checkLoadsDollars(text, rel).map((detail) => ({ rule: 'R-dollars', file: rel, detail })));
+  }
+  return out;
+}
+
+export function scan(root = ROOT) {
+  const schemas = loadSchemas(root);
+  const findings = [...packageDeps(root), ...workspaceCycles(root), ...realExchange(root)];
+  let files = 0;
+  for (const group of GROUPS) {
+    const base = join(root, group);
+    if (!existsSync(base)) continue;
+    for (const d of readdirSync(base)) {
+      const dir = join(base, d);
+      if (!existsSync(join(dir, 'package.json'))) continue;
+      const service = group === 'services' ? d : null;
+      for (const f of walk(dir)) {
+        files += 1;
+        const rel = f
+          .slice(root.length + 1)
+          .split('\\')
+          .join('/');
+        const text = readFileSync(f, 'utf8');
+        findings.push(...checkSource(text, { rel, group, service }, schemas));
+        if (group === 'services' && d !== 'svc-ledger' && rel.endsWith('/src/db/schema.ts')) findings.push(...checkSchemaTs(text, { rel }));
+      }
+      const drizzle = join(dir, 'drizzle');
+      if (group === 'services' && d !== 'svc-ledger' && existsSync(drizzle)) {
+        for (const m of readdirSync(drizzle)) {
+          if (!m.endsWith('.sql') || m.endsWith('.down.sql')) continue;
+          findings.push(...checkMigration(readFileSync(join(drizzle, m), 'utf8'), { rel: `${group}/${d}/drizzle/${m}` }));
+        }
+      }
+    }
+  }
+  return { findings, files, schemas: schemas.length };
+}
+
 /**
  * The real dollars of the payment link: one file says where they are, facts alone, and two may load it. The start of svc-get-paid takes that network only
  * where nothing but the founders' release lets a payment go, and the app lets a wallet sign for it only in a build for real money. Each name as a path, whole
@@ -526,77 +597,6 @@ export function checkLoadsDollars(text, rel) {
   if (rel !== REAL_DOLLARS && /\.ts$/.test(rel) && /\bexport\s+(?:const|let|default|\{|\*)[^;]*?\bREAL_DOLLARS\b/.test(code) && mayLoad)
     out.push('hands the real dollars on');
   return out;
-}
-
-function* namedFiles(dir) {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (NAMED_SKIP.has(e.name)) continue;
-    const p = join(dir, e.name);
-    if (e.isDirectory()) yield* namedFiles(p);
-    else if (e.isFile() && NAMED.test(e.name)) yield p;
-  }
-}
-
-function realExchange(root) {
-  const out = [];
-  const files = NAMED_ROOTS.filter((dir) => existsSync(join(root, dir))).flatMap((dir) => [...namedFiles(join(root, dir))]);
-  for (const e of readdirSync(root, { withFileTypes: true })) if (e.isFile() && NAMED.test(e.name)) files.push(join(root, e.name));
-  for (const file of files) {
-    const rel = file
-      .slice(root.length + 1)
-      .split('\\')
-      .join('/');
-    const text = readFileSync(file, 'utf8');
-    if (!READERS.some(({ door }) => rel === door) && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text))
-      out.push(...namesRealExchange(text).map((detail) => ({ rule: 'R-host', file: rel, detail })));
-    if (rel === REAL_DOLLARS) out.push(...checkRealDollars(text).map((detail) => ({ rule: 'R-dollars', file: rel, detail })));
-    out.push(...checkLoadsDollars(text, rel).map((detail) => ({ rule: 'R-dollars', file: rel, detail })));
-    const reader = readerOf(rel);
-    if (reader && rel === `${reader.root}package.json`)
-      out.push(...checkReaderPackage(JSON.parse(text)).map((detail) => ({ rule: 'R-deps', file: rel, detail })));
-    if (rel.startsWith(`${ASKER}src/`) && SOURCE.test(rel) && !TEST.test(rel))
-      out.push(...checkAsker(text, rel).map((detail) => ({ rule: 'R-asker', file: rel, detail })));
-    if (rel.startsWith(`${RECORDER}src/`) && SOURCE.test(rel) && !TEST.test(rel))
-      out.push(...checkRecorder(text, rel).map((detail) => ({ rule: 'R-recorder', file: rel, detail })));
-    // Not only code: a page and a settings file can lead to a file too.
-    if (!reader) out.push(...checkReaderUse(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
-    else if (SOURCE.test(rel) && !TEST.test(rel) && rel !== `${reader.root}vitest.config.ts`)
-      out.push(...checkReader(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
-  }
-  return out;
-}
-
-export function scan(root = ROOT) {
-  const schemas = loadSchemas(root);
-  const findings = [...packageDeps(root), ...workspaceCycles(root), ...realExchange(root)];
-  let files = 0;
-  for (const group of GROUPS) {
-    const base = join(root, group);
-    if (!existsSync(base)) continue;
-    for (const d of readdirSync(base)) {
-      const dir = join(base, d);
-      if (!existsSync(join(dir, 'package.json'))) continue;
-      const service = group === 'services' ? d : null;
-      for (const f of walk(dir)) {
-        files += 1;
-        const rel = f
-          .slice(root.length + 1)
-          .split('\\')
-          .join('/');
-        const text = readFileSync(f, 'utf8');
-        findings.push(...checkSource(text, { rel, group, service }, schemas));
-        if (group === 'services' && d !== 'svc-ledger' && rel.endsWith('/src/db/schema.ts')) findings.push(...checkSchemaTs(text, { rel }));
-      }
-      const drizzle = join(dir, 'drizzle');
-      if (group === 'services' && d !== 'svc-ledger' && existsSync(drizzle)) {
-        for (const m of readdirSync(drizzle)) {
-          if (!m.endsWith('.sql') || m.endsWith('.down.sql')) continue;
-          findings.push(...checkMigration(readFileSync(join(drizzle, m), 'utf8'), { rel: `${group}/${d}/drizzle/${m}` }));
-        }
-      }
-    }
-  }
-  return { findings, files, schemas: schemas.length };
 }
 
 export function applyAllow(findings, allow) {

@@ -11,9 +11,6 @@ import {
   checkReaderPackage,
   checkAsker,
   checkReaderUse,
-  checkLoadsDollars,
-  checkRealDollars,
-  REAL_DOLLARS,
   checkRecorder,
   checkSchemaTs,
   checkSource,
@@ -22,6 +19,9 @@ import {
   namesRealExchange,
   scan,
   vueDeps,
+  checkLoadsDollars,
+  checkRealDollars,
+  REAL_DOLLARS,
 } from './boundary-scan.mjs';
 
 const eq = (a, b, m) => assert.deepEqual(a, b, m);
@@ -499,6 +499,56 @@ test('the Raycast extension: one file opens the reader of public accounts, and o
   eq(checkAsker(page, LOOK).length, 1, 'that page in the look');
 });
 
+test('the real exchange: the scan finds a planted address wherever it stands', () => {
+  const root = mkdtempSync(join(tmpdir(), 'boundary-'));
+  const plant = {
+    [DOOR]: doorText,
+    'packages/market-reader/src/reader.ts': "import 'viem';",
+    'packages/venue-practice/src/index.ts': "export const URL = 'https://api.' + 'hyperliquid.xyz';",
+    'packages/venue-practice/src/inside.ts': "import { askInfo } from '../../market-reader/src/door.js';",
+    'packages/venue-practice/src/good.ts': "import { MarketReader } from '@intafaced/market-reader';",
+    'packages/venue-practice/src/a.test.ts': "const url = 'https://api.hyperliquid.xyz';",
+    'apps/customer/tests/a.pw.mjs': "const url = 'https://api.hyperliquid.xyz';",
+    'apps/customer/src/app/wrapper.ts': "export { Exchange } from '../next/public/exchange';",
+    'apps/customer/index.html': '<script type="module" src="/src/next/public/main.tsx"></script>',
+    'apps/customer/walk-away.html': '<script type="module" src="/src/next/public/main.tsx"></script>',
+    'tooling/scripts/a.mjs': "const url = 'https://api.hyperliquid.xyz';",
+    'apps/raycast/src/ui/a.ts': "await fetch('/info');",
+    'crates/a/src/lib.rs': 'const URL: &str = concat!("hyperliquid", ".xyz");',
+    '.github/workflows/a.yml': 'env:\n  URL: https://api.hyperliquid.xyz',
+    'docker-compose.yml': 'URL: https://api.hyperliquid.xyz',
+    'packages/get-paid-contract/src/index.ts': "export * from './real-dollars.js';",
+  };
+  try {
+    for (const [rel, text] of Object.entries(plant)) {
+      mkdirSync(dirname(join(root, rel)), { recursive: true });
+      writeFileSync(join(root, rel), text);
+    }
+    eq(
+      scan(root)
+        .findings.map(({ rule, file }) => `${rule} ${file}`)
+        .sort(),
+      [
+        'R-asker apps/raycast/src/ui/a.ts',
+        'R-dollars packages/get-paid-contract/src/index.ts',
+        'R-host .github/workflows/a.yml',
+        'R-host apps/customer/tests/a.pw.mjs',
+        'R-host crates/a/src/lib.rs',
+        'R-host docker-compose.yml',
+        'R-host packages/venue-practice/src/a.test.ts',
+        'R-host packages/venue-practice/src/index.ts',
+        'R-host tooling/scripts/a.mjs',
+        'R-reader apps/customer/index.html',
+        'R-reader apps/customer/src/app/wrapper.ts',
+        'R-reader packages/market-reader/src/reader.ts',
+        'R-reader packages/venue-practice/src/inside.ts',
+      ],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('the real dollars of the payment link lie in one file, and only the two that stand behind a lock load it', () => {
   const file = readFileSync(REAL_DOLLARS, 'utf8');
   eq(checkRealDollars(file), [], 'the file');
@@ -551,54 +601,4 @@ test('the real dollars of the payment link lie in one file, and only the two tha
     [`${loads}\nexport const at = { ...REAL_DOLLARS };`, 'services/svc-get-paid/src/env.ts'],
   ])
     eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
-});
-
-test('the real exchange: the scan finds a planted address wherever it stands', () => {
-  const root = mkdtempSync(join(tmpdir(), 'boundary-'));
-  const plant = {
-    [DOOR]: doorText,
-    'packages/market-reader/src/reader.ts': "import 'viem';",
-    'packages/get-paid-contract/src/index.ts': "export * from './real-dollars.js';",
-    'packages/venue-practice/src/index.ts': "export const URL = 'https://api.' + 'hyperliquid.xyz';",
-    'packages/venue-practice/src/inside.ts': "import { askInfo } from '../../market-reader/src/door.js';",
-    'packages/venue-practice/src/good.ts': "import { MarketReader } from '@intafaced/market-reader';",
-    'packages/venue-practice/src/a.test.ts': "const url = 'https://api.hyperliquid.xyz';",
-    'apps/customer/tests/a.pw.mjs': "const url = 'https://api.hyperliquid.xyz';",
-    'apps/customer/src/app/wrapper.ts': "export { Exchange } from '../next/public/exchange';",
-    'apps/customer/index.html': '<script type="module" src="/src/next/public/main.tsx"></script>',
-    'apps/customer/walk-away.html': '<script type="module" src="/src/next/public/main.tsx"></script>',
-    'tooling/scripts/a.mjs': "const url = 'https://api.hyperliquid.xyz';",
-    'apps/raycast/src/ui/a.ts': "await fetch('/info');",
-    'crates/a/src/lib.rs': 'const URL: &str = concat!("hyperliquid", ".xyz");',
-    '.github/workflows/a.yml': 'env:\n  URL: https://api.hyperliquid.xyz',
-    'docker-compose.yml': 'URL: https://api.hyperliquid.xyz',
-  };
-  try {
-    for (const [rel, text] of Object.entries(plant)) {
-      mkdirSync(dirname(join(root, rel)), { recursive: true });
-      writeFileSync(join(root, rel), text);
-    }
-    eq(
-      scan(root)
-        .findings.map(({ rule, file }) => `${rule} ${file}`)
-        .sort(),
-      [
-        'R-asker apps/raycast/src/ui/a.ts',
-        'R-dollars packages/get-paid-contract/src/index.ts',
-        'R-host .github/workflows/a.yml',
-        'R-host apps/customer/tests/a.pw.mjs',
-        'R-host crates/a/src/lib.rs',
-        'R-host docker-compose.yml',
-        'R-host packages/venue-practice/src/a.test.ts',
-        'R-host packages/venue-practice/src/index.ts',
-        'R-host tooling/scripts/a.mjs',
-        'R-reader apps/customer/index.html',
-        'R-reader apps/customer/src/app/wrapper.ts',
-        'R-reader packages/market-reader/src/reader.ts',
-        'R-reader packages/venue-practice/src/inside.ts',
-      ],
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });
