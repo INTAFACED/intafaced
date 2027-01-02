@@ -496,6 +496,7 @@ describe('money that goes to Spending', () => {
       status: 'sent',
       assetId: 'USDC',
       amount: '50',
+      wallet: none.address,
       partnerFee: null,
       deliveryTx: hash('f'),
       depositTx: null,
@@ -520,6 +521,43 @@ describe('money that goes to Spending', () => {
     expect(first({ own: [own] })).toMatchObject({ amount: '50', fee: null, arrives: null, state: 'arrived' });
     const passage = [passed('in', 'USDC', '49.5', 1, hash('f'))];
     expect(first({ own: [own], passed: passage })).toMatchObject({ amount: '50', fee: '0.5', arrives: '49.5', state: 'arrived' });
+  });
+  // Catches: $99.00 that went from Spending to their other wallet counted into the open one, so no month added up any more (#23213).
+  it('counts what went to another wallet of theirs into neither the open one nor what went out', () => {
+    const OURS = `0x${'b2'.repeat(20)}`;
+    const own: Own = {
+      id: '1',
+      direction: 'out',
+      status: 'sent',
+      assetId: 'USDC',
+      amount: '100',
+      wallet: OURS,
+      partnerFee: '1',
+      deliveryTx: hash('f'),
+      depositTx: null,
+      createdAt: iso(ago(1)),
+      sentAt: iso(ago(1)),
+    };
+    const lists = { ...none, own: [own], theirs: new Map([[OURS, 'your INTAFACED wallet']]) };
+    const [one, ...rest] = movedOf(lists);
+    expect(rest).toEqual([]);
+    expect(one).toMatchObject({ what: 'transfer', words: 'USDC moved to your INTAFACED wallet', more: 'From Spending', amount: '99' });
+    expect(one!.legs).toEqual([{ where: 'spending', asset: 'USDC', amount: dec('-100') }]);
+    expect(partsOf(one!, () => null)).toMatchObject({ deposits: ZERO, withdrawals: ZERO, apart: dec('-99'), fees: dec('-1') });
+    expect(partsOf(one!, () => null, ['trading', 'wallet'])).toMatchObject({ deposits: ZERO, withdrawals: ZERO, apart: ZERO, fees: ZERO });
+    expect(movesOf([one!], NOW)[0]).toMatchObject({
+      from: { where: 'spending' },
+      to: { where: 'somebody', name: 'your INTAFACED wallet' },
+      amount: '100',
+      fee: '1',
+      arrives: '99',
+      state: 'arrived',
+    });
+    const waits = { ...own, status: 'opening' as const, sentAt: null, deliveryTx: null };
+    expect(first({ ...lists, own: [waits] })).toMatchObject({ now: { where: 'spending' }, amount: '100', fee: '1', arrives: '99' });
+    // a wallet they no longer have connected is still named, and the other wallet's own list has it as what came in
+    expect(movedOf({ ...lists, theirs: new Map() })[0]!.words).toBe('USDC moved to your wallet 0xb2b2…b2b2');
+    expect(movedOf({ ...lists, address: OURS })[0]).toMatchObject({ kind: 'own', to: 'wallet', words: 'USDC moved to your wallet' });
   });
   // Catches: a payment into a person's own Spending told as money sent to a stranger.
   it('stays theirs', () => {
