@@ -1,9 +1,7 @@
-const lt = await home('laptop');
-const p = lt.page;
-await lt.go('/money'); await p.waitForTimeout(6000);
-const yes = p.getByRole('button', { name: 'Yes, use it' });
-const n = await yes.count();
-if (n) { await yes.first().scrollIntoViewIfNeeded(); }
-await lt.snap('referral-ask');
-const l = (await p.locator('body').innerText()).split('\n').filter(x=>/referrer|exchange fees|What changes|Yes, use/i.test(x));
-return { n, l };
+const p = page;
+await t.snap('referral-ask2');
+await p.getByRole('button', { name: 'Yes, use it' }).first().click();
+await p.waitForTimeout(6000);
+await t.snap('referral-done');
+const l = (await p.locator('body').innerText()).split('\n').filter(x=>/referrer|exchange fees|What changes|network|signed|wallet is|No response/i.test(x));
+return { n: await p.getByRole('button', { name: 'Yes, use it' }).count(), l };
