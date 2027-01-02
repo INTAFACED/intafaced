@@ -1,6 +1,10 @@
-const hand = page.locator('.y-hand');
-const tg = await page.context().newPage(); await tg.goto(await hand.getByRole('link', { name: 'Open Telegram' }).getAttribute('href'));
-await tg.getByRole('button', { name: 'Start' }).click(); await tg.waitForTimeout(4000); await tg.reload(); print('chat: ' + (await tg.locator('body').innerText()).slice(0, 500));
-print('hand: ' + (await hand.innerText()).slice(0, 500));
-const code = /: (\d{6})\./.exec(kit.phone().at(-1).body)[1]; const box = hand.getByRole('textbox');
-if (await box.count()) { await box.first().fill(code); await box.first().press('Enter'); await page.waitForTimeout(3000); print('after: ' + (await hand.innerText()).slice(0, 500)); }
+globalThis.before = kit.phone().length;
+await page.goto('/my/limits'); await page.waitForTimeout(4000);
+const lm = page.locator('.lm');
+await lm.getByText('$5,000, the most').click(); await page.waitForTimeout(500);
+print((await lm.locator('.lm-set').innerText()));
+await lm.getByRole('button', { name: /^Raise to/ }).click(); await page.waitForTimeout(7000);
+print('after: ' + (await lm.locator('.lm-set').innerText())); await t.snap('raise-asked');
+print(JSON.stringify(kit.phone().slice(globalThis.before), null, 1));
+const tg = page.context().pages().find((p) => p.url().includes('practice_bot')); await tg.reload(); print('chat: ' + (await tg.locator('body').innerText()).slice(-700)); await tg.screenshot({ path: '/tmp/x.png' }).catch(() => {});
+await page.waitForTimeout(500);
