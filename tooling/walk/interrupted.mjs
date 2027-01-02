@@ -159,11 +159,8 @@ const FAULTS = {
   async 'paid twice'({ ph, user }) {
     const had = await after.inWallet(user());
     await after.between(ph, 'Pay', LOST, name);
-    const anyway = button(ph, 'Pay again anyway');
-    const hold = button(ph, /^Hold to /).last();
-    await anyway.or(hold).first().waitFor();
     // The app warns of the same payment a second time. Here somebody goes past it.
-    if (await kit.vis(anyway)) await anyway.tap();
+    await button(ph, 'Pay again anyway').tap();
     await holds(ph);
     await after.changed(user(), had);
   },
@@ -260,6 +257,10 @@ const rows = {
       const again = await sentAway.ask('prepare_payment', { handle: name, amount: PENDING, asset: 'USDC', note: 'Dinner' });
       if (again.ok) fail('it could still write down a payment');
       await visit(lt, sentAway.room);
+      await until(
+        'the laptop says that it is gone',
+        async () => /Drafts removed|Not connected any more/.test(await words(lt)) || (await words(lt)).slice(0, 300),
+      );
       if ((await words(lt)).includes(`$${PENDING}`)) fail('its draft is still shown');
       const now = await standsNow(ph, at, user());
       if (now !== was) fail(`sending it away changed something: ${was} became ${now}`);
@@ -315,13 +316,18 @@ const rows = {
         const t = await on(size);
         for (const { id, amount } of [lost, bought]) {
           await visit(t, '/money');
-          const line = button(t, new RegExp(`To @${name}[\\s\\S]*${amount.replace('.', '\\.')}`));
+          const line = button(t, new RegExp(`(?:Sent to|To) @${name}[\\s\\S]*${amount.replace('.', '\\.')}`));
           await line.first().waitFor();
           if ((await line.count()) !== 1) fail(`the ${size} lists $${amount} ${await line.count()} times`);
           await line.click();
           await until(`the ${size} opens the receipt of $${amount}`, async () => {
-            const text = await t.page.getByRole('dialog').last().innerText();
-            return ([`$${amount}`, `@${name}`].every((each) => text.includes(each)) && /Received|Paid/.test(text)) || text;
+            // The phone opens it over the room, the laptop beside it.
+            const text = (size === 'phone' ? await t.page.getByRole('dialog').last().innerText() : await words(t)).replace(/\s+/g, ' ');
+            const says =
+              size === 'phone'
+                ? text.includes(`@${name}`) && text.includes(`$${amount}`) && /Received|Paid/.test(text)
+                : text.includes(`@${name} received $${amount} You paid $${amount}, no fee`);
+            return says || text.slice(-300);
           });
           if (id === bought.id) await proof(t);
         }
