@@ -1,11 +1,10 @@
-const q = mm.t.page;
-await q.getByRole('button', { name: 'Your account', exact: true }).first().click(); await q.waitForTimeout(3000);
-await q.getByRole('button', { name: /^Your wallet/ }).first().click(); await q.waitForTimeout(4000);
-await q.getByRole('button', { name: /^MetaMask/ }).last().click(); await q.waitForTimeout(5000);
-for (let i=0;i<4;i++) { const a = await mm.asks().catch(()=>null); if (!a) break; await mm.yes(); await q.waitForTimeout(4000); }
-await q.getByRole('tab', { name: 'Money' }).first().click().catch(async()=>{ await q.getByRole('button', { name: 'Money', exact: true }).first().click(); }); await q.waitForTimeout(8000);
-const money = (await q.locator('body').innerText()).slice(0,330);
-await q.getByRole('button', { name: /^Pay somebody/ }).first().click(); await q.waitForTimeout(5000);
-await mm.t.snap('m20-pay');
-const b = await q.locator('body').innerText();
-return [money, b.slice(0,1500)];
+await mm.close().catch(()=>{});
+await page.bringToFront();
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(9000);
+const r = await t.close('ETH');
+await page.waitForTimeout(3000);
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /^(Your account|Account)$/ }).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Close my account', exact: true }).first().click(); await page.waitForTimeout(8000); await t.snap('a24-close');
+const d = await page.locator('body').innerText();
+return [String(r).slice(0,300), d.slice(d.lastIndexOf('Close my account')).slice(0,1800)];
