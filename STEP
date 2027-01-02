@@ -1,7 +1,2 @@
-const ph = await open('phone');
-await ph.page.getByRole('button', { name: /^Protected money/ }).first().click(); await kit.wait(2500);
-await ph.page.getByRole('button', { name: 'Deposit', exact: true }).click(); await kit.wait(1000);
-await ph.page.getByRole('textbox', { name: 'Amount to deposit' }).fill('1500');
-await ph.page.getByRole('button', { name: 'Review', exact: true }).click(); await kit.wait(7000);
-await ph.snap('dep-while-stopped');
-print((await kit.squash(ph.page.locator('body'))).match(/You stopped[^.]*\.[^.]*\.?|Hold to deposit|Your limit lets[^.]*\./g)?.join(' | '));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"room":"/money","mood":"money","phone":true,"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAmGNVAlmsPU4uN/KWQxLv\n3o5j0KXMUfbxuxxXjnjNAN0De6XlyfpP9Ure9yHJOxylETZG9/c8/9xD+fLMg9Xn\nbI6hEJ6YC57IHXa6mfNzOV2UTcr7Q7i7erAb0AjgWkGLxXKbbQQbLb7dMctYYYVq\n1Tzzv6QmY7iedSiDw8zu9L7cWjwzRd3fGDoc7XjgRGtsckh/etCcIc1Oraq9c8xs\n4lemZm7+wzuVHQviOvhyvuXhHDqCFA8DYvGHdFLUO+pWHYuR5BEK6LxcSSEK8qtx\nCGO5MLSsCor02/J0QFHH4LX2yZTYVQZnFX82V5TLow8AWX62lFsKV4Nj5TnCP/iF\nzna40Hns1XOSOa9z1EY9PV8ljfyaMMSgfFfN6yafrCgdDjB8dUuoOs4sCZwMZV0D\nrgSZFRPuwom9nmHdCnx1sKsoPpjdbTSV4TgxV5HlQ2xUr50boasQpeD5pcuuXHCZ\nF5iWR76v7asQ8DYcrSs3iDPD3CxsxZDr1PJd7Rbu5263mMz63tuqvmIEMjX8V6Gb\n3kXYnhc411a/aNpRqgCB0+xwAgz/z/Uwz0zfJ8JECWrTEo3aAsonn1fb90XOgdSJ\nlHhes2HGu8Z5TvIG1bjhBsitX7TBTR3qGNGwL8GU/o+g+U76TtBKRX9DRvcAXscK\nboD5wqR9uv4lcFS+mGzCjjMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
