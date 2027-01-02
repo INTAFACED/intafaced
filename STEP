@@ -1,5 +1,6 @@
-await page.evaluate(() => localStorage.setItem('if.speech', JSON.stringify('es'))); 
-await page.reload(); await page.waitForTimeout(6000);
-const words = async (n) => { const s = (await page.locator('body').innerText()).replace(/\s*\n\s*/g, ' | '); print('== ' + n + ': ' + s.slice(0, 1800)); };
-print(await page.evaluate(() => [document.documentElement.lang, localStorage.getItem('if.speech')].join()));
-await words('desk'); await t.snap('es-desk');
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await page.reload(); await page.waitForTimeout(5000);
+print(await page.evaluate(() => document.documentElement.lang));
+const text = async () => (await page.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
+globalThis.text = text;
+print((await text()).slice(0, 700)); await t.snap('es-desk');
