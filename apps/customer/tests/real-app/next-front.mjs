@@ -146,7 +146,7 @@ export async function readyToTrade(page) {
     .locator('.orderAction button.cta[type="button"]')
     .filter({ hasNotText: /^(Waiting for your wallet|Allowing .+…|Agreeing to the fee…)$/ });
   const ready = ticket(page).locator('button[type="submit"]:enabled');
-  // A first order asks for Loss. After a reload the remembered coin unit also starts blank.
+  // A first order asks how much to buy, in Dollars. After a reload the remembered coin unit also starts blank.
   // Choose dollars for this unsent draft, as on the original $1,000 account with $100 suggested.
   // Never replace an amount already entered by a walk, or count an empty ticket as ready.
   const empty = ticket(page)
