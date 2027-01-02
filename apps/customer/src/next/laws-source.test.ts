@@ -5631,6 +5631,7 @@ live/say/meant-else.ts
   =OWN_WORDS → raw
   =WON → raw
   =size → size.amount | size
+  =sizes → mul#1:leverage
   =times → leverage
   at # → price
   at ## → leverage
@@ -5727,7 +5728,7 @@ live/say/reader.ts
   =lev → lev
   =limit → entry
   =m → low
-  =many → exact
+  =many → exact | plain#0:x
   =means → n ×2
   =much → amount
   =now → ask | bid
@@ -16934,7 +16935,7 @@ live/say/meant-else.ts → 7 | 0
 live/say/numbers-spoken.ts → 2 | 0
 live/say/own-sale.ts → 9 | 4
 live/say/portfolio.ts → 13 | 8
-live/say/reader.ts → 23 | 7
+live/say/reader.ts → 24 | 7
 live/say/seen-now.ts → 12 | 3
 live/say/seen.ts → 1 | 0
 live/say/spoken.ts → 50 | 4
