@@ -6,6 +6,7 @@ import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug.ts'
 import { Engine, Shell } from '../core.tsx';
 import { HandsContext, type Hands } from '../parts.ts';
 import { Chart } from './Chart.tsx';
+import { DrawMenu } from './Draw.tsx';
 import { Feed } from './feed.ts';
 import './own-studies.ts';
 import { Stage, type Ears, type Setup } from './stage.ts';
@@ -127,8 +128,8 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     act(() => root.render(h(Engine, { value: plug }, h(Shell, { value: shell }, chart))));
     const [stage, beside, apart] = [...new Set(ready.mock.contexts as Stage[])] as [Stage, Stage, Stage];
     act(() => stage.level('100'));
-    // The bar over a drawing comes with the first one.
-    await act(async () => void (await import('./Drawn')));
+    // The bar over a drawing comes with the first one, and the desk brings the menus once it stands.
+    await act(async () => void (await Promise.all([import('./Drawn'), DrawMenu.prefetch()])));
     const first = stage.drawings;
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Copy"]')!.click());
     const both = stage.drawings;
