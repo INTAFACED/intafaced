@@ -1,0 +1,15 @@
+globalThis.owner = await kit.another('laptop', 'owner');
+globalThis.holder = await kit.another('laptop', 'holder');
+// The holder can be found by their name.
+await holder.page.goto(`${kit.PUBLIC}/uc/account`);
+await kit.settlePage(holder.page);
+await holder.page.getByText('Others can find me by it').first().waitFor({ timeout: 30000 });
+const sw = holder.page.getByRole('button', { name: /Others can find me by it/ }).first();
+const state = await kit.squash(holder.page.locator('body'));
+print('name row: ' + (state.match(/.{0,80}the name others see.{0,120}/) ?? [''])[0]);
+print('switch: ' + await sw.evaluate((e) => e.outerHTML.slice(0, 600)));
+await holder.snap('account');
+await owner.page.goto(`${kit.PUBLIC}/my/card/share`);
+await kit.settlePage(owner.page);
+await owner.snap('share-form');
+print(await kit.squash(owner.page.locator('main, body').first()));
