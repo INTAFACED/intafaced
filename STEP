@@ -1,5 +1,7 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const p = await home('phone'); await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(800);
-await p.page.getByRole('button',{name:'Home', exact:true}).or(p.page.getByRole('tab',{name:'Home'})).first().click(); await p.page.waitForTimeout(3000);
-const rp = await p.long('SOL', 100, { limit: 50, stop: 49, send:false }); print('PHONE', rp); await p.snap('22-phone-two-stops');
-const s = await p.page.locator('body').innerText(); print(s.split('\n').filter(l=>/loss|position|−\$/i.test(l)).slice(-10).join(' | '));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+const o = await kit.another('laptop','older',{ older:true });
+globalThis.older = o;
+await o.page.setViewportSize({width:1280,height:720});
+await o.go('/money'); await o.page.waitForTimeout(6000); await o.snap('23-older-money-720');
+print((await o.page.locator('body').innerText()).split('\n').filter(l=>/free|\d+ s$|spending|card/i.test(l)).slice(0,20));
+print(await o.page.evaluate(()=>[...document.querySelectorAll('svg text, svg foreignObject, [class*=route], [class*=flow], [class*=line]')].filter(e=>/^(free )?[\d.]+ ?(s|min)|free/i.test((e.textContent||'').trim()) && e.textContent.length<30).map(e=>{const r=e.getBoundingClientRect();return [e.tagName,e.getAttribute('class')?.baseVal??e.className?.baseVal??e.className,e.textContent.trim(),Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]})));
