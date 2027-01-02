@@ -581,6 +581,9 @@ export async function world({
     const were = [...moved, ...now.sent.filter((one) => one.way)];
     now = fresh();
     refused.clear();
+    // diagnosis only: the third game finds a key that the exchange no longer knows
+    if ((globalThis.__begins = (globalThis.__begins ?? 0) + 1) === 3)
+      persons[0].agent = { ...persons[0].agent, address: `0x${'1'.repeat(40)}` };
     for (const coin of Object.keys(PRICES)) await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: '50000' });
     // Whoever left takes their sign-in with them, so the first one signs in anew.
     await Promise.all([...persons.map(clean), money && lands(were), people && signs('login', people[0].sign)]);
