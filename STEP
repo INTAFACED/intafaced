@@ -1,5 +1,7 @@
 const p = await home('phone');
-await p.go('/activity'); await p.page.waitForTimeout(4000); await p.snap('08-phone-activity');
-const s = await p.page.locator('body').innerText(); print(s.slice(0,1200));
-await t.go('/activity'); await page.waitForTimeout(3000); await t.snap('06-activity');
-const a = await page.locator('body').innerText(); print('--- LAPTOP'); print(a.slice(0,1500));
+await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(800);
+await p.page.getByRole('button',{name:'Activity', exact:true}).or(p.page.getByRole('tab',{name:'Activity'})).first().click(); await p.page.waitForTimeout(4000); await p.snap('08-phone-activity');
+const s = await p.page.locator('body').innerText(); print(s.slice(0,900));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await page.getByRole('tab',{name:'Activity'}).or(page.getByRole('button',{name:'Activity', exact:true})).first().click(); await page.waitForTimeout(3000); await t.snap('06-activity');
+const a = await page.locator('body').innerText(); print('--- LAPTOP'); print(a.slice(0,900));
