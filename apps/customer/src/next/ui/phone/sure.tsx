@@ -413,9 +413,11 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             {v.value ? fact('Order value', cash(v.value)) : null}
             {v.fee ? fact('Est. fee, ours and the exchange’s', costs(v.fee)) : null}
           </div>
+          <p className="note">A fast market can make it more.</p>
           <AllFigures>
             <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="f-say" />
             {figures}
+            {summary ? <p className="note">{STOP_WARNING}</p> : null}
           </AllFigures>
         </>
       ) : (
@@ -426,7 +428,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           {plain(line)}
         </p>
       ))}
-      {summary && <p className="note">{STOP_WARNING}</p>}
+      {summary && !easy ? <p className="note">{STOP_WARNING}</p> : null}
       <div className="hold-box nodrag">
         {allow ? <p className="first-allow">{plain(allow)}</p> : null}
         {no && step ? (
