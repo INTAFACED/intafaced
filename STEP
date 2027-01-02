@@ -1,0 +1,1 @@
+await t.snap('open3'); print('machine 3');
