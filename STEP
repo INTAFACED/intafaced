@@ -1,5 +1,5 @@
 const pg = p.page;
-const d = pg.getByRole('button',{name:'Deposit',exact:true}).first(); await d.scrollIntoViewIfNeeded(); await d.click(); await kit.wait(4000);
+const d = pg.getByRole('dialog',{name:'Protected money'}).getByRole('button',{name:'Deposit',exact:true}).last(); await d.scrollIntoViewIfNeeded(); await d.click(); await kit.wait(4000);
 await p.snap('b14-deposit');
-print((await pg.locator('body').innerText()).slice(-700));
+print((await pg.locator('body').innerText()).match(/Deposit\n[\s\S]{0,700}/g)?.at(-1));
 print(JSON.stringify(await kit.pressable(pg)).slice(0,700));
