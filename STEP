@@ -1,6 +1,2 @@
-await t.long('BTC', 1000);
-await page.evaluate(() => localStorage.setItem('if.speech', 'es')); await page.goto('https://app.local-test.invalid/home'); await page.waitForLoadState('load'); await new Promise((r) => setTimeout(r, 2500));
-for (const [i, w] of ['compra 100 dólares de eth con stop 2%', 'long eth 100 dólares stop 2%', 'compra 1.500 sol', 'pon el stop de btc en la entrada', 'cierra la mitad de btc', 'envía 1.000 a mara', 'retira 1.000,50', 'avísame cuando btc llegue a 200.000', 'vende todo mi eth', 'compra casa'].entries()) {
-  let a; try { a = await t.ask(w); } catch (e) { a = 'ERR ' + e.message; }
-  print(w, '=>', String(a).slice(0, 330)); if (i < 4) await t.snap('es-' + i); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","mood":"all","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAraiYen5L5aPMwx4V2KaW\no3XiAlx0ylbpoayebvf2JOsvWBdv101kuoMMUo+Kci7JmcMcaek1RoQ3gOl0IKaz\nhPHJPvMYrviEtzY/i/Dfd8AFmzpEP9eQ5fPWhHwZVowKy8Bgex2XaCpqIJ/WNF0D\nYlTTzyCHn1ZUPDa3zIn2fA3OTwfP9RLRdTaJsCgOkQHsvrjck6eAzGt27qW5KIJh\nNtLwwupQLGVZfaFMGf/CSGlS2wh0sSjRrzdHqqrMC5mqm+0svQwd62hsg+s2yN01\nsh5V0LDAx9I77DAdaIqhUNDL9v8a3iHsp1Uduj2G0vFZwmCcJV+6iQj4d5plf6FQ\nxn0lBj0HU2W8zfeAfXtnXwGbxzrmmv9j3h0unL6iGWpz4VUxw3Ay+mLKFDpKjDf5\nWmgirxk3dGw2e2Y/eGOthTUBM8dgeEtBlvVwchP4WrbusMDDSwHm2DEtlZISGElZ\nUc5kRTG2fzn0vh3deT+M10i4f6e6NxgbN57DEjbRMy2wpvn4O9u6u8+QjByeWKcv\nSbIkx/wxTZJCPPo+vUodCYh9+cvFQWcATvI63VD9NJUo6zFCIJW7JfL7hs0L3ZNU\nrMH2Ub/n7tntqLl244gaKVXZ/HWS7VL45hQ1E5BJLYrz8nJ1tuBsqc8ICIj0XW8k\nG+Mib2yn5EknIJBHmFgcFSUCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
