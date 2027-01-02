@@ -1,8 +1,8 @@
 const p = me.page;
-await p.getByLabel('Full legal name').fill('TEST Walk Person');
-await p.getByLabel(/Birth date/).first().click(); await p.keyboard.type('01051990');
-await p.locator('select').nth(0).selectOption({ label: 'Philippines' });
-await p.waitForTimeout(500);
-const pre = await p.locator('select').nth(1).evaluate(e => e.options[e.selectedIndex]?.text);
-await me.snap('07a');
-return 'residence after choosing nationality: ' + pre;
+await p.locator('select').nth(1).selectOption({ label: 'Philippines' });
+await p.getByText('No', { exact: true }).first().click();
+await p.getByLabel(/Choose a password/).first().fill(me.who.password);
+await me.snap('07');
+const r = await watch(async () => { await p.getByRole('button', { name: 'Create account' }).click({ timeout: 8000 }); globalThis.paid = kit.getFunded(me).catch((e) => String(e)); }, 15000);
+await me.snap('08');
+return r;
