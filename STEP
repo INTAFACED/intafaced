@@ -1,5 +1,7 @@
 const out = {};
 const s = globalThis.s; const p = s.page;
 const txt = async (n=900) => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
-await p.getByRole('textbox', { name: /drawer/i }).fill('20.05'); await p.getByRole('button', { name: 'Open the drawer' }).click(); await p.waitForTimeout(4000); await s.draws(20); await s.snap('l-cash2'); out.a = await txt(); out.press = (await kit.pressable(p)).toString().slice(300,1200);
+await p.getByRole('button', { name: '$10.00', exact: true }).click(); await s.draws(15); await s.snap('l-change'); out.a = await txt(500);
+await p.getByRole('button', { name: 'Cash received' }).click(); await p.waitForTimeout(4000); await s.draws(20); out.b = await txt(900);
+await p.getByRole('button', { name: /^Book/ }).first().click().catch(async()=>{ await p.getByRole('button', { name: /^(New sale|Take another payment|Back)/ }).first().click(); await s.draws(10); await p.getByRole('button', { name: /^Book/ }).first().click(); }); await s.draws(30); await s.snap('l-book'); out.book = await txt(1500); out.press = (await kit.pressable(p)).toString().slice(300,1500);
 return JSON.stringify(out);
