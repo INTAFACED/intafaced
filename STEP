@@ -1,9 +1,11 @@
-const W = globalThis.W, sel = (p) => p.evaluate(() => { const bad = {}; for (const e of document.querySelectorAll('button, [role=button], canvas, [role=slider], [role=tab]')) { if (!e.checkVisibility()) continue; const v = getComputedStyle(e).webkitUserSelect; bad[v] = (bad[v] ?? 0) + 1; } return { bad, plain: CSS.supports('user-select', 'none'), prefixed: CSS.supports('-webkit-user-select', 'none') }; });
+const W = globalThis.W;
+print('unprefixed', await W.mac.evaluate(() => { const d = document.createElement('div'); d.style.cssText = 'user-select:none'; document.body.append(d); const v = getComputedStyle(d).webkitUserSelect; d.remove(); return v; }));
+W.next = async (p, n, re) => { const one = p.getByRole('button', { name: re }).and(p.getByRole('button', { disabled: false })).last(); await one.waitFor({ timeout: 20000 }); const name = (await one.innerText()).replace(/\s+/g, ' '); n === 'PHONE' ? await one.tap() : await one.click(); print(n, 'pressed', name); };
 await Promise.all([[W.mac, 'MAC'], [W.ph, 'PHONE']].map(async ([p, n]) => { try {
-  print(n, 'user-select', await sel(p));
-  const press = (l) => n === 'PHONE' ? l.tap() : l.click();
-  await press(p.getByRole('button', { name: /^Buy Bitcoin/ }).first()); await kit.wait(2500); await p.snap('02-buy');
-  print(n, p.url(), await kit.pressable(p));
-  const fields = await p.evaluate(() => [...document.querySelectorAll('input,textarea,select')].filter((e) => e.checkVisibility()).map((e) => [e.ariaLabel || e.labels?.[0]?.innerText || e.name, getComputedStyle(e).fontSize, e.inputMode]));
-  print(n, 'fields', fields); print(p.log.splice(0).join('\n'));
-} catch (e) { await p.snap('02-error').catch(() => {}); print(n, 'ERROR', kit.why(e), await kit.pressable(p).catch(() => '')); } }));
+  const f = n === 'PHONE' ? p.getByLabel('Worth', { exact: true }) : p.getByLabel(/How much to buy/);
+  n === 'PHONE' ? await f.tap() : await f.click(); await p.keyboard.type('100', { delay: 40 }); await kit.wait(1500); await p.snap('03-amount');
+  print(n, await f.inputValue(), await kit.pressable(p));
+  await W.next(p, n, /^Create an account|^Create account/); await kit.wait(9000); await p.snap('04-account');
+  print(n, p.url(), await kit.pressable(p)); print(p.log.splice(0).join('\n'));
+  print(n, (await p.getByRole('dialog').last().innerText().catch(() => p.locator('body').innerText())).replace(/\s*\n\s*/g, ' | ').slice(0, 1000));
+} catch (e) { await p.snap('03-error').catch(() => {}); print(n, 'ERROR', kit.why(e), await kit.pressable(p).catch(() => '')); } }));
