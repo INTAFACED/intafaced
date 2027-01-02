@@ -1,22 +1,21 @@
 const out = {};
 t = await home('phone');
 const pg = t.page;
-out.close = (await t.close('BTC').catch(e=>String(e).slice(0,200))) ?? 'done';
-t = await home('phone');
-const shut = () => pg.locator('[data-shut]').count();
-await pg.waitForTimeout(1000);
-await pg.getByRole('combobox',{name:'Search or say what to do'}).click(); await pg.waitForTimeout(1200);
-await t.snap('p-search'); out.searchShut = await shut();
-await pg.keyboard.type('sol'); await pg.waitForTimeout(1000); await t.snap('p-search-sol');
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(700); await pg.keyboard.press('Escape'); await pg.waitForTimeout(700);
-out.afterEsc = await shut();
-await pg.getByRole('button',{name:'Add',exact:true}).first().click(); await pg.waitForTimeout(1500);
-await t.snap('p-add'); out.addShut = await shut();
-await pg.mouse.click(40,12); await pg.waitForTimeout(1200); out.addAfterBehind = await shut();
+const st = () => pg.evaluate(() => ({ veil: !!document.querySelector('.found-veil.on'), shut: document.querySelectorAll('[data-shut]').length, val: document.querySelector('[role=combobox]')?.value, url: location.pathname+location.search, sheet: [...document.querySelectorAll('button')].some(b=>b.checkVisibility() && /Already hold dollars|Move it from/.test(b.textContent)) }));
+const box = pg.getByRole('combobox',{name:'Search or say what to do'});
+await box.click(); await pg.waitForTimeout(800); out.opened = await st();
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(600); out.escEmpty = await st();
+await box.click(); await pg.waitForTimeout(500); await pg.keyboard.type('sol'); await pg.waitForTimeout(800); out.typed = await st();
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(600); out.esc1 = await st();
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(600); out.esc2 = await st();
+await pg.mouse.click(170,100); await pg.waitForTimeout(900); out.veilPress = await st();
+await pg.getByRole('button',{name:'Add',exact:true}).first().click(); await pg.waitForTimeout(1500); out.add = await st();
+await t.snap('p-add');
+await pg.mouse.click(40,12); await pg.waitForTimeout(1200); out.addBehind = await st();
 const s = await pg.context().newCDPSession(pg); await s.send('Network.clearBrowserCache');
 const t0 = Date.now(); await pg.goto(new URL('/home', pg.url()).href);
 const seen=[]; let last;
-while (Date.now()-t0 < 12000) { const v = await pg.evaluate(() => { const l=[...document.querySelectorAll('body *')].find(e=>e.childElementCount===0 && /^Everything you have$/.test(e.textContent.trim())); return l ? l.parentElement.innerText.replace(/\n+/g,' ').split(' ').slice(3,4).join('') : null; }).catch(()=>null); if (v!==last) { seen.push([Date.now()-t0, v]); last=v; } await pg.waitForTimeout(100); }
+while (Date.now()-t0 < 12000) { const v = await pg.evaluate(() => { const l=[...document.querySelectorAll('body *')].find(e=>e.childElementCount===0 && /^Everything you have$/.test(e.textContent.trim())); return l ? l.parentElement.innerText.replace(/\n+/g,' ').match(/\$[\d,]+\.?\s?\d*/)?.[0] : null; }).catch(()=>null); if (v!==last) { seen.push([Date.now()-t0, v]); last=v; } await pg.waitForTimeout(100); }
 out.seen = seen.slice(0,8);
 await t.snap('p-home-cold');
 return JSON.stringify(out);
