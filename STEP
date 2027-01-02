@@ -1,6 +1,14 @@
-const T = Date.now();
-print('btc', await t.long('BTC', 1500, { stop: 45500 }), Date.now() - T);
-print('eth', await t.short('ETH', 900, { stop: 1560 }), Date.now() - T);
-print('sol', await t.long('SOL', 700, { stop: false }), Date.now() - T);
-print(page.url());
-await t.snap('04-three-trades');
+// what a row of Positions offers at rest, under the pointer and by right click
+const row = page.locator('[data-kind="positions"], [aria-label="Positions box"]').first();
+print('box', await row.count());
+const eth = page.getByText('ETH', { exact: true }).filter({ visible: true });
+print('eth texts', await eth.count());
+const boxes = await eth.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), e.tagName, e.closest('[class]')?.className?.toString().slice(0, 60)]; }));
+print(JSON.stringify(boxes));
+const low = boxes.filter((b) => b[1] > 880)[0];
+if (low) {
+  await page.mouse.move(low[0] + 8, low[1] + 6); await page.waitForTimeout(600); await t.snap('05-row-hover');
+  await page.mouse.click(low[0] + 8, low[1] + 6, { button: 'right' }); await page.waitForTimeout(600); await t.snap('06-row-right-click');
+  print(JSON.stringify(await page.locator('[role=menuitem]:visible, [role=menu] button:visible').allInnerTexts()));
+  await page.keyboard.press('Escape');
+}
