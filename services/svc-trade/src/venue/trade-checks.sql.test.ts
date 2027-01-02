@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { createTradeDatabase } from '../trade-database.testkit.js';
-import { SqlTradeChecksStore } from './trade-checks.js';
+import { sqlTradeChecks } from './trade-checks.js';
 
-describe('SqlTradeChecksStore on Postgres (trade.trade_checks)', () => {
+describe('sqlTradeChecks on Postgres (trade.trade_checks)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
     db = await createTradeDatabase();
@@ -14,7 +14,7 @@ describe('SqlTradeChecksStore on Postgres (trade.trade_checks)', () => {
 
   // Catches: one person reading another's list, a press that is kept twice after a lost answer, and a second request that rewrites what was ticked then.
   it('keeps one press once, as it was, and for its own person alone', async () => {
-    const store = new SqlTradeChecksStore(db!.sql);
+    const store = sqlTradeChecks(db!.sql);
     const mine = { userId: 'one', account: 'a' };
     const sent = {
       id: '22222222-2222-4222-8222-222222222222',

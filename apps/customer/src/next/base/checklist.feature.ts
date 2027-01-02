@@ -22,7 +22,7 @@ export default {
     'apps/customer/src/next/base/trade-checks.ts#checkedOf',
     'apps/customer/src/next/live/checks.ts',
     'apps/customer/src/next/ui/columns/keep-ticks.ts',
-    'services/svc-trade/src/venue/trade-checks.ts#SqlTradeChecksStore',
+    'services/svc-trade/src/venue/trade-checks.ts#sqlTradeChecks',
   ],
   marks: ['TRADE_CHECKS_KEEP', 'TRADE_CHECKS_LIST', 'useChecklist', 'checksFirst', 'checklistOf'],
   proof: [

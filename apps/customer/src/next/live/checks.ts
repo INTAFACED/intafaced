@@ -1,4 +1,5 @@
 /** The checklist that went with each order, as our service keeps it for this person and the account that stands here. */
+import { sleep } from '@intafaced/contracts/sleep';
 import { TRADE_CHECKS_AGO_MS, TRADE_CHECKS_KEEP, TRADE_CHECKS_LIST } from '@intafaced/contracts/trade-checks-procedures';
 import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { checkedOf, type CheckKept } from '../base/trade-checks';
@@ -52,7 +53,6 @@ const checked = live<Checked>(account.whose, (get): Answer<Checked> => {
   return all([now, asKnown(get(everyTrade))], (checks, trades) => placed({ checks, trades }));
 });
 
-const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 async function send(one: string, { at, ...sent }: TicksSent): Promise<void> {
   for (const next of [...TRIES_MS, null]) {
     // Another account by now: this one's list is no business of whoever is here.
@@ -72,7 +72,7 @@ async function send(one: string, { at, ...sent }: TicksSent): Promise<void> {
       .catch(() => null);
     if (done?.ok) return reloadVenueReads(readKey(one));
     if (next === null) return;
-    await wait(next);
+    await sleep(next);
   }
 }
 export const checks: TradeChecks = {

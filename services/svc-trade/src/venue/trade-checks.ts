@@ -27,30 +27,27 @@ const checkOf = (row: z.infer<typeof Row>): TradeCheck => ({
   at: row.sent_at.toISOString(),
 });
 
-export class SqlTradeChecksStore implements TradeChecksStore {
-  constructor(private readonly sql: Sql) {}
-
-  async list({ userId, account }: ChecksKey): Promise<TradeCheck[]> {
-    const rows = await this.sql`
+export const sqlTradeChecks = (sql: Sql): TradeChecksStore => ({
+  async list({ userId, account }) {
+    const rows = await sql`
       SELECT market, ticked, left_open, sent_at FROM trade.trade_checks
       WHERE user_id = ${userId} AND account = ${account}
       ORDER BY sent_at DESC, id
       LIMIT ${TRADE_CHECKS_MAX}`;
     return Row.array().parse(rows).map(checkOf);
-  }
-
-  async keep({ userId, account }: ChecksKey, { id, market, ticked, open, at }: CheckSent): Promise<TradeCheck> {
-    await this.sql`
+  },
+  async keep({ userId, account }, { id, market, ticked, open, at }) {
+    await sql`
       INSERT INTO trade.trade_checks (user_id, id, account, market, ticked, left_open, sent_at)
       VALUES (${userId}, ${id}, ${account}, ${market}, ${ticked}, ${open}, ${at})
       ON CONFLICT (user_id, id) DO NOTHING`;
     const [row] = Row.array().parse(
-      await this.sql`SELECT market, ticked, left_open, sent_at FROM trade.trade_checks WHERE user_id = ${userId} AND id = ${id}`,
+      await sql`SELECT market, ticked, left_open, sent_at FROM trade.trade_checks WHERE user_id = ${userId} AND id = ${id}`,
     );
     if (!row) throw new Error('trade.trade_checks: the save left no row');
     return checkOf(row);
-  }
-}
+  },
+});
 
 export function tradeChecksRouter(store: TradeChecksStore | null | undefined, now: () => Date = () => new Date()) {
   const kept = (): TradeChecksStore => {
