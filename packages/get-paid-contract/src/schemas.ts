@@ -618,6 +618,20 @@ export const cameSchema = z.object({
     .optional(),
 });
 export type Came = z.infer<typeof cameSchema>;
+/**
+ * A refund that its seller has signed and that hasn't left their wallet. `until`: after that it can't be sent any more and has to be started again. `final`:
+ * the sale can't be undone, so it may leave now. `from`: the wallet it leaves.
+ */
+export const backWaitsSchema = z.object({
+  back: idSchema,
+  payment: idSchema,
+  code: codeSchema,
+  amount: sumSchema,
+  until: instantSchema,
+  final: z.boolean(),
+  from: addressSchema,
+});
+export type BackWaits = z.infer<typeof backWaitsSchema>;
 /** What had come, and the network took back. It counts nowhere, and whoever sold it was told that it is paid. `again`: it is being sent once more. */
 export const undoneSchema = cameSchema
   .pick({ id: true, for: true, kind: true, code: true, amount: true })

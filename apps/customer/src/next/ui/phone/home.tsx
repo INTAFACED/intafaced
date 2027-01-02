@@ -57,8 +57,7 @@ import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { AGAIN, useAgainSince } from '../columns/again.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { ToEntry } from '../columns/to-entry.tsx';
-import { EndedIdeas } from '../columns/ended-idea.tsx';
+import { ToEntry } from '../columns/to-entry-way.ts';
 import {
   aheadOf,
   aloneBut,
@@ -82,27 +81,23 @@ import {
   Sign,
   WaitsAt,
   biggest,
-  cash,
   costOf,
   long,
-  many,
   marketsBy,
-  pct,
   plain,
-  priced,
   seenOf,
   useMarket,
-  tone,
   useKnown,
   useSomeRead,
   usePlug,
   when,
-  whole,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone, whole } from '../columns/figure.ts';
 import { Beside } from '../columns/beside.tsx';
 import { DOORS_TITLE, useDoors } from '../columns/doors.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
+import { EndedIdeas } from '../columns/ended-way.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useListedThen, useUnconnected, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
@@ -128,7 +123,8 @@ import { PhoneAsks } from '../pay/lines.tsx';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
 import { Small, useSinceTone } from '../glass/small.tsx';
-import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
+import type { TradeThen } from '../glass/would.ts';
+import { useFreshLeverage, useWould } from '../glass/would-is.ts';
 import { useOpens, type Any } from './opens.ts';
 import { BehindSheet, Pane } from './pool.tsx';
 import { Scrub, TotalAlone } from './scrub.tsx';

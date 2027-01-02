@@ -1,0 +1,61 @@
+// The judge of transfers is right about what it accuses and about what it lets pass. `node --test tooling/bombadil/moved.test.mjs`
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { hearsMoves, judgeMoves, micro, underway, unseen } from './moved.mjs';
+
+const [OWNER, DOOR, FRIEND, DOLLAR] = ['a', 'd', 'f', '0'].map((c) => `0x${c.repeat(40)}`);
+const yes = (words, review, at = 1000) => ({ how: 'hold', words, review, at });
+const one = (way, to, amount, more = {}) => ({ name: 'a', way, to, amount: micro(amount), at: 3000, ...more });
+const told = (more) => judgeMoves({ yes: [], sent: [], left: [], owner: OWNER, door: DOOR, ...more }).map(({ rule }) => rule);
+const pays = yes('Hold to send $4.27', `Send to this address $4.27 ${FRIEND.toUpperCase().replace('0X', '0x')} Leaves $4.27`);
+const sent = one('pay', FRIEND, '4.27');
+
+test('one yes sends dollars once, and a second payment under another name has none', () => {
+  assert.deepEqual(told({ yes: [pays], sent: [sent], left: [sent] }), []);
+  assert.deepEqual(told({ yes: [pays], sent: [sent, { ...sent, name: 'b' }] }), ['movesOnlyAfterYes']);
+  assert.deepEqual(told({ sent: [sent] }), ['movesOnlyAfterYes']);
+});
+test('a yes to withdraw is none to pay somebody, and a yes to an order is none at all', () => {
+  assert.deepEqual(told({ yes: [yes('Hold to withdraw $4.27', 'Withdraw $4.27')], sent: [sent] }), ['movesOnlyAfterYes']);
+  assert.deepEqual(told({ yes: [yes('Hold to long BTC', `$4.27 ${FRIEND}`)], sent: [sent] }), ['movesOnlyAfterYes']);
+});
+test('the same one sent again after a lost answer is no second one, unless the dollars leave twice', () => {
+  const again = { ...sent, at: 60_000 };
+  assert.deepEqual(told({ yes: [pays], sent: [sent, again], left: [sent] }), []);
+  assert.deepEqual(told({ yes: [pays], sent: [sent, again], left: [sent, sent] }), ['leavesOnce']);
+  assert.deepEqual(told({ yes: [pays], sent: [sent], left: [sent, one('in', DOOR, '9')] }), ['leavesOnce']);
+});
+test('one from the run before may arrive in this one', () => assert.deepEqual(told({ before: [sent], left: [sent] }), []));
+test('another amount or another place than the review said is told', () => {
+  assert.deepEqual(told({ yes: [pays], sent: [one('pay', FRIEND, '4.28')] }), ['reviewedIsMoved']);
+  assert.deepEqual(told({ yes: [pays], sent: [one('pay', DOOR, '4.27')] }), ['reviewedIsMoved']);
+  const out = yes('Hold to withdraw $1,250.005', 'Withdraw to your wallet $1,250.005');
+  assert.deepEqual(told({ yes: [out], sent: [one('out', OWNER, '1250.005')] }), []);
+  // To an address that isn't theirs takes a yes to send, and the whole address.
+  assert.deepEqual(told({ yes: [out], sent: [one('out', FRIEND, '1250.005')] }), ['movesOnlyAfterYes']);
+  assert.deepEqual(told({ yes: [pays], sent: [one('out', FRIEND, '4.27')] }), []);
+  assert.deepEqual(told({ yes: [yes('Hold to move $20.00', 'Move to trading')], sent: [one('in', FRIEND, '20')] }), ['reviewedIsMoved']);
+});
+test('each way out is heard as what it is', () => {
+  const word = (hex) => hex.padStart(64, '0');
+  const data = `0xa9059cbb${word(DOOR.slice(2))}${word((20_000_000).toString(16))}${word('1')}`;
+  const hears = hearsMoves({ parse: () => ({ to: DOLLAR, nonce: 3, data }), door: DOOR, dollar: DOLLAR });
+  assert.deepEqual(hears('/api/protocol/trpc/embeddedWallet.send', { signed: '0x02' }), {
+    name: `3:${data}`,
+    way: 'in',
+    to: DOOR,
+    amount: 20_000_000n,
+  });
+  assert.equal(hears('/api/people-pay/v1/sends', { id: 'p-1', to: FRIEND, amount: '4.27' }), null);
+  assert.deepEqual(hears('/api/people-pay/v1/payments/p-1/sign', {}), { name: 'p-1', way: 'pay', to: FRIEND, amount: 4_270_000n });
+  const intent = { kind: 'withdraw', amount: '60', destination: OWNER, withdrawalKey: 'w' };
+  assert.equal(hears('/api/v1/venue/prepare', { intent }), null);
+  assert.deepEqual(hears('/api/v1/venue/submit', { actionKey: 'w' }), { name: 'w', way: 'out', to: OWNER, amount: 60_000_000n });
+  assert.equal(hears('/api/v1/venue/submit', { actionKey: 'an order' }), null);
+});
+test('what is on its way is what left and has not come, and what nobody saw leave is named apart', () => {
+  const left = [one('out', OWNER, '60'), one('in', DOOR, '25'), sent];
+  assert.deepEqual(underway({ left, arrived: 0n, credited: micro('25') }), { out: micro('60'), in: 0n });
+  assert.equal(unseen([sent, { ...sent, name: 'b' }], left, 'pay'), micro('4.27'));
+  assert.equal(unseen([sent, sent], left, 'pay'), 0n);
+});

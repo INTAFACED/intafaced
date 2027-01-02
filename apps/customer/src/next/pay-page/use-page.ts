@@ -574,6 +574,9 @@ export function usePayPage(code: string | null) {
     act(
       'Preparing',
       withPayer(async (page, bought, payer) => {
+        // The address is asked of the link again, as it was when they bought it.
+        if ((await isSwapped(page, location.hash)) || page.leader.wallet.toLowerCase() !== bought.leader.wallet.toLowerCase())
+          return 'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new link.';
         const said = await ask(get.OPEN_BUY_WORDS, { params: { id: bought.id }, key: key() });
         if (!said.ok) return said.words;
         if (isAhead(said.value.purchase, bought)) {

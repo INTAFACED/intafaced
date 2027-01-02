@@ -8,7 +8,7 @@
  */
 import type { Market, MarketId, Plug } from '../plug.ts';
 import { shelf } from './command/markets.ts';
-import { plain } from './command/match.ts';
+import { plain } from './command/plain.ts';
 import type { Place } from './command/rows.ts';
 import { EXCHANGES, FUTURES, SPOT } from './tradingview-markets.ts';
 

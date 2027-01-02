@@ -5,7 +5,13 @@ import type { GetPaidPart, Offer } from '../../plug/rooms/get-paid.ts';
 import { useSpeech } from '../../speech/speech.ts';
 
 /** What the seller reads to somebody who pays a large sum. It is the wallet that is open here, and only where the link pays that one. */
-export function PaysTo({ of, wallet }: { of: Offer; wallet: GetPaidPart['wallet'] }): JSX.Element | null {
+export function PaysTo({
+  of,
+  wallet,
+}: {
+  of: Pick<Offer, 'wallet' | 'amount' | 'kind'>;
+  wallet: GetPaidPart['wallet'];
+}): JSX.Element | null {
   const open = useSyncExternalStore(wallet.watch, wallet.read, wallet.read),
     { say } = useSpeech();
   if (of.wallet === undefined || open === null) return null;

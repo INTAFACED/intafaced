@@ -1,13 +1,12 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
-import type { Danger, Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
-import { coverOf, forAll, several, unsureSays, type Cover } from './cover.ts';
+import type { Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
+import { forAll, several } from './cover.ts';
 import { add, cmp, mul, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
-import { stopCap, stopNoun } from './stop-words.ts';
-import { trailShown } from './trail.ts';
+import { stopCap } from './stop-words.ts';
+import { trailShown } from './trail-same.ts';
+import { aged, currentStop } from './held-now.ts';
 
-/** A cached position keeps its last prices but cannot certify today's exits. */
-export const aged = (p: Position): Position => (p.guardsRead === 'known' ? { ...p, guardsRead: 'old' } : p);
 export function positionsWithExits(k: Known<readonly Position[]>): readonly Position[] | null {
   return k.is === 'old' ? k.value.map(aged) : k.is === 'known' ? k.value : null;
 }
@@ -82,14 +81,6 @@ export function heldIn(
     read: stopsRead,
   };
 }
-/** How much of it its stop closes. */
-const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, guards: guards && [...guards], guardsRead: read });
-/** A previous stop can still be drawn at its old price, but only a fresh read says what protects the position now. */
-export function currentStop(p: Position | Held): Cover {
-  const read = 'read' in p ? p.read : p.guardsRead;
-  if (p.stop && read !== 'known') return { is: 'unread' };
-  return 'read' in p ? coverIn(p) : coverOf(p);
-}
 /**
  * Its stops at the exchange, where they stand at several prices and close all of it together: the one the price meets first comes first. No one price says
  * what stands then, and what they lose is the sum of each at its own. Null: one price says it, or a part has none.
@@ -130,34 +121,6 @@ export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec |
           ? `${split.length} stop losses already set`
           : `${what === 'stop' ? stopCap(p?.side) : 'Take profit'} already set here`;
   return { part, split, changed, action, now: stale ? undefined : previous };
-}
-/** Whether its stops can be counted on: the risk reader checks which of them can fill before liquidation. What that costs is said only by `at-stops.ts`. */
-export function stopRisk(p: Position, risks: Known<readonly Danger[]> | undefined) {
-  const c = currentStop(p),
-    d =
-      risks?.is === 'known'
-        ? risks.value.find(
-            (x) =>
-              !x.draft &&
-              x.market === p.market &&
-              (x.kind === 'stop' || x.kind === 'no stop' || x.kind === 'late stop' || x.kind === 'stop fired'),
-          )
-        : undefined;
-  if (c.is === 'fired' || (d?.kind === 'stop fired' && p.fired)) return { is: 'fired' } as const;
-  if (c.is === 'unread') return c;
-  if (d?.kind === 'stop fired') return { is: 'unsafe', why: d.title ?? 'Its stop fired' } as const;
-  if (c.is === 'none' || c.is === 'late') return c;
-  // The risk reader calls the uncovered part "no stop" too. Its cost is the worst case, never the loss at this stop.
-  const conditional = p.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && (g.limit != null || g.rests === 'ours'));
-  if ((d?.kind === 'no stop' && (c.is === 'whole' || conditional)) || d?.kind === 'late stop')
-    return { is: 'unsafe', why: d.title ?? d.words } as const;
-  if (p.unread?.includes('liquidation')) return { is: 'unsafe', why: 'Its liquidation price isn’t known' } as const;
-  if (d?.cost == null && conditional) return { is: 'unsafe', why: 'A stop may not fill' } as const;
-  if (c.is === 'unsure') {
-    const why = unsureSays(c, stopNoun(p.side));
-    return { is: 'unsafe', why: why.charAt(0).toUpperCase() + why.slice(1) } as const;
-  }
-  return c;
 }
 
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */

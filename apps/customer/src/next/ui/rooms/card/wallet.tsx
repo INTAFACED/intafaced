@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
 import { moment } from '../../../base/moment.ts';
 import type { CardPart, WalletCardView } from '../../../plug/rooms/card.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { useNumber } from '../../columns/number.ts';
 import { Plate } from './metal.tsx';
 import { More } from './more.tsx';

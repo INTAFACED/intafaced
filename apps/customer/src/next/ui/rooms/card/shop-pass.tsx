@@ -2,7 +2,8 @@ import { useCallback, useContext, useState, type JSX } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
 import { Hold } from '../../glass/hold.tsx';
 import type { CardsNow } from './state.ts';
-import { cash, HouseIs, Sign, useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, Sign, useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { fromMinor, useAsked, useOne } from '../family.tsx';
 
 /** Every shop's passes lie in one room. The book of the first trial stays here only for whoever bought it, so that they can return it. */

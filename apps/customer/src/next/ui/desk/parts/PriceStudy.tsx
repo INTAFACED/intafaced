@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useState, type FocusEvent, type PointerEvent } from 'react';
-import { createPortal } from 'react-dom';
 import type { Dec, Market, Side } from '../../../plug';
-import { ifClosed } from '../../../base/at-price';
 import { abs, cmp, div, sub } from '../../../base/dec';
-import { cap } from '../../../base/command/words';
 import { boxOf, roomOf } from '../../../base/size';
-import { metNoun } from '../../../base/stop-words';
+import { extra } from '../../columns/later';
 import { useBars } from '../chart';
-import { cash, gets, makes, Pair, pct, price, State, tone, useFeed, usePlug, val } from '../core';
+import { pct, price, State, val } from '../core';
 
 /** Compare the proposed stop distance to moves from the open of completed
  * daily candles. No intraday extrapolation and no money inferred from a bar. */
@@ -48,7 +45,9 @@ export function StopHistory({ m, anchor, stop, side }: { m: Market; anchor: Dec;
   );
 }
 
-type Point = { x: number; y: number; price: Dec; root: Element };
+/** What the account would be at that price. */
+export const PriceStudy = extra<{ point: Point; m: Market }>(() => import('./PriceCard').then((it) => it.PriceStudy));
+export type Point = { x: number; y: number; price: Dec; root: Element };
 export function usePricePoint() {
   const [point, set] = useState<Point | null>(null);
   function show(e: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>) {
@@ -79,44 +78,4 @@ export function usePricePoint() {
     };
   }, [point]);
   return { point, show, clear };
-}
-/** Drawn on the desk itself, as `MarketPeek` is: every box is a layer of its own, and a fixed place in it counts from the box's corner.
- * Not a popover: an open one means that something lies over the desk, and then its keys are off. */
-export function PriceStudy({ point, m }: { point: Point; m: Market }) {
-  const p = usePlug(),
-    account = useFeed(p.account),
-    positions = useFeed(p.positions);
-  if (
-    account.is !== 'known' ||
-    positions.is !== 'known' ||
-    !positions.value.some((r) => r.market === m.id && r.guardsRead !== 'old' && r.guardsRead !== 'unknown')
-  )
-    return null;
-  const result = p.whatIf({ [m.id]: point.price }),
-    r = result.positions.find((x) => x.market === m.id);
-  return createPortal(
-    <div role="tooltip" className="priceStudy" style={{ left: point.x, top: point.y }}>
-      <Pair
-        name={
-          <b>
-            {m.base} at {price(point.price, m)}
-          </b>
-        }
-      >
-        {r?.ends ? cap(metNoun(r.ends)) : 'If reached'}
-      </Pair>
-      {result.unsure && <p className="warn">A liquidation can’t be ruled out</p>}
-      {r && (
-        <Pair name="Est. PnL">
-          <span className={tone(ifClosed(r))}>{makes(ifClosed(r))}</span>
-        </Pair>
-      )}
-      <Pair name="Equity">{cash(result.equity)}</Pair>
-      <Pair name="Available">{gets(result.free)}</Pair>
-      <Pair name="Unrealized PnL">
-        <span className={tone(result.openProfit)}>{cash(result.openProfit, true)}</span>
-      </Pair>
-    </div>,
-    point.root,
-  );
 }

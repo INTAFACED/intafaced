@@ -13,7 +13,7 @@ import { endBefore, exitsOn, pastEnd, standing } from './rules';
 import { aimsOf, partsOf, shareOf } from './targets';
 import { trailOf } from './trail';
 import { coinOf, shown } from './words';
-import { trailShown } from '../../base/trail';
+import { trailShown } from '../../base/trail-same';
 import type { Trail } from '../../plug';
 
 export type KeepStep = Extract<Step, { do: 'keep' }>;

@@ -1,4 +1,4 @@
-import { defaults } from '../../../base/ticket-terms';
+import { defaults } from '../../../base/ticket-begins';
 import { useStored } from '../core';
 
 export { defaults };
