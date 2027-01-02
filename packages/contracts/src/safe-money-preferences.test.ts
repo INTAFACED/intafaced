@@ -6,6 +6,8 @@ import {
   mergeSafeMoneyPreferences,
   safeMoneyPreferenceValueSchema,
   safeMoneyRequestId,
+  withPots,
+  withTarget,
   type SafeMoneyPreferenceValue,
 } from './safe-money-preferences.js';
 import { createIdentitySafeMoneyClient } from './identity-safe-money-client.js';
@@ -58,6 +60,42 @@ describe('safe-money-preferences contract', () => {
     ).toBe(false);
     // Unknown extra property -> REFUSED (.strict())
     expect(safeMoneyPreferenceValueSchema.safeParse({ ...valid, userId: 'other' }).success).toBe(false);
+  });
+
+  // Catches: a pot that is lost or adds money when two devices save at once, and pots that say more is kept apart than is.
+  it('keeps pots inside the figure and gives both devices the same ones', () => {
+    const pot = (id: string, amount: string) => ({ id, name: id, amount });
+    expect(withPots(null, [pot('tax', '0.1'), pot('rent', '0.2')]).target).toBe('0.3');
+    expect(withPots('1000', [pot('tax', '400')]).target).toBe('1000');
+    expect(withPots('1000', [pot('tax', '400'), pot('rent', '600.000000000000000001')]).target).toBe('1000.000000000000000001');
+    expect(withPots('1000', [])).toEqual({ target: '1000' });
+    expect(withTarget('400', [pot('tax', '400')]).pots).toHaveLength(1);
+    expect(withTarget('399.99', [pot('tax', '400')])).toEqual({ target: '399.99' });
+    expect(withTarget(null, [pot('tax', '400')])).toEqual({ target: null });
+
+    const at = (targetUpdatedAt: number, target: string, ...pots: ReturnType<typeof pot>[]): SafeMoneyPreferenceValue => ({
+      ...EMPTY_SAFE_MONEY_PREFERENCE,
+      target,
+      targetUpdatedAt,
+      ...(pots.length ? { pots } : {}),
+    });
+    const older = at(NOW, '1000', pot('tax', '900')),
+      newer = at(NOW + 1, '500', pot('rent', '300')),
+      bare = at(NOW + 2, '100');
+    for (const [a, b, want] of [
+      [older, newer, newer],
+      [newer, bare, bare],
+      [at(NOW, '500'), at(NOW, '500', pot('rent', '300')), at(NOW, '500', pot('rent', '300'))],
+    ] as const) {
+      expect(mergeSafeMoneyPreferences(a, b, NOW)).toEqual(want);
+      expect(mergeSafeMoneyPreferences(b, a, NOW)).toEqual(want);
+    }
+    // The same dollars are never for a pot and for a bill.
+    const bills = [{ id: 'b', name: 'Rent', amount: '1000', dueAt: NOW + DAY_MS }];
+    expect(effectiveSafeMoneyTarget({ ...newer, bills }, NOW)).toBe('1300');
+    expect(effectiveSafeMoneyTarget({ ...newer, target: '2000', bills }, NOW)).toBe('2000');
+    expect(safeMoneyPreferenceValueSchema.safeParse(newer).success).toBe(true);
+    expect(safeMoneyPreferenceValueSchema.safeParse(at(NOW, '5', pot('a', '0'))).success).toBe(false);
   });
 
   it('computes exact unified effectiveSafeMoneyTarget using BigInt without floats', () => {

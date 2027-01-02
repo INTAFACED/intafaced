@@ -19,6 +19,7 @@ export default {
     'cool down',
     'safe money',
     'keep money separate',
+    'pots',
     'my morning',
     'morning',
     'morning routine',
@@ -48,6 +49,7 @@ export default {
       title: 'Money that trading shouldn’t touch',
       has: [
         'In Money, find **Safe money**, type an amount and press **Keep separate**. From then on, each order tells you when it would leave too little.',
+        'Under it, **+ Add pot** names a part of it: tax, rent, a holiday. It moves no money.',
         'Only money outside Trading is safe, because what is in Trading can be lost. **Move** takes it to your wallet.',
       ],
     },
