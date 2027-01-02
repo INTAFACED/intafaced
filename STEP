@@ -1,6 +1,6 @@
-await page.getByRole('button', {name:/^Confirm buy BTC/}).first().click(); await page.waitForTimeout(8000);
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await t.snap('stop-placed');
-print((await page.locator('body').innerText()).match(/Open orders[\s\S]{0,60}/)?.[0]);
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(6000);
-print(await t.long('SOL', 5000, {stop:false}));
+await page.goto('about:blank');
+const now = new Date(Date.now()+35*60_000).toISOString();
+await kit.clock(now); 
+await kit.price('BTC', 60650);
+await new Promise(r=>setTimeout(r, 8000));
+print(await kit.venueBook(user));
